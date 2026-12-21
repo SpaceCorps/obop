@@ -54,7 +54,7 @@ Today everything is one app. The split in the third column is PROPOSED. "Today" 
 
 Two points for the sync port and the trip list:
 
-- A refusal that asks for a fresh sign-in must not be lost. `reauth_required` is catalogued as HTTP 400 (`obop-commands/src/errors.rs:253-254`); no code returns it yet. `classify` turns any other 4xx into `refused` (`src/core/engine.ts:31-63`), and `isSafeToRetry` repeats no status below 500 except 429 and 409 `incomplete` (`ios:web/packages/client/src/errors.ts:262-266`). Once a step-up exists, the `drain` hook and 6.5 need a stated rule for this case.
+- A refusal that asks for a fresh sign-in must not be lost. `reauth_required` is catalogued as HTTP 400 (`obop-command-validation/src/errors.rs:253-254`); no code returns it yet. `classify` turns any other 4xx into `refused` (`src/core/engine.ts:31-63`), and `isSafeToRetry` repeats no status below 500 except 429 and 409 `incomplete` (`ios:web/packages/client/src/errors.ts:262-266`). Once a step-up exists, the `drain` hook and 6.5 need a stated rule for this case.
 - `listTrips` sends order and limit and no owner filter (`src/core/api.ts:144-148`). Whether every returned trip is merged into the local store is not traced here. It matters once a token can see trips of other people; a reviewer-class group is blocked on a phone today (section 3).
 
 ## 2. The module descriptor (PROPOSED)
@@ -140,7 +140,7 @@ What changes when the host owns them (all PROPOSED):
 
 **OAuth registration.** One client for the whole host, class `mobile`. The declared groups are the union of the groups its modules need on a phone.
 
-- At most 32 groups (`obop-commands/src/devices.rs:407`). A group on the never-for-mobile list makes the whole registration fail (`devices.rs:422-426`). Whether a group exists is not checked, so an unknown name still takes a slot (`devices.rs:413-435`).
+- At most 32 groups (`obop-command-api/src/devices.rs:407`). A group on the never-for-mobile list makes the whole registration fail (`devices.rs:422-426`). Whether a group exists is not checked, so an unknown name still takes a slot (`devices.rs:413-435`).
 - The consent page offers only groups that are declared, held and allowed on a phone (`obop-oauth/src/flow.rs:74-85`). The token response carries `scope`, the groups actually handed over (`obop-oauth/src/token.rs:1093-1101`). The host should show a module only when its groups came back.
 - The cap bounds the groups that all modules of a host need on a phone together, because the host registers one client. How close an implementation comes to it depends on its own groups (section 9.1 item 2). Two ways to lift it are possible: raise the constant, or a client that an operator registers and the cap does not bind (6.3). Neither is built.
 - `mileage.reviewer` and `mileage.admin` end in blocked suffixes (`devices.rs:386-404`; names at `mileage/src/policy.rs:17-19`). Only `mileage.driver` can ride a phone token. A reviewer screen in the host cannot work with a phone token: nothing on main lets a phone token carry such a group.
@@ -152,7 +152,7 @@ What changes when the host owns them (all PROPOSED):
 - A reverse-domain id of an implementation, such as `<reverse-domain id>:/oauth`, has the accepted shape when it meets these rules. The rule was read, not run.
 - The server does not reserve the scheme on the phone, so another app can claim it (`main:docs/ISSUES.md:275`, L10).
 
-**Device naming.** The name is the Android brand and model, or "iPhone", "iPad" or "iOS device" on iOS (`ios:app/src/core/device.ts:14-25`), the platform from `Platform.OS`, the version from the Expo config (`platform-deps.ts:16-21`). The server keeps name 80, platform 24 and version 32 characters at most (`obop-commands/src/devices.rs:31-33`), and at most 20 active devices per person (`obop-oauth/src/lib.rs:80`). A host has one version string. The server cannot see module versions. If it must, a field is needed (6.1).
+**Device naming.** The name is the Android brand and model, or "iPhone", "iPad" or "iOS device" on iOS (`ios:app/src/core/device.ts:14-25`), the platform from `Platform.OS`, the version from the Expo config (`platform-deps.ts:16-21`). The server keeps name 80, platform 24 and version 32 characters at most (`obop-command-api/src/devices.rs:31-33`), and at most 20 active devices per person (`obop-oauth/src/lib.rs:80`). A host has one version string. The server cannot see module versions. If it must, a field is needed (6.1).
 
 **The standalone ids.**
 
@@ -191,7 +191,7 @@ What changes when the host owns them (all PROPOSED):
 - The routes are `GET /oauth/authorize/microsoft` and `GET /oauth/authorize/return` (`obop-http/src/lib.rs:375-376`). The callback is the existing `/api/auth/oidc/callback` (`lib.rs:300`). No second redirect address is registered at Microsoft (`main:docs/DEPLOY.md:384`).
 - A phone grant of an account that signs in with Microsoft only lasts at most 30 days. The consent page, the decision and the code exchange all apply it (defined at `obop-oauth/src/flow.rs:227-241`; applied on the consent page at `flow.rs:505-509`, in the decision at `flow.rs:1028-1032` and at the code exchange at `token.rs:327-336`).
 - The app needs no Microsoft code. The page is served in the system browser, and the app's registration and redirect do not change. A grep of `ios:app/src` and the client sources finds no Microsoft sign-in code (only generated admin types).
-- Not built: a phone step-up; `auth_time` kept on the grant; the Microsoft link for MCP pages; the first-bind rule (item 3b of D91); expiry of agent tokens for Microsoft-bound staff. `reauth_required` is a catalogued error code (`obop-commands/src/errors.rs:106,253-258`, and a list of codes in the tests of the same file at :926); `git grep` finds no other use in `crates`. `security.step_up_secs` has no hit in `crates`.
+- Not built: a phone step-up; `auth_time` kept on the grant; the Microsoft link for MCP pages; the first-bind rule (item 3b of D91); expiry of agent tokens for Microsoft-bound staff. `reauth_required` is a catalogued error code (`obop-command-validation/src/errors.rs:106,253-258`, and a list of codes in the tests of the same file at :926); `git grep` finds no other use in `crates`. `security.step_up_secs` has no hit in `crates`.
 - Never run against a real tenant, a real phone, `ASWebAuthenticationSession` or Custom Tabs (`main:docs/DEPLOY.md:391`).
 
 **Token limits that matter to a host.**
@@ -241,9 +241,9 @@ Each item is PROPOSED. Size classes are a reading of the files touched. They are
 
 **6.1 Version and compatibility handshake. Size M.**
 
-- Today: `core_version` is served (`obop-mcp/src/lib.rs:475`). The app sends `device_app_version` at sign-in (`oauth.ts:352-354`). The server stores it on the device record (`obop-commands/src/devices.rs:211-212`) and puts it into the text of a security-log entry (`devices.rs:439-452`). The token endpoint also accepts `device_app_version` on a refresh and writes it to the device record (`obop-oauth/src/token.rs:554-558,725-733`). `refreshTokens` (`ios:web/packages/client/src/oauth.ts:379-394`) does not send it, so after an app update the record keeps the version of the last sign-in. Nothing compares the stored version with anything. `X-App-Version` is only a name in the CORS allow list (`obop-http/src/cors.rs:33,35`); `git grep` finds no handler that reads it.
+- Today: `core_version` is served (`obop-mcp/src/lib.rs:475`). The app sends `device_app_version` at sign-in (`oauth.ts:352-354`). The server stores it on the device record (`obop-command-api/src/devices.rs:211-212`) and puts it into the text of a security-log entry (`devices.rs:439-452`). The token endpoint also accepts `device_app_version` on a refresh and writes it to the device record (`obop-oauth/src/token.rs:554-558,725-733`). `refreshTokens` (`ios:web/packages/client/src/oauth.ts:379-394`) does not send it, so after an app update the record keeps the version of the last sign-in. Nothing compares the stored version with anything. `X-App-Version` is only a name in the CORS allow list (`obop-http/src/cors.rs:33,35`); `git grep` finds no handler that reads it.
 - Change: the server states the oldest host version it accepts, and optionally a minimum per module (`ModuleMeta.version` exists, `obop-registry/src/lib.rs:681`). The host reads it at start and shows an update screen below it. A refused-version error code is added.
-- Files: `obop-mcp/src/lib.rs`, `obop-commands/src/devices.rs`, `obop-commands/src/errors.rs`, `obop-http/src/lib.rs`, `web/packages/client/src/meta.ts` and the generated schema, `docs/DEPLOY.md`.
+- Files: `obop-mcp/src/lib.rs`, `obop-command-api/src/devices.rs`, `obop-command-validation/src/errors.rs`, `obop-http/src/lib.rs`, `web/packages/client/src/meta.ts` and the generated schema, `docs/DEPLOY.md`.
 
 **6.2 Icon, categories, version and maturity in `/api/meta`. Size S.**
 
@@ -252,11 +252,11 @@ Each item is PROPOSED. Size classes are a reading of the files touched. They are
 - Catalogue data is readable only through the `module` model, whose read group is `platform.admin` (`obop-pkg/src/installer.rs:2273-2277`), a never-for-mobile group (`devices.rs:401-402`).
 - Change: add the four fields to the module block. Optional and also S to M: a caller block (class, user, device, groups, expiry). Today the groups come back only in the token response, and the user only through `device.get`.
 - A manifest table for app-level layout is not proposed here; PROPOSED: defer it until a second consumer needs it. Until then the host's drawer has no server source for its layout.
-- Files: `obop-mcp/src/lib.rs:381-470`, `obop-http/src/openapi.rs`, `web/packages/client` types, one test.
+- Files: `obop-mcp/src/lib.rs:381-470`, `obop-http-openapi/src/lib.rs`, `web/packages/client` types, one test.
 
 **6.3 The declared-groups cap. Size S to raise, M to replace by a rule.**
 
-- Today: 32 (`obop-commands/src/devices.rs:407`). An unknown name takes a slot.
+- Today: 32 (`obop-command-api/src/devices.rs:407`). An unknown name takes a slot.
 - Change: decide before a second module's groups are declared. Raising the constant touches the PROPOSED design of the D64 mobile amendment, so it needs the owner's word. A rule such as "count only groups that exist" is the M variant.
 - The other route is a client that an operator registers and the cap does not bind. It also needs an exemption from client expiry and a place outside the client limit (an unused client is forgotten after a day, an idle one after 180 days, and clients are counted against 2000: `obop-oauth/src/lib.rs:71,78-79`). `main:docs/ISSUES.md:275` (L10) notes that an operator has no setting yet to say which mobile clients may register. That route is not designed and not built.
 
@@ -279,7 +279,7 @@ Each item is PROPOSED. Size classes are a reading of the files touched. They are
 - Each phone registers its own client, and registers again when its client is older than 30 days unused (`session.ts:20,33`). A rollout where many phones sign in within one hour from one address meets the per-address limit.
 - Change: environment settings for these numbers, read once at start, and a paragraph in `docs/DEPLOY.md`.
 
-**6.7 A naming constraint, not a code change.** Groups that start with `platform.`, end in `.admin`, `_admin`, `.manager`, `.approver`, `_approver`, `.officer`, `.designer`, `.reviewer`, `.publisher`, `.preparer`, `.owner` or `_owner`, or are on the named list can never be declared by a mobile client (`obop-commands/src/devices.rs:316-404`). Two rules follow for a module that declares groups:
+**6.7 A naming constraint, not a code change.** Groups that start with `platform.`, end in `.admin`, `_admin`, `.manager`, `.approver`, `_approver`, `.officer`, `.designer`, `.reviewer`, `.publisher`, `.preparer`, `.owner` or `_owner`, or are on the named list can never be declared by a mobile client (`obop-command-api/src/devices.rs:316-404`). Two rules follow for a module that declares groups:
 
 - A group that a phone should carry is named outside these patterns.
 - A group that approves, reviews or publishes should end in one of the blocked endings, so that the built block keeps it off phone tokens. A group of that kind that ends in none of them is not caught: `devices.rs:312-315` notes that some groups (for example `pos.supervisor`) are on neither list. The boundary is what the client declares and the person ticks.
@@ -459,7 +459,7 @@ The screens. All are native except the page itself.
 
 The sign-in is the page's own. The bearer token stays where the back office keeps it in any browser, in the page's `sessionStorage` (`web/apps/backoffice/src/App.tsx`, the key `obop-token`): a full person session of 12 hours that nothing extends. The app has no code that reads it, and no server code was changed.
 
-In the terms of D64 this is the phone browser's session inside an app, and it is outside the phone class. It carries every group the person holds, the groups of `never_for_mobile` and `NEVER_FOR_MOBILE` included (`crates/kernel/obop-commands/src/devices.rs`): those whose holders approve, post, pay, erase, export, publish, see special data or run standing outbound work, which `docs/CONVENTIONS.md` section 4 keeps off a mobile app because "a phone is lost" and neither the approval gates nor the masking hold such a token. It can do what `docs/spec/mobile.md` 8.5 decision 4 gives as the reason a phone token is never a person: issue an agent token, change a password, enrol a second factor, approve a proposal. It has no `device` record and cannot be ended under Devices. The slice has no control for any of this, because it changes no server code; the same account can do the same today in the phone's browser. Whether that is acceptable in an app is the owner's question, and it is the first item of 12.6. (The four citations of this paragraph were opened on `feat/host-app` on 2026-11-15.)
+In the terms of D64 this is the phone browser's session inside an app, and it is outside the phone class. It carries every group the person holds, the groups of `never_for_mobile` and `NEVER_FOR_MOBILE` included (`crates/kernel/obop-command-api/src/devices.rs`): those whose holders approve, post, pay, erase, export, publish, see special data or run standing outbound work, which `docs/CONVENTIONS.md` section 4 keeps off a mobile app because "a phone is lost" and neither the approval gates nor the masking hold such a token. It can do what `docs/spec/mobile.md` 8.5 decision 4 gives as the reason a phone token is never a person: issue an agent token, change a password, enrol a second factor, approve a proposal. It has no `device` record and cannot be ended under Devices. The slice has no control for any of this, because it changes no server code; the same account can do the same today in the phone's browser. Whether that is acceptable in an app is the owner's question, and it is the first item of 12.6. (The four citations of this paragraph were opened on `feat/host-app` on 2026-11-15.)
 
 Passkeys (D65) and Microsoft (D91) are not offered in the app. The host says so in its answer to `host.info` (`signIn: { passkeys: false, microsoft: false }`), and the page then draws neither button; where the instance has the Microsoft sign-in on, the page shows one sentence instead: "Sign-in with Microsoft is not available in this app yet. To sign in that way, use your browser." (`web/apps/backoffice/src/host/SignInNotes.tsx`). A person whose only second factor is a passkey, or whose account is Microsoft-only, cannot use the app yet. Nothing changes for a browser.
 

@@ -6,11 +6,11 @@
    "kind": "ai-agents",
    "angle": "How obop lets AI agents propose and people approve: the plan id, the approval loop and its honest limits",
    "sources": [
-    "web/apps/site/content/en/docs/agents/approvals.md",
-    "web/apps/site/content/en/docs/agents/index.md",
-    "web/apps/site/content/en/docs/concepts/workflows-and-approvals.md",
+    "src/web/apps/site/content/en/docs/agents/approvals.md",
+    "src/web/apps/site/content/en/docs/agents/index.md",
+    "src/web/apps/site/content/en/docs/concepts/workflows-and-approvals.md",
     "docs/spec/ai.md",
-    "crates/kernel/obop-commands"
+    "src/crates/kernel/obop-commands"
    ]
   },
   {
@@ -18,13 +18,13 @@
    "kind": "architecture",
    "angle": "One command catalogue behind the CLI, the REST API and MCP: what that means in practice",
    "sources": [
-    "web/apps/site/content/en/docs/agents/cli.md",
-    "web/apps/site/content/en/docs/agents/rest.md",
-    "web/apps/site/content/en/docs/agents/mcp.md",
+    "src/web/apps/site/content/en/docs/agents/cli.md",
+    "src/web/apps/site/content/en/docs/agents/rest.md",
+    "src/web/apps/site/content/en/docs/agents/mcp.md",
     "docs/spec/cli.md",
-    "crates/kernel/obop-registry",
-    "crates/kernel/obop-mcp",
-    "crates/kernel/obop-http"
+    "src/crates/kernel/obop-registry",
+    "src/crates/kernel/obop-mcp",
+    "src/crates/kernel/obop-http"
    ]
   },
   {
@@ -32,9 +32,9 @@
    "kind": "self-hosting",
    "angle": "Self-hosting obop with Docker and PostgreSQL: what runs today, what to set and what you do yourself",
    "sources": [
-    "web/apps/site/content/en/docs/getting-started.md",
-    "web/apps/site/content/en/docs/reference/self-hosting.md",
-    "web/apps/site/content/en/docs/reference/environment.md",
+    "src/web/apps/site/content/en/docs/getting-started.md",
+    "src/web/apps/site/content/en/docs/reference/self-hosting.md",
+    "src/web/apps/site/content/en/docs/reference/environment.md",
     "docs/DEPLOY.md",
     "Dockerfile",
     "docker-compose.yml"
@@ -45,9 +45,9 @@
    "kind": "ai-agents",
    "angle": "How obop hides personal data from AI agents: mask tokens, withheld fields and what is not covered",
    "sources": [
-    "web/apps/site/content/en/docs/agents/masking.md",
-    "web/apps/site/content/en/docs/concepts/data-classes-and-masking.md",
-    "crates/kernel/obop-masking",
+    "src/web/apps/site/content/en/docs/agents/masking.md",
+    "src/web/apps/site/content/en/docs/concepts/data-classes-and-masking.md",
+    "src/crates/kernel/obop-masking",
     "docs/spec/security-privacy.md"
    ]
   },
@@ -56,10 +56,10 @@
    "kind": "ai-agents",
    "angle": "Agent tokens in obop: scopes that only narrow, shown once, and how to revoke",
    "sources": [
-    "web/apps/site/content/en/docs/agents/tokens.md",
-    "web/apps/site/content/en/docs/agents/safety.md",
-    "web/apps/site/content/en/docs/concepts/permission-groups.md",
-    "crates/kernel/obop-auth"
+    "src/web/apps/site/content/en/docs/agents/tokens.md",
+    "src/web/apps/site/content/en/docs/agents/safety.md",
+    "src/web/apps/site/content/en/docs/concepts/permission-groups.md",
+    "src/crates/kernel/obop-auth"
    ]
   },
   {
@@ -67,11 +67,11 @@
    "kind": "architecture",
    "angle": "The data model: one shared model for every app, how fields, data classes and refs are declared",
    "sources": [
-    "web/apps/site/content/en/docs/concepts/apps-and-modules.md",
+    "src/web/apps/site/content/en/docs/concepts/apps-and-modules.md",
     "docs/MODULES.md",
     "docs/ARCHITECTURE.md",
     "docs/CONVENTIONS.md",
-    "crates/kernel/obop-types"
+    "src/crates/kernel/obop-types"
    ]
   },
   {
@@ -80,10 +80,10 @@
    "angle": "Writing an obop module: models, fields, groups and actions in one obop.toml",
    "sources": [
     "docs/MODULES.md",
-    "web/apps/site/content/en/docs/reference/module-manifest.md",
-    "packages/helpdesk.toml",
-    "packages/projects.toml",
-    "crates/kernel/obop-pkg"
+    "src/web/apps/site/content/en/docs/reference/module-manifest.md",
+    "src/packages/helpdesk.toml",
+    "src/packages/projects.toml",
+    "src/crates/kernel/obop-pkg"
    ]
   },
   {
@@ -92,10 +92,10 @@
    "angle": "Modules and the free marketplace: install, version pinning, OSI-licence rule and what exists today",
    "sources": [
     "docs/MODULES.md",
-    "web/apps/site/content/en/docs/concepts/apps-and-modules.md",
-    "web/apps/site/content/en/marketplace.md",
-    "crates/kernel/obop-registry",
-    "crates/kernel/obop-pkg"
+    "src/web/apps/site/content/en/docs/concepts/apps-and-modules.md",
+    "src/web/apps/site/content/en/marketplace.md",
+    "src/crates/kernel/obop-registry",
+    "src/crates/kernel/obop-pkg"
    ]
   },
   {
@@ -103,9 +103,9 @@
    "kind": "feature",
    "angle": "The Invoicing app: draft, post, a gapless yearly number series and what an agent may do",
    "sources": [
-    "web/apps/site/data/apps.ts",
+    "src/web/apps/site/data/apps.ts",
     "docs/spec/finance.md",
-    "crates/modules/invoicing"
+    "src/crates/modules/invoicing"
    ]
   },
   {
@@ -113,10 +113,10 @@
    "kind": "e-invoicing",
    "angle": "obop-edi: reading XRechnung, Peppol BIS and EN 16931 files in CII and UBL, and what it does not do yet",
    "sources": [
-    "crates/kernel/obop-edi",
+    "src/crates/kernel/obop-edi",
     "docs/spec/finance.md",
     "docs/LOCALIZATION.md",
-    "web/apps/site/content/en/blog/e-invoicing-for-germany-and-sweden.md"
+    "src/web/apps/site/content/en/blog/e-invoicing-for-germany-and-sweden.md"
    ]
   },
   {
@@ -124,9 +124,9 @@
    "kind": "feature",
    "angle": "The CRM app: leads, stages and actions an agent can run without approval",
    "sources": [
-    "crates/modules/crm",
+    "src/crates/modules/crm",
     "docs/spec/sales-crm.md",
-    "web/apps/site/data/apps.ts"
+    "src/web/apps/site/data/apps.ts"
    ]
   },
   {
@@ -134,9 +134,9 @@
    "kind": "feature",
    "angle": "The Sales app: quotations and orders on the same records as CRM and Invoicing",
    "sources": [
-    "crates/modules/sales",
+    "src/crates/modules/sales",
     "docs/spec/sales-crm.md",
-    "web/apps/site/data/apps.ts"
+    "src/web/apps/site/data/apps.ts"
    ]
   },
   {
@@ -144,10 +144,10 @@
    "kind": "feature",
    "angle": "Contacts and Products: the base every other app builds on",
    "sources": [
-    "crates/modules/base",
-    "crates/modules/product",
+    "src/crates/modules/base",
+    "src/crates/modules/product",
     "docs/PRODUCT.md",
-    "web/apps/site/data/apps.ts"
+    "src/web/apps/site/data/apps.ts"
    ]
   },
   {
@@ -155,10 +155,10 @@
    "kind": "api",
    "angle": "The REST API and its OpenAPI description: POST /api/{model}/{command}, status codes and tools you can generate",
    "sources": [
-    "web/apps/site/content/en/docs/reference/rest-api.md",
+    "src/web/apps/site/content/en/docs/reference/rest-api.md",
     "docs/spec/integrations.md",
-    "crates/kernel/obop-http",
-    "web/apps/site/scripts/lib/openapi.ts"
+    "src/crates/kernel/obop-http",
+    "src/web/apps/site/scripts/lib/openapi.ts"
    ]
   },
   {
@@ -169,8 +169,8 @@
     "docs/spec/ux.md",
     "docs/UI-GUIDELINES.md",
     "docs/brand/DESIGN-SYSTEM.md",
-    "web/packages/ui",
-    "web/apps/backoffice"
+    "src/web/packages/ui",
+    "src/web/apps/backoffice"
    ]
   },
   {
@@ -178,10 +178,10 @@
    "kind": "self-hosting",
    "angle": "Backups, restore drills and migration gates: how obop protects the data you host yourself",
    "sources": [
-    "web/apps/site/content/en/docs/reference/self-hosting.md",
+    "src/web/apps/site/content/en/docs/reference/self-hosting.md",
     "docs/DEPLOY.md",
     "docs/RUNBOOK-RECOVERY.md",
-    "crates/kernel/obop-migrate"
+    "src/crates/kernel/obop-migrate"
    ]
   },
   {
@@ -192,7 +192,7 @@
     "docs/spec/finance.md",
     "docs/ARCHITECTURE.md",
     "docs/DEPLOY.md",
-    "crates/kernel/obop-storage"
+    "src/crates/kernel/obop-storage"
    ]
   },
   {
@@ -201,9 +201,9 @@
    "angle": "What obop is, what exists today and what is still a plan: a status report",
    "sources": [
     "README.md",
-    "web/apps/site/content/en/roadmap.md",
+    "src/web/apps/site/content/en/roadmap.md",
     "docs/ROADMAP.md",
-    "web/apps/site/content/en/about"
+    "src/web/apps/site/content/en/about"
    ]
   },
   {
@@ -225,7 +225,7 @@
     "LICENSE",
     "docs/BUSINESS.md",
     "docs/DECISIONS.md",
-    "web/apps/site/data/hosting.ts"
+    "src/web/apps/site/data/hosting.ts"
    ]
   },
   {
@@ -235,7 +235,7 @@
    "sources": [
     "docs/LOCALIZATION.md",
     "docs/spec/finance.md",
-    "web/apps/site/content/en/roadmap.md"
+    "src/web/apps/site/content/en/roadmap.md"
    ]
   },
   {
@@ -244,8 +244,8 @@
    "angle": "Swedish accounting in obop: the accounting_se package and SIE files",
    "sources": [
     "docs/spec/accounting-se.md",
-    "packages/accounting_se.toml",
-    "crates/kernel/obop-sie"
+    "src/packages/accounting_se.toml",
+    "src/crates/kernel/obop-sie"
    ]
   },
   {
@@ -253,10 +253,10 @@
    "kind": "integrations",
    "angle": "Connectors: webhooks, transfer logs and how integrations stay under approval",
    "sources": [
-    "web/apps/site/content/en/docs/concepts/connectors.md",
+    "src/web/apps/site/content/en/docs/concepts/connectors.md",
     "docs/CONNECTORS.md",
     "docs/spec/integrations.md",
-    "crates/kernel/obop-connectors"
+    "src/crates/kernel/obop-connectors"
    ]
   },
   {
@@ -264,10 +264,10 @@
    "kind": "security",
    "angle": "Two-factor sign-in and passkeys in obop: what is required and what is tried",
    "sources": [
-    "web/apps/site/content/en/docs/concepts/two-factor-authentication.md",
-    "web/apps/site/content/en/docs/reference/security.md",
+    "src/web/apps/site/content/en/docs/concepts/two-factor-authentication.md",
+    "src/web/apps/site/content/en/docs/reference/security.md",
     "docs/spec/security-privacy.md",
-    "crates/kernel/obop-auth"
+    "src/crates/kernel/obop-auth"
    ]
   },
   {
@@ -275,9 +275,9 @@
    "kind": "feature",
    "angle": "The web shop and the eCommerce package: what the docs say works and what does not",
    "sources": [
-    "web/apps/site/content/en/docs/web-shop.md",
+    "src/web/apps/site/content/en/docs/web-shop.md",
     "docs/STOREFRONT.md",
-    "packages/ecommerce.toml",
+    "src/packages/ecommerce.toml",
     "docs/spec/retail-commerce-marketing.md"
    ]
   },
@@ -286,9 +286,9 @@
    "kind": "feature",
    "angle": "The Helpdesk package: tickets, the helpdesk.agent group and an AI agent triaging them",
    "sources": [
-    "packages/helpdesk.toml",
+    "src/packages/helpdesk.toml",
     "docs/spec/services.md",
-    "web/apps/site/content/en/docs/agents/workflows.md"
+    "src/web/apps/site/content/en/docs/agents/workflows.md"
    ]
   },
   {
@@ -298,8 +298,8 @@
    "sources": [
     "docs/SIGN.md",
     "docs/SIGN-DOCUSEAL.md",
-    "packages/sign.toml",
-    "packages/documents.toml"
+    "src/packages/sign.toml",
+    "src/packages/documents.toml"
    ]
   },
   {
@@ -309,8 +309,8 @@
    "sources": [
     "docs/spec/mobile.md",
     "docs/spec/mobile-host.md",
-    "crates/modules/mileage",
-    "web/apps/mileage-app"
+    "src/crates/modules/mileage",
+    "src/web/apps/mileage-app"
    ]
   },
   {
@@ -320,7 +320,7 @@
    "sources": [
     "docs/BUSINESS.md",
     "docs/DEPLOY.md",
-    "web/apps/site/data/hosting.ts"
+    "src/web/apps/site/data/hosting.ts"
    ]
   }
  ]

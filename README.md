@@ -8,9 +8,24 @@ An open-source operating system for businesses: accounting, invoicing, sales, CR
 
 ## Status
 
-**Early code.** Research and product definition were completed on 2026-10-01 and are Draft 0.1 documents (most decisions are still Proposed). A first working core now exists in this repository: the `obop` binary (server, generated CLI, REST and MCP on one command catalogue), a registry-driven backoffice on Vite+, storage on SQLite locally and PostgreSQL for deployments, an installable package system, and a few modules (base, product, CRM, sales, invoicing). Accounting with tax, German e-invoicing, stock and most of the Odoo-class suite exist only as specifications and as small declarative sample packages (`packages/`), not as the finished modules. To run what exists, see [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
+**Early code.** Research and product definition were completed on 2026-10-01 and are Draft 0.1 documents (most decisions are still Proposed). A first working core now exists in this repository: the `obop` binary (server, generated CLI, REST and MCP on one command catalogue), a registry-driven backoffice on Vite+, storage on SQLite locally and PostgreSQL for deployments, an installable package system, and a few modules (base, product, CRM, sales, invoicing). Accounting with tax, German e-invoicing, stock and most of the Odoo-class suite exist only as specifications and as small declarative sample packages ([src/packages/](src/packages/)), not as the finished modules. To run what exists, see [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
 
 The repository `SpaceCorps/obop` is public (since 2026-10-26). "obop" is a working name pending trademark clearance. The project is self-funded; the team is the owner plus AI agents. Whether that is enough to deliver on schedule is a named risk, not an assumption.
+
+## Build from source
+
+The [source workspace](src/) contains the [Rust crates](src/crates/), [web and mobile apps](src/web/apps/), [shared UI and client packages](src/web/packages/) and [native build example](src/examples/native-build/).
+
+Run Cargo and Vite+ from `src/`. To check the linked modules and build the backoffice, start at the repository root.
+
+```sh
+cd src
+cargo run --locked -- modules check
+vp install --frozen-lockfile
+(cd web/apps/backoffice && vp build)
+```
+
+Run `docker build -t obop:local .` or `docker compose up` from the repository root. See the [operator guide](docs/DEPLOY.md) for deployment settings.
 
 ## What makes it different
 

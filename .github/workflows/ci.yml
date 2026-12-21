@@ -10,6 +10,9 @@ permissions:
 jobs:
   rust:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
     services:
       postgres:
         image: postgres:18
@@ -21,7 +24,7 @@ jobs:
     env:
       OBOP_TEST_POSTGRES_URL: postgres://postgres:obop-test@127.0.0.1:5432/postgres
       # The TLS tests of obop-storage start a throwaway postgres:17 container on the runner's Docker;
-      # they run only when asked for (crates/kernel/obop-storage/src/tls_tests.rs), so ask here.
+      # they run only when asked for (crates/kernel/obop-storage/tests/conformance/tls_tests.rs), so ask here.
       OBOP_TEST_DOCKER_TLS: "1"
       # The pool tests that restart a server or put PgBouncer in front of it start containers of
       # their own, also only when asked for (crates/kernel/obop-storage/src/pg_pool_tests.rs).
@@ -34,6 +37,8 @@ jobs:
       - name: Toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: src
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - name: Fetch the e-invoice samples obop does not commit (pinned commits, SHA-256 checked)
@@ -53,9 +58,9 @@ jobs:
       # customer builds (its own lock file, its own binary), with the test kit. It shares this job's
       # target folder, so the obop crates are not compiled twice.
       - name: Native-build fixture (a customer build in miniature)
-        working-directory: examples/native-build
+        working-directory: src/examples/native-build
         env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+          CARGO_TARGET_DIR: ${{ github.workspace }}/src/target
         run: |
           cargo fmt --all -- --check
           cargo clippy --locked --all-targets -- -D warnings
@@ -99,9 +104,14 @@ jobs:
 
   web:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.21.2
+        with:
+          working-directory: src
       - run: vp install --frozen-lockfile
       - name: The generated client types are current (regenerate from openapi.json, fail on any difference)
         run: |
@@ -132,12 +142,19 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Toolchain from rust-toolchain.toml
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: src
       - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.21.2
+        with:
+          working-directory: src
       - run: vp install --frozen-lockfile
       - name: Build the binary under test
         run: cargo build --locked
@@ -146,7 +163,7 @@ jobs:
       - name: Build the scripted model of the AI assistant's panel (a stand-in for the model behind OBOP_AI_BASE_URL, ai-panel.spec.ts)
         run: cargo build --locked -p obop-agent --example fake_anthropic
       - name: The client against a running instance (obop serve on a free port, a throwaway database)
-        run: cd web/packages/client && OBOP_BIN="$GITHUB_WORKSPACE/target/debug/obop" vp test integration
+        run: cd web/packages/client && OBOP_BIN="$GITHUB_WORKSPACE/src/target/debug/obop" vp test integration
       - name: Build the apps and assemble the site
         run: |
           (cd web/apps/backoffice && vp build)
@@ -164,8 +181,8 @@ jobs:
         with:
           name: playwright-report
           path: |
-            web/packages/e2e/playwright-report
-            web/packages/e2e/test-results
+            src/web/packages/e2e/playwright-report
+            src/web/packages/e2e/test-results
           retention-days: 7
 
   lockfiles:
@@ -185,6 +202,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1 (cargo-deny 0.20.2)
         with:
+          manifest-path: src/Cargo.toml
           command: check licenses
 
   # Security advisories (RustSec) for the crates in Cargo.lock. Not part of the required check: an
@@ -195,6 +213,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1 (cargo-deny 0.20.2)
         with:
+          manifest-path: src/Cargo.toml
           command: check advisories
 
   all:

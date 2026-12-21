@@ -1,0 +1,26 @@
+[package]
+name = "obop-pkg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-pkg-catalog.workspace = true
+obop-pkg-manifest.workspace = true
+obop-types.workspace = true
+obop-registry.workspace = true
+obop-commands.workspace = true
+obop-storage.workspace = true
+obop-migrate.workspace = true
+toml = "1"
+serde_json = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+obop-storage = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

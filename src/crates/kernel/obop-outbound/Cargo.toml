@@ -1,0 +1,19 @@
+[package]
+name = "obop-outbound"
+description = "Outbound HTTP transport and destination policy for connectors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ureq = "3"
+url = "2.5.8"
+
+[features]
+test-support = []
+
+[lints]
+workspace = true

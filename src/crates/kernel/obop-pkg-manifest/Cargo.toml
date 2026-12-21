@@ -1,0 +1,25 @@
+[package]
+name = "obop-pkg-manifest"
+description = "Declarative package schema, validation, compatibility and data migrations"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-command-api.workspace = true
+obop-registry.workspace = true
+obop-storage.workspace = true
+obop-types.workspace = true
+obop-values.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+
+[dev-dependencies]
+obop-storage = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

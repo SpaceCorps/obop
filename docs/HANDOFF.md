@@ -12,13 +12,15 @@ Repo: `https://github.com/SpaceCorps/obop`. Branches: `main` (work) and `deploy`
 ## 2. New laptop setup
 
 1. Install: git, Docker (for the Postgres tests), Rust (latest stable, via rustup), Node tooling through **Vite+**: install the `vp` CLI and let it manage Node and pnpm. **Never use npm, npx, yarn or bun.** Only `pnpm-lock.yaml` may exist (CI fails on other lockfiles).
-2. `git clone https://github.com/SpaceCorps/obop.git && cd obop && vp install --frozen-lockfile`.
+2. `git clone https://github.com/SpaceCorps/obop.git && cd obop/src && vp install --frozen-lockfile`.
 3. Sliplane CLI: `cargo install sliplane` (or the install method on sliplane.io), then put the API key in your shell profile as `SLIPLANE_API_KEY` (the key is **not** in the repo; create a new one in the Sliplane dashboard for account `spacecorps` if the old one is gone, and rotate the old one). Account `spacecorps`, project `obop` = `project_2x9d8q51m9lt`, platform service = `service_tvbw6ovb644e`, server `server_hr0tktsq1jve`. Keep `chmod 600` on the profile file.
 4. GitHub: sign in with `gh auth login` as a member of the SpaceCorps org.
 5. Domain `obop.dev` is at Namecheap (Advanced DNS). Apex has an A record to Sliplane (`88.198.106.10`) and is attached to the platform service as a custom domain. Per-instance subdomains and `www` are NOT set up (see section 8).
 6. Secrets that exist only on the live services (never in git): `OBOP_SECRET_KEY` per instance, platform env on `service_tvbw6ovb644e` (list with `sliplane services list-env --project-id project_2x9d8q51m9lt --service-id service_tvbw6ovb644e -a spacecorps`). Per-instance keys were also kept in `~/.config/obop/secret-keys.env` on the old laptop; copy it over if you still have it.
 
 ## 3. Daily commands
+
+Run these from `src/`. Source paths in this guide are relative to that directory.
 
 ```bash
 cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings

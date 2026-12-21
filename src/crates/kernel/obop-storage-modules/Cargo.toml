@@ -1,0 +1,20 @@
+[package]
+name = "obop-storage-modules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-storage-pool.workspace = true
+obop-storage-records.workspace = true
+postgres = { version = "0.19.13", features = ["with-serde_json-1"] }
+serde_json = "1"
+
+[features]
+test-support = []
+
+[lints]
+workspace = true

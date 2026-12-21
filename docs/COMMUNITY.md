@@ -125,7 +125,7 @@ The page uses no `<meta http-equiv="refresh">`; the "Turn on auto refresh" link 
 
 Chrome (navigation, labels, buttons, errors, dates, numbers) is available in English, German, French, Polish, Finnish, Swedish and Spanish. The language is chosen by `?lang=` (which also sets the `obop_lang` cookie), then the cookie, then `Accept-Language` (with q-values), then English. Responses carry `<html lang>`, `Content-Language`, `hreflang` alternates and `og:locale`. User-written content is never translated and its language is not guessed.
 
-To add or change a string, edit the `CATALOGUE` table in `crates/kernel/obop-community/src/i18n.rs`: one row per key with seven columns in the order of `Lang::ALL` (en, de, fr, pl, fi, sv, es); `{name}` placeholders must appear in every column (a test enforces completeness and matching placeholders). Category names and descriptions are rows `cat.{slug}.name` and `cat.{slug}.desc`; component names are `comp.*`. To add a language, extend `Lang`, add a column to every row, a month list to `MONTHS` and separators to `group_sep` and `decimal_sep`.
+To add or change a string, edit the `CATALOGUE` table in `crates/kernel/obop-community-render/src/i18n.rs`: one row per key with seven columns in the order of `Lang::ALL` (en, de, fr, pl, fi, sv, es); `{name}` placeholders must appear in every column (a test enforces completeness and matching placeholders). Category names and descriptions are rows `cat.{slug}.name` and `cat.{slug}.desc`; component names are `comp.*`. To add a language, extend `Lang`, add a column to every row, a month list to `MONTHS` and separators to `group_sep` and `decimal_sep`.
 
 ## For the static site
 

@@ -83,6 +83,18 @@
   "german-localization-pack": {
    "date": "2026-12-20",
    "slug": "german-localisation-pack-datev-gobd-xrechnung"
+  },
+  "swedish-accounting-sie": {
+   "date": "2026-12-21",
+   "slug": "swedish-accounting-sie-and-the-accounting-se-package"
+  },
+  "connectors-webhooks-and-integrations": {
+   "date": "2026-12-21",
+   "slug": "connectors-webhooks-and-gdpr-data-flows"
+  },
+  "two-factor-and-passkeys": {
+   "date": "2026-12-21",
+   "slug": "two-factor-sign-in-and-passkeys"
   }
  }
 }

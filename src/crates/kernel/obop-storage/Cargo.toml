@@ -1,0 +1,33 @@
+[package]
+name = "obop-storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-storage-modules.workspace = true
+obop-storage-pool.workspace = true
+obop-storage-query.workspace = true
+obop-storage-records.workspace = true
+serde_json = "1"
+sha2 = "0.11"
+rusqlite = { version = "0.41", features = ["bundled"] }
+postgres = { version = "0.19.13", features = ["with-serde_json-1"] }
+
+[dev-dependencies]
+# The integration tests exercise this crate like the other storage clients.
+obop-storage = { path = ".", features = ["test-support"] }
+obop-storage-modules = { workspace = true, features = ["test-support"] }
+obop-storage-pool = { workspace = true, features = ["test-support"] }
+
+[features]
+# The `testing` module (a backend that refuses calls like a full pool, and the counts of how
+# `find_unique` ran). Never enabled in a release build: crates that use it enable it in their
+# dev-dependencies.
+test-support = ["obop-storage-query/test-support"]
+
+[lints]
+workspace = true

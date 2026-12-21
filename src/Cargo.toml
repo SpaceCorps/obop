@@ -1,0 +1,98 @@
+[workspace]
+resolver = "3"
+members = ["crates/kernel/*", "crates/modules/*", "crates/obop"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+publish = false
+version = "0.2.3"
+license = "Apache-2.0"
+repository = "https://github.com/SpaceCorps/obop"
+
+[workspace.dependencies]
+obop-account-types = { path = "crates/kernel/obop-account-types" }
+obop-agent = { path = "crates/kernel/obop-agent" }
+obop-auth = { path = "crates/kernel/obop-auth" }
+obop-auth-protocols = { path = "crates/kernel/obop-auth-protocols" }
+obop-backup = { path = "crates/kernel/obop-backup" }
+obop-backup-schedule = { path = "crates/kernel/obop-backup-schedule" }
+obop-blob-gdrive = { path = "crates/kernel/obop-blob-gdrive" }
+obop-brand = { path = "crates/kernel/obop-brand" }
+obop-cli = { path = "crates/kernel/obop-cli" }
+obop-command-api = { path = "crates/kernel/obop-command-api" }
+obop-command-brand = { path = "crates/kernel/obop-command-brand" }
+obop-command-query = { path = "crates/kernel/obop-command-query" }
+obop-command-sign = { path = "crates/kernel/obop-command-sign" }
+obop-command-validation = { path = "crates/kernel/obop-command-validation" }
+obop-commands = { path = "crates/kernel/obop-commands" }
+obop-community = { path = "crates/kernel/obop-community" }
+obop-community-data = { path = "crates/kernel/obop-community-data" }
+obop-community-render = { path = "crates/kernel/obop-community-render" }
+obop-connector-core = { path = "crates/kernel/obop-connector-core" }
+obop-connectors = { path = "crates/kernel/obop-connectors" }
+obop-edi = { path = "crates/kernel/obop-edi" }
+obop-http = { path = "crates/kernel/obop-http" }
+obop-http-openapi = { path = "crates/kernel/obop-http-openapi" }
+obop-http-routes = { path = "crates/kernel/obop-http-routes" }
+obop-http-session = { path = "crates/kernel/obop-http-session" }
+obop-http-signing = { path = "crates/kernel/obop-http-signing" }
+obop-jobs = { path = "crates/kernel/obop-jobs" }
+obop-jobs-module = { path = "crates/kernel/obop-jobs-module" }
+obop-keys = { path = "crates/kernel/obop-keys" }
+obop-mail = { path = "crates/kernel/obop-mail" }
+obop-masking = { path = "crates/kernel/obop-masking" }
+obop-mcp = { path = "crates/kernel/obop-mcp" }
+obop-media = { path = "crates/kernel/obop-media" }
+obop-migrate = { path = "crates/kernel/obop-migrate" }
+obop-migration-sql = { path = "crates/kernel/obop-migration-sql" }
+obop-native = { path = "crates/kernel/obop-native" }
+obop-oauth = { path = "crates/kernel/obop-oauth" }
+obop-ops = { path = "crates/kernel/obop-ops" }
+obop-ops-testkit = { path = "crates/kernel/obop-ops-testkit" }
+obop-outbound = { path = "crates/kernel/obop-outbound" }
+obop-payments = { path = "crates/kernel/obop-payments" }
+obop-pkg = { path = "crates/kernel/obop-pkg" }
+obop-pkg-catalog = { path = "crates/kernel/obop-pkg-catalog" }
+obop-pkg-manifest = { path = "crates/kernel/obop-pkg-manifest" }
+obop-platform = { path = "crates/kernel/obop-platform" }
+obop-registry = { path = "crates/kernel/obop-registry" }
+obop-sie = { path = "crates/kernel/obop-sie" }
+obop-site = { path = "crates/kernel/obop-site" }
+obop-site-render = { path = "crates/kernel/obop-site-render" }
+obop-storage = { path = "crates/kernel/obop-storage" }
+obop-storage-modules = { path = "crates/kernel/obop-storage-modules" }
+obop-storage-pool = { path = "crates/kernel/obop-storage-pool" }
+obop-storage-query = { path = "crates/kernel/obop-storage-query" }
+obop-storage-records = { path = "crates/kernel/obop-storage-records" }
+obop-types = { path = "crates/kernel/obop-types" }
+obop-update = { path = "crates/kernel/obop-update" }
+obop-values = { path = "crates/kernel/obop-values" }
+obop-finance = { path = "crates/modules/obop-finance" }
+obop-import-oas = { path = "crates/modules/obop-import-oas" }
+base = { path = "crates/modules/base" }
+invoicing = { path = "crates/modules/invoicing" }
+sales = { path = "crates/modules/sales" }
+crm = { path = "crates/modules/crm" }
+product = { path = "crates/modules/product" }
+connectors = { path = "crates/modules/connectors" }
+mileage = { path = "crates/modules/mileage" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+# Full debug info filled the shared cargo target with hundreds of GiB of .pdb files.
+# Line tables keep file and line numbers in backtraces. Test builds inherit this.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+overflow-checks = true
+
+# Dependencies are compiled with optimisation even in debug builds: image decoding and encoding
+# (the shop seed makes a few dozen pictures) and password hashing are otherwise very slow in tests.
+[profile.dev.package."*"]
+opt-level = 2
