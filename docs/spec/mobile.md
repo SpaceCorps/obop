@@ -339,7 +339,7 @@ Commit both files. `openapi-typescript` needs the JavaScript API of TypeScript 5
 
 **Metro (verified).** `@obop/client` is a `workspace:*` dependency of `web/apps/mileage-app`, which imports it and exports `createObopClient` without calling it. `vp run export:android` bundled 586 modules (582 before; the four are the package's three source files and `openapi-fetch`). The unminified bundle (`vp run export:android --no-bytecode --no-minify --output-dir DIR`) contains `function createObopClient`, `function createClient` and `class ObopApiError`, and the Hermes bundle contains the names and `idempotency_key`. No Metro configuration was needed for `openapi-fetch` (its `exports` point at an `.mjs` file).
 
-**What the document says and does not say (read for this step).** The generated types are only as good as the document, which is written by hand in `crates/kernel/obop-http/src/openapi.rs`. These gaps are not fixed here; the client works around them:
+**What the document says and does not say (read for this step).** The generated types are only as good as the document, which is written by hand in `crates/kernel/obop-http-openapi/src/lib.rs`. These gaps are not fixed here; the client works around them:
 
 - The record schemas have no `id`, though every record answered carries one.
 - `GET /api/meta` is described only as "The metadata."; `ObopMeta` is written by hand.

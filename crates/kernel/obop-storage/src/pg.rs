@@ -125,7 +125,7 @@ impl Pg {
 
     /// As `connect_options` with the schema created when missing: what the tests of the pool
     /// connect with.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn connect_with(url: &str, cfg: PgPoolConfig) -> Result<Self> {
         Self::connect_options(url, Some(cfg), Ddl::IfMissing)
     }
@@ -140,7 +140,7 @@ impl Pg {
 
     /// As `connect_with`, with stamps that read `clock` instead of the database's (the statements
     /// that lock a record and read the clock still run).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn with_clock(mut self, clock: crate::sysfields::Clock) -> Self {
         self.hist = self.hist.with_clock(clock);
         self
@@ -158,7 +158,7 @@ impl Pg {
         // (D74); an address that is the pooler's own would take them through it.
         if cfg.pooler == Pooler::Transaction {
             match cfg.lock_url.as_deref() {
-                None => return Err(PgPoolConfig::NEEDS_LOCK_URL.into()),
+                None => return Err(crate::pgpool::NEEDS_LOCK_URL.into()),
                 Some(l) if l == url.trim() => {
                     return Err(
                         "OBOP_LOCK_DATABASE_URL is the same address as the database URL; \
@@ -193,7 +193,7 @@ impl Pg {
         let lock_pool = match &cfg.lock_url {
             None => Pool::new(
                 PgManager::new(tune(connector.clone(), "obop-lock", &cfg), None),
-                cfg.settings("lock", cfg.lock_size),
+                crate::pgpool::lock_settings(&cfg),
             ),
             Some(lock_url) => {
                 let lock_connector = tune(
@@ -215,7 +215,7 @@ impl Pg {
                 }
                 let pool = Pool::new(
                     PgManager::new(lock_connector, None),
-                    cfg.settings("lock", cfg.lock_size),
+                    crate::pgpool::lock_settings(&cfg),
                 );
                 pool.seed(Session::new(direct));
                 pool
@@ -871,9 +871,9 @@ impl Backend for Pg {
         limits: &DdlLimits,
         role: Option<&crate::ModuleRole>,
     ) -> Result<()> {
-        let settings = limits.settings(schema, true)?;
+        let settings = module_backend::ddl_settings(limits, schema, true)?;
         let grants = match role {
-            Some(r) => crate::modsql::grants_after_step(schema, &r.group)?,
+            Some(r) => obop_storage_modules::modsql::grants_after_step(schema, &r.group)?,
             None => Vec::new(),
         };
         let pre = |c: &mut Client| -> std::result::Result<(), String> {
@@ -993,7 +993,7 @@ impl Backend for Pg {
         // outlive it on a pooled one, and in no transaction block, so that `CREATE INDEX
         // CONCURRENTLY` may run. Each `batch_execute` below is one statement: the simple protocol
         // puts several statements of one call into one implicit transaction.
-        let settings = limits.settings(schema, false)?;
+        let settings = module_backend::ddl_settings(limits, schema, false)?;
         let mut c = self.migrate_connector.connect()?;
         for part in settings.split("; ") {
             c.batch_execute(part).map_err(e)?;
@@ -1004,12 +1004,12 @@ impl Backend for Pg {
         &self,
         session: &crate::modsql::SqlSession,
     ) -> Result<Option<&'static str>> {
-        let zone = session.zone();
+        let zone = module_backend::zone(session);
         if zone == "UTC" {
             return Ok(None);
         }
         self.main.read(Class::List, |c| {
-            Ok((!crate::modsql::time_zone_listed(c, zone)?).then_some(zone))
+            Ok((!obop_storage_modules::modsql::time_zone_listed(c, zone)?).then_some(zone))
         })
     }
     fn module_locale_problem(
@@ -1017,11 +1017,11 @@ impl Backend for Pg {
         module: &str,
         session: &crate::modsql::SqlSession,
     ) -> Result<Option<String>> {
-        if !session.has_locale() {
+        if !module_backend::has_locale(session) {
             return Ok(None);
         }
         self.main.read(Class::List, |c| {
-            crate::modsql::locale_problem(c, module, session).map_err(Into::into)
+            obop_storage_modules::modsql::locale_problem(c, module, session).map_err(Into::into)
         })
     }
     fn module_schema_facts(
@@ -1030,7 +1030,7 @@ impl Backend for Pg {
         tables: &[String],
         group_role: Option<&str>,
     ) -> Result<SchemaFacts> {
-        crate::modddl::check_schema(schema)?;
+        obop_storage_modules::modddl::check_schema(schema)?;
         let tables = tables.to_vec();
         self.main.read(Class::List, |c| {
             let mut f = SchemaFacts {
@@ -1564,12 +1564,12 @@ impl Backend for Pg {
                     // raised to cover the longest statement one of them may run.
                     tx.batch_execute(&format!(
                         "SET LOCAL idle_in_transaction_session_timeout = {}",
-                        crate::modsql::SNAPSHOT_STATEMENT_MS + 60_000
+                        obop_storage_modules::modsql::SNAPSHOT_STATEMENT_MS + 60_000
                     ))?;
-                    out = modbackup::export(tx, &name, m, batch, &mut *sink)?;
+                    out = obop_storage_modules::modbackup::export(tx, &name, m, batch, &mut *sink)?;
                 }
                 _ => {
-                    let found = modbackup::schemas_with_tables(tx)?;
+                    let found = obop_storage_modules::modbackup::schemas_with_tables(tx)?;
                     if !found.is_empty() {
                         return Err(PErr::Msg(format!(
                             "module_rows_not_backed_up: the database holds tables of module SQL ({}), and this backup was given no module pool to read them with; a backup without them would restore a ledger whose tables are gone. Run the backup with a build that has the modules and OBOP_MODULE_DATABASE_URL set (D99)",
@@ -1584,13 +1584,15 @@ impl Backend for Pg {
         Ok(out)
     }
     fn module_tables(&self, schema: &str) -> Result<Vec<ModuleTable>> {
-        self.main
-            .read(Class::List, |c| modbackup::tables(c, schema))
+        self.main.read(Class::List, |c| {
+            obop_storage_modules::modbackup::tables(c, schema)
+        })
     }
     fn module_wipe(&self, schema: &str, readers: &[String]) -> Result<()> {
         // The wipe opens its own transaction on the connection it is given.
-        self.main
-            .run(Class::Batch, |c| modbackup::wipe(c, schema, readers))
+        self.main.run(Class::Batch, |c| {
+            obop_storage_modules::modbackup::wipe(c, schema, readers)
+        })
     }
     fn module_load(
         &self,
@@ -1599,8 +1601,9 @@ impl Backend for Pg {
     ) -> Result<Vec<TableFacts>> {
         // The load opens its own transaction (it needs savepoint-free control of the settings),
         // so it takes the long lane and a connection and leaves the pool's transaction alone.
-        self.main
-            .run(Class::Batch, |c| modbackup::load(c, job, next))
+        self.main.run(Class::Batch, |c| {
+            obop_storage_modules::modbackup::load(c, job, next)
+        })
     }
     fn import(
         &self,

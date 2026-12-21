@@ -21,17 +21,15 @@
 //! open sign-in on, the binding also keeps the admitted address and the name).
 
 pub mod open;
-pub mod verify;
+pub use obop_auth_protocols::oidc::verify;
 
 #[cfg(any(test, feature = "test-support"))]
-pub mod soft;
+pub use obop_auth_protocols::oidc::soft;
 
 #[cfg(test)]
 mod open_tests;
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod verify_tests;
 
 use crate::mfa::SessionError;
 use crate::webauthn::sha256;

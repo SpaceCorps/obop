@@ -22,7 +22,7 @@
 //! the feature is off and nothing says so. The test `tracked_forwards_every_backend_method` reads
 //! the trait and this file and fails for any method that is not in the list below; its sibling
 //! `the_other_wrappers_forward_every_backend_method_too` does the same for `Guarded`, for the
-//! `Flaky` of `testing` and for the `Flaky` of `obop-ops` (it reads that file by path).
+//! `Flaky` of `testing` and for the `Flaky` of `obop-ops-testkit` (it reads that file by path).
 
 use crate::ctx::{self, WriteCtx};
 use crate::history::{
@@ -730,10 +730,10 @@ mod tests {
         for (src, header) in [
             (include_str!("guard.rs"), "impl Backend for Guarded {"),
             (include_str!("testing.rs"), "impl Backend for Flaky {"),
-            // The test double of obop-ops wraps stores that `open` returns (Tracked ones), so a
+            // The test double of obop-ops-testkit wraps stores that `open` returns (Tracked ones), so a
             // method it does not forward is silently the trait's default for its tests.
             (
-                include_str!("../../obop-ops/src/testkit.rs"),
+                include_str!("../../obop-ops-testkit/src/lib.rs"),
                 "impl Backend for Flaky {",
             ),
         ] {

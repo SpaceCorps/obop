@@ -893,7 +893,7 @@ async fn the_purge_command_applies_retention_to_a_real_database() {
 
 // ---- Golden pins of the return page (S1a-0 of the branding work) -------------------------------
 
-use crate::mfa_tests::pin;
+use crate::pin;
 
 /// The whole answer of `GET uri` on the rig's router: status, headers and body, as one text.
 async fn answer_of(r: &Rig, uri: &str) -> String {

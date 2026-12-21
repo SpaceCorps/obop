@@ -1,0 +1,21 @@
+[package]
+name = "obop-pkg-catalog"
+description = "Package sources, catalogue validation and dependency resolution"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-pkg-manifest.workspace = true
+obop-registry.workspace = true
+obop-types.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+ureq = "3"
+
+[lints]
+workspace = true

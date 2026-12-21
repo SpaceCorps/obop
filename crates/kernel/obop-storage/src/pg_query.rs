@@ -14,13 +14,13 @@
 //! can quote data, so its first 200 characters are logged on the server and never returned.
 
 use crate::pg::Pg;
-use crate::pg_sql::{self, Param, Statement};
 use crate::pgpool::{Class, PErr, PR, connection_failed};
 use crate::spec::{
     AggGroup, AggPage, AggSpec, Cell, Col, CollName, CollTag, CollationProbe, Ident, Page, Pred,
     QueryCaps, QuerySpec, Slot, TextAnswer, TextAsk, Total, Vals,
 };
 use crate::{Ddl, Fields, J, Result, keyexpr, schema};
+use obop_storage_query::pg_sql::{self, Param, Statement};
 use postgres::Transaction;
 use postgres::error::SqlState;
 use postgres::types::ToSql;
@@ -54,10 +54,7 @@ impl State {
     pub(crate) fn new(ddl: Ddl) -> State {
         State {
             ddl,
-            caps: RwLock::new(QueryCaps {
-                pushdown: true,
-                ..QueryCaps::default()
-            }),
+            caps: RwLock::new(QueryCaps::pushdown()),
         }
     }
 
@@ -270,13 +267,7 @@ pub(crate) fn query(pg: &Pg, spec: &QuerySpec) -> Result<Option<Page>> {
         else {
             return Ok(None);
         };
-        Ok(Some(Page {
-            last: rows.last().map(|(id, _)| id.clone()),
-            rows,
-            total,
-            total_is_estimate: estimate,
-            overflow,
-        }))
+        Ok(Some(Page::from_rows(rows, total, estimate, overflow)))
     })
 }
 
@@ -287,7 +278,7 @@ fn query_after(
     pg: &Pg,
     spec: &QuerySpec,
     bound: &crate::keyset::Bound,
-    layouts: &dyn crate::pg_sql::Layouts,
+    layouts: &dyn pg_sql::Layouts,
 ) -> Result<Option<Page>> {
     let want = spec.limit.ok_or("a keyset page needs a limit")?;
     if spec.offset != 0 {
@@ -322,13 +313,7 @@ fn query_after(
         let Some((total, estimate)) = total_of(tx, spec, &counted, None)? else {
             return Ok(None);
         };
-        Ok(Some(Page {
-            last: rows.last().map(|(id, _)| id.clone()),
-            rows,
-            total,
-            total_is_estimate: estimate,
-            overflow: false,
-        }))
+        Ok(Some(Page::from_rows(rows, total, estimate, false)))
     })
 }
 
@@ -401,10 +386,7 @@ pub(crate) fn aggregate_query(pg: &Pg, spec: &AggSpec) -> Result<Option<AggPage>
             Err(Failure::Error(e)) => return Err(e),
         };
         if rows.len() > max {
-            return Ok(Some(AggPage {
-                overflow: true,
-                ..AggPage::default()
-            }));
+            return Ok(Some(AggPage::overflow()));
         }
         let mut groups = Vec::with_capacity(rows.len());
         let mut total = 0u64;
@@ -431,11 +413,7 @@ pub(crate) fn aggregate_query(pg: &Pg, spec: &AggSpec) -> Result<Option<AggPage>
                 measures,
             });
         }
-        Ok(Some(AggPage {
-            groups,
-            total,
-            overflow: false,
-        }))
+        Ok(Some(AggPage::from_groups(groups, total)))
     })
 }
 
@@ -674,12 +652,9 @@ pub(crate) fn ensure(pg: &Pg, probe: &CollationProbe) -> Result<QueryCaps> {
             }
             present = visible(c)?;
         }
-        let mut caps = QueryCaps {
-            pushdown: true,
-            lower,
-            checked: true,
-            ..QueryCaps::default()
-        };
+        let mut caps = QueryCaps::pushdown();
+        caps.lower = lower;
+        caps.checked = true;
         for (tag, expected) in &probe.expected {
             if !present.iter().any(|n| n == tag.collation()) {
                 continue;

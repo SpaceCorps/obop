@@ -2,7 +2,7 @@
 //! operator. Database access is the authority here, as for `admin create`; every change is
 //! written to the security log with the actor `operator`.
 
-use super::{Exit, Opts, clone_opts, csv, fail, open_app};
+use super::{Exit, Opts, csv, fail, open_app};
 use crate::app::App;
 use obop_auth::Auth;
 use obop_commands::{ADMIN_GROUP, MfaApi, Principal};
@@ -11,7 +11,7 @@ use std::process::ExitCode;
 fn accounts_app(o: &Opts) -> Result<(App, Auth), ExitCode> {
     let app = open_app(&Opts {
         demo: false,
-        ..clone_opts(o)
+        ..o.clone()
     })?;
     let auth = Auth::new(app.store.backend());
     Ok((app, auth))

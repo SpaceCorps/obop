@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-cli.workspace = true
 obop-types.workspace = true
 obop-brand.workspace = true
 obop-registry.workspace = true
@@ -61,6 +62,7 @@ testkit = []
 workspace = true
 
 [dev-dependencies]
+obop-cli = { workspace = true, features = ["test-support"] }
 obop-import-oas = { workspace = true, features = ["test-support"] }
 obop-sie.workspace = true
 base64 = "0.22"

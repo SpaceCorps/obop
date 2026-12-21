@@ -1412,6 +1412,7 @@ dependencies = [
  "obop-auth",
  "obop-blob-gdrive",
  "obop-brand",
+ "obop-cli",
  "obop-commands",
  "obop-community",
  "obop-connectors",
@@ -1474,13 +1475,51 @@ dependencies = [
  "argon2",
  "getrandom 0.4.3",
  "hmac",
+ "obop-auth-protocols",
  "obop-commands",
  "obop-keys",
  "obop-storage",
  "obop-types",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "obop-auth-protocols"
+version = "0.2.3"
+dependencies = [
+ "getrandom 0.4.3",
+ "hmac",
+ "obop-command-api",
  "ring",
  "serde_json",
  "sha1",
+ "sha2",
+]
+
+[[package]]
+name = "obop-backup"
+version = "0.2.3"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "obop-keys",
+ "obop-migrate",
+ "obop-storage",
+ "obop-types",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "obop-backup-schedule"
+version = "0.2.3"
+dependencies = [
+ "obop-backup",
+ "obop-keys",
+ "obop-migrate",
+ "obop-storage",
+ "serde_json",
  "sha2",
 ]
 
@@ -1507,15 +1546,82 @@ dependencies = [
 ]
 
 [[package]]
-name = "obop-commands"
+name = "obop-cli"
+version = "0.2.3"
+dependencies = [
+ "obop-commands",
+ "obop-pkg",
+ "obop-registry",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-command-api"
+version = "0.2.3"
+dependencies = [
+ "obop-masking",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "obop-values",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "obop-command-brand"
+version = "0.2.3"
+dependencies = [
+ "obop-brand",
+ "obop-command-api",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-command-query"
+version = "0.2.3"
+dependencies = [
+ "icu_collator",
+ "icu_locale",
+ "obop-command-api",
+ "obop-registry",
+ "obop-storage",
+ "obop-values",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-command-sign"
 version = "0.2.3"
 dependencies = [
  "getrandom 0.4.3",
- "icu_collator",
- "icu_locale",
  "lopdf",
+ "sha2",
+]
+
+[[package]]
+name = "obop-command-validation"
+version = "0.2.3"
+dependencies = [
+ "obop-command-api",
+ "obop-registry",
+ "obop-storage",
+ "obop-values",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-commands"
+version = "0.2.3"
+dependencies = [
+ "icu_locale",
  "obop-blob-gdrive",
- "obop-brand",
+ "obop-command-api",
+ "obop-command-brand",
+ "obop-command-query",
+ "obop-command-sign",
+ "obop-command-validation",
  "obop-keys",
  "obop-masking",
  "obop-media",
@@ -1532,17 +1638,52 @@ dependencies = [
 name = "obop-community"
 version = "0.2.3"
 dependencies = [
+ "form_urlencoded",
+ "obop-auth",
+ "obop-commands",
+ "obop-community-data",
+ "obop-community-render",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-community-data"
+version = "0.2.3"
+dependencies = [
+ "obop-community-render",
+ "obop-storage",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "obop-community-render"
+version = "0.2.3"
+dependencies = [
  "ammonia",
  "form_urlencoded",
  "getrandom 0.4.3",
- "obop-auth",
- "obop-commands",
- "obop-storage",
- "postgres",
  "pulldown-cmark",
  "serde_json",
  "sha2",
- "ureq",
+]
+
+[[package]]
+name = "obop-connector-core"
+version = "0.2.3"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "hmac",
+ "obop-keys",
+ "obop-outbound",
+ "obop-storage",
+ "obop-types",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "url",
 ]
 
 [[package]]
@@ -1550,20 +1691,15 @@ name = "obop-connectors"
 version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
- "chacha20poly1305",
- "getrandom 0.4.3",
- "hkdf",
  "hmac",
  "obop-commands",
- "obop-keys",
- "obop-masking",
+ "obop-connector-core",
+ "obop-outbound",
  "obop-registry",
  "obop-storage",
  "obop-types",
  "serde_json",
  "sha2",
- "subtle",
- "ureq",
  "url",
  "uuid",
 ]
@@ -1600,6 +1736,10 @@ dependencies = [
  "obop-commands",
  "obop-community",
  "obop-connectors",
+ "obop-http-openapi",
+ "obop-http-routes",
+ "obop-http-session",
+ "obop-http-signing",
  "obop-keys",
  "obop-mcp",
  "obop-migrate",
@@ -1614,6 +1754,44 @@ dependencies = [
  "tower",
  "tower-http",
  "url",
+]
+
+[[package]]
+name = "obop-http-openapi"
+version = "0.2.3"
+dependencies = [
+ "obop-brand",
+ "obop-commands",
+ "obop-mcp",
+ "obop-types",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-http-routes"
+version = "0.2.3"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "obop-http-session"
+version = "0.2.3"
+dependencies = [
+ "obop-commands",
+ "obop-keys",
+ "obop-storage",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "obop-http-signing"
+version = "0.2.3"
+dependencies = [
+ "obop-commands",
+ "obop-oauth",
+ "sha2",
 ]
 
 [[package]]
@@ -1718,11 +1896,16 @@ name = "obop-migrate"
 version = "0.2.3"
 dependencies = [
  "obop-keys",
+ "obop-migration-sql",
  "obop-storage",
  "obop-types",
  "serde_json",
  "sha2",
 ]
+
+[[package]]
+name = "obop-migration-sql"
+version = "0.2.3"
 
 [[package]]
 name = "obop-native"
@@ -1754,9 +1937,9 @@ dependencies = [
 name = "obop-ops"
 version = "0.2.3"
 dependencies = [
- "base64 0.22.1",
- "flate2",
  "fs4",
+ "obop-backup",
+ "obop-backup-schedule",
  "obop-connectors",
  "obop-keys",
  "obop-migrate",
@@ -1765,6 +1948,14 @@ dependencies = [
  "postgres",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-outbound"
+version = "0.2.3"
+dependencies = [
+ "ureq",
+ "url",
 ]
 
 [[package]]
@@ -1786,6 +1977,33 @@ version = "0.2.3"
 dependencies = [
  "obop-commands",
  "obop-migrate",
+ "obop-pkg-catalog",
+ "obop-pkg-manifest",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "obop-pkg-catalog"
+version = "0.2.3"
+dependencies = [
+ "obop-pkg-manifest",
+ "obop-registry",
+ "obop-types",
+ "serde",
+ "serde_json",
+ "toml",
+ "ureq",
+]
+
+[[package]]
+name = "obop-pkg-manifest"
+version = "0.2.3"
+dependencies = [
+ "obop-command-api",
  "obop-registry",
  "obop-storage",
  "obop-types",
@@ -1793,7 +2011,6 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
- "ureq",
 ]
 
 [[package]]
@@ -1836,13 +2053,22 @@ version = "0.2.3"
 name = "obop-site"
 version = "0.2.3"
 dependencies = [
+ "obop-brand",
+ "obop-commands",
+ "obop-media",
+ "obop-site-render",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-site-render"
+version = "0.2.3"
+dependencies = [
  "ammonia",
  "form_urlencoded",
  "getrandom 0.4.3",
  "obop-brand",
- "obop-commands",
- "obop-media",
- "obop-storage",
  "pulldown-cmark",
  "serde_json",
  "sha2",
@@ -1852,15 +2078,53 @@ dependencies = [
 name = "obop-storage"
 version = "0.2.3"
 dependencies = [
- "obop-values",
+ "obop-storage-modules",
+ "obop-storage-pool",
+ "obop-storage-query",
+ "obop-storage-records",
  "postgres",
  "rusqlite",
- "rustls",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-storage-modules"
+version = "0.2.3"
+dependencies = [
+ "obop-storage-pool",
+ "obop-storage-records",
+ "postgres",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-storage-pool"
+version = "0.2.3"
+dependencies = [
+ "postgres",
+ "rustls",
+ "serde_json",
  "tokio",
  "tokio-rustls",
  "webpki-roots",
+]
+
+[[package]]
+name = "obop-storage-query"
+version = "0.2.3"
+dependencies = [
+ "obop-storage-records",
+ "obop-values",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "obop-storage-records"
+version = "0.2.3"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

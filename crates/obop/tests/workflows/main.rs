@@ -2,6 +2,8 @@
 
 use obop::app;
 
+mod bank_matching_tests;
+
 mod app_ids_tests;
 mod appointments_capacity_tests;
 mod events_tests;

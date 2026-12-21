@@ -8,11 +8,11 @@ Every instance can serve a **public website and web shop** to ordinary visitors:
 
 | Piece | Where |
 |---|---|
-| Declaration (`[model.public]`), gate | `crates/kernel/obop-pkg/src/manifest.rs`, `crates/kernel/obop-commands/src/public.rs` (`PublicSpec::check`) |
+| Declaration (`[model.public]`), gate | `crates/kernel/obop-pkg-manifest/src/manifest.rs`, `crates/kernel/obop-commands/src/public.rs` (`PublicSpec::check`) |
 | The anonymous door: reads, submissions, receipts, rate limits | `obop_commands::PublicApi` |
 | Rendering, routes, SEO, i18n, theme, seed (no web framework) | `crates/kernel/obop-site` (`Site::handle(&Req) -> Resp`) |
 | Images and files: storage, validation, thumbnails | `crates/kernel/obop-storage/src/blob.rs`, `crates/kernel/obop-media`, `crates/kernel/obop-commands/src/blobs.rs` |
-| Payments: providers, webhook, refunds, release of stock | `crates/kernel/obop-payments`, the port in `crates/kernel/obop-commands/src/pay.rs`, the door in `crates/kernel/obop-http/src/payments.rs` |
+| Payments: providers, webhook, refunds, release of stock | `crates/kernel/obop-payments`, the port in `crates/kernel/obop-command-api/src/pay.rs`, the door in `crates/kernel/obop-http/src/payments.rs` |
 | axum adapter and serving layout | `crates/kernel/obop-http/src/public.rs` |
 | CLI | `crates/obop/src/lib.rs` (`serve --public-site`, `site seed|set|show`) |
 

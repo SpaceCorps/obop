@@ -744,7 +744,7 @@ mod tests {
 
     /// With no brand set the instructions are the text the server has always sent: the lead that
     /// names obop, then the rest. (The result as a whole is also held byte for byte by the golden
-    /// pin of `initialize` in `crates/obop/src/mcp_tests.rs`.)
+    /// pin of `initialize` in `crates/obop/tests/surfaces/mcp_tests.rs`.)
     #[test]
     fn with_no_brand_the_instructions_are_what_the_server_has_always_sent() {
         let text = instructions(&Brand::default());

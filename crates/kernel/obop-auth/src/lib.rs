@@ -22,8 +22,7 @@ mod passkey;
 pub mod seal;
 pub mod service;
 mod setup;
-pub mod totp;
-pub mod webauthn;
+pub use obop_auth_protocols::{totp, webauthn};
 
 pub use account::{MIN_PASSWORD_CHARS, suggest_temporary_password};
 pub use admin::{ImportOutcome, ImportRow, clean_groups};

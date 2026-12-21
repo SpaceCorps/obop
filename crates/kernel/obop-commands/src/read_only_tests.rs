@@ -639,7 +639,8 @@ fn the_run_of_an_approved_call_holds_a_read_only_model_to_the_approver_too() {
     // The engine's own check, under the approval's: the actor of an approved call holds a group by
     // name only when the proposer and the approver both do (`Actor::from_input`).
     let mut input = m(vec![]);
-    crate::engine::Actor::of(&Principal::agent("svc", &[U, PUB], &[U, PUB])).stamp(
+    obop_command_api::input::stamp(
+        &crate::engine::Actor::of(&Principal::agent("svc", &[U, PUB], &[U, PUB])),
         match &mut input {
             Value::Map(x) => x,
             _ => unreachable!(),

@@ -4,7 +4,7 @@
 //! acceptance tests are the functions below.
 
 use crate::app::App;
-use crate::mfa_tests::{PW, post, token};
+use crate::login::{PW, post, token};
 use crate::route_client::{Got, bearer, call};
 use axum::body::Body;
 use axum::http::Request;

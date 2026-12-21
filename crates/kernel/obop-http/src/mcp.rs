@@ -1021,17 +1021,7 @@ pub(crate) async fn ai_catalog(State(s): State<Arc<HttpState>>, h: HeaderMap) ->
     )
 }
 
-/// What `x-mcp` in the OpenAPI document and the `Link` header of `/api/meta` advertise.
-pub fn x_mcp(base: &str) -> J {
-    json!({
-        "url": format!("{base}/mcp"),
-        "transport": "streamable-http",
-        "protocolVersions": obop_mcp::SUPPORTED_VERSIONS,
-        "authorization": "bearer",
-        "serverCard": format!("{base}/.well-known/mcp/server-card.json"),
-        "protectedResourceMetadata": format!("{base}/.well-known/oauth-protected-resource/mcp"),
-    })
-}
+pub use obop_http_openapi::x_mcp;
 
 #[cfg(test)]
 mod tests {

@@ -64,13 +64,10 @@ pub(crate) fn set_brand(app: &App) {
     assert_eq!(shown.brand().title("sv"), "MOHV Körjournal");
 }
 
-/// The reader of the app keeps a good read for two seconds (`DEFAULT_BOUND` in
-/// `obop-commands/src/brand/reader.rs`, which a test of this crate cannot shorten): wait until the
-/// cell that the read before `filled` made is stale. The loop is on the clock, so an early wake-up
-/// does not end it early. If the constant grows, the request that the test expects to be refused is
-/// answered 200 and the test fails loudly.
+/// A read made before `filled` is stale after the reader's actual cache bound.
+/// Check elapsed time in a loop so an early wake-up cannot end the wait early.
 pub(crate) fn wait_until_stale(filled: std::time::Instant) {
-    let stale = std::time::Duration::from_millis(2050);
+    let stale = obop_commands::brand::DEFAULT_BOUND + std::time::Duration::from_millis(50);
     while filled.elapsed() <= stale {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }

@@ -8,23 +8,16 @@
 //! declarations of the packages are the whole attack surface: whitelisted fields of published
 //! records, submissions restricted to declared fields, prices always taken from the listing.
 
-pub mod assets;
+use obop_site_render::countries;
+pub use obop_site_render::{assets, http, i18n, layout, md, pricing, settings, theme, util};
+
 mod checkout;
 mod content;
-mod countries;
-pub mod http;
-pub mod i18n;
-pub mod layout;
-pub mod md;
 mod media;
 mod orderpage;
-pub mod pricing;
 pub mod seed;
 mod seo;
-pub mod settings;
 mod shop;
-pub mod theme;
-pub mod util;
 
 use http::{Req, Resp};
 use i18n::{Lang, Source};

@@ -455,7 +455,7 @@ fn server_fields_cannot_be_overridden_by_the_visitor() {
 
 #[test]
 fn the_anonymous_principal_satisfies_no_group() {
-    let p = Principal::public();
+    let p = public_principal();
     assert!(!p.allows("t.user") && !p.allows(crate::ADMIN_GROUP));
     let (d, s) = (Dispatcher::new(), Store::new());
     d.register_crud(&module(), &s);

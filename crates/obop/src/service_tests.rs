@@ -2,7 +2,7 @@
 //! service key, what an agent can and cannot do with a key, the limits and the backup. Named
 //! acceptance tests are the functions below.
 
-use crate::accounts_tests::rig;
+use crate::accounts::rig;
 use crate::mfa_tests::{post, send, token};
 use crate::service_account::account_with_key;
 use axum::body::Body;
