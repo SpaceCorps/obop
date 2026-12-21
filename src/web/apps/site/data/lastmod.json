@@ -136,8 +136,8 @@
     "date": "2026-12-20"
   },
   "/blog/agent-autonomy-levels-in-obop/": {
-    "hash": "cb55c39fa80efd4a",
-    "date": "2026-12-20"
+    "hash": "bbf28fa353005044",
+    "date": "2026-12-21"
   },
   "/blog/backups-restore-and-migrations/": {
     "hash": "e4e37371604f7d55",
@@ -168,8 +168,8 @@
     "date": "2026-12-20"
   },
   "/blog/hosted-obop-with-an-ai-allowance-planned/": {
-    "hash": "bf883a2940578816",
-    "date": "2026-12-20"
+    "hash": "45fb32377b28f7bb",
+    "date": "2026-12-21"
   },
   "/blog/how-obop-agents-propose-and-people-approve/": {
     "hash": "4c8b867b135ed491",
@@ -220,12 +220,12 @@
     "date": "2026-12-17"
   },
   "/blog/self-hosting-obop-docker-postgresql/": {
-    "hash": "7fa8134e2ffe81b3",
-    "date": "2026-12-14"
+    "hash": "c5aa3c99e2034607",
+    "date": "2026-12-21"
   },
   "/blog/the-ai-agent-inside-obop/": {
-    "hash": "424ba7d51f502c21",
-    "date": "2026-12-20"
+    "hash": "85f9335ee61d0af6",
+    "date": "2026-12-21"
   },
   "/blog/what-obop-is-and-is-not-yet/": {
     "hash": "2238b275729a23b3",
@@ -240,8 +240,8 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "0c415b5ced4831a2",
-    "date": "2026-12-20"
+    "hash": "f7e8d954d07fec95",
+    "date": "2026-12-21"
   },
   "/contact/": {
     "hash": "b205daee2939e3ef",
@@ -392,16 +392,16 @@
     "date": "2026-12-04"
   },
   "/de/docs/getting-started/": {
-    "hash": "23f78be947075fa2",
-    "date": "2026-12-04"
+    "hash": "226d41f66a368081",
+    "date": "2026-12-21"
   },
   "/de/platform/": {
     "hash": "2bf4a4910e2fee1f",
     "date": "2026-12-04"
   },
   "/de/pricing/": {
-    "hash": "774d9a4060fe09ae",
-    "date": "2026-12-04"
+    "hash": "9059371e88ad3629",
+    "date": "2026-12-21"
   },
   "/de/search/": {
     "hash": "88f38b5a4c5629f3",
@@ -484,8 +484,8 @@
     "date": "2026-12-04"
   },
   "/docs/getting-started/": {
-    "hash": "6bc0fc566380bac3",
-    "date": "2026-12-04"
+    "hash": "cd04c5f9021b8c54",
+    "date": "2026-12-21"
   },
   "/docs/reference/cli/": {
     "hash": "9a3a3fed93108dcc",
@@ -500,8 +500,8 @@
     "date": "2026-12-04"
   },
   "/docs/reference/module-manifest/": {
-    "hash": "11b3e1b7899b71bf",
-    "date": "2026-12-04"
+    "hash": "72f4083eba029b61",
+    "date": "2026-12-21"
   },
   "/docs/reference/rest-api/": {
     "hash": "d92bf59b1c2fa069",
@@ -664,16 +664,16 @@
     "date": "2026-12-04"
   },
   "/es/docs/getting-started/": {
-    "hash": "290f76842deea3de",
-    "date": "2026-12-04"
+    "hash": "00d4e15039cdbb9d",
+    "date": "2026-12-21"
   },
   "/es/platform/": {
     "hash": "728c3c12426a853e",
     "date": "2026-12-04"
   },
   "/es/pricing/": {
-    "hash": "535af7095cedea71",
-    "date": "2026-12-04"
+    "hash": "ce2ba52c9718bd64",
+    "date": "2026-12-21"
   },
   "/es/search/": {
     "hash": "c7ecfd1936e8cdd1",
@@ -824,16 +824,16 @@
     "date": "2026-12-04"
   },
   "/fi/docs/getting-started/": {
-    "hash": "d07a176fe86a3ff6",
-    "date": "2026-12-04"
+    "hash": "3dd924b89f07fcf9",
+    "date": "2026-12-21"
   },
   "/fi/platform/": {
     "hash": "f3e0d0c072355485",
     "date": "2026-12-04"
   },
   "/fi/pricing/": {
-    "hash": "9eefe4af796b397d",
-    "date": "2026-12-04"
+    "hash": "18bc7f0df471794d",
+    "date": "2026-12-21"
   },
   "/fi/search/": {
     "hash": "114a37a321e7cbdd",
@@ -984,16 +984,16 @@
     "date": "2026-12-04"
   },
   "/fr/docs/getting-started/": {
-    "hash": "a8ca4e197775a6bf",
-    "date": "2026-12-04"
+    "hash": "a6b0d35639c2fb97",
+    "date": "2026-12-21"
   },
   "/fr/platform/": {
     "hash": "c38575f7cb95908b",
     "date": "2026-12-04"
   },
   "/fr/pricing/": {
-    "hash": "301258d598f4439c",
-    "date": "2026-12-04"
+    "hash": "89abe4eef1300abe",
+    "date": "2026-12-21"
   },
   "/fr/search/": {
     "hash": "9d73e2b2737fddf6",
@@ -1148,16 +1148,16 @@
     "date": "2026-12-04"
   },
   "/pl/docs/getting-started/": {
-    "hash": "e8aa69bc5bba04d3",
-    "date": "2026-12-04"
+    "hash": "7dfd0ed80638df89",
+    "date": "2026-12-21"
   },
   "/pl/platform/": {
     "hash": "dd7a6662d2f1bfe3",
     "date": "2026-12-04"
   },
   "/pl/pricing/": {
-    "hash": "7fa80f996453f3f7",
-    "date": "2026-12-04"
+    "hash": "caf1c7afd39c0a5f",
+    "date": "2026-12-21"
   },
   "/pl/search/": {
     "hash": "abf8dd68c6aead1b",
@@ -1168,8 +1168,8 @@
     "date": "2026-12-04"
   },
   "/pricing/": {
-    "hash": "6529d42fe68f1f4b",
-    "date": "2026-12-04"
+    "hash": "f76f4988775347e6",
+    "date": "2026-12-21"
   },
   "/privacy/": {
     "hash": "1461eb609b6968a6",
@@ -1332,16 +1332,16 @@
     "date": "2026-12-04"
   },
   "/sv/docs/getting-started/": {
-    "hash": "cc64b7bf9c5e33ba",
-    "date": "2026-12-04"
+    "hash": "63953fcab0baea69",
+    "date": "2026-12-21"
   },
   "/sv/platform/": {
     "hash": "5920cc20684064d5",
     "date": "2026-12-04"
   },
   "/sv/pricing/": {
-    "hash": "8b65c8f75d248766",
-    "date": "2026-12-04"
+    "hash": "963b84e535aff36a",
+    "date": "2026-12-21"
   },
   "/sv/search/": {
     "hash": "1c306f165ecaedf0",
