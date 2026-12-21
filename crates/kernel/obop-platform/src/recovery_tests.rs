@@ -1865,35 +1865,19 @@ fn a_subscription_that_ends_while_a_failed_attempt_is_cleaned_up_is_not_written_
 
 // ---- F3: the key changes of an instance, written first and applied after -----------------------------
 
-/// Deletes a SQLite file and its side files when the test is over.
-struct RemoveDb(std::path::PathBuf);
-
-impl Drop for RemoveDb {
-    fn drop(&mut self) {
-        for suffix in ["", "-wal", "-shm", "-journal"] {
-            let mut name = self.0.clone().into_os_string();
-            name.push(suffix);
-            let _ = std::fs::remove_file(std::path::PathBuf::from(name));
-        }
-    }
-}
-
 /// Run `body` on a rig over each store: memory, a SQLite file and, when `OBOP_TEST_POSTGRES_URL`
 /// is set, a scratch PostgreSQL database (the production store).
 fn each_backend(body: impl Fn(&str, Rig)) {
-    use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
-    static N: AtomicU32 = AtomicU32::new(0);
     body("memory", rig(RetryPolicy::instant()));
-    let path = std::env::temp_dir().join(format!(
-        "obop-p4-{}-{}.db",
-        std::process::id(),
-        N.fetch_add(1, SeqCst)
-    ));
-    let _clean = RemoveDb(path.clone());
-    let url = format!("sqlite://{}", path.display());
+    // The temporary path clears the database, its side files and the store's lock files when it
+    // is dropped. It is declared before the store, which is closed first.
+    let file = obop_storage::testing::TempPath::new("obop-p4");
     body(
         "sqlite",
-        rig_on(obop_storage::open(&url).unwrap(), RetryPolicy::instant()),
+        rig_on(
+            obop_storage::open(&file.url()).unwrap(),
+            RetryPolicy::instant(),
+        ),
     );
     if let Some(db) = obop_storage::testing::TestDb::new() {
         body(
