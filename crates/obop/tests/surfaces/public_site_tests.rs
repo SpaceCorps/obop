@@ -3,6 +3,7 @@
 //! REST API and the backoffice build under `/admin`.
 
 use crate::app::App;
+use crate::brand_row_tests::wait_until_stale;
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
 use obop_auth::Auth;
@@ -927,17 +928,6 @@ async fn flaky_shop_keeping(
         obop_http::public::PublicConfig::default(),
     );
     (flaky, app, router)
-}
-
-/// The bound of the reader's cell (`brand/reader.rs`, two seconds), as the tests of the logo route
-/// hold it: the dispatcher's reader has this bound and a test of this crate cannot shorten it.
-const READER_BOUND: std::time::Duration = obop_commands::brand::DEFAULT_BOUND;
-
-fn wait_until_stale(filled: std::time::Instant) {
-    let stale = READER_BOUND + std::time::Duration::from_millis(50);
-    while filled.elapsed() <= stale {
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
 }
 
 /// After a good read, a store that then fails: once the reader's cell has run out, the request that

@@ -11,6 +11,7 @@
 //! reading them, so a digest that moved cannot be re-pinned without the reason being visible.
 
 use crate::app::App;
+use crate::brand_row_tests::wait_until_stale;
 use crate::brand_row_tests::{FIELDS, set_brand};
 use axum::{
     body::Body,
@@ -1228,13 +1229,6 @@ async fn while_the_cell_is_fresh_a_failing_store_is_not_met() {
     panic!("five tries were each slower than 1.5 s: the machine cannot run this test");
 }
 
-/// The bound of the reader's cell: the constant `DEFAULT_BOUND` of
-/// `crates/kernel/obop-command-brand/src/brand/reader.rs`, itself (pinned at two seconds by
-/// `brand/tests/cache.rs`). The dispatcher's reader has this bound, and a test in this crate cannot
-/// make it shorter or expire the cell by hand. The tests below that wait for the cell to go stale
-/// wait for the bound the reader has, and not for a copy of it that could drift.
-const READER_BOUND: std::time::Duration = obop_commands::brand::DEFAULT_BOUND;
-
 /// A `GET /healthz` that the runtime's worker must poll, answered within `bound`, and the answer.
 /// The test body runs on the thread that drives the runtime (`block_on`), not on a worker, so a
 /// request polled there is not delayed by a worker that is held in the store; a task spawned on
@@ -1254,18 +1248,6 @@ async fn healthz_within(router: &axum::Router, bound: std::time::Duration, why: 
         started.elapsed()
     );
     answer
-}
-
-/// Returns when the cell that the read before `filled` made is stale. `filled` is an instant taken
-/// after that read: the cell is dated from the start of the read, so it is at least as old as
-/// `filled` is, and it is stale once the bound has gone by since `filled`, however long the machine
-/// took between the read and the instant. The loop is on the clock, so an early wake-up does not
-/// end it early.
-fn wait_until_stale(filled: std::time::Instant) {
-    let stale = READER_BOUND + std::time::Duration::from_millis(50);
-    while filled.elapsed() <= stale {
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
 }
 
 /// After a good read, a store that then fails: once the cell has expired, the request that runs the

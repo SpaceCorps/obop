@@ -7,6 +7,7 @@
 
 use crate::app::App;
 use crate::brand_row_tests::set_brand;
+use crate::brand_row_tests::wait_until_stale;
 use crate::shell_pin_tests::{Mounted, exact, mounted, mounted_over};
 use axum::{body::Body, http::Request};
 use http_body_util::BodyExt;
@@ -380,16 +381,6 @@ async fn with_the_store_failing_the_index_is_a_503_also_for_an_instance_with_no_
 
 /// The wait that a refill needs for the cell to be stale: the bound of the reader the server builds.
 const READER_BOUND: std::time::Duration = obop_commands::brand::DEFAULT_BOUND;
-
-/// Waits until the cell, which was filled before `filled` was taken, is stale. A lower bound and no
-/// budget: no test passes or fails on how long this takes, and the cell cannot be made older from
-/// here (`Reader::back_date` is for the tests of its own crate), so the two seconds are waited.
-fn wait_until_stale(filled: std::time::Instant) {
-    let stale = READER_BOUND + std::time::Duration::from_millis(50);
-    while filled.elapsed() <= stale {
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
 
 /// After a good read, a store that then fails: once the cell has expired, the request that runs the
 /// refill meets the fault and is answered 503 with `Retry-After`, never with a shell that says

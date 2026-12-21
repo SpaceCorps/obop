@@ -2,9 +2,10 @@
 //! the REST routes under `/api/auth/users`, and the same changes as `user_account` commands that
 //! an agent can only propose. Named acceptance tests: `rest_*`, `agents_*`, `cli_*`.
 
-pub(crate) use crate::accounts::rig;
+use crate::accounts::rig;
 use crate::login::{PW, post, send, token};
 use obop_auth::Auth;
+use obop_commands::Authenticator;
 use serde_json::{Value as J, json};
 
 async fn get(r: &axum::Router, t: &str, path: &str) -> (u16, J) {

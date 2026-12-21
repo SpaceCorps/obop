@@ -8,7 +8,6 @@ mod brand_row_tests;
 mod lead;
 #[path = "../support/login.rs"]
 mod login;
-#[path = "../support/pin.rs"]
 mod pin;
 
 mod brand_docs_tests;
@@ -17,6 +16,7 @@ mod drive_tests;
 mod health_tests;
 mod mcp_tests;
 mod one_way_tests;
+mod openapi_tests;
 mod plans_http_tests;
 mod public_site_tests;
 mod shell_pin_tests;
