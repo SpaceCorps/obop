@@ -891,43 +891,14 @@ Front-end budgets (all targets, [R19 s12]): shell JavaScript at most 250 kB gzip
 
 ## 15. Repository layout
 
-One repository: a Cargo workspace plus a pnpm workspace whose packages live under `web/` (the pnpm files sit at the repository root; names Proposed, as in [ENGINEERING.md](ENGINEERING.md)). Every directory is Apache-2.0 (OR-1, D1): there is no `ee` tree, no separately licensed SDK and no commercial artefact. `LICENSE` and `NOTICE` sit at the repository root and source files carry an SPDX identifier. A `*` marks a crate name that is a Proposal; all other kernel names come from DECISIONS section 5.1.
+The Cargo and pnpm workspaces live together in `src/`. See [ENGINEERING.md](ENGINEERING.md) for the current layout. The tree below includes proposed additions. Every directory is Apache-2.0 (OR-1, D1): there is no `ee` tree, no separately licensed SDK and no commercial artefact. `LICENSE` and `NOTICE` sit at the repository root and source files carry an SPDX identifier. A `*` marks a crate name that is a Proposal; all other kernel names come from DECISIONS section 5.1.
 
 ```
 obop/
-  Cargo.toml  Cargo.lock  # workspace: edition 2024, resolver 3, [workspace.dependencies], [workspace.lints]
-  rust-toolchain.toml     # exact channel (1.99.0 on 2026-10-27)
-  deny.toml  clippy.toml  .cargo/config.toml
   SECURITY.md  CONTRIBUTING.md  LICENSE  NOTICE   # LICENSE (Apache-2.0) and NOTICE exist (OR-1); SECURITY.md before the first public release (D33)
   CLAUDE.md  AGENTS.md*   # instructions for agents that contribute (AGENTS.md Proposed, spec/cli.md 5.4)
   .github/                # workflows (required DCO sign-off check, D82, not built yet), CODEOWNERS, PR template with the clean-room attestation (Proposed)
-  crates/
-    kernel/               # W0
-      obop-types  obop-macros*  obop-calc*  obop-testkit
-      obop-registry  obop-domain*  obop-schema*  obop-cel*
-      obop-orm  obop-security  obop-events  obop-jobs  obop-i18n  obop-storage  obop-telemetry*
-      obop-http  obop-mcp*  obop-cli*  obop-bus-notifier
-    modules/              # first-party X5 modules: <m>-api and <m> per module
-      base  product  mail  pricing                                                # W0-W1
-      account  tax  invoicing  payment  bank  edi  l10n  l10n_de  crm  sales  stock   # W1 (D86)
-      sale_stock  stock_account                                                   # W1 bridges
-      portal  automation  purchase  purchase_stock                                # W2
-      analytic  analytics  project  timesheet  ...  (W3 and later per DECISIONS section 5.1)
-    platform/
-      obop-report  obop-wasm-host  obop-ext-sdk  obop-pkg*  obop-compat  obop-edge  obop-importers*
-    obop/                 # the binary: roles, the CLI entry point, generated module list
-    xtask/                # dependency law, architecture lints, codegen drivers
-  wit/obop-ext/           # WIT worlds (W3)
-  packs/l10n-de/          # signed data pack: obop.toml, data, golden cases (more per wave)
-  pnpm-workspace.yaml  pnpm-lock.yaml  .node-version  package.json (packageManager pin)   # repo root, as in R07 s3.13 and ENGINEERING.md
-  web/                    # the only Vite+ root (vp default package target)
-    vite.config.ts  config/   # config factory and test re-export: the only files importing vite-plus
-    apps/
-      backoffice/         # React 19 SPA
-      storefront/         # Vite islands plus Rust-rendered blocks (Proposed, D14)
-      pos-shell/          # Tauri 2 shell (W3)
-      mileage-app/        # React Native (Expo) app, the first native app; in the planned host design its code would be the Mileage module of the host, and where that code lives is not ruled (D87, D93, Proposed; spec/mobile.md, spec/mobile-host.md)
-      docs/               # VitePress 2, plain Markdown, pages generated from the registry
+  docs/               # VitePress 2, plain Markdown, pages generated from the registry
     packages/
       meta  rpc  domain  i18n-core            # framework-neutral TypeScript
       client  tokens  trip-core                # D87, Proposed: shared by the web and the mobile app, in the planned host design a module of the host (D93; spec/mobile.md 8.1)
@@ -936,8 +907,39 @@ obop/
       e2e                                      # Playwright suites
     generated/            # openapi.json, meta/*.ts: committed, diff-gated
   docs/                   # documentation and research corpus
-  examples/               # compiled documentation examples, embedded by VitePress (ENGINEERING.md 2.1)
   rfcs/                   # RFCs: NNNN-title.md (ENGINEERING.md 2.1)
+  Dockerfile  docker-compose.yml
+  src/
+    Cargo.toml  Cargo.lock  # workspace: edition 2024, resolver 3, [workspace.dependencies], [workspace.lints]
+    rust-toolchain.toml     # exact channel (1.99.0 on 2026-10-27)
+    deny.toml  clippy.toml  .cargo/config.toml
+    crates/
+      kernel/               # W0
+        obop-types  obop-macros*  obop-calc*  obop-testkit
+        obop-registry  obop-domain*  obop-schema*  obop-cel*
+        obop-orm  obop-security  obop-events  obop-jobs  obop-i18n  obop-storage  obop-telemetry*
+        obop-http  obop-mcp*  obop-cli*  obop-bus-notifier
+      modules/              # first-party X5 modules: <m>-api and <m> per module
+        base  product  mail  pricing                                                # W0-W1
+        account  tax  invoicing  payment  bank  edi  l10n  l10n_de  crm  sales  stock   # W1 (D86)
+        sale_stock  stock_account                                                   # W1 bridges
+        portal  automation  purchase  purchase_stock                                # W2
+        analytic  analytics  project  timesheet  ...  (W3 and later per DECISIONS section 5.1)
+      platform/
+        obop-report  obop-wasm-host  obop-ext-sdk  obop-pkg*  obop-compat  obop-edge  obop-importers*
+      obop/                 # the binary: roles, the CLI entry point, generated module list
+      xtask/                # dependency law, architecture lints, codegen drivers
+    wit/obop-ext/           # WIT worlds (W3)
+    packs/l10n-de/          # signed data pack: obop.toml, data, golden cases (more per wave)
+    pnpm-workspace.yaml  pnpm-lock.yaml  .node-version  package.json (packageManager pin)
+    web/                    # the only Vite+ root (vp default package target)
+      vite.config.ts  config/   # config factory and test re-export: the only files importing vite-plus
+      apps/
+        backoffice/         # React 19 SPA
+        storefront/         # Vite islands plus Rust-rendered blocks (Proposed, D14)
+        pos-shell/          # Tauri 2 shell (W3)
+        mileage-app/        # React Native (Expo) app, the first native app; in the planned host design its code would be the Mileage module of the host, and where that code lives is not ruled (D87, D93, Proposed; spec/mobile.md, spec/mobile-host.md)
+        examples/               # compiled documentation examples, embedded by VitePress (ENGINEERING.md 2.1)
 ```
 
 | Group | Contents | Kind | Wave |

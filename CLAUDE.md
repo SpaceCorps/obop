@@ -32,6 +32,8 @@ The owner's rulings of 2026-10-01 (OR-1 to OR-21), 2026-10-27 (OR-22 to OR-34), 
 
 ## Layout
 
+Run Cargo, Vite+ and the deployment scripts from `src/`. Code paths in this guide are relative to that workspace. The repository root contains `docs/`, `daily/`, `.github/`, the Docker entry points, `LICENSE` and `NOTICE`. Use the repository root as the Docker build context.
+
 - `README.md` — entry point and document map. `LICENSE`, `NOTICE` — Apache-2.0 text and attribution (OR-1).
 - `docs/PRODUCT.md` — master product description. `docs/DECISIONS.md` — binding decision register (wins over the research where they differ); its sections "Owner rulings (2026-10-01)" and "Owner rulings (2026-10-27)" hold OR-1 to OR-38, OR-40 to OR-52 and win over every Proposed position.
 - `docs/CONVENTIONS.md` — naming and contract authority (identifiers, events, permission groups, data classes, ports); it ranks below `docs/DECISIONS.md` and above every other document.

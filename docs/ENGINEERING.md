@@ -137,15 +137,20 @@ Typed commands this document relies on (spec/cli.md section 3; each is also a RE
 
 ### 2.1 Layout
 
-One repository holds a Cargo workspace and a pnpm workspace (after [R07 s3.13]; names Proposed; the full tree is in [ARCHITECTURE.md](ARCHITECTURE.md) section 15, which governs):
+The Cargo and pnpm workspaces share [`src/`](../src/). Start there for Cargo and Vite+ commands. Source paths below are relative to the workspace. The [architecture guide](ARCHITECTURE.md) also lists proposed directories.
 
 ```text
-LICENSE  NOTICE  SECURITY.md  CONTRIBUTING.md  AGENTS.md   # Apache-2.0 text and attribution (OR-1); policies; agent instructions (Proposed, spec/cli.md 5.4)
-Cargo.toml  rust-toolchain.toml  deny.toml   # workspace, exact toolchain, supply-chain policy
-crates/      # kernel, module (*-api plus implementation), platform crates including the CLI and the plugin-registry client (names: ARCHITECTURE section 15); xtask/ (dependency law, migration-tag lint, generated-file checks)
-pnpm-workspace.yaml  pnpm-lock.yaml  .node-version   # the only JS lockfile is pnpm-lock.yaml
-web/         # vite.config.ts; config/ (the only vite-plus importers: config factory and test re-export); apps/docs is the VitePress site
-docs/  examples/  rfcs/   # specs and research; compiled examples; RFCs
+obop/
+  .github/  docs/  daily/
+  Dockerfile  docker-compose.yml  LICENSE  NOTICE  README.md  CLAUDE.md
+  src/
+    Cargo.toml  Cargo.lock  rust-toolchain.toml  deny.toml
+    package.json  pnpm-workspace.yaml  pnpm-lock.yaml  .node-version
+    crates/       # Rust kernel, business modules and application host
+    web/          # apps, shared packages and Vite+ configuration
+    packages/     # bundled business packages and translations
+    examples/     # native customer workspace
+    deploy/  design/  patches/  testdata/  daily/
 ```
 
 ### 2.2 Rust: Cargo workspace and pinned toolchain
