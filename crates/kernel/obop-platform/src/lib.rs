@@ -42,6 +42,8 @@ const AI_USAGE_UNAVAILABLE: &str = "The AI allowance is not available right now,
 /// keep events in order, and an older one must not undo a newer one (audit BIL5).
 const STATUS_EVENT_AT: &str = "stripe_event_at";
 const PLAN_EVENT_AT: &str = "stripe_plan_event_at";
+/// What `provision` answers when the record stopped being `provisioning` while the attempt ran.
+pub(crate) const NO_LONGER_SET_UP: &str = "the instance is no longer being set up";
 
 /// What became of a Stripe event that was read (`apply_event`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -586,6 +588,23 @@ impl Platform {
             // The new key supersedes whatever an old, refused deletion was still to remove.
             p.insert("ai_sync".into(), J::from(""));
             self.backend.update(TABLE, id, &p)?;
+            // The subscription may have ended while the key was being made: its end asked for a
+            // block when the record held no key, so the block found nothing to do. The record is
+            // read once more, now that the key is on it. An instance that is no longer being set
+            // up gets no service from this attempt: the key is blocked (the subscription ended),
+            // or deleted (anything else), and the attempt stops.
+            let now = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+            match status_of(&now) {
+                "provisioning" => {}
+                "suspended" => {
+                    self.sync_key(id, "block");
+                    return Err(NO_LONGER_SET_UP.into());
+                }
+                _ => {
+                    self.sync_key(id, "delete");
+                    return Err(NO_LONGER_SET_UP.into());
+                }
+            }
             ai = Some(provision::AiEnv {
                 base_url: llm.base_url(),
                 key: k.secret,

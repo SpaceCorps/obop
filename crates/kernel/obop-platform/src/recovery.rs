@@ -19,7 +19,7 @@
 //! The reason a set-up failed is kept on the record in `failure` (secrets taken out) and in the
 //! log. The customer sees a neutral sentence in `error`, never the provisioner's own text.
 
-use crate::{Platform, TABLE, now, provision};
+use crate::{Platform, TABLE, now, provision, status_of};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -477,11 +477,29 @@ impl Platform {
     }
 
     /// An attempt failed: clean up after it, count it, and decide what comes next.
+    ///
+    /// Only a record that is still `provisioning` is the set-up's to change. One that is not (the
+    /// customer ended the subscription while the attempt ran, so it is `suspended`) is left as
+    /// the event made it: the failure is not a failed set-up of a paid instance, so there is no
+    /// `failed`, no refund flag and no alert, and no second attempt. What the attempt made on the
+    /// provider's side is removed; its key keeps the fate the event gave it (blocked, or deleted).
     fn attempt_failed(self: &Arc<Self>, id: &str, reason: &str) -> Next {
         let reason = redact(reason);
         let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
             return Next::Over;
         };
+        let status = status_of(&f);
+        if status != "provisioning" {
+            // Stopped on purpose, before the provisioner was asked: the key just made was given
+            // its fate (blocked, or deleted) where it was made, and stays as it is. Any other
+            // failure cleans up all it made.
+            if reason == crate::NO_LONGER_SET_UP {
+                self.clean_up_service(id);
+            } else {
+                self.clean_up_attempt(id);
+            }
+            return self.left_alone(id, status, &reason);
+        }
         let n = f.get("provision_attempts").and_then(J::as_u64).unwrap_or(0) + 1;
         let paid = !f
             .get("stripe_subscription")
@@ -496,6 +514,9 @@ impl Platform {
         p.insert("provision_attempts".into(), J::from(n));
         p.insert("failure".into(), J::from(reason.as_str()));
         p.insert("attempt_started_at".into(), J::from(0u64));
+        // Every write below is made only while the record is still `provisioning`: the
+        // subscription can end during the clean-up, and the record is then the customer's.
+        let still = [("status", J::from("provisioning"))];
         if paid && n < MAX_ATTEMPTS {
             let delay = policy.delay_after(n);
             p.insert("phase".into(), J::from(RETRYING));
@@ -504,12 +525,16 @@ impl Platform {
                 // This thread goes on; its lease covers the wait.
                 p.insert("lease_until".into(), J::from(at + delay + policy.lease));
                 p.insert("next_attempt_at".into(), J::from(0u64));
-                self.finish_record(id, &p);
+                if !self.finish_record_if(id, &p, &still) {
+                    return self.left_alone(id, "no longer provisioning", &reason);
+                }
                 return Next::Again(delay);
             }
             p.insert("lease_until".into(), J::from(0u64));
             p.insert("next_attempt_at".into(), J::from(at + delay));
-            self.finish_record(id, &p);
+            if !self.finish_record_if(id, &p, &still) {
+                return self.left_alone(id, "no longer provisioning", &reason);
+            }
             return Next::Later;
         }
         // The last attempt: end the subscription so nothing more is charged, and say so.
@@ -525,7 +550,9 @@ impl Platform {
             (true, false) => SETUP_FAILED_CANCELLING,
         };
         p.insert("error".into(), J::from(sentence));
-        self.finish_record(id, &p);
+        if !self.finish_record_if(id, &p, &still) {
+            return self.left_alone(id, "no longer provisioning", &reason);
+        }
         if paid {
             self.alert(format!(
                 "paid instance {id} could not be set up; subscription {}; refund due",
@@ -539,10 +566,27 @@ impl Platform {
         Next::Over
     }
 
+    /// The record is no longer `provisioning` (`status`): the subscription ended while the
+    /// attempt ran, or the record moved on under it. What the record says is the customer's
+    /// act, not the set-up's: the sign of life (phase text and lease) is taken off and nothing
+    /// else is written, so the record keeps the status the event gave it.
+    fn left_alone(&self, id: &str, status: &str, reason: &str) -> Next {
+        eprintln!(
+            "platform: the set-up of instance {id} stopped ({reason}); the record is {status}, the subscription ended by the customer's own act, so nothing is written"
+        );
+        self.still_provisioning(id);
+        Next::Over
+    }
+
     /// Whatever a failed attempt left: the provisioner's half (a service, a database; the
     /// provisioner's `delete` finds them by name and is safe on what does not exist) and the
     /// AI key. A key the proxy would not delete is remembered and retried by the reconciler.
     fn clean_up_attempt(&self, id: &str) {
+        self.clean_up_service(id);
+        self.drop_key(id);
+    }
+
+    fn clean_up_service(&self, id: &str) {
         let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
             return;
         };
@@ -554,7 +598,6 @@ impl Platform {
                 redact(&e)
             );
         }
-        self.drop_key(id);
     }
 
     // ---- tearing an instance down ---------------------------------------------------------

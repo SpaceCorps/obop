@@ -4,10 +4,12 @@
 
 use super::*;
 use billing::{Call as StripeCall, FakeStripe};
-use llmproxy::LlmProxy as _;
+use llmproxy::LlmProxy;
 use llmproxy::{Call as ProxyCall, FakeProxy};
 use provision::Fake;
-use recovery::{RetryPolicy, SETUP_FAILED, SETUP_FAILED_CANCELLING, SETUP_FAILED_REFUNDED};
+use recovery::{
+    MAX_ATTEMPTS, RetryPolicy, SETUP_FAILED, SETUP_FAILED_CANCELLING, SETUP_FAILED_REFUNDED,
+};
 
 const T0: u64 = 1_800_000_000;
 
@@ -133,6 +135,82 @@ fn generates(r: &Rig) -> Vec<llmproxy::NewKey> {
             _ => None,
         })
         .collect()
+}
+
+/// The fake proxy with a hand on each call. A `before` hook runs once, on the thread that makes
+/// the call, right before the call is answered: another writer doing its part in the middle of
+/// this one. It does not run while the hook list is locked, so a hook may make calls of its own.
+struct Hooked {
+    inner: Arc<FakeProxy>,
+    before: std::sync::Mutex<Vec<(&'static str, Hook)>>,
+}
+
+type Hook = Box<dyn FnOnce() + Send>;
+
+impl Hooked {
+    /// Put a hooked proxy in front of the rig's fake: the log of `r.proxy` stays the one record.
+    fn on(r: &Rig) -> Arc<Hooked> {
+        let h = Arc::new(Hooked {
+            inner: r.proxy.clone(),
+            before: std::sync::Mutex::new(Vec::new()),
+        });
+        r.p.set_llmproxy(Some(h.clone()));
+        h
+    }
+
+    fn before(&self, op: &'static str, f: impl FnOnce() + Send + 'static) {
+        self.before.lock().unwrap().push((op, Box::new(f)));
+    }
+
+    fn run(&self, op: &str) {
+        let hook = {
+            let mut b = self.before.lock().unwrap();
+            b.iter().position(|(o, _)| *o == op).map(|i| b.remove(i).1)
+        };
+        if let Some(f) = hook {
+            f();
+        }
+    }
+}
+
+impl LlmProxy for Hooked {
+    fn generate(&self, key: &llmproxy::NewKey) -> Result<llmproxy::GeneratedKey, String> {
+        self.run("generate");
+        self.inner.generate(key)
+    }
+    fn update(&self, key_id: &str, limits: &llmproxy::KeyLimits) -> Result<(), String> {
+        self.run("update");
+        self.inner.update(key_id, limits)
+    }
+    fn block(&self, key_id: &str) -> Result<(), String> {
+        self.run("block");
+        self.inner.block(key_id)
+    }
+    fn unblock(&self, key_id: &str) -> Result<(), String> {
+        self.run("unblock");
+        self.inner.unblock(key_id)
+    }
+    fn delete(&self, key_id: &str) -> Result<(), String> {
+        self.run("delete");
+        self.inner.delete(key_id)
+    }
+    fn info(&self, key_id: &str) -> Result<llmproxy::KeyInfo, String> {
+        self.inner.info(key_id)
+    }
+    fn base_url(&self) -> String {
+        self.inner.base_url()
+    }
+}
+
+/// An end of the subscription of `name`, as Stripe sends it.
+fn subscription_ends(p: &Arc<Platform>, name: &str) {
+    deliver(
+        p,
+        "sub",
+        &json!({"id": format!("evt_{name}_gone"), "type": "customer.subscription.deleted",
+            "data": {"object": {"id": format!("sub_{name}")}}})
+        .to_string(),
+    );
 }
 
 #[test]
@@ -1018,7 +1096,11 @@ fn a_set_up_that_is_suspended_between_two_attempts_makes_no_second_key_and_no_se
     );
     let f = rec(&r.p, &id);
     assert_eq!(f["status"], "suspended", "it did not become failed");
-    assert_eq!(f["provision_attempts"], 1);
+    // The failure is not the set-up's to count: the record is the customer's (F2).
+    assert_eq!(
+        f.get("provision_attempts").and_then(J::as_u64).unwrap_or(0),
+        0
+    );
     assert_eq!(f["phase"], "", "nothing claims to be setting it up");
     assert_eq!(num(&r.p, &id, "lease_until"), 0);
     assert_eq!(cancels(&r), 0);
@@ -1026,7 +1108,7 @@ fn a_set_up_that_is_suspended_between_two_attempts_makes_no_second_key_and_no_se
 }
 
 #[test]
-fn an_instance_suspended_while_it_is_set_up_stays_suspended_and_the_key_made_since_is_blocked() {
+fn an_instance_suspended_before_its_key_exists_gets_a_blocked_key_and_no_service() {
     let r = rig(RetryPolicy::instant());
     // The set-up waits at its first call to the proxy, the making of the key.
     let hold = r.proxy.fail.lock().unwrap();
@@ -1051,21 +1133,38 @@ fn an_instance_suspended_while_it_is_set_up_stays_suspended_and_the_key_made_sin
         f["status"], "suspended",
         "the set-up did not make it running"
     );
-    assert_eq!(
-        f["url"], "https://acme-shop.fake.test",
-        "the service exists"
+    // The attempt read the record again once the key was on it, saw that it was no longer being
+    // set up, blocked the key and stopped: no minutes were spent on a service nobody will use.
+    assert!(
+        r.fake.created.lock().unwrap().is_empty(),
+        "no service was asked for"
     );
+    assert_eq!(f["url"], "");
     assert_eq!(
         (f["phase"].as_str().unwrap(), f["error"].as_str().unwrap()),
         ("", "")
     );
     assert_eq!(num(&r.p, &id, "lease_until"), 0);
+    assert_eq!(generates(&r).len(), 1);
     assert!(
         r.proxy.calls().contains(&ProxyCall::Block("hash-1".into())),
         "the key made after the end of the subscription is blocked: {:?}",
         r.proxy.calls()
     );
+    assert_eq!(
+        r.proxy.live_keys().len(),
+        1,
+        "the blocked key is kept, not deleted"
+    );
     assert_eq!(f["ai_sync"], "");
+    // The customer did not fail a set-up: no refund flag, no alert, no cancel, no attempt counted.
+    assert_ne!(f.get("refund_due"), Some(&json!(true)));
+    assert!(r.p.alerts().is_empty(), "{:?}", r.p.alerts());
+    assert_eq!(cancels(&r), 0);
+    assert_eq!(
+        f.get("provision_attempts").and_then(J::as_u64).unwrap_or(0),
+        0
+    );
 }
 
 #[test]
@@ -1645,4 +1744,106 @@ fn a_set_up_that_ends_after_the_subscription_did_leaves_the_instance_suspended_w
         "the key is blocked: {:?}",
         r.proxy.calls()
     );
+}
+
+// ---- F2: an attempt that fails or stops on a record the customer ended ---------------------------------
+
+/// An instance whose checkout was paid, with `attempts` set-up attempts already counted.
+fn pay_after(r: &Rig, name: &str, attempts: u64) -> String {
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, name, "solo", 2, true)
+            .unwrap();
+    r.p.patch(&i.id, &[("provision_attempts", J::from(attempts))])
+        .unwrap();
+    deliver(&r.p, name, &paid_checkout_body(name, &i.id));
+    i.id
+}
+
+#[test]
+fn the_last_attempt_that_fails_on_a_record_the_customer_ended_flags_no_refund() {
+    let r = rig(RetryPolicy::instant());
+    // The provisioner is about to be asked: hold its answer.
+    let mut gate = r.fake.fail_with.lock().unwrap();
+    let id = pay_after(&r, "acme-shop", MAX_ATTEMPTS - 1);
+    until("the attempt asks the provisioner", || {
+        *r.fake.create_calls.lock().unwrap() == 1
+    });
+    // The customer ends the subscription while the sixth and last attempt is on its way.
+    subscription_ends(&r.p, "acme-shop");
+    assert_eq!(status(&r.p, &id), "suspended");
+    *gate = Some("no capacity".into());
+    drop(gate);
+    idle(&r.p, &id);
+    let f = rec(&r.p, &id);
+    assert_eq!(f["status"], "suspended", "it did not become failed");
+    assert_ne!(
+        f.get("refund_due"),
+        Some(&json!(true)),
+        "nothing was paid for in vain"
+    );
+    assert!(r.p.alerts().is_empty(), "{:?}", r.p.alerts());
+    assert_eq!(
+        cancels(&r),
+        0,
+        "the customer ended the subscription already"
+    );
+    assert_eq!(
+        f["provision_attempts"],
+        MAX_ATTEMPTS - 1,
+        "the failure was not counted"
+    );
+    assert_eq!(f["error"], "");
+    assert_eq!(f["phase"], "");
+    assert_eq!(num(&r.p, &id, "lease_until"), 0);
+    assert!(
+        r.proxy.live_keys().is_empty(),
+        "the key of the failed attempt was cleaned up"
+    );
+}
+
+#[test]
+fn a_subscription_that_ends_while_a_failed_attempt_is_cleaned_up_is_not_written_over() {
+    // The first attempt fails and the subscription ends in the middle of its clean-up (a
+    // retry is next), and the last one does the same (`failed` and a refund are next).
+    for attempts in [0, MAX_ATTEMPTS - 1] {
+        let r = rig(RetryPolicy::instant());
+        *r.fake.fail_with.lock().unwrap() = Some("no capacity".into());
+        let hooked = Hooked::on(&r);
+        let p = r.p.clone();
+        // The key of the failed attempt is deleted in the clean-up: the subscription ends then.
+        hooked.before("delete", move || subscription_ends(&p, "acme-shop"));
+        let id = pay_after(&r, "acme-shop", attempts);
+        until("the subscription ended", || {
+            status(&r.p, &id) == "suspended"
+        });
+        idle(&r.p, &id);
+        let f = rec(&r.p, &id);
+        assert_eq!(
+            f["status"], "suspended",
+            "attempts {attempts}: it was written over"
+        );
+        assert_ne!(
+            f.get("refund_due"),
+            Some(&json!(true)),
+            "attempts {attempts}"
+        );
+        assert!(
+            r.p.alerts().is_empty(),
+            "attempts {attempts}: {:?}",
+            r.p.alerts()
+        );
+        assert_eq!(f["phase"], "", "attempts {attempts}");
+        assert_eq!(num(&r.p, &id, "lease_until"), 0, "attempts {attempts}");
+        assert_eq!(f["error"], "", "attempts {attempts}");
+        assert_eq!(
+            *r.fake.create_calls.lock().unwrap(),
+            1,
+            "attempts {attempts}: no second attempt"
+        );
+        assert_eq!(
+            f.get("provision_attempts").and_then(J::as_u64).unwrap_or(0),
+            attempts,
+            "attempts {attempts}: the failure was counted on a record that is not the set-up's"
+        );
+    }
 }
