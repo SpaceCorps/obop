@@ -1971,11 +1971,7 @@ fn a_commit_that_fails_leaves_no_row_no_history_and_no_audit_entry() {
     use obop_storage::testing::Flaky;
     let flaky = Flaky::new(obop_storage::open("memory:").unwrap());
     let backend = obop_storage::guarded(flaky.clone());
-    let bytes = obop_storage::blob::open_bytes("memory:", None).unwrap();
-    let store = Store {
-        blobs: Arc::new(obop_storage::blob::Catalog::new(backend.clone(), bytes)),
-        backend,
-    };
+    let store = Store::over(backend);
     let r = rig_for(store);
     r.track("item");
     let first = r.ok(

@@ -1,4 +1,4 @@
-use super::*;
+use super::{Build, Exit, ExitCode, Opts, fail, memory_app, open_app};
 
 /// The D41 install gate over every linked module: obop's own and the customer's of the build. A
 /// customer module may also earn a warning (`warn`), which does not fail the command.

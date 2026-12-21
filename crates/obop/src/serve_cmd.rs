@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Arc, Auth, Exit, Opts, authenticator, backup_cli, drive_source, fail, jobs_host, open_app, ops,
+};
 
 pub(super) fn is_loopback(addr: &str) -> bool {
     addr.rsplit_once(':')

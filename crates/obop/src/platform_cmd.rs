@@ -1,4 +1,4 @@
-use super::*;
+use super::{Arc, Auth, Exit, ExitCode, Opts, csv, fail, is_loopback, ops};
 
 /// Build the provisioner named on the command line. Sliplane settings come from the
 /// environment so no secret appears in the process list.

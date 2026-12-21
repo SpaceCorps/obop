@@ -1013,6 +1013,12 @@ impl Migrator {
                             .module_applied
                             .push((s.module.clone(), s.version, s.name, note));
                     }
+                    kind => {
+                        return Err(format!(
+                            "unsupported module SQL step kind {}",
+                            kind.as_str()
+                        ));
+                    }
                 }
             }
         }

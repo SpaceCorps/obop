@@ -884,6 +884,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn page_cursor_follows_the_returned_rows_even_when_more_matched() {
+        let empty = Page::from_rows(Vec::new(), None, false, false);
+        assert_eq!(empty, Page::default());
+
+        let rows = vec![("z".into(), Fields::new()), ("a".into(), Fields::new())];
+        let page = Page::from_rows(rows, Some(4), true, true);
+        assert_eq!(page.last.as_deref(), Some("a"));
+        assert_eq!(page.total, Some(4));
+        assert!(page.total_is_estimate && page.overflow);
+    }
+
+    #[test]
     fn ident_accepts_only_registry_names() {
         for ok in ["a", "crm_lead", "x9", "_", &"a".repeat(64)] {
             assert_eq!(Ident::new(ok).unwrap().as_str(), ok);

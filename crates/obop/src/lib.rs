@@ -122,7 +122,6 @@ use obop_commands::{Authenticator, Principal, Surface, Value, errors};
 /// The settings that [`Build::module_sql`] takes (D99), so that a customer's binary needs no
 /// internal crate to give them in code.
 pub use obop_storage::modsql::ModuleSqlConfig;
-use std::io::BufRead;
 use std::process::ExitCode;
 use std::sync::Arc;
 

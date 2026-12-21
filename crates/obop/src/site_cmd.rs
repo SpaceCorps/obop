@@ -1,4 +1,4 @@
-use super::*;
+use super::{App, Exit, ExitCode, Opts, fail, open_app};
 
 /// `obop site seed`: an invented demo shop and blog in an empty instance.
 pub(super) fn site_seed(o: &Opts) -> Exit {

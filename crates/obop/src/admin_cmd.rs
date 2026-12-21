@@ -1,4 +1,5 @@
-use super::*;
+use super::{Auth, Exit, Opts, csv, fail, open_app};
+use std::io::BufRead;
 
 pub(super) fn admin_create(o: &Opts, user: &str, groups: Option<&str>, all: bool) -> Exit {
     let app = open_app(&Opts {
