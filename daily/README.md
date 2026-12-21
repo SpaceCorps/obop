@@ -2,14 +2,14 @@
 
 One topic, one post, on https://obop.dev/blog/. The scheduled task `obop-daily-blog-posts` runs this file in `~/build/mobile/obop-site`.
 Posts are authored the way the site already does it (docs/site/SITE.md, "Add a blog post"): one Markdown file per post in
-`web/apps/site/content/en/blog/<slug>.md`, front matter `title`, `description`, `date: "YYYY-MM-DD"`, `author` optional. The build
+`src/web/apps/site/content/en/blog/<slug>.md`, front matter `title`, `description`, `date: "YYYY-MM-DD"`, `author` optional. The build
 makes the page, the entry in `/blog/`, `/blog/feed.xml`, the sitemap, `llms.txt`, BlogPosting structured data and the Markdown copy
-(`web/apps/site/scripts/lib/blog.ts`). Nothing else has to be edited by hand except the files named below.
+(`src/web/apps/site/scripts/lib/blog.ts`). Nothing else has to be edited by hand except the files named below.
 
 ```
-node daily/check.mjs topics                  the rotation is well formed (>= 24 topics, ids unique, source paths exist)
-node daily/check.mjs post <slug> [--online]  the post meets the rules below (--online also requests every link and the video)
-node daily/check.mjs built                   after a build: every post is in dist, /blog/, the feed and the sitemap
+node src/daily/check.mjs topics                  the rotation is well formed (>= 24 topics, ids unique, source paths exist)
+node src/daily/check.mjs post <slug> [--online]  the post meets the rules below (--online also requests every link and the video)
+node src/daily/check.mjs built                   after a build: every post is in dist, /blog/, the feed and the sitemap
 ```
 
 ## Pick the topic
@@ -22,7 +22,7 @@ node daily/check.mjs built                   after a build: every post is in dis
 
 ## Write the post
 
-- **Sources.** Read the topic's `sources` first (the site docs under `web/apps/site/content/en/docs/`, `docs/`, `CLAUDE.md`, `README.md`, the
+- **Sources.** Read the topic's `sources` first (the site docs under `src/web/apps/site/content/en/docs/`, `docs/`, `CLAUDE.md`, `README.md`, the
   crate or package named). Every fact, command, number and date must be in them or in the code. Check a claim in the code when the docs
   disagree with each other (they sometimes do; say what is built and what is not, or leave the claim out). Say plainly what is early,
   tried only in automated tests, or planned. No invented numbers, users, benchmarks, prices or dates. No comparison with another product
@@ -38,11 +38,11 @@ node daily/check.mjs built                   after a build: every post is in dis
   (standards, protocols, the tool's own documentation). Each URL must be one you have requested (`curl -sI`) or know exists. Link to earlier
   posts where relevant.
 - **At least 3 images**, each an `<img>` with `src`, `alt`, `width`, `height` and `style="max-width:100%;height:auto"`, files in
-  `web/apps/site/public/blog/<slug>/` (served at `/blog/<slug>/<file>`; the site's CSP allows images from the site itself only). The
+  `src/web/apps/site/public/blog/<slug>/` (served at `/blog/<slug>/<file>`; the site's CSP allows images from the site itself only). The
   width and height must have the file's proportions (the validator compares them to the file). Put each in a
   `<figure>` with a `<figcaption>`. The alt text says what the picture shows and whether it is a real screenshot (of the app, back office or
   site running locally, with sample data) or a diagram. Never present a design preview or a diagram as a screenshot. Take screenshots from
-  the build you just made: `cd web/apps/site && vp build`, serve `dist/` and capture the pages; the back office runs with
+  the build you just made: `cd src/web/apps/site && vp build`, serve `dist/` and capture the pages; the back office runs with
   `cargo run -- serve --demo ...` (docs/getting-started). Use a PNG of 1200 px wide or less, no personal data.
   A `<figure class="mockup">` design preview (SITE.md) counts as design, not as one of the three images.
 - **One video** link in the body that you have verified: a YouTube/Vimeo page whose oEmbed answers (`curl -s "https://www.youtube.com/oembed?format=json&url=<url>"`)
@@ -53,10 +53,10 @@ node daily/check.mjs built                   after a build: every post is in dis
 ## Build and check
 
 ```
-cd web/apps/site && vp build            # also rewrites data/lastmod.json: commit that change
-cd ../../.. && node daily/check.mjs post <slug> --online
-node daily/check.mjs built
-(cd web/apps/site && vp check --fix && vp check && vp test && vp run i18n:check)   # CI's web job fails on markdown formatting
+cd src/web/apps/site && vp build            # also rewrites data/lastmod.json: commit that change
+cd ../../../.. && node src/daily/check.mjs post <slug> --online
+node src/daily/check.mjs built
+(cd src/web/apps/site && vp check --fix && vp check && vp test && vp run i18n:check)   # CI's web job fails on markdown formatting
 ```
 
 ## Publish

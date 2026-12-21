@@ -1,8 +1,9 @@
 # Rust
 /target/
+/src/target/
 # The fixture of D98 C4 is a workspace of its own; run from its directory without
 # CARGO_TARGET_DIR it makes this folder.
-/examples/native-build/target/
+/src/examples/native-build/target/
 **/*.rs.bk
 # Cargo.lock IS committed (application workspace)
 
@@ -10,7 +11,7 @@
 node_modules/
 .pnpm-store/
 dist/
-/web/apps/backoffice/dist-admin/
+/src/web/apps/backoffice/dist-admin/
 .vite/
 coverage/
 *.tsbuildinfo
@@ -38,6 +39,7 @@ bun.lockb
 # Cross-process lock files next to a SQLite database (docs/DEPLOY.md)
 *.db.lock-*
 /.data/
+/src/.data/
 
 # Editors / OS
 .idea/
@@ -53,10 +55,11 @@ Thumbs.db
 
 # Scratch
 /.work/
+/src/.work/
 *.log
-web/site/
+/src/web/site/
 # A test of obop-ops that needs a relative path makes this in the crate directory
-/crates/kernel/obop-ops/obop-sched-*/
+/src/crates/kernel/obop-ops/obop-sched-*/
 
 # Playwright output (web/packages/e2e)
 test-results/

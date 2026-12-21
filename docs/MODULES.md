@@ -215,7 +215,8 @@ Actions belong to the `[[model]]` above them (they are written after its fields)
 ### 2.5 Try it
 
 ```sh
-cargo run -- modules install docs/modules/assets.toml --db sqlite:///tmp/x.db
+cd src
+cargo run -- modules install ../docs/modules/assets.toml --db sqlite:///tmp/x.db
 # installed assets 0.1.0 (models: assets_category, assets_asset; groups: assets.manager, assets.user)
 cargo run -- modules list --db sqlite:///tmp/x.db
 ```
