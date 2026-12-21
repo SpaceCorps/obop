@@ -191,14 +191,14 @@ test.describe("the assistant on an instance that has a model", () => {
       before + 1,
     );
 
-    // The turn is in the security log: who, the level, the tool call and the proposal.
+    // The turn is in the security log: who, the level, the model, the tool call and the proposal.
     const log = (await api.run("root", "security_event.list", { limit: 1000 })) as any[];
     expect(
       log.some(
         (e) =>
           e.kind === "ai_turn" &&
           e.user === "sam" &&
-          e.detail.endsWith("level 2, 2 steps, 1 tool calls, 1 proposals, status ok"),
+          /level 2, model [^,]+, 2 steps, 1 tool calls, 1 proposals, status ok$/.test(e.detail),
       ),
     ).toBe(true);
   });
@@ -410,7 +410,9 @@ test.describe("the assistant on an instance that has a model", () => {
     const words = `What is left of the budget this month ${tag()}?`;
     await composer(sheet(page)).fill(words);
     await composer(sheet(page)).press("Enter");
-    const notice = sheet(page).getByText("This month's AI allowance is used");
+    // The panel's own notice (its title is exactly this) and, in the thread, the sentence the server
+    // wrote into the chat for the turn that stopped (it says more, so it is not an exact match).
+    const notice = sheet(page).getByText("This month's AI allowance is used", { exact: true });
     await expect(notice).toBeVisible();
     await expect(
       sheet(page).getByText("You can read your chats. The assistant answers again when"),
@@ -423,8 +425,12 @@ test.describe("the assistant on an instance that has a model", () => {
     await expect(composer(sheet(page))).toHaveValue("");
     await expect(composer(sheet(page))).toBeDisabled();
     await expect(sheet(page).getByRole("button", { name: "Send", exact: true })).toBeDisabled();
-    // The assistant did not answer, and no answer is made up for it.
-    await expect(thread(sheet(page)).locator(".ai-msg:not(.mine)")).toHaveCount(0);
+    // The model did not answer and no answer is made up for it: the one assistant message is the
+    // note the server wrote for a turn that stopped, which says what happened and that nothing changed.
+    const notes = thread(sheet(page)).locator(".ai-msg:not(.mine)");
+    await expect(notes).toHaveCount(1);
+    await expect(notes).toContainText("This month's AI allowance is used");
+    await expect(notes).toContainText("Nothing was changed.");
   });
 
   test("the administrator can switch the assistant off for everybody in Customize, and on again", async ({
