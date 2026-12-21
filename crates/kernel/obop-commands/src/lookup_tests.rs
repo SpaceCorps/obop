@@ -728,11 +728,18 @@ fn the_switch_off_is_the_whole_model_read_and_on_is_counted() {
             })
             .collect(),
     );
-    let before = pushdown::metrics();
     let (_, off) = r.counted(Mode::Off, || r.api.find_by(&page, "slug", "s3"));
     assert!(off.list_rows >= 50);
+    // With the switch off the lookup is handed the whole model, which a pushed-down lookup is
+    // not. The process-wide count of pushed-down lookups cannot say that this one counted none:
+    // the other tests of this file push theirs at the same time, and one of them landing between
+    // two reads here made this test fail once in a while on the CI server.
+    assert!(
+        off.rows_read() >= 50,
+        "off read {} records",
+        off.rows_read()
+    );
     let mid = pushdown::metrics();
-    assert_eq!(mid.lookup_push, before.lookup_push, "off counts nothing");
     let (_, on) = r.counted(Mode::On, || r.api.find_by(&page, "slug", "s3"));
     assert_eq!(on.rows_read(), 1);
     let after = pushdown::metrics();
