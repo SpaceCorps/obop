@@ -2,7 +2,7 @@
 //! at the first sign-in, admission (tenant, domain, guests, the address), the grant list and its
 //! provenance, administrators from the list and the break-glass rules, the credential epoch, the
 //! file form of the list and the lines of the log. Against the stand-in for the provider of
-//! `soft.rs`; nothing here is Entra. The HTTP round trip is in `crates/obop/src/sso_tests/open.rs`,
+//! `soft.rs`; nothing here is Entra. The HTTP round trip is in `crates/obop/tests/identity/sso_tests/open.rs`,
 //! and the command line with a backup and a restore in `crates/obop/tests/sso_cli.rs`.
 
 use super::open::{GRANT_TABLE, SIGN_IN_ACTOR};

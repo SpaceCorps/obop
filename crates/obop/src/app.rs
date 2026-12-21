@@ -174,15 +174,7 @@ impl App {
         obop_jobs_module::register(&d, &store, &jobs);
         let agent = obop_agent::Agent::from_env();
         obop_agent::register(&d, &store, &agent);
-        crate::sie::command::register(&d, &store);
-        crate::vat::register(&d, &store);
-        crate::invoice_posting::register(&d, &store);
-        crate::invoice_credit::register(&d, &store);
-        crate::time_billing::register(&d, &store);
-        crate::bank_matching::register(&d, &store);
-        crate::stock_count::register(&d, &store);
-        crate::expense_policy::register(&d, &store);
-        crate::pos_cash::register(&d, &store);
+        obop_finance::register(&d, &store);
         // The shop's payments reuse the connectors' hardened egress client and read the Stripe
         // keys from the instance's own sealed `stripe` connection.
         let payments = obop_payments::Payments::new(

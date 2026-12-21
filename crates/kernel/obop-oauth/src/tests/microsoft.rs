@@ -2,7 +2,7 @@
 //! what the callback may write into a flow and what the return address reads back. The rig is the
 //! real `Auth` on a memory database; the identity, which only the HTTP layer can verify, is made
 //! by hand as `SsoFlowSignIn` from a real session of the account. The HTTP side, with the stand-in
-//! provider, is `crates/obop/src/sso_tests/phone.rs`.
+//! provider, is `crates/obop/tests/identity/sso_tests/phone.rs`.
 
 use super::*;
 use crate::flow::{MAX_DAYS, MICROSOFT_ONLY_MAX_DAYS, MicrosoftOutcome, max_days};

@@ -35,7 +35,8 @@ obop-agent.workspace = true
 obop-platform.workspace = true
 obop-update.workspace = true
 obop-mcp.workspace = true
-obop-sie.workspace = true
+obop-finance.workspace = true
+obop-import-oas.workspace = true
 obop-native.workspace = true
 product.workspace = true
 crm.workspace = true
@@ -46,11 +47,7 @@ mileage.workspace = true
 obop-connectors.workspace = true
 tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "signal"] }
 serde_json = "1"
-# Ids of the records a finance flow writes in one batch (invoice_posting).
-uuid = { version = "1", features = ["v7"] }
-rusqlite = { version = "0.41", features = ["bundled"] }
 sha2 = "0.11"
-base64 = "0.22"
 # `obop upload --url`: the one command that is a client of a running instance.
 ureq = "3"
 
@@ -64,6 +61,11 @@ testkit = []
 workspace = true
 
 [dev-dependencies]
+obop-import-oas = { workspace = true, features = ["test-support"] }
+obop-sie.workspace = true
+base64 = "0.22"
+uuid = { version = "1", features = ["v7"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 # This crate's own tests use the test kit, so that `cargo test` runs them without a flag.
 obop = { path = ".", features = ["testkit"] }
 obop-storage = { workspace = true, features = ["test-support"] }
@@ -76,5 +78,5 @@ tokio = { version = "1.53", features = ["net", "time"] }
 postgres = "0.19.13"
 axum = "0.8.9"
 url = "2"
-# The tests of the signed copy make a real PDF and read the copy back (sign_tests/copy.rs).
+# The tests of the signed copy make a real PDF and read the copy back (tests/signing/sign_tests/copy.rs).
 lopdf = { version = "0.47.0", default-features = false }

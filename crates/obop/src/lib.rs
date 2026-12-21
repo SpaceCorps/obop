@@ -11,30 +11,19 @@
 //! `obop-native`, and the version number counts the breaking changes of both.
 //! `docs/CUSTOMER-BUILDS.md` is the guide for the author of a customer crate.
 
-#[cfg(test)]
-mod account_tests;
 mod accounts_cmd;
 #[cfg(test)]
 mod accounts_tests;
-#[cfg(test)]
-mod ai_tests;
 pub mod app;
-#[cfg(test)]
-mod app_ids_tests;
-#[cfg(test)]
-mod appointments_capacity_tests;
 #[cfg(test)]
 mod assert_lang_tests;
 mod backup_cli;
 #[cfg(test)]
 mod backup_gate_tests;
-mod bank_matching;
 #[cfg(test)]
 mod bank_matching_tests;
 #[cfg(test)]
 mod binary_routes_tests;
-#[cfg(test)]
-mod blobs_tests;
 mod brand_cmd;
 #[cfg(test)]
 mod brand_cmd_tests;
@@ -47,6 +36,10 @@ mod brand_enrol_tests;
 #[cfg(test)]
 mod brand_http_tests;
 #[cfg(test)]
+#[path = "../tests/support/brand_page.rs"]
+mod brand_page;
+#[cfg(test)]
+#[path = "../tests/support/brand_row_tests.rs"]
 mod brand_row_tests;
 mod build;
 mod build_commit;
@@ -57,13 +50,10 @@ mod bulk_cmd;
 mod bulk_tests;
 #[cfg(test)]
 mod bulk_write_tests;
-mod company_settings;
 #[cfg(test)]
 mod connectors_tests;
 #[cfg(test)]
 mod cors_tests;
-#[cfg(test)]
-mod document_routes_tests;
 #[cfg(test)]
 mod drive_admin_tests;
 mod drive_source;
@@ -73,46 +63,27 @@ mod erase_cmd;
 #[cfg(test)]
 mod error_seam_tests;
 #[cfg(test)]
-mod events_tests;
-mod expense_policy;
-#[cfg(test)]
-mod expense_policy_tests;
-#[cfg(test)]
-mod finance_supply_tests;
-#[cfg(test)]
 mod health_tests;
 mod import_cmd;
-#[cfg(test)]
-mod import_map_tests;
 mod import_oas;
-#[cfg(test)]
-mod import_oas_tests;
 mod import_timeline;
 #[cfg(test)]
 mod internal_tables_scan_tests;
-mod invoice_credit;
-#[cfg(test)]
-mod invoice_credit_tests;
-mod invoice_posting;
-#[cfg(test)]
-mod invoice_posting_tests;
 mod jobs_host;
 #[cfg(test)]
 mod kinds_tests;
 mod layout_cli;
 #[cfg(test)]
-mod limits_tests;
-#[cfg(test)]
-mod literal_headers_tests;
+#[path = "../tests/support/login.rs"]
+mod login;
 #[cfg(test)]
 mod mcp_tests;
 #[cfg(test)]
+#[path = "../tests/support/mfa.rs"]
+mod mfa;
+#[cfg(test)]
 mod mfa_tests;
 mod migrate_cli;
-#[cfg(test)]
-mod mileage_tests;
-#[cfg(test)]
-mod model_tests;
 mod modules_describe;
 #[cfg(test)]
 mod modules_tests;
@@ -129,20 +100,12 @@ mod ops;
 #[cfg(test)]
 mod passkey_tests;
 #[cfg(test)]
-mod passthrough_tests;
-#[cfg(test)]
-mod payments_tests;
-#[cfg(test)]
-mod people_collab_hints_tests;
+#[path = "../tests/support/pdf.rs"]
+mod pdf;
 #[cfg(test)]
 mod plans_cli_tests;
 #[cfg(test)]
 mod plans_http_tests;
-#[cfg(test)]
-mod plans_mail_tests;
-mod pos_cash;
-#[cfg(test)]
-mod pos_cash_tests;
 #[cfg(test)]
 mod public_site_tests;
 #[cfg(test)]
@@ -150,12 +113,14 @@ mod read_only_tests;
 #[cfg(test)]
 mod recorded_tables_tests;
 #[cfg(test)]
-mod route_counters_tests;
+#[path = "../tests/support/route_client.rs"]
+mod route_client;
 #[cfg(test)]
-mod route_shape_tests;
+mod route_counters_tests;
 mod routes_cmd;
 #[cfg(test)]
-mod routes_tests;
+#[path = "../tests/support/service_account.rs"]
+mod service_account;
 #[cfg(test)]
 mod service_tests;
 #[cfg(test)]
@@ -167,45 +132,22 @@ mod shell_pin_tests;
 #[cfg(test)]
 mod shell_tests;
 mod sie;
-#[cfg(test)]
-mod sie_tests;
-#[cfg(test)]
-mod sign_observer_tests;
-#[cfg(test)]
-mod sign_tests;
-mod time_billing;
-#[cfg(test)]
-mod time_billing_tests;
-mod vat;
-#[cfg(test)]
-mod vat_tests;
 // The reader of the Rust source that the scans of obop-http use, compiled here too (it is a file of
 // that crate's tests and uses nothing of it): the scan of the tables the program names needs the
 // real `App`, which only this crate has. What this crate's scan does not use is left alone.
 #[cfg(test)]
-mod platform_hosted_tests;
-#[cfg(test)]
 #[allow(dead_code)]
 #[path = "../../kernel/obop-http/src/src_scan.rs"]
 mod src_scan;
-#[cfg(test)]
-mod sso_tests;
-mod stock_count;
-#[cfg(test)]
-mod stock_count_tests;
 mod storage_cli;
 #[cfg(feature = "testkit")]
 pub mod testkit;
 mod update_cmd;
 #[cfg(test)]
-mod update_move_tests;
-#[cfg(test)]
 mod update_tests;
 mod upload_cmd;
 #[cfg(test)]
 mod upload_cmd_tests;
-#[cfg(test)]
-mod venue_bookings_tests;
 
 use app::{App, DevAuth};
 pub use build::{Build, BuildError};

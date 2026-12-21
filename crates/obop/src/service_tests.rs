@@ -4,6 +4,7 @@
 
 use crate::accounts_tests::rig;
 use crate::mfa_tests::{post, send, token};
+use crate::service_account::account_with_key;
 use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
@@ -25,32 +26,6 @@ const COMMANDS: [&str; 12] = [
     "service_key.import",
     "service_key.revoke",
 ];
-
-/// A service account with `groups` and one key, made by `root` over REST. Returns the key.
-pub(crate) async fn account_with_key(
-    r: &axum::Router,
-    root: &str,
-    name: &str,
-    groups: &str,
-) -> String {
-    let (s, b) = post(
-        r,
-        Some(root),
-        "/api/service_account/add",
-        json!({"id": name, "description": "a test", "groups": groups}),
-    )
-    .await;
-    assert_eq!(s, 200, "{b}");
-    let (s, b) = post(
-        r,
-        Some(root),
-        "/api/service_key/issue",
-        json!({"account": name, "days": 30, "label": "test"}),
-    )
-    .await;
-    assert_eq!(s, 200, "{b}");
-    b["value"]["key"].as_str().unwrap().to_string()
-}
 
 #[test]
 fn the_service_commands_are_on_rest_mcp_and_cli() {

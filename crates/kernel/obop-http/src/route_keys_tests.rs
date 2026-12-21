@@ -1,6 +1,6 @@
 //! D102 Decision 14: a key reader per route and several candidate keys tried in order, against an
 //! authenticator that records which keys it was asked about. The same through real service keys,
-//! counters and the security log is in `crates/obop/src/routes_tests.rs`.
+//! counters and the security log is in `crates/obop/tests/routes/routes_tests.rs`.
 
 use crate::routes::{
     Bind, CANDIDATES_MAX, CorsMode, Credential, ErrorShape, KeyReader, Out, Render, Route,

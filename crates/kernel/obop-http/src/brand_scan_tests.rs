@@ -55,7 +55,7 @@
 //! file do it), so that the OAuth pages' passkey step needs a row of its own; the bare name imported
 //! by a glob or a group and then handed on is not seen, and a second helper of that kind is not seen
 //! until it is added to `readers`. It makes a second reader visible; it does not stop one who works
-//! around it. The behaviour is held by `crates/obop/src/brand_row_tests.rs`: with a
+//! around it. The behaviour is held by `crates/obop/tests/support/brand_row_tests.rs`: with a
 //! row, every output that is pinned is what it was without one (the logo path is the exception: it
 //! answers the artwork with a row, `crates/obop/src/brand_http_tests.rs`).
 //! Since S1c the pages of the OAuth authorization flow are the next exception (`oauth_tests/brand.rs`),

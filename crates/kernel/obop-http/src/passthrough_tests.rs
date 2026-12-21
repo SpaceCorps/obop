@@ -1,7 +1,7 @@
 //! D102 R3: the parts of the pass-through that need the log of the server, the breaker's clock and
 //! the limits, tested by calling [`passthrough::serve`] against a stand-in upstream service on a
 //! loopback port. The tests through the whole program (the router, the owner switch, the commands)
-//! are in `crates/obop/src/passthrough_tests.rs`.
+//! are in `crates/obop/tests/routes/passthrough_tests.rs`.
 
 use crate::HttpState;
 use crate::passkeys::tests::Nobody;
