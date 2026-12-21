@@ -7,7 +7,8 @@
 
 use super::*;
 use crate::app::App;
-use crate::brand_row_tests::{FIELDS, set_brand};
+use crate::brand_page::{brand_line, unbranded_page};
+use crate::brand_row_tests::{FIELDS, set_brand, wait_until_stale};
 use obop_auth::{Auth, AuthConfig};
 use obop_commands::brand::{self, Action};
 use obop_commands::{Authenticator, Store};
@@ -117,13 +118,6 @@ fn filled(lang: &str, key: &str, app: &str, host: &str) -> String {
     esc(t(lang, key))
         .replace("{app}", &format!("<strong>{}</strong>", esc(app)))
         .replace("{host}", &format!("<strong>{}</strong>", esc(host)))
-}
-
-/// The line above the card, as text: the logo and the name.
-fn brand_line(html: &str) -> String {
-    let a = html.find("<p class=\"brand\">").expect("a brand line");
-    let end = html[a..].find("</p>").unwrap() + a;
-    html[a..end].to_string()
 }
 
 fn policy(resp: &Resp) -> String {
@@ -1384,28 +1378,6 @@ fn unbranded(resp: &Resp) -> Option<String> {
     unbranded_page(&resp.text(), &policy(resp))
 }
 
-/// [`unbranded`] for a page and its policy header, so that a test with a router of its own (the
-/// Microsoft step is held in `sso_tests`, which has the stand-in provider) asks the same question.
-pub(crate) fn unbranded_page(html: &str, policy: &str) -> Option<String> {
-    if !html.contains("<p class=\"brand\">") {
-        return Some("no brand line".into());
-    }
-    let line = brand_line(html);
-    if !(line.contains("<svg") && line.contains("MOHV")) {
-        return Some(format!("the brand line is {line}"));
-    }
-    if html.to_lowercase().contains("obop") {
-        return Some("the page names the product".into());
-    }
-    if !policy.ends_with("; img-src 'self'") {
-        return Some(format!("the policy is {policy}"));
-    }
-    if !html.contains("rel=\"icon\"") {
-        return Some("no tab icon".into());
-    }
-    None
-}
-
 /// Run `arms` (a name, the status the arm must answer and the response) and list the arms whose
 /// page does not show the brand, or whose status is not the one expected.
 fn failures_of(arms: Vec<(&str, u16, Resp)>) -> Vec<String> {
@@ -1973,18 +1945,6 @@ async fn the_probe_of_the_refusal_pages_sees_a_page_that_says_obop() {
 }
 
 // ---- After a good read (D74, review of S1c) ----------------------------------------------------------
-
-/// The reader of the app keeps a good read for two seconds (`DEFAULT_BOUND` in
-/// `obop-commands/src/brand/reader.rs`, which a test of this crate cannot shorten): wait until the
-/// cell that the read before `filled` made is stale. The loop is on the clock, so an early wake-up
-/// does not end it early. If the constant grows, the request that the test expects to be refused is
-/// answered 200 and the test fails loudly.
-pub(crate) fn wait_until_stale(filled: std::time::Instant) {
-    let stale = std::time::Duration::from_millis(2050);
-    while filled.elapsed() <= stale {
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-}
 
 /// After a good read, a store that then fails: once the cell has expired, the request that runs the
 /// refill meets the fault and is answered by D74 on a start, a sign-in and a decision alike, never

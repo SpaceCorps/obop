@@ -1,0 +1,23 @@
+[package]
+name = "obop-import-oas"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-commands.workspace = true
+obop-account-types.workspace = true
+obop-registry.workspace = true
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde_json = "1"
+sha2 = "0.11"
+
+[features]
+# Helpers for building synthetic OAS files in the host's integration tests.
+test-support = []
+
+[lints]
+workspace = true

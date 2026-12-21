@@ -1404,7 +1404,9 @@ dependencies = [
  "obop-commands",
  "obop-community",
  "obop-connectors",
+ "obop-finance",
  "obop-http",
+ "obop-import-oas",
  "obop-jobs",
  "obop-jobs-module",
  "obop-keys",
@@ -1438,6 +1440,10 @@ dependencies = [
  "url",
  "uuid",
 ]
+
+[[package]]
+name = "obop-account-types"
+version = "0.2.3"
 
 [[package]]
 name = "obop-agent"
@@ -1570,6 +1576,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-finance"
+version = "0.2.3"
+dependencies = [
+ "base64 0.22.1",
+ "obop-account-types",
+ "obop-commands",
+ "obop-registry",
+ "obop-sie",
+ "obop-storage",
+ "obop-types",
+ "obop-values",
+ "serde_json",
+ "sha2",
+ "uuid",
+]
+
+[[package]]
 name = "obop-http"
 version = "0.2.3"
 dependencies = [
@@ -1599,6 +1622,18 @@ dependencies = [
  "tower",
  "tower-http",
  "url",
+]
+
+[[package]]
+name = "obop-import-oas"
+version = "0.2.3"
+dependencies = [
+ "obop-account-types",
+ "obop-commands",
+ "obop-registry",
+ "rusqlite",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

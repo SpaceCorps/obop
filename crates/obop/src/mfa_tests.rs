@@ -2,134 +2,11 @@
 //! settings switch and the read-only `security_event` model.
 
 use crate::app::App;
-use axum::{body::Body, http::Request};
-use http_body_util::BodyExt;
+pub(crate) use crate::login::*;
+pub(crate) use crate::mfa::*;
 use obop_auth::{Auth, AuthConfig, totp};
-use serde_json::{Value as J, json};
+use serde_json::json;
 use std::sync::Arc;
-use tower::ServiceExt;
-
-pub(crate) const PW: &str = "correct horse battery";
-pub(crate) const T0: u64 = 1_700_000_010;
-
-pub(crate) struct Rig {
-    pub(crate) r: axum::Router,
-    pub(crate) auth: Arc<Auth>,
-}
-
-pub(crate) fn rig(require_admins: bool) -> Rig {
-    let app = App::new();
-    app.seed_demo();
-    let auth = Arc::new(Auth::with_test_config(
-        app.store.backend(),
-        AuthConfig {
-            default_require_admins: require_admins,
-            ..AuthConfig::insecure_dev()
-        },
-    ));
-    auth.set_clock_for_test(T0);
-    auth.create_user("root", PW, &["platform.admin".to_string()])
-        .unwrap();
-    auth.create_user("ada", PW, &["base.user".to_string()])
-        .unwrap();
-    auth.create_user("bob", PW, &["base.user".to_string()])
-        .unwrap();
-    let r = obop_http::router(
-        obop_http::HttpState::new(app.dispatcher.clone(), auth.clone()),
-        None,
-    );
-    Rig { r, auth }
-}
-
-pub(crate) async fn send(
-    r: &axum::Router,
-    method: &str,
-    token: Option<&str>,
-    path: &str,
-    body: J,
-) -> (u16, J) {
-    let mut req = Request::builder()
-        .method(method)
-        .uri(path)
-        .header("content-type", "application/json");
-    if let Some(t) = token {
-        req = req.header("authorization", format!("Bearer {t}"));
-    }
-    let resp = r
-        .clone()
-        .oneshot(req.body(Body::from(body.to_string())).unwrap())
-        .await
-        .unwrap();
-    let status = resp.status().as_u16();
-    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-    (status, serde_json::from_slice(&bytes).unwrap_or(J::Null))
-}
-
-pub(crate) async fn post(r: &axum::Router, t: Option<&str>, path: &str, body: J) -> (u16, J) {
-    send(r, "POST", t, path, body).await
-}
-
-pub(crate) async fn first_step(r: &axum::Router, user: &str) -> J {
-    let (s, b) = post(
-        r,
-        None,
-        "/api/auth/login",
-        json!({"username": user, "password": PW}),
-    )
-    .await;
-    assert_eq!(s, 200, "{b}");
-    b
-}
-
-pub(crate) async fn token(r: &axum::Router, user: &str) -> String {
-    first_step(r, user).await["token"]
-        .as_str()
-        .unwrap()
-        .to_string()
-}
-
-/// Enrol over HTTP; returns the secret and the recovery codes.
-pub(crate) async fn enrol(rig: &Rig, user: &str) -> (Vec<u8>, Vec<String>) {
-    let t = token(&rig.r, user).await;
-    let (s, b) = post(&rig.r, Some(&t), "/api/auth/mfa/begin", json!({})).await;
-    assert_eq!(s, 200, "{b}");
-    assert!(b["uri"].as_str().unwrap().starts_with("otpauth://totp/"));
-    let secret = totp::base32_decode(b["secret"].as_str().unwrap()).unwrap();
-    let code = totp::code_for_step(&secret, totp::step_at(T0));
-    let (s, b) = post(
-        &rig.r,
-        Some(&t),
-        "/api/auth/mfa/confirm",
-        json!({"code": code}),
-    )
-    .await;
-    assert_eq!(s, 200, "{b}");
-    let codes = b["recovery_codes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c.as_str().unwrap().to_string())
-        .collect();
-    (secret, codes)
-}
-
-pub(crate) fn code(secret: &[u8], at: u64) -> String {
-    totp::code_for_step(secret, totp::step_at(at))
-}
-
-/// A well-formed code that is the code of none of the steps within ten of the one at `at`: a fixed
-/// "000000" is the right code of about one random secret in 333,000 (K49), and a test that expects
-/// a refusal of it then fails for no reason of its own.
-pub(crate) fn wrong_code(secret: &[u8], at: u64) -> String {
-    let cur = totp::step_at(at);
-    let valid: Vec<String> = (cur.saturating_sub(10)..=cur + 10)
-        .map(|s| totp::code_for_step(secret, s))
-        .collect();
-    (0u32..)
-        .map(|n| format!("{n:06}"))
-        .find(|c| !valid.contains(c))
-        .expect("a million codes and a handful of valid ones")
-}
 
 #[tokio::test]
 async fn sign_in_is_two_steps_once_two_factor_is_on() {
@@ -749,6 +626,8 @@ fn the_break_glass_command_resets_a_user_in_a_real_database() {
 pub(crate) mod pin {
     use super::{Arc, Auth, AuthConfig, PW, send};
     use crate::app::App;
+    pub(crate) use crate::login::*;
+    pub(crate) use crate::mfa::*;
     use serde_json::json;
 
     /// The SHA-256 of a text, as lowercase hex. With `OBOP_SHOW_PINNED=1` the text is printed too
@@ -912,7 +791,6 @@ pub(crate) mod pin {
         path: &str,
         token: Option<&str>,
     ) -> String {
-        use tower::ServiceExt;
         let mut req = axum::http::Request::builder()
             .method(method)
             .uri(path)

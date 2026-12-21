@@ -5,7 +5,7 @@
 
 use crate::app::App;
 use crate::mfa_tests::{PW, post, token};
-use crate::routes_tests::{Got, bearer, call};
+use crate::route_client::{Got, bearer, call};
 use obop_auth::{Auth, AuthConfig};
 use obop_commands::route_owner::{self, calls_key, day_of};
 use obop_commands::{Authenticator, Principal, Store, Surface};

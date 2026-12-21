@@ -5,7 +5,7 @@
 
 use crate::app::App;
 use crate::mfa_tests::{PW, post, token};
-use crate::routes_tests::{Got, bearer, call};
+use crate::route_client::{Got, bearer, call};
 use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
@@ -163,7 +163,7 @@ async fn restricted_document(g: &Rig, n: u32) -> (String, String) {
         g,
         "documents_document.attachment",
         "application/pdf",
-        crate::sign_tests::pdf(n),
+        crate::pdf::pdf(n),
     )
     .await;
     let (s, v) = post(

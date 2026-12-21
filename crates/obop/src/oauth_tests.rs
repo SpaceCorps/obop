@@ -17,7 +17,7 @@ use std::sync::Arc;
 use tower::ServiceExt;
 
 mod address;
-pub(crate) mod brand;
+mod brand;
 mod cimd;
 mod mobile;
 

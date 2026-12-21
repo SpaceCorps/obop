@@ -1526,7 +1526,7 @@ async fn after_a_good_brand_read_a_read_that_fails_in_no_class_of_d74_names_the_
     assert!(good.contains("Back to MOHV</a>"), "{good}");
     let filled = std::time::Instant::now();
     // The cell is stale, so the next call asks the store, which cannot answer.
-    crate::oauth_tests::brand::wait_until_stale(filled);
+    crate::brand_row_tests::wait_until_stale(filled);
     flaky.fail_gets_of(
         obop_commands::brand::MODEL,
         "relation \"record\" does not exist",
