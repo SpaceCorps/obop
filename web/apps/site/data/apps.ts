@@ -617,7 +617,7 @@ export const APP_COPY: AppCopy[] = [
     // sign.toml:202, and a search of crates/ and web/apps/backoffice/src finds no reader of them (active:
     // pos.toml:62-66; a session's config_id is a plain ref, :75-79). Nothing prints a till receipt:
     // receipt_header, receipt_number and a line's description are read by no code outside the tests
-    // (crates/obop/src/model_tests.rs:462); the shop's printable receipt is eCommerce's order page.
+    // (crates/obop/tests/workflows/model_tests.rs:462); the shop's printable receipt is eCommerce's order page.
     fieldText: {
       "pos_config.cash_control":
         "Whether sessions are meant to count the cash in the drawer when they open and close. A label only; nothing checks it.",
@@ -899,8 +899,8 @@ export const APP_COPY: AppCopy[] = [
     // reversed entry and its lines are frozen by the D77 guard, and so is an entry dated in a closed period
     // (lock_date closed_by accounting_period); closed periods and fiscal years are frozen until reopened. Nothing in
     // crates/ or web/apps/backoffice/src reads reconcile, due_on, price_included, tax_account_id or
-    // default_account_id (the importers only write reconcile: crates/obop/src/import_oas/mod.rs:924,
-    // crates/obop/src/sie/import.rs:507), and a journal's currency is a text field with no check (:99-101).
+    // default_account_id (the importers only write reconcile: crates/modules/obop-import-oas/src/lib.rs,
+    // crates/modules/obop-finance/src/sie/import.rs:507), and a journal's currency is a text field with no check (:99-101).
     // deprecated is read by nothing; active on journals and taxes is a D95 ref_filter (active = true), so the
     // server refuses an inactive journal or tax on a new entry or line.
     fieldText: {

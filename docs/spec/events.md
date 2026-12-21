@@ -223,4 +223,4 @@ Details may change during the build.
 - Groups: `events.manager` (write on every model) and `events.door` (read events, programme and attendees; the `check_in` action).
 - Translations: English first; de, fr, pl, fi, sv, es as machine-drafted labels.
 - Install check: `obop modules check --catalog --complete`.
-- Module test: `crates/obop/src/events_tests.rs` (name to match the existing pattern), and the line `("events_event", "done")` in the shared walk of bundled packages.
+- Module test: `crates/obop/tests/workflows/events_tests.rs` (name to match the existing pattern), and the line `("events_event", "done")` in the shared walk of bundled packages.
