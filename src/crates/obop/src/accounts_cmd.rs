@@ -187,9 +187,12 @@ pub fn sso_status(o: &Opts) -> Exit {
             bg.join(", ")
         },
         if s["break_glass_enough"] == true {
-            ""
+            String::new()
         } else {
-            "  (fewer than two: no account can be made SSO-only yet)"
+            format!(
+                "  (fewer than {}: no account can be made SSO-only yet)",
+                min_words(auth.break_glass_min())
+            )
         }
     );
     Ok(())
@@ -449,7 +452,18 @@ fn print_open(s: &serde_json::Value) {
     );
 }
 
-fn print_applied(done: &serde_json::Value) {
+/// The break-glass number as these lines say it: `two`, the default, which the scripts of a
+/// deployment match, else the digits (`OBOP_SSO_BREAK_GLASS_MIN`).
+fn min_words(min: usize) -> String {
+    if min == 2 {
+        "two".into()
+    } else {
+        min.to_string()
+    }
+}
+
+/// What a change of the grant list did to the accounts. `min` is the break-glass number.
+fn print_applied(done: &serde_json::Value, min: usize) {
     for a in done["applied"].as_array().into_iter().flatten() {
         println!(
             "  {}: added {}; removed {}{}",
@@ -458,8 +472,9 @@ fn print_applied(done: &serde_json::Value) {
             words_of(&a["removed"]),
             if a["held"].as_array().is_some_and(|h| !h.is_empty()) {
                 format!(
-                    "; held back {} (fewer than two break-glass administrators)",
-                    words_of(&a["held"])
+                    "; held back {} (fewer than {} break-glass administrators)",
+                    words_of(&a["held"]),
+                    min_words(min)
                 )
             } else {
                 String::new()
@@ -514,13 +529,13 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
                 "{email}: the grant list now gives {}",
                 words_of(&done["groups"])
             );
-            print_applied(&done);
+            print_applied(&done, auth.break_glass_min());
             Ok(())
         }
         ["remove", email] => {
             let done = auth.operator_grant_remove(email).map_err(|e| fail(&e))?;
             println!("{email}: removed from the grant list");
-            print_applied(&done);
+            print_applied(&done, auth.break_glass_min());
             Ok(())
         }
         ["import", file] => {
@@ -542,7 +557,7 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
                 words_of(&done["changed"]),
                 words_of(&done["removed"])
             );
-            print_applied(&done);
+            print_applied(&done, auth.break_glass_min());
             Ok(())
         }
         ["export"] => {
@@ -561,7 +576,7 @@ pub fn sso_grants(o: &Opts, words: &[&str], dry_run: bool, out: Option<&str>) ->
         ["apply"] => {
             let done = auth.operator_grants_apply().map_err(|e| fail(&e))?;
             println!("grant list applied");
-            print_applied(&done);
+            print_applied(&done, auth.break_glass_min());
             Ok(())
         }
         _ => Err(fail(

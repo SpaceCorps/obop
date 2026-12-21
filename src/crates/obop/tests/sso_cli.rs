@@ -730,3 +730,57 @@ fn google_is_configured_connected_shown_and_removed_from_the_command_line() {
     assert!(ok(obop(&url, &["admin", "sso", "google", "status"], None)).contains("not configured"));
     assert!(refused(obop(&url, &["admin", "sso", "google", "nonsense"], None)).contains("usage"));
 }
+
+/// `OBOP_SSO_BREAK_GLASS_MIN` reaches the command line as it reaches the server: with 0 the open
+/// sign-in is switched on with no local administrator; unset, or set to what is no whole number,
+/// two are asked for.
+#[test]
+fn the_break_glass_number_of_the_environment_reaches_the_command_line() {
+    let dir = Dir::new("breakglass");
+    let url = dir.url();
+    ok(obop(
+        &url,
+        &[
+            "admin",
+            "sso",
+            "configure",
+            "--tenant",
+            TENANT,
+            "--client-id",
+            CLIENT,
+            "--secret-stdin",
+        ],
+        Some(&format!("{SECRET}\n")),
+    ));
+    let status = ["admin", "sso", "status"];
+    let switch_on = ["admin", "sso", "set", "auto_create", "on"];
+    let number = |v| [("OBOP_SSO_BREAK_GLASS_MIN", v)];
+    // Unset: the words that the scripts of a deployment match.
+    let s = ok(obop(&url, &status, None));
+    assert!(
+        s.contains(
+            "break-glass administrators (password and a second factor): none  (fewer than two: no account can be made SSO-only yet)"
+        ),
+        "{s}"
+    );
+    let e = refused(obop(&url, &switch_on, None));
+    assert!(e.contains("at least 2 administrators"), "{e}");
+    // A value that is no whole number is named, and two are asked for.
+    let e = refused(obop_with(&url, &switch_on, None, &number("-1")));
+    assert!(
+        e.contains("OBOP_SSO_BREAK_GLASS_MIN is not a whole number")
+            && e.contains("at least 2 administrators"),
+        "{e}"
+    );
+    let s = ok(obop_with(&url, &status, None, &number("3")));
+    assert!(s.contains("(fewer than 3: no account"), "{s}");
+    // 0: no local administrator is asked for.
+    let s = ok(obop_with(&url, &switch_on, None, &number("0")));
+    assert!(s.contains("auto_create on"), "{s}");
+    let s = ok(obop_with(&url, &status, None, &number("0")));
+    assert!(
+        s.contains("break-glass administrators (password and a second factor): none")
+            && !s.contains("fewer than"),
+        "{s}"
+    );
+}
