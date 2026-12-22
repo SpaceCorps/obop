@@ -2230,7 +2230,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `obop-blob-route/src/tests.rs`, `obop-files-module/src/tests.rs` (the whole path against stand-ins for a shared drive and for Microsoft Graph), `obop-blob-gdrive/src/tests.rs`, `obop-blob-graph/src/tests.rs`, `web/apps/backoffice/src/connectors/FileStorage.test.tsx`.
 
-**Open items.** (O1) Not run against real Google. (O2) Not run against real Microsoft; whether `Sites.Selected` is enough to find a site by its address is not in Microsoft's documentation. One upload request carries a whole file, which Microsoft allows up to 250 MB; obop's own limit is 64 MiB. (O3) A record deleted in a restored copy, or an upload whose claim ends there, deletes the file in the shared place. (O4) One place for the whole instance, not one per app.
+**Open items.** (O1) Run against real Google by hand on 2026-12-22, on one live instance with a shared drive: the check, an upload and its download, a change of the workspace drive, and moving 8 older PDF files (27 seconds); a backup then read all of them. Not tried: My Drive, large files, many files, and an expired or withdrawn Google sign-in. (O2) Not run against real Microsoft; whether `Sites.Selected` is enough to find a site by its address is not in Microsoft's documentation. One upload request carries a whole file, which Microsoft allows up to 250 MB; obop's own limit is 64 MiB. (O3) A record deleted in a restored copy, or an upload whose claim ends there, deletes the file in the shared place. (O4) One place for the whole instance, not one per app.
 
 ## 3. Contradiction rulings
 
