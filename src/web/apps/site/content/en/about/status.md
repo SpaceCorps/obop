@@ -1,7 +1,7 @@
 ---
 title: "Status"
-description: "What the status page of an obop control plane checks. SpaceCorps does not host obop for other people yet, so there is no hosted service whose status this page could report."
-lead: "SpaceCorps does not host obop for other people yet, so there is no hosted service whose status to show. This page explains what the status page of a control plane checks."
+description: "What the status page of an obop control plane checks. The free trial that SpaceCorps runs has no public status page yet, so this page reports nothing; it explains what the status page of a control plane checks."
+lead: "The free trial that SpaceCorps runs has no public status page yet, so there is no status to show here. This page explains what the status page of a control plane checks."
 eyebrow: "Status"
 ---
 

@@ -54,7 +54,9 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
         <span class="when-dark"><Icon name="sun" :size="18" /></span>
       </button>
       <div class="head-cta">
-        <a class="btn primary" :href="href('/docs/getting-started/')">{{ m.ui.startFree }}</a>
+        <!-- The sign-up app is not a page of this site: `target` keeps the router of the site
+             from taking the click for one of its own pages. -->
+        <a class="btn primary" href="/app/" target="_self">{{ m.ui.tryFree }}</a>
       </div>
       <details class="menu">
         <summary :aria-label="m.ui.menu"><Icon name="menu" :size="20" /></summary>

@@ -23,7 +23,7 @@ This page describes what the code does today. For how to report a problem, see [
 
 ## Data you hold
 
-obop stores what your business enters in the database of your instance, wherever you run it; the bytes of uploaded files sit in a directory, a Google Drive folder or, on PostgreSQL by default, the database. SpaceCorps does not host obop for other people yet. See [Privacy](/privacy/) for what this website collects.
+obop stores what your business enters in the database of your instance, wherever you run it; the bytes of uploaded files sit in a directory, a Google Drive folder or, on PostgreSQL by default, the database. A free trial instance on a SpaceCorps server is for trying obop, not for real data, and is deleted when the trial ends; paid hosting is not offered yet. See [Privacy](/privacy/) for what this website and the trial collect.
 
 ## What is not built yet
 

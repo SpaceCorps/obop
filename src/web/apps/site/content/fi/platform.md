@@ -7,7 +7,7 @@ eyebrow: "Näin se toimii"
 
 ## Yksi instanssi yritystä kohti
 
-Jokainen yritys toimii omassa **instanssissaan**, jolla on oma tietokanta, omat käyttäjät ja oma osoite. Ajat ohjelmaa itse: yksi `obop serve` on yksi instanssi. Samalla ohjelmalla on toinen tila, ohjaustaso (`obop platform serve`), jossa ihmiset rekisteröityvät ja luovat omia instanssejaan; instanssin luojasta tulee sen ensimmäinen ylläpitäjä. SpaceCorps ei vielä isännöi obopia muille. Katso [Instanssit](/docs/concepts/instances/).
+Jokainen yritys toimii omassa **instanssissaan**, jolla on oma tietokanta, omat käyttäjät ja oma osoite. Ajat ohjelmaa itse: yksi `obop serve` on yksi instanssi. Samalla ohjelmalla on toinen tila, ohjaustaso (`obop platform serve`), jossa ihmiset rekisteröityvät ja luovat omia instanssejaan; instanssin luojasta tulee sen ensimmäinen ylläpitäjä. SpaceCorps ajaa sellaista ilmaista kokeilua varten (”Kokeile ilmaiseksi” sivun yläreunassa); maksullista palvelinhotellointia ei vielä tarjota. Katso [Instanssit](/docs/concepts/instances/).
 
 Tallennuksena on SQLite kokeiluun ja PostgreSQL oikeaan käyttöön. Tietueet tallennetaan toistaiseksi JSON-dokumentteina; komentokerros tarkistaa kenttien tyypit, ja skeemanhallinta on suunnitteilla.
 

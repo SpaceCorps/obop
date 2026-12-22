@@ -2318,22 +2318,24 @@ test.describe("crawlers and agents", () => {
     }
   });
 
-  // SpaceCorps hosts no obop for other people today (OR-11; the owner confirmed in chat on 2026-11-11
-  // that the hosted beta is not live): the site offers no sign-up. The sign-up app under /app/ stays
-  // in the build, which a control plane serves, but no page links to it, and the header's button and
-  // the home page's calls to action lead to Getting started instead.
-  test("no page links to the sign-up app; the header, the home page and pricing lead to Getting started", async ({
+  // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the header's button, on every
+  // page, and the home page's hero lead to the sign-up app under /app/ ("Try it free", in the
+  // language of the page). No other link on the site does, and every other call to action still
+  // leads to Getting started.
+  test("only the header's button and the home page's hero link to the sign-up app; the other calls to action lead to Getting started", async ({
     request,
   }) => {
-    const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/;
+    const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/g;
+    const count = (text: string) => text.match(toApp)?.length ?? 0;
     // The rule can fail: it finds a link to /app/ in HTML and in Markdown, in any language, relative
     // or absolute, with or without a fragment.
-    expect('<a class="btn primary" href="/app/">Start free</a>').toMatch(toApp);
-    expect("- [Get your own instance](/de/app/)").toMatch(toApp);
-    expect('<a href="https://obop.dev/app/">x</a>').toMatch(toApp);
-    expect("[x](/app/#s)").toMatch(toApp);
-    expect('<a href="/apps/crm/">CRM</a> served under `/app/`').not.toMatch(toApp);
-    expect("[CRM](/apps/crm/)").not.toMatch(toApp);
+    expect(count('<a class="btn primary" href="/app/">Start free</a>')).toBe(1);
+    expect(count("- [Get your own instance](/de/app/)")).toBe(1);
+    expect(count('<a href="https://obop.dev/app/">x</a>')).toBe(1);
+    expect(count("[x](/app/#s)")).toBe(1);
+    expect(count('<a href="/app/">a</a> <a href="/app/">b</a>')).toBe(2);
+    expect(count('<a href="/apps/crm/">CRM</a> served under `/app/`')).toBe(0);
+    expect(count("[CRM](/apps/crm/)")).toBe(0);
 
     // Every page, Markdown copy and text file (llms.txt, llms-full.txt) of the built site (the
     // sign-up app's own files under /app/ aside).
@@ -2352,11 +2354,23 @@ test.describe("crawlers and agents", () => {
     expect(files.filter((f) => f.endsWith(".md")).length, "the Markdown copies").toBeGreaterThan(
       500,
     );
-    const linking = files.filter((f) => toApp.test(readFileSync(f, "utf8")));
-    expect(
-      linking.map((f) => f.slice(siteDir.length)),
-      "pages that link to /app/",
-    ).toEqual([]);
+    // A page has the header's button; a home page has the hero's besides. The Markdown copy of a
+    // home page has one link, and so has llms-full.txt, which holds the English home page; every
+    // other Markdown copy and text file has none.
+    const wrong = files.flatMap((f) => {
+      const name = f.slice(siteDir.length + 1).replaceAll("\\", "/");
+      const home = /^(?:[a-z]{2}\/)?index\.(?:html|md)$/.test(name);
+      const want = name.endsWith(".html")
+        ? home
+          ? 2
+          : 1
+        : home || name === "llms-full.txt"
+          ? 1
+          : 0;
+      const got = count(readFileSync(f, "utf8"));
+      return got === want ? [] : [`${name}: ${got} links to /app/, expected ${want}`];
+    });
+    expect(wrong, "pages with a wrong number of links to /app/").toEqual([]);
 
     /** The `href` of every `<a>` whose class has all of `classes`, in the order of the page. */
     const links = (html: string, ...classes: string[]) =>
@@ -2373,13 +2387,22 @@ test.describe("crawlers and agents", () => {
       expect(
         [...head!.matchAll(/\bhref="([^"]*)"/g)].map((h) => h[1]),
         locale,
-      ).toEqual([start]);
-      // The hero's button, the one under the steps and the closing band.
+      ).toEqual(["/app/"]);
+      // The button says "Try it free" in the page's language, and `target` keeps the site's own
+      // router from taking the click for a page of the site (the sign-up app is another app).
+      expect(head, `${locale}: the header's button`).toContain(messages[locale].ui.tryFree);
+      expect(head, `${locale}: the header's button`).toContain('target="_self"');
+      // The hero's button (first) and the one under the steps; the hero's other two buttons are
+      // plain, and the first of them leads to Getting started.
       expect(links(home, "btn", "primary", "large"), `${locale}: the home page`).toEqual([
-        start,
+        "/app/",
         start,
       ]);
       expect(links(home, "btn", "large", "light"), `${locale}: the closing band`).toEqual([start]);
+      expect(
+        links(home, "btn", "large").slice(0, 3),
+        `${locale}: the hero's three buttons`,
+      ).toEqual(["/app/", start, `${prefix}/apps/`]);
       const pricing = await (await request.get(`${base()}${prefix}/pricing/`)).text();
       expect(links(pricing, "btn", "primary", "large"), `${locale}: pricing`).toEqual([start]);
       expect((await request.get(`${base()}${start}`)).status(), start).toBe(200);
@@ -2389,7 +2412,7 @@ test.describe("crawlers and agents", () => {
   test("on every app page, in every language, the hero's button of a built-in app and the Get box's pill lead to Getting started in the page language, in the page and in its Markdown copy", async ({
     request,
   }) => {
-    // What the test above does not say: it finds no link to /app/; this one says where the two
+    // What the test above does not say: it counts the links to /app/; this one says where the two
     // buttons of an app page do lead (a built-in app's hero button, a marketplace app's pill in the
     // Get box; the hero's button of a marketplace app jumps to the box, on the same page).
     const hrefs = (html: string, cls: string) =>

@@ -36,6 +36,8 @@ export interface Messages {
     breadcrumb: string;
     home: string;
     startFree: string;
+    /** The button that leads to the sign-up app and the free trial. */
+    tryFree: string;
     search: string;
     searchPlaceholder: string;
     searchEmpty: string;

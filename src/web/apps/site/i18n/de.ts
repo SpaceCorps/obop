@@ -21,6 +21,7 @@ export const de: Messages = {
     breadcrumb: "Brotkrumennavigation",
     home: "obop, Startseite",
     startFree: "Loslegen",
+    tryFree: "Kostenlos testen",
     search: "Suche",
     searchPlaceholder: "Website durchsuchen",
     searchEmpty: "Keine Ergebnisse. Versuchen Sie weniger oder andere Wörter.",
@@ -188,8 +189,8 @@ export const de: Messages = {
       "Der obop-Server ist in Rust geschrieben und läuft mit SQLite oder PostgreSQL. Betreiben Sie ihn selbst mit Docker oder bauen Sie ihn aus dem Quellcode. Jedes Unternehmen hat seine eigene Datenbank, und die Daten gehören Ihnen.",
     openPoints: [
       {
-        title: "Hosting, geplant",
-        body: "SpaceCorps plant eine kostenlose Sandbox nur mit Beispieldaten und kostenpflichtiges Hosting auf dedizierten Servern. Beides wird noch nicht angeboten.",
+        title: "Gehostet ausprobieren",
+        body: "Probieren Sie obop kostenlos auf einem Server von SpaceCorps aus: eine Test-Instanz ohne Karte, die am Ende der Testphase gelöscht wird. Sie dient zum Ausprobieren, nicht für echte Daten. Kostenpflichtiges Hosting auf dedizierten Servern ist geplant und wird noch nicht angeboten.",
       },
       {
         title: "Selbst gehostet",
@@ -221,7 +222,7 @@ export const de: Messages = {
       },
       {
         q: "Wo liegen meine Daten?",
-        a: "Auf dem Server, auf dem Sie obop betreiben: Jedes Unternehmen hat seine eigene Datenbank, SQLite zum Ausprobieren und PostgreSQL für den echten Einsatz. Hosting durch SpaceCorps wird noch nicht angeboten. Datensätze werden als JSON-Dokumente gespeichert, bis der Schema-Manager existiert.",
+        a: "Auf dem Server, auf dem Sie obop betreiben: Jedes Unternehmen hat seine eigene Datenbank, SQLite zum Ausprobieren und PostgreSQL für den echten Einsatz. Wenn Sie die kostenlose Testphase nutzen, läuft Ihre Test-Instanz bis zum Ende der Testphase auf einem Server von SpaceCorps; sie dient zum Ausprobieren, nicht für echte Daten. Kostenpflichtiges Hosting durch SpaceCorps wird noch nicht angeboten. Datensätze werden als JSON-Dokumente gespeichert, bis der Schema-Manager existiert.",
       },
       {
         q: "Wie arbeiten KI-Agenten mit obop?",
@@ -287,7 +288,7 @@ export const de: Messages = {
     faq: [
       {
         q: "Wird mir heute etwas berechnet?",
-        a: "Nein. obop ist kostenlos, und Hosting für andere wird noch nicht angeboten. Sobald es so weit ist, kündigen wir es hier an, und ohne Ihre Zustimmung wird nichts berechnet.",
+        a: "Nein. obop ist kostenlos, ebenso die Testphase auf obop.dev, für die keine Karte nötig ist. Kostenpflichtiges Hosting für andere wird noch nicht angeboten. Sobald es so weit ist, kündigen wir es hier an, und ohne Ihre Zustimmung wird nichts berechnet.",
       },
       {
         q: "Warum wird Hosting pro Server und nicht pro Nutzer berechnet?",

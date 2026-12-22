@@ -1,10 +1,10 @@
 ---
 title: "Premiers pas"
 description: "Lancez votre première instance obop : auto-hébergez avec Docker et PostgreSQL, ou exécutez-la en local avec SQLite. Installez ensuite une application, créez des enregistrements et invitez un agent."
-lead: "Deux façons d'exécuter obop : avec Docker et PostgreSQL, ou avec une compilation locale pour le développement. SpaceCorps n'héberge pas encore obop pour d'autres personnes."
+lead: "Deux façons d'exécuter obop : avec Docker et PostgreSQL, ou avec une compilation locale pour le développement. Pour d'abord jeter un coup d'œil, démarrez l'essai gratuit."
 ---
 
-SpaceCorps n'héberge pas encore obop pour d'autres personnes : c'est donc vous qui faites tourner obop. Un bac à sable gratuit avec des données d'exemple et un hébergement payant sur serveurs dédiés sont prévus ; aucun des deux n'est encore ouvert, et aucune date n'est promise. Voir [Tarifs](/pricing/) et la [feuille de route](/roadmap/).
+Vous pouvez faire tourner obop vous-même, comme décrit plus bas, ou d'abord le découvrir dans un essai gratuit sur un serveur de SpaceCorps : choisissez « Essayer gratuitement » en haut de cette page. L'essai ne demande pas de carte, sert à essayer obop et non à stocker de vraies données, et il est supprimé à sa fin. Un hébergement payant sur serveurs dédiés est prévu ; il n'est pas encore ouvert, et aucune date n'est promise. Voir [Tarifs](/pricing/) et la [feuille de route](/roadmap/).
 
 ## Option 1 : auto-hébergement avec Docker et PostgreSQL
 

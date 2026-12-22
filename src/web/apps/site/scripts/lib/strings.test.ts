@@ -62,11 +62,12 @@ describe("obop itself is below version 1.0 and not beta, in every language", () 
   }
 });
 
-// SpaceCorps hosts no obop for other people today (OR-11); a sandbox and paid hosting are planned, not
-// offered (OR-20, OR-22, D83); the owner confirmed in chat on 2026-11-11 that the hosted beta is not
-// live. So nothing may say that something is free during the beta, and no call to action may
-// offer a free start or an instance of one's own. The words are each language's own; the old strings
-// of every language are the examples the rules must catch.
+// There is no hosted beta (the owner confirmed in chat on 2026-11-11, OR-40), and paid hosting is
+// planned, not offered (OR-20, OR-22, D83). Since 2026-12-22 SpaceCorps runs a free trial at obop.dev
+// (OR-53): the "Try it free" button of the header and the home page (`ui.tryFree`) offers it, and so
+// may the sign-up app's own text. So nothing may say that something is free during the beta, and no
+// other call to action may offer a free start or an instance of one's own. The words are each
+// language's own; the old strings of every language are the examples the rules must catch.
 const FREE: Record<(typeof LOCALES)[number], RegExp> = {
   en: /(?<!\p{L})free(?!\p{L})/iu,
   de: /kostenlos|gratis/i,
@@ -135,7 +136,7 @@ function strings(value: unknown, path = ""): [string, string][] {
   return [];
 }
 
-describe("there is no hosted beta: nothing is free during the beta, and no call to action offers an instance", () => {
+describe("there is no hosted beta: nothing is free during the beta, and only the trial button offers a free start", () => {
   for (const locale of LOCALES) {
     test(locale, () => {
       // The rules can fail: each catches the old strings of its language, and not today's maturity label.
@@ -154,6 +155,10 @@ describe("there is no hosted beta: nothing is free during the beta, and no call 
       };
       const offers = (text: string) => FREE[locale].test(text) || INSTANCE.test(text);
       for (const old of OLD[locale].cta) expect(offers(old), `${locale}: ${old}`).toBe(true);
+      // The one button that does offer a free start is the trial's, and it says so in the
+      // language's own words (the rule above can fail on it, so it cannot become another string).
+      expect(offers(m.ui.tryFree), `${locale}: ui.tryFree "${m.ui.tryFree}"`).toBe(true);
+      expect(FREE[locale].test(m.ui.tryFree), `${locale}: ui.tryFree is free`).toBe(true);
 
       // The website's strings.
       for (const [path, text] of strings(m))

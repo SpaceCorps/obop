@@ -7,7 +7,7 @@ eyebrow: "So funktioniert es"
 
 ## Eine Instanz pro Unternehmen
 
-Jedes Unternehmen läuft in einer eigenen **Instanz** mit eigener Datenbank, eigenen Benutzern und eigener Adresse. Sie betreiben das Programm selbst: Ein `obop serve` ist eine Instanz. Dasselbe Programm hat einen zweiten Modus, eine Control Plane (`obop platform serve`), in der sich Personen registrieren und eigene Instanzen anlegen; wer eine Instanz anlegt, wird ihr erster Administrator. SpaceCorps hostet obop noch nicht für andere. Siehe [Instanzen](/docs/concepts/instances/).
+Jedes Unternehmen läuft in einer eigenen **Instanz** mit eigener Datenbank, eigenen Benutzern und eigener Adresse. Sie betreiben das Programm selbst: Ein `obop serve` ist eine Instanz. Dasselbe Programm hat einen zweiten Modus, eine Control Plane (`obop platform serve`), in der sich Personen registrieren und eigene Instanzen anlegen; wer eine Instanz anlegt, wird ihr erster Administrator. SpaceCorps betreibt eine für eine kostenlose Testphase („Kostenlos testen“ oben auf der Seite); kostenpflichtiges Hosting wird noch nicht angeboten. Siehe [Instanzen](/docs/concepts/instances/).
 
 Als Speicher dient SQLite zum Ausprobieren und PostgreSQL für den echten Einsatz. Datensätze werden vorerst als JSON-Dokumente gespeichert; die Befehlsschicht prüft die Feldtypen, ein Schema-Manager ist geplant.
 

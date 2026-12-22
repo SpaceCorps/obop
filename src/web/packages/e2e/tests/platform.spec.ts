@@ -17,21 +17,34 @@ const emailFor = (uid: (p: string) => string) => `${uid("owner").replace(/ /g, "
 const nameFor = (uid: (p: string) => string) => uid("Acme").replace(/ /g, "").slice(0, 24);
 
 test.describe("landing page", () => {
-  // SpaceCorps hosts no obop for other people today (OR-11; the owner confirmed in chat on 2026-11-11
-  // that the hosted beta is not live): the site's call to action leads to Getting started (run obop
-  // yourself), and the home page does not link to the sign-up app.
-  test("loads, shows the pitch and its call to action reaches Getting started", async ({
+  // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the home page's first call to
+  // action, "Try it free" (the header's button is the same), leads to the sign-up app, and "Run it
+  // yourself" still reaches Getting started (self-hosting stays the main way to use obop).
+  test("loads, shows the pitch; Try it free reaches the sign-up app and Run it yourself Getting started", async ({
     page,
   }) => {
     await page.goto(`${platformUrl()}/`);
     await expect(page).toHaveTitle(/obop/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("One business.");
     await expect(page.getByRole("link", { name: "See the apps" })).toBeVisible();
-    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(0);
+    // The header's button and the hero's: two links, both to the sign-up app and no other link is.
+    const tryFree = page.getByRole("link", { name: "Try it free" });
+    await expect(tryFree).toHaveCount(2);
+    expect(await tryFree.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual([
+      "/app/",
+      "/app/",
+    ]);
+    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(2);
 
     await page.getByRole("link", { name: "Run it yourself" }).first().click();
     await expect(page).toHaveURL(`${platformUrl()}/docs/getting-started/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Getting started");
+
+    // The button leaves the site's own router for the sign-up app (a page of another app).
+    await page.goto(`${platformUrl()}/`);
+    await page.getByRole("link", { name: "Try it free" }).first().click();
+    await expect(page).toHaveURL(`${platformUrl()}/app/`);
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
   });
 });
 

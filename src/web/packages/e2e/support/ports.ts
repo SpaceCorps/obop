@@ -16,6 +16,8 @@ export const PORT_VARIABLES = [
   // The instance with the AI assistant on (tests/ai-panel.spec.ts) and the scripted model it asks.
   "OBOP_E2E_AI_PORT",
   "OBOP_E2E_AIMODEL_PORT",
+  // The control plane with the free trial on and no Stripe (tests/trial.spec.ts).
+  "OBOP_E2E_TRIAL_PORT",
 ] as const;
 
 /**

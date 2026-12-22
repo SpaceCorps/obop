@@ -245,6 +245,8 @@ export const brand = {
 } as const;
 export const brandUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_BRAND_PORT}`;
 export const platformUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLATFORM_PORT}`;
+/** The control plane that offers the free trial and nothing to buy (OR-53). */
+export const trialUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
 /** A small marketplace the specs fill (D63): packages the app instance can update to. */
 export const marketUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
 export const marketDir = () => join(process.env.OBOP_E2E_DIR ?? "", "market");
