@@ -9,7 +9,7 @@
 //! rate-limit 403 are retried a bounded number of times with a growing pause; a 401 refreshes the
 //! access token once. No credential is ever put in a URL, a log line or an error message.
 //!
-//! Select it with `OBOP_BLOB_STORE=gdrive://<FOLDER_ID>` ([`open_configured`]). Nothing here has
+//! Select it with `OBOP_BLOB_STORE=gdrive://<FOLDER_ID>` (`obop-blob-select`). Nothing here has
 //! been run against the real Google service: the tests use a fake Drive on a loopback port.
 
 mod authorize;
@@ -27,7 +27,7 @@ use obop_storage::blob::{BlobBytes, valid_key};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// The scheme of the `OBOP_BLOB_STORE` setting.
@@ -100,46 +100,6 @@ impl Config {
             retry_pause: Duration::from_millis(500),
             max_attempts: 5,
         })
-    }
-}
-
-/// Choose where uploaded bytes go for the database at `url`, with the settings of the
-/// environment: `OBOP_BLOB_STORE` (`gdrive://<folder id>`) or else the rules of
-/// [`obop_storage::blob::open_bytes`] with `OBOP_BLOB_DIR`. Setting both is refused, because
-/// neither could be said to win.
-pub fn open_configured(url: &str) -> Result<Arc<dyn BlobBytes>> {
-    let dir = std::env::var("OBOP_BLOB_DIR").ok();
-    let store = std::env::var("OBOP_BLOB_STORE").ok();
-    open_with(url, dir.as_deref(), store.as_deref())
-}
-
-/// [`open_configured`] with the two settings given instead of read.
-pub fn open_with(url: &str, dir: Option<&str>, store: Option<&str>) -> Result<Arc<dyn BlobBytes>> {
-    let store = store.map(str::trim).filter(|s| !s.is_empty());
-    let dir = dir.map(str::trim).filter(|s| !s.is_empty());
-    let Some(store) = store else {
-        return obop_storage::blob::open_bytes(url, dir);
-    };
-    if dir.is_some() {
-        return Err(
-            "OBOP_BLOB_STORE and OBOP_BLOB_DIR are both set: choose one place for uploaded files"
-                .into(),
-        );
-    }
-    match store.strip_prefix(SCHEME) {
-        Some(folder) => Ok(Arc::new(DriveBytes::new(Config::from_env(folder)?)?)),
-        None => Err("OBOP_BLOB_STORE must look like gdrive://<FOLDER_ID>".into()),
-    }
-}
-
-/// The configured Drive store, if `OBOP_BLOB_STORE` names one (for `obop storage check`).
-pub fn configured_drive() -> Result<Option<DriveBytes>> {
-    match std::env::var("OBOP_BLOB_STORE") {
-        Ok(s) if !s.trim().is_empty() => match s.trim().strip_prefix(SCHEME) {
-            Some(folder) => Ok(Some(DriveBytes::new(Config::from_env(folder)?)?)),
-            None => Err("OBOP_BLOB_STORE must look like gdrive://<FOLDER_ID>".into()),
-        },
-        _ => Ok(None),
     }
 }
 

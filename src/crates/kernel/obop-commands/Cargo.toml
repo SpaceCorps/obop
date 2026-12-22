@@ -18,7 +18,7 @@ obop-values.workspace = true
 obop-registry.workspace = true
 obop-masking.workspace = true
 obop-storage.workspace = true
-obop-blob-gdrive.workspace = true
+obop-blob-select.workspace = true
 obop-keys.workspace = true
 obop-media.workspace = true
 

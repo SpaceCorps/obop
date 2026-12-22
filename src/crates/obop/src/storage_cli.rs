@@ -7,6 +7,7 @@ use crate::ops::{
     Exit, db_url, fail, has, open_existing, operator_name, record_event, ring_for, server_info,
     take, usage,
 };
+use obop_blob_select::Reached;
 use obop_ops::catalog::{Attestation, Catalog, DrillCheck, DrillRecord};
 use obop_ops::doctor::{self, Level};
 use obop_ops::drill::{self, Scratch};
@@ -391,22 +392,32 @@ pub fn storage_cmd(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             .map_err(|e| fail(&format!("error: {e}")))?;
             print!("{}", report.render());
             let mut worst = report.worst();
-            // Uploaded files on Google Drive, when `OBOP_BLOB_STORE` names a folder.
-            let drive = obop_blob_gdrive::configured_drive().and_then(|d| match d {
-                Some(d) => d.probe().map(Some),
-                None => Ok(None),
-            });
-            match drive {
-                Ok(None) => {}
-                Ok(Some(name)) => println!(
-                    "{:>5}  {:<22} Google Drive folder \"{name}\" is reachable",
-                    Level::Pass.as_str(),
-                    "uploaded files"
-                ),
-                Err(e) => {
-                    println!("{:>5}  {:<22} {e}", Level::Fail.as_str(), "uploaded files");
-                    worst = Level::Fail;
-                }
+            // Uploaded files in a bucket or on Google Drive, when `OBOP_BLOB_STORE` names one.
+            let files = match obop_blob_select::probe_configured() {
+                Ok(None) => None,
+                Ok(Some(Reached::Drive(name))) => Some((
+                    Level::Pass,
+                    format!("Google Drive folder \"{name}\" is reachable"),
+                )),
+                Ok(Some(Reached::S3(p))) if p.versioned == Some(true) => Some((
+                    Level::Warn,
+                    format!(
+                        "bucket \"{}\" works, but it keeps old versions: a deleted file stays in it (docs/DEPLOY.md, File storage)",
+                        p.place
+                    ),
+                )),
+                Ok(Some(Reached::S3(p))) => Some((
+                    Level::Pass,
+                    format!(
+                        "bucket \"{}\": a sealed test file was stored, read back and deleted",
+                        p.place
+                    ),
+                )),
+                Err(e) => Some((Level::Fail, e)),
+            };
+            if let Some((level, text)) = files {
+                println!("{:>5}  {:<22} {text}", level.as_str(), "uploaded files");
+                worst = worst.max(level);
             }
             // The Drive browser, when `OBOP_GDRIVE_BROWSE_REFRESH_TOKEN` is set.
             match obop_blob_gdrive::DriveBrowser::from_env().and_then(|b| match b {

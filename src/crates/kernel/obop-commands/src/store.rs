@@ -34,12 +34,12 @@ impl Store {
     }
 
     /// Open `memory:`, `sqlite://PATH` or `postgres://...`. Blob bytes go to `OBOP_BLOB_STORE`
-    /// (`gdrive://<folder id>`) or `OBOP_BLOB_DIR` when set (not both), else beside a SQLite file
-    /// (`<file>.blobs`), else into the database (PostgreSQL), or memory for an in-memory
-    /// database (D60).
+    /// (`s3://<bucket>` or `gdrive://<folder id>`) or `OBOP_BLOB_DIR` when set (not both), else
+    /// beside a SQLite file (`<file>.blobs`), else into the database (PostgreSQL), or memory for
+    /// an in-memory database (D60).
     pub fn open(url: &str) -> Result<Self, String> {
         let backend = obop_storage::open(url)?;
-        let bytes = obop_blob_gdrive::open_configured(url)?;
+        let bytes = obop_blob_select::open_configured(url)?;
         Ok(Self {
             blobs: Arc::new(Catalog::new(backend.clone(), bytes)),
             backend,
