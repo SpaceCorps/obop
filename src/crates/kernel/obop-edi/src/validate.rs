@@ -8,6 +8,10 @@
 //! (singhabhiav-21/obop#7).
 //!
 //! Rules checked so far: BR-CO-15.
+//!
+//! A rule is never skipped. When its amounts are too large or too precise to compute with (a
+//! `Decimal` holds 38 digits, and the reader accepts amounts that long), the rule is reported as
+//! a fatal finding that says so.
 
 use crate::model::EInvoice;
 use obop_values::Decimal;
@@ -69,30 +73,60 @@ fn or_zero(v: Option<Decimal>) -> Decimal {
     v.unwrap_or(Decimal::zero(2))
 }
 
+/// The message of a rule whose amounts cannot be computed with.
+const UNCHECKED: &str = "amounts too large or too precise to check";
+
+/// The finding, if any, of a rule that compares an amount the invoice gives with one computed
+/// from other terms. `term` is the business term that holds `given`.
+///
+/// `computed` is `None` when the arithmetic does not fit in a `Decimal`. The rule is then
+/// reported as broken, with [`UNCHECKED`] as its message: a rule that cannot be computed is never
+/// skipped, or a wrong invoice with very large or very precise amounts would pass as valid.
+fn compare(
+    out: &mut Vec<Finding>,
+    rule: &'static str,
+    term: &'static str,
+    given: Decimal,
+    computed: Option<Decimal>,
+    message: impl FnOnce(Decimal) -> String,
+) {
+    let (message, amounts) = match computed {
+        Some(computed) if computed.compare(given).is_eq() => return,
+        Some(computed) => (
+            message(computed),
+            Some(Amounts {
+                term,
+                given,
+                computed,
+            }),
+        ),
+        None => (UNCHECKED.to_owned(), None),
+    };
+    out.push(Finding {
+        rule,
+        severity: Severity::Fatal,
+        message,
+        amounts,
+    });
+}
+
 /// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110). A
 /// missing BT-110 counts as zero. Values are compared, not their written scale.
+///
+/// This rule does not look at `EInvoice::format` yet, and differs from CEN's files in two cases.
+/// CEN's UBL rule needs exactly one VAT total in the invoice currency, so it refuses a missing
+/// BT-110, which passes here. CEN's CII rule also accepts BT-112 = BT-109 whatever BT-110 is,
+/// which is refused here when BT-110 is not zero.
 fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
     let t = &inv.totals;
+    let given = t.with_vat;
     let vat = or_zero(t.vat_total);
-    // An amount too large to add cannot be compared; the reader keeps amounts far below that.
-    let Ok(computed) = t.without_vat.checked_add(vat) else {
-        return;
-    };
-    if computed.compare(t.with_vat).is_eq() {
-        return;
-    }
-    out.push(Finding {
-        rule: "BR-CO-15",
-        severity: Severity::Fatal,
-        message: format!(
-            "total with VAT is {} but net {} + VAT {} = {}",
-            t.with_vat, t.without_vat, vat, computed
-        ),
-        amounts: Some(Amounts {
-            term: "BT-112",
-            given: t.with_vat,
-            computed,
-        }),
+    let computed = t.without_vat.checked_add(vat).ok();
+    compare(out, "BR-CO-15", "BT-112", given, computed, |computed| {
+        format!(
+            "total with VAT is {given} but net {} + VAT {vat} = {computed}",
+            t.without_vat
+        )
     });
 }
 

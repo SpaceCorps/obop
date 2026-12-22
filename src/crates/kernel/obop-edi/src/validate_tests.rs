@@ -79,3 +79,36 @@ fn a_finding_shows_its_rule_then_its_message() {
     };
     assert!(!w.is_fatal());
 }
+
+// ---- A rule that cannot be computed is a fatal finding, never silence ---------------------------
+
+/// The finding of a rule whose arithmetic does not fit in a `Decimal` (38 digits).
+fn unchecked(rule: &'static str) -> Finding {
+    Finding {
+        rule,
+        severity: Severity::Fatal,
+        message: "amounts too large or too precise to check".to_owned(),
+        amounts: None,
+    }
+}
+
+/// From the review of #295: the reader accepts 38 significant digits, so a sum can overflow, and
+/// a rule that returned without a finding let own sample 05 (which must be refused) pass.
+#[test]
+fn br_co_15_that_cannot_be_computed_is_fatal_not_silent() {
+    let vat_total = "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>";
+    assert!(S05.contains(vat_total));
+    let with_vat_total = |v: &str| {
+        let xml = S05.replacen(vat_total, &vat_total.replace("190.00", v), 1);
+        validate(&read(xml.as_bytes()).unwrap())
+    };
+    // As written, 05 breaks BR-CO-15 with its amounts.
+    assert!(with_vat_total("190.00")[0].amounts.is_some());
+    // 190.00 written with 35 decimals: aligning 1000.00 to that scale needs 39 digits.
+    let precise = format!("190.{}", "0".repeat(35));
+    // A VAT total of 37 digits: adding it at two decimals needs 39 digits.
+    let large = "9".repeat(37);
+    for v in [precise.as_str(), large.as_str()] {
+        assert_eq!(with_vat_total(v), vec![unchecked("BR-CO-15")], "BT-110 {v}");
+    }
+}
