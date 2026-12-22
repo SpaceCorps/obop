@@ -66,8 +66,9 @@ const SHOWN: Record<string, string> = {
     "free trials are full right now, try again later",
   "you have started too many trials today, try again tomorrow":
     "you have started too many trials today, try again tomorrow",
-  // An account that signs in with Google has no password to give the instance (`google.rs`): the
-  // form asks for one, so only an older page or a client that skipped the form meets these.
+  // An account that signs in with Google has no password to give the instance
+  // (`NEEDS_INSTANCE_PASSWORD` in `lib.rs`). The form asks for one; a page that did not know it yet
+  // meets the first of these, and then asks.
   "choose a password for the instance: your account signs in with Google and has none":
     "choose a password for the instance: your account signs in with Google and has none",
   "password must be at least 12 characters": "password must be at least 12 characters",
@@ -99,6 +100,8 @@ const NOT_SHOWN: Record<string, string> = {
   "paid plans are not open yet, start the free trial":
     "the app hides the plan cards while the plans cannot be bought, so it sends no plan; a stale page gets the code's sentence",
   "a free trial has no plan to change": "the sign-up app has no plan change screen",
+  "the password chosen for the instance is not on its record":
+    "why a set-up stopped, in the operator's log; the person reads the neutral sentence of a failed set-up",
 };
 
 describe("the sentences of the control plane's lib.rs", () => {

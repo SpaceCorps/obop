@@ -9,13 +9,13 @@ An **instance** is one running obop for one business. It has its own database, i
 
 A **control plane** is a second mode of the same program (`obop platform serve`), for running instances for other people. SpaceCorps runs one for a free trial; paid hosting is not offered yet. A control plane does these things, among others:
 
-1. People sign up with an email and a password.
+1. People sign up with an email and a password, or with a Google account where the operator has set that up.
 2. Each person can create, list and delete their own instances.
 3. For each instance it asks a _provisioner_ to start something.
 
 There are three provisioners. `local` starts child `obop serve` processes with SQLite on one machine. `sliplane` creates a database on a shared PostgreSQL server and a service on Sliplane for each instance. `fake` is for tests.
 
-The password you signed up with is copied into the new instance as an Argon2id hash, so the same email and password sign in to the instance, where you are its first administrator (`platform.admin`). Only the hash is passed on, never the password itself.
+The password you signed up with is copied into the new instance as an Argon2id hash, so the same email and password sign in to the instance, where you are its first administrator (`platform.admin`). Only the hash is passed on, never the password itself. An account made with Google has no password: you choose one for the instance when you create it, and sign in to the instance with your email and that password.
 
 ## One database per business
 

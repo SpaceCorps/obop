@@ -95,7 +95,7 @@ pub(crate) fn bump_epoch(patch: &mut Fields, now: u64) {
 
 /// The names an account may have: letters, digits and `. _ - @`, as the sign-up of a person with
 /// a password and the sign-in with an outside identity both make them.
-pub(crate) fn account_name_ok(name: &str) -> bool {
+pub fn account_name_ok(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()

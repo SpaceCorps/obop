@@ -34,6 +34,10 @@ export function googleProblem(word: string): string {
       return t(
         "An account with this email address already exists. Sign in with its email and password.",
       );
+    case "another":
+      return t(
+        "An account with this email address already signs in with another Google account. Continue with that one.",
+      );
     case "limited":
       return t("Too many sign-ups from this address. Try again later.");
     case "unavailable":

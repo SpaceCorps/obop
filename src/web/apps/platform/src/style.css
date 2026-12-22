@@ -81,6 +81,11 @@
 .google-btn {
   inline-size: 100%;
 }
+.auth-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
 .google-mark {
   flex: none;
 }

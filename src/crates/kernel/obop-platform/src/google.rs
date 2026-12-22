@@ -28,10 +28,10 @@
 //!   Google account gets the same control-plane account, even if the address of the Google account
 //!   changed.
 //! - An identity is never bound to an account that exists already. If somebody made an account
-//!   here with the address of a Google account (with a password, or with another Google account),
-//!   the person is told "an account with this address exists" and signs in the way that account
-//!   was made. Taking over an account because a provider vouches for an address would let a
-//!   mistaken or malicious provider claim the accounts that hold other people's instances.
+//!   here with the address of a Google account (with a password, `exists`, or with another Google
+//!   account, `another`), the person is told so and signs in the way that account was made. Taking
+//!   over an account because a provider vouches for an address would let a mistaken or malicious
+//!   provider claim the accounts that hold other people's instances.
 //! - A new account made this way has no password. It cannot sign in with one, and the password
 //!   steps (`Auth::password_ok`) refuse it. The instances it makes get a password of their own
 //!   (`Platform::instance_password`).
@@ -39,18 +39,21 @@
 //!   with a password does. Signing in to an account that exists does not.
 //!
 //! The setting names are in [`crate::settings::google_from`]. The end of the story, for an
-//! operator, is in `docs/DEPLOY.md` "Sign in with Google".
+//! operator, is in `docs/DEPLOY.md` "Continue with Google, on the sign-up app".
 
 use crate::{Platform, address_bucket, keyed_ref};
-use obop_auth::ExternalError;
 use obop_auth::oidc::google::{Expect, GoogleIdentity, Reason, verify_google_token};
 use obop_auth::oidc::verify::Jwks;
 use obop_auth::webauthn::{b64url, sha256};
+use obop_auth::{ExternalError, account_name_ok};
 use obop_commands::{LoginOutcome, MfaError};
 use obop_connectors::net::{Client, ClientConfig, Request};
-use obop_http::platform_google::{GoogleBack, GoogleReturn, GoogleStart, GoogleStartError};
+use obop_http::platform_google::{
+    CODE_SECS, FLOW_SECS, GoogleBack, GoogleReturn, GoogleStart, GoogleStartError,
+};
 use obop_keys::{hex, random};
 use serde_json::{Value as J, json};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -64,17 +67,22 @@ const CERTS: &str = "https://www.googleapis.com/oauth2/v3/certs";
 /// The store keys of the rows that live a few minutes, before the hash of their secret.
 const FLOW: &str = "platform.google.flow:";
 const CODE: &str = "platform.google.code:";
-/// How long the browser may take at Google's page.
-const FLOW_SECS: u64 = 600;
-/// How long the sign-up app has to spend the one-time code (it does so at once).
-const CODE_SECS: u64 = 60;
 /// What one client address (a IPv4 address or an IPv6 /64) may do in ten minutes: begin a sign-in
 /// and come back from Google. A person who changes their mind needs a few; a script needs more.
 const STARTS: u64 = 60;
 const RETURNS: u64 = 200;
 const WINDOW_MS: u64 = 600_000;
+/// The most lines about refused sign-ins that the security log takes in an hour, from all addresses
+/// together: anybody can cause one, and they must not bury the lines about real sign-ins.
+const REFUSALS_PER_HOUR: u64 = 60;
+const HOUR_MS: u64 = 3_600_000;
+/// The most calls to Google that are in the air at once, and how long one may take. Each holds a
+/// thread of the server: a Google that takes calls and does not answer must not hold them all. One
+/// more is refused at once.
+const MAX_IN_FLIGHT: usize = 8;
+const CALL_TIMEOUT: Duration = Duration::from_secs(6);
 /// Google's keys are fetched again after an hour, or once when a token names a key that is not
-/// in the set, and then not again for half a minute.
+/// in the set. After that, and after a fetch that failed, not again for half a minute.
 const KEYS_FRESH_SECS: u64 = 3_600;
 const KEYS_RETRY_SECS: u64 = 30;
 /// The longest authorization code and id token read (Google's are far shorter).
@@ -87,8 +95,9 @@ pub struct GoogleConfig {
     pub client_secret: String,
     /// The address people reach this site at, for the redirect address: `https://obop.dev`.
     pub public_url: String,
-    /// A stand-in for Google on this machine, for the tests (`OBOP_GOOGLE_TEST_BASE`). Only a
-    /// loopback address is accepted.
+    /// A stand-in for Google on this machine, for the tests (`OBOP_GOOGLE_TEST_BASE`):
+    /// `http://127.0.0.1:PORT` and nothing else (the outbound client takes plain `http` only for a
+    /// literal loopback address).
     pub test_base: Option<String>,
 }
 
@@ -104,6 +113,11 @@ pub struct Google {
     /// The hosts the two calls may reach (the allow-list of the outbound client).
     hosts: Vec<String>,
     keys: Mutex<Keys>,
+    in_flight: AtomicUsize,
+    /// The address of this site, with no path.
+    home: String,
+    /// The stand-in for Google, when there is one.
+    test_base: Option<String>,
 }
 
 #[derive(Default)]
@@ -111,6 +125,17 @@ struct Keys {
     set: Option<Jwks>,
     fetched: u64,
     tried: u64,
+    /// The last fetch gave no key set.
+    failed: bool,
+}
+
+/// One of the calls to Google this process may have in the air; given back when dropped.
+pub(crate) struct Place<'a>(&'a AtomicUsize);
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl std::fmt::Debug for Google {
@@ -125,6 +150,14 @@ impl std::fmt::Debug for Google {
 
 fn is_loopback_host(h: &str) -> bool {
     matches!(h, "localhost" | "127.0.0.1" | "[::1]")
+}
+
+/// Whether the address people reach the site at is one of this machine.
+pub(crate) fn on_this_machine(public_url: &str) -> bool {
+    url::Url::parse(public_url.trim())
+        .ok()
+        .and_then(|u| u.host_str().map(is_loopback_host))
+        .unwrap_or(false)
 }
 
 impl Google {
@@ -158,28 +191,24 @@ impl Google {
         if origin.is_none() {
             return Err("OBOP_PUBLIC_URL must be the address people reach this site at for Google sign-in: https://host with no path (http only on this machine)".into());
         }
-        let (authorize, token, certs, test) = match cfg.test_base {
-            None => (
-                AUTHORIZE.to_string(),
-                TOKEN.to_string(),
-                CERTS.to_string(),
-                false,
-            ),
+        let test_base = cfg
+            .test_base
+            .map(|b| b.trim().trim_end_matches('/').to_string());
+        let (authorize, token, certs) = match &test_base {
+            None => (AUTHORIZE.to_string(), TOKEN.to_string(), CERTS.to_string()),
             Some(base) => {
-                let base = base.trim().trim_end_matches('/').to_string();
-                let ok = url::Url::parse(&base).ok().is_some_and(|u| {
+                let ok = url::Url::parse(base).ok().is_some_and(|u| {
                     u.scheme() == "http"
-                        && u.host_str().is_some_and(is_loopback_host)
+                        && u.host_str() == Some("127.0.0.1")
                         && matches!(u.path(), "" | "/")
                 });
                 if !ok {
-                    return Err("OBOP_GOOGLE_TEST_BASE must be http://127.0.0.1:PORT or http://localhost:PORT (a stand-in for Google on this machine, for tests only)".into());
+                    return Err("OBOP_GOOGLE_TEST_BASE must be http://127.0.0.1:PORT (a stand-in for Google on this machine, for tests only)".into());
                 }
                 (
                     format!("{base}/o/oauth2/v2/auth"),
                     format!("{base}/token"),
                     format!("{base}/oauth2/v3/certs"),
-                    true,
                 )
             }
         };
@@ -197,8 +226,8 @@ impl Google {
         }
         Ok(Google {
             client: Client::new(ClientConfig {
-                allow_loopback: test,
-                timeout: Duration::from_secs(10),
+                allow_loopback: test_base.is_some(),
+                timeout: CALL_TIMEOUT,
                 ..ClientConfig::default()
             }),
             client_id,
@@ -209,7 +238,30 @@ impl Google {
             certs,
             hosts,
             keys: Mutex::default(),
+            in_flight: AtomicUsize::new(0),
+            home: public,
+            test_base,
         })
+    }
+
+    /// The address of this site, with no path: Google brings everybody back there, so that is where
+    /// a sign-in has to begin.
+    pub fn home(&self) -> &str {
+        &self.home
+    }
+
+    /// The stand-in that is trusted instead of Google, when there is one (tests).
+    pub fn test_base(&self) -> Option<&str> {
+        self.test_base.as_deref()
+    }
+
+    /// A place among the calls that are in the air, or none: nothing waits for one.
+    pub(crate) fn place(&self) -> Result<Place<'_>, String> {
+        if self.in_flight.fetch_add(1, Ordering::SeqCst) >= MAX_IN_FLIGHT {
+            self.in_flight.fetch_sub(1, Ordering::SeqCst);
+            return Err("too many calls to Google are in the air".into());
+        }
+        Ok(Place(&self.in_flight))
     }
 
     /// The address Google sends the browser back to: what the operator registers as the
@@ -247,6 +299,7 @@ impl Google {
         url: &str,
         body: Option<Vec<u8>>,
     ) -> Result<(u16, Vec<u8>), String> {
+        let _place = self.place()?;
         let mut headers = vec![("accept".to_string(), "application/json".to_string())];
         if body.is_some() {
             headers.push((
@@ -295,8 +348,10 @@ impl Google {
             },
             400..=499 => {
                 // The `error` of an OAuth refusal is one of a short fixed list (RFC 6749 5.2):
-                // it tells the operator of a wrong secret or a redirect address that does not
-                // match, and it is the only thing of the answer that is printed.
+                // `invalid_client` tells the operator of a wrong id or secret, `invalid_grant` of
+                // a code that is old or was used, and it is the only thing of the answer that is
+                // printed. A redirect address Google was not told about never gets this far:
+                // Google says so to the person and does not send the browser back.
                 eprintln!(
                     "platform: Google sign-in: the token call was refused ({status}, {})",
                     oauth_error(&v)
@@ -311,8 +366,8 @@ impl Google {
     }
 
     /// Google's signing keys: the set held, if it is fresh, else fetched. `refetch` is the one
-    /// retry of a token that names an unknown key; it is not allowed more than once in half a
-    /// minute, so tokens with made-up key names cannot make this process call Google at will.
+    /// retry of a token that names an unknown key. Neither that nor a Google that does not answer
+    /// makes this process ask more than once in half a minute.
     fn key_set(&self, now: u64, refetch: bool) -> Result<Jwks, ()> {
         {
             let mut k = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
@@ -320,8 +375,8 @@ impl Google {
             if fresh && !refetch {
                 return k.set.clone().ok_or(());
             }
-            if refetch && now < k.tried.saturating_add(KEYS_RETRY_SECS) {
-                // Somebody fetched a moment ago: what they got is the answer.
+            if (refetch || k.failed) && now < k.tried.saturating_add(KEYS_RETRY_SECS) {
+                // Somebody asked a moment ago: what they got is the answer.
                 return k.set.clone().ok_or(());
             }
             k.tried = now;
@@ -337,10 +392,12 @@ impl Google {
             Ok(set) => {
                 k.set = Some(set.clone());
                 k.fetched = now;
+                k.failed = false;
                 Ok(set)
             }
             Err(e) => {
                 eprintln!("platform: Google sign-in: the keys of Google could not be read: {e}");
+                k.failed = true;
                 // An old set is better than none: Google rotates its keys over days.
                 k.set.clone().ok_or(())
             }
@@ -442,7 +499,30 @@ enum Taken {
 impl Platform {
     /// Switch Google sign-in on (or off, with `None`).
     pub fn set_google(&self, g: Option<Google>) {
-        *self.google.lock().unwrap_or_else(PoisonError::into_inner) = g.map(std::sync::Arc::new);
+        self.set_google_from(Ok(g));
+    }
+
+    /// What the settings gave (`settings::google_from`): Google, nothing, or what is wrong with
+    /// them, and then it is off and the start says why.
+    pub(crate) fn set_google_from(&self, g: Result<Option<Google>, String>) {
+        let (google, problem) = match g {
+            Ok(g) => (g, None),
+            Err(why) => (None, Some(why)),
+        };
+        *self.google.lock().unwrap_or_else(PoisonError::into_inner) =
+            google.map(std::sync::Arc::new);
+        *self
+            .google_problem
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = problem;
+    }
+
+    /// Why Google is off although one of its settings is there.
+    pub(crate) fn google_problem(&self) -> Option<String> {
+        self.google_problem
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Google, when the operator set it up.
@@ -453,10 +533,32 @@ impl Platform {
             .clone()
     }
 
-    /// A line of the security log of the control plane. The user is `-` while no account is
-    /// known, the actor always `-`; no address of Google's, code, token or `sub` is ever written.
+    /// A line of the security log of the control plane. The user is the name of the account, which
+    /// is the person's address, and `-` while no account is known; the actor is always `-`. The
+    /// text never holds an address, a code, a token or the `sub`.
     fn google_log(&self, user: &str, kind: &str, detail: &str) {
         obop_commands::audit::record_event(&*self.backend, self.clock(), user, kind, "-", detail);
+    }
+
+    /// The line about a sign-in that came to nothing, with no account to be named under. One for
+    /// each client address and reason in ten minutes, and `REFUSALS_PER_HOUR` in an hour for all of
+    /// them; the first one past that says so. A counter that cannot be read writes the line.
+    fn google_refused(&self, client: &str, why: &str) {
+        let add = |key: &str, ms: u64| self.backend.counter_add(key, ms, false).unwrap_or(1);
+        if let Some(key) = self.google_limit_key("refused", client)
+            && add(&format!("{key}:{}", &tag("why", why)[..12]), WINDOW_MS) > 1
+        {
+            return;
+        }
+        match add("platform.google.refused", HOUR_MS) {
+            n if n <= REFUSALS_PER_HOUR => self.google_log("-", "google_refused", why),
+            n if n == REFUSALS_PER_HOUR + 1 => self.google_log(
+                "-",
+                "google_refused",
+                &format!("{REFUSALS_PER_HOUR} refused sign-ins in an hour are written down: the others of this hour are not"),
+            ),
+            _ => {}
+        }
     }
 
     /// The counter of what one client address does at one of the Google routes: the keyed hash of
@@ -536,6 +638,7 @@ impl Platform {
             .map_err(|_| GoogleStartError::Unavailable)?;
         Ok(GoogleStart {
             url: g.authorize_url(&state, &nonce, &challenge),
+            state,
             binder,
         })
     }
@@ -545,7 +648,7 @@ impl Platform {
     pub fn google_back(&self, client: &str, q: &GoogleReturn, binder: &str) -> GoogleBack {
         use GoogleBack::{Code, Failed};
         let Some(g) = self.google() else {
-            return Failed("failed");
+            return Failed("unavailable");
         };
         if let Some(key) = self.google_limit_key("return", client)
             && obop_storage::limit::hit(&*self.backend, &key, RETURNS, WINDOW_MS).is_err()
@@ -565,9 +668,8 @@ impl Platform {
                 flow["binder"].as_str().unwrap_or(""),
             )
         {
-            self.google_log(
-                "-",
-                "google_refused",
+            self.google_refused(
+                client,
                 "a return from Google came without the cookie of the sign-in",
             );
             return Failed("failed");
@@ -593,15 +695,11 @@ impl Platform {
         let who = match g.identity(&token, flow["nonce"].as_str().unwrap_or(""), self.clock()) {
             Ok(who) => who,
             Err(Fate::Unverified) => {
-                self.google_log(
-                    "-",
-                    "google_refused",
-                    "Google has not confirmed the address",
-                );
+                self.google_refused(client, "Google has not confirmed the address");
                 return Failed("unverified");
             }
             Err(Fate::Refused(why)) => {
-                self.google_log("-", "google_refused", why);
+                self.google_refused(client, why);
                 return Failed("failed");
             }
             Err(Fate::Unavailable) => return Failed("unavailable"),
@@ -610,7 +708,7 @@ impl Platform {
             Ok(found) => found,
             Err((word, why)) => {
                 if !why.is_empty() {
-                    self.google_log("-", "google_refused", why);
+                    self.google_refused(client, why);
                 }
                 return Failed(word);
             }
@@ -654,20 +752,24 @@ impl Platform {
         who: &GoogleIdentity,
         client: &str,
     ) -> Result<(String, bool), (&'static str, &'static str)> {
+        const NAME: (&str, &str) = (
+            "address",
+            "the address of a Google identity cannot be the name of an account here",
+        );
         let busy = ("unavailable", "");
         match self.auth.external_account(PROVIDER, &who.subject) {
             Ok(Some(user)) => return Ok((user, false)),
             Ok(None) => {}
             Err(_) => return Err(busy),
         }
-        // Never bound to an account that is there: see the module description.
-        const EXISTS: (&str, &str) = (
-            "exists",
-            "an account with the address of a Google identity exists and is not bound to it",
-        );
+        // Before the sign-up is counted: an address that can never make an account must not use up
+        // the sign-ups of the people behind the same network address.
+        if !account_name_ok(who.email.trim()) {
+            return Err(NAME);
+        }
         match self.auth.account_exists(&who.email) {
             Ok(false) => {}
-            Ok(true) => return Err(EXISTS),
+            Ok(true) => return self.google_name_taken(who),
             Err(_) => return Err(busy),
         }
         if self.signup_allowed(client).is_err() {
@@ -681,20 +783,36 @@ impl Platform {
             .create_external_account(PROVIDER, &who.subject, &who.email)
         {
             Ok(user) => Ok((user, true)),
-            Err(ExternalError::Name) => Err((
-                "address",
-                "the address of a Google identity cannot be the name of an account here",
-            )),
+            Err(ExternalError::Name) => Err(NAME),
             Err(ExternalError::Unavailable(_)) => Err(busy),
-            // The same person signed in twice at once and the other request made the account.
-            Err(ExternalError::Exists) => {
-                match self.auth.external_account(PROVIDER, &who.subject) {
-                    Ok(Some(user)) => Ok((user, false)),
-                    Ok(None) => Err(EXISTS),
-                    Err(_) => Err(busy),
-                }
-            }
+            Err(ExternalError::Exists) => self.google_name_taken(who),
         }
+    }
+
+    /// There is an account with the address of this identity. It is this identity's own when the
+    /// same person signed in twice at once and the other request made it a moment ago. Any other is
+    /// not given away (see the module description), and the word says how it is signed in to.
+    fn google_name_taken(
+        &self,
+        who: &GoogleIdentity,
+    ) -> Result<(String, bool), (&'static str, &'static str)> {
+        let busy = ("unavailable", "");
+        match self.auth.external_account(PROVIDER, &who.subject) {
+            Ok(Some(user)) => return Ok((user, false)),
+            Ok(None) => {}
+            Err(_) => return Err(busy),
+        }
+        Err(match self.auth.has_password(&who.email) {
+            Ok(true) => (
+                "exists",
+                "an account with the address of a Google identity exists and is not bound to it",
+            ),
+            Ok(false) => (
+                "another",
+                "an account with the address of a Google identity is bound to another one",
+            ),
+            Err(_) => busy,
+        })
     }
 
     /// Spend the one-time code the sign-up app was sent, with the cookie of the browser that
@@ -713,9 +831,8 @@ impl Platform {
         };
         if binder.is_empty() || !same(&tag("binder", binder), row["binder"].as_str().unwrap_or(""))
         {
-            self.google_log(
-                "-",
-                "google_refused",
+            self.google_refused(
+                "",
                 "a one-time code of Google sign-in was spent without the cookie of the sign-in",
             );
             return Err(MfaError::Expired);
@@ -727,7 +844,10 @@ impl Platform {
         let out = self
             .auth
             .sign_in_external(PROVIDER, subject, user, &epoch)?;
-        self.google_log(user, "google_login", "signed in with Google");
+        // The demand for a second factor is not a sign-in: whoever cannot answer it is not in.
+        if matches!(out, LoginOutcome::Session { .. }) {
+            self.google_log(user, "google_login", "signed in with Google");
+        }
         Ok(out)
     }
 }

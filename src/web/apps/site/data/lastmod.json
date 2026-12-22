@@ -172,7 +172,7 @@
     "date": "2026-12-20"
   },
   "/blog/helpdesk-package-tickets-and-ai-triage/": {
-    "hash": "879bef03dd43b3e5",
+    "hash": "25d9469e4b1a8953",
     "date": "2026-12-22"
   },
   "/blog/hosted-obop-with-an-ai-allowance-planned/": {
@@ -264,7 +264,7 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "b1af3bc761b054a7",
+    "hash": "51dae4f609e1af93",
     "date": "2026-12-22"
   },
   "/contact/": {
@@ -492,7 +492,7 @@
     "date": "2026-12-04"
   },
   "/docs/concepts/instances/": {
-    "hash": "7e73b754f158dd8c",
+    "hash": "7ff1a9f94d1712bb",
     "date": "2026-12-22"
   },
   "/docs/concepts/permission-groups/": {
@@ -500,8 +500,8 @@
     "date": "2026-12-04"
   },
   "/docs/concepts/two-factor-authentication/": {
-    "hash": "db6281660d76870b",
-    "date": "2026-12-04"
+    "hash": "5b444d54d99a8361",
+    "date": "2026-12-22"
   },
   "/docs/concepts/workflows-and-approvals/": {
     "hash": "7b23af06d80abb5f",
@@ -1196,7 +1196,7 @@
     "date": "2026-12-21"
   },
   "/privacy/": {
-    "hash": "fea976318e5fa827",
+    "hash": "8e92148e5eee738a",
     "date": "2026-12-22"
   },
   "/roadmap/": {

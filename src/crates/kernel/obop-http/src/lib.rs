@@ -1231,22 +1231,29 @@ pub trait PlatformApi: Send + Sync {
     }
     fn me(&self, token: &str) -> Result<String, String>;
     /// Whether the signed-in account has a password of its own. An account that signs in with
-    /// Google has none, and the sign-up app then asks for one for each instance it makes.
-    fn has_password(&self, _token: &str) -> bool {
-        true
+    /// Google has none, and the sign-up app then asks for one for each instance it makes. A read
+    /// the store refused is the error: "it has one" would leave such a person with a form that
+    /// lacks the one thing the server asks them for.
+    fn has_password(&self, _token: &str) -> Result<bool, String> {
+        Ok(true)
     }
     fn list(&self, token: &str) -> Result<Vec<J>, String>;
     fn create(&self, token: &str, name: &str) -> Result<J, String>;
     fn delete(&self, token: &str, id: &str) -> Result<J, String>;
     // ---- Sign in with Google (`platform_google`) ----------------------------------------------
-    /// Whether "Sign in with Google" is set up on this control plane (its three routes answer
-    /// 404 when it is not).
+    /// Whether "Sign in with Google" is set up on this control plane. When it is not, a browser
+    /// that comes to one of its addresses is sent to the sign-up app, and the exchange is a 404.
     fn google_enabled(&self) -> bool {
         false
     }
-    /// Whether the cookie of a Google sign-in is marked `Secure` (the public address is https).
+    /// Whether the cookies of a Google sign-in are marked `Secure` (the public address is https).
     fn google_secure(&self) -> bool {
         false
+    }
+    /// The address of this site that Google sends people back to, with no path
+    /// (`https://obop.dev`): a sign-in that is started at another name of the site goes on there.
+    fn google_home(&self) -> String {
+        String::new()
     }
     /// Begin a sign-in for the client at `client` (its address, empty when unknown).
     fn google_start(
@@ -1600,9 +1607,13 @@ async fn p_me(State(api): Api, h: HeaderMap) -> Response {
 
 fn p_me_blocking(api: Arc<dyn PlatformApi>, h: HeaderMap) -> Response {
     match api.me(bearer(&h)) {
-        Ok(email) => {
-            Json(json!({"email": email, "password": api.has_password(bearer(&h))})).into_response()
-        }
+        Ok(email) => match api.has_password(bearer(&h)) {
+            Ok(password) => Json(json!({"email": email, "password": password})).into_response(),
+            Err(_) => err(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "the account could not be read, try again".into(),
+            ),
+        },
         Err(e) => err(StatusCode::UNAUTHORIZED, e),
     }
 }

@@ -68,20 +68,24 @@ test.describe("what the server offers", () => {
     expect(JSON.stringify(plans)).not.toContain(google.clientId);
   });
 
-  test("a control plane that was not given a Google client has no button and no route", async ({
+  test("a control plane that was not given a Google client has no button, and a browser that asks for Google anyway gets the form", async ({
     page,
     request,
   }) => {
     const plans = await (await request.get(`${trialUrl()}/api/platform/plans`)).json();
     expect(plans.google).toBe(false);
-    await page.goto(`${trialUrl()}/app/`);
+    // A page that was open while Google was switched off still has the button: its two addresses
+    // answer a browser with the app and a sentence, never with the JSON of an error.
+    for (const path of ["/api/platform/google/start", "/api/platform/google/callback"]) {
+      const off = await request.get(`${trialUrl()}${path}`, { maxRedirects: 0 });
+      expect(off.status(), path).toBe(303);
+      expect(off.headers()["location"], path).toBe("/app/#google_error=unavailable");
+    }
+    await page.goto(`${trialUrl()}/api/platform/google/start`);
+    await expect(page.getByText("Google sign-in is not available right now.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
     await expect(page.getByLabel("Email")).toBeVisible();
     await expect(page.getByRole("link", { name: "Continue with Google" })).toHaveCount(0);
-    for (const path of ["/api/platform/google/start", "/api/platform/google/callback"])
-      expect((await request.get(`${trialUrl()}${path}`, { maxRedirects: 0 })).status(), path).toBe(
-        404,
-      );
     expect(
       (
         await request.post(`${trialUrl()}/api/platform/google/exchange`, {
@@ -133,20 +137,29 @@ test.describe("a new person continues with Google", () => {
       has_verifier: true,
     });
 
+    // Whose session it is: a person can have more than one Google account.
+    await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
+
     // The account has no password to give an instance, so the form asks for one, twice.
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().endsWith("/api/platform/instances")) sent.push(r.url());
+    });
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByLabel("Password for the instance").fill(INSTANCE_PASSWORD);
     await page.getByLabel("Confirm password").fill(`${INSTANCE_PASSWORD} typo`);
     await page.getByLabel("Confirm password").blur();
     await expect(page.getByText("The passwords do not match.")).toBeVisible();
     await page.getByRole("button", { name: "Start free trial" }).click();
-    // Nothing was sent while the two differ.
-    await expect(page.locator("ul.instances li")).toHaveCount(0);
+    // The form puts the person in the box that is wrong, and nothing was sent.
+    await expect(page.getByLabel("Confirm password")).toBeFocused();
+    expect(sent).toEqual([]);
     await page.getByLabel("Confirm password").fill(INSTANCE_PASSWORD);
     await page.getByRole("button", { name: "Start free trial" }).click();
 
     const item = page.locator("ul.instances li", { hasText: name });
     await expect(item.getByRole("link", { name: /^https:\/\/.*\.fake\.test$/ })).toBeVisible();
+    expect(sent).toHaveLength(1);
     await expect(item.getByRole("link", { name: "Open back office" })).toHaveAttribute(
       "href",
       /^https:\/\/.*\.fake\.test\/admin\/$/,
@@ -164,6 +177,21 @@ test.describe("a new person continues with Google", () => {
     await expect(page.locator("ul.instances li", { hasText: name })).toHaveCount(1);
 
     await deleteTheInstance(page, name);
+  });
+
+  test("ends up signed in at the site's own address when they began at another name of it", async ({
+    page,
+    request,
+    uid,
+  }) => {
+    await whoSignsIn(request, { email: emailFor(uid), sub: subFor(uid) });
+    // The control plane says it is 127.0.0.1 (OBOP_PUBLIC_URL), and Google brings everybody back
+    // there. `localhost` is another name of it, as www.obop.dev is of obop.dev: a cookie that was
+    // set there would not come along.
+    await page.goto(`${googleUrl().replace("127.0.0.1", "localhost")}/app/`);
+    await page.getByRole("link", { name: "Continue with Google" }).click();
+    await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
+    expect(new URL(page.url()).origin).toBe(googleUrl());
   });
 });
 
@@ -249,8 +277,8 @@ test.describe("when Google does not give a person in", () => {
     ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Your instances" })).toHaveCount(0);
 
-    // Its password still works, and it is the person's own way in.
-    await page.getByRole("button", { name: "I already have an account" }).click();
+    // Its password still works, and it is the person's own way in: the form is that one already.
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(ACCOUNT_PASSWORD);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -280,7 +308,7 @@ test.describe("the one-time code", () => {
       expect(start.status()).toBe(303);
       // The cookie that binds the sign-in to this browser: HttpOnly, for the Google routes only.
       const cookie = start.headers()["set-cookie"] ?? "";
-      expect(cookie).toMatch(/^obop_google=[0-9a-f]{64}; /);
+      expect(cookie).toMatch(/^obop_google_[0-9a-f]{12}=[0-9a-f]{64}; /);
       expect(cookie).toContain("HttpOnly");
       expect(cookie).toContain("SameSite=Lax");
       expect(cookie).toContain("Path=/api/platform/google");

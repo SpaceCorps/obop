@@ -30,7 +30,7 @@ TLS terminates at the proxy: send `X-Forwarded-Proto: https` so cookies get `Sec
 
 ### Accounts and sessions
 
-- Reading is public. Posting needs an account. Accounts are the control-plane accounts of `obop-auth` (Argon2id). `/community/signup` creates one (12+ character password), `/community/login` accepts any existing control-plane account.
+- Reading is public. Posting needs an account. Accounts are the control-plane accounts of `obop-auth` (Argon2id). `/community/signup` creates one (12+ character password), `/community/login` accepts any existing control-plane account that has a password (one that was made with Google has none and cannot sign in here, `docs/ISSUES.md` AA19).
 - A successful login sets the cookie `obop_session`: 256 random bits as hex, `HttpOnly`, `SameSite=Lax`, `Secure` when the request came over HTTPS, 30 days. Only its SHA-256 is stored (`community_session`); logout revokes it server-side. The JSON bearer tokens of `/api/platform/login` are separate and untouched.
 - **CSRF.** Every POST needs a `csrf` field. For logged-in users it is `SHA-256("obop-csrf-v1:" + session token)`, bound to the session; for the anonymous login and signup forms it is the value of the `obop_csrf` cookie (double submit). Comparison is constant time; a missing or wrong token, or a cross-origin `Origin`, gives `403`.
 - Login attempts use the lockout of `obop-auth` (5 failures, one minute, `429`).

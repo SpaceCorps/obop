@@ -188,6 +188,8 @@ pub struct Platform {
     llm: std::sync::Mutex<Option<Arc<dyn llmproxy::LlmProxy>>>,
     /// Sign in with Google, when the operator set it up (`google`).
     google: std::sync::Mutex<Option<Arc<google::Google>>>,
+    /// What is wrong with the Google settings, when that is why it is off (`announce` prints it).
+    google_problem: std::sync::Mutex<Option<String>>,
     /// Seconds since the epoch the control plane works by; 0 means the real clock (tests set it).
     clock_at: std::sync::atomic::AtomicU64,
     /// When attempts at setting an instance up happen.
@@ -308,6 +310,7 @@ impl Platform {
             billing: std::sync::Mutex::default(),
             llm: std::sync::Mutex::default(),
             google: std::sync::Mutex::default(),
+            google_problem: std::sync::Mutex::default(),
             clock_at: std::sync::atomic::AtomicU64::new(0),
             retry: std::sync::Mutex::default(),
             active: std::sync::Mutex::default(),
@@ -402,12 +405,20 @@ impl Platform {
             )),
             None => {}
         }
-        match self.google() {
-            Some(g) => v.push(format!(
-                "Continue with Google is on. The authorized redirect URI of the Google OAuth client must be exactly {}",
-                g.redirect_uri()
+        match (self.google(), self.google_problem()) {
+            (Some(g), _) => {
+                v.push(format!(
+                    "Continue with Google is on. The authorized redirect URI of the Google OAuth client must be exactly {}",
+                    g.redirect_uri()
+                ));
+                if let Some(base) = g.test_base() {
+                    v.push(format!("WARNING: OBOP_GOOGLE_TEST_BASE is set: {base} is believed about who a person is, instead of Google. Tests only."));
+                }
+            }
+            (None, Some(why)) => v.push(format!(
+                "WARNING: Continue with Google is off because of a setting: {why}. Everything else runs, and people sign up with an email and a password."
             )),
-            None => v.push("Continue with Google is off (OBOP_GOOGLE_CLIENT_ID, OBOP_GOOGLE_CLIENT_SECRET): people sign up with an email and a password.".into()),
+            (None, None) => v.push("Continue with Google is off (OBOP_GOOGLE_CLIENT_ID, OBOP_GOOGLE_CLIENT_SECRET): people sign up with an email and a password.".into()),
         }
         if !self.trust_proxy() {
             v.push(format!("Sign-ups are limited to {} an hour for each client address (OBOP_PLATFORM_SIGNUPS_PER_HOUR). Behind a proxy or a load balancer, set --trust-proxy (OBOP_TRUST_PROXY=1), or every client counts as the proxy's address and they share one limit.", self.signup_limit()));
@@ -466,12 +477,9 @@ impl Platform {
     }
 
     /// Whether the account behind `token` has a password of its own (see `Auth::has_password`).
-    /// A token that is not one, or a read the store refused, says yes: the sign-up app then asks
-    /// for nothing it need not, and the call that matters (`instance_password`) decides again.
-    pub fn account_has_password(&self, token: &str) -> bool {
-        self.owner(token)
-            .and_then(|o| self.auth.has_password(&o))
-            .unwrap_or(true)
+    /// A read the store refused is the error: the sign-up app asks again.
+    pub fn account_has_password(&self, token: &str) -> Result<bool, String> {
+        self.owner(token).and_then(|o| self.auth.has_password(&o))
     }
 
     /// Count a sign-up from `client` (an address) against the limit of its address. `Err` is the
@@ -747,6 +755,11 @@ impl Platform {
         // for this instance (`instance_admin_hash`), which the record holds until it is running.
         let hash = match g("admin_hash") {
             h if !h.is_empty() => h,
+            // What the record of such an account holds is the hash of a secret nobody kept: an
+            // instance made with it would run and let nobody in.
+            _ if !self.auth.has_password(&owner)? => {
+                return Err("the password chosen for the instance is not on its record".into());
+            }
             _ => self.auth.password_hash(&owner).ok_or("account not found")?,
         };
         // The instance's own update token (D63): handed to the provisioner once, kept here as
@@ -1197,7 +1210,9 @@ impl Platform {
                                     } else {
                                         "running"
                                     };
-                                let c = Change::to(back, &[]);
+                                // Neither of the two is set up again: the hash chosen for the
+                                // administrator of the instance has nothing left to do.
+                                let c = Change::to(back, &[("admin_hash", J::from(""))]);
                                 if status_of(f) == "suspended" {
                                     c.owing("unblock")
                                 } else {
@@ -1246,8 +1261,16 @@ impl Platform {
                             "deleting" | "suspended" | "deleted" | "awaiting_payment"
                         ))
                         .then(|| {
-                            Change::to("suspended", &[("suspended_at", J::from(now()))])
-                                .owing("block")
+                            // No attempt starts from a suspended record, and none that comes
+                            // back is set up again: a hash chosen for the instance is done with.
+                            Change::to(
+                                "suspended",
+                                &[
+                                    ("suspended_at", J::from(now())),
+                                    ("admin_hash", J::from("")),
+                                ],
+                            )
+                            .owing("block")
                         })
                     })?;
                     drop(held);
@@ -1742,7 +1765,7 @@ impl obop_http::PlatformApi for Api {
     fn me(&self, token: &str) -> Result<String, String> {
         Platform::me(&self.0, token)
     }
-    fn has_password(&self, token: &str) -> bool {
+    fn has_password(&self, token: &str) -> Result<bool, String> {
         self.0.account_has_password(token)
     }
     fn google_enabled(&self) -> bool {
@@ -1750,6 +1773,12 @@ impl obop_http::PlatformApi for Api {
     }
     fn google_secure(&self) -> bool {
         self.0.google().is_some_and(|g| g.secure())
+    }
+    fn google_home(&self) -> String {
+        self.0
+            .google()
+            .map(|g| g.home().to_string())
+            .unwrap_or_default()
     }
     fn google_start(
         &self,

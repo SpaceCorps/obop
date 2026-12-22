@@ -207,6 +207,16 @@ fn form_of(req: &str) -> HashMap<String, String> {
         .collect()
 }
 
+/// How many lines of this kind the security log holds.
+fn logged(r: &Rig, kind: &str) -> usize {
+    r.p.backend
+        .list(obop_commands::audit::EVENT_TABLE)
+        .unwrap()
+        .iter()
+        .filter(|(_, f)| f["kind"] == kind)
+        .count()
+}
+
 fn requests(r: &Rig, line: &str) -> Vec<String> {
     r.seen
         .lock()
@@ -250,6 +260,9 @@ fn the_browser_is_sent_to_google_asking_for_nothing_but_who_the_person_is() {
     }
     assert_ne!(b.state, b.nonce);
     assert_ne!(b.state, b.binder);
+    // The state the cookie is named after is the one in the address.
+    let s = r.p.google_start("").unwrap();
+    assert!(s.url.contains(&format!("state={}", s.state)));
     // The binder is for the cookie of the browser and for nothing else, and the secret is for the
     // token call and nothing else.
     assert!(!b.url.contains(&b.binder));
@@ -289,7 +302,7 @@ fn a_control_plane_without_google_settings_offers_nothing() {
         nonce: String::new(),
         binder: "b".into(),
     };
-    assert_eq!(word_of(back(&r, &b)), "failed");
+    assert_eq!(word_of(back(&r, &b)), "unavailable");
     assert_eq!(
         r.p.google_exchange(&"0".repeat(64), "b").unwrap_err(),
         MfaError::NotFound
@@ -335,7 +348,7 @@ fn a_new_person_gets_an_account_with_no_password_and_a_session() {
     assert!(r.p.login(ADA, "correct horse battery").is_err());
     assert!(r.p.login(ADA, "").is_err());
     let api = Api(r.p.clone());
-    assert!(!api.has_password(&token));
+    assert_eq!(api.has_password(&token), Ok(false));
 }
 
 #[test]
@@ -394,8 +407,44 @@ fn an_account_that_exists_is_never_taken_over_by_an_identity_with_its_address() 
     google_session(&r, "sub-3", "grace@example.test");
     let b = begin(&r);
     say(&r, &claims(&b.nonce, "sub-4", "grace@example.test"));
-    assert_eq!(word_of(back(&r, &b)), "exists");
+    // It has no password, so the person is not sent to look for one.
+    assert_eq!(word_of(back(&r, &b)), "another");
     assert_eq!(r.p.auth.user_count(), 2);
+}
+
+#[test]
+fn an_account_that_was_removed_by_hand_leaves_no_way_into_the_next_one_of_its_name() {
+    let r = rig();
+    google_session(&r, "sub-1", ADA);
+    // The account record is removed, the binding is forgotten: the person can come back.
+    assert!(r.p.backend.delete("auth_user", ADA).unwrap());
+    let again = google_session(&r, "sub-1", ADA);
+    assert_eq!(r.p.me(&again).unwrap(), ADA);
+    // Removed again, and somebody signs up with the address and a password before that.
+    assert!(r.p.backend.delete("auth_user", ADA).unwrap());
+    r.p.signup(ADA, "correct horse battery").unwrap();
+    let b = begin(&r);
+    say(&r, &claims(&b.nonce, "sub-1", ADA));
+    assert_eq!(word_of(back(&r, &b)), "exists");
+    assert!(r.p.auth.has_password(ADA).unwrap());
+}
+
+#[test]
+fn a_second_factor_that_is_asked_for_is_not_yet_a_sign_in() {
+    let r = rig();
+    google_session(&r, "sub-1", ADA);
+    assert_eq!(logged(&r, "google_login"), 1);
+    let mut on = obop_storage::Fields::new();
+    on.insert("mfa_enabled".into(), J::Bool(true));
+    r.p.backend.update("auth_user", ADA, &on).unwrap();
+    let b = begin(&r);
+    say(&r, &claims(&b.nonce, "sub-1", ADA));
+    let code = code_of(back(&r, &b));
+    assert!(matches!(
+        r.p.google_exchange(&code, &b.binder),
+        Ok(LoginOutcome::MfaRequired { .. })
+    ));
+    assert_eq!(logged(&r, "google_login"), 1, "nobody is in yet");
 }
 
 #[test]
@@ -654,6 +703,69 @@ fn making_an_account_counts_against_the_sign_up_limit_and_signing_in_to_one_does
 }
 
 #[test]
+fn an_address_that_can_name_no_account_does_not_use_up_the_sign_ups_of_its_network() {
+    let r = rig();
+    r.p.set_signup_limit(1);
+    let from = "203.0.113.9";
+    for _ in 0..3 {
+        let b = begin_from(&r, from);
+        say(&r, &claims(&b.nonce, "sub-1", "ada+tag@example.test"));
+        assert_eq!(word_of(back_from(&r, from, &b)), "address");
+    }
+    let b = begin_from(&r, from);
+    say(&r, &claims(&b.nonce, "sub-2", ADA));
+    code_of(back_from(&r, from, &b));
+}
+
+#[test]
+fn refusals_anybody_can_cause_do_not_fill_the_security_log() {
+    let r = rig();
+    let without_a_cookie = |client: &str| {
+        let b = begin_from(&r, client);
+        let got = r.p.google_back(client, &returned(&b, "a-code", ""), "");
+        assert_eq!(word_of(got), "failed");
+    };
+    for _ in 0..5 {
+        without_a_cookie("203.0.113.9");
+    }
+    assert_eq!(logged(&r, "google_refused"), 1, "one line for one address");
+    for n in 1..=80 {
+        without_a_cookie(&format!("198.51.100.{n}"));
+    }
+    // Sixty in an hour for all addresses together, and the one that says there are more.
+    assert_eq!(logged(&r, "google_refused"), 61);
+}
+
+#[test]
+fn a_sign_in_nobody_finished_is_removed_from_the_store() {
+    let r = rig();
+    r.p.backend
+        .kv_put("platform.google.flow:left", "{}", Some(1))
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    r.p.reconcile();
+    assert_eq!(
+        r.p.backend.purge_expired().unwrap(),
+        0,
+        "the pass of the timer removed it"
+    );
+}
+
+#[test]
+fn a_google_that_does_not_answer_holds_a_few_threads_and_no_more() {
+    let r = rig();
+    let g = r.p.google().unwrap();
+    let held: Vec<_> = (0..8).map(|_| g.place().unwrap()).collect();
+    assert!(g.place().is_err());
+    let b = begin(&r);
+    say(&r, &claims(&b.nonce, "sub-1", ADA));
+    assert_eq!(word_of(back(&r, &b)), "unavailable");
+    assert!(requests(&r, "POST /token ").is_empty(), "nothing was asked");
+    drop(held);
+    google_session(&r, "sub-1", ADA);
+}
+
+#[test]
 fn beginning_and_returning_are_limited_for_each_address() {
     let r = rig();
     for n in 1..=60 {
@@ -738,6 +850,16 @@ fn keys_that_cannot_be_read_mean_try_again_later_and_never_a_sign_in() {
     say(&r, &claims(&b.nonce, "sub-1", ADA));
     assert_eq!(word_of(back(&r, &b)), "unavailable");
     assert_eq!(r.p.auth.user_count(), 0);
+    // Google is not asked again at every return of the next half minute.
+    let b = begin(&r);
+    say(&r, &claims(&b.nonce, "sub-1", ADA));
+    assert_eq!(word_of(back(&r, &b)), "unavailable");
+    assert_eq!(requests(&r, "GET /oauth2/v3/certs ").len(), 1);
+    // After that it is, and the sign-in works.
+    *r.keys.lock().unwrap() = r.google.jwks();
+    r.p.set_clock(T0 + 31);
+    google_session(&r, "sub-1", ADA);
+    assert_eq!(requests(&r, "GET /oauth2/v3/certs ").len(), 2);
 }
 
 // ---- the instance of an account with no password ----------------------------------------------
@@ -799,6 +921,64 @@ fn the_instance_of_an_account_with_no_password_gets_the_password_chosen_for_it()
             .unwrap()
             .unwrap();
     assert_eq!(done["admin_hash"], "");
+    // Set up again without it (a record that lost it), it is refused: the account's own record
+    // holds the hash of a secret nobody has, and an instance made with it would let nobody in.
+    let calls = *r.fake.create_calls.lock().unwrap();
+    assert!(
+        r.p.provision(&i.id)
+            .unwrap_err()
+            .contains("password chosen")
+    );
+    assert_eq!(*r.fake.create_calls.lock().unwrap(), calls);
+}
+
+#[test]
+fn the_hash_chosen_for_an_instance_is_kept_only_while_it_is_being_set_up() {
+    let r = rig();
+    let tok = google_session(&r, "sub-1", ADA);
+    let (i, _) =
+        r.p.create_instance_as(
+            &tok,
+            "acme",
+            "solo",
+            2,
+            false,
+            Some("chosen for the instance"),
+        )
+        .unwrap();
+    wait_for(&r.p, &tok, &i.id, "running");
+    let set = |status: &str| {
+        let mut f = obop_storage::Fields::new();
+        f.insert("status".into(), J::from(status));
+        f.insert("admin_hash".into(), J::from("$argon2id$chosen"));
+        r.p.backend.update("platform_instance", &i.id, &f).unwrap();
+    };
+    let hash = || {
+        r.p.backend
+            .get("platform_instance", &i.id)
+            .unwrap()
+            .unwrap()["admin_hash"]
+            .clone()
+    };
+    // The subscription ended while the service was being made: the service holds the hash, and the
+    // record is not set up again.
+    set("suspended");
+    r.p.provisioned(
+        &i.id,
+        provision::Provisioned {
+            external_id: "svc".into(),
+            url: "https://acme.test".into(),
+        },
+    );
+    assert_eq!(hash(), "");
+    // The same when the attempt failed.
+    set("suspended");
+    r.p.attempt_failed(&i.id, "no capacity");
+    assert_eq!(hash(), "");
+    // While it is being set up the hash stays: the next attempt needs it.
+    set("provisioning");
+    assert!(r.p.still_provisioning(&i.id));
+    assert_eq!(hash(), "$argon2id$chosen");
 }
 
 #[test]
@@ -824,7 +1004,7 @@ fn an_account_with_a_password_gives_its_own_and_a_password_sent_along_is_not_rea
             .expect("the instance was made for this account");
         assert_eq!(spec.password_hash, own, "{chosen:?}");
         drop(specs);
-        assert!(Api(r.p.clone()).has_password(&tok));
+        assert_eq!(Api(r.p.clone()).has_password(&tok), Ok(true));
     }
 }
 
@@ -955,7 +1135,7 @@ fn bad_google_settings_are_refused_without_printing_their_values() {
             }
         }
     };
-    let cases: [(&str, &str, &str); 9] = [
+    let cases: [(&str, &str, &str); 10] = [
         (
             "OBOP_GOOGLE_CLIENT_ID",
             "not-a-google-client",
@@ -993,6 +1173,12 @@ fn bad_google_settings_are_refused_without_printing_their_values() {
             "http://127.0.0.1:9/x",
             "OBOP_GOOGLE_TEST_BASE",
         ),
+        // A stand-in that would do on this machine is not believed on a public site.
+        (
+            "OBOP_GOOGLE_TEST_BASE",
+            "http://127.0.0.1:9",
+            "OBOP_GOOGLE_TEST_BASE",
+        ),
     ];
     for (key, value, names) in cases {
         let e = settings::google_from(&with(key, value)).unwrap_err();
@@ -1007,6 +1193,126 @@ fn bad_google_settings_are_refused_without_printing_their_values() {
         "http://127.0.0.1:8090/api/platform/google/callback"
     );
     assert!(!g.secure());
+    assert_eq!(g.home(), "http://127.0.0.1:8090");
+    // There a stand-in may be used: by its literal address, which is all the outbound client takes.
+    let stand_in = |base: &'static str| {
+        move |k: &str| match k {
+            "OBOP_GOOGLE_TEST_BASE" => Some(base.to_string()),
+            "OBOP_PUBLIC_URL" => Some("http://127.0.0.1:8090".to_string()),
+            _ => good(k),
+        }
+    };
+    let g = settings::google_from(&stand_in("http://127.0.0.1:9/")).unwrap();
+    assert_eq!(g.unwrap().test_base(), Some("http://127.0.0.1:9"));
+    for other in [
+        "http://localhost:9",
+        "http://[::1]:9",
+        "https://127.0.0.1:9",
+        "http://example.com",
+    ] {
+        let e = settings::google_from(&stand_in(other)).unwrap_err();
+        assert!(
+            e.starts_with("OBOP_GOOGLE_TEST_BASE must be"),
+            "{other}: {e}"
+        );
+    }
+}
+
+#[test]
+fn a_stand_in_for_google_is_announced_as_one() {
+    let r = rig();
+    let said = r.p.announce().join("\n");
+    assert!(
+        said.contains("WARNING: OBOP_GOOGLE_TEST_BASE is set"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_wrong_google_setting_leaves_the_button_off_and_the_start_stands() {
+    let site = [("OBOP_PUBLIC_URL", PUBLIC), ("OBOP_TRIAL_DAYS", "14")];
+    let cases: [(&[(&str, &str)], &str); 4] = [
+        (
+            &[("OBOP_GOOGLE_CLIENT_ID", CLIENT)],
+            "OBOP_GOOGLE_CLIENT_SECRET is not set",
+        ),
+        (
+            &[("OBOP_GOOGLE_CLIENT_SECRET", SECRET)],
+            "OBOP_GOOGLE_CLIENT_ID is not set",
+        ),
+        // The two swapped: neither may be printed, one of them is the secret.
+        (
+            &[
+                ("OBOP_GOOGLE_CLIENT_ID", SECRET),
+                ("OBOP_GOOGLE_CLIENT_SECRET", CLIENT),
+            ],
+            "OBOP_GOOGLE_CLIENT_ID is not a Google OAuth client id",
+        ),
+        // A stand-in for Google that is not on this machine is never talked to.
+        (
+            &[
+                ("OBOP_GOOGLE_CLIENT_ID", CLIENT),
+                ("OBOP_GOOGLE_CLIENT_SECRET", SECRET),
+                ("OBOP_GOOGLE_TEST_BASE", "https://google.example"),
+            ],
+            "OBOP_GOOGLE_TEST_BASE is for tests on this machine",
+        ),
+    ];
+    for (google, why) in cases {
+        // Google was on: a wrong setting does not leave the old client in place either.
+        let r = rig();
+        assert!(r.p.google().is_some());
+        let all: Vec<(&str, &str)> = site.iter().chain(google).copied().collect();
+        r.p.configure_with(&env(&all), "0.0.0.0:8080").unwrap();
+        assert!(r.p.google().is_none(), "{why}");
+        let said = r.p.announce().join("\n");
+        assert!(said.contains("Continue with Google is off"), "{said}");
+        assert!(said.contains(why), "{said}");
+        assert!(!said.contains(SECRET), "{said}");
+        assert_eq!(
+            r.p.google_start("192.0.2.7").err(),
+            Some(GoogleStartError::NotOffered),
+            "{why}"
+        );
+        // Put right, it is on, and the complaint is gone.
+        let good = [
+            ("OBOP_GOOGLE_CLIENT_ID", CLIENT),
+            ("OBOP_GOOGLE_CLIENT_SECRET", SECRET),
+        ];
+        let all: Vec<(&str, &str)> = site.iter().chain(&good).copied().collect();
+        r.p.configure_with(&env(&all), "0.0.0.0:8080").unwrap();
+        assert!(r.p.google().is_some());
+        let said = r.p.announce().join("\n");
+        assert!(
+            said.contains(&format!("must be exactly {REDIRECT}")),
+            "{said}"
+        );
+        assert!(!said.contains("because of a setting"), "{said}");
+    }
+}
+
+/// Every setting of Google, Stripe and the proxy that `settings.rs` reads is on the list of what
+/// an instance started on this machine never inherits, so a new one is not forgotten there.
+#[test]
+fn an_instance_inherits_no_setting_of_google_stripe_or_the_proxy() {
+    let src = include_str!("settings.rs");
+    let src = src.split("#[cfg(test)]").next().unwrap();
+    let read: std::collections::BTreeSet<&str> = src
+        .split('"')
+        .filter(|s| {
+            ["OBOP_GOOGLE_", "OBOP_STRIPE_", "OBOP_LLMPROXY_"]
+                .iter()
+                .any(|p| s.len() > p.len() && s.starts_with(p))
+                && s.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')
+        })
+        .collect();
+    assert!(read.len() >= 9, "the settings were found: {read:?}");
+    for name in read {
+        assert!(
+            provision::CONTROL_ONLY_ENV.contains(&name),
+            "{name} is not in CONTROL_ONLY_ENV"
+        );
+    }
 }
 
 #[test]

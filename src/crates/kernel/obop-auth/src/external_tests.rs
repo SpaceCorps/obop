@@ -5,7 +5,8 @@
 //! by whatever changed the account while it waited.
 
 use super::*;
-use crate::mfa_tests::{PW, Rig, T0, rig};
+use crate::mfa_tests::{PW, Rig, T0, groups, rig, session};
+use obop_commands::{ADMIN_GROUP, Authenticator};
 
 const PROVIDER: &str = "google";
 const SUB: &str = "110169484474386276334";
@@ -48,6 +49,7 @@ fn a_new_identity_makes_an_account_with_no_password_and_binds_itself_to_it() {
     // secret nobody has.
     let u = r.b.get("auth_user", ADDRESS).unwrap().unwrap();
     assert_eq!(u["passwordless"], json!(true));
+    assert_eq!(u["external"], json!(format!("{PROVIDER}:{SUB}")));
     assert_eq!(u["groups"], json!([]));
     assert!(
         u["password_hash"]
@@ -166,6 +168,79 @@ fn an_identity_that_is_bound_cannot_make_a_second_account() {
         r.a.external_account(PROVIDER, SUB),
         Ok(Some(ADDRESS.to_string()))
     );
+}
+
+#[test]
+fn a_binding_whose_account_is_gone_opens_nothing_and_is_not_in_the_way() {
+    // The account record was removed by hand (no command does it yet) and the binding was not.
+    let r = rig();
+    r.a.create_external_account(PROVIDER, SUB, ADDRESS).unwrap();
+    assert!(r.b.delete("auth_user", ADDRESS).unwrap());
+    assert_eq!(r.a.external_account(PROVIDER, SUB), Ok(None));
+    // The person comes back: a new account, bound again.
+    r.a.create_external_account(PROVIDER, SUB, ADDRESS).unwrap();
+    assert_eq!(
+        r.a.external_account(PROVIDER, SUB),
+        Ok(Some(ADDRESS.to_string()))
+    );
+    // Removed again, and somebody else signs up with that address and a password before the
+    // person is back. The identity is no way into the stranger's account, and does not take it.
+    assert!(r.b.delete("auth_user", ADDRESS).unwrap());
+    r.a.create_user(ADDRESS, PW, &[]).unwrap();
+    assert_eq!(r.a.external_account(PROVIDER, SUB), Ok(None));
+    let epoch = r.a.credential_epoch(ADDRESS).unwrap();
+    assert_eq!(
+        r.a.sign_in_external(PROVIDER, SUB, ADDRESS, &epoch)
+            .unwrap_err(),
+        MfaError::Expired
+    );
+    assert_eq!(
+        r.a.create_external_account(PROVIDER, SUB, ADDRESS),
+        Err(ExternalError::Exists)
+    );
+    assert!(r.a.has_password(ADDRESS).unwrap());
+    assert!(r.a.login_step(ADDRESS, PW).is_ok());
+}
+
+#[test]
+fn two_factor_is_not_begun_by_an_account_that_could_never_turn_it_off() {
+    let r = rig();
+    r.a.create_external_account(PROVIDER, SUB, ADDRESS).unwrap();
+    let epoch = r.a.credential_epoch(ADDRESS).unwrap();
+    let LoginOutcome::Session { token, .. } =
+        r.a.sign_in_external(PROVIDER, SUB, ADDRESS, &epoch)
+            .unwrap()
+    else {
+        panic!("expected a session")
+    };
+    let p = r.a.resolve(&token).unwrap();
+    assert!(matches!(r.a.begin(&p), Err(MfaError::Invalid(m)) if m.contains("no password")));
+    let u = r.b.get("auth_user", ADDRESS).unwrap().unwrap();
+    assert!(u.get("totp_pending").is_none_or(J::is_null));
+}
+
+#[test]
+fn a_password_an_administrator_sets_is_a_second_way_in() {
+    let r = rig();
+    r.a.create_user("root", PW, &groups(&[ADMIN_GROUP]))
+        .unwrap();
+    let (_, root) = session(&r.a, "root");
+    r.a.create_external_account(PROVIDER, SUB, ADDRESS).unwrap();
+    r.a.reset_user_password(&root, ADDRESS, "a temporary passphrase")
+        .unwrap();
+    // The password that was set works, and has to be changed.
+    assert!(r.a.has_password(ADDRESS).unwrap());
+    let LoginOutcome::Session {
+        password_change_required,
+        ..
+    } = r.a.login_step(ADDRESS, "a temporary passphrase").unwrap()
+    else {
+        panic!("expected a session")
+    };
+    assert!(password_change_required);
+    // The identity still is the account's.
+    let epoch = r.a.credential_epoch(ADDRESS).unwrap();
+    assert!(r.a.sign_in_external(PROVIDER, SUB, ADDRESS, &epoch).is_ok());
 }
 
 #[test]

@@ -1099,6 +1099,11 @@ fn a_set_up_that_is_suspended_between_two_attempts_makes_no_second_key_and_no_se
     until("the first attempt asks the provisioner", || {
         *r.fake.create_calls.lock().unwrap() == 1
     });
+    // An account that signs in with Google chose a password for the instance: the record holds its
+    // hash for the attempts to come.
+    let mut chosen = Fields::new();
+    chosen.insert("admin_hash".into(), J::from("$argon2id$chosen"));
+    r.p.backend.update(TABLE, &id, &chosen).unwrap();
     // The subscription ends while the attempt is on its way.
     deliver(
         &r.p,
@@ -1108,6 +1113,8 @@ fn a_set_up_that_is_suspended_between_two_attempts_makes_no_second_key_and_no_se
         .to_string(),
     );
     assert_eq!(status(&r.p, &id), "suspended");
+    // There are none to come, so it is gone at once: a process that stops here leaves no hash.
+    assert_eq!(rec(&r.p, &id)["admin_hash"], "");
     // The attempt fails, as it would have failed anyway; the next one must not be made.
     *gate = Some("no capacity".into());
     drop(gate);

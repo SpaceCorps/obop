@@ -12,6 +12,10 @@
 //! - `auth_external`, one record per identity, keyed `<provider>:<subject>`, so the store's own
 //!   unique key is the rule "one outside identity, one account": the account (`user`), the provider
 //!   and when it was bound. It is written in the same atomic write as the account itself.
+//! - `external` on `auth_user`: the key of the identity that made the account. The two name each
+//!   other, and only then is the identity a way in: an account record that was removed by hand
+//!   leaves a binding to a name, and whoever makes the next account of that name must not find a
+//!   stranger's Google account able to open it.
 //! - `passwordless` on `auth_user`: the account was made by an outside sign-in and has no password
 //!   anyone knows. Its `password_hash` is that of a random secret that was dropped at once, so no
 //!   password matches; the flag says so, the password step refuses such an account by name (with
@@ -26,7 +30,7 @@
 use crate::mfa::SessionError;
 use crate::{Auth, account_name_ok, epoch_of, hex, is_duplicate_error, random_bytes};
 use obop_commands::{LoginOutcome, MfaError};
-use obop_storage::Fields;
+use obop_storage::{ApplyError, Fields, Op};
 use serde_json::{Value as J, json};
 
 pub const EXTERNAL_TABLE: &str = "auth_external";
@@ -46,6 +50,16 @@ pub enum ExternalError {
     Unavailable(String),
 }
 
+/// What an outside identity is bound to.
+enum Bound {
+    /// Nothing: nobody signed in with it yet.
+    No,
+    /// An account that is not there any more, or another one that has its name since.
+    Gone,
+    /// The account it made.
+    To(String),
+}
+
 fn id_of(provider: &str, subject: &str) -> Result<String, String> {
     let ok = |s: &str, max: usize| {
         !s.is_empty() && s.len() <= max && s.bytes().all(|b| (0x21..=0x7e).contains(&b))
@@ -57,19 +71,37 @@ fn id_of(provider: &str, subject: &str) -> Result<String, String> {
 }
 
 impl Auth {
-    /// The account an outside identity is bound to, if there is one. A read the store refused is
-    /// the error, never "no account": a sign-in that took it for none would make a second account
-    /// for a person who has one.
+    fn bound(&self, id: &str) -> Result<Bound, String> {
+        let Some(link) = self.backend.get(EXTERNAL_TABLE, id)? else {
+            return Ok(Bound::No);
+        };
+        let Some(user) = link.get("user").and_then(J::as_str) else {
+            return Ok(Bound::Gone);
+        };
+        let made_it = self
+            .backend
+            .get("auth_user", user)?
+            .is_some_and(|u| u.get("external").and_then(J::as_str) == Some(id));
+        Ok(if made_it {
+            Bound::To(user.to_string())
+        } else {
+            Bound::Gone
+        })
+    }
+
+    /// The account an outside identity is bound to, if there is one: the account it made, not
+    /// another one that has the name since. A read the store refused is the error, never "no
+    /// account": a sign-in that took it for none would make a second account for a person who has
+    /// one.
     pub fn external_account(
         &self,
         provider: &str,
         subject: &str,
     ) -> Result<Option<String>, String> {
-        let id = id_of(provider, subject)?;
-        Ok(self
-            .backend
-            .get(EXTERNAL_TABLE, &id)?
-            .and_then(|f| f.get("user").and_then(J::as_str).map(String::from)))
+        Ok(match self.bound(&id_of(provider, subject)?)? {
+            Bound::To(user) => Some(user),
+            Bound::No | Bound::Gone => None,
+        })
     }
 
     /// Whether an account of this name exists. A refused read is the error.
@@ -107,7 +139,8 @@ impl Auth {
 
     /// Make an account for an outside identity and bind the identity to it, both or neither. The
     /// account is named by the address, as a sign-up with a password names it, has no groups and
-    /// no password. Refused when an account of that name exists or the identity is bound already.
+    /// no password. Refused when an account of that name exists or the identity is bound already
+    /// (a binding whose account is gone is no binding: the new one takes its place).
     pub fn create_external_account(
         &self,
         provider: &str,
@@ -119,6 +152,11 @@ impl Auth {
         if !account_name_ok(&name) {
             return Err(ExternalError::Name);
         }
+        let replaces = match self.bound(&id).map_err(ExternalError::Unavailable)? {
+            Bound::To(_) => return Err(ExternalError::Exists),
+            Bound::Gone => true,
+            Bound::No => false,
+        };
         // A password nobody has: the hash of a random secret that is not kept anywhere.
         let hash = self
             .hash_password(&hex(&random_bytes::<32>()))
@@ -127,21 +165,37 @@ impl Auth {
         user.insert("password_hash".into(), J::from(hash));
         user.insert("groups".into(), json!([]));
         user.insert("passwordless".into(), J::Bool(true));
+        user.insert("external".into(), J::from(id.as_str()));
         let mut link = Fields::new();
         link.insert("user".into(), J::from(name.as_str()));
         link.insert("provider".into(), J::from(provider));
         link.insert("created_at".into(), J::from(self.now()));
+        // Of two requests that make the account at once, the store lets one insert the account, and
+        // the other's binding goes with its refusal.
+        let bind = if replaces {
+            Op::Put {
+                model: EXTERNAL_TABLE.into(),
+                id,
+                fields: link,
+            }
+        } else {
+            Op::Insert {
+                model: EXTERNAL_TABLE.into(),
+                id,
+                fields: link,
+            }
+        };
+        let make = Op::Insert {
+            model: "auth_user".into(),
+            id: name.clone(),
+            fields: user,
+        };
         self.backend
-            .insert_many(&[
-                ("auth_user".into(), name.clone(), user),
-                (EXTERNAL_TABLE.into(), id, link),
-            ])
-            .map_err(|e| {
-                if is_duplicate_error(&e) {
-                    ExternalError::Exists
-                } else {
-                    ExternalError::Unavailable(e)
-                }
+            .apply_checked(&[make, bind])
+            .map_err(|e| match e {
+                ApplyError::Conflict { .. } => ExternalError::Exists,
+                ApplyError::Storage(e) if is_duplicate_error(&e) => ExternalError::Exists,
+                ApplyError::Storage(e) => ExternalError::Unavailable(e),
             })?;
         Ok(name)
     }
@@ -182,8 +236,8 @@ impl Auth {
             return Err(MfaError::Expired);
         }
         // The binding as it is now, not as it was when the identity was looked at.
-        match self.backend.get(EXTERNAL_TABLE, &id) {
-            Ok(Some(l)) if l.get("user").and_then(J::as_str) == Some(name) => {}
+        match self.bound(&id) {
+            Ok(Bound::To(user)) if user == name => {}
             Ok(_) => {
                 self.event(
                     name,

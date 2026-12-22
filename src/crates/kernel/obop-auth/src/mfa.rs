@@ -885,6 +885,15 @@ impl MfaApi for Auth {
         if u["mfa_enabled"].as_bool() == Some(true) {
             return Err(already_on());
         }
+        // Turning it off, and making new recovery codes, asks for the password. An account that an
+        // outside sign-in made has none (`external.rs`): it could turn this on and never off again,
+        // and a lost phone would lock its owner out for good.
+        if u["passwordless"].as_bool() == Some(true) {
+            return Err(MfaError::Invalid(
+                "this account has no password of its own, so two-factor cannot be managed here; turn it on where you sign in"
+                    .into(),
+            ));
+        }
         let secret = random_bytes::<{ totp::SECRET_LEN }>();
         let b32 = totp::base32_encode(&secret);
         let mut f = Fields::new();

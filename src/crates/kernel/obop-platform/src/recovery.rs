@@ -258,7 +258,7 @@ fn patient<T>(f: impl FnMut() -> Result<T, String>) -> Result<T, String> {
 
 /// What a failed attempt leaves to do.
 #[derive(Debug, PartialEq, Eq)]
-enum Next {
+pub(crate) enum Next {
     /// This thread tries again after this many seconds.
     Again(u64),
     /// The reconciler tries again when the time comes.
@@ -419,7 +419,7 @@ impl Platform {
     /// (the phase text and the lease), which is taken off so that the record does not claim that
     /// work is under way. A record that cannot be read is left as it is: the lease runs out and
     /// the reconciler takes the instance up again.
-    fn still_provisioning(&self, id: &str) -> bool {
+    pub(crate) fn still_provisioning(&self, id: &str) -> bool {
         let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
             return false;
         };
@@ -431,6 +431,9 @@ impl Platform {
         p.insert("lease_until".into(), J::from(0u64));
         p.insert("next_attempt_at".into(), J::from(0u64));
         p.insert("attempt_started_at".into(), J::from(0u64));
+        // Nothing is set up from this record any more, so the hash chosen for the administrator of
+        // the instance has nothing left to do.
+        p.insert("admin_hash".into(), J::from(""));
         self.finish_record(id, &p);
         false
     }
@@ -441,7 +444,7 @@ impl Platform {
             .unwrap_or_else(|_| Err("the provisioner stopped unexpectedly".into()))
     }
 
-    fn provisioned(&self, id: &str, p: provision::Provisioned) {
+    pub(crate) fn provisioned(&self, id: &str, p: provision::Provisioned) {
         let mut patch = Fields::new();
         patch.insert("phase".into(), J::from(""));
         patch.insert("error".into(), J::from(""));
@@ -451,9 +454,6 @@ impl Platform {
         patch.insert("lease_until".into(), J::from(0u64));
         patch.insert("attempt_started_at".into(), J::from(0u64));
         patch.insert("next_attempt_at".into(), J::from(0u64));
-        // The password hash an account with no password of its own chose for the instance has
-        // done its work: the service holds it now (`Platform::instance_admin_hash`).
-        patch.insert("admin_hash".into(), J::from(""));
         // The instance is `running` only if it is still `provisioning` at the moment of the
         // write, by compare-and-set: an end of the subscription (`suspended`) that lands between
         // a read and a write is not overwritten, whichever lock the event takes. The service
@@ -461,6 +461,10 @@ impl Platform {
         // later teardown needs) is written whatever became of the status.
         let mut running = patch.clone();
         running.insert("status".into(), J::from("running"));
+        // The password hash an account with no password of its own chose for the instance has done
+        // its work: the service holds it now (`Platform::instance_admin_hash`). It goes with the
+        // status and not before: a record that is still `provisioning` is set up again with it.
+        running.insert("admin_hash".into(), J::from(""));
         if self.finish_record_if(id, &running, &[("status", J::from("provisioning"))]) {
             return;
         }
@@ -474,6 +478,11 @@ impl Platform {
             .flatten()
             .and_then(|f| f.get("status").and_then(J::as_str).map(String::from))
             .unwrap_or_default();
+        if !matches!(status.as_str(), "" | "provisioning") {
+            let mut done = Fields::new();
+            done.insert("admin_hash".into(), J::from(""));
+            self.finish_record(id, &done);
+        }
         if status == "suspended" {
             self.sync_key(id, "block");
         }
@@ -488,7 +497,7 @@ impl Platform {
     /// provider's side is removed. Its key too, except when the attempt stopped on purpose before
     /// the provisioner was asked (`NO_LONGER_SET_UP`): that key was given its fate (blocked, or
     /// deleted) where it was made, and stays as it is.
-    fn attempt_failed(self: &Arc<Self>, id: &str, reason: &str) -> Next {
+    pub(crate) fn attempt_failed(self: &Arc<Self>, id: &str, reason: &str) -> Next {
         // Read before the text is redacted: it is a decision, not a message.
         let stopped_on_purpose = reason == crate::NO_LONGER_SET_UP;
         let reason = redact(reason);
@@ -698,6 +707,7 @@ impl Platform {
                 patch.insert("status".into(), J::from("failed"));
                 patch.insert("failure".into(), J::from(e));
                 patch.insert("error".into(), J::from(DELETE_FAILED));
+                patch.insert("admin_hash".into(), J::from(""));
                 self.finish_record(id, &patch);
             }
         }
@@ -817,9 +827,15 @@ impl Platform {
         true
     }
 
-    /// One pass of everything the timer does: recovery, then the key changes and subscription
-    /// ends that were refused.
+    /// One pass of everything the timer does: the rows whose time is up, recovery, then the key
+    /// changes and subscription ends that were refused.
     pub fn reconcile(self: &Arc<Self>) -> usize {
+        // The store hides a row that lives for minutes (a Google sign-in nobody finished, the
+        // counter of a limit) when its time is up and leaves removing it to its host. An instance
+        // does that as it serves; on a control plane nothing else does.
+        if let Err(e) = self.backend.purge_expired() {
+            eprintln!("platform: the rows whose time is up could not be removed: {e}");
+        }
         self.recover() + self.reconcile_keys()
     }
 }

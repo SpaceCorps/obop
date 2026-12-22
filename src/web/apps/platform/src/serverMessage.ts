@@ -50,6 +50,23 @@ const CODE_SENTENCES: Record<string, () => string> = {
 
 type Rule = [RegExp, (m: RegExpExecArray) => string];
 
+const NEEDS_INSTANCE_PASSWORD =
+  /^choose a password for the instance: your account signs in with Google and has none$/;
+
+/** Whether a refusal says that the account has no password to give the instance it asked for. */
+export const needsInstancePassword = (raw: string) => NEEDS_INSTANCE_PASSWORD.test(raw);
+
+const EMAIL_TAKEN = /^user (.+) exists$/;
+const WRONG_PASSWORD = /^invalid username or password$/;
+
+/**
+ * Whether a refusal is one that a person reads who has an account made with Google and fills in the
+ * email form: there is an account with the email, or the password is wrong. It is the same refusal
+ * for every account, so it says nothing about this one.
+ */
+export const mayBeGoogleAccount = (raw: string) =>
+  EMAIL_TAKEN.test(raw) || WRONG_PASSWORD.test(raw);
+
 const RULES: Rule[] = [
   [/^enter a valid email address$/, () => t("Enter a valid email address")],
   [/^name must be 3 to 30 letters, digits or hyphens$/, () => nameProblem("length")],
@@ -89,9 +106,10 @@ const RULES: Rule[] = [
   ],
   [/^the plan is unknown$/, () => t("Choose a plan")],
   // An account that signs in with Google has no password to give an instance
-  // (`obop-platform/src/google.rs`): the form asks for one, and an older page that did not is told.
+  // (`NEEDS_INSTANCE_PASSWORD` in `obop-platform/src/lib.rs`): the form asks for one, and a page
+  // that did not know it yet is told, and then asks (`needsInstancePassword`).
   [
-    /^choose a password for the instance: your account signs in with Google and has none$/,
+    NEEDS_INSTANCE_PASSWORD,
     () => t("Choose the password you will sign in to the instance with: at least 12 characters."),
   ],
   [/^account not found$/, () => t("You are not signed in")],
@@ -111,8 +129,8 @@ const RULES: Rule[] = [
     /^password must be at least 12 characters$/,
     () => t("The password must be at least 12 characters"),
   ],
-  [/^user (.+) exists$/, () => t("An account with this email already exists")],
-  [/^invalid username or password$/, () => t("Invalid email or password")],
+  [EMAIL_TAKEN, () => t("An account with this email already exists")],
+  [WRONG_PASSWORD, () => t("Invalid email or password")],
   [
     /^too many attempts, try again in a minute$/,
     () => t("Too many attempts. Try again in a minute."),
