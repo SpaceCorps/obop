@@ -48,7 +48,7 @@ fn blob_error(e: BlobError) -> Response {
         }
         BlobError::Storage(why) => {
             // The reason (a refused bucket, a wrong key) is for the operator, not the caller.
-            eprintln!("uploaded files: {why}");
+            crate::log_line(&format!("uploaded files: {why}"));
             error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "could not store the file",
