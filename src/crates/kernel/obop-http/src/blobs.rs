@@ -46,10 +46,14 @@ fn blob_error(e: BlobError) -> Response {
             }
             r
         }
-        BlobError::Storage(_) => error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "could not store the file",
-        ),
+        BlobError::Storage(why) => {
+            // The reason (a refused bucket, a wrong key) is for the operator, not the caller.
+            eprintln!("uploaded files: {why}");
+            error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "could not store the file",
+            )
+        }
     }
 }
 

@@ -824,7 +824,7 @@ sliplane buckets create-key --help              # the secret is shown once
 | `OBOP_S3_ACCESS_KEY_ID`, `OBOP_S3_SECRET_ACCESS_KEY` | the key of step 1 |
 | `OBOP_BLOB_KEY` | the key of step 2 |
 
-4. `obop storage check` stores a sealed test file, reads it back and deletes it, and warns when the bucket keeps versions.
+4. `obop storage check` stores a sealed test file, reads it back and deletes it, and warns when the bucket keeps versions. When storing or reading a file fails later, the server prints the reason in its log on a line that starts with `uploaded files:`; the person only sees that it failed.
 
 **What protects the files.**
 
