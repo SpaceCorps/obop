@@ -2202,7 +2202,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `crates/kernel/obop-blob-s3/src/tests.rs` (sizes around a chunk, ciphertext only, changed, cut and swapped objects, key change, paging, errors, retries, redirects, settings, and `a_real_s3_server_accepts_the_requests`, which CI runs with `OBOP_TEST_DOCKER=1`), `sigv4.rs`, `obop-blob-select`.
 
-**Open items.** (O1) Not yet run against Sliplane. (O2) No command moves files between places or seals them again with a new key. (O3) An S3 sink for backups (D73) is still not built. (O4) No screen for these settings.
+**Open items.** (O1) Run against Sliplane by hand on 2026-12-22 (storage check, a 3 MB upload and download); no live instance has used it for long. (O2) No command moves files between places or seals them again with a new key. (O3) An S3 sink for backups (D73) is still not built. (O4) No screen for these settings.
 
 ## 3. Contradiction rulings
 

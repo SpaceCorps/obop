@@ -824,7 +824,7 @@ The limit is the same for every ordinary account and does not change while the s
 
 ### S3 and Sliplane Object Storage
 
-**Status:** built (D112, PROPOSED) and tested against a scripted server and a real S3 server (SeaweedFS in Docker). It has **not** been run against Sliplane itself yet; `obop storage check` (step 4) is the first thing to run there.
+**Status:** built (D112, PROPOSED) and tested against a scripted server, a real S3 server (SeaweedFS in Docker, also in CI) and, on 2026-12-22 by hand, a Sliplane bucket in Frankfurt: the storage check, and an upload and download of 3 MB through the Documents app. The region `auto` works there.
 
 Once it is set, every `image` and `file` field of every module, a customer's own modules included, keeps its bytes in the bucket. A module needs no change and never gets the bucket's address or key: files are uploaded and read through obop, under the same groups and row rules as before, and no public or signed link to the bucket is ever made.
 
@@ -833,7 +833,7 @@ Once it is set, every `image` and `file` field of every module, a customer's own
 ```bash
 sliplane buckets create -a <account> --name <bucket> --region ger
 sliplane buckets list -a <account>              # shows the endpoint
-sliplane buckets create-key --help              # the secret is shown once
+sliplane buckets create-key -a <account> --bucket <bucket> --name <key name>   # the secret is shown once
 ```
 
 2. Make the sealing key, and keep a copy of it outside the server: `openssl rand -hex 32`.
