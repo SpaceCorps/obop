@@ -251,6 +251,16 @@ impl FilePlaces {
         );
         self.cached(id, made_of, || {
             let cfg = obop_blob_s3::Config::from_vars(&place, &vars)?;
+            // The address passes what every connection's does: https and a public address.
+            let url = c.cfg("endpoint").to_string();
+            let host = url::Url::parse(&url)
+                .ok()
+                .and_then(|u| u.host_str().map(String::from))
+                .ok_or("the endpoint is not an address")?;
+            self.rt
+                .client
+                .vet(&url, &[host])
+                .map_err(|e| format!("the endpoint is refused: {e}"))?;
             Ok(Arc::new(S3Bytes::new(cfg)?))
         })
     }

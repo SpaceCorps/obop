@@ -4183,3 +4183,24 @@ fn an_app_only_connection_takes_one_tenant_guid_and_keeps_its_secret_sealed() {
     );
     ok(&e, &admin(), "connection.connect", json!({"id": id}));
 }
+
+/// A bucket for uploaded files (D113) sends no records, so it connects without a field
+/// allowlist. The legal basis and the provider policy are asked for as for any other service.
+#[test]
+fn a_file_storage_connects_without_fields_but_not_without_a_basis() {
+    let e = env();
+    enable(&e, "s3_storage", false);
+    let c = ok(
+        &e,
+        &admin(),
+        "connection.create",
+        json!({"name": "Bucket", "provider": "s3_storage", "owner_scope": "instance",
+               "config": json!({"endpoint": "https://s3.example.com", "bucket": "b"}).to_string(),
+               "credentials": json!({"access_key_id": "a", "secret_access_key": "s"}).to_string()}),
+    );
+    let id = c["id"].as_str().unwrap();
+    let no = err(&e, &admin(), "connection.connect", json!({"id": id}));
+    assert!(no.contains("legal basis"), "{no}");
+    give_basis(&e, &admin(), id);
+    ok(&e, &admin(), "connection.connect", json!({"id": id}));
+}

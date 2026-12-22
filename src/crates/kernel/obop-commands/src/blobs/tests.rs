@@ -728,10 +728,10 @@ fn flaky_env() -> (Env, Arc<obop_storage::testing::Flaky>) {
     let flaky = obop_storage::testing::Flaky::new(obop_storage::open("memory:").unwrap());
     let backend = obop_storage::guarded(flaky.clone());
     let bytes = obop_storage::blob::open_bytes("memory:", None).unwrap();
-    let s = Store {
-        blobs: Arc::new(obop_storage::blob::Catalog::new(backend.clone(), bytes)),
-        backend,
-    };
+    let s = Store::over(backend.clone()).with_blobs(Arc::new(obop_storage::blob::Catalog::new(
+        backend.clone(),
+        bytes,
+    )));
     let d = Arc::new(Dispatcher::new());
     d.register_crud(&module(), &s);
     d.register_transition(&module(), "item", "publish", &s);

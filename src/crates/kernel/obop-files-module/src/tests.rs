@@ -247,3 +247,11 @@ fn files_go_to_the_team_drive_and_can_come_back() {
     assert_eq!(kinds.iter().filter(|k| *k == "file_place_used").count(), 2);
     assert_eq!(kinds.iter().filter(|k| *k == "files_moved").count(), 2);
 }
+
+#[test]
+fn a_bucket_on_a_private_address_is_refused() {
+    let w = world();
+    w.connect_s3("s1", "connected", "https://10.0.0.7");
+    let e = w.call("check", "s1").unwrap_err();
+    assert!(e.contains("the endpoint is refused"), "{e}");
+}
