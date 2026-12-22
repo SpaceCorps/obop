@@ -86,6 +86,16 @@ fn idle(p: &Platform, id: &str) {
     until("the thread lets go", || !p.is_active(id));
 }
 
+/// Every thread the platform started has ended. Each one holds a clone of the platform's `Arc`
+/// until it returns, so the count says it. `idle` cannot: a thread that was started and has not
+/// run yet holds no claim, so `idle` returns at once, and the thread still acts when it does run
+/// (one that is refused leaves nothing in the record to wait for).
+fn quiet(p: &Arc<Platform>) {
+    until("every thread of the platform has ended", || {
+        Arc::strong_count(p) == 1
+    });
+}
+
 fn deliver(p: &Arc<Platform>, id: &str, body: &str) {
     let sig = FakeStripe::signed(body, now());
     p.stripe_webhook(
@@ -592,10 +602,13 @@ fn asking_again_for_a_deletion_whose_thread_is_gone_takes_it_up() {
         ],
     )
     .unwrap();
-    // The lease is alive: asking changes nothing.
+    // The lease is alive: asking changes nothing. The thread that asking starts is refused, and it
+    // must have ended before the clock moves: one that had not run yet would find the lease over
+    // at the new time and delete the instance itself, and the next ask would find it gone.
     assert_eq!(r.p.delete_instance(&r.tok, &id).unwrap().status, "deleting");
-    idle(&r.p, &id);
+    quiet(&r.p);
     assert_eq!(status(&r.p, &id), "deleting");
+    assert!(r.fake.deleted.lock().unwrap().is_empty());
     // Gone for good: asking finishes it.
     r.p.set_clock(T0 + 301);
     assert_eq!(r.p.delete_instance(&r.tok, &id).unwrap().status, "deleting");
