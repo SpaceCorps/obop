@@ -813,7 +813,7 @@ Backups carry the blobs as `blob` lines whichever store holds them (see "Backups
 
 ### Choosing the place in obop
 
-**Status:** built (D113, PROPOSED) and tested against stand-ins for Google and Microsoft on a loopback port. It has **not** been run against the real Google or Microsoft service.
+**Status:** built (D113, PROPOSED) and tested against stand-ins for Google and Microsoft on a loopback port. It ran against the real Google Drive once, on 2026-12-22, with a shared drive and a few small PDF files. It has **not** been run against the real Microsoft service.
 
 An administrator (`files.admin` and `connectors.admin`; `platform.admin` holds both) opens **Connectors, File storage** and sees obop's own storage, the connected Google Drive and every S3 and Microsoft 365 storage connection. **Keep files here** first stores a small test file in the place, reads it back and deletes it, and then sends every new picture and file of every app there. The same is `file_place.list|check|use|move_files` on REST, MCP and the command line; an agent needs a person's approval for `use` and `move_files`, and both are in the security log.
 
@@ -829,7 +829,7 @@ An administrator (`files.admin` and `connectors.admin`; `platform.admin` holds b
 
 **Changing the place.** Files from before a change stay where they are and still open. **Move older files here** brings them to the place in use: each is copied, read back and compared before the old one is deleted, and a failure removes nothing. Small previews of pictures always stay in the server's own storage.
 
-**When a place cannot be reached**, uploads fail and its files give an error, and are never reported as missing or put somewhere else. The same happens when the Google sign-in or the connection of the bucket or the site is removed, so choose another place and move the files first. The workspace drive that was chosen at the time keeps the files: to use another drive, go back to obop, move the files, choose the new workspace drive, and choose Google Drive again.
+**When a place cannot be reached**, uploads fail and its files give an error, and are never reported as missing or put somewhere else. The same happens when the Google sign-in or the connection of the bucket or the site is removed, so choose another place and move the files first. A Google sign-in also ends after seven days while the consent screen of its Google Cloud project is in *testing*: publish it, or make it internal, before you keep files there. The workspace drive that was chosen at the time keeps the files: to use another drive, go back to obop, move the files, choose the new workspace drive, and choose Google Drive again.
 
 **Backups** carry the files from every place, so `obop backup` needs the network and `OBOP_SECRET_KEY`. A restored copy of the database has the same connections: it reads the same files, and **deleting a record in the copy deletes the file of the real instance too**. Choose obop's own storage in a copy, or revoke its connections, before you start it. The clean-up never deletes files in a connected place that its database does not know, but it does delete an upload nobody attached once its claim ends. In a copy, that can be a file the real instance attached after the backup.
 
