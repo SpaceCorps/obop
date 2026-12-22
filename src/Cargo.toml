@@ -20,6 +20,7 @@ obop-backup-schedule = { path = "crates/kernel/obop-backup-schedule" }
 obop-blob-gdrive = { path = "crates/kernel/obop-blob-gdrive" }
 obop-files-module = { path = "crates/kernel/obop-files-module" }
 obop-blob-route = { path = "crates/kernel/obop-blob-route" }
+obop-blob-graph = { path = "crates/kernel/obop-blob-graph" }
 obop-blob-s3 = { path = "crates/kernel/obop-blob-s3" }
 obop-blob-select = { path = "crates/kernel/obop-blob-select" }
 obop-brand = { path = "crates/kernel/obop-brand" }

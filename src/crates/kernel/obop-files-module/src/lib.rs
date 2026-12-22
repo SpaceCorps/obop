@@ -1,7 +1,7 @@
 //! The `files` module (D113): where uploaded files are kept, chosen in obop.
 //!
 //! `file_place` is a computed model: the server's own storage, the connected Google Drive and
-//! every S3 connection, with their state. `check` tries one with a small file, `use` keeps new
+//! every S3 and Microsoft 365 storage connection, with their state. `check` tries one with a small file, `use` keeps new
 //! files there from then on, and `move_files` brings the older ones along, a batch at a time.
 //! REST, MCP and the CLI are generated from the registry like for any other model. An agent needs
 //! a person's approval for `use` and `move_files`; both are in the security log.
@@ -10,7 +10,7 @@ mod places;
 #[cfg(test)]
 mod tests;
 
-pub use places::{DRIVE, FilePlaces, OWN, Place, S3_PROVIDER, SETTINGS, Settings};
+pub use places::{DRIVE, FilePlaces, MICROSOFT, OWN, Place, S3_PROVIDER, SETTINGS, Settings};
 
 use obop_blob_route::Routed;
 use obop_commands::{Actor, Dispatcher, Store, Value, audit};
@@ -36,18 +36,18 @@ pub fn module() -> Module {
     let m = Module {
         id: "files".into(),
         name: "File storage".into(),
-        description: "Where uploaded pictures and files are kept: in obop, in the connected Google Drive or in an S3 bucket.".into(),
+        description: "Where uploaded pictures and files are kept: in obop, in the connected Google Drive, on a Microsoft 365 site or in an S3 bucket.".into(),
         models: vec![ModelDef {
             name: PLACE,
-            description: "A place uploaded files can be kept in: obop's own storage, the connected Google Drive or an S3 bucket",
+            description: "A place uploaded files can be kept in: obop's own storage, the connected Google Drive, a Microsoft 365 site or an S3 bucket",
             read_group: ADMIN,
             write_group: ADMIN,
             access: None,
             fields: vec![
                 t("name", "What the place is called"),
-                t("kind", "What the place is").select(&["obop", "google_drive", "s3"]),
+                t("kind", "What the place is").select(&["obop", "google_drive", "microsoft", "s3"]),
                 t("state", "Whether files can be kept there now").select(&["ready", "not_connected", "error"]),
-                F::new("detail", "The account and drive, or the bucket", Internal, false, ADMIN).readonly(),
+                F::new("detail", "The account and drive, the site, or the bucket", Internal, false, ADMIN).readonly(),
                 t("in_use", "New files are kept here").kind(FieldKind::Bool),
                 t("older_files", "Files from before a change may still be here").kind(FieldKind::Bool),
                 t("moved", "Output of move_files: files moved by this call").kind(FieldKind::Number),
@@ -67,9 +67,9 @@ pub fn module() -> Module {
         network_destinations: vec![],
         translations: Default::default(),
         meta: ModuleMeta::first_party(
-            "Choose where uploaded files are kept: obop, Google Drive or an S3 bucket.",
+            "Choose where uploaded files are kept: obop, Google Drive, Microsoft 365 or an S3 bucket.",
             &["platform"],
-            &["files", "storage", "google drive", "s3"],
+            &["files", "storage", "google drive", "sharepoint", "onedrive", "s3"],
             "connectors",
             &["connectors"],
         )

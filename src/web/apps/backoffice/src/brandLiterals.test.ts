@@ -159,6 +159,16 @@ const ALLOWED: Allowed[] = [
   { file: "*", text: "An S3 bucket. obop encrypts every file before it goes there.", why: ADMIN },
   {
     file: "*",
+    text: "A SharePoint site or a OneDrive of your Microsoft 365. Files keep their names, in the folder “obop files”.",
+    why: ADMIN,
+  },
+  {
+    file: "*",
+    text: "Keep new files in Microsoft 365? Everybody who can open that site can read every file uploaded to obop, contracts and staff documents too, whatever their permissions in obop. A file changed there may no longer open in obop. Older files stay where they are until you move them.",
+    why: ADMIN,
+  },
+  {
+    file: "*",
     text: "Keep new files in Google Drive? Everybody who can open that drive can read every file uploaded to obop, contracts and staff documents too, whatever their permissions in obop. A file changed in Drive no longer opens in obop. Older files stay where they are until you move them.",
     why: ADMIN,
   },

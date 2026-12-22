@@ -250,6 +250,20 @@ fn usable(
 }
 
 impl Runtime {
+    /// The access token of a place for uploaded files (D113) that signs in as an application.
+    /// `refused` is a token the service just refused: another one is fetched. A connection of
+    /// any other kind gets none here.
+    pub fn storage_token(&self, connection: &str, refused: Option<&str>) -> Result<String, String> {
+        let (c, p) = self.connection(connection)?;
+        if p.engine != crate::catalog::Engine::Storage || p.app_only.is_none() {
+            return Err("that connection is not a file storage".into());
+        }
+        if !c.is_connected() {
+            return Err(format!("{} is {}, not connected", c.name, c.state));
+        }
+        self.app_token(&c, &p, refused).map_err(|e| e.to_string())
+    }
+
     /// An access token of the application for `conn`, from the cache when one is good, otherwise
     /// from the sign-in service (one request, however many callers ask). `stale` is the token a
     /// call has just been refused with (a 401): it is not used again.

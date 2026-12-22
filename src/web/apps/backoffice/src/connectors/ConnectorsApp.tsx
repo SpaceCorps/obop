@@ -174,6 +174,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
             <FileStorage
               goDrive={() => go({ app: app.id, model: "google_drive" })}
               onConnectS3={() => openWizard("s3_storage")}
+              onConnectMicrosoft={() => openWizard("microsoft_files")}
             />
           )}
           {s === "google_drive" && isAdmin && <GoogleDrive />}

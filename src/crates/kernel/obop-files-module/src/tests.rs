@@ -255,3 +255,95 @@ fn a_bucket_on_a_private_address_is_refused() {
     let e = w.call("check", "s1").unwrap_err();
     assert!(e.contains("the endpoint is refused"), "{e}");
 }
+
+/// The whole path of a Microsoft 365 site: the application signs in to its tenant, the site is
+/// checked and chosen, files go there and come back, and a refused secret is an error.
+#[test]
+fn files_go_to_a_microsoft_site_and_can_come_back() {
+    use base64::Engine as _;
+    use obop_blob_graph::fake;
+    use obop_connectors::catalog::{AppOnlyDef, provider};
+    const TENANT: &str = "11111111-2222-4333-8444-555555555555";
+    let part = |v: J| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string());
+    let soon = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 3600;
+    let graph: fake::W = Arc::default();
+    graph.lock().unwrap().good_token = format!(
+        "{}.{}.sig",
+        part(json!({"alg": "none"})),
+        part(json!({"tid": TENANT, "exp": soon}))
+    );
+    let base = fake::serve(graph.clone());
+    // The catalogue's own entry, with the stand-in where Microsoft is.
+    let mut p = provider("microsoft_files").unwrap();
+    p.allowed_hosts = vec!["127.0.0.1"];
+    p.app_only = Some(AppOnlyDef {
+        authority: Box::leak(base.clone().into_boxed_str()),
+        scope: Box::leak(format!("{base}/.default").into_boxed_str()),
+    });
+    let d = Arc::new(Dispatcher::new());
+    let store = Store::new();
+    let rt = Runtime::with_providers(
+        store.backend(),
+        d.clone(),
+        SecretBox::for_tests(),
+        Config {
+            public_url: None,
+            allow_loopback: true,
+        },
+        vec![p, provider(DRIVE).unwrap()],
+        None,
+    );
+    let places = FilePlaces::new(rt.clone());
+    store.routes().attach(places.clone());
+    register(&d, &store, &places, &store.routes());
+    let w = World {
+        d,
+        store,
+        places,
+        rt,
+    };
+    let sealed =
+        w.rt.seal_credentials(json!({"client_secret": "very-secret"}).as_object().unwrap());
+    let J::Object(conn) = json!({
+        "name": "Team site", "provider": "microsoft_files", "owner_scope": "instance",
+        "state": "connected", "credentials": sealed,
+        "config": json!({"site": "https://contoso.sharepoint.com/sites/Team",
+            "tenant_id": TENANT, "client_id": "app-1"}).to_string(),
+    }) else {
+        unreachable!()
+    };
+    w.store.backend().insert("connection", "m1", &conn).unwrap();
+
+    let old = w.upload("before");
+    let row = w.call("get", "m1").unwrap();
+    assert_eq!(row["kind"], "microsoft");
+    assert_eq!(row["detail"], "https://contoso.sharepoint.com/sites/Team");
+    w.call("use", "m1").unwrap();
+    let new = w.upload("after");
+    let there = |name: &str| {
+        let g = graph.lock().unwrap();
+        g.files.keys().filter(|k| k.ends_with(name)).count()
+    };
+    assert_eq!((there("/after.txt"), there("/before.txt")), (1, 0));
+    assert_eq!(there("check.txt"), 0, "the test file is gone");
+    assert_eq!(w.call("move_files", "m1").unwrap()["left"], 0);
+    assert_eq!(there("/before.txt"), 1);
+    assert_eq!(
+        (w.text(&old), w.text(&new)),
+        (b"before".to_vec(), b"after".to_vec())
+    );
+
+    // Microsoft no longer takes the application: that is an error, never a missing file.
+    let good = std::mem::replace(&mut graph.lock().unwrap().good_token, "x.y.z".into());
+    assert!(w.store.blobs().read(&new).is_err());
+    graph.lock().unwrap().good_token = good;
+
+    w.call("use", OWN).unwrap();
+    assert_eq!(w.call("move_files", OWN).unwrap()["left"], 0);
+    assert_eq!((there("/before.txt"), there("/after.txt")), (0, 0));
+    assert_eq!(w.text(&new), b"after");
+}

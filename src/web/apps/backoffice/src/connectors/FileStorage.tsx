@@ -13,7 +13,7 @@ import { Button, Notice, Skeleton } from "../ui.tsx";
 type Place = {
   id: string;
   name: string;
-  kind: "obop" | "google_drive" | "s3";
+  kind: "obop" | "google_drive" | "microsoft" | "s3";
   state: "ready" | "not_connected" | "error";
   detail: string;
   in_use: boolean;
@@ -29,7 +29,11 @@ const kindText = (k: Place["kind"]) =>
       ? t(
           "The workspace drive of the connected Google account. Files keep their names, in the folder “obop files”.",
         )
-      : t("An S3 bucket. obop encrypts every file before it goes there.");
+      : k === "microsoft"
+        ? t(
+            "A SharePoint site or a OneDrive of your Microsoft 365. Files keep their names, in the folder “obop files”.",
+          )
+        : t("An S3 bucket. obop encrypts every file before it goes there.");
 
 const stateText = (s: Place["state"]) =>
   s === "ready" ? t("Ready") : s === "error" ? t("Problem") : t("Not connected");
@@ -38,9 +42,11 @@ const stateText = (s: Place["state"]) =>
 export function FileStorage({
   goDrive,
   onConnectS3,
+  onConnectMicrosoft,
 }: {
   goDrive: () => void;
   onConnectS3: () => void;
+  onConnectMicrosoft: () => void;
 }) {
   const d = useData();
   const { rows, loaded, error, reload } = useRows("file_place");
@@ -86,10 +92,14 @@ export function FileStorage({
         ? t(
             "Keep new files in Google Drive? Everybody who can open that drive can read every file uploaded to obop, contracts and staff documents too, whatever their permissions in obop. A file changed in Drive no longer opens in obop. Older files stay where they are until you move them.",
           )
-        : t(
-            "Keep new files in {place}? Older files stay where they are and still open, until you move them.",
-            { place: p.name },
-          );
+        : p.kind === "microsoft"
+          ? t(
+              "Keep new files in Microsoft 365? Everybody who can open that site can read every file uploaded to obop, contracts and staff documents too, whatever their permissions in obop. A file changed there may no longer open in obop. Older files stay where they are until you move them.",
+            )
+          : t(
+              "Keep new files in {place}? Older files stay where they are and still open, until you move them.",
+              { place: p.name },
+            );
     if (!(await d.confirm(text, t("Keep files here"), t("Cancel")))) return;
     setBusy(`use ${p.id}`);
     setMessage(null);
@@ -132,7 +142,10 @@ export function FileStorage({
     <div className="cx-page">
       <div className="cx-head">
         <h2>{t("Where uploaded files are kept")}</h2>
-        <Button onClick={onConnectS3}>{t("Connect an S3 bucket")}</Button>
+        <div className="actionrow">
+          <Button onClick={onConnectMicrosoft}>{t("Connect Microsoft 365")}</Button>
+          <Button onClick={onConnectS3}>{t("Connect an S3 bucket")}</Button>
+        </div>
       </div>
       <p className="hint">
         {t(

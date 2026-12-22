@@ -991,6 +991,59 @@ pub fn providers() -> Vec<Provider> {
             ..base()
         },
         Provider {
+            id: "microsoft_files",
+            name: "Microsoft 365 storage (uploaded files)",
+            category: "generic",
+            maturity: Maturity::GenericAdapter,
+            engine: Engine::Storage,
+            auth_kind: "oauth2_app",
+            direction: "both",
+            max_classes: vec![NoClass, PublicDirectory, Internal],
+            purpose: "Keep the pictures and files that people upload to obop in a SharePoint site or a OneDrive for Business of your own.",
+            description: "obop signs in as an application of your tenant and keeps the files in the folder \"obop files\" of the site's document library, with their names. Everybody who can open that library can read them. Connecting does not move anything: choose the site under File storage. Not yet run against Microsoft itself, only against a stand-in.",
+            legal_name: "Microsoft (confirm the contracting entity of your tenant)",
+            country: NOT_VERIFIED,
+            dpa_url: "https://www.microsoft.com/licensing/docs/view/Microsoft-Products-and-Services-Data-Protection-Addendum-DPA",
+            eu_adequate: "verify",
+            allowed_hosts: vec!["login.microsoftonline.com", "graph.microsoft.com"],
+            app_only: Some(AppOnlyDef {
+                authority: "https://login.microsoftonline.com",
+                scope: "https://graph.microsoft.com/.default",
+            }),
+            config: vec![
+                f(
+                    "site",
+                    "Address of the site",
+                    false,
+                    true,
+                    "The SharePoint site as the browser shows it, for example https://contoso.sharepoint.com/sites/Team, or a person's OneDrive: https://contoso-my.sharepoint.com/personal/ada_contoso_com.",
+                ),
+                f(
+                    "tenant_id",
+                    "Tenant ID",
+                    false,
+                    true,
+                    "The directory (tenant) ID of your Microsoft 365, a GUID shown on the overview page of the app registration.",
+                ),
+                f(
+                    "client_id",
+                    "Application (client) ID",
+                    false,
+                    true,
+                    "The application ID of your app registration in Microsoft Entra.",
+                ),
+                f(
+                    "client_secret",
+                    "Client secret",
+                    true,
+                    true,
+                    "A client secret of that app registration. It is sealed and never shown again. When it expires, uploads fail until you enter a new one.",
+                ),
+            ],
+            setup: "1. In Microsoft Entra register an app and create a client secret. 2. Give it the application permission Sites.Selected with the role write on this one site, or Files.ReadWrite.All, which opens every site of the tenant; an administrator of the tenant must grant it. 3. Enter the site, the IDs and the secret here, record the legal basis and connect. 4. Open File storage, check the site and choose it.",
+            ..base()
+        },
+        Provider {
             id: "google_oauth",
             name: "Google (calendar and contacts, read)",
             category: "calendar_contacts",
@@ -1463,6 +1516,7 @@ mod tests {
             "microsoft_graph_mail",
             "gmail_send",
             "s3_storage",
+            "microsoft_files",
         ] {
             assert_eq!(by(id), Maturity::GenericAdapter, "{id}");
         }

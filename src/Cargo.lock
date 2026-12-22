@@ -1538,6 +1538,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-blob-graph"
+version = "0.2.3"
+dependencies = [
+ "obop-storage",
+ "serde_json",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "obop-blob-route"
 version = "0.2.3"
 dependencies = [
@@ -1756,8 +1766,10 @@ dependencies = [
 name = "obop-files-module"
 version = "0.2.3"
 dependencies = [
+ "base64 0.22.1",
  "getrandom 0.4.3",
  "obop-blob-gdrive",
+ "obop-blob-graph",
  "obop-blob-route",
  "obop-blob-s3",
  "obop-commands",

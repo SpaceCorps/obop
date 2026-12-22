@@ -2,13 +2,13 @@
 
 [labels.fr.module]
 name = "Stockage des fichiers"
-description = "Où sont conservés les images et fichiers envoyés : dans obop, dans le Google Drive connecté ou dans un bucket S3."
-summary = "Choisir où sont conservés les fichiers envoyés : obop, Google Drive ou un bucket S3."
+description = "Où sont conservés les images et fichiers envoyés : dans obop, dans le Google Drive connecté, sur un site Microsoft 365 ou dans un bucket S3."
+summary = "Choisir où sont conservés les fichiers envoyés : obop, Google Drive, Microsoft 365 ou un bucket S3."
 
 [labels.fr.model.file_place]
 name = "Lieu de stockage"
 plural = "Lieux de stockage"
-description = "Un lieu où conserver les fichiers envoyés : le stockage propre à obop, le Google Drive connecté ou un bucket S3"
+description = "Un lieu où conserver les fichiers envoyés : le stockage propre à obop, le Google Drive connecté, un site Microsoft 365 ou un bucket S3"
 
 [labels.fr.model.file_place.field.name]
 label = "Nom"
@@ -21,6 +21,7 @@ description = "Ce qu’est le lieu"
 [labels.fr.model.file_place.field.kind.options]
 obop = "obop"
 google_drive = "Google Drive"
+microsoft = "Microsoft 365"
 s3 = "Bucket S3"
 
 [labels.fr.model.file_place.field.state]
@@ -34,7 +35,7 @@ error = "Problème"
 
 [labels.fr.model.file_place.field.detail]
 label = "Détails"
-description = "Le compte et le Drive, ou le bucket"
+description = "Le compte et le Drive, le site ou le bucket"
 
 [labels.fr.model.file_place.field.in_use]
 label = "Utilisé"

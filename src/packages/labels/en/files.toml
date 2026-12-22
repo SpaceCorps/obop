@@ -13,6 +13,7 @@ label = "Kind"
 [labels.en.model.file_place.field.kind.options]
 obop = "obop"
 google_drive = "Google Drive"
+microsoft = "Microsoft 365"
 s3 = "S3 bucket"
 
 [labels.en.model.file_place.field.state]

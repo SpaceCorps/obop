@@ -21,10 +21,11 @@ vi.mock("../data.tsx", () => ({
   useRows: () => ({ rows: world.rows, loaded: true, reload: world.reload }),
 }));
 
+const NAMES: Record<string, string> = { google_drive: "Google Drive", microsoft: "Team site" };
 const place = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
-  name: id === "obop" ? "obop" : id === "google_drive" ? "Google Drive" : "Our bucket",
-  kind: id === "obop" ? "obop" : id === "google_drive" ? "google_drive" : "s3",
+  name: id === "obop" ? "obop" : (NAMES[id] ?? "Our bucket"),
+  kind: id === "obop" ? "obop" : id in NAMES ? id : "s3",
   state: "ready",
   detail: "",
   in_use: false,
@@ -37,9 +38,10 @@ let container: HTMLDivElement;
 let root: Root;
 const goDrive = vi.fn();
 const onConnectS3 = vi.fn();
+const onConnectMicrosoft = vi.fn();
 
 const show = () =>
-  act(async () => root.render(<FileStorage goDrive={goDrive} onConnectS3={onConnectS3} />));
+  act(async () => root.render(<FileStorage {...{ goDrive, onConnectS3, onConnectMicrosoft }} />));
 const card = (name: string) =>
   [...container.querySelectorAll("li")].find((l) => l.querySelector("h3")?.textContent === name)!;
 const button = (within: Element, name: string) =>
@@ -53,7 +55,15 @@ const press = (within: Element, name: string) => {
 beforeEach(async () => {
   provideCatalogue("en", {});
   await setLanguage("en", false);
-  for (const f of [world.run, world.confirm, world.reload, goDrive, onConnectS3]) f.mockReset();
+  for (const f of [
+    world.run,
+    world.confirm,
+    world.reload,
+    goDrive,
+    onConnectS3,
+    onConnectMicrosoft,
+  ])
+    f.mockReset();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -113,4 +123,15 @@ it("a place that is not connected can be set up but not chosen", async () => {
   expect(card("Our bucket").textContent).toContain("Uploads fail");
   await press(container, "Connect an S3 bucket");
   expect(onConnectS3).toHaveBeenCalled();
+});
+
+it("warns that everybody with the Microsoft site can read the files, and offers to connect one", async () => {
+  world.rows = [place("obop", { in_use: true }), place("microsoft")];
+  world.confirm.mockResolvedValue(false);
+  await show();
+  await press(card("Team site"), "Keep files here");
+  expect(world.confirm.mock.calls[0]![0]).toContain("Everybody who can open that site");
+  expect(world.run).not.toHaveBeenCalled();
+  await press(container, "Connect Microsoft 365");
+  expect(onConnectMicrosoft).toHaveBeenCalled();
 });

@@ -1,15 +1,18 @@
 //! The places uploaded files can be kept in, built from what is connected in obop.
 //!
 //! The Google Drive is the one of the Google Drive page (its sign-in and its workspace drive); an
-//! S3 bucket is a connection with the provider `s3_storage`. Both are read at every use, so a
-//! change needs no restart. What this module keeps itself is one record: which place is in use,
+//! S3 bucket is a connection with the provider `s3_storage` and a Microsoft 365 site one that signs
+//! in as an application (`microsoft_files`). All are read at every use, so a change needs no
+//! restart. What this module keeps itself is one record: which place is in use,
 //! which have been (their files are still looked for), the folder it made in the Drive and the
 //! sealed key of the files in buckets.
 
 use obop_blob_gdrive::DriveBytes;
+use obop_blob_graph::{GraphBytes, Site};
 use obop_blob_route::Places;
 use obop_blob_s3::S3Bytes;
 use obop_connectors::Runtime;
+use obop_connectors::catalog::{Engine, Provider};
 use obop_connectors::drive::State;
 use obop_connectors::model::{CONNECTION, Connection};
 use obop_storage::blob::{BlobBytes, Named};
@@ -26,6 +29,20 @@ pub const OWN: &str = "obop";
 pub const DRIVE: &str = "google_drive";
 /// The provider of a connection that is an S3 bucket.
 pub const S3_PROVIDER: &str = "s3_storage";
+
+/// The kind of a place on a SharePoint site or a OneDrive for Business.
+pub const MICROSOFT: &str = "microsoft";
+
+/// What kind of place a connection of this provider is, if it is one.
+fn kind_of(p: &Provider) -> Option<&'static str> {
+    if p.engine != Engine::Storage {
+        None
+    } else if p.app_only.is_some() {
+        Some(MICROSOFT)
+    } else {
+        Some("s3")
+    }
+}
 
 /// The record of the choice (`obop_keys::reseal` names its sealed field).
 pub const SETTINGS: &str = "obop_file_storage";
@@ -218,16 +235,49 @@ impl FilePlaces {
         Ok(s)
     }
 
-    fn s3(&self, id: &str) -> Result<Arc<dyn BlobBytes>> {
+    /// The store of a storage connection.
+    fn connected(&self, id: &str) -> Result<Arc<dyn BlobBytes>> {
         let c = Connection::load(self.backend(), id)
             .map_err(|_| "the connection of this storage is gone".to_string())?;
-        if c.provider != S3_PROVIDER {
+        let p = self.rt.provider(&c.provider);
+        let Some((p, kind)) = p.and_then(|p| kind_of(&p).map(|k| (p, k))) else {
             return Err("that connection is not a file storage".into());
-        }
+        };
         if !c.is_connected() {
             return Err(format!("{} is {}, not connected", c.name, c.state));
         }
-        let creds = self.rt.credentials(&c)?;
+        if kind == MICROSOFT {
+            self.microsoft(&c, &p)
+        } else {
+            self.s3(&c)
+        }
+    }
+
+    fn microsoft(&self, c: &Connection, p: &Provider) -> Result<Arc<dyn BlobBytes>> {
+        let site = Site::parse(c.cfg("site"))?;
+        // Graph is at the host its scope names.
+        let api_base = p
+            .app_only
+            .as_ref()
+            .and_then(|a| url::Url::parse(a.scope).ok())
+            .map(|u| u.origin().ascii_serialization())
+            .ok_or("this provider names no service")?;
+        let (rt, id) = (self.rt.clone(), c.id.clone());
+        // The token is asked for at every request, so a new secret needs no new store.
+        let made_of = format!("{api_base}\n{site:?}");
+        self.cached(&c.id, made_of, || {
+            Ok(Arc::new(GraphBytes::new(obop_blob_graph::Config {
+                site,
+                token: Arc::new(move |refused| rt.storage_token(&id, refused)),
+                api_base,
+                retry_pause: Duration::from_millis(500),
+                max_attempts: 4,
+            })))
+        })
+    }
+
+    fn s3(&self, c: &Connection) -> Result<Arc<dyn BlobBytes>> {
+        let creds = self.rt.credentials(c)?;
         let secret = |k: &str| creds.get(k).and_then(J::as_str).unwrap_or("").to_string();
         let key = self.key()?;
         let prefix = c.cfg("prefix").trim_matches('/');
@@ -252,7 +302,7 @@ impl FilePlaces {
             c.credentials,
             J::Object(c.config.clone())
         );
-        self.cached(id, made_of, || {
+        self.cached(&c.id, made_of, || {
             let cfg = obop_blob_s3::Config::from_vars(&place, &vars)?;
             // The address passes what every connection's does: https and a public address.
             let url = c.cfg("endpoint").to_string();
@@ -271,7 +321,7 @@ impl FilePlaces {
     /// The store of the place `id` (not `obop`).
     pub fn store(&self, id: &str, s: &Settings) -> Result<Arc<dyn BlobBytes>> {
         if id != DRIVE {
-            return self.s3(id);
+            return self.connected(id);
         }
         if s.drive_folder.is_empty() {
             return Err("obop has no folder in the Google Drive yet: choose it again".into());
@@ -323,18 +373,23 @@ impl FilePlaces {
         for (id, f) in self.backend().list(CONNECTION)? {
             let c = Connection::from_fields(&id, &f)?;
             let gone = c.state == "revoked" && !s.used.contains(&id) && s.active != id;
-            if c.provider != S3_PROVIDER || gone {
+            let Some(kind) = self.rt.provider(&c.provider).as_ref().and_then(kind_of) else {
+                continue;
+            };
+            if gone {
                 continue;
             }
             out.push(Place {
                 name: c.name.clone(),
-                kind: "s3",
+                kind,
                 state: match c.state.as_str() {
                     "connected" => "ready",
                     "error" => "error",
                     _ => "not_connected",
                 },
-                detail: c.cfg("bucket").to_string(),
+                detail: c
+                    .cfg(if kind == MICROSOFT { "site" } else { "bucket" })
+                    .to_string(),
                 id,
             });
         }
