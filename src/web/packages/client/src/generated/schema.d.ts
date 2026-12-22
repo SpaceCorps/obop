@@ -6224,7 +6224,7 @@ export interface components {
              * @description Id of the provider from the catalogue
              * @enum {string}
              */
-            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
             /** @description Most flows per hour */
             rate_limit_per_hour?: number;
             /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -6448,9 +6448,9 @@ export interface components {
             /** @description Output of the last command (checklist, purge); never stored */
             result?: string;
         };
-        /** @description A place uploaded files can be kept in: obop's own storage, the connected Google Drive or an S3 bucket */
+        /** @description A place uploaded files can be kept in: obop's own storage, the connected Google Drive, a Microsoft 365 site or an S3 bucket */
         file_place: {
-            /** @description The account and drive, or the bucket */
+            /** @description The account and drive, the site, or the bucket */
             detail?: string;
             /** @description New files are kept here */
             in_use?: boolean;
@@ -6458,7 +6458,7 @@ export interface components {
              * @description What the place is
              * @enum {string}
              */
-            kind?: "obop" | "google_drive" | "s3";
+            kind?: "obop" | "google_drive" | "microsoft" | "s3";
             /** @description Output of move_files: files still to move; call it again until this is 0 */
             left?: number;
             /** @description Output of move_files: files moved by this call */
@@ -7138,7 +7138,7 @@ export interface components {
              * @description Id of the provider this policy is for
              * @enum {string}
              */
-            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
             /** @description People with connectors.user may connect their own accounts */
             users_may_use?: boolean;
             /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -9864,7 +9864,7 @@ export interface operations {
                          * @description Id of the provider from the catalogue
                          * @enum {string}
                          */
-                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description Most flows per hour */
                         rate_limit_per_hour?: number;
                         /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -10119,7 +10119,7 @@ export interface operations {
                          * @description Id of the provider from the catalogue
                          * @enum {string}
                          */
-                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description Most flows per hour */
                         rate_limit_per_hour?: number;
                         /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -10345,7 +10345,7 @@ export interface operations {
                      * @description Id of the provider from the catalogue
                      * @enum {string}
                      */
-                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description Most flows per hour */
                     rate_limit_per_hour?: number;
                     /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -11386,7 +11386,7 @@ export interface operations {
                      * @description Id of the provider from the catalogue
                      * @enum {string}
                      */
-                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description Most flows per hour */
                     rate_limit_per_hour?: number;
                     /** @description Output of the last command (test, sync, authorisation link); never stored */
@@ -29443,7 +29443,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -29687,7 +29687,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -29824,7 +29824,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -30308,7 +30308,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
