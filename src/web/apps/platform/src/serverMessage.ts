@@ -72,6 +72,21 @@ const RULES: Rule[] = [
       }),
   ],
   [/^choose a plan: solo, team or business$/, () => t("Choose a plan")],
+  // A free trial that was refused (`obop-platform/src/trial.rs`, OR-53). The other sentences of
+  // that file are not shown here: the app starts a trial only when the plans reply offers one,
+  // and has no plan change screen.
+  [
+    /^you already have a free trial; delete it to start another$/,
+    () => t("You already have a free trial. Delete it to start another."),
+  ],
+  [
+    /^free trials are full right now, try again later$/,
+    () => t("Free trials are full right now. Try again later."),
+  ],
+  [
+    /^you have started too many trials today, try again tomorrow$/,
+    () => t("You have started too many trials today. Try again tomorrow."),
+  ],
   [/^the plan is unknown$/, () => t("Choose a plan")],
   [/^account not found$/, () => t("You are not signed in")],
   [

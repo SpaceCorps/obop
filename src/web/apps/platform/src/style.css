@@ -366,6 +366,10 @@
     color: Highlight;
   }
 }
+/* The trial said alone, where there is no plan to choose: a card that is not a control. */
+.plan-card.trial-alone {
+  cursor: auto;
+}
 .plan-card input {
   position: absolute;
   opacity: 0;
