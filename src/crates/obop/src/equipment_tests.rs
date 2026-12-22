@@ -6,7 +6,9 @@
 //! - A category needs a name and one of the two kinds.
 //! - Two categories cannot share a name.
 //! - A category starts active; a retired one stays readable and can come back.
-//! - The asset threshold starts at 800.00 EUR. A manager can change the amount and the currency.
+//! - A device category needs an asset threshold, typed by a manager; a subscription category has none,
+//!   because a subscription is never a fixed asset.
+//! - The currency starts as EUR. A manager can change the amount and the currency.
 //! - A user does not see the threshold or its currency.
 //!
 //! The package is not in the bundled catalogue yet, so the tests read its file.
@@ -17,6 +19,9 @@ use serde_json::{Value as J, json};
 
 const USER_GROUP: &str = "equipment.user";
 const MANAGER_GROUP: &str = "equipment.manager";
+/// The keys of the two model rules.
+const NEEDS: &str = "device_needs_threshold";
+const HAS_NONE: &str = "subscription_has_no_threshold";
 
 fn app() -> App {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/equipment.toml");
@@ -62,12 +67,15 @@ fn the_package_installs() {
 #[test]
 fn a_manager_adds_a_device_and_a_subscription_category() {
     let app = app();
-    for (name, kind) in [("Laptop", "device"), ("Design tools", "subscription")] {
+    for (name, kind, threshold) in [
+        ("Laptop", "device", json!(80_000)),
+        ("Design tools", "subscription", J::Null),
+    ] {
         let made = ok(
             &app,
             &manager(),
             "equipment_category.create",
-            json!({"name": name, "kind": kind, "useful_life_months": 36}),
+            json!({"name": name, "kind": kind, "useful_life_months": 36, "asset_threshold": threshold}),
         );
         let read = ok(
             &app,
@@ -88,7 +96,7 @@ fn a_user_reads_categories_but_cannot_add_one() {
         &app,
         &manager(),
         "equipment_category.create",
-        json!({"name": "Laptop", "kind": "device"}),
+        json!({"name": "Laptop", "kind": "device", "asset_threshold": 80_000}),
     );
     let read = ok(
         &app,
@@ -102,7 +110,7 @@ fn a_user_reads_categories_but_cannot_add_one() {
         &app,
         &user(),
         "equipment_category.create",
-        json!({"name": "Phone", "kind": "device"}),
+        json!({"name": "Phone", "kind": "device", "asset_threshold": 80_000}),
     )
     .unwrap_err();
     assert!(refused.contains("Forbidden"), "{refused}");
@@ -126,7 +134,7 @@ fn a_category_needs_a_name_and_a_known_kind() {
 #[test]
 fn two_categories_cannot_share_a_name() {
     let app = app();
-    let laptop = json!({"name": "Laptop", "kind": "device"});
+    let laptop = json!({"name": "Laptop", "kind": "device", "asset_threshold": 80_000});
     ok(
         &app,
         &manager(),
@@ -144,7 +152,7 @@ fn a_category_starts_active_and_a_retired_one_stays_readable() {
         &app,
         &manager(),
         "equipment_category.create",
-        json!({"name": "Fax machine", "kind": "device"}),
+        json!({"name": "Fax machine", "kind": "device", "asset_threshold": 80_000}),
     );
     let id = json!({"id": made["id"]});
     let read = |p: &Principal| ok(&app, p, "equipment_category.get", id.clone());
@@ -163,13 +171,13 @@ fn a_category_starts_active_and_a_retired_one_stays_readable() {
 }
 
 #[test]
-fn the_asset_threshold_starts_at_800_eur_and_a_manager_can_change_it() {
+fn the_currency_starts_as_eur_and_a_manager_can_change_it_and_the_threshold() {
     let app = app();
     let made = ok(
         &app,
         &manager(),
         "equipment_category.create",
-        json!({"name": "Laptop", "kind": "device"}),
+        json!({"name": "Laptop", "kind": "device", "asset_threshold": 80_000}),
     );
     let read = || {
         ok(
@@ -196,13 +204,9 @@ fn the_asset_threshold_starts_at_800_eur_and_a_manager_can_change_it() {
 fn the_asset_threshold_is_never_negative_and_its_currency_is_a_real_one() {
     let app = app();
     for (field, value) in [("asset_threshold", json!(-1)), ("currency", json!("EURO"))] {
-        let refused = run(
-            &app,
-            &manager(),
-            "equipment_category.create",
-            json!({"name": "Laptop", "kind": "device", field: value}),
-        )
-        .expect_err(field);
+        let mut input = json!({"name": "Laptop", "kind": "device", "asset_threshold": 80_000});
+        input[field] = value;
+        let refused = run(&app, &manager(), "equipment_category.create", input).expect_err(field);
         assert!(refused.contains(field), "{refused}");
         assert!(!refused.contains("unknown field"), "{refused}");
     }
@@ -215,7 +219,7 @@ fn a_user_does_not_see_the_asset_threshold() {
         &app,
         &manager(),
         "equipment_category.create",
-        json!({"name": "Laptop", "kind": "device"}),
+        json!({"name": "Laptop", "kind": "device", "asset_threshold": 80_000}),
     );
     // The manager sees both, so a field that is missing for everyone does not pass this test.
     let id = json!({"id": made["id"]});
@@ -232,26 +236,152 @@ fn a_user_does_not_see_the_asset_threshold() {
 }
 
 #[test]
-fn the_asset_threshold_and_its_currency_cannot_be_emptied() {
+fn the_currency_cannot_be_emptied() {
     let app = app();
-    let made = ok(
-        &app,
+    let made = laptop(&app);
+    for value in [J::Null, json!("")] {
+        let refused = run(
+            &app,
+            &manager(),
+            "equipment_category.update",
+            json!({"id": made["id"], "currency": value}),
+        )
+        .expect_err("currency");
+        assert!(refused.contains("currency"), "{refused}");
+    }
+}
+
+fn laptop(app: &App) -> J {
+    ok(
+        app,
         &manager(),
         "equipment_category.create",
-        json!({"name": "Laptop", "kind": "device"}),
+        json!({"name": "Laptop", "kind": "device", "asset_threshold": 80_000}),
+    )
+}
+
+fn design_tools(app: &App) -> J {
+    ok(
+        app,
+        &manager(),
+        "equipment_category.create",
+        json!({"name": "Design tools", "kind": "subscription"}),
+    )
+}
+
+fn threshold(app: &App, id: &J) -> J {
+    ok(app, &manager(), "equipment_category.get", json!({"id": id}))["asset_threshold"].clone()
+}
+
+#[test]
+fn a_device_category_needs_an_asset_threshold() {
+    let app = app();
+    for input in [
+        json!({"name": "Phone", "kind": "device"}),
+        json!({"name": "Phone", "kind": "device", "asset_threshold": null}),
+    ] {
+        let refused = run(&app, &manager(), "equipment_category.create", input.clone())
+            .expect_err(&format!("{input} was accepted"));
+        assert!(refused.contains(NEEDS), "{refused}");
+    }
+    let made = laptop(&app);
+    let refused = run(
+        &app,
+        &manager(),
+        "equipment_category.update",
+        json!({"id": made["id"], "asset_threshold": null}),
+    )
+    .unwrap_err();
+    assert!(refused.contains(NEEDS), "{refused}");
+    assert_eq!(threshold(&app, &made["id"]), 80_000);
+
+    // Zero is a threshold: everything with a price is a fixed asset.
+    ok(
+        &app,
+        &manager(),
+        "equipment_category.update",
+        json!({"id": made["id"], "asset_threshold": 0}),
     );
-    for (field, value) in [
-        ("asset_threshold", J::Null),
-        ("currency", J::Null),
-        ("currency", json!("")),
+    assert_eq!(threshold(&app, &made["id"]), 0);
+}
+
+#[test]
+fn a_subscription_category_has_no_asset_threshold() {
+    let app = app();
+    let made = design_tools(&app);
+    assert_eq!(threshold(&app, &made["id"]), J::Null);
+    for (cmd, input) in [
+        (
+            "equipment_category.create",
+            json!({"name": "Mail", "kind": "subscription", "asset_threshold": 80_000}),
+        ),
+        (
+            "equipment_category.update",
+            json!({"id": made["id"], "asset_threshold": 0}),
+        ),
+    ] {
+        let refused = run(&app, &manager(), cmd, input).expect_err(cmd);
+        assert!(refused.contains(HAS_NONE), "{refused}");
+    }
+    // Its other fields still change.
+    ok(
+        &app,
+        &manager(),
+        "equipment_category.update",
+        json!({"id": made["id"], "name": "Design software", "active": false}),
+    );
+    assert_eq!(threshold(&app, &made["id"]), J::Null);
+}
+
+#[test]
+fn a_category_that_changes_kind_gains_or_loses_its_threshold_in_the_same_step() {
+    let app = app();
+    let device = laptop(&app)["id"].clone();
+    let subscription = design_tools(&app)["id"].clone();
+    for (id, kind, rule, value) in [
+        (&device, "subscription", HAS_NONE, J::Null),
+        (&subscription, "device", NEEDS, json!(50_000)),
     ] {
         let refused = run(
             &app,
             &manager(),
             "equipment_category.update",
-            json!({"id": made["id"], field: value}),
+            json!({"id": id, "kind": kind}),
         )
-        .expect_err(field);
-        assert!(refused.contains(field), "{refused}");
+        .expect_err(kind);
+        assert!(refused.contains(rule), "{refused}");
+        ok(
+            &app,
+            &manager(),
+            "equipment_category.update",
+            json!({"id": id, "kind": kind, "asset_threshold": value}),
+        );
+        assert_eq!(threshold(&app, id), value);
     }
+}
+
+#[test]
+fn an_import_is_held_to_the_same_rules() {
+    let app = app();
+    let import = |rows: J| {
+        run(
+            &app,
+            &manager(),
+            "equipment_category.bulk_create",
+            json!({"rows": rows, "mode": "all_or_nothing"}),
+        )
+    };
+    let bad = import(json!([
+        {"name": "Laptop", "kind": "device", "asset_threshold": 80_000},
+        {"name": "Phone", "kind": "device"},
+    ]));
+    let said = format!("{bad:?}");
+    assert!(said.contains(NEEDS), "{said}");
+    let all = ok(&app, &manager(), "equipment_category.list", json!({})).to_string();
+    assert!(!all.contains("Laptop"), "half an import was kept: {all}");
+    import(json!([
+        {"name": "Laptop", "kind": "device", "asset_threshold": 80_000},
+        {"name": "Mail", "kind": "subscription"},
+    ]))
+    .unwrap_or_else(|e| panic!("{e}"));
 }

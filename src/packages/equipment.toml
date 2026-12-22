@@ -24,7 +24,7 @@ write_group = "equipment.manager"
   [model.ui]
   title = "{name}"
   list = ["name", "kind", "useful_life_months", "active"]
-  quick_create = ["name", "kind"]
+  quick_create = ["name", "kind", "asset_threshold"]
   order = "name asc"
   default_view = "list"
   menu = "configuration"
@@ -40,6 +40,16 @@ write_group = "equipment.manager"
   [[model.ui.filter]]
   label = "In use"
   where = "active = true"
+
+  [[model.rule]]
+  key = "device_needs_threshold"
+  expr = 'kind != "device" || is_set(asset_threshold)'
+  message = "A device category needs an asset threshold: set the net price above which a device is a fixed asset"
+
+  [[model.rule]]
+  key = "subscription_has_no_threshold"
+  expr = 'kind != "subscription" || !is_set(asset_threshold)'
+  message = "A subscription category has no asset threshold: leave it empty"
 
   [[model.field]]
   name = "name"
@@ -73,12 +83,10 @@ write_group = "equipment.manager"
 
   [[model.field]]
   name = "asset_threshold"
-  description = "Net price up to which an item is booked as a cost at once; above it, the item is a fixed asset"
-  class = "financial"
+  description = "Net price up to which a device is booked as a cost at once; above it, the device is a fixed asset. Only for device categories; a subscription category leaves it empty"
+  class = "internal"
   kind = "money"
   group = "equipment.manager"
-  required = true
-  default = 80000
   min = 0
 
     [model.field.ui]
