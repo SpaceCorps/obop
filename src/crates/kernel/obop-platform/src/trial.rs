@@ -18,7 +18,10 @@
 //!   (default 5), so that making and deleting one in a loop is not a way to keep the provisioner
 //!   busy.
 //!
-//! An account holds one live trial at a time. A trial has no subscription, no AI key and no plan to
+//! An account holds one live trial at a time. A set-up that failed holds no place: it was cleaned
+//! up before it was marked `failed` and never had an address, so nothing of it is left to take
+//! down, and a provider that is down cannot fill the places of the server with trials that never
+//! ran. A trial has no subscription, no AI key and no plan to
 //! change; its record says `plan = "trial"` and `trial_ends_at` (seconds since the epoch). The
 //! reconciler (`recover`) starts the deletion of a trial that has run out, with the same
 //! teardown as a deletion the person asked for.
@@ -226,8 +229,21 @@ impl Platform {
     }
 }
 
-/// A trial that still holds its place: any record of a trial that is not `deleted`. A trial that
-/// is `failed` or `deleting` still has a service or a database to take down, so it counts.
+/// A trial that still holds its place: any record of a trial that is not `deleted`, except a
+/// set-up that failed. That one was cleaned up before it was marked `failed` and has no address
+/// (`url` is empty), so it holds no service and no database; the person is told to delete it, and
+/// until then it holds only its name. A trial whose deletion failed keeps its address and counts,
+/// and so does one that is being deleted: its service or its database may still be there.
 fn is_live_trial(f: &Fields) -> bool {
-    f.get("plan").and_then(J::as_str) == Some(plans::TRIAL) && status_of(f) != "deleted"
+    if f.get("plan").and_then(J::as_str) != Some(plans::TRIAL) {
+        return false;
+    }
+    match status_of(f) {
+        "deleted" => false,
+        "failed" => f
+            .get("url")
+            .and_then(J::as_str)
+            .is_some_and(|u| !u.is_empty()),
+        _ => true,
+    }
 }

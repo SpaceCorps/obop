@@ -352,12 +352,56 @@ fn a_trial_that_failed_to_set_up_is_taken_away_when_its_time_is_up() {
             .unwrap();
     let failed = wait_for(&r.p, &tok, &i.id, "failed");
     assert_eq!(failed.plan, "trial");
-    // It holds the account's place until it is deleted or it ends, so the person is told to
-    // delete it (the sentence of every failed set-up).
+    // The person is told to delete it (the sentence of every failed set-up); it ends by itself
+    // when its time is up. It holds no place meanwhile (the next test).
     assert_eq!(failed.error, recovery::SETUP_FAILED);
     r.p.set_clock(T0 + DAY);
     assert_eq!(r.p.recover(), 1);
     wait_gone(&r.p, &tok, &i.id);
+}
+
+#[test]
+fn a_set_up_that_failed_holds_no_place_but_a_deletion_that_failed_does() {
+    // One place on the server, and a provider that is down.
+    let r = rig(policy(14, 1, 5));
+    *r.fake.fail_with.lock().unwrap() = Some("the provider is down".into());
+    let ada = account(&r, "ada@example.test");
+    let (a, _) =
+        r.p.create_instance_with(&ada, "acme", plans::TRIAL, 2, true)
+            .unwrap();
+    wait_for(&r.p, &ada, &a.id, "failed");
+    *r.fake.fail_with.lock().unwrap() = None;
+    // Nothing of it is left, so it neither fills the server nor shuts its own account out: Ada
+    // starts another under another name, and its own name is held until she deletes the failed one.
+    assert!(
+        r.p.create_instance_with(&ada, "acme", plans::TRIAL, 2, true)
+            .unwrap_err()
+            .contains("taken")
+    );
+    let second = start(&r, &ada, "acme-two");
+    assert_eq!(second.status, "running");
+    // The one place is now taken by a trial that runs, and a stranger is told so.
+    let bob = account(&r, "bob@example.test");
+    assert_eq!(
+        r.p.create_instance_with(&bob, "bobs-shop", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        FULL
+    );
+    // A deletion that fails leaves a service that may still be there: it keeps its place.
+    *r.fake.delete_fail.lock().unwrap() = Some("the provider is down".into());
+    r.p.delete_instance(&ada, &second.id).unwrap();
+    let stuck = wait_for(&r.p, &ada, &second.id, "failed");
+    assert_eq!(stuck.error, recovery::DELETE_FAILED);
+    assert_eq!(
+        r.p.create_instance_with(&bob, "bobs-shop", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        FULL
+    );
+    // Once the provider answers again it is taken down, and the place is free.
+    *r.fake.delete_fail.lock().unwrap() = None;
+    r.p.delete_instance(&ada, &second.id).unwrap();
+    wait_gone(&r.p, &ada, &second.id);
+    assert_eq!(start(&r, &bob, "bobs-shop").status, "running");
 }
 
 #[test]
