@@ -119,6 +119,41 @@ pub fn llmproxy_from(
     }
 }
 
+/// "Continue with Google" from the settings: `Ok(None)` when none of the Google variables is set,
+/// an error naming what is missing when only some are. The redirect address Google must be told
+/// about is made from `OBOP_PUBLIC_URL`. `OBOP_GOOGLE_TEST_BASE` points the sign-in at a stand-in
+/// on this machine (tests); a value that is not a loopback address is refused, and it means
+/// nothing without the other two.
+pub fn google_from(
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<crate::google::Google>, String> {
+    let (id, secret, base) = (
+        get(env, "OBOP_GOOGLE_CLIENT_ID"),
+        get(env, "OBOP_GOOGLE_CLIENT_SECRET"),
+        get(env, "OBOP_GOOGLE_TEST_BASE"),
+    );
+    let missing =
+        |k: &str| format!("{k} is not set (both of the Google settings are needed together)");
+    match (id, secret) {
+        (None, None) if base.is_none() => Ok(None),
+        (None, None) | (None, Some(_)) => Err(missing("OBOP_GOOGLE_CLIENT_ID")),
+        (Some(_), None) => Err(missing("OBOP_GOOGLE_CLIENT_SECRET")),
+        (Some(client_id), Some(client_secret)) => {
+            let public_url = get(env, "OBOP_PUBLIC_URL").ok_or_else(|| {
+                "OBOP_PUBLIC_URL is not set (the redirect address of Google sign-in is made from it)"
+                    .to_string()
+            })?;
+            crate::google::Google::new(crate::google::GoogleConfig {
+                client_id,
+                client_secret,
+                public_url,
+                test_base: base,
+            })
+            .map(Some)
+        }
+    }
+}
+
 impl Platform {
     /// Read the Stripe and llmproxy settings and the address of the control plane from the
     /// environment, set them up, start the timer that retries and recovers (it runs once at
@@ -159,6 +194,7 @@ impl Platform {
         let llm = llmproxy_from(env)?;
         let signups = signup_limit_from(env)?;
         let trial = crate::trial::policy_from(env)?;
+        let google = google_from(env)?;
         // No Stripe but an AI proxy: every sign-up on a public address would get an instance
         // and a funded key for nothing, at the operator's cost. That is for a trial on this
         // machine, or for an operator who says so (D110, audit SGN1 and PRX3).
@@ -178,6 +214,7 @@ impl Platform {
         self.set_llmproxy(llm);
         self.set_key_cap_usd(cap);
         self.set_trial(trial);
+        self.set_google(google);
         if let Some(n) = signups {
             self.set_signup_limit(n);
         }

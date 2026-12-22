@@ -247,6 +247,17 @@ export const brandUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_BRAND_POR
 export const platformUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLATFORM_PORT}`;
 /** The control plane that offers the free trial and nothing to buy (OR-53). */
 export const trialUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
+/**
+ * The control plane that offers "Continue with Google" against a stand-in for Google
+ * (tests/google.spec.ts): the OAuth client it is given and the two servers. The stand-in is
+ * `support/google.ts`; the client id has the shape Google's has and the secret is a throwaway.
+ */
+export const google = {
+  clientId: "e2e-client-0001.apps.googleusercontent.com",
+  clientSecret: "e2e-google-client-secret-0001",
+} as const;
+export const googleUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
+export const googleIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
 /** A small marketplace the specs fill (D63): packages the app instance can update to. */
 export const marketUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
 export const marketDir = () => join(process.env.OBOP_E2E_DIR ?? "", "market");

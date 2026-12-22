@@ -3,7 +3,7 @@
 // where the point is a lost request, does not answer at all. The page must not freeze on "Loading
 // plans…", stay busy after a rejected request, sign the person out because the network blinked,
 // or hide from them what a name will become (D110, audit SGN9 and SGN12).
-import { act } from "react";
+import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
@@ -49,6 +49,12 @@ let server: {
   create: "lost" | "ok" | "refuse";
   signup: "lost" | "limit" | "ok";
   rows: Record<string, unknown>[];
+  /** Google sign-in is set up on this control plane (the plans reply says so). */
+  google: boolean;
+  /** What the exchange of the code of the return from Google answers. */
+  exchange: "session" | "second-factor" | "refused" | "lost";
+  /** `password` of `GET /api/platform/me`: false is an account that signs in with Google. */
+  password: boolean | "unsaid";
 };
 let calls: Call[];
 let container: HTMLDivElement;
@@ -72,7 +78,22 @@ function fakeServer() {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
       calls.push({ method, path, body });
       if (path === "/api/platform/plans") {
-        return server.plans === "lost" ? lost() : json({ plans: [PLAN], billing: false });
+        return server.plans === "lost"
+          ? lost()
+          : json({ plans: [PLAN], billing: false, ...(server.google ? { google: true } : {}) });
+      }
+      if (path === "/api/platform/me") {
+        return json({
+          email: "ada@example.test",
+          ...(server.password === "unsaid" ? {} : { password: server.password }),
+        });
+      }
+      if (path === "/api/platform/google/exchange") {
+        if (server.exchange === "lost") return lost();
+        if (server.exchange === "refused") return json({ error: "this sign-in has expired" }, 401);
+        if (server.exchange === "second-factor")
+          return json({ mfa_required: true, mfa_token: "obopmfa_x" });
+        return json({ token: "from-google" });
       }
       if (path === "/api/platform/instances" && method === "GET") {
         if (server.instances === "lost") return lost();
@@ -143,7 +164,16 @@ beforeEach(async () => {
   sessionStorage.clear();
   history.replaceState(null, "", "/");
   calls = [];
-  server = { plans: "ok", instances: "ok", create: "ok", signup: "ok", rows: [] };
+  server = {
+    plans: "ok",
+    instances: "ok",
+    create: "ok",
+    signup: "ok",
+    rows: [],
+    google: false,
+    exchange: "session",
+    password: true,
+  };
   fakeServer();
   container = document.createElement("div");
   document.body.append(container);
@@ -410,5 +440,258 @@ describe("an instance whose setup was given up", () => {
     await mount();
     expect(text()).toContain("Setup failed. Your subscription was cancelled");
     expect(text()).not.toContain("Failed: ");
+  });
+});
+
+describe("signing in with Google", () => {
+  const exchange = "/api/platform/google/exchange";
+  const googleLink = () =>
+    container.querySelector<HTMLAnchorElement>('a[href="/api/platform/google/start"]');
+
+  it("is offered only where the control plane says Google is set up", async () => {
+    await mount();
+    expect(googleLink()).toBeNull();
+    expect(text()).not.toContain("Continue with Google");
+    expect(container.querySelector(".auth-or")).toBeNull();
+  });
+
+  it("is a link above the form, on the sign-up form and on the sign-in form", async () => {
+    server.google = true;
+    await mount();
+    const link = googleLink();
+    expect(link?.textContent).toContain("Continue with Google");
+    // A link, not a button: going to Google is a navigation (a new tab and a copied address work).
+    expect(link?.tagName).toBe("A");
+    expect(link!.compareDocumentPosition(field("email")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await click(button("I already have an account"));
+    expect(googleLink()).not.toBeNull();
+    // The decorative mark says nothing to a screen reader; the words on the link do.
+    expect(link?.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  describe("the return from Google", () => {
+    const comeBackWith = async (hash: string) => {
+      history.replaceState(null, "", `/${hash}`);
+      await mount();
+    };
+
+    it("spends the code once, signs the person in and takes it out of the address", async () => {
+      server.google = true;
+      await comeBackWith("#google=abc_DEF-123");
+      expect(posted(exchange)).toEqual([
+        { method: "POST", path: exchange, body: { code: "abc_DEF-123" } },
+      ]);
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBe("from-google");
+      expect(window.location.hash).toBe("");
+      expect(text()).toContain("Your instances");
+    });
+
+    it("says it is signing the person in while the code is spent, and shows no form meanwhile", async () => {
+      server.google = true;
+      history.replaceState(null, "", "/#google=abc");
+      // The first render, before the answer: nothing to type into.
+      await act(async () => {
+        root.render(<App />);
+      });
+      // (The fake answers at once, so by now the sign-in is done: what is checked is that the
+      // sign-up form was never what the person was left looking at.)
+      expect(container.querySelector('input[name="email"]')).toBeNull();
+    });
+
+    it("spends it once even where React runs an effect twice", async () => {
+      server.google = true;
+      history.replaceState(null, "", "/#google=once_only");
+      await act(async () => {
+        root.render(
+          <StrictMode>
+            <App />
+          </StrictMode>,
+        );
+      });
+      await settle();
+      expect(posted(exchange)).toHaveLength(1);
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBe("from-google");
+    });
+
+    it("does not spend the same code again when the person signs out in the same page", async () => {
+      server.google = true;
+      await comeBackWith("#google=spent_once");
+      expect(text()).toContain("Your instances");
+      await click(button("Sign out"));
+      // Back at the sign-up form, and the dead code was not sent a second time (that would be a
+      // refusal, and an error about a sign-in nobody asked for).
+      expect(posted(exchange)).toHaveLength(1);
+      expect(text()).not.toContain("Google sign-in did not work");
+      expect(field("email")).not.toBeNull();
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+    });
+
+    it("is the account just chosen at Google, also in a tab that still holds another session", async () => {
+      server.google = true;
+      sessionStorage.setItem(TOKEN_KEY, "another-account");
+      await comeBackWith("#google=second_account");
+      expect(posted(exchange)).toHaveLength(1);
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBe("from-google");
+      expect(text()).toContain("Your instances");
+    });
+
+    it("leaves a session alone when nothing came of going to Google, and says nothing later either", async () => {
+      server.google = true;
+      sessionStorage.setItem(TOKEN_KEY, "another-account");
+      await comeBackWith("#google_error=cancelled");
+      expect(posted(exchange)).toHaveLength(0);
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBe("another-account");
+      expect(text()).toContain("Your instances");
+      await click(button("Sign out"));
+      expect(text()).not.toContain("Google sign-in was cancelled");
+    });
+
+    it("goes on to the second factor when the account has one, and keeps no session before it", async () => {
+      server.google = true;
+      server.exchange = "second-factor";
+      await comeBackWith("#google=needs_second_factor");
+      expect(text()).toContain("Two-factor authentication");
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+    });
+
+    it("words a code that was refused, and leaves the form to try again or to use a password", async () => {
+      server.google = true;
+      server.exchange = "refused";
+      await comeBackWith("#google=expired");
+      expect(text()).toContain(
+        "Google sign-in did not work. Try again, or use your email and password.",
+      );
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+      expect(field("email")).toBeDefined();
+      expect(button("Create account")!.disabled).toBe(false);
+      expect(googleLink()).not.toBeNull();
+    });
+
+    it("words a request that got no answer as 'not available', not as a refusal", async () => {
+      server.google = true;
+      server.exchange = "lost";
+      await comeBackWith("#google=nobody_answers");
+      expect(text()).toContain("Google sign-in is not available right now.");
+      expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+    });
+
+    it.each([
+      ["cancelled", "Google sign-in was cancelled."],
+      [
+        "exists",
+        "An account with this email address already exists. Sign in with its email and password.",
+      ],
+      ["limited", "Too many sign-ups from this address. Try again later."],
+      ["unavailable", "Google sign-in is not available right now."],
+      ["address", "This email address cannot be used for an account here."],
+      ["unverified", "Google has not confirmed this email address"],
+      ["failed", "Google sign-in did not work."],
+      ["a_word_from_a_later_version", "Google sign-in did not work."],
+    ])(
+      "says what '%s' means, spends nothing and takes it out of the address",
+      async (word, said) => {
+        server.google = true;
+        await comeBackWith(`#google_error=${word}`);
+        expect(text()).toContain(said);
+        expect(posted(exchange)).toHaveLength(0);
+        expect(window.location.hash).toBe("");
+        expect(sessionStorage.getItem(TOKEN_KEY)).toBeNull();
+      },
+    );
+
+    it("leaves a fragment that is not Google's alone, and a code of the wrong shape unspent", async () => {
+      server.google = true;
+      for (const hash of [
+        "#something_else=1",
+        `#google=${"a".repeat(129)}`,
+        "#google=a b",
+        "#google=",
+      ]) {
+        calls = [];
+        history.replaceState(null, "", `/${hash}`);
+        await mount();
+        expect(posted(exchange), hash).toHaveLength(0);
+        expect(window.location.hash, hash).not.toBe("");
+        await act(async () => root.unmount());
+        root = createRoot(container);
+      }
+    });
+  });
+
+  describe("an account that has no password of its own", () => {
+    beforeEach(() => {
+      sessionStorage.setItem(TOKEN_KEY, "session");
+      server.password = false;
+    });
+    const instances = () => posted("/api/platform/instances");
+
+    it("is asked for the password to give its instance, twice, and says what it is for", async () => {
+      await mount();
+      expect(text()).toContain("Password for the instance");
+      expect(text()).toContain(
+        "Sign in to an instance with your email and the password you chose for it.",
+      );
+      expect(text()).not.toContain("with the same email and password");
+      await type(field("name"), "Acme Trading");
+      await type(field("admin_password"), "a long enough secret");
+      await type(field("admin_confirm"), "a long enough secret");
+      await click(button("Create"));
+      expect(instances()).toHaveLength(1);
+      expect(instances()[0]!.body).toEqual({
+        name: "Acme Trading",
+        plan: "solo",
+        autonomy: 2,
+        admin_password: "a long enough secret",
+      });
+      // Not kept in the page once it is sent.
+      expect(field("admin_password").value).toBe("");
+      expect(field("admin_confirm").value).toBe("");
+    });
+
+    it("sends nothing while the two boxes differ, says so and puts the cursor in the second one", async () => {
+      await mount();
+      await type(field("name"), "Acme Trading");
+      await type(field("admin_password"), "a long enough secret");
+      await type(field("admin_confirm"), "a long enough secreT");
+      await click(button("Create"));
+      expect(instances()).toHaveLength(0);
+      expect(text()).toContain("The passwords do not match.");
+      expect(document.activeElement).toBe(field("admin_confirm"));
+      expect(field("name").value).toBe("Acme Trading");
+    });
+
+    it("does not complain about the second box while it is still being typed", async () => {
+      await mount();
+      await type(field("admin_password"), "a long enough secret");
+      await type(field("admin_confirm"), "a long");
+      expect(text()).not.toContain("The passwords do not match.");
+      await leave(field("admin_confirm"));
+      expect(text()).toContain("The passwords do not match.");
+    });
+  });
+
+  describe("an account that has a password", () => {
+    it("is not asked for another one, and sends none", async () => {
+      sessionStorage.setItem(TOKEN_KEY, "session");
+      await mount();
+      expect(container.querySelector('input[name="admin_password"]')).toBeNull();
+      expect(text()).toContain("Sign in to an instance with the same email and password.");
+      await type(field("name"), "Acme Trading");
+      await click(button("Create"));
+      expect(posted("/api/platform/instances")[0]!.body).toEqual({
+        name: "Acme Trading",
+        plan: "solo",
+        autonomy: 2,
+      });
+    });
+
+    it("is taken to have one when the control plane does not say (an older control plane)", async () => {
+      sessionStorage.setItem(TOKEN_KEY, "session");
+      server.password = "unsaid";
+      await mount();
+      expect(container.querySelector('input[name="admin_password"]')).toBeNull();
+    });
   });
 });

@@ -88,6 +88,12 @@ const RULES: Rule[] = [
     () => t("You have started too many trials today. Try again tomorrow."),
   ],
   [/^the plan is unknown$/, () => t("Choose a plan")],
+  // An account that signs in with Google has no password to give an instance
+  // (`obop-platform/src/google.rs`): the form asks for one, and an older page that did not is told.
+  [
+    /^choose a password for the instance: your account signs in with Google and has none$/,
+    () => t("Choose the password you will sign in to the instance with: at least 12 characters."),
+  ],
   [/^account not found$/, () => t("You are not signed in")],
   [
     /^payment could not be started, try again in a minute$/,

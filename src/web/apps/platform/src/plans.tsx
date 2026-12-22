@@ -49,6 +49,8 @@ export type PlansState = {
    * the cards of the plans are then not shown, so nobody is offered what cannot be had.
    */
   plansOpen: boolean;
+  /** Signing in with Google is set up on this server, so the button is shown. */
+  google: boolean;
   /** The plans could not be fetched (no answer, or an error): `retry` asks again. */
   failed: boolean;
   retry: () => void;
@@ -64,6 +66,7 @@ export function usePlans(): PlansState {
   const [billing, setBilling] = useState(false);
   const [trial, setTrial] = useState<TrialOffer | null>(null);
   const [plansOpen, setPlansOpen] = useState(true);
+  const [google, setGoogle] = useState(false);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -75,6 +78,7 @@ export function usePlans(): PlansState {
         setBilling(r.value.billing === true);
         setTrial(r.value.trial ?? null);
         setPlansOpen(r.value.plans_open !== false);
+        setGoogle(r.value.google === true);
         setFailed(false);
       } else {
         // Not an empty list: "no plans" and "could not ask" are different things to be told.
@@ -89,7 +93,7 @@ export function usePlans(): PlansState {
     setFailed(false);
     setRound((n) => n + 1);
   }, []);
-  return { list, billing, trial, plansOpen, failed, retry };
+  return { list, billing, trial, plansOpen, google, failed, retry };
 }
 
 /** What the free trial is, as a list: the same lines on its card and where it stands alone. */

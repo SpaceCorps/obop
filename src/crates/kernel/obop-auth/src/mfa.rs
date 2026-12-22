@@ -299,13 +299,19 @@ impl Auth {
         if !ok {
             return Ok(false);
         }
-        // A read the store refused is its trouble, not "not Microsoft only".
-        let sso_only = self
+        // A read the store refused is its trouble, not "not Microsoft only". An account made by a
+        // sign-in with an outside identity (`passwordless`) has no password either: what is in its
+        // record is the hash of a secret nobody kept, and no step may take it for a proof.
+        let without_password = self
             .backend
             .get("auth_user", name)
             .map_err(MfaError::Unavailable)?
-            .is_some_and(|u| u.get("sso_only").and_then(J::as_bool) == Some(true));
-        Ok(!sso_only)
+            .is_some_and(|u| {
+                ["sso_only", "passwordless"]
+                    .iter()
+                    .any(|k| u.get(*k).and_then(J::as_bool) == Some(true))
+            });
+        Ok(!without_password)
     }
 
     /// As [`Auth::password_ok`], and the credential epoch of the account as it was read together
@@ -460,6 +466,18 @@ impl Auth {
                 "login_refused",
                 &name,
                 "the account signs in with Microsoft only; the password was not accepted",
+            );
+            return Err("invalid username or password".into());
+        }
+        // An account made by a sign-in with an outside identity has no password step either
+        // (`external.rs`): the answer and the count are those of a wrong password.
+        if self.account_flag(&name, "passwordless")? {
+            self.record_failure(&name)?;
+            self.event(
+                &name,
+                "login_refused",
+                &name,
+                "the account has no password; it signs in with an outside identity",
             );
             return Err("invalid username or password".into());
         }

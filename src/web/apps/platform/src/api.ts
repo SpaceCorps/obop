@@ -107,17 +107,42 @@ export const loginMfa = (mfaToken: string, factor: Factor) =>
   request<LoginStep>("", "POST", "/api/platform/login/mfa", { mfa_token: mfaToken, ...factor });
 export const list = (token: string) =>
   request<{ instances: Instance[] }>(token, "GET", "/api/platform/instances");
-/** The reply carries the instance's fields, and `checkout_url` when payment comes first. */
-export const create = (token: string, name: string, plan: PlanChoice, autonomy: number) =>
+/**
+ * The return from Google: the one-time code that the address came back with (`#google=`) for a
+ * session, or the demand for a second factor, as a sign-in with a password gives. The browser
+ * sends the cookie that was set when the person went to Google along with it.
+ */
+export const googleExchange = (code: string) =>
+  request<LoginStep>("", "POST", "/api/platform/google/exchange", { code });
+/**
+ * Who is signed in. `password` is false for an account that signs in with Google and has no
+ * password of its own: an instance is then made with a password chosen for it.
+ */
+export type Me = { email: string; password?: boolean };
+export const me = (token: string) => request<Me>(token, "GET", "/api/platform/me");
+/**
+ * The reply carries the instance's fields, and `checkout_url` when payment comes first.
+ * `adminPassword` is the password of the instance's administrator, asked for only when the account
+ * has none (`Me.password` false); it is the account's own password otherwise.
+ */
+export const create = (
+  token: string,
+  name: string,
+  plan: PlanChoice,
+  autonomy: number,
+  adminPassword?: string,
+) =>
   request<Instance & { checkout_url: string | null }>(token, "POST", "/api/platform/instances", {
     name,
     plan,
     autonomy,
+    ...(adminPassword ? { admin_password: adminPassword } : {}),
   });
 /**
  * The plans, whether a new instance starts with a payment (`billing`), the free trial if there is
  * one (`trial`), and whether the plans can be bought at all (`plans_open`: with no Stripe they
- * cannot, and the cards are for the day they can).
+ * cannot, and the cards are for the day they can). `google` says that Google sign-in is set up:
+ * the button is not shown on a control plane that has no Google client.
  */
 export const plans = () =>
   request<{
@@ -125,6 +150,7 @@ export const plans = () =>
     billing?: boolean;
     trial?: TrialOffer | null;
     plans_open?: boolean;
+    google?: boolean;
   }>("", "GET", "/api/platform/plans");
 export const billingPortal = (token: string, id: string) =>
   request<{ url: string }>(token, "POST", `/api/platform/instances/${id}/billing-portal`, {});

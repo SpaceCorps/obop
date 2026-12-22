@@ -21,6 +21,8 @@
 //! open sign-in on, the binding also keeps the admitted address and the name).
 
 pub mod open;
+/// The checks of a Google id token, for the control plane's sign-up app (`obop-platform`).
+pub use obop_auth_protocols::oidc::google;
 pub use obop_auth_protocols::oidc::verify;
 
 #[cfg(any(test, feature = "test-support"))]

@@ -451,6 +451,9 @@ impl Platform {
         patch.insert("lease_until".into(), J::from(0u64));
         patch.insert("attempt_started_at".into(), J::from(0u64));
         patch.insert("next_attempt_at".into(), J::from(0u64));
+        // The password hash an account with no password of its own chose for the instance has
+        // done its work: the service holds it now (`Platform::instance_admin_hash`).
+        patch.insert("admin_hash".into(), J::from(""));
         // The instance is `running` only if it is still `provisioning` at the moment of the
         // write, by compare-and-set: an end of the subscription (`suspended`) that lands between
         // a read and a write is not overwritten, whichever lock the event takes. The service
@@ -545,6 +548,8 @@ impl Platform {
         p.insert("lease_until".into(), J::from(0u64));
         p.insert("next_attempt_at".into(), J::from(0u64));
         p.insert("refund_due".into(), J::from(paid));
+        // No attempt is left: the hash chosen for the instance's administrator is not needed.
+        p.insert("admin_hash".into(), J::from(""));
         let sentence = match (paid, cancelled) {
             (false, _) => SETUP_FAILED,
             (true, true) => SETUP_FAILED_REFUNDED,
@@ -663,6 +668,7 @@ impl Platform {
                     };
                     let mut p = patch.clone();
                     p.insert("status".into(), J::from("deleted"));
+                    p.insert("admin_hash".into(), J::from(""));
                     let seen = |k: &str| now.get(k).cloned().unwrap_or(J::Null);
                     let mut expect = vec![
                         ("status", J::from("deleting")),
@@ -788,6 +794,7 @@ impl Platform {
         let mut p = Fields::new();
         p.insert("status".into(), J::from("deleted"));
         p.insert("phase".into(), J::from(""));
+        p.insert("admin_hash".into(), J::from(""));
         if !sub.is_empty() {
             p.insert("billing_sync".into(), J::from("cancel"));
         }

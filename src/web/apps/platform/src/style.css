@@ -73,6 +73,31 @@
   font-size: var(--text-2xl);
   margin-block-end: 0.2rem;
 }
+/* "Continue with Google": a link that looks like the other buttons, as wide as the form. */
+.auth a.btn,
+.auth a.btn:hover {
+  text-decoration: none;
+}
+.google-btn {
+  inline-size: 100%;
+}
+.google-mark {
+  flex: none;
+}
+/* "or" between the Google button and the form, a rule on each side. */
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--border);
+}
 
 /* ---------- Instances ---------- */
 .shell {

@@ -26,9 +26,11 @@ import {
   aiUsage,
   billingPortal,
   create,
+  googleExchange,
   list,
   login,
   loginMfa,
+  me,
   remove,
   signup,
   type AiUsage,
@@ -36,6 +38,7 @@ import {
   type PlanChoice,
 } from "./api.ts";
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
+import { GoogleButton, googleProblem, readGoogleReturn, type GoogleReturn } from "./google.tsx";
 import { NAME_MAX, checkName } from "./names.ts";
 import { PlanPicker, dateOf, usd, usePlans } from "./plans.tsx";
 import { clock, nameProblem, phaseText, serverMessage } from "./serverMessage.ts";
@@ -65,7 +68,14 @@ function remember(token: string) {
   }
 }
 
-function Auth({ onToken }: { onToken: (token: string) => void }) {
+function Auth({
+  onToken,
+  google,
+}: {
+  onToken: (token: string) => void;
+  /** What the address came back from Google with, when it did (`readGoogleReturn`). */
+  google: GoogleReturn | null;
+}) {
   const [mode, setMode] = useState<"signup" | "login">("signup");
   // The password and its second box. The second one is checked when the person leaves it and when
   // the form is sent, never while they are still typing it (a request of the owner, 2026-12-22).
@@ -74,12 +84,34 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
   const [againSeen, setAgainSeen] = useState(false);
   // The free trial, said before the account is made, so nobody signs up for something they did
   // not see. Not asked for again after sign-in: the list there asks on its own.
-  const { trial } = usePlans();
+  const { trial, google: googleOn } = usePlans();
   // Kept as a wording, so a switch of language rewords a shown error (D9).
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
   // Set after the password of an account that has two-factor authentication on.
   const [step, setStep] = useState<string | null>(null);
+  // The code of the return from Google is spent once, here, and the page says so meanwhile. The
+  // ref keeps a second run of the effect (StrictMode runs effects twice in development) from
+  // spending it again.
+  const [finishing, setFinishing] = useState(() => google !== null && "code" in google);
+  const returned = useRef(false);
+  useEffect(() => {
+    if (!google || returned.current) return;
+    returned.current = true;
+    if ("error" in google) {
+      setError(() => googleProblem(google.error));
+      return;
+    }
+    void (async () => {
+      const r = await googleExchange(google.code);
+      setFinishing(false);
+      if (!r.ok)
+        return setError(() => googleProblem(r.code === NETWORK ? "unavailable" : "failed"));
+      if (r.value.mfa_required && r.value.mfa_token) return setStep(r.value.mfa_token);
+      if (r.value.token) onToken(r.value.token);
+      else setError(() => googleProblem("failed"));
+    })();
+  }, [google, onToken, setError]);
   async function code(factor: Factor): Promise<Wording | null> {
     if (!step) return null;
     const r = await loginMfa(step, factor);
@@ -126,7 +158,16 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
           </li>
         </ul>
       </aside>
-      {step ? (
+      {finishing ? (
+        <div className="auth" role="status">
+          <h1 className="auth-logo">
+            <Logo variant="full" size={30} title="obop" />
+          </h1>
+          <p>
+            <span className="spinner" aria-hidden="true" /> {t("Signing you in with Google…")}
+          </p>
+        </div>
+      ) : step ? (
         <div className="auth">
           <h1 className="auth-logo">
             <Logo variant="full" size={30} title="obop" />
@@ -178,6 +219,14 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
             <h2>{mode === "signup" ? t("Create your account") : t("Sign in")}</h2>
             <p className="hint">{t("Create and manage obop instances from this server.")}</p>
           </div>
+          {googleOn && (
+            <>
+              <GoogleButton />
+              <div className="auth-or" role="separator">
+                <span>{t("or")}</span>
+              </div>
+            </>
+          )}
           <Input
             label={t("Email")}
             name="email"
@@ -373,7 +422,19 @@ export function Allowance({ token, instance }: { token: string; instance: Instan
 }
 
 export function App() {
-  const [token, setTokenState] = useState(stored);
+  // Google sends the person back with #google=<code> or #google_error=<word>. Read once, and taken
+  // out of the address at once, so a code does not stay in the history or in a copied link.
+  const [fromGoogle, setFromGoogle] = useState(() => readGoogleReturn(window.location.hash));
+  useEffect(() => {
+    if (fromGoogle) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, [fromGoogle]);
+  // A code is a sign-in the person made at Google a moment ago, so it goes before a session this
+  // tab still holds, which may be another account's.
+  const [token, setTokenState] = useState(() =>
+    fromGoogle && "code" in fromGoogle ? "" : stored(),
+  );
   const [instances, setInstances] = useState<Instance[]>([]);
   const [error, setError] = useWorded();
   const [toDelete, setToDelete] = useState<Instance | null>(null);
@@ -405,7 +466,30 @@ export function App() {
   const setToken = useCallback((next: string) => {
     remember(next);
     setTokenState(next);
+    // The return from Google has done its work by now. Kept, it would be read again when the person
+    // signs out in this same page: the spent code sent a second time, or an old refusal shown.
+    setFromGoogle(null);
   }, []);
+  // An account that signs in with Google has no password of its own, so an instance is made with
+  // one chosen for it. Asked once per token; until the answer is here (or when an older control
+  // plane does not answer) the account is taken to have one, the way it always was.
+  const [account, setAccount] = useState<{ token: string; password: boolean } | null>(null);
+  const hasPassword = account?.token === token ? account.password : true;
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    void me(token).then((r) => {
+      if (live && r.ok) setAccount({ token, password: r.value.password !== false });
+    });
+    return () => {
+      live = false;
+    };
+  }, [token]);
+  // The password of the instance, for such an account, and its second box (checked like the
+  // second box of the sign-up form: when it is left and when the form is sent).
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminAgain, setAdminAgain] = useState("");
+  const [adminAgainSeen, setAdminAgainSeen] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!token) return;
@@ -433,7 +517,7 @@ export function App() {
     return () => clearInterval(timer);
   }, [busy, refresh]);
 
-  if (!token) return <Auth onToken={setToken} />;
+  if (!token) return <Auth onToken={setToken} google={fromGoogle} />;
 
   // What the name becomes, as the server will read it.
   const verdict = checkName(name);
@@ -458,7 +542,11 @@ export function App() {
       <main className="platform">
         <div className="p-head">
           <h2>{t("Your instances")}</h2>
-          <p className="hint">{t("Sign in to an instance with the same email and password.")}</p>
+          <p className="hint">
+            {hasPassword
+              ? t("Sign in to an instance with the same email and password.")
+              : t("Sign in to an instance with your email and the password you chose for it.")}
+          </p>
         </div>
         {instances.length === 0 && (
           <div className="p-empty panel">
@@ -562,9 +650,20 @@ export function App() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (!verdict.ok) return setNameSeen(true);
+            if (!hasPassword && adminAgain !== adminPassword) {
+              setAdminAgainSeen(true);
+              document.getElementById("admin-confirm")?.focus();
+              return;
+            }
             setPaying(true);
             try {
-              const r = await create(token, name, plan, autonomy);
+              const r = await create(
+                token,
+                name,
+                plan,
+                autonomy,
+                hasPassword ? undefined : adminPassword,
+              );
               if (r.ok && r.value.checkout_url) {
                 // Stripe takes the payment and sends the person back here.
                 window.location.assign(r.value.checkout_url);
@@ -574,6 +673,9 @@ export function App() {
                 setError(null);
                 setName("");
                 setNameSeen(false);
+                setAdminPassword("");
+                setAdminAgain("");
+                setAdminAgainSeen(false);
               } else if (r.code === NETWORK) {
                 // No answer: the server may or may not have made the instance.
                 setError(() =>
@@ -618,6 +720,39 @@ export function App() {
                 : undefined
             }
           />
+          {!hasPassword && (
+            <>
+              <Input
+                label={t("Password for the instance")}
+                name="admin_password"
+                type="password"
+                autoComplete="new-password"
+                minLength={12}
+                required
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                hint={t(
+                  "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
+                )}
+              />
+              <Input
+                id="admin-confirm"
+                label={t("Confirm password")}
+                name="admin_confirm"
+                type="password"
+                autoComplete="new-password"
+                required
+                value={adminAgain}
+                onChange={(e) => setAdminAgain(e.target.value)}
+                onBlur={() => setAdminAgainSeen(true)}
+                error={
+                  adminAgainSeen && adminAgain !== "" && adminAgain !== adminPassword
+                    ? t("The passwords do not match.")
+                    : undefined
+                }
+              />
+            </>
+          )}
           {/* A trial has no AI agent, so there is nothing to say how much it may do. */}
           {plan !== "trial" && <AutonomySlider value={autonomy} onChange={setAutonomy} />}
           <Button

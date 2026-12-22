@@ -57,6 +57,7 @@ mod error_tests;
 #[cfg(test)]
 mod passthrough_tests;
 pub mod platform_billing;
+pub mod platform_google;
 #[cfg(test)]
 mod platform_health_tests;
 #[cfg(test)]
@@ -1229,9 +1230,49 @@ pub trait PlatformApi: Send + Sync {
         None
     }
     fn me(&self, token: &str) -> Result<String, String>;
+    /// Whether the signed-in account has a password of its own. An account that signs in with
+    /// Google has none, and the sign-up app then asks for one for each instance it makes.
+    fn has_password(&self, _token: &str) -> bool {
+        true
+    }
     fn list(&self, token: &str) -> Result<Vec<J>, String>;
     fn create(&self, token: &str, name: &str) -> Result<J, String>;
     fn delete(&self, token: &str, id: &str) -> Result<J, String>;
+    // ---- Sign in with Google (`platform_google`) ----------------------------------------------
+    /// Whether "Sign in with Google" is set up on this control plane (its three routes answer
+    /// 404 when it is not).
+    fn google_enabled(&self) -> bool {
+        false
+    }
+    /// Whether the cookie of a Google sign-in is marked `Secure` (the public address is https).
+    fn google_secure(&self) -> bool {
+        false
+    }
+    /// Begin a sign-in for the client at `client` (its address, empty when unknown).
+    fn google_start(
+        &self,
+        _client: &str,
+    ) -> Result<platform_google::GoogleStart, platform_google::GoogleStartError> {
+        Err(platform_google::GoogleStartError::NotOffered)
+    }
+    /// The browser came back from Google with `q` and the cookie `binder` of the browser that began
+    /// the sign-in (empty when it sent none).
+    fn google_back(
+        &self,
+        _client: &str,
+        _q: &platform_google::GoogleReturn,
+        _binder: &str,
+    ) -> platform_google::GoogleBack {
+        platform_google::GoogleBack::Failed("failed")
+    }
+    /// Spend the one-time code the app was sent, with the cookie of the browser that signed in.
+    fn google_exchange(
+        &self,
+        _code: &str,
+        _binder: &str,
+    ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
+        Err(obop_commands::MfaError::NotFound)
+    }
     /// The hosted plans (D110). Public.
     fn plans(&self) -> Result<J, String> {
         Err("this control plane has no plans".into())
@@ -1362,6 +1403,15 @@ pub fn platform_router_with_metrics(
         .route("/api/platform/instances", get(p_list).post(p_create))
         .route("/api/platform/instances/{id}/delete", post(p_delete))
         .route("/api/platform/plans", get(platform_billing::p_plans))
+        .route("/api/platform/google/start", get(platform_google::p_start))
+        .route(
+            "/api/platform/google/callback",
+            get(platform_google::p_callback),
+        )
+        .route(
+            "/api/platform/google/exchange",
+            post(platform_google::p_exchange),
+        )
         .route(
             "/api/platform/stripe/webhook",
             post(platform_billing::p_stripe_webhook),
@@ -1550,7 +1600,9 @@ async fn p_me(State(api): Api, h: HeaderMap) -> Response {
 
 fn p_me_blocking(api: Arc<dyn PlatformApi>, h: HeaderMap) -> Response {
     match api.me(bearer(&h)) {
-        Ok(email) => Json(json!({"email": email})).into_response(),
+        Ok(email) => {
+            Json(json!({"email": email, "password": api.has_password(bearer(&h))})).into_response()
+        }
         Err(e) => err(StatusCode::UNAUTHORIZED, e),
     }
 }

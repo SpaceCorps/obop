@@ -30,7 +30,7 @@ function sentences(): string[] {
     new RegExp(`ok_or\\(\\s*${literal}`, "g"),
     new RegExp(`Err\\(\\s*format!\\(\\s*${literal}`, "g"),
     new RegExp(
-      `const (?:BILLING_UNAVAILABLE|PLAN_CHANGE_FAILED|AI_USAGE_UNAVAILABLE): &str =\\s*${literal}`,
+      `const (?:BILLING_UNAVAILABLE|PLAN_CHANGE_FAILED|AI_USAGE_UNAVAILABLE|NEEDS_INSTANCE_PASSWORD): &str =\\s*${literal}`,
       "g",
     ),
   ])
@@ -66,6 +66,11 @@ const SHOWN: Record<string, string> = {
     "free trials are full right now, try again later",
   "you have started too many trials today, try again tomorrow":
     "you have started too many trials today, try again tomorrow",
+  // An account that signs in with Google has no password to give the instance (`google.rs`): the
+  // form asks for one, so only an older page or a client that skipped the form meets these.
+  "choose a password for the instance: your account signs in with Google and has none":
+    "choose a password for the instance: your account signs in with Google and has none",
+  "password must be at least 12 characters": "password must be at least 12 characters",
 };
 
 /** Not shown by the sign-up app, each with the reason. The code sentence covers a client that does. */

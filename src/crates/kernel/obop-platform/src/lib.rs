@@ -6,6 +6,9 @@ mod alerts;
 pub mod billing;
 #[cfg(test)]
 mod billing_events_tests;
+pub mod google;
+#[cfg(test)]
+mod google_tests;
 mod keys;
 pub mod llmproxy;
 pub mod names;
@@ -28,6 +31,12 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const TABLE: &str = "platform_instance";
+
+/// What the person is told when the account has no password (it signs in with Google) and a new
+/// instance came with none: the instance has its own administrator, who signs in with the email of
+/// the account and the password chosen here.
+pub(crate) const NEEDS_INSTANCE_PASSWORD: &str =
+    "choose a password for the instance: your account signs in with Google and has none";
 
 /// What a customer is told when Stripe or the llmproxy refuses a call or cannot be reached. What
 /// the upstream said goes to the log (it can name a key, a price or a customer) and never to the
@@ -177,6 +186,8 @@ pub struct Platform {
     billing: std::sync::Mutex<Option<Arc<dyn billing::Billing>>>,
     /// The llmproxy, when the operator set it up (D110).
     llm: std::sync::Mutex<Option<Arc<dyn llmproxy::LlmProxy>>>,
+    /// Sign in with Google, when the operator set it up (`google`).
+    google: std::sync::Mutex<Option<Arc<google::Google>>>,
     /// Seconds since the epoch the control plane works by; 0 means the real clock (tests set it).
     clock_at: std::sync::atomic::AtomicU64,
     /// When attempts at setting an instance up happen.
@@ -296,6 +307,7 @@ impl Platform {
             public_url: std::sync::Mutex::default(),
             billing: std::sync::Mutex::default(),
             llm: std::sync::Mutex::default(),
+            google: std::sync::Mutex::default(),
             clock_at: std::sync::atomic::AtomicU64::new(0),
             retry: std::sync::Mutex::default(),
             active: std::sync::Mutex::default(),
@@ -390,6 +402,13 @@ impl Platform {
             )),
             None => {}
         }
+        match self.google() {
+            Some(g) => v.push(format!(
+                "Continue with Google is on. The authorized redirect URI of the Google OAuth client must be exactly {}",
+                g.redirect_uri()
+            )),
+            None => v.push("Continue with Google is off (OBOP_GOOGLE_CLIENT_ID, OBOP_GOOGLE_CLIENT_SECRET): people sign up with an email and a password.".into()),
+        }
         if !self.trust_proxy() {
             v.push(format!("Sign-ups are limited to {} an hour for each client address (OBOP_PLATFORM_SIGNUPS_PER_HOUR). Behind a proxy or a load balancer, set --trust-proxy (OBOP_TRUST_PROXY=1), or every client counts as the proxy's address and they share one limit.", self.signup_limit()));
         }
@@ -412,6 +431,47 @@ impl Platform {
             .resolve(token)
             .map(|p| p.id)
             .ok_or_else(|| "not signed in".to_string())
+    }
+
+    /// The password the administrator of a new instance is made with when the account of `owner`
+    /// has no password of its own (it signs in with Google): the one the person chose for this
+    /// instance, checked and not yet hashed (hashing is slow, so it waits until every cheap
+    /// refusal has been made: `instance_admin_hash`). `None` when the account has a password: the
+    /// instance takes that account's hash, and a password sent along is not even read. An account
+    /// with no password that gave none, or one that is too short, is refused before anything is
+    /// made.
+    pub(crate) fn instance_password<'a>(
+        &self,
+        owner: &str,
+        chosen: Option<&'a str>,
+    ) -> Result<Option<&'a str>, String> {
+        if self.auth.has_password(owner)? {
+            return Ok(None);
+        }
+        let password = chosen
+            .filter(|p| !p.is_empty())
+            .ok_or(NEEDS_INSTANCE_PASSWORD)?;
+        if password.chars().count() < 12 {
+            return Err("password must be at least 12 characters".into());
+        }
+        Ok(Some(password))
+    }
+
+    /// The hash of the password `instance_password` accepted, for the record of the instance.
+    pub(crate) fn instance_admin_hash(
+        &self,
+        chosen: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        chosen.map(|p| self.auth.hash_new_password(p)).transpose()
+    }
+
+    /// Whether the account behind `token` has a password of its own (see `Auth::has_password`).
+    /// A token that is not one, or a read the store refused, says yes: the sign-up app then asks
+    /// for nothing it need not, and the call that matters (`instance_password`) decides again.
+    pub fn account_has_password(&self, token: &str) -> bool {
+        self.owner(token)
+            .and_then(|o| self.auth.has_password(&o))
+            .unwrap_or(true)
     }
 
     /// Count a sign-up from `client` (an address) against the limit of its address. `Err` is the
@@ -485,9 +545,29 @@ impl Platform {
         autonomy: u8,
         pay: bool,
     ) -> Result<(Instance, Option<String>), String> {
+        self.create_instance_as(token, name, plan_id, autonomy, pay, None)
+    }
+
+    /// [`Platform::create_instance_with`] with the password the person chose for the instance's
+    /// administrator. It is needed, and only used, when the account has no password of its own
+    /// (it signs in with Google): the instance then has no hash of the account's to be made with,
+    /// and the person signs in to it with the email of the account and this password. For an
+    /// account with a password it is ignored, and the instance takes that account's hash as it
+    /// always did.
+    pub fn create_instance_as(
+        self: &Arc<Self>,
+        token: &str,
+        name: &str,
+        plan_id: &str,
+        autonomy: u8,
+        pay: bool,
+        admin_password: Option<&str>,
+    ) -> Result<(Instance, Option<String>), String> {
         // The free trial is a thing of its own (`trial`): no price, no subscription, no key.
         if plan_id == plans::TRIAL {
-            return self.create_trial(token, name, autonomy).map(|i| (i, None));
+            return self
+                .create_trial(token, name, autonomy, admin_password)
+                .map(|i| (i, None));
         }
         // A control plane that offers the trial and has no Stripe has nothing to sell: an
         // instance made here for a plan would be free and would never end (OR-53).
@@ -497,6 +577,7 @@ impl Platform {
         let owner = self.owner(token)?;
         let slug = names::check(name).map_err(|e| e.message().to_string())?;
         let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
+        let admin_password = self.instance_password(&owner, admin_password)?;
         let billing = if pay { self.billing() } else { None };
         // Several control-plane processes may share the database: the name check and the insert
         // are one step, or two of them could both take the same name (B1).
@@ -539,7 +620,10 @@ impl Platform {
         } else {
             "provisioning"
         };
-        let f = self.new_record(&owner, name, &slug, plan.id, status, autonomy);
+        let mut f = self.new_record(&owner, name, &slug, plan.id, status, autonomy);
+        if let Some(h) = self.instance_admin_hash(admin_password)? {
+            f.insert("admin_hash".into(), J::from(h));
+        }
         self.backend.insert(TABLE, &id, &f)?;
         drop(names);
         let Some(b) = billing else {
@@ -559,6 +643,7 @@ impl Platform {
                 // Nothing was charged: give the name back.
                 let mut p = Fields::new();
                 p.insert("status".into(), J::from("deleted"));
+                p.insert("admin_hash".into(), J::from(""));
                 self.finish_record_if(&id, &p, &[("status", J::from("awaiting_payment"))]);
                 eprintln!("platform: Stripe refused a Checkout session: {e}");
                 Err("payment could not be started, try again in a minute".into())
@@ -657,7 +742,13 @@ impl Platform {
             .get("autonomy")
             .and_then(J::as_u64)
             .map_or(plans::DEFAULT_AUTONOMY, |a| a.min(3) as u8);
-        let hash = self.auth.password_hash(&owner).ok_or("account not found")?;
+        // The administrator of the instance is made with the account's password hash, or, for an
+        // account that has no password (it signs in with Google), with the one the person chose
+        // for this instance (`instance_admin_hash`), which the record holds until it is running.
+        let hash = match g("admin_hash") {
+            h if !h.is_empty() => h,
+            _ => self.auth.password_hash(&owner).ok_or("account not found")?,
+        };
         // The instance's own update token (D63): handed to the provisioner once, kept here as
         // a hash.
         let update_token = update::new_token();
@@ -1651,6 +1742,37 @@ impl obop_http::PlatformApi for Api {
     fn me(&self, token: &str) -> Result<String, String> {
         Platform::me(&self.0, token)
     }
+    fn has_password(&self, token: &str) -> bool {
+        self.0.account_has_password(token)
+    }
+    fn google_enabled(&self) -> bool {
+        self.0.google().is_some()
+    }
+    fn google_secure(&self) -> bool {
+        self.0.google().is_some_and(|g| g.secure())
+    }
+    fn google_start(
+        &self,
+        client: &str,
+    ) -> Result<obop_http::platform_google::GoogleStart, obop_http::platform_google::GoogleStartError>
+    {
+        self.0.google_start(client)
+    }
+    fn google_back(
+        &self,
+        client: &str,
+        q: &obop_http::platform_google::GoogleReturn,
+        binder: &str,
+    ) -> obop_http::platform_google::GoogleBack {
+        self.0.google_back(client, q, binder)
+    }
+    fn google_exchange(
+        &self,
+        code: &str,
+        binder: &str,
+    ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
+        self.0.google_exchange(code, binder)
+    }
     fn list(&self, token: &str) -> Result<Vec<J>, String> {
         let path = self.0.provisioner.admin_path();
         Platform::list(&self.0, token).map(|v| {
@@ -1683,6 +1805,8 @@ impl obop_http::PlatformApi for Api {
         );
         // With no Stripe a plan cannot be bought: the cards are for the day it can.
         j["plans_open"] = J::Bool(billing || self.0.trial_policy().is_none());
+        // Whether the sign-up app shows "Continue with Google".
+        j["google"] = J::Bool(self.0.google().is_some());
         Ok(j)
     }
     fn create_with(&self, token: &str, name: &str, body: &J) -> Result<J, String> {
@@ -1695,9 +1819,16 @@ impl obop_http::PlatformApi for Api {
         let plan = body["plan"].as_str().unwrap_or(default);
         let autonomy = plans::parse_autonomy(&body["autonomy"])
             .ok_or("autonomy must be 0 (read only), 1 (draft), 2 (assistant) or 3 (full)")?;
-        let (i, checkout) = self
-            .0
-            .create_instance_with(token, name, plan, autonomy, true)?;
+        // The password for the instance's administrator, sent by an account that has none of its
+        // own (it signs in with Google). An account with a password has no use for it.
+        let (i, checkout) = self.0.create_instance_as(
+            token,
+            name,
+            plan,
+            autonomy,
+            true,
+            body["admin_password"].as_str(),
+        )?;
         // The instance fields stay at the top level for the clients that predate the plans;
         // `instance` and `checkout_url` are the D110 shape.
         let mut j = i.to_json();

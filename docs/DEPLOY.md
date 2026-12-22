@@ -649,6 +649,57 @@ The website's "Try it free" buttons then lead to `/app/`, which nginx answers wi
 - **The address of a new trial instance** shows its public site, which is empty on a new instance ("This site is not published yet"). The sign-up app therefore shows an "Open back office" button next to the address: the control plane puts `admin_url` on each listed instance (the address and `Provisioner::admin_path`: `/admin/` for an instance from the image, `/` for one the `local` provisioner starts), so the person lands where the email and password sign in (AA15). **A name that an existing service holds** fails in the provisioner after the form accepted it (AA16).
 - **It has not run on a real Sliplane for long.** The tests use the fake provisioner (`provision::Fake`): the first real trial is the test, so watch it.
 
+## Continue with Google, on the sign-up app (a request of the owner, 2026-12-22)
+
+Status: built and tested against stand-ins only. The unit tests of `obop-platform` and `obop-auth-protocols` talk to a loopback server, and `web/packages/e2e/tests/google.spec.ts` drives a browser through the real binary and `support/google.ts`. **It has never run against Google**: the endpoints, the issuer spellings, the claim names and the shape of the key set are those of Google's public documentation as the author knew it, not checked from here. The first real sign-in is the test. It records no ruling and ratifies nothing; the open points are `docs/ISSUES.md` AA17 to AA22.
+
+A control plane that is given a Google OAuth client shows **Continue with Google** above the email and password boxes of the sign-up app (`/app/`), for a new account and for one that signed in this way before. It changes the control plane's own sign-in only: an instance still has its own administrator and password.
+
+### Settings
+
+| Variable | Meaning |
+| --- | --- |
+| `OBOP_GOOGLE_CLIENT_ID` | The OAuth client id from the Google Cloud console. Must end in `.apps.googleusercontent.com`. |
+| `OBOP_GOOGLE_CLIENT_SECRET` | Its secret (printable characters, no spaces, at most 200). Never logged, printed or put in a reply. |
+| `OBOP_PUBLIC_URL` | **Needed.** The address people reach the site at, `https://obop.dev`, with no path. The redirect address is made from it: `{OBOP_PUBLIC_URL}/api/platform/google/callback`. `http` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. |
+
+With neither of the first two set Google sign-in is off and the control plane behaves as before (`GET /api/platform/plans` says `google: false`, the three routes answer 404 and the button is not shown). With only one of them set the start is refused and names the missing one. Nothing else is read from the environment, apart from `OBOP_GOOGLE_TEST_BASE`, which points the control plane at a stand-in for Google on loopback for the tests (`http://127.0.0.1:PORT` only; it means nothing without the other two). The start prints the redirect address it will use ("Continue with Google is on. The authorized redirect URI of the Google OAuth client must be exactly ...") or that Google sign-in is off.
+
+### Setting it up in Google (the owner's steps)
+
+1. In the Google Cloud console create or choose a project. Under **APIs & Services, OAuth consent screen** choose the user type **External**, give the app a name and a support address, add `obop.dev` as an authorized domain, add the scopes `openid` and `.../auth/userinfo.email` (the control plane asks for nothing else), and publish the app (**In production**), so that people outside your organisation can sign in. These two are Google's "non-sensitive" scopes, which Google does not send through its app verification as far as the author knows; if Google asks for more for the consent screen, follow what it says. This was not checked against Google.
+2. Under **Credentials** create an **OAuth client ID** of type **Web application**. Under **Authorized redirect URIs** add exactly `https://obop.dev/api/platform/google/callback` (no trailing slash, no other path; the sign-in is made entirely on the server, so no JavaScript origin is needed).
+3. Give the service the client id and the secret. The secret is typed in your own terminal, never in a chat, a ticket or a file in the repository (`--secret` only masks it in what Sliplane's API prints back):
+
+    ```powershell
+    sliplane services set-env -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --key OBOP_GOOGLE_CLIENT_ID --value "<the client id>"
+    sliplane services set-env -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --key OBOP_GOOGLE_CLIENT_SECRET --value "<the client secret>" --secret
+    sliplane services deploy -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --wait
+    ```
+
+4. Read the log (`sliplane services logs -a spacecorps ...`): it must say that Continue with Google is on and print the redirect address. Compare it with the one you gave Google, character by character: a mismatch is Google's `redirect_uri_mismatch` page, shown to the person, never to the control plane.
+5. Try it with a Google account of your own and delete the trial it makes. **Turning it off again** is removing the two settings and deploying; accounts made with Google stay and keep their data, and their owners cannot sign in until it is on again (they have no password, see AA19).
+
+### What the round trip does
+
+1. **The button** is a plain link to `GET /api/platform/google/start`. It answers `303` to Google's authorization page and sets the cookie `obop_google` (a random value; `HttpOnly`, `SameSite=Lax`, `Path=/api/platform/google`, ten minutes, `Secure` when the public address is `https`). The request to Google asks for the scopes `openid email` and nothing more, with PKCE (S256), a `state`, a `nonce` and `prompt=select_account`; it asks for no refresh token (no `access_type`) and no profile. The control plane keeps, for ten minutes and for one use, a row that holds the nonce, the PKCE verifier and the hash of the cookie's value.
+2. **Google sends the browser back** to `GET /api/platform/google/callback`. The control plane takes the row of the `state` (so a `state` works once), requires the cookie of the browser that went, trades the code for tokens on the server with the client secret, and checks the id token: the signature (RS256 only) against Google's published keys (kept for an hour, fetched again once when a token names a key that is not in the set, and not oftener than every 30 seconds), the issuer (`https://accounts.google.com` or `accounts.google.com`), the audience and the authorized party (this client), the nonce, the expiry, a usable `sub` and address, and `email_verified`. The access token is never read or kept. Whatever happens, the answer is a `303` back to `/app/` with the result **in the fragment** of the address (`#google=<one-time code>` or `#google_error=<word>`), so no code or text of Google's is put in a place a server or a `Referer` would see; the words are `cancelled`, `unavailable`, `failed`, `exists`, `limited`, `address` and `unverified`.
+3. **The sign-up app spends the code** once, within a minute, with `POST /api/platform/google/exchange` and the same cookie, and removes the fragment from the address. The reply is that of a password sign-in: a session token, or the demand for a second factor (`mfa_required`). A code spent without the cookie of the browser that went is refused and used up.
+
+### Accounts
+
+- **The identity is Google's `sub`**, kept in the table `auth_external` as `google:<sub>`; the address is only the account's name, and an address that changes hands does not move the account.
+- **A new person gets an account with no password** (named by their address, in lower case, no groups, counted in the sign-up limit `OBOP_PLATFORM_SIGNUPS_PER_HOUR`), at the first return. An address that is not a valid account name here (for instance one with a `+`) is answered with `address`.
+- **An account that exists with the same address is never taken over or linked.** The person is told it exists and to sign in with its email and password (`exists`). Linking by address alone would let whoever registered an address first keep an account the real owner thinks is theirs (AA18).
+- **No password means no password sign-in.** A password sign-in of such an account is refused as a wrong password, and the steps of the Security dialog that ask for the password (two-factor, changing it) do not work for it (AA19).
+- **The password of an instance.** An instance's administrator signs in to the instance with the account's email and a password, and the instance is seeded with the account's password hash, which this account does not have. The sign-up app therefore asks such an account, once `GET /api/platform/me` says `"password": false`, for **Password for the instance** and **Confirm password** (at least 12 characters), and `POST /api/platform/instances` takes it as `admin_password`. It is hashed at once (Argon2id, as any password), held as `admin_hash` on the instance's record, used to make the instance, and cleared when the instance is running, failed or deleted. An account that has a password ignores `admin_password`. A request without it answers "choose a password for the instance: your account signs in with Google and has none".
+- **Limits.** Sixty starts and two hundred returns for each client address in ten minutes (the address is kept only as a keyed hash; behind a proxy `--trust-proxy` must be set, as for sign-ups). A new account is also held to the sign-up limit; a return for an existing account is not.
+- **The log.** The control plane's security log gets `google_signup` (an account was made), `google_login` (a session was given) and `google_refused` (a token or a return was refused, with a fixed sentence of why). Never the `sub`, the address of the person, a code, a token or the secret. The process prints, for an operator, the status and the OAuth `error` word of a refused call to Google (`invalid_grant`, `redirect_uri_mismatch` and the like) and nothing else of its answer.
+
+### Not covered
+
+AA17 to AA22 in `docs/ISSUES.md`: it never ran against Google; an address that was registered first with a password locks out its real owner (no email is confirmed, AA1); a Google-only account has no password, no two-factor of its own and no way to get either; `+` addresses are refused; instances have no Google sign-in; the words are machine-drafted.
+
 ## Health and metrics (D67)
 
 Three read-only routes on every instance, served next to the API (so a `--static` backoffice or the public site never hides them):
