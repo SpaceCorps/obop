@@ -3,6 +3,7 @@
 use obop_values::Decimal;
 
 use super::*;
+use crate::prescan::DTD_REFUSED;
 
 const S01: &str = include_str!("../../../../testdata/e-invoices/own/01-valid-cii-one-line.xml");
 
@@ -113,6 +114,31 @@ fn a_dtd_is_refused_even_an_empty_one() {
             Err(ReadError::NotXml(DTD_REFUSED.into())),
             "{}",
             &doc[..200]
+        );
+    }
+}
+
+/// `<!DOCTYPE` in a comment or a processing instruction is text, not a DTD (XML 1.0, 2.5 and
+/// 2.6): the file is read. A real DTD after it is still refused.
+#[test]
+fn a_doctype_named_in_a_comment_or_processing_instruction_is_not_a_dtd() {
+    let root = "<rsm:CrossIndustryInvoice";
+    for markup in [
+        "<!-- exported without a <!DOCTYPE> -->",
+        "<!-- > <!DOCTYPE x [<!ENTITY y \"z\">]> -->",
+        "<?exporter <!DOCTYPE x> ?>",
+    ] {
+        let harmless = S01.replacen(root, &format!("{markup}\n{root}"), 1);
+        assert_eq!(
+            read_str(&harmless).map(|i| i.number),
+            Ok("RE-2026-4711".into()),
+            "{markup}"
+        );
+        let real = S01.replacen(root, &format!("{markup}\n<!DOCTYPE x>\n{root}"), 1);
+        assert_eq!(
+            read_str(&real),
+            Err(ReadError::NotXml(DTD_REFUSED.into())),
+            "{markup}"
         );
     }
 }
@@ -244,6 +270,30 @@ fn a_construct_cut_off_is_left_to_the_parser() {
         let e = err(&xml);
         assert!(e.starts_with("not well-formed XML: "), "{cut}: {e}");
         assert_ne!(e, TOO_MANY_ATTRIBUTES, "{cut}");
+    }
+}
+
+/// The scan stops at a `<!` that is no comment, CDATA section or DTD. That is safe only while the
+/// parser refuses it there too, before it reaches what the limits did not count.
+#[test]
+fn another_declaration_does_not_hide_what_follows_from_the_limits() {
+    let flood = format!("<b{}/>", attributes(1_000));
+    for bad in [
+        "<!ELEMENT a ANY>",
+        "<!x>",
+        "<!>",
+        "<!doctype x>",
+        "<!-x-->",
+        "<![x[]]>",
+    ] {
+        for xml in [
+            format!("{bad}<a>{flood}</a>"),
+            format!("<a>{bad}{flood}</a>"),
+        ] {
+            let e = err(&xml);
+            assert!(e.starts_with("not well-formed XML: "), "{bad}: {e}");
+            assert_ne!(e, TOO_MANY_ATTRIBUTES, "{bad}");
+        }
     }
 }
 

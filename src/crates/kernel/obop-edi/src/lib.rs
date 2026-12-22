@@ -90,15 +90,11 @@ pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
     };
     let doc = roxmltree::Document::parse_with_options(text, options).map_err(|e| {
         ReadError::NotXml(match e {
-            roxmltree::Error::DtdDetected => DTD_REFUSED.to_owned(),
+            roxmltree::Error::DtdDetected => prescan::DTD_REFUSED.to_owned(),
             other => other.to_string(),
         })
     })?;
     let root = doc.root_element();
-    // roxmltree accepts an empty `<!DOCTYPE x>`; a DOCTYPE can only stand before the root.
-    if text[..root.range().start].contains("<!DOCTYPE") {
-        return Err(ReadError::NotXml(DTD_REFUSED.to_owned()));
-    }
 
     let (ns, name) = (
         root.tag_name().namespace().unwrap_or(""),
@@ -112,8 +108,6 @@ pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
         None => Err(ReadError::UnknownFormat),
     }
 }
-
-const DTD_REFUSED: &str = "a DTD (<!DOCTYPE ...>) is not allowed";
 
 #[cfg(test)]
 mod tests;
