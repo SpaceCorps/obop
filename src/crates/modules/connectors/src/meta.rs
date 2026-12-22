@@ -50,7 +50,7 @@ pub const CATEGORIES: [&str; 6] = [
     "automation",
 ];
 pub const MATURITY: [&str; 3] = ["working", "generic_adapter", "definition_only"];
-pub const ENGINES: [&str; 8] = [
+pub const ENGINES: [&str; 9] = [
     "webhook_out",
     "webhook_in",
     "rest_pull",
@@ -58,6 +58,7 @@ pub const ENGINES: [&str; 8] = [
     "browse",
     "mail",
     "native",
+    "storage",
     "none",
 ];
 pub const AUTH_KINDS: [&str; 8] = [

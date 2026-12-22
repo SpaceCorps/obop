@@ -69,7 +69,11 @@ export function Wizard(props: Props) {
   const [checks, setChecks] = useState<string[] | null>(null);
   const [previewModel, setPreviewModel] = useState("");
 
-  const steps: Step[] = ["provider", "settings", "fields", "basis", "connect"];
+  // A place for uploaded files sends no records, so there are no fields to choose (D113).
+  const steps: Step[] =
+    provider?.engine === "storage"
+      ? ["provider", "settings", "basis", "connect"]
+      : ["provider", "settings", "fields", "basis", "connect"];
   const cfg = useMemo(() => (provider ? configFields(provider) : []), [provider]);
   const inbound = provider?.direction === "inbound";
   const max = useMemo(() => (provider?.max_classes ?? "").split(",").filter(Boolean), [provider]);

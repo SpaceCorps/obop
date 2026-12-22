@@ -68,6 +68,11 @@ pub const FIELDS: &[SealedField] = &[
         purpose: Purpose::Fixed("provider-oauth-client"),
     },
     SealedField {
+        model: "obop_file_storage",
+        field: "file_key",
+        purpose: Purpose::Fixed("file-storage-key"),
+    },
+    SealedField {
         model: "connector_vault",
         field: "value",
         purpose: Purpose::VaultConnection,

@@ -1,0 +1,66 @@
+# Machine-drafted labels of the built-in File storage module (D113). The native-speaker review is the gate.
+
+[labels.pl.module]
+name = "Miejsce na pliki"
+description = "Gdzie są przechowywane przesłane obrazy i pliki: w obop, na połączonym Dysku Google, w witrynie Microsoft 365 lub w zasobniku S3."
+summary = "Wybór miejsca na przesłane pliki: obop, Dysk Google, Microsoft 365 lub zasobnik S3."
+
+[labels.pl.model.file_place]
+name = "Miejsce przechowywania"
+plural = "Miejsca przechowywania"
+description = "Miejsce, w którym można przechowywać przesłane pliki: własny magazyn obop, połączony Dysk Google, witryna Microsoft 365 lub zasobnik S3"
+
+[labels.pl.model.file_place.field.name]
+label = "Nazwa"
+description = "Jak nazywa się miejsce"
+
+[labels.pl.model.file_place.field.kind]
+label = "Rodzaj"
+description = "Czym jest miejsce"
+
+[labels.pl.model.file_place.field.kind.options]
+obop = "obop"
+google_drive = "Dysk Google"
+microsoft = "Microsoft 365"
+s3 = "Zasobnik S3"
+
+[labels.pl.model.file_place.field.state]
+label = "Stan"
+description = "Czy można tam teraz przechowywać pliki"
+
+[labels.pl.model.file_place.field.state.options]
+ready = "Gotowe"
+not_connected = "Niepołączone"
+error = "Problem"
+
+[labels.pl.model.file_place.field.detail]
+label = "Szczegóły"
+description = "Konto i dysk, witryna albo zasobnik"
+
+[labels.pl.model.file_place.field.in_use]
+label = "W użyciu"
+description = "Nowe pliki są przechowywane tutaj"
+
+[labels.pl.model.file_place.field.older_files]
+label = "Starsze pliki tutaj"
+description = "Pliki sprzed zmiany mogą nadal tu być"
+
+[labels.pl.model.file_place.field.moved]
+label = "Przeniesione"
+description = "Wynik move_files: pliki przeniesione w tym wywołaniu"
+
+[labels.pl.model.file_place.field.left]
+label = "Pozostało"
+description = "Wynik move_files: pliki, które jeszcze trzeba przenieść; wywołuj ponownie, aż będzie 0"
+
+[labels.pl.model.file_place.action.check]
+label = "Sprawdź"
+description = "Zapisz mały plik testowy w tym miejscu, odczytaj go i usuń"
+
+[labels.pl.model.file_place.action.use]
+label = "Przechowuj pliki tutaj"
+description = "Od teraz przechowuj nowe pliki w tym miejscu, po sprawdzeniu. Starsze pliki pozostają dostępne tam, gdzie są"
+
+[labels.pl.model.file_place.action.move_files]
+label = "Przenieś tu starsze pliki"
+description = "Przenieś starsze pliki do tego miejsca, które musi być w użyciu. Działa kilka sekund i podaje, ile pozostało"

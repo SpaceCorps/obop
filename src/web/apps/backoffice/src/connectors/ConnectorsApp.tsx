@@ -8,13 +8,22 @@ import { href, type Go, type Route } from "../route.ts";
 import { Button, Icon } from "../ui.tsx";
 import { Catalog } from "./Catalog.tsx";
 import { ConnectionDetail } from "./ConnectionDetail.tsx";
+import { FileStorage } from "./FileStorage.tsx";
 import { GoogleDrive } from "./GoogleDrive.tsx";
 import type { Provider } from "./model.ts";
 import { Compliance, Overview, PreviewPage, Register } from "./Sections.tsx";
 import { Wizard } from "./Wizard.tsx";
 
 /** Pages of the app that are not a model's own list. */
-const OWN = ["overview", "catalog", "preview", "register", "compliance", "google_drive"] as const;
+const OWN = [
+  "overview",
+  "catalog",
+  "preview",
+  "register",
+  "compliance",
+  "file_storage",
+  "google_drive",
+] as const;
 type Own = (typeof OWN)[number];
 
 const title = (s: Own) =>
@@ -26,9 +35,11 @@ const title = (s: Own) =>
         ? t("Privacy preview")
         : s === "register"
           ? t("Processing register")
-          : s === "google_drive"
-            ? t("Google Drive")
-            : t("Compliance");
+          : s === "file_storage"
+            ? t("File storage")
+            : s === "google_drive"
+              ? t("Google Drive")
+              : t("Compliance");
 
 /** The app's menu: its own pages first, then the generated lists of its records. */
 export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
@@ -67,6 +78,7 @@ export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
           </span>
           {link("register", title("register"))}
           {link("compliance", title("compliance"))}
+          {has("file_place") && link("file_storage", title("file_storage"))}
           {link("google_drive", title("google_drive"))}
           {record("provider_policy")}
           {record("egress_policy")}
@@ -103,7 +115,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
   const isAdmin = d.models.has("processing_register");
   const model = app.module.models.find((m) => m.name === route.model);
   // An address that names neither a page nor a model of the app opens the overview.
-  const adminOnly = ["register", "compliance", "google_drive"];
+  const adminOnly = ["register", "compliance", "file_storage", "google_drive"];
   const section =
     ((OWN as readonly string[]).includes(route.model) || model) &&
     !(adminOnly.includes(route.model) && !isAdmin)
@@ -126,7 +138,10 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
       onDone={async (id) => {
         setWizard(null);
         await Promise.all(
-          ["connection", "consent", "sync_run", "data_flow_log"].map((m) => d.store.load(m)),
+          ["connection", "consent", "sync_run", "data_flow_log"]
+            // A new bucket is a place to choose on the File storage page.
+            .concat(d.models.has("file_place") ? ["file_place"] : [])
+            .map((m) => d.store.load(m)),
         );
         if (id) setDetail(id);
       }}
@@ -153,6 +168,13 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
               isAdmin={isAdmin}
               onConnect={openWizard}
               onSetup={() => go({ app: app.id, model: "google_drive" })}
+            />
+          )}
+          {s === "file_storage" && isAdmin && (
+            <FileStorage
+              goDrive={() => go({ app: app.id, model: "google_drive" })}
+              onConnectS3={() => openWizard("s3_storage")}
+              onConnectMicrosoft={() => openWizard("microsoft_files")}
             />
           )}
           {s === "google_drive" && isAdmin && <GoogleDrive />}
