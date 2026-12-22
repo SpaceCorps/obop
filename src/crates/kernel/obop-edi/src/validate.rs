@@ -7,14 +7,19 @@
 //! XML itself (schema, code lists) and the duplicate check are separate steps
 //! (singhabhiav-21/obop#7).
 //!
-//! Rules checked so far: BR-CO-15, BR-CO-25.
+//! Rules checked so far: BR-CO-10, BR-CO-15, BR-CO-25.
+//!
+//! A rule that compares an amount of the invoice with a sum rounds the sum to two decimals
+//! first and leaves the amount given as it is, like CEN's validation artefacts
+//! (`round(sum * 100) div 100`). CEN's UBL and CII files differ in a few cases, which the rules
+//! below do not tell apart yet; each rule says where.
 //!
 //! A rule is never skipped. When its amounts are too large or too precise to compute with (a
 //! `Decimal` holds 38 digits, and the reader accepts amounts that long), the rule is reported as
 //! a fatal finding that says so.
 
 use crate::model::EInvoice;
-use obop_values::Decimal;
+use obop_values::{Decimal, Round};
 use std::fmt;
 
 /// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
@@ -69,6 +74,7 @@ impl fmt::Display for Finding {
 /// Every rule `invoice` breaks, in the order of the rules; empty when it breaks none.
 pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
     let mut out = Vec::new();
+    br_co_10(invoice, &mut out);
     br_co_15(invoice, &mut out);
     br_co_25(invoice, &mut out);
     out
@@ -80,6 +86,22 @@ fn or_zero(v: Option<Decimal>) -> Decimal {
 
 /// The message of a rule whose amounts cannot be computed with.
 const UNCHECKED: &str = "amounts too large or too precise to check";
+
+/// `x` rounded to two decimals as XPath `round(x * 100) div 100` does it: a tie goes toward
+/// positive infinity (0.005 is 0.01, -0.005 is 0.00). `None` when that does not fit in a
+/// `Decimal` (38 digits): the reader accepts amounts of up to 38 digits, and the fields of
+/// `EInvoice` are public, so a caller must treat `None` as "cannot be checked", never as "holds".
+fn round2(x: Decimal) -> Option<Decimal> {
+    // floor(x + 0.005) at two decimals. `Round::Down` drops digits toward zero, which is the
+    // floor for a positive number; a negative number that lost digits goes one cent lower.
+    let shifted = x.checked_add(Decimal::new(5, 3)?).ok()?;
+    let cut = shifted.rescale(2, Round::Down).ok()?;
+    if cut.compare(shifted).is_gt() {
+        cut.checked_sub(Decimal::new(1, 2)?).ok()
+    } else {
+        Some(cut)
+    }
+}
 
 /// The finding, if any, of a rule that compares an amount the invoice gives with one computed
 /// from other terms. `terms` are the rule's business terms, the one that holds `given` first.
@@ -116,8 +138,30 @@ fn compare(
     });
 }
 
-/// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110). A
-/// missing BT-110 counts as zero. Values are compared, not their written scale.
+/// BR-CO-10: sum of line net amounts (BT-106) = the line net amounts (BT-131) added up, the sum
+/// rounded to two decimals.
+fn br_co_10(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let given = inv.totals.line_net_total;
+    let computed = inv
+        .lines
+        .iter()
+        .try_fold(Decimal::zero(0), |sum, line| {
+            sum.checked_add(line.net_amount).ok()
+        })
+        .and_then(round2);
+    compare(
+        out,
+        "BR-CO-10",
+        &["BT-106", "BT-131"],
+        given,
+        computed,
+        |computed| format!("sum of line net amounts is {given} but the lines add up to {computed}"),
+    );
+}
+
+/// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110), the sum
+/// rounded to two decimals. A missing BT-110 counts as zero. Values are compared, not their
+/// written scale.
 ///
 /// This rule does not look at `EInvoice::format` yet, and differs from CEN's files in two cases.
 /// CEN's UBL rule needs exactly one VAT total in the invoice currency, so it refuses a missing
@@ -127,7 +171,7 @@ fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
     let t = &inv.totals;
     let given = t.with_vat;
     let vat = or_zero(t.vat_total);
-    let computed = t.without_vat.checked_add(vat).ok();
+    let computed = t.without_vat.checked_add(vat).ok().and_then(round2);
     let terms = ["BT-112", "BT-109", "BT-110"];
     compare(out, "BR-CO-15", &terms, given, computed, |computed| {
         format!(
