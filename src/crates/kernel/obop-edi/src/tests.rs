@@ -478,6 +478,24 @@ fn bad_dates_are_refused() {
     );
 }
 
+/// A `Decimal` holds 38 digits. A longer value is refused, even when only zeros would be cut off:
+/// the record keeps the decimals the file writes.
+#[test]
+fn a_value_of_more_than_38_digits_is_refused_not_shortened() {
+    let net = "<ram:TaxBasisTotalAmount>1000.00<";
+    let with_net = |v: &str| read_str(&edit(S01, net, &net.replace("1000.00", v)));
+    let longest = format!("1000.{}", "0".repeat(34));
+    assert_eq!(
+        with_net(&longest).unwrap().totals.without_vat.to_string(),
+        longest
+    );
+    let too_long = format!("{longest}0");
+    assert_eq!(
+        with_net(&too_long).unwrap_err().to_string(),
+        format!("BT-109 total without VAT \"{too_long}\" is not valid: it has more than 38 digits")
+    );
+}
+
 #[test]
 fn amounts_must_be_plain_decimals() {
     let e = err(&edit(

@@ -97,7 +97,10 @@ pub(crate) fn read(root: Node<'_, '_>, kind: Kind) -> Result<EInvoice, ReadError
     let terms = child(root, CAC, "PaymentTerms", BT20)?;
     let payment_terms = opt_text(child_in(terms, CBC, "Note", BT20)?, BT20)?;
 
-    // BG-3 may repeat; the first reference is kept (see `EInvoice::preceding_invoice`).
+    // BG-3 may repeat; the first reference is kept (see `EInvoice::preceding_invoice`). When it
+    // names no invoice (only a credit note, for example) the file is refused on purpose: BR-55 and
+    // UBL-SR-07 of CEN's artefacts (1.3.17, both fatal) ask for an InvoiceDocumentReference with an
+    // ID in every BillingReference. Later references are not looked at.
     let first_reference = children(root, CAC, "BillingReference").next();
     let preceding_invoice = match first_reference {
         Some(r) => {
