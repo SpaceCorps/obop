@@ -23,7 +23,7 @@ pub use authorize::{AuthorizeOptions, authorize};
 pub use browse::{Created, DriveBrowser, Entry, Fetched, Page, SharedDrive, Workspace};
 
 use obop_storage::Result;
-use obop_storage::blob::{BlobBytes, valid_key};
+use obop_storage::blob::{BlobBytes, Named, valid_key};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeSet, HashMap};
 use std::io::Read;
@@ -52,6 +52,11 @@ pub struct Config {
     pub retry_pause: Duration,
     /// Attempts per request, the first included.
     pub max_attempts: u32,
+    /// The shared drive the folder is in; `None` for My Drive.
+    pub shared_drive: Option<String>,
+    /// Files carry the name they were uploaded with, for a folder that people open (D113), and
+    /// the key is kept as the file's property `obop_blob`. Without it the name is the key.
+    pub readable: bool,
 }
 
 impl std::fmt::Debug for Config {
@@ -99,11 +104,16 @@ impl Config {
             token_url: TOKEN_URL.into(),
             retry_pause: Duration::from_millis(500),
             max_attempts: 5,
+            shared_drive: None,
+            readable: false,
         })
     }
 }
 
 type Response = ureq::http::Response<ureq::Body>;
+
+/// The property that holds the key of a file with a readable name.
+const KEY_PROPERTY: &str = "obop_blob";
 
 /// The blob store over one Drive folder.
 pub struct DriveBytes {
@@ -247,9 +257,14 @@ impl DriveBytes {
                 .get(format!("{}/drive/v3/files", self.cfg.api_base))
                 .header("Authorization", format!("Bearer {token}"))
                 .query("q", query)
-                .query("fields", "nextPageToken,files(id,name)")
+                .query("fields", "nextPageToken,files(id,name,properties)")
                 .query("pageSize", "1000")
+                .query("supportsAllDrives", "true")
+                .query("includeItemsFromAllDrives", "true")
                 .query("spaces", "drive");
+            if let Some(d) = &self.cfg.shared_drive {
+                req = req.query("corpora", "drive").query("driveId", d);
+            }
             if let Some(p) = page {
                 req = req.query("pageToken", p);
             }
@@ -260,8 +275,13 @@ impl DriveBytes {
 
     /// Every Drive file of the folder called `key` (Drive allows duplicate names).
     fn find_all(&self, key: &str) -> Result<Vec<String>> {
+        let is_it = if self.cfg.readable {
+            format!("properties has {{ key='{KEY_PROPERTY}' and value='{key}' }}")
+        } else {
+            format!("name = '{key}'")
+        };
         let q = format!(
-            "name = '{key}' and '{}' in parents and trashed = false",
+            "{is_it} and '{}' in parents and trashed = false",
             self.cfg.folder_id
         );
         let v = self.list(&q, None)?;
@@ -297,15 +317,30 @@ impl DriveBytes {
         }
     }
 
-    fn create(&self, key: &str, bytes: &[u8]) -> Result<()> {
+    fn create(&self, key: &str, bytes: &[u8], named: Named<'_>) -> Result<()> {
         let mut boundary = [0u8; 16];
         getrandom::fill(&mut boundary).map_err(|e| e.to_string())?;
         let boundary: String = boundary.iter().map(|b| format!("{b:02x}")).collect();
-        let meta = json!({ "name": key, "parents": [self.cfg.folder_id] }).to_string();
+        let (meta, mime) = if self.cfg.readable {
+            let mut name = clean(named.name.trim(), 200);
+            if name.is_empty() {
+                name = format!("file {}", &key[..12]);
+            }
+            (
+                json!({ "name": name, "parents": [self.cfg.folder_id], "properties": { KEY_PROPERTY: key } }),
+                mime_of(named.content_type),
+            )
+        } else {
+            (
+                json!({ "name": key, "parents": [self.cfg.folder_id] }),
+                OCTETS,
+            )
+        };
+        let meta = meta.to_string();
         let mut body = Vec::with_capacity(bytes.len() + meta.len() + 200);
         body.extend_from_slice(
             format!(
-                "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n"
+                "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n--{boundary}\r\nContent-Type: {mime}\r\n\r\n"
             )
             .as_bytes(),
         );
@@ -320,6 +355,7 @@ impl DriveBytes {
                     format!("multipart/related; boundary={boundary}"),
                 )
                 .query("uploadType", "multipart")
+                .query("supportsAllDrives", "true")
                 .query("fields", "id")
                 .send(&body[..])
         })?;
@@ -331,6 +367,19 @@ impl DriveBytes {
                 .insert(key.into(), id.into());
         }
         Ok(())
+    }
+
+    fn trash(&self, id: &str) -> Result<()> {
+        let r = self.call(&|agent, token| {
+            agent
+                .patch(format!("{}/drive/v3/files/{id}", self.cfg.api_base))
+                .header("Authorization", format!("Bearer {token}"))
+                .header("Content-Type", "application/json")
+                .query("supportsAllDrives", "true")
+                .query("fields", "id")
+                .send(&br#"{"trashed":true}"#[..])
+        })?;
+        Self::ok(r).map(|_| ())
     }
 
     /// Create a folder (as this app, which is what the narrow `drive.file` scope can use) and
@@ -352,6 +401,7 @@ impl DriveBytes {
                 .post(format!("{}/drive/v3/files", self.cfg.api_base))
                 .header("Authorization", format!("Bearer {token}"))
                 .header("Content-Type", "application/json")
+                .query("supportsAllDrives", "true")
                 .query("fields", "id")
                 .send(body.as_bytes())
         })?;
@@ -373,6 +423,7 @@ impl DriveBytes {
                     self.cfg.api_base, self.cfg.folder_id
                 ))
                 .header("Authorization", format!("Bearer {token}"))
+                .query("supportsAllDrives", "true")
                 .query("fields", "id,name,mimeType,trashed")
                 .call()
         })?;
@@ -392,14 +443,24 @@ impl DriveBytes {
 
 impl BlobBytes for DriveBytes {
     fn put(&self, key: &str, bytes: &[u8]) -> Result<()> {
+        self.put_named(key, bytes, Named::default())
+    }
+
+    fn put_named(&self, key: &str, bytes: &[u8], named: Named<'_>) -> Result<()> {
         check_key(key)?;
+        let mime = if self.cfg.readable {
+            mime_of(named.content_type)
+        } else {
+            OCTETS
+        };
         if let Some(id) = self.find(key)? {
             let r = self.call(&|agent, token| {
                 agent
                     .patch(format!("{}/upload/drive/v3/files/{id}", self.cfg.api_base))
                     .header("Authorization", format!("Bearer {token}"))
-                    .header("Content-Type", "application/octet-stream")
+                    .header("Content-Type", mime)
                     .query("uploadType", "media")
+                    .query("supportsAllDrives", "true")
                     .query("fields", "id")
                     .send(bytes)
             })?;
@@ -410,7 +471,7 @@ impl BlobBytes for DriveBytes {
             // The file is gone (deleted in Drive): fall through and make it again.
             self.forget(key);
         }
-        self.create(key, bytes)
+        self.create(key, bytes, named)
     }
 
     fn open(&self, key: &str) -> Result<Option<Box<dyn Read + Send>>> {
@@ -424,6 +485,7 @@ impl BlobBytes for DriveBytes {
                     .get(format!("{}/drive/v3/files/{id}", self.cfg.api_base))
                     .header("Authorization", format!("Bearer {token}"))
                     .query("alt", "media")
+                    .query("supportsAllDrives", "true")
                     .call()
             })?;
             if r.status().as_u16() == 404 {
@@ -446,11 +508,22 @@ impl BlobBytes for DriveBytes {
                 agent
                     .delete(format!("{}/drive/v3/files/{id}", self.cfg.api_base))
                     .header("Authorization", format!("Bearer {token}"))
+                    .query("supportsAllDrives", "true")
                     .call()
-            })?;
-            if r.status().as_u16() != 404 {
-                Self::ok(r)?;
-                any = true;
+            });
+            match r {
+                Ok(r) if r.status().as_u16() == 404 => {}
+                Ok(r) => {
+                    Self::ok(r)?;
+                    any = true;
+                }
+                // In a shared drive only a manager may delete for good; a content manager can
+                // put the file in the drive's bin, which Google empties after 30 days.
+                Err(e) if self.cfg.shared_drive.is_some() && e.contains("HTTP 403") => {
+                    self.trash(&id)?;
+                    any = true;
+                }
+                Err(e) => return Err(e),
             }
         }
         Ok(any)
@@ -464,7 +537,12 @@ impl BlobBytes for DriveBytes {
             let v = self.list(&q, page.as_deref())?;
             if let Some(files) = v["files"].as_array() {
                 for f in files {
-                    if let (Some(name), Some(id)) = (f["name"].as_str(), f["id"].as_str())
+                    let key = if self.cfg.readable {
+                        &f["properties"][KEY_PROPERTY]
+                    } else {
+                        &f["name"]
+                    };
+                    if let (Some(name), Some(id)) = (key.as_str(), f["id"].as_str())
                         && valid_key(name)
                         && valid_drive_id(id)
                     {
@@ -491,6 +569,17 @@ fn check_key(key: &str) -> Result<()> {
     } else {
         Err("invalid blob key".into())
     }
+}
+
+const OCTETS: &str = "application/octet-stream";
+
+/// `s` when it is a plain `type/subtype`; it goes into a header line of the upload.
+fn mime_of(s: &str) -> &str {
+    let ok = s.len() <= 120
+        && s.split('/').count() == 2
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"/.+-_".contains(&c));
+    if ok { s } else { OCTETS }
 }
 
 /// One line of printable text, at most `max` characters.

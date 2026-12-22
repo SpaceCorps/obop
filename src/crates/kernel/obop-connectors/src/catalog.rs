@@ -44,6 +44,9 @@ pub enum Engine {
     /// A provider that a build contributes (D101): the instance runs no engine of its own for
     /// it. The build's native module opens a session (`Runtime::session`) and makes the calls.
     Native,
+    /// A place for uploaded files (D113): the `files` module keeps them there when an administrator
+    /// chooses it. No record is sent on events.
+    Storage,
     /// Nothing runs.
     None,
 }
@@ -58,6 +61,7 @@ impl Engine {
             Self::Browse => "browse",
             Self::Mail => "mail",
             Self::Native => "native",
+            Self::Storage => "storage",
             Self::None => "none",
         }
     }
@@ -71,6 +75,7 @@ impl Engine {
             Self::Browse,
             Self::Mail,
             Self::Native,
+            Self::Storage,
             Self::None,
         ]
         .into_iter()
@@ -924,6 +929,68 @@ pub fn providers() -> Vec<Provider> {
             ..base()
         },
         Provider {
+            id: "s3_storage",
+            name: "S3 storage (uploaded files)",
+            category: "generic",
+            maturity: Maturity::GenericAdapter,
+            engine: Engine::Storage,
+            auth_kind: "api_key",
+            direction: "both",
+            max_classes: vec![NoClass, PublicDirectory, Internal],
+            purpose: "Keep the pictures and files that people upload to obop in a bucket of your own.",
+            description: "Works with S3-compatible object storage such as Sliplane Object Storage. obop encrypts every file before it leaves the server, so the storage provider sees only names made of hashes, sizes and times. Connecting does not move anything: choose the bucket under File storage. Tested against SeaweedFS and a Sliplane bucket.",
+            legal_name: "The company that runs the storage",
+            country: NOT_VERIFIED,
+            dpa_url: "",
+            eu_adequate: "verify",
+            config: vec![
+                f(
+                    "endpoint",
+                    "Endpoint",
+                    false,
+                    true,
+                    "The https address of the storage without the bucket name, for example https://eu-central-2.storage.impossibleapi.net.",
+                ),
+                f(
+                    "bucket",
+                    "Bucket",
+                    false,
+                    true,
+                    "One bucket for this obop instance, with versioning and object locking off.",
+                ),
+                f(
+                    "prefix",
+                    "Folder in the bucket",
+                    false,
+                    false,
+                    "Leave empty to use the whole bucket.",
+                ),
+                f(
+                    "region",
+                    "Region",
+                    false,
+                    false,
+                    "The region requests are signed for. Leave empty for auto, which Sliplane uses.",
+                ),
+                f(
+                    "access_key_id",
+                    "Access key ID",
+                    true,
+                    true,
+                    "The ID of a key that opens this bucket only.",
+                ),
+                f(
+                    "secret_access_key",
+                    "Secret access key",
+                    true,
+                    true,
+                    "The secret of that key. It is sealed and never shown again.",
+                ),
+            ],
+            setup: "1. Create a bucket for this instance and an access key for it. 2. Enter the endpoint, the bucket and the key here, record the legal basis and connect. 3. Open File storage, check the bucket and choose it.",
+            ..base()
+        },
+        Provider {
             id: "google_oauth",
             name: "Google (calendar and contacts, read)",
             category: "calendar_contacts",
@@ -1395,6 +1462,7 @@ mod tests {
             "mailgun",
             "microsoft_graph_mail",
             "gmail_send",
+            "s3_storage",
         ] {
             assert_eq!(by(id), Maturity::GenericAdapter, "{id}");
         }
@@ -1422,6 +1490,7 @@ mod tests {
             Engine::CsvExport,
             Engine::Browse,
             Engine::Mail,
+            Engine::Storage,
             Engine::None,
         ] {
             assert_eq!(Engine::parse(e.as_str()), Some(e));

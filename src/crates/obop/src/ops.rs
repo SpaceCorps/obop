@@ -424,7 +424,27 @@ pub(crate) fn blob_catalog(
 ) -> Result<obop_storage::blob::Catalog, ExitCode> {
     let bytes = obop_blob_select::open_configured(url)
         .map_err(|e| fail(&format!("cannot open the uploaded files: {e}")))?;
-    Ok(obop_storage::blob::Catalog::new(backend.clone(), bytes))
+    let routes = obop_blob_route::Routed::new(bytes);
+    // The places connected in obop (D113), so that a backup has the files that are in them. With
+    // none in use the server's key is not needed, as before.
+    let settings = backend
+        .list(obop_files_module::SETTINGS)
+        .map_err(|e| fail(&format!("cannot read where the uploaded files are: {e}")))?;
+    if !settings.is_empty() {
+        let secrets = obop_connectors::SecretBox::open_for(backend)
+            .map_err(|e| fail(&format!("cannot open the uploaded files: {e}")))?;
+        let rt = obop_connectors::Runtime::new(
+            backend.clone(),
+            std::sync::Arc::new(obop_commands::Dispatcher::new()),
+            secrets,
+            obop_connectors::Config::from_env(),
+        );
+        routes.attach(obop_files_module::FilePlaces::new(rt));
+    }
+    Ok(obop_storage::blob::Catalog::new(
+        backend.clone(),
+        std::sync::Arc::new(routes),
+    ))
 }
 
 fn secrets_cmd(args: &mut Vec<String>) -> Exit {

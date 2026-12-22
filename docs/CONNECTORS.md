@@ -131,6 +131,7 @@ Everything above is a command of the one dispatcher, so MCP tools exist without 
 | `webhook_out` | **working** | webhook_out | any HTTPS endpoint, signed, minimised, on events or by hand |
 | `webhook_in` | **working** | webhook_in | signed receiver into one model with a path mapping |
 | `rest_api_pull` | **working** | rest_pull | periodic or manual pull of a JSON API, mapping, external ids |
+| `s3_storage` | generic adapter | storage | a place for uploaded files (D113): connect it, then choose it under File storage; obop seals every file before it leaves |
 | `csv_export` | **working** | csv_export | the same policy, a file for the person who downloads it |
 | Slack incoming webhook | generic adapter | webhook_out | message body format; not tested against Slack |
 | Stripe | generic adapter | webhook_out + Stripe-signed events in | form-encoded customer POST; also the card provider of the web shop (Checkout Sessions, signed webhook at `/hooks/pay/stripe`, refunds; D62); not tested against Stripe itself |

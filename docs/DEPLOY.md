@@ -807,7 +807,26 @@ Uploaded pictures and files (D60) are stored as content-addressed blobs: the rec
 
 Backups carry the blobs as `blob` lines whichever store holds them (see "Backups"); `obop backup` and `obop restore` read and write through the configured store, so set the same variables for both. The restore drill always uses a scratch store of its own and never touches Drive or a bucket.
 
-**Changing the place does not move files.** The records keep naming files that are still in the old place, and those files answer as missing. To move an instance, take a backup with the old setting and restore it into a new, empty database with the new one: the restore writes every file into the new place.
+**Or choose the place in obop**, without a variable or a restart: see "Choosing the place in obop" below. The variables above set the server's own storage, which obop always keeps for small previews and for files from before a choice.
+
+**Changing a variable does not move files.** The records keep naming files that are still in the old place, and those files answer as missing. To move an instance, take a backup with the old setting and restore it into a new, empty database with the new one: the restore writes every file into the new place.
+
+### Choosing the place in obop
+
+**Status:** built (D113, PROPOSED) and tested against a stand-in for Google on a loopback port. It has **not** been run against the real Google service.
+
+An administrator (`files.admin` and `connectors.admin`; `platform.admin` holds both) opens **Connectors, File storage** and sees obop's own storage, the connected Google Drive and every S3 connection. **Keep files here** first stores a small test file in the place, reads it back and deletes it, and then sends every new picture and file of every app there. The same is `file_place.list|check|use|move_files` on REST, MCP and the command line; an agent needs a person's approval for `use` and `move_files`, and both are in the security log.
+
+- **A Google Drive, also a shared (team) drive.** Connect it on the Google Drive page (see "Browsing a Google Drive from Documents"), allow creating files and choose the workspace drive. obop makes the folder `obop files` there. Files keep their names and types, so the team can open them in Drive. A file somebody renames still opens in obop; one whose **content** was changed is refused, because obop checks every file against its SHA-256.
+- **An S3 bucket.** Choose **Connect an S3 bucket**, enter the endpoint, the bucket and its key, record the legal basis, connect, then choose the bucket. Files are sealed as described under "S3 and Sliplane Object Storage", with a key obop makes itself and keeps sealed under `OBOP_SECRET_KEY` in the database. `OBOP_BLOB_KEY` is not used for these buckets.
+
+**Who can read files in a Drive.** Everybody who can open that drive can read every file in the folder, contracts and staff documents too, whatever they may see in obop. obop's permissions do not reach into Google. Choose a drive only the right people are members of, or keep the files in obop or in a bucket.
+
+**Changing the place.** Files from before a change stay where they are and still open. **Move older files here** brings them to the place in use: each is copied, read back and compared before the old one is deleted, and a failure removes nothing. Small previews of pictures always stay in the server's own storage.
+
+**When a place cannot be reached**, uploads fail and its files give an error, and are never reported as missing or put somewhere else. The same happens when the Google sign-in or the bucket's connection is removed, so choose another place and move the files first. The workspace drive that was chosen at the time keeps the files: to use another drive, go back to obop, move the files, choose the new workspace drive, and choose Google Drive again.
+
+**Backups** carry the files from every place, so `obop backup` needs the network and `OBOP_SECRET_KEY`. A restored copy of the database has the same connections: it reads the same files, and **deleting a record in the copy deletes the file of the real instance too**. Choose obop's own storage in a copy, or revoke its connections, before you start it. The clean-up never deletes files in a connected place that its database does not know, but it does delete an upload nobody attached once its claim ends. In a copy, that can be a file the real instance attached after the backup.
 
 ### The upload limit
 
@@ -892,7 +911,7 @@ sliplane services set-env ... --key OBOP_BLOB_STORE --value gdrive://<FOLDER_ID>
 
 How it behaves: the store mints short-lived access tokens from the refresh token itself and reuses them; a 401 refreshes once; 429, 5xx and Drive's rate-limit 403 are retried up to five times with a doubling pause, then the request fails with the last status; any other refusal fails at once with Drive's message. Credentials never appear in a URL, a log line or an error. Files are named by key (64 hex characters, thumbnails with `.w<width>`), so the folder is readable in Drive but meant to be left alone: deleting or renaming a file there loses that picture.
 
-Limits: whole files go up and down in memory (the upload size limits of D60 apply first), one request per blob, Drive's own quotas and per-user rate limits apply, a Drive folder has no per-business prefix (use one folder per instance), and the token of a Google Cloud project in *testing* status expires after seven days: publish the consent screen (internal) or the store starts failing with `invalid_grant`. A shared drive and Google Workspace data-region questions are not looked at. Per-app routing (different apps to different stores) and other providers (OneDrive) are not built; they would be more implementations of the same `BlobBytes` trait.
+Limits: whole files go up and down in memory (the upload size limits of D60 apply first), one request per blob, Drive's own quotas and per-user rate limits apply, a Drive folder has no per-business prefix (use one folder per instance), and the token of a Google Cloud project in *testing* status expires after seven days: publish the consent screen (internal) or the store starts failing with `invalid_grant`. A shared drive works only through the File storage page (above), not with this variable. Google Workspace data-region questions are not looked at. Per-app routing (different apps to different stores) and Microsoft SharePoint or OneDrive are not built; they would be more implementations of the same `BlobBytes` trait.
 
 ### Browsing a Google Drive from Documents
 

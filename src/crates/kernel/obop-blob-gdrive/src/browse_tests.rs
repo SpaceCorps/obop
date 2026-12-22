@@ -151,6 +151,8 @@ fn browser(f: &Fake) -> DriveBrowser {
         token_url: format!("{}/token", f.base),
         retry_pause: Duration::from_millis(1),
         max_attempts: 3,
+        shared_drive: None,
+        readable: false,
     })
     .unwrap()
 }
@@ -453,6 +455,8 @@ fn probe_names_the_account_and_a_bad_token_is_reported_without_it() {
         token_url: format!("{}/token", f.base),
         retry_pause: Duration::from_millis(1),
         max_attempts: 2,
+        shared_drive: None,
+        readable: false,
     };
     let err = DriveBrowser::new(cfg.clone()).unwrap().probe().unwrap_err();
     assert!(err.contains("invalid_grant"), "{err}");
