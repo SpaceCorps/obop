@@ -1684,7 +1684,14 @@ mod tests {
         // The counter is keyed by a hash under the database's own secret: it holds no address,
         // is the same for one bucket, and differs between buckets and between databases.
         let a = p.signup_key("203.0.113.9").unwrap();
-        assert!(!a.contains("203.0.113") && !a.contains("2001"), "{a}");
+        // The key is the prefix and 16 hex digits: no dot and no colon, so no address of either
+        // kind is in it. A search for a piece of the address ("2001") is not a check: 16 random
+        // hex digits contain it by chance about once in 5,000 keys, and this test failed on one.
+        let tag = a.strip_prefix("platform.signup:").expect("the prefix");
+        assert!(
+            tag.len() == 16 && tag.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{a}"
+        );
         assert_eq!(Some(&a), p.signup_key("203.0.113.9").as_ref());
         assert_ne!(Some(&a), p.signup_key("203.0.113.10").as_ref());
         assert_eq!(
