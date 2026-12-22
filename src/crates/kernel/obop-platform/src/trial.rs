@@ -170,6 +170,7 @@ impl Platform {
         if trials.len() >= policy.max_instances {
             return Err(FULL.into());
         }
+        self.refuse_a_held_name(&slug)?;
         // The day's count comes last: it is the only check that spends something, so a refusal
         // above leaves the person their tries.
         let counter = format!("platform.trial:{}", owner_ref(&self.backend, &owner)?);

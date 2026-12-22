@@ -245,6 +245,27 @@ fn a_name_that_is_taken_is_refused_and_does_not_spend_a_try() {
 }
 
 #[test]
+fn a_name_that_something_without_a_record_holds_is_refused_like_any_other() {
+    let r = rig(policy(14, 10, 1));
+    let ada = account(&r, "ada@example.test");
+    r.fake.held.lock().unwrap().push("acme".into());
+    for plan in [plans::TRIAL, "solo"] {
+        r.p.set_trial((plan == plans::TRIAL).then(|| policy(14, 10, 1)));
+        assert_eq!(
+            r.p.create_instance_with(&ada, "Acme", plan, 2, true)
+                .unwrap_err(),
+            "the name acme is taken"
+        );
+    }
+    assert!(r.p.list(&ada).unwrap().is_empty(), "no record was made");
+    assert_eq!(*r.fake.create_calls.lock().unwrap(), 0);
+    // The one try of the day is still there, and a check that cannot be made stops nobody.
+    r.p.set_trial(Some(policy(14, 10, 1)));
+    *r.fake.held_fail.lock().unwrap() = Some("the cell does not answer".into());
+    start(&r, &ada, "other");
+}
+
+#[test]
 fn the_server_holds_only_as_many_trials_as_it_is_told_and_a_deleted_one_makes_room() {
     let r = rig(policy(14, 2, 5));
     assert!(r.p.trial_open());

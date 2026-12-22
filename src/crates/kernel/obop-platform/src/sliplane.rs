@@ -68,14 +68,27 @@ impl Runner for Cli {
 }
 
 /// The shared PostgreSQL cluster that holds one database per business.
+///
+/// It can hold databases that this control plane has no record of (another control plane's, an
+/// earlier one's, the operator's own), and a person can ask for an instance with the name of one.
+/// So a name proves nothing: what is made for an instance is marked with the id of its record, and
+/// nothing without that mark is taken away.
 pub trait CellDb: Send + Sync {
-    /// Create role and database for `slug`. The instance connects with `instance` (a name that
-    /// resolves inside the hosting network); the control plane reaches the same database with
-    /// `control`. They differ only in host when the two sit on different networks.
-    fn create_database(&self, slug: &str) -> Result<DbUrls, String>;
+    /// Whether the cell has something of that name already, whoever made it.
+    fn holds(&self, slug: &str) -> Result<bool, String>;
+    /// Create role and database for `slug`, marked as those of the instance `id`. A name the cell
+    /// holds already is refused and nothing of it is touched. The instance connects with
+    /// `instance` (a name that resolves inside the hosting network); the control plane reaches the
+    /// same database with `control`. They differ only in host when the two sit on different
+    /// networks.
+    fn create_database(&self, id: &str, slug: &str) -> Result<DbUrls, String>;
     /// Create the first admin in the new database from an existing password hash.
     fn seed_admin(&self, url: &str, email: &str, hash: &str) -> Result<(), String>;
-    fn drop_database(&self, slug: &str) -> Result<(), String>;
+    /// Remove the role and the database of `slug` if they were made for the instance `id`. What
+    /// was made for somebody else is left as it is, and that is no failure: nothing of this
+    /// instance is there. `unmarked` says that a role with no mark is the instance's own (it was
+    /// set up before there were marks, and its record knows its service).
+    fn drop_database(&self, id: &str, slug: &str, unmarked: bool) -> Result<(), String>;
 }
 
 /// `postgres://user:pass@host:port/db` taken apart just enough to rebuild it for another role.
@@ -166,6 +179,22 @@ fn ident(slug: &str) -> Result<String, String> {
     Ok(format!("obop_{}", slug.replace('-', "_")))
 }
 
+/// What the comment on an instance's role says: whose it is.
+fn mark(id: &str) -> Result<String, String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("invalid instance id".into());
+    }
+    Ok(format!("obop instance {id}"))
+}
+
+/// Whether `host` (`name.internal:5432`) is the service `service`, or that name with a suffix.
+fn is_service_host(host: &str, service: &str) -> bool {
+    host.split(['.', ':'])
+        .next()
+        .and_then(|label| label.strip_prefix(service))
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+}
+
 fn random_password() -> String {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).expect("operating system randomness");
@@ -184,19 +213,62 @@ pub struct PgCell {
     pub instance_host: Option<String>,
 }
 
+impl PgCell {
+    /// A connection to the cell as its administrator. A cell that does not answer is given up on
+    /// after a few seconds: a person waits for the answer.
+    fn admin(&self) -> Result<postgres::Client, String> {
+        let mut c = obop_storage::tls::PgConnector::new(&self.admin_url)?;
+        c.config_mut()
+            .connect_timeout(std::time::Duration::from_secs(5));
+        c.connect()
+    }
+}
+
+/// Whether there is a role or a database called `name`.
+fn there_is(c: &mut postgres::Client, name: &str) -> Result<bool, String> {
+    c.query_one(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1) OR EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)",
+        &[&name],
+    )
+    .map(|r| r.get(0))
+    .map_err(|e| e.to_string())
+}
+
 impl CellDb for PgCell {
-    fn create_database(&self, slug: &str) -> Result<DbUrls, String> {
+    fn holds(&self, slug: &str) -> Result<bool, String> {
         let name = ident(slug)?;
+        // The name of the service the cell itself runs as.
+        let service = Sliplane::service_name(slug);
+        let (admin_host, _) = split_url(&self.admin_url)?;
+        if [Some(admin_host.as_str()), self.instance_host.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|h| is_service_host(h, &service))
+        {
+            return Ok(true);
+        }
+        there_is(&mut self.admin()?, &name)
+    }
+
+    fn create_database(&self, id: &str, slug: &str) -> Result<DbUrls, String> {
+        let (name, mark) = (ident(slug)?, mark(id)?);
         // Checked before anything is created.
         split_url(&self.admin_url)?;
         check_instance_host(&self.admin_url, self.instance_host.as_deref(), |url| {
             obop_storage::tls::connect(url).map(|_| ())
         })?;
         let pw = random_password();
-        let mut c = obop_storage::tls::connect(&self.admin_url)?;
-        // `name` is restricted to [a-z0-9_] by `ident`, so interpolating it is safe.
-        c.batch_execute(&format!("CREATE ROLE {name} LOGIN PASSWORD '{pw}'"))
-            .map_err(|e| e.to_string())?;
+        let mut c = self.admin()?;
+        if there_is(&mut c, &name)? {
+            return Err(format!("the cell already has a role or a database {name}"));
+        }
+        // `name` is restricted to [a-z0-9_] by `ident` and `mark` to letters, digits and hyphens,
+        // so interpolating them is safe. The two statements are one transaction (one simple
+        // query): a role made here is never without its mark.
+        c.batch_execute(&format!(
+            "CREATE ROLE {name} LOGIN PASSWORD '{pw}'; COMMENT ON ROLE {name} IS '{mark}'"
+        ))
+        .map_err(|e| e.to_string())?;
         if let Err(e) = c.batch_execute(&format!("CREATE DATABASE {name} OWNER {name}")) {
             let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS {name}"));
             return Err(e.to_string());
@@ -214,9 +286,30 @@ impl CellDb for PgCell {
         )
     }
 
-    fn drop_database(&self, slug: &str) -> Result<(), String> {
-        let name = ident(slug)?;
-        let mut c = obop_storage::tls::connect(&self.admin_url)?;
+    fn drop_database(&self, id: &str, slug: &str, unmarked: bool) -> Result<(), String> {
+        let (name, mark) = (ident(slug)?, mark(id)?);
+        let mut c = self.admin()?;
+        // The role is made first and goes last, so without it nothing of an instance is there: a
+        // database of that name alone is somebody else's.
+        let Some(role) = c
+            .query_opt(
+                "SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname = $1",
+                &[&name],
+            )
+            .map_err(|e| e.to_string())?
+        else {
+            return Ok(());
+        };
+        let ours = match role.get::<_, Option<String>>(0) {
+            Some(whose) => whose == mark,
+            None => unmarked,
+        };
+        if !ours {
+            eprintln!(
+                "platform: the role and the database {name} of the cell were not made for instance {id}: they stay as they are"
+            );
+            return Ok(());
+        }
         c.batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
             .map_err(|e| e.to_string())?;
         c.batch_execute(&format!("DROP ROLE IF EXISTS {name}"))
@@ -522,7 +615,7 @@ impl Provisioner for Sliplane {
         on_service: OnService,
     ) -> Result<Provisioned, String> {
         progress("Creating the database");
-        let urls = self.cell.create_database(&spec.slug)?;
+        let urls = self.cell.create_database(&spec.id, &spec.slug)?;
         let mut service_id: Option<String> = None;
         let result = (|| {
             progress("Creating your admin account");
@@ -628,7 +721,7 @@ impl Provisioner for Sliplane {
             if let Some(id) = &service_id {
                 let _ = self.delete_service(&spec.slug, id);
             }
-            let _ = self.cell.drop_database(&spec.slug);
+            let _ = self.cell.drop_database(&spec.id, &spec.slug, false);
         }
         result
     }
@@ -703,13 +796,24 @@ impl Provisioner for Sliplane {
         self.health.check(&format!("https://{domain}"))
     }
 
-    fn delete(&self, slug: &str, external_id: &str, progress: Progress) -> Result<(), String> {
+    fn name_taken(&self, slug: &str) -> Result<bool, String> {
+        self.cell.holds(slug)
+    }
+
+    fn delete(
+        &self,
+        id: &str,
+        slug: &str,
+        external_id: &str,
+        progress: Progress,
+    ) -> Result<(), String> {
         if !external_id.is_empty() {
             progress("Removing the service");
             self.delete_service(slug, external_id)?;
         }
         progress("Removing the database");
-        self.cell.drop_database(slug)
+        // A service is made after its database, so a record that knows one had a database made.
+        self.cell.drop_database(id, slug, !external_id.is_empty())
     }
 }
 
@@ -853,12 +957,18 @@ mod tests {
         }
     }
 
+    /// Writes down what it is asked. Whose a database is is decided in SQL, so the tests of that
+    /// are the ones with a real PostgreSQL below.
     #[derive(Default)]
     struct FakeCell {
         log: Mutex<Vec<String>>,
+        asked: Mutex<Vec<(String, bool)>>,
     }
     impl CellDb for FakeCell {
-        fn create_database(&self, slug: &str) -> Result<DbUrls, String> {
+        fn holds(&self, slug: &str) -> Result<bool, String> {
+            Ok(slug == "held")
+        }
+        fn create_database(&self, _: &str, slug: &str) -> Result<DbUrls, String> {
             self.log.lock().unwrap().push(format!("create {slug}"));
             Ok(DbUrls {
                 instance: format!("postgres://obop_{slug}:pw@db.internal:5432/obop_{slug}"),
@@ -870,8 +980,9 @@ mod tests {
             self.log.lock().unwrap().push(format!("admin {email}"));
             Ok(())
         }
-        fn drop_database(&self, slug: &str) -> Result<(), String> {
+        fn drop_database(&self, id: &str, slug: &str, unmarked: bool) -> Result<(), String> {
             self.log.lock().unwrap().push(format!("drop {slug}"));
+            self.asked.lock().unwrap().push((id.into(), unmarked));
             Ok(())
         }
     }
@@ -896,8 +1007,11 @@ mod tests {
     const LIVE: &str = r#"{"status":"live"}"#;
     const NOOP: Progress<'static> = &|_| {};
 
+    const ID: &str = "0199b0c4-7e5e-7d31-8a6f-5a3c9d1e2f40";
+
     fn spec() -> InstanceSpec {
         InstanceSpec {
+            id: ID.into(),
             slug: "acme".into(),
             owner_email: "ada@example.test".into(),
             password_hash: "$argon2id$v=19$x".into(),
@@ -1228,7 +1342,7 @@ mod tests {
             .push(Ok(r#"{"name":"hangar"}"#.into()));
         let s = Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell.clone());
         assert!(
-            s.delete("acme", "service_9", NOOP)
+            s.delete(ID, "acme", "service_9", NOOP)
                 .unwrap_err()
                 .contains("refusing")
         );
@@ -1244,13 +1358,36 @@ mod tests {
             .lock()
             .unwrap()
             .extend([Ok(r#"{"name":"obop-acme"}"#.into()), Ok("{}".into())]);
-        s.delete("acme", "service_9", NOOP).unwrap();
+        s.delete(ID, "acme", "service_9", NOOP).unwrap();
         assert!(
             runner.calls.lock().unwrap()[2]
                 .join(" ")
                 .contains("services delete")
         );
         assert_eq!(*cell.log.lock().unwrap(), ["drop acme"]);
+    }
+
+    #[test]
+    fn a_database_without_a_mark_goes_only_with_a_record_that_knows_its_service() {
+        let (runner, cell) = (
+            Arc::new(FakeRunner::default()),
+            Arc::new(FakeCell::default()),
+        );
+        let s = Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell.clone());
+        // A set-up that failed before it had a service.
+        s.delete(ID, "acme", "", NOOP).unwrap();
+        runner
+            .reply
+            .lock()
+            .unwrap()
+            .extend([Ok(r#"{"name":"obop-acme"}"#.into()), Ok("{}".into())]);
+        s.delete(ID, "acme", "service_9", NOOP).unwrap();
+        assert_eq!(
+            *cell.asked.lock().unwrap(),
+            [(ID.to_string(), false), (ID.to_string(), true)]
+        );
+        assert_eq!(s.name_taken("held"), Ok(true));
+        assert_eq!(s.name_taken("acme"), Ok(false));
     }
 
     #[test]
@@ -1376,7 +1513,7 @@ mod tests {
             .unwrap()
             .push(Err("code: not_found".into()));
         Sliplane::new(cfg(Source::Image("i".into())), runner, cell.clone())
-            .delete("acme", "service_9", NOOP)
+            .delete(ID, "acme", "service_9", NOOP)
             .unwrap();
         assert_eq!(*cell.log.lock().unwrap(), ["drop acme"]);
     }
@@ -1387,6 +1524,9 @@ mod tests {
         assert!(ident("a; DROP DATABASE x").is_err());
         assert!(ident("").is_err());
         assert!(ident("Acme").is_err());
+        assert_eq!(mark(ID).unwrap(), format!("obop instance {ID}"));
+        assert!(mark("x'; DROP DATABASE y; --").is_err());
+        assert!(mark("").is_err());
         assert_eq!(
             split_url("postgres://u:p@host:5432/db").unwrap().0,
             "host:5432"
@@ -1404,7 +1544,9 @@ mod tests {
             instance_host: None,
         };
         let slug = format!("t{}", std::process::id());
-        let url = cell.create_database(&slug).unwrap().control;
+        assert_eq!(cell.holds(&slug), Ok(false));
+        let url = cell.create_database(ID, &slug).unwrap().control;
+        assert_eq!(cell.holds(&slug), Ok(true));
         let auth = Auth::with_test_params(obop_storage::open(&url).unwrap());
         auth.create_user_hashed(
             "a@b.test",
@@ -1414,8 +1556,92 @@ mod tests {
         )
         .unwrap();
         assert_eq!(auth.user_count(), 1);
-        cell.drop_database(&slug).unwrap();
+        cell.drop_database(ID, &slug, false).unwrap();
         assert!(obop_storage::open(&url).is_err(), "the database is gone");
+        assert_eq!(cell.holds(&slug), Ok(false));
+        // Once more is fine: it is gone.
+        cell.drop_database(ID, &slug, true).unwrap();
+    }
+
+    /// The whole of a set-up whose name an instance from elsewhere has: it fails, its clean-up and
+    /// the deletion that follows ask for the name to be removed, and the other instance keeps its
+    /// database. Against a real PostgreSQL, as above.
+    #[test]
+    fn a_set_up_never_takes_away_a_database_that_was_there_before_it() {
+        let Ok(admin) = std::env::var("OBOP_TEST_POSTGRES_URL") else {
+            return;
+        };
+        let slug = format!("f{}", std::process::id());
+        let name = ident(&slug).unwrap();
+        let cell = || PgCell {
+            admin_url: admin.clone(),
+            instance_host: None,
+        };
+        let mut c = obop_storage::tls::connect(&admin).unwrap();
+        let there = |c: &mut postgres::Client| there_is(c, &name).unwrap();
+        let mut sp = spec();
+        sp.slug = slug.clone();
+        // (how the other instance is marked, whether it has a role)
+        let other = "obop instance 0199b0c4-0000-7000-8000-000000000001";
+        for (comment, role) in [(None, true), (Some(other), true), (None, false)] {
+            if role {
+                c.batch_execute(&format!("CREATE ROLE {name} LOGIN PASSWORD 'x'"))
+                    .unwrap();
+                if let Some(m) = comment {
+                    c.batch_execute(&format!("COMMENT ON ROLE {name} IS '{m}'"))
+                        .unwrap();
+                }
+            }
+            c.batch_execute(&format!("CREATE DATABASE {name}")).unwrap();
+            let runner = Arc::new(FakeRunner::default());
+            let s = Sliplane::new(
+                cfg(Source::Image("i".into())),
+                runner.clone(),
+                Arc::new(cell()),
+            );
+            assert_eq!(s.name_taken(&slug), Ok(true));
+            let e = s.create(&sp, NOOP).unwrap_err();
+            assert!(e.contains("already has"), "{e}");
+            // What the control plane does after a failed attempt, and when the person deletes the
+            // instance that could not be set up.
+            for _ in 0..2 {
+                s.delete(ID, &slug, "", NOOP).unwrap();
+            }
+            assert!(
+                runner.calls.lock().unwrap().is_empty(),
+                "no service was made"
+            );
+            assert!(there(&mut c), "{comment:?}, role {role}: still there");
+            // The mark of another instance holds even against a record that knows a service.
+            if comment.is_some() {
+                cell().drop_database(ID, &slug, true).unwrap();
+                assert!(there(&mut c), "another instance's");
+            }
+            c.batch_execute(&format!("DROP DATABASE {name}")).unwrap();
+            if role {
+                c.batch_execute(&format!("DROP ROLE {name}")).unwrap();
+            }
+        }
+        // An instance from before there were marks: its own record knows its service.
+        c.batch_execute(&format!("CREATE ROLE {name} LOGIN PASSWORD 'x'"))
+            .unwrap();
+        c.batch_execute(&format!("CREATE DATABASE {name} OWNER {name}"))
+            .unwrap();
+        cell().drop_database(ID, &slug, true).unwrap();
+        assert!(!there(&mut c));
+    }
+
+    #[test]
+    fn the_service_the_cell_runs_as_is_a_name_that_is_taken() {
+        let cell = PgCell {
+            admin_url: "postgres://admin:x@db.example.test:5432/postgres".into(),
+            instance_host: Some("obop-cell-ab12.internal:5432".into()),
+        };
+        // Answered without a connection: the host of this cell does not exist.
+        assert_eq!(cell.holds("cell"), Ok(true));
+        assert!(is_service_host("obop-cell.internal:5432", "obop-cell"));
+        assert!(!is_service_host("obop-cellar.internal", "obop-cell"));
+        assert!(!is_service_host("db.example.test", "obop-cell"));
     }
     struct Healthy(Mutex<Vec<String>>, Result<(), String>);
     impl Health for Healthy {
