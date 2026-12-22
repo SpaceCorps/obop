@@ -43,6 +43,11 @@ COPY src/design ./design
 COPY docs/MODULES.md /docs/MODULES.md
 # The website reports the core version, which is the workspace version in Cargo.toml (D55).
 COPY src/Cargo.toml ./Cargo.toml
+# The website built into the image names no forum: a control plane runs without one unless it is
+# started with OBOP_COMMUNITY on, and then the image is built with --build-arg OBOP_SITE_FORUM=1 (the
+# sitemap index and robots.txt then name /community/sitemap.xml). docs/DEPLOY.md "The free trial".
+ARG OBOP_SITE_FORUM=0
+ENV OBOP_SITE_FORUM=${OBOP_SITE_FORUM}
 RUN corepack prepare pnpm@12.6.0 --activate \
  && pnpm install --frozen-lockfile --filter '!@obop/mileage-app' --filter '!@obop/host-app' --filter '!@obop/ui-native' --filter '!@obop/storybook' \
  && OBOP_ADMIN_BASE=/admin/ pnpm --filter @obop/backoffice exec vp build \

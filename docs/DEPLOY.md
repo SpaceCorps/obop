@@ -572,6 +572,82 @@ Each item is a row of `docs/ISSUES.md` section Z, which says who can close it. N
 - **Payments and plans, in the code.** Reading the subscription's own `status` from Stripe (Z28): only `customer.subscription.deleted` suspends, so an update whose status is `unpaid` or `paused` changes nothing, and an `invoice.paid` made after a cancellation (a customer paying an old open invoice, for instance) still brings a suspended instance back. A grace period or a `paid_until` check for a `past_due` instance: its key stays open until Stripe ends the subscription (Z27). A check of a price against Stripe (Z29). A "pay now" for an `awaiting_payment` instance, which expires after 48 hours (21 days with a subscription; Z31). A Checkout page that stays payable after its instance expired or was deleted (Z25): a late payment is cancelled and flagged, and refunded by hand. Finding an instance from the subscription's metadata when `checkout.session.completed` was lost for good. Deleting the ids of applied events (one row stays for each). A bot check on sign-up (Z30).
 - **Instances and the proxy, in the code.** Stopping an instance's service when it is suspended (see the owner's items). Rotating the proxy's master key (`OBOP_LLMPROXY_MASTER_KEY` is read once at start and keys already made keep working) and replacing one instance's AI key (Z36): an exposed key can be blocked, which also stops that instance's AI, or the instance can be made again; nothing makes a new key and puts it into the running service. A Sliplane CLI that is given secrets on its command line (`--secret-env NAME=value`; its `--secret-env-file` option was not used because the file format could not be checked without an account; what the CLI prints back is stripped of secrets before it is stored or shown; Z35). A stop inside the few seconds of Sliplane's `services create` call itself, before its answer has been read (Z26): the service `obop-<slug>` then exists and no record names it, so the next attempt meets that name; what Sliplane does with a second service of the same name was not checked against a real account, and the service is deleted by hand in Sliplane. Pushing a plan's changed model list into a running instance's environment: the proxy enforces the models, and the instance's own list is read at start. Counters that an alert could use (Z38), a measure of capacity (Z39) and a measure of cost (Z40).
 
+## The free trial (OR-53)
+
+Status: an instruction of the owner of 2026-12-22, recorded as OR-53 in `docs/DECISIONS.md`. It does not ratify D110 or any paid plan, and the conditions that OR-20 sets for a free sandbox are not all met (see "Not covered" below and `docs/ISSUES.md` section AA). The hosted service of OR-22 is still planned, not offered or charged.
+
+A control plane that is started with `OBOP_TRIAL_DAYS` offers a **free trial**: a signed-in account starts one instance with no payment card, the provisioner makes it at once (on Sliplane: a database in the shared cell and a service from the image), and the control plane deletes it when its time is up, with the teardown of a deletion the person asked for. It is for trying obop, not for running a business (the terms draft says so). Without `OBOP_TRIAL_DAYS` nothing in this section applies and the control plane behaves as before.
+
+### Settings
+
+| Variable | Meaning |
+| --- | --- |
+| `OBOP_TRIAL_DAYS` | 1 to 90. Switches the trial on and says how long a trial instance lives. A value that is not a whole number in that range stops the start. |
+| `OBOP_TRIAL_MAX_INSTANCES` | 0 to 1,000, default 10. How many trial instances may exist on this control plane at once. Every trial that is not `deleted` counts (one that failed, or is being deleted, still holds a service or a database), so this is what keeps the trials from filling the server. The next one is refused with "free trials are full right now, try again later". **0 closes the trial to new starts** (see "Stopping new trials"). |
+| `OBOP_TRIAL_PER_ACCOUNT_PER_DAY` | 1 to 100, default 5. How many trials one account may start in 24 hours. A start that is refused for another reason (the name is taken, the server is full, the account has one already) does not use up a try. |
+| `OBOP_COMMUNITY` | `0`, `off`, `false` or `no` leaves the forum and the status page out of `platform serve`: `/community` and `/status` answer 404 and the start says so. Unset or anything else keeps them, as before. The website built into the image names neither (`OBOP_SITE_FORUM=0`, a build argument of the `Dockerfile`; build with `--build-arg OBOP_SITE_FORUM=1` for a control plane that runs the forum). |
+
+The two limits without `OBOP_TRIAL_DAYS` stop the start (there would be no trial to limit). `OBOP_PLATFORM_SIGNUPS_PER_HOUR` and `OBOP_TRUST_PROXY` ("Signing up" above) apply to the sign-ups that lead to trials: behind a proxy set `OBOP_TRUST_PROXY=1`, or every visitor shares one address and the limit of five an hour is shared by everyone.
+
+### What a trial is
+
+- **One live trial per account.** A second is refused ("you already have a free trial; delete it to start another"). Deleting the trial gives the place back at once.
+- **The same instance as any other.** It is the image the control plane starts instances from (`OBOP_IMAGE`): the same back office and modules, at its own address (`obop-<name>.sliplane.app`, from the name the person gave). It has **no AI key** (the assistant says it is not set up), no plan to change, no billing portal and never a subscription.
+- **It ends.** `trial_ends_at` is set when the call is accepted, `OBOP_TRIAL_DAYS` days later. The reconciler (`recover`, every five minutes) starts the deletion of a trial that has run out while it is `running` or `failed`; one that is still being set up is let finish first. The service and the database of the instance are removed. The control plane keeps its own record of it (owner, name, address, dates), marked `deleted`. Nothing is exported first: the person copies out what they want to keep, and the sign-up app shows the end date. The end does not depend on the setting: a trial that was started keeps its end when `OBOP_TRIAL_DAYS` is removed.
+- **What the sign-up app shows.** "Try it free for N days. No card needed." on the account form, the trial card above any paid plans (alone, when plans cannot be bought), the badge "Free trial" and "The trial ends on ..." on the instance. `GET /api/platform/plans` adds `trial` (`{days, open}`; `open` is false while the server is full), `billing` and `plans_open` (false when paid plans cannot be bought, that is with a trial and without Stripe); the answer is cached for 60 seconds, and older sign-up apps ignore the new keys.
+- **Paid plans.** With a trial and without Stripe settings every paid plan is refused ("paid plans are not open yet, start the free trial"), so the trial is the only thing a person can start. With both, the trial and the paid plans sit side by side, and a trial does not count toward the instance cap of a paid plan.
+
+### Putting it on obop.dev (Sliplane)
+
+obop.dev is the service `obop-platform` (`service_b742y402mvyx`, project `project_2x9d8q51m9lt`, account `spacecorps`). It was built from the repository and serves the static website with nginx (`src/deploy/site.Dockerfile`). Sliplane cannot change a service between a repository build and a registry image (the API answers 409), and the secrets of this service (`OBOP_SECRET_KEY`, `SLIPLANE_API_KEY`, `OBOP_CELL_ADMIN_URL`) can only be read from inside it. So it stays a repository build, and builds `src/deploy/control.Dockerfile`, which is `FROM ghcr.io/spacecorps/obop:main` and compiles nothing: the control plane is the published image started as `obop platform serve`. The service keeps its secrets, its volume and its two domains.
+
+1. **Wait for the image.** The `image` workflow publishes `ghcr.io/spacecorps/obop:<commit>` for every commit on `main` and then moves `:main`. Take the commit that holds this section (its Actions summary prints the tag) and wait until the run is green: the Dockerfile pulls `:main`, and instances start from the commit tag you pass below.
+2. **Point the service at the Dockerfile and give it the settings** (PowerShell; `-a spacecorps` goes after the subcommand). The new database file `control.db` keeps the old sign-up's file (`/data/platform.db`, never read by the work described here) out of the new control plane:
+
+    ```powershell
+    $sha = "<the commit tag>"
+    sliplane services update -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx `
+      --dockerfile src/deploy/control.Dockerfile --auto-deploy false --deploy-include-paths src/deploy/control.Dockerfile `
+      --cmd 'obop platform serve --addr 0.0.0.0:8080 --static /srv/site --provisioner sliplane --db sqlite:///data/control.db --trust-proxy' `
+      --merge-env --env OBOP_IMAGE=ghcr.io/spacecorps/obop:$sha --env OBOP_TRIAL_DAYS=14 --env OBOP_TRIAL_MAX_INSTANCES=5 --env OBOP_COMMUNITY=0
+    sliplane services delete-env -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --key OBOP_REPO
+    sliplane services delete-env -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --key OBOP_BRANCH
+    sliplane services deploy -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --wait
+    ```
+
+    Five trials at once is a start, not a measurement: the server (2 vCPU, 8 GB) also holds the owner's production instance and the cell database. After the first trials read `sliplane servers metrics -a spacecorps --server-id server_cuu3vdd2ddv3` and raise the limit when there is room. `--merge-env` keeps every variable that is not listed, the secrets included. When both `OBOP_REPO` and `OBOP_IMAGE` are set the image wins, so the two `delete-env` calls only tidy up. Automatic deploys are off, because the service no longer builds the website: a deploy is a decision.
+3. **Look at the log** (`sliplane services logs -a spacecorps ...`). The start prints the trial it offers (days and limits) and that the forum and status page are off. A refusal to start names the setting.
+4. **Try it as a stranger would**, with an address of your own: the home page's "Try it free", create an account, start a trial, open the instance at its `sliplane.app` address, sign in with the same email and password, delete the trial, and check in Sliplane that the service and the database are gone. Only then tell anyone.
+
+**Stopping new trials** without taking the site down: set `OBOP_TRIAL_MAX_INSTANCES=0` and deploy.
+
+```powershell
+sliplane services set-env -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --key OBOP_TRIAL_MAX_INSTANCES --value 0
+sliplane services deploy -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --wait
+```
+
+The sign-up app then says that trials are full, nobody can start one, and the trials that run keep their end and are deleted when it comes. **Do not remove `OBOP_TRIAL_DAYS` to stop them:** a control plane with neither a trial nor Stripe settings makes free instances for anyone with no end (its mode for local development; the start warns about it), which is what obop.dev's old sign-up did. To end the running trials at once, delete them in the sign-up app (each person's own) or by their service names in Sliplane.
+
+**Going back to the static website:**
+
+```powershell
+sliplane services update -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx `
+  --dockerfile src/deploy/site.Dockerfile --cmd 'nginx -g "daemon off;"' --auto-deploy true
+sliplane services deploy -a spacecorps --project-id project_2x9d8q51m9lt --service-id service_b742y402mvyx --wait
+```
+
+The website's "Try it free" buttons then lead to `/app/`, which nginx answers with 404 (`src/deploy/site.nginx.conf`); trial instances that exist keep running as services of their own until they are deleted in Sliplane.
+
+### Not covered
+
+- **Who signs up is not checked.** No email address is confirmed, there is no CAPTCHA and no allow-list; the limits are five sign-ups an hour for each client address, one live trial for each account and `OBOP_TRIAL_MAX_INSTANCES` trials at once (`docs/ISSUES.md` AA1).
+- **A trial instance can reach the outside world.** It runs the same image with the same settings as any instance: the connectors (webhooks, OAuth) and outbound mail work as in any instance, and nothing blocks them. OR-20 asks for outbound mail to be blocked in a free sandbox (AA2).
+- **No legal review.** The terms and the privacy notice are drafts in English only, not reviewed by counsel; no data processing agreement, list of subprocessors or sanctions screening exists (AA3).
+- **Capacity.** A trial instance is a service on the Sliplane server that also holds the control plane, the cell database and other services; nothing limits what one instance uses beyond what Sliplane gives a service (AA4). Size `OBOP_TRIAL_MAX_INSTANCES` to what the server has room for.
+- **No AI in a trial,** no upgrade from a trial to a paid plan (a person starts a new instance on a plan), no reminder before the trial ends, and no command that deletes a control plane account (AA5 to AA7).
+- **Instance addresses** are `obop-<name>.sliplane.app`; a wildcard such as `*.obop.dev` needs DNS that nobody has set up (AA8).
+- **It has not run on a real Sliplane for long.** The tests use the fake provisioner (`provision::Fake`): the first real trial is the test, so watch it.
+
 ## Health and metrics (D67)
 
 Three read-only routes on every instance, served next to the API (so a `--static` backoffice or the public site never hides them):
