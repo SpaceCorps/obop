@@ -7,7 +7,10 @@ const PASSWORD = "e2e platform password";
 async function signUp(page: Page, email: string) {
   await page.goto(`${platformUrl()}/app/`);
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
+  // The sign-up form asks for the password twice, so "Password" alone would name two boxes. The
+  // label also holds the mark of a required field ("Password *"), which rules out `exact`.
+  await page.getByLabel(/^Password/).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
 }
@@ -57,7 +60,8 @@ test.describe("sign-up app", () => {
     await page.goto(`${platformUrl()}/app/`);
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
     await expect(page.getByLabel("Email")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(page.getByLabel(/^Password/)).toBeVisible();
+    await expect(page.getByLabel("Confirm password")).toBeVisible();
     await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
     const body = page.locator("body");
     await expect(body).not.toContainText(/free while in beta/i);
@@ -65,8 +69,31 @@ test.describe("sign-up app", () => {
     // The other mode of the form says neither.
     await page.getByRole("button", { name: "I already have an account" }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    // Signing in asks for the password once.
+    await expect(page.getByLabel("Confirm password")).toHaveCount(0);
     await expect(body).not.toContainText(/free while in beta/i);
     await expect(body).not.toContainText("obop.dev");
+  });
+
+  // Asked for by the owner on 2026-12-22, who saw one box on the live page: a typing slip in the
+  // only box would lock a person out of an account they just made.
+  test("asks for the password twice, and sends nothing until the two agree", async ({
+    page,
+    uid,
+  }) => {
+    await page.goto(`${platformUrl()}/app/`);
+    await page.getByLabel("Email").fill(emailFor(uid));
+    await page.getByLabel(/^Password/).fill(PASSWORD);
+    await page.getByLabel("Confirm password").fill(`${PASSWORD} x`);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText("The passwords do not match.")).toBeVisible();
+    await expect(page.getByLabel("Confirm password")).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+
+    await page.getByLabel("Confirm password").fill(PASSWORD);
+    await expect(page.getByText("The passwords do not match.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
   });
 });
 

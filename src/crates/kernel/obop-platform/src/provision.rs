@@ -102,6 +102,14 @@ pub trait Provisioner: Send + Sync {
     fn image(&self) -> Option<String> {
         None
     }
+    /// Where an instance of this provisioner serves its back office, after its address. An
+    /// instance started from the image has its public site at `/` and the back office under
+    /// `/admin/` (`--public-site`); the sign-up app links there, so that a person who came to try
+    /// obop does not land on a public site that is empty on a new instance (docs/ISSUES.md AA15).
+    /// The path starts and, but for the root, ends with a slash.
+    fn admin_path(&self) -> &'static str {
+        "/admin/"
+    }
     /// Move a running instance to `image` (a full reference such as
     /// `ghcr.io/spacecorps/obop:<commit>`): redeploy it and return only when the new version
     /// answers its health check. An error means the instance may be down or on either version;
@@ -288,6 +296,11 @@ impl Local {
 }
 
 impl Provisioner for Local {
+    /// `obop serve` without `--public-site`: the back office is the site at `/`.
+    fn admin_path(&self) -> &'static str {
+        "/"
+    }
+
     fn create(&self, spec: &InstanceSpec, progress: Progress) -> Result<Provisioned, String> {
         progress("Preparing the database");
         std::fs::create_dir_all(&self.data_dir).map_err(|e| e.to_string())?;

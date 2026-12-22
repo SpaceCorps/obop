@@ -1593,6 +1593,15 @@ pub fn resolve_image(arg: &str, current: Option<&str>) -> String {
     format!("{repo}:{}", arg.trim_start_matches(':'))
 }
 
+/// The address of an instance's back office: its address and the provisioner's path
+/// (`Provisioner::admin_path`). Empty while the instance has no address.
+fn admin_url(url: &str, path: &str) -> String {
+    if url.is_empty() {
+        return String::new();
+    }
+    format!("{}{path}", url.trim_end_matches('/'))
+}
+
 /// Adapter that lets the HTTP layer drive the platform.
 pub struct Api(pub Arc<Platform>);
 
@@ -1623,7 +1632,18 @@ impl obop_http::PlatformApi for Api {
         Platform::me(&self.0, token)
     }
     fn list(&self, token: &str) -> Result<Vec<J>, String> {
-        Platform::list(&self.0, token).map(|v| v.iter().map(Instance::to_json).collect())
+        let path = self.0.provisioner.admin_path();
+        Platform::list(&self.0, token).map(|v| {
+            v.iter()
+                .map(|i| {
+                    let mut j = i.to_json();
+                    // Where the person signs in to the instance: its back office, which is not
+                    // always at the address itself (`Provisioner::admin_path`).
+                    j["admin_url"] = J::from(admin_url(&i.url, path));
+                    j
+                })
+                .collect()
+        })
     }
     fn create(&self, token: &str, name: &str) -> Result<J, String> {
         Platform::create_instance(&self.0, token, name).map(|i| i.to_json())
