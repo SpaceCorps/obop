@@ -241,9 +241,12 @@ export function WeekBoard(p: ModelPageProps) {
               disabled={!unpublished.length || publishing}
               onClick={() => setAsking(true)}
             >
-              {unpublished.length
-                ? t("Publish week ({count})", { count: unpublished.length })
-                : t("Week published")}
+              {/* Each publish reloads the week: "published" is only said of a week that is loaded. */}
+              {shifts === null || publishing || error
+                ? t("Publish week")
+                : unpublished.length
+                  ? t("Publish week ({count})", { count: unpublished.length })
+                  : t("Week published")}
             </Button>
           )}
         </div>
