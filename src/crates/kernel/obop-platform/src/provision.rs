@@ -50,6 +50,9 @@ impl AiEnv {
 
 #[derive(Debug, Clone)]
 pub struct InstanceSpec {
+    /// The id of the instance's record. What a provisioner makes in a place it shares with others
+    /// is marked with it, so that only that is ever taken away again.
+    pub id: String,
     pub slug: String,
     pub owner_email: String,
     /// Argon2id hash of the owner's password: the instance's first admin gets the same login.
@@ -96,7 +99,22 @@ pub trait Provisioner: Send + Sync {
     ) -> Result<Provisioned, String> {
         self.create(spec, progress)
     }
-    fn delete(&self, slug: &str, external_id: &str, progress: Progress) -> Result<(), String>;
+    /// Whether something that has no record here holds the name already, where the instances
+    /// live. Asked before a record is made, so the person can choose another name; a set-up that
+    /// meets such a name fails, and leaves what holds it alone.
+    fn name_taken(&self, _slug: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+    /// Remove what was made for the instance `id` (its record), and nothing else: a failed set-up
+    /// is cleaned up with this, and its name can be that of something it did not make.
+    /// `external_id` is empty when no service was made for it.
+    fn delete(
+        &self,
+        id: &str,
+        slug: &str,
+        external_id: &str,
+        progress: Progress,
+    ) -> Result<(), String>;
     /// The image new instances start from, when the provisioner runs images (recorded with each
     /// instance, so an upgrade knows what it replaces).
     fn image(&self) -> Option<String> {
@@ -168,6 +186,10 @@ pub struct Fake {
     pub coming_up: Mutex<()>,
     /// The `external_id` each successful `delete` was given, in order.
     pub deleted_ids: Mutex<Vec<String>>,
+    /// The names something without a record holds (`name_taken`).
+    pub held: Mutex<Vec<String>>,
+    /// Fail `name_taken` with this message (a cell that does not answer).
+    pub held_fail: Mutex<Option<String>>,
 }
 
 impl Fake {
@@ -252,7 +274,20 @@ impl Provisioner for Fake {
         Ok(())
     }
 
-    fn delete(&self, slug: &str, external_id: &str, progress: Progress) -> Result<(), String> {
+    fn name_taken(&self, slug: &str) -> Result<bool, String> {
+        if let Some(e) = self.held_fail.lock().unwrap().clone() {
+            return Err(e);
+        }
+        Ok(self.held.lock().unwrap().iter().any(|h| h == slug))
+    }
+
+    fn delete(
+        &self,
+        _: &str,
+        slug: &str,
+        external_id: &str,
+        progress: Progress,
+    ) -> Result<(), String> {
         progress("Removing the instance");
         std::thread::sleep(*self.delete_delay.lock().unwrap());
         if let Some(e) = self.delete_fail.lock().unwrap().clone() {
@@ -377,7 +412,13 @@ impl Provisioner for Local {
         Err("the instance did not start listening".into())
     }
 
-    fn delete(&self, slug: &str, _: &str, progress: Progress) -> Result<(), String> {
+    /// A database file of that name is there. No instance on record has the name when this is
+    /// asked, so the file is from elsewhere (another control plane's records, the same folder).
+    fn name_taken(&self, slug: &str) -> Result<bool, String> {
+        Ok(self.db_path(slug).exists())
+    }
+
+    fn delete(&self, _: &str, slug: &str, _: &str, progress: Progress) -> Result<(), String> {
         progress("Stopping the server and removing its data");
         if let Some(mut c) = self.children.lock().unwrap().remove(slug) {
             let _ = c.kill();

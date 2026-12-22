@@ -531,6 +531,7 @@ impl Platform {
                 if cap == 1 { "" } else { "s" }
             ));
         }
+        self.refuse_a_held_name(&slug)?;
         self.auth.password_hash(&owner).ok_or("account not found")?;
         let id = uuid::Uuid::now_v7().to_string();
         let status = if billing.is_some() {
@@ -600,6 +601,24 @@ impl Platform {
         );
         f.insert("created_at".into(), J::from(self.clock()));
         f
+    }
+
+    /// Refuse a name that is free on the records and held where the instances live, by something
+    /// this control plane did not make (an instance from before its records). Asked last, under
+    /// the lock of the names, so one call at a time reaches the provisioner. One that cannot
+    /// answer refuses nothing: the set-up meets the name, fails, and leaves what holds it alone.
+    pub(crate) fn refuse_a_held_name(&self, slug: &str) -> Result<(), String> {
+        match self.provisioner.name_taken(slug) {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(format!("the name {slug} is taken")),
+            Err(e) => {
+                eprintln!(
+                    "platform: could not check whether the name {slug} is free: {}",
+                    recovery::redact(&e)
+                );
+                Ok(())
+            }
+        }
     }
 
     /// `awaiting_payment` to `provisioning`, once: two events (the checkout and the first
@@ -694,6 +713,7 @@ impl Platform {
             });
         }
         let spec = InstanceSpec {
+            id: id.to_string(),
             slug,
             owner_email: owner,
             password_hash: hash,
@@ -2196,7 +2216,13 @@ mod tests {
                     url: "u".into(),
                 })
             }
-            fn delete(&self, _: &str, _: &str, _: provision::Progress) -> Result<(), String> {
+            fn delete(
+                &self,
+                _: &str,
+                _: &str,
+                _: &str,
+                _: provision::Progress,
+            ) -> Result<(), String> {
                 Ok(())
             }
         }

@@ -580,8 +580,9 @@ impl Platform {
     }
 
     /// Whatever a failed attempt left: the provisioner's half (a service, a database; the
-    /// provisioner's `delete` finds them by name and is safe on what does not exist) and the
-    /// AI key. A key the proxy would not delete is remembered and retried by the reconciler.
+    /// provisioner's `delete` takes away what was made for this record and is safe on what does
+    /// not exist) and the AI key. A key the proxy would not delete is remembered and retried by
+    /// the reconciler.
     fn clean_up_attempt(&self, id: &str) {
         self.clean_up_service(id);
         self.drop_key(id);
@@ -593,7 +594,7 @@ impl Platform {
         };
         let g = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
         let (slug, ext) = (g("slug"), g("external_id"));
-        if let Err(e) = self.provisioner.delete(&slug, &ext, &|_| {}) {
+        if let Err(e) = self.provisioner.delete(id, &slug, &ext, &|_| {}) {
             eprintln!(
                 "platform: cleaning up after a failed set-up of instance {id}: {}",
                 redact(&e)
@@ -632,7 +633,7 @@ impl Platform {
         let torn = if never_started {
             Ok(())
         } else {
-            self.provisioner.delete(&slug, &ext, &report)
+            self.provisioner.delete(id, &slug, &ext, &report)
         };
         let mut patch = Fields::new();
         patch.insert("phase".into(), J::from(""));
