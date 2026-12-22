@@ -15,6 +15,7 @@
 
 use crate::app::App;
 use obop_commands::{Principal, Surface, Value, Vault};
+use obop_pkg::{Bundled, Marketplace};
 use serde_json::{Value as J, json};
 
 const USER_GROUP: &str = "equipment.user";
@@ -27,6 +28,9 @@ fn app() -> App {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/equipment.toml");
     let package = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let app = App::new();
+    app.installer
+        .install(&Bundled.fetch("hr").unwrap(), "marketplace", "test")
+        .unwrap_or_else(|e| panic!("hr: {e}"));
     app.installer
         .install(&package, "upload", "test")
         .unwrap_or_else(|e| panic!("equipment does not install: {e}"));
