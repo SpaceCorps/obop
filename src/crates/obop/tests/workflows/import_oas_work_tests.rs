@@ -65,7 +65,7 @@ fn by<'a>(rows: &'a [Rec], field: &str, value: &str) -> &'a Rec {
         .unwrap_or_else(|| panic!("no {field} {value} in {rows:?}"))
 }
 
-fn entry<'a>(rows: &'a [Rec], oas_id: i64) -> &'a Rec {
+fn entry(rows: &[Rec], oas_id: i64) -> &Rec {
     let want = format!("OAS entry {oas_id}");
     rows.iter()
         .find(|(_, r)| {
