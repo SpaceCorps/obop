@@ -815,15 +815,47 @@ fn invoices(cx: &mut Ctx<'_>, pl: &Plan<'_>, r: &mut Row) -> Result<(), String> 
     for (i, id) in &open {
         close(cx, pl, i, id).map_err(|e| format!("invoice {}: {e}", i.label()))?;
     }
+    for i in &pl.invoices {
+        if let Some((id, _)) = cx.done("invoice", &i.id.to_string()) {
+            link_late_voucher(cx, pl, i, id)?;
+        }
+    }
     Ok(())
+}
+
+/// The imported move of an invoice's voucher.
+fn move_of(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice) -> Option<String> {
+    let v = pl.vouchers.get(&i.id)?;
+    cx.done("voucher", &v.to_string()).map(|x| x.0.clone())
+}
+
+/// Link an invoice of an earlier run to its voucher, when OAS approved the ledger draft only
+/// afterwards. An invoice that has a move already, also one booked in obop, is left alone.
+fn link_late_voucher(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), String> {
+    let Some(mid) = move_of(cx, pl, i) else {
+        return Ok(());
+    };
+    let backend = cx.app.store.backend();
+    if backend.get("invoice_posting", id)?.is_some() {
+        return Ok(());
+    }
+    let mut ops = vec![Op::Insert {
+        model: "invoice_posting".into(),
+        id: id.into(),
+        fields: fields(json!({"invoice_id": id, "move_id": mid})),
+    }];
+    if i.credits.is_some() && backend.get("invoice_credit", id)?.is_some() {
+        ops.push(Op::Merge {
+            model: "invoice_credit".into(),
+            id: id.into(),
+            patch: fields(json!({"move_id": mid})),
+        });
+    }
+    backend.apply(&ops).map_err(|e| e.to_string())
 }
 
 /// Make the draft the issued invoice it was in OAS, in one batch.
 fn close(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), String> {
-    let move_of = |invoice: i64| -> Option<String> {
-        let v = pl.vouchers.get(&invoice)?;
-        cx.done("voucher", &v.to_string()).map(|x| x.0.clone())
-    };
     let (net, vat) = (i.net()?, i.vat()?);
     let insert = |model: &str, v: J| Op::Insert {
         model: model.into(),
@@ -847,7 +879,7 @@ fn close(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), Strin
                    "issued_by": i.issued_by, "issued_at": i.issued_at}),
         ),
     ];
-    let mid = move_of(i.id);
+    let mid = move_of(cx, pl, i);
     if let Some(m) = &mid {
         ops.push(insert(
             "invoice_posting",

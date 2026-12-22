@@ -399,3 +399,38 @@ fn time_freed_by_a_later_credit_note_in_oas_is_freed_in_obop() {
     );
     assert_eq!(recs(&f.app, "invoice_credit").len(), 2);
 }
+
+#[test]
+fn a_voucher_that_comes_after_its_invoice_is_linked_by_the_next_run() {
+    let f = work_fix();
+    let c = Connection::open(&f.oas).unwrap();
+    // OAS approved the ledger draft of K1 only after the first run.
+    c.execute_batch(
+        "CREATE TABLE later AS SELECT * FROM voucher WHERE id = 3;
+         CREATE TABLE later_entry AS SELECT * FROM entry WHERE voucher_id = 3;
+         DELETE FROM entry WHERE voucher_id = 3;
+         DELETE FROM voucher WHERE id = 3;",
+    )
+    .unwrap();
+    let rep = ok(import(f.destination(), &admin(), &f.oas, &post(&f)));
+    assert!(
+        rep.to_string().contains("without a journal entry: K1, F2"),
+        "{rep}"
+    );
+    assert_eq!(recs(&f.app, "invoice_posting").len(), 1);
+    c.execute_batch(
+        "INSERT INTO voucher SELECT * FROM later; INSERT INTO entry SELECT * FROM later_entry;
+         DROP TABLE later; DROP TABLE later_entry;",
+    )
+    .unwrap();
+    ok(import(f.destination(), &later(), &f.oas, &post(&f)));
+    let inv = recs(&f.app, "invoice");
+    let k1 = &by(&inv, "number", "K1").0;
+    let moves = recs(&f.app, "accounting_move");
+    let want = J::from(by(&moves, "reference", "A3").0.as_str());
+    let links = recs(&f.app, "invoice_posting");
+    assert_eq!(links.len(), 2);
+    assert_eq!(by(&links, "invoice_id", k1).1["move_id"], want);
+    let credit = recs(&f.app, "invoice_credit");
+    assert_eq!(by(&credit, "credit_invoice_id", k1).1["move_id"], want);
+}
