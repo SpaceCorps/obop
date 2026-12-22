@@ -112,6 +112,13 @@ test.describe("governed fields in the UI", () => {
     await expect(alert).toBeVisible();
     await expect(alert).toContainText(/new/);
     await expect(page.locator(".toast").filter({ hasText: /new/ })).toBeVisible();
+    // The banner sits above the form body (directly under the sticky header).
+    const form = panelOf(page).locator("form");
+    const alertBox = await alert.boundingBox();
+    const formBox = await form.boundingBox();
+    expect(alertBox).toBeTruthy();
+    expect(formBox).toBeTruthy();
+    expect(alertBox!.y).toBeLessThan(formBox!.y);
     expect(await stateOf(api, model, rec.id)).toBe("doing");
   });
 
