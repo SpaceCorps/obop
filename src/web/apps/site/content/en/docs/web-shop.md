@@ -12,7 +12,7 @@ Install the `website` and `ecommerce` apps. In the backoffice, open a listing an
 
 Add alt text to every picture. The shop shows it to screen readers and uses it in social previews. Extra pictures go in the listing's gallery; pages and posts have a cover picture. Pictures become public only when their listing is published, and a gallery picture also only when it is marked published itself.
 
-Uploaded files live in the directory named by `OBOP_BLOB_DIR`; without it, in a directory `<file>.blobs` beside your SQLite file, or in the database on PostgreSQL. `OBOP_BLOB_STORE=gdrive://FOLDER_ID` keeps them in a Google Drive folder instead (tried only against a stand-in, not against Google).
+Uploaded files live in the directory named by `OBOP_BLOB_DIR`; without it, in a directory `<file>.blobs` beside your SQLite file, or in the database on PostgreSQL. `OBOP_BLOB_STORE=s3://BUCKET` keeps them, encrypted by obop, in an S3 bucket (tried against a test S3 server), and `OBOP_BLOB_STORE=gdrive://FOLDER_ID` in a Google Drive folder (tried only against a stand-in, not against Google).
 
 ## Stock
 

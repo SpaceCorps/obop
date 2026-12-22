@@ -5,6 +5,7 @@ use obop_storage::blob::{Blobs, Catalog, NewBlob, id_of};
 use std::collections::VecDeque;
 use std::io::Write;
 use std::net::TcpListener;
+use std::sync::Arc;
 
 const FOLDER: &str = "folder1";
 const CLIENT_ID: &str = "cid-123.apps.example";
@@ -586,29 +587,6 @@ fn probe_and_create_folder() {
     let e = DriveBytes::new(cfg).unwrap().probe().unwrap_err();
     assert!(e.contains("drive-folder"), "{e}");
     assert!(s.create_folder("two\nlines", None).is_err());
-}
-
-#[test]
-fn the_setting_is_validated_and_the_two_places_cannot_both_be_set() {
-    assert!(open_with("memory:", None, None).is_ok());
-    assert!(
-        open_with("memory:", Some(" "), Some(" ")).is_ok(),
-        "blank settings are unset"
-    );
-    let e = open_with("memory:", Some("/tmp/x"), Some("gdrive://abc"))
-        .err()
-        .unwrap();
-    assert!(e.contains("both set"), "{e}");
-    let e = open_with("memory:", None, Some("s3://bucket"))
-        .err()
-        .unwrap();
-    assert!(e.contains("gdrive://"), "{e}");
-    let e = open_with("memory:", None, Some("gdrive://bad/id"))
-        .err()
-        .unwrap();
-    assert!(e.contains("folder id"), "{e}");
-    let e = open_with("memory:", None, Some("gdrive://")).err().unwrap();
-    assert!(e.contains("folder id"), "{e}");
 }
 
 #[test]

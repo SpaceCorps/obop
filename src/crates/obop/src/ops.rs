@@ -422,7 +422,7 @@ pub(crate) fn blob_catalog(
     backend: &std::sync::Arc<dyn obop_storage::Backend>,
     url: &str,
 ) -> Result<obop_storage::blob::Catalog, ExitCode> {
-    let bytes = obop_blob_gdrive::open_configured(url)
+    let bytes = obop_blob_select::open_configured(url)
         .map_err(|e| fail(&format!("cannot open the uploaded files: {e}")))?;
     Ok(obop_storage::blob::Catalog::new(backend.clone(), bytes))
 }
