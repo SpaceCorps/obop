@@ -83,10 +83,13 @@ pub struct Place {
     pub detail: String,
 }
 
+/// What a store was built from, and the store.
+type Built = (String, Arc<dyn BlobBytes>);
+
 pub struct FilePlaces {
     rt: Arc<Runtime>,
     /// A store per place with what it was built from, so its access token and ids are reused.
-    built: Mutex<HashMap<String, (String, Arc<dyn BlobBytes>)>>,
+    built: Mutex<HashMap<String, Built>>,
 }
 
 /// A place that has held files and cannot be reached now: every question is answered with why,

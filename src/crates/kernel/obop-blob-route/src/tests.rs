@@ -128,8 +128,8 @@ fn a_change_of_place_leaves_every_older_file_readable() {
     let old = w.upload("old");
     w.use_drive();
     let new = w.upload("new");
-    assert_eq!(w.own.mem.keys().unwrap(), [old.clone()]);
-    assert_eq!(w.drive.mem.keys().unwrap(), [new.clone()]);
+    assert_eq!(w.own.mem.keys().unwrap(), std::slice::from_ref(&old));
+    assert_eq!(w.drive.mem.keys().unwrap(), std::slice::from_ref(&new));
     assert_eq!(w.text(&old).unwrap().unwrap(), b"old");
     assert_eq!(w.text(&new).unwrap().unwrap(), b"new");
     // And back again: the files in the Drive are still found.
@@ -195,7 +195,7 @@ fn a_failed_move_removes_nothing() {
     w.use_drive();
     w.drive.down.store(true, Ordering::SeqCst);
     assert!(w.move_all(LONG).is_err());
-    assert_eq!(w.own.mem.keys().unwrap(), [id.clone()]);
+    assert_eq!(w.own.mem.keys().unwrap(), std::slice::from_ref(&id));
     // A damaged original is not moved, and not removed either.
     w.drive.down.store(false, Ordering::SeqCst);
     w.own.mem.put(&id, b"damaged").unwrap();

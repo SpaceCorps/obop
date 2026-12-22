@@ -35,6 +35,9 @@ pub struct Routed {
     places: RwLock<Option<Arc<dyn Places>>>,
 }
 
+/// The name and the content type of a file.
+pub type About = (String, String);
+
 /// What one call of [`Routed::move_some`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Moved {
@@ -110,7 +113,7 @@ impl Routed {
     /// same bytes back.
     pub fn move_some(
         &self,
-        about: &dyn Fn(&str) -> Result<Option<(String, String)>>,
+        about: &dyn Fn(&str) -> Result<Option<About>>,
         budget: Duration,
     ) -> Result<Moved> {
         let start = Instant::now();

@@ -59747,20 +59747,20 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:18930"
+      "url": "http://localhost:8080"
     }
   ],
   "x-mcp": {
     "authorization": "oauth2 or bearer",
-    "authorizationServerMetadata": "http://127.0.0.1:18930/.well-known/oauth-authorization-server",
-    "protectedResourceMetadata": "http://127.0.0.1:18930/.well-known/oauth-protected-resource/mcp",
+    "authorizationServerMetadata": "http://localhost:8080/.well-known/oauth-authorization-server",
+    "protectedResourceMetadata": "http://localhost:8080/.well-known/oauth-protected-resource/mcp",
     "protocolVersions": [
       "2025-11-25",
       "2025-06-18",
       "2025-03-26"
     ],
-    "serverCard": "http://127.0.0.1:18930/.well-known/mcp/server-card.json",
+    "serverCard": "http://localhost:8080/.well-known/mcp/server-card.json",
     "transport": "streamable-http",
-    "url": "http://127.0.0.1:18930/mcp"
+    "url": "http://localhost:8080/mcp"
   }
 }

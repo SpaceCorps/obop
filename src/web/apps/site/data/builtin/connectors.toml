@@ -56,6 +56,7 @@ options = [
   "browse",
   "mail",
   "native",
+  "storage",
   "none",
 ]
 
@@ -208,6 +209,7 @@ options = [
   "docuseal",
   "github_webhook",
   "google_drive",
+  "s3_storage",
   "google_oauth",
   "microsoft_oauth",
   "postmark",
@@ -322,6 +324,7 @@ options = [
   "docuseal",
   "github_webhook",
   "google_drive",
+  "s3_storage",
   "google_oauth",
   "microsoft_oauth",
   "postmark",
