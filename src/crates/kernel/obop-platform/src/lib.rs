@@ -6,6 +6,7 @@ mod alerts;
 pub mod billing;
 #[cfg(test)]
 mod billing_events_tests;
+mod keys;
 pub mod llmproxy;
 pub mod names;
 pub mod plans;
@@ -42,6 +43,8 @@ const AI_USAGE_UNAVAILABLE: &str = "The AI allowance is not available right now,
 /// keep events in order, and an older one must not undo a newer one (audit BIL5).
 const STATUS_EVENT_AT: &str = "stripe_event_at";
 const PLAN_EVENT_AT: &str = "stripe_plan_event_at";
+/// What `provision` answers when the record stopped being `provisioning` while the attempt ran.
+pub(crate) const NO_LONGER_SET_UP: &str = "the instance is no longer being set up";
 
 /// What became of a Stripe event that was read (`apply_event`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +55,53 @@ enum Outcome {
     /// Not applied because of something outside the event: the other Stripe's mode, or no
     /// instance of ours that it belongs to. It is not written down as seen.
     Unmatched,
+}
+
+/// What `Platform::change_if` writes: the fields to set, the fields besides the status that the
+/// record must still hold for the write to be made, and the change of the AI key (`update`,
+/// `unblock`, `block` or `delete`) that goes with it, written down in the same step.
+struct Change {
+    patch: Fields,
+    expect: Vec<(&'static str, J)>,
+    owe: Option<&'static str>,
+}
+
+impl Change {
+    /// A change of the status (plus what goes with it).
+    fn to(status: &str, more: &[(&str, J)]) -> Change {
+        let mut c = Change::of(more);
+        c.patch.insert("status".into(), J::from(status));
+        c
+    }
+
+    /// A change of other fields.
+    fn of(fields: &[(&str, J)]) -> Change {
+        let mut patch = Fields::new();
+        for (k, v) in fields {
+            patch.insert((*k).into(), v.clone());
+        }
+        Change {
+            patch,
+            expect: Vec::new(),
+            owe: None,
+        }
+    }
+
+    /// No change of fields: only what `owing` adds.
+    fn keep() -> Change {
+        Change::of(&[])
+    }
+
+    /// The key is owed `op` along with this change.
+    fn owing(mut self, op: &'static str) -> Change {
+        self.owe = Some(op);
+        self
+    }
+}
+
+/// The status a record holds.
+fn status_of(f: &Fields) -> &str {
+    f.get("status").and_then(J::as_str).unwrap_or("")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +186,12 @@ pub struct Platform {
     key_cap_usd: std::sync::Mutex<Option<f64>>,
     /// The `ALERT` lines printed so far (see `recovery`).
     alerts: std::sync::Mutex<Vec<String>>,
+    /// The instances whose key changes this process is applying right now, one thread each (see
+    /// `keys`).
+    key_guard: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// For each instance, the start of the debt of its key that has been alerted about (see
+    /// `keys`).
+    key_alerted: std::sync::Mutex<std::collections::HashMap<String, u64>>,
 }
 
 /// A keyed hash of `data` for `purpose`, under a secret that never leaves this database: 16 hex
@@ -239,6 +295,8 @@ impl Platform {
             signup_limit: std::sync::atomic::AtomicU64::new(SIGNUPS_PER_ADDRESS_PER_HOUR),
             key_cap_usd: std::sync::Mutex::new(None),
             alerts: std::sync::Mutex::default(),
+            key_guard: std::sync::Mutex::default(),
+            key_alerted: std::sync::Mutex::default(),
         })
     }
 
@@ -492,7 +550,7 @@ impl Platform {
                 // Nothing was charged: give the name back.
                 let mut p = Fields::new();
                 p.insert("status".into(), J::from("deleted"));
-                self.finish_record(&id, &p);
+                self.finish_record_if(&id, &p, &[("status", J::from("awaiting_payment"))]);
                 eprintln!("platform: Stripe refused a Checkout session: {e}");
                 Err("payment could not be started, try again in a minute".into())
             }
@@ -509,6 +567,10 @@ impl Platform {
         }
         let mut p = Fields::new();
         p.insert("status".into(), J::from("provisioning"));
+        // The money has come: a cancellation that a failed delayed payment left to do belongs to
+        // a payment that is no longer the last word, and must not end the subscription that was
+        // just paid for.
+        p.insert("billing_sync".into(), J::from(""));
         self.backend.update(TABLE, id, &p)?;
         drop(_g);
         self.spawn_provision(id);
@@ -554,7 +616,25 @@ impl Platform {
             p.insert("ai_key_id".into(), J::from(k.id.as_str()));
             // The new key supersedes whatever an old, refused deletion was still to remove.
             p.insert("ai_sync".into(), J::from(""));
+            p.insert("ai_sync_since".into(), J::from(0u64));
             self.backend.update(TABLE, id, &p)?;
+            // The subscription may have ended while the key was being made: its end asked for a
+            // block when the record held no key, so the block found nothing to do. The record is
+            // read once more, now that the key is on it. An instance that is no longer being set
+            // up gets no service from this attempt: the key is blocked (the subscription ended),
+            // or deleted (anything else), and the attempt stops.
+            let now = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+            match status_of(&now) {
+                "provisioning" => {}
+                "suspended" => {
+                    self.sync_key(id, "block");
+                    return Err(NO_LONGER_SET_UP.into());
+                }
+                _ => {
+                    self.sync_key(id, "delete");
+                    return Err(NO_LONGER_SET_UP.into());
+                }
+            }
             ai = Some(provision::AiEnv {
                 base_url: llm.base_url(),
                 key: k.secret,
@@ -587,97 +667,6 @@ impl Platform {
     }
 
     // ---- the instance's AI key (D110) -----------------------------------------------------
-
-    /// Delete the key of an instance that did not start, and forget it.
-    fn drop_key(&self, id: &str) {
-        self.sync_key(id, "delete");
-    }
-
-    /// Apply `op` (`update`, `unblock`, `block` or `delete`) to the instance's key. A refusal
-    /// is remembered on the record (`ai_sync`) and retried by `reconcile_keys`, so a failed call
-    /// never leaves a key that outlives its subscription for good.
-    fn sync_key(&self, id: &str, op: &str) {
-        self.sync_key_of(id, Some(op));
-    }
-
-    /// What the reconciler does for one instance: apply the change the record owes its key *now*
-    /// (`ai_sync`, read here and not taken from a list made earlier, so a debt that a provisioning
-    /// thread settled since is not applied to the key that replaced the old one), and leave the
-    /// instance alone while a thread of this process works on it or its record holds a lease that
-    /// has not run out (another process works on it): that work owns the key (audit PRX5, BIL3).
-    /// True when a call was made.
-    fn settle_key(&self, id: &str) -> bool {
-        self.sync_key_of(id, None)
-    }
-
-    /// `op` is the change an event asks for; `None` is "whatever the record owes now" (the
-    /// reconciler). True when the proxy was asked, or the change was only written down.
-    fn sync_key_of(&self, id: &str, op: Option<&str>) -> bool {
-        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
-            return false;
-        };
-        let owed = f.get("ai_sync").and_then(J::as_str).unwrap_or("");
-        let op = match op {
-            Some(op) => op,
-            None if owed.is_empty() || self.is_busy(id, &f) => return false,
-            None => owed,
-        };
-        let key = f.get("ai_key_id").and_then(J::as_str).unwrap_or("");
-        let mut p = Fields::new();
-        if key.is_empty() {
-            // Nothing to change: a debt that was left for a key that is gone is forgotten.
-            if owed.is_empty() {
-                return false;
-            }
-            p.insert("ai_sync".into(), J::from(""));
-            self.finish_record(id, &p);
-            return true;
-        }
-        let Some(llm) = self.llm() else {
-            p.insert("ai_sync".into(), J::from(op));
-            self.finish_record(id, &p);
-            return true;
-        };
-        let limits = plans::plan(f.get("plan").and_then(J::as_str).unwrap_or(""))
-            .map(|p| self.key_limits(p));
-        let r = match (op, limits) {
-            ("block", _) => llm.block(key),
-            ("delete", _) => llm.delete(key),
-            ("unblock", Some(l)) => llm.update(key, &l).and_then(|()| llm.unblock(key)),
-            ("update", Some(l)) => llm.update(key, &l),
-            _ => Err("the plan is unknown".into()),
-        };
-        match r {
-            Ok(()) => {
-                p.insert("ai_sync".into(), J::from(""));
-                if op == "delete" {
-                    p.insert("ai_key_id".into(), J::from(""));
-                }
-            }
-            Err(e) => {
-                eprintln!("platform: the AI key of instance {id} could not be changed ({op}): {e}");
-                p.insert("ai_sync".into(), J::from(op));
-            }
-        }
-        // The call took a while. If the record has moved on meanwhile (a provisioning thread
-        // stored the key that replaced this one, or someone else wrote a debt), the outcome of
-        // this call is not written over it: it would forget the new key, or a debt not yet paid.
-        let held = |k: &str| f.get(k).cloned().unwrap_or(J::Null);
-        let wrote = self.finish_record_if(
-            id,
-            &p,
-            &[
-                ("ai_key_id", held("ai_key_id")),
-                ("ai_sync", held("ai_sync")),
-            ],
-        );
-        if !wrote {
-            eprintln!(
-                "platform: the record of instance {id} changed during the call to the llmproxy ({op}); its outcome was not written down"
-            );
-        }
-        true
-    }
 
     /// Whether the reconciler must leave the instance alone: a thread of this process works on it,
     /// or the lease on its record has not run out (another process works on it).
@@ -906,6 +895,39 @@ impl Platform {
             .map(|f| (id, f, held)))
     }
 
+    /// A payment for an instance that was deleted meanwhile (its Checkout page stayed open, or
+    /// its webhook came after the instance was given up): the subscription ends, but ending a
+    /// subscription refunds nothing. Refunds stay manual, in Stripe's Dashboard, until one has
+    /// been rehearsed in Stripe's test mode: the flag on the record and the alert are what tell
+    /// the operator to make it. Nothing is provisioned from a deleted record: its name may belong
+    /// to somebody else by now. The flag is written first and the event lock let go of before
+    /// Stripe is asked, so a Stripe that is down fails the event (it is sent again) and holds up
+    /// nothing else.
+    fn late_payment(
+        &self,
+        instance: &str,
+        subscription: &str,
+        held: obop_storage::LockGuard,
+    ) -> Result<Outcome, String> {
+        self.patch(instance, &[("refund_due", J::from(true))])?;
+        drop(held);
+        if let Some(b) = self.billing()
+            && let Err(e) = b.cancel(subscription)
+        {
+            // The event fails and Stripe sends it again, but for as long as Stripe cannot be
+            // reached nobody would hear that this customer paid for nothing: the operator is
+            // told now, and again each time the event comes.
+            self.alert(format!(
+                "late payment for deleted instance, refund due, and the subscription could not be cancelled yet; the event is sent again (subscription {subscription})"
+            ));
+            return Err(e);
+        }
+        self.alert(format!(
+            "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
+        ));
+        Ok(Outcome::Handled)
+    }
+
     fn apply_event(self: &Arc<Self>, ev: &billing::Event) -> Result<Outcome, String> {
         use billing::Kind;
         match &ev.kind {
@@ -915,25 +937,15 @@ impl Platform {
                 subscription,
                 paid,
             } => {
-                let _held = self.event_lock(instance)?;
+                let held = self.event_lock(instance)?;
                 let Some(f) = self.backend.get(TABLE, instance)? else {
                     alerts::info(
                         "ignored a Checkout Session for an instance this control plane does not know",
                     );
                     return Ok(Outcome::Unmatched);
                 };
-                if f.get("status").and_then(J::as_str) == Some("deleted") {
-                    // Paid for an instance that was deleted meanwhile (its Checkout page stayed
-                    // open): the subscription ends, but ending a subscription refunds nothing.
-                    // Refunds stay manual, in Stripe's Dashboard, until one has been rehearsed in
-                    // Stripe's test mode: this line is what tells the operator to make it.
-                    if let Some(b) = self.billing() {
-                        b.cancel(subscription)?;
-                    }
-                    alerts::alert(&format!(
-                        "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
-                    ));
-                    return Ok(Outcome::Handled);
+                if status_of(&f) == "deleted" {
+                    return self.late_payment(instance, subscription, held);
                 }
                 // The ids are kept whatever the payment says, so the later events find it.
                 self.patch(
@@ -944,7 +956,26 @@ impl Platform {
                     ],
                 )?;
                 if *paid {
-                    self.begin_provisioning(instance)?;
+                    if !self.begin_provisioning(instance)? {
+                        // Not waiting for this payment any more. A set-up that is under way or
+                        // done is the same payment twice, which starts nothing. A delete that
+                        // started, or finished, between the read above and the ids just written
+                        // is a customer who paid for nothing.
+                        match self.backend.get(TABLE, instance)?.as_ref().map(status_of) {
+                            Some("deleted") => {
+                                return self.late_payment(instance, subscription, held);
+                            }
+                            Some("deleting") => {
+                                // The deletion ends the subscription it finds on the record
+                                // (it reads the record again when the service is gone).
+                                self.patch(instance, &[("refund_due", J::from(true))])?;
+                                self.alert(format!(
+                                    "payment for an instance that is being deleted, its subscription ends with it, refund due (subscription {subscription})"
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
                 } else {
                     // A bank debit takes days: nothing is made until the money is, which
                     // `checkout.session.async_payment_succeeded` or `invoice.paid` says.
@@ -954,15 +985,32 @@ impl Platform {
                 }
             }
             Kind::CheckoutPaymentFailed { instance } => {
-                alerts::alert(&format!(
-                    "a delayed payment failed, the instance stays awaiting payment and nothing is provisioned (instance {instance})"
-                ));
+                // The payment will not come: the subscription behind it is ended by the
+                // reconciler (which clears its id), and the instance, which then holds no
+                // subscription, gives its name back after the 48 hours of an unpaid one. Only an
+                // instance that is still waiting for this payment is touched, and only then is
+                // the operator told that its subscription is ending.
+                let _held = self.event_lock(instance)?;
+                let waiting = self
+                    .backend
+                    .get(TABLE, instance)?
+                    .is_some_and(|f| status_of(&f) == "awaiting_payment");
+                if waiting {
+                    self.patch(instance, &[("billing_sync", J::from("cancel"))])?;
+                    self.alert(format!(
+                        "a delayed payment failed, nothing is provisioned and the subscription is being cancelled (instance {instance})"
+                    ));
+                } else {
+                    alerts::info(
+                        "a delayed payment failed for an instance that is not waiting for it: nothing changes",
+                    );
+                }
             }
             Kind::InvoicePaid {
                 subscription,
                 period_end,
             } => {
-                let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
+                let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
                 if let Some(t) = period_end {
@@ -971,19 +1019,35 @@ impl Platform {
                 if !self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
                     return Ok(Outcome::Handled);
                 }
-                match f.get("status").and_then(J::as_str).unwrap_or("") {
+                match status_of(&f) {
                     "awaiting_payment" => {
                         self.begin_provisioning(&id)?;
                     }
-                    s @ ("past_due" | "suspended") => {
-                        let back = if f.get("url").and_then(J::as_str).unwrap_or("").is_empty() {
-                            "failed"
-                        } else {
-                            "running"
-                        };
-                        self.patch(&id, &[("status", J::from(back))])?;
-                        if s == "suspended" {
-                            self.sync_key(&id, "unblock");
+                    "past_due" | "suspended" => {
+                        // On the record as it is now: a delete that started since the event was
+                        // read is not undone by the status this event would have set. The key
+                        // of a suspended instance was blocked with its subscription and is
+                        // opened again: the change is written down in the same step, and the
+                        // proxy is asked after the event lock is let go.
+                        let before = self.change_if(&id, |f| {
+                            matches!(status_of(f), "past_due" | "suspended").then(|| {
+                                let back =
+                                    if f.get("url").and_then(J::as_str).unwrap_or("").is_empty() {
+                                        "failed"
+                                    } else {
+                                        "running"
+                                    };
+                                let c = Change::to(back, &[]);
+                                if status_of(f) == "suspended" {
+                                    c.owing("unblock")
+                                } else {
+                                    c
+                                }
+                            })
+                        })?;
+                        drop(held);
+                        if before.is_some_and(|b| status_of(&b) == "suspended") {
+                            self.apply_key(&id);
                         }
                     }
                     _ => {}
@@ -993,30 +1057,43 @@ impl Platform {
                 let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
-                if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)?
-                    && f.get("status").and_then(J::as_str) == Some("running")
-                {
-                    self.patch(&id, &[("status", J::from("past_due"))])?;
+                if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
+                    self.change_if(&id, |f| {
+                        (status_of(f) == "running").then(|| Change::to("past_due", &[]))
+                    })?;
                 }
             }
             Kind::SubscriptionDeleted { subscription } => {
-                let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
+                let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
-                if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)?
-                    && !matches!(
-                        f.get("status").and_then(J::as_str).unwrap_or(""),
-                        "deleting" | "suspended"
-                    )
-                {
-                    self.patch(
-                        &id,
-                        &[
-                            ("status", J::from("suspended")),
-                            ("suspended_at", J::from(now())),
-                        ],
-                    )?;
-                    self.sync_key(&id, "block");
+                if f.get("status").and_then(J::as_str) == Some("awaiting_payment") {
+                    // The payment failed, or the subscription ended before it was paid: nothing
+                    // was ever running to suspend. The id goes, so that nothing later cancels or
+                    // renews a subscription that is gone, and the status stays: a suspended
+                    // record is one `recover` never ends, which would keep the name and the
+                    // account's instance slot for ever, while this one gives them back after the
+                    // 48 hours of an unpaid instance.
+                    if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
+                        self.patch(&id, &[("stripe_subscription", J::from(""))])?;
+                    }
+                } else if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
+                    // The status and the block of the key are written in one step; the proxy is
+                    // asked after the event lock is let go.
+                    let changed = self.change_if(&id, |f| {
+                        (!matches!(
+                            status_of(f),
+                            "deleting" | "suspended" | "deleted" | "awaiting_payment"
+                        ))
+                        .then(|| {
+                            Change::to("suspended", &[("suspended_at", J::from(now()))])
+                                .owing("block")
+                        })
+                    })?;
+                    drop(held);
+                    if changed.is_some() {
+                        self.apply_key(&id);
+                    }
                 }
             }
             Kind::SubscriptionUpdated {
@@ -1024,7 +1101,7 @@ impl Platform {
                 plan,
                 period_end,
             } => {
-                let Some((id, f, _held)) = self.locked_by_subscription(subscription)? else {
+                let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
                 if let Some(t) = period_end {
@@ -1036,8 +1113,16 @@ impl Platform {
                 if let Some(p) = plan.as_deref().filter(|p| {
                     plans::plan(p).is_some() && f.get("plan").and_then(J::as_str) != Some(*p)
                 }) {
-                    self.patch(&id, &[("plan", J::from(p))])?;
-                    self.sync_key(&id, "update");
+                    // The plan and the change of the key's limits are written in one step; the
+                    // proxy is asked after the event lock is let go.
+                    let changed = self.change_if(&id, |f| {
+                        (f.get("plan").and_then(J::as_str) != Some(p))
+                            .then(|| Change::of(&[("plan", J::from(p))]).owing("update"))
+                    })?;
+                    drop(held);
+                    if changed.is_some() {
+                        self.apply_key(&id);
+                    }
                 }
             }
             Kind::Ignored => {}
@@ -1119,8 +1204,12 @@ impl Platform {
                     PLAN_CHANGE_FAILED.to_string()
                 })?;
         }
-        self.patch(id, &[("plan", J::from(plan.id))])?;
-        self.sync_key(id, "update");
+        // The plan and the change of the key's limits are written in one step, and the proxy is
+        // asked after it.
+        self.change_if(id, |_| {
+            Some(Change::of(&[("plan", J::from(plan.id))]).owing("update"))
+        })?;
+        self.apply_key(id);
         self.get(token, id)
     }
 
@@ -1250,10 +1339,15 @@ impl Platform {
         }
     }
 
-    /// Like `finish_record`, for a write that rests on a read taken before a slow call: the patch
-    /// is applied only if the record still holds the values in `expect` (compare-and-set). False
-    /// when it had moved on, or the write could not be made; nothing is written then.
-    pub(crate) fn finish_record_if(&self, id: &str, patch: &Fields, expect: &[(&str, J)]) -> bool {
+    /// Apply `patch` to the record only if it still holds the values in `expect`
+    /// (compare-and-set; a missing field equals null). `Ok(false)` when the record had moved on
+    /// and nothing was written; `Err` when the store refused or failed.
+    pub(crate) fn patch_if(
+        &self,
+        id: &str,
+        patch: &Fields,
+        expect: &[(&str, J)],
+    ) -> Result<bool, String> {
         let step = obop_storage::Op::Patch {
             model: TABLE.into(),
             id: id.into(),
@@ -1263,18 +1357,62 @@ impl Platform {
                 .map(|(k, v)| ((*k).to_string(), v.clone()))
                 .collect(),
         };
-        let r =
-            obop_storage::fault::patiently(60, std::time::Duration::from_secs(1), || {
-                match self.backend.apply_checked(std::slice::from_ref(&step)) {
-                    Ok(()) => Ok(true),
-                    Err(obop_storage::ApplyError::Conflict { .. }) => Ok(false),
-                    Err(obop_storage::ApplyError::Storage(e)) => Err(e),
-                }
-            });
+        match self.backend.apply_checked(std::slice::from_ref(&step)) {
+            Ok(()) => Ok(true),
+            Err(obop_storage::ApplyError::Conflict { .. }) => Ok(false),
+            Err(obop_storage::ApplyError::Storage(e)) => Err(e),
+        }
+    }
+
+    /// Like `finish_record`, for a write that rests on a read taken before a slow call: the patch
+    /// is applied only if the record still holds the values in `expect` (compare-and-set). False
+    /// when it had moved on, or the write could not be made; nothing is written then.
+    pub(crate) fn finish_record_if(&self, id: &str, patch: &Fields, expect: &[(&str, J)]) -> bool {
+        let r = obop_storage::fault::patiently(60, std::time::Duration::from_secs(1), || {
+            self.patch_if(id, patch, expect)
+        });
         r.unwrap_or_else(|e| {
             eprintln!("platform: the record of instance {id} could not be updated: {e}");
             false
         })
+    }
+
+    /// Change a record as an event says, on the record as it is *now*. `decide` gets the record
+    /// and answers what to write (`None`: nothing is to change); the write is a compare-and-set on
+    /// the status `decide` saw, and on whatever else it names in `Change::expect`, so a change
+    /// made meanwhile by a thread that does not take the event lock (a delete that has started,
+    /// a set-up that has finished) is never written over with a status that came from an older
+    /// copy. When the compare loses the record is read again and `decide` asked afresh. Returns
+    /// the record as it was before the change, when one was made.
+    fn change_if(
+        &self,
+        id: &str,
+        decide: impl Fn(&Fields) -> Option<Change>,
+    ) -> Result<Option<Fields>, String> {
+        for _ in 0..5 {
+            let Some(f) = self.backend.get(TABLE, id)? else {
+                return Ok(None);
+            };
+            let Some(mut change) = decide(&f) else {
+                return Ok(None);
+            };
+            // The change of the key is written in the same step, merged with what the record
+            // owes already; the write then also rests on what it was merged with.
+            if let Some(op) = change.owe {
+                self.owe_key(&f, op, &mut change.patch, &mut change.expect);
+            }
+            if change.patch.is_empty() {
+                return Ok(Some(f));
+            }
+            let mut expect = vec![("status", f.get("status").cloned().unwrap_or(J::Null))];
+            expect.extend(change.expect.iter().map(|(k, v)| (*k, v.clone())));
+            if self.patch_if(id, &change.patch, &expect)? {
+                return Ok(Some(f));
+            }
+        }
+        // The instance kept changing under the handler: an event is sent again, and a person who
+        // asked for the change is told to ask again.
+        Err("the instance changed while the change was being made; try again".into())
     }
 
     fn set_phase(&self, id: &str, phase: &str) {
@@ -1309,16 +1447,38 @@ impl Platform {
     /// record turns `deleted`, or `failed` so the delete can be retried. Asking again for a
     /// deletion whose thread is gone (the process stopped) takes it up again.
     pub fn delete_instance(self: &Arc<Self>, token: &str, id: &str) -> Result<Instance, String> {
-        let mut i = self.get(token, id)?;
-        let never_started = i.status == "awaiting_payment";
+        // Whose instance it is (and that it exists) is settled first; what it is doing is read
+        // again below, under the lock.
+        self.get(token, id)?;
+        // From the status that is read to `deleting` is one step under the lock that
+        // `begin_provisioning` and the claims take too. A payment that arrives now either starts
+        // the set-up first (the status read here is then `provisioning` and the delete is
+        // refused) or finds the instance `deleting` and starts nothing: a set-up that began while
+        // the delete was between its read and its write would leave a service running behind a
+        // record that says it is gone (integration review F4).
+        let guard = self.backend.lock("platform.instances")?;
+        let f = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+        let mut i = Instance::from_fields(id, &f);
         match i.status.as_str() {
+            "deleted" => return Err("no such instance".into()),
             "deleting" => {
+                drop(guard);
                 self.spawn_delete(id);
                 return Ok(i);
             }
             "provisioning" => return Err("wait until provisioning finishes".into()),
             _ => {}
         }
+        // Nothing was ever made for an instance that was never paid for, so there is nothing to
+        // tear down; but only when the record says so in every way: a service, a key or an
+        // attempt that a set-up left (it ran, or is running) is always torn down.
+        let held = |k: &str| f.get(k).and_then(J::as_str).is_some_and(|v| !v.is_empty());
+        let num = |k: &str| f.get(k).and_then(J::as_u64).unwrap_or(0);
+        let never_started = i.status == "awaiting_payment"
+            && !held("external_id")
+            && !held("ai_key_id")
+            && num("provision_attempts") == 0
+            && num("lease_until") == 0;
         let mut p = Fields::new();
         p.insert("status".into(), J::from("deleting"));
         p.insert("error".into(), J::from(""));
@@ -1327,6 +1487,7 @@ impl Platform {
         p.insert("delete_never_started".into(), J::from(never_started));
         p.insert("lease_until".into(), J::from(0u64));
         self.backend.update(TABLE, id, &p)?;
+        drop(guard);
         i.status = "deleting".into();
         self.spawn_delete(id);
         Ok(i)

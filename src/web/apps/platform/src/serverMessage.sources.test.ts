@@ -70,6 +70,8 @@ const NOT_SHOWN: Record<string, string> = {
   "the {} plan allows {} instance{}; you have {live}": "the sign-up app has no plan change screen",
   "The plan could not be changed right now; check your payment method in the billing portal and try again later":
     "the sign-up app has no plan change screen",
+  "the instance changed while the change was being made; try again":
+    "only a plan change (no screen here), Stripe's webhook (sent again) and the key applier can meet it",
   "AI is not set up": "the usage meter hides itself on any error and shows no message",
   "this instance has no AI key": "the usage meter hides itself on any error and shows no message",
   "The AI allowance is not available right now, try again later":

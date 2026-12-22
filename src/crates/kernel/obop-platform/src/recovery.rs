@@ -19,7 +19,7 @@
 //! The reason a set-up failed is kept on the record in `failure` (secrets taken out) and in the
 //! log. The customer sees a neutral sentence in `error`, never the provisioner's own text.
 
-use crate::{Platform, TABLE, now, provision};
+use crate::{Platform, TABLE, now, provision, status_of};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -30,6 +30,15 @@ pub const MAX_ATTEMPTS: u64 = 6;
 /// How long an instance may wait for its payment before its name is given back. Stripe's own
 /// Checkout link lives 24 hours.
 pub const AWAITING_PAYMENT_MAX_AGE_SECS: u64 = 48 * 3600;
+/// How long an instance whose checkout has completed (its record holds a Stripe subscription)
+/// may wait for the money. A bank debit settles in days and its failure is reported later still,
+/// and Stripe sends a webhook again for days when the control plane did not answer it (it was
+/// down, or its signing secret was wrong until somebody fixed it). The 48 hours of an instance
+/// that has no subscription would delete an instance whose customer has paid and cancel the
+/// subscription behind their back (integration review F1). At this limit the name is given back
+/// and the subscription is ended by the reconciler, and an alert says that Stripe has to be
+/// looked at.
+pub const AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS: u64 = 21 * 24 * 3600;
 
 /// The phase text while a set-up is being retried.
 pub const RETRYING: &str = "Setting up your instance";
@@ -299,7 +308,7 @@ impl Platform {
 
     /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`) and keep a copy
     /// for the tests, which cannot read the thread of a recovery run.
-    fn alert(&self, what: String) {
+    pub(crate) fn alert(&self, what: String) {
         let line = crate::alerts::alert(&what);
         let mut a = self
             .alerts
@@ -433,43 +442,65 @@ impl Platform {
     }
 
     fn provisioned(&self, id: &str, p: provision::Provisioned) {
+        let mut patch = Fields::new();
+        patch.insert("phase".into(), J::from(""));
+        patch.insert("error".into(), J::from(""));
+        patch.insert("failure".into(), J::from(""));
+        patch.insert("url".into(), J::from(p.url));
+        patch.insert("external_id".into(), J::from(p.external_id));
+        patch.insert("lease_until".into(), J::from(0u64));
+        patch.insert("attempt_started_at".into(), J::from(0u64));
+        patch.insert("next_attempt_at".into(), J::from(0u64));
+        // The instance is `running` only if it is still `provisioning` at the moment of the
+        // write, by compare-and-set: an end of the subscription (`suspended`) that lands between
+        // a read and a write is not overwritten, whichever lock the event takes. The service
+        // exists either way, so what the set-up made (its address and its provider id, which a
+        // later teardown needs) is written whatever became of the status.
+        let mut running = patch.clone();
+        running.insert("status".into(), J::from("running"));
+        if self.finish_record_if(id, &running, &[("status", J::from("provisioning"))]) {
+            return;
+        }
+        self.finish_record(id, &patch);
         // An instance whose subscription ended while it was being set up stays what it became.
-        let status = {
-            let _g = patient(|| self.backend.lock("platform.instances")).ok();
-            let status = patient(|| self.backend.get(TABLE, id))
-                .ok()
-                .flatten()
-                .and_then(|f| f.get("status").and_then(J::as_str).map(String::from))
-                .unwrap_or_default();
-            let mut patch = Fields::new();
-            if status == "provisioning" {
-                patch.insert("status".into(), J::from("running"));
-            }
-            patch.insert("phase".into(), J::from(""));
-            patch.insert("error".into(), J::from(""));
-            patch.insert("failure".into(), J::from(""));
-            patch.insert("url".into(), J::from(p.url));
-            patch.insert("external_id".into(), J::from(p.external_id));
-            patch.insert("lease_until".into(), J::from(0u64));
-            patch.insert("attempt_started_at".into(), J::from(0u64));
-            patch.insert("next_attempt_at".into(), J::from(0u64));
-            self.finish_record(id, &patch);
-            status
-        };
         // The end of the subscription asked for a block while this attempt had made no key yet,
-        // so the block found nothing to do. The key made since is blocked here, after the lock is
-        // let go (the call to the proxy is a network call).
+        // so the block found nothing to do: the key made since is blocked here (the call to the
+        // proxy is a network call, so no lock is held).
+        let status = patient(|| self.backend.get(TABLE, id))
+            .ok()
+            .flatten()
+            .and_then(|f| f.get("status").and_then(J::as_str).map(String::from))
+            .unwrap_or_default();
         if status == "suspended" {
             self.sync_key(id, "block");
         }
     }
 
     /// An attempt failed: clean up after it, count it, and decide what comes next.
+    ///
+    /// Only a record that is still `provisioning` is the set-up's to change. One that is not (the
+    /// customer ended the subscription while the attempt ran, so it is `suspended`) is left as
+    /// the event made it: the failure is not a failed set-up of a paid instance, so there is no
+    /// `failed`, no refund flag and no alert, and no second attempt. What the attempt made on the
+    /// provider's side is removed. Its key too, except when the attempt stopped on purpose before
+    /// the provisioner was asked (`NO_LONGER_SET_UP`): that key was given its fate (blocked, or
+    /// deleted) where it was made, and stays as it is.
     fn attempt_failed(self: &Arc<Self>, id: &str, reason: &str) -> Next {
+        // Read before the text is redacted: it is a decision, not a message.
+        let stopped_on_purpose = reason == crate::NO_LONGER_SET_UP;
         let reason = redact(reason);
         let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
             return Next::Over;
         };
+        let status = status_of(&f);
+        if status != "provisioning" {
+            if stopped_on_purpose {
+                self.clean_up_service(id);
+            } else {
+                self.clean_up_attempt(id);
+            }
+            return self.left_alone(id, status, &reason);
+        }
         let n = f.get("provision_attempts").and_then(J::as_u64).unwrap_or(0) + 1;
         let paid = !f
             .get("stripe_subscription")
@@ -484,6 +515,9 @@ impl Platform {
         p.insert("provision_attempts".into(), J::from(n));
         p.insert("failure".into(), J::from(reason.as_str()));
         p.insert("attempt_started_at".into(), J::from(0u64));
+        // Every write below is made only while the record is still `provisioning`: the
+        // subscription can end during the clean-up, and the record is then the customer's.
+        let still = [("status", J::from("provisioning"))];
         if paid && n < MAX_ATTEMPTS {
             let delay = policy.delay_after(n);
             p.insert("phase".into(), J::from(RETRYING));
@@ -492,12 +526,16 @@ impl Platform {
                 // This thread goes on; its lease covers the wait.
                 p.insert("lease_until".into(), J::from(at + delay + policy.lease));
                 p.insert("next_attempt_at".into(), J::from(0u64));
-                self.finish_record(id, &p);
+                if !self.finish_record_if(id, &p, &still) {
+                    return self.left_alone(id, "no longer provisioning", &reason);
+                }
                 return Next::Again(delay);
             }
             p.insert("lease_until".into(), J::from(0u64));
             p.insert("next_attempt_at".into(), J::from(at + delay));
-            self.finish_record(id, &p);
+            if !self.finish_record_if(id, &p, &still) {
+                return self.left_alone(id, "no longer provisioning", &reason);
+            }
             return Next::Later;
         }
         // The last attempt: end the subscription so nothing more is charged, and say so.
@@ -513,7 +551,9 @@ impl Platform {
             (true, false) => SETUP_FAILED_CANCELLING,
         };
         p.insert("error".into(), J::from(sentence));
-        self.finish_record(id, &p);
+        if !self.finish_record_if(id, &p, &still) {
+            return self.left_alone(id, "no longer provisioning", &reason);
+        }
         if paid {
             self.alert(format!(
                 "paid instance {id} could not be set up; subscription {}; refund due",
@@ -527,10 +567,27 @@ impl Platform {
         Next::Over
     }
 
+    /// The record is no longer `provisioning` (`status`): the subscription ended while the
+    /// attempt ran, or the record moved on under it. What the record says is an event's or the
+    /// customer's, not the set-up's: the sign of life (phase text and lease) is taken off and
+    /// nothing else is written, so the record keeps the status it was given.
+    fn left_alone(&self, id: &str, status: &str, reason: &str) -> Next {
+        eprintln!(
+            "platform: the set-up of instance {id} stopped ({reason}); the record is {status}, changed by an event or by the customer and not by the set-up, so nothing is written"
+        );
+        self.still_provisioning(id);
+        Next::Over
+    }
+
     /// Whatever a failed attempt left: the provisioner's half (a service, a database; the
     /// provisioner's `delete` finds them by name and is safe on what does not exist) and the
     /// AI key. A key the proxy would not delete is remembered and retried by the reconciler.
     fn clean_up_attempt(&self, id: &str) {
+        self.clean_up_service(id);
+        self.drop_key(id);
+    }
+
+    fn clean_up_service(&self, id: &str) {
         let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
             return;
         };
@@ -542,7 +599,6 @@ impl Platform {
                 redact(&e)
             );
         }
-        self.drop_key(id);
     }
 
     // ---- tearing an instance down ---------------------------------------------------------
@@ -552,7 +608,7 @@ impl Platform {
         std::thread::spawn(move || me.run_deletion(&id));
     }
 
-    fn run_deletion(self: &Arc<Self>, id: &str) {
+    pub(crate) fn run_deletion(self: &Arc<Self>, id: &str) {
         let Some(_claim) = self.claim(id, "deleting") else {
             return;
         };
@@ -561,10 +617,17 @@ impl Platform {
         };
         let g = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
         let (slug, ext) = (g("slug"), g("external_id"));
+        // The shortcut for an instance that was never paid for holds only while the record still
+        // shows that nothing was made for it: whatever a set-up left on it since the flag was
+        // written (a service, a key, an attempt) is torn down, not skipped. The provisioner's
+        // `delete` is safe on what does not exist.
         let never_started = f
             .get("delete_never_started")
             .and_then(J::as_bool)
-            .unwrap_or(false);
+            .unwrap_or(false)
+            && ext.is_empty()
+            && g("ai_key_id").is_empty()
+            && f.get("provision_attempts").and_then(J::as_u64).unwrap_or(0) == 0;
         let report = |ph: &str| self.set_phase(id, ph);
         let torn = if never_started {
             Ok(())
@@ -577,15 +640,49 @@ impl Platform {
         let deleted = torn.is_ok();
         match torn {
             Ok(()) => {
-                patch.insert("status".into(), J::from("deleted"));
                 // The key and the subscription end with the instance (D110). What is owed is
                 // written in the same step as the end, so a stop between the two leaves a
-                // record the reconciler finishes.
-                if !g("ai_key_id").is_empty() {
-                    patch.insert("ai_sync".into(), J::from("delete"));
+                // record the reconciler finishes. It is decided on the record as it is when the
+                // service is gone, not as it was when the deletion began: a payment that arrives
+                // meanwhile stores its subscription, and one that is not seen here is never
+                // ended. The write is a compare-and-set on the ids it was decided from, so one
+                // that lands between the read and the write is seen at the next round.
+                let mut written = false;
+                for _ in 0..5 {
+                    let Ok(Some(now)) = patient(|| self.backend.get(TABLE, id)) else {
+                        return;
+                    };
+                    if now.get("status").and_then(J::as_str) != Some("deleting") {
+                        return;
+                    }
+                    let held = |k: &str| {
+                        now.get(k)
+                            .and_then(J::as_str)
+                            .is_some_and(|v| !v.is_empty())
+                    };
+                    let mut p = patch.clone();
+                    p.insert("status".into(), J::from("deleted"));
+                    let seen = |k: &str| now.get(k).cloned().unwrap_or(J::Null);
+                    let mut expect = vec![
+                        ("status", J::from("deleting")),
+                        ("ai_key_id", seen("ai_key_id")),
+                        ("stripe_subscription", seen("stripe_subscription")),
+                    ];
+                    if held("ai_key_id") {
+                        self.owe_key(&now, "delete", &mut p, &mut expect);
+                    }
+                    if held("stripe_subscription") {
+                        p.insert("billing_sync".into(), J::from("cancel"));
+                    }
+                    if self.finish_record_if(id, &p, &expect) {
+                        written = true;
+                        break;
+                    }
                 }
-                if !g("stripe_subscription").is_empty() {
-                    patch.insert("billing_sync".into(), J::from("cancel"));
+                if !written {
+                    // The record kept changing, or the store did not answer: it is still
+                    // `deleting`, and the reconciler takes the deletion up again.
+                    return;
                 }
             }
             Err(e) => {
@@ -594,11 +691,11 @@ impl Platform {
                 patch.insert("status".into(), J::from("failed"));
                 patch.insert("failure".into(), J::from(e));
                 patch.insert("error".into(), J::from(DELETE_FAILED));
+                self.finish_record(id, &patch);
             }
         }
-        self.finish_record(id, &patch);
         if deleted {
-            self.sync_key(id, "delete");
+            self.apply_key(id);
             self.cancel_subscription(id);
         }
     }
@@ -633,10 +730,13 @@ impl Platform {
                     started += 1;
                 }
                 "awaiting_payment" => {
+                    // The shorter limit is the first test only: whether the record is due is
+                    // decided again, on the record as it is under the lock, by `expire_unpaid`
+                    // (a checkout may have completed since this list was made).
                     let made = num("created_at");
                     if made > 0
                         && at >= made + AWAITING_PAYMENT_MAX_AGE_SECS
-                        && self.expire_unpaid(&id)
+                        && self.expire_unpaid(&id, at)
                     {
                         started += 1;
                     }
@@ -647,9 +747,13 @@ impl Platform {
         started
     }
 
-    /// Give the name of an instance that was never paid for back.
-    fn expire_unpaid(&self, id: &str) -> bool {
-        let Ok(_g) = self.backend.lock("platform.instances") else {
+    /// Give the name of an instance that was never paid for back. An instance that holds a Stripe
+    /// subscription (its checkout completed and the money has not been confirmed) waits for
+    /// [`AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS`] and not for the 48 hours of one that
+    /// has none, and its subscription is ended by the reconciler: the expiry writes the debt
+    /// (`billing_sync`) in the same step as the status, as a deletion does.
+    fn expire_unpaid(&self, id: &str, at: u64) -> bool {
+        let Ok(held) = self.backend.lock("platform.instances") else {
             return false;
         };
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
@@ -658,13 +762,42 @@ impl Platform {
         if f.get("status").and_then(J::as_str) != Some("awaiting_payment") {
             return false;
         }
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("")
+            .to_string();
+        let limit = if sub.is_empty() {
+            AWAITING_PAYMENT_MAX_AGE_SECS
+        } else {
+            AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS
+        };
+        let made = f.get("created_at").and_then(J::as_u64).unwrap_or(0);
+        if made == 0 || at < made + limit {
+            return false;
+        }
         let mut p = Fields::new();
         p.insert("status".into(), J::from("deleted"));
         p.insert("phase".into(), J::from(""));
+        if !sub.is_empty() {
+            p.insert("billing_sync".into(), J::from("cancel"));
+        }
         if self.backend.update(TABLE, id, &p).is_err() {
             return false;
         }
-        eprintln!("platform: instance {id} was not paid for in 48 hours; its name is free again");
+        drop(held);
+        if sub.is_empty() {
+            eprintln!(
+                "platform: instance {id} was not paid for in 48 hours; its name is free again"
+            );
+        } else {
+            // Nothing says whether money was taken: Stripe has the answer, and a payment whose
+            // event never came has to be found there by hand.
+            self.alert(format!(
+                "unpaid instance {id} expired after {} days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund",
+                AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS / 86_400
+            ));
+        }
         true
     }
 
