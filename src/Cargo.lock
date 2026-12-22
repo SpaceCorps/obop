@@ -1817,6 +1817,8 @@ dependencies = [
  "obop-account-types",
  "obop-commands",
  "obop-registry",
+ "obop-storage",
+ "obop-values",
  "rusqlite",
  "serde_json",
  "sha2",

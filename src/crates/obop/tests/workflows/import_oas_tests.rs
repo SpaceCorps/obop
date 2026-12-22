@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// 2026-09-14.
 const SEPTEMBER_2026: i64 = 1_789_400_000;
 
-struct Dir(PathBuf);
+pub(crate) struct Dir(PathBuf);
 
 impl Dir {
     fn new() -> Self {
@@ -51,7 +51,18 @@ CREATE TABLE customer(id INTEGER PRIMARY KEY, name TEXT NOT NULL, org_number TEX
   vat_number TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT 'SE',
   email TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
 CREATE TABLE invoice(id INTEGER PRIMARY KEY, series TEXT NOT NULL DEFAULT 'F', number INTEGER, customer_id INTEGER NOT NULL,
-  status TEXT NOT NULL DEFAULT 'draft', issue_date TEXT NOT NULL, due_date TEXT NOT NULL, vat_rate INTEGER NOT NULL);
+  status TEXT NOT NULL DEFAULT 'draft', issue_date TEXT NOT NULL, due_date TEXT NOT NULL, service_date TEXT,
+  currency TEXT NOT NULL DEFAULT 'SEK', vat_rate INTEGER NOT NULL, notes TEXT NOT NULL DEFAULT '',
+  our_reference TEXT NOT NULL DEFAULT '', your_reference TEXT NOT NULL DEFAULT '', created_by TEXT NOT NULL DEFAULT 'agent',
+  issued_by TEXT, issued_at TEXT);
+CREATE TABLE invoice_customer(invoice_id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL);
+CREATE TABLE invoice_credit(credit_id INTEGER PRIMARY KEY, original_id INTEGER NOT NULL UNIQUE);
+CREATE TABLE invoiced_entry(entry_id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL);
+CREATE TABLE invoiced_period(id INTEGER PRIMARY KEY, project TEXT NOT NULL, from_date TEXT NOT NULL, to_date TEXT NOT NULL,
+  invoice_id INTEGER NOT NULL);
+CREATE TABLE activity(name TEXT PRIMARY KEY, message TEXT NOT NULL DEFAULT '');
+CREATE TABLE project(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, aliases TEXT NOT NULL DEFAULT '[]', client TEXT,
+  archived INTEGER NOT NULL DEFAULT 0, rate_type TEXT NOT NULL DEFAULT 'none', rate INTEGER, currency TEXT NOT NULL DEFAULT 'SEK');
 CREATE TABLE invoice_line(id INTEGER PRIMARY KEY, invoice_id INTEGER NOT NULL, description TEXT NOT NULL,
   quantity INTEGER NOT NULL, unit TEXT NOT NULL DEFAULT 'st', unit_price INTEGER NOT NULL);
 CREATE TABLE document(id INTEGER PRIMARY KEY, sha256 TEXT NOT NULL UNIQUE, filename TEXT NOT NULL, mime TEXT NOT NULL,
@@ -60,7 +71,8 @@ CREATE TABLE document_meta(document_id INTEGER PRIMARY KEY, vendor TEXT NOT NULL
   currency TEXT NOT NULL DEFAULT 'SEK', doc_date TEXT, notes TEXT NOT NULL DEFAULT '');
 CREATE TABLE voucher_document(voucher_id INTEGER NOT NULL, document_id INTEGER NOT NULL, PRIMARY KEY(voucher_id, document_id));
 CREATE TABLE employee(id INTEGER PRIMARY KEY, name TEXT NOT NULL, identity TEXT NOT NULL, birth_year INTEGER NOT NULL);
-CREATE TABLE time_entry(id INTEGER PRIMARY KEY, start_utc TEXT NOT NULL);
+CREATE TABLE time_entry(id INTEGER PRIMARY KEY, start_utc TEXT NOT NULL, end_utc TEXT, tz TEXT NOT NULL, activity TEXT NOT NULL,
+  project_id INTEGER NOT NULL, message TEXT NOT NULL DEFAULT '', created_by TEXT, deleted_at TEXT);
 CREATE TABLE audit_log(id INTEGER PRIMARY KEY, at TEXT NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, object TEXT NOT NULL);
 CREATE TABLE bank_transaction(id INTEGER PRIMARY KEY, booking_date TEXT NOT NULL, amount INTEGER NOT NULL);
 CREATE TABLE draft(id INTEGER PRIMARY KEY, event_date TEXT NOT NULL);
@@ -89,7 +101,7 @@ type Spec = (
 /// A sample OAS file: seven accounts, vouchers A1 to A3 and B1 (A3 corrects A2), two
 /// customers, two receipts (the files are written under `docs`), and rows in tables the
 /// importer skips.
-fn build_oas(path: &Path, docs: &Path) {
+pub(crate) fn build_oas(path: &Path, docs: &Path) {
     let c = Connection::open(path).unwrap();
     c.execute_batch(SCHEMA).unwrap();
     c.execute(
@@ -128,7 +140,7 @@ fn build_oas(path: &Path, docs: &Path) {
             "A",
             2,
             "2025-02-03",
-            "Consulting invoice",
+            "Faktura F1 Kund Ett",
             "Kund Ett",
             None,
             vec![
@@ -141,7 +153,7 @@ fn build_oas(path: &Path, docs: &Path) {
             "A",
             3,
             "2025-02-04",
-            "Correction of A2",
+            "Kreditfaktura K1 Kund Ett",
             "Kund Ett",
             Some(2),
             vec![
@@ -232,17 +244,17 @@ fn build_oas(path: &Path, docs: &Path) {
     c.execute("INSERT INTO voucher_document VALUES (4, 1)", [])
         .unwrap();
     c.execute(
-        "INSERT INTO invoice VALUES (1, 'F', 1, 1, 'issued', '2025-02-03', '2025-03-05', 25)",
+        "INSERT INTO invoice(id, series, number, customer_id, status, issue_date, due_date, vat_rate) VALUES (1, 'F', 1, 1, 'issued', '2025-02-03', '2025-03-05', 25)",
         [],
     )
     .unwrap();
     c.execute(
-        "INSERT INTO invoice VALUES (2, 'F', NULL, 2, 'draft', '2025-02-10', '2025-03-10', 25)",
+        "INSERT INTO invoice(id, series, number, customer_id, status, issue_date, due_date, vat_rate) VALUES (2, 'F', NULL, 2, 'draft', '2025-02-10', '2025-03-10', 25)",
         [],
     )
     .unwrap();
     c.execute(
-        "INSERT INTO invoice_line VALUES (1, 1, 'Consulting', 10, 'h', 100000)",
+        "INSERT INTO invoice_line VALUES (1, 1, 'Consulting', 1000, 'h', 100000)",
         [],
     )
     .unwrap();
@@ -251,14 +263,12 @@ fn build_oas(path: &Path, docs: &Path) {
         [],
     )
     .unwrap();
-    c.execute(
-        "INSERT INTO time_entry VALUES (1, '2025-02-01T08:00:00Z')",
-        [],
-    )
-    .unwrap();
-    c.execute(
-        "INSERT INTO time_entry VALUES (2, '2025-02-02T08:00:00Z')",
-        [],
+    c.execute_batch(
+        "INSERT INTO activity(name) VALUES ('building'), ('meeting');
+         INSERT INTO project(id, name, client, rate_type, rate) VALUES (1, 'Platform', 'kund tva', 'hourly', 90000);
+         INSERT INTO time_entry(id, start_utc, end_utc, tz, activity, project_id, message) VALUES
+           (1, '2025-07-01T22:30:00Z', '2025-07-02T00:00:00Z', 'Europe/Stockholm', 'building', 1, 'Night work'),
+           (2, '2025-07-03T08:00:10Z', '2025-07-03T09:00:50Z', 'Europe/Stockholm', 'meeting', 1, '');",
     )
     .unwrap();
     c.execute(
@@ -275,7 +285,7 @@ fn build_oas(path: &Path, docs: &Path) {
         .unwrap();
 }
 
-fn app() -> App {
+pub(crate) fn app() -> App {
     let app = App::new();
     app.dispatcher
         .set_clock(std::sync::Arc::new(|| SEPTEMBER_2026));
@@ -293,11 +303,11 @@ fn app() -> App {
     app
 }
 
-fn admin() -> Principal {
+pub(crate) fn admin() -> Principal {
     Principal::user("root", &[ADMIN_GROUP])
 }
 
-fn opts(docs: &Path) -> Options {
+pub(crate) fn opts(docs: &Path) -> Options {
     Options {
         default_account_types: true,
         documents: Some(docs.display().to_string()),
@@ -305,7 +315,7 @@ fn opts(docs: &Path) -> Options {
     }
 }
 
-fn recs(app: &App, model: &str) -> Vec<(String, serde_json::Map<String, J>)> {
+pub(crate) fn recs(app: &App, model: &str) -> Vec<(String, serde_json::Map<String, J>)> {
     app.store
         .backend()
         .list(model)
@@ -331,15 +341,15 @@ fn counts(app: &App) -> Vec<usize> {
     MODELS.iter().map(|m| recs(app, m).len()).collect()
 }
 
-struct Fix {
+pub(crate) struct Fix {
     _d: Dir,
-    oas: PathBuf,
-    docs: PathBuf,
-    app: App,
+    pub oas: PathBuf,
+    pub docs: PathBuf,
+    pub app: App,
 }
 
 impl Fix {
-    fn destination(&self) -> Destination<'_> {
+    pub fn destination(&self) -> Destination<'_> {
         Destination {
             dispatcher: &self.app.dispatcher,
             store: &self.app.store,
@@ -347,7 +357,7 @@ impl Fix {
     }
 }
 
-fn fix() -> Fix {
+pub(crate) fn fix() -> Fix {
     let d = Dir::new();
     let (oas, docs) = (d.0.join("oas.db"), d.0.join("docs"));
     std::fs::create_dir_all(&docs).unwrap();
@@ -360,11 +370,11 @@ fn fix() -> Fix {
     }
 }
 
-fn ok(r: Result<Report, Report>) -> Report {
+pub(crate) fn ok(r: Result<Report, Report>) -> Report {
     r.unwrap_or_else(|r| panic!("import failed:\n{r}"))
 }
 
-fn problems(r: Result<Report, Report>) -> String {
+pub(crate) fn problems(r: Result<Report, Report>) -> String {
     match r {
         Ok(r) => panic!("expected a refusal, got:\n{r}"),
         Err(r) => r.problems.join("\n"),
@@ -387,9 +397,10 @@ fn a_dry_run_writes_nothing_and_lists_every_skipped_table_with_counts() {
         "dry run, nothing written",
         "accounting_move(+_line)",
         "4 new",
-        "invoice ",
-        "[1 draft, 1 issued]",
-        "time_entry",
+        "1 draft invoice(s) are not imported",
+        "1 issued invoice(s) wait for --post",
+        "projects and timesheets not installed: skipped",
+        "invoiced_period",
         "audit_log",
         "bank_transaction",
         "employee",
@@ -410,8 +421,8 @@ fn a_dry_run_writes_nothing_and_lists_every_skipped_table_with_counts() {
             Some((w.next()?.to_string(), w.next()?.parse::<i64>().ok()?))
         })
         .collect();
-    assert_eq!(skipped["time_entry"], 2);
-    assert_eq!(skipped["invoice_line"], 1);
+    assert_eq!(skipped["employee"], 1);
+    assert_eq!(skipped["audit_log"], 1);
 }
 
 #[test]
@@ -492,7 +503,7 @@ fn drafts_keep_the_oas_number_and_the_trial_balance_equals_oas() {
     assert!(
         recs(&f.app, "accounting_move_line")
             .iter()
-            .any(|(_, r)| r["label"] == "Consulting invoice [S25]")
+            .any(|(_, r)| r["label"] == "Faktura F1 Kund Ett [S25]")
     );
     // Journals per series, a document with its file, parties with the folded fields.
     assert_eq!(recs(&f.app, "accounting_journal").len(), 2);
