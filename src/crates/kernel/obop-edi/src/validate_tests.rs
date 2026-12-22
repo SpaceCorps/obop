@@ -1,8 +1,11 @@
 use super::*;
+use crate::model::{Date, EInvoice};
 use crate::read;
 
 const S01: &str = include_str!("../../../../testdata/e-invoices/own/01-valid-cii-one-line.xml");
 const S05: &str = include_str!("../../../../testdata/e-invoices/own/05-error-wrong-total.xml");
+const S06: &str =
+    include_str!("../../../../testdata/e-invoices/own/06-error-no-due-date-no-terms.xml");
 const S10: &str = include_str!("../../../../testdata/e-invoices/own/10-valid-ubl-se-invoice.xml");
 
 fn dec(s: &str) -> Decimal {
@@ -29,6 +32,7 @@ fn br_co_15_total_with_vat_must_be_net_plus_vat() {
                 given: dec("1200.00"),
                 computed: dec("1190.00"),
             }),
+            terms: vec!["BT-112", "BT-109", "BT-110"],
         }]
     );
     assert!(findings[0].is_fatal());
@@ -71,6 +75,7 @@ fn a_finding_shows_its_rule_then_its_message() {
         severity: Severity::Fatal,
         message: "m".to_owned(),
         amounts: None,
+        terms: vec![],
     };
     assert_eq!(f.to_string(), "BR-CO-15: m");
     let w = Finding {
@@ -80,15 +85,67 @@ fn a_finding_shows_its_rule_then_its_message() {
     assert!(!w.is_fatal());
 }
 
+// ---- BR-CO-25 -----------------------------------------------------------------------------------
+
+fn br_co_25(inv: &EInvoice) -> Vec<Finding> {
+    validate(inv)
+        .into_iter()
+        .filter(|f| f.rule == "BR-CO-25")
+        .collect()
+}
+
+#[test]
+fn br_co_25_an_amount_due_needs_a_due_date_or_payment_terms() {
+    let findings = validate(&read(S06.as_bytes()).unwrap());
+    assert_eq!(
+        findings,
+        vec![Finding {
+            rule: "BR-CO-25",
+            severity: Severity::Warning,
+            message: "an amount is due but there is neither a due date nor payment terms"
+                .to_owned(),
+            amounts: None,
+            terms: vec!["BT-115", "BT-9", "BT-20"],
+        }]
+    );
+    // A warning, not a refusal: CEN removed BR-CO-25 from its validator (artefacts 1.3.17).
+    assert!(!findings[0].is_fatal());
+}
+
+#[test]
+fn br_co_25_either_one_is_enough() {
+    let base = read(S06.as_bytes()).unwrap();
+    assert_eq!(base.due_date, None);
+    assert_eq!(base.payment_terms, None);
+
+    let mut with_date = base.clone();
+    with_date.due_date = Date::new(2026, 12, 31);
+    assert_eq!(br_co_25(&with_date), vec![]);
+
+    let mut with_terms = base.clone();
+    with_terms.payment_terms = Some("30 days net".to_owned());
+    assert_eq!(br_co_25(&with_terms), vec![]);
+}
+
+#[test]
+fn br_co_25_applies_only_to_a_positive_amount_due() {
+    let mut inv = read(S06.as_bytes()).unwrap();
+    for (due, findings) in [("0.00", 0), ("0", 0), ("-5.00", 0), ("0.01", 1)] {
+        inv.totals.due_payable = dec(due);
+        assert_eq!(br_co_25(&inv).len(), findings, "amount due {due}");
+    }
+}
+
 // ---- A rule that cannot be computed is a fatal finding, never silence ---------------------------
 
 /// The finding of a rule whose arithmetic does not fit in a `Decimal` (38 digits).
-fn unchecked(rule: &'static str) -> Finding {
+fn unchecked(rule: &'static str, terms: &[&'static str]) -> Finding {
     Finding {
         rule,
         severity: Severity::Fatal,
         message: "amounts too large or too precise to check".to_owned(),
         amounts: None,
+        terms: terms.to_vec(),
     }
 }
 
@@ -109,6 +166,10 @@ fn br_co_15_that_cannot_be_computed_is_fatal_not_silent() {
     // A VAT total of 37 digits: adding it at two decimals needs 39 digits.
     let large = "9".repeat(37);
     for v in [precise.as_str(), large.as_str()] {
-        assert_eq!(with_vat_total(v), vec![unchecked("BR-CO-15")], "BT-110 {v}");
+        assert_eq!(
+            with_vat_total(v),
+            vec![unchecked("BR-CO-15", &["BT-112", "BT-109", "BT-110"])],
+            "BT-110 {v}"
+        );
     }
 }

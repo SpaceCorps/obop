@@ -7,7 +7,7 @@
 //! XML itself (schema, code lists) and the duplicate check are separate steps
 //! (singhabhiav-21/obop#7).
 //!
-//! Rules checked so far: BR-CO-15.
+//! Rules checked so far: BR-CO-15, BR-CO-25.
 //!
 //! A rule is never skipped. When its amounts are too large or too precise to compute with (a
 //! `Decimal` holds 38 digits, and the reader accepts amounts that long), the rule is reported as
@@ -17,8 +17,9 @@ use crate::model::EInvoice;
 use obop_values::Decimal;
 use std::fmt;
 
-/// How serious a finding is. Every EN 16931 business rule is fatal: an invoice that breaks one
-/// is refused. Warnings (some Peppol rules, a very large file) are shown but do not refuse it.
+/// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
+/// refused. Warnings (BR-CO-25, some Peppol rules, a very large file) are shown but do not
+/// refuse it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Fatal,
@@ -47,6 +48,9 @@ pub struct Finding {
     pub message: String,
     /// The amounts compared, for a rule that compares two amounts.
     pub amounts: Option<Amounts>,
+    /// The business terms the rule is about, the one at fault first, so a screen can highlight
+    /// them: `BT-112`, `BT-109`, `BT-110` for BR-CO-15.
+    pub terms: Vec<&'static str>,
 }
 
 impl Finding {
@@ -66,6 +70,7 @@ impl fmt::Display for Finding {
 pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
     let mut out = Vec::new();
     br_co_15(invoice, &mut out);
+    br_co_25(invoice, &mut out);
     out
 }
 
@@ -77,7 +82,7 @@ fn or_zero(v: Option<Decimal>) -> Decimal {
 const UNCHECKED: &str = "amounts too large or too precise to check";
 
 /// The finding, if any, of a rule that compares an amount the invoice gives with one computed
-/// from other terms. `term` is the business term that holds `given`.
+/// from other terms. `terms` are the rule's business terms, the one that holds `given` first.
 ///
 /// `computed` is `None` when the arithmetic does not fit in a `Decimal`. The rule is then
 /// reported as broken, with [`UNCHECKED`] as its message: a rule that cannot be computed is never
@@ -85,7 +90,7 @@ const UNCHECKED: &str = "amounts too large or too precise to check";
 fn compare(
     out: &mut Vec<Finding>,
     rule: &'static str,
-    term: &'static str,
+    terms: &[&'static str],
     given: Decimal,
     computed: Option<Decimal>,
     message: impl FnOnce(Decimal) -> String,
@@ -95,7 +100,7 @@ fn compare(
         Some(computed) => (
             message(computed),
             Some(Amounts {
-                term,
+                term: terms[0],
                 given,
                 computed,
             }),
@@ -107,6 +112,7 @@ fn compare(
         severity: Severity::Fatal,
         message,
         amounts,
+        terms: terms.to_vec(),
     });
 }
 
@@ -122,11 +128,32 @@ fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
     let given = t.with_vat;
     let vat = or_zero(t.vat_total);
     let computed = t.without_vat.checked_add(vat).ok();
-    compare(out, "BR-CO-15", "BT-112", given, computed, |computed| {
+    let terms = ["BT-112", "BT-109", "BT-110"];
+    compare(out, "BR-CO-15", &terms, given, computed, |computed| {
         format!(
             "total with VAT is {given} but net {} + VAT {vat} = {computed}",
             t.without_vat
         )
+    });
+}
+
+/// BR-CO-25: when the amount due (BT-115) is positive, a payment due date (BT-9) or payment
+/// terms (BT-20) is present. The reader keeps blank terms as absent, so blank terms do not count.
+///
+/// A warning, not fatal: the rule is in the EN 16931 text, but CEN removed it from its own
+/// validation artefacts in April 2026 (ConnectingEurope/eInvoicing-EN16931 #232, #477; not in
+/// 1.3.17), and one CEN example credit note breaks it. obop shows it and does not refuse.
+fn br_co_25(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let positive = inv.totals.due_payable.compare(Decimal::zero(0)).is_gt();
+    if !positive || inv.due_date.is_some() || inv.payment_terms.is_some() {
+        return;
+    }
+    out.push(Finding {
+        rule: "BR-CO-25",
+        severity: Severity::Warning,
+        message: "an amount is due but there is neither a due date nor payment terms".to_owned(),
+        amounts: None,
+        terms: vec!["BT-115", "BT-9", "BT-20"],
     });
 }
 

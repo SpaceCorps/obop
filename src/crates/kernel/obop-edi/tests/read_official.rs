@@ -112,8 +112,13 @@ fn check(set: &str, path: &str, file: &Path) -> Option<Format> {
                 inv.format
             );
             totals_hold(&name, &inv);
-            // The same rules through validate(): an official sample breaks none it checks.
-            let found: Vec<String> = validate(&inv).iter().map(|f| f.to_string()).collect();
+            // The same rules through validate(): no official sample is refused. One CEN credit
+            // note has a BR-CO-25 warning (CEN dropped that rule from its validator).
+            let found: Vec<String> = validate(&inv)
+                .iter()
+                .filter(|f| f.is_fatal())
+                .map(|f| f.to_string())
+                .collect();
             assert!(found.is_empty(), "{name}: {found:?}");
             Some(inv.format)
         }
