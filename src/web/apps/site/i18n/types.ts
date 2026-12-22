@@ -38,6 +38,8 @@ export interface Messages {
     startFree: string;
     /** The button that leads to the sign-up app and the free trial. */
     tryFree: string;
+    /** The link beside it, to the same app's sign-in form, for a person who has an account. */
+    signIn: string;
     search: string;
     searchPlaceholder: string;
     searchEmpty: string;

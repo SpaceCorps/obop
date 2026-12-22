@@ -22,6 +22,7 @@ export const sv: Messages = {
     home: "obop, startsida",
     startFree: "Kom igång",
     tryFree: "Testa gratis",
+    signIn: "Logga in",
     search: "Sök",
     searchPlaceholder: "Sök på webbplatsen",
     searchEmpty: "Inga träffar. Prova färre eller andra ord.",

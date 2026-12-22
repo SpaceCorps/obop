@@ -22,6 +22,7 @@ export const fi: Messages = {
     home: "obop, etusivu",
     startFree: "Aloita",
     tryFree: "Kokeile ilmaiseksi",
+    signIn: "Kirjaudu sisään",
     search: "Haku",
     searchPlaceholder: "Hae sivustolta",
     searchEmpty: "Ei tuloksia. Kokeile vähemmän tai eri hakusanoja.",

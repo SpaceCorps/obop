@@ -2318,11 +2318,11 @@ test.describe("crawlers and agents", () => {
     }
   });
 
-  // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the header's button, on every
-  // page, and the home page's hero lead to the sign-up app under /app/ ("Try it free", in the
-  // language of the page). No other link on the site does, and every other call to action still
-  // leads to Getting started.
-  test("only the header's button and the home page's hero link to the sign-up app; the other calls to action lead to Getting started", async ({
+  // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the header of every page has
+  // "Sign in" and "Try it free" (in the language of the page), both to the sign-up app under /app/,
+  // its menu for narrow screens has the same two, and the home page's hero has the second. No other
+  // link on the site leads there, and every other call to action still leads to Getting started.
+  test("only the header, its menu and the home page's hero link to the sign-up app; the other calls to action lead to Getting started", async ({
     request,
   }) => {
     const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/g;
@@ -2354,16 +2354,16 @@ test.describe("crawlers and agents", () => {
     expect(files.filter((f) => f.endsWith(".md")).length, "the Markdown copies").toBeGreaterThan(
       500,
     );
-    // A page has the header's button; a home page has the hero's besides. The Markdown copy of a
-    // home page has one link, and so has llms-full.txt, which holds the English home page; every
-    // other Markdown copy and text file has none.
+    // A page has the header's two and the menu's two; a home page has the hero's besides. The
+    // Markdown copy of a home page has one link, and so has llms-full.txt, which holds the English
+    // home page; every other Markdown copy and text file has none.
     const wrong = files.flatMap((f) => {
       const name = f.slice(siteDir.length + 1).replaceAll("\\", "/");
       const home = /^(?:[a-z]{2}\/)?index\.(?:html|md)$/.test(name);
       const want = name.endsWith(".html")
         ? home
-          ? 2
-          : 1
+          ? 5
+          : 4
         : home || name === "llms-full.txt"
           ? 1
           : 0;
@@ -2382,16 +2382,22 @@ test.describe("crawlers and agents", () => {
       const prefix = locale === "en" ? "" : `/${locale}`;
       const start = `${prefix}/docs/getting-started/`;
       const home = await (await request.get(`${base()}${prefix}/`)).text();
-      const head = /<div class="head-cta"[^>]*>([\s\S]*?)<\/div>/.exec(home)?.[1];
-      expect(head, `${locale}: the header's buttons`).toBeDefined();
-      expect(
-        [...head!.matchAll(/\bhref="([^"]*)"/g)].map((h) => h[1]),
-        locale,
-      ).toEqual(["/app/"]);
-      // The button says "Try it free" in the page's language, and `target` keeps the site's own
-      // router from taking the click for a page of the site (the sign-up app is another app).
-      expect(head, `${locale}: the header's button`).toContain(messages[locale].ui.tryFree);
-      expect(head, `${locale}: the header's button`).toContain('target="_self"');
+      // "Sign in" and then "Try it free", in the page's language, in the bar and in the menu that
+      // stands in for it on a narrow screen. `target` keeps the site's own router from taking the
+      // click for a page of the site (the sign-up app is another app).
+      for (const place of ["head-cta", "menu-cta"]) {
+        const cta = new RegExp(`<div class="${place}"[^>]*>([\\s\\S]*?)</div>`).exec(home)?.[1];
+        expect(cta, `${locale}: ${place}`).toBeDefined();
+        const two = [...cta!.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs, text]) => ({
+          href: /\bhref="([^"]*)"/.exec(attrs!)?.[1],
+          target: /\btarget="([^"]*)"/.exec(attrs!)?.[1],
+          text: text!.trim(),
+        }));
+        expect(two, `${locale}: ${place}`).toEqual([
+          { href: "/app/#sign-in", target: "_self", text: messages[locale].ui.signIn },
+          { href: "/app/", target: "_self", text: messages[locale].ui.tryFree },
+        ]);
+      }
       // The hero's button (first) and the one under the steps; the hero's other two buttons are
       // plain, and the first of them leads to Getting started.
       expect(links(home, "btn", "primary", "large"), `${locale}: the home page`).toEqual([

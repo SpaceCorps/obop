@@ -25,6 +25,7 @@ export const en: Messages = {
     home: "obop, home",
     startFree: "Get started",
     tryFree: "Try it free",
+    signIn: "Sign in",
     search: "Search",
     searchPlaceholder: "Search the site",
     searchEmpty: "No results. Try fewer or different words.",
