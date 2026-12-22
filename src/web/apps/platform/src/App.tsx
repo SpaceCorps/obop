@@ -40,6 +40,14 @@ import { NAME_MAX, checkName } from "./names.ts";
 import { PlanPicker, dateOf, usd, usePlans } from "./plans.tsx";
 import { clock, nameProblem, phaseText, serverMessage } from "./serverMessage.ts";
 
+/**
+ * Where an instance's back office is when the control plane did not say (`admin_url`): its address
+ * and `/admin/`, the base the image's back office is built for.
+ */
+export function backOfficeUrl(url: string): string {
+  return `${url.replace(/\/+$/, "")}/admin/`;
+}
+
 function stored(): string {
   try {
     return sessionStorage.getItem("obop-platform-token") ?? "";
@@ -59,6 +67,11 @@ function remember(token: string) {
 
 function Auth({ onToken }: { onToken: (token: string) => void }) {
   const [mode, setMode] = useState<"signup" | "login">("signup");
+  // The password and its second box. The second one is checked when the person leaves it and when
+  // the form is sent, never while they are still typing it (a request of the owner, 2026-12-22).
+  const [typed, setTyped] = useState("");
+  const [again, setAgain] = useState("");
+  const [againSeen, setAgainSeen] = useState(false);
   // The free trial, said before the account is made, so nobody signs up for something they did
   // not see. Not asked for again after sign-in: the list there asks on its own.
   const { trial } = usePlans();
@@ -134,10 +147,17 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
           onSubmit={async (e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
-            setBusy(true);
-            setError(null);
             const email = String(f.get("email"));
             const password = String(f.get("password"));
+            // Read from the form, not from state: a password manager may fill both boxes without
+            // the page hearing a keystroke. Nothing is sent while the two differ.
+            if (mode === "signup" && String(f.get("confirm")) !== password) {
+              setAgainSeen(true);
+              document.getElementById("auth-confirm")?.focus();
+              return;
+            }
+            setBusy(true);
+            setError(null);
             try {
               const r =
                 mode === "signup" ? await signup(email, password) : await login(email, password);
@@ -173,8 +193,28 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
             autoComplete={mode === "signup" ? "new-password" : "current-password"}
             minLength={12}
             required
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
             hint={mode === "signup" ? t("At least 12 characters.") : undefined}
           />
+          {mode === "signup" && (
+            <Input
+              id="auth-confirm"
+              label={t("Confirm password")}
+              name="confirm"
+              type="password"
+              autoComplete="new-password"
+              required
+              value={again}
+              onChange={(e) => setAgain(e.target.value)}
+              onBlur={() => setAgainSeen(true)}
+              error={
+                againSeen && again !== "" && again !== typed
+                  ? t("The passwords do not match.")
+                  : undefined
+              }
+            />
+          )}
           {error && <Notice tone="danger" title={error} />}
           {mode === "signup" && (
             <p className="hint">
@@ -203,6 +243,9 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
             variant="ghost"
             onClick={() => {
               setError(null);
+              // The second box starts empty each time the sign-up form comes back.
+              setAgain("");
+              setAgainSeen(false);
               setMode(mode === "signup" ? "login" : "signup");
             }}
           >
@@ -471,6 +514,20 @@ export function App() {
                         </div>
                       )}
                   </div>
+                  {/* The address of an instance is its public site, which is empty on a new
+                      instance. The person wants the back office, where the same email and
+                      password sign in (2026-12-22, the first trial run on obop.dev). */}
+                  {i.status === "running" && i.url && (
+                    <a
+                      className="btn primary"
+                      href={i.admin_url || backOfficeUrl(i.url)}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t("Open back office: {name}", { name: i.name })}
+                    >
+                      <Icon name="external" size={16} /> {t("Open back office")}
+                    </a>
+                  )}
                   {i.billing && (
                     <Button
                       variant="ghost"

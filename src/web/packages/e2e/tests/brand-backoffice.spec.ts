@@ -768,7 +768,8 @@ test.describe("the control-plane app", () => {
     test.setTimeout(60_000);
     await page.goto(`${platformUrl()}/app/`);
     await page.getByLabel("Email").fill(`${uid("owner").replace(/ /g, "-")}@example.test`);
-    await page.getByLabel("Password").fill("e2e platform password");
+    await page.getByLabel(/^Password/).fill("e2e platform password");
+    await page.getByLabel("Confirm password").fill("e2e platform password");
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
     await page.getByRole("button", { name: "Security" }).click();

@@ -482,3 +482,49 @@ fn without_the_trial_a_control_plane_makes_free_instances_as_it_did() {
     assert!(url.is_none());
     assert_eq!(wait_for(&r.p, &tok, &i.id, "running").trial_ends_at, 0);
 }
+
+// ---- where the person signs in to an instance -------------------------------------------------
+
+#[test]
+fn a_listed_instance_says_where_its_back_office_is() {
+    let r = rig(policy(14, 10, 5));
+    let api = Api(r.p.clone());
+    let tok = account(&r, "ada@example.test");
+    let (i, _) =
+        r.p.create_instance_with(&tok, "acme", plans::TRIAL, 2, true)
+            .unwrap();
+    let running = wait_for(&r.p, &tok, &i.id, "running");
+    let listed = api.list(&tok).unwrap();
+    assert_eq!(listed.len(), 1);
+    // An instance from the image has its public site at `/` and the back office under `/admin/`.
+    assert_eq!(
+        listed[0]["admin_url"],
+        format!("{}/admin/", running.url.trim_end_matches('/'))
+    );
+    assert_eq!(
+        listed[0]["url"], running.url,
+        "the address itself is still there"
+    );
+}
+
+#[test]
+fn the_back_office_address_is_the_address_and_the_path_of_the_provisioner() {
+    assert_eq!(admin_url("", "/admin/"), "", "no address, no link");
+    assert_eq!(
+        admin_url("https://acme.test", "/admin/"),
+        "https://acme.test/admin/"
+    );
+    assert_eq!(
+        admin_url("https://acme.test/", "/admin/"),
+        "https://acme.test/admin/",
+        "one slash, not two"
+    );
+    // An instance started on this machine has the back office at its root.
+    assert_eq!(
+        admin_url("http://127.0.0.1:4100", "/"),
+        "http://127.0.0.1:4100/"
+    );
+    assert_eq!(Fake::default().admin_path(), "/admin/");
+    let local = provision::Local::new("obop".into(), "data".into(), None);
+    assert_eq!(local.admin_path(), "/");
+}

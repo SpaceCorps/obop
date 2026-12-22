@@ -646,7 +646,7 @@ The website's "Try it free" buttons then lead to `/app/`, which nginx answers wi
 - **Capacity.** A trial instance is a service on the Sliplane server that also holds the control plane, the cell database and other services; nothing limits what one instance uses beyond what Sliplane gives a service (AA4). Size `OBOP_TRIAL_MAX_INSTANCES` to what the server has room for.
 - **No AI in a trial,** no upgrade from a trial to a paid plan (a person starts a new instance on a plan), no reminder before the trial ends, and no command that deletes a control plane account (AA5 to AA7).
 - **Instance addresses** are `obop-<name>.sliplane.app`; a wildcard such as `*.obop.dev` needs DNS that nobody has set up (AA8).
-- **A new trial's first page** is the empty public site of the instance, with one button to the back office at `/admin/` (AA15), and **a name that an existing service holds** fails in the provisioner after the form accepted it (AA16).
+- **The address of a new trial instance** shows its public site, which is empty on a new instance ("This site is not published yet"). The sign-up app therefore shows an "Open back office" button next to the address: the control plane puts `admin_url` on each listed instance (the address and `Provisioner::admin_path`: `/admin/` for an instance from the image, `/` for one the `local` provisioner starts), so the person lands where the email and password sign in (AA15). **A name that an existing service holds** fails in the provisioner after the form accepted it (AA16).
 - **It has not run on a real Sliplane for long.** The tests use the fake provisioner (`provision::Fake`): the first real trial is the test, so watch it.
 
 ## Health and metrics (D67)

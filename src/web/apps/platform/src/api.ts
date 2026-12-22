@@ -13,6 +13,12 @@ export type Instance = {
     | "failed"
     | "deleting";
   url: string;
+  /**
+   * Where the person signs in to the instance: its back office. The control plane says it, since
+   * it depends on how the instance was started (under /admin/ for one from the image, at the root
+   * for one made on this machine). Absent from an older control plane.
+   */
+  admin_url?: string;
   error: string;
   /** What the background job is doing right now. */
   phase: string;

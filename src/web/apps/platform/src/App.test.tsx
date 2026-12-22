@@ -7,7 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
-import { App } from "./App.tsx";
+import { App, backOfficeUrl } from "./App.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -199,6 +199,7 @@ describe("a request that gets no answer", () => {
     await mount();
     await type(field("email"), "ada@example.test");
     await type(field("password"), "correct horse battery");
+    await type(field("confirm"), "correct horse battery");
     await click(button("Create account"));
     expect(text()).toContain("The server cannot be reached. Check your connection and try again.");
     expect(button("Create account")!.disabled).toBe(false);
@@ -228,9 +229,134 @@ describe("signing up from too many places", () => {
     await mount();
     await type(field("email"), "ada@example.test");
     await type(field("password"), "correct horse battery");
+    await type(field("confirm"), "correct horse battery");
     await click(button("Create account"));
     expect(text()).toContain("too many sign-ups from this address, try again later");
     expect(button("Create account")!.disabled).toBe(false);
+  });
+});
+
+describe("the password, asked for twice when an account is made", () => {
+  const fill = async (password: string, again: string) => {
+    await type(field("email"), "ada@example.test");
+    await type(field("password"), password);
+    await type(field("confirm"), again);
+  };
+  const MISMATCH = "The passwords do not match.";
+
+  it("sends nothing while the two boxes differ, says so and puts the cursor in the second one", async () => {
+    await mount();
+    await fill("correct horse battery", "correct horse batterx");
+    await click(button("Create account"));
+    expect(posted("/api/platform/signup")).toHaveLength(0);
+    expect(text()).toContain(MISMATCH);
+    expect(document.activeElement).toBe(field("confirm"));
+    expect(field("confirm").getAttribute("aria-invalid")).toBe("true");
+    // The first box is left as it was typed, so only the second needs mending.
+    expect(field("password").value).toBe("correct horse battery");
+    expect(button("Create account")!.disabled).toBe(false);
+  });
+
+  it("signs the person up with the one password when both boxes agree", async () => {
+    await mount();
+    await fill("correct horse battery", "correct horse battery");
+    await click(button("Create account"));
+    expect(posted("/api/platform/signup")).toEqual([
+      {
+        method: "POST",
+        path: "/api/platform/signup",
+        body: { email: "ada@example.test", password: "correct horse battery" },
+      },
+    ]);
+    expect(text()).not.toContain(MISMATCH);
+    expect(sessionStorage.getItem(TOKEN_KEY)).toBe("fresh");
+  });
+
+  it("does not complain while the second box is still being typed, only when it is left", async () => {
+    await mount();
+    await type(field("password"), "correct horse battery");
+    await type(field("confirm"), "correct");
+    expect(text()).not.toContain(MISMATCH);
+    await leave(field("confirm"));
+    expect(text()).toContain(MISMATCH);
+    await type(field("confirm"), "correct horse battery");
+    expect(text()).not.toContain(MISMATCH);
+    // A second box that was left empty says nothing: the browser asks for it when the form is sent.
+    await type(field("confirm"), "");
+    await leave(field("confirm"));
+    expect(text()).not.toContain(MISMATCH);
+  });
+
+  it("notices a first box changed after the second was filled in", async () => {
+    await mount();
+    await type(field("password"), "correct horse battery");
+    await type(field("confirm"), "correct horse battery");
+    await leave(field("confirm"));
+    expect(text()).not.toContain(MISMATCH);
+    await type(field("password"), "correct horse battery staple");
+    expect(text()).toContain(MISMATCH);
+  });
+
+  it("is asked at sign-up only, and starts empty when the sign-up form comes back", async () => {
+    await mount();
+    expect(container.querySelector('input[name="confirm"]')).not.toBeNull();
+    await type(field("confirm"), "something");
+    await click(button("I already have an account"));
+    expect(container.querySelector('input[name="confirm"]')).toBeNull();
+    expect(button("Sign in")).toBeDefined();
+    await click(button("Create an account"));
+    expect(field("confirm").value).toBe("");
+    expect(text()).not.toContain(MISMATCH);
+  });
+});
+
+describe("the back office of an instance that runs", () => {
+  const backOfficeLink = () =>
+    [...container.querySelectorAll<HTMLAnchorElement>("a")].find((a) =>
+      (a.textContent ?? "").includes("Open back office"),
+    );
+
+  it("is one click away, at /admin/ of the instance and not on its empty public site", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    server.rows = [row({ plan: "trial", url: "https://acme.fake.test/" })];
+    await mount();
+    const link = backOfficeLink();
+    expect(link?.getAttribute("href")).toBe("https://acme.fake.test/admin/");
+    expect(link?.getAttribute("target")).toBe("_blank");
+    expect(link?.getAttribute("rel")).toBe("noreferrer");
+    // Said out loud with the instance's name, since an account may hold several instances.
+    expect(link?.getAttribute("aria-label")).toBe("Open back office: Acme");
+  });
+
+  it("is where the control plane says it is, for an instance that does not keep it under /admin/", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    // An instance started on the control plane's own machine has its back office at the root.
+    server.rows = [
+      row({ plan: "trial", url: "http://127.0.0.1:4100", admin_url: "http://127.0.0.1:4100/" }),
+    ];
+    await mount();
+    expect(backOfficeLink()?.getAttribute("href")).toBe("http://127.0.0.1:4100/");
+  });
+
+  it("is not offered while the instance is being set up or has failed", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    server.rows = [
+      row({ id: "i2", status: "provisioning", phase: "Queued", url: "" }),
+      row({
+        id: "i3",
+        status: "failed",
+        url: "",
+        error: "Setup failed. Delete this instance and create it again.",
+      }),
+    ];
+    await mount();
+    expect(backOfficeLink()).toBeUndefined();
+  });
+
+  it("is the address with /admin/ added, whether or not the address ends in a slash", () => {
+    expect(backOfficeUrl("https://acme.fake.test")).toBe("https://acme.fake.test/admin/");
+    expect(backOfficeUrl("https://acme.fake.test/")).toBe("https://acme.fake.test/admin/");
+    expect(backOfficeUrl("https://acme.fake.test//")).toBe("https://acme.fake.test/admin/");
   });
 });
 

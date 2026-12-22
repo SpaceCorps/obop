@@ -138,8 +138,15 @@
   align-items: center;
   gap: var(--space-4);
 }
+/* The link to the back office is drawn as a button: no underline, not even on hover. */
+.inst-main a.btn,
+.inst-main a.btn:hover {
+  text-decoration: none;
+}
+/* The text asks for room (14rem) before it grows, so that on a phone the buttons wrap under it
+   instead of squeezing it to a few letters a line. */
 .inst-text {
-  flex: 1;
+  flex: 1 1 14rem;
   min-inline-size: 0;
 }
 .inst-title {
@@ -285,6 +292,11 @@
     margin-block-start: 0;
   }
   .inst-main {
+    flex-wrap: wrap;
+  }
+  /* Logo, language, Security and Sign out do not fit in one row of a phone: the page scrolled
+     sideways. */
+  .p-top {
     flex-wrap: wrap;
   }
 }

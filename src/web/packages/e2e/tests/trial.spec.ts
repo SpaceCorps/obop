@@ -15,7 +15,9 @@ const nameFor = (uid: (p: string) => string) => uid("Try").replace(/ /g, "").sli
 async function signUp(page: Page, email: string) {
   await page.goto(`${trialUrl()}/app/`);
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
+  // Two boxes hold "password" in their label; the first starts with it ("Password *").
+  await page.getByLabel(/^Password/).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
 }
@@ -102,6 +104,12 @@ test.describe("a stranger starts a trial", () => {
 
     const item = page.locator("ul.instances li", { hasText: name });
     await expect(item.getByRole("link", { name: /^https:\/\/.*\.fake\.test$/ })).toBeVisible();
+    // The way in is the back office, where the same email and password sign in; the address
+    // alone shows the public site, which is empty on a new instance.
+    await expect(item.getByRole("link", { name: "Open back office" })).toHaveAttribute(
+      "href",
+      /^https:\/\/.*\.fake\.test\/admin\/$/,
+    );
     await expect(item).toContainText("Free trial");
     await expect(item).toContainText("The trial ends on");
     await expect(item).toContainText("Then the instance and everything in it is deleted.");
@@ -181,7 +189,8 @@ test.describe("when the server is full", () => {
       await expect(page.getByText("Try it free for 14 days")).toHaveCount(0);
 
       await page.getByLabel("Email").fill(emailFor(uid));
-      await page.getByLabel("Password").fill(PASSWORD);
+      await page.getByLabel(/^Password/).fill(PASSWORD);
+      await page.getByLabel("Confirm password").fill(PASSWORD);
       await page.getByRole("button", { name: "Create account" }).click();
       await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
       await expect(
