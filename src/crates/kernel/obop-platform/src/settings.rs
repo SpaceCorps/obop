@@ -158,6 +158,7 @@ impl Platform {
         let billing = billing_from(env)?;
         let llm = llmproxy_from(env)?;
         let signups = signup_limit_from(env)?;
+        let trial = crate::trial::policy_from(env)?;
         // No Stripe but an AI proxy: every sign-up on a public address would get an instance
         // and a funded key for nothing, at the operator's cost. That is for a trial on this
         // machine, or for an operator who says so (D110, audit SGN1 and PRX3).
@@ -176,6 +177,7 @@ impl Platform {
         self.set_billing(billing);
         self.set_llmproxy(llm);
         self.set_key_cap_usd(cap);
+        self.set_trial(trial);
         if let Some(n) = signups {
             self.set_signup_limit(n);
         }

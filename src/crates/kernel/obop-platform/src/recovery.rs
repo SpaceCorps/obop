@@ -703,8 +703,8 @@ impl Platform {
     // ---- the reconciler's share -----------------------------------------------------------
 
     /// Take up what a stop left behind: attempts that are due, attempts and deletions whose
-    /// lease ran out with no thread behind them, and unpaid instances that waited too long.
-    /// Returns how many things it started. A lease that has not run out belongs to another
+    /// lease ran out with no thread behind them, unpaid instances that waited too long, and free
+    /// trials whose time is up. Returns how many things it started. A lease that has not run out belongs to another
     /// process and is left alone.
     pub fn recover(self: &Arc<Self>) -> usize {
         let at = self.clock();
@@ -738,6 +738,14 @@ impl Platform {
                         && at >= made + AWAITING_PAYMENT_MAX_AGE_SECS
                         && self.expire_unpaid(&id, at)
                     {
+                        started += 1;
+                    }
+                }
+                // A free trial whose time is up (`trial`): the first test is on the list read
+                // here, and `expire_trial` decides again on the record under the lock.
+                "running" | "failed" => {
+                    let ends = num("trial_ends_at");
+                    if ends > 0 && at >= ends && self.expire_trial(&id, at) {
                         started += 1;
                     }
                 }

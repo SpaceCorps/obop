@@ -22,6 +22,10 @@ pub struct Plan {
     pub rpm: u32,
 }
 
+/// The `plan` of an instance that nobody pays for: the free trial (`crate::trial`). It is not a
+/// row of [`PLANS`]: it has no price, no AI allowance and no subscription, and it ends.
+pub const TRIAL: &str = "trial";
+
 pub const BUDGET_DURATION: &str = "30d";
 /// The blended price of the default model (Haiku 5.5, 4:1 in:out), USD per million tokens, in
 /// cents, to turn spend into the "about N tokens" the person sees.

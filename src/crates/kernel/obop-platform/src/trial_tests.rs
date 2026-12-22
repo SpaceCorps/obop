@@ -1,0 +1,440 @@
+//! The free trial (OR-53): what it is made of, what limits it, and how it ends. A fake
+//! provisioner, a fake Stripe and a fake llmproxy; nothing here touches a network and nothing
+//! sleeps for a backoff.
+
+use super::*;
+use billing::FakeStripe;
+use llmproxy::FakeProxy;
+use obop_http::PlatformApi;
+use provision::Fake;
+use trial::{
+    ALREADY_HAVE, FULL, NO_PLAN_CHANGE, PAID_NOT_OPEN, TOO_MANY_TODAY, TrialPolicy, policy_from,
+};
+
+const T0: u64 = 1_800_000_000;
+const DAY: u64 = 86_400;
+
+struct Rig {
+    p: Arc<Platform>,
+    fake: Arc<Fake>,
+}
+
+fn policy(days: u64, max: usize, per_day: u64) -> TrialPolicy {
+    TrialPolicy {
+        days,
+        max_instances: max,
+        per_account_per_day: per_day,
+    }
+}
+
+/// A control plane that offers the trial and has no Stripe: what obop.dev is.
+fn rig(trial: TrialPolicy) -> Rig {
+    let backend = obop_storage::open("memory:").unwrap();
+    let fake = Arc::new(Fake::default());
+    let p = Platform::new(
+        Arc::new(Auth::with_test_params(backend.clone())),
+        backend,
+        fake.clone(),
+    );
+    p.set_retry_policy(recovery::RetryPolicy::instant());
+    p.set_clock(T0);
+    p.set_trial(Some(trial));
+    Rig { p, fake }
+}
+
+fn account(r: &Rig, email: &str) -> String {
+    r.p.signup(email, "correct horse battery").unwrap()
+}
+
+fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
+    for _ in 0..3000 {
+        let i = p.get(tok, id).unwrap();
+        if i.status == status {
+            return i;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!(
+        "never reached {status}: {:?}",
+        p.get(tok, id).map(|i| i.status)
+    );
+}
+
+/// Until the account no longer lists the instance (a deleted instance is not listed).
+fn wait_gone(p: &Platform, tok: &str, id: &str) {
+    for _ in 0..3000 {
+        if !p.list(tok).unwrap().iter().any(|i| i.id == id) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the instance was never deleted");
+}
+
+fn start(r: &Rig, tok: &str, name: &str) -> Instance {
+    let (i, checkout) =
+        r.p.create_instance_with(tok, name, plans::TRIAL, 2, true)
+            .unwrap();
+    assert!(checkout.is_none(), "a trial is never paid for");
+    wait_for(&r.p, tok, &i.id, "running")
+}
+
+fn env<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+    move |k| {
+        pairs
+            .iter()
+            .find(|(n, _)| *n == k)
+            .map(|(_, v)| (*v).to_string())
+    }
+}
+
+#[test]
+fn the_settings_switch_the_trial_on_and_refuse_what_makes_no_sense() {
+    assert_eq!(policy_from(&env(&[])), Ok(None));
+    assert_eq!(policy_from(&env(&[("OBOP_TRIAL_DAYS", "  ")])), Ok(None));
+    assert_eq!(
+        policy_from(&env(&[("OBOP_TRIAL_DAYS", "14")])),
+        Ok(Some(policy(14, 10, 5)))
+    );
+    assert_eq!(
+        policy_from(&env(&[
+            ("OBOP_TRIAL_DAYS", " 7 "),
+            ("OBOP_TRIAL_MAX_INSTANCES", "25"),
+            ("OBOP_TRIAL_PER_ACCOUNT_PER_DAY", "2"),
+        ])),
+        Ok(Some(policy(7, 25, 2)))
+    );
+    // A bad number stops the start and names its setting; none of them is guessed at.
+    for (k, v) in [
+        ("OBOP_TRIAL_DAYS", "0"),
+        ("OBOP_TRIAL_DAYS", "91"),
+        ("OBOP_TRIAL_DAYS", "two weeks"),
+        ("OBOP_TRIAL_DAYS", "-3"),
+    ] {
+        let e = policy_from(&env(&[(k, v)])).unwrap_err();
+        assert!(e.starts_with(k), "{e}");
+    }
+    // 0 is a setting: it closes the trial to new starts.
+    assert_eq!(
+        policy_from(&env(&[
+            ("OBOP_TRIAL_DAYS", "14"),
+            ("OBOP_TRIAL_MAX_INSTANCES", "0"),
+        ])),
+        Ok(Some(policy(14, 0, 5)))
+    );
+    for (k, v) in [
+        ("OBOP_TRIAL_MAX_INSTANCES", "-1"),
+        ("OBOP_TRIAL_MAX_INSTANCES", "1001"),
+        ("OBOP_TRIAL_PER_ACCOUNT_PER_DAY", "0"),
+        ("OBOP_TRIAL_PER_ACCOUNT_PER_DAY", "101"),
+    ] {
+        let e = policy_from(&env(&[("OBOP_TRIAL_DAYS", "14"), (k, v)])).unwrap_err();
+        assert!(e.starts_with(k), "{e}");
+    }
+    // A limit with no trial to limit is a mistake, not a setting.
+    assert!(
+        policy_from(&env(&[("OBOP_TRIAL_MAX_INSTANCES", "5")]))
+            .unwrap_err()
+            .contains("need OBOP_TRIAL_DAYS")
+    );
+}
+
+#[test]
+fn the_settings_reach_the_control_plane_and_a_half_given_one_stops_it() {
+    let r = rig(policy(1, 1, 1));
+    r.p.set_trial(None);
+    r.p.configure_with(&env(&[("OBOP_TRIAL_DAYS", "21")]), "0.0.0.0:8080")
+        .unwrap();
+    assert_eq!(r.p.trial_policy(), Some(policy(21, 10, 5)));
+    let e =
+        r.p.configure_with(&env(&[("OBOP_TRIAL_DAYS", "forever")]), "0.0.0.0:8080")
+            .unwrap_err();
+    assert!(e.starts_with("OBOP_TRIAL_DAYS"), "{e}");
+    // The start lines say what the trial is and that nothing can be bought without Stripe.
+    let said = r.p.announce().join("\n");
+    assert!(said.contains("only thing offered"), "{said}");
+    assert!(said.contains("21 days"), "{said}");
+    assert!(
+        !said.contains("WARNING: Stripe is not configured"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_trial_is_made_at_once_with_no_payment_no_key_and_an_end() {
+    let r = rig(policy(14, 10, 5));
+    // An AI proxy is set: a trial still gets no key, because the allowance is what a plan sells.
+    let proxy = Arc::new(FakeProxy::default());
+    r.p.set_llmproxy(Some(proxy.clone()));
+    let tok = account(&r, "ada@example.test");
+    let i = start(&r, &tok, "Acme Trading");
+    assert_eq!((i.plan.as_str(), i.status.as_str()), ("trial", "running"));
+    assert_eq!(i.trial_ends_at, T0 + 14 * DAY);
+    assert!(!i.ai && !i.billing, "no key and no subscription");
+    assert!(proxy.calls().is_empty(), "the proxy was never asked");
+    let spec = r.fake.created.lock().unwrap()[0].clone();
+    assert_eq!(spec.slug, "acme-trading");
+    assert!(spec.ai.is_none(), "the instance is told of no AI key");
+    // The instance as the sign-up app reads it.
+    let j = i.to_json();
+    assert_eq!(j["plan"], "trial");
+    assert_eq!(j["trial_ends_at"], T0 + 14 * DAY);
+}
+
+#[test]
+fn with_no_stripe_a_plan_cannot_be_made_and_asking_for_none_starts_the_trial() {
+    let r = rig(policy(14, 10, 5));
+    let tok = account(&r, "ada@example.test");
+    for plan in ["solo", "team", "business"] {
+        assert_eq!(
+            r.p.create_instance_with(&tok, "acme", plan, 2, true)
+                .unwrap_err(),
+            PAID_NOT_OPEN
+        );
+    }
+    assert!(r.p.list(&tok).unwrap().is_empty(), "nothing was made");
+    // Through the API a request that names no plan is the trial.
+    let api = Api(r.p.clone());
+    let j = api.create_with(&tok, "acme", &json!({})).unwrap();
+    assert_eq!(j["plan"], "trial");
+    assert_eq!(j["checkout_url"], J::Null);
+    wait_for(&r.p, &tok, j["id"].as_str().unwrap(), "running");
+}
+
+#[test]
+fn the_trial_is_refused_where_it_is_not_offered() {
+    let r = rig(policy(14, 10, 5));
+    r.p.set_trial(None);
+    let tok = account(&r, "ada@example.test");
+    assert_eq!(
+        r.p.create_instance_with(&tok, "acme", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        trial::NOT_OFFERED
+    );
+}
+
+#[test]
+fn an_account_holds_one_trial_and_a_deleted_one_gives_its_place_back() {
+    let r = rig(policy(14, 10, 5));
+    let tok = account(&r, "ada@example.test");
+    let first = start(&r, &tok, "first");
+    assert_eq!(
+        r.p.create_instance_with(&tok, "second", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        ALREADY_HAVE
+    );
+    r.p.delete_instance(&tok, &first.id).unwrap();
+    wait_gone(&r.p, &tok, &first.id);
+    // The name came back with it, and so did the account's place.
+    start(&r, &tok, "first");
+}
+
+#[test]
+fn a_name_that_is_taken_is_refused_and_does_not_spend_a_try() {
+    let r = rig(policy(14, 10, 1));
+    let ada = account(&r, "ada@example.test");
+    let bob = account(&r, "bob@example.test");
+    start(&r, &ada, "acme");
+    assert_eq!(
+        r.p.create_instance_with(&bob, "acme", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        "the name acme is taken"
+    );
+    // Bob's one try of the day is still his.
+    start(&r, &bob, "bobs-shop");
+}
+
+#[test]
+fn the_server_holds_only_as_many_trials_as_it_is_told_and_a_deleted_one_makes_room() {
+    let r = rig(policy(14, 2, 5));
+    assert!(r.p.trial_open());
+    let tokens: Vec<String> = ["a", "b", "c"]
+        .iter()
+        .map(|n| account(&r, &format!("{n}@example.test")))
+        .collect();
+    let a = start(&r, &tokens[0], "alpha");
+    start(&r, &tokens[1], "bravo");
+    assert!(
+        !r.p.trial_open(),
+        "full: the form says so before anyone types"
+    );
+    assert_eq!(
+        r.p.create_instance_with(&tokens[2], "charlie", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        FULL
+    );
+    r.p.delete_instance(&tokens[0], &a.id).unwrap();
+    wait_gone(&r.p, &tokens[0], &a.id);
+    assert!(r.p.trial_open());
+    start(&r, &tokens[2], "charlie");
+}
+
+#[test]
+fn a_limit_of_zero_closes_the_trial_to_new_starts_and_lets_the_running_ones_end() {
+    // The switch that stops new instances without leaving trial mode: with no trial and no
+    // Stripe a control plane makes free instances for anyone, so "off" must not be "unset".
+    let r = rig(policy(14, 1, 5));
+    let ada = account(&r, "ada@example.test");
+    let bob = account(&r, "bob@example.test");
+    let i = start(&r, &ada, "acme");
+    r.p.set_trial(Some(policy(14, 0, 5)));
+    assert!(
+        !r.p.trial_open(),
+        "closed: the form says so before anyone types"
+    );
+    assert_eq!(
+        r.p.create_instance_with(&bob, "bobs-shop", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        FULL
+    );
+    // A paid plan is still not for sale, and nothing was made.
+    assert_eq!(
+        r.p.create_instance_with(&bob, "bobs-shop", "solo", 2, true)
+            .unwrap_err(),
+        PAID_NOT_OPEN
+    );
+    assert_eq!(r.fake.created.lock().unwrap().len(), 1);
+    // The trial that runs keeps its end.
+    r.p.set_clock(i.trial_ends_at);
+    assert_eq!(r.p.recover(), 1);
+    wait_gone(&r.p, &ada, &i.id);
+}
+
+#[test]
+fn an_account_cannot_keep_the_provisioner_busy_by_making_and_deleting_trials() {
+    let r = rig(policy(14, 10, 2));
+    let tok = account(&r, "ada@example.test");
+    for round in 0..2 {
+        let i = start(&r, &tok, "churn");
+        r.p.delete_instance(&tok, &i.id).unwrap();
+        wait_gone(&r.p, &tok, &i.id);
+        assert_eq!(r.fake.created.lock().unwrap().len(), round + 1);
+    }
+    assert_eq!(
+        r.p.create_instance_with(&tok, "churn", plans::TRIAL, 2, true)
+            .unwrap_err(),
+        TOO_MANY_TODAY
+    );
+    assert_eq!(r.fake.created.lock().unwrap().len(), 2, "nothing was made");
+    // The count belongs to the account, not to the server: another account is not held up.
+    let bob = account(&r, "bob@example.test");
+    start(&r, &bob, "bobs-shop");
+}
+
+#[test]
+fn a_trial_ends_when_its_time_is_up_and_not_before() {
+    let r = rig(policy(14, 10, 5));
+    let tok = account(&r, "ada@example.test");
+    let i = start(&r, &tok, "acme");
+    // The last second of the last day: it is still there.
+    r.p.set_clock(i.trial_ends_at - 1);
+    assert_eq!(r.p.recover(), 0);
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "running");
+    // At the moment it ends, the reconciler starts the deletion and the teardown is the one a
+    // person's own deletion has.
+    r.p.set_clock(i.trial_ends_at);
+    assert_eq!(r.p.recover(), 1);
+    wait_gone(&r.p, &tok, &i.id);
+    assert_eq!(*r.fake.deleted.lock().unwrap(), vec!["acme".to_string()]);
+    // It is not started twice, and the name and the place are free again.
+    assert_eq!(r.p.recover(), 0);
+    let again = start(&r, &tok, "acme");
+    assert_eq!(again.trial_ends_at, r.p.clock() + 14 * DAY);
+}
+
+#[test]
+fn a_trial_that_failed_to_set_up_is_taken_away_when_its_time_is_up() {
+    let r = rig(policy(1, 10, 5));
+    *r.fake.fail_with.lock().unwrap() = Some("the provider is down".into());
+    let tok = account(&r, "ada@example.test");
+    let (i, _) =
+        r.p.create_instance_with(&tok, "acme", plans::TRIAL, 2, true)
+            .unwrap();
+    let failed = wait_for(&r.p, &tok, &i.id, "failed");
+    assert_eq!(failed.plan, "trial");
+    // It holds the account's place until it is deleted or it ends, so the person is told to
+    // delete it (the sentence of every failed set-up).
+    assert_eq!(failed.error, recovery::SETUP_FAILED);
+    r.p.set_clock(T0 + DAY);
+    assert_eq!(r.p.recover(), 1);
+    wait_gone(&r.p, &tok, &i.id);
+}
+
+#[test]
+fn a_trial_has_no_plan_to_change_and_cannot_become_a_free_plan() {
+    let r = rig(policy(14, 10, 5));
+    let tok = account(&r, "ada@example.test");
+    let i = start(&r, &tok, "acme");
+    for plan in ["solo", "team", "business"] {
+        assert_eq!(
+            r.p.change_plan(&tok, &i.id, plan).unwrap_err(),
+            NO_PLAN_CHANGE
+        );
+    }
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().plan, "trial");
+    // There is no billing portal either: nothing was ever bought.
+    assert!(r.p.billing_portal(&tok, &i.id).is_err());
+}
+
+#[test]
+fn beside_the_plans_a_trial_does_not_count_against_what_a_plan_allows() {
+    let r = rig(policy(14, 10, 5));
+    let stripe = Arc::new(FakeStripe::new());
+    r.p.set_billing(Some(stripe.clone()));
+    let tok = account(&r, "ada@example.test");
+    let t = start(&r, &tok, "tryout");
+    // The person who liked it buys Solo, which allows one instance: the trial is not one of
+    // them, and nothing was made without payment.
+    let (paid, url) =
+        r.p.create_instance_with(&tok, "the-real-one", "solo", 2, true)
+            .unwrap();
+    assert!(url.unwrap().starts_with("https://checkout.stripe.test/"));
+    assert_eq!(paid.status, "awaiting_payment");
+    // And a second Solo is refused as it always was, the trial not making it two.
+    assert!(
+        r.p.create_instance_with(&tok, "another", "solo", 2, true)
+            .unwrap_err()
+            .contains("the Solo plan allows 1 instance")
+    );
+    assert_eq!(r.p.get(&tok, &t.id).unwrap().plan, "trial");
+}
+
+#[test]
+fn the_plans_reply_tells_the_sign_up_app_what_is_on_offer() {
+    let r = rig(policy(14, 1, 5));
+    let api = Api(r.p.clone());
+    let j = api.plans().unwrap();
+    assert_eq!(j["billing"], false);
+    assert_eq!(j["plans_open"], false, "no plan can be bought");
+    assert_eq!(j["trial"], json!({"days": 14, "open": true}));
+    // Full: the app says so before the form.
+    let tok = account(&r, "ada@example.test");
+    start(&r, &tok, "acme");
+    assert_eq!(api.plans().unwrap()["trial"]["open"], false);
+    // With Stripe the plans can be bought and the trial is beside them.
+    r.p.set_billing(Some(Arc::new(FakeStripe::new())));
+    let j = api.plans().unwrap();
+    assert_eq!(
+        (j["billing"].clone(), j["plans_open"].clone()),
+        (json!(true), json!(true))
+    );
+    assert!(j["trial"].is_object());
+    // Without a trial, a control plane is what it was: plans shown, no trial.
+    r.p.set_trial(None);
+    r.p.set_billing(None);
+    let j = api.plans().unwrap();
+    assert_eq!(j["trial"], J::Null);
+    assert_eq!(j["plans_open"], true);
+}
+
+#[test]
+fn without_the_trial_a_control_plane_makes_free_instances_as_it_did() {
+    let r = rig(policy(14, 10, 5));
+    r.p.set_trial(None);
+    let tok = account(&r, "ada@example.test");
+    let (i, url) =
+        r.p.create_instance_with(&tok, "acme", "solo", 2, true)
+            .unwrap();
+    assert!(url.is_none());
+    assert_eq!(wait_for(&r.p, &tok, &i.id, "running").trial_ends_at, 0);
+}

@@ -16,6 +16,7 @@ pub mod settings;
 pub mod sliplane;
 #[cfg(test)]
 mod testhttp;
+pub mod trial;
 pub mod update;
 
 use obop_auth::Auth;
@@ -129,12 +130,16 @@ pub struct Instance {
     pub ai: bool,
     /// The instance has a Stripe subscription (so a billing portal exists).
     pub billing: bool,
+    /// When a free trial ends and the instance is deleted (seconds since the epoch); 0 for an
+    /// instance that is not a trial.
+    pub trial_ends_at: u64,
 }
 
 impl Instance {
     pub fn to_json(&self) -> J {
         json!({"id": self.id, "name": self.name, "slug": self.slug, "status": self.status, "url": self.url, "error": self.error, "phase": self.phase,
-            "plan": self.plan, "autonomy": self.autonomy, "paid_until": self.paid_until, "ai": self.ai, "billing": self.billing})
+            "plan": self.plan, "autonomy": self.autonomy, "paid_until": self.paid_until, "ai": self.ai, "billing": self.billing,
+            "trial_ends_at": self.trial_ends_at})
     }
 
     fn from_fields(id: &str, f: &Fields) -> Instance {
@@ -157,6 +162,7 @@ impl Instance {
             paid_until: f.get("paid_until").and_then(J::as_u64).unwrap_or(0),
             ai: !g("ai_key_id").is_empty(),
             billing: !g("stripe_subscription").is_empty(),
+            trial_ends_at: f.get("trial_ends_at").and_then(J::as_u64).unwrap_or(0),
         }
     }
 }
@@ -181,6 +187,8 @@ pub struct Platform {
     trust_proxy: std::sync::atomic::AtomicBool,
     /// Sign-ups one client address may make in an hour (`OBOP_PLATFORM_SIGNUPS_PER_HOUR`).
     signup_limit: std::sync::atomic::AtomicU64,
+    /// The free trial, when the operator switched it on (`OBOP_TRIAL_DAYS`, see `trial`).
+    trial: std::sync::Mutex<Option<trial::TrialPolicy>>,
     /// The most the AI allowance of a new key may be, in USD: set while Stripe is in test mode,
     /// so a test sign-up cannot spend the proxy's money (D110, audit PRX3).
     key_cap_usd: std::sync::Mutex<Option<f64>>,
@@ -293,6 +301,7 @@ impl Platform {
             active: std::sync::Mutex::default(),
             trust_proxy: std::sync::atomic::AtomicBool::new(false),
             signup_limit: std::sync::atomic::AtomicU64::new(SIGNUPS_PER_ADDRESS_PER_HOUR),
+            trial: std::sync::Mutex::new(None),
             key_cap_usd: std::sync::Mutex::new(None),
             alerts: std::sync::Mutex::default(),
             key_guard: std::sync::Mutex::default(),
@@ -364,11 +373,22 @@ impl Platform {
     /// every instance is made at once and free, which is only for local use.
     pub fn announce(&self) -> Vec<String> {
         let mut v = Vec::new();
-        if self.billing().is_none() {
+        if self.billing().is_none() && self.trial_policy().is_none() {
             v.push("WARNING: Stripe is not configured (OBOP_STRIPE_SECRET_KEY, OBOP_STRIPE_WEBHOOK_SECRET, OBOP_STRIPE_PRICE_*): instances are created at once and are not charged. Use this for local development only.".into());
         }
         if self.llm().is_none() {
             v.push("AI is not configured (OBOP_LLMPROXY_URL, OBOP_LLMPROXY_MASTER_KEY): instances get no AI key.".into());
+        }
+        match self.trial_policy() {
+            Some(t) if self.billing().is_none() => v.push(format!(
+                "The free trial is on and it is the only thing offered: an instance lasts {} days, at most {} exist at once, one account may start {} a day. No plan can be bought until Stripe is set up.",
+                t.days, t.max_instances, t.per_account_per_day
+            )),
+            Some(t) => v.push(format!(
+                "The free trial is on beside the plans: an instance lasts {} days, at most {} exist at once, one account may start {} a day.",
+                t.days, t.max_instances, t.per_account_per_day
+            )),
+            None => {}
         }
         if !self.trust_proxy() {
             v.push(format!("Sign-ups are limited to {} an hour for each client address (OBOP_PLATFORM_SIGNUPS_PER_HOUR). Behind a proxy or a load balancer, set --trust-proxy (OBOP_TRUST_PROXY=1), or every client counts as the proxy's address and they share one limit.", self.signup_limit()));
@@ -465,6 +485,15 @@ impl Platform {
         autonomy: u8,
         pay: bool,
     ) -> Result<(Instance, Option<String>), String> {
+        // The free trial is a thing of its own (`trial`): no price, no subscription, no key.
+        if plan_id == plans::TRIAL {
+            return self.create_trial(token, name, autonomy).map(|i| (i, None));
+        }
+        // A control plane that offers the trial and has no Stripe has nothing to sell: an
+        // instance made here for a plan would be free and would never end (OR-53).
+        if self.billing().is_none() && self.trial_policy().is_some() {
+            return Err(trial::PAID_NOT_OPEN.into());
+        }
         let owner = self.owner(token)?;
         let slug = names::check(name).map_err(|e| e.message().to_string())?;
         let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
@@ -481,10 +510,11 @@ impl Platform {
             return Err(format!("the name {slug} is taken"));
         }
         // The account's cap is the largest instance count among the plans it holds, the new one
-        // included; every instance has a subscription of its own.
+        // included; every instance has a subscription of its own. A free trial is not one of
+        // them: it has its own limits (`trial`), and a person who tries obop can still buy it.
         let mine: Vec<&Instance> = all
             .iter()
-            .filter(|i| i.owner == owner && i.status != "deleted")
+            .filter(|i| i.owner == owner && i.status != "deleted" && i.plan != plans::TRIAL)
             .collect();
         let cap = mine
             .iter()
@@ -508,29 +538,7 @@ impl Platform {
         } else {
             "provisioning"
         };
-        let mut f = Fields::new();
-        for (k, v) in [
-            ("owner", owner.as_str()),
-            ("name", name.trim()),
-            ("slug", &slug),
-            ("status", status),
-            ("url", ""),
-            ("error", ""),
-            ("external_id", ""),
-            ("plan", plan.id),
-            ("stripe_customer", ""),
-            ("stripe_subscription", ""),
-            ("ai_key_id", ""),
-        ] {
-            f.insert(k.into(), J::from(v));
-        }
-        f.insert("autonomy".into(), J::from(autonomy));
-        f.insert("paid_until".into(), J::from(0u64));
-        f.insert(
-            "image".into(),
-            J::from(self.provisioner.image().unwrap_or_default()),
-        );
-        f.insert("created_at".into(), J::from(self.clock()));
+        let f = self.new_record(&owner, name, &slug, plan.id, status, autonomy);
         self.backend.insert(TABLE, &id, &f)?;
         drop(names);
         let Some(b) = billing else {
@@ -555,6 +563,43 @@ impl Platform {
                 Err("payment could not be started, try again in a minute".into())
             }
         }
+    }
+
+    /// The record of a new instance: every field it starts with, for a paid instance and for a
+    /// free trial (which adds `trial_ends_at`).
+    fn new_record(
+        &self,
+        owner: &str,
+        name: &str,
+        slug: &str,
+        plan: &str,
+        status: &str,
+        autonomy: u8,
+    ) -> Fields {
+        let mut f = Fields::new();
+        for (k, v) in [
+            ("owner", owner),
+            ("name", name.trim()),
+            ("slug", slug),
+            ("status", status),
+            ("url", ""),
+            ("error", ""),
+            ("external_id", ""),
+            ("plan", plan),
+            ("stripe_customer", ""),
+            ("stripe_subscription", ""),
+            ("ai_key_id", ""),
+        ] {
+            f.insert(k.into(), J::from(v));
+        }
+        f.insert("autonomy".into(), J::from(autonomy));
+        f.insert("paid_until".into(), J::from(0u64));
+        f.insert(
+            "image".into(),
+            J::from(self.provisioner.image().unwrap_or_default()),
+        );
+        f.insert("created_at".into(), J::from(self.clock()));
+        f
     }
 
     /// `awaiting_payment` to `provisioning`, once: two events (the checkout and the first
@@ -584,7 +629,11 @@ impl Platform {
         let f = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
         let g = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
         let (owner, slug) = (g("owner"), g("slug"));
-        let plan = plans::plan(&g("plan")).ok_or("the plan is unknown")?;
+        // A free trial has no plan row and gets no AI key: the allowance is what a plan sells.
+        let plan = match g("plan").as_str() {
+            plans::TRIAL => None,
+            p => Some(plans::plan(p).ok_or("the plan is unknown")?),
+        };
         let autonomy = f
             .get("autonomy")
             .and_then(J::as_u64)
@@ -595,7 +644,7 @@ impl Platform {
         let update_token = update::new_token();
         self.store_update_token(id, &update_token)?;
         let mut ai = None;
-        if let Some(llm) = self.llm() {
+        if let (Some(llm), Some(plan)) = (self.llm(), plan) {
             self.set_phase(id, "Creating the AI key");
             // A key an earlier attempt left (its deletion was refused) goes first: nothing holds
             // its secret, and one instance never has two.
@@ -1166,6 +1215,11 @@ impl Platform {
     pub fn change_plan(&self, token: &str, id: &str, plan_id: &str) -> Result<Instance, String> {
         let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
         let (i, f) = self.owned(token, id)?;
+        // A trial that could move to a plan would be a free instance that never ends: with no
+        // Stripe nothing is charged for the move (OR-53).
+        if i.plan == plans::TRIAL {
+            return Err(trial::NO_PLAN_CHANGE.into());
+        }
         if i.status != "running" {
             return Err(format!(
                 "the plan can only be changed while the instance is running and its payments are up to date (it is {})",
@@ -1580,11 +1634,25 @@ impl obop_http::PlatformApi for Api {
     fn plans(&self) -> Result<J, String> {
         let mut j = plans::plans_json();
         // Whether a new instance starts with a payment (Stripe configured) or at once.
-        j["billing"] = J::Bool(self.0.billing().is_some());
+        let billing = self.0.billing().is_some();
+        j["billing"] = J::Bool(billing);
+        // The free trial (OR-53): how long it lasts, and whether there is room for one more now.
+        j["trial"] = self.0.trial_policy().map_or(
+            J::Null,
+            |t| json!({"days": t.days, "open": self.0.trial_open()}),
+        );
+        // With no Stripe a plan cannot be bought: the cards are for the day it can.
+        j["plans_open"] = J::Bool(billing || self.0.trial_policy().is_none());
         Ok(j)
     }
     fn create_with(&self, token: &str, name: &str, body: &J) -> Result<J, String> {
-        let plan = body["plan"].as_str().unwrap_or("solo");
+        // Asked for no plan, a control plane that sells none starts the trial it offers.
+        let default = if self.0.billing().is_none() && self.0.trial_policy().is_some() {
+            plans::TRIAL
+        } else {
+            "solo"
+        };
+        let plan = body["plan"].as_str().unwrap_or(default);
         let autonomy = plans::parse_autonomy(&body["autonomy"])
             .ok_or("autonomy must be 0 (read only), 1 (draft), 2 (assistant) or 3 (full)")?;
         let (i, checkout) = self
@@ -2152,3 +2220,6 @@ mod hosted_tests;
 
 #[cfg(test)]
 mod recovery_tests;
+
+#[cfg(test)]
+mod trial_tests;
