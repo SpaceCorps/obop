@@ -34,6 +34,12 @@ const FORWARDED: [&str; 9] = [
     "content-type",
 ];
 
+/// No forum and no status page: what `obop platform serve` mounts when `OBOP_COMMUNITY` says off.
+/// An address under `/community` or `/status` is then the website's own (a page, or a 404).
+pub fn off() -> Router {
+    Router::new()
+}
+
 pub fn router(app: Arc<Community>) -> Router {
     Router::new()
         .route("/community", any(handle))

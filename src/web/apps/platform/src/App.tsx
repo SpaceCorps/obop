@@ -33,11 +33,11 @@ import {
   signup,
   type AiUsage,
   type Instance,
-  type PlanId,
+  type PlanChoice,
 } from "./api.ts";
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
 import { NAME_MAX, checkName } from "./names.ts";
-import { PlanPicker, usd, usePlans } from "./plans.tsx";
+import { PlanPicker, dateOf, usd, usePlans } from "./plans.tsx";
 import { clock, nameProblem, phaseText, serverMessage } from "./serverMessage.ts";
 
 function stored(): string {
@@ -59,6 +59,9 @@ function remember(token: string) {
 
 function Auth({ onToken }: { onToken: (token: string) => void }) {
   const [mode, setMode] = useState<"signup" | "login">("signup");
+  // The free trial, said before the account is made, so nobody signs up for something they did
+  // not see. Not asked for again after sign-in: the list there asks on its own.
+  const { trial } = usePlans();
   // Kept as a wording, so a switch of language rewords a shown error (D9).
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
@@ -88,6 +91,15 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
         </h1>
         <p className="auth-claim">{t("One business, one platform.")}</p>
         <ul>
+          {trial?.open && (
+            <li>
+              <Icon name="check-circle" size={18} />{" "}
+              {t(
+                "{days, plural, one {Try it free for # day. No card needed.} other {Try it free for # days. No card needed.}}",
+                { days: trial.days },
+              )}
+            </li>
+          )}
           <li>
             <Icon name="website" size={18} />{" "}
             {t("Your own instance, with its own database and address")}
@@ -164,6 +176,26 @@ function Auth({ onToken }: { onToken: (token: string) => void }) {
             hint={mode === "signup" ? t("At least 12 characters.") : undefined}
           />
           {error && <Notice tone="danger" title={error} />}
+          {mode === "signup" && (
+            <p className="hint">
+              {rich(
+                "By creating an account you accept the <terms>terms</terms> and the <privacy>privacy notice</privacy>.",
+                {},
+                {
+                  terms: (c) => (
+                    <a href="/terms/" target="_blank" rel="noreferrer">
+                      {c}
+                    </a>
+                  ),
+                  privacy: (c) => (
+                    <a href="/privacy/" target="_blank" rel="noreferrer">
+                      {c}
+                    </a>
+                  ),
+                },
+              )}
+            </p>
+          )}
           <Button type="submit" variant="primary" size="lg" loading={busy}>
             {mode === "signup" ? t("Create account") : t("Sign in")}
           </Button>
@@ -304,13 +336,24 @@ export function App() {
   const [toDelete, setToDelete] = useState<Instance | null>(null);
   const [security, setSecurity] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [plan, setPlan] = useState<PlanId>("solo");
+  // What the person picked; until they pick, the trial when there is one to start, else Solo.
+  const [picked, setPicked] = useState<PlanChoice | null>(null);
   const [autonomy, setAutonomy] = useState(DEFAULT_AUTONOMY);
   const [paying, setPaying] = useState(false);
   // The name as typed. The address it becomes is shown while it is typed (D110, audit SGN9).
   const [name, setName] = useState("");
   const [nameSeen, setNameSeen] = useState(false);
-  const { list: planList, billing: payFirst, failed: plansFailed, retry: retryPlans } = usePlans();
+  const {
+    list: planList,
+    billing: payFirst,
+    trial,
+    plansOpen,
+    failed: plansFailed,
+    retry: retryPlans,
+  } = usePlans();
+  const plan: PlanChoice = picked ?? (trial && (trial.open || !plansOpen) ? "trial" : "solo");
+  // A trial that is full cannot be started: the card says so, and the button waits.
+  const trialFull = plan === "trial" && trial !== null && !trial.open;
   // Stripe sends the person back with ?checkout=success or cancelled.
   const [back] = useState(() => new URLSearchParams(window.location.search).get("checkout"));
   useEffect(() => {
@@ -387,7 +430,8 @@ export function App() {
           {instances.map((i) => {
             const [tone, text] = STATUS[i.status];
             const working = i.status === "provisioning" || i.status === "deleting";
-            const planName = planList?.find((p) => p.id === i.plan)?.name;
+            const planName =
+              i.plan === "trial" ? t("Free trial") : planList?.find((p) => p.id === i.plan)?.name;
             return (
               <li key={i.id} className="panel">
                 <div className="inst-main">
@@ -416,6 +460,16 @@ export function App() {
                       {i.status === "suspended" &&
                         t("The subscription ended. The data is kept. How long is not decided yet.")}
                     </div>
+                    {i.plan === "trial" &&
+                      !!i.trial_ends_at &&
+                      (i.status === "running" || i.status === "provisioning") && (
+                        <div className="hint">
+                          {t(
+                            "The trial ends on {date}. Then the instance and everything in it is deleted.",
+                            { date: dateOf(i.trial_ends_at) },
+                          )}
+                        </div>
+                      )}
                   </div>
                   {i.billing && (
                     <Button
@@ -482,7 +536,9 @@ export function App() {
             failed={plansFailed}
             onRetry={retryPlans}
             value={plan}
-            onChange={setPlan}
+            onChange={setPicked}
+            trial={trial}
+            plansOpen={plansOpen}
           />
           <Input
             label={t("Name")}
@@ -505,15 +561,20 @@ export function App() {
                 : undefined
             }
           />
-          <AutonomySlider value={autonomy} onChange={setAutonomy} />
+          {/* A trial has no AI agent, so there is nothing to say how much it may do. */}
+          {plan !== "trial" && <AutonomySlider value={autonomy} onChange={setAutonomy} />}
           <Button
             type="submit"
             variant="primary"
             icon="plus"
             loading={paying}
-            disabled={planList === null}
+            disabled={planList === null || trialFull}
           >
-            {payFirst ? t("Pay and create") : t("Create")}
+            {plan === "trial"
+              ? t("Start free trial")
+              : payFirst
+                ? t("Pay and create")
+                : t("Create")}
           </Button>
         </form>
         {error && <Notice tone="danger" title={error} />}

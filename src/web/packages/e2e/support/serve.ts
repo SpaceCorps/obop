@@ -1,4 +1,4 @@
-// Launched by Playwright's `webServer`: `node support/serve.ts app|platform`.
+// Launched by Playwright's `webServer`: `node support/serve.ts app|platform|trial|...`.
 // Playwright starts web servers before globalSetup, so the accounts have to be created here, by the
 // same process that then starts the server, to be sure they exist before the first request.
 // Builds nothing; the binary and the static directories must exist already.
@@ -352,9 +352,30 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
     "--static",
     siteDir,
   ];
+} else if (kind === "trial") {
+  // The free trial (tests/trial.spec.ts, OR-53): a control plane with no Stripe, a trial of 14 days
+  // of which two may exist at once, a fake provisioner, and no forum or status page.
+  const db = `sqlite://${join(dir, "trial.sqlite")}`;
+  extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
+  extraEnv.OBOP_CONTROL_URL = `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
+  extraEnv.OBOP_TRIAL_DAYS = "14";
+  extraEnv.OBOP_TRIAL_MAX_INSTANCES = "2";
+  extraEnv.OBOP_COMMUNITY = "0";
+  args = [
+    "platform",
+    "serve",
+    "--provisioner",
+    "fake",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`,
+    "--db",
+    db,
+    "--static",
+    siteDir,
+  ];
 } else
   throw new Error(
-    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|shop|platform|market",
+    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|shop|platform|trial|market",
   );
 
 // Connectors: the specs run a receiver on loopback, which is refused unless the operator allows it.
@@ -373,6 +394,16 @@ const child = spawn(bin, args, {
     OBOP_DEFAULT_LANGUAGE: kind === "language" ? "sv" : "",
     // Likewise only the `ai` instance has a model (set in extraEnv): the others say "AI is not set
     // up", and a key or a switch in the developer's shell must not change that.
+    // Only the `trial` control plane offers a trial and leaves out the forum; a value in the
+    // developer's shell must not turn either on for the others.
+    ...(kind === "trial"
+      ? {}
+      : {
+          OBOP_TRIAL_DAYS: "",
+          OBOP_TRIAL_MAX_INSTANCES: "",
+          OBOP_TRIAL_PER_ACCOUNT_PER_DAY: "",
+          OBOP_COMMUNITY: "",
+        }),
     OBOP_AI: "",
     OBOP_AI_BASE_URL: "",
     OBOP_AI_KEY: "",

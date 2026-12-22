@@ -9,6 +9,7 @@ export function homeMirror(m: Messages, prefix: string, apps: App[]): string {
   const out: string[] = [];
   out.push(`**${h.titleA} ${h.titleB}**`, "", h.lead, "");
   out.push(
+    `- [${m.ui.tryFree}](/app/)`,
     `- [${h.ctaPrimary}](${prefix}/docs/getting-started/)`,
     `- [${h.ctaSecondary}](${prefix}/apps/)`,
     "",

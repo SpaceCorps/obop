@@ -92,6 +92,8 @@ mod pin;
 #[cfg(test)]
 mod plans_cli_tests;
 #[cfg(test)]
+mod platform_cmd_tests;
+#[cfg(test)]
 mod read_only_tests;
 // These route tests inject a key ring through the private App constructor.
 #[cfg(test)]

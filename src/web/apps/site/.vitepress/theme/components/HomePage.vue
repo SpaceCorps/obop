@@ -58,9 +58,10 @@ const openCards = computed(() =>
           <h1>{{ m.home.titleA }}<br />{{ m.home.titleB }}</h1>
           <p class="lead">{{ m.home.lead }}</p>
           <div class="actions">
-            <a class="btn primary large" :href="href('/docs/getting-started/')">{{
-              m.home.ctaPrimary
-            }}</a>
+            <!-- The sign-up app is not a page of this site: `target` keeps the router of the site
+                 from taking the click for one of its own pages. -->
+            <a class="btn primary large" href="/app/" target="_self">{{ m.ui.tryFree }}</a>
+            <a class="btn large" :href="href('/docs/getting-started/')">{{ m.home.ctaPrimary }}</a>
             <a class="btn large" :href="href('/apps/')">{{ m.home.ctaSecondary }}</a>
           </div>
         </div>

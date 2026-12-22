@@ -7,7 +7,7 @@ eyebrow: "Så fungerar det"
 
 ## En instans per företag
 
-Varje företag körs i sin egen **instans** med egen databas, egna användare och egen adress. Du kör programmet själv: en `obop serve` är en instans. Samma program har ett andra läge, ett kontrollplan (`obop platform serve`), där man registrerar sig och skapar egna instanser; den som skapar en instans blir dess första administratör. SpaceCorps hostar ännu inte obop åt andra. Se [Instanser](/docs/concepts/instances/).
+Varje företag körs i sin egen **instans** med egen databas, egna användare och egen adress. Du kör programmet själv: en `obop serve` är en instans. Samma program har ett andra läge, ett kontrollplan (`obop platform serve`), där man registrerar sig och skapar egna instanser; den som skapar en instans blir dess första administratör. SpaceCorps kör en sådan för en kostnadsfri provperiod (”Testa gratis” högst upp på sidan); betald hosting erbjuds inte ännu. Se [Instanser](/docs/concepts/instances/).
 
 Lagringen är SQLite för att prova och PostgreSQL för skarp användning. Poster lagras tills vidare som JSON-dokument; kommandolagret kontrollerar fälttyperna, och en schemahanterare är planerad.
 

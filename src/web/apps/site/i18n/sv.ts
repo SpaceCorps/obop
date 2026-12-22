@@ -21,6 +21,7 @@ export const sv: Messages = {
     breadcrumb: "Sökväg",
     home: "obop, startsida",
     startFree: "Kom igång",
+    tryFree: "Testa gratis",
     search: "Sök",
     searchPlaceholder: "Sök på webbplatsen",
     searchEmpty: "Inga träffar. Prova färre eller andra ord.",
@@ -185,8 +186,8 @@ export const sv: Messages = {
       "obop-servern är skriven i Rust och körs med SQLite eller PostgreSQL. Kör den själv med Docker, eller bygg den från källkoden. Varje företag har sin egen databas, och datan är din.",
     openPoints: [
       {
-        title: "Hosting, planerad",
-        body: "SpaceCorps planerar en kostnadsfri sandlåda med enbart exempeldata och betald hosting på dedikerade servrar. Ingen av dem erbjuds ännu.",
+        title: "Prova hostat",
+        body: "Prova obop gratis på en server hos SpaceCorps: en provinstans utan kort som raderas när provperioden är slut. Den är till för att prova obop, inte för riktig data. Betald hosting på dedikerade servrar är planerad och erbjuds inte ännu.",
       },
       {
         title: "Egen drift",
@@ -218,7 +219,7 @@ export const sv: Messages = {
       },
       {
         q: "Var finns min data?",
-        a: "På servern där du kör obop: varje företag har sin egen databas, SQLite för att prova och PostgreSQL för skarp användning. SpaceCorps erbjuder ännu ingen hosting. Poster lagras som JSON-dokument tills schemahanteraren finns.",
+        a: "På servern där du kör obop: varje företag har sin egen databas, SQLite för att prova och PostgreSQL för skarp användning. Om du använder den kostnadsfria provperioden körs din provinstans på en server hos SpaceCorps tills provperioden tar slut; den är till för att prova obop, inte för riktig data. SpaceCorps erbjuder ännu ingen betald hosting. Poster lagras som JSON-dokument tills schemahanteraren finns.",
       },
       {
         q: "Hur arbetar AI-agenter med obop?",
@@ -284,7 +285,7 @@ export const sv: Messages = {
     faq: [
       {
         q: "Debiteras jag något i dag?",
-        a: "Nej. obop är gratis, och hosting åt andra erbjuds inte ännu. När det gör det meddelar vi det här, och inget debiteras utan ditt samtycke.",
+        a: "Nej. obop är gratis, och det är provperioden på obop.dev också, som inte kräver något kort. Betald hosting åt andra erbjuds inte ännu. När det gör det meddelar vi det här, och inget debiteras utan ditt samtycke.",
       },
       {
         q: "Varför prissätts hosting per server och inte per användare?",

@@ -21,6 +21,7 @@ export const fi: Messages = {
     breadcrumb: "Polku",
     home: "obop, etusivu",
     startFree: "Aloita",
+    tryFree: "Kokeile ilmaiseksi",
     search: "Haku",
     searchPlaceholder: "Hae sivustolta",
     searchEmpty: "Ei tuloksia. Kokeile vähemmän tai eri hakusanoja.",
@@ -185,8 +186,8 @@ export const fi: Messages = {
       "obopin palvelin on kirjoitettu Rustilla, ja se toimii SQLiten tai PostgreSQL:n kanssa. Aja se itse Dockerilla tai käännä se lähdekoodista. Jokaisella yrityksellä on oma tietokanta, ja tiedot kuuluvat sinulle.",
     openPoints: [
       {
-        title: "Palvelinhotellointi, suunnitteilla",
-        body: "SpaceCorps suunnittelee ilmaista hiekkalaatikkoa (sandbox), jossa on vain esimerkkidataa, sekä maksullista palvelinhotellointia dedikoiduilla palvelimilla. Kumpaakaan ei vielä tarjota.",
+        title: "Kokeile palvelimella",
+        body: "Kokeile obopia ilmaiseksi SpaceCorpsin palvelimella: kokeiluinstanssi ilman korttia, joka poistetaan kokeilun päätyttyä. Se on tarkoitettu kokeiluun, ei oikealle datalle. Maksullista palvelinhotellointia dedikoiduilla palvelimilla suunnitellaan, mutta sitä ei vielä tarjota.",
       },
       {
         title: "Omalla palvelimella",
@@ -218,7 +219,7 @@ export const fi: Messages = {
       },
       {
         q: "Missä tietoni sijaitsevat?",
-        a: "Palvelimella, jolla ajat obopia: jokaisella yrityksellä on oma tietokantansa, SQLite kokeiluun ja PostgreSQL oikeaan käyttöön. SpaceCorps ei vielä tarjoa palvelinhotellointia. Tietueet tallennetaan JSON-dokumentteina, kunnes skeemanhallinta valmistuu.",
+        a: "Palvelimella, jolla ajat obopia: jokaisella yrityksellä on oma tietokantansa, SQLite kokeiluun ja PostgreSQL oikeaan käyttöön. Jos käytät ilmaista kokeilua, kokeiluinstanssisi toimii SpaceCorpsin palvelimella kokeilun loppuun asti; se on tarkoitettu obopin kokeiluun, ei oikealle datalle. SpaceCorps ei vielä tarjoa maksullista palvelinhotellointia. Tietueet tallennetaan JSON-dokumentteina, kunnes skeemanhallinta valmistuu.",
       },
       {
         q: "Miten tekoälyagentit toimivat obop-alustan kanssa?",
@@ -285,7 +286,7 @@ export const fi: Messages = {
     faq: [
       {
         q: "Laskutetaanko minulta jotain tänään?",
-        a: "Ei. obop on ilmainen, eikä palvelinhotellointia muille vielä tarjota. Kun se alkaa, ilmoitamme siitä täällä, eikä mitään laskuteta ilman suostumustasi.",
+        a: "Ei. obop on ilmainen, samoin kokeilu obop.dev-sivustolla, joka ei vaadi korttia. Maksullista palvelinhotellointia muille ei vielä tarjota. Kun se alkaa, ilmoitamme siitä täällä, eikä mitään laskuteta ilman suostumustasi.",
       },
       {
         q: "Miksi hinta määräytyy palvelimen eikä käyttäjien mukaan?",

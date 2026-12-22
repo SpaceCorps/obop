@@ -1,10 +1,10 @@
 ---
 title: "Erste Schritte"
 description: "Ihre erste obop-Instanz: mit Docker und PostgreSQL selbst hosten oder lokal mit SQLite betreiben. Danach eine App installieren, Datensätze anlegen und einen KI-Agenten einladen."
-lead: "Zwei Wege, obop zu betreiben: mit Docker und PostgreSQL oder als lokaler Build für die Entwicklung. SpaceCorps hostet obop noch nicht für andere."
+lead: "Zwei Wege, obop zu betreiben: mit Docker und PostgreSQL oder als lokaler Build für die Entwicklung. Zum Umschauen starten Sie zuerst die kostenlose Testphase."
 ---
 
-SpaceCorps hostet obop noch nicht für andere, Sie betreiben obop also selbst. Eine kostenlose Sandbox mit Beispieldaten und kostenpflichtiges Hosting auf dedizierten Servern sind geplant; beides ist noch nicht verfügbar, und kein Termin ist zugesagt. Siehe [Preise](/pricing/) und die [Roadmap](/roadmap/).
+Sie können obop selbst betreiben, wie unten beschrieben, oder sich zuerst in einer kostenlosen Testphase auf einem Server von SpaceCorps umsehen: Wählen Sie oben auf dieser Seite „Kostenlos testen“. Die Testphase braucht keine Karte, ist zum Ausprobieren gedacht und nicht für echte Daten und wird am Ende gelöscht. Kostenpflichtiges Hosting auf dedizierten Servern ist geplant; es ist noch nicht verfügbar, und kein Termin ist zugesagt. Siehe [Preise](/pricing/) und die [Roadmap](/roadmap/).
 
 ## Option 1: selbst hosten mit Docker und PostgreSQL
 

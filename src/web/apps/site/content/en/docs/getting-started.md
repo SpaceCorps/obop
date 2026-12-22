@@ -1,10 +1,10 @@
 ---
 title: "Getting started"
 description: "Run your first obop instance: self-host with Docker and PostgreSQL, or run it locally with SQLite. Then install an app, create records and invite an agent."
-lead: "Two ways to run obop: with Docker and PostgreSQL, or a local build for development. SpaceCorps does not host obop for other people yet."
+lead: "Two ways to run obop: with Docker and PostgreSQL, or a local build for development. To look around first, start the free trial."
 ---
 
-SpaceCorps does not host obop for other people yet, so you run obop yourself. A free sandbox with sample data and paid hosting on dedicated servers are planned; neither is open yet, and no date is promised. See [Pricing](/pricing/) and the [roadmap](/roadmap/).
+You can run obop yourself, as below, or look around first in a free trial on a SpaceCorps server: choose Try it free at the top of this page. The trial needs no card, is meant for trying obop and not for real data, and is deleted when it ends. Paid hosting on dedicated servers is planned; it is not open yet, and no date is promised. See [Pricing](/pricing/) and the [roadmap](/roadmap/).
 
 ## Option 1: self-host with Docker and PostgreSQL
 
