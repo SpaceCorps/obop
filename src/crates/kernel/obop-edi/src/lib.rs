@@ -19,6 +19,10 @@
 //! declares one). There is no size limit: a file over [`LARGE_FILE_BYTES`] is read, and
 //! [`size_warning`] gives the warning the import screen, the API and the CLI show for it.
 //!
+//! Amounts, quantities and rates are kept exactly, with the decimals the file writes. A value of
+//! more than 38 digits, the most a [`Decimal`](obop_values::Decimal) holds, is refused with
+//! [`ReadError::Invalid`]: it is never rounded or shortened to fit.
+//!
 //! Only UTF-8 is accepted (a byte order mark is allowed): an invoice in ISO-8859-1 or UTF-16 is
 //! refused with [`ReadError::NotXml`], whatever its XML declaration says.
 //!

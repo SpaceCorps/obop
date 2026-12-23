@@ -421,3 +421,34 @@ fn with_bt_6_a_total_in_a_third_currency_is_refused() {
         "BT-111 total VAT amount in accounting currency \"200.00\" is not valid: its currency USD is neither the invoice currency EUR nor the VAT accounting currency SEK"
     );
 }
+
+/// A `cac:BillingReference` that names no invoice is refused, as CEN does: BR-55 and UBL-SR-07
+/// (artefacts 1.3.17, both fatal) ask every one for an `InvoiceDocumentReference` with an ID.
+/// UBL-CR-039, a warning, covers only the credit note reference itself.
+#[test]
+fn a_billing_reference_without_an_invoice_is_refused() {
+    let with_references = |references: &str| {
+        edit(
+            S02,
+            "  <cac:AccountingSupplierParty>",
+            &format!("  {references}\n  <cac:AccountingSupplierParty>"),
+        )
+    };
+    let credit_note = "<cac:BillingReference><cac:CreditNoteDocumentReference><cbc:ID>GS-1</cbc:ID></cac:CreditNoteDocumentReference></cac:BillingReference>";
+    let invoice = "<cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID>BB-1</cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>";
+    let without_id = "<cac:BillingReference><cac:InvoiceDocumentReference/></cac:BillingReference>";
+    let refused = Err(ReadError::missing("BT-25 preceding invoice reference"));
+    for references in [
+        credit_note.to_owned(),
+        format!("{credit_note}{invoice}"),
+        without_id.to_owned(),
+    ] {
+        assert_eq!(
+            read_str(&with_references(&references)),
+            refused,
+            "{references}"
+        );
+    }
+    let read = read_str(&with_references(invoice)).unwrap();
+    assert_eq!(read.preceding_invoice.as_deref(), Some("BB-1"));
+}
