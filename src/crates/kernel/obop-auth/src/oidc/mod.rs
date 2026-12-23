@@ -67,12 +67,15 @@ pub const ANON_LINES_PER_HOUR: u64 = 60;
 /// choice, ratified with D91 by OR-38: 90 days).
 pub const MICROSOFT_AGENT_TOKEN_SECS: u64 = 90 * 86_400;
 
-/// How long the `oidc_*` lines of the security log are kept, in days (N12; the owner's default of
-/// 2026-11-17: twelve months). They name Microsoft object ids, which are personal data. A whole
-/// number of days in `OBOP_OIDC_LOG_RETENTION_DAYS` changes it.
+/// How long the lines that a sign-in with an outside identity writes to the security log
+/// ([`OIDC_KINDS`]) are kept, in days (N12; the owner's default of 2026-11-17: twelve months). They
+/// name Microsoft object ids, or the email address of a control plane account, which are personal
+/// data. A whole number of days in `OBOP_OIDC_LOG_RETENTION_DAYS` changes it.
 pub const OIDC_LOG_RETENTION_DAYS: u64 = 365;
 
-/// The kinds of line that Microsoft sign-in writes: what the retention of N12 removes.
+/// The kinds of line that a sign-in with an outside identity writes, Microsoft's on an instance
+/// (`oidc_*`) and Google's on the control plane (`google_*`, `obop-platform`): what the retention
+/// of N12 removes.
 pub const OIDC_KINDS: &[&str] = &[
     "oidc_provider_configured",
     "oidc_provider_cleared",
@@ -84,9 +87,12 @@ pub const OIDC_KINDS: &[&str] = &[
     "oidc_refused",
     "oidc_cancelled",
     "oidc_error",
+    "google_signup",
+    "google_login",
+    "google_refused",
 ];
 
-/// The retention of the `oidc_*` lines: `OBOP_OIDC_LOG_RETENTION_DAYS` when it is a whole number
+/// The retention of those lines: `OBOP_OIDC_LOG_RETENTION_DAYS` when it is a whole number
 /// of days of at least one, else [`OIDC_LOG_RETENTION_DAYS`].
 pub fn oidc_log_retention_days() -> u64 {
     std::env::var("OBOP_OIDC_LOG_RETENTION_DAYS")
@@ -252,7 +258,7 @@ impl Auth {
     }
 
     /// Whether the account signs in with Microsoft only.
-    /// Remove the `oidc_*` lines of the security log that are older than the retention (N12). Runs
+    /// Remove the lines of [`OIDC_KINDS`] that are older than the retention (N12). Runs
     /// at most once a day across all server processes (with the purge of ended tokens); a read or
     /// a delete the store refuses leaves the line for the next day. Returns how many went.
     pub(crate) fn purge_old_sso_lines(&self) -> usize {
@@ -287,7 +293,9 @@ impl Auth {
             }
         }
         if n > 0 {
-            eprintln!("security log: removed {n} Microsoft sign-in lines past their retention");
+            eprintln!(
+                "security log: removed {n} lines about sign-ins with Microsoft or Google past their retention"
+            );
         }
         n
     }

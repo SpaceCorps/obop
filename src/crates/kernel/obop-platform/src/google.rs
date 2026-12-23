@@ -14,9 +14,10 @@
 //!    secret, which never leaves this process), the token is checked (`obop_auth::oidc::google`),
 //!    and the person is found or made. The answer is a one-time code for the sign-up app, good for
 //!    a minute, or a fixed word of what went wrong.
-//! 3. [`Platform::google_exchange`] spends the one-time code (once, with the same cookie) and
-//!    opens the session, or asks for the second factor the account has, as a password sign-in
-//!    does. A session never travels in an address.
+//! 3. [`Platform::google_exchange`] spends the one-time code (once, and only with the binder,
+//!    which the callback put in a cookie of the code's own) and opens the session, or asks for
+//!    the second factor the account has, as a password sign-in does. A session never travels in an
+//!    address.
 //!
 //! What is asked of Google is `openid email`: the identity (`sub`) and the address, nothing else.
 //! No name, picture or contacts are requested, no access token is used or kept and no refresh
@@ -818,7 +819,12 @@ impl Platform {
     /// Spend the one-time code the sign-up app was sent, with the cookie of the browser that
     /// signed in. The answer is that of a password sign-in: a session, or the demand for the
     /// second factor of the account.
-    pub fn google_exchange(&self, code: &str, binder: &str) -> Result<LoginOutcome, MfaError> {
+    pub fn google_exchange(
+        &self,
+        client: &str,
+        code: &str,
+        binder: &str,
+    ) -> Result<LoginOutcome, MfaError> {
         if self.google().is_none() {
             return Err(MfaError::NotFound);
         }
@@ -832,7 +838,7 @@ impl Platform {
         if binder.is_empty() || !same(&tag("binder", binder), row["binder"].as_str().unwrap_or(""))
         {
             self.google_refused(
-                "",
+                client,
                 "a one-time code of Google sign-in was spent without the cookie of the sign-in",
             );
             return Err(MfaError::Expired);

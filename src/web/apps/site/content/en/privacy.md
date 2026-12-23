@@ -24,15 +24,15 @@ The obop project, run by SpaceCorps. There is no data protection officer or EU r
 
 SpaceCorps runs a free trial of obop at obop.dev. When you create an account in the sign-up app and start a trial instance, the control plane software processes at least the following:
 
-| Data                                    | Why                                                                | Where                                                     |
-| --------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------- |
-| Email address                           | Sign in, and to identify the account                               | The control plane and, as your admin login, your instance |
-| Password                                | Sign in. Stored only as a one-way Argon2id hash                    | The control plane and your instance, both as a hash       |
-| Google account id                       | Only if you continue with Google: to know your account again       | The control plane                                         |
-| Instance name and address               | To provision and show your instance                                | The control plane                                         |
-| When the trial started and ends         | To end the trial and delete the instance                           | The control plane                                         |
-| Your network address                    | To limit sign-ups per hour. Kept as a keyed hash for one hour only | The control plane                                         |
-| Everything you enter into your instance | To run the instance                                                | A database belonging to your instance                     |
+| Data                                    | Why                                                                                        | Where                                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| Email address                           | Sign in, and to identify the account                                                       | The control plane and, as your admin login, your instance |
+| Password                                | Sign in. Stored only as a one-way Argon2id hash                                            | The control plane and your instance, both as a hash       |
+| Google account id                       | Only if you continue with Google: to know your account again                               | The control plane                                         |
+| Instance name and address               | To provision and show your instance                                                        | The control plane                                         |
+| When the trial started and ends         | To end the trial and delete the instance                                                   | The control plane                                         |
+| Your network address                    | To limit sign-ups and sign-ins with Google. Kept only as a keyed hash, for an hour at most | The control plane                                         |
+| Everything you enter into your instance | To run the instance                                                                        | A database belonging to your instance                     |
 
 **Continue with Google.** If you choose it, Google signs you in and tells us your Google account id, your email address and whether Google has confirmed that address. We ask for nothing else: not your name, your picture or your contacts. Your account here then has no password. You choose one for your instance when you create it, and the control plane keeps its hash only until the instance is set up. Google processes the sign-in under its own privacy policy.
 
@@ -46,7 +46,7 @@ The free trial runs on Sliplane servers. The places data is processed and the li
 
 ## How long
 
-When the trial ends, the control plane deletes the instance and drops its database, with everything you entered in it. It keeps its own record of the instance (owner email, name, address, dates), marked deleted. No command deletes a control plane account yet, so the account record (email address, password hash or Google account id) is kept until we remove it by hand; ask through the [Contact](/contact/) page. Backups an instance wrote are not removed.
+When the trial ends, the control plane deletes the instance and drops its database, with everything you entered in it. It keeps its own record of the instance (owner email, name, address, dates), marked deleted. No command deletes a control plane account yet, so the account record (email address, password hash or Google account id) is kept until we remove it by hand; ask through the [Contact](/contact/) page. An entry in the log about a sign-in with Google is deleted after a year; the other entries of your account are kept until we remove them by hand with it. Backups an instance wrote are not removed.
 
 ## Your rights
 

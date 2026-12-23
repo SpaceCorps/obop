@@ -157,5 +157,6 @@
   "You sign in with Google. Turn on 2-Step Verification in your Google Account to protect this sign-in.": "machine-drafted",
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "machine-drafted",
   "Your instances": "machine-drafted",
-  "Your own instance, with its own database and address": "machine-drafted"
+  "Your own instance, with its own database and address": "machine-drafted",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "machine-drafted"
 }

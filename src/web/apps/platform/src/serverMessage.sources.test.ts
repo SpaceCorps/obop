@@ -220,10 +220,12 @@ describe("the sentences of the other crates the sign-up reaches", () => {
     expect(rust("obop-http/src/lib.rs")).toContain(`"${FROM_HTTP}"`);
   });
 
-  it("are shown as received in English", async () => {
+  it("in English: the busy one as received, the other without a username nobody was asked for", async () => {
     await setLanguage("en", false);
-    expect(serverMessage(FROM_AUTH, "invalid_input")).toBe(FROM_AUTH);
     expect(serverMessage(FROM_HTTP, "unavailable")).toBe(FROM_HTTP);
+    expect(serverMessage(FROM_AUTH, "invalid_input")).toBe(
+      "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.",
+    );
   });
 
   for (const lang of LANGS) {

@@ -142,6 +142,7 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "The trial ends on {date}. Then the instance and everything in it is deleted.",
   "There is no such instance": "There is no such instance",
   "This email address cannot be used for an account here. Try another Google account.": "This email address cannot be used for an account here. Try another Google account.",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.",
   "This instance has no subscription yet.": "This instance has no subscription yet.",
   "Too many attempts. Try again in a minute.": "Too many attempts. Try again in a minute.",
   "Too many sign-ups from this address. Try again later.": "Too many sign-ups from this address. Try again later.",

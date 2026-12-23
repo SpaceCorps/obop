@@ -379,6 +379,40 @@ describe("the password, asked for twice when an account is made", () => {
   });
 });
 
+describe("the return from Stripe", () => {
+  const PAID = "Payment received. Your instance is being set up.";
+  const signUp = async () => {
+    await type(field("email"), "ada@example.test");
+    await type(field("password"), "correct horse battery");
+    await type(field("confirm"), "correct horse battery");
+    await click(button("Create account"));
+  };
+
+  it("is said on the page and taken out of the address", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    history.replaceState(null, "", "/?checkout=success");
+    await mount();
+    expect(text()).toContain(PAID);
+    expect(location.search).toBe("");
+  });
+
+  it("is still said when the session had ended and the person signs in again first", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    history.replaceState(null, "", "/?checkout=success");
+    server.instances = "signed-out";
+    await mount();
+    expect(text()).toContain("Create your account");
+    server.instances = "ok";
+    await signUp();
+    expect(text()).toContain(PAID);
+    // A person who signs out is done with it: whoever signs in next paid for nothing.
+    await click(button("Sign out"));
+    await signUp();
+    expect(text()).toContain("Your instances");
+    expect(text()).not.toContain(PAID);
+  });
+});
+
 describe("the back office of an instance that runs", () => {
   const backOfficeLink = () =>
     [...container.querySelectorAll<HTMLAnchorElement>("a")].find((a) =>
@@ -854,6 +888,11 @@ describe("signing in with Google", () => {
       expect(text()).toContain("choose a password for the instance: your account signs in with");
       expect(field("admin_password")).not.toBeNull();
       expect(field("name").value).toBe("Acme Trading");
+      // Whose account it is was not said yet, and the page does not say "Signed in as ." for it.
+      expect(text()).not.toContain("Signed in as");
+      expect(text()).toContain(
+        "Sign in to an instance with your email and the password you chose for it.",
+      );
     });
 
     it("sends what a password manager put into the boxes without a keystroke", async () => {

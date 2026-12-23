@@ -157,5 +157,6 @@
   "You sign in with Google. Turn on 2-Step Verification in your Google Account to protect this sign-in.": "Sie melden sich mit Google an. Aktivieren Sie in Ihrem Google-Konto die Bestätigung in zwei Schritten, um diese Anmeldung zu schützen.",
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Ihr Konto meldet sich mit Google an und hat kein Passwort. Mit diesem Passwort und Ihrer E-Mail-Adresse melden Sie sich bei der Instanz an. Mindestens 12 Zeichen.",
   "Your instances": "Ihre Instanzen",
-  "Your own instance, with its own database and address": "Eine eigene Instanz mit eigener Datenbank und Adresse"
+  "Your own instance, with its own database and address": "Eine eigene Instanz mit eigener Datenbank und Adresse",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Diese E-Mail-Adresse kann hier nicht verwendet werden. Vor dem @ sind nur Buchstaben, Ziffern und . _ - erlaubt."
 }

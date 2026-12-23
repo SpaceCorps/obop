@@ -1797,10 +1797,11 @@ impl obop_http::PlatformApi for Api {
     }
     fn google_exchange(
         &self,
+        client: &str,
         code: &str,
         binder: &str,
     ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
-        self.0.google_exchange(code, binder)
+        self.0.google_exchange(client, code, binder)
     }
     fn list(&self, token: &str) -> Result<Vec<J>, String> {
         let path = self.0.provisioner.admin_path();

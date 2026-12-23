@@ -157,5 +157,6 @@
   "You sign in with Google. Turn on 2-Step Verification in your Google Account to protect this sign-in.": "Kirjaudut sisään Googlella. Suojaa kirjautuminen ottamalla kaksivaiheinen vahvistus käyttöön Google-tililläsi.",
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Tilisi kirjautuu Googlella eikä sillä ole salasanaa. Tällä salasanalla ja sähköpostiosoitteellasi kirjaudut instanssiin. Vähintään 12 merkkiä.",
   "Your instances": "Instanssisi",
-  "Your own instance, with its own database and address": "Oma instanssi, jolla on oma tietokanta ja osoite"
+  "Your own instance, with its own database and address": "Oma instanssi, jolla on oma tietokanta ja osoite",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Tätä sähköpostiosoitetta ei voi käyttää täällä. Vain kirjaimet, numerot ja merkit . _ - ovat sallittuja ennen @-merkkiä."
 }

@@ -491,22 +491,49 @@ export function App() {
     // signs out in this same page: the spent code sent a second time, or an old refusal shown.
     setFromGoogle(null);
   }, []);
+  // Stripe sends the person back with ?checkout=success or cancelled. Kept here and not with the
+  // session: one that ended while the person was paying is signed in again first, and the page then
+  // still says that the payment came. Signing out ends it: the next person here paid for nothing.
+  const [fromStripe, setFromStripe] = useState(() =>
+    new URLSearchParams(window.location.search).get("checkout"),
+  );
+  useEffect(() => {
+    if (fromStripe) window.history.replaceState(null, "", window.location.pathname);
+  }, [fromStripe]);
   if (!token) return <Auth onToken={setToken} google={fromGoogle} />;
   // The token is the key: nothing of one account (its instances, a name or a password half typed,
   // an error) is still on the page when somebody signs in to another one.
-  return <SignedIn key={token} token={token} setToken={setToken} google={fromGoogle} />;
+  return (
+    <SignedIn
+      key={token}
+      token={token}
+      setToken={setToken}
+      google={fromGoogle}
+      back={fromStripe}
+      onSignOut={() => {
+        setFromStripe(null);
+        setToken("");
+      }}
+    />
+  );
 }
 
 function SignedIn({
   token,
   setToken,
   google,
+  back,
+  onSignOut,
 }: {
   token: string;
   /** Keep another session, or none (`""`): the person is signed out. */
   setToken: (token: string) => void;
   /** What going to Google came to, for a person who kept the session they had. */
   google: GoogleReturn | null;
+  /** What going to Stripe came to: `success`, `cancelled` or nothing. */
+  back: string | null;
+  /** The person chose to sign out (a session that ended goes through `setToken`). */
+  onSignOut: () => void;
 }) {
   const [instances, setInstances] = useState<Instance[]>([]);
   const [error, setError] = useWorded();
@@ -534,11 +561,6 @@ function SignedIn({
   const plan: PlanChoice = picked ?? (trial && (trial.open || !plansOpen) ? "trial" : "solo");
   // A trial that is full cannot be started: the card says so, and the button waits.
   const trialFull = plan === "trial" && trial !== null && !trial.open;
-  // Stripe sends the person back with ?checkout=success or cancelled.
-  const [back] = useState(() => new URLSearchParams(window.location.search).get("checkout"));
-  useEffect(() => {
-    if (back) window.history.replaceState(null, "", window.location.pathname);
-  }, [back]);
   // Whose session this is. An account that signs in with Google has no password of its own, so an
   // instance is made with one chosen for it. Until the answer is here (or when an older control
   // plane does not say) the account is taken to have one, the way it always was; a request that got
@@ -608,7 +630,7 @@ function SignedIn({
         <Button variant="ghost" icon="shield-check" onClick={() => setSecurity(true)}>
           {t("Security")}
         </Button>
-        <Button variant="ghost" icon="log-out" onClick={() => setToken("")}>
+        <Button variant="ghost" icon="log-out" onClick={onSignOut}>
           {t("Sign out")}
         </Button>
       </header>
@@ -616,7 +638,7 @@ function SignedIn({
         <div className="p-head">
           <h2>{t("Your instances")}</h2>
           <p className="hint">
-            {account && <>{t("Signed in as {email}.", { email: account.email })} </>}
+            {account?.email && <>{t("Signed in as {email}.", { email: account.email })} </>}
             {hasPassword
               ? t("Sign in to an instance with the same email and password.")
               : t("Sign in to an instance with your email and the password you chose for it.")}

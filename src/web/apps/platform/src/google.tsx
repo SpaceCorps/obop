@@ -6,7 +6,7 @@ import { t } from "@obop/ui";
  * them back to the control plane, which sends them here with the result in the fragment of the
  * address: `#google=<one-time code>` or `#google_error=<word>`. A fragment never reaches a server
  * or a `Referer`; the code is worth nothing to anyone but the browser that went to Google (a cookie
- * set on the way out is asked for when the code is spent), and it is spent once.
+ * that came back with the code is asked for when it is spent), and it is spent once.
  */
 
 /** What the address came back from Google with: the code to spend, or the reason there is none. */

@@ -67,6 +67,13 @@ const WRONG_PASSWORD = /^invalid username or password$/;
 export const mayBeGoogleAccount = (raw: string) =>
   EMAIL_TAKEN.test(raw) || WRONG_PASSWORD.test(raw);
 
+/**
+ * The email is the name of the account here, and the shared account code speaks of a "username": a
+ * box this app does not have. So this one is worded in English too. It is what a person with a
+ * `+` in the address reads, whose address is a valid one.
+ */
+const NOT_A_NAME = /^username must be letters, digits or \. _ - @$/;
+
 const RULES: Rule[] = [
   [/^enter a valid email address$/, () => t("Enter a valid email address")],
   [/^name must be 3 to 30 letters, digits or hyphens$/, () => nameProblem("length")],
@@ -122,7 +129,13 @@ const RULES: Rule[] = [
     () => t("Billing is not available right now. Try again later."),
   ],
   [/^this instance has no subscription yet$/, () => t("This instance has no subscription yet.")],
-  [/^username must be letters, digits or \. _ - @$/, () => t("Enter a valid email address")],
+  [
+    NOT_A_NAME,
+    () =>
+      t(
+        "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.",
+      ),
+  ],
   // The 503 of a lock or a database that did not answer in time (`unavailable()` in obop-http).
   [/^the server is busy, try again$/, () => t("The server is busy. Try again in a moment.")],
   [
@@ -172,15 +185,15 @@ const RULES: Rule[] = [
 
 /**
  * A refusal of the control plane in the person's language. `raw` is its `error` text, `code` its
- * `code`. English shows the server's own sentence as received. Another language gets the rule for
- * the sentence, else the sentence of the code, else (a code the app does not know) the text as
- * received. A refusal that carries no text still says something, by its code.
+ * `code`. English shows the server's own sentence as received (but for `NOT_A_NAME`). Another
+ * language gets the rule for the sentence, else the sentence of the code, else (a code the app does
+ * not know) the text as received. A refusal that carries no text still says something, by its code.
  */
 export function serverMessage(raw: string | undefined | null, code?: string | null): string {
   const text = raw ?? "";
   const word = CODE_WORDS[text] ?? (code ? CODE_WORDS[code] : undefined);
   if (word) return word();
-  if (text && getLang() === "en") return text;
+  if (text && getLang() === "en" && !NOT_A_NAME.test(text)) return text;
   for (const [re, fn] of RULES) {
     const m = re.exec(text);
     if (m) return fn(m);

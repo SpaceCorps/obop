@@ -110,7 +110,7 @@ export const list = (token: string) =>
 /**
  * The return from Google: the one-time code that the address came back with (`#google=`) for a
  * session, or the demand for a second factor, as a sign-in with a password gives. The browser
- * sends the cookie that was set when the person went to Google along with it.
+ * sends the cookie that came with the code along with it.
  */
 export const googleExchange = (code: string) =>
   request<LoginStep>("", "POST", "/api/platform/google/exchange", { code });

@@ -157,5 +157,6 @@
   "You sign in with Google. Turn on 2-Step Verification in your Google Account to protect this sign-in.": "Du loggar in med Google. Slå på tvåstegsverifiering i ditt Google-konto för att skydda inloggningen.",
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Ditt konto loggar in med Google och har inget lösenord. Det här är lösenordet du loggar in på instansen med, tillsammans med din e-postadress. Minst 12 tecken.",
   "Your instances": "Dina instanser",
-  "Your own instance, with its own database and address": "Din egen instans, med egen databas och adress"
+  "Your own instance, with its own database and address": "Din egen instans, med egen databas och adress",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Den här e-postadressen kan inte användas här. Bara bokstäver, siffror och . _ - är tillåtna före @."
 }

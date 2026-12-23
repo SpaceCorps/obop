@@ -31,7 +31,7 @@ use super::{Api, addr, blocking, err, mfa};
 use axum::Json;
 use axum::extract::State;
 use axum::http::request::Parts;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{StatusCode, header};
 use axum::response::Response;
 use serde_json::Value as J;
 
@@ -222,22 +222,23 @@ pub(crate) async fn p_callback(State(api): Api, parts: Parts) -> Response {
 
 /// `POST /api/platform/google/exchange`: the app spends the one-time code, with the cookie of the
 /// browser that signed in. The answer is that of a password sign-in.
-pub(crate) async fn p_exchange(State(api): Api, h: HeaderMap, Json(b): Json<J>) -> Response {
+pub(crate) async fn p_exchange(State(api): Api, parts: Parts, Json(b): Json<J>) -> Response {
     if !api.google_enabled() {
         return err(
             StatusCode::NOT_FOUND,
             "Sign in with Google is not set up on this control plane".into(),
         );
     }
+    let client = addr::client_address(api.trust_proxy(), &parts.headers, &parts.extensions);
     let code = b["code"].as_str().unwrap_or("").to_string();
     let name = cookie_name(&code);
     let binder = name
         .as_deref()
-        .and_then(|n| cookie_value(&h, n))
+        .and_then(|n| cookie_value(&parts.headers, n))
         .unwrap_or_default();
     blocking(move || {
         let secure = api.google_secure();
-        let mut r = match api.google_exchange(&code, &binder) {
+        let mut r = match api.google_exchange(&client, &code, &binder) {
             Ok(out) => mfa::outcome(api.authenticator().as_deref(), out),
             Err(e) => mfa::mfa_error(e),
         };
@@ -313,6 +314,7 @@ mod tests {
         }
         fn google_exchange(
             &self,
+            _: &str,
             _: &str,
             binder: &str,
         ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {

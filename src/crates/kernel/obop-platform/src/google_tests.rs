@@ -186,7 +186,7 @@ fn google_session(r: &Rig, sub: &str, email: &str) -> String {
     let b = begin(r);
     say(r, &claims(&b.nonce, sub, email));
     let code = code_of(back(r, &b));
-    session_of(r.p.google_exchange(&code, &b.binder))
+    session_of(r.p.google_exchange("", &code, &b.binder))
 }
 
 fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
@@ -304,7 +304,7 @@ fn a_control_plane_without_google_settings_offers_nothing() {
     };
     assert_eq!(word_of(back(&r, &b)), "unavailable");
     assert_eq!(
-        r.p.google_exchange(&"0".repeat(64), "b").unwrap_err(),
+        r.p.google_exchange("", &"0".repeat(64), "b").unwrap_err(),
         MfaError::NotFound
     );
 }
@@ -333,7 +333,7 @@ fn a_new_person_gets_an_account_with_no_password_and_a_session() {
     assert_eq!(code.len(), 64);
     assert!(r.p.me(&code).is_err());
     assert!(r.p.auth.resolve(&code).is_none());
-    let token = session_of(r.p.google_exchange(&code, &b.binder));
+    let token = session_of(r.p.google_exchange("", &code, &b.binder));
     assert_eq!(r.p.me(&token).unwrap(), ADA);
     assert!(r.p.auth.account_exists(ADA).unwrap());
     assert!(!r.p.auth.has_password(ADA).unwrap());
@@ -441,7 +441,7 @@ fn a_second_factor_that_is_asked_for_is_not_yet_a_sign_in() {
     say(&r, &claims(&b.nonce, "sub-1", ADA));
     let code = code_of(back(&r, &b));
     assert!(matches!(
-        r.p.google_exchange(&code, &b.binder),
+        r.p.google_exchange("", &code, &b.binder),
         Ok(LoginOutcome::MfaRequired { .. })
     ));
     assert_eq!(logged(&r, "google_login"), 1, "nobody is in yet");
@@ -615,20 +615,21 @@ fn the_one_time_code_is_spent_once_and_only_with_the_cookie_of_the_browser() {
     let code = code_of(back(&r, &b));
     // Spent by another browser: refused, and the code is gone for the right one too.
     assert_eq!(
-        r.p.google_exchange(&code, "not-the-cookie").unwrap_err(),
+        r.p.google_exchange("", &code, "not-the-cookie")
+            .unwrap_err(),
         MfaError::Expired
     );
     assert_eq!(
-        r.p.google_exchange(&code, &b.binder).unwrap_err(),
+        r.p.google_exchange("", &code, &b.binder).unwrap_err(),
         MfaError::Expired
     );
     // Spent twice.
     let b = begin(&r);
     say(&r, &claims(&b.nonce, "sub-1", ADA));
     let code = code_of(back(&r, &b));
-    session_of(r.p.google_exchange(&code, &b.binder));
+    session_of(r.p.google_exchange("", &code, &b.binder));
     assert_eq!(
-        r.p.google_exchange(&code, &b.binder).unwrap_err(),
+        r.p.google_exchange("", &code, &b.binder).unwrap_err(),
         MfaError::Expired
     );
     // Spent without a cookie, and a code nobody made.
@@ -636,15 +637,16 @@ fn the_one_time_code_is_spent_once_and_only_with_the_cookie_of_the_browser() {
     say(&r, &claims(&b.nonce, "sub-1", ADA));
     let code = code_of(back(&r, &b));
     assert_eq!(
-        r.p.google_exchange(&code, "").unwrap_err(),
+        r.p.google_exchange("", &code, "").unwrap_err(),
         MfaError::Expired
     );
     assert_eq!(
-        r.p.google_exchange(&"0".repeat(64), &b.binder).unwrap_err(),
+        r.p.google_exchange("", &"0".repeat(64), &b.binder)
+            .unwrap_err(),
         MfaError::Expired
     );
     assert_eq!(
-        r.p.google_exchange("short", &b.binder).unwrap_err(),
+        r.p.google_exchange("", "short", &b.binder).unwrap_err(),
         MfaError::Expired
     );
     // Spent after a minute.
@@ -653,7 +655,7 @@ fn the_one_time_code_is_spent_once_and_only_with_the_cookie_of_the_browser() {
     let code = code_of(back(&r, &b));
     r.p.set_clock(T0 + 61);
     assert_eq!(
-        r.p.google_exchange(&code, &b.binder).unwrap_err(),
+        r.p.google_exchange("", &code, &b.binder).unwrap_err(),
         MfaError::Expired
     );
 }
@@ -670,7 +672,7 @@ fn an_account_that_changed_its_credentials_or_was_disabled_meanwhile_is_not_sign
     f.insert("disabled".into(), J::Bool(true));
     r.p.backend.update("auth_user", ADA, &f).unwrap();
     assert_eq!(
-        r.p.google_exchange(&code, &b.binder).unwrap_err(),
+        r.p.google_exchange("", &code, &b.binder).unwrap_err(),
         MfaError::Expired
     );
 }
@@ -734,6 +736,57 @@ fn refusals_anybody_can_cause_do_not_fill_the_security_log() {
     }
     // Sixty in an hour for all addresses together, and the one that says there are more.
     assert_eq!(logged(&r, "google_refused"), 61);
+    // A good code spent without its cookie is such a refusal, and one address causes one line.
+    let r = rig();
+    for _ in 0..3 {
+        let b = begin(&r);
+        say(&r, &claims(&b.nonce, "sub-1", ADA));
+        let code = code_of(back(&r, &b));
+        let got = r.p.google_exchange("203.0.113.9", &code, "");
+        assert_eq!(got.unwrap_err(), MfaError::Expired);
+    }
+    assert_eq!(logged(&r, "google_refused"), 1);
+}
+
+/// The lines name a person's email address, so they have an end (N12, as Microsoft's do).
+#[test]
+fn the_lines_about_google_sign_ins_are_removed_after_a_year_and_other_lines_are_kept() {
+    let r = rig();
+    // The accounts have the real clock here (the rig fixes that of the control plane only).
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let day = 86_400;
+    let write = |at: u64, kind: &str| {
+        obop_commands::audit::record_event(&*r.p.backend, at, ADA, kind, "-", "an older line")
+    };
+    let kinds = ["google_signup", "google_login", "google_refused"];
+    for kind in kinds {
+        write(now - 366 * day, kind);
+        write(now - 364 * day, kind);
+    }
+    write(now - 366 * day, "login_refused");
+    // A sign-in does it, at most once a day.
+    google_session(&r, "sub-1", ADA);
+    assert_eq!(logged(&r, "google_signup"), 2, "the recent one and today's");
+    assert_eq!(logged(&r, "google_login"), 2, "the recent one and today's");
+    assert_eq!(logged(&r, "google_refused"), 1, "the recent one");
+    assert_eq!(logged(&r, "login_refused"), 1, "not a line of this kind");
+    // What this file writes is what the retention knows: a new kind has to be added to it.
+    let known = obop_auth::oidc::OIDC_KINDS;
+    let source = include_str!("google.rs");
+    let written: Vec<&str> = source
+        .split('"')
+        .filter(|w| {
+            w.strip_prefix("google_")
+                .is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_lowercase()))
+        })
+        .collect();
+    assert!(kinds.iter().all(|k| written.contains(k)), "{written:?}");
+    for kind in written {
+        assert!(known.contains(&kind), "{kind} is never removed");
+    }
 }
 
 #[test]

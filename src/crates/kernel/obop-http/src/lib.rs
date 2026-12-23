@@ -1273,8 +1273,10 @@ pub trait PlatformApi: Send + Sync {
         platform_google::GoogleBack::Failed("failed")
     }
     /// Spend the one-time code the app was sent, with the cookie of the browser that signed in.
+    /// `client` is the address of the browser, as in the other two.
     fn google_exchange(
         &self,
+        _client: &str,
         _code: &str,
         _binder: &str,
     ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
