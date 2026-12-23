@@ -857,4 +857,27 @@ pub mod input {
             m.insert(A_BULK_LIMIT.into(), Value::Int(n as i64));
         }
     }
+
+    /// The instant of the call (D88 Decision 7), microseconds since the epoch: what `now()`
+    /// reads. Under the actor prefix, which the dispatcher strips from what a client sends, so a
+    /// client cannot choose it.
+    pub const NOW: &str = "_actor_now";
+
+    /// Stamp the instant of the call, replacing one that is there (a plan keeps the instant of its
+    /// proposal until it is approved).
+    pub fn stamp_now(m: &mut BTreeMap<String, Value>, micros: i64) {
+        m.insert(NOW.into(), Value::Int(micros));
+    }
+
+    /// The instant the dispatcher stamped, if it did. A handler called outside the dispatcher
+    /// has none and reads the engine clock itself.
+    pub fn now_of(input: &Value) -> Option<i64> {
+        match input {
+            Value::Map(m) => match m.get(NOW) {
+                Some(Value::Int(us)) => Some(*us),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
 }

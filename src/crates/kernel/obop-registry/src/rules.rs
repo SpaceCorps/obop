@@ -1736,7 +1736,8 @@ fn check_rules_with(
                     lookup: &lookup,
                     allow_computed: true,
                 };
-                match expr::check(&a.expr, &scope) {
+                // An assertion may read the clock (D88 Decision 7, amendment of 2026-12-23).
+                match expr::check_assertion(&a.expr, &scope) {
                     Ok(Ty::Bool) => {}
                     Ok(t) => bad(
                         cp.clone(),

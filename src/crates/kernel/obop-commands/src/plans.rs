@@ -1519,6 +1519,13 @@ impl Dispatcher {
         let _clear = crate::engine::frozen::ClearScope::enter(plan.clear.clone());
         // The guard sees who is approving, so that it can refuse before the plan is spent.
         crate::stamp_approver(&mut input, approver);
+        // The instant of the approval, read once after the lock, over the instant of the
+        // proposal that the plan kept (D88 Decision 7): the action is checked against the time
+        // it runs, not the time it was proposed.
+        let now = self.now_micros();
+        if let Value::Map(m) = &mut input {
+            obop_command_api::input::stamp_now(m, now);
+        }
         let mut pre = Vec::new();
         let guard = self.guards.read().unwrap().get(&plan.id).cloned();
         if let Some(g) = guard {
@@ -1563,8 +1570,11 @@ impl Dispatcher {
             .map_err(CallError::Handler)?;
         // The person who approved is who a handler may name in its log; the plan keeps the agent
         // that proposed it as the caller. Stamped again after the guard, which may have rewritten
-        // the input.
+        // the input, and so is the instant of the approval.
         crate::stamp_approver(&mut input, approver);
+        if let Value::Map(m) = &mut input {
+            obop_command_api::input::stamp_now(m, now);
+        }
         // The write context of the run names the approving person (N15): the security log line
         // of whatever the plan does says who approved it (`audit::event_record`), next to the
         // agent that proposed it as the actor. The `plan_approved` / `plan_failed` line below is

@@ -2,6 +2,7 @@
 
 mod action_rules_tests;
 mod assert_lang_tests;
+mod assert_now_tests;
 mod bulk_write_tests;
 mod guard_tests;
 mod hints_tests;

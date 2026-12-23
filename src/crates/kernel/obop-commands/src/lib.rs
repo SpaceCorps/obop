@@ -1492,11 +1492,21 @@ impl Dispatcher {
         *self.lock_models.write().unwrap() = set;
     }
 
-    /// Replace the clock sequences and `$now` read (seconds since the epoch). For tests.
+    /// Replace the clock sequences, `$now` and `now()` read (seconds since the epoch). For tests.
     pub fn set_clock(&self, clock: ClockFn) {
         *self.clock.0.write().unwrap() = clock;
         self.clock_replaced
             .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The instant of a call, which `call` and `approve` stamp into its input (D88 Decision 7):
+    /// the engine clock in microseconds, read as `Engine::now_micros` reads it.
+    fn now_micros(&self) -> i64 {
+        engine::micros_of(
+            || (self.clock.0.read().unwrap())(),
+            self.clock_replaced
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
     }
 
     /// Replace the time zone settings (the database and the platform zone, D72). The server
@@ -1954,6 +1964,14 @@ impl Dispatcher {
             true => Some(self.txn_guard()?),
             false => None,
         };
+        // The instant of the call (D88 Decision 7): read once, after the lock decision and before
+        // the guard, so the guard, the actions an update implies and the handler share it. A plan
+        // keeps it until `approve` stamps the instant of the approval over it. Stamped again
+        // after the guard, which may have rewritten the input.
+        let now = self.now_micros();
+        if let Value::Map(m) = &mut input {
+            obop_command_api::input::stamp_now(m, now);
+        }
         let mut guard_approval = false;
         let mut pre = Vec::new();
         if let Some(g) = &guard {
@@ -1963,6 +1981,9 @@ impl Dispatcher {
             if let Some(i) = v.input {
                 input = i;
             }
+        }
+        if let Value::Map(m) = &mut input {
+            obop_command_api::input::stamp_now(m, now);
         }
         self.run_screen(id, p, &mut input)?;
         // Approval exists for a person to decide on what an agent proposed. Nobody could approve
@@ -2094,6 +2115,10 @@ impl Dispatcher {
                 m.insert("_caller".into(), Value::text(&p.id));
                 if action.actor {
                     obop_command_api::input::stamp(&Actor::of(p), m);
+                }
+                // The action shares the instant of the call that implies it (D88 Decision 7).
+                if let Some(now) = obop_command_api::input::now_of(input) {
+                    obop_command_api::input::stamp_now(m, now);
                 }
             }
             // Through the action's own wrapper, like a call of the action (`invoke`): a drag of

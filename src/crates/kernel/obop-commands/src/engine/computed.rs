@@ -171,6 +171,9 @@ pub(crate) struct Computer<'a> {
     /// only the children it may see, and a `sum` of no child is empty (Q195). Off, a total is what
     /// it was before D105, whoever reads.
     db_totals: bool,
+    /// The instant of the call and its day in the platform zone, for `now()` (D88 Decision 7):
+    /// set only for the assertions of an action (`Computer::clock`).
+    clock: Option<(i64, &'a str)>,
 }
 
 struct RecEnv<'a, 'b> {
@@ -186,6 +189,33 @@ struct RecEnv<'a, 'b> {
 impl Env for RecEnv<'_, '_> {
     fn wide(&self) -> bool {
         self.def.ext.typed.is_some()
+    }
+
+    /// The clock as the field reads it: the instant for a `datetime` field, its day in the
+    /// platform zone for a `date` field (a typed model's date as its order key, as `field` reads
+    /// one). The gate lets `now()` be compared with no other kind.
+    fn now(&self, name: &str) -> Result<V, String> {
+        let Some((micros, today)) = self.c.clock else {
+            return Err("now() is known only to the assertions of an action".into());
+        };
+        let kind = self
+            .def
+            .fields
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| &f.kind);
+        match kind {
+            Some(FieldKind::Datetime) => Ok(V::Instant(i128::from(micros))),
+            Some(FieldKind::Date) => Ok(to_v_in(
+                self.wide(),
+                kind,
+                Some(&J::String(today.to_string())),
+            )),
+            _ => Err(format!(
+                "now() is compared with a date or datetime field, and {}.{name} is neither",
+                self.def.name
+            )),
+        }
     }
 
     fn field(&self, name: &str) -> Result<V, String> {
@@ -337,7 +367,15 @@ impl<'a> Computer<'a> {
             grouped: RefCell::new(HashMap::new()),
             actor: None,
             db_totals: false,
+            clock: None,
         }
+    }
+
+    /// The instant `now()` reads, in microseconds, and its day in the platform zone
+    /// (`YYYY-MM-DD`): for the assertions of an action (D88 Decision 7).
+    pub fn clock(mut self, micros: i64, today: &'a str) -> Self {
+        self.clock = Some((micros, today));
+        self
     }
 
     /// Whether D105 Decision 8 is on (`OBOP_CHILD_TOTALS_IN_DATABASE`): a `sum` of no child is

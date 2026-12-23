@@ -178,7 +178,11 @@ struct Runner<'e> {
 }
 
 /// Run the action `cmd` of `def` on record `id` inside `unit`. `depth` is 0 for the action the
-/// caller named and grows with every `set_state` effect.
+/// caller named and grows with every `set_state` effect. `stamped` is the instant the dispatcher
+/// stamped into the call (D88 Decision 7); a handler called outside it reads the engine clock once
+/// for its unit. The assertions' `now()`, `$now`, `$today` and the sequences all read that one
+/// instant.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_action(
     eng: &Engine,
     actor: &Actor,
@@ -187,9 +191,12 @@ pub(crate) fn run_action(
     cmd: &CommandDef,
     id: &str,
     depth: usize,
+    stamped: Option<i64>,
 ) -> R<Fields> {
-    let now = eng.now();
-    let now_us = eng.now_micros();
+    let (now, now_us) = match stamped {
+        Some(us) => (us.div_euclid(1_000_000), us),
+        None => (eng.now(), eng.now_micros()),
+    };
     let today =
         Instant::from_micros(now_us).map_or_else(|| civil(now).date(), |at| eng.zones().today(at));
     let r = Runner {
@@ -259,7 +266,9 @@ impl Runner<'_> {
         // Assertions look at the record as it is now, children included. Every one is asked, and
         // the refusal names all that fail (Q17), so the caller can fix them in one go.
         if !cmd.asserts.is_empty() {
-            let c = Computer::new(&*unit, &look, false).totals(self.eng.pushdown.child_totals());
+            let c = Computer::new(&*unit, &look, false)
+                .totals(self.eng.pushdown.child_totals())
+                .clock(self.now_us, &self.today);
             let mut failed: Vec<String> = Vec::new();
             for a in &cmd.asserts {
                 match c.evaluate(def, id, &rec, &a.expr) {
