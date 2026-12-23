@@ -267,6 +267,15 @@ pub fn verify_id_token(
     jwks: &Jwks,
     exp: &Expect<'_>,
 ) -> Result<SsoIdentity, VerifyError> {
+    let c = verify_signature(token, jwks)?;
+    claims(&c, exp)
+}
+
+/// The shape, the header and the signature of a compact JWS (steps 1 to 3 of the module
+/// description), and, only for a token that passed them, its claims as JSON. The claims still have to
+/// be checked by the caller against what it expects of this provider: nothing here says whose token
+/// it is, only that a key of the key set signed it with RS256.
+pub(crate) fn verify_signature(token: &str, jwks: &Jwks) -> Result<J, VerifyError> {
     if token.len() > MAX_TOKEN_BYTES {
         return refuse("the token is too large");
     }
@@ -304,10 +313,26 @@ pub fn verify_id_token(
         return refuse("the signature does not verify");
     }
     // Only a token the provider signed is read as claims.
-    let c: J = b64url_decode(payload)
+    b64url_decode(payload)
         .and_then(|b| serde_json::from_slice(&b).ok())
-        .ok_or(VerifyError::Refused("the claims are not base64url JSON"))?;
-    claims(&c, exp)
+        .ok_or(VerifyError::Refused("the claims are not base64url JSON"))
+}
+
+/// A time claim: absent (or null) is `None`; a non-negative whole number that fits in 64 bits is
+/// read (JSON floats such as `1.8e9` too); anything else is refused, never read as absent.
+pub(crate) fn time_claim(c: &J, k: &str) -> Result<Option<u64>, VerifyError> {
+    match c.get(k) {
+        None | Some(J::Null) => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .or_else(|| {
+                v.as_f64()
+                    .filter(|f| *f >= 0.0 && *f < 18_446_744_073_709_551_616.0 && f.fract() == 0.0)
+                    .map(|f| f as u64)
+            })
+            .map(Some)
+            .ok_or(VerifyError::Refused("a time claim is not a number")),
+    }
 }
 
 fn claims(c: &J, exp: &Expect<'_>) -> Result<SsoIdentity, VerifyError> {
@@ -341,22 +366,7 @@ fn claims(c: &J, exp: &Expect<'_>) -> Result<SsoIdentity, VerifyError> {
         Some(n) if !exp.nonce.is_empty() && ct_eq(n.as_bytes(), exp.nonce.as_bytes()) => {}
         _ => return refuse("the nonce is not the one of this sign-in"),
     }
-    let time = |k: &str| -> Result<Option<u64>, VerifyError> {
-        match c.get(k) {
-            None | Some(J::Null) => Ok(None),
-            Some(v) => v
-                .as_u64()
-                .or_else(|| {
-                    v.as_f64()
-                        .filter(|f| {
-                            *f >= 0.0 && *f < 18_446_744_073_709_551_616.0 && f.fract() == 0.0
-                        })
-                        .map(|f| f as u64)
-                })
-                .map(Some)
-                .ok_or(VerifyError::Refused("a time claim is not a number")),
-        }
-    };
+    let time = |k: &str| time_claim(c, k);
     let Some(exp_at) = time("exp")? else {
         return refuse("the token has no expiry");
     };

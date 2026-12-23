@@ -746,6 +746,11 @@ impl Auth {
         let mut patch = Fields::new();
         patch.insert("password_hash".into(), J::from(hash));
         patch.insert("must_change_password".into(), J::Bool(true));
+        // An account that an outside sign-in made (`external.rs`) has a password from here on, and
+        // both ways in. Left as it was, the reset would say it worked and the password would not.
+        if user["passwordless"].as_bool() == Some(true) {
+            patch.insert("passwordless".into(), J::Bool(false));
+        }
         bump_epoch(&mut patch, self.now());
         self.put(&target, &patch)?;
         let ch = Change::new(&target, "password_reset", actor, "temporary password set");

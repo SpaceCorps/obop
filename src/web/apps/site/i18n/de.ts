@@ -22,6 +22,7 @@ export const de: Messages = {
     home: "obop, Startseite",
     startFree: "Loslegen",
     tryFree: "Kostenlos testen",
+    signIn: "Anmelden",
     search: "Suche",
     searchPlaceholder: "Website durchsuchen",
     searchEmpty: "Keine Ergebnisse. Versuchen Sie weniger oder andere Wörter.",

@@ -30,14 +30,19 @@ test.describe("landing page", () => {
     await expect(page).toHaveTitle(/obop/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("One business.");
     await expect(page.getByRole("link", { name: "See the apps" })).toBeVisible();
-    // The header's button and the hero's: two links, both to the sign-up app and no other link is.
+    // The header's button and the hero's, both to the sign-up app. "Sign in" beside the first
+    // leads there too, and the menu of a narrow screen, not shown here, has the same two.
     const tryFree = page.getByRole("link", { name: "Try it free" });
     await expect(tryFree).toHaveCount(2);
     expect(await tryFree.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual([
       "/app/",
       "/app/",
     ]);
-    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(2);
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+      "href",
+      "/app/#sign-in",
+    );
+    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(5);
 
     await page.getByRole("link", { name: "Run it yourself" }).first().click();
     await expect(page).toHaveURL(`${platformUrl()}/docs/getting-started/`);
@@ -48,6 +53,24 @@ test.describe("landing page", () => {
     await page.getByRole("link", { name: "Try it free" }).first().click();
     await expect(page).toHaveURL(`${platformUrl()}/app/`);
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  });
+
+  test("Sign in opens the sign-in form, and a phone finds both ways in inside the menu", async ({
+    page,
+  }) => {
+    await page.goto(`${platformUrl()}/`);
+    await page.getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Confirm password")).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${platformUrl()}/pricing/`);
+    const header = page.locator(".site-header");
+    await expect(header.getByRole("link", { name: "Try it free" })).toHaveCount(0);
+    await header.locator("details.menu summary").click();
+    await expect(header.getByRole("link", { name: "Try it free" })).toBeVisible();
+    await header.getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   });
 });
 

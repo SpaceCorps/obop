@@ -24,7 +24,7 @@ impl std::fmt::Debug for AiEnv {
 
 /// The environment variable names the control plane's own settings use: a tenant must never
 /// inherit them.
-pub const CONTROL_ONLY_ENV: [&str; 7] = [
+pub const CONTROL_ONLY_ENV: [&str; 12] = [
     "OBOP_LLMPROXY_MASTER_KEY",
     "OBOP_LLMPROXY_URL",
     "OBOP_STRIPE_SECRET_KEY",
@@ -32,6 +32,11 @@ pub const CONTROL_ONLY_ENV: [&str; 7] = [
     "OBOP_STRIPE_PRICE_SOLO",
     "OBOP_STRIPE_PRICE_TEAM",
     "OBOP_STRIPE_PRICE_BUSINESS",
+    "OBOP_STRIPE_API_BASE",
+    "OBOP_STRIPE_TEST_FUNDS",
+    "OBOP_GOOGLE_CLIENT_ID",
+    "OBOP_GOOGLE_CLIENT_SECRET",
+    "OBOP_GOOGLE_TEST_BASE",
 ];
 
 impl AiEnv {
@@ -368,8 +373,8 @@ impl Provisioner for Local {
         ] {
             cmd.env_remove(own);
         }
-        // The control plane's own proxy master key and Stripe keys are never a tenant's (D110);
-        // an instance gets its own AI key and nothing of the admin side.
+        // The control plane's own proxy master key, Stripe keys and Google client are never a
+        // tenant's (D110); an instance gets its own AI key and nothing of the admin side.
         for own in CONTROL_ONLY_ENV {
             cmd.env_remove(own);
         }

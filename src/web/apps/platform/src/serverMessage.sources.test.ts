@@ -30,7 +30,7 @@ function sentences(): string[] {
     new RegExp(`ok_or\\(\\s*${literal}`, "g"),
     new RegExp(`Err\\(\\s*format!\\(\\s*${literal}`, "g"),
     new RegExp(
-      `const (?:BILLING_UNAVAILABLE|PLAN_CHANGE_FAILED|AI_USAGE_UNAVAILABLE): &str =\\s*${literal}`,
+      `const (?:BILLING_UNAVAILABLE|PLAN_CHANGE_FAILED|AI_USAGE_UNAVAILABLE|NEEDS_INSTANCE_PASSWORD): &str =\\s*${literal}`,
       "g",
     ),
   ])
@@ -66,6 +66,12 @@ const SHOWN: Record<string, string> = {
     "free trials are full right now, try again later",
   "you have started too many trials today, try again tomorrow":
     "you have started too many trials today, try again tomorrow",
+  // An account that signs in with Google has no password to give the instance
+  // (`NEEDS_INSTANCE_PASSWORD` in `lib.rs`). The form asks for one; a page that did not know it yet
+  // meets the first of these, and then asks.
+  "choose a password for the instance: your account signs in with Google and has none":
+    "choose a password for the instance: your account signs in with Google and has none",
+  "password must be at least 12 characters": "password must be at least 12 characters",
 };
 
 /** Not shown by the sign-up app, each with the reason. The code sentence covers a client that does. */
@@ -94,6 +100,8 @@ const NOT_SHOWN: Record<string, string> = {
   "paid plans are not open yet, start the free trial":
     "the app hides the plan cards while the plans cannot be bought, so it sends no plan; a stale page gets the code's sentence",
   "a free trial has no plan to change": "the sign-up app has no plan change screen",
+  "the password chosen for the instance is not on its record":
+    "why a set-up stopped, in the operator's log; the person reads the neutral sentence of a failed set-up",
 };
 
 describe("the sentences of the control plane's lib.rs", () => {
@@ -212,10 +220,12 @@ describe("the sentences of the other crates the sign-up reaches", () => {
     expect(rust("obop-http/src/lib.rs")).toContain(`"${FROM_HTTP}"`);
   });
 
-  it("are shown as received in English", async () => {
+  it("in English: the busy one as received, the other without a username nobody was asked for", async () => {
     await setLanguage("en", false);
-    expect(serverMessage(FROM_AUTH, "invalid_input")).toBe(FROM_AUTH);
     expect(serverMessage(FROM_HTTP, "unavailable")).toBe(FROM_HTTP);
+    expect(serverMessage(FROM_AUTH, "invalid_input")).toBe(
+      "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.",
+    );
   });
 
   for (const lang of LANGS) {
