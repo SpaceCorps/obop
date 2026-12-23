@@ -160,7 +160,8 @@ const BUNDLED_MODELS: [&str; 41] = [
 /// Names the scan finds in a place where a table goes that are no table. `show_history` is the field
 /// of a signing request, read with `req.get(HISTORY_FLAG)`: a map lookup with one argument, which the
 /// storage's `Tracking::get(model)` has too, so the scan cannot tell them apart; so is
-/// `allow_self_approval`, the expense setting read with `x.get(KEY)`. The other six are
+/// `allow_self_approval`, the expense setting read with `x.get(KEY)`. `account`, `activity`, `company`,
+/// `customer`, `document`, `invoice_customer`, `invoiced_entry`, `journal`, `project`, `time_entry` and `voucher` are
 /// the tables of an imported accounting file (the Open Accounting Schema import keeps a ledger of what
 /// it has imported, by its own table and the id in the file: `cx.done("voucher", ..)`, with a
 /// parameter called `table`); they are no table of the database. `swap` is the label that the
@@ -171,16 +172,21 @@ const BUNDLED_MODELS: [&str; 41] = [
 /// is the switch of the instance's brand, a field of its row, read with `row.get(SWITCH)` (S2). Adding
 /// a name here says it is no table; a name that the scan no longer finds is a failure, like the other
 /// lists.
-const NOT_TABLES: [&str; 10] = [
+const NOT_TABLES: [&str; 15] = [
     "account",
+    "activity",
     "allow_self_approval",
     "company",
     "customer",
     "document",
     "hide_product_docs",
+    "invoice_customer",
+    "invoiced_entry",
     "journal",
+    "project",
     "show_history",
     "swap",
+    "time_entry",
     "voucher",
 ];
 

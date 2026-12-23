@@ -4,7 +4,8 @@
 //! who runs it, so every permission, row rule and limit applies.
 //!
 //! What it takes: company, accounts, voucher series (as journals), vouchers with their entries,
-//! customers and receipts (with the file and its SHA-256). Every other table is counted and
+//! customers, receipts (with the file and its SHA-256), projects, tracked time, issued invoices
+//! and credit notes (the last four in `work_import.rs`). Every other table is counted and
 //! listed as skipped with the reason; nothing is dropped silently.
 //!
 //! Posted history (the hard part, spec 5.2 items 1 and 2): obop starts a move as a draft and the
@@ -20,8 +21,9 @@
 //! Idempotency: the shared import map (`obop_commands::import_map`, `obop import --source-system`,
 //! `obop import-map search|get`). Every record the importer makes gets one entry: source system
 //! `oas:<16 hex of the company name and organisation number>`, source table = the OAS table
-//! (`company`, `account`, `journal`, `voucher`, `customer`, `document`), source id = the OAS id
-//! (a voucher's is `<id>#<OAS hash>`, which is how a voucher that changed in the file is noticed).
+//! (`company`, `account`, `journal`, `voucher`, `customer`, `document`, `project`, `activity`,
+//! `time_entry`, `invoice`), source id = the OAS id (a voucher's, an invoice's and a time entry's
+//! is `<id>#<hash>`, which is how a change in the file is noticed).
 //! Accounts, journals, parties, vouchers and the company go through `bulk_create` with a
 //! `source`, so the record and its entry are written in one transaction; a receipt has a file
 //! field, which `bulk_create` does not take, so its entry is written right after the record.
@@ -31,6 +33,8 @@
 //! the shared map ([`adopt_legacy`]) and removes them from the private table.
 
 mod source;
+mod work;
+mod work_import;
 
 #[cfg(feature = "test-support")]
 pub mod test_support {
@@ -44,6 +48,8 @@ use source::{Oas, Voucher};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
+
+pub use work_import::ORIGINAL_MODEL;
 
 /// The destination instance. Reads and dispatches use the same store.
 #[derive(Clone, Copy)]
@@ -168,12 +174,13 @@ impl std::fmt::Display for Report {
 /// The reason each table of an OAS file is not imported.
 fn skip_reason(table: &str) -> &'static str {
     match table {
-        "invoice" | "invoice_line" | "invoice_customer" | "invoiced_entry" => {
-            "invoices: the invoicing module has no issue date, due date or VAT rate and numbers at post, so issued invoices (legal numbers F1, F2, ...) do not fit; stage 5"
+        "invoiced_period" => {
+            "periods OAS billed without time entries: obop has no such record; do not bill them again"
         }
         "employee" => "employees: not in this importer; identity numbers are confidential_hr data",
         "pay_run" | "pay_line" | "payroll_rate" => "payroll: no payroll package yet (stage 6)",
-        "vat_box" | "vat_code" | "vat_report" | "vat_report_line" | "vat_setting" => {
+        "vat_account" | "vat_box" | "vat_code" | "vat_report" | "vat_report_line"
+        | "vat_setting" => {
             "VAT configuration: boxes and codes are entered and verified by the approver in accounting_se (UNVERIFIED)"
         }
         "audit_log" => "OAS audit trail: not carried over; obop keeps its own audit and history",
@@ -183,7 +190,6 @@ fn skip_reason(table: &str) -> &'static str {
         "draft" | "draft_line" | "draft_document" => {
             "unapproved OAS drafts: working state, not books; not carried over"
         }
-        "time_entry" | "project" | "activity" => "time tracking: not in this importer yet",
         "app_user" | "session" | "api_token" => {
             "OAS accounts and tokens: credentials are never imported (use `obop admin create`)"
         }
@@ -200,6 +206,14 @@ const IMPORTED_TABLES: &[&str] = &[
     "document",
     "document_meta",
     "voucher_document",
+    "invoice",
+    "invoice_line",
+    "invoice_customer",
+    "invoice_credit",
+    "invoiced_entry",
+    "project",
+    "activity",
+    "time_entry",
 ];
 
 struct Have {
@@ -218,9 +232,12 @@ fn models_of(app: Destination<'_>, p: &Principal) -> HashSet<String> {
 
 type Ledger = HashMap<(String, String), (String, String)>;
 
-/// The source id of one OAS row: a voucher carries its hash, the rest are the plain id.
+/// The tables whose source id carries a hash, which is how a later change in the file is noticed.
+const HASHED: &[&str] = &["voucher", "invoice", "time_entry"];
+
+/// The source id of one OAS row: the plain id, with the hash for the tables of [`HASHED`].
 fn skey(table: &str, oas_id: &str, hash: &str) -> String {
-    if table == "voucher" && !hash.is_empty() {
+    if HASHED.contains(&table) && !hash.is_empty() {
         format!("{oas_id}#{hash}")
     } else {
         oas_id.to_string()
@@ -313,7 +330,7 @@ fn load_ledger(app: Destination<'_>, source: &str) -> Result<Ledger, String> {
         }
         let (table, sid) = (s("source_table"), s("source_id"));
         let (id, hash) = match sid.split_once('#') {
-            Some((i, h)) if table == "voucher" => (i.to_string(), h.to_string()),
+            Some((i, h)) if HASHED.contains(&table.as_str()) => (i.to_string(), h.to_string()),
             _ => (sid, String::new()),
         };
         out.insert((table, id), (s("record"), hash));
@@ -382,6 +399,14 @@ impl Ctx<'_> {
             .as_str()
             .map(String::from)
             .ok_or_else(|| format!("{model}.create returned no id"))
+    }
+
+    /// A text field of a record, empty when either is missing.
+    fn text(&self, model: &str, id: &str, field: &str) -> String {
+        match self.app.store.field(model, id, field) {
+            Some(Value::Text(t)) => t.to_string(),
+            _ => String::new(),
+        }
     }
 
     fn done(&self, table: &str, oas_id: &str) -> Option<&(String, String)> {
@@ -606,6 +631,13 @@ pub fn import(
             return Err(rep);
         }
     };
+    let work = match work::read(&conn) {
+        Ok(w) => w,
+        Err(e) => {
+            rep.problems.push(e);
+            return Err(rep);
+        }
+    };
     let source = source_id(&oas);
     let models = models_of(app, p);
     let have = Have {
@@ -620,6 +652,7 @@ pub fn import(
         se: models.contains("accounting_se_company"),
         documents: models.contains("documents_document"),
     };
+    let have_work = work_import::Have::of(&models);
     if !opts.dry_run {
         match adopt_legacy(app, &p.id, &source) {
             Ok(0) => {}
@@ -652,14 +685,6 @@ pub fn import(
             continue;
         }
         let mut why = skip_reason(t).to_string();
-        if t == "invoice" {
-            let by: Vec<String> = oas
-                .invoices_by_status
-                .iter()
-                .map(|(s, n)| format!("{n} {s}"))
-                .collect();
-            let _ = write!(why, " [{}]", by.join(", "));
-        }
         if t == "draft" && *n > 0 {
             why.push_str(" [unapproved drafts are lost unless approved in OAS first]");
         }
@@ -875,15 +900,26 @@ pub fn import(
             }
         }
     }
+    let work_plan = work_import::plan(
+        &cx,
+        &oas,
+        &work,
+        &have_work,
+        opts,
+        &mut problems,
+        &mut rep.notes,
+    );
     if !problems.is_empty() {
         rep.problems = problems;
         // The rows still tell what a run would do, but nothing is written.
         fill_dry_rows(&oas, &cx, &actions, &have, opts, &mut rep);
+        work_import::dry_rows(&cx, &work, &work_plan, &have_work, opts, &mut rep);
         return Err(rep);
     }
 
     if opts.dry_run {
         fill_dry_rows(&oas, &cx, &actions, &have, opts, &mut rep);
+        work_import::dry_rows(&cx, &work, &work_plan, &have_work, opts, &mut rep);
         return Ok(rep);
     }
 
@@ -898,13 +934,21 @@ pub fn import(
         &check,
         &mut rep,
         &mut failures,
-    ) {
+    )
+    .and_then(|()| work_import::run(&mut cx, &work, &work_plan, &have_work, opts, &mut rep))
+    {
         rep.problems.push(e);
         rep.problems.extend(failures);
         return Err(rep);
     }
     // Verification against OAS.
-    match verify(&cx, &oas, &conn, opts.post) {
+    let verified = verify(&cx, &oas, &conn, opts.post).and_then(|books| {
+        Ok(match work_import::verify(&cx, &work_plan)? {
+            Some(w) => format!("{books}; {w}"),
+            None => books,
+        })
+    });
+    match verified {
         Ok(s) => rep.verified = Some(s),
         Err(e) => {
             rep.problems.push(e);

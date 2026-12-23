@@ -1,0 +1,984 @@
+//! Projects, tracked time, issued invoices and credit notes into obop.
+//!
+//! - *Projects* become `projects_project` with one `projects_task` per activity that was used,
+//!   because a time entry in obop belongs to a task.
+//! - *Time* becomes `timesheets_entry` in whole minutes. An entry that an OAS invoice billed gets
+//!   the `time_billing` link to that invoice, so obop cannot bill it again.
+//! - *Issued invoices* keep their legal number. `invoice.post` would give each one a new number of
+//!   obop's own series and book it a second time, so an invoice is created as a draft through the
+//!   commands and then closed here, in one batch: posted, its OAS number, the link to its imported
+//!   voucher, the credit link and the original as OAS held it ([`ORIGINAL_MODEL`]). That is a
+//!   posting, so it happens only with `--post`; without it the invoices, and the time they
+//!   billed, wait and the report says so.
+
+use crate::work::{Entry, Invoice, Project, QUANTITY_SCALE, Work};
+use crate::{Ctx, Oas, Options, Report, Row, nonempty, obj};
+use obop_storage::{Fields, Op};
+use obop_values::Instant;
+use serde_json::{Value as J, json};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
+
+/// The invoice as OAS held it, for what `invoice` has no field for (VAT rate and amounts,
+/// service date, notes, units, the customer as printed). The id is the obop invoice's.
+pub const ORIGINAL_MODEL: &str = "oas_invoice_original";
+
+/// The longest day `timesheets_entry.minutes` takes.
+const MAX_MINUTES: i64 = 1440;
+
+pub(crate) struct Have {
+    invoicing: bool,
+    time: bool,
+}
+
+impl Have {
+    pub fn of(models: &HashSet<String>) -> Self {
+        let all = |ms: &[&str]| ms.iter().all(|m| models.contains(*m));
+        Self {
+            invoicing: all(&["invoice", "invoice_line"]),
+            time: all(&["projects_project", "projects_task", "timesheets_entry"]),
+        }
+    }
+}
+
+/// A time entry with what obop stores of it worked out.
+struct Timed<'a> {
+    e: &'a Entry,
+    minutes: i64,
+    day: String,
+    text: String,
+}
+
+/// What the file holds, sorted into what can be imported and what cannot.
+pub(crate) struct Plan<'a> {
+    projects: Vec<&'a Project>,
+    /// `(project id, activity)` of every entry that is imported.
+    tasks: BTreeSet<(i64, String)>,
+    time: Vec<Timed<'a>>,
+    /// Entries of invoices that are not imported (yet): held back, or they could be billed twice.
+    waiting: usize,
+    invoices: Vec<&'a Invoice>,
+    /// The voucher of each invoice (invoice id, voucher id).
+    vouchers: HashMap<i64, i64>,
+}
+
+/// Rounded to whole minutes, half up.
+fn minutes(secs: i64) -> i64 {
+    (secs + 30) / 60
+}
+
+fn clock(at: Instant, offset: i32) -> String {
+    let s = (at.micros().div_euclid(1_000_000) + i64::from(offset)).rem_euclid(86_400);
+    format!("{:02}:{:02}", s / 3600, s / 60 % 60)
+}
+
+fn time_of<'a>(cx: &Ctx<'_>, e: &'a Entry) -> Result<Timed<'a>, String> {
+    let zone = cx
+        .app
+        .dispatcher
+        .zones()
+        .zone(Some(&e.tz))
+        .map_err(|x| x.to_string())?;
+    let at = |s: &str| Instant::parse(s).map_err(|x| format!("{s:?}: {x}"));
+    let (start, end) = (at(&e.start_utc)?, at(&e.end_utc)?);
+    let secs = (end.micros() - start.micros()).div_euclid(1_000_000);
+    if secs < 0 {
+        return Err("it ends before it starts".into());
+    }
+    let m = minutes(secs);
+    if m > MAX_MINUTES {
+        return Err(format!(
+            "it is {m} minutes long, more than the {MAX_MINUTES} of a day that a time entry takes"
+        ));
+    }
+    let mut text = e.message.trim().to_string();
+    if !text.is_empty() {
+        text.push(' ');
+    }
+    let _ = write!(
+        text,
+        "({}-{} {}, OAS entry {}",
+        clock(start, zone.offset_secs(start)),
+        clock(end, zone.offset_secs(end)),
+        e.tz,
+        e.id
+    );
+    if !e.created_by.is_empty() {
+        let _ = write!(text, ", logged by {}", e.created_by);
+    }
+    text.push(')');
+    Ok(Timed {
+        e,
+        minutes: m,
+        day: zone.date_text(start),
+        text,
+    })
+}
+
+/// The voucher OAS made of an invoice. The approved draft leaves no link in OAS, so the voucher is
+/// recognised by the text and date OAS gave it and by the amount of the invoice.
+fn voucher_of(oas: &Oas, i: &Invoice, customer: &str) -> Option<i64> {
+    let kind = if i.credits.is_some() {
+        "Kreditfaktura"
+    } else {
+        "Faktura"
+    };
+    let name = i.customer_name().unwrap_or_else(|| customer.to_string());
+    let want = format!("{kind} {} {name}", i.label());
+    let gross = i.net().ok()?.checked_add(i.vat().ok()?)?.abs();
+    let mut hits = oas.vouchers.iter().filter(|v| {
+        v.description == want
+            && v.event_date == i.issue_date
+            && v.lines.iter().map(|l| l.1).sum::<i64>() == gross
+    });
+    let id = hits.next()?.id;
+    hits.next().is_none().then_some(id)
+}
+
+/// Sort the rows of the file. Problems stop the run before anything is written; notes do not.
+pub(crate) fn plan<'a>(
+    cx: &Ctx<'_>,
+    oas: &'a Oas,
+    work: &'a Work,
+    have: &Have,
+    opts: &Options,
+    problems: &mut Vec<String>,
+    notes: &mut Vec<String>,
+) -> Plan<'a> {
+    let mut out = Plan {
+        projects: vec![],
+        tasks: BTreeSet::new(),
+        time: vec![],
+        waiting: 0,
+        invoices: vec![],
+        vouchers: HashMap::new(),
+    };
+    if have.invoicing {
+        plan_invoices(cx, oas, work, opts, &mut out, problems, notes);
+    }
+    if have.time {
+        plan_time(cx, work, opts, &mut out, problems, notes);
+    }
+    out
+}
+
+fn plan_invoices<'a>(
+    cx: &Ctx<'_>,
+    oas: &'a Oas,
+    work: &'a Work,
+    opts: &Options,
+    out: &mut Plan<'a>,
+    problems: &mut Vec<String>,
+    notes: &mut Vec<String>,
+) {
+    let customers: HashMap<i64, &str> = oas
+        .customers
+        .iter()
+        .map(|c| (c.id, c.name.as_str()))
+        .collect();
+    let numbers = crate::existing(cx.app, "invoice", "number");
+    let drafts = work.invoices.iter().filter(|i| !i.issued).count();
+    if drafts > 0 {
+        notes.push(format!(
+            "{drafts} draft invoice(s) are not imported: issue or delete them in OAS and run again, or write them in obop"
+        ));
+    }
+    let mut unbooked = vec![];
+    let issued: HashSet<i64> = work
+        .invoices
+        .iter()
+        .filter(|i| i.issued)
+        .map(|i| i.id)
+        .collect();
+    for i in work.invoices.iter().filter(|i| i.issued) {
+        let label = i.label();
+        let mut bad = |m: String| problems.push(format!("invoice {label}: {m}"));
+        if i.number.is_none() {
+            bad("it is issued but has no number".into());
+        }
+        if i.lines.is_empty() {
+            bad("it has no lines".into());
+        }
+        if let Err(e) = i.net().and_then(|_| i.vat()) {
+            bad(e);
+        }
+        if let Some(o) = i.credits
+            && !issued.contains(&o)
+        {
+            bad(format!(
+                "it credits invoice id {o}, which is not an issued invoice"
+            ));
+        }
+        let Some(name) = customers.get(&i.customer) else {
+            bad(format!("customer id {} is not in the file", i.customer));
+            continue;
+        };
+        match cx.done("invoice", &i.id.to_string()) {
+            Some((_, h)) if *h != i.hash() => {
+                bad("it was imported, but the file now says something else: the OAS history changed".into());
+            }
+            Some((id, _)) => {
+                if cx.text("invoice", id, "state") == "cancelled" {
+                    bad(
+                        "its record was cancelled in obop before the import had finished it".into(),
+                    );
+                }
+            }
+            None if numbers.contains_key(&label) => bad(
+                "obop already has an invoice with this number that did not come from this file"
+                    .into(),
+            ),
+            None => {}
+        }
+        match voucher_of(oas, i, name) {
+            Some(v) => {
+                out.vouchers.insert(i.id, v);
+            }
+            None => unbooked.push(label),
+        }
+        out.invoices.push(i);
+    }
+    if !unbooked.is_empty() {
+        notes.push(format!(
+            "{} issued invoice(s) have no voucher in the file (the OAS ledger draft was not approved, or its text was changed), so they are imported without a journal entry: {}",
+            unbooked.len(),
+            unbooked.join(", ")
+        ));
+    }
+    if !out.invoices.is_empty() {
+        notes.push(format!(
+            "invoices keep their OAS number; the VAT rate and amounts, service date, notes, units and the customer as printed have no field on an obop invoice and are kept in {ORIGINAL_MODEL}. Keep the OAS file or the printed invoices: they are the originals"
+        ));
+        if opts.post && !cx.p.allows("invoicing.manager") {
+            problems.push(
+                "--post also closes the imported invoices, which needs the invoicing.manager group"
+                    .into(),
+            );
+        }
+    }
+}
+
+fn plan_time<'a>(
+    cx: &Ctx<'_>,
+    work: &'a Work,
+    opts: &Options,
+    out: &mut Plan<'a>,
+    problems: &mut Vec<String>,
+    notes: &mut Vec<String>,
+) {
+    let known: HashSet<i64> = work.projects.iter().map(|p| p.id).collect();
+    // An invoice that is finished in obop, or that this run finishes.
+    let closed: HashSet<i64> = out
+        .invoices
+        .iter()
+        .filter(|i| {
+            opts.post
+                || cx
+                    .done("invoice", &i.id.to_string())
+                    .is_some_and(|(id, _)| cx.text("invoice", id, "state") == "posted")
+        })
+        .map(|i| i.id)
+        .collect();
+    let (mut deleted, mut running, mut rounded, mut late) = (0, 0, 0, vec![]);
+    let mut changed = vec![];
+    let mut authors: BTreeSet<&str> = BTreeSet::new();
+    for e in &work.entries {
+        let done = cx.done("time_entry", &e.id.to_string());
+        if e.deleted {
+            deleted += 1;
+            if done.is_some() {
+                late.push(e.id.to_string());
+            }
+            continue;
+        }
+        if e.end_utc.is_empty() {
+            running += 1;
+            continue;
+        }
+        if !known.contains(&e.project) {
+            problems.push(format!(
+                "time entry {}: project id {} is not in the file",
+                e.id, e.project
+            ));
+            continue;
+        }
+        if done.is_none() && e.invoice.is_some_and(|i| !closed.contains(&i)) {
+            out.waiting += 1;
+            continue;
+        }
+        if done.is_some_and(|(_, h)| *h != e.hash()) {
+            changed.push(e.id.to_string());
+        }
+        match time_of(cx, e) {
+            Err(m) => problems.push(format!("time entry {}: {m}", e.id)),
+            Ok(t) => {
+                if !e.start_utc.ends_with(":00Z") || !e.end_utc.ends_with(":00Z") {
+                    rounded += 1;
+                }
+                authors.insert(&e.created_by);
+                out.tasks.insert((e.project, e.activity.clone()));
+                out.time.push(t);
+            }
+        }
+    }
+    out.projects = work.projects.iter().collect();
+    let mut note = |n: usize, m: &str| {
+        if n > 0 {
+            notes.push(format!(
+                "{n} time entr{} {m}",
+                if n == 1 { "y" } else { "ies" }
+            ));
+        }
+    };
+    note(deleted, "deleted in OAS: not imported");
+    note(
+        running,
+        "with a running timer: not imported, stop the timer and run again",
+    );
+    note(rounded, "logged with seconds: rounded to whole minutes");
+    note(
+        out.waiting,
+        "on an invoice that is not imported yet: held back, so that they cannot be billed twice (--post imports the issued invoices)",
+    );
+    if !changed.is_empty() {
+        notes.push(format!(
+            "time entries changed in OAS after they were imported; the obop entries keep the old values: OAS ids {}",
+            changed.join(", ")
+        ));
+    }
+    if !late.is_empty() {
+        notes.push(format!(
+            "time entries deleted in OAS after they were imported; the obop entries are still there: OAS ids {}",
+            late.join(", ")
+        ));
+    }
+    if !out.time.is_empty() {
+        notes.push(format!(
+            "time: every entry gets you ({}) as its worker; start, end, zone and who logged it are in the description{}",
+            cx.p.id,
+            if authors.len() > 1 {
+                format!(" ({} different people logged time in OAS)", authors.len())
+            } else {
+                String::new()
+            }
+        ));
+        notes.push(
+            "time that is not invoiced arrives as drafts: submit and approve it in obop before it can be billed".into(),
+        );
+    }
+    let fixed = work.projects.iter().filter(|p| p.fixed).count();
+    if fixed > 0 {
+        notes.push(format!(
+            "{fixed} project(s) have a fixed price, which obop has no field for: not copied, and their time is not billable"
+        ));
+    }
+    if opts.post
+        && !cx.p.allows("timesheets.manager")
+        && out.time.iter().any(|t| t.e.invoice.is_some())
+    {
+        problems.push(
+            "--post also approves the time that OAS invoiced, which needs the timesheets.manager group".into(),
+        );
+    }
+}
+
+fn row(from: &str, to: &str) -> Row {
+    Row {
+        from: from.into(),
+        to: to.into(),
+        ..Row::default()
+    }
+}
+
+fn task_key(project: i64, activity: &str) -> String {
+    format!("{project}/{activity}")
+}
+
+/// The report rows of a dry run or a refused run.
+pub(crate) fn dry_rows(
+    cx: &Ctx<'_>,
+    work: &Work,
+    pl: &Plan<'_>,
+    have: &Have,
+    opts: &Options,
+    rep: &mut Report,
+) {
+    let count = |r: &mut Row, table: &str, keys: &mut dyn Iterator<Item = String>| {
+        for k in keys {
+            if cx.done(table, &k).is_some() {
+                r.already += 1;
+            } else {
+                r.new += 1;
+            }
+        }
+    };
+    if !work.projects.is_empty() || !work.entries.is_empty() {
+        let mut p = row("project", "projects_project");
+        let mut t = row("activity", "projects_task");
+        let mut e = row("time_entry", "timesheets_entry");
+        if have.time {
+            let names = crate::existing(cx.app, "projects_project", "name");
+            for x in &pl.projects {
+                if cx.done("project", &x.id.to_string()).is_some() {
+                    p.already += 1;
+                } else if names.contains_key(&x.name) {
+                    p.matched += 1;
+                } else {
+                    p.new += 1;
+                }
+            }
+            count(
+                &mut t,
+                "activity",
+                &mut pl.tasks.iter().map(|(p, a)| task_key(*p, a)),
+            );
+            count(
+                &mut e,
+                "time_entry",
+                &mut pl.time.iter().map(|t| t.e.id.to_string()),
+            );
+            e.note = format!(
+                "{} minute(s)",
+                pl.time.iter().map(|t| t.minutes).sum::<i64>()
+            );
+        } else {
+            p.note = "projects and timesheets not installed: skipped".into();
+        }
+        rep.rows.extend([p, t, e]);
+    }
+    if !work.invoices.is_empty() {
+        let mut r = row("invoice+line", "invoice(+_line)");
+        if !have.invoicing {
+            r.note = "invoicing not installed: skipped".into();
+        } else if opts.post {
+            count(
+                &mut r,
+                "invoice",
+                &mut pl.invoices.iter().map(|i| i.id.to_string()),
+            );
+        } else {
+            waiting_note(cx, pl, &mut r);
+        }
+        rep.rows.push(r);
+    }
+}
+
+fn waiting_note(cx: &Ctx<'_>, pl: &Plan<'_>, r: &mut Row) {
+    r.already = pl
+        .invoices
+        .iter()
+        .filter(|i| cx.done("invoice", &i.id.to_string()).is_some())
+        .count();
+    let n = pl.invoices.len() - r.already;
+    if n > 0 {
+        r.note = format!("{n} issued invoice(s) wait for --post");
+    }
+}
+
+pub(crate) fn run(
+    cx: &mut Ctx<'_>,
+    work: &Work,
+    pl: &Plan<'_>,
+    have: &Have,
+    opts: &Options,
+    rep: &mut Report,
+) -> Result<(), String> {
+    if !work.invoices.is_empty() {
+        let mut r = row("invoice+line", "invoice(+_line)");
+        if !have.invoicing {
+            r.note = "invoicing not installed: skipped".into();
+        } else if opts.post {
+            invoices(cx, pl, &mut r)?;
+        } else {
+            waiting_note(cx, pl, &mut r);
+        }
+        rep.rows.push(r);
+    }
+    if have.time {
+        let finish = projects(cx, pl, rep)?;
+        time(cx, pl, opts, rep)?;
+        // A finished project takes no tasks and no time, so it is closed last.
+        for id in finish {
+            cx.call("projects_project.finish", json!({"id": id}))?;
+        }
+    } else if !work.entries.is_empty() {
+        let mut r = row("time_entry", "timesheets_entry");
+        r.note = "projects and timesheets not installed: skipped".into();
+        rep.rows.push(r);
+    }
+    Ok(())
+}
+
+/// Returns the projects to finish once their time is in.
+fn projects(cx: &mut Ctx<'_>, pl: &Plan<'_>, rep: &mut Report) -> Result<Vec<String>, String> {
+    let mut r = row("project", "projects_project");
+    let names = crate::existing(cx.app, "projects_project", "name");
+    let parties: HashMap<String, String> = crate::existing(cx.app, "party", "name")
+        .into_iter()
+        .map(|(n, id)| (n.to_lowercase(), id))
+        .collect();
+    let home = cx.app.dispatcher.currency();
+    let mut new: Vec<(&Project, J)> = vec![];
+    for p in &pl.projects {
+        let key = p.id.to_string();
+        if cx.done("project", &key).is_some() {
+            r.already += 1;
+        } else if let Some(id) = names.get(&p.name) {
+            cx.remember("project", &key, "projects_project", id, "")?;
+            r.matched += 1;
+        } else {
+            let mut m = obj(&[("name", json!(p.name))]);
+            let mut text = format!("Imported from OAS project {}", p.id);
+            match parties.get(&p.client.to_lowercase()) {
+                Some(id) => {
+                    m.insert("customer_id".into(), json!(id));
+                }
+                None if !p.client.is_empty() => {
+                    let _ = write!(text, "\nClient: {}", p.client);
+                }
+                None => {}
+            }
+            match p.hourly {
+                Some(rate) if p.currency == home => {
+                    m.insert("hourly_rate".into(), json!(rate));
+                }
+                Some(rate) => {
+                    let _ = write!(text, "\nHourly rate: {rate} minor units {}", p.currency);
+                    rep.notes.push(format!(
+                        "project {}: its rate is in {}, this instance uses {home}; the rate is only in the description",
+                        p.name, p.currency
+                    ));
+                }
+                None => {}
+            }
+            m.insert("description".into(), json!(text));
+            new.push((p, nonempty(m)));
+            r.new += 1;
+        }
+    }
+    let ids = cx.bulk(
+        "projects_project",
+        Some("project"),
+        new.iter()
+            .map(|(p, j)| (p.id.to_string(), String::new(), j.clone()))
+            .collect(),
+    )?;
+    let mut finish = vec![];
+    for ((p, _), id) in new.iter().zip(&ids) {
+        cx.call("projects_project.start", json!({"id": id}))?;
+        if p.archived {
+            finish.push(id.clone());
+        }
+    }
+    // Time that comes to a project that was finished since: open it for this run.
+    let late: BTreeSet<String> = pl
+        .time
+        .iter()
+        .filter(|t| cx.done("time_entry", &t.e.id.to_string()).is_none())
+        .filter_map(|t| Some(cx.done("project", &t.e.project.to_string())?.0.clone()))
+        .filter(|id| cx.text("projects_project", id, "state") == "done")
+        .collect();
+    for id in late {
+        cx.call("projects_project.reopen", json!({"id": id}))?;
+        finish.push(id);
+    }
+    rep.rows.push(r);
+    // One task per activity that has time on the project.
+    let mut r = row("activity", "projects_task");
+    let mut new = vec![];
+    for (p, a) in &pl.tasks {
+        let key = task_key(*p, a);
+        if cx.done("activity", &key).is_some() {
+            r.already += 1;
+            continue;
+        }
+        let (pid, _) = cx
+            .done("project", &p.to_string())
+            .ok_or_else(|| format!("project id {p} was not imported"))?;
+        let title = if a.is_empty() { "Time" } else { a.as_str() };
+        new.push((
+            key,
+            String::new(),
+            json!({"title": title, "project_id": pid}),
+        ));
+        r.new += 1;
+    }
+    cx.bulk("projects_task", Some("activity"), new)?;
+    rep.rows.push(r);
+    Ok(finish)
+}
+
+fn time(cx: &mut Ctx<'_>, pl: &Plan<'_>, opts: &Options, rep: &mut Report) -> Result<(), String> {
+    let mut r = row("time_entry", "timesheets_entry");
+    let hourly: HashSet<i64> = pl
+        .projects
+        .iter()
+        .filter(|p| p.hourly.is_some())
+        .map(|p| p.id)
+        .collect();
+    let mut new = vec![];
+    for t in &pl.time {
+        let key = t.e.id.to_string();
+        if cx.done("time_entry", &key).is_some() {
+            r.already += 1;
+            continue;
+        }
+        let (task, _) = cx
+            .done("activity", &task_key(t.e.project, &t.e.activity))
+            .ok_or_else(|| format!("time entry {key}: its task was not imported"))?;
+        // Zero minutes cannot be billed, and would stop the billing of the rest.
+        let billable = t.minutes > 0 && (hourly.contains(&t.e.project) || t.e.invoice.is_some());
+        new.push((
+            key,
+            t.e.hash(),
+            json!({"task_id": task, "worker": cx.p.id, "worked_on": t.day,
+                   "minutes": t.minutes, "billable": billable, "description": t.text}),
+        ));
+        r.new += 1;
+    }
+    cx.bulk("timesheets_entry", Some("time_entry"), new)?;
+    // The links to the invoices, keyed by the entry as `time_billing` keys them.
+    let backend = cx.app.store.backend();
+    let mut ops = vec![];
+    let mut linked = 0;
+    let mut freed = 0;
+    let mut billed = vec![];
+    let ours: HashSet<String> = pl
+        .invoices
+        .iter()
+        .filter_map(|i| Some(cx.done("invoice", &i.id.to_string())?.0.clone()))
+        .collect();
+    for t in &pl.time {
+        let Some((eid, _)) = cx.done("time_entry", &t.e.id.to_string()) else {
+            continue;
+        };
+        let link = cx.text("time_billing", eid, "invoice_id");
+        // Only a finished invoice bills; before that the old link, if any, stands.
+        let want = match t.e.invoice {
+            Some(i) => match cx.done("invoice", &i.to_string()) {
+                Some((iid, _)) if cx.text("invoice", iid, "state") == "posted" => iid.clone(),
+                _ => continue,
+            },
+            None => String::new(),
+        };
+        if !want.is_empty() {
+            billed.push(eid.clone());
+        }
+        if link == want {
+            continue;
+        }
+        if !link.is_empty() {
+            // OAS frees the time of an invoice when its credit note is issued. A link to an
+            // invoice that was made in obop is not ours to change.
+            if !opts.post || !ours.contains(&link) {
+                continue;
+            }
+            ops.push(Op::Delete {
+                model: "time_billing".into(),
+                id: eid.clone(),
+            });
+            freed += 1;
+        }
+        if !want.is_empty() {
+            ops.push(Op::Insert {
+                model: "time_billing".into(),
+                id: eid.clone(),
+                fields: fields(json!({"entry_id": eid, "invoice_id": want})),
+            });
+            linked += 1;
+        }
+    }
+    if !ops.is_empty() {
+        backend.apply(&ops)?;
+    }
+    if opts.post {
+        // Billed time is final: approved entries cannot be changed.
+        for id in &billed {
+            if cx.text("timesheets_entry", id, "state") == "draft" {
+                cx.call("timesheets_entry.submit", json!({"id": id}))?;
+            }
+            if cx.text("timesheets_entry", id, "state") == "submitted" {
+                cx.call("timesheets_entry.approve", json!({"id": id}))?;
+            }
+        }
+    }
+    r.note = format!("{linked} linked to their invoice this run");
+    if freed > 0 {
+        let _ = write!(r.note, ", {freed} freed from a credited one");
+    }
+    rep.rows.push(r);
+    Ok(())
+}
+
+fn fields(v: J) -> Fields {
+    match v {
+        J::Object(m) => m.into_iter().collect(),
+        _ => Fields::new(),
+    }
+}
+
+/// The lines of an invoice as obop keeps them. The quantity is a whole number there, so a line
+/// with a fraction becomes one unit at the line's amount, with the original in the text.
+fn lines(i: &Invoice, id: &str) -> Result<Vec<J>, String> {
+    i.lines
+        .iter()
+        .map(|l| {
+            let (text, quantity, price) = if l.quantity % QUANTITY_SCALE == 0 {
+                (
+                    l.description.clone(),
+                    l.quantity / QUANTITY_SCALE,
+                    l.unit_price,
+                )
+            } else {
+                (
+                    format!(
+                        "{} ({}.{:02} {} x {}.{:02})",
+                        l.description,
+                        l.quantity / QUANTITY_SCALE,
+                        l.quantity % QUANTITY_SCALE,
+                        l.unit,
+                        l.unit_price / 100,
+                        l.unit_price % 100
+                    ),
+                    1,
+                    l.net()?,
+                )
+            };
+            Ok(
+                json!({"invoice_id": id, "description": text, "quantity": quantity,
+                      "unit_price_minor": price * i.sign()}),
+            )
+        })
+        .collect()
+}
+
+fn invoices(cx: &mut Ctx<'_>, pl: &Plan<'_>, r: &mut Row) -> Result<(), String> {
+    let mut new = vec![];
+    for i in &pl.invoices {
+        let key = i.id.to_string();
+        if cx.done("invoice", &key).is_some() {
+            r.already += 1;
+            continue;
+        }
+        let (party, _) = cx
+            .done("customer", &i.customer.to_string())
+            .ok_or_else(|| format!("invoice {}: its customer was not imported", i.label()))?;
+        new.push((
+            key,
+            i.hash(),
+            nonempty(obj(&[
+                ("party_id", json!(party)),
+                ("currency", json!(i.currency)),
+                ("issue_date", json!(i.issue_date)),
+                ("due_date", json!(i.due_date)),
+                ("our_reference", json!(i.our_reference)),
+                ("their_reference", json!(i.your_reference)),
+            ])),
+        ));
+        r.new += 1;
+    }
+    cx.bulk("invoice", Some("invoice"), new)?;
+    // What is still a draft was made now, or by a run that stopped before it was closed.
+    let mut open = vec![];
+    for i in &pl.invoices {
+        if let Some((id, _)) = cx.done("invoice", &i.id.to_string())
+            && cx.text("invoice", id, "state") == "draft"
+        {
+            open.push((*i, id.clone()));
+        }
+    }
+    let mut have: HashMap<String, usize> = HashMap::new();
+    for (_, f) in cx.app.store.backend().list("invoice_line")? {
+        if let Some(m) = f.get("invoice_id").and_then(J::as_str) {
+            *have.entry(m.to_string()).or_default() += 1;
+        }
+    }
+    let mut new_lines = vec![];
+    for (i, id) in &open {
+        match have.get(id).copied().unwrap_or(0) {
+            0 => new_lines.extend(
+                lines(i, id)?
+                    .into_iter()
+                    .map(|l| (String::new(), String::new(), l)),
+            ),
+            n if n == i.lines.len() => {}
+            n => {
+                return Err(format!(
+                    "invoice {}: its draft has {n} line(s) but OAS has {}; delete the lines by hand and run again",
+                    i.label(),
+                    i.lines.len()
+                ));
+            }
+        }
+    }
+    cx.bulk("invoice_line", None, new_lines)?;
+    for (i, id) in &open {
+        close(cx, pl, i, id).map_err(|e| format!("invoice {}: {e}", i.label()))?;
+    }
+    for i in &pl.invoices {
+        if let Some((id, _)) = cx.done("invoice", &i.id.to_string()) {
+            link_late_voucher(cx, pl, i, id)?;
+        }
+    }
+    Ok(())
+}
+
+/// The imported move of an invoice's voucher.
+fn move_of(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice) -> Option<String> {
+    let v = pl.vouchers.get(&i.id)?;
+    cx.done("voucher", &v.to_string()).map(|x| x.0.clone())
+}
+
+/// Link an invoice of an earlier run to its voucher, when OAS approved the ledger draft only
+/// afterwards. An invoice that has a move already, also one booked in obop, is left alone.
+fn link_late_voucher(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), String> {
+    let Some(mid) = move_of(cx, pl, i) else {
+        return Ok(());
+    };
+    let backend = cx.app.store.backend();
+    if backend.get("invoice_posting", id)?.is_some() {
+        return Ok(());
+    }
+    let mut ops = vec![Op::Insert {
+        model: "invoice_posting".into(),
+        id: id.into(),
+        fields: fields(json!({"invoice_id": id, "move_id": mid})),
+    }];
+    if i.credits.is_some() && backend.get("invoice_credit", id)?.is_some() {
+        ops.push(Op::Merge {
+            model: "invoice_credit".into(),
+            id: id.into(),
+            patch: fields(json!({"move_id": mid})),
+        });
+    }
+    backend.apply(&ops).map_err(|e| e.to_string())
+}
+
+/// Make the draft the issued invoice it was in OAS, in one batch.
+fn close(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), String> {
+    let (net, vat) = (i.net()?, i.vat()?);
+    let insert = |model: &str, v: J| Op::Insert {
+        model: model.into(),
+        id: id.into(),
+        fields: fields(v),
+    };
+    let snapshot: J = serde_json::from_str(&i.snapshot).unwrap_or_default();
+    let units: Vec<&str> = i.lines.iter().map(|l| l.unit.as_str()).collect();
+    let mut ops = vec![
+        Op::Merge {
+            model: "invoice".into(),
+            id: id.into(),
+            patch: fields(json!({"state": "posted", "number": i.label()})),
+        },
+        insert(
+            ORIGINAL_MODEL,
+            json!({"invoice_id": id, "source": cx.source, "oas_id": i.id, "number": i.label(),
+                   "vat_rate": i.vat_rate, "net": net, "vat": vat, "gross": net + vat,
+                   "currency": i.currency, "service_date": i.service_date, "notes": i.notes,
+                   "units": units, "customer": snapshot, "created_by": i.created_by,
+                   "issued_by": i.issued_by, "issued_at": i.issued_at}),
+        ),
+    ];
+    let mid = move_of(cx, pl, i);
+    if let Some(m) = &mid {
+        ops.push(insert(
+            "invoice_posting",
+            json!({"invoice_id": id, "move_id": m}),
+        ));
+    }
+    if let Some(o) = i.credits {
+        let (original, _) = cx
+            .done("invoice", &o.to_string())
+            .ok_or("the invoice it credits was not imported")?;
+        let mut link = json!({"original_id": original, "credit_invoice_id": id});
+        if let Some(m) = &mid {
+            link["move_id"] = json!(m);
+        }
+        ops.push(insert("invoice_credit", link));
+    }
+    cx.app
+        .store
+        .backend()
+        .apply(&ops)
+        .map_err(|e| e.to_string())
+}
+
+/// Compare what obop now holds with the file: number, state and total of every invoice, and the
+/// minutes and the billing link of every time entry.
+pub(crate) fn verify(cx: &Ctx<'_>, pl: &Plan<'_>) -> Result<Option<String>, String> {
+    let backend = cx.app.store.backend();
+    let mut diffs = vec![];
+    let mut sums: HashMap<String, i64> = HashMap::new();
+    for (_, f) in backend.list("invoice_line")? {
+        let n = |k: &str| f.get(k).and_then(J::as_i64).unwrap_or(0);
+        if let Some(i) = f.get("invoice_id").and_then(J::as_str) {
+            *sums.entry(i.to_string()).or_default() += n("quantity") * n("unit_price_minor");
+        }
+    }
+    let (mut count, mut totals) = (0, BTreeMap::<&str, i64>::new());
+    for i in &pl.invoices {
+        let Some((id, _)) = cx.done("invoice", &i.id.to_string()) else {
+            continue;
+        };
+        let (want, got) = (i.net()?, sums.get(id).copied().unwrap_or(0));
+        let label = i.label();
+        if want != got {
+            diffs.push(format!("invoice {label}: OAS net {want}, obop {got}"));
+        }
+        let (number, state) = (
+            cx.text("invoice", id, "number"),
+            cx.text("invoice", id, "state"),
+        );
+        if number != label || state != "posted" {
+            diffs.push(format!("invoice {label} is {state} with number {number:?}"));
+        }
+        count += 1;
+        *totals.entry(&i.currency).or_default() += got;
+    }
+    let (mut entries, mut total) = (0, 0);
+    for t in &pl.time {
+        let Some((id, hash)) = cx.done("time_entry", &t.e.id.to_string()) else {
+            continue;
+        };
+        let rec = backend.get("timesheets_entry", id)?.unwrap_or_default();
+        let got = rec.get("minutes").and_then(J::as_i64).unwrap_or(0);
+        // An entry that changed in OAS afterwards was reported; it is not a difference.
+        if *hash == t.e.hash() && got != t.minutes {
+            diffs.push(format!(
+                "time entry {}: OAS {} minute(s), obop {got}",
+                t.e.id, t.minutes
+            ));
+        }
+        if let Some(i) = t.e.invoice
+            && let Some((iid, _)) = cx.done("invoice", &i.to_string())
+            && cx.text("time_billing", id, "invoice_id") != *iid
+        {
+            diffs.push(format!(
+                "time entry {} is not linked to its invoice",
+                t.e.id
+            ));
+        }
+        entries += 1;
+        total += got;
+    }
+    if !diffs.is_empty() {
+        return Err(format!(
+            "INVOICES OR TIME DIFFER from OAS ({} difference(s)); first: {}",
+            diffs.len(),
+            diffs.iter().take(5).cloned().collect::<Vec<_>>().join("; ")
+        ));
+    }
+    if count == 0 && entries == 0 {
+        return Ok(None);
+    }
+    let totals: Vec<String> = totals.iter().map(|(c, n)| format!("{n} {c}")).collect();
+    Ok(Some(format!(
+        "{count} invoice(s) equal OAS (net {} in minor units); {entries} time entr{} equal OAS ({total} minutes)",
+        if totals.is_empty() {
+            "0".into()
+        } else {
+            totals.join(", ")
+        },
+        if entries == 1 { "y" } else { "ies" }
+    )))
+}

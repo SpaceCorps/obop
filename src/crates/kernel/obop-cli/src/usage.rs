@@ -257,7 +257,8 @@ pub const USAGE: &str = "usage: obop <command>
       [--allow-broken-chain] [--db URL] [--token TOKEN]
                                                 import an open-accounting-sweden SQLite file (docs/spec/accounting-se.md 5): company,
                                                 accounts, vouchers with entries (drafts, original series and number in `reference`),
-                                                customers and receipts (SHA-256 checked). --post then runs the real post action as you
+                                                customers, receipts (SHA-256 checked), projects and tracked time. --post also closes the
+                                                issued invoices under their own numbers and runs the real post action as you
                                                 (needs accounting.approver; an agent is refused) in OAS order and checks the trial
                                                 balance against OAS. --dry-run lists what would happen and every skipped table; a
                                                 re-run only adds what is missing. CLI-only operator command
