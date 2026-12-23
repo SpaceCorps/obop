@@ -8,9 +8,12 @@
 //! each took 47 s, 8,000 levels 7.5 minutes). And every element that declares a namespace gets
 //! a copy of all the namespaces in scope, so shallow nesting with many declarations followed by
 //! many small declaring elements cost about 800 times the input in memory (a 1.7 MB file took
-//! 1 GB). [`check`] counts all three first.
+//! 1 GB). [`check`] counts all three first. It also refuses a DTD, because it is the one place that
+//! tells a DTD from a comment that mentions one.
 
 use crate::ReadError;
+
+pub(crate) const DTD_REFUSED: &str = "a DTD (<!DOCTYPE ...>) is not allowed";
 
 /// The most attributes (namespace declarations included) one element may have. The real
 /// samples have at most 6; it bounds the parser's time on hostile input.
@@ -25,7 +28,7 @@ pub const NAMESPACES_LIMIT: usize = 64;
 /// deep; it bounds the parser's time on hostile input.
 pub const DEPTH_LIMIT: usize = 100;
 
-/// Refuse a start tag with more than [`ATTRIBUTES_LIMIT`] attributes or more than
+/// Refuse a DTD, a start tag with more than [`ATTRIBUTES_LIMIT`] attributes or more than
 /// [`NAMESPACES_LIMIT`] namespace declarations in scope, or elements nested more than
 /// [`DEPTH_LIMIT`] deep, in one pass over `text`.
 ///
@@ -33,7 +36,8 @@ pub const DEPTH_LIMIT: usize = 100;
 /// tag is one deeper than the tags still open; it stays open unless it ends in `/>`, until its
 /// end tag. A namespace declaration is an attribute named `xmlns` or `xmlns:...`; it is in scope
 /// from its start tag to the matching end tag.
-/// Comments, CDATA sections, processing instructions and `<!DOCTYPE ...>` are skipped whole.
+/// Comments, CDATA sections and processing instructions are skipped whole. A `<!DOCTYPE` outside
+/// them is a DTD and is refused, even an empty one, which the parser would accept.
 /// Anything malformed or cut off returns `Ok`: the parser reports it.
 pub(crate) fn check(text: &str) -> Result<(), ReadError> {
     let b = text.as_bytes();
@@ -49,8 +53,10 @@ pub(crate) fn check(text: &str) -> Result<(), ReadError> {
             after(rest, 9, b"]]>")
         } else if rest.starts_with(b"<?") {
             after(rest, 2, b"?>")
+        } else if rest.starts_with(b"<!DOCTYPE") {
+            return Err(ReadError::NotXml(DTD_REFUSED.to_owned()));
         } else if rest.starts_with(b"<!") {
-            after_declaration(rest)
+            None // no other declaration may stand outside a DTD
         } else if rest.starts_with(b"</") {
             depth = depth.saturating_sub(1);
             in_scope -= declared.pop().unwrap_or(0);
@@ -145,24 +151,6 @@ fn attribute_name(before: &[u8]) -> &[u8] {
 /// `xmlns` or `xmlns:prefix`.
 fn is_namespace_declaration(name: &[u8]) -> bool {
     name == b"xmlns" || name.starts_with(b"xmlns:")
-}
-
-/// The length of `<!DOCTYPE ...>`, which may hold quoted text and a `[...]` internal subset
-/// with `>` inside; `None` when it is cut off.
-fn after_declaration(decl: &[u8]) -> Option<usize> {
-    let (mut depth, mut quote) = (0usize, None);
-    for (at, &c) in decl.iter().enumerate().skip(2) {
-        match (quote, c) {
-            (Some(q), _) if c == q => quote = None,
-            (Some(_), _) => {}
-            (None, b'"' | b'\'') => quote = Some(c),
-            (None, b'[') => depth += 1,
-            (None, b']') => depth = depth.saturating_sub(1),
-            (None, b'>') if depth == 0 => return Some(at + 1),
-            (None, _) => {}
-        }
-    }
-    None
 }
 
 /// The length up to and including the first `end` at or after `from`.
