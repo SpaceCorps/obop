@@ -168,6 +168,10 @@ impl App {
             .map_err(|e| BuildError::new(format!("a provider of the build: {e}")))?
         };
         ::connectors::register(&d, &store, &connectors);
+        // Where uploaded files are kept follows what is connected (D113).
+        let places = obop_files_module::FilePlaces::new(connectors.clone());
+        store.routes().attach(places.clone());
+        obop_files_module::register(&d, &store, &places, &store.routes());
         let mail = obop_mail::Mail::new(connectors.clone(), obop_mail::Config::from_env());
         mail.register(&d, &store);
         let jobs = obop_jobs_module::Jobs::new();
@@ -199,6 +203,7 @@ impl App {
             connectors_module,
             obop_mail::module(),
             obop_jobs_module::module(),
+            obop_files_module::module(),
             obop_agent::module(),
             obop_pkg::admin_module(),
         ];

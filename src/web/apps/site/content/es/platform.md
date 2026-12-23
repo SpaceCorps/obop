@@ -7,7 +7,7 @@ eyebrow: "Cómo funciona"
 
 ## Una instancia por negocio
 
-Cada negocio funciona en su propia **instancia**, con su propia base de datos, sus propios usuarios y su propia dirección. El programa lo ejecutas tú: un `obop serve` es una instancia. El mismo programa tiene un segundo modo, un plano de control (`obop platform serve`), donde las personas se registran y crean sus propias instancias; quien crea una instancia es su primer administrador. SpaceCorps aún no aloja obop para otras personas. Consulta [Instancias](/docs/concepts/instances/).
+Cada negocio funciona en su propia **instancia**, con su propia base de datos, sus propios usuarios y su propia dirección. El programa lo ejecutas tú: un `obop serve` es una instancia. El mismo programa tiene un segundo modo, un plano de control (`obop platform serve`), donde las personas se registran y crean sus propias instancias; quien crea una instancia es su primer administrador. SpaceCorps ejecuta una para una prueba gratuita («Pruébalo gratis» en la parte superior de la página); el alojamiento de pago aún no se ofrece. Consulta [Instancias](/docs/concepts/instances/).
 
 El almacenamiento es SQLite para probar y PostgreSQL para un uso real. Por ahora, los registros se guardan como documentos JSON; la capa de comandos comprueba los tipos de los campos y está previsto un gestor de esquemas.
 

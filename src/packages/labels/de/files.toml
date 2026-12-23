@@ -1,0 +1,66 @@
+# Machine-drafted labels of the built-in File storage module (D113). The native-speaker review is the gate.
+
+[labels.de.module]
+name = "Dateispeicher"
+description = "Wo hochgeladene Bilder und Dateien liegen: in obop, im verbundenen Google Drive, auf einer Microsoft-365-Website oder in einem S3-Bucket."
+summary = "Auswählen, wo hochgeladene Dateien liegen: obop, Google Drive, Microsoft 365 oder ein S3-Bucket."
+
+[labels.de.model.file_place]
+name = "Speicherort"
+plural = "Speicherorte"
+description = "Ein Ort für hochgeladene Dateien: der eigene Speicher von obop, das verbundene Google Drive, eine Microsoft-365-Website oder ein S3-Bucket"
+
+[labels.de.model.file_place.field.name]
+label = "Name"
+description = "Wie der Ort heißt"
+
+[labels.de.model.file_place.field.kind]
+label = "Art"
+description = "Was der Ort ist"
+
+[labels.de.model.file_place.field.kind.options]
+obop = "obop"
+google_drive = "Google Drive"
+microsoft = "Microsoft 365"
+s3 = "S3-Bucket"
+
+[labels.de.model.file_place.field.state]
+label = "Status"
+description = "Ob dort jetzt Dateien abgelegt werden können"
+
+[labels.de.model.file_place.field.state.options]
+ready = "Bereit"
+not_connected = "Nicht verbunden"
+error = "Problem"
+
+[labels.de.model.file_place.field.detail]
+label = "Details"
+description = "Das Konto und die Ablage, die Website oder der Bucket"
+
+[labels.de.model.file_place.field.in_use]
+label = "In Verwendung"
+description = "Neue Dateien werden hier abgelegt"
+
+[labels.de.model.file_place.field.older_files]
+label = "Ältere Dateien hier"
+description = "Dateien aus der Zeit vor einem Wechsel können noch hier liegen"
+
+[labels.de.model.file_place.field.moved]
+label = "Verschoben"
+description = "Ausgabe von move_files: Dateien, die dieser Aufruf verschoben hat"
+
+[labels.de.model.file_place.field.left]
+label = "Noch zu verschieben"
+description = "Ausgabe von move_files: Dateien, die noch zu verschieben sind; erneut aufrufen, bis hier 0 steht"
+
+[labels.de.model.file_place.action.check]
+label = "Prüfen"
+description = "Eine kleine Testdatei an dem Ort ablegen, zurücklesen und löschen"
+
+[labels.de.model.file_place.action.use]
+label = "Dateien hier ablegen"
+description = "Neue Dateien ab jetzt an diesem Ort ablegen, nach einer Prüfung. Ältere Dateien bleiben dort lesbar, wo sie sind"
+
+[labels.de.model.file_place.action.move_files]
+label = "Ältere Dateien hierher verschieben"
+description = "Ältere Dateien an diesen Ort bringen; er muss in Verwendung sein. Arbeitet einige Sekunden und sagt, wie viele noch fehlen"

@@ -576,6 +576,43 @@ fn a_payment_for_a_deleted_instance_cancels_the_subscription_and_asks_for_a_refu
     );
 }
 
+#[test]
+fn a_late_payment_whose_subscription_cannot_be_ended_yet_tells_the_operator_at_once() {
+    let r = rig();
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "solo");
+    r.p.delete_instance(&tok, &i.id).unwrap();
+    gone(&r.p, &tok, &i.id);
+    alerts::take();
+    // Stripe cannot be reached: the event fails, and Stripe sends it again. Until it does go
+    // through, the customer has paid for an instance that is gone, and the operator has to know.
+    *r.stripe.fail.lock().unwrap() = Some("stripe is down".into());
+    let late = completed("evt_late", &i.id, "sub_9", Some("paid"));
+    assert!(deliver(&r.p, &late).is_err());
+    let said = alerts::take();
+    assert_eq!(
+        said,
+        [
+            "ALERT obop-platform: late payment for deleted instance, refund due, and the subscription could not be cancelled yet; the event is sent again (subscription sub_9)"
+        ]
+    );
+    assert_eq!(record(&r, &i.id)["refund_due"], true);
+    // The event comes again once Stripe is back: the subscription ends, and the line says so.
+    *r.stripe.fail.lock().unwrap() = None;
+    deliver(&r.p, &late).unwrap();
+    assert!(
+        r.stripe
+            .calls()
+            .contains(&StripeCall::Cancel("sub_9".into()))
+    );
+    assert_eq!(
+        alerts::take(),
+        [
+            "ALERT obop-platform: late payment for deleted instance, subscription cancelled, refund due (subscription sub_9)"
+        ]
+    );
+}
+
 // ---- BIL5: events arrive in any order ----------------------------------------------------------
 
 #[test]
@@ -1072,7 +1109,7 @@ fn two_events_made_in_the_same_second_are_both_applied_in_the_order_they_arrive(
 
 #[test]
 fn an_event_that_failed_after_its_time_was_written_is_applied_by_the_retry_of_the_same_event() {
-    use obop_storage::testing::{Flaky, Mode};
+    use obop_storage::testing::Flaky;
     let (flaky, backend) = Flaky::memory();
     let r = rig_with(FakeStripe::new(), backend);
     let tok = account(&r);
@@ -1085,12 +1122,10 @@ fn an_event_that_failed_after_its_time_was_written_is_applied_by_the_retry_of_th
         json!({"subscription": sub}),
     );
     // The first write of the event is the time of the newest event of its kind; the store
-    // refuses every write after it, so the change of status fails and Stripe is told to retry.
+    // refuses every atomic write after it (the change of status is a compare-and-set), so the
+    // change of status fails and Stripe is told to retry.
     let refuse = flaky.clone();
-    flaky.after_the_next_update_of(
-        TABLE,
-        Box::new(move |_| refuse.refuse_model(TABLE, Mode::Updates)),
-    );
+    flaky.after_the_next_update_of(TABLE, Box::new(move |_| refuse.refuse_applies(5)));
     assert!(matches!(deliver(&r.p, &paid), Err(HookError::Failed(_))));
     assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "past_due");
     assert_eq!(
@@ -1176,4 +1211,149 @@ fn two_events_of_one_instance_in_two_threads_never_interleave() {
         );
     }
     flaky.allow_models();
+}
+
+// ---- F1: a payment that fails, or a subscription that ends, before it was paid ------------------------
+
+/// The `checkout.session.async_payment_failed` of `instance`.
+fn payment_failed(id: &str, instance: &str, sub: &str, at: u64) -> String {
+    event(
+        id,
+        "checkout.session.async_payment_failed",
+        at,
+        json!({"client_reference_id": instance, "customer": "cus_1", "subscription": sub, "mode": "subscription", "payment_status": "unpaid"}),
+    )
+}
+
+fn owes(f: &Fields, k: &str) -> String {
+    f.get(k).and_then(J::as_str).unwrap_or("").to_string()
+}
+
+#[test]
+fn a_subscription_that_ends_before_it_was_paid_leaves_the_instance_awaiting_and_clears_its_id() {
+    let r = rig();
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "solo");
+    deliver(&r.p, &completed("evt_1", &i.id, "sub_1", Some("unpaid"))).unwrap();
+    assert_eq!(owes(&record(&r, &i.id), "stripe_subscription"), "sub_1");
+    deliver(
+        &r.p,
+        &event(
+            "evt_gone",
+            "customer.subscription.deleted",
+            T0 + 5,
+            json!({"id": "sub_1"}),
+        ),
+    )
+    .unwrap();
+    let f = record(&r, &i.id);
+    assert_eq!(
+        owes(&f, "status"),
+        "awaiting_payment",
+        "not suspended: that is a status the timer never ends"
+    );
+    assert_eq!(owes(&f, "stripe_subscription"), "");
+    assert!(f.get("suspended_at").is_none());
+    assert!(r.proxy.calls().is_empty(), "there was no key to block");
+    // The name and the account's slot come back by the 48 hours of an unpaid instance.
+    let created = f["created_at"].as_u64().unwrap();
+    r.p.set_clock(created + 48 * 3600 - 1);
+    assert_eq!(r.p.recover(), 0);
+    r.p.set_clock(created + 48 * 3600);
+    assert_eq!(r.p.recover(), 1);
+    assert_eq!(owes(&record(&r, &i.id), "status"), "deleted");
+    assert!(r.p.list(&tok).unwrap().is_empty());
+    r.p.create_instance_with(&tok, "acme-shop", "solo", 2, true)
+        .unwrap();
+}
+
+#[test]
+fn a_bank_debit_that_fails_ends_its_subscription_and_the_instance_expires_by_the_48_hours() {
+    let r = rig();
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "team");
+    deliver(&r.p, &completed("evt_1", &i.id, "sub_1", Some("unpaid"))).unwrap();
+    deliver(&r.p, &payment_failed("evt_2", &i.id, "sub_1", T0 + 5)).unwrap();
+    // The end of the subscription is owed, the instance still waits, and the operator was told.
+    let f = record(&r, &i.id);
+    assert_eq!(
+        (owes(&f, "status"), owes(&f, "billing_sync")),
+        ("awaiting_payment".to_string(), "cancel".to_string())
+    );
+    assert!(
+        r.p.alerts()
+            .iter()
+            .any(|a| a.starts_with("ALERT obop-platform: ") && a.contains("delayed payment failed")),
+        "{:?}",
+        r.p.alerts()
+    );
+    assert_eq!(cancels(&r), 0);
+    // The timer ends the subscription and the id goes.
+    assert_eq!(r.p.reconcile_keys(), 1);
+    assert!(
+        r.stripe
+            .calls()
+            .contains(&StripeCall::Cancel("sub_1".into()))
+    );
+    let f = record(&r, &i.id);
+    assert_eq!(
+        (owes(&f, "stripe_subscription"), owes(&f, "billing_sync")),
+        (String::new(), String::new())
+    );
+    // With no subscription the 48 hours of an unpaid instance apply, and the name is free after
+    // them: the failed payment did not keep it for 21 days.
+    let created = f["created_at"].as_u64().unwrap();
+    r.p.set_clock(created + 48 * 3600);
+    assert_eq!(r.p.recover(), 1);
+    assert_eq!(owes(&record(&r, &i.id), "status"), "deleted");
+    assert!(r.p.list(&tok).unwrap().is_empty());
+    assert_ne!(record(&r, &i.id).get("refund_due"), Some(&json!(true)));
+    assert_eq!(made(&r) + generates(&r), 0);
+}
+
+#[test]
+fn a_failed_delayed_payment_changes_nothing_of_an_instance_that_is_not_waiting_for_it() {
+    let r = rig();
+    let tok = account(&r);
+    let (i, sub) = running(&r, &tok, "acme-shop", "solo");
+    alerts::take();
+    deliver(&r.p, &payment_failed("evt_f", &i.id, &sub, T0 + 5)).unwrap();
+    let f = record(&r, &i.id);
+    assert_eq!(owes(&f, "status"), "running");
+    assert_eq!(owes(&f, "billing_sync"), "");
+    assert_eq!(owes(&f, "stripe_subscription"), sub);
+    assert_eq!(r.p.reconcile_keys(), 0);
+    assert_eq!(cancels(&r), 0);
+    // Nothing is ending, so the operator is not told that a subscription is.
+    let said = alerts::take();
+    assert!(
+        said.iter().all(|l| !l.starts_with("ALERT")),
+        "no alarm for an instance that is not waiting for the payment: {said:?}"
+    );
+}
+
+#[test]
+fn a_cancellation_that_a_failed_payment_left_does_not_end_a_subscription_that_was_then_paid() {
+    let r = rig();
+    let tok = account(&r);
+    let i = awaiting(&r, &tok, "acme-shop", "solo");
+    deliver(&r.p, &completed("evt_1", &i.id, "sub_1", Some("unpaid"))).unwrap();
+    deliver(&r.p, &payment_failed("evt_2", &i.id, "sub_1", T0 + 5)).unwrap();
+    assert_eq!(owes(&record(&r, &i.id), "billing_sync"), "cancel");
+    // The money came after all: the first invoice is paid and the set-up starts.
+    deliver(
+        &r.p,
+        &event(
+            "evt_3",
+            "invoice.paid",
+            T0 + 9,
+            json!({"subscription": "sub_1"}),
+        ),
+    )
+    .unwrap();
+    wait_for(&r.p, &tok, &i.id, "running");
+    assert_eq!(owes(&record(&r, &i.id), "billing_sync"), "");
+    assert_eq!(r.p.reconcile_keys(), 0);
+    assert_eq!(cancels(&r), 0, "the paid subscription is not cancelled");
+    assert_eq!(owes(&record(&r, &i.id), "stripe_subscription"), "sub_1");
 }

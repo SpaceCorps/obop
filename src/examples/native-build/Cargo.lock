@@ -1411,11 +1411,14 @@ dependencies = [
  "obop-agent",
  "obop-auth",
  "obop-blob-gdrive",
+ "obop-blob-route",
+ "obop-blob-select",
  "obop-brand",
  "obop-cli",
  "obop-commands",
  "obop-community",
  "obop-connectors",
+ "obop-files-module",
  "obop-finance",
  "obop-http",
  "obop-import-oas",
@@ -1537,6 +1540,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-blob-graph"
+version = "0.2.3"
+dependencies = [
+ "obop-storage",
+ "serde_json",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "obop-blob-route"
+version = "0.2.3"
+dependencies = [
+ "obop-storage",
+]
+
+[[package]]
+name = "obop-blob-s3"
+version = "0.2.3"
+dependencies = [
+ "getrandom 0.4.3",
+ "hmac",
+ "obop-keys",
+ "obop-storage",
+ "roxmltree",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "obop-blob-select"
+version = "0.2.3"
+dependencies = [
+ "obop-blob-gdrive",
+ "obop-blob-s3",
+ "obop-storage",
+]
+
+[[package]]
 name = "obop-brand"
 version = "0.2.3"
 dependencies = [
@@ -1616,7 +1660,8 @@ name = "obop-commands"
 version = "0.2.3"
 dependencies = [
  "icu_locale",
- "obop-blob-gdrive",
+ "obop-blob-route",
+ "obop-blob-select",
  "obop-command-api",
  "obop-command-brand",
  "obop-command-query",
@@ -1702,6 +1747,24 @@ dependencies = [
  "sha2",
  "url",
  "uuid",
+]
+
+[[package]]
+name = "obop-files-module"
+version = "0.2.3"
+dependencies = [
+ "getrandom 0.4.3",
+ "obop-blob-gdrive",
+ "obop-blob-graph",
+ "obop-blob-route",
+ "obop-blob-s3",
+ "obop-commands",
+ "obop-connectors",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "serde_json",
+ "url",
 ]
 
 [[package]]
@@ -2488,6 +2551,15 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

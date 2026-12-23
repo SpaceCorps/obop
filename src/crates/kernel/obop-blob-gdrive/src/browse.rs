@@ -123,6 +123,8 @@ impl DriveBrowser {
                 .unwrap_or_else(|| TOKEN_URL.into()),
             retry_pause: Duration::from_millis(500),
             max_attempts: 4,
+            shared_drive: None,
+            readable: false,
         })?))
     }
 

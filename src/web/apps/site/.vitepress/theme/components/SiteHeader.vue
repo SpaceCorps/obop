@@ -54,7 +54,10 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
         <span class="when-dark"><Icon name="sun" :size="18" /></span>
       </button>
       <div class="head-cta">
-        <a class="btn primary" :href="href('/docs/getting-started/')">{{ m.ui.startFree }}</a>
+        <!-- The sign-up app is not a page of this site: `target` keeps the router of the site
+             from taking the click for one of its own pages. `#sign-in` opens its sign-in form. -->
+        <a class="btn ghost" href="/app/#sign-in" target="_self">{{ m.ui.signIn }}</a>
+        <a class="btn primary" href="/app/" target="_self">{{ m.ui.tryFree }}</a>
       </div>
       <details class="menu">
         <summary :aria-label="m.ui.menu"><Icon name="menu" :size="20" /></summary>
@@ -62,6 +65,11 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
           <SearchBox id="q-menu" />
           <div class="menu-links">
             <a v-for="n in m.nav" :key="n.href" :href="href(n.href)">{{ n.label }}</a>
+          </div>
+          <!-- A narrow screen has no room for the two in the bar, so they are here. -->
+          <div class="menu-cta">
+            <a class="btn" href="/app/#sign-in" target="_self">{{ m.ui.signIn }}</a>
+            <a class="btn primary" href="/app/" target="_self">{{ m.ui.tryFree }}</a>
           </div>
         </div>
       </details>

@@ -905,7 +905,12 @@ impl Runtime {
         let (c, p) = self.connection(connection)?;
         match p.engine {
             Engine::RestPull => return self.pull(connection),
-            Engine::WebhookIn | Engine::Browse | Engine::Mail | Engine::Native | Engine::None => {
+            Engine::WebhookIn
+            | Engine::Browse
+            | Engine::Mail
+            | Engine::Native
+            | Engine::Storage
+            | Engine::None => {
                 return Err(format!("{} has nothing to send", p.name));
             }
             _ => {}
@@ -1582,6 +1587,9 @@ impl Runtime {
                         .into(),
                 );
             }
+            Engine::Storage => notes.push(
+                "check and choose this storage under File storage: this check sends nothing".into(),
+            ),
             Engine::Native => {
                 // Nothing is sent: the hosts are settled and vetted, and the credential is
                 // opened to see that one is there. A native module makes the calls.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { Button, Icon, Notice, getLang, t } from "@obop/ui";
-import { plans as fetchPlans, type Plan, type PlanId } from "./api.ts";
+import { plans as fetchPlans, type Plan, type PlanChoice, type TrialOffer } from "./api.ts";
 
 /** The models on a key, as the people reading know them. */
 const MODEL_NAMES: Record<string, string> = {
@@ -16,6 +16,11 @@ export function money(eur: number, currency: string): string {
     currency,
     maximumFractionDigits: 0,
   }).format(eur);
+}
+
+/** A date in the language of the page, not of the browser: "24 December 2026", "24. Dezember 2026". */
+export function dateOf(seconds: number): string {
+  return new Intl.DateTimeFormat(getLang(), { dateStyle: "long" }).format(new Date(seconds * 1000));
 }
 
 /**
@@ -37,15 +42,31 @@ export type PlansState = {
   list: Plan[] | null;
   /** A new instance starts with a payment. */
   billing: boolean;
+  /** The free trial of this server, when it offers one (OR-53). */
+  trial: TrialOffer | null;
+  /**
+   * The plans can be bought. With no payment provider they cannot, and the trial is all there is:
+   * the cards of the plans are then not shown, so nobody is offered what cannot be had.
+   */
+  plansOpen: boolean;
+  /** Signing in with Google is set up on this server, so the button is shown. */
+  google: boolean;
   /** The plans could not be fetched (no answer, or an error): `retry` asks again. */
   failed: boolean;
   retry: () => void;
 };
 
-/** The plans, and whether a new instance starts with a payment (`billing`) or at once. */
+/**
+ * The plans, whether a new instance starts with a payment (`billing`) or at once, the free trial
+ * if the server offers one, and whether the plans can be bought at all (`plansOpen`; a server
+ * that does not say is an older one, whose plans are open).
+ */
 export function usePlans(): PlansState {
   const [list, setList] = useState<Plan[] | null>(null);
   const [billing, setBilling] = useState(false);
+  const [trial, setTrial] = useState<TrialOffer | null>(null);
+  const [plansOpen, setPlansOpen] = useState(true);
+  const [google, setGoogle] = useState(false);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -55,6 +76,9 @@ export function usePlans(): PlansState {
       if (r.ok) {
         setList(r.value.plans);
         setBilling(r.value.billing === true);
+        setTrial(r.value.trial ?? null);
+        setPlansOpen(r.value.plans_open !== false);
+        setGoogle(r.value.google === true);
         setFailed(false);
       } else {
         // Not an empty list: "no plans" and "could not ask" are different things to be told.
@@ -69,7 +93,86 @@ export function usePlans(): PlansState {
     setFailed(false);
     setRound((n) => n + 1);
   }, []);
-  return { list, billing, failed, retry };
+  return { list, billing, trial, plansOpen, google, failed, retry };
+}
+
+/** What the free trial is, as a list: the same lines on its card and where it stands alone. */
+function TrialDetails({ trial, id }: { trial: TrialOffer; id: string }) {
+  return (
+    <ul id={id}>
+      <li>{t("One instance, with every module")}</li>
+      <li>
+        {t(
+          "{days, plural, one {The instance and everything in it is deleted after # day} other {The instance and everything in it is deleted after # days}}",
+          { days: trial.days },
+        )}
+      </li>
+      <li>{t("The AI agent is not part of the trial")}</li>
+      <li>{t("For trying obop out, not for real customer data or personal data")}</li>
+    </ul>
+  );
+}
+
+/**
+ * The free trial as a card. Beside the plans it is a radio like them (the browser gives the group
+ * its arrow keys); `alone` is for a server whose plans cannot be bought yet, where there is
+ * nothing to choose and the card is only said. A trial that is full cannot be chosen, and says why
+ * where the person is looking, before they type a name (OR-53).
+ */
+export function TrialCard({
+  trial,
+  chosen = false,
+  onChoose,
+  alone = false,
+}: {
+  trial: TrialOffer;
+  chosen?: boolean;
+  onChoose?: () => void;
+  alone?: boolean;
+}) {
+  const id = useId();
+  const full = !trial.open;
+  const body = (
+    <>
+      <span className="plan-name" id={`${id}-name`}>
+        {t("Free trial")}
+      </span>
+      {!alone && (
+        <span className="plan-check" aria-hidden="true">
+          <Icon name="check-circle" size={22} />
+        </span>
+      )}
+      <span className="plan-price" id={`${id}-price`}>
+        {t("{days, plural, one {Free for # day} other {Free for # days}}", { days: trial.days })}
+      </span>
+      <span className="hint">{t("No payment details needed")}</span>
+      {full && (
+        <Notice tone="warning" title={t("Free trials are full right now. Try again later.")} />
+      )}
+      <TrialDetails trial={trial} id={`${id}-details`} />
+    </>
+  );
+  if (alone)
+    return (
+      <section className="plan-card panel trial-alone" aria-labelledby={`${id}-name`}>
+        {body}
+      </section>
+    );
+  return (
+    <label className={`plan-card panel${chosen ? " chosen" : ""}`}>
+      <input
+        type="radio"
+        name="plan"
+        value="trial"
+        checked={chosen}
+        disabled={full}
+        onChange={onChoose}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-price ${id}-details`}
+      />
+      {body}
+    </label>
+  );
 }
 
 /**
@@ -126,20 +229,30 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
   );
 }
 
-/** The three plans as cards to choose from (a radio group, so the arrow keys move between them). */
+/**
+ * The free trial, if there is one, and the three plans as cards to choose from (a radio group, so
+ * the arrow keys move between them). Where the plans cannot be bought (`plansOpen` false) only the
+ * trial is said, and there is nothing to choose.
+ */
 export function PlanPicker({
   list,
   failed = false,
   onRetry,
   value,
   onChange,
+  trial = null,
+  plansOpen = true,
 }: {
   list: Plan[] | null;
   /** The plans could not be fetched: say so, and offer `onRetry`. */
   failed?: boolean;
   onRetry?: () => void;
-  value: PlanId;
-  onChange: (id: PlanId) => void;
+  value: PlanChoice;
+  onChange: (choice: PlanChoice) => void;
+  /** The free trial of this server, if it has one. */
+  trial?: TrialOffer | null;
+  /** The plans can be bought. */
+  plansOpen?: boolean;
 }) {
   if (list === null && failed)
     return (
@@ -153,11 +266,16 @@ export function PlanPicker({
       </div>
     );
   if (list === null) return <p className="hint">{t("Loading plans…")}</p>;
-  if (list.length === 0) return <Notice tone="warning" title={t("Plans are not available.")} />;
+  if (!plansOpen && trial) return <TrialCard trial={trial} alone />;
+  if (list.length === 0 && !trial)
+    return <Notice tone="warning" title={t("Plans are not available.")} />;
   return (
     <fieldset className="plan-picker">
       <legend>{t("Choose a plan")}</legend>
       <div className="plan-cards">
+        {trial && (
+          <TrialCard trial={trial} chosen={value === "trial"} onChoose={() => onChange("trial")} />
+        )}
         {list.map((p) => (
           <PlanCard key={p.id} p={p} chosen={p.id === value} onChoose={() => onChange(p.id)} />
         ))}

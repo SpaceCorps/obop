@@ -13,13 +13,21 @@ export type Instance = {
     | "failed"
     | "deleting";
   url: string;
+  /**
+   * Where the person signs in to the instance: its back office. The control plane says it, since
+   * it depends on how the instance was started (under /admin/ for one from the image, at the root
+   * for one made on this machine). Absent from an older control plane.
+   */
+  admin_url?: string;
   error: string;
   /** What the background job is doing right now. */
   phase: string;
   /** D110: the plan, how much the agent does on its own (0 to 3), the end of the paid period. */
-  plan: PlanId | "";
+  plan: PlanId | "trial" | "";
   autonomy: number;
   paid_until: number;
+  /** The end of a free trial (seconds since the epoch), after which the instance is deleted; 0 when it is no trial. */
+  trial_ends_at?: number;
   /** The instance has an AI key, so its allowance can be read. */
   ai: boolean;
   /** The instance has a subscription, so the billing portal exists. */
@@ -27,6 +35,12 @@ export type Instance = {
 };
 
 export type PlanId = "solo" | "team" | "business";
+
+/** What is chosen when a new instance is made: a plan, or the free trial (OR-53). */
+export type PlanChoice = PlanId | "trial";
+
+/** The free trial of this control plane: how long it lasts, and whether there is room for one more. */
+export type TrialOffer = { days: number; open: boolean };
 
 export type Plan = {
   id: PlanId;
@@ -93,15 +107,51 @@ export const loginMfa = (mfaToken: string, factor: Factor) =>
   request<LoginStep>("", "POST", "/api/platform/login/mfa", { mfa_token: mfaToken, ...factor });
 export const list = (token: string) =>
   request<{ instances: Instance[] }>(token, "GET", "/api/platform/instances");
-/** The reply carries the instance's fields, and `checkout_url` when payment comes first. */
-export const create = (token: string, name: string, plan: PlanId, autonomy: number) =>
+/**
+ * The return from Google: the one-time code that the address came back with (`#google=`) for a
+ * session, or the demand for a second factor, as a sign-in with a password gives. The browser
+ * sends the cookie that came with the code along with it.
+ */
+export const googleExchange = (code: string) =>
+  request<LoginStep>("", "POST", "/api/platform/google/exchange", { code });
+/**
+ * Who is signed in. `password` is false for an account that signs in with Google and has no
+ * password of its own: an instance is then made with a password chosen for it.
+ */
+export type Me = { email: string; password?: boolean };
+export const me = (token: string) => request<Me>(token, "GET", "/api/platform/me");
+/**
+ * The reply carries the instance's fields, and `checkout_url` when payment comes first.
+ * `adminPassword` is the password of the instance's administrator, asked for only when the account
+ * has none (`Me.password` false); it is the account's own password otherwise.
+ */
+export const create = (
+  token: string,
+  name: string,
+  plan: PlanChoice,
+  autonomy: number,
+  adminPassword?: string,
+) =>
   request<Instance & { checkout_url: string | null }>(token, "POST", "/api/platform/instances", {
     name,
     plan,
     autonomy,
+    ...(adminPassword ? { admin_password: adminPassword } : {}),
   });
+/**
+ * The plans, whether a new instance starts with a payment (`billing`), the free trial if there is
+ * one (`trial`), and whether the plans can be bought at all (`plans_open`: with no Stripe they
+ * cannot, and the cards are for the day they can). `google` says that Google sign-in is set up:
+ * the button is not shown on a control plane that has no Google client.
+ */
 export const plans = () =>
-  request<{ plans: Plan[]; billing?: boolean }>("", "GET", "/api/platform/plans");
+  request<{
+    plans: Plan[];
+    billing?: boolean;
+    trial?: TrialOffer | null;
+    plans_open?: boolean;
+    google?: boolean;
+  }>("", "GET", "/api/platform/plans");
 export const billingPortal = (token: string, id: string) =>
   request<{ url: string }>(token, "POST", `/api/platform/instances/${id}/billing-portal`, {});
 export const aiUsage = (token: string, id: string) =>

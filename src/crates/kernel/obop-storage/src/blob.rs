@@ -109,6 +109,18 @@ pub struct BlobInfo {
     pub pending: Vec<Claim>,
 }
 
+impl BlobInfo {
+    /// The name the file was given: that of a record that holds it, else of an upload.
+    pub fn filename(&self) -> &str {
+        self.owners
+            .iter()
+            .map(|o| o.filename.as_str())
+            .chain(self.pending.iter().map(|p| p.2.as_str()))
+            .find(|n| !n.is_empty())
+            .unwrap_or("")
+    }
+}
+
 /// An upload not attached yet: (principal id, unix time, file name, the `model.field` it was
 /// made for). The target is empty for a claim stored before uploads named it (K55).
 pub type Claim = (String, u64, String, String);
@@ -137,10 +149,21 @@ pub trait Scanner: Send + Sync {
     fn scan(&self, bytes: &[u8], content_type: &str) -> std::result::Result<(), String>;
 }
 
+/// What a stored file is called and what it is. Both may be empty.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Named<'a> {
+    pub name: &'a str,
+    pub content_type: &'a str,
+}
+
 /// Where bytes live. Keys are `<64 hex>` or `<64 hex>.w<width>` (a cached thumbnail); an
 /// implementation must refuse anything else.
 pub trait BlobBytes: Send + Sync {
     fn put(&self, key: &str, bytes: &[u8]) -> Result<()>;
+    /// As `put`, with what the file is called, for a place where people see it (a Drive folder).
+    fn put_named(&self, key: &str, bytes: &[u8], _named: Named<'_>) -> Result<()> {
+        self.put(key, bytes)
+    }
     /// Stream the bytes back; `None` if the key is unknown.
     fn open(&self, key: &str) -> Result<Option<Box<dyn Read + Send>>>;
     fn delete(&self, key: &str) -> Result<bool>;
@@ -796,7 +819,13 @@ impl Catalog {
     }
 
     fn remove_bytes(&self, id: &str) {
-        let _ = self.bytes.delete(id);
+        if let Err(e) = self.bytes.delete(id) {
+            // The record is gone and the file is not: the operator has to know (an erasure).
+            let _ = writeln!(
+                std::io::stderr(),
+                "uploaded files: {id} could not be deleted where it is stored: {e}"
+            );
+        }
         for w in THUMB_WIDTHS {
             let _ = self.bytes.delete(&format!("{id}.w{w}"));
         }
@@ -821,7 +850,11 @@ impl Blobs for Catalog {
         );
         // Bytes first, then the metadata that points at them.
         if self.meta.get(MODEL, &id)?.is_none() || self.bytes.open(&id)?.is_none() {
-            self.bytes.put(&id, bytes)?;
+            let named = Named {
+                name: &meta.filename,
+                content_type: &meta.content_type,
+            };
+            self.bytes.put_named(&id, bytes, named)?;
         }
         let info = BlobInfo {
             id: id.clone(),
@@ -1010,7 +1043,11 @@ impl Blobs for Catalog {
         if id_of(&blob.bytes) != blob.info.id || !valid_id(&blob.info.id) {
             return Err("the bytes do not match the blob id".into());
         }
-        self.bytes.put(&blob.info.id, &blob.bytes)?;
+        let named = Named {
+            name: blob.info.filename(),
+            content_type: &blob.info.content_type,
+        };
+        self.bytes.put_named(&blob.info.id, &blob.bytes, named)?;
         let f = Self::fields(&blob.info);
         match self.meta.insert(MODEL, &blob.info.id, &f) {
             Ok(()) => Ok(()),

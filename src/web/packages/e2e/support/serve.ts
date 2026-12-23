@@ -1,4 +1,4 @@
-// Launched by Playwright's `webServer`: `node support/serve.ts app|platform`.
+// Launched by Playwright's `webServer`: `node support/serve.ts app|platform|trial|...`.
 // Playwright starts web servers before globalSetup, so the accounts have to be created here, by the
 // same process that then starts the server, to be sure they exist before the first request.
 // Builds nothing; the binary and the static directories must exist already.
@@ -6,6 +6,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { startGoogle } from "./google.ts";
 import { startIdp } from "./idp.ts";
 import {
   aiModel,
@@ -14,6 +15,9 @@ import {
   brand,
   backofficeDist,
   fakeModelBinary,
+  google,
+  googleIdpUrl,
+  googleUrl,
   nextMinor,
   nextPatch,
   obopBinary,
@@ -71,6 +75,26 @@ if (kind === "market") {
 // A stand-in for Microsoft Entra on loopback for the Microsoft sign-in specs (D91).
 if (kind === "idp") {
   const server = startIdp(Number(process.env.OBOP_E2E_IDP_PORT));
+  const stop = () => {
+    server.close();
+    server.closeAllConnections();
+  };
+  const stopped = register(dir, kind, stop);
+  server.on("close", () => {
+    stopped();
+    process.exit(0);
+  });
+  for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, stop);
+  await new Promise(() => {});
+}
+
+// A stand-in for Google on loopback for the "Continue with Google" specs of the control plane. It
+// holds the one redirect address the control plane registered, and refuses any other.
+if (kind === "gidp") {
+  const server = startGoogle(
+    Number(process.env.OBOP_E2E_GIDP_PORT),
+    `${googleUrl()}/api/platform/google/callback`,
+  );
   const stop = () => {
     server.close();
     server.closeAllConnections();
@@ -352,9 +376,56 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
     "--static",
     siteDir,
   ];
+} else if (kind === "trial") {
+  // The free trial (tests/trial.spec.ts, OR-53): a control plane with no Stripe, a trial of 14 days
+  // of which two may exist at once, a fake provisioner, and no forum or status page.
+  const db = `sqlite://${join(dir, "trial.sqlite")}`;
+  extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
+  extraEnv.OBOP_CONTROL_URL = `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
+  extraEnv.OBOP_TRIAL_DAYS = "14";
+  extraEnv.OBOP_TRIAL_MAX_INSTANCES = "2";
+  extraEnv.OBOP_COMMUNITY = "0";
+  args = [
+    "platform",
+    "serve",
+    "--provisioner",
+    "fake",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`,
+    "--db",
+    db,
+    "--static",
+    siteDir,
+  ];
+} else if (kind === "google") {
+  // "Continue with Google" (tests/google.spec.ts): a control plane as `trial` has it, which also has
+  // an OAuth client for the stand-in for Google (`gidp`) and reaches it at its loopback address.
+  // Its public address is its own, so the redirect address it registers is the one the stand-in holds.
+  const db = `sqlite://${join(dir, "google.sqlite")}`;
+  extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
+  extraEnv.OBOP_CONTROL_URL = googleUrl();
+  extraEnv.OBOP_PUBLIC_URL = googleUrl();
+  extraEnv.OBOP_TRIAL_DAYS = "14";
+  extraEnv.OBOP_TRIAL_MAX_INSTANCES = "50";
+  extraEnv.OBOP_COMMUNITY = "0";
+  extraEnv.OBOP_GOOGLE_CLIENT_ID = google.clientId;
+  extraEnv.OBOP_GOOGLE_CLIENT_SECRET = google.clientSecret;
+  extraEnv.OBOP_GOOGLE_TEST_BASE = googleIdpUrl();
+  args = [
+    "platform",
+    "serve",
+    "--provisioner",
+    "fake",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`,
+    "--db",
+    db,
+    "--static",
+    siteDir,
+  ];
 } else
   throw new Error(
-    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|shop|platform|market",
+    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|shop|platform|trial|google|market",
   );
 
 // Connectors: the specs run a receiver on loopback, which is refused unless the operator allows it.
@@ -373,6 +444,21 @@ const child = spawn(bin, args, {
     OBOP_DEFAULT_LANGUAGE: kind === "language" ? "sv" : "",
     // Likewise only the `ai` instance has a model (set in extraEnv): the others say "AI is not set
     // up", and a key or a switch in the developer's shell must not change that.
+    // Only the `trial` and `google` control planes offer a trial and leave out the forum; a value in
+    // the developer's shell must not turn either on for the others.
+    ...(kind === "trial" || kind === "google"
+      ? {}
+      : {
+          OBOP_TRIAL_DAYS: "",
+          OBOP_TRIAL_MAX_INSTANCES: "",
+          OBOP_TRIAL_PER_ACCOUNT_PER_DAY: "",
+          OBOP_COMMUNITY: "",
+        }),
+    // Only the `google` control plane has a Google client and a stand-in to ask; a value in the
+    // developer's shell must not turn "Continue with Google" on for the others, or half-set it.
+    ...(kind === "google"
+      ? {}
+      : { OBOP_GOOGLE_CLIENT_ID: "", OBOP_GOOGLE_CLIENT_SECRET: "", OBOP_GOOGLE_TEST_BASE: "" }),
     OBOP_AI: "",
     OBOP_AI_BASE_URL: "",
     OBOP_AI_KEY: "",

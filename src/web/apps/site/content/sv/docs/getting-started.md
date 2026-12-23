@@ -1,10 +1,10 @@
 ---
 title: "Kom igång"
 description: "Kör din första obop-instans: kör själv med Docker och PostgreSQL eller kör lokalt med SQLite. Installera sedan en app, skapa poster och bjud in en agent."
-lead: "Två sätt att köra obop: med Docker och PostgreSQL eller med ett lokalt bygge för utveckling. SpaceCorps hostar ännu inte obop åt andra."
+lead: "Två sätt att köra obop: med Docker och PostgreSQL eller med ett lokalt bygge för utveckling. Vill du titta runt först kan du starta den kostnadsfria provperioden."
 ---
 
-SpaceCorps hostar ännu inte obop åt andra, så du kör obop själv. En gratis sandlåda med exempeldata och betald hosting på dedikerade servrar är planerade; ingen av dem är öppen än, och inget datum utlovas. Se [Priser](/pricing/) och [färdplanen](/roadmap/).
+Du kan köra obop själv, som beskrivs nedan, eller först titta runt i en kostnadsfri provperiod på en server hos SpaceCorps: välj ”Testa gratis” högst upp på sidan. Provperioden kräver inget kort, är till för att prova obop och inte för riktig data, och raderas när den är slut. Betald hosting på dedikerade servrar är planerad; den är inte öppen än, och inget datum utlovas. Se [Priser](/pricing/) och [färdplanen](/roadmap/).
 
 ## Alternativ 1: egen drift med Docker och PostgreSQL
 

@@ -64,11 +64,11 @@ There are five places, and they write the same setting or hand it over.
 <figcaption>A real screenshot of the first-run step on a local build of the pull request branch, at the default position, Assistant.</figcaption>
 </figure>
 
-The slider works from the keyboard, with the arrow keys, Home, End, Page Up and Page Down, and a sentence under it says what the position means. For Full it reads: "Applies drafts at once. Posting, sending and paying still wait for you. It can never approve anything or touch users and keys."
+The slider works from the keyboard, with the arrow keys, Home, End, Page Up and Page Down, and a sentence under it says what the position means. The slider's own words are not the server's sentences quoted above, and they say more. For Full they read: "Creates and edits records at once. Posting, sending, paying, deleting and moving a status still wait for you. It can never approve anything or touch users and keys."
 
 <figure style="margin:1.5rem 0">
 <img src="/blog/agent-autonomy-levels-in-obop/customize-ai-slider-at-full.png" alt="Screenshot of the Customize page, AI tab, on a local build: the switch Turn the AI assistant on, the slider moved to Full with its sentence about drafts, and a Save button that has not been pressed." width="1100" height="720" loading="lazy" style="max-width:100%;height:auto">
-<figcaption>A real screenshot of Customize, AI. We moved the slider to Full and did not press Save.</figcaption>
+<figcaption>A real screenshot of Customize, AI. We moved the slider to Full and did not press Save. The sentence under the slider was reworded after the picture was taken, and the one quoted above is the current one.</figcaption>
 </figure>
 
 The level is stored with the instance's settings: one level for the whole instance, not one per person or per module. Until a person saves one, it is Assistant, or the value of the environment variable `OBOP_AI_AUTONOMY` (0 to 3) if the operator set it. Any signed-in person can read the level. Only an administrator, a holder of `platform.admin`, can change it: a test in the pull request has a person without that group get a 404 for `ai.autonomy_set`. Each change goes to the security log as "from X to Y". The agent cannot change its own level, because the assistant's own commands are not in its tool list.

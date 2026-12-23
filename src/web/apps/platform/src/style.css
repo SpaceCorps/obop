@@ -73,6 +73,36 @@
   font-size: var(--text-2xl);
   margin-block-end: 0.2rem;
 }
+/* "Continue with Google": a link that looks like the other buttons, as wide as the form. */
+.auth a.btn,
+.auth a.btn:hover {
+  text-decoration: none;
+}
+.google-btn {
+  inline-size: 100%;
+}
+.auth-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.google-mark {
+  flex: none;
+}
+/* "or" between the Google button and the form, a rule on each side. */
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--border);
+}
 
 /* ---------- Instances ---------- */
 .shell {
@@ -138,8 +168,15 @@
   align-items: center;
   gap: var(--space-4);
 }
+/* The link to the back office is drawn as a button: no underline, not even on hover. */
+.inst-main a.btn,
+.inst-main a.btn:hover {
+  text-decoration: none;
+}
+/* The text asks for room (14rem) before it grows, so that on a phone the buttons wrap under it
+   instead of squeezing it to a few letters a line. */
 .inst-text {
-  flex: 1;
+  flex: 1 1 14rem;
   min-inline-size: 0;
 }
 .inst-title {
@@ -287,6 +324,11 @@
   .inst-main {
     flex-wrap: wrap;
   }
+  /* Logo, language, Security and Sign out do not fit in one row of a phone: the page scrolled
+     sideways. */
+  .p-top {
+    flex-wrap: wrap;
+  }
 }
 
 /* ---------- Plans, the autonomy slider and the AI allowance (D110) ---------- */
@@ -365,6 +407,10 @@
   .plan-check {
     color: Highlight;
   }
+}
+/* The trial said alone, where there is no plan to choose: a card that is not a control. */
+.plan-card.trial-alone {
+  cursor: auto;
 }
 .plan-card input {
   position: absolute;

@@ -1400,11 +1400,14 @@ dependencies = [
  "obop-agent",
  "obop-auth",
  "obop-blob-gdrive",
+ "obop-blob-route",
+ "obop-blob-select",
  "obop-brand",
  "obop-cli",
  "obop-commands",
  "obop-community",
  "obop-connectors",
+ "obop-files-module",
  "obop-finance",
  "obop-http",
  "obop-import-oas",
@@ -1535,6 +1538,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-blob-graph"
+version = "0.2.3"
+dependencies = [
+ "obop-storage",
+ "serde_json",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "obop-blob-route"
+version = "0.2.3"
+dependencies = [
+ "obop-storage",
+]
+
+[[package]]
+name = "obop-blob-s3"
+version = "0.2.3"
+dependencies = [
+ "getrandom 0.4.3",
+ "hmac",
+ "obop-keys",
+ "obop-storage",
+ "roxmltree",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "obop-blob-select"
+version = "0.2.3"
+dependencies = [
+ "obop-blob-gdrive",
+ "obop-blob-s3",
+ "obop-storage",
+]
+
+[[package]]
 name = "obop-brand"
 version = "0.2.3"
 dependencies = [
@@ -1618,7 +1662,8 @@ version = "0.2.3"
 dependencies = [
  "icu_locale",
  "icu_properties",
- "obop-blob-gdrive",
+ "obop-blob-route",
+ "obop-blob-select",
  "obop-command-api",
  "obop-command-brand",
  "obop-command-query",
@@ -1715,6 +1760,25 @@ dependencies = [
  "roxmltree",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-files-module"
+version = "0.2.3"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "obop-blob-gdrive",
+ "obop-blob-graph",
+ "obop-blob-route",
+ "obop-blob-s3",
+ "obop-commands",
+ "obop-connectors",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "serde_json",
+ "url",
 ]
 
 [[package]]

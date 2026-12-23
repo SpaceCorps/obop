@@ -50,6 +50,30 @@ const CODE_SENTENCES: Record<string, () => string> = {
 
 type Rule = [RegExp, (m: RegExpExecArray) => string];
 
+const NEEDS_INSTANCE_PASSWORD =
+  /^choose a password for the instance: your account signs in with Google and has none$/;
+
+/** Whether a refusal says that the account has no password to give the instance it asked for. */
+export const needsInstancePassword = (raw: string) => NEEDS_INSTANCE_PASSWORD.test(raw);
+
+const EMAIL_TAKEN = /^user (.+) exists$/;
+const WRONG_PASSWORD = /^invalid username or password$/;
+
+/**
+ * Whether a refusal is one that a person reads who has an account made with Google and fills in the
+ * email form: there is an account with the email, or the password is wrong. It is the same refusal
+ * for every account, so it says nothing about this one.
+ */
+export const mayBeGoogleAccount = (raw: string) =>
+  EMAIL_TAKEN.test(raw) || WRONG_PASSWORD.test(raw);
+
+/**
+ * The email is the name of the account here, and the shared account code speaks of a "username": a
+ * box this app does not have. So this one is worded in English too. It is what a person with a
+ * `+` in the address reads, whose address is a valid one.
+ */
+const NOT_A_NAME = /^username must be letters, digits or \. _ - @$/;
+
 const RULES: Rule[] = [
   [/^enter a valid email address$/, () => t("Enter a valid email address")],
   [/^name must be 3 to 30 letters, digits or hyphens$/, () => nameProblem("length")],
@@ -72,7 +96,29 @@ const RULES: Rule[] = [
       }),
   ],
   [/^choose a plan: solo, team or business$/, () => t("Choose a plan")],
+  // A free trial that was refused (`obop-platform/src/trial.rs`, OR-53). The other sentences of
+  // that file are not shown here: the app starts a trial only when the plans reply offers one,
+  // and has no plan change screen.
+  [
+    /^you already have a free trial; delete it to start another$/,
+    () => t("You already have a free trial. Delete it to start another."),
+  ],
+  [
+    /^free trials are full right now, try again later$/,
+    () => t("Free trials are full right now. Try again later."),
+  ],
+  [
+    /^you have started too many trials today, try again tomorrow$/,
+    () => t("You have started too many trials today. Try again tomorrow."),
+  ],
   [/^the plan is unknown$/, () => t("Choose a plan")],
+  // An account that signs in with Google has no password to give an instance
+  // (`NEEDS_INSTANCE_PASSWORD` in `obop-platform/src/lib.rs`): the form asks for one, and a page
+  // that did not know it yet is told, and then asks (`needsInstancePassword`).
+  [
+    NEEDS_INSTANCE_PASSWORD,
+    () => t("Choose the password you will sign in to the instance with: at least 12 characters."),
+  ],
   [/^account not found$/, () => t("You are not signed in")],
   [
     /^payment could not be started, try again in a minute$/,
@@ -83,15 +129,21 @@ const RULES: Rule[] = [
     () => t("Billing is not available right now. Try again later."),
   ],
   [/^this instance has no subscription yet$/, () => t("This instance has no subscription yet.")],
-  [/^username must be letters, digits or \. _ - @$/, () => t("Enter a valid email address")],
+  [
+    NOT_A_NAME,
+    () =>
+      t(
+        "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.",
+      ),
+  ],
   // The 503 of a lock or a database that did not answer in time (`unavailable()` in obop-http).
   [/^the server is busy, try again$/, () => t("The server is busy. Try again in a moment.")],
   [
     /^password must be at least 12 characters$/,
     () => t("The password must be at least 12 characters"),
   ],
-  [/^user (.+) exists$/, () => t("An account with this email already exists")],
-  [/^invalid username or password$/, () => t("Invalid email or password")],
+  [EMAIL_TAKEN, () => t("An account with this email already exists")],
+  [WRONG_PASSWORD, () => t("Invalid email or password")],
   [
     /^too many attempts, try again in a minute$/,
     () => t("Too many attempts. Try again in a minute."),
@@ -133,15 +185,15 @@ const RULES: Rule[] = [
 
 /**
  * A refusal of the control plane in the person's language. `raw` is its `error` text, `code` its
- * `code`. English shows the server's own sentence as received. Another language gets the rule for
- * the sentence, else the sentence of the code, else (a code the app does not know) the text as
- * received. A refusal that carries no text still says something, by its code.
+ * `code`. English shows the server's own sentence as received (but for `NOT_A_NAME`). Another
+ * language gets the rule for the sentence, else the sentence of the code, else (a code the app does
+ * not know) the text as received. A refusal that carries no text still says something, by its code.
  */
 export function serverMessage(raw: string | undefined | null, code?: string | null): string {
   const text = raw ?? "";
   const word = CODE_WORDS[text] ?? (code ? CODE_WORDS[code] : undefined);
   if (word) return word();
-  if (text && getLang() === "en") return text;
+  if (text && getLang() === "en" && !NOT_A_NAME.test(text)) return text;
   for (const [re, fn] of RULES) {
     const m = re.exec(text);
     if (m) return fn(m);

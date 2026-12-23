@@ -1,10 +1,10 @@
 ---
 title: "Aloitusopas"
 description: "Ota käyttöön ensimmäinen obop-instanssisi: aja alustaa itse Dockerilla ja PostgreSQL:llä tai käytä sitä paikallisesti SQLitellä. Asenna sen jälkeen sovellus, luo tietueita ja kutsu agentti mukaan."
-lead: "obopia voi ajaa kahdella tavalla: Dockerilla ja PostgreSQL:llä tai paikallisena versiona, joka on tarkoitettu kehitykseen. SpaceCorps ei vielä isännöi obopia muille."
+lead: "obopia voi ajaa kahdella tavalla: Dockerilla ja PostgreSQL:llä tai paikallisena versiona, joka on tarkoitettu kehitykseen. Jos haluat ensin katsella ympärillesi, aloita ilmainen kokeilu."
 ---
 
-SpaceCorps ei vielä isännöi obopia muille, joten ajat obopia itse. Ilmainen hiekkalaatikko (sandbox) esimerkkitiedoilla ja maksullinen palvelinhotellointi dedikoiduilla palvelimilla ovat suunnitteilla; kumpikaan ei ole vielä avoinna, eikä mitään päivämäärää luvata. Katso [Hinnoittelu](/pricing/) ja [tiekartta](/roadmap/).
+Voit ajaa obopia itse alla kuvatulla tavalla tai katsella ensin ympärillesi ilmaisessa kokeilussa SpaceCorpsin palvelimella: valitse tämän sivun yläreunasta ”Kokeile ilmaiseksi”. Kokeilu ei vaadi korttia, se on tarkoitettu obopin kokeiluun eikä oikealle datalle, ja se poistetaan päätyttyään. Maksullinen palvelinhotellointi dedikoiduilla palvelimilla on suunnitteilla; se ei ole vielä avoinna, eikä mitään päivämäärää luvata. Katso [Hinnoittelu](/pricing/) ja [tiekartta](/roadmap/).
 
 ## Vaihtoehto 1: aja itse Dockerilla ja PostgreSQL:llä
 

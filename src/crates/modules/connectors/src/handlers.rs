@@ -215,6 +215,11 @@ fn precheck_connect(rt: &Runtime, c: &Connection, p: &Provider) -> Result<(), St
         }
         return Ok(());
     }
+    // A place for uploaded files (D113) takes no record fields: what goes there is decided by
+    // choosing it under File storage.
+    if p.engine == obop_connectors::Engine::Storage {
+        return Ok(());
+    }
     let models: Vec<&String> = c
         .allowlist
         .iter()

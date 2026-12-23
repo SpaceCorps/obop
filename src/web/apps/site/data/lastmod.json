@@ -1,7 +1,7 @@
 {
   "/": {
-    "hash": "3c6a35941a5a3e35",
-    "date": "2026-12-04"
+    "hash": "ed204f4ee058eae1",
+    "date": "2026-12-22"
   },
   "/about/": {
     "hash": "4a92cacf06efac5c",
@@ -12,8 +12,8 @@
     "date": "2026-12-04"
   },
   "/about/status/": {
-    "hash": "a57d2432188d8ee4",
-    "date": "2026-12-04"
+    "hash": "ab6e573e8187a3d9",
+    "date": "2026-12-22"
   },
   "/apps/": {
     "hash": "affe5b9133994875",
@@ -28,8 +28,8 @@
     "date": "2026-12-14"
   },
   "/apps/connectors/": {
-    "hash": "0598c741031090aa",
-    "date": "2026-12-14"
+    "hash": "8914d304f5a35f5a",
+    "date": "2026-12-22"
   },
   "/apps/contacts/": {
     "hash": "77d3852a9a65de68",
@@ -132,8 +132,8 @@
     "date": "2026-12-14"
   },
   "/blog/": {
-    "hash": "2ef7dd3f38872cde",
-    "date": "2026-12-21"
+    "hash": "ce559dd3c7788e00",
+    "date": "2026-12-22"
   },
   "/blog/agent-autonomy-levels-in-obop/": {
     "hash": "bbf28fa353005044",
@@ -171,9 +171,13 @@
     "hash": "492da3bbcb07a200",
     "date": "2026-12-20"
   },
+  "/blog/helpdesk-package-tickets-and-ai-triage/": {
+    "hash": "25d9469e4b1a8953",
+    "date": "2026-12-22"
+  },
   "/blog/hosted-obop-with-an-ai-allowance-planned/": {
-    "hash": "45fb32377b28f7bb",
-    "date": "2026-12-21"
+    "hash": "6cb5ce84d5f74594",
+    "date": "2026-12-22"
   },
   "/blog/how-obop-agents-propose-and-people-approve/": {
     "hash": "4c8b867b135ed491",
@@ -227,17 +231,25 @@
     "hash": "c5aa3c99e2034607",
     "date": "2026-12-21"
   },
+  "/blog/sign-and-documents-pdf-signing/": {
+    "hash": "8c9b28777d998f5a",
+    "date": "2026-12-22"
+  },
   "/blog/swedish-accounting-sie-and-the-accounting-se-package/": {
     "hash": "daa19b7def9b9ca4",
     "date": "2026-12-21"
   },
   "/blog/the-ai-agent-inside-obop/": {
-    "hash": "85f9335ee61d0af6",
-    "date": "2026-12-21"
+    "hash": "934e17c7ff11b0a2",
+    "date": "2026-12-22"
   },
   "/blog/two-factor-sign-in-and-passkeys/": {
     "hash": "11b704ed8d69d7e4",
     "date": "2026-12-21"
+  },
+  "/blog/web-shop-and-ecommerce-package/": {
+    "hash": "ecba1c96d2b25a16",
+    "date": "2026-12-22"
   },
   "/blog/what-obop-is-and-is-not-yet/": {
     "hash": "2238b275729a23b3",
@@ -252,16 +264,16 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "5803171a1b9c22a1",
-    "date": "2026-12-21"
+    "hash": "ce5c6a3a64cbd603",
+    "date": "2026-12-23"
   },
   "/contact/": {
     "hash": "b205daee2939e3ef",
     "date": "2026-12-04"
   },
   "/de/": {
-    "hash": "a2ef4ab60786f4ea",
-    "date": "2026-12-04"
+    "hash": "1535064024f8425d",
+    "date": "2026-12-22"
   },
   "/de/about/": {
     "hash": "84396a00314b4582",
@@ -280,8 +292,8 @@
     "date": "2026-12-14"
   },
   "/de/apps/connectors/": {
-    "hash": "a730bcb3e5866325",
-    "date": "2026-12-14"
+    "hash": "c9358713d2b5a32b",
+    "date": "2026-12-22"
   },
   "/de/apps/contacts/": {
     "hash": "0f01dd15679aed68",
@@ -384,8 +396,8 @@
     "date": "2026-12-14"
   },
   "/de/blog/": {
-    "hash": "bc22dd38cc51224e",
-    "date": "2026-12-21"
+    "hash": "858ae7c8dceeaa17",
+    "date": "2026-12-22"
   },
   "/de/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "d77f4627c473cdd1",
@@ -404,12 +416,12 @@
     "date": "2026-12-04"
   },
   "/de/docs/getting-started/": {
-    "hash": "226d41f66a368081",
-    "date": "2026-12-21"
+    "hash": "183a61eb91bf08d2",
+    "date": "2026-12-22"
   },
   "/de/platform/": {
-    "hash": "2bf4a4910e2fee1f",
-    "date": "2026-12-04"
+    "hash": "5b031039e4c33f2e",
+    "date": "2026-12-22"
   },
   "/de/pricing/": {
     "hash": "9059371e88ad3629",
@@ -480,36 +492,36 @@
     "date": "2026-12-04"
   },
   "/docs/concepts/instances/": {
-    "hash": "0e7ae93db76a3be2",
-    "date": "2026-12-04"
+    "hash": "7ff1a9f94d1712bb",
+    "date": "2026-12-22"
   },
   "/docs/concepts/permission-groups/": {
     "hash": "28d5294f9781a8a7",
     "date": "2026-12-04"
   },
   "/docs/concepts/two-factor-authentication/": {
-    "hash": "db6281660d76870b",
-    "date": "2026-12-04"
+    "hash": "5b444d54d99a8361",
+    "date": "2026-12-22"
   },
   "/docs/concepts/workflows-and-approvals/": {
     "hash": "7b23af06d80abb5f",
     "date": "2026-12-04"
   },
   "/docs/getting-started/": {
-    "hash": "cd04c5f9021b8c54",
-    "date": "2026-12-21"
+    "hash": "3c2a4446bfa9d887",
+    "date": "2026-12-22"
   },
   "/docs/reference/cli/": {
     "hash": "9a3a3fed93108dcc",
     "date": "2026-12-04"
   },
   "/docs/reference/environment/": {
-    "hash": "80172b2859f0263b",
-    "date": "2026-12-17"
+    "hash": "d337ddc3cdf78fe3",
+    "date": "2026-12-22"
   },
   "/docs/reference/faq/": {
-    "hash": "485e98d48aaf1807",
-    "date": "2026-12-04"
+    "hash": "374d8b55b88f7539",
+    "date": "2026-12-22"
   },
   "/docs/reference/module-manifest/": {
     "hash": "72f4083eba029b61",
@@ -520,20 +532,20 @@
     "date": "2026-12-04"
   },
   "/docs/reference/security/": {
-    "hash": "a63ae84c717f650a",
-    "date": "2026-12-04"
+    "hash": "c29663be88ce12d5",
+    "date": "2026-12-22"
   },
   "/docs/reference/self-hosting/": {
     "hash": "8934bc3e27fd8de6",
     "date": "2026-12-04"
   },
   "/docs/web-shop/": {
-    "hash": "b71ffc115249f449",
-    "date": "2026-12-04"
+    "hash": "25ccfe5d9daae99c",
+    "date": "2026-12-22"
   },
   "/es/": {
-    "hash": "623b313e080eb987",
-    "date": "2026-12-04"
+    "hash": "7dd2e2a279cfdd99",
+    "date": "2026-12-22"
   },
   "/es/about/": {
     "hash": "89b157b996eaf51a",
@@ -552,8 +564,8 @@
     "date": "2026-12-14"
   },
   "/es/apps/connectors/": {
-    "hash": "14727b16b95e1ec9",
-    "date": "2026-12-14"
+    "hash": "48711f1e49d34ea1",
+    "date": "2026-12-22"
   },
   "/es/apps/contacts/": {
     "hash": "0a9bce65d4d0e27b",
@@ -656,8 +668,8 @@
     "date": "2026-12-14"
   },
   "/es/blog/": {
-    "hash": "b7322a1583017ec3",
-    "date": "2026-12-21"
+    "hash": "b094bbbd7798ef35",
+    "date": "2026-12-22"
   },
   "/es/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "1fb768d8cfbf45e0",
@@ -676,12 +688,12 @@
     "date": "2026-12-04"
   },
   "/es/docs/getting-started/": {
-    "hash": "00d4e15039cdbb9d",
-    "date": "2026-12-21"
+    "hash": "fc90105638ed16c5",
+    "date": "2026-12-22"
   },
   "/es/platform/": {
-    "hash": "728c3c12426a853e",
-    "date": "2026-12-04"
+    "hash": "85b972b3abb0e8f8",
+    "date": "2026-12-22"
   },
   "/es/pricing/": {
     "hash": "ce2ba52c9718bd64",
@@ -692,8 +704,8 @@
     "date": "2026-12-04"
   },
   "/fi/": {
-    "hash": "8746eb5645c7878f",
-    "date": "2026-12-04"
+    "hash": "4499d538bc754446",
+    "date": "2026-12-22"
   },
   "/fi/about/": {
     "hash": "4f4b2883a1feb9f5",
@@ -712,8 +724,8 @@
     "date": "2026-12-14"
   },
   "/fi/apps/connectors/": {
-    "hash": "87aa189e2b28e4af",
-    "date": "2026-12-14"
+    "hash": "d93043fd956e083e",
+    "date": "2026-12-22"
   },
   "/fi/apps/contacts/": {
     "hash": "a58c99398100fb26",
@@ -816,8 +828,8 @@
     "date": "2026-12-14"
   },
   "/fi/blog/": {
-    "hash": "76fb473da4bb59c3",
-    "date": "2026-12-21"
+    "hash": "0696b02d2af5c9aa",
+    "date": "2026-12-22"
   },
   "/fi/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "351ee8595ad9b2bc",
@@ -836,12 +848,12 @@
     "date": "2026-12-04"
   },
   "/fi/docs/getting-started/": {
-    "hash": "3dd924b89f07fcf9",
-    "date": "2026-12-21"
+    "hash": "8c6eb73710f788d0",
+    "date": "2026-12-22"
   },
   "/fi/platform/": {
-    "hash": "f3e0d0c072355485",
-    "date": "2026-12-04"
+    "hash": "402e1242c3e598ef",
+    "date": "2026-12-22"
   },
   "/fi/pricing/": {
     "hash": "18bc7f0df471794d",
@@ -852,8 +864,8 @@
     "date": "2026-12-04"
   },
   "/fr/": {
-    "hash": "67d5f9ff7fb56cdf",
-    "date": "2026-12-04"
+    "hash": "32cc4a49b2129a6a",
+    "date": "2026-12-22"
   },
   "/fr/about/": {
     "hash": "a80f69333c815279",
@@ -872,8 +884,8 @@
     "date": "2026-12-14"
   },
   "/fr/apps/connectors/": {
-    "hash": "387338ecdd48193f",
-    "date": "2026-12-14"
+    "hash": "4db37f716ce99064",
+    "date": "2026-12-22"
   },
   "/fr/apps/contacts/": {
     "hash": "f066cdd1637a44fb",
@@ -976,8 +988,8 @@
     "date": "2026-12-14"
   },
   "/fr/blog/": {
-    "hash": "f26f4e311652742e",
-    "date": "2026-12-21"
+    "hash": "e16ea1741947d875",
+    "date": "2026-12-22"
   },
   "/fr/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "e1df0631b36a67fb",
@@ -996,12 +1008,12 @@
     "date": "2026-12-04"
   },
   "/fr/docs/getting-started/": {
-    "hash": "a6b0d35639c2fb97",
-    "date": "2026-12-21"
+    "hash": "b01965199abd62ef",
+    "date": "2026-12-22"
   },
   "/fr/platform/": {
-    "hash": "c38575f7cb95908b",
-    "date": "2026-12-04"
+    "hash": "55fa2df3b64abb01",
+    "date": "2026-12-22"
   },
   "/fr/pricing/": {
     "hash": "89abe4eef1300abe",
@@ -1016,8 +1028,8 @@
     "date": "2026-12-04"
   },
   "/pl/": {
-    "hash": "9d29be6d0e252adf",
-    "date": "2026-12-04"
+    "hash": "7c238a283f9df88d",
+    "date": "2026-12-22"
   },
   "/pl/about/": {
     "hash": "7639aedbe1fa1056",
@@ -1036,8 +1048,8 @@
     "date": "2026-12-14"
   },
   "/pl/apps/connectors/": {
-    "hash": "8524526949cdc9e1",
-    "date": "2026-12-14"
+    "hash": "d50d74b2fef8689a",
+    "date": "2026-12-22"
   },
   "/pl/apps/contacts/": {
     "hash": "f4ac082c36c56bf8",
@@ -1140,8 +1152,8 @@
     "date": "2026-12-14"
   },
   "/pl/blog/": {
-    "hash": "a1de0c3cefa53bf4",
-    "date": "2026-12-21"
+    "hash": "2dadb88ca85a3b4f",
+    "date": "2026-12-22"
   },
   "/pl/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "095d463cacf81033",
@@ -1160,12 +1172,12 @@
     "date": "2026-12-04"
   },
   "/pl/docs/getting-started/": {
-    "hash": "7dfd0ed80638df89",
-    "date": "2026-12-21"
+    "hash": "2e05ce6f21d5fe9a",
+    "date": "2026-12-22"
   },
   "/pl/platform/": {
-    "hash": "dd7a6662d2f1bfe3",
-    "date": "2026-12-04"
+    "hash": "de77c87a43e6f7cd",
+    "date": "2026-12-22"
   },
   "/pl/pricing/": {
     "hash": "caf1c7afd39c0a5f",
@@ -1176,20 +1188,20 @@
     "date": "2026-12-04"
   },
   "/platform/": {
-    "hash": "5c76e45c4a37e852",
-    "date": "2026-12-04"
+    "hash": "8200ca4ebc2f63df",
+    "date": "2026-12-22"
   },
   "/pricing/": {
     "hash": "f76f4988775347e6",
     "date": "2026-12-21"
   },
   "/privacy/": {
-    "hash": "1461eb609b6968a6",
-    "date": "2026-12-04"
+    "hash": "b11dbbb97121f79b",
+    "date": "2026-12-23"
   },
   "/roadmap/": {
-    "hash": "4223fc9195bb8ac7",
-    "date": "2026-12-04"
+    "hash": "e61b554c28c6a7ee",
+    "date": "2026-12-22"
   },
   "/search/": {
     "hash": "0a85497afcfb1345",
@@ -1200,8 +1212,8 @@
     "date": "2026-12-04"
   },
   "/sv/": {
-    "hash": "f86ca4ce0db20d15",
-    "date": "2026-12-04"
+    "hash": "73cc745fe32a5201",
+    "date": "2026-12-22"
   },
   "/sv/about/": {
     "hash": "022fc889df434b4e",
@@ -1220,8 +1232,8 @@
     "date": "2026-12-14"
   },
   "/sv/apps/connectors/": {
-    "hash": "b72a0a9050538744",
-    "date": "2026-12-14"
+    "hash": "f8b92329badc7c8e",
+    "date": "2026-12-22"
   },
   "/sv/apps/contacts/": {
     "hash": "637c8aebe05696d6",
@@ -1324,8 +1336,8 @@
     "date": "2026-12-14"
   },
   "/sv/blog/": {
-    "hash": "f8618a944abd0e7b",
-    "date": "2026-12-21"
+    "hash": "0dea48265e366029",
+    "date": "2026-12-22"
   },
   "/sv/blog/e-invoicing-for-germany-and-sweden/": {
     "hash": "888bc177a6423923",
@@ -1344,12 +1356,12 @@
     "date": "2026-12-04"
   },
   "/sv/docs/getting-started/": {
-    "hash": "63953fcab0baea69",
-    "date": "2026-12-21"
+    "hash": "fe6cbafa6f6ed00e",
+    "date": "2026-12-22"
   },
   "/sv/platform/": {
-    "hash": "5920cc20684064d5",
-    "date": "2026-12-04"
+    "hash": "39f4dbc06458e3bf",
+    "date": "2026-12-22"
   },
   "/sv/pricing/": {
     "hash": "963b84e535aff36a",
@@ -1360,7 +1372,7 @@
     "date": "2026-12-04"
   },
   "/terms/": {
-    "hash": "ff18192dc365f863",
-    "date": "2026-12-04"
+    "hash": "c04c883beae5d2b7",
+    "date": "2026-12-22"
   }
 }

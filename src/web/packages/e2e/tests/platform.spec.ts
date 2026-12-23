@@ -7,7 +7,10 @@ const PASSWORD = "e2e platform password";
 async function signUp(page: Page, email: string) {
   await page.goto(`${platformUrl()}/app/`);
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(PASSWORD);
+  // The sign-up form asks for the password twice, so "Password" alone would name two boxes. The
+  // label also holds the mark of a required field ("Password *"), which rules out `exact`.
+  await page.getByLabel(/^Password/).fill(PASSWORD);
+  await page.getByLabel("Confirm password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
 }
@@ -17,21 +20,57 @@ const emailFor = (uid: (p: string) => string) => `${uid("owner").replace(/ /g, "
 const nameFor = (uid: (p: string) => string) => uid("Acme").replace(/ /g, "").slice(0, 24);
 
 test.describe("landing page", () => {
-  // SpaceCorps hosts no obop for other people today (OR-11; the owner confirmed in chat on 2026-11-11
-  // that the hosted beta is not live): the site's call to action leads to Getting started (run obop
-  // yourself), and the home page does not link to the sign-up app.
-  test("loads, shows the pitch and its call to action reaches Getting started", async ({
+  // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the home page's first call to
+  // action, "Try it free" (the header's button is the same), leads to the sign-up app, and "Run it
+  // yourself" still reaches Getting started (self-hosting stays the main way to use obop).
+  test("loads, shows the pitch; Try it free reaches the sign-up app and Run it yourself Getting started", async ({
     page,
   }) => {
     await page.goto(`${platformUrl()}/`);
     await expect(page).toHaveTitle(/obop/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("One business.");
     await expect(page.getByRole("link", { name: "See the apps" })).toBeVisible();
-    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(0);
+    // The header's button and the hero's, both to the sign-up app. "Sign in" beside the first
+    // leads there too, and the menu of a narrow screen, not shown here, has the same two.
+    const tryFree = page.getByRole("link", { name: "Try it free" });
+    await expect(tryFree).toHaveCount(2);
+    expect(await tryFree.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual([
+      "/app/",
+      "/app/",
+    ]);
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
+      "href",
+      "/app/#sign-in",
+    );
+    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(5);
 
     await page.getByRole("link", { name: "Run it yourself" }).first().click();
     await expect(page).toHaveURL(`${platformUrl()}/docs/getting-started/`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Getting started");
+
+    // The button leaves the site's own router for the sign-up app (a page of another app).
+    await page.goto(`${platformUrl()}/`);
+    await page.getByRole("link", { name: "Try it free" }).first().click();
+    await expect(page).toHaveURL(`${platformUrl()}/app/`);
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+  });
+
+  test("Sign in opens the sign-in form, and a phone finds both ways in inside the menu", async ({
+    page,
+  }) => {
+    await page.goto(`${platformUrl()}/`);
+    await page.getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Confirm password")).toHaveCount(0);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${platformUrl()}/pricing/`);
+    const header = page.locator(".site-header");
+    await expect(header.getByRole("link", { name: "Try it free" })).toHaveCount(0);
+    await header.locator("details.menu summary").click();
+    await expect(header.getByRole("link", { name: "Try it free" })).toBeVisible();
+    await header.getByRole("link", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   });
 });
 
@@ -44,7 +83,8 @@ test.describe("sign-up app", () => {
     await page.goto(`${platformUrl()}/app/`);
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
     await expect(page.getByLabel("Email")).toBeVisible();
-    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(page.getByLabel(/^Password/)).toBeVisible();
+    await expect(page.getByLabel("Confirm password")).toBeVisible();
     await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
     const body = page.locator("body");
     await expect(body).not.toContainText(/free while in beta/i);
@@ -52,8 +92,31 @@ test.describe("sign-up app", () => {
     // The other mode of the form says neither.
     await page.getByRole("button", { name: "I already have an account" }).click();
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    // Signing in asks for the password once.
+    await expect(page.getByLabel("Confirm password")).toHaveCount(0);
     await expect(body).not.toContainText(/free while in beta/i);
     await expect(body).not.toContainText("obop.dev");
+  });
+
+  // Asked for by the owner on 2026-12-22, who saw one box on the live page: a typing slip in the
+  // only box would lock a person out of an account they just made.
+  test("asks for the password twice, and sends nothing until the two agree", async ({
+    page,
+    uid,
+  }) => {
+    await page.goto(`${platformUrl()}/app/`);
+    await page.getByLabel("Email").fill(emailFor(uid));
+    await page.getByLabel(/^Password/).fill(PASSWORD);
+    await page.getByLabel("Confirm password").fill(`${PASSWORD} x`);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByText("The passwords do not match.")).toBeVisible();
+    await expect(page.getByLabel("Confirm password")).toBeFocused();
+    await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+
+    await page.getByLabel("Confirm password").fill(PASSWORD);
+    await expect(page.getByText("The passwords do not match.")).toHaveCount(0);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
   });
 });
 

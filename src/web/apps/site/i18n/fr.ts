@@ -21,6 +21,8 @@ export const fr: Messages = {
     breadcrumb: "Fil d'Ariane",
     home: "obop, accueil",
     startFree: "Commencer",
+    tryFree: "Essayer gratuitement",
+    signIn: "Se connecter",
     search: "Rechercher",
     searchPlaceholder: "Rechercher sur le site",
     searchEmpty: "Aucun résultat. Essayez avec moins de mots, ou d'autres mots.",
@@ -185,8 +187,8 @@ export const fr: Messages = {
       "Le serveur obop est écrit en Rust et fonctionne avec SQLite ou PostgreSQL. Faites-le tourner vous-même avec Docker, ou compilez-le depuis les sources. Chaque entreprise a sa propre base de données, et les données vous appartiennent.",
     openPoints: [
       {
-        title: "Hébergement, prévu",
-        body: "SpaceCorps prévoit un bac à sable gratuit, avec des données d'exemple uniquement, et un hébergement payant sur des serveurs dédiés. Aucun des deux n'est encore proposé.",
+        title: "Essayer en ligne",
+        body: "Essayez obop gratuitement sur un serveur de SpaceCorps : une instance d'essai sans carte bancaire, supprimée à la fin de l'essai. Elle sert à essayer obop, pas à stocker de vraies données. Un hébergement payant sur des serveurs dédiés est prévu, mais pas encore proposé.",
       },
       {
         title: "Auto-hébergé",
@@ -218,7 +220,7 @@ export const fr: Messages = {
       },
       {
         q: "Où sont stockées mes données ?",
-        a: "Sur le serveur où vous exécutez obop : chaque entreprise a sa propre base de données, SQLite pour essayer et PostgreSQL pour un usage réel. SpaceCorps ne propose pas encore d'hébergement. Les enregistrements sont stockés sous forme de documents JSON jusqu'à l'arrivée du gestionnaire de schéma.",
+        a: "Sur le serveur où vous exécutez obop : chaque entreprise a sa propre base de données, SQLite pour essayer et PostgreSQL pour un usage réel. Si vous utilisez l'essai gratuit, votre instance d'essai tourne sur un serveur de SpaceCorps jusqu'à la fin de l'essai ; elle sert à essayer obop, pas à stocker de vraies données. SpaceCorps ne propose pas encore d'hébergement payant. Les enregistrements sont stockés sous forme de documents JSON jusqu'à l'arrivée du gestionnaire de schéma.",
       },
       {
         q: "Comment les agents IA travaillent-ils avec obop ?",
@@ -284,7 +286,7 @@ export const fr: Messages = {
     faq: [
       {
         q: "Me facture-t-on quelque chose aujourd'hui ?",
-        a: "Non. obop est gratuit, et l'hébergement pour des tiers n'est pas encore proposé. Quand il le sera, nous l'annoncerons ici et rien ne sera facturé sans votre accord.",
+        a: "Non. obop est gratuit, tout comme l'essai sur obop.dev, qui ne demande pas de carte. L'hébergement payant pour des tiers n'est pas encore proposé. Quand il le sera, nous l'annoncerons ici et rien ne sera facturé sans votre accord.",
       },
       {
         q: "Pourquoi l'hébergement est-il tarifé par serveur et non par utilisateur ?",

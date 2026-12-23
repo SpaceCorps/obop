@@ -292,10 +292,9 @@ fn a_change_that_committed_is_answered_even_when_its_read_back_is_refused() {
     let flaky = Flaky::new(obop_storage::open("memory:").unwrap());
     let backend = obop_storage::guarded(flaky.clone());
     let bytes = obop_storage::blob::open_bytes("memory:", None).unwrap();
-    let store = Store {
-        blobs: Arc::new(obop_storage::blob::Catalog::new(backend.clone(), bytes)),
-        backend,
-    };
+    let store = Store::over(backend.clone()).with_blobs(Arc::new(
+        obop_storage::blob::Catalog::new(backend.clone(), bytes),
+    ));
     let r = rig_for(store);
     flaky.refuse_reads_after_the_next_write();
     let made = r.ok(&user(), "order", "create", m(vec![("customer", t("Acme"))]));

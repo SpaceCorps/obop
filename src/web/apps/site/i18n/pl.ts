@@ -21,6 +21,8 @@ export const pl: Messages = {
     breadcrumb: "Ścieżka nawigacji",
     home: "obop, strona główna",
     startFree: "Zacznij",
+    tryFree: "Wypróbuj za darmo",
+    signIn: "Zaloguj się",
     search: "Szukaj",
     searchPlaceholder: "Przeszukaj witrynę",
     searchEmpty: "Brak wyników. Spróbuj użyć mniejszej liczby lub innych słów.",
@@ -185,8 +187,8 @@ export const pl: Messages = {
       "Serwer obop jest napisany w Rust i działa z SQLite lub PostgreSQL. Uruchom go samodzielnie w Dockerze albo zbuduj z kodu źródłowego. Każda firma ma własną bazę danych, a dane należą do niej.",
     openPoints: [
       {
-        title: "Hosting, planowany",
-        body: "SpaceCorps planuje bezpłatną piaskownicę wyłącznie z przykładowymi danymi oraz płatny hosting na dedykowanych serwerach. Żadne z nich nie jest jeszcze oferowane.",
+        title: "Wypróbuj hostowane",
+        body: "Wypróbuj obop za darmo na serwerze SpaceCorps: instancja próbna bez karty, usuwana po zakończeniu okresu próbnego. Służy do wypróbowania obop, nie do prawdziwych danych. Płatny hosting na dedykowanych serwerach jest planowany i jeszcze nie jest oferowany.",
       },
       {
         title: "Własny hosting",
@@ -218,7 +220,7 @@ export const pl: Messages = {
       },
       {
         q: "Gdzie są moje dane?",
-        a: "Na serwerze, na którym uruchamiasz obop: każda firma ma własną bazę danych, SQLite do wypróbowania i PostgreSQL do prawdziwego użytku. SpaceCorps nie oferuje jeszcze hostingu. Do czasu powstania menedżera schematu rekordy są przechowywane jako dokumenty JSON.",
+        a: "Na serwerze, na którym uruchamiasz obop: każda firma ma własną bazę danych, SQLite do wypróbowania i PostgreSQL do prawdziwego użytku. Jeśli korzystasz z bezpłatnej wersji próbnej, Twoja instancja próbna działa na serwerze SpaceCorps do końca okresu próbnego; służy do wypróbowania obop, nie do prawdziwych danych. SpaceCorps nie oferuje jeszcze płatnego hostingu. Do czasu powstania menedżera schematu rekordy są przechowywane jako dokumenty JSON.",
       },
       {
         q: "Jak agenci AI współpracują z platformą?",
@@ -284,7 +286,7 @@ export const pl: Messages = {
     faq: [
       {
         q: "Czy dziś coś mi naliczono?",
-        a: "Nie. obop jest darmowy, a hosting dla innych nie jest jeszcze oferowany. Gdy będzie, ogłosimy to tutaj i nic nie zostanie naliczone bez Twojej zgody.",
+        a: "Nie. obop jest darmowy, podobnie jak wersja próbna na obop.dev, która nie wymaga karty. Płatny hosting dla innych nie jest jeszcze oferowany. Gdy będzie, ogłosimy to tutaj i nic nie zostanie naliczone bez Twojej zgody.",
       },
       {
         q: "Dlaczego hosting wyceniany jest za serwer, a nie za użytkownika?",

@@ -16,6 +16,9 @@ const platform = `http://127.0.0.1:${process.env.OBOP_E2E_PLATFORM_PORT}`;
 const shop = `http://127.0.0.1:${process.env.OBOP_E2E_SHOP_PORT}`;
 const market = `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
 const ai = `http://127.0.0.1:${process.env.OBOP_E2E_AI_PORT}`;
+const trial = `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
+const googlePlane = `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
+const googleIdp = `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
 
 // Browser: bundled Chromium in CI; locally the system Chrome, because Playwright's browsers are not
 // downloaded. PW_CHROME_PATH points at a specific executable, PW_CHANNEL picks another channel.
@@ -167,6 +170,36 @@ export default defineConfig({
     {
       command: "node support/serve.ts platform",
       url: `${platform}/`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    {
+      // The control plane with the free trial on and nothing to buy (tests/trial.spec.ts).
+      command: "node support/serve.ts trial",
+      url: `${trial}/`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    {
+      // A stand-in for Google's sign-in endpoints (authorization, token, keys), and the control plane
+      // that trusts it as its Google (tests/google.spec.ts).
+      command: "node support/serve.ts gidp",
+      url: `${googleIdp}/health`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    {
+      command: "node support/serve.ts google",
+      url: `${googlePlane}/`,
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       stdout: "pipe",

@@ -15,7 +15,7 @@ Not yet. obop is below version 1.0, so a release can still change things. The bu
 
 ### What does it cost?
 
-obop is free to use and to self-host. Dedicated hosting on a server of its own is planned from €29 a month, plus €15 for each extra 50 GB of storage; it is not offered or charged yet. See [Pricing](/pricing/).
+obop is free to use and to self-host. Dedicated hosting on a server of its own is planned from €29 a month, plus €15 for each extra 50 GB of storage; it is not offered or charged yet. A free trial instance on a SpaceCorps server is available now (choose Try it free at the top of the page); it needs no card. See [Pricing](/pricing/).
 
 ### Which licence?
 
@@ -69,7 +69,7 @@ There is no command to revoke a single token made with `obop agent-token` or the
 
 ### Where is my data?
 
-Where you run obop: each instance keeps its records in its own database (SQLite or PostgreSQL). SpaceCorps does not host obop for other people yet.
+Where you run obop: each instance keeps its records in its own database (SQLite or PostgreSQL). A trial instance on a SpaceCorps server is deleted, with its data, when the trial ends; paid hosting is not offered yet.
 
 ### How do I back up?
 

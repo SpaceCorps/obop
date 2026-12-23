@@ -21,6 +21,8 @@ export const es: Messages = {
     breadcrumb: "Ruta de navegación",
     home: "obop, inicio",
     startFree: "Empezar",
+    tryFree: "Pruébalo gratis",
+    signIn: "Iniciar sesión",
     search: "Buscar",
     searchPlaceholder: "Buscar en el sitio",
     searchEmpty: "Sin resultados. Prueba con menos palabras o con otras distintas.",
@@ -185,8 +187,8 @@ export const es: Messages = {
       "El servidor de obop está escrito en Rust y funciona con SQLite o PostgreSQL. Ejecútalo tú mismo con Docker o compílalo desde el código fuente. Cada negocio tiene su propia base de datos y los datos son tuyos.",
     openPoints: [
       {
-        title: "Alojamiento, previsto",
-        body: "SpaceCorps prevé un entorno de pruebas gratuito, solo con datos de ejemplo, y un alojamiento de pago en servidores dedicados. Ninguno de los dos se ofrece todavía.",
+        title: "Pruébalo alojado",
+        body: "Prueba obop gratis en un servidor de SpaceCorps: una instancia de prueba sin tarjeta, que se elimina al terminar la prueba. Sirve para probar obop, no para datos reales. El alojamiento de pago en servidores dedicados está previsto y aún no se ofrece.",
       },
       {
         title: "Autoalojado",
@@ -218,7 +220,7 @@ export const es: Messages = {
       },
       {
         q: "¿Dónde se guardan mis datos?",
-        a: "En el servidor donde ejecutes obop: cada negocio tiene su propia base de datos, SQLite para probar y PostgreSQL para un uso real. SpaceCorps aún no ofrece alojamiento. Los registros se guardan como documentos JSON hasta que exista el gestor de esquemas.",
+        a: "En el servidor donde ejecutes obop: cada negocio tiene su propia base de datos, SQLite para probar y PostgreSQL para un uso real. Si usas la prueba gratuita, tu instancia de prueba se ejecuta en un servidor de SpaceCorps hasta que termina la prueba; sirve para probar obop, no para datos reales. SpaceCorps aún no ofrece alojamiento de pago. Los registros se guardan como documentos JSON hasta que exista el gestor de esquemas.",
       },
       {
         q: "¿Cómo trabajan los agentes de IA con obop?",
@@ -284,7 +286,7 @@ export const es: Messages = {
     faq: [
       {
         q: "¿Se me cobra algo hoy?",
-        a: "No. obop es gratuito y el alojamiento para terceros aún no se ofrece. Cuando se ofrezca, lo anunciaremos aquí y no se cobrará nada sin tu consentimiento.",
+        a: "No. obop es gratuito, y la prueba en obop.dev también, que no necesita tarjeta. El alojamiento de pago para terceros aún no se ofrece. Cuando se ofrezca, lo anunciaremos aquí y no se cobrará nada sin tu consentimiento.",
       },
       {
         q: "¿Por qué el alojamiento se cobra por servidor y no por usuario?",

@@ -306,11 +306,12 @@ pub(crate) async fn storage_faults(req: Request, next: Next) -> Response {
         }
         return resp;
     };
-    // The two addresses of the Microsoft sign-in are reached by a navigation of the browser and
-    // answer every failure with a redirect that names it (`#oidc_error=busy`, or the return page
+    // The two addresses of the Microsoft sign-in, and the two of "Continue with Google" on the
+    // control plane, are reached by a navigation of the browser and answer every failure with a
+    // redirect that names it (`#oidc_error=busy`, `#google_error=unavailable`, or the return page
     // of an app's flow): that redirect is kept, so the person lands on the sign-in page and not on
-    // a JSON body (N19). Their success needs a write that committed, so a fault without a commit
-    // always comes with a failure redirect here.
+    // a JSON body (N19). Their success needs a write that worked, so a fault without a commit
+    // always comes with a failure redirect here, or with a start whose counter was not read.
     if is_sign_in_navigation(&path) && resp.status().is_redirection() {
         FAULT_ANSWERS[fault_index(fault)][1].fetch_add(1, Relaxed);
         return no_store(resp);
@@ -320,9 +321,16 @@ pub(crate) async fn storage_faults(req: Request, next: Next) -> Response {
     replacement(fault, applied, &path, &resp)
 }
 
-/// The addresses of the Microsoft sign-in that a browser navigates to (D91).
+/// The addresses of the Microsoft sign-in (D91) and of the control plane's Google sign-in that a
+/// browser navigates to.
 fn is_sign_in_navigation(path: &str) -> bool {
-    matches!(path, "/api/auth/oidc/start" | "/api/auth/oidc/callback")
+    matches!(
+        path,
+        "/api/auth/oidc/start"
+            | "/api/auth/oidc/callback"
+            | "/api/platform/google/start"
+            | "/api/platform/google/callback"
+    )
 }
 
 fn no_store(mut r: Response) -> Response {
@@ -1168,6 +1176,8 @@ mod tests {
             .route("/page", page)
             .route("/api/auth/oidc/callback", busy_redirect.clone())
             .route("/api/auth/oidc/start", busy_redirect.clone())
+            .route("/api/platform/google/callback", busy_redirect.clone())
+            .route("/api/platform/google/start", busy_redirect.clone())
             .route("/api/redirect_busy", busy_redirect)
             .layer(axum::middleware::from_fn(storage_faults));
         (flaky, db, router)
@@ -1313,7 +1323,12 @@ mod tests {
 
         // The Microsoft sign-in's callback is a navigation that answers its failure with a
         // redirect naming it: the redirect is kept (N19), and an ordinary route's is not.
-        for path in ["/api/auth/oidc/callback", "/api/auth/oidc/start"] {
+        for path in [
+            "/api/auth/oidc/callback",
+            "/api/auth/oidc/start",
+            "/api/platform/google/callback",
+            "/api/platform/google/start",
+        ] {
             let (s, h, body) = call(&r, "GET", path).await;
             assert_eq!(s, StatusCode::SEE_OTHER, "{path}: {body}");
             assert_eq!(h["location"], "/#oidc_error=busy");

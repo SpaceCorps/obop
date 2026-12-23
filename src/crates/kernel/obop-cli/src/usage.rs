@@ -213,7 +213,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 list the obop_ix_ indexes that no installed model wants, and drop them with --yes
   storage check [--db URL] [--plane NAME] [--strict]
                                                 WAL archiving, TLS and durability settings of the PostgreSQL host; age of the last
-                                                verified backup, its off-host copy and its drill; the storage-encryption attestation
+                                                verified backup, its off-host copy and its drill; the storage-encryption attestation;
+                                                with OBOP_BLOB_STORE=s3://BUCKET (or gdrive://...) that uploaded files can be kept there
   storage drive-authorize [--scope drive.file|drive.readonly|drive]
                                                 get the refresh token for uploaded files on Google Drive (OBOP_GDRIVE_CLIENT_ID and
                                                 OBOP_GDRIVE_CLIENT_SECRET set): prints a link, waits for the browser on a loopback

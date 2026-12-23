@@ -7,7 +7,7 @@ eyebrow: "Jak to działa"
 
 ## Jedna instancja na firmę
 
-Każda firma działa we własnej **instancji** z własną bazą danych, własnymi użytkownikami i własnym adresem. Program uruchamiasz samodzielnie: jedno `obop serve` to jedna instancja. Ten sam program ma drugi tryb, płaszczyznę sterowania (`obop platform serve`), w której można się zarejestrować i tworzyć własne instancje; osoba, która tworzy instancję, zostaje jej pierwszym administratorem. SpaceCorps nie hostuje jeszcze obop dla innych. Zobacz [Instancje](/docs/concepts/instances/).
+Każda firma działa we własnej **instancji** z własną bazą danych, własnymi użytkownikami i własnym adresem. Program uruchamiasz samodzielnie: jedno `obop serve` to jedna instancja. Ten sam program ma drugi tryb, płaszczyznę sterowania (`obop platform serve`), w której można się zarejestrować i tworzyć własne instancje; osoba, która tworzy instancję, zostaje jej pierwszym administratorem. SpaceCorps prowadzi taką na potrzeby bezpłatnej wersji próbnej („Wypróbuj za darmo” u góry strony); płatny hosting nie jest jeszcze oferowany. Zobacz [Instancje](/docs/concepts/instances/).
 
 Magazynem jest SQLite do wypróbowania i PostgreSQL do prawdziwego użytku. Rekordy są na razie przechowywane jako dokumenty JSON; warstwa poleceń sprawdza typy pól, a menedżer schematu jest w planach.
 

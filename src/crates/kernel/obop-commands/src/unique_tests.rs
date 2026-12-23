@@ -775,10 +775,9 @@ fn tallied_over(url: &str) -> (Arc<Flaky>, Store) {
     let flaky = Flaky::new(obop_storage::open(url).unwrap());
     let backend = obop_storage::guarded(flaky.clone());
     let bytes = obop_storage::blob::open_bytes(url, None).unwrap();
-    let store = Store {
-        blobs: Arc::new(obop_storage::blob::Catalog::new(backend.clone(), bytes)),
-        backend,
-    };
+    let store = Store::over(backend.clone()).with_blobs(Arc::new(
+        obop_storage::blob::Catalog::new(backend.clone(), bytes),
+    ));
     (flaky, store)
 }
 

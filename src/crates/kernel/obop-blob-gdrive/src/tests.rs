@@ -5,6 +5,7 @@ use obop_storage::blob::{Blobs, Catalog, NewBlob, id_of};
 use std::collections::VecDeque;
 use std::io::Write;
 use std::net::TcpListener;
+use std::sync::Arc;
 
 const FOLDER: &str = "folder1";
 const CLIENT_ID: &str = "cid-123.apps.example";
@@ -17,6 +18,9 @@ struct File {
     parent: String,
     mime: String,
     data: Vec<u8>,
+    /// The `properties` of the file.
+    props: J,
+    trashed: bool,
 }
 
 #[derive(Default)]
@@ -53,6 +57,8 @@ impl Fake {
             parent: "root".into(),
             mime: FOLDER_MIME.into(),
             data: vec![],
+            props: J::Null,
+            trashed: false,
         });
         let shared = st.clone();
         std::thread::spawn(move || {
@@ -75,6 +81,8 @@ impl Fake {
             token_url: format!("{}/token", self.base),
             retry_pause: Duration::from_millis(1),
             max_attempts: 4,
+            shared_drive: None,
+            readable: false,
         }
     }
 
@@ -266,17 +274,27 @@ fn serve(mut conn: std::net::TcpStream, st: &Arc<Mutex<State>>) {
                 })
                 .unwrap_or("")
                 .to_string();
+            let property = q
+                .strip_prefix("properties has { key='obop_blob' and value='")
+                .and_then(|r| r.split('\'').next())
+                .map(str::to_string);
             let matching: Vec<&File> = s
                 .files
                 .iter()
-                .filter(|f| f.parent == parent && name.as_ref().is_none_or(|n| &f.name == n))
+                .filter(|f| !f.trashed && f.parent == parent)
+                .filter(|f| name.as_ref().is_none_or(|n| &f.name == n))
+                .filter(|f| {
+                    property
+                        .as_ref()
+                        .is_none_or(|v| f.props["obop_blob"].as_str() == Some(v))
+                })
                 .collect();
             let start: usize = req.q("pageToken").and_then(|t| t.parse().ok()).unwrap_or(0);
             let page: Vec<J> = matching
                 .iter()
                 .skip(start)
                 .take(s.page_size)
-                .map(|f| json!({"id": f.id, "name": f.name}))
+                .map(|f| json!({"id": f.id, "name": f.name, "properties": f.props}))
                 .collect();
             let mut out = json!({ "files": page });
             if start + s.page_size < matching.len() {
@@ -329,6 +347,8 @@ fn serve(mut conn: std::net::TcpStream, st: &Arc<Mutex<State>>) {
                 parent,
                 mime: "application/octet-stream".into(),
                 data,
+                props: meta["properties"].clone(),
+                trashed: false,
             });
             json(&mut conn, 200, json!({ "id": id }))
         }
@@ -338,6 +358,17 @@ fn serve(mut conn: std::net::TcpStream, st: &Arc<Mutex<State>>) {
             match s.files.iter_mut().find(|f| f.id == id) {
                 Some(f) => {
                     f.data = body;
+                    json(&mut conn, 200, json!({ "id": id }))
+                }
+                None => not_found(&mut conn),
+            }
+        }
+        ("PATCH", p) if p.starts_with("/drive/v3/files/") => {
+            let id = id_of_path(p);
+            let meta: J = serde_json::from_slice(&req.body).unwrap_or(J::Null);
+            match s.files.iter_mut().find(|f| f.id == id) {
+                Some(f) => {
+                    f.trashed = meta["trashed"].as_bool() == Some(true);
                     json(&mut conn, 200, json!({ "id": id }))
                 }
                 None => not_found(&mut conn),
@@ -353,6 +384,8 @@ fn serve(mut conn: std::net::TcpStream, st: &Arc<Mutex<State>>) {
                 parent: meta["parents"][0].as_str().unwrap_or("root").into(),
                 mime: meta["mimeType"].as_str().unwrap_or("").into(),
                 data: vec![],
+                props: J::Null,
+                trashed: false,
             });
             json(&mut conn, 200, json!({ "id": id }))
         }
@@ -452,6 +485,8 @@ fn keys_pages_through_the_folder_and_skips_what_is_not_a_blob() {
                 parent: parent.into(),
                 mime: "text/plain".into(),
                 data: vec![],
+                props: J::Null,
+                trashed: false,
             });
         }
         st.list_calls = 0;
@@ -589,29 +624,6 @@ fn probe_and_create_folder() {
 }
 
 #[test]
-fn the_setting_is_validated_and_the_two_places_cannot_both_be_set() {
-    assert!(open_with("memory:", None, None).is_ok());
-    assert!(
-        open_with("memory:", Some(" "), Some(" ")).is_ok(),
-        "blank settings are unset"
-    );
-    let e = open_with("memory:", Some("/tmp/x"), Some("gdrive://abc"))
-        .err()
-        .unwrap();
-    assert!(e.contains("both set"), "{e}");
-    let e = open_with("memory:", None, Some("s3://bucket"))
-        .err()
-        .unwrap();
-    assert!(e.contains("gdrive://"), "{e}");
-    let e = open_with("memory:", None, Some("gdrive://bad/id"))
-        .err()
-        .unwrap();
-    assert!(e.contains("folder id"), "{e}");
-    let e = open_with("memory:", None, Some("gdrive://")).err().unwrap();
-    assert!(e.contains("folder id"), "{e}");
-}
-
-#[test]
 fn the_catalogue_backup_and_restore_work_over_drive_unchanged() {
     let fake = Fake::start();
     let drive: Arc<dyn BlobBytes> = Arc::new(fake.store());
@@ -741,4 +753,87 @@ fn authorize_refuses_a_wrong_state_a_denial_a_bad_scope_and_a_silent_browser() {
     o.wait = Duration::from_millis(300);
     let e = authorize(&o, &mut |_| {}).unwrap_err();
     assert!(e.contains("no answer"), "{e}");
+}
+
+/// A store as the File storage page makes it: real names, in a shared drive.
+fn shared(fake: &Fake) -> DriveBytes {
+    DriveBytes::new(Config {
+        readable: true,
+        shared_drive: Some("0ASharedDrive".into()),
+        ..fake.config()
+    })
+    .unwrap()
+}
+
+fn all(r: Option<Box<dyn Read + Send>>) -> Vec<u8> {
+    let mut out = Vec::new();
+    r.unwrap().read_to_end(&mut out).unwrap();
+    out
+}
+
+#[test]
+fn a_folder_people_open_has_the_real_names_and_the_store_still_finds_its_files() {
+    let fake = Fake::start();
+    let store = shared(&fake);
+    let named = |name| Named {
+        name,
+        content_type: "application/pdf",
+    };
+    // Two files may have the same name; a file without one still gets something to read.
+    for (n, body, name) in [
+        (1, "one", "Contract.pdf"),
+        (2, "two", "Contract.pdf"),
+        (3, "three", " "),
+    ] {
+        store
+            .put_named(&key(n), body.as_bytes(), named(name))
+            .unwrap();
+    }
+    {
+        let mut s = fake.st.lock().unwrap();
+        let names: Vec<_> = s.files.iter().skip(1).map(|f| f.name.clone()).collect();
+        assert_eq!(names[..2], ["Contract.pdf", "Contract.pdf"]);
+        assert!(names[2].starts_with("file "), "{names:?}");
+        // Somebody renames one and adds a file of their own.
+        s.files[1].name = "Signed contract.pdf".into();
+        s.files.push(File {
+            id: "theirs".into(),
+            name: "Holiday.jpg".into(),
+            parent: FOLDER.into(),
+            mime: "image/jpeg".into(),
+            data: vec![],
+            props: J::Null,
+            trashed: false,
+        });
+    }
+    // A fresh store remembers no ids and has to ask.
+    let again = shared(&fake);
+    assert_eq!(all(again.open(&key(1)).unwrap()), b"one");
+    assert_eq!(all(again.open(&key(2)).unwrap()), b"two");
+    let mut keys = again.keys().unwrap();
+    keys.sort();
+    let mut want = vec![key(1), key(2), key(3)];
+    want.sort();
+    assert_eq!(keys, want, "their own file is not one of obop's");
+}
+
+#[test]
+fn a_content_manager_of_a_shared_drive_deletes_into_the_bin() {
+    let fake = Fake::start();
+    let store = shared(&fake);
+    store.put(&key(1), b"one").unwrap();
+    let id = fake.st.lock().unwrap().files[1].id.clone();
+    // Answers: the search for the file, then the refused delete.
+    let found = json!({"files": [{"id": id, "name": "x"}]}).to_string();
+    let refused = r#"{"error":{"message":"insufficient permissions"}}"#;
+    fake.fail_next(200, &found);
+    fake.fail_next(403, refused);
+    assert!(store.delete(&key(1)).unwrap());
+    assert!(fake.st.lock().unwrap().files[1].trashed);
+    assert!(store.open(&key(1)).unwrap().is_none());
+    // In My Drive a refusal stays a refusal.
+    let mine = DriveBytes::new(fake.config()).unwrap();
+    fake.fail_next(200, &found);
+    fake.fail_next(403, refused);
+    assert!(mine.delete(&key(1)).is_err());
 }

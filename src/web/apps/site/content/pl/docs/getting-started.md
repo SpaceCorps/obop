@@ -1,10 +1,10 @@
 ---
 title: "Pierwsze kroki"
 description: "Uruchom pierwszą instancję obop: samodzielnie w Dockerze z PostgreSQL albo lokalnie z SQLite. Potem zainstaluj aplikację, utwórz rekordy i zaproś agenta."
-lead: "Dwa sposoby uruchomienia obop: w Dockerze z PostgreSQL albo z lokalnej kompilacji do pracy deweloperskiej. SpaceCorps nie hostuje jeszcze obop dla innych."
+lead: "Dwa sposoby uruchomienia obop: w Dockerze z PostgreSQL albo z lokalnej kompilacji do pracy deweloperskiej. Aby najpierw się rozejrzeć, uruchom bezpłatną wersję próbną."
 ---
 
-SpaceCorps nie hostuje jeszcze obop dla innych, więc uruchamiasz obop samodzielnie. Planowane są bezpłatna piaskownica (sandbox) z przykładowymi danymi i płatny hosting na serwerach dedykowanych; żadne z nich nie jest jeszcze dostępne i nie obiecujemy żadnego terminu. Zobacz [Cennik](/pricing/) i [plan rozwoju](/roadmap/).
+Możesz uruchomić obop samodzielnie, jak opisano niżej, albo najpierw rozejrzeć się w bezpłatnej wersji próbnej na serwerze SpaceCorps: wybierz „Wypróbuj za darmo” u góry tej strony. Wersja próbna nie wymaga karty, służy do wypróbowania obop, a nie do prawdziwych danych, i jest usuwana po zakończeniu. Płatny hosting na serwerach dedykowanych jest planowany; nie jest jeszcze dostępny i nie obiecujemy żadnego terminu. Zobacz [Cennik](/pricing/) i [plan rozwoju](/roadmap/).
 
 ## Opcja 1: własny hosting w Dockerze z PostgreSQL
 
