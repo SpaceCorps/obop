@@ -17,7 +17,7 @@ Nothing here is a real business or a real invoice.
 | 03-valid-cii-two-vat-rates.xml | ok | 19 % and 7 %, two tax breakdowns |
 | 04-valid-cii-credit-note.xml | ok | credit note (type 381) referring to RE-2026-4711 |
 | 05-error-wrong-total.xml | error | grand total 1200.00 ≠ 1000.00 + 190.00 (BR-CO-15) |
-| 06-error-no-due-date-no-terms.xml | error | amount due without due date or payment terms (BR-CO-25) |
+| 06-error-no-due-date-no-terms.xml | ok, with a warning | amount due without due date or payment terms (BR-CO-25); a warning because CEN removed BR-CO-25 from its validator in 1.3.17 |
 | 07-duplicate-of-01.xml | duplicate | same seller VAT id and number as 01 |
 | 08-not-an-einvoice.xml | error | valid XML, but not an invoice |
 | 09-broken-xml.xml | error | cut-off file: the reader must fail cleanly |
@@ -25,7 +25,7 @@ Nothing here is a real business or a real invoice.
 | 11-valid-ubl-se-credit-note.xml | ok | Peppol BIS 3.0 UBL `CreditNote` (type 381) referring to F-2026-1001, no due date |
 | 12-valid-ubl-se-reverse-charge.xml | ok | Swedish seller, German buyer: reverse charge (category AE, 0 %), `VATEX-EU-AE` and reason text |
 
-`expected.json` says, per file, what a reader should return: number, dates, seller, buyer, lines, and net, VAT, gross and amount due **in minor units** (cents for EUR, öre for SEK; both have two decimal places). The errors of 05 and 06 are rule checks and 07 is a duplicate: the reader reads all three, and a later step refuses them.
+`expected.json` says, per file, what a reader should return: number, dates, seller, buyer, lines, and net, VAT, gross and amount due **in minor units** (cents for EUR, öre for SEK; both have two decimal places). 05 breaks a rule (BR-CO-15), 06 gets a warning (BR-CO-25) and 07 is a duplicate: the reader reads all three; validation refuses 05, warns about 06, and the duplicate check will refuse 07.
 
 ## The Swedish samples and the rules they follow
 
