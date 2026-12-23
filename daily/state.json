@@ -107,6 +107,18 @@
   "sign-and-documents": {
    "date": "2026-12-22",
    "slug": "sign-and-documents-pdf-signing"
+  },
+  "mobile-and-mileage-app": {
+   "date": "2026-12-23",
+   "slug": "obop-mileage-app-gps-trip-tracking"
+  },
+  "pricing-and-hosting-plan": {
+   "date": "2026-12-23",
+   "slug": "obop-pricing-and-hosting"
+  },
+  "equipment-register": {
+   "date": "2026-12-23",
+   "slug": "obop-equipment-register"
   }
  }
 }

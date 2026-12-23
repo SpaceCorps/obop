@@ -322,6 +322,96 @@
     "docs/DEPLOY.md",
     "src/web/apps/site/data/hosting.ts"
    ]
+  },
+  {
+   "id": "equipment-register",
+   "kind": "feature",
+   "angle": "The Equipment package: company devices, who holds them, repair, retire and lost",
+   "sources": [
+    "src/packages/equipment.toml",
+    "src/crates/obop/src/equipment_items_tests.rs"
+   ]
+  },
+  {
+   "id": "google-sign-in",
+   "kind": "security",
+   "angle": "Sign in with Google on the hosted control plane: what is built and what must be set up",
+   "sources": [
+    "src/crates/kernel/obop-platform/src/google.rs",
+    "src/crates/kernel/obop-http/src/platform_google.rs",
+    "docs/DEPLOY.md"
+   ]
+  },
+  {
+   "id": "e-invoice-validation",
+   "kind": "feature",
+   "angle": "Checking an e-invoice against rules: what obop-edi validates and what it does not",
+   "sources": [
+    "src/crates/kernel/obop-edi/src/validate.rs",
+    "src/testdata/e-invoices/README.md"
+   ]
+  },
+  {
+   "id": "import-from-openapi",
+   "kind": "how-to",
+   "angle": "Importing work from another system's OpenAPI description with obop-import-oas",
+   "sources": [
+    "src/crates/modules/obop-import-oas"
+   ]
+  },
+  {
+   "id": "inventory-and-stock",
+   "kind": "feature",
+   "angle": "The Inventory package: stock, moves and what is not modelled",
+   "sources": [
+    "src/packages/inventory.toml",
+    "docs/spec/supply-chain.md"
+   ]
+  },
+  {
+   "id": "purchase-orders",
+   "kind": "feature",
+   "angle": "The Purchase package: from order to receipt and its limits",
+   "sources": [
+    "src/packages/purchase.toml",
+    "docs/spec/supply-chain.md"
+   ]
+  },
+  {
+   "id": "projects-and-timesheets",
+   "kind": "how-to",
+   "angle": "Projects and Timesheets: tracking work and hours",
+   "sources": [
+    "src/packages/projects.toml",
+    "src/packages/timesheets.toml",
+    "docs/spec/services.md"
+   ]
+  },
+  {
+   "id": "field-service-jobs",
+   "kind": "feature",
+   "angle": "Field service in obop: visits, technicians and what is planned",
+   "sources": [
+    "src/packages/field_service.toml",
+    "docs/spec/services.md"
+   ]
+  },
+  {
+   "id": "file-storage-options",
+   "kind": "self-hosting",
+   "angle": "Where uploaded files are stored: database, directory, S3 bucket or Google Drive",
+   "sources": [
+    "docs/DEPLOY.md",
+    "docs/GOOGLE-DRIVE-SETUP.md"
+   ]
+  },
+  {
+   "id": "knowledge-base-package",
+   "kind": "feature",
+   "angle": "The Knowledge package: articles for the team and what it does not do",
+   "sources": [
+    "src/packages/knowledge.toml"
+   ]
   }
  ]
 }
