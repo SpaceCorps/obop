@@ -1,0 +1,62 @@
+# Puts the daily blog posts on obop.dev (docs/DEPLOY.md "The daily posts go live by themselves").
+#
+# obop.dev does not follow main: a deploy takes everything that is on main, so it is a decision. The
+# owner made it once for the daily blog task (2026-12-23): when `ci` and `image` have both passed
+# for the newest commit of main and a daily post of it is not on obop.dev, this job tries the image
+# out, lets Sliplane deploy it and looks at the live site. No other merge deploys anything.
+#
+# By hand ("Run workflow", or `gh workflow run deploy.yml`): everything is checked and nothing is
+# changed; with `deploy` ticked, main goes live whether posts wait or not. That is for the
+# administrators of the repository only.
+#
+# Actions are pinned by commit SHA (docs/ENGINEERING.md 2.3).
+name: deploy
+on:
+  # Whichever of the two ends last finds both passed. The run that started this one is not looked
+  # at: the script asks about main itself.
+  workflow_run:
+    workflows: [ci, image]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Put main on obop.dev (left empty, nothing is changed)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+  deployments: read
+# One deploy at a time. A look by hand has a group of its own: in this one it could push out a
+# deploy that waits its turn.
+concurrency:
+  group: deploy-obop-dev${{ github.event_name == 'workflow_dispatch' && !inputs.deploy && '-look' || '' }}
+  cancel-in-progress: false
+
+jobs:
+  obop-dev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+    steps:
+      # main as it is now: a run that is started again would get the files of its first time.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+      - name: Do posts wait, and is main tested and built?
+        id: decide
+        run: src/deploy/deploy-obop-dev.sh decide
+      - name: Start the image here as the control plane
+        if: steps.decide.outputs.go == 'true'
+        env:
+          HEAD_SHA: ${{ steps.decide.outputs.head }}
+        run: src/deploy/deploy-obop-dev.sh rehearse
+      - name: Deploy, and look at obop.dev
+        if: steps.decide.outputs.go == 'true' && (github.event_name == 'workflow_run' || inputs.deploy)
+        env:
+          HEAD_SHA: ${{ steps.decide.outputs.head }}
+          SLIPLANE_DEPLOY_HOOK_URL: ${{ secrets.SLIPLANE_DEPLOY_HOOK_URL }}
+        run: src/deploy/deploy-obop-dev.sh deploy
