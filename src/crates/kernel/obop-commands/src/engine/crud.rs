@@ -1023,7 +1023,8 @@ fn act(
             return Err(hints::need_message(def, cmd, n));
         }
     }
-    let mut patch = run_action(eng, actor, unit, def, cmd, id, 0)?;
+    let call_now = obop_command_api::input::now_of(input);
+    let mut patch = run_action(eng, actor, unit, def, cmd, id, 0, call_now)?;
     seq::check_unique(unit, &look)?;
     // The answer names what the move changed, the stamped fields included.
     for (k, v) in stamped {

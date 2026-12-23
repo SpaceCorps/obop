@@ -50,6 +50,18 @@ pub(crate) fn system_clock() -> ClockFn {
 /// The time zone settings of the instance (D72): the database and the platform zone.
 pub(crate) type SharedZones = Arc<RwLock<Arc<Zones>>>;
 
+/// The clock in microseconds since the epoch: the system time, or whole seconds of the clock a
+/// test set (`replaced`). The one reading of `Engine::now_micros` and of the instant the
+/// dispatcher stamps into a call (D88 Decision 7), so the two cannot differ.
+pub(crate) fn micros_of(now: impl Fn() -> i64, replaced: bool) -> i64 {
+    if replaced {
+        return now().saturating_mul(1_000_000);
+    }
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_micros() as i64)
+}
+
 /// Everything the generated handlers share.
 #[derive(Clone)]
 pub(crate) struct Engine {
@@ -87,12 +99,7 @@ impl Engine {
 
     /// The current time in microseconds since the epoch.
     pub fn now_micros(&self) -> i64 {
-        if self.clock_replaced.load(Ordering::Relaxed) {
-            return self.now().saturating_mul(1_000_000);
-        }
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_micros() as i64)
+        micros_of(|| self.now(), self.clock_replaced.load(Ordering::Relaxed))
     }
 
     pub fn zones(&self) -> Arc<Zones> {
