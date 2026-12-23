@@ -13,8 +13,9 @@
 //! * All of it is state on the record (`provision_attempts`, `next_attempt_at`, `lease_until`),
 //!   so a restart, or a thread that panicked, loses nothing: whoever finds a `provisioning` or
 //!   `deleting` record whose lease ran out takes it up again, as a failed attempt.
-//! * An instance without a subscription (the free mode of a local trial) is not retried: it fails
-//!   at once and the person deletes it.
+//! * An instance without a subscription (a free trial, or the free mode of local development) is
+//!   not retried: it fails at once and the person deletes it. An attempt that a restart cut off is
+//!   not such a failure: it is made again, for these too.
 //!
 //! The reason a set-up failed is kept on the record in `failure` (secrets taken out) and in the
 //! log. The customer sees a neutral sentence in `error`, never the provisioner's own text.
@@ -40,6 +41,9 @@ pub const AWAITING_PAYMENT_MAX_AGE_SECS: u64 = 48 * 3600;
 /// looked at.
 pub const AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS: u64 = 21 * 24 * 3600;
 
+/// Why an attempt counts as failed when the process stopped in the middle of it. Nobody refused
+/// anything, so it is made again whoever pays (`attempt_failed`).
+const INTERRUPTED: &str = "the attempt before was interrupted";
 /// The phase text while a set-up is being retried.
 pub const RETRYING: &str = "Setting up your instance";
 /// What a customer reads when a paid set-up was given up and the subscription is cancelled.
@@ -387,7 +391,7 @@ impl Platform {
         let mut interrupted = claim.interrupted;
         loop {
             let outcome = if std::mem::take(&mut interrupted) {
-                Err("the attempt before was interrupted".to_string())
+                Err(INTERRUPTED.to_string())
             } else {
                 self.attempt(id)
             };
@@ -498,8 +502,9 @@ impl Platform {
     /// the provisioner was asked (`NO_LONGER_SET_UP`): that key was given its fate (blocked, or
     /// deleted) where it was made, and stays as it is.
     pub(crate) fn attempt_failed(self: &Arc<Self>, id: &str, reason: &str) -> Next {
-        // Read before the text is redacted: it is a decision, not a message.
+        // Read before the text is redacted: these are decisions, not messages.
         let stopped_on_purpose = reason == crate::NO_LONGER_SET_UP;
+        let interrupted = reason == INTERRUPTED;
         let reason = redact(reason);
         let Ok(Some(f)) = patient(|| self.backend.get(TABLE, id)) else {
             return Next::Over;
@@ -530,7 +535,9 @@ impl Platform {
         // Every write below is made only while the record is still `provisioning`: the
         // subscription can end during the clean-up, and the record is then the customer's.
         let still = [("status", J::from("provisioning"))];
-        if paid && n < MAX_ATTEMPTS {
+        // A set-up nobody pays for is not tried again when it fails; one that a restart cut off
+        // has not failed, and a deploy of the control plane is such a restart.
+        if (paid || interrupted) && n < MAX_ATTEMPTS {
             let delay = policy.delay_after(n);
             p.insert("phase".into(), J::from(RETRYING));
             p.insert("error".into(), J::from(""));

@@ -381,6 +381,82 @@ fn a_trial_that_failed_to_set_up_is_taken_away_when_its_time_is_up() {
     wait_gone(&r.p, &tok, &i.id);
 }
 
+/// The control plane after a stop in the middle of the set-up of `id`: the record is still
+/// `provisioning`, `attempts` of them counted so far, its half-made service exists, and the
+/// process that takes over has no thread for it. The lease of the stopped one has just run out.
+fn stopped_in_the_middle(r: &Rig, id: &str, attempts: u64) -> Arc<Platform> {
+    r.p.patch(
+        id,
+        &[
+            ("status", J::from("provisioning")),
+            ("provision_attempts", J::from(attempts)),
+            ("lease_until", J::from(T0 + 300)),
+            ("attempt_started_at", J::from(T0)),
+        ],
+    )
+    .unwrap();
+    let backend = r.p.backend.clone();
+    let p = Platform::new(
+        Arc::new(Auth::with_test_params(backend.clone())),
+        backend,
+        r.fake.clone(),
+    );
+    p.set_retry_policy(recovery::RetryPolicy::instant());
+    p.set_clock(T0 + 299);
+    assert_eq!(p.recover(), 0, "the other process may still be alive");
+    p.set_clock(T0 + 300);
+    p
+}
+
+#[test]
+fn a_trial_whose_set_up_a_restart_cut_off_is_set_up_again() {
+    let r = rig(policy(14, 10, 5));
+    // Like Sliplane: a second service of the same name is refused, so the half-made one of the
+    // attempt that was cut off has to be gone first.
+    *r.fake.strict_names.lock().unwrap() = true;
+    let tok = account(&r, "ada@example.test");
+    let i = start(&r, &tok, "acme");
+    let p = stopped_in_the_middle(&r, &i.id, 0);
+    assert_eq!(p.recover(), 1);
+    let again = wait_for(&p, &tok, &i.id, "running");
+    assert_eq!((again.error.as_str(), again.plan.as_str()), ("", "trial"));
+    assert_eq!(*r.fake.create_calls.lock().unwrap(), 2);
+    let f = p.backend.get(TABLE, &i.id).unwrap().unwrap();
+    assert_eq!(f["provision_attempts"], J::from(1u64));
+    assert_eq!(
+        f["trial_ends_at"],
+        J::from(T0 + 14 * DAY),
+        "the restart does not make the trial longer or shorter"
+    );
+}
+
+#[test]
+fn a_trial_that_was_cut_off_is_not_tried_for_ever() {
+    // The attempt after the restart fails by itself: the end, as for every trial.
+    let r = rig(policy(14, 10, 5));
+    let tok = account(&r, "ada@example.test");
+    let i = start(&r, &tok, "acme");
+    *r.fake.fail_with.lock().unwrap() = Some("no capacity".into());
+    let p = stopped_in_the_middle(&r, &i.id, 0);
+    assert_eq!(p.recover(), 1);
+    let failed = wait_for(&p, &tok, &i.id, "failed");
+    assert_eq!(failed.error, recovery::SETUP_FAILED);
+    assert_eq!(*r.fake.create_calls.lock().unwrap(), 2);
+
+    // A control plane that stops in the middle of every attempt: the sixth is the last.
+    let r = rig(policy(14, 10, 5));
+    let tok = account(&r, "ada@example.test");
+    let i = start(&r, &tok, "acme");
+    let p = stopped_in_the_middle(&r, &i.id, recovery::MAX_ATTEMPTS - 1);
+    assert_eq!(p.recover(), 1);
+    wait_for(&p, &tok, &i.id, "failed");
+    assert_eq!(
+        *r.fake.create_calls.lock().unwrap(),
+        1,
+        "no attempt after the last"
+    );
+}
+
 #[test]
 fn a_set_up_that_failed_holds_no_place_but_a_deletion_that_failed_does() {
     // One place on the server, and a provider that is down.
