@@ -2263,7 +2263,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 *5. What a `past_due` instance keeps (PROPOSED default).* It runs on, and keeps its AI for 7 days (`OBOP_PAST_DUE_AI_DAYS`, 0 to 90); then its key is blocked until the money has come. The reason for the difference: a business that cannot open its books because a card ran out loses more than the price of a month, while the AI allowance is money spent at the model provider each day.
 
-*6. A plan whose price is wrong is not sold.* Each configured price is compared with the plan table after the start and every 6 hours (amount, currency, monthly, not metered or tiered, active). The server starts all the same and sells the other plans, because the instances that run need it more than the sale does; an alert names the setting.
+*6. A plan whose price is wrong is not sold.* Each configured price is compared with the plan table after the start and every 6 hours (amount, currency, monthly, not metered or tiered, active). The server starts all the same and sells the other plans, because the instances that run need it more than the sale does; an alert names the setting. Which plan an instance has is judged by what its price costs, and by the setting only when it costs what no plan does.
 
 *7. Money for nothing is flagged once, and refunded by hand.* A payment for an instance that was never made, for one that is gone, after the end of its subscription, or a second time gets `refund_due`, `refund_for` and one alert. A late or repeated event of something the person had flags nothing (Z47). The control plane still refunds nothing by itself (Z5 is the owner's).
 
@@ -2271,7 +2271,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `obop-stripe-read-tests` (the answers of Stripe in both shapes), and in `obop-platform` `pay_tests.rs`, `settle_tests.rs` and `prices_tests.rs` (every order of events, clicks, stops and deletions that was thought of, against a stand-in that keeps a state of its own), `billing.rs` (the requests), `crates/obop/tests/identity/platform_hosted_tests.rs` (over HTTP), `web/apps/platform/src/pay.test.tsx` and `web/packages/e2e/tests/pay.spec.ts` (the sign-up app).
 
-**Open items.** (O1) Nothing here ran against a real Stripe, not in test mode either; Z17 lists the rehearsal. (O2) The 7 days of point 5 are the owner's to confirm. (O3) A suspended instance whose subscription has ended cannot be paid again. (O4) The open invoices of a subscription that ended are not voided; a payment of one is flagged.
+**Open items.** (O1) Nothing here ran against a real Stripe, not in test mode either; Z17 lists the rehearsal. (O2) The 7 days of point 5 are the owner's to confirm. (O3) A suspended instance whose subscription has ended cannot be paid again. (O4) The open invoices of a subscription that ended are not voided; a payment of one is flagged. (O5) A payment that is given back at Stripe (a refund by hand, a card dispute, a bank debit returned weeks later) changes nothing here, because its invoice stays paid; the operator ends such an instance by hand.
 
 #### D115 The life of a free trial and of an account on the control plane
 **Status** PROPOSED (2026-12-24). Built on the branch `feat/trial-life`. Nothing is ratified, and it amends no ruling: OR-53 has the trial, D110 (PROPOSED) the plans, and the hosted service is planned, not offered or charged. **Reversibility** two-way door: no migration step, and without Stripe settings part 1 does not exist.

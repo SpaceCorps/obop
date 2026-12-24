@@ -7,6 +7,7 @@ use billing::{Call as StripeCall, FakeStripe};
 use llmproxy::{Call as ProxyCall, FakeProxy};
 use obop_http::platform_billing::HookError;
 use obop_storage::testing::{Flaky, Mode};
+use obop_stripe_read::Bill;
 use provision::Fake;
 
 const T0: u64 = 1_900_000_000;
@@ -583,6 +584,50 @@ fn a_second_subscription_for_an_instance_is_ended_and_its_money_is_flagged() {
 }
 
 #[test]
+fn money_that_comes_while_a_second_subscription_is_being_ended_is_flagged() {
+    let r = rig();
+    let (i, _) = r.running("acme-shop");
+    // Its payment is on its way when it is looked at, and there before it is ended.
+    let stripe = r.stripe.clone();
+    r.stripe
+        .after_the_next("subscription", move || stripe.bill("sub_other", Bill::Paid));
+    let page = |event: &str| {
+        r.deliver(
+            event,
+            "checkout.session.completed",
+            json!({"id": "cs_other", "client_reference_id": i.id, "customer": "cus_other", "subscription": "sub_other", "mode": "subscription", "payment_status": "unpaid"}),
+        )
+        .unwrap()
+    };
+    page("evt_x");
+    assert_eq!(r.cancels("sub_other"), 1);
+    assert_eq!(r.text(&i.id, "refund_for"), "sub_other");
+    assert_eq!(r.alerts_with("was paid for a second time"), 1);
+    page("evt_y");
+    r.invoice_paid("evt_z", "sub_other", T0);
+    assert_eq!(r.alerts_with("refund due"), 1, "said once");
+    assert_eq!(r.status(&i.id), "running");
+}
+
+#[test]
+fn a_second_subscription_that_was_paid_and_is_over_by_now_is_flagged_too() {
+    let r = rig();
+    let (i, _) = r.running("acme-shop");
+    // The event comes late: somebody ended that subscription in the Dashboard meanwhile.
+    r.stripe.tell("sub_other", |_| {});
+    r.stripe.bill("sub_other", Bill::Paid);
+    r.stripe.tell("sub_other", |s| {
+        s.status = "canceled".into();
+        s.ended_at = Some(T0);
+    });
+    r.finished("evt_x", &i.id, "cs_other", "sub_other");
+    r.finished("evt_y", &i.id, "cs_other", "sub_other");
+    assert_eq!(r.text(&i.id, "refund_for"), "sub_other");
+    assert_eq!(r.alerts_with("refund due"), 1, "{:?}", r.p.alerts());
+    assert_eq!(r.cancels("sub_other"), 0, "there is nothing to end");
+}
+
+#[test]
 fn money_for_an_instance_that_is_paid_at_no_price_of_ours_starts_nothing() {
     let r = rig();
     let (i, _) = r.new_instance("acme-shop");
@@ -736,7 +781,79 @@ fn debts_from_before_their_time_was_kept_start_to_count_when_they_are_seen() {
     );
 }
 
-// ---- what a set-up that was given up leaves -----------------------------------------------------
+// ---- a set-up that was cut off, and one that was given up ----------------------------------------
+
+#[test]
+fn an_instance_whose_payments_stopped_before_it_was_made_is_set_up_when_they_go_on() {
+    let r = rig();
+    let mut gate = r.fake.fail_with.lock().unwrap();
+    let (i, _) = r.new_instance("acme-shop");
+    let page = r.page(&i.id);
+    r.stripe.finish(&page, "sub_1", true);
+    r.finished("evt_1", &i.id, &page, "sub_1");
+    while *r.fake.create_calls.lock().unwrap() == 0 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // The subscription is paused while the first attempt is on its way, and that attempt fails.
+    let says = |event: &str, status: &str| {
+        r.stripe.tell("sub_1", |s| s.status = status.into());
+        r.deliver(
+            event,
+            "customer.subscription.updated",
+            json!({"id": "sub_1"}),
+        )
+        .unwrap();
+    };
+    says("evt_2", "paused");
+    *gate = Some("no capacity".into());
+    drop(gate);
+    r.wait(&i.id, "suspended");
+    assert_eq!(r.text(&i.id, "url"), "");
+    // It goes on and is paid: there is nothing to bring back, so the instance is made.
+    r.fake.fail_with.lock().unwrap().take();
+    says("evt_3", "active");
+    r.wait(&i.id, "running");
+    assert_eq!(r.text(&i.id, "url"), "https://acme-shop.fake.test");
+    assert_eq!(r.proxy.live_keys().len(), 1);
+    assert_eq!(r.p.alerts(), Vec::<String>::new());
+    assert!(!r.refund_due(&i.id));
+}
+
+#[test]
+fn a_set_up_that_is_still_under_way_when_the_payments_go_on_ends_with_an_open_key() {
+    let r = rig();
+    let gate = r.fake.fail_with.lock().unwrap();
+    let (i, _) = r.new_instance("acme-shop");
+    let page = r.page(&i.id);
+    r.stripe.finish(&page, "sub_1", true);
+    r.finished("evt_1", &i.id, &page, "sub_1");
+    while *r.fake.create_calls.lock().unwrap() == 0 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // Paused and paid again, all while the first attempt is on its way.
+    for (event, status) in [("evt_2", "paused"), ("evt_3", "active")] {
+        r.stripe.tell("sub_1", |s| s.status = status.into());
+        r.deliver(
+            event,
+            "customer.subscription.updated",
+            json!({"id": "sub_1"}),
+        )
+        .unwrap();
+    }
+    drop(gate);
+    r.wait(&i.id, "running");
+    let last = r.proxy.calls().into_iter().rev().find(|c| {
+        matches!(
+            c,
+            ProxyCall::Generate(_) | ProxyCall::Block(_) | ProxyCall::Unblock(_)
+        )
+    });
+    assert!(
+        matches!(last, Some(ProxyCall::Generate(_) | ProxyCall::Unblock(_))),
+        "the key of a paid instance is open: {last:?}"
+    );
+    assert_eq!(r.proxy.live_keys().len(), 1);
+}
 
 #[test]
 fn the_end_of_the_subscription_of_a_set_up_that_was_given_up_does_not_hide_the_refund() {

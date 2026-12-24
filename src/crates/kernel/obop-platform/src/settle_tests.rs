@@ -476,6 +476,27 @@ fn a_dearer_plan_at_a_wrong_price_is_not_given() {
 }
 
 #[test]
+fn two_price_ids_mixed_up_in_the_settings_take_no_plan_from_anybody() {
+    let r = rig();
+    // The setting of Solo names the price of Business, and the other way round.
+    for (name, plan, id) in [
+        ("acme-shop", "business", "price_solo"),
+        ("beta-shop", "solo", "price_business"),
+    ] {
+        let (i, sub) = r.running(name, plan);
+        r.stripe.tell(&sub, |s| s.price.id = id.into());
+        r.nudge(&format!("evt_{name}"), &sub);
+        let now = r.get(&i.id);
+        assert_eq!(
+            (now.plan.as_str(), now.pending_plan.as_str(), now.payment),
+            (plan, "", ""),
+            "everybody has what they pay for"
+        );
+    }
+    assert_eq!(r.proxy_calls(|c| matches!(c, ProxyCall::Update(..))), 0);
+}
+
+#[test]
 fn an_upgrade_that_wants_the_person_leads_to_stripes_page_and_counts_when_it_is_paid() {
     let r = rig();
     let (i, sub) = r.running("acme-shop", "solo");
