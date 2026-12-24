@@ -13,7 +13,7 @@ description = "ID, die die App beim Drücken von Start erzeugt (eine zufällige 
 
 [labels.de.model.mileage_trip.field.driver]
 label = "Fahrer"
-description = "Login der Person, die die Fahrt aufgezeichnet hat; der Server setzt den Aufrufer ein"
+description = "Benutzername der Person, die die Fahrt aufgezeichnet hat; der Server setzt den Aufrufer ein"
 
 [labels.de.model.mileage_trip.field.vehicle]
 label = "Fahrzeug"
@@ -86,7 +86,7 @@ description = "Warum der Prüfer die Fahrt ablehnt; wird in der Prüfung vor dem
 
 [labels.de.model.mileage_trip.field.reviewed_by]
 label = "Geprüft von"
-description = "Login des Prüfers, der die Fahrt bestätigt oder abgelehnt hat, oder der Person, die den Vorschlag eines Agenten dazu genehmigt hat"
+description = "Benutzername des Prüfers, der die Fahrt bestätigt oder abgelehnt hat, oder der Person, die den Vorschlag eines Agenten dazu genehmigt hat"
 
 [labels.de.model.mileage_trip.field.confirmed_at]
 label = "Bestätigt am"
@@ -177,7 +177,7 @@ description = "Geschwindigkeit über Grund in Metern pro Sekunde, wenn das Telef
 
 [labels.de.model.mileage_point.field.driver]
 label = "Fahrer"
-description = "Login des Fahrers der Fahrt; der Server setzt ihn aus der Fahrt"
+description = "Benutzername des Fahrers; der Server übernimmt ihn aus der Fahrt"
 
 [labels.de.model.mileage_trip.section.trip]
 label = "Fahrt"

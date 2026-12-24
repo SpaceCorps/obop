@@ -223,7 +223,7 @@ description = "Der Mitarbeiter, der die Abteilung leitet"
 
 [labels.de.model.hr_employee.field.user]
 label = "obop-Benutzer"
-description = "Der obop-Benutzername (Login) der Person, falls vorhanden: Abwesenheiten für diesen Mitarbeiter gehören diesem Benutzer, und ein neuer Abwesenheitsantrag dieses Benutzers beginnt mit diesem Mitarbeiter. Ein Login gehört zu höchstens einem Mitarbeiter"
+description = "Der obop-Benutzername der Person, falls vorhanden: Abwesenheiten für diesen Mitarbeiter gehören diesem Benutzer, und ein neuer Abwesenheitsantrag dieses Benutzers beginnt mit diesem Mitarbeiter. Ein Benutzername gehört zu höchstens einem Mitarbeiter"
 
 [labels.de.model.hr_employee.filter.active]
 label = "Aktiv"

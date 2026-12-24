@@ -1,7 +1,7 @@
 [labels.de.module]
 name = "Unterschriften"
-description = "Dokumentvorlagen und Unterschriftsanfragen. Eine Anfrage kann auf ein PDF in Dokumente zeigen: Beim Senden wird eine exakte Kopie festgehalten, und ein Manager erstellt einen Einmal-Link, den der Unterzeichner ohne Konto öffnet, um zu lesen, den vollen Namen einzugeben und zuzustimmen. Nur eine einfache elektronische Signatur: Der Link ist die einzige Prüfung. Agenten erstellen keine Links."
-summary = "Dokumentvorlagen und Unterschriftsanfragen; ein PDF aus Dokumente per Einmal-Link unterschreiben. Einfache elektronische Signatur."
+description = "Dokumentvorlagen und Unterschriftsanfragen. Eine Anfrage kann auf ein PDF in „Dokumente“ zeigen: Beim Senden wird eine exakte Kopie festgehalten, und ein Manager erstellt einen Einmal-Link, den der Unterzeichner ohne Konto öffnet, um zu lesen, den vollen Namen einzugeben und zuzustimmen. Nur eine einfache elektronische Signatur: Der Link ist die einzige Prüfung. Agenten erstellen keine Links."
+summary = "Dokumentvorlagen und Unterschriftsanfragen; ein PDF aus „Dokumente“ per Einmal-Link unterschreiben. Einfache elektronische Signatur."
 
 [labels.de.model.sign_template]
 name = "Vorlage"
@@ -35,15 +35,15 @@ description = "Eine Aufforderung an eine Person, ein Dokument zu unterschreiben"
 
 [labels.de.model.sign_request.field.template_id]
 label = "Vorlage"
-description = "Die Dokumentvorlage zum Senden; leer bei einer Anfrage zu einem Dokument in Dokumente"
+description = "Die Dokumentvorlage zum Senden; leer bei einer Anfrage zu einem Dokument in „Dokumente“"
 
 [labels.de.model.sign_request.field.document_id]
 label = "Dokument"
-description = "Das PDF in Dokumente, das der Unterzeichner liest und unterschreibt; beim Senden der Anfrage wird sein SHA-256 berechnet und eine exakte Kopie festgehalten"
+description = "Das PDF in „Dokumente“, das der Unterzeichner liest und unterschreibt; beim Senden der Anfrage wird sein SHA-256 berechnet und eine exakte Kopie festgehalten"
 
 [labels.de.model.sign_request.field.no_document]
 label = "Ohne Dokument"
-description = "Ob die Anfrage nicht auf ein Dokument in Dokumente zeigt; eine solche Anfrage sehen alle, die Anfragen lesen dürfen, eine Anfrage zu einem Dokument nur diejenigen, die dieses Dokument sehen dürfen"
+description = "Ob die Anfrage nicht auf ein Dokument in „Dokumente“ zeigt; eine solche Anfrage sehen alle, die Anfragen lesen dürfen, eine Anfrage zu einem Dokument nur diejenigen, die dieses Dokument sehen dürfen"
 
 [labels.de.model.sign_request.field.title]
 label = "Titel"
@@ -95,7 +95,7 @@ description = "SHA-256-Hash (hex) der Datei, die zur Unterschrift gesendet wurde
 
 [labels.de.model.sign_request.field.document_file]
 label = "Festgehaltene Kopie"
-description = "Die exakte Kopie des zur Unterschrift gesendeten PDF, damit ein Austausch der Datei in Dokumente nicht ändern kann, was unterschrieben wurde; niemand hat die Gruppe, daher kann nur ein Administrator sie lesen"
+description = "Die exakte Kopie des zur Unterschrift gesendeten PDF, damit ein Austausch der Datei in „Dokumente“ nicht ändern kann, was unterschrieben wurde; niemand hat die Gruppe, daher kann nur ein Administrator sie lesen"
 
 [labels.de.model.sign_request.field.signed_at]
 label = "Zeitpunkt der Unterschrift"
@@ -157,7 +157,7 @@ done = "Als abgelaufen markiert"
 
 [labels.de.model.sign_request.action.send_document]
 label = "Dokument senden"
-description = "Eine Anfrage zu einem Dokument in Dokumente senden: berechnet den SHA-256 des PDF, hält eine exakte Kopie fest und setzt die Anfrage auf gesendet; danach den Unterschriftslink erstellen"
+description = "Eine Anfrage zu einem Dokument in „Dokumente“ senden: berechnet den SHA-256 des PDF, hält eine exakte Kopie fest und setzt die Anfrage auf gesendet; danach den Unterschriftslink erstellen"
 done = "Gesendet. Erstellen Sie als Nächstes den Unterschriftslink."
 
 [labels.de.model.sign_link]

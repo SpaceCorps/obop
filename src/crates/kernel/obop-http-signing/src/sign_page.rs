@@ -305,7 +305,8 @@ mod tests {
     /// The pages of a request that does not ask for the history, for the same input, as the code
     /// before the history rendered them (taken from `origin/main` at 0986150, before any change of
     /// this feature): the SHA-256 of the whole page, for the form, the page after signing and a
-    /// refusal. A change to the markup, the stylesheet or the texts of these pages fails it.
+    /// refusal. A change to the markup, the stylesheet or the texts of these pages fails it. The hash
+    /// of the German refusal is newer: its text was corrected on 2026-12-24.
     const BEFORE_THE_HISTORY: [(&str, &str, &str, &str); 7] = [
         (
             "en",
@@ -317,7 +318,7 @@ mod tests {
             "de",
             "6cc03defc51ddf23c8b7c3873a67d4d3fa7a1bb162742ae256031e892f68fcff",
             "9f923b401b135fc382a046fd277a2381e7186c260a06beaa089d75ce0fbe3dad",
-            "d76174b3d47b31039d055b962c3bcf251bf10116f43f02fd675983c4f4f686e5",
+            "4d4af28b869d11856eb8dfa0629561e7bf0d241ed319fd5aafdfa0e34b687840",
         ),
         (
             "fr",

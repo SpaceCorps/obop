@@ -893,7 +893,7 @@ description = "Eingabe von configure: der Text einer SVG-Datei, höchstens 256 K
 
 [labels.de.model.instance_brand.field.hide_product_docs]
 label = "Produktdokumentation ausblenden"
-description = "true oder false: Das Markenhandbuch und die Anleitung in Anpassen, im Kontomenü und in der Befehlspalette ausblenden. Aus, solange kein boolesches true gespeichert ist. Vor der Anmeldung wird es nicht gezeigt; jede angemeldete Person kann es lesen"
+description = "true oder false: Das Markenhandbuch und die Anleitung unter „Anpassen“, im Kontomenü und in der Befehlspalette ausblenden. Aus, solange kein boolesches true gespeichert ist. Vor der Anmeldung wird es nicht gezeigt; jede angemeldete Person kann es lesen"
 
 [labels.de.model.instance_brand.field.dry_run]
 label = "Probelauf"
