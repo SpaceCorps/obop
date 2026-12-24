@@ -762,7 +762,7 @@ description = "Supprime la configuration de la connexion Microsoft. Les liaisons
 
 [labels.fr.model.sso_provider.field.auto_create]
 label = "Création automatique des comptes"
-description = "Indique si une première connexion Microsoft du locataire, liée à aucun compte, crée d’elle-même un compte « Microsoft uniquement » (la connexion ouverte)"
+description = "Indique si une première connexion Microsoft du locataire qui n’est liée à aucun compte crée d’elle-même un compte « Microsoft uniquement » (la connexion ouverte)"
 
 [labels.fr.model.sso_provider.field.allowed_domains]
 label = "Domaines autorisés"
