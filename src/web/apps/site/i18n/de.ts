@@ -171,8 +171,8 @@ export const de: Messages = {
     assistantTicks: [
       "Sie wählen eine von vier Stufen, von „Nur lesen“ bis „Voll“",
       "Jede Änderung wartet auf einen Menschen, bis Sie eine Stufe wählen, die mehr erlaubt, und freigeben kann er selbst nie etwas",
-      "Benutzer, Schlüssel, Anmeldung, Personal und Lohn erreicht er nicht",
-      "Er braucht ein KI-Modell: Auf Ihrem eigenen Server verbinden Sie eines mit Ihrem eigenen Schlüssel",
+      "Benutzer, Schlüssel, Anmeldung und die App Personal erreicht er nicht",
+      "Er braucht ein KI-Modell: Auf Ihrem eigenen Server verbinden Sie eines mit Ihrem eigenen Schlüssel; in der kostenlosen Testphase gibt es keines",
     ],
     assistantCta: "Was der Assistent kann",
     assistantAlt:

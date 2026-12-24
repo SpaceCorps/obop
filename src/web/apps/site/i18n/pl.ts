@@ -171,8 +171,8 @@ export const pl: Messages = {
     assistantTicks: [
       "Wybierasz jeden z czterech poziomów, od „Tylko odczyt” do „Pełny”",
       "Każda zmiana czeka na człowieka, dopóki nie wybierzesz poziomu, który pozwala na więcej, a sam nigdy niczego nie zatwierdzi",
-      "Nie ma dostępu do użytkowników, kluczy, logowania, kadr ani płac",
-      "Potrzebuje modelu AI: na własnym serwerze łączysz go własnym kluczem",
+      "Nie ma dostępu do użytkowników, kluczy, logowania ani aplikacji Kadry",
+      "Potrzebuje modelu AI: na własnym serwerze łączysz go własnym kluczem; bezpłatna wersja próbna go nie ma",
     ],
     assistantCta: "Co robi asystent",
     assistantAlt:

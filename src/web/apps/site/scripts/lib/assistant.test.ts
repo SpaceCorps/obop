@@ -147,13 +147,13 @@ describe("the numbers and settings are those of the agent", () => {
       expect(numbers(rows(manual, /^`OBOP_AI_MODELS`$/)[0]![1]!), locale).toEqual([
         rust("settings.rs", "MAX_MODELS"),
       ]);
-      // The section of the limits is the last but one; its first two points are caps in the code.
+      // The section of the limits is the last but one; its first three points are caps in the code.
       const limits = manual
         .split(/^## /m)
         .at(-2)!
         .split("\n")
         .filter((l) => l.startsWith("- "));
-      expect(limits, locale).toHaveLength(3);
+      expect(limits, locale).toHaveLength(4);
       expect(numbers(limits[0]!), locale).toEqual([
         rust("turn.rs", "max_seconds"),
         rust("turn.rs", "max_steps"),
@@ -164,6 +164,17 @@ describe("the numbers and settings are those of the agent", () => {
         rust("chat.rs", "SENDS_PER_MINUTE"),
         rust("chat.rs", "MAX_RUNNING_TURNS"),
       ]);
+      // How many earlier messages go to the model with a question, on both pages.
+      const kept = Number(
+        /inp\.history\.iter\(\)\.rev\(\)\.take\((\d+)\)/.exec(agent("turn.rs"))![1],
+      );
+      expect(numbers(limits[2]!), locale).toEqual([kept]);
+      const sent = page(locale, "assistant")
+        .split(/^## /m)
+        .at(-2)!
+        .split("\n")
+        .find((l) => l.startsWith("- "))!;
+      expect(numbers(sent), `${locale}: what is sent with a question`).toEqual([kept]);
     });
   }
 
@@ -243,18 +254,32 @@ describe("a link to a heading of the same page finds it", () => {
 describe("the page says what is not there yet", () => {
   const PROPOSAL: Record<Locale, RegExp> = {
     en: /are a proposal\. They are not decided, not offered and not charged/,
-    de: /sind ein Vorschlag\. Sie sind nicht beschlossen, werden nicht angeboten und kosten nichts/,
+    de: /sind ein Vorschlag\. Sie sind nicht beschlossen, werden nicht angeboten und nicht berechnet/,
     fr: /sont une proposition\. Elles ne sont ni décidées, ni proposées à la vente, ni facturées/,
-    pl: /to propozycja\. Nie są postanowione, nie są oferowane i nic nie kosztują/,
+    pl: /to propozycja\. Nie są postanowione, nie są oferowane i nie pobieramy za nie opłat/,
     fi: /ovat ehdotus\. Niistä ei ole päätetty, niitä ei tarjota eikä niistä veloiteta/,
     sv: /är ett förslag\. De är inte beslutade, erbjuds inte och debiteras inte/,
     es: /son una propuesta\. No están decididos, no se ofrecen y no se cobran/,
   };
+  // The name of the free trial, whatever ending the sentence gives it.
+  const TRIAL: Record<Locale, RegExp> = {
+    en: /free trial/,
+    de: /kostenlosen Testphase/,
+    fr: /essai gratuit/,
+    pl: /bezpłatn\S+ wersj\S+ próbn/,
+    fi: /lmaisessa kokeilussa/,
+    sv: /kostnadsfria provperioden/,
+    es: /prueba gratuita/,
+  };
   for (const locale of LOCALES) {
     test(locale, () => {
-      const last = page(locale, "assistant").split(/^## /m).at(-1)!;
-      const points = last.split("\n").filter((l) => l.startsWith("- "));
+      // It stands first on the page: who reads on knows that the trial has no model and that no
+      // real one was tried. The start page says the first of the two as well.
+      const first = page(locale, "assistant").split(/^## /m)[1]!;
+      const points = first.split("\n").filter((l) => l.startsWith("- "));
       expect(points, locale).toHaveLength(3);
+      expect(points[1], locale).toMatch(TRIAL[locale]);
+      expect(messages[locale].home.assistantTicks.at(-1), locale).toMatch(TRIAL[locale]);
       expect(points[2], locale).toMatch(PROPOSAL[locale]);
       expect(points[2], locale).toContain("(/pricing/)");
     });

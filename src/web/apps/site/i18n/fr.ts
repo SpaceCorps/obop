@@ -171,8 +171,8 @@ export const fr: Messages = {
     assistantTicks: [
       "Vous choisissez l'un des quatre niveaux, de « Lecture seule » à « Total »",
       "Chaque modification attend une personne tant que vous ne choisissez pas un niveau qui permet davantage, et il ne peut jamais en approuver une lui-même",
-      "Il n'atteint ni les utilisateurs, ni les clés, ni la connexion, ni les RH, ni la paie",
-      "Il lui faut un modèle d'IA : sur votre propre serveur, vous en connectez un avec votre propre clé",
+      "Il n'atteint ni les utilisateurs, ni les clés, ni la connexion, ni l'application Ressources humaines",
+      "Il lui faut un modèle d'IA : sur votre propre serveur, vous en connectez un avec votre propre clé ; l'essai gratuit n'en a pas",
     ],
     assistantCta: "Ce que fait l'assistant",
     assistantAlt:

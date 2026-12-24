@@ -12,7 +12,7 @@ Was der Assistent kann, was er nicht erreicht und was Ihre Instanz verlässt, st
 2. Schreiben Sie eine Frage oder einen Auftrag und drücken Sie Enter. Umschalt+Enter beginnt eine neue Zeile.
 3. Lesen Sie die Antwort. Die Zeile _1 Werkzeug verwendet_ lässt sich öffnen und zeigt, welcher Befehl lief, was er bekam und was er zurückgab.
 
-Der Assistent sieht Namen, E-Mail-Adressen und andere personenbezogene Daten nur als Platzhalter. Er kann also keinen Kontakt nach dem Namen suchen: Geben Sie ihm etwas anderes, zum Beispiel den Titel eines Leads oder die Nummer eines Auftrags. In der Antwort sehen Sie wieder die echten Namen.
+In dem, was er aus Ihren Datensätzen liest, sieht der Assistent Namen, E-Mail-Adressen und andere Felder, die als personenbezogen markiert sind, nur als Platzhalter. Er kann also keinen Kontakt nach dem Namen suchen: Geben Sie ihm etwas anderes, zum Beispiel den Titel eines Leads oder die Nummer eines Auftrags. In der Antwort sehen Sie wieder die echten Namen. Was Sie schreiben, und freien Text wie Titel und Beschreibungen, sieht er so, wie er dasteht: siehe [Was Ihre Instanz verlässt](/assistant/#was-ihre-instanz-verlasst-und-wohin-es-geht).
 
 _Als ganze Seite öffnen_ zeigt denselben Chat auf einer eigenen Seite, mit Ihren früheren Chats daneben.
 
@@ -37,25 +37,25 @@ Der _Chatverlauf_ listet Ihre Chats auf. Sie können sie durchsuchen, umbenennen
 
 Sie brauchen die Berechtigung eines Administrators (`platform.admin`). Öffnen Sie _Anpassen, KI_, verschieben Sie den Regler und wählen Sie _Speichern_. Die Schaltfläche neben dem Nachrichtenfeld öffnet denselben Regler; eine Auswahl dort gilt sofort.
 
-Es gibt eine Stufe für die ganze Instanz, sie gilt also für alle. Jede Änderung der Stufe steht im Sicherheitsprotokoll.
+Es gibt eine Stufe für die ganze Instanz, sie gilt also für alle. Eine Änderung mit dem Regler steht im Sicherheitsprotokoll.
 
 ## Ein Modell verbinden
 
-Der Assistent braucht die Adresse und den Schlüssel eines Dienstes, der die Messages-API von Anthropic versteht. Tragen Sie beides auf dem Server ein und starten Sie obop neu:
+Der Assistent braucht die Adresse und den Schlüssel eines Dienstes, der die Messages-API von Anthropic versteht. Tragen Sie beides auf dem Server ein und starten Sie obop neu; wie das mit Docker geht, steht unter [Mit eigenem Schlüssel betreiben](/assistant/#mit-eigenem-schlussel-betreiben):
 
 ```bash
 OBOP_AI_BASE_URL=https://api.anthropic.com
 OBOP_AI_KEY=your-key
 ```
 
-| Variable           | Was sie bewirkt                                                                                                                                 | Wenn sie nicht gesetzt ist                                |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `OBOP_AI_BASE_URL` | Die Adresse des Modellanbieters oder eines eigenen Proxys. Sie muss mit `https` beginnen. obop schickt seine Fragen an `/v1/messages` darunter. | Der Assistent meldet _KI ist nicht eingerichtet_.         |
-| `OBOP_AI_KEY`      | Der Schlüssel für diese Adresse. obop zeigt ihn nie an und schreibt ihn in kein Protokoll.                                                      | Der Assistent meldet _KI ist nicht eingerichtet_.         |
-| `OBOP_AI_MODEL`    | Der Name des Modells.                                                                                                                           | Der erste aus `OBOP_AI_MODELS`, sonst `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`   | Eine Liste von Modellnamen, durch Kommas getrennt, höchstens 16. Ein Administrator kann dann unter _Anpassen, KI_ eines davon wählen.           | Nur das eine Modell                                       |
-| `OBOP_AI_AUTONOMY` | Die Stufe, bis ein Administrator eine wählt: `0` Nur lesen, `1` Lesen und entwerfen, `2` Assistent, `3` Voll.                                   | `2`                                                       |
-| `OBOP_AI`          | `off` nimmt den Assistenten aus der Instanz heraus. Keine Seite im Backoffice kann ihn wieder einschalten.                                      | Der Assistent ist da.                                     |
+| Variable           | Was sie bewirkt                                                                                                                                                                                                                                                                                           | Wenn sie nicht gesetzt ist                                |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `OBOP_AI_BASE_URL` | Die Adresse des Modellanbieters oder eines eigenen Proxys. Sie muss mit `https` beginnen, ein gültiges Zertifikat haben und zu einer öffentlichen IP-Adresse führen: Eine Adresse in einem privaten Netz oder auf demselben Rechner wird abgelehnt. obop schickt seine Fragen an `/v1/messages` darunter. | Der Assistent meldet _KI ist nicht eingerichtet_.         |
+| `OBOP_AI_KEY`      | Der Schlüssel für diese Adresse. obop zeigt ihn nie an und schreibt ihn in kein Protokoll.                                                                                                                                                                                                                | Der Assistent meldet _KI ist nicht eingerichtet_.         |
+| `OBOP_AI_MODEL`    | Der Name des Modells.                                                                                                                                                                                                                                                                                     | Der erste aus `OBOP_AI_MODELS`, sonst `claude-sonnet-5-5` |
+| `OBOP_AI_MODELS`   | Eine Liste von Modellnamen, durch Kommas getrennt, höchstens 16. Ein Administrator kann dann unter _Anpassen, KI_ eines davon wählen.                                                                                                                                                                     | Nur das eine Modell                                       |
+| `OBOP_AI_AUTONOMY` | Die Stufe, bis ein Administrator eine wählt: `0` Nur lesen, `1` Lesen und entwerfen, `2` Assistent, `3` Voll.                                                                                                                                                                                             | `2`                                                       |
+| `OBOP_AI`          | `off` nimmt den Assistenten aus der Instanz heraus. Keine Seite im Backoffice kann ihn wieder einschalten.                                                                                                                                                                                                | Der Assistent ist da.                                     |
 
 - **Setzen Sie beim Anbieter ein Ausgabenlimit.** obop begrenzt den Umfang einer Antwort (siehe unten), aber nicht das Geld, das Sie ausgeben.
 - **Erlauben Sie die Adresse.** Wenn ein Administrator in der App _Konnektoren_ eine Liste erlaubter Hosts führt, muss der Host der Adresse darauf stehen. Sind die Datenflüsse dort ausgeschaltet, ist auch der Assistent aus.
@@ -68,18 +68,19 @@ Ein Administrator schaltet ihn unter _Anpassen, KI_ mit _KI-Assistent einschalte
 
 - Eine Antwort darf 120 Sekunden, 8 Fragen an das Modell und 80.000 Tokens brauchen. Sie darf 25 Datensätze sofort ändern.
 - Eine Person kann 20 Nachrichten in der Minute senden, und 3 Chats können gleichzeitig antworten.
+- Der Assistent kennt die letzten 30 Nachrichten eines Chats.
 - Eine Anfrage, über die niemand entscheidet, endet nach 7 Tagen.
 
 ## Was die Meldungen bedeuten
 
 Die erste Meldung steht in der Sprache des Backoffice. Die anderen kommen vom Server und sind auf Englisch.
 
-| Meldung                                                                   | Was sie bedeutet                                                                                                                  |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| KI ist nicht eingerichtet                                                 | Die Adresse oder der Schlüssel fehlt. Siehe [Ein Modell verbinden](#ein-modell-verbinden).                                        |
-| The AI key was refused. An administrator must check it.                   | Der Anbieter akzeptiert `OBOP_AI_KEY` nicht.                                                                                      |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nennt ein Modell, das der Anbieter nicht hat.                                                                     |
-| The AI service is unavailable. Try again later.                           | Der Anbieter ist überlastet oder nicht erreichbar, oder das Konto dort hat ein Limit erreicht oder kein Guthaben mehr.            |
-| I stopped before finishing: ...                                           | Die Antwort hat eine der Grenzen oben erreicht. Die Meldung sagt, was bis dahin geändert wurde. Verlangen Sie weniger auf einmal. |
-| Data flows are switched off for this instance.                            | Ein Administrator hat in _Konnektoren_ alle Datenflüsse ausgeschaltet.                                                            |
-| The AI service's address is not on this instance's list of allowed hosts. | Setzen Sie den Host aus `OBOP_AI_BASE_URL` in _Konnektoren_ auf die Liste.                                                        |
+| Meldung                                                                   | Was sie bedeutet                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KI ist nicht eingerichtet                                                 | Die Adresse oder der Schlüssel fehlt, oder vor der Adresse fehlt `https://`. Siehe [Ein Modell verbinden](#ein-modell-verbinden).                                                                                      |
+| The AI key was refused. An administrator must check it.                   | Der Anbieter akzeptiert `OBOP_AI_KEY` nicht.                                                                                                                                                                           |
+| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nennt ein Modell, das der Anbieter nicht hat.                                                                                                                                                          |
+| The AI service is unavailable. Try again later.                           | Der Anbieter ist überlastet oder nicht erreichbar, oder das Konto dort hat ein Limit erreicht oder kein Guthaben mehr. Oder obop lehnt die Adresse ab, weil sie mit `http://` beginnt oder in ein privates Netz führt. |
+| I stopped before finishing: ...                                           | Die Antwort hat eine der Grenzen oben erreicht. Die Meldung sagt, was bis dahin geändert wurde. Verlangen Sie weniger auf einmal.                                                                                      |
+| Data flows are switched off for this instance.                            | Ein Administrator hat in _Konnektoren_ alle Datenflüsse ausgeschaltet.                                                                                                                                                 |
+| The AI service's address is not on this instance's list of allowed hosts. | Setzen Sie den Host aus `OBOP_AI_BASE_URL` in _Konnektoren_ auf die Liste.                                                                                                                                             |

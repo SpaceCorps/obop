@@ -953,6 +953,18 @@ fieldset.seg input:focus-visible + label {
     grid-template-columns: 1fr;
   }
 }
+/* The proposed plans: a section of their own below the planned servers, three cards in a row. */
+.ai-plans {
+  margin-block-start: var(--space-12);
+}
+.ai-plans p.center {
+  margin-block-end: var(--space-5);
+}
+@media (min-width: 72rem) {
+  .ai-plans .plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .plans article {
   display: flex;
   flex-direction: column;
@@ -1971,6 +1983,27 @@ section.cta p {
 }
 .prose td code {
   white-space: nowrap;
+}
+/* The four levels of the AI assistant. On a phone the three columns share the width and their words
+   wrap, so the last one, what waits for a person, is not cut off at the edge. */
+@media (max-width: 40rem) {
+  .prose .levels table {
+    display: table;
+    table-layout: fixed;
+    font-size: var(--text-sm);
+  }
+  .prose .levels :is(th, td) {
+    padding: var(--space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .prose .levels th:first-child {
+    inline-size: 27%;
+  }
+  .prose .levels th:nth-child(2) {
+    inline-size: 31%;
+  }
 }
 .prose small {
   color: var(--text-muted);

@@ -171,8 +171,8 @@ export const sv: Messages = {
     assistantTicks: [
       "Du väljer en av fyra nivåer, från ”Endast läsa” till ”Full”",
       "Varje ändring väntar på en människa tills du väljer en nivå som tillåter mer, och den kan aldrig själv godkänna något",
-      "Den når inte användare, nycklar, inloggning, personal eller löner",
-      "Den behöver en AI-modell: på din egen server ansluter du en med din egen nyckel",
+      "Den når inte användare, nycklar, inloggning eller appen Personal",
+      "Den behöver en AI-modell: på din egen server ansluter du en med din egen nyckel; den kostnadsfria provperioden har ingen",
     ],
     assistantCta: "Vad assistenten gör",
     assistantAlt:

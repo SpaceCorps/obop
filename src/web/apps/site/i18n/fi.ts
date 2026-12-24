@@ -171,8 +171,8 @@ export const fi: Messages = {
     assistantTicks: [
       "Valitset yhden neljästä tasosta, vain lukemisesta täyteen",
       "Jokainen muutos odottaa ihmistä, kunnes valitset tason, joka sallii enemmän, eikä se voi koskaan itse hyväksyä muutosta",
-      "Se ei pääse käyttäjiin, avaimiin, kirjautumiseen, henkilöstötietoihin eikä palkkoihin",
-      "Se tarvitsee tekoälymallin: omalla palvelimellasi yhdistät sellaisen omalla avaimellasi",
+      "Se ei pääse käyttäjiin, avaimiin, kirjautumiseen eikä Henkilöstö-sovellukseen",
+      "Se tarvitsee tekoälymallin: omalla palvelimellasi yhdistät sellaisen omalla avaimellasi; ilmaisessa kokeilussa sellaista ei ole",
     ],
     assistantCta: "Mitä avustaja tekee",
     assistantAlt:

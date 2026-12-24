@@ -55,7 +55,7 @@ D38 names "VitePress 2 inside Vite+". The newest stable VitePress, 1.6.4 (2025-0
 1. Create `content/en/<path>.md` (or `<dir>/index.md`) with front matter `title` and `description` (both required; `lead` and `eyebrow` optional). No H1 in the body: the layout draws the title. Docs pages (under `docs/`) get the docs layout; others get the plain page layout.
 2. Link to other pages with site-absolute paths (`/docs/agents/mcp/`); the build adds the language prefix. A dead link fails the build.
 3. For a docs page add its path to `data/docs-nav.ts` (sidebar order and previous/next).
-4. Build. The page appears in every locale, as an English fallback with a visible notice in the languages that have not translated it. It is in the sitemap, `llms.txt`, the search index and the Markdown mirrors without further work.
+4. Build. The page appears in every locale, as an English fallback with a visible notice in the languages that have not translated it. It is in the sitemap, the search index and the Markdown mirrors without further work, and a page of the documentation, a post and an app are in `llms.txt` too. Any other page is listed there by hand: add its path to `section("Product", …)` in `scripts/postbuild.ts`.
 
 Tokens you can put on their own line in a page: `%%catalog%%` (the bundled marketplace table), `%%changelog%%`, `%%moduleguide%%` (docs/MODULES.md).
 

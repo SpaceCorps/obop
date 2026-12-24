@@ -12,7 +12,7 @@ Mitä avustaja osaa, mihin se ei pääse ja mitä instanssistasi lähtee ulos, k
 2. Kirjoita kysymys tai tehtävä ja paina Enter. Shift+Enter aloittaa uuden rivin.
 3. Lue vastaus. Rivin _Käytetty 1 työkalua_ voi avata: se näyttää, mikä komento ajettiin, mitä se sai ja mitä se palautti.
 
-Avustaja näkee nimet, sähköpostiosoitteet ja muut henkilötiedot vain paikkamerkkeinä. Se ei siis voi etsiä yhteystietoa nimellä: anna sille jotain muuta, esimerkiksi liidin otsikko tai tilauksen numero. Vastauksessa näet taas oikeat nimet.
+Siinä, mitä avustaja lukee tietueistasi, se näkee nimet, sähköpostiosoitteet ja muut henkilötiedoiksi merkityt kentät vain paikkamerkkeinä. Se ei siis voi etsiä yhteystietoa nimellä: anna sille jotain muuta, esimerkiksi liidin otsikko tai tilauksen numero. Vastauksessa näet taas oikeat nimet. Sen, mitä kirjoitat, ja vapaan tekstin, kuten otsikot ja kuvaukset, se näkee sellaisenaan: katso [Mitä instanssistasi lähtee ulos](/assistant/#mita-instanssistasi-lahtee-ulos-ja-minne).
 
 _Avaa koko sivuna_ näyttää saman keskustelun omalla sivullaan, aiemmat keskustelusi vieressä.
 
@@ -37,25 +37,25 @@ _Keskusteluhistoria_ luettelee keskustelusi. Voit hakea niistä, nimetä niitä 
 
 Tarvitset ylläpitäjän käyttöoikeuden (`platform.admin`). Avaa _Mukauta, Tekoäly_, siirrä liukusäädintä ja valitse _Tallenna_. Viestikentän vieressä oleva painike avaa saman säätimen; siinä tehty valinta tulee voimaan heti.
 
-Koko instanssilla on yksi taso, joten se koskee kaikkia. Jokainen tason muutos kirjataan tietoturvalokiin.
+Koko instanssilla on yksi taso, joten se koskee kaikkia. Liukusäätimellä tehty muutos kirjataan tietoturvalokiin.
 
 ## Yhdistä malli
 
-Avustaja tarvitsee sellaisen palvelun osoitteen ja avaimen, joka ymmärtää Anthropicin Messages-rajapintaa. Aseta molemmat palvelimella ja käynnistä obop uudelleen:
+Avustaja tarvitsee sellaisen palvelun osoitteen ja avaimen, joka ymmärtää Anthropicin Messages-rajapintaa. Aseta molemmat palvelimella ja käynnistä obop uudelleen; [Käytä omalla avaimellasi](/assistant/#kayta-omalla-avaimellasi) näyttää, miten se tehdään Dockerissa:
 
 ```bash
 OBOP_AI_BASE_URL=https://api.anthropic.com
 OBOP_AI_KEY=your-key
 ```
 
-| Muuttuja           | Mitä se tekee                                                                                                                                  | Kun sitä ei ole asetettu                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `OBOP_AI_BASE_URL` | Mallin tarjoajan tai oman välityspalvelimesi osoite. Sen on alettava `https`. obop lähettää kysymyksensä sen alle osoitteeseen `/v1/messages`. | Avustaja ilmoittaa _Tekoälyä ei ole otettu käyttöön_.                |
-| `OBOP_AI_KEY`      | Avain tuohon osoitteeseen. obop ei koskaan näytä sitä eikä kirjoita sitä lokiin.                                                               | Avustaja ilmoittaa _Tekoälyä ei ole otettu käyttöön_.                |
-| `OBOP_AI_MODEL`    | Mallin nimi.                                                                                                                                   | Ensimmäinen muuttujasta `OBOP_AI_MODELS`, muuten `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`   | Mallien nimet pilkuilla erotettuna, enintään 16. Ylläpitäjä voi silloin valita niistä yhden kohdassa _Mukauta, Tekoäly_.                       | Vain tuo yksi malli                                                  |
-| `OBOP_AI_AUTONOMY` | Taso, kunnes ylläpitäjä valitsee jonkin: `0` Vain luku, `1` Lue ja luonnostele, `2` Avustaja, `3` Täysi.                                       | `2`                                                                  |
-| `OBOP_AI`          | `off` poistaa avustajan instanssista. Mikään näkymä ei voi ottaa sitä takaisin käyttöön.                                                       | Avustaja on käytössä.                                                |
+| Muuttuja           | Mitä se tekee                                                                                                                                                                                                                                                                                                 | Kun sitä ei ole asetettu                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `OBOP_AI_BASE_URL` | Mallin tarjoajan tai oman välityspalvelimesi osoite. Sen alussa on oltava `https`, sillä on oltava voimassa oleva varmenne ja sen on johdettava julkiseen IP-osoitteeseen: yksityisessä verkossa tai samalla koneella oleva osoite hylätään. obop lähettää kysymyksensä sen alle osoitteeseen `/v1/messages`. | Avustaja ilmoittaa _Tekoälyä ei ole otettu käyttöön_.                |
+| `OBOP_AI_KEY`      | Avain tuohon osoitteeseen. obop ei koskaan näytä sitä eikä kirjoita sitä lokiin.                                                                                                                                                                                                                              | Avustaja ilmoittaa _Tekoälyä ei ole otettu käyttöön_.                |
+| `OBOP_AI_MODEL`    | Mallin nimi.                                                                                                                                                                                                                                                                                                  | Ensimmäinen muuttujasta `OBOP_AI_MODELS`, muuten `claude-sonnet-5-5` |
+| `OBOP_AI_MODELS`   | Mallien nimet pilkuilla erotettuna, enintään 16. Ylläpitäjä voi silloin valita niistä yhden kohdassa _Mukauta, Tekoäly_.                                                                                                                                                                                      | Vain tuo yksi malli                                                  |
+| `OBOP_AI_AUTONOMY` | Taso, kunnes ylläpitäjä valitsee jonkin: `0` Vain luku, `1` Lue ja luonnostele, `2` Avustaja, `3` Täysi.                                                                                                                                                                                                      | `2`                                                                  |
+| `OBOP_AI`          | `off` poistaa avustajan instanssista. Mikään näkymä ei voi ottaa sitä takaisin käyttöön.                                                                                                                                                                                                                      | Avustaja on käytössä.                                                |
 
 - **Aseta tarjoajan palvelussa kuluraja.** obop rajoittaa yhden vastauksen kokoa (katso alla), mutta ei rahaa, jonka käytät.
 - **Salli osoite.** Jos ylläpitäjä pitää _Liittimet_-sovelluksessa luetteloa sallituista palvelimista, osoitteen palvelimen on oltava siinä. Jos tietovirrat on siellä kytketty pois, avustajakin on pois päältä.
@@ -68,18 +68,19 @@ Ylläpitäjä kytkee sen kaikilta pois kohdassa _Mukauta, Tekoäly_ kytkimellä 
 
 - Yksi vastaus saa kestää 120 sekuntia, kysyä mallilta 8 kertaa ja käyttää 80 000 tokenia. Se saa muuttaa heti 25 tietuetta.
 - Yksi henkilö voi lähettää 20 viestiä minuutissa, ja 3 keskustelua voi vastata yhtä aikaa.
+- Avustaja muistaa keskustelun 30 viimeisintä viestiä.
 - Pyyntö, josta kukaan ei päätä, päättyy 7 päivän kuluttua.
 
 ## Mitä viestit tarkoittavat
 
 Ensimmäinen viesti on hallintanäkymän kielellä. Muut tulevat palvelimelta ja ovat englanniksi.
 
-| Viesti                                                                    | Mitä se tarkoittaa                                                                                                       |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Tekoälyä ei ole otettu käyttöön                                           | Osoite tai avain puuttuu. Katso [Yhdistä malli](#yhdista-malli).                                                         |
-| The AI key was refused. An administrator must check it.                   | Tarjoaja ei hyväksy avainta `OBOP_AI_KEY`.                                                                               |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nimeää mallin, jota tarjoajalla ei ole.                                                                  |
-| The AI service is unavailable. Try again later.                           | Tarjoaja on ruuhkautunut tai siihen ei saada yhteyttä, tai sen tili on saavuttanut rajan tai siltä on loppunut saldo.    |
-| I stopped before finishing: ...                                           | Vastaus saavutti jonkin yllä olevista rajoista. Viesti kertoo, mitä siihen mennessä muutettiin. Pyydä kerralla vähemmän. |
-| Data flows are switched off for this instance.                            | Ylläpitäjä on kytkenyt kaikki tietovirrat pois _Liittimet_-sovelluksessa.                                                |
-| The AI service's address is not on this instance's list of allowed hosts. | Lisää muuttujan `OBOP_AI_BASE_URL` palvelin _Liittimet_-sovelluksen luetteloon.                                          |
+| Viesti                                                                    | Mitä se tarkoittaa                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tekoälyä ei ole otettu käyttöön                                           | Osoite tai avain puuttuu, tai osoitteen alusta puuttuu `https://`. Katso [Yhdistä malli](#yhdista-malli).                                                                                                          |
+| The AI key was refused. An administrator must check it.                   | Tarjoaja ei hyväksy avainta `OBOP_AI_KEY`.                                                                                                                                                                         |
+| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nimeää mallin, jota tarjoajalla ei ole.                                                                                                                                                            |
+| The AI service is unavailable. Try again later.                           | Tarjoaja on ruuhkautunut tai siihen ei saada yhteyttä, tai sen tili on saavuttanut rajan tai siltä on loppunut saldo. Tai obop hylkää osoitteen, koska sen alussa on `http://` tai se johtaa yksityiseen verkkoon. |
+| I stopped before finishing: ...                                           | Vastaus saavutti jonkin yllä olevista rajoista. Viesti kertoo, mitä siihen mennessä muutettiin. Pyydä kerralla vähemmän.                                                                                           |
+| Data flows are switched off for this instance.                            | Ylläpitäjä on kytkenyt kaikki tietovirrat pois _Liittimet_-sovelluksessa.                                                                                                                                          |
+| The AI service's address is not on this instance's list of allowed hosts. | Lisää muuttujan `OBOP_AI_BASE_URL` palvelin _Liittimet_-sovelluksen luetteloon.                                                                                                                                    |

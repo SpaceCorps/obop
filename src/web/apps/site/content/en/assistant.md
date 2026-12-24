@@ -7,6 +7,12 @@ eyebrow: "In the back office"
 
 The back office of obop has an AI assistant. It is part of the free Apache-2.0 release, like everything else in obop. It answers once the person who runs the instance has connected an AI model to it: see [Run it with your own key](#run-it-with-your-own-key).
 
+## Where it stands today
+
+- The assistant is new. We have tested it against a script that stands in for the AI model, not yet against a real model.
+- The free trial has no AI model connected, so the assistant does not answer there.
+- Hosted plans that include an AI allowance are a proposal. They are not decided, not offered and not charged; see [Pricing](/pricing/).
+
 ## What it can do
 
 Open it with the _AI assistant_ button in the top bar, or with Ctrl+J (Cmd+J on a Mac), and write what you want to know or what should happen.
@@ -16,7 +22,7 @@ Open it with the _AI assistant_ button in the top bar, or with Ctrl+J (Cmd+J on 
 <figcaption>The real back office with sample data. The answers in this picture come from a script, not from an AI model.</figcaption>
 </figure>
 
-- **It answers from your records.** Ask which leads are still open and what they are worth together. A line above the answer opens and shows which tools it used.
+- **It answers from your records.** Ask which leads are still open and what they are worth together. It sees names and email addresses only as placeholders, so it cannot look up a contact by name: ask by the title of a lead or the number of an order. A line above the answer opens and shows which tools it used.
 - **It creates and changes records.** A contact, a task, a quotation. How much of that happens without asking you is your choice, see below.
 - **It uses the same commands as you.** Every app brings its commands along, so the assistant can work with a new app too.
 - **It has your permissions and never more.** An app or a record that is closed to you is closed to the assistant when it works for you.
@@ -25,12 +31,16 @@ Open it with the _AI assistant_ button in the top bar, or with Ctrl+J (Cmd+J on 
 
 An administrator picks one of four levels for the whole instance, under _Customize, AI_. A new instance starts with _Assistant_.
 
-| Level          | Happens at once                       | Waits for a person                                                                  |
-| -------------- | ------------------------------------- | ----------------------------------------------------------------------------------- |
-| Read only      | Reading and answering                 | Nothing. It cannot change anything.                                                 |
-| Read and draft | Reading, creating and editing records | Nothing. It cannot confirm, send, pay or delete, and it cannot move a status.       |
-| Assistant      | Reading and answering                 | Every change                                                                        |
-| Full           | Reading, creating and editing records | Every other step, such as confirming an order, moving a status or deleting a record |
+<div class="levels">
+
+| Level          | Happens at once                       | Waits for a person                                                                                                        |
+| -------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Read only      | Reading and answering                 | Nothing. It cannot change anything.                                                                                       |
+| Read and draft | Reading, creating and editing records | Nothing. It cannot confirm, send, pay or delete, and it cannot move a status.                                             |
+| Assistant      | Reading and answering                 | Every change                                                                                                              |
+| Full           | Reading, creating and editing records | Every other step [it can reach](#what-it-cannot-reach), such as confirming an order, moving a status or deleting a record |
+
+</div>
 
 <figure class="shot">
 <img src="/pictures/assistant/levels.en.png" alt="The AI page in Customize: a switch that turns the assistant on, and a slider with the four stops Read only, Read and draft, Assistant and Full. It stands on Assistant." width="688" height="442" loading="lazy">
@@ -54,27 +64,28 @@ At every level, and whoever asks, these are not among its tools:
 
 - users and their permissions, passwords, keys, tokens, signed-in devices and the ways to sign in
 - the security log, the connections to other systems, and installing or updating apps
-- HR, payroll and credit scoring
+- the HR app, and payroll or credit scoring if an app ever adds them
 - every step that needs the permission of a manager, an approver or an administrator, for example posting an invoice
 
-You do those yourself, in the same back office.
+You do those yourself, in the same back office. The apps Timesheets, Planning and Expenses are not on this list: there it works with your permissions, as everywhere else.
 
 ## What leaves your instance, and where it goes
 
 An AI model does not run inside obop. To answer you, your instance sends text to the model that was connected to it.
 
-- **What you type is sent word for word**, together with the earlier messages of the same chat and the list of the tools it may use.
+- **What you type is sent word for word**, together with up to 30 earlier messages of the same chat and a description of its tools.
 - **What a tool returns is sent too, with personal data replaced.** A field that is marked as personal data arrives as a placeholder such as `CONTACT_NAME_1`. Fields marked as sensitive, such as HR and health details, are left out. Your instance puts the real names back before it shows you the answer.
 - **Free text is sent as it is.** A title or a description is not marked as personal data, so a name that somebody typed there is not replaced. The same is true of your own messages: do not type what the model must not see.
 - **Where it goes is your choice on your own server.** The text goes to the one address you set, and to no other. SpaceCorps is not on that path.
 
-Your chats stay in the database of your instance. In obop only you can open your chats, not even an administrator can; a person who runs the database itself can read them. You can delete a chat at any time. obop does not delete old chats by itself yet.
+obop keeps your chats in the database of your instance. How long the provider keeps what it received is set by the provider's terms. In obop only you can open your chats, not even an administrator can; a person who runs the database itself can read them. An administrator sees in the security log when and how often you used the assistant, but not what you wrote. You can delete a chat at any time. obop does not delete old chats by itself yet.
 
 ## Run it with your own key
 
-On your own server, set the address and the key of a model provider and start obop again:
+On your own server the assistant needs two more settings: the address and the key of a model provider. With Docker, remove the old container and start it again with the command you used before, the same image and every setting it had. Only the two `OBOP_AI` lines are new:
 
 ```bash
+docker rm -f obop
 docker run -d --name obop -p 8080:8080 \
   -e OBOP_DATABASE_URL=postgres://user:password@host:5432/obop \
   -e OBOP_AI_BASE_URL=https://api.anthropic.com \
@@ -82,12 +93,8 @@ docker run -d --name obop -p 8080:8080 \
   obop
 ```
 
-The address must understand the Anthropic Messages API; it can also be a proxy of your own. The provider bills you directly, and obop adds nothing to that. Every setting is in the documentation, under [Use the AI assistant](/docs/assistant/). If you do not want it, `OBOP_AI=off` takes it out of the instance.
+`docker rm` removes the container, not your records: they are in PostgreSQL. With Docker Compose, add the two settings in `docker-compose.yml` under `environment` of the service `obop` and run `docker compose up -d`.
 
-## Where it stands today
-
-- The assistant is new. We have tested it against a script that stands in for the AI model, not yet against a real model.
-- The free trial has no AI model connected, so the assistant does not answer there.
-- Hosted plans that include an AI allowance are a proposal. They are not decided, not offered and not charged; see [Pricing](/pricing/).
+The address must understand the Anthropic Messages API; it can also be a proxy of your own. It must start with `https://`, have a valid certificate and lead to a public IP address: obop refuses an address in a private network or on the same machine. The provider bills you directly, and obop adds nothing to that. Every setting is in the documentation, under [Use the AI assistant](/docs/assistant/). If you do not want it, `OBOP_AI=off` takes it out of the instance.
 
 Would you rather use an agent that you already have? Give it a token of its own: see [Agents](/docs/agents/).

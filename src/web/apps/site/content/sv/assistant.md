@@ -7,6 +7,12 @@ eyebrow: "I back office"
 
 obops back office har en AI-assistent. Den ingår i den kostnadsfria Apache-2.0-versionen, precis som allt annat i obop. Den svarar när den som driver instansen har anslutit en AI-modell till den: se [Kör den med din egen nyckel](#kor-den-med-din-egen-nyckel).
 
+## Läget i dag
+
+- Assistenten är ny. Vi har testat den med ett skript som ersätter AI-modellen, ännu inte med en riktig modell.
+- I den kostnadsfria provperioden är ingen AI-modell ansluten, så där svarar assistenten inte.
+- Hostingpaket med en AI-kvot är ett förslag. De är inte beslutade, erbjuds inte och debiteras inte; se [Priser](/pricing/).
+
 ## Vad den kan
 
 Öppna den med knappen _AI-assistent_ i den övre raden, eller med Ctrl+J (Cmd+J på en Mac), och skriv vad du vill veta eller vad som ska hända.
@@ -16,7 +22,7 @@ obops back office har en AI-assistent. Den ingår i den kostnadsfria Apache-2.0-
 <figcaption>Det riktiga back office med exempeldata. Svaren i bilden kommer från ett skript, inte från en AI-modell.</figcaption>
 </figure>
 
-- **Den svarar utifrån dina poster.** Fråga vilka leads som fortfarande är öppna och vad de är värda tillsammans. En rad ovanför svaret går att öppna och visar vilka verktyg den använde.
+- **Den svarar utifrån dina poster.** Fråga vilka leads som fortfarande är öppna och vad de är värda tillsammans. Den ser namn och e-postadresser bara som platshållare och kan därför inte söka efter en kontakt på namn: fråga med titeln på ett lead eller numret på en order. En rad ovanför svaret går att öppna och visar vilka verktyg den använde.
 - **Den skapar och ändrar poster.** En kontakt, en uppgift, en offert. Du bestämmer hur mycket av det som sker utan att den frågar dig, se nedan.
 - **Den använder samma kommandon som du.** Varje app tar med sig sina kommandon, så assistenten kan arbeta med en ny app också.
 - **Den har dina behörigheter och aldrig fler.** En app eller post som är stängd för dig är stängd för assistenten när den arbetar åt dig.
@@ -25,12 +31,16 @@ obops back office har en AI-assistent. Den ingår i den kostnadsfria Apache-2.0-
 
 En administratör väljer en av fyra nivåer för hela instansen under _Anpassa, AI_. En ny instans börjar med _Assistent_.
 
-| Nivå            | Sker direkt                     | Väntar på en människa                                                                             |
-| --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Endast läsa     | Läsa och svara                  | Ingenting. Den kan inte ändra något.                                                              |
-| Läsa och skissa | Läsa, skapa och redigera poster | Ingenting. Den kan inte bekräfta, skicka, betala eller ta bort, och den kan inte ändra en status. |
-| Assistent       | Läsa och svara                  | Varje ändring                                                                                     |
-| Full            | Läsa, skapa och redigera poster | Varje annat steg, till exempel att bekräfta en order, ändra en status eller ta bort en post       |
+<div class="levels">
+
+| Nivå            | Sker direkt                     | Väntar på en människa                                                                                                        |
+| --------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Endast läsa     | Läsa och svara                  | Ingenting. Den kan inte ändra något.                                                                                         |
+| Läsa och skissa | Läsa, skapa och redigera poster | Ingenting. Den kan inte bekräfta, skicka, betala eller ta bort, och den kan inte ändra en status.                            |
+| Assistent       | Läsa och svara                  | Varje ändring                                                                                                                |
+| Full            | Läsa, skapa och redigera poster | Varje annat steg [som den når](#vad-den-inte-nar), till exempel att bekräfta en order, ändra en status eller ta bort en post |
+
+</div>
 
 <figure class="shot">
 <img src="/pictures/assistant/levels.sv.png" alt="AI-sidan i Anpassa: en brytare som slår på assistenten och ett reglage med de fyra lägena Endast läsa, Läsa och skissa, Assistent och Full. Det står på Assistent." width="688" height="442" loading="lazy">
@@ -54,27 +64,28 @@ På alla nivåer, och vem som än frågar, finns det här inte bland dess verkty
 
 - användare och deras behörigheter, lösenord, nycklar, token, inloggade enheter och sätten att logga in
 - säkerhetsloggen, anslutningarna till andra system samt att installera eller uppdatera appar
-- personal, löner och kreditbedömning
+- appen Personal, samt löner och kreditbedömning om någon app en dag lägger till dem
 - varje steg som kräver behörighet som chef, godkännare eller administratör, till exempel att bokföra en faktura
 
-Det gör du själv, i samma back office.
+Det gör du själv, i samma back office. Apparna Tidrapporter, Planering och Utlägg står inte på listan: där arbetar assistenten med dina behörigheter, som överallt annars.
 
 ## Vad som lämnar din instans, och vart det går
 
 Ingen AI-modell körs inuti obop. För att svara dig skickar din instans text till den modell som har anslutits till den.
 
-- **Det du skriver skickas ord för ord**, tillsammans med de tidigare meddelandena i samma chatt och listan över de verktyg den får använda.
+- **Det du skriver skickas ord för ord**, tillsammans med upp till 30 tidigare meddelanden i samma chatt och en beskrivning av assistentens verktyg.
 - **Det ett verktyg returnerar skickas också, men personuppgifter är utbytta.** Ett fält som är markerat som personuppgift kommer fram som en platshållare, till exempel `CONTACT_NAME_1`. Fält som är markerade som känsliga, till exempel personal- och hälsouppgifter, utelämnas. Din instans sätter tillbaka de riktiga namnen innan den visar svaret för dig.
 - **Fri text skickas som den är.** En titel eller en beskrivning är inte markerad som personuppgift, så ett namn som någon har skrivit där byts inte ut. Detsamma gäller dina egna meddelanden: skriv inte in något som modellen inte får se.
 - **På din egen server väljer du vart texten går.** Den går till den enda adress du anger och inte till någon annan. SpaceCorps finns inte på den vägen.
 
-Dina chattar stannar i din instans databas. I obop kan bara du öppna dina chattar, inte ens en administratör kan det; den som driver själva databasen kan läsa dem. Du kan ta bort en chatt när som helst. obop tar ännu inte bort gamla chattar av sig självt.
+obop sparar dina chattar i din instans databas. Hur länge leverantören sparar det den har tagit emot bestäms av leverantörens villkor. I obop kan bara du öppna dina chattar, inte ens en administratör kan det; den som driver själva databasen kan läsa dem. En administratör ser i säkerhetsloggen när och hur ofta du har använt assistenten, men inte vad du skrev. Du kan ta bort en chatt när som helst. obop tar ännu inte bort gamla chattar av sig självt.
 
 ## Kör den med din egen nyckel
 
-Ange adressen och nyckeln till en modelleverantör på din egen server och starta om obop:
+På din egen server behöver assistenten två inställningar till: adressen och nyckeln till en modelleverantör. Med Docker tar du bort den gamla containern och startar den igen med samma kommando som tidigare, samma avbildning och alla inställningar den hade. Bara de två raderna med `OBOP_AI` är nya:
 
 ```bash
+docker rm -f obop
 docker run -d --name obop -p 8080:8080 \
   -e OBOP_DATABASE_URL=postgres://user:password@host:5432/obop \
   -e OBOP_AI_BASE_URL=https://api.anthropic.com \
@@ -82,12 +93,8 @@ docker run -d --name obop -p 8080:8080 \
   obop
 ```
 
-Adressen måste förstå Anthropics Messages-API; det kan också vara en egen proxy. Leverantören fakturerar dig direkt, och obop lägger inte på något. Alla inställningar finns i dokumentationen, under [Använd AI-assistenten](/docs/assistant/). Vill du inte ha den tar `OBOP_AI=off` bort den ur instansen.
+`docker rm` tar bort containern, inte dina poster: de finns i PostgreSQL. Med Docker Compose lägger du till de två inställningarna i `docker-compose.yml`, under `environment` för tjänsten `obop`, och kör `docker compose up -d`.
 
-## Läget i dag
-
-- Assistenten är ny. Vi har testat den med ett skript som ersätter AI-modellen, ännu inte med en riktig modell.
-- I den kostnadsfria provperioden är ingen AI-modell ansluten, så där svarar assistenten inte.
-- Hostingpaket med en AI-kvot är ett förslag. De är inte beslutade, erbjuds inte och debiteras inte; se [Priser](/pricing/).
+Adressen måste förstå Anthropics Messages-API; det kan också vara en egen proxy. Den måste börja med `https://`, ha ett giltigt certifikat och leda till en publik IP-adress: obop nekar en adress i ett privat nätverk eller på samma maskin. Leverantören fakturerar dig direkt, och obop lägger inte på något. Alla inställningar finns i dokumentationen, under [Använd AI-assistenten](/docs/assistant/). Vill du inte ha den tar `OBOP_AI=off` bort den ur instansen.
 
 Vill du hellre använda en agent som du redan har? Ge den en egen token: se [AI-agenter](/docs/agents/).

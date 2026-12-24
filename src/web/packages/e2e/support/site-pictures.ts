@@ -99,6 +99,12 @@ const LEADS = [
   { title: "Training Q3", minor: 3_825_000, moves: ["qualify"] },
   { title: "Warehouse pilot", minor: 1_725_000, moves: ["qualify", "mark_won"] },
 ];
+/** What that one is worth: "Annual support contract" in `crates/modules/crm/src/lib.rs`. */
+const SEEDED_MINOR = 500_000;
+/** The open leads together, in euros: the sum the answer names. */
+const OPEN_EUR =
+  LEADS.filter((l) => !l.moves.includes("mark_won")).reduce((n, l) => n + l.minor, SEEDED_MINOR) /
+  100;
 
 /** The Messages shape, answered from `TALK`: a tool for each of the two questions, then the words. */
 function startModel(talk: Talk) {
@@ -114,7 +120,8 @@ function startModel(talk: Talk) {
       const asked = JSON.stringify(body.messages ?? []);
       let content: object[];
       if (Array.isArray(last)) {
-        // The tool has answered. The sum is read from what it said, not written here.
+        // The tool has answered, and every open lead must be in what it said. The words are those of
+        // `TALK`, with the sum of the sample leads.
         const said = last.map((b: { content?: unknown }) => String(b.content ?? "")).join("");
         content = [
           { type: "text", text: asked.includes(talk.order) ? talk.proposed : talk.answer },
@@ -293,7 +300,7 @@ async function take(lang: string, talk: Talk) {
     await page.keyboard.press("ControlOrMeta+j");
     const sheet = page.locator("[role=dialog].ai-sheet");
     const composer = sheet.locator("textarea");
-    const sum = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(77_750);
+    const sum = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(OPEN_EUR);
     talk.answer = talk.answer.replace("{sum}", sum);
     await composer.fill(talk.ask);
     await composer.press("Enter");

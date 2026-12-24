@@ -166,8 +166,8 @@ export const en: Messages = {
     assistantTicks: [
       "You choose one of four levels, from read only to full",
       "Every change waits for a person until you choose a level that allows more, and it can never approve one itself",
-      "It cannot reach users, keys, sign-in, HR or payroll",
-      "It needs an AI model: on your own server you connect one with your own key",
+      "It cannot reach users, keys, sign-in or the HR app",
+      "It needs an AI model: on your own server you connect one with your own key; the free trial has none",
     ],
     assistantCta: "What the assistant does",
     assistantAlt:

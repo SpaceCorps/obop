@@ -296,6 +296,7 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     ...DOCS_NAV.flatMap((g) => section(groupTitle[g.group]!, g.pages)),
     ...section("Product", [
       "/platform/",
+      "/assistant/",
       "/marketplace/",
       "/pricing/",
       "/apps/",

@@ -171,8 +171,8 @@ export const es: Messages = {
     assistantTicks: [
       "Eliges uno de cuatro niveles, desde «Solo lectura» hasta «Total»",
       "Cada cambio espera a una persona hasta que elijas un nivel que permita más, y nunca puede aprobar uno por sí mismo",
-      "No llega a los usuarios, las claves, el inicio de sesión, los RR. HH. ni las nóminas",
-      "Necesita un modelo de IA: en tu propio servidor conectas uno con tu propia clave",
+      "No llega a los usuarios, las claves, el inicio de sesión ni la aplicación Recursos humanos",
+      "Necesita un modelo de IA: en tu propio servidor conectas uno con tu propia clave; la prueba gratuita no tiene ninguno",
     ],
     assistantCta: "Qué hace el asistente",
     assistantAlt:

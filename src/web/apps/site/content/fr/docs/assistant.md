@@ -12,7 +12,7 @@ Ce que l'assistant sait faire, ce qu'il ne peut pas atteindre et ce qui quitte v
 2. Écrivez une question ou une consigne et appuyez sur Entrée. Maj+Entrée commence une nouvelle ligne.
 3. Lisez la réponse. La ligne _1 outil utilisé_ s'ouvre et montre quelle commande a été exécutée, ce qu'elle a reçu et ce qu'elle a renvoyé.
 
-L'assistant ne voit les noms, les adresses e-mail et les autres données personnelles que sous la forme de jetons de substitution. Il ne peut donc pas chercher un contact par son nom : donnez-lui un autre repère, par exemple le titre d'une piste ou le numéro d'une commande. Dans la réponse, vous voyez de nouveau les vrais noms.
+Dans ce qu'il lit de vos enregistrements, l'assistant ne voit les noms, les adresses e-mail et les autres champs marqués comme données personnelles que sous la forme de jetons de substitution. Il ne peut donc pas chercher un contact par son nom : donnez-lui un autre repère, par exemple le titre d'une piste ou le numéro d'une commande. Dans la réponse, vous voyez de nouveau les vrais noms. Ce que vous écrivez, et le texte libre comme les titres et les descriptions, il le voit tel quel : voir [Ce qui quitte votre instance](/assistant/#ce-qui-quitte-votre-instance-et-ou-cela-va).
 
 _Ouvrir en pleine page_ montre le même chat sur une page à lui, avec vos chats précédents à côté.
 
@@ -37,25 +37,25 @@ _Historique des chats_ liste vos chats. Vous pouvez y chercher, les renommer, le
 
 Il vous faut la permission d'un administrateur (`platform.admin`). Ouvrez _Personnaliser, IA_, déplacez le curseur et choisissez _Enregistrer_. Le bouton à côté du champ de message ouvre le même curseur ; un choix fait là compte tout de suite.
 
-Il y a un seul niveau pour toute l'instance : il vaut donc pour tout le monde. Chaque changement de niveau est inscrit au journal de sécurité.
+Il y a un seul niveau pour toute l'instance : il vaut donc pour tout le monde. Un changement fait avec le curseur est inscrit au journal de sécurité.
 
 ## Connecter un modèle
 
-L'assistant a besoin de l'adresse et de la clé d'un service qui comprend l'API Messages d'Anthropic. Indiquez les deux sur le serveur et redémarrez obop :
+L'assistant a besoin de l'adresse et de la clé d'un service qui comprend l'API Messages d'Anthropic. Indiquez les deux sur le serveur et redémarrez obop ; [L'utiliser avec votre propre clé](/assistant/#l-utiliser-avec-votre-propre-cle) montre comment avec Docker :
 
 ```bash
 OBOP_AI_BASE_URL=https://api.anthropic.com
 OBOP_AI_KEY=your-key
 ```
 
-| Variable           | Ce qu'elle fait                                                                                                                                           | Quand elle n'est pas définie                              |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| `OBOP_AI_BASE_URL` | L'adresse du fournisseur de modèle, ou d'un proxy à vous. Elle doit commencer par `https`. obop envoie ses questions à `/v1/messages` sous cette adresse. | L'assistant affiche _L'IA n'est pas configurée_.          |
-| `OBOP_AI_KEY`      | La clé pour cette adresse. obop ne l'affiche jamais et ne l'écrit dans aucun journal.                                                                     | L'assistant affiche _L'IA n'est pas configurée_.          |
-| `OBOP_AI_MODEL`    | Le nom du modèle.                                                                                                                                         | Le premier de `OBOP_AI_MODELS`, sinon `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`   | Une liste de noms de modèles séparés par des virgules, 16 au plus. Un administrateur peut alors choisir l'un d'eux sous _Personnaliser, IA_.              | Seulement ce modèle                                       |
-| `OBOP_AI_AUTONOMY` | Le niveau tant qu'aucun administrateur n'en a choisi un : `0` Lecture seule, `1` Lire et préparer, `2` Assistant, `3` Total.                              | `2`                                                       |
-| `OBOP_AI`          | `off` retire l'assistant de l'instance. Aucun écran ne peut le remettre en marche.                                                                        | L'assistant est là.                                       |
+| Variable           | Ce qu'elle fait                                                                                                                                                                                                                                                                            | Quand elle n'est pas définie                              |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `OBOP_AI_BASE_URL` | L'adresse du fournisseur de modèle, ou d'un proxy à vous. Elle doit commencer par `https`, avoir un certificat valide et mener à une adresse IP publique : une adresse d'un réseau privé ou de la même machine est refusée. obop envoie ses questions à `/v1/messages` sous cette adresse. | L'assistant affiche _L'IA n'est pas configurée_.          |
+| `OBOP_AI_KEY`      | La clé pour cette adresse. obop ne l'affiche jamais et ne l'écrit dans aucun journal.                                                                                                                                                                                                      | L'assistant affiche _L'IA n'est pas configurée_.          |
+| `OBOP_AI_MODEL`    | Le nom du modèle.                                                                                                                                                                                                                                                                          | Le premier de `OBOP_AI_MODELS`, sinon `claude-sonnet-5-5` |
+| `OBOP_AI_MODELS`   | Une liste de noms de modèles séparés par des virgules, 16 au plus. Un administrateur peut alors choisir l'un d'eux sous _Personnaliser, IA_.                                                                                                                                               | Seulement ce modèle                                       |
+| `OBOP_AI_AUTONOMY` | Le niveau tant qu'aucun administrateur n'en a choisi un : `0` Lecture seule, `1` Lire et préparer, `2` Assistant, `3` Total.                                                                                                                                                               | `2`                                                       |
+| `OBOP_AI`          | `off` retire l'assistant de l'instance. Aucun écran ne peut le remettre en marche.                                                                                                                                                                                                         | L'assistant est là.                                       |
 
 - **Fixez une limite de dépenses chez le fournisseur.** obop limite la taille d'une réponse (voir plus bas), mais pas l'argent que vous dépensez.
 - **Autorisez l'adresse.** Si un administrateur tient une liste d'hôtes autorisés dans l'application _Connecteurs_, l'hôte de l'adresse doit y figurer. Si les flux de données y sont coupés, l'assistant l'est aussi.
@@ -68,18 +68,19 @@ Un administrateur le désactive pour tout le monde sous _Personnaliser, IA_ avec
 
 - Une réponse peut prendre 120 secondes, 8 questions au modèle et 80 000 tokens. Elle peut modifier 25 enregistrements immédiatement.
 - Une personne peut envoyer 20 messages par minute, et 3 chats peuvent répondre en même temps.
+- L'assistant se souvient des 30 derniers messages d'un chat.
 - Une demande que personne ne traite prend fin après 7 jours.
 
 ## Ce que veulent dire les messages
 
 Le premier message est dans la langue du back-office. Les autres viennent du serveur et sont en anglais.
 
-| Message                                                                   | Ce qu'il veut dire                                                                                                                   |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| L'IA n'est pas configurée                                                 | L'adresse ou la clé manque. Voir [Connecter un modèle](#connecter-un-modele).                                                        |
-| The AI key was refused. An administrator must check it.                   | Le fournisseur n'accepte pas `OBOP_AI_KEY`.                                                                                          |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` désigne un modèle que le fournisseur n'a pas.                                                                        |
-| The AI service is unavailable. Try again later.                           | Le fournisseur est surchargé ou injoignable, ou bien le compte chez lui a atteint une limite ou n'a plus de crédit.                  |
-| I stopped before finishing: ...                                           | La réponse a atteint l'une des limites ci-dessus. Le message dit ce qui a été modifié jusque-là. Demandez moins de choses à la fois. |
-| Data flows are switched off for this instance.                            | Un administrateur a coupé tous les flux de données dans _Connecteurs_.                                                               |
-| The AI service's address is not on this instance's list of allowed hosts. | Ajoutez l'hôte de `OBOP_AI_BASE_URL` à la liste dans _Connecteurs_.                                                                  |
+| Message                                                                   | Ce qu'il veut dire                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| L'IA n'est pas configurée                                                 | L'adresse ou la clé manque, ou il manque `https://` devant l'adresse. Voir [Connecter un modèle](#connecter-un-modele).                                                                                            |
+| The AI key was refused. An administrator must check it.                   | Le fournisseur n'accepte pas `OBOP_AI_KEY`.                                                                                                                                                                        |
+| The AI service does not know the model ...                                | `OBOP_AI_MODEL` désigne un modèle que le fournisseur n'a pas.                                                                                                                                                      |
+| The AI service is unavailable. Try again later.                           | Le fournisseur est surchargé ou injoignable, ou bien le compte chez lui a atteint une limite ou n'a plus de crédit. Ou bien obop refuse l'adresse, parce qu'elle commence par `http://` ou mène à un réseau privé. |
+| I stopped before finishing: ...                                           | La réponse a atteint l'une des limites ci-dessus. Le message dit ce qui a été modifié jusque-là. Demandez moins de choses à la fois.                                                                               |
+| Data flows are switched off for this instance.                            | Un administrateur a coupé tous les flux de données dans _Connecteurs_.                                                                                                                                             |
+| The AI service's address is not on this instance's list of allowed hosts. | Ajoutez l'hôte de `OBOP_AI_BASE_URL` à la liste dans _Connecteurs_.                                                                                                                                                |
