@@ -261,7 +261,7 @@ export const sv: Messages = {
   },
   pricing: {
     title: "Priser",
-    description: `obop är gratis och öppen källkod (Apache-2.0). Planerad dedikerad hosting: en egen server från ${eur(HOSTING.servers[0].eur)} i månaden, extra lagring ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Varken erbjuds eller debiteras ännu.`,
+    description: `obop är gratis och öppen källkod (Apache-2.0). Planerad dedikerad hosting: en egen server från ${eur(HOSTING.servers[0].eur)} i månaden, extra lagring ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Den erbjuds eller debiteras inte ännu.`,
     lead: "obop är gratis att använda och köra själv. Vill du hellre slippa sköta en server planerar vi att sköta en åt dig: en dedikerad server per företag, prissatt efter dess storlek och den lagring du lägger till, inte efter antalet användare. Det här är planerade priser; hosting varken erbjuds eller debiteras ännu.",
     plans: hostedPlans({
       eur,
