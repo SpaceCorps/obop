@@ -2,14 +2,27 @@
 // (heading, bold, italic, list, numbered list, link, quote), a live preview beside the text where
 // there is room (or a Write and Preview switch where there is not), and "Edit full screen". The
 // renderer is markdown.ts: it makes a tree and never HTML, so nothing typed can inject markup.
-import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Dialog, t } from "@obop/ui";
 import { fieldTitle } from "../labels.ts";
-import { parseMarkdown, type Block, type Inline } from "../markdown.ts";
+import { parseMarkdown, plain, type Block, type Inline } from "../markdown.ts";
 import { Icon } from "../ui.tsx";
 import type { BaseInputProps } from "./common.ts";
 
+/** Where the words of a link are not to be trusted to say where it goes, its address is shown. */
+const ShowAddresses = createContext(false);
+
 function Inlines({ c }: { c: Inline[] }): ReactNode {
+  const shown = useContext(ShowAddresses);
   return c.map((x, i) => {
     switch (x.t) {
       case "text":
@@ -28,16 +41,31 @@ function Inlines({ c }: { c: Inline[] }): ReactNode {
             <Inlines c={x.c} />
           </em>
         );
-      case "link":
+      case "link": {
+        const outside = !x.href.startsWith("#");
+        const words = shown && outside ? plain(x.c) : null;
+        // The words are text; what is pressed is the address itself.
+        if (words !== null && x.href !== words && x.href !== `mailto:${words}`)
+          return (
+            <Fragment key={i}>
+              <Inlines c={x.c} />
+              {" ("}
+              <a href={x.href} target="_blank" rel="noreferrer noopener">
+                {x.href}
+              </a>
+              {")"}
+            </Fragment>
+          );
         return (
           <a
             key={i}
             href={x.href}
-            {...(x.href.startsWith("#") ? {} : { target: "_blank", rel: "noreferrer noopener" })}
+            {...(outside ? { target: "_blank", rel: "noreferrer noopener" } : {})}
           >
             <Inlines c={x.c} />
           </a>
         );
+      }
     }
   });
 }
@@ -119,25 +147,30 @@ function BlockView({ b }: { b: Block }): ReactNode {
 
 /**
  * Markdown drawn as text with headings, lists, links and tables. `breaks` keeps the line breaks
- * inside a paragraph, as a chat does; otherwise they are spaces, as in a document.
+ * inside a paragraph, as a chat does; otherwise they are spaces, as in a document. `showAddresses`
+ * writes out where a link leaves to, for text that a model wrote.
  */
 export function MarkdownView({
   text,
   className = "",
   breaks = false,
+  showAddresses = false,
 }: {
   text: string;
   className?: string;
   breaks?: boolean;
+  showAddresses?: boolean;
 }) {
   const blocks = useMemo(() => parseMarkdown(text, { breaks }), [text, breaks]);
   if (!text.trim()) return <p className={`md dim ${className}`}>—</p>;
   return (
-    <div className={`md${breaks ? " md-breaks" : ""} ${className}`}>
-      {blocks.map((b, i) => (
-        <BlockView key={i} b={b} />
-      ))}
-    </div>
+    <ShowAddresses.Provider value={showAddresses}>
+      <div className={`md${breaks ? " md-breaks" : ""} ${className}`}>
+        {blocks.map((b, i) => (
+          <BlockView key={i} b={b} />
+        ))}
+      </div>
+    </ShowAddresses.Provider>
   );
 }
 

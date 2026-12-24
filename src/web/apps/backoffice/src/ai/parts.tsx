@@ -261,7 +261,13 @@ export function Message({
         m.content.trim() && (
           <div className="ai-bubble">
             {said}
-            {mine ? m.content : <MarkdownView text={text} breaks className="ai-md" />}
+            {mine ? (
+              m.content
+            ) : (
+              // Text in a record can talk a model into a link that carries what the model read, so
+              // the words of a link are not enough: where it leaves to is written out.
+              <MarkdownView text={text} breaks showAddresses className="ai-md" />
+            )}
           </div>
         )
       )}
