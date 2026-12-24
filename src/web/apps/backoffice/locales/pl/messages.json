@@ -326,7 +326,7 @@
   "Turn the AI assistant on": "Włącz asystenta AI",
   "Waiting for your approval": "Czeka na Twoje zatwierdzenie",
   "Yesterday": "Wczoraj",
-  "You can read your chats. The assistant answers again when the allowance renews.": "Możesz czytać swoje czaty. Asystent znów odpowie po odnowieniu limitu.",
+  "You can read your chats. The assistant answers again when the allowance starts again.": "Możesz czytać swoje czaty. Asystent znów odpowie, gdy limit zacznie się od nowa.",
   "You cannot take administrator access from yourself; ask another administrator.": "Nie możesz odebrać sobie dostępu administratora; poproś innego administratora.",
   "Could not load the apps.": "Nie udało się wczytać aplikacji.",
   "Approvals, {n, plural, one {# waiting for you} other {# waiting for you}}": "Zatwierdzenia, {n, plural, one {# czeka} few {# czekają} many {# czeka} other {# czeka}} na Ciebie",

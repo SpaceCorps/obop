@@ -148,7 +148,9 @@ export function TrialCard({
       <span className="plan-price" id={`${id}-price`}>
         {t("{days, plural, one {Free for # day} other {Free for # days}}", { days: trial.days })}
       </span>
-      <span className="hint">{t("No payment details needed")}</span>
+      <span className="hint" id={`${id}-pay`}>
+        {t("No payment details needed")}
+      </span>
       {full && (
         <Notice tone="warning" title={t("Free trials are full right now. Try again later.")} />
       )}
@@ -171,7 +173,7 @@ export function TrialCard({
         disabled={full}
         onChange={onChoose}
         aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-price ${id}-details`}
+        aria-describedby={`${id}-price ${id}-pay ${id}-details`}
       />
       {body}
     </label>
@@ -195,7 +197,7 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
         checked={chosen}
         onChange={onChoose}
         aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-price ${id}-details`}
+        aria-describedby={`${id}-price ${id}-vat ${id}-details`}
       />
       <span className="plan-name" id={`${id}-name`}>
         {p.name}
@@ -206,7 +208,9 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
       <span className="plan-price" id={`${id}-price`}>
         {t("{price} a month", { price: money(p.price_eur, p.currency) })}
       </span>
-      <span className="hint">{t("excluding VAT")}</span>
+      <span className="hint" id={`${id}-vat`}>
+        {t("excluding VAT")}
+      </span>
       <ul id={`${id}-details`}>
         <li>
           {/* A plan's count is the most an account may hold, not what its price includes:
@@ -220,7 +224,7 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
               )
             : t("One instance")}
         </li>
-        <li>{t("AI allowance: {amount} per 30 days", { amount: usd(p.ai_cap_usd) })}</li>
+        <li>{t("AI allowance: {amount} a month", { amount: usd(p.ai_cap_usd) })}</li>
         <li>
           {t("Models: {models}", {
             models: p.models.map((m) => MODEL_NAMES[m] ?? m).join(", "),
@@ -285,6 +289,7 @@ export function PlanPicker({
         ))}
       </div>
       <p className="hint">
+        {t("The AI allowance starts again on the first of each month.")}{" "}
         {t(
           "How many tokens the allowance buys depends on the model. A stronger model uses it faster.",
         )}

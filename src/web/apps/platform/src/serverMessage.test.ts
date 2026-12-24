@@ -22,8 +22,8 @@ describe("server messages of the control plane", () => {
     expect(serverMessage("storage_busy")).toBe("The server is busy. Try again in a moment.");
     expect(serverMessage("storage_unavailable")).toContain("cannot be reached");
     expect(serverMessage("storage_timeout")).toContain("took too long");
-    // Its own messages are shown exactly as received.
-    expect(serverMessage("invalid username or password")).toBe("invalid username or password");
+    // Its own messages are shown as received, with a capital: they stand alone on the page.
+    expect(serverMessage("invalid username or password")).toBe("Invalid username or password");
   });
 
   for (const lang of LANGS) {

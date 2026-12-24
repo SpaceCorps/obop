@@ -22,6 +22,7 @@ const googleIdp = `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
 const payPlane = `http://127.0.0.1:${process.env.OBOP_E2E_PAY_PORT}`;
 const stripe = `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
 const plans = `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_PORT}`;
+const paid = `http://127.0.0.1:${process.env.OBOP_E2E_PAID_PORT}`;
 
 // Browser: bundled Chromium in CI; locally the system Chrome, because Playwright's browsers are not
 // downloaded. PW_CHROME_PATH points at a specific executable, PW_CHANNEL picks another channel.
@@ -234,6 +235,17 @@ export default defineConfig({
       // Stripe of its own that the same launcher runs (tests/trial-plan.spec.ts, D115).
       command: "node support/serve.ts plans",
       url: `${plans}/`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    {
+      // The control plane that is paid through Stripe and has an llmproxy, with a stand-in for each
+      // (tests/paid.spec.ts).
+      command: "node support/serve.ts paid",
+      url: `${paid}/`,
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       stdout: "pipe",

@@ -326,7 +326,7 @@
   "Turn the AI assistant on": "Activar el asistente de IA",
   "Waiting for your approval": "Esperando tu aprobación",
   "Yesterday": "Ayer",
-  "You can read your chats. The assistant answers again when the allowance renews.": "Puedes leer tus chats. El asistente volverá a responder cuando se renueve la cuota.",
+  "You can read your chats. The assistant answers again when the allowance starts again.": "Puedes leer tus chats. El asistente volverá a responder cuando se renueve la cuota.",
   "You cannot take administrator access from yourself; ask another administrator.": "No puedes quitarte a ti mismo el acceso de administrador; pídeselo a otro administrador.",
   "Could not load the apps.": "No se pudieron cargar las aplicaciones.",
   "Approvals, {n, plural, one {# waiting for you} other {# waiting for you}}": "Aprobaciones, {n, plural, one {# espera} other {# esperan}} por usted",

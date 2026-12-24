@@ -326,7 +326,7 @@
   "Turn the AI assistant on": "machine-drafted",
   "Waiting for your approval": "machine-drafted",
   "Yesterday": "machine-drafted",
-  "You can read your chats. The assistant answers again when the allowance renews.": "machine-drafted",
+  "You can read your chats. The assistant answers again when the allowance starts again.": "machine-drafted",
   "You cannot take administrator access from yourself; ask another administrator.": "machine-drafted",
   "Could not load the apps.": "machine-drafted",
   "Approvals, {n, plural, one {# waiting for you} other {# waiting for you}}": "machine-drafted",

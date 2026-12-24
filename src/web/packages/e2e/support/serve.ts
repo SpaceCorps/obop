@@ -4,10 +4,12 @@
 // Builds nothing; the binary and the static directories must exist already.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { startGoogle } from "./google.ts";
 import { startIdp } from "./idp.ts";
+import { startLlmProxy } from "./llmproxy.ts";
+import { startPaidStripe } from "./paid-stripe.ts";
 import { WRONG_BUSINESS_PRICE, startStripe } from "./stripe.ts";
 import {
   aiModel,
@@ -19,9 +21,12 @@ import {
   google,
   googleIdpUrl,
   googleUrl,
+  llmProxy,
+  llmProxyUrl,
   nextMinor,
   nextPatch,
   obopBinary,
+  paidUrl,
   payUrl,
   plansStripeUrl,
   plansUrl,
@@ -29,6 +34,8 @@ import {
   shopOwner,
   sso,
   siteDir,
+  paidStripe,
+  paidStripeUrl,
   stripe,
   stripeUrl,
   updateToken,
@@ -174,10 +181,11 @@ async function startModel(port: string | undefined): Promise<ChildProcess> {
 }
 
 // The stand-in for Stripe that runs beside the `plans` control plane and is stopped with it.
-let payments: ReturnType<typeof startStripe> | undefined;
 
 let args: string[];
 const extraEnv: Record<string, string> = {};
+// Stand-ins that live and die with the server that asks them.
+const standIns: Server[] = [];
 if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "brand") {
   const db = `sqlite://${join(dir, `${kind}.sqlite`)}`;
   // The language and brand instances need an administrator and a restricted person, nobody else.
@@ -483,9 +491,11 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   // A free trial beside plans that can be bought (tests/trial-plan.spec.ts, D115): a control plane
   // whose Stripe is the stand-in this launcher runs beside it, on loopback.
   const db = `sqlite://${join(dir, "plans.sqlite")}`;
-  payments = startStripe(
-    Number(process.env.OBOP_E2E_PLANS_STRIPE_PORT),
-    `${plansUrl()}/api/platform/stripe/webhook`,
+  standIns.push(
+    startStripe(
+      Number(process.env.OBOP_E2E_PLANS_STRIPE_PORT),
+      `${plansUrl()}/api/platform/stripe/webhook`,
+    ),
   );
   extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
   extraEnv.OBOP_CONTROL_URL = plansUrl();
@@ -511,9 +521,45 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
     "--static",
     siteDir,
   ];
+} else if (kind === "paid") {
+  // The paid way (tests/paid.spec.ts, D110): a control plane with every Stripe setting and an
+  // llmproxy, a fake provisioner, and the two stand-ins it asks, which listen before it starts.
+  // Stripe's test mode gives a key half a dollar unless the operator says the proxy has funds.
+  const db = `sqlite://${join(dir, "paid.sqlite")}`;
+  standIns.push(
+    startPaidStripe(
+      Number(process.env.OBOP_E2E_PAID_STRIPE_PORT),
+      `${paidUrl()}/api/platform/stripe/webhook`,
+    ),
+    startLlmProxy(Number(process.env.OBOP_E2E_LLMPROXY_PORT)),
+  );
+  extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
+  extraEnv.OBOP_PUBLIC_URL = paidUrl();
+  extraEnv.OBOP_COMMUNITY = "0";
+  extraEnv.OBOP_STRIPE_API_BASE = paidStripeUrl();
+  extraEnv.OBOP_STRIPE_SECRET_KEY = paidStripe.secretKey;
+  extraEnv.OBOP_STRIPE_WEBHOOK_SECRET = paidStripe.webhookSecret;
+  extraEnv.OBOP_STRIPE_PRICE_SOLO = paidStripe.prices.solo.id;
+  extraEnv.OBOP_STRIPE_PRICE_TEAM = paidStripe.prices.team.id;
+  extraEnv.OBOP_STRIPE_PRICE_BUSINESS = paidStripe.prices.business.id;
+  extraEnv.OBOP_STRIPE_TEST_FUNDS = "1";
+  extraEnv.OBOP_LLMPROXY_URL = llmProxyUrl();
+  extraEnv.OBOP_LLMPROXY_MASTER_KEY = llmProxy.masterKey;
+  args = [
+    "platform",
+    "serve",
+    "--provisioner",
+    "fake",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_PAID_PORT}`,
+    "--db",
+    db,
+    "--static",
+    siteDir,
+  ];
 } else
   throw new Error(
-    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|stripe|shop|platform|trial|google|pay|plans|market",
+    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|stripe|shop|platform|trial|google|pay|plans|paid|market",
   );
 
 // Connectors: the specs run a receiver on loopback, which is refused unless the operator allows it.
@@ -532,8 +578,9 @@ const child = spawn(bin, args, {
     OBOP_DEFAULT_LANGUAGE: kind === "language" ? "sv" : "",
     // Likewise only the `ai` instance has a model (set in extraEnv): the others say "AI is not set
     // up", and a key or a switch in the developer's shell must not change that.
-    // Only the `trial`, `google` and `plans` control planes offer a trial and leave out the forum; a
-    // value in the developer's shell must not turn either on for the others.
+    // Only the `trial`, `google` and `plans` control planes offer a trial; they leave out the forum,
+    // as the `pay` and `paid` ones do in extraEnv. A value in the developer's shell must not turn
+    // either on for the others.
     ...(kind === "trial" || kind === "google" || kind === "plans"
       ? {}
       : {
@@ -542,20 +589,19 @@ const child = spawn(bin, args, {
           OBOP_TRIAL_PER_ACCOUNT_PER_DAY: "",
           OBOP_COMMUNITY: "",
         }),
-    // Only the `pay` and `plans` control planes sell plans; a value in the developer's shell must not
-    // turn billing on for the others, or point one of them at a real Stripe.
-    ...(kind === "pay" || kind === "plans"
-      ? {}
-      : {
-          OBOP_STRIPE_SECRET_KEY: "",
-          OBOP_STRIPE_WEBHOOK_SECRET: "",
-          OBOP_STRIPE_PRICE_SOLO: "",
-          OBOP_STRIPE_PRICE_TEAM: "",
-          OBOP_STRIPE_PRICE_BUSINESS: "",
-          OBOP_STRIPE_API_BASE: "",
-        }),
+    // Only the `pay`, `plans` and `paid` control planes sell plans, and only `paid` has an llmproxy
+    // (all of it is set in extraEnv): a real key in the developer's shell must never reach a server
+    // of this suite, or point one of them at a real Stripe.
+    OBOP_STRIPE_API_BASE: "",
+    OBOP_STRIPE_SECRET_KEY: "",
+    OBOP_STRIPE_WEBHOOK_SECRET: "",
+    OBOP_STRIPE_PRICE_SOLO: "",
+    OBOP_STRIPE_PRICE_TEAM: "",
+    OBOP_STRIPE_PRICE_BUSINESS: "",
+    OBOP_STRIPE_TEST_FUNDS: "",
     OBOP_LLMPROXY_URL: "",
     OBOP_LLMPROXY_MASTER_KEY: "",
+    OBOP_ALLOW_FREE_HOSTED: "",
     // Only the `google` control plane has a Google client and a stand-in to ask; a value in the
     // developer's shell must not turn "Continue with Google" on for the others, or half-set it.
     ...(kind === "google"
@@ -576,16 +622,22 @@ const child = spawn(bin, args, {
   },
 });
 // Stops when Playwright signals it, or when the global teardown asks (see support/shutdown.ts).
+const stopStandIns = () => {
+  for (const s of standIns) {
+    s.close();
+    s.closeAllConnections();
+  }
+};
 const stopAll = (sig: NodeJS.Signals) => {
   child.kill(sig);
   model?.kill();
-  payments?.close();
-  payments?.closeAllConnections();
+  stopStandIns();
 };
 const stopped = register(dir, kind, () => stopAll("SIGTERM"));
 for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => stopAll(sig));
 child.on("exit", (code) => {
   model?.kill();
+  stopStandIns();
   stopped();
   process.exit(code ?? 0);
 });

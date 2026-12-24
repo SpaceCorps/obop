@@ -10,7 +10,12 @@ const ADA: &str = "ada@example.test";
 const BOB: &str = "bob@example.test";
 
 /// Every record of the store and every short-lived value, a line each, that holds `word`.
+/// The rows that name the person `word`: by the address (`ada@...`) or by the id of a row made
+/// for them (`pk_ada`). Not by the bare word: the hashes of another person's password and recovery
+/// codes are random text and now and then hold it.
 fn naming(b: &Arc<dyn Backend>, word: &str) -> Vec<String> {
+    let word = word.split('@').next().unwrap_or(word);
+    let (address, row) = (format!("{word}@"), format!("_{word}"));
     let mut all = Vec::new();
     b.export(100, &mut |rows| {
         all.extend(
@@ -26,7 +31,7 @@ fn naming(b: &Arc<dyn Backend>, word: &str) -> Vec<String> {
             .into_iter()
             .map(|(k, v)| format!("value {k} {v}")),
     );
-    all.retain(|l| l.contains(word));
+    all.retain(|l| l.contains(&address) || l.contains(&row));
     all
 }
 

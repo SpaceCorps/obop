@@ -14,6 +14,7 @@ import {
   TwoFactorPanel,
   TwoFactorStep,
   createTwoFactorApi,
+  giveFocusBack,
   msg,
   rich,
   t,
@@ -56,8 +57,11 @@ import {
   mayBeGoogleAccount,
   nameProblem,
   needsInstancePassword,
+  phaseSeconds,
+  phaseStep,
   phaseText,
   serverMessage,
+  STEPS,
 } from "./serverMessage.ts";
 
 /**
@@ -83,6 +87,34 @@ function remember(token: string) {
   } catch {
     /* storage unavailable: the session lasts until reload */
   }
+}
+
+/**
+ * What a screen reader is told while the focus stays where it is. One region that is on the page from
+ * the start: one that comes together with its words is often not read. A wording, so a switch of
+ * language rewords it, and counted, so the same words said a second time are read a second time.
+ */
+function useSaid(): [ReactNode, (words: Wording) => void] {
+  const [said, setSaid] = useState<{ n: number; words: Wording } | null>(null);
+  const say = useCallback(
+    (words: Wording) => setSaid((before) => ({ n: (before?.n ?? 0) + 1, words })),
+    [],
+  );
+  return [
+    <p key="said" className="sr-only" role="status">
+      {said && <span key={said.n}>{said.words()}</span>}
+    </p>,
+    say,
+  ];
+}
+
+/**
+ * A button is disabled while the work it started runs, and loses the focus by it. It gets it back,
+ * unless something else has it by then.
+ */
+function keepFocus(at: Element | null) {
+  const now = document.activeElement;
+  if (!now || now === document.body) giveFocusBack(at as HTMLElement | null);
 }
 
 /** The two links every sentence about making an account names. */
@@ -125,7 +157,7 @@ function Auth({
   const [againSeen, setAgainSeen] = useState(false);
   // The free trial, said before the account is made, so nobody signs up for something they did
   // not see. Not asked for again after sign-in: the list there asks on its own.
-  const { trial, google: googleOn, failed: plansFailed, retry: retryPlans } = usePlans();
+  const { trial, plansOpen, google: googleOn, failed: plansFailed, retry: retryPlans } = usePlans();
   // The same reply says whether there is a Google button. Without it a person whose account has no
   // password finds no way in, so it is asked for again until it comes.
   useEffect(() => {
@@ -135,6 +167,7 @@ function Auth({
   }, [plansFailed, retryPlans]);
   // Kept as a wording, so a switch of language rewords a shown error (D9).
   const [error, setError] = useWorded();
+  const [region, say] = useSaid();
   // The error is one that a person with an account made with Google reads on this form.
   const [tryGoogle, setTryGoogle] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -184,23 +217,28 @@ function Auth({
       return null;
     }
     const status = r.ok ? 0 : r.status;
-    return () => twoFactorMessage({ status, code: failed });
+    const refused = () => twoFactorMessage({ status, code: failed });
+    say(refused);
+    return refused;
   }
+  const free = trial?.open
+    ? t(
+        "{days, plural, one {Try it free for # day. No card needed.} other {Try it free for # days. No card needed.}}",
+        { days: trial.days },
+      )
+    : null;
   return (
     <main className="auth-wrap">
+      {region}
       <aside className="auth-brand">
         <h1 className="auth-logo-lg">
           <Logo variant="full" size={28} title="obop" />
         </h1>
         <p className="auth-claim">{t("One business, one platform.")}</p>
         <ul>
-          {trial?.open && (
+          {free && (
             <li>
-              <Icon name="check-circle" size={18} />{" "}
-              {t(
-                "{days, plural, one {Try it free for # day. No card needed.} other {Try it free for # days. No card needed.}}",
-                { days: trial.days },
-              )}
+              <Icon name="check-circle" size={18} /> {free}
             </li>
           )}
           <li>
@@ -253,8 +291,10 @@ function Auth({
             if (mode === "signup" && String(f.get("confirm")) !== password) {
               setAgainSeen(true);
               document.getElementById("auth-confirm")?.focus();
+              say(() => t("The passwords do not match."));
               return;
             }
+            const at = document.activeElement;
             setBusy(true);
             setError(null);
             try {
@@ -268,6 +308,7 @@ function Auth({
             } finally {
               // However the call ended, the button is usable again (D110, audit SGN12).
               setBusy(false);
+              keepFocus(at);
             }
           }}
         >
@@ -276,9 +317,15 @@ function Auth({
           </h1>
           <div className="auth-head">
             <h2>{mode === "signup" ? t("Create your account") : t("Sign in")}</h2>
+            {/* A phone does not draw the claims beside the form: what the person came for is here. */}
+            {mode === "signup" && free && <p className="auth-free">{free}</p>}
             <p className="hint">{t("Create and manage obop instances from this server.")}</p>
           </div>
           {ended && <AccountEndedNotice how={ended} />}
+          {/* Nothing can be made here today: said before the account, not after it. */}
+          {mode === "signup" && trial && !trial.open && !plansOpen && (
+            <Notice tone="warning" title={t("Free trials are full right now. Try again later.")} />
+          )}
           {googleOn && (
             <>
               <GoogleButton />
@@ -288,6 +335,7 @@ function Auth({
             </>
           )}
           <Input
+            id="auth-email"
             label={t("Email")}
             name="email"
             type="email"
@@ -362,6 +410,8 @@ function Auth({
               setAgain("");
               setAgainSeen(false);
               setMode(mode === "signup" ? "login" : "signup");
+              // The other form starts above this button.
+              document.getElementById("auth-email")?.focus();
             }}
           >
             {mode === "signup" ? t("I already have an account") : t("Create an account")}
@@ -373,49 +423,44 @@ function Auth({
   );
 }
 
-const STEPS = [
-  msg("Database"),
-  msg("Admin account"),
-  msg("Service"),
-  msg("Build and start"),
-  msg("Address"),
-  msg("Ready"),
-];
-
-function stepOf(i: Instance): number {
-  if (i.status === "running") return STEPS.length;
-  const p = i.phase;
-  if (p.startsWith("Waiting for the address")) return 4;
-  if (p.startsWith("Building")) return 3;
-  if (p.startsWith("Creating the service")) return 2;
-  if (p.startsWith("Creating your admin")) return 1;
-  return 0;
-}
-
-/** Live progress of an instance being set up or torn down. */
-function Progress({ instance }: { instance: Instance }) {
+/**
+ * Live progress of an instance being set up or torn down. Not a live region: its clock would be read
+ * out every second. The page says each new phase once (`useNews`).
+ */
+export function Progress({ instance }: { instance: Instance }) {
   const started = useRef(Date.now());
   const [, tick] = useState(0);
+  // A phase this app does not know leaves the list where it is.
+  const told = phaseStep(instance.phase);
+  const [step, setStep] = useState(told ?? 0);
+  if (told !== null && told !== step) setStep(told);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
   }, []);
-  const secs = Math.floor((Date.now() - started.current) / 1000);
+  // One clock: this page's, or the job's when that is ahead (the page was opened again meanwhile).
+  const secs = Math.max(
+    Math.floor((Date.now() - started.current) / 1000),
+    phaseSeconds(instance.phase),
+  );
   const elapsed = clock(String(Math.floor(secs / 60)), String(secs % 60).padStart(2, "0"));
   if (instance.status === "deleting") {
     return (
-      <div className="progress" role="status">
+      <div className="progress">
         <span className="spinner" aria-hidden="true" /> {phaseText(instance.phase || "Deleting")}{" "}
         <span className="hint">({elapsed})</span>
       </div>
     );
   }
-  const step = stepOf(instance);
   return (
-    <div className="progress" role="status">
-      <ol className="steps-live">
+    <div className="progress">
+      <ol className="steps-live" aria-label={t("Setting up")}>
         {STEPS.map((step_, n) => (
-          <li key={step_} className={n < step ? "done" : n === step ? "now" : ""}>
+          <li
+            key={step_}
+            className={n < step ? "done" : n === step ? "now" : ""}
+            aria-current={n === step ? "step" : undefined}
+          >
             <span className="step-mark" aria-hidden="true">
               {n < step ? (
                 <Icon name="check" size={12} strokeWidth={2.5} />
@@ -447,9 +492,83 @@ const STATUS = {
   deleting: ["warning", msg("Deleting")],
 } as const;
 
+/** The heading of an instance in the list: the name its buttons carry, and a place for the focus. */
+const headingOf = (id: string) => `instance-${id}`;
+
+/** Where an instance is, in words: while it is set up, the step it is at. */
+const stateOf = (i: Instance) =>
+  i.status === "provisioning" ? phaseText(i.phase || "Queued") : t(STATUS[i.status][1]);
+
 /**
- * What an instance has used of its AI allowance in the current 30 days, as a bar with its amounts in
- * words. The proxy meters money, so the meter shows money: `spend_usd` of `cap_usd`. A token count
+ * Says what changed in the list since it was last read, each instance by its name: a sighted person
+ * sees "Running" and its button come up, one who listens would wait in silence. `null` is a list that
+ * has not come yet, and what the first list says is on the page to be read.
+ */
+function useNews(instances: Instance[] | null, say: (words: Wording) => void) {
+  const before = useRef<Instance[] | null>(null);
+  useEffect(() => {
+    const was = before.current;
+    before.current = instances;
+    if (!instances || !was) return;
+    const news = [
+      ...instances
+        .filter((i) => {
+          const old = was.find((o) => o.id === i.id);
+          return !old || stateOf(old) !== stateOf(i);
+        })
+        .map((i) => () => t("{name}: {state}", { name: i.name, state: stateOf(i) })),
+      ...was
+        .filter((old) => !instances.some((i) => i.id === old.id))
+        .map((old) => () => t("{name} is deleted.", { name: old.name })),
+    ];
+    if (news.length) say(() => news.map((words) => words()).join(" "));
+  }, [instances, say]);
+}
+
+/**
+ * The words for a person who comes back from the payment page. The money is said to be here only when
+ * the control plane has started the instance with it: Stripe's message can be late, and a bank debit
+ * takes days, so until then the page says what it waits for. `instance` is the one they paid for,
+ * for a new instance (`success`) as for a free trial that was to become a plan (`plan`).
+ */
+function AfterPayment({ what, instance }: { what: string; instance: Instance | undefined }) {
+  if (what === "cancelled" || what === "kept")
+    return <Notice tone="info" title={t("Payment was cancelled. Nothing was charged.")} />;
+  if (what === "plan") {
+    // A trial with `billing` says on its card that the payment is on its way.
+    if (!instance || (instance.plan === "trial" && instance.billing)) return null;
+    return instance.plan === "trial" ? (
+      <Notice
+        tone="info"
+        title={t("Waiting for the payment to be confirmed. Until then the trial stays as it is.")}
+      />
+    ) : (
+      <Notice
+        tone="success"
+        title={t("Payment received. The instance is on its plan now, with everything in it.")}
+      />
+    );
+  }
+  if (what !== "success") return null;
+  if (instance?.status === "awaiting_payment")
+    return (
+      <Notice
+        tone="info"
+        title={t("Thank you. Your instance is set up as soon as the payment is confirmed.")}
+      />
+    );
+  if (instance?.status === "provisioning")
+    return <Notice tone="success" title={t("Payment received. Your instance is being set up.")} />;
+  if (instance?.status === "running")
+    return <Notice tone="success" title={t("Payment received.")} />;
+  return null;
+}
+
+/**
+ * What an instance has used of this month's AI allowance, as a bar with its amounts in words. The
+ * month is the calendar month in UTC: the proxy starts the allowance again on the first
+ * (docs/DEPLOY.md, "The month of the allowance"). The proxy meters money, so the meter shows money:
+ * `spend_usd` of `cap_usd`. A token count
  * would be true for one model only (audit SGN5). A spend a little over the cap, which the proxy only
  * stops at the next call, is shown as the whole allowance, never as more than it.
  */
@@ -465,7 +584,7 @@ export function Allowance({ token, instance }: { token: string; instance: Instan
   if (!use || !(use.cap_usd > 0)) return null;
   const used = Math.min(Math.max(use.spend_usd, 0), use.cap_usd);
   const share = used / use.cap_usd;
-  const text = t("{used} of {cap} AI allowance used in this 30-day period", {
+  const text = t("{used} of {cap} of this month's AI allowance used", {
     used: usd(used),
     cap: usd(use.cap_usd),
   });
@@ -502,9 +621,12 @@ export function App() {
   const [token, setTokenState] = useState(() =>
     fromGoogle && "code" in fromGoogle ? "" : stored(),
   );
+  // The person signed in on this page a moment ago, and the form that had the focus is gone.
+  const [fresh, setFresh] = useState(false);
   const setToken = useCallback((next: string) => {
     remember(next);
     setTokenState(next);
+    setFresh(next !== "");
     // The return from Google has done its work by now. Kept, it would be read again when the person
     // signs out in this same page: the spent code sent a second time, or an old refusal shown.
     setFromGoogle(null);
@@ -539,6 +661,7 @@ export function App() {
       setToken={setToken}
       google={fromGoogle}
       back={fromStripe}
+      arrived={fresh || fromStripe !== null}
       onSignOut={() => {
         setFromStripe(null);
         setToken("");
@@ -557,6 +680,7 @@ function SignedIn({
   setToken,
   google,
   back,
+  arrived,
   onSignOut,
   onEnded,
 }: {
@@ -567,15 +691,43 @@ function SignedIn({
   google: GoogleReturn | null;
   /** What going to Stripe came to, or nothing. */
   back: StripeReturn | null;
+  /** The person comes from the sign-in form or from Stripe: the focus starts at the title. */
+  arrived: boolean;
   /** The person chose to sign out (a session that ended goes through `setToken`). */
   onSignOut: () => void;
   /** The person deleted the account. */
   onEnded: (how: AccountEnded) => void;
 }) {
-  const [instances, setInstances] = useState<Instance[]>([]);
-  // The list has been read: what is not on it is not there.
-  const [listed, setListed] = useState(false);
+  // `null` until the list has come: "You have no instances yet." is said only when it is so.
+  const [known, setInstances] = useState<Instance[] | null>(null);
+  const instances = known ?? [];
+  // An error of the list (a deletion, Stripe's page) stands above it, one of the form in the form.
   const [error, setError] = useWorded();
+  const [createError, setCreateError] = useWorded();
+  const [region, say] = useSaid();
+  useNews(known, say);
+  // Where the focus is after each step. A person who signed in starts at the title. The one who
+  // made an instance or deletes one goes to its heading (`goTo`), and back to the title when the
+  // instance the focus is on has gone (`inRow`): the form or the button they used is gone too.
+  const title = useRef<HTMLHeadingElement>(null);
+  const goTo = useRef<string | null>(null);
+  const inRow = useRef<string | null>(null);
+  useEffect(() => {
+    if (arrived) title.current?.focus();
+  }, [arrived]);
+  useEffect(() => {
+    const now = document.activeElement;
+    const free = !now || now === document.body;
+    const to = goTo.current && document.getElementById(headingOf(goTo.current));
+    if (to) {
+      goTo.current = null;
+      if (free || now.closest("form.create")) to.focus();
+    } else if (free && known && inRow.current && !known.some((i) => i.id === inRow.current)) {
+      inRow.current = null;
+      // The row goes when the server is done with it, which is not a moment the person chose.
+      title.current?.focus({ preventScroll: true });
+    }
+  }, [known]);
   const [toDelete, setToDelete] = useState<Instance | null>(null);
   // The free trial a plan is being chosen for.
   const [toBuy, setToBuy] = useState<Instance | null>(null);
@@ -647,7 +799,6 @@ function SignedIn({
     const r = await list(token);
     if (r.ok) {
       setInstances(r.value.instances);
-      setListed(true);
     }
     // Only an ended session signs the person out. A lost request or a server that is
     // restarting leaves the list as it was; the next poll asks again.
@@ -663,20 +814,17 @@ function SignedIn({
   const bought = back?.what === "plan" ? instances.find((i) => i.id === back.instance) : undefined;
   const confirming = bought?.plan === "trial" && !bought.billing;
 
-  // Poll while anything is still being set up.
-  const busy = instances.some(
-    (i) =>
-      i.status === "provisioning" ||
-      i.status === "deleting" ||
-      (i.status === "awaiting_payment" && back?.what === "success") ||
-      (i === bought && confirming) ||
-      gettingItsPlan(i),
-  );
-  // A bank payment was started and not received: the instance says so, and nothing else here
-  // says "payment received".
-  const onItsWay = instances.some(
-    (i) => i.status === "awaiting_payment" && i.payment === "on_its_way",
-  );
+  // Poll while anything is still being set up, and until the first list has come.
+  const busy =
+    known === null ||
+    known.some(
+      (i) =>
+        i.status === "provisioning" ||
+        i.status === "deleting" ||
+        (i.status === "awaiting_payment" && back?.what === "success") ||
+        (i === bought && confirming) ||
+        gettingItsPlan(i),
+    );
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(() => void refresh(), 2000);
@@ -721,9 +869,18 @@ function SignedIn({
           {t("Sign out")}
         </Button>
       </header>
-      <main className="platform">
+      <main
+        className="platform"
+        onFocus={(e) => {
+          inRow.current =
+            e.target.closest<HTMLElement>("li[data-instance]")?.dataset.instance ?? null;
+        }}
+      >
+        {region}
         <div className="p-head">
-          <h2>{t("Your instances")}</h2>
+          <h2 ref={title} tabIndex={-1}>
+            {t("Your instances")}
+          </h2>
           <p className="hint">
             {account?.email && <>{t("Signed in as {email}.", { email: account.email })} </>}
             {hasPassword
@@ -735,16 +892,24 @@ function SignedIn({
         {google && "error" in google && (
           <Notice tone="warning" title={googleProblem(google.error)} />
         )}
-        {instances.length === 0 && (
+        {back && known && (
+          <AfterPayment what={back.what} instance={known.find((i) => i.id === back.instance)} />
+        )}
+        {error && <Notice tone="danger" title={error} />}
+        {known?.length === 0 && (
           <div className="p-empty panel">
             <span className="empty-art" aria-hidden="true">
-              <Icon name="website" size={26} />
+              <Icon name="website" size={20} />
             </span>
-            <p className="p-empty-title">{t("You have no instances yet.")}</p>
-            <p className="hint">{t("Name one below. It is ready in a few minutes.")}</p>
+            <div>
+              <p className="p-empty-title">{t("You have no instances yet.")}</p>
+              {!trialFull && (
+                <p className="hint">{t("Name one below. It is ready in a few minutes.")}</p>
+              )}
+            </div>
           </div>
         )}
-        <ul className="instances">
+        <ul className="instances" hidden={instances.length === 0}>
           {instances.map((i) => {
             const [tone, text] = STATUS[i.status];
             const working = i.status === "provisioning" || i.status === "deleting";
@@ -752,12 +917,14 @@ function SignedIn({
             const planName = i.plan === "trial" ? t("Free trial") : nameOf(i.plan);
             const nextPlan = i.pending_plan && (nameOf(i.pending_plan) ?? i.pending_plan);
             return (
-              <li key={i.id} className="panel">
+              <li key={i.id} className="panel" data-instance={i.id}>
                 <div className="inst-main">
                   <AppIcon id="website" name={i.name} size={40} />
                   <div className="inst-text">
                     <div className="inst-title">
-                      <strong>{i.name}</strong>
+                      <h3 id={headingOf(i.id)} tabIndex={-1}>
+                        {i.name}
+                      </h3>
                       <Badge tone={tone}>{t(text)}</Badge>
                       {planName && <Badge>{planName}</Badge>}
                     </div>
@@ -861,16 +1028,26 @@ function SignedIn({
                     <Button
                       variant="ghost"
                       icon="external"
+                      id={`billing-${i.id}`}
+                      aria-labelledby={`billing-${i.id} ${headingOf(i.id)}`}
                       onClick={async () => {
                         const r = await billingPortal(token, i.id);
                         if (r.ok) window.location.assign(r.value.url);
                         else setError(() => serverMessage(r.error, r.code));
                       }}
                     >
-                      {t("Billing")}
+                      {/* Stripe's page cannot start a subscription that ended again: what is
+                          left there for this person is the invoices. */}
+                      {i.status === "suspended" ? t("Invoices") : t("Billing")}
                     </Button>
                   )}
-                  <Button variant="ghost" disabled={working} onClick={() => setToDelete(i)}>
+                  <Button
+                    variant="ghost"
+                    id={`delete-${i.id}`}
+                    aria-labelledby={`delete-${i.id} ${headingOf(i.id)}`}
+                    disabled={working}
+                    onClick={() => setToDelete(i)}
+                  >
                     {i.status === "deleting" ? t("Deleting…") : t("Delete")}
                   </Button>
                 </div>
@@ -880,31 +1057,17 @@ function SignedIn({
             );
           })}
         </ul>
-        {back?.what === "success" && !onItsWay && (
-          <Notice tone="success" title={t("Payment received. Your instance is being set up.")} />
-        )}
-        {(back?.what === "cancelled" || back?.what === "kept") && (
-          <Notice tone="info" title={t("Payment was cancelled. Nothing was charged.")} />
-        )}
-        {confirming && (
-          <Notice
-            tone="info"
-            title={t(
-              "Waiting for the payment to be confirmed. Until then the trial stays as it is.",
-            )}
-          />
-        )}
-        {bought && bought.plan !== "trial" && (
-          <Notice
-            tone="success"
-            title={t("Payment received. The instance is on its plan now, with everything in it.")}
-          />
-        )}
         <form
           className="create panel"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!verdict.ok) return setNameSeen(true);
+            if (!verdict.ok) {
+              const { problem } = verdict;
+              setNameSeen(true);
+              document.getElementById("new-name")?.focus();
+              say(() => nameProblem(problem));
+              return;
+            }
             // Read from the form, as on the sign-up form: a password manager may fill both boxes
             // without the page hearing a keystroke.
             const f = new FormData(e.currentTarget);
@@ -912,8 +1075,10 @@ function SignedIn({
             if (!hasPassword && String(f.get("admin_confirm") ?? "") !== chosen) {
               setAdminAgainSeen(true);
               document.getElementById("admin-confirm")?.focus();
+              say(() => t("The passwords do not match."));
               return;
             }
+            const at = document.activeElement;
             setPaying(true);
             try {
               const r = await create(token, name, plan, autonomy, hasPassword ? undefined : chosen);
@@ -923,7 +1088,8 @@ function SignedIn({
                 return;
               }
               if (r.ok) {
-                setError(null);
+                goTo.current = r.value.id;
+                setCreateError(null);
                 setName("");
                 setNameSeen(false);
                 setAdminPassword("");
@@ -931,19 +1097,20 @@ function SignedIn({
                 setAdminAgainSeen(false);
               } else if (r.code === NETWORK) {
                 // No answer: the server may or may not have made the instance.
-                setError(() =>
+                setCreateError(() =>
                   t("Could not tell whether the instance was created. Check the list above."),
                 );
               } else {
                 // Sent before it was known that the account has no password: now there are boxes.
                 if (needsInstancePassword(r.error))
                   setAccount((a) => ({ email: a?.email ?? "", password: false }));
-                setError(() => serverMessage(r.error, r.code));
+                setCreateError(() => serverMessage(r.error, r.code));
               }
               await refresh();
             } finally {
               // However the call ended, the button is usable again (D110, audit SGN12).
               setPaying(false);
+              keepFocus(at);
             }
           }}
         >
@@ -958,6 +1125,7 @@ function SignedIn({
             plansOpen={plansOpen}
           />
           <Input
+            id="new-name"
             label={t("Name")}
             name="name"
             value={name}
@@ -1022,6 +1190,7 @@ function SignedIn({
           )}
           {/* A trial has no AI agent, so there is nothing to say how much it may do. */}
           {plan !== "trial" && <AutonomySlider value={autonomy} onChange={setAutonomy} />}
+          {createError && <Notice tone="danger" title={createError} />}
           <Button
             type="submit"
             variant="primary"
@@ -1036,7 +1205,6 @@ function SignedIn({
                 : t("Create")}
           </Button>
         </form>
-        {error && <Notice tone="danger" title={error} />}
       </main>
       {security && (
         <Dialog title={t("Account security")} onClose={() => setSecurity(false)} size="lg">
@@ -1067,7 +1235,7 @@ function SignedIn({
       )}
       {/* Not before it is known what the account has and how its person signs in: the dialog says
           what goes. */}
-      {ending && listed && account && (
+      {ending && known && account && (
         <AccountEnd
           token={token}
           email={account.email}
@@ -1095,9 +1263,13 @@ function SignedIn({
           onConfirm={() => {
             const i = toDelete;
             setToDelete(null);
+            setError(null);
+            goTo.current = i.id;
             // Show the change at once; the teardown continues in the background.
-            setInstances((all) =>
-              all.map((x) => (x.id === i.id ? { ...x, status: "deleting", phase: "Queued" } : x)),
+            setInstances(
+              (all) =>
+                all &&
+                all.map((x) => (x.id === i.id ? { ...x, status: "deleting", phase: "Queued" } : x)),
             );
             void (async () => {
               const r = await remove(token, i.id);

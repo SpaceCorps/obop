@@ -156,7 +156,7 @@ describe("an instance that waits for its payment", () => {
     server.pay = () =>
       json({ error: "payment could not be started, try again in a minute", code: "error" }, 400);
     await press("Pay now");
-    expect(text()).toContain("payment could not be started, try again in a minute");
+    expect(text()).toContain("Payment could not be started, try again in a minute");
     expect(sentTo).toEqual([]);
     expect(button("Pay now")!.disabled).toBe(false);
     server.pay = () => json({ ...server.rows[0], pay_url: "https://checkout.stripe.test/c/cs_2" });

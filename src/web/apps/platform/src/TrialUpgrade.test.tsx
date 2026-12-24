@@ -171,7 +171,8 @@ describe("the offer on the trial's card", () => {
     expect(sent).toEqual([
       { path: "/api/platform/instances/t1/subscribe", body: { plan: "team" } },
     ]);
-    expect(dialog()!.textContent).toContain(refuse);
+    // The app shows the server's English sentence with a capital.
+    expect(dialog()!.textContent).toContain(refuse!.charAt(0).toUpperCase() + refuse!.slice(1));
     // The dialog is still there, and the button can be used again.
     expect(button("Continue to payment")!.disabled).toBe(false);
     await click(button("Cancel"));

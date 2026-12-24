@@ -326,7 +326,7 @@
   "Turn the AI assistant on": "KI-Assistent einschalten",
   "Waiting for your approval": "Wartet auf Ihre Freigabe",
   "Yesterday": "Gestern",
-  "You can read your chats. The assistant answers again when the allowance renews.": "Sie können Ihre Chats lesen. Der Assistent antwortet wieder, sobald sich das Kontingent erneuert.",
+  "You can read your chats. The assistant answers again when the allowance starts again.": "Sie können Ihre Chats lesen. Der Assistent antwortet wieder, sobald das Kontingent neu beginnt.",
   "You cannot take administrator access from yourself; ask another administrator.": "Sie können sich den Administratorzugriff nicht selbst entziehen; bitten Sie eine andere Person mit Administratorzugriff darum.",
   "Could not load the apps.": "Die Apps konnten nicht geladen werden.",
   "Approvals, {n, plural, one {# waiting for you} other {# waiting for you}}": "Genehmigungen, {n, plural, one {# wartet} other {# warten}} auf Sie",

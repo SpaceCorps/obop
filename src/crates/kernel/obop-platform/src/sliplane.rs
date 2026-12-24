@@ -748,10 +748,10 @@ impl Sliplane {
             upd.extend(["--registry-credential-id".into(), c.clone()]);
         }
         self.runner.run_with_secrets(&upd, &secrets)?;
-        progress(match image {
-            Some(_) => "Deploying the new version",
-            None => "Restarting with the new settings",
-        });
+        match image {
+            Some(_) => progress("Deploying the new version"),
+            None => progress("Restarting with the new settings"),
+        }
         let mut dep = self.base(&["services", "deploy"]);
         dep.extend(["--service-id".into(), external_id.into()]);
         self.runner.run(&dep)?;
@@ -771,10 +771,10 @@ impl Sliplane {
                 ));
             }
         }
-        progress(match image {
-            Some(_) => "Waiting for the new version to answer",
-            None => "Waiting for the instance to answer",
-        });
+        match image {
+            Some(_) => progress("Waiting for the new version to answer"),
+            None => progress("Waiting for the instance to answer"),
+        }
         self.health.check(&format!("https://{domain}"))
     }
 

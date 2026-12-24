@@ -1,6 +1,6 @@
 // The control plane answers in English. The known messages (docs/DEPLOY.md, the platform crate) are
 // mapped to translatable ones; anything else is shown as received.
-import { getLang, t } from "@obop/ui";
+import { getLang, msg, t } from "@obop/ui";
 import type { NameProblem } from "./names.ts";
 
 /**
@@ -45,7 +45,7 @@ const CODE_SENTENCES: Record<string, () => string> = {
   not_found: () => t("That could not be found."),
   invalid_input: () => t("That was not accepted. Check what you entered and try again."),
   error: () => t("Something went wrong. Try again in a moment."),
-  unavailable: () => t("Something went wrong. Try again in a moment."),
+  unavailable: () => t("The server is busy. Try again in a moment."),
 };
 
 type Rule = [RegExp, (m: RegExpExecArray) => string];
@@ -199,8 +199,6 @@ const RULES: Rule[] = [
   [/^not signed in$/, () => t("You are not signed in")],
   [/^no such instance$/, () => t("There is no such instance")],
   [/^wait until provisioning finishes$/, () => t("Wait until the setup has finished")],
-  [/^the service did not come up in time$/, () => t("The service did not come up in time")],
-  [/^the instance did not start listening$/, () => t("The instance did not start")],
   // What the control plane tells a person when a set-up or a deletion was given up: neutral
   // sentences, never the reason (that stays in the operator's log; D110, audit PRX2, PRX10).
   [
@@ -229,7 +227,7 @@ const RULES: Rule[] = [
 
 /**
  * A refusal of the control plane in the person's language. `raw` is its `error` text, `code` its
- * `code`. English shows the server's own sentence as received (but for `NOT_A_NAME`). Another
+ * `code`. English shows the server's own sentence, with a capital (but for `NOT_A_NAME`). Another
  * language gets the rule for the sentence, else the sentence of the code, else (a code the app does
  * not know) the text as received. A refusal that carries no text still says something, by its code.
  */
@@ -237,7 +235,8 @@ export function serverMessage(raw: string | undefined | null, code?: string | nu
   const text = raw ?? "";
   const word = CODE_WORDS[text] ?? (code ? CODE_WORDS[code] : undefined);
   if (word) return word();
-  if (text && getLang() === "en" && !NOT_A_NAME.test(text)) return text;
+  if (text && getLang() === "en" && !NOT_A_NAME.test(text))
+    return text.charAt(0).toUpperCase() + text.slice(1);
   for (const [re, fn] of RULES) {
     const m = re.exec(text);
     if (m) return fn(m);
@@ -248,26 +247,74 @@ export function serverMessage(raw: string | undefined | null, code?: string | nu
 
 const clock = (m: string, s: string) => t("{minutes}m {seconds}s", { minutes: m, seconds: s });
 
-/** What the background job reports (English text from the server), in the person's language. */
-export function phaseText(raw: string): string {
-  const timed =
-    /^(Building and starting the service|Waiting for the address to resolve) \((\d+)m (\d+)s\)$/.exec(
-      raw,
-    );
-  if (timed) {
-    const time = clock(timed[2]!, timed[3]!);
-    return timed[1]!.startsWith("Building")
-      ? t("Building and starting the service ({time})", { time })
-      : t("Waiting for the address to resolve ({time})", { time });
-  }
+/** The steps of a set-up, as the list of an instance names them. */
+export const STEPS = [
+  msg("Database"),
+  msg("Admin account"),
+  msg("Service"),
+  msg("Build and start"),
+  msg("Address"),
+  msg("Ready"),
+];
+
+/**
+ * The step a phase of the set-up belongs to, as an index into `STEPS`; `null` for a phase this app
+ * does not know (a newer control plane), which says nothing about how far the set-up is.
+ */
+export function phaseStep(raw: string): number | null {
+  if (/^Waiting for .+ to resolve/.test(raw)) return 4;
+  if (raw.startsWith("Building and starting the service") || raw === "Starting the server")
+    return 3;
   switch (raw) {
+    case "Creating the service":
+      return 2;
+    case "Creating your admin account":
+      return 1;
+    case "":
+    case "Queued":
+    case "Setting up your instance":
+    case "Creating the AI key":
+    case "Creating the instance":
+    case "Creating the database":
+    case "Preparing the database":
+      return 0;
+    default:
+      return null;
+  }
+}
+
+/** "(4m 05s)" at the end of a phase: how long the background job has been at it. */
+const SINCE = / \((\d+)m (\d+)s\)$/;
+
+/** The seconds a phase says it has taken; 0 for one that does not say. */
+export function phaseSeconds(raw: string): number {
+  const m = SINCE.exec(raw);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+}
+
+/**
+ * What the background job reports (English text from the server), in the person's language. The time
+ * that some phases carry is left out: the page shows one clock (`phaseSeconds`), and the words are
+ * read out when they change, which a time does every few seconds.
+ */
+export function phaseText(raw: string): string {
+  const own = /^Waiting for (\S+) to resolve$/.exec(raw);
+  if (own) return t("Waiting for {name} to resolve", { name: own[1]! });
+  switch (raw.replace(SINCE, "")) {
+    case "Building and starting the service":
+      return t("Building and starting the service");
+    case "Waiting for the address to resolve":
+      return t("Waiting for the address to resolve");
     case "Queued":
       return t("Queued");
     case "Setting up your instance":
       return t("Setting up your instance");
     case "Deleting":
       return t("Deleting");
+    case "Creating the AI key":
+      return t("Creating the AI key");
     case "Creating the database":
+    case "Preparing the database":
       return t("Creating the database");
     case "Creating your admin account":
       return t("Creating your admin account");
@@ -282,6 +329,7 @@ export function phaseText(raw: string): string {
     case "Removing the database":
       return t("Removing the database");
     case "Removing the instance":
+    case "Stopping the server and removing its data":
       return t("Removing the instance");
     default:
       return raw;

@@ -221,7 +221,7 @@ describe("an account with a password", () => {
     type("password", "correct horse battery");
     await click(button("Delete account", dialog()!));
     // English shows the server's own sentence, every other language the app's words for it.
-    expect(dialog()!.textContent).toContain("an administrator account cannot be deleted here");
+    expect(dialog()!.textContent).toContain("An administrator account cannot be deleted here");
     provideCatalogue("de", read("de"));
     await act(async () => setLanguage("de", false));
     expect(dialog()!.textContent).toContain("Ein Administratorkonto kann hier nicht");
