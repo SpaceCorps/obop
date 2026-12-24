@@ -30,7 +30,7 @@ while read -r set repo commit want src; do
   fi
   mkdir -p "$(dirname "$file")"
   part="$file.part"
-  curl -fsSL --retry 3 --proto '=https' "https://raw.githubusercontent.com/$repo/$commit/${src// /%20}" -o "$part"
+  curl -fsSL --retry 6 --proto '=https' "https://raw.githubusercontent.com/$repo/$commit/${src// /%20}" -o "$part"
   have=$(sha256 "$part")
   if [ "$have" != "$want" ]; then
     rm -f -- "$part"
