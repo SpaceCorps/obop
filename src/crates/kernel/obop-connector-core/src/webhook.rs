@@ -147,10 +147,11 @@ pub fn verify(
     body: &[u8],
     now: u64,
 ) -> Result<Verified, VerifyError> {
-    if secret.trim().is_empty() {
+    let key = key_for(scheme, secret);
+    // `whsec_` with nothing behind it decodes to no key at all.
+    if secret.trim().is_empty() || key.is_empty() {
         return Err(VerifyError::BadSignature);
     }
-    let key = key_for(scheme, secret);
     let body_id = || format!("sha256:{}", crate::util::sha256_hex(body));
     match scheme {
         Scheme::Standard => {
@@ -540,6 +541,12 @@ mod tests {
                 );
             }
         }
+        // A secret that is only its prefix is an empty key to Standard Webhooks.
+        let empty = standard("whsec_", "evt_1", NOW, body);
+        assert_eq!(
+            verify(Scheme::Standard, "whsec_", &empty, body, NOW),
+            Err(VerifyError::BadSignature)
+        );
     }
 
     #[test]
