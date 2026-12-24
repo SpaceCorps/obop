@@ -45,6 +45,7 @@ browse = "Lecture à la demande"
 mail = "Envoi d’e-mails"
 native = "Natif (module du build)"
 storage = "Stockage de fichiers"
+assistant = "Assistant IA"
 none = "Aucun"
 
 [labels.fr.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Journal en ajout seul de chaque flux : quand, quoi, combien, quel
 
 [labels.fr.model.data_flow_log.field.connection]
 label = "Connexion"
-description = "La connexion à laquelle appartient le flux"
+description = "La connexion à laquelle appartient le flux ; vide pour l’assistant IA, qui n’en a pas"
 
 [labels.fr.model.data_flow_log.field.owner_user]
 label = "Propriétaire"
-description = "Propriétaire de la connexion"
+description = "Propriétaire de la connexion, ou la personne qui a interrogé l’assistant IA"
 
 [labels.fr.model.data_flow_log.field.at]
 label = "Date et heure"

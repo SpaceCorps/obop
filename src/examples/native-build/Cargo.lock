@@ -1472,6 +1472,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-assistant-flow"
+version = "0.2.4"
+dependencies = [
+ "obop-connector-core",
+ "obop-outbound",
+ "obop-storage",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "obop-auth"
 version = "0.2.4"
 dependencies = [
@@ -1737,6 +1748,7 @@ version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "hmac",
+ "obop-assistant-flow",
  "obop-commands",
  "obop-connector-core",
  "obop-outbound",

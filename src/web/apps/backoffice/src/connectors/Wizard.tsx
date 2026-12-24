@@ -256,7 +256,7 @@ export function Wizard(props: Props) {
       ? `${location.origin}/hooks/in/${connection}`
       : "";
   const choices = props.providers.filter(
-    (p) => p.maturity !== "definition_only" && p.engine !== "browse",
+    (p) => p.maturity !== "definition_only" && p.engine !== "browse" && p.engine !== "assistant",
   );
 
   return (

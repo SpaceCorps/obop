@@ -45,6 +45,7 @@ browse = "Lectura a demanda"
 mail = "Envío de correo"
 native = "Nativo (módulo del build)"
 storage = "Almacenamiento de archivos"
+assistant = "Asistente de IA"
 none = "Ninguno"
 
 [labels.es.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Registro de solo adición de cada flujo: cuándo, qué, cuántos,
 
 [labels.es.model.data_flow_log.field.connection]
 label = "Conexión"
-description = "La conexión a la que pertenece el flujo"
+description = "La conexión a la que pertenece el flujo; vacía en el asistente de IA, que no tiene ninguna"
 
 [labels.es.model.data_flow_log.field.owner_user]
 label = "Propietario"
-description = "Propietario de la conexión"
+description = "Propietario de la conexión, o la persona que preguntó al asistente de IA"
 
 [labels.es.model.data_flow_log.field.at]
 label = "Momento"

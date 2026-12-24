@@ -54,6 +54,9 @@ pub struct Config {
     pub default_level: u8,
     /// The plan of the instance (`OBOP_AI_PLAN`), shown by `ai.status`.
     pub plan: Option<String>,
+    /// `OBOP_AI_EU=1`: whoever runs the server says that the model service keeps the data in the
+    /// EU. An instance that is EU only asks no other (D117).
+    pub in_eu: bool,
 }
 
 impl std::fmt::Debug for Config {
@@ -78,6 +81,7 @@ impl Default for Config {
             models: vec![DEFAULT_MODEL.into()],
             default_level: DEFAULT_LEVEL,
             plan: None,
+            in_eu: false,
         }
     }
 }
@@ -147,6 +151,7 @@ impl Config {
                 .filter(|n| *n <= 3)
                 .unwrap_or(DEFAULT_LEVEL),
             plan: env("OBOP_AI_PLAN"),
+            in_eu: env("OBOP_AI_EU").is_some_and(|v| v == "1"),
         }
     }
 

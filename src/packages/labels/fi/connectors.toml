@@ -45,6 +45,7 @@ browse = "Luku tarvittaessa"
 mail = "Sähköpostin lähetys"
 native = "Natiivi (koontiversion moduuli)"
 storage = "Tiedostojen tallennus"
+assistant = "Tekoälyavustaja"
 none = "Ei mitään"
 
 [labels.fi.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Vain lisättävä loki jokaisesta virtauksesta: milloin, mitä, k
 
 [labels.fi.model.data_flow_log.field.connection]
 label = "Yhteys"
-description = "Yhteys, jolle virtaus kuuluu"
+description = "Yhteys, jolle virtaus kuuluu; tyhjä tekoälyavustajalla, jolla ei ole yhteyttä"
 
 [labels.fi.model.data_flow_log.field.owner_user]
 label = "Omistaja"
-description = "Yhteyden omistaja"
+description = "Yhteyden omistaja tai henkilö, joka kysyi tekoälyavustajalta"
 
 [labels.fi.model.data_flow_log.field.at]
 label = "Aika"

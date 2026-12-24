@@ -62,6 +62,9 @@ function PolicyDialog({
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useWorded();
+  // The assistant's service has no connections: nobody connects an account of their own to it.
+  const assistant = provider.engine === "assistant";
+  const rules = useRows("egress_policy").rows[0] as { require_dpa?: boolean } | undefined;
   async function save() {
     setBusy(true);
     setError(null);
@@ -103,20 +106,33 @@ function PolicyDialog({
           </Notice>
         )}
         <Switch
-          label={t("This service may be connected")}
+          label={
+            assistant
+              ? t("The assistant may send data to this service")
+              : t("This service may be connected")
+          }
           checked={v.enabled}
           onChange={(e) => setV({ ...v, enabled: e.target.checked })}
         />
-        <Switch
-          label={t("People may connect their own accounts")}
-          checked={v.users_may_use}
-          onChange={(e) => setV({ ...v, users_may_use: e.target.checked })}
-        />
+        {!assistant && (
+          <Switch
+            label={t("People may connect their own accounts")}
+            checked={v.users_may_use}
+            onChange={(e) => setV({ ...v, users_may_use: e.target.checked })}
+          />
+        )}
         <Switch
           label={t("The agreement with the provider is in place")}
           checked={v.dpa_recorded}
           onChange={(e) => setV({ ...v, dpa_recorded: e.target.checked })}
         />
+        {assistant && v.enabled && !v.dpa_recorded && rules?.require_dpa !== false && (
+          <Notice tone="warning">
+            {t(
+              "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.",
+            )}
+          </Notice>
+        )}
         <Input
           label={t("Where the agreement is kept")}
           value={v.dpa_reference}
@@ -126,24 +142,26 @@ function PolicyDialog({
           onChange={(e) => setV({ ...v, dpa_reference: e.target.value })}
         />
         <Select
-          label={t("Legal basis for people’s own connections")}
+          label={assistant ? t("Legal basis") : t("Legal basis for people’s own connections")}
           prefixLabel={false}
           value={v.legal_basis}
           onChange={(e) => setV({ ...v, legal_basis: e.target.value })}
         >
-          <option value="">{t("Let people choose")}</option>
+          <option value="">{assistant ? t("Not recorded") : t("Let people choose")}</option>
           {BASES.map((b) => (
             <option key={b} value={b}>
               {basisLabel(b)}
             </option>
           ))}
         </Select>
-        <Textarea
-          label={t("Text shown when people are asked")}
-          rows={3}
-          value={v.legal_basis_text}
-          onChange={(e) => setV({ ...v, legal_basis_text: e.target.value })}
-        />
+        {!assistant && (
+          <Textarea
+            label={t("Text shown when people are asked")}
+            rows={3}
+            value={v.legal_basis_text}
+            onChange={(e) => setV({ ...v, legal_basis_text: e.target.value })}
+          />
+        )}
         {provider.auth_kind === "oauth2" && (
           <>
             <Notice tone="info" title={t("Needs your own OAuth client")}>
@@ -232,6 +250,9 @@ export function Catalog({
         <ul className="cx-cards" aria-label={t("Services")}>
           {rows.map((p) => {
             const usable = p.maturity !== "definition_only";
+            // Google Drive has a page of its own, and the assistant's service is named by the
+            // server's settings: neither is connected with the wizard.
+            const connects = p.engine !== "browse" && p.engine !== "assistant";
             return (
               <li key={p.id} className="cx-card" data-provider={p.id}>
                 <header>
@@ -283,12 +304,12 @@ export function Catalog({
                   {p.engine === "browse" && !isAdmin && (
                     <span className="hint">{t("An administrator sets this up.")}</span>
                   )}
-                  {p.engine !== "browse" && usable && p.enabled && (
+                  {connects && usable && p.enabled && (
                     <Button variant="primary" onClick={() => onConnect(p.id)}>
                       {t("Connect")}
                     </Button>
                   )}
-                  {p.engine !== "browse" && usable && !p.enabled && !isAdmin && (
+                  {connects && usable && !p.enabled && !isAdmin && (
                     <span className="hint">{t("Not enabled: ask an administrator.")}</span>
                   )}
                   {!usable && (
@@ -298,7 +319,7 @@ export function Catalog({
                   )}
                   {p.engine !== "browse" && isAdmin && usable && (
                     <Button onClick={() => setEditing(p)}>
-                      {p.enabled ? t("Policy") : t("Enable")}
+                      {p.enabled || !connects ? t("Policy") : t("Enable")}
                     </Button>
                   )}
                   {isAdmin && !usable && p.auth_kind === "oauth2" && (

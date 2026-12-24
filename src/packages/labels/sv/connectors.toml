@@ -45,6 +45,7 @@ browse = "Läsning vid behov"
 mail = "Skicka e-post"
 native = "Inbyggd (modul i bygget)"
 storage = "Fillagring"
+assistant = "AI-assistent"
 none = "Ingen"
 
 [labels.sv.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Logg som bara kan utökas över varje flöde: när, vad, hur mån
 
 [labels.sv.model.data_flow_log.field.connection]
 label = "Anslutning"
-description = "Anslutningen som flödet tillhör"
+description = "Anslutningen som flödet tillhör; tomt för AI-assistenten, som inte har någon"
 
 [labels.sv.model.data_flow_log.field.owner_user]
 label = "Ägare"
-description = "Anslutningens ägare"
+description = "Anslutningens ägare, eller personen som frågade AI-assistenten"
 
 [labels.sv.model.data_flow_log.field.at]
 label = "Tidpunkt"

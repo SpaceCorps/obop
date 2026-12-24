@@ -87,6 +87,8 @@ pub struct Runtime {
     /// The worker thread of [`Runtime::start`] runs in this process: it finishes erasures and
     /// delivers events, so a call that erases a party leaves the work to it.
     started: AtomicBool,
+    /// The assistant's model service, told once by the app ([`Runtime::describe_assistant`]).
+    assistant: std::sync::OnceLock<crate::assistant::Source>,
 }
 
 /// Why an OAuth flow of a revoked connection stores nothing.
@@ -178,10 +180,22 @@ impl Runtime {
             providers,
             renewals: Default::default(),
             started: AtomicBool::new(false),
+            assistant: Default::default(),
         })
     }
 
     // ---- lookups --------------------------------------------------------------------------
+
+    /// Say how to ask for the assistant's model service (D117). The app does it once; a later call
+    /// changes nothing.
+    pub fn describe_assistant(&self, source: crate::assistant::Source) {
+        let _ = self.assistant.set(source);
+    }
+
+    /// The assistant's model service, while the server is set to one.
+    pub fn assistant(&self) -> Option<crate::assistant::Service> {
+        self.assistant.get().and_then(|ask| ask())
+    }
 
     pub fn providers(&self) -> &[Provider] {
         &self.providers
@@ -389,7 +403,19 @@ impl Runtime {
 
     /// The processing register rows (Article 30 support).
     pub fn register_rows(&self) -> Vec<Map<String, J>> {
-        crate::register::rows(&*self.backend, &self.egress, &|id| self.provider(id))
+        let mut rows = crate::register::rows(&*self.backend, &self.egress, &|id| self.provider(id));
+        // The assistant has no connection: its entry stands beside theirs (D117).
+        if let (Some(s), Some(p)) = (self.assistant(), self.provider(crate::assistant::PROVIDER)) {
+            let (name, country, purpose) = (p.legal_name, p.country, p.purpose);
+            rows.push(crate::assistant::register_row(
+                &*self.backend,
+                &s,
+                name,
+                country,
+                purpose,
+            ));
+        }
+        rows
     }
 
     // ---- runs -----------------------------------------------------------------------------
@@ -918,6 +944,7 @@ impl Runtime {
             | Engine::Mail
             | Engine::Native
             | Engine::Storage
+            | Engine::Assistant
             | Engine::None => {
                 return Err(format!("{} has nothing to send", p.name));
             }
@@ -1645,6 +1672,7 @@ impl Runtime {
                     p.sessions.len()
                 ));
             }
+            Engine::Assistant => return Err("the assistant has no connection to test".into()),
             Engine::None => return Err("this provider is a definition only; nothing runs".into()),
         }
         Ok(json!({"ok": true, "checks": notes}))

@@ -410,6 +410,12 @@ fn normalise(
                 provider.name
             ));
         }
+        if provider.engine == obop_connectors::Engine::Assistant {
+            return Err(format!(
+                "{} has nothing to connect: the server's settings name the service",
+                provider.name
+            ));
+        }
         let pol = provider_policy(&*rt.backend, provider.id);
         let scope = if admin {
             if txt(&m, "owner_scope").is_empty() {

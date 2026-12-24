@@ -3451,5 +3451,7 @@
   "Switched off on this server": "Wyłączone na tym serwerze",
   "Whoever runs this server switched off mail, webhooks and connections to other services. What you set up here is kept.": "Operator tego serwera wyłączył pocztę, webhooki i połączenia z innymi usługami. To, co tu skonfigurujesz, zostaje zapisane.",
   "Not in a free trial: mail, webhooks and connections to other services are switched off": "Nie w bezpłatnej wersji próbnej: poczta, webhooki i połączenia z innymi usługami są wyłączone",
-  "Mail, webhooks and connections to other services are switched off on this server": "Poczta, webhooki i połączenia z innymi usługami są na tym serwerze wyłączone"
+  "Mail, webhooks and connections to other services are switched off on this server": "Poczta, webhooki i połączenia z innymi usługami są na tym serwerze wyłączone",
+  "The assistant may send data to this service": "Asystent może wysyłać dane do tej usługi",
+  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Ta instancja wymaga umowy z każdym odbiorcą danych osobowych. Po zapisaniu bez umowy asystent przestaje działać."
 }

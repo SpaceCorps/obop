@@ -45,6 +45,7 @@ browse = "Lesen auf Abruf"
 mail = "E-Mail senden"
 native = "Nativ (Baustein des Builds)"
 storage = "Dateispeicher"
+assistant = "KI-Assistent"
 none = "Keine"
 
 [labels.de.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Nur anfügbares Protokoll jedes Datenflusses: wann, was, wie viel
 
 [labels.de.model.data_flow_log.field.connection]
 label = "Verbindung"
-description = "Die Verbindung, zu der der Datenfluss gehört"
+description = "Die Verbindung, zu der der Datenfluss gehört; leer beim KI-Assistenten, der keine hat"
 
 [labels.de.model.data_flow_log.field.owner_user]
 label = "Eigentümer"
-description = "Eigentümer der Verbindung"
+description = "Eigentümer der Verbindung oder die Person, die den KI-Assistenten gefragt hat"
 
 [labels.de.model.data_flow_log.field.at]
 label = "Zeitpunkt"

@@ -45,6 +45,7 @@ browse = "Odczyt na żądanie"
 mail = "Wysyłka e-maili"
 native = "Natywny (moduł builda)"
 storage = "Magazyn plików"
+assistant = "Asystent AI"
 none = "Brak"
 
 [labels.pl.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Dziennik tylko do dopisywania każdego przepływu: kiedy, co, ile
 
 [labels.pl.model.data_flow_log.field.connection]
 label = "Połączenie"
-description = "Połączenie, do którego należy przepływ"
+description = "Połączenie, do którego należy przepływ; puste dla asystenta AI, który go nie ma"
 
 [labels.pl.model.data_flow_log.field.owner_user]
 label = "Właściciel"
-description = "Właściciel połączenia"
+description = "Właściciel połączenia albo osoba, która zapytała asystenta AI"
 
 [labels.pl.model.data_flow_log.field.at]
 label = "Czas"

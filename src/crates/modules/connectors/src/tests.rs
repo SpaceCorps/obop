@@ -2528,6 +2528,122 @@ fn a_free_trial_calls_no_other_service_and_says_why() {
     assert_eq!(r.count(), heard + 1);
 }
 
+/// Z22, D117: the assistant's model service has no connection, and it is in every place that lists
+/// what leaves the instance: the catalogue, the records of processing, the checklist and the log.
+#[test]
+fn the_assistants_model_service_is_listed_with_the_other_recipients() {
+    use obop_connectors::assistant::{self, Sent, Service};
+    let e = env();
+    let entry = || {
+        ok(
+            &e,
+            &admin(),
+            "connector_provider.get",
+            json!({"id": assistant::PROVIDER}),
+        )
+    };
+    let checklist = || -> Option<(String, String)> {
+        let c = ok(&e, &admin(), "egress_policy.checklist", json!({}));
+        let c: J = serde_json::from_str(c["result"].as_str().unwrap()).unwrap();
+        let items = c["items"].as_array().unwrap();
+        let i = items.iter().find(|i| i["id"] == "assistant")?;
+        let text = |k: &str| i[k].as_str().unwrap().to_string();
+        Some((text("status"), text("detail")))
+    };
+    // The server is set to no model service: the entry is there, and nothing else says a word.
+    assert_eq!(
+        (&entry()["engine"], &entry()["enabled"]),
+        (&json!("assistant"), &json!(false))
+    );
+    assert_eq!(
+        ok(&e, &admin(), "processing_register.list", json!({})),
+        json!([])
+    );
+    assert_eq!(checklist(), None);
+    // It is set to one. Nobody saved a policy: the assistant works, and what is missing is said.
+    e.rt.describe_assistant(Arc::new(|| {
+        Some(Service {
+            host: Some("models.example.test".into()),
+            in_eu: false,
+            on: true,
+        })
+    }));
+    assert_eq!(entry()["enabled"], true);
+    let (status, detail) = checklist().unwrap();
+    assert_eq!(status, "warn");
+    assert!(detail.contains("models.example.test"), "{detail}");
+    let row = || ok(&e, &admin(), "processing_register.list", json!({}))[0].clone();
+    assert_eq!(row()["provider"], "ai_model");
+    assert!(
+        row()["recipient"]
+            .as_str()
+            .unwrap()
+            .contains("models.example.test")
+    );
+    assert_eq!(
+        (&row()["state"], &row()["agreement_recorded"]),
+        (&json!("connected"), &json!("no"))
+    );
+    for c in obop_connectors::register::COLUMNS {
+        assert!(
+            c == "connection" || row().get(c).is_some(),
+            "{c} is missing"
+        );
+    }
+    let csv = ok(&e, &admin(), "processing_register.export_csv", json!({}));
+    assert!(csv["csv"].as_str().unwrap().contains("models.example.test"));
+    // An administrator records the agreement and the basis, and may switch it off.
+    let policy = ok(
+        &e,
+        &admin(),
+        "provider_policy.create",
+        json!({"provider": "ai_model", "enabled": true, "dpa_recorded": true, "legal_basis": "contract"}),
+    );
+    assert_eq!(checklist().unwrap().0, "ok");
+    assert_eq!(
+        (&row()["legal_basis"], &row()["agreement_recorded"]),
+        (&json!("contract"), &json!("yes"))
+    );
+    ok(
+        &e,
+        &admin(),
+        "provider_policy.update",
+        json!({"id": policy["id"], "enabled": false}),
+    );
+    assert_eq!(entry()["enabled"], false);
+    assert_eq!(row()["state"], "paused");
+    let (status, detail) = checklist().unwrap();
+    assert_eq!(status, "info");
+    assert!(detail.contains("switched the AI service off"), "{detail}");
+    // Nothing connects to it: neither an administrator nor a person.
+    for p in [admin(), sam()] {
+        let m = err(
+            &e,
+            &p,
+            "connection.create",
+            json!({"name": "x", "provider": "ai_model"}),
+        );
+        assert!(m.contains("nothing to connect"), "{m}");
+    }
+    // The row of a turn is the person's own to read, and an administrator's.
+    let sent = Sent {
+        what: vec!["message".into(), "lead.list".into()],
+        results: 1,
+        hash: "ab".into(),
+    };
+    assistant::leaves(&*e.s.backend(), "sam", None, &sent).unwrap();
+    for (p, rows) in [(admin(), 1), (sam(), 1), (ann(), 0)] {
+        let l = ok(&e, &p, "data_flow_log.list", json!({}));
+        assert_eq!(l.as_array().unwrap().len(), rows, "{l}");
+        if rows == 1 {
+            assert_eq!(
+                (&l[0]["model"], &l[0]["fields_sent"]),
+                (&json!("ai_message"), &json!("message,lead.list"))
+            );
+        }
+    }
+}
+
 #[test]
 fn csv_export_goes_through_the_same_policy() {
     let e = env();
@@ -4084,7 +4200,11 @@ fn a_name_that_fails_the_read_check_signs_a_slack_message_as_the_default() {
 fn the_provider_is_picked_from_the_catalogue_and_a_wrong_one_names_the_choices() {
     let m = module();
     let ids: Vec<&str> = providers().iter().map(|p| p.id).collect();
-    for model in ["provider_policy", "connection"] {
+    // Nobody connects the assistant's service (D117): the server's settings name it.
+    let mut connectable = ids.clone();
+    connectable.retain(|id| *id != obop_connectors::assistant::PROVIDER);
+    assert_eq!(connectable.len() + 1, ids.len());
+    for (model, ids) in [("provider_policy", ids), ("connection", connectable)] {
         let f = m
             .models
             .iter()

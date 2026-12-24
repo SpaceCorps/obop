@@ -178,6 +178,11 @@ impl App {
         obop_jobs_module::register(&d, &store, &jobs);
         let agent = obop_agent::Agent::from_env();
         obop_agent::register(&d, &store, &agent);
+        // The connectors list the assistant's model service with the other recipients (D117).
+        connectors.describe_assistant({
+            let (agent, backend) = (agent.clone(), store.backend());
+            Arc::new(move || agent.service(&*backend))
+        });
         obop_finance::register(&d, &store);
         // The shop's payments reuse the connectors' hardened egress client and read the Stripe
         // keys from the instance's own sealed `stripe` connection.

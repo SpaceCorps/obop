@@ -189,7 +189,8 @@ export function PreviewPage() {
   const [allow, setAllow] = useState<Record<string, string[]>>({});
   const [model, setModel] = useState("");
   const list = (providers.rows as unknown as Provider[]).filter(
-    (p) => p.maturity !== "definition_only" && p.direction !== "inbound",
+    (p) =>
+      p.maturity !== "definition_only" && p.direction !== "inbound" && p.engine !== "assistant",
   );
   const chosen = list.find((p) => p.id === provider) ?? list[0];
   const models = useMemo(() => [...d.models.values()], [d.models]);
