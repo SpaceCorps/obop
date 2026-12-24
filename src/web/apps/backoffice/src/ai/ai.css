@@ -445,8 +445,13 @@
   font-size: var(--text-sm);
 }
 .ai-chip-panel {
+  display: grid;
+  gap: var(--space-3);
   inline-size: min(26rem, calc(100vw - 2.5rem));
   padding: var(--space-3);
+}
+.ai-chip-panel p {
+  margin: 0;
 }
 .dropdown .dd-panel .ai-chip-panel {
   inset-block-end: auto;

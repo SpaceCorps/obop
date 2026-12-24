@@ -762,7 +762,12 @@ export function Popover(props: {
     setOpen(false);
     btn.current?.focus();
   };
-  useDismiss(ref, open, () => setOpen(false));
+  // Escape, or a press elsewhere, takes away what held the focus: it goes to the button, so that a
+  // person at the keyboard goes on from there (a press elsewhere then moves it to where it landed).
+  useDismiss(ref, open, () => {
+    if (ref.current?.contains(document.activeElement)) btn.current?.focus();
+    setOpen(false);
+  });
   return (
     <div className="dropdown" ref={ref}>
       <button

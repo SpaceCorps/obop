@@ -557,24 +557,30 @@ describe("the autonomy slider", () => {
   it("is changed in the chip of the panel and saved", async () => {
     await openSheet();
     await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(q("[role=slider]")!, "ArrowRight");
-    await press(q("[role=slider]")!, "Enter");
+    await press(q("[role=slider]")!, "ArrowLeft");
+    await act(async () => button("Set for everyone")!.click());
     await settle();
-    expect(calls.find((c) => c.command === "ai.autonomy_set")?.body).toEqual({ level: 3 });
-    expect(button("Autonomy: Full. Change")).toBeTruthy();
+    expect(calls.find((c) => c.command === "ai.autonomy_set")?.body).toEqual({ level: 1 });
+    expect(button("Autonomy: Read and draft. Change")).toBeTruthy();
   });
 });
 
-// The chip changes the level of the whole instance (audit UI9): only the people who may call
-// `ai.autonomy_set` are given it, and a level is sent once, when the choice is made.
+// The chip changes the level of the whole instance (audit UI9, Z33): a level is sent once, when the
+// person makes the choice with the button that says whom it is for, or with Enter on the slider.
+// Nothing else is a decision, and Full is asked about first.
 describe("the autonomy chip", () => {
   const writes = () => calls.filter((c) => c.command === "ai.autonomy_set").map((c) => c.body);
   const slider = () => q<HTMLElement>("[role=slider]")!;
-  const openChip = async (token = "tok") => {
+  const question = () => q<HTMLElement>("[role=alertdialog]");
+  const inQuestion = (name: string) =>
+    [...question()!.querySelectorAll<HTMLElement>("button")].find(
+      (b) => b.textContent?.trim() === name,
+    )!;
+  const openChip = async (token = "tok", name = "Autonomy: Assistant. Change") => {
     await mount(<AiEntry token={token} />);
     await act(async () => button("AI assistant")!.click());
     await settle();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
+    await act(async () => button(name)!.click());
   };
   const focusOut = (el: Element, to: Element | null = null) =>
     act(async () => {
@@ -593,115 +599,185 @@ describe("the autonomy chip", () => {
     await press(slider(), "Enter");
     await settle();
     expect(writes()).toEqual([{ level: 0 }]);
-    expect(button("Autonomy: Read only. Change")).toBeTruthy();
-    // Nothing else sends it again: not another Enter, not the slider losing focus.
-    await press(slider(), "Enter");
-    await focusOut(slider());
-    await settle();
-    expect(writes()).toEqual([{ level: 0 }]);
+    // The choice is made: the popover closes, and the chip, which has the focus again, names it.
+    expect(q("[role=slider]")).toBeNull();
+    expect(document.activeElement).toBe(button("Autonomy: Read only. Change"));
   });
 
-  it("sends the level when the slider loses focus, once", async () => {
+  it("says that the level is for everyone, and the button that sends it says so too", async () => {
     await openChip();
-    await press(slider(), "ArrowRight");
-    expect(writes()).toEqual([]);
-    await focusOut(slider());
-    await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
+    const panel = q(".ai-chip-panel")!;
+    expect(panel.textContent).toContain("This applies to everyone who uses this instance.");
+    // Nothing is chosen yet, so there is nothing to set.
+    expect((button("Set for everyone") as HTMLButtonElement).disabled).toBe(true);
+    await press(slider(), "ArrowLeft");
+    expect((button("Set for everyone") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("does not send while focus only moves inside the panel", async () => {
+  it("sends nothing when the focus leaves, whatever takes it: that is not a decision", async () => {
     await openChip();
     await press(slider(), "ArrowRight");
     await focusOut(slider(), q(".ai-slider-stop"));
+    await focusOut(slider(), box());
+    await focusOut(slider());
+    // Nor when the chip's own button takes it, or another part of the page is pressed.
+    for (const el of [button("Autonomy: Assistant. Change")!, box()]) {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      });
+      await focusOut(document.body);
+    }
     await settle();
     expect(writes()).toEqual([]);
+    expect(question()).toBeNull();
+    expect(button("Autonomy: Assistant. Change")).toBeTruthy();
   });
 
-  it("sends a click on a stop at once, and only that level", async () => {
+  it("moves on a click on a stop or a name, and sends that level only with the button", async () => {
     await openChip();
-    await press(slider(), "ArrowLeft"); // not made yet
     await act(async () =>
-      document.querySelectorAll<HTMLElement>("button.ai-slider-stop")[3]!.click(),
+      document.querySelectorAll<HTMLElement>("button.ai-slider-stop")[0]!.click(),
+    );
+    await act(async () =>
+      document.querySelectorAll<HTMLElement>(".ai-slider-names button")[1]!.click(),
     );
     await settle();
+    expect(slider().getAttribute("aria-valuenow")).toBe("1");
+    expect(writes()).toEqual([]);
+    await act(async () => button("Set for everyone")!.click());
+    await settle();
+    expect(writes()).toEqual([{ level: 1 }]);
+    expect(button("Autonomy: Read and draft. Change")).toBeTruthy();
+  });
+
+  it("asks before Full, and sends nothing until the person says yes", async () => {
+    await openChip();
+    await press(slider(), "ArrowRight");
+    await press(slider(), "Enter");
+    await settle();
+    expect(writes()).toEqual([]);
+    expect(question()!.textContent).toContain("Set the assistant to Full for everyone?");
+    expect(question()!.textContent).toContain("without asking first");
+    // The focus is on the way back, so a second Enter does not widen anything.
+    expect(document.activeElement).toBe(inQuestion("Cancel"));
+    await act(async () => inQuestion("Cancel").click());
+    expect(question()).toBeNull();
+    expect(writes()).toEqual([]);
+    expect(document.activeElement).toBe(button("Autonomy: Assistant. Change"));
+    // Asked again, and this time meant.
+    await act(async () => button("Autonomy: Assistant. Change")!.click());
+    await press(slider(), "End");
+    await act(async () => button("Set for everyone")!.click());
+    await act(async () => inQuestion("Set to Full").click());
+    await settle();
     expect(writes()).toEqual([{ level: 3 }]);
+    expect(question()).toBeNull();
+    expect(button("Autonomy: Full. Change")).toBeTruthy();
+  });
+
+  it("says in the question that Full could not be saved, and stays open for another try", async () => {
+    autonomySetStatus = 403;
+    await openChip();
+    await press(slider(), "ArrowRight");
+    await press(slider(), "Enter");
+    await act(async () => inQuestion("Set to Full").click());
+    await settle();
+    expect(writes()).toEqual([{ level: 3 }]);
+    expect(question()!.textContent).toContain("The choice could not be saved. Try again.");
+    expect(button("Autonomy: Assistant. Change")).toBeTruthy();
+    autonomySetStatus = 200;
+    await act(async () => inQuestion("Set to Full").click());
+    await settle();
+    expect(question()).toBeNull();
     expect(button("Autonomy: Full. Change")).toBeTruthy();
   });
 
   it("sends nothing when the level is the one the instance has", async () => {
     await openChip();
     await press(slider(), "Enter");
-    await focusOut(slider());
     await act(async () =>
       document.querySelectorAll<HTMLElement>("button.ai-slider-stop")[2]!.click(),
     );
+    await press(slider(), "Enter");
     await settle();
     expect(writes()).toEqual([]);
   });
 
-  it("drops a choice that was not made when the panel is closed with Escape", async () => {
+  it("opens on the slider; Escape and Cancel drop the choice and give the focus back to the chip", async () => {
     await openChip();
-    await press(slider(), "ArrowRight");
-    await press(document.body, "Escape");
-    await settle();
+    for (const leave of [
+      () => press(slider(), "Escape"),
+      () => act(async () => button("Cancel")!.click()),
+    ]) {
+      expect(document.activeElement).toBe(slider());
+      await press(slider(), "ArrowRight");
+      await leave();
+      await settle();
+      expect(q("[role=slider]")).toBeNull();
+      // The sheet the chip is in stays open.
+      expect(q("[role=dialog].ai-sheet")).toBeTruthy();
+      expect(document.activeElement).toBe(button("Autonomy: Assistant. Change"));
+      // Opened again, it stands at the level the instance has.
+      await act(async () => button("Autonomy: Assistant. Change")!.click());
+      expect(slider().getAttribute("aria-valuenow")).toBe("2");
+    }
     expect(writes()).toEqual([]);
   });
 
   it("says so when the server refuses it, and the slider goes back to the level it has", async () => {
     autonomySetStatus = 403;
     await openChip();
-    await press(slider(), "ArrowRight");
+    await press(slider(), "ArrowLeft");
     await press(slider(), "Enter");
     await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
+    expect(writes()).toEqual([{ level: 1 }]);
     expect(document.body.textContent).toContain("The choice could not be saved. Try again.");
     expect(slider().getAttribute("aria-valuenow")).toBe("2");
     expect(button("Autonomy: Assistant. Change")).toBeTruthy();
     // A new choice is a new try.
     autonomySetStatus = 200;
-    await press(slider(), "ArrowLeft");
+    await press(slider(), "Home");
+    expect(document.body.textContent).not.toContain("The choice could not be saved");
     await press(slider(), "Enter");
     await settle();
-    expect(writes()).toEqual([{ level: 3 }, { level: 1 }]);
-    expect(document.body.textContent).not.toContain("The choice could not be saved");
+    expect(writes()).toEqual([{ level: 1 }, { level: 0 }]);
+    expect(button("Autonomy: Read only. Change")).toBeTruthy();
   });
 
-  it("is not drawn for a person who may not call ai.autonomy_set, so there is nothing to move and nothing that snaps back", async () => {
+  it("shows the level to a person who may not set it, with what it means and who sets it, and no slider", async () => {
     catalogue = ["ai.status", "ai.send", "ai.autonomy_get", "ai_session.list"];
-    await mount(<AiEntry token="sam-tok" />);
-    await act(async () => button("AI assistant")!.click());
-    await settle();
-    expect(q("[role=dialog].ai-sheet")).toBeTruthy();
-    expect(q(".ai-chip")).toBeNull();
+    await openChip("sam-tok", "Autonomy: Assistant. What it means");
+    const panel = q(".ai-chip-panel")!;
+    expect(panel.textContent).toContain("Assistant. Proposes changes.");
+    expect(panel.textContent).toContain(
+      "An administrator sets this for everyone who uses this instance.",
+    );
+    // Nothing to move, nothing that snaps back, and nothing that claims it can be changed.
     expect(q("[role=slider]")).toBeNull();
-    expect(
-      [...document.querySelectorAll("button")].some((b) =>
-        b.getAttribute("aria-label")?.startsWith("Autonomy:"),
-      ),
-    ).toBe(false);
+    expect(button("Set for everyone")).toBeUndefined();
+    expect(button("Autonomy: Assistant. Change")).toBeUndefined();
     expect(writes()).toEqual([]);
   });
 
-  it("is drawn for a person whose catalogue has the command", async () => {
+  it("is changed by a person whose catalogue has the command", async () => {
     catalogue = ["ai.status", "ai.autonomy_get", "ai.autonomy_set"];
     await openChip("root-tok");
     expect(slider()).toBeTruthy();
   });
 
   it("hands the settings the server holds on after the level is saved", async () => {
-    settingsText = JSON.stringify({ ai: { autonomy: 3 }, theme: { accent: "#123456" } });
+    settingsText = JSON.stringify({ ai: { autonomy: 1 }, theme: { accent: "#123456" } });
     const onSettings = vi.fn();
     await mount(<AiEntry token="tok" onSettings={onSettings} />);
     await act(async () => button("AI assistant")!.click());
     await settle();
     await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(slider(), "ArrowRight");
+    await press(slider(), "ArrowLeft");
     expect(onSettings).not.toHaveBeenCalled();
     await press(slider(), "Enter");
     await settle();
     expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(onSettings).toHaveBeenCalledWith({ ai: { autonomy: 3 }, theme: { accent: "#123456" } });
+    expect(onSettings).toHaveBeenCalledWith({ ai: { autonomy: 1 }, theme: { accent: "#123456" } });
   });
 
   it("does not hand on what it could not read", async () => {
@@ -711,11 +787,42 @@ describe("the autonomy chip", () => {
     await act(async () => button("AI assistant")!.click());
     await settle();
     await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(slider(), "ArrowRight");
+    await press(slider(), "ArrowLeft");
     await press(slider(), "Enter");
     await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
+    expect(writes()).toEqual([{ level: 1 }]);
     expect(onSettings).not.toHaveBeenCalled();
+  });
+
+  it("frees the slider when the call throws, so the next choice can be made", async () => {
+    await openChip();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let broken = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (broken && String(url).startsWith("/api/ai/autonomy_set"))
+          return {
+            status: 200,
+            headers: new Headers(),
+            json: async () => ({}),
+            get ok(): boolean {
+              throw new Error("boom");
+            },
+          } as unknown as Response;
+        return answer(url, init);
+      }),
+    );
+    await press(slider(), "ArrowLeft");
+    await press(slider(), "Enter");
+    await settle();
+    expect(document.body.textContent).toContain("The choice could not be saved. Try again.");
+    expect(slider().getAttribute("aria-disabled")).toBeNull();
+    broken = false;
+    await press(slider(), "ArrowLeft");
+    await press(slider(), "Enter");
+    await settle();
+    expect(button("Autonomy: Read and draft. Change")).toBeTruthy();
   });
 });
 
@@ -729,6 +836,28 @@ describe("the first-run step", () => {
     await settle();
     expect(calls.find((c) => c.command === "ai.autonomy_set")?.body).toEqual({ level: 1 });
     expect(saved).toHaveBeenCalledWith(1);
+  });
+
+  it("asks before it saves Full, and not again when the instance is at Full already", async () => {
+    const writes = () => calls.filter((c) => c.command === "ai.autonomy_set").map((c) => c.body);
+    const saved = vi.fn();
+    await mount(<AutonomyStep key="a" token="tok" onSaved={saved} />);
+    await press(q("[role=slider]")!, "End");
+    await act(async () => button("Save")!.click());
+    expect(q("[role=alertdialog]")?.textContent).toContain(
+      "Set the assistant to Full for everyone?",
+    );
+    expect(writes()).toEqual([]);
+    await act(async () => button("Set to Full")!.click());
+    await settle();
+    expect(writes()).toEqual([{ level: 3 }]);
+    expect(saved).toHaveBeenCalledWith(3);
+    expect(q("[role=alertdialog]")).toBeNull();
+    await mount(<AutonomyStep key="b" token="tok" initial={3} onSaved={saved} />);
+    await act(async () => button("Save")!.click());
+    await settle();
+    expect(q("[role=alertdialog]")).toBeNull();
+    expect(writes()).toHaveLength(2);
   });
 
   it("is shown by the set-up page after the administrator exists, and decides nothing by itself", async () => {
@@ -1665,79 +1794,5 @@ describe("the page", () => {
     expect(q(".ai-panel")?.getAttribute("data-view")).toBe("history");
     await act(async () => button("Back to the chat")!.click());
     expect(q(".ai-panel")?.getAttribute("data-view")).toBe("chat");
-  });
-});
-
-// ---------------------------------------------------------------------------------------------
-// The autonomy chip (audit SET leftovers).
-// ---------------------------------------------------------------------------------------------
-
-describe("the autonomy chip, a choice that is not made", () => {
-  const writes = () => calls.filter((c) => c.command === "ai.autonomy_set").map((c) => c.body);
-  const slider = () => q<HTMLElement>("[role=slider]")!;
-  const openChip = async () => {
-    await openSheet();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
-  };
-  const focusOut = (el: Element) =>
-    act(async () => {
-      el.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
-    });
-
-  it("is dropped, not sent, when the person presses somewhere else on the page", async () => {
-    await openChip();
-    await press(slider(), "ArrowRight");
-    // The press lands on the composer; the focus that leaves the slider with it is no decision.
-    await act(async () => {
-      box().dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    });
-    await focusOut(slider());
-    await settle();
-    expect(writes()).toEqual([]);
-    expect(button("Autonomy: Assistant. Change")).toBeTruthy();
-  });
-
-  it("is sent when the person presses the chip's own button, or tabs away", async () => {
-    await openChip();
-    await press(slider(), "ArrowRight");
-    await act(async () => {
-      button("Autonomy: Assistant. Change")!.dispatchEvent(
-        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
-      );
-    });
-    await focusOut(slider());
-    await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
-  });
-
-  it("frees the slider when the call throws, so the next choice can be made", async () => {
-    await openChip();
-    const answer = vi.mocked(fetch).getMockImplementation()!;
-    let broken = true;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (broken && String(url).startsWith("/api/ai/autonomy_set"))
-          return {
-            status: 200,
-            headers: new Headers(),
-            json: async () => ({}),
-            get ok(): boolean {
-              throw new Error("boom");
-            },
-          } as unknown as Response;
-        return answer(url, init);
-      }),
-    );
-    await press(slider(), "ArrowRight");
-    await press(slider(), "Enter");
-    await settle();
-    expect(document.body.textContent).toContain("The choice could not be saved. Try again.");
-    expect(slider().getAttribute("aria-disabled")).toBeNull();
-    broken = false;
-    await press(slider(), "ArrowRight");
-    await press(slider(), "Enter");
-    await settle();
-    expect(button("Autonomy: Full. Change")).toBeTruthy();
   });
 });

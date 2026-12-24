@@ -1,11 +1,13 @@
 // "How much should your agents do for you?": the slider with a Save button, shared by the first-run
 // step (SetUp.tsx), the set-up card's step and Customize, AI. The default stop is Assistant, and
-// nothing is stored until the person saves (`ai.autonomy_set`).
+// nothing is stored until the person saves (`ai.autonomy_set`). Full is asked about first.
 import { useState } from "react";
 import { Button, Notice, t } from "@obop/ui";
-import { followSettings, type Settings } from "../api.ts";
-import { autonomySet, AUTONOMY_DEFAULT, type Autonomy } from "./aiApi.ts";
+import type { Settings } from "../api.ts";
+import { AUTONOMY_DEFAULT, type Autonomy } from "./aiApi.ts";
 import { AutonomySlider } from "./AutonomySlider.tsx";
+import { FullQuestion } from "./FullQuestion.tsx";
+import { FULL, useSaveLevel } from "./saveLevel.ts";
 
 export function AutonomyStep({
   token,
@@ -28,24 +30,31 @@ export function AutonomyStep({
   onSettings?: (s: Settings) => void;
 }) {
   const [level, setLevel] = useState<Autonomy>(initial);
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  async function save() {
-    setBusy(true);
-    setFailed(false);
-    const r = await autonomySet(token, level);
-    setBusy(false);
-    if (r.ok) {
-      onSaved(level);
-      void followSettings(token, onSettings);
-    } else setFailed(true);
+  const [asking, setAsking] = useState(false);
+  const { busy, failed, clear, save } = useSaveLevel(token, onSettings);
+  async function store() {
+    if (!(await save(level))) return;
+    setAsking(false);
+    onSaved(level);
   }
   return (
     <div className="ai-step">
       <AutonomySlider value={level} onChange={setLevel} disabled={busy} />
-      {failed && <Notice tone="danger" title={t("The choice could not be saved. Try again.")} />}
+      {failed && !asking && (
+        <Notice tone="danger" title={t("The choice could not be saved. Try again.")} />
+      )}
       <div className="ai-step-actions">
-        <Button variant="primary" loading={busy} onClick={() => void save()}>
+        <Button
+          variant="primary"
+          loading={busy}
+          onClick={() => {
+            // A person who saves the level the instance already has is not asked again.
+            if (level === FULL && initial !== FULL) {
+              clear();
+              setAsking(true);
+            } else void store();
+          }}
+        >
           {saveLabel ?? t("Save")}
         </Button>
         {onSkip && (
@@ -54,6 +63,14 @@ export function AutonomyStep({
           </Button>
         )}
       </div>
+      {asking && (
+        <FullQuestion
+          busy={busy}
+          failed={failed}
+          onClose={() => setAsking(false)}
+          onConfirm={() => void store()}
+        />
+      )}
     </div>
   );
 }

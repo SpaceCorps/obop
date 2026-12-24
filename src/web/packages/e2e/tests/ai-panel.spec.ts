@@ -124,15 +124,24 @@ test.describe("the assistant on an instance that has a model", () => {
     await row.click();
     await expect(thread(sheet(page))).toContainText(question);
     await expect(thread(sheet(page))).toContainText(FAKE_ANSWER);
-    // The level is the instance's and `ai.autonomy_set` is for administrators, so the composer has no
-    // chip for sam (audit UI9). The server answers a command a person may not run exactly as it
-    // answers one that does not exist, 404 with {"error":"not found"}, never 403 (see
-    // permissions.spec.ts). The administrator's test is the control that the command is there.
-    // "No chip" is only worth something once the page has settled: the chip waits for the command
-    // catalogue, and so does the approvals entry, which is drawn after it has been read. Without the
-    // wait the count is zero before the chip could have come.
-    await expect(page.getByRole("link", { name: /^Approvals, / })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Autonomy:/ })).toHaveCount(0);
+    // The level is the instance's and `ai.autonomy_set` is for administrators: sam reads which level it
+    // is, what it means and who sets it, and has nothing to change it with (audit UI9, Z33). The text
+    // of the open popover is the proof that the page has settled and that the chip is the one that is
+    // only read; counting buttons that are not there could pass before the chip was drawn (Z52).
+    await sheet(page)
+      .getByRole("button", { name: "Autonomy: Assistant. What it means", exact: true })
+      .click();
+    await expect(
+      sheet(page).getByText("An administrator sets this for everyone who uses this instance."),
+    ).toBeVisible();
+    await expect(sheet(page).getByText(/^Assistant\. Proposes changes\./)).toBeVisible();
+    await expect(page.getByRole("slider")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Set for everyone" })).toHaveCount(0);
+    await expect(chip(page, "Assistant")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // The server answers a command a person may not run exactly as it answers one that does not exist,
+    // 404 with {"error":"not found"}, never 403 (see permissions.spec.ts). The administrator's test is
+    // the control that the command is there.
     const refused = await api.post("/api/ai/autonomy_set", { level: 3 }, await api.token("sam"));
     expect(refused.status).toBe(404);
     expect(refused.json).toMatchObject({ error: "not found" });
@@ -215,7 +224,11 @@ test.describe("the assistant on an instance that has a model", () => {
       await chip(page, "Assistant").click();
       const slider = page.getByRole("slider", { name: "How much the agent does" });
       await expect(slider).toHaveAttribute("aria-valuenow", "2");
-      await slider.focus();
+      // The popover opens on the slider and says whom the level is for.
+      await expect(slider).toBeFocused();
+      await expect(
+        sheet(page).getByText("This applies to everyone who uses this instance."),
+      ).toBeVisible();
       // A key press only moves the slider (audit UI9): nothing is stored until the choice is made.
       await page.keyboard.press("ArrowRight");
       await expect(slider).toHaveAttribute("aria-valuenow", "3");
@@ -223,9 +236,23 @@ test.describe("the assistant on an instance that has a model", () => {
         "aria-valuetext",
         /^Full\. Creates and edits records at once/,
       );
+      // A press anywhere else drops it (Z33): it used to widen the whole instance to Full.
+      await thread(sheet(page)).click({ position: { x: 8, y: 8 } });
+      await expect(slider).toHaveCount(0);
+      await expect(chip(page, "Assistant")).toBeVisible();
       expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 2 });
-      // Enter makes the choice: one write, and the chip names the new level once the server has it.
+
+      // Full is asked about first, with the focus on the way back.
+      await chip(page, "Assistant").click();
+      await page.keyboard.press("End");
       await page.keyboard.press("Enter");
+      const question = page.getByRole("alertdialog", {
+        name: "Set the assistant to Full for everyone?",
+      });
+      await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+      expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 2 });
+      await question.getByRole("button", { name: "Set to Full" }).click();
+      await expect(question).toHaveCount(0);
       await expect(chip(page, "Full")).toBeVisible();
       expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 3, stored: true });
 
@@ -234,13 +261,14 @@ test.describe("the assistant on an instance that has a model", () => {
       await aiButton(page).click();
       await expect(chip(page, "Full")).toBeVisible();
 
-      // And back, by the keyboard alone.
+      // And back, by the keyboard alone: one write, no question, and the focus is on the chip again.
       await chip(page, "Full").focus();
       await page.keyboard.press("Enter");
-      await page.getByRole("slider", { name: "How much the agent does" }).focus();
+      await expect(slider).toBeFocused();
       await page.keyboard.press("ArrowLeft");
       await page.keyboard.press("Enter");
       await expect(chip(page, "Assistant")).toBeVisible();
+      await expect(chip(page, "Assistant")).toBeFocused();
       expect(await api.run("root", "ai.autonomy_get")).toMatchObject({ level: 2, stored: true });
 
       // Both changes are in the security log, by the administrator.
