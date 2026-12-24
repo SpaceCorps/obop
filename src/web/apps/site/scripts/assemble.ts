@@ -330,7 +330,7 @@ export function assemble(): PageRecord[] {
       layout: "pricing",
       section: "pricing",
       body: "",
-      mirror: pricingMirror(m),
+      mirror: pricingMirror(m, locale),
       editPath: `web/apps/site/i18n/${locale}.ts`,
     });
     add(locale, "/search/", {

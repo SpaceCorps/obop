@@ -53,6 +53,7 @@ export const fr: Messages = {
   nav: [
     { label: "Applications", href: "/apps/" },
     { label: "Plateforme", href: "/platform/" },
+    { label: "Assistant", href: "/assistant/" },
     { label: "Place de marché", href: "/marketplace/" },
     { label: "Documentation", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
@@ -65,6 +66,7 @@ export const fr: Messages = {
         links: [
           { label: "Applications", href: "/apps/" },
           { label: "Plateforme", href: "/platform/" },
+          { label: "Assistant IA", href: "/assistant/" },
           { label: "Place de marché", href: "/marketplace/" },
           { label: "Tarifs", href: "/pricing/" },
           { label: "Journal des modifications", href: "/changelog/" },
@@ -163,6 +165,20 @@ export const fr: Messages = {
         body: "La modification n'est effectuée que lorsqu'une personne donne son accord.",
       },
     ],
+    assistantTitle: "Un assistant IA dans le back-office",
+    assistantBody:
+      "Posez vos questions sur vos enregistrements avec des mots simples, ou dites ce qu'il faut créer ou modifier. L'assistant utilise les mêmes commandes que vous, avec vos permissions et jamais plus.",
+    assistantTicks: [
+      "Vous choisissez l'un des quatre niveaux, de « Lecture seule » à « Total »",
+      "Chaque modification attend une personne tant que vous ne choisissez pas un niveau qui permet davantage, et il ne peut jamais en approuver une lui-même",
+      "Il n'atteint ni les utilisateurs, ni les clés, ni la connexion, ni l'application Ressources humaines",
+      "Il lui faut un modèle d'IA : sur votre propre serveur, vous en connectez un avec votre propre clé ; l'essai gratuit n'en a pas",
+    ],
+    assistantCta: "Ce que fait l'assistant",
+    assistantAlt:
+      "L'assistant dans le back-office. Une personne demande quelles pistes sont encore ouvertes et reçoit une liste de quatre pistes avec leur total. Elle demande ensuite une nouvelle piste pour un café, et une carte indique que cette modification attend une approbation.",
+    assistantCaption:
+      "Le vrai back-office avec des données d'exemple. Les réponses de cette image viennent d'un script, pas d'un modèle d'IA.",
     marketTitle: "Installez ce dont vous avez besoin. Importez ce que vous créez.",
     marketBody:
       "Les administrateurs ajoutent des modules en un clic depuis la place de marché, ou importent leur propre paquet. Un module décrit ses modèles, ses champs et son flux de travail dans un seul fichier, et obtient aussitôt l'API, les outils pour agents, les permissions et les règles de confidentialité, comme tout le reste.",

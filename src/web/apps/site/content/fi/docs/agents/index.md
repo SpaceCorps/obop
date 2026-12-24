@@ -4,6 +4,8 @@ description: "Näin tekoälyagentit otetaan käyttöön obopissa: agenttimalli, 
 lead: "obop kohtelee tekoälyagentteja ensiluokkaisina käyttäjinä, joita rajoitetaan tarkoituksella. Tällä sivulla kuvataan malli; seuraavilla sivuilla näytetään, miten agentti otetaan käyttöön."
 ---
 
+Tämä osio kertoo agenteista, jotka yhdistät ulkopuolelta. obopissa on myös oma avustaja hallintanäkymässä, eikä se tarvitse tunnistetta: katso [Tekoälyavustajan käyttö](/docs/assistant/).
+
 ## Agenttimalli
 
 **Agentti** on mikä tahansa taho, joka toimii obopissa agenttitunnisteella: MCP-asiakas, kuten Claude Desktop tai Cursor, REST-rajapintaa kutsuva skripti tai komentorivi. Agentit työskentelevät samojen tietueiden parissa ja samojen komentojen kautta kuin ihmiset. Neljä sääntöä tekee tästä turvallista.
@@ -31,7 +33,8 @@ lead: "obop kohtelee tekoälyagentteja ensiluokkaisina käyttäjinä, joita rajo
 
 ## Mitä on tehty ja mitä ei
 
-- Tehty: rajatut tunnisteet, maskaus ja palautus, hyväksyntäsuunnitelmat, MCP stdio-yhteydellä ja HTTP:llä osoitteessa `/mcp`, REST ja CLI.
-- Tehty, mutta kokeiltu vain omalla testiasiakkaallamme ja automaattisilla testeillä, ei Claude Desktopilla, claude.ai:lla eikä Claude Codella: selainkirjautuminen (OAuth) MCP-asiakkaille. Ei vielä tehty: näkymä agenttitunnisteiden luomiseen tai mitätöintiin; luettelo odottavista hyväksynnöistä käyttöliittymässä. Agenttitunnisteet eivät vanhene, eikä yksittäisen tunnisteen mitätöintikomentoa ole vielä; selainkirjautumisella yhdistetyn sovelluksen pääsyn voi peruuttaa kohdassa _Mukauta, Tietoturva, Yhdistetyt sovellukset_. Nämä mainitaan uudelleen kohdissa, joissa niillä on merkitystä.
+- Tehty: rajatut tunnisteet ja näkymä niiden luomiseen ja mitätöintiin, maskaus ja palautus, hyväksyntäsuunnitelmat ja hyväksyntäpostilaatikko, MCP stdio-yhteydellä ja HTTP:llä osoitteessa `/mcp`, REST ja CLI.
+- Tehty, mutta kokeiltu vain omalla testiasiakkaallamme ja automaattisilla testeillä, ei Claude Desktopilla, claude.ai:lla eikä Claude Codella: selainkirjautuminen (OAuth) MCP-asiakkaille.
+- Ei vielä tehty: agenttitunnisteet, jotka vanhenevat itsestään, ja keino, jolla ylläpitäjä mitätöi toisen henkilön tunnisteen. Jokainen mitätöi omansa kohdassa _Mukauta, Tietoturva, Agenttitunnukset_; selainkirjautumisella yhdistetyn sovelluksen pääsy peruutetaan kohdassa _Mukauta, Tietoturva, Yhdistetyt sovellukset_.
 
 [Esimerkkityönkuluissa](/docs/agents/workflows/) on kehotteita ja kulkuja, joista voi lähteä liikkeelle, ja [Vianmäärityksestä](/docs/agents/troubleshooting/) apua, kun jokin ei toimi.
