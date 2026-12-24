@@ -270,7 +270,7 @@ pub fn seed(store: &Store, d: &Dispatcher) -> Result<Summary, String> {
                 ("lang", t("de")),
                 ("title", t("Wie wir unsere Tees auswählen")),
                 ("summary", t("Eine Tasse, ein Notizbuch und ein sehr langer Nachmittag: So kommt ein Tee ins Regal.")),
-                ("body", t("Jeder Tee beginnt als Muster in einer Papiertüte. Wir brühen ihn auf drei Arten auf, schreiben auf, was wir schmecken, und probieren ihn eine Woche später noch einmal.")),
+                ("body", t("Jeder Tee beginnt als Probe in einer Papiertüte. Wir brühen ihn auf drei Arten auf, notieren, was wir schmecken, und probieren ihn eine Woche später noch einmal.")),
                 ("published", b(true)),
             ]),
         )?;
@@ -501,8 +501,8 @@ pub fn seed(store: &Store, d: &Dispatcher) -> Result<Summary, String> {
                 rec(&[
                     ("listing_id", t(&l)),
                     ("lang", t("de")),
-                    ("title", t("Sencha Grüntee, 100 g")),
-                    ("summary", t("Frisch, grasig und hell. Unser Alltagsgrüntee.")),
+                    ("title", t("Sencha-Grüntee, 100 g")),
+                    ("summary", t("Frisch, grasig und lebendig. Unser Grüntee für jeden Tag.")),
                     ("description", t("Ein Sencha der ersten Pflückung mit klarer, grasiger Süße.\n\n- Bei 70 Grad 60 Sekunden ziehen lassen\n- 100 g reichen für etwa 40 Tassen")),
                     ("published", b(true)),
                 ]),

@@ -515,7 +515,7 @@ fn an_inactive_booking_tax_refuses_the_post_and_changes_nothing() {
         let _s = obop_commands::locale::scope(Some("de"));
         let m = refusal(call(&f.app, &admin(), "invoice.post", json!({"id": inv})));
         assert!(
-            m.contains("der Steuersatz „Test tax“ ist nicht aktiv"),
+            m.contains("die Steuer „Test tax“ ist nicht aktiv"),
             "{m}"
         );
         assert!(!m.contains("ref_not_allowed"), "{m}");
