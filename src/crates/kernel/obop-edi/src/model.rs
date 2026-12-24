@@ -183,8 +183,23 @@ pub struct Totals {
     pub prepaid: Option<Decimal>,
     /// BT-114 rounding amount.
     pub rounding: Option<Decimal>,
+    /// BG-DEX-09 third-party payments, in file order: money collected for another
+    /// company, which the XRechnung extension adds to the amount due (BR-DEX-09). Read only from a
+    /// UBL file of that extension (BT-24); empty for every other file, CII ones included, for
+    /// which KoSIT defines no such term.
+    pub third_party_payments: Vec<ThirdPartyPayment>,
     /// BT-115 amount due for payment.
     pub due_payable: Decimal,
+}
+
+/// One third-party payment of the XRechnung extension (BG-DEX-09), as the file gives it. KoSIT
+/// requires both fields; they are optional here so that an invoice that lacks one can be shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThirdPartyPayment {
+    /// BT-DEX-002 third-party payment amount.
+    pub amount: Option<Decimal>,
+    /// The `currencyID` of the amount, which must be the invoice currency (BT-5); blank counts as absent.
+    pub currency: Option<String>,
 }
 
 /// A calendar date (proleptic Gregorian), always a real day. Written `YYYY-MM-DD`.

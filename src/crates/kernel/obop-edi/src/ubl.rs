@@ -5,7 +5,9 @@
 use roxmltree::Node;
 
 use crate::error::ReadError;
-use crate::model::{Date, EInvoice, Format, Line, Party, Syntax, Totals, VatGroup};
+use crate::model::{
+    Date, EInvoice, Format, Line, Party, Syntax, ThirdPartyPayment, Totals, VatGroup,
+};
 use crate::vat_totals::{BT110, vat_totals};
 use crate::xml::{
     Ns, child, child_in, children, opt_decimal, opt_text, path, req_decimal, req_text,
@@ -30,6 +32,9 @@ const BT10: &str = "BT-10 buyer reference";
 const BT20: &str = "BT-20 payment terms";
 const BT24: &str = "BT-24 specification identifier";
 const BT25: &str = "BT-25 preceding invoice reference";
+
+/// What BT-24 holds for a file of the XRechnung extension, before its version.
+const XRECHNUNG_EXTENSION: &str = "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_";
 
 /// What differs between the two UBL documents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,7 +145,10 @@ pub(crate) fn read(root: Node<'_, '_>, kind: Kind) -> Result<EInvoice, ReadError
         return Err(ReadError::missing("BG-23 VAT breakdown"));
     }
 
-    let totals = totals(root, &currency, vat_accounting_currency.as_deref())?;
+    let mut totals = totals(root, &currency, vat_accounting_currency.as_deref())?;
+    if specification.contains(XRECHNUNG_EXTENSION) {
+        totals.third_party_payments = third_party_payments(root)?;
+    }
 
     let lines = children(root, CAC, kind.line())
         .enumerate()
@@ -283,8 +291,28 @@ fn totals(
         with_vat: req_decimal(get("TaxInclusiveAmount", BT112)?, BT112)?,
         prepaid: opt_decimal(get("PrepaidAmount", BT113)?, BT113)?,
         rounding: opt_decimal(get("PayableRoundingAmount", BT114)?, BT114)?,
+        third_party_payments: Vec::new(),
         due_payable: req_decimal(get("PayableAmount", BT115)?, BT115)?,
     })
+}
+
+/// BG-DEX-09 from each `cac:PrepaidPayment` of an XRechnung extension file. A missing amount or
+/// another currency than the invoice's breaks a rule (BR-DEX-11, BR-DEX-14) and is read as it is.
+fn third_party_payments(root: Node<'_, '_>) -> Result<Vec<ThirdPartyPayment>, ReadError> {
+    children(root, CAC, "PrepaidPayment")
+        .enumerate()
+        .map(|(i, payment)| {
+            let term = format!("BT-DEX-002 third party payment amount (payment {})", i + 1);
+            let node = child(payment, CBC, "PaidAmount", &term)?;
+            Ok(ThirdPartyPayment {
+                amount: opt_decimal(node, &term)?,
+                currency: node
+                    .and_then(|n| n.attribute("currencyID"))
+                    .filter(|id| !id.trim().is_empty())
+                    .map(str::to_owned),
+            })
+        })
+        .collect()
 }
 
 /// BG-25 from `cac:InvoiceLine` or `cac:CreditNoteLine`; `n` counts from 1 in file order.
