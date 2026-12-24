@@ -1912,10 +1912,10 @@ impl Dispatcher {
         input: &Value,
         force_proposal: bool,
     ) -> Result<Response, CallError> {
-        // What the call puts back for tokens is taken out again of what it says in words.
-        let mut put = Vec::new();
-        let out = self.dispatch(surface, p, vault, id, input, force_proposal, &mut put);
-        remask::answer(id, out, put)
+        // A call that put values back for tokens says nothing in words of its own.
+        let mut restored = false;
+        let out = self.dispatch(surface, p, vault, id, input, force_proposal, &mut restored);
+        remask::answer(id, out, restored)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1927,7 +1927,7 @@ impl Dispatcher {
         id: &str,
         input: &Value,
         force_proposal: bool,
-        put: &mut Vec<remask::Put>,
+        restored: &mut bool,
     ) -> Result<Response, CallError> {
         self.sync();
         let c = self
@@ -1973,7 +1973,7 @@ impl Dispatcher {
                 input,
             ));
         }
-        let mut input = self.restore(p, vault, input, put)?;
+        let mut input = self.restore(p, vault, input, c.writes, restored)?;
         if let Value::Map(m) = &mut input {
             // The caller is set by the dispatcher and by guards, never by a client.
             m.remove("_caller");
@@ -2418,7 +2418,8 @@ impl Dispatcher {
     /// value the token hides where the agent (and everyone who reads the field) reads it in clear,
     /// so the call is refused instead. A token in a field the agent is shown masked or not at all
     /// is restored as before (D40: an agent copies personal data without seeing it). Checked: the
-    /// top-level fields of the command's model and the fields of each row of `bulk_create`.
+    /// top-level fields of the command's model, the fields of each row of `bulk_create` and
+    /// `bulk_upsert`, and the `source` of an import, which is stored and shown in clear.
     fn token_into_clear(
         &self,
         c: &Registered,
@@ -2449,6 +2450,12 @@ impl Dispatcher {
         if let Some(hit) = check(m) {
             return Some(hit);
         }
+        if c.id.ends_with(".bulk_create")
+            && let Some(Value::Map(source)) = m.get("source")
+            && source.values().any(is_token)
+        {
+            return Some("source".into());
+        }
         match m.get("rows") {
             Some(Value::List(rows))
                 if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") =>
@@ -2463,25 +2470,27 @@ impl Dispatcher {
     }
 
     /// Replace tokens in input text with the values they stand for, if the principal could read
-    /// the record they came from (D10). Each value put back is added to `put`. A record id, the
-    /// field and operator of a filter, a sort order and an aggregation name things and hold no
-    /// value: no token is put back there, so nothing that is built on a name keeps or repeats
-    /// what a token hides.
+    /// the record they came from (D10); `restored` is set when one was. A record id names a thing
+    /// and holds no value, and so do the field and operator of a filter, a sort order and an
+    /// aggregation of a read: no token is put back there, so nothing that is built on a name (the
+    /// target of a plan) keeps what a token hides. In a call that writes, a key such as `order`
+    /// may be a field of the model.
     fn restore(
         &self,
         p: &Principal,
         vault: &Vault,
         v: &Value,
-        put: &mut Vec<remask::Put>,
+        writes: bool,
+        restored: &mut bool,
     ) -> Result<Value, CallError> {
         Ok(match v {
             Value::Text(t) => match vault.restore_typed(t, |_| allows_any_read(p)) {
                 Ok(Restored::Text(real)) => {
-                    put.push((real.to_string(), t.to_string()));
+                    *restored = true;
                     Value::Text(real.into())
                 }
                 Ok(Restored::Json(real)) => {
-                    put.push((real.to_string(), t.to_string()));
+                    *restored = true;
                     Value::from_json(&real)
                 }
                 Err(RestoreError::UnknownToken(_)) => v.clone(), // ordinary text
@@ -2489,15 +2498,21 @@ impl Dispatcher {
             },
             Value::List(l) => Value::List(
                 l.iter()
-                    .map(|x| self.restore(p, vault, x, put))
+                    .map(|x| self.restore(p, vault, x, writes, restored))
                     .collect::<Result<_, _>>()?,
             ),
             Value::Map(m) => Value::Map(
                 m.iter()
                     .map(|(k, x)| {
-                        let x = match k.as_str() {
-                            "id" | "ids" | "field" | "op" | "order" | "aggregate" => x.clone(),
-                            _ => self.restore(p, vault, x, put)?,
+                        let name = match k.as_str() {
+                            "id" | "ids" => true,
+                            "field" | "op" | "order" | "aggregate" => !writes,
+                            _ => false,
+                        };
+                        let x = if name {
+                            x.clone()
+                        } else {
+                            self.restore(p, vault, x, writes, restored)?
                         };
                         Ok((k.clone(), x))
                     })

@@ -42,6 +42,7 @@ fn module() -> Module {
 
 struct Rig {
     d: Dispatcher,
+    store: Store,
     person: Principal,
     agent: Principal,
 }
@@ -56,6 +57,7 @@ impl Rig {
         d.register_crud(&module, &store);
         Self {
             d,
+            store,
             person: Principal::user("ann", &[U]),
             agent: Principal::agent("ann/agent", &[U], &[U]),
         }
@@ -159,7 +161,8 @@ fn an_agent_is_shown_null_as_null_and_a_number_as_a_token_of_that_number() {
 }
 
 /// What a token hides is not read back out of a refusal: not by naming a record or a field with
-/// the token, and not through a refusal that quotes a value the token put back.
+/// the token, which puts nothing back, and not through a refusal that quotes a value the token
+/// did put back, whose words are withheld.
 #[test]
 fn a_refusal_does_not_say_what_a_token_hides() {
     let r = Rig::new();
@@ -179,24 +182,35 @@ fn a_refusal_does_not_say_what_a_token_hides() {
         ("value", Value::text("x")),
     ]);
     let sort = Value::map([("field", token.clone()), ("dir", Value::text("asc"))]);
-    for (command, input) in [
-        ("mr_card.get", Value::map([("id", token.clone())])),
+    for (command, input, put_back) in [
+        ("mr_card.get", Value::map([("id", token.clone())]), false),
         (
             "mr_card.search",
             Value::map([("filter", Value::List(vec![condition]))]),
+            false,
         ),
         (
             "mr_card.search",
             Value::map([("order", Value::List(vec![sort]))]),
+            false,
         ),
-        ("mr_card.create", Value::map([("badge", token.clone())])),
+        (
+            "mr_card.create",
+            Value::map([("badge", token.clone())]),
+            true,
+        ),
     ] {
         let e = r.call(&r.agent, &mut vault, command, input).unwrap_err();
         let CallError::Handler(said) = &e else {
             panic!("{command}: {e:?}")
         };
+        let says = if put_back {
+            "the reason is withheld"
+        } else {
+            token.as_text()
+        };
         assert!(
-            said.contains(token.as_text()) && !said.contains("Lovelace"),
+            said.contains(says) && !said.contains("Lovelace"),
             "{command}: {said}"
         );
     }
@@ -212,7 +226,7 @@ fn a_refusal_does_not_say_what_a_token_hides() {
         .unwrap();
     let said = format!("{:?}", field(&listed, "errors"));
     assert!(
-        said.contains(token.as_text()) && !said.contains("Lovelace"),
+        said.contains("the reason is withheld") && !said.contains("Lovelace"),
         "{said}"
     );
     // A proposal names its record and the agent may read that back: it holds the token.
@@ -310,4 +324,96 @@ fn an_agent_cannot_write_a_token_into_a_field_it_reads_in_clear() {
         Value::map([("id", Value::text(&id)), ("title", Value::text("HOLDER_1"))]),
     )
     .unwrap();
+}
+
+/// A refusal repeats what the caller chose as well as what a token put back, so it must not tell
+/// them apart: a guess sent beside a token reads the same whether it is right or not.
+#[test]
+fn a_refusal_does_not_confirm_a_guess_of_what_a_token_hides() {
+    let r = Rig::new();
+    let id = r.card();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    let mut said = |command: &str, input: Value| {
+        let e = r.call(&r.agent, &mut vault, command, input).unwrap_err();
+        let CallError::Handler(said) = e else {
+            panic!("{command}: {e:?}")
+        };
+        said
+    };
+    let search = |name: &str| {
+        let condition = Value::map([
+            ("field", Value::text(name)),
+            ("op", Value::text("eq")),
+            ("value", token.clone()),
+        ]);
+        Value::map([("filter", Value::List(vec![condition]))])
+    };
+    let get = |name: &str| Value::map([("id", Value::text(name)), ("holder", token.clone())]);
+    for (command, right, wrong) in [
+        (
+            "mr_card.search",
+            search("Ada Lovelace"),
+            search("Alan M Turing"),
+        ),
+        ("mr_card.get", get("Ada Lovelace"), get("Alan M Turing")),
+    ] {
+        let (right, wrong) = (said(command, right), said(command, wrong));
+        assert_eq!(right, wrong, "{command}: a right guess reads differently");
+    }
+}
+
+/// Where an imported row came from is kept and shown in clear, so no token is written there.
+#[test]
+fn an_agent_cannot_keep_what_a_token_hides_as_the_source_of_an_import() {
+    let r = Rig::new();
+    let id = r.card();
+    r.d.register_import_map(
+        &Module {
+            id: "mri".into(),
+            models: vec![obop_commands::import_map::model_def()],
+            ..Module::default()
+        },
+        &r.store,
+    );
+    let agent = Principal::agent(
+        "ann/agent",
+        &[U, "api.import_map_read"],
+        &[U, "api.import_map_read"],
+    );
+    let mut vault = Vault::new();
+    let token = field(&r.get(&agent, &mut vault, &id), "holder");
+    for part in ["system", "table", "ids", "tables"] {
+        let mut source = vec![
+            ("system", Value::text("crm")),
+            ("table", Value::text("people")),
+            ("ids", Value::List(vec![Value::text("1")])),
+        ];
+        match part {
+            "system" | "table" => source.iter_mut().for_each(|(k, v)| {
+                if *k == part {
+                    *v = token.clone();
+                }
+            }),
+            _ => {
+                source.retain(|(k, _)| *k != part);
+                source.push((part, Value::List(vec![token.clone()])));
+            }
+        }
+        let input = Value::map([
+            (
+                "rows",
+                Value::List(vec![Value::map([("title", Value::text(part))])]),
+            ),
+            (
+                "source",
+                Value::Map(source.into_iter().map(|(k, v)| (k.into(), v)).collect()),
+            ),
+        ]);
+        let done = r.call(&agent, &mut vault, "mr_card.bulk_create", input);
+        assert!(
+            matches!(&done, Err(CallError::Handler(m)) if m.contains("source")),
+            "{part}: {done:?}"
+        );
+    }
 }

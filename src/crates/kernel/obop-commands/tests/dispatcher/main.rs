@@ -1780,14 +1780,22 @@ fn filtering_and_sorting_on_fields_the_caller_cannot_read_is_refused_like_a_miss
             };
             tok.clone()
         };
-        let probe = r.d.call(
-            Surface::Mcp,
-            &agent,
-            &mut vault,
-            &r.cmd("party", "search"),
-            &filter(vec![cond("name", "eq", t(&token))]),
+        let mut probe = |field: &str| {
+            r.d.call(
+                Surface::Mcp,
+                &agent,
+                &mut vault,
+                &r.cmd("party", "search"),
+                &filter(vec![cond(field, "eq", t(&token))]),
+            )
+        };
+        // A call that put a value back says why in no words, the same for both.
+        let masked = probe("name");
+        assert!(
+            matches!(&masked, Err(CallError::Handler(m)) if m.contains("the reason is withheld")),
+            "{masked:?}"
         );
-        assert_eq!(probe, Err(CallError::Handler(same("name"))));
+        assert_eq!(masked, probe("nope"));
         //    ...and sensitive classes are denied to agents altogether.
         assert_eq!(
             search_err(
