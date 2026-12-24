@@ -568,7 +568,7 @@ fn the_new_texts_keep_the_claims_of_the_texts_they_stand_for() {
             &["consent.f2.neutral"],
             [
                 "still wait for a person to approve them in the back office",
-                "warten weiterhin darauf, dass eine Person sie im Backoffice freigibt",
+                "warten weiterhin auf eine Person, die sie im Backoffice genehmigt",
                 "attendent toujours qu'une personne les approuve",
                 "nadal czekają, aż człowiek zatwierdzi je",
                 "odottavat edelleen, että ihminen hyväksyy ne",
@@ -581,7 +581,7 @@ fn the_new_texts_keep_the_claims_of_the_texts_they_stand_for() {
             &["consent.f2.neutral"],
             [
                 "The application cannot approve its own proposals.",
-                "Die Anwendung kann ihre eigenen Vorschläge nicht freigeben.",
+                "Die Anwendung kann ihre eigenen Vorschläge nicht genehmigen.",
                 "L'application ne peut pas approuver ses propres propositions.",
                 "Aplikacja nie może zatwierdzać własnych propozycji.",
                 "Sovellus ei voi hyväksyä omia ehdotuksiaan.",
@@ -594,7 +594,7 @@ fn the_new_texts_keep_the_claims_of_the_texts_they_stand_for() {
             &["consent.same_name"],
             [
                 "This name is the same as the name of this instance.",
-                "Dieser Name ist derselbe wie der Name dieser Instanz.",
+                "Die Anwendung heißt genauso wie diese Instanz.",
                 "Ce nom est identique au nom de cette instance.",
                 "Ta nazwa jest taka sama jak nazwa tej instancji.",
                 "Tämä nimi on sama kuin tämän instanssin nimi.",

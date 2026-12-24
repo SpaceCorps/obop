@@ -809,7 +809,9 @@ mod tests {
 
     // Printed by `OBOP_PRINT_PINS=1` on origin/main 12a59a79 and pasted here; the fourteen form
     // pages printed again for the hidden field `words` of `sign` 0.3.0 and again for `wid` of 0.3.1
-    // (docs/ISSUES.md O59).
+    // (docs/ISSUES.md O59). Moved on purpose on 2026-12-24: the German pages `closed`, `msg_changed`
+    // and `msg_forbidden`, whose texts were corrected. No text that the consent id covers changed, so
+    // the id and the German form pages are the same.
     #[rustfmt::skip]
     const SIGNER_PINS: &[(&str, &str)] = &[
         ("form/en", "e89e15de9b98e8cc2a7b6a6d4fd918975c5b6570e6be21fad55b22db29cec575"),
@@ -827,17 +829,17 @@ mod tests {
         ("msg_forbidden/en", "4acf9e30d488b55ae0679dee0acc36dad17351badc291af1f366790f6dcf7800"),
         ("form/de", "b30cce4f4a5b5ea03103d514d05474e357404fa28eb38fb533c37c1662c249a7"),
         ("done/de", "0d0e8e6912f6b2382f94e90968e801cf76b83f77ec5f2101be622fbd67c22b7b"),
-        ("closed/de", "4e7747ae7b1553942944d25b041f8574ac877164fbc8626961e1b19a1f44aece"),
+        ("closed/de", "580b2b0bd4cded58d04e04b31fccc3a681161d94aa983ef3727ee4e896955d1d"),
         ("form_history/de", "05b2102c4f21357d5797a4cc1532dbb11644d5ee61e114961e5c60f247e6829f"),
         ("done_history/de", "81a9e006d182b432480d07c307a2201627d6f07a66b4ec91446db6c60b4bc11a"),
         ("msg_unknown/de", "4e6cec7497089d57caa24f49452144a8ae0d07704595c0ac7ef60f509e44087f"),
         ("msg_gone_expired/de", "9673c46a6725a080134491e304c2aacbabd8751a4cec10a2168d896eae178b66"),
         ("msg_gone_revoked/de", "0802e9a90bbba1ccd846af058ef8955de344021524e8d4fdb8a5b1d12b437adb"),
-        ("msg_changed/de", "0d408127537a9bf927811b0201e3c6d1f21a9e3b33d561c35c8984c3490b598e"),
+        ("msg_changed/de", "5079ef238d5945064e93b88f2874a82eb7dbc5e8195b57d48fa0d73c8617c2db"),
         ("msg_busy/de", "332acb81d528684f39d1156d502a9dc360df6a9d9de657b647cb7b0bda0b0b50"),
         ("msg_unavailable/de", "bf93933df3694c8ffb7d78b6c30781c16d857dd6920549febe84ff31e31bebaf"),
         ("msg_err_name/de", "82fd7834c8424122278a62fa75a474f228bb3b98aaf6abbfbc364f021f62e50b"),
-        ("msg_forbidden/de", "8dfb498d51829dec1ed614c1a4591cda2982343e0a16a1e0741f32a6240e3cac"),
+        ("msg_forbidden/de", "ddc44876961d02ee1561f8471490d76ec602a68008fb81abd5bfac02b4b6a354"),
         ("form/fr", "1c6bb3bd820e48034420391d42429a51e694f5b6f7a8039fc78d9bb992a57fae"),
         ("done/fr", "6a2b5976597425eb122f01b9bd5b50873ac91899d7f7d6c34a96e61381832744"),
         ("closed/fr", "3dc5230584f02df78441571d92f1a24fdffdef7404cbdc843a21c0a62525f856"),
