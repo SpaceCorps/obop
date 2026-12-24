@@ -1,52 +1,52 @@
 [labels.pl.module]
 name = "Ewidencja czasu pracy"
-description = "Czas poświęcony na zadania projektowe, wpisywany w minutach, ze znacznikiem do fakturowania i krokiem zatwierdzenia. Zatwierdzenie i odrzucenie wpisu wymagają akceptacji człowieka; agenci mogą je tylko zaproponować. Wymaga pakietu Projekty. Wykonawca widzi i edytuje tylko własne wpisy; timesheets.manager widzi wszystkie."
-summary = "Czas poświęcony na zadania projektowe w minutach, ze znacznikiem do fakturowania i krokiem zatwierdzenia."
+description = "Czas poświęcony na zadania w projektach, wpisywany w minutach, z oznaczeniem, czy jest do fakturowania, i z zatwierdzaniem. Zatwierdzenie wpisu lub zwrócenie go do poprawy wymaga decyzji człowieka; agenci mogą to tylko zaproponować. Wymaga pakietu Projekty. Pracownik widzi i edytuje tylko własne wpisy; timesheets.manager widzi wszystkie."
+summary = "Czas poświęcony na zadania w projektach, w minutach, z oznaczeniem do fakturowania i zatwierdzaniem."
 
 [labels.pl.model.timesheets_entry]
-name = "Wpis"
-plural = "Wpisy"
+name = "Wpis czasu pracy"
+plural = "Wpisy czasu pracy"
 description = "Czas, który jedna osoba poświęciła na jedno zadanie w jednym dniu"
 
 [labels.pl.model.timesheets_entry.guard]
-message = "Zatwierdzonego wpisu czasu nie można zmienić. Poproś kierownika o wpisanie korekty."
+message = "Zatwierdzonego wpisu czasu pracy nie można zmienić. Poproś kierownika o wpisanie korekty."
 
 [labels.pl.model.timesheets_entry.field.task_id]
 label = "Zadanie"
 description = "Zadanie, nad którym pracowano"
 
 [labels.pl.model.timesheets_entry.field.worker]
-label = "Wykonawca"
-description = "Nazwa użytkownika osoby, która wykonała pracę; domyślnie osoba tworząca wpis"
+label = "Pracownik"
+description = "Nazwa użytkownika osoby, która wykonała pracę; domyślnie osoba, która tworzy wpis"
 
 [labels.pl.model.timesheets_entry.field.worked_on]
-label = "Data pracy"
-description = "Dzień wykonania pracy (YYYY-MM-DD)"
+label = "Dzień"
+description = "Dzień, w którym wykonano pracę (RRRR-MM-DD)"
 
 [labels.pl.model.timesheets_entry.field.minutes]
-label = "Minuty"
+label = "Czas"
 description = "Poświęcony czas w minutach"
 
 [labels.pl.model.timesheets_entry.field.billable]
 label = "Do fakturowania"
-description = "Czy czas można przypisać do rozliczenia z klientem"
+description = "Czy tym czasem można obciążyć klienta"
 
 [labels.pl.model.timesheets_entry.field.description]
 label = "Opis"
-description = "Co zostało zrobione"
+description = "Co zrobiono"
 
 [labels.pl.model.timesheets_entry.field.cost_rate]
 label = "Stawka kosztowa"
-description = "Wewnętrzny koszt godziny pracy wykonawcy w chwili wpisu (w jednostkach podrzędnych waluty, np. groszach)"
+description = "Wewnętrzny koszt godziny pracy tej osoby w chwili wpisu (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.timesheets_entry.field.state]
 label = "Status"
-description = "Status wpisu: wersja robocza, przesłane, zatwierdzone"
+description = "Status wpisu: wersja robocza, przesłany, zatwierdzony"
 
 [labels.pl.model.timesheets_entry.field.state.options]
 draft = "Wersja robocza"
-submitted = "Przesłane"
-approved = "Zatwierdzone"
+submitted = "Przesłany"
+approved = "Zatwierdzony"
 
 [labels.pl.model.timesheets_entry.action.submit]
 label = "Prześlij"
@@ -56,13 +56,13 @@ done = "Przesłano do zatwierdzenia"
 [labels.pl.model.timesheets_entry.action.approve]
 label = "Zatwierdź"
 description = "Zatwierdza przesłany wpis (tylko kierownik)"
-confirm = "Zatwierdzić ten wpis czasu? Potem nie będzie można go zmienić."
+confirm = "Zatwierdzić ten wpis czasu pracy? Potem nie będzie można go zmienić."
 done = "Zatwierdzono"
 
 [labels.pl.model.timesheets_entry.action.reject]
 label = "Zwróć do poprawy"
 description = "Zwraca przesłany wpis do wersji roboczej (tylko kierownik)"
-done = "Odesłano do szkicu"
+done = "Zwrócono do poprawy"
 
 [labels.pl.model.timesheets_entry.filter.mine]
 label = "Moje"
