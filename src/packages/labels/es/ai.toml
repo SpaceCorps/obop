@@ -156,7 +156,7 @@ description = "autonomy_get: el nivel de 0 a 3; autonomy_set: el nivel que se fi
 
 [labels.es.model.ai.field.label]
 label = "Etiqueta"
-description = "El nombre del nivel: Solo lectura, Lectura y borrador, Asistente o Completo"
+description = "El nombre del nivel: Solo lectura, Lectura y borradores, Asistente o Total"
 
 [labels.es.model.ai.field.description]
 label = "Descripción"
@@ -184,7 +184,7 @@ description = "Dice si el agente está activado y configurado, qué modelo usa y
 
 [labels.es.model.ai.action.autonomy_get]
 label = "Consultar autonomía"
-description = "El nivel de autonomía (0 Solo lectura, 1 Lectura y borrador, 2 Asistente, 3 Completo) y los cuatro niveles con lo que permite cada uno. Solo para personas"
+description = "El nivel de autonomía (0 Solo lectura, 1 Lectura y borradores, 2 Asistente, 3 Total) y los cuatro niveles con lo que permite cada uno. Solo para personas"
 
 [labels.es.model.ai.action.autonomy_set]
 label = "Fijar autonomía"
