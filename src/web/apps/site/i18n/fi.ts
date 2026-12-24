@@ -53,6 +53,7 @@ export const fi: Messages = {
   nav: [
     { label: "Sovellukset", href: "/apps/" },
     { label: "Alusta", href: "/platform/" },
+    { label: "Avustaja", href: "/assistant/" },
     { label: "Moduulikauppa", href: "/marketplace/" },
     { label: "Dokumentaatio", href: "/docs/" },
     { label: "Blogi", href: "/blog/" },
@@ -65,6 +66,7 @@ export const fi: Messages = {
         links: [
           { label: "Sovellukset", href: "/apps/" },
           { label: "Alusta", href: "/platform/" },
+          { label: "Tekoälyavustaja", href: "/assistant/" },
           { label: "Moduulikauppa", href: "/marketplace/" },
           { label: "Hinnoittelu", href: "/pricing/" },
           { label: "Muutosloki", href: "/changelog/" },
@@ -163,6 +165,20 @@ export const fi: Messages = {
         body: "Muutos tehdään vasta, kun ihminen sanoo kyllä.",
       },
     ],
+    assistantTitle: "Tekoälyavustaja hallintanäkymässä",
+    assistantBody:
+      "Kysy tietueistasi tavallisin sanoin tai kerro, mitä pitää luoda tai muuttaa. Avustaja käyttää samoja komentoja kuin sinä, sinun käyttöoikeuksillasi eikä koskaan laajemmilla.",
+    assistantTicks: [
+      "Valitset yhden neljästä tasosta, vain lukemisesta täyteen",
+      "Jokainen muutos odottaa ihmistä, kunnes valitset tason, joka sallii enemmän, eikä se voi koskaan itse hyväksyä muutosta",
+      "Se ei pääse käyttäjiin, avaimiin, kirjautumiseen eikä Henkilöstö-sovellukseen",
+      "Se tarvitsee tekoälymallin: omalla palvelimellasi yhdistät sellaisen omalla avaimellasi; ilmaisessa kokeilussa sellaista ei ole",
+    ],
+    assistantCta: "Mitä avustaja tekee",
+    assistantAlt:
+      "Avustaja hallintanäkymässä. Henkilö kysyy, mitkä liidit ovat vielä avoinna, ja saa neljän liidin luettelon ja niiden summan. Sitten hän pyytää uutta liidiä kahvilalle, ja kortti kertoo, että muutos odottaa hyväksyntää.",
+    assistantCaption:
+      "Oikea hallintanäkymä esimerkkitiedoilla. Kuvan vastaukset tulevat skriptistä, eivät tekoälymallista.",
     marketTitle: "Asenna tarvitsemasi. Lisää itse tekemäsi.",
     marketBody:
       "Ylläpitäjä lisää moduuleja moduulikaupasta yhdellä napsautuksella tai lataa palveluun oman paketin. Moduuli kuvaa tietuetyyppinsä, kenttänsä ja työnkulkunsa yhdessä tiedostossa, ja se saa heti rajapinnan, agenttityökalut, käyttöoikeudet ja tietosuojasäännöt kuten kaikki muutkin moduulit.",

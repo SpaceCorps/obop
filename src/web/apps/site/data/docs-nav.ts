@@ -19,6 +19,7 @@ export const DOCS_NAV: { group: "start" | "concepts" | "agents" | "reference"; p
       group: "agents",
       pages: [
         "/docs/agents/",
+        "/docs/assistant/",
         "/docs/agents/tokens/",
         "/docs/agents/mcp/",
         "/docs/agents/rest/",

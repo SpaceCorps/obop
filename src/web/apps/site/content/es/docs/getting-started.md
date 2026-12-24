@@ -57,11 +57,12 @@ Abre `http://127.0.0.1:8080` e inicia sesión como `alice`. Los datos están en 
 
 1. **Instala una aplicación.** Abre _Personalizar, Módulos_ y después la pestaña _Mercado_, e instala una aplicación como Servicio de asistencia o Proyectos. Instalar y quitar aplicaciones requiere el grupo de administradores. Las aplicaciones incluidas ya están disponibles, entre ellas Contactos, Productos, CRM, Ventas, Facturación y Conectores (las seis que tienen una página de aplicación).
 2. **Crea registros.** Abre una aplicación, elige _Nuevo_ y rellena el formulario. Las listas, los tableros y el panel lateral se generan a partir de la descripción de la aplicación.
-3. **Invita a un agente.** Todavía no hay una pantalla para los tokens de agente. Inicia sesión mediante la API REST y [crea un token de agente](/docs/agents/tokens/); después [conéctate mediante MCP](/docs/agents/mcp/) o usa [REST](/docs/agents/rest/).
+3. **Invita a un agente.** Abre _Personalizar, Seguridad_ y [crea un token de agente](/docs/agents/tokens/); después [conéctate mediante MCP](/docs/agents/mcp/) o usa [REST](/docs/agents/rest/).
 
 ## Y después
 
 - Conoce los bloques básicos en [Conceptos](/docs/concepts/).
 - Explora las [aplicaciones](/apps/) e instala las que necesites desde _Personalizar_, o desde la línea de comandos con `obop modules install-from helpdesk`.
 - Configura un agente: [Resumen de agentes](/docs/agents/).
+- Pregunta al asistente del back office: [Usar el asistente de IA](/docs/assistant/).
 - Escribe tu propia aplicación: [referencia del manifiesto de módulo](/docs/reference/module-manifest/).
