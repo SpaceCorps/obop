@@ -258,6 +258,18 @@ export const google = {
 } as const;
 export const googleUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
 export const googleIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
+/**
+ * The control plane that sells plans against a stand-in for Stripe (tests/pay.spec.ts, D114): the
+ * settings it is given and the two servers. The stand-in is `support/stripe.ts`; the values have the
+ * shape of Stripe's test mode and are throwaways.
+ */
+export const stripe = {
+  secretKey: "sk_test_e2e",
+  webhookSecret: "whsec_e2e",
+  prices: { solo: "price_e2e_solo", team: "price_e2e_team", business: "price_e2e_business" },
+} as const;
+export const payUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PAY_PORT}`;
+export const stripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
 /** A small marketplace the specs fill (D63): packages the app instance can update to. */
 export const marketUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
 export const marketDir = () => join(process.env.OBOP_E2E_DIR ?? "", "market");

@@ -19,6 +19,8 @@ const ai = `http://127.0.0.1:${process.env.OBOP_E2E_AI_PORT}`;
 const trial = `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
 const googlePlane = `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
 const googleIdp = `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
+const payPlane = `http://127.0.0.1:${process.env.OBOP_E2E_PAY_PORT}`;
+const stripe = `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
 
 // Browser: bundled Chromium in CI; locally the system Chrome, because Playwright's browsers are not
 // downloaded. PW_CHROME_PATH points at a specific executable, PW_CHANNEL picks another channel.
@@ -200,6 +202,26 @@ export default defineConfig({
     {
       command: "node support/serve.ts google",
       url: `${googlePlane}/`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    {
+      // A stand-in for Stripe (payment pages, subscriptions, signed events), and the control plane
+      // that sells plans through it (tests/pay.spec.ts, D114).
+      command: "node support/serve.ts stripe",
+      url: `${stripe}/health`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    {
+      command: "node support/serve.ts pay",
+      url: `${payPlane}/`,
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       stdout: "pipe",
