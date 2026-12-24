@@ -179,7 +179,9 @@ export function AccountEnd({
               type="password"
               autoComplete="current-password"
               required
-              autoFocus
+              // Not `autoFocus`: the dialog this one replaces gives the focus back to its own opener
+              // as it goes, and this mark is what the new dialog looks for afterwards.
+              data-autofocus
             />
             {factorOn && (
               <>

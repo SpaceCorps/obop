@@ -143,6 +143,18 @@ afterEach(async () => {
 });
 
 describe("an account with a password", () => {
+  it("puts the keyboard where the password is typed, and back where it was", async () => {
+    await mount();
+    // As a click does: the button has the focus, and gets it back when the first dialog makes way
+    // for the second one.
+    const opener = button("Security")!;
+    opener.focus();
+    await open();
+    expect(document.activeElement).toBe(field("password"));
+    await click(button("Cancel"));
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("lists what goes and what stays, and cancelling changes nothing", async () => {
     await mount();
     await open();
