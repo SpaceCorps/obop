@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
-import { serverMessage } from "./serverMessage.ts";
+import { STEPS, phaseStep, phaseText, serverMessage } from "./serverMessage.ts";
 
 // Every sentence the control plane can send a client, and every error code it sends with it, is
 // either mapped to a sentence in the person's language or listed here with the reason it is not
@@ -29,12 +29,15 @@ function sentences(): string[] {
     new RegExp(`Err\\(\\s*${literal}`, "g"),
     new RegExp(`ok_or\\(\\s*${literal}`, "g"),
     new RegExp(`Err\\(\\s*format!\\(\\s*${literal}`, "g"),
-    new RegExp(
-      `const (?:BILLING_UNAVAILABLE|PLAN_CHANGE_FAILED|AI_USAGE_UNAVAILABLE|NEEDS_INSTANCE_PASSWORD): &str =\\s*${literal}`,
-      "g",
-    ),
   ])
     for (const m of body.matchAll(re)) found.add(m[1]!.replace(/\\"/g, '"'));
+  // Every constant that is a sentence, whatever its name: a list of names here missed
+  // `PLAN_NEEDS_SUBSCRIPTION`. One word (a table, a field) is not a sentence.
+  const said = [...body.matchAll(new RegExp(`const [A-Z_]+: &str =\\s*${literal}`, "g"))]
+    .map((m) => m[1]!.replace(/\\"/g, '"'))
+    .filter((s) => s.includes(" "));
+  expect(said.length, "the sentences that are constants were found").toBeGreaterThanOrEqual(5);
+  for (const s of said) found.add(s);
   // The sentences of a refused free trial are constants of `trial.rs` (OR-53).
   const trial = rust("obop-platform/src/trial.rs");
   const consts = [...trial.matchAll(new RegExp(`pub const [A-Z_]+: &str =\\s*${literal}`, "g"))];
@@ -87,6 +90,9 @@ const NOT_SHOWN: Record<string, string> = {
   "the {} plan allows {} instance{}; you have {live}": "the sign-up app has no plan change screen",
   "The plan could not be changed right now; check your payment method in the billing portal and try again later":
     "the sign-up app has no plan change screen",
+  "This instance has no subscription, so its plan cannot be changed. For another plan, create a new instance with it.":
+    "the sign-up app has no plan change screen",
+  "the instance is no longer being set up": "why an attempt stopped, in the operator's log",
   "the instance changed while the change was being made; try again":
     "only a plan change (no screen here), Stripe's webhook (sent again) and the key applier can meet it",
   "AI is not set up": "the usage meter hides itself on any error and shows no message",
@@ -144,6 +150,108 @@ describe("the sentences of the control plane's lib.rs", () => {
   }
 });
 
+// What the background job of an instance reports while it works, as `phase` of the instance: the
+// person watches it for minutes. The Rust sources are read, as above.
+describe("the phases of a set-up and a deletion", () => {
+  /** The phases as written in the source, a `{…}` of `format!` included. */
+  function phases(): string[] {
+    const literal = `"((?:[^"\\\\]|\\\\.)*)"`;
+    const found = new Set<string>();
+    for (const file of ["lib", "provision", "sliplane", "recovery", "update", "trial"]) {
+      const src = rust(`obop-platform/src/${file}.rs`);
+      const body = src.split("\n#[cfg(test)]\nmod tests {")[0]!;
+      for (const re of [
+        new RegExp(`progress\\(\\s*${literal}`, "g"),
+        new RegExp(`progress\\(\\s*&format!\\(\\s*${literal}`, "g"),
+        new RegExp(`set_phase\\([^,()]+,\\s*${literal}`, "g"),
+        new RegExp(`"phase"(?:\\.into\\(\\))?,\\s*(?:J::from\\()?${literal}`, "g"),
+        new RegExp(`const RETRYING: &str =\\s*${literal}`, "g"),
+      ])
+        for (const m of body.matchAll(re)) if (m[1]) found.add(m[1]);
+    }
+    return [...found];
+  }
+
+  /** Shown while an instance is set up: a phase the source can produce, and its step (`STEPS`). */
+  const SET_UP: Record<string, [string, number]> = {
+    Queued: ["Queued", 0],
+    "Setting up your instance": ["Setting up your instance", 0],
+    "Creating the AI key": ["Creating the AI key", 0],
+    "Creating the instance": ["Creating the instance", 0],
+    "Creating the database": ["Creating the database", 0],
+    "Preparing the database": ["Preparing the database", 0],
+    "Creating your admin account": ["Creating your admin account", 1],
+    "Creating the service": ["Creating the service", 2],
+    "Building and starting the service (0m 00s)": ["Building and starting the service (0m 00s)", 3],
+    "Building and starting the service ({}m {:02}s)": [
+      "Building and starting the service (4m 05s)",
+      3,
+    ],
+    "Starting the server": ["Starting the server", 3],
+    "Waiting for the address to resolve ({}m {:02}s)": [
+      "Waiting for the address to resolve (0m 10s)",
+      4,
+    ],
+    "Waiting for {name} to resolve": ["Waiting for acme.example.test to resolve", 4],
+  };
+  /** Shown while an instance is deleted. */
+  const DELETION = [
+    "Queued",
+    "Removing the instance",
+    "Removing the service",
+    "Removing the database",
+    "Stopping the server and removing its data",
+  ];
+  /** Not shown here: an instance that is updated stays `running`, and its row shows no phase. */
+  const UPDATE = [
+    "Redeploying the instance",
+    "Pointing the service at {image}",
+    "Deploying the new version",
+    "Waiting for the new version to answer",
+    "{}: upgrading to {image}",
+    "{}: {ph}",
+  ];
+
+  it("are all known to the app, and none of the lists rots", () => {
+    const now = phases();
+    expect(now.length, "the phases were found").toBeGreaterThan(15);
+    const known = [...Object.keys(SET_UP), ...DELETION, ...UPDATE];
+    expect(
+      now.filter((p) => !known.includes(p)),
+      "a phase the sign-up app does not know. Add it to phaseText() and phaseStep()",
+    ).toEqual([]);
+    expect(
+      known.filter((p) => !now.includes(p)),
+      "no longer in the sources",
+    ).toEqual([]);
+  });
+
+  it("each has its step, and the steps only go forward in the order they are reported", () => {
+    for (const [p, [sample, step]] of Object.entries(SET_UP)) {
+      expect(phaseStep(sample), p).toBe(step);
+      expect(step, p).toBeLessThan(STEPS.length - 1);
+    }
+  });
+
+  it("a phase of a newer control plane has no step, so it does not send the list back", () => {
+    expect(phaseStep("Something a later version does")).toBeNull();
+  });
+
+  for (const lang of LANGS) {
+    it(`${lang}: each is in the language, with its name and its time`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      for (const sample of [...Object.values(SET_UP).map(([s]) => s), ...DELETION]) {
+        const out = phaseText(sample);
+        expect(out, sample).not.toBe(sample);
+        expect(/[{}]/.test(out), `${sample} -> ${out}`).toBe(false);
+      }
+      expect(phaseText("Waiting for acme.example.test to resolve")).toContain("acme.example.test");
+      expect(phaseText("Building and starting the service (4m 05s)")).toMatch(/4.*05/);
+    });
+  }
+});
+
 describe("the error codes of the control plane", () => {
   const http = rust("obop-http/src/lib.rs");
   const errFn = http.slice(http.indexOf("fn err(status"), http.indexOf("fn err(status") + 1600);
@@ -165,6 +273,8 @@ describe("the error codes of the control plane", () => {
   it("each says something in English, even for a refusal with no message", async () => {
     await setLanguage("en", false);
     for (const code of CODES) expect(serverMessage("", code), code).not.toBe("");
+    // A server or a database that did not answer in time: what it is, not "something went wrong".
+    expect(serverMessage("", "unavailable")).toBe("The server is busy. Try again in a moment.");
     // A message the server sent is shown as received.
     expect(serverMessage("that is not allowed", "invalid_input")).toBe("that is not allowed");
   });
@@ -181,6 +291,7 @@ describe("the error codes of the control plane", () => {
         const unknown = serverMessage("some sentence a later version may add", code);
         expect(unknown, code).toBe(bare);
       }
+      expect(serverMessage("", "unavailable")).toBe(serverMessage("storage_busy"));
       // Two codes with the same meaning may share a sentence; the three kinds a person acts on differ.
       const kinds = new Set(
         ["rate_limited", "unauthorized", "invalid_input"].map((c) => serverMessage("", c)),
@@ -198,6 +309,19 @@ describe("the error codes of the control plane", () => {
 });
 
 describe("the rules of serverMessage.ts", () => {
+  // Why a set-up stopped goes to the operator's log and never to a person, who reads one of the
+  // sentences of recovery.rs: a rule for such a reason is dead.
+  it("has no rule for a reason that only the operator's log gets", () => {
+    const src = readFileSync(new URL("./serverMessage.ts", import.meta.url), "utf8");
+    for (const [file, reason] of [
+      ["sliplane", "the service did not come up in time"],
+      ["provision", "the instance did not start listening"],
+    ] as const) {
+      expect(rust(`obop-platform/src/${file}.rs`)).toContain(`"${reason}"`);
+      expect(src).not.toContain(reason);
+    }
+  });
+
   it("no longer has the rule for a sentence the server does not send", () => {
     const src = readFileSync(new URL("./serverMessage.ts", import.meta.url), "utf8");
     // A rule is a regular expression that starts with ^; the comment that says why it went may name it.

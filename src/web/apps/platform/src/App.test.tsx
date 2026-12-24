@@ -499,6 +499,58 @@ describe("the name of a new instance", () => {
   });
 });
 
+describe("the steps of a set-up", () => {
+  const now = () => container.querySelector(".steps-live li.now")?.textContent;
+  const say = async (phase: string) => {
+    server.rows = [row({ status: "provisioning", url: "", phase })];
+    // The page asks again every two seconds.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+  };
+
+  it("follow the phases, the own address included, and stay where they are for one the app does not know", async () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem(TOKEN_KEY, "session");
+      server.rows = [row({ status: "provisioning", url: "", phase: "Creating the AI key" })];
+      await act(async () => {
+        root.render(<App />);
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(now()).toBe("Database");
+      await say("Building and starting the service (1m 10s)");
+      expect(now()).toBe("Build and start");
+      await say("Something a later version does");
+      expect(now()).toBe("Build and start");
+      await say("Waiting for acme.example.test to resolve");
+      expect(now()).toBe("Address");
+      expect(text()).toContain("Waiting for acme.example.test to resolve");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the page of Stripe for an instance", () => {
+  // `billing` says that the instance has a customer at Stripe.
+  it("is called Billing while there is a subscription, and Invoices when it has ended", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    server.rows = [row({ billing: true })];
+    await mount();
+    expect(text()).toContain("Billing");
+    expect(text()).not.toContain("Invoices");
+    // Stripe's page cannot start a subscription that has ended: nothing here may promise that.
+    server.rows = [row({ status: "suspended", billing: true })];
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount();
+    expect(text()).toContain("The subscription ended.");
+    expect(text()).toContain("Invoices");
+    expect(text()).not.toContain("Billing");
+  });
+});
+
 describe("an instance whose setup was given up", () => {
   it("shows the sentence the server wrote, not a reason wrapped in 'Failed:'", async () => {
     sessionStorage.setItem(TOKEN_KEY, "session");

@@ -101,11 +101,14 @@ describe("what a card says about instances", () => {
 // The proxy meters money, so the sign-up app says money. A token count is the allowance at the price
 // of one model, true for that model only (audit SGN5).
 describe("the AI allowance is shown in dollars, not in tokens", () => {
-  it("says the cap per 30 days on every card and that tokens depend on the model", async () => {
+  it("says the cap a month on every card, when it starts again, and that tokens depend on the model", async () => {
     await show();
-    expect(items("Solo")[1]).toBe("AI allowance: $4 per 30 days");
-    expect(items("Team")[1]).toBe("AI allowance: $12 per 30 days");
-    expect(items("Business")[1]).toBe("AI allowance: $35 per 30 days");
+    expect(items("Solo")[1]).toBe("AI allowance: $4 a month");
+    expect(items("Team")[1]).toBe("AI allowance: $12 a month");
+    expect(items("Business")[1]).toBe("AI allowance: $35 a month");
+    expect(container.textContent).toContain(
+      "The AI allowance starts again on the first of each month.",
+    );
     for (const name of ["Solo", "Team", "Business"])
       expect(card(name).textContent, name).not.toMatch(/token|million|Mio/i);
     expect(container.textContent).toContain(
@@ -119,7 +122,7 @@ describe("the AI allowance is shown in dollars, not in tokens", () => {
     await show();
     // Intl in German: "19 €" and "4 $", with a no-break space.
     expect(card("Solo").textContent).toMatch(/19\s€/);
-    expect(items("Solo")[1]).toMatch(/^KI-Kontingent: 4\s\$ pro 30 Tage$/);
+    expect(items("Solo")[1]).toMatch(/^KI-Kontingent: 4\s\$ im Monat$/);
     expect(container.textContent).toContain("hängt vom Modell ab");
   });
 
@@ -154,7 +157,7 @@ describe("the AI allowance is shown in dollars, not in tokens", () => {
       approx_tokens_cap: 22_222_222,
       resets_at: null,
     });
-    expect(text).toBe("$0.37 of $4 AI allowance used in this 30-day period");
+    expect(text).toBe("$0.37 of $4 of this month's AI allowance used");
     expect(bar?.getAttribute("aria-valuenow")).toBe("9");
     expect(bar?.getAttribute("aria-valuetext")).toBe(text);
     expect(text).not.toMatch(/token/i);
@@ -168,7 +171,7 @@ describe("the AI allowance is shown in dollars, not in tokens", () => {
       approx_tokens_cap: 22_222_222,
       resets_at: null,
     });
-    expect(text).toBe("$4 of $4 AI allowance used in this 30-day period");
+    expect(text).toBe("$4 of $4 of this month's AI allowance used");
     expect(bar?.getAttribute("aria-valuenow")).toBe("100");
   });
 

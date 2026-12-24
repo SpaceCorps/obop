@@ -47,8 +47,10 @@ import {
   mayBeGoogleAccount,
   nameProblem,
   needsInstancePassword,
+  phaseStep,
   phaseText,
   serverMessage,
+  STEPS,
 } from "./serverMessage.ts";
 
 /**
@@ -355,29 +357,14 @@ function Auth({
   );
 }
 
-const STEPS = [
-  msg("Database"),
-  msg("Admin account"),
-  msg("Service"),
-  msg("Build and start"),
-  msg("Address"),
-  msg("Ready"),
-];
-
-function stepOf(i: Instance): number {
-  if (i.status === "running") return STEPS.length;
-  const p = i.phase;
-  if (p.startsWith("Waiting for the address")) return 4;
-  if (p.startsWith("Building")) return 3;
-  if (p.startsWith("Creating the service")) return 2;
-  if (p.startsWith("Creating your admin")) return 1;
-  return 0;
-}
-
 /** Live progress of an instance being set up or torn down. */
-function Progress({ instance }: { instance: Instance }) {
+export function Progress({ instance }: { instance: Instance }) {
   const started = useRef(Date.now());
   const [, tick] = useState(0);
+  // A phase this app does not know leaves the list where it is.
+  const told = phaseStep(instance.phase);
+  const [step, setStep] = useState(told ?? 0);
+  if (told !== null && told !== step) setStep(told);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(timer);
@@ -392,7 +379,6 @@ function Progress({ instance }: { instance: Instance }) {
       </div>
     );
   }
-  const step = stepOf(instance);
   return (
     <div className="progress" role="status">
       <ol className="steps-live">
@@ -430,8 +416,10 @@ const STATUS = {
 } as const;
 
 /**
- * What an instance has used of its AI allowance in the current 30 days, as a bar with its amounts in
- * words. The proxy meters money, so the meter shows money: `spend_usd` of `cap_usd`. A token count
+ * What an instance has used of this month's AI allowance, as a bar with its amounts in words. The
+ * month is the calendar month in UTC: the proxy starts the allowance again on the first
+ * (docs/DEPLOY.md, "The month of the allowance"). The proxy meters money, so the meter shows money:
+ * `spend_usd` of `cap_usd`. A token count
  * would be true for one model only (audit SGN5). A spend a little over the cap, which the proxy only
  * stops at the next call, is shown as the whole allowance, never as more than it.
  */
@@ -447,7 +435,7 @@ export function Allowance({ token, instance }: { token: string; instance: Instan
   if (!use || !(use.cap_usd > 0)) return null;
   const used = Math.min(Math.max(use.spend_usd, 0), use.cap_usd);
   const share = used / use.cap_usd;
-  const text = t("{used} of {cap} AI allowance used in this 30-day period", {
+  const text = t("{used} of {cap} of this month's AI allowance used", {
     used: usd(used),
     cap: usd(use.cap_usd),
   });
@@ -726,7 +714,9 @@ function SignedIn({
                         else setError(() => serverMessage(r.error, r.code));
                       }}
                     >
-                      {t("Billing")}
+                      {/* Stripe's page cannot start a subscription that ended again: what is
+                          left there for this person is the invoices. */}
+                      {i.status === "suspended" ? t("Invoices") : t("Billing")}
                     </Button>
                   )}
                   <Button variant="ghost" disabled={working} onClick={() => setToDelete(i)}>

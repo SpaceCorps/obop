@@ -69,10 +69,10 @@ describe("what the cards say about instances", () => {
     }
   });
 
-  test("the allowance is the dollar cap per 30 days, never a token count", () => {
+  test("the allowance is the dollar cap a month, never a token count", () => {
     for (const p of PLANS) {
       const line = PLAN_WORDS.features(p).find((f) => f.startsWith("AI allowance"))!;
-      expect(line, p.id).toContain(`US$${p.aiCapUsd} per 30 days`);
+      expect(line, p.id).toContain(`US$${p.aiCapUsd} a month`);
       if (p.instances > 1) expect(line, p.id).toContain("for each instance");
     }
     // A token count is the cap at the price of one model; it is true for that model only.
@@ -83,6 +83,7 @@ describe("what the cards say about instances", () => {
     ];
     for (const w of words) expect(w, w).not.toMatch(/million tokens|about [\d.]+ ?(?:million|M)/i);
     expect(PLAN_WORDS.note).toContain("depends on the model");
+    expect(PLAN_WORDS.note).toContain("starts again on the first of each month");
   });
 
   test("nothing on a card says the instances are included in the price", () => {

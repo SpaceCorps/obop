@@ -217,7 +217,7 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
               )
             : t("One instance")}
         </li>
-        <li>{t("AI allowance: {amount} per 30 days", { amount: usd(p.ai_cap_usd) })}</li>
+        <li>{t("AI allowance: {amount} a month", { amount: usd(p.ai_cap_usd) })}</li>
         <li>
           {t("Models: {models}", {
             models: p.models.map((m) => MODEL_NAMES[m] ?? m).join(", "),
@@ -281,6 +281,7 @@ export function PlanPicker({
         ))}
       </div>
       <p className="hint">
+        {t("The AI allowance starts again on the first of each month.")}{" "}
         {t(
           "How many tokens the allowance buys depends on the model. A stronger model uses it faster.",
         )}

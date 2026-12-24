@@ -326,7 +326,7 @@
   "Turn the AI assistant on": "Slå på AI-assistenten",
   "Waiting for your approval": "Väntar på ditt godkännande",
   "Yesterday": "Igår",
-  "You can read your chats. The assistant answers again when the allowance renews.": "Du kan läsa dina chattar. Assistenten svarar igen när kvoten förnyas.",
+  "You can read your chats. The assistant answers again when the allowance starts again.": "Du kan läsa dina chattar. Assistenten svarar igen när kvoten börjar om.",
   "You cannot take administrator access from yourself; ask another administrator.": "Du kan inte ta bort din egen administratörsåtkomst; be en annan administratör.",
   "Could not load the apps.": "Det gick inte att läsa in apparna.",
   "Approvals, {n, plural, one {# waiting for you} other {# waiting for you}}": "Godkännanden, {n, plural, one {# väntar} other {# väntar}} på dig",

@@ -326,7 +326,7 @@
   "Turn the AI assistant on": "Ota tekoälyavustaja käyttöön",
   "Waiting for your approval": "Odottaa hyväksyntääsi",
   "Yesterday": "Eilen",
-  "You can read your chats. The assistant answers again when the allowance renews.": "Voit lukea keskustelusi. Avustaja vastaa taas, kun kiintiö uusiutuu.",
+  "You can read your chats. The assistant answers again when the allowance starts again.": "Voit lukea keskustelusi. Avustaja vastaa taas, kun kiintiö alkaa uudelleen.",
   "You cannot take administrator access from yourself; ask another administrator.": "Et voi poistaa omaa ylläpitäjän oikeuttasi; pyydä toista ylläpitäjää.",
   "Could not load the apps.": "Sovelluksia ei voitu ladata.",
   "Approvals, {n, plural, one {# waiting for you} other {# waiting for you}}": "Hyväksynnät, {n, plural, one {# odottaa} other {# odottaa}} sinua",

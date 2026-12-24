@@ -45,7 +45,7 @@ const BILLING_UNAVAILABLE: &str = "Billing is not available right now, try again
 const PLAN_CHANGE_FAILED: &str = "The plan could not be changed right now; check your payment method in the billing portal and try again later";
 /// With billing on, a plan is what is paid for: an instance that has no subscription cannot
 /// move to a dearer plan for nothing (audit BIL8).
-const PLAN_NEEDS_SUBSCRIPTION: &str = "This instance has no subscription, so its plan cannot be changed. Ask the operator to give it one, or create the instance again.";
+const PLAN_NEEDS_SUBSCRIPTION: &str = "This instance has no subscription, so its plan cannot be changed. For another plan, create a new instance with it.";
 const AI_USAGE_UNAVAILABLE: &str = "The AI allowance is not available right now, try again later";
 
 /// The record fields that keep the time (Stripe's `created`) of the newest event applied to an
@@ -1401,7 +1401,7 @@ impl Platform {
         self.get(token, id)
     }
 
-    /// What the instance has used of its AI allowance this period.
+    /// What the instance has used of this month's AI allowance.
     pub fn ai_usage(&self, token: &str, id: &str) -> Result<J, String> {
         let (i, f) = self.owned(token, id)?;
         let key = f.get("ai_key_id").and_then(J::as_str).unwrap_or("");

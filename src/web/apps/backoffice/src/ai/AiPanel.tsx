@@ -89,7 +89,7 @@ export function ProblemNotice({ note }: { note: Note }) {
   if (kind === "allowance")
     return (
       <Notice tone="warning" title={t("This month's AI allowance is used")}>
-        {t("You can read your chats. The assistant answers again when the allowance renews.")}
+        {t("You can read your chats. The assistant answers again when the allowance starts again.")}
       </Notice>
     );
   if (kind === "not_configured")

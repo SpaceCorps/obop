@@ -117,8 +117,8 @@ describe("nothing in the proposed section reads as decided, offered or free", ()
 });
 
 // Nothing keeps or purges the data of a suspended instance for any period, so no page may promise
-// a number of days of retention (audit SGN10). The one span of days the pricing page may name is
-// the period of the AI allowance, and only in a string about the allowance.
+// a number of days of retention (audit SGN10). The pricing page names no span of days at all: the
+// AI allowance is "a month" there, as everywhere.
 describe("the pricing page promises no number of days of retention", () => {
   const UNITS =
     "days?|weeks?|months?|years?|Tage[ns]?|Wochen?|Monate?n?|Jahre?n?|jours?|semaines?|mois|ans?|années?|dni|dzie[ńn]|tygodni\\p{L}*|miesi\\p{L}+|lat|roku?|päivä\\p{L}*|viikko\\p{L}*|viikon\\p{L}*|kuukau\\p{L}*|vuo\\p{L}*|dagar|dag|veckor|vecka|månad\\p{L}*|år|días?|semanas?|mes(?:es)?|años?";
@@ -145,14 +145,10 @@ describe("the pricing page promises no number of days of retention", () => {
   });
 
   for (const locale of LOCALES) {
-    test(`${locale}: only a string about the AI allowance names a span of days`, () => {
+    test(`${locale}: no string names a span of days`, () => {
       const all = [...strings(messages[locale].pricing), ...(locale === "en" ? english() : [])];
       for (const s of all)
-        if (SPAN.test(s))
-          expect(
-            s,
-            `${locale}: "${s}" names a span of days; only the AI allowance's period may`,
-          ).toMatch(/allowance/i);
+        expect(SPAN.test(s), `${locale}: "${s}" names a span of days`).toBe(false);
     });
   }
 });
