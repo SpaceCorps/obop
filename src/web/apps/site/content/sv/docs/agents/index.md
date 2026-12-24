@@ -33,7 +33,7 @@ En **agent** är allt som agerar i obop med en agenttoken: en MCP-klient som Cla
 
 ## Vad som finns i dag, och vad som inte gör det
 
-- Byggt: token med begränsad behörighet och skärmbilden för att skapa och återkalla dem, maskering och återställning, godkännandeplaner och godkännandeinkorgen, MCP över stdio och över HTTP på `/mcp`, REST och CLI.
+- Byggt: token med begränsad behörighet och sidan för att skapa och återkalla dem, maskering och återställning, godkännandeplaner och godkännandeinkorgen, MCP över stdio och över HTTP på `/mcp`, REST och CLI.
 - Byggt, men bara prövat mot vår egen testklient och automatiska tester, inte mot Claude Desktop, claude.ai eller Claude Code: inloggningen i webbläsaren (OAuth) för MCP-klienter.
 - Inte byggt ännu: agenttoken som upphör att gälla av sig själva, och ett sätt för en administratör att återkalla någon annans token. Var och en återkallar sina egna under _Anpassa, Säkerhet, Agenttokens_; en app som anslutits via inloggningen i webbläsaren återkallas under _Anpassa, Säkerhet, Anslutna appar_.
 

@@ -29,7 +29,7 @@ Otwórz go przyciskiem _Asystent AI_ na górnym pasku albo skrótem Ctrl+J (Cmd+
 
 ## Ile może zrobić sam
 
-Administrator wybiera jeden z czterech poziomów dla całej instancji w _Dostosuj, AI_. Nowa instancja zaczyna od poziomu _Asystent_.
+Administrator wybiera jeden z czterech poziomów dla całej instancji w aplikacji _Dostosowanie_, w sekcji _AI_. Nowa instancja zaczyna od poziomu _Asystent_.
 
 <div class="levels">
 
@@ -43,13 +43,13 @@ Administrator wybiera jeden z czterech poziomów dla całej instancji w _Dostosu
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.pl.png" alt="Strona AI w Dostosuj: przełącznik, który włącza asystenta, i suwak z czterema pozycjami: Tylko odczyt, Czytaj i przygotowuj, Asystent i Pełny. Stoi na pozycji Asystent." width="688" height="442" loading="lazy">
-<figcaption>Cztery poziomy w Dostosuj.</figcaption>
+<img src="/pictures/assistant/levels.pl.png" alt="Sekcja AI w aplikacji Dostosowanie: przełącznik, który włącza asystenta, i suwak z czterema pozycjami: Tylko odczyt, Czytaj i przygotowuj, Asystent i Pełny. Stoi na pozycji Asystent." width="688" height="442" loading="lazy">
+<figcaption>Cztery poziomy w aplikacji Dostosowanie.</figcaption>
 </figure>
 
 ## Nigdy nie zatwierdza własnych zmian
 
-Zmiana, która czeka, jest w Twojej skrzynce zatwierdzeń. Prośba pokazuje, co by się zmieniło, kto prosi i od kiedy. Zatwierdzić lub odrzucić może ją tylko człowiek, i to taki, który ma uprawnienie do tej zmiany. Asystent nie ma żadnej możliwości, żeby coś zatwierdzić, i nie może zmienić własnego poziomu.
+Zmiana, która czeka, jest w Twojej skrzynce zatwierdzeń. Prośba pokazuje, co by się zmieniło oraz kto i kiedy o to poprosił. Zatwierdzić lub odrzucić może ją tylko człowiek, i to taki, który ma uprawnienie do tej zmiany. Asystent nie ma żadnej możliwości, żeby coś zatwierdzić, i nie może zmienić własnego poziomu.
 
 <figure class="shot">
 <img src="/pictures/assistant/approval.pl.png" alt="Prośba w skrzynce zatwierdzeń: agent prosi o utworzenie leada z oczekiwanym przychodem 4800.00, etapem Nowe i tytułem Café Nordlicht: nowe stoły. Poniżej są przyciski Odrzuć oraz Zatwierdź i utwórz." width="448" height="420" loading="lazy">
