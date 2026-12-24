@@ -59,7 +59,7 @@ description = "Allekirjoittavan henkilön nimi"
 
 [labels.fi.model.sign_request.field.signer_email]
 label = "Allekirjoittajan sähköposti"
-description = "Allekirjoittajan sähköpostiosoite; valinnainen, sillä asiakirjaa koskevasta pyynnöstä ei lähetetä sähköpostia"
+description = "Allekirjoittajan sähköpostiosoite; valinnainen, asiakirjaa koskevasta pyynnöstä ei lähetetä sähköpostia"
 
 [labels.fi.model.sign_request.field.sent_on]
 label = "Lähetetty"
