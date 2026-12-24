@@ -24,7 +24,7 @@ interface Alt {
   url: string;
 }
 
-export default defineConfig({
+export default defineConfig<{ signUp: boolean }>({
   srcDir: ".src",
   outDir: "dist",
   title: "obop",
