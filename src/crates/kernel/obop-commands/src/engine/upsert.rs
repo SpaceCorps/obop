@@ -274,7 +274,9 @@ pub(super) fn verdict(v: Verdict, actor: &Actor, command: &str) -> R<Option<Valu
             "this row moves a governed field, which only the model's actions do; use {command} and the action for that record"
         ));
     }
-    if v.approval && actor.agent {
+    // An agent proposes and a person decides; nobody can decide for a service account (D102
+    // Decision 9), the only principal with a bulk limit of its own. Neither writes it in bulk.
+    if v.approval && (actor.agent || actor.bulk_limit.is_some()) {
         return Err(format!(
             "this row needs a person's approval, which a bulk call cannot ask for; use {command} for this record"
         ));

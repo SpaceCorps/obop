@@ -188,6 +188,10 @@ fn rig_for(store: Store) -> Rig {
             Value::Map(m) if m.get("note") == Some(&Value::text("nope")) => {
                 Err("this module refuses to create a nope".into())
             }
+            Value::Map(m) if m.get("note") == Some(&Value::text("needs approval")) => Ok(Verdict {
+                approval: true,
+                ..Verdict::default()
+            }),
             _ => Ok(Verdict::default()),
         }),
     );
@@ -1321,6 +1325,42 @@ fn bulk_create_refuses_the_rows_that_create_would_refuse() {
         // Unless the module wraps `bulk_create` as well, and so answers for its rows.
         let out = r.ok(&ann(), "batched", "bulk_create", one("B1"));
         assert_eq!(int(&out, "created"), 1);
+    });
+}
+
+#[test]
+fn a_service_account_cannot_write_in_bulk_what_needs_a_persons_approval() {
+    // D102 Decision 9: nobody can approve for a service, so the single command refuses it, and
+    // so does each row of a bulk call.
+    each_rig(|r| {
+        let service = Principal::service(
+            &format!("service:nightly-{}", uuid::Uuid::now_v7().simple()),
+            &[U, MGR],
+            obop_commands::ServiceLimits {
+                bulk_per_minute: 12,
+                ..obop_commands::ServiceLimits::default()
+            },
+        );
+        let made = r.ok(&ann(), "gated", "create", m(vec![("code", t("S0"))]));
+        let id = match field(&made, "id") {
+            Value::Text(i) => i.to_string(),
+            other => panic!("{other:?}"),
+        };
+        let asks = ("note", t("needs approval"));
+        for (command, row) in [
+            ("bulk_create", vec![("code", t("S1")), asks.clone()]),
+            ("bulk_upsert", vec![("id", t(&id)), asks.clone()]),
+        ] {
+            let e = r.refused(
+                &service,
+                "gated",
+                command,
+                m(vec![("rows", rows(vec![row]))]),
+            );
+            assert!(e.contains("needs a person's approval"), "{command}: {e}");
+        }
+        assert_eq!(r.count("gated"), 1);
+        assert!(r.stored("gated", &id).get("note").is_none());
     });
 }
 
