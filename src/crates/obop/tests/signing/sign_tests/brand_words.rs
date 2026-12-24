@@ -32,7 +32,7 @@ const WORDS: [(&str, &str, &str); 7] = [
     (
         "pl",
         "Adres e-mail osoby podpisującej; opcjonalny, obop nie wysyła e-maili przy prośbie o dokument",
-        "Adres e-mail osoby podpisującej; opcjonalny, przy prośbie o dokument nie jest wysyłany żaden e-mail",
+        "Adres e-mail podpisującego; opcjonalny, przy prośbie dotyczącej dokumentu nie jest wysyłany żaden e-mail",
     ),
     (
         "fi",
