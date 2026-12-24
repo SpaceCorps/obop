@@ -425,7 +425,7 @@ description = "Endast läsning: de installerade paket som den svarande processen
 
 [labels.sv.model.module.action.rollback]
 label = "Återställ version"
-description = "Sätt tillbaka en modul till versionen före dess senaste uppdatering, när datan tillåter det. Ange id"
+description = "Sätt tillbaka en modul till versionen före dess senaste uppdatering, när modulens data tillåter det. Ange id"
 
 [labels.sv.model.marketplace_listing.field.changelog]
 label = "Ändringslogg"

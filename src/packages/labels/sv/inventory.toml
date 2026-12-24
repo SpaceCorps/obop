@@ -134,7 +134,7 @@ confirm = "Annullera den här rörelsen?"
 done = "Rörelsen annullerad"
 
 [labels.sv.model.inventory_item.field.below_reorder]
-description = "Om saldot behöver uppmärksamhet: antalet är under noll, eller på eller under beställningspunkten"
+description = "Om saldot kräver åtgärd: antalet är under noll, eller på eller under beställningspunkten"
 label = "Lågt lagersaldo"
 
 [labels.sv.model.inventory_move.field.kind]

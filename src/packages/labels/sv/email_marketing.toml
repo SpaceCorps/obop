@@ -141,13 +141,13 @@ done = "Schemalagd"
 [labels.sv.model.email_marketing_campaign.action.send]
 label = "Markera som skickad"
 description = "Markera den schemalagda kampanjen som skickad; ingen e-post skickas (endast ansvarig)"
-confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post än. Kampanjen kan inte ändras efteråt."
+confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post ännu. Kampanjen kan inte ändras efteråt."
 done = "Markerad som skickad; inget e-postmeddelande skickades"
 
 [labels.sv.model.email_marketing_campaign.action.send_now]
 label = "Markera som skickad"
 description = "Markera en kampanj i utkast som skickad; ingen e-post skickas (endast ansvarig)"
-confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post än. Kampanjen kan inte ändras efteråt."
+confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post ännu. Kampanjen kan inte ändras efteråt."
 done = "Markerad som skickad; inget e-postmeddelande skickades"
 
 [labels.sv.model.email_marketing_campaign.action.unschedule]

@@ -106,7 +106,7 @@ verify = "Kontrollera"
 
 [labels.sv.model.connector_provider.field.verify_note]
 label = "Kontrollanmärkning"
-description = "Vad som bör bekräftas med leverantören innan ni förlitar er på uppgifterna"
+description = "Vad som bör bekräftas med leverantören innan du förlitar dig på uppgifterna"
 
 [labels.sv.model.connector_provider.field.allowed_hosts]
 label = "Tillåtna värdar"
@@ -220,7 +220,7 @@ description = "Policy-JSON som nya anslutningar till den här leverantören star
 
 [labels.sv.model.provider_policy.field.oauth_client_id]
 label = "OAuth-klient-id"
-description = "OAuth-klient-id som ni registrerade hos leverantören"
+description = "OAuth-klient-id som du registrerade hos leverantören"
 
 [labels.sv.model.provider_policy.field.oauth_client_secret]
 label = "OAuth-klienthemlighet"

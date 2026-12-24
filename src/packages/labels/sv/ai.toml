@@ -41,7 +41,7 @@ description = "När det senaste meddelandet kom"
 [labels.sv.model.ai_message]
 name = "Meddelande"
 plural = "Meddelanden"
-description = "Ett meddelande i en chatt: det personen skrev, det agenten svarade eller det ett verktyg returnerade. Personuppgifter förblir maskeringstokens och sätts tillbaka för ägaren från chattens eget valv. Bara ägaren läser det. Filtrera på session, sortera på seq; för de senaste meddelandena sortera på seq fallande med en gräns och bläddra bakåt med before"
+description = "Ett meddelande i en chatt: det personen skrev, det agenten svarade eller det ett verktyg returnerade. Personuppgifter sparas som platshållare och sätts tillbaka för ägaren från chattens eget valv. Bara ägaren läser det. Filtrera på session, sortera på seq; för de senaste meddelandena sortera på seq fallande med en gräns och bläddra bakåt med before"
 
 [labels.sv.model.ai_message.field.session]
 label = "Chatt"
@@ -106,7 +106,7 @@ description = "send: en mening att visa personen när status inte är ok"
 
 [labels.sv.model.ai.field.display]
 label = "Visning"
-description = "send: agentens sista text med värdena bakom maskeringstokens återställda, för personens egen skärm (sparas inte)"
+description = "send: agentens sista text med de riktiga värdena i stället för platshållare, för personens egen skärm (sparas inte)"
 
 [labels.sv.model.ai.field.messages]
 label = "Meddelanden"
