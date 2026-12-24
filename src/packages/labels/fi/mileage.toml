@@ -1,32 +1,33 @@
 [labels.fi.module]
 name = "Ajopäiväkirja"
-description = "Mileage-sovelluksella tallennetut matkat, jotka tarkastetaan ja vahvistetaan hallintanäkymässä. Palvelin laskee matkan; vain vahvistetut matkat lasketaan."
-summary = "Tallennetut matkat, jotka palvelin tarkastaa ja tarkastaja vahvistaa."
+description = "Mileage-sovelluksella tallennetut matkat, jotka tarkastetaan ja vahvistetaan hallinnassa. Palvelin laskee matkan pituuden; vain vahvistetut matkat lasketaan mukaan."
+summary = "Tallennetut matkat, joiden pituuden palvelin laskee ja jotka tarkastaja vahvistaa."
 
 [labels.fi.model.mileage_trip]
 name = "Matka"
+plural = "Matkat"
 description = "Kuljettajan tallentama matka: sen pituus, tila ja tarkastus"
 
 [labels.fi.model.mileage_trip.field.client_trip_id]
 label = "Sovelluksen matkatunnus"
-description = "Sovelluksen aloitettaessa luoma tunniste (UUIDv7); yksilöllinen kuljettajakohtaisesti, sovellus löytää sen avulla matkansa"
+description = "Tunnus, jonka sovellus luo, kun kuljettaja painaa Aloita (satunnainen UUID, versio 4, ei versio 7, joka sisältää ajan); yksilöllinen kuljettajittain, ja sovellus löytää matkansa sen avulla"
 
 [labels.fi.model.mileage_trip.field.driver]
 label = "Kuljettaja"
-description = "Matkan tallentaneen henkilön tunnus; palvelin asettaa sen kutsujaksi"
+description = "Matkan tallentaneen henkilön käyttäjätunnus; palvelin asettaa sen kutsujan mukaan"
 
 [labels.fi.model.mileage_trip.field.vehicle]
 label = "Ajoneuvo"
-description = "Matkalla käytetty ajoneuvo kuljettajan nimeämänä (rekisterinumero tai nimi)"
+description = "Matkalla käytetty ajoneuvo kuljettajan antamalla nimellä (rekisterinumero tai nimi)"
 
 [labels.fi.model.mileage_trip.field.purpose]
 label = "Tarkoitus"
-description = "Matkan tarkoitus: liikematka, yksityinen tai työmatka"
+description = "Matkan tarkoitus: työajo, yksityisajo tai kodin ja työpaikan välinen matka"
 
 [labels.fi.model.mileage_trip.field.purpose.options]
-business = "Liikematka"
-private = "Yksityinen"
-commute = "Työmatka"
+business = "Työajo"
+private = "Yksityisajo"
+commute = "Kodin ja työpaikan väli"
 
 [labels.fi.model.mileage_trip.field.started_at]
 label = "Alkoi"
@@ -34,23 +35,23 @@ description = "Milloin kuljettaja painoi Aloita, puhelimen kellon mukaan"
 
 [labels.fi.model.mileage_trip.field.ended_at]
 label = "Päättyi"
-description = "Milloin kuljettaja painoi Lopeta; ellei sovellus kertonut, viimeisen hyväksytyn pisteen aika"
+description = "Milloin kuljettaja painoi Lopeta; jos sovellus ei lähettänyt aikaa, viimeisen hyväksytyn pisteen aika"
 
 [labels.fi.model.mileage_trip.field.distance_m]
-label = "Matka (m)"
-description = "Matka metreinä, jonka palvelin laskee hyväksytyistä pisteistä matkan päättyessä; ei koskaan asiakkaalta"
+label = "Matkan pituus (m)"
+description = "Matkan pituus metreinä; palvelin laskee sen hyväksytyistä pisteistä, kun matka päätetään, eikä ota sitä koskaan sovellukselta"
 
 [labels.fi.model.mileage_trip.field.expected_points]
 label = "Odotetut pisteet"
-description = "Montako pistettä laite lähetti tälle matkalle; kuljettaja asettaa arvon ennen päättämistä"
+description = "Montako pistettä laite lähetti tästä matkasta; kuljettaja asettaa arvon ennen matkan päättämistä"
 
 [labels.fi.model.mileage_trip.field.last_seq]
 label = "Viimeinen järjestysnro"
-description = "Laitteen viimeisen tallentaman pisteen järjestysnumero; kuljettaja asettaa sen ennen päättämistä"
+description = "Laitteen viimeksi tallentaman pisteen järjestysnumero; kuljettaja asettaa sen ennen matkan päättämistä"
 
 [labels.fi.model.mileage_trip.field.point_count]
 label = "Pisteiden määrä"
-description = "Montako pistettä matkalle on tallennettu"
+description = "Montako pistettä matkasta on tallennettu"
 
 [labels.fi.model.mileage_trip.field.max_seq]
 label = "Suurin järjestysnro"
@@ -58,7 +59,7 @@ description = "Tallennettujen pisteiden suurin järjestysnumero"
 
 [labels.fi.model.mileage_trip.field.integrity]
 label = "Eheys"
-description = "Päättyessä asetetut merkinnät: seq_gap, speed_jump, low_accuracy, before_start ja reanchor määrineen; tyhjä, kun jälki oli puhdas"
+description = "Merkinnät, jotka tarkistus asetti matkan päättyessä: seq_gap, speed_jump, low_accuracy, before_start ja reanchor määrineen; tyhjä, kun jälki oli virheetön"
 
 [labels.fi.model.mileage_trip.field.start_lat]
 label = "Alku (leveys)"
@@ -70,7 +71,7 @@ description = "Ensimmäisen hyväksytyn pisteen pituusaste, palvelimen asettama"
 
 [labels.fi.model.mileage_trip.field.end_lat]
 label = "Loppu (leveys)"
-description = "Viimeisen hyväksytyn pisteen leveysaste, palvelimen asettama; sovellus voi pysähtyä ennen viimeistä lähetystä, joten loppu ei ole sen ilmoittama"
+description = "Viimeisen hyväksytyn pisteen leveysaste, palvelimen asettama; sovellus voi pysähtyä ennen viimeistä lähetystä, joten loppupiste ei ole sovelluksen ilmoittama"
 
 [labels.fi.model.mileage_trip.field.end_lon]
 label = "Loppu (pituus)"
@@ -82,19 +83,19 @@ description = "Miksi kuljettaja mitätöi matkan; kirjoitetaan ennen mitätöint
 
 [labels.fi.model.mileage_trip.field.reject_reason]
 label = "Hylkäyksen syy"
-description = "Miksi tarkastaja hylkää matkan; kirjoitetaan tarkastuksen aikana ja tyhjennetään uudelleen lähetettäessä"
+description = "Miksi tarkastaja hylkää matkan; kirjoitetaan tarkastuksen aikana ennen hylkäämistä ja tyhjennetään, kun kuljettaja lähettää matkan uudelleen"
 
 [labels.fi.model.mileage_trip.field.reviewed_by]
 label = "Tarkastanut"
-description = "Matkan vahvistaneen tai hylänneen tarkastajan tunnus tai agentin ehdotuksen hyväksyneen henkilön tunnus"
+description = "Matkan vahvistaneen tai hylänneen tarkastajan käyttäjätunnus tai sen henkilön, joka hyväksyi agentin ehdotuksen"
 
 [labels.fi.model.mileage_trip.field.confirmed_at]
 label = "Vahvistettu"
-description = "Milloin matka vahvistettiin, Vahvista asettaa sen; hetken kuukausi alustan aikavyöhykkeessä on kuukausi, jona matka lasketaan"
+description = "Milloin matka vahvistettiin; vahvistaminen asettaa sen. Matka lasketaan siihen kuukauteen, johon tämä hetki kuuluu alustan aikavyöhykkeellä"
 
 [labels.fi.model.mileage_trip.field.reviewable]
 label = "Tarkastettavissa"
-description = "Tosi, kun matka on tarkastuksessa, vahvistettu tai hylätty eikä sen tarkoitus ole yksityinen: matkat, jotka tarkastaja lukee"
+description = "Tosi, kun matka on tarkastuksessa, vahvistettu tai hylätty eikä se ole yksityisajo: matkat, jotka tarkastaja saa lukea"
 
 [labels.fi.model.mileage_trip.field.state]
 label = "Tila"
@@ -110,7 +111,7 @@ discarded = "Mitätöity"
 
 [labels.fi.model.mileage_trip.action.end]
 label = "Päätä"
-description = "Päätä käynnissä oleva matka, kun kaikki pisteet ovat perillä: palvelin laskee matkan hyväksytyistä pisteistä"
+description = "Päätä tallennettava matka, kun kaikki pisteet ovat perillä: palvelin laskee matkan pituuden hyväksytyistä pisteistä"
 
 [labels.fi.model.mileage_trip.action.submit]
 label = "Lähetä tarkastettavaksi"
@@ -119,8 +120,8 @@ done = "Lähetetty tarkastettavaksi"
 
 [labels.fi.model.mileage_trip.action.confirm]
 label = "Vahvista"
-description = "Vahvista tarkastuksessa oleva matka; siitä lähtien se lasketaan. Tarkastaja ei voi vahvistaa omaa matkaansa"
-confirm = "Vahvistetaanko tämä matka? Siitä lähtien se lasketaan, eikä mikään toiminto peru sitä."
+description = "Vahvista tarkastuksessa oleva matka; siitä lähtien se lasketaan mukaan. Tarkastaja ei voi vahvistaa omaa matkaansa"
+confirm = "Vahvistetaanko tämä matka? Siitä lähtien se lasketaan mukaan, eikä mikään toiminto kumoa sitä."
 done = "Matka vahvistettu"
 
 [labels.fi.model.mileage_trip.action.reject]
@@ -134,26 +135,27 @@ description = "Palauta hylätty matka päättyneeksi, jotta kuljettaja voi korja
 
 [labels.fi.model.mileage_trip.action.discard]
 label = "Mitätöi"
-description = "Mitätöi oma käynnissä oleva, päättynyt tai hylätty matka; kirjoita ensin syy. Mitätöityä matkaa ei lasketa koskaan"
-done = "Matka hylätty"
+description = "Mitätöi oma tallennettava, päättynyt tai hylätty matka; kirjoita ensin syy. Mitätöityä matkaa ei lasketa koskaan mukaan"
+done = "Matka mitätöity"
 
 [labels.fi.model.mileage_trip.action.discard_stuck]
-label = "Mitätöi jumiin jäänyt"
-description = "Mitätöi ylläpitäjänä matka, joka on jumissa tilassa tallennetaan tai päättynyt"
-confirm = "Hylätäänkö tämä jumiin jäänyt matka? Sitä ei koskaan lasketa."
-done = "Matka hylätty"
+label = "Mitätöi jumiin jäänyt matka"
+description = "Mitätöi ylläpitäjänä matka, joka on jäänyt jumiin tilaan Tallennetaan tai Päättynyt"
+confirm = "Mitätöidäänkö tämä jumiin jäänyt matka? Sitä ei koskaan lasketa mukaan."
+done = "Matka mitätöity"
 
 [labels.fi.model.mileage_point]
-name = "Piste"
+name = "GPS-piste"
+plural = "GPS-pisteet"
 description = "Yksi matkan tallennettu sijainti; kirjoitetaan kerran, ei muuteta koskaan"
 
 [labels.fi.model.mileage_point.field.trip]
 label = "Matka"
-description = "Matka, johon piste kuuluu (sen palvelintunnus)"
+description = "Matka, johon piste kuuluu (palvelimen antama tunnus)"
 
 [labels.fi.model.mileage_point.field.seq]
 label = "Järjestysnro"
-description = "Pisteen paikka matkassa, laitteen laskema; yksilöllinen matkan sisällä"
+description = "Pisteen järjestysnumero matkalla laitteen laskemana; yksilöllinen matkan sisällä"
 
 [labels.fi.model.mileage_point.field.recorded_at]
 label = "Tallennettu"
@@ -177,7 +179,7 @@ description = "Maanopeus metreinä sekunnissa, jos puhelin ilmoitti sen"
 
 [labels.fi.model.mileage_point.field.driver]
 label = "Kuljettaja"
-description = "Matkan kuljettajan tunnus; palvelin asettaa sen matkasta"
+description = "Matkan kuljettajan käyttäjätunnus; palvelin asettaa sen matkan tiedoista"
 
 [labels.fi.model.mileage_trip.section.trip]
 label = "Matka"
@@ -186,10 +188,10 @@ label = "Matka"
 label = "Tarkastus"
 
 [labels.fi.model.mileage_trip.section.discard]
-label = "Hylkäys"
+label = "Mitätöinti"
 
 [labels.fi.model.mileage_trip.section.recorded_by_the_app]
-label = "Sovelluksen tallentama"
+label = "Sovelluksen tallentamat"
 
 [labels.fi.model.mileage_trip.filter.to_review]
-label = "Tarkistettavat"
+label = "Tarkastettavat"

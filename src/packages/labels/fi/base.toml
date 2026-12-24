@@ -26,7 +26,7 @@ description = "Vapaamuotoiset sisäiset muistiinpanot"
 [labels.fi.model.party.action.erase]
 label = "Poista henkilötiedot"
 description = "Anonymisoi yhteystieto poistamatta tietuetta ja merkitse poisto muistiin"
-confirm = "Poistetaanko tämän yhteystiedon henkilötiedot? Tätä ei voi perua."
+confirm = "Poistetaanko tämän yhteystiedon henkilötiedot? Tätä ei voi kumota."
 done = "Henkilötiedot poistettu"
 
 [labels.fi.model.party.field.photo]
