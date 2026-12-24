@@ -353,6 +353,7 @@ pub(super) fn incoming_with(
 }
 
 fn fingerprint(model: &str, mode: Mode, m: &BTreeMap<String, Value>) -> String {
+    let m = crate::remask::sent(m);
     let payload = match (m.get("rows"), m.get("csv")) {
         (Some(rows), _) if !matches!(rows, Value::Null) => format!("rows\n{}", rows.to_json()),
         (_, Some(Value::Text(t))) => format!("csv\n{t}"),
@@ -802,7 +803,8 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
         if let Some(id) = &idem {
             let mut rec = Fields::new();
             rec.insert("fingerprint".into(), J::from(fp));
-            rec.insert("result".into(), J::from(answer.to_json().to_string()));
+            let kept = crate::remask::kept(m, &answer).to_json().to_string();
+            rec.insert("result".into(), J::from(kept));
             rec.insert(
                 "expires_at".into(),
                 J::from(now_secs(eng) + IDEMPOTENCY_SECS),

@@ -9,6 +9,7 @@
 //! at the front stays, and a fixed sentence follows.
 
 use crate::{CallError, Response, Value, errors};
+use std::collections::BTreeMap;
 
 /// What a refusal says instead of its words: the same for every call that put a value back.
 const WITHHELD: &str = "refused; the reason is withheld, because the call sent mask tokens and a \
@@ -26,10 +27,7 @@ pub(crate) fn answer(
     match out {
         Err(CallError::Handler(said)) => Err(CallError::Handler(withheld(&said))),
         Ok(mut r) => {
-            if matches!(
-                id.rsplit_once('.'),
-                Some((_, "bulk_create" | "bulk_upsert" | "bulk_delete"))
-            ) {
+            if bulk(id) {
                 rows(&mut r.value);
             }
             Ok(r)
@@ -59,4 +57,36 @@ fn rows(v: &mut Value) {
             *t = WITHHELD.into();
         }
     }
+}
+
+/// Whether command `id` is one that answers row by row and keeps its answer for a repeat.
+pub(crate) fn bulk(id: &str) -> bool {
+    matches!(
+        id.rsplit_once('.'),
+        Some((_, "bulk_create" | "bulk_upsert" | "bulk_delete"))
+    )
+}
+
+/// Where the dispatcher keeps what the caller sent of a bulk call whose tokens it replaced.
+pub(crate) const SENT: &str = "_sent";
+
+/// What the caller sent of the call that runs `m`. The fingerprint of an `idempotency_key` is
+/// taken of this: were the values put back part of it, a guess sent in place of a token would be
+/// answered from storage when it is right.
+pub(crate) fn sent(m: &BTreeMap<String, Value>) -> &BTreeMap<String, Value> {
+    match m.get(SENT) {
+        Some(Value::Map(as_sent)) => as_sent,
+        _ => m,
+    }
+}
+
+/// The answer to keep for a repeat of the call that runs `m`. A repeat may come from a session
+/// that puts nothing back and is answered as it was kept, so no words are kept that could repeat
+/// a value put back.
+pub(crate) fn kept(m: &BTreeMap<String, Value>, answer: &Value) -> Value {
+    let mut answer = answer.clone();
+    if m.contains_key(SENT) {
+        rows(&mut answer);
+    }
+    answer
 }

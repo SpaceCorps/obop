@@ -341,26 +341,37 @@ fn a_refusal_does_not_confirm_a_guess_of_what_a_token_hides() {
         };
         said
     };
-    let search = |name: &str| {
+    let search = |name: &str, value: &Value| {
         let condition = Value::map([
             ("field", Value::text(name)),
             ("op", Value::text("eq")),
-            ("value", token.clone()),
+            ("value", value.clone()),
         ]);
         Value::map([("filter", Value::List(vec![condition]))])
     };
-    let get = |name: &str| Value::map([("id", Value::text(name)), ("holder", token.clone())]);
-    for (command, right, wrong) in [
-        (
-            "mr_card.search",
-            search("Ada Lovelace"),
-            search("Alan M Turing"),
-        ),
-        ("mr_card.get", get("Ada Lovelace"), get("Alan M Turing")),
-    ] {
-        let (right, wrong) = (said(command, right), said(command, wrong));
-        assert_eq!(right, wrong, "{command}: a right guess reads differently");
+    let get = |name: &str, value: &Value| {
+        Value::map([("id", Value::text(name)), ("holder", value.clone())])
+    };
+    // A read puts nothing back: a token is refused in the words an ordinary word is refused in.
+    let word = Value::text("x");
+    for name in ["Ada Lovelace", "Alan M Turing"] {
+        assert_eq!(
+            said("mr_card.search", search(name, &token)),
+            said("mr_card.search", search(name, &word))
+        );
+        assert_eq!(
+            said("mr_card.get", get(name, &token)),
+            said("mr_card.get", get(name, &word))
+        );
     }
+    // A write puts the value back and says nothing, for a right guess as for a wrong one.
+    let right = said("mr_card.update", get("Ada Lovelace", &token));
+    assert_eq!(
+        right,
+        said("mr_card.update", get("Alan M Turing", &token)),
+        "a right guess reads differently"
+    );
+    assert!(right.contains("the reason is withheld"), "{right}");
 }
 
 /// Where an imported row came from is kept and shown in clear, so no token is written there.
@@ -415,5 +426,153 @@ fn an_agent_cannot_keep_what_a_token_hides_as_the_source_of_an_import() {
             matches!(&done, Err(CallError::Handler(m)) if m.contains("source")),
             "{part}: {done:?}"
         );
+    }
+}
+
+/// A token stands for its value only in a call that writes. Put back in a read, the value would
+/// tell itself by the rows that come back: a search for a clear field below the token of a hidden
+/// score would name the score.
+#[test]
+fn a_read_does_not_put_back_what_a_token_hides() {
+    let r = Rig::new();
+    let id = r.card();
+    let make = |fields: [(&str, Value); 1]| {
+        r.call(
+            &r.person,
+            &mut Vault::new(),
+            "mr_card.create",
+            Value::map(fields),
+        )
+        .unwrap();
+    };
+    for rank in [10, 41, 42, 90] {
+        make([("rank", Value::Int(rank))]);
+    }
+    make([("title", Value::text("Ada Lovelace"))]);
+    let mut vault = Vault::new();
+    let seen = r.get(&r.agent, &mut vault, &id);
+    let (holder, score) = (field(&seen, "holder"), field(&seen, "score"));
+    let by = |name: &str, op: &str, value: &Value| {
+        let condition = Value::map([
+            ("field", Value::text(name)),
+            ("op", Value::text(op)),
+            ("value", value.clone()),
+        ]);
+        Value::map([("filter", Value::List(vec![condition]))])
+    };
+    let mut ask = |command: &str, input: Value| r.call(&r.agent, &mut vault, command, input);
+    // To a number field the token of the hidden score is a word like any other: the answer is the
+    // one an unknown word gets.
+    let groups = Value::map([(
+        "measures",
+        Value::List(vec![Value::map([("op", Value::text("count"))])]),
+    )]);
+    for (command, aggregate) in [
+        ("mr_card.search", false),
+        ("mr_card.list", false),
+        ("mr_card.search", true),
+    ] {
+        let mut said = |value: &Value| {
+            let Value::Map(mut input) = by("rank", "lt", value) else {
+                panic!()
+            };
+            if aggregate {
+                input.insert("aggregate".into(), groups.clone());
+            }
+            format!("{:?}", ask(command, Value::Map(input)))
+        };
+        let (hidden, unknown) = (said(&score), said(&Value::text("SCORE_999")));
+        assert_eq!(
+            hidden.replace(score.as_text(), "SCORE_999"),
+            unknown,
+            "{command} (aggregate: {aggregate})"
+        );
+    }
+    // A text field is searched for the letters of the token, which no record has.
+    let found = ask("mr_card.search", by("title", "eq", &holder)).unwrap();
+    assert_eq!(field(&found, "total"), Value::Int(0));
+    let found = ask("mr_card.list", by("title", "contains", &holder)).unwrap();
+    assert_eq!(found, Value::List(vec![]));
+}
+
+/// A repeat of a bulk call is told by what the caller sent. Were the values behind its tokens in
+/// the fingerprint, the same call with a guess in place of a token would be answered from storage
+/// when the guess is right.
+#[test]
+fn a_repeat_with_a_guess_in_place_of_a_token_is_another_request() {
+    let r = Rig::new();
+    let id = r.card();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    for command in ["mr_card.bulk_create", "mr_card.bulk_upsert"] {
+        let input = |nickname: &Value| {
+            // A row that creates a record, or one that writes the card again.
+            let named = match command.ends_with("upsert") {
+                true => ("id", Value::text(&id)),
+                false => ("badge", Value::text(command)),
+            };
+            Value::map([
+                (
+                    "rows",
+                    Value::List(vec![Value::map([named, ("nickname", nickname.clone())])]),
+                ),
+                ("idempotency_key", Value::text(command)),
+            ])
+        };
+        let mut say = |nickname: &Value| r.call(&r.agent, &mut vault, command, input(nickname));
+        say(&token).unwrap();
+        let again = say(&token).unwrap();
+        assert_eq!(field(&again, "replayed"), Value::Bool(true), "{command}");
+        let right = say(&Value::text("Ada Lovelace"));
+        let wrong = say(&Value::text("Alan Turing"));
+        assert_eq!(right, wrong, "{command}: a right guess reads differently");
+        assert!(
+            matches!(&right, Err(CallError::Handler(m)) if m.contains("different request")),
+            "{command}: {right:?}"
+        );
+    }
+}
+
+/// A repeat from a session that does not know the token is answered from storage too, so the
+/// answer kept there has no words that repeat what the token stands for.
+#[test]
+fn a_stored_answer_says_nothing_of_what_a_token_hides() {
+    let r = Rig::new();
+    let id = r.card();
+    r.call(
+        &r.person,
+        &mut Vault::new(),
+        "mr_card.create",
+        Value::map([("badge", Value::text("Ada Lovelace"))]),
+    )
+    .unwrap();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    for (command, row) in [
+        ("mr_card.bulk_create", vec![("badge", token.clone())]),
+        (
+            "mr_card.bulk_upsert",
+            vec![("id", Value::text(&id)), ("badge", token.clone())],
+        ),
+    ] {
+        let row = Value::Map(row.into_iter().map(|(k, v)| (k.into(), v)).collect());
+        let input = Value::map([
+            ("mode", Value::text("partial")),
+            ("rows", Value::List(vec![row])),
+            ("idempotency_key", Value::text(command)),
+        ]);
+        let first = r
+            .call(&r.agent, &mut vault, command, input.clone())
+            .unwrap();
+        // A new session knows no token: the word is the text it is, and the call is the same.
+        let again = r.call(&r.agent, &mut Vault::new(), command, input).unwrap();
+        assert_eq!(field(&again, "replayed"), Value::Bool(true), "{command}");
+        for answer in [first, again] {
+            let said = format!("{:?}", field(&answer, "errors"));
+            assert!(
+                said.contains("the reason is withheld") && !said.contains("Lovelace"),
+                "{command}: {said}"
+            );
+        }
     }
 }

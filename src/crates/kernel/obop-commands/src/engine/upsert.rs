@@ -233,6 +233,7 @@ fn check_inputs(m: &BTreeMap<String, Value>, cmd: &str, known: &[&str]) -> R<()>
 }
 
 fn fingerprint(cmd: &str, model: &str, mode: Mode, m: &BTreeMap<String, Value>) -> String {
+    let m = crate::remask::sent(m);
     let payload = match (m.get("rows"), m.get("csv"), m.get("ids")) {
         (Some(rows), ..) if !matches!(rows, Value::Null) => format!("rows\n{}", rows.to_json()),
         (_, Some(Value::Text(t)), _) => format!("csv\n{t}"),
@@ -892,7 +893,8 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
             };
             unit.push_op(op);
         }
-        store_answer(&mut unit, eng, idem.as_deref(), &fp, &answer);
+        let kept = crate::remask::kept(m, &answer);
+        store_answer(&mut unit, eng, idem.as_deref(), &fp, &kept);
         let touched = unit.touched();
         let _scope = write_scope(&actor, &format!("{}.{cmd}", def.name), &batch);
         unit.commit_checked()
@@ -1098,7 +1100,8 @@ pub(crate) fn bulk_delete(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
                 ));
             }
         }
-        store_answer(&mut unit, eng, idem.as_deref(), &fp, &answer);
+        let kept = crate::remask::kept(m, &answer);
+        store_answer(&mut unit, eng, idem.as_deref(), &fp, &kept);
         let touched = unit.touched();
         let _scope = write_scope(&actor, &format!("{}.{cmd}", def.name), &batch);
         unit.commit_checked()

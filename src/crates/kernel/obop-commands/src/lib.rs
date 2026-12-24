@@ -1973,11 +1973,21 @@ impl Dispatcher {
                 input,
             ));
         }
-        let mut input = self.restore(p, vault, input, c.writes, restored)?;
+        // A token stands for its value only in a call that writes. Put back in a read, the value
+        // would tell itself by the rows that come back.
+        let as_sent = input;
+        let mut input = match c.writes {
+            true => self.restore(p, vault, as_sent, restored)?,
+            false => as_sent.clone(),
+        };
         if let Value::Map(m) = &mut input {
             // The caller is set by the dispatcher and by guards, never by a client.
             m.remove("_caller");
             m.retain(|k, _| !k.starts_with(query::ACTOR_PREFIX));
+            m.remove(remask::SENT);
+            if let (true, true, Value::Map(sent)) = (*restored, remask::bulk(id), as_sent) {
+                m.insert(remask::SENT.into(), Value::Map(sent.clone()));
+            }
         }
         let guard = self.guards.read().unwrap().get(id).cloned();
         let needs_lock = guard.as_ref().is_some_and(|g| g.serialize)
@@ -2469,18 +2479,15 @@ impl Dispatcher {
         }
     }
 
-    /// Replace tokens in input text with the values they stand for, if the principal could read
-    /// the record they came from (D10); `restored` is set when one was. A record id names a thing
-    /// and holds no value, and so do the field and operator of a filter, a sort order and an
-    /// aggregation of a read: no token is put back there, so nothing that is built on a name (the
-    /// target of a plan) keeps what a token hides. In a call that writes, a key such as `order`
-    /// may be a field of the model.
+    /// Replace tokens in the input of a call that writes with the values they stand for, if the
+    /// principal could read the record they came from (D10); `restored` is set when one was. A
+    /// read puts nothing back. A record id names a thing and holds no value: no token is put back
+    /// there, so nothing that is built on a name (the target of a plan) keeps what a token hides.
     fn restore(
         &self,
         p: &Principal,
         vault: &Vault,
         v: &Value,
-        writes: bool,
         restored: &mut bool,
     ) -> Result<Value, CallError> {
         Ok(match v {
@@ -2498,21 +2505,15 @@ impl Dispatcher {
             },
             Value::List(l) => Value::List(
                 l.iter()
-                    .map(|x| self.restore(p, vault, x, writes, restored))
+                    .map(|x| self.restore(p, vault, x, restored))
                     .collect::<Result<_, _>>()?,
             ),
             Value::Map(m) => Value::Map(
                 m.iter()
                     .map(|(k, x)| {
-                        let name = match k.as_str() {
-                            "id" | "ids" => true,
-                            "field" | "op" | "order" | "aggregate" => !writes,
-                            _ => false,
-                        };
-                        let x = if name {
-                            x.clone()
-                        } else {
-                            self.restore(p, vault, x, writes, restored)?
+                        let x = match k.as_str() {
+                            "id" | "ids" => x.clone(),
+                            _ => self.restore(p, vault, x, restored)?,
                         };
                         Ok((k.clone(), x))
                     })

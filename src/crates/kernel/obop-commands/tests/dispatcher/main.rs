@@ -1756,7 +1756,7 @@ fn filtering_and_sorting_on_fields_the_caller_cannot_read_is_refused_like_a_miss
             ),
             same("name")
         );
-        //    ...also through a masked token restored by the dispatcher.
+        //    ...also with a masked token as the value: a read puts nothing back for it.
         let mut vault = Vault::new();
         let token = {
             let Value::List(rows) =
@@ -1789,13 +1789,13 @@ fn filtering_and_sorting_on_fields_the_caller_cannot_read_is_refused_like_a_miss
                 &filter(vec![cond(field, "eq", t(&token))]),
             )
         };
-        // A call that put a value back says why in no words, the same for both.
-        let masked = probe("name");
-        assert!(
-            matches!(&masked, Err(CallError::Handler(m)) if m.contains("the reason is withheld")),
-            "{masked:?}"
-        );
-        assert_eq!(masked, probe("nope"));
+        for field in ["name", "nope"] {
+            assert_eq!(
+                probe(field),
+                Err(CallError::Handler(same(field))),
+                "{field}"
+            );
+        }
         //    ...and sensitive classes are denied to agents altogether.
         assert_eq!(
             search_err(
