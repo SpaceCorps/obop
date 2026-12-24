@@ -32,6 +32,7 @@ import {
   login,
   loginMfa,
   me,
+  pay,
   remove,
   signup,
   type AiUsage,
@@ -41,7 +42,7 @@ import {
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
 import { GoogleButton, googleProblem, readGoogleReturn, type GoogleReturn } from "./google.tsx";
 import { NAME_MAX, checkName } from "./names.ts";
-import { PlanPicker, dateOf, usd, usePlans } from "./plans.tsx";
+import { PlanPicker, dateOf, isOffered, usd, usePlans } from "./plans.tsx";
 import {
   clock,
   mayBeGoogleAccount,
@@ -543,10 +544,12 @@ function SignedIn({
   // One object for the session: the panel starts over when it is handed another one, and the QR code
   // or the recovery codes it shows once would be gone at the next poll or message of this page.
   const twoFactor = useMemo(() => createTwoFactorApi("/api/platform", token), [token]);
-  // What the person picked; until they pick, the trial when there is one to start, else Solo.
+  // What the person picked, if anything.
   const [picked, setPicked] = useState<PlanChoice | null>(null);
   const [autonomy, setAutonomy] = useState(DEFAULT_AUTONOMY);
   const [paying, setPaying] = useState(false);
+  // The instance whose payment page is being opened.
+  const [opening, setOpening] = useState("");
   // The name as typed. The address it becomes is shown while it is typed (D110, audit SGN9).
   const [name, setName] = useState("");
   const [nameSeen, setNameSeen] = useState(false);
@@ -558,9 +561,18 @@ function SignedIn({
     failed: plansFailed,
     retry: retryPlans,
   } = usePlans();
-  const plan: PlanChoice = picked ?? (trial && (trial.open || !plansOpen) ? "trial" : "solo");
-  // A trial that is full cannot be started: the card says so, and the button waits.
+  // Until they pick: the trial when there is one to start, else the first plan that is offered.
+  const buyable = planList?.filter(isOffered).map((p) => p.id);
+  const plan: PlanChoice =
+    picked && (picked === "trial" || !buyable || buyable.includes(picked))
+      ? picked
+      : trial && (trial.open || !plansOpen)
+        ? "trial"
+        : (buyable?.[0] ?? "solo");
+  // A trial that is full cannot be started: the card says so, and the button waits. The same when
+  // no plan is offered at all.
   const trialFull = plan === "trial" && trial !== null && !trial.open;
+  const nothingToBuy = plan !== "trial" && buyable?.length === 0;
   // Whose session this is. An account that signs in with Google has no password of its own, so an
   // instance is made with one chosen for it. Until the answer is here (or when an older control
   // plane does not say) the account is taken to have one, the way it always was; a request that got
@@ -608,11 +620,34 @@ function SignedIn({
       i.status === "deleting" ||
       (i.status === "awaiting_payment" && back === "success"),
   );
+  // A bank payment was started and not received: the instance says so, and nothing else here
+  // says "payment received".
+  const onItsWay = instances.some(
+    (i) => i.status === "awaiting_payment" && i.payment === "on_its_way",
+  );
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(() => void refresh(), 2000);
     return () => clearInterval(timer);
   }, [busy, refresh]);
+
+  // The payment page of an instance that waits for its payment, or of a change of plan that does.
+  // The address is asked for at the click: the one of an hour ago may be a page that is over.
+  const payNow = async (id: string) => {
+    setOpening(id);
+    try {
+      const r = await pay(token, id);
+      if (r.ok && r.value.pay_url) {
+        window.location.assign(r.value.pay_url);
+        return;
+      }
+      setError(r.ok ? null : () => serverMessage(r.error, r.code));
+      // Nothing left to pay, or a refusal: what the instance waits for may have changed.
+      await refresh();
+    } finally {
+      setOpening("");
+    }
+  };
 
   // What the name becomes, as the server will read it.
   const verdict = checkName(name);
@@ -661,8 +696,9 @@ function SignedIn({
           {instances.map((i) => {
             const [tone, text] = STATUS[i.status];
             const working = i.status === "provisioning" || i.status === "deleting";
-            const planName =
-              i.plan === "trial" ? t("Free trial") : planList?.find((p) => p.id === i.plan)?.name;
+            const nameOf = (id?: string) => planList?.find((p) => p.id === id)?.name;
+            const planName = i.plan === "trial" ? t("Free trial") : nameOf(i.plan);
+            const nextPlan = i.pending_plan && (nameOf(i.pending_plan) ?? i.pending_plan);
             return (
               <li key={i.id} className="panel">
                 <div className="inst-main">
@@ -681,7 +717,11 @@ function SignedIn({
                       )}
                       {i.status === "failed" && serverMessage(i.error)}
                       {i.status === "awaiting_payment" &&
-                        t("The instance is created when the payment goes through.")}
+                        (i.payment === "on_its_way"
+                          ? t(
+                              "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.",
+                            )
+                          : t("The instance is created when the payment goes through."))}
                       {i.status === "past_due" &&
                         t(
                           "The last payment failed. Update your payment method to keep the instance.",
@@ -691,6 +731,18 @@ function SignedIn({
                       {i.status === "suspended" &&
                         t("The subscription ended. The data is kept. How long is not decided yet.")}
                     </div>
+                    {nextPlan && i.payment && (
+                      <div className="hint">
+                        {i.payment === "due"
+                          ? t("The change to the {plan} plan waits for its payment.", {
+                              plan: nextPlan,
+                            })
+                          : t(
+                              "The change to the {plan} plan takes effect when its payment arrives.",
+                              { plan: nextPlan },
+                            )}
+                      </div>
+                    )}
                     {i.plan === "trial" &&
                       !!i.trial_ends_at &&
                       (i.status === "running" || i.status === "provisioning") && (
@@ -716,6 +768,17 @@ function SignedIn({
                       <Icon name="external" size={16} /> {t("Open back office")}
                     </a>
                   )}
+                  {i.payment === "due" && (
+                    <Button
+                      variant={i.status === "awaiting_payment" ? "primary" : "ghost"}
+                      icon="external"
+                      loading={opening === i.id}
+                      aria-label={t("Pay now: {name}", { name: i.name })}
+                      onClick={() => void payNow(i.id)}
+                    >
+                      {t("Pay now")}
+                    </Button>
+                  )}
                   {i.billing && (
                     <Button
                       variant="ghost"
@@ -739,7 +802,7 @@ function SignedIn({
             );
           })}
         </ul>
-        {back === "success" && (
+        {back === "success" && !onItsWay && (
           <Notice tone="success" title={t("Payment received. Your instance is being set up.")} />
         )}
         {back === "cancelled" && (
@@ -872,7 +935,7 @@ function SignedIn({
             variant="primary"
             icon="plus"
             loading={paying}
-            disabled={planList === null || trialFull}
+            disabled={planList === null || trialFull || nothingToBuy}
           >
             {plan === "trial"
               ? t("Start free trial")

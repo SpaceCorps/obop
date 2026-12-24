@@ -18,13 +18,24 @@ afterEach(async () => {
   await setLanguage("en", false);
 });
 
-/** The sentences of the platform crate's `lib.rs` that can reach a client, as written in the source. */
+/** The sentences of the platform crate that can reach a client, as written in the source. */
 function sentences(): string[] {
   const src = rust("obop-platform/src/lib.rs");
-  const body = src.slice(0, src.indexOf("\n#[cfg(test)]\nmod tests {"));
-  expect(body.length, "the non-test part of lib.rs was found").toBeGreaterThan(20_000);
+  const own = src.slice(0, src.indexOf("\n#[cfg(test)]\nmod tests {"));
+  expect(own.length, "the non-test part of lib.rs was found").toBeGreaterThan(20_000);
   const literal = `"((?:[^"\\\\]|\\\\.)*)"`;
   const found = new Set<string>();
+  // Paying for an instance, what Stripe says of it, and the prices of the plans (D114): files with
+  // no tests in them, whose sentences for people are constants.
+  const paying = ["pay", "settle", "prices"].map((f) => rust(`obop-platform/src/${f}.rs`));
+  for (const [i, text] of paying.entries()) {
+    const said = [
+      ...text.matchAll(new RegExp(`pub(?:\\(crate\\))? const [A-Z_]+: &str =\\s*${literal}`, "g")),
+    ];
+    expect(said.length, "the sentences about paying were found").toBe([2, 1, 1][i]);
+    for (const m of said) found.add(m[1]!);
+  }
+  const body = [own, ...paying].join("\n");
   for (const re of [
     new RegExp(`Err\\(\\s*${literal}`, "g"),
     new RegExp(`ok_or\\(\\s*${literal}`, "g"),
@@ -53,6 +64,12 @@ const SHOWN: Record<string, string> = {
   "account not found": "account not found",
   "payment could not be started, try again in a minute":
     "payment could not be started, try again in a minute",
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.":
+    "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.",
+  "this plan cannot be bought right now, choose another or try again later":
+    "this plan cannot be bought right now, choose another or try again later",
+  "the instance changed while the change was being made; try again":
+    "the instance changed while the change was being made; try again",
   "no such instance": "no such instance",
   "the plan is unknown": "the plan is unknown",
   "billing is not set up": "billing is not set up",
@@ -87,8 +104,8 @@ const NOT_SHOWN: Record<string, string> = {
   "the {} plan allows {} instance{}; you have {live}": "the sign-up app has no plan change screen",
   "The plan could not be changed right now; check your payment method in the billing portal and try again later":
     "the sign-up app has no plan change screen",
-  "the instance changed while the change was being made; try again":
-    "only a plan change (no screen here), Stripe's webhook (sent again) and the key applier can meet it",
+  "the page is in a state that says nothing":
+    "why a payment page could not be closed, in the operator's log",
   "AI is not set up": "the usage meter hides itself on any error and shows no message",
   "this instance has no AI key": "the usage meter hides itself on any error and shows no message",
   "The AI allowance is not available right now, try again later":
@@ -104,12 +121,12 @@ const NOT_SHOWN: Record<string, string> = {
     "why a set-up stopped, in the operator's log; the person reads the neutral sentence of a failed set-up",
 };
 
-describe("the sentences of the control plane's lib.rs", () => {
+describe("the sentences of the control plane", () => {
   it("are all either mapped or listed with the reason they are not shown", () => {
     const missing = sentences().filter((s) => !(s in SHOWN) && !(s in NOT_SHOWN));
     expect(
       missing,
-      `a sentence of lib.rs the sign-up app has no rule for. Add a rule to serverMessage.ts, with ` +
+      `a sentence of the platform crate the sign-up app has no rule for. Add a rule to serverMessage.ts, with ` +
         `its translations, and list it in SHOWN; or list it in NOT_SHOWN with the reason`,
     ).toEqual([]);
   });
@@ -117,7 +134,7 @@ describe("the sentences of the control plane's lib.rs", () => {
   it("are all still in the source (no entry of the lists rots)", () => {
     const now = new Set(sentences());
     for (const s of [...Object.keys(SHOWN), ...Object.keys(NOT_SHOWN)])
-      expect(now.has(s), `no longer in lib.rs: ${s}`).toBe(true);
+      expect(now.has(s), `no longer in the platform crate: ${s}`).toBe(true);
   });
 
   it("are shown as received in English", async () => {

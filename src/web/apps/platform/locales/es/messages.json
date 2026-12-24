@@ -87,6 +87,8 @@
   "Password": "Contraseña",
   "Password for the instance": "Contraseña de la instancia",
   "Pay and create": "Pagar y crear",
+  "Pay now": "Pagar ahora",
+  "Pay now: {name}": "Pagar ahora: {name}",
   "Payment failed": "Pago fallido",
   "Payment received. Your instance is being set up.": "Pago recibido. Se está preparando su instancia.",
   "Payment was cancelled. Nothing was charged.": "Se canceló el pago. No se ha cobrado nada.",
@@ -114,6 +116,7 @@
   "Sign out": "Cerrar sesión",
   "Signed in as {email}.": "Sesión iniciada como {email}.",
   "Signing you in with Google…": "Iniciando sesión con Google…",
+  "Something changed in the meantime. Try again.": "Algo ha cambiado mientras tanto. Inténtelo de nuevo.",
   "Something went wrong. Try again in a moment.": "Algo salió mal. Vuelve a intentarlo en un momento.",
   "Start free trial": "Empezar la prueba gratuita",
   "Starting the server": "Iniciando el servidor",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "Ese nombre está reservado. Elige otro.",
   "That was not accepted. Check what you entered and try again.": "No se ha aceptado. Revisa lo que has escrito e inténtalo de nuevo.",
   "The AI agent is not part of the trial": "El agente de IA no forma parte de la prueba",
+  "The change to the {plan} plan takes effect when its payment arrives.": "El cambio al plan {plan} se aplica cuando llegue su pago.",
+  "The change to the {plan} plan waits for its payment.": "El cambio al plan {plan} espera su pago.",
   "The database cannot be reached right now. Try again in a moment.": "No se puede acceder a la base de datos en este momento. Inténtalo de nuevo en un momento.",
   "The database took too long to answer. Try again, or ask for less at once.": "La base de datos tardó demasiado en responder. Inténtalo de nuevo o pide menos datos a la vez.",
   "The instance did not start": "La instancia no se ha iniciado",
@@ -142,7 +147,9 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "La prueba termina el {date}. Después se eliminan la instancia y todo lo que contiene.",
   "There is no such instance": "No existe esa instancia",
   "This email address cannot be used for an account here. Try another Google account.": "Esta dirección de correo electrónico no se puede usar para una cuenta aquí. Prueba con otra cuenta de Google.",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Esta dirección de correo electrónico no se puede usar aquí. Solo se permiten letras, números y los signos . _ - antes de la @.",
   "This instance has no subscription yet.": "Esta instancia aún no tiene suscripción.",
+  "This plan cannot be bought right now. Choose another or try again later.": "Este plan no se puede comprar ahora. Elija otro o inténtelo más tarde.",
   "Too many attempts. Try again in a minute.": "Demasiados intentos. Vuelve a intentarlo dentro de un minuto.",
   "Too many sign-ups from this address. Try again later.": "Demasiados registros desde esta dirección. Inténtalo de nuevo más tarde.",
   "Try again": "Reintentar",
@@ -158,5 +165,5 @@
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Tu cuenta inicia sesión con Google y no tiene contraseña. Esta es la contraseña con la que inicias sesión en la instancia, junto con tu correo electrónico. Al menos 12 caracteres.",
   "Your instances": "Tus instancias",
   "Your own instance, with its own database and address": "Tu propia instancia, con su propia base de datos y dirección",
-  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Esta dirección de correo electrónico no se puede usar aquí. Solo se permiten letras, números y los signos . _ - antes de la @."
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "Su pago está en camino. Un pago bancario puede tardar unos días; su instancia se prepara cuando llegue."
 }

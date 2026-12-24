@@ -87,6 +87,8 @@
   "Password": "Hasło",
   "Password for the instance": "Hasło do instancji",
   "Pay and create": "Zapłać i utwórz",
+  "Pay now": "Zapłać teraz",
+  "Pay now: {name}": "Zapłać teraz: {name}",
   "Payment failed": "Płatność nie powiodła się",
   "Payment received. Your instance is being set up.": "Płatność otrzymana. Twoja instancja jest przygotowywana.",
   "Payment was cancelled. Nothing was charged.": "Płatność została anulowana. Nic nie pobrano.",
@@ -114,6 +116,7 @@
   "Sign out": "Wyloguj się",
   "Signed in as {email}.": "Zalogowano jako {email}.",
   "Signing you in with Google…": "Logowanie przez Google…",
+  "Something changed in the meantime. Try again.": "W międzyczasie coś się zmieniło. Spróbuj ponownie.",
   "Something went wrong. Try again in a moment.": "Coś poszło nie tak. Spróbuj ponownie za chwilę.",
   "Start free trial": "Rozpocznij bezpłatną wersję próbną",
   "Starting the server": "Uruchamianie serwera",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "Ta nazwa jest zarezerwowana. Wybierz inną.",
   "That was not accepted. Check what you entered and try again.": "To nie zostało przyjęte. Sprawdź wpisane dane i spróbuj ponownie.",
   "The AI agent is not part of the trial": "Agent AI nie jest częścią wersji próbnej",
+  "The change to the {plan} plan takes effect when its payment arrives.": "Zmiana na plan {plan} zacznie obowiązywać po otrzymaniu płatności.",
+  "The change to the {plan} plan waits for its payment.": "Zmiana na plan {plan} czeka na płatność.",
   "The database cannot be reached right now. Try again in a moment.": "Baza danych jest teraz niedostępna. Spróbuj ponownie za chwilę.",
   "The database took too long to answer. Try again, or ask for less at once.": "Baza danych odpowiadała zbyt długo. Spróbuj ponownie lub poproś o mniej danych naraz.",
   "The instance did not start": "Instancja się nie uruchomiła",
@@ -142,7 +147,9 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "Wersja próbna kończy się {date}. Potem instancja i wszystko, co w niej jest, zostanie usunięte.",
   "There is no such instance": "Nie ma takiej instancji",
   "This email address cannot be used for an account here. Try another Google account.": "Tego adresu e-mail nie można tu użyć do utworzenia konta. Spróbuj użyć innego konta Google.",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Tego adresu e-mail nie można tu użyć. Tylko litery, cyfry i znaki . _ - są dozwolone przed @.",
   "This instance has no subscription yet.": "Ta instancja nie ma jeszcze subskrypcji.",
+  "This plan cannot be bought right now. Choose another or try again later.": "Tego planu nie można teraz kupić. Wybierz inny lub spróbuj ponownie później.",
   "Too many attempts. Try again in a minute.": "Zbyt wiele prób. Spróbuj ponownie za minutę.",
   "Too many sign-ups from this address. Try again later.": "Zbyt wiele rejestracji z tego adresu. Spróbuj ponownie później.",
   "Try again": "Spróbuj ponownie",
@@ -158,5 +165,5 @@
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Twoje konto loguje się przez Google i nie ma hasła. To hasło wraz z adresem e-mail służy do logowania do instancji. Co najmniej 12 znaków.",
   "Your instances": "Twoje instancje",
   "Your own instance, with its own database and address": "Własna instancja z własną bazą danych i adresem",
-  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Tego adresu e-mail nie można tu użyć. Tylko litery, cyfry i znaki . _ - są dozwolone przed @."
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "Twoja płatność jest w drodze. Płatność bankowa może potrwać kilka dni; instancja zostanie przygotowana, gdy ją otrzymamy."
 }

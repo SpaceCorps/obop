@@ -87,6 +87,8 @@
   "Password": "Salasana",
   "Password for the instance": "Instanssin salasana",
   "Pay and create": "Maksa ja luo",
+  "Pay now": "Maksa nyt",
+  "Pay now: {name}": "Maksa nyt: {name}",
   "Payment failed": "Maksu epäonnistui",
   "Payment received. Your instance is being set up.": "Maksu vastaanotettu. Instanssiasi valmistellaan.",
   "Payment was cancelled. Nothing was charged.": "Maksu peruutettiin. Mitään ei veloitettu.",
@@ -114,6 +116,7 @@
   "Sign out": "Kirjaudu ulos",
   "Signed in as {email}.": "Kirjautunut käyttäjänä {email}.",
   "Signing you in with Google…": "Kirjaudutaan sisään Googlella…",
+  "Something changed in the meantime. Try again.": "Jokin muuttui tällä välin. Yritä uudelleen.",
   "Something went wrong. Try again in a moment.": "Jokin meni pieleen. Yritä hetken kuluttua uudelleen.",
   "Start free trial": "Aloita ilmainen kokeilu",
   "Starting the server": "Käynnistetään palvelinta",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "Tämä nimi on varattu. Valitse toinen.",
   "That was not accepted. Check what you entered and try again.": "Sitä ei hyväksytty. Tarkista syöttämäsi tiedot ja yritä uudelleen.",
   "The AI agent is not part of the trial": "Tekoälyagentti ei kuulu kokeiluun",
+  "The change to the {plan} plan takes effect when its payment arrives.": "Vaihto pakettiin {plan} tulee voimaan, kun sen maksu saapuu.",
+  "The change to the {plan} plan waits for its payment.": "Vaihto pakettiin {plan} odottaa maksua.",
   "The database cannot be reached right now. Try again in a moment.": "Tietokantaan ei saada yhteyttä juuri nyt. Yritä hetken kuluttua uudelleen.",
   "The database took too long to answer. Try again, or ask for less at once.": "Tietokanta vastasi liian hitaasti. Yritä uudelleen tai pyydä vähemmän kerralla.",
   "The instance did not start": "Instanssi ei käynnistynyt",
@@ -142,7 +147,9 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "Kokeilu päättyy {date}. Sen jälkeen instanssi ja kaikki sen sisältö poistetaan.",
   "There is no such instance": "Tällaista instanssia ei ole",
   "This email address cannot be used for an account here. Try another Google account.": "Tätä sähköpostiosoitetta ei voi käyttää tilin luomiseen täällä. Kokeile toista Google-tiliä.",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Tätä sähköpostiosoitetta ei voi käyttää täällä. Vain kirjaimet, numerot ja merkit . _ - ovat sallittuja ennen @-merkkiä.",
   "This instance has no subscription yet.": "Tällä instanssilla ei ole vielä tilausta.",
+  "This plan cannot be bought right now. Choose another or try again later.": "Tätä pakettia ei voi ostaa juuri nyt. Valitse toinen tai yritä myöhemmin uudelleen.",
   "Too many attempts. Try again in a minute.": "Liian monta yritystä. Yritä uudelleen minuutin kuluttua.",
   "Too many sign-ups from this address. Try again later.": "Liian monta rekisteröitymistä tästä osoitteesta. Yritä myöhemmin uudelleen.",
   "Try again": "Yritä uudelleen",
@@ -158,5 +165,5 @@
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Tilisi kirjautuu Googlella eikä sillä ole salasanaa. Tällä salasanalla ja sähköpostiosoitteellasi kirjaudut instanssiin. Vähintään 12 merkkiä.",
   "Your instances": "Instanssisi",
   "Your own instance, with its own database and address": "Oma instanssi, jolla on oma tietokanta ja osoite",
-  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Tätä sähköpostiosoitetta ei voi käyttää täällä. Vain kirjaimet, numerot ja merkit . _ - ovat sallittuja ennen @-merkkiä."
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "Maksusi on matkalla. Pankkimaksu voi kestää muutaman päivän; instanssisi valmistellaan, kun maksu saapuu."
 }

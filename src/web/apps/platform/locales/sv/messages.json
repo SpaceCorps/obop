@@ -87,6 +87,8 @@
   "Password": "Lösenord",
   "Password for the instance": "Lösenord för instansen",
   "Pay and create": "Betala och skapa",
+  "Pay now": "Betala nu",
+  "Pay now: {name}": "Betala nu: {name}",
   "Payment failed": "Betalningen misslyckades",
   "Payment received. Your instance is being set up.": "Betalningen är mottagen. Din instans förbereds.",
   "Payment was cancelled. Nothing was charged.": "Betalningen avbröts. Inget har debiterats.",
@@ -114,6 +116,7 @@
   "Sign out": "Logga ut",
   "Signed in as {email}.": "Inloggad som {email}.",
   "Signing you in with Google…": "Loggar in med Google …",
+  "Something changed in the meantime. Try again.": "Något ändrades under tiden. Försök igen.",
   "Something went wrong. Try again in a moment.": "Något gick fel. Försök igen om en stund.",
   "Start free trial": "Starta gratis provperiod",
   "Starting the server": "Startar servern",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "Det namnet är reserverat. Välj ett annat.",
   "That was not accepted. Check what you entered and try again.": "Det godtogs inte. Kontrollera det du skrev och försök igen.",
   "The AI agent is not part of the trial": "AI-agenten ingår inte i provperioden",
+  "The change to the {plan} plan takes effect when its payment arrives.": "Bytet till planen {plan} gäller när betalningen kommer in.",
+  "The change to the {plan} plan waits for its payment.": "Bytet till planen {plan} väntar på sin betalning.",
   "The database cannot be reached right now. Try again in a moment.": "Databasen kan inte nås just nu. Försök igen om en stund.",
   "The database took too long to answer. Try again, or ask for less at once.": "Databasen svarade för långsamt. Försök igen, eller be om mindre åt gången.",
   "The instance did not start": "Instansen startade inte",
@@ -142,7 +147,9 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "Provperioden slutar den {date}. Därefter raderas instansen och allt i den.",
   "There is no such instance": "Det finns ingen sådan instans",
   "This email address cannot be used for an account here. Try another Google account.": "Den här e-postadressen kan inte användas för ett konto här. Prova ett annat Google-konto.",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Den här e-postadressen kan inte användas här. Bara bokstäver, siffror och . _ - är tillåtna före @.",
   "This instance has no subscription yet.": "Den här instansen har ingen prenumeration än.",
+  "This plan cannot be bought right now. Choose another or try again later.": "Den här planen kan inte köpas just nu. Välj en annan eller försök igen senare.",
   "Too many attempts. Try again in a minute.": "För många försök. Försök igen om en minut.",
   "Too many sign-ups from this address. Try again later.": "För många registreringar från den här adressen. Försök igen senare.",
   "Try again": "Försök igen",
@@ -158,5 +165,5 @@
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Ditt konto loggar in med Google och har inget lösenord. Det här är lösenordet du loggar in på instansen med, tillsammans med din e-postadress. Minst 12 tecken.",
   "Your instances": "Dina instanser",
   "Your own instance, with its own database and address": "Din egen instans, med egen databas och adress",
-  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Den här e-postadressen kan inte användas här. Bara bokstäver, siffror och . _ - är tillåtna före @."
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "Din betalning är på väg. En bankbetalning kan ta några dagar; din instans förbereds när den kommer in."
 }

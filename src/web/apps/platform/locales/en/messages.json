@@ -87,6 +87,8 @@
   "Password": "Password",
   "Password for the instance": "Password for the instance",
   "Pay and create": "Pay and create",
+  "Pay now": "Pay now",
+  "Pay now: {name}": "Pay now: {name}",
   "Payment failed": "Payment failed",
   "Payment received. Your instance is being set up.": "Payment received. Your instance is being set up.",
   "Payment was cancelled. Nothing was charged.": "Payment was cancelled. Nothing was charged.",
@@ -114,6 +116,7 @@
   "Sign out": "Sign out",
   "Signed in as {email}.": "Signed in as {email}.",
   "Signing you in with Google…": "Signing you in with Google…",
+  "Something changed in the meantime. Try again.": "Something changed in the meantime. Try again.",
   "Something went wrong. Try again in a moment.": "Something went wrong. Try again in a moment.",
   "Start free trial": "Start free trial",
   "Starting the server": "Starting the server",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "That name is reserved. Choose another.",
   "That was not accepted. Check what you entered and try again.": "That was not accepted. Check what you entered and try again.",
   "The AI agent is not part of the trial": "The AI agent is not part of the trial",
+  "The change to the {plan} plan takes effect when its payment arrives.": "The change to the {plan} plan takes effect when its payment arrives.",
+  "The change to the {plan} plan waits for its payment.": "The change to the {plan} plan waits for its payment.",
   "The database cannot be reached right now. Try again in a moment.": "The database cannot be reached right now. Try again in a moment.",
   "The database took too long to answer. Try again, or ask for less at once.": "The database took too long to answer. Try again, or ask for less at once.",
   "The instance did not start": "The instance did not start",
@@ -144,6 +149,7 @@
   "This email address cannot be used for an account here. Try another Google account.": "This email address cannot be used for an account here. Try another Google account.",
   "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.",
   "This instance has no subscription yet.": "This instance has no subscription yet.",
+  "This plan cannot be bought right now. Choose another or try again later.": "This plan cannot be bought right now. Choose another or try again later.",
   "Too many attempts. Try again in a minute.": "Too many attempts. Try again in a minute.",
   "Too many sign-ups from this address. Try again later.": "Too many sign-ups from this address. Try again later.",
   "Try again": "Try again",
@@ -158,5 +164,6 @@
   "You sign in with Google. Turn on 2-Step Verification in your Google Account to protect this sign-in.": "You sign in with Google. Turn on 2-Step Verification in your Google Account to protect this sign-in.",
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
   "Your instances": "Your instances",
-  "Your own instance, with its own database and address": "Your own instance, with its own database and address"
+  "Your own instance, with its own database and address": "Your own instance, with its own database and address",
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives."
 }

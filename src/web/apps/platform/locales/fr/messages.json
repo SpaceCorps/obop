@@ -87,6 +87,8 @@
   "Password": "Mot de passe",
   "Password for the instance": "Mot de passe de l’instance",
   "Pay and create": "Payer et créer",
+  "Pay now": "Payer maintenant",
+  "Pay now: {name}": "Payer maintenant : {name}",
   "Payment failed": "Paiement échoué",
   "Payment received. Your instance is being set up.": "Paiement reçu. Votre instance est en cours de préparation.",
   "Payment was cancelled. Nothing was charged.": "Le paiement a été annulé. Rien n'a été débité.",
@@ -114,6 +116,7 @@
   "Sign out": "Se déconnecter",
   "Signed in as {email}.": "Connecté en tant que {email}.",
   "Signing you in with Google…": "Connexion avec Google en cours…",
+  "Something changed in the meantime. Try again.": "Quelque chose a changé entre-temps. Réessayez.",
   "Something went wrong. Try again in a moment.": "Un problème est survenu. Réessayez dans un instant.",
   "Start free trial": "Démarrer l’essai gratuit",
   "Starting the server": "Démarrage du serveur",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "Ce nom est réservé. Choisissez-en un autre.",
   "That was not accepted. Check what you entered and try again.": "Cela n'a pas été accepté. Vérifiez votre saisie et réessayez.",
   "The AI agent is not part of the trial": "L’agent IA ne fait pas partie de l’essai",
+  "The change to the {plan} plan takes effect when its payment arrives.": "Le passage à l'offre {plan} prend effet dès la réception de son paiement.",
+  "The change to the {plan} plan waits for its payment.": "Le passage à l'offre {plan} attend son paiement.",
   "The database cannot be reached right now. Try again in a moment.": "La base de données est inaccessible pour le moment. Réessayez dans un instant.",
   "The database took too long to answer. Try again, or ask for less at once.": "La base de données a mis trop de temps à répondre. Réessayez, ou demandez moins de données à la fois.",
   "The instance did not start": "L’instance n’a pas démarré",
@@ -142,7 +147,9 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "L’essai se termine le {date}. L’instance et tout son contenu sont ensuite supprimés.",
   "There is no such instance": "Cette instance n’existe pas",
   "This email address cannot be used for an account here. Try another Google account.": "Cette adresse e-mail ne peut pas servir à créer un compte ici. Essayez un autre compte Google.",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Cette adresse e-mail ne peut pas être utilisée ici. Seuls les lettres, les chiffres et . _ - sont autorisés avant le @.",
   "This instance has no subscription yet.": "Cette instance n'a pas encore d'abonnement.",
+  "This plan cannot be bought right now. Choose another or try again later.": "Cette offre ne peut pas être achetée pour le moment. Choisissez-en une autre ou réessayez plus tard.",
   "Too many attempts. Try again in a minute.": "Trop de tentatives. Réessayez dans une minute.",
   "Too many sign-ups from this address. Try again later.": "Trop d’inscriptions depuis cette adresse. Réessayez plus tard.",
   "Try again": "Réessayer",
@@ -158,5 +165,5 @@
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Votre compte se connecte avec Google et n’a pas de mot de passe. C’est le mot de passe avec lequel vous vous connectez à l’instance, avec votre e-mail. Au moins 12 caractères.",
   "Your instances": "Vos instances",
   "Your own instance, with its own database and address": "Votre propre instance, avec sa propre base de données et sa propre adresse",
-  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Cette adresse e-mail ne peut pas être utilisée ici. Seuls les lettres, les chiffres et . _ - sont autorisés avant le @."
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "Votre paiement est en cours. Un paiement bancaire peut prendre quelques jours ; votre instance est préparée dès sa réception."
 }

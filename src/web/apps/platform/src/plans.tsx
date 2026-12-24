@@ -56,6 +56,9 @@ export type PlansState = {
   retry: () => void;
 };
 
+/** Whether a plan can be bought now (an older control plane does not say: it sells them all). */
+export const isOffered = (p: Plan) => p.offered !== false;
+
 /**
  * The plans, whether a new instance starts with a payment (`billing`) or at once, the free trial
  * if the server offers one, and whether the plans can be bought at all (`plansOpen`; a server
@@ -230,8 +233,8 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
 }
 
 /**
- * The free trial, if there is one, and the three plans as cards to choose from (a radio group, so
- * the arrow keys move between them). Where the plans cannot be bought (`plansOpen` false) only the
+ * The free trial, if there is one, and the plans that are offered as cards to choose from (a radio
+ * group, so the arrow keys move between them). Where the plans cannot be bought (`plansOpen` false) only the
  * trial is said, and there is nothing to choose.
  */
 export function PlanPicker({
@@ -267,7 +270,8 @@ export function PlanPicker({
     );
   if (list === null) return <p className="hint">{t("Loading plans…")}</p>;
   if (!plansOpen && trial) return <TrialCard trial={trial} alone />;
-  if (list.length === 0 && !trial)
+  const offered = list.filter(isOffered);
+  if (offered.length === 0 && !trial)
     return <Notice tone="warning" title={t("Plans are not available.")} />;
   return (
     <fieldset className="plan-picker">
@@ -276,7 +280,7 @@ export function PlanPicker({
         {trial && (
           <TrialCard trial={trial} chosen={value === "trial"} onChoose={() => onChange("trial")} />
         )}
-        {list.map((p) => (
+        {offered.map((p) => (
           <PlanCard key={p.id} p={p} chosen={p.id === value} onChoose={() => onChange(p.id)} />
         ))}
       </div>

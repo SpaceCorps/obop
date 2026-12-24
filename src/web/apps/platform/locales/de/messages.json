@@ -87,6 +87,8 @@
   "Password": "Passwort",
   "Password for the instance": "Passwort für die Instanz",
   "Pay and create": "Bezahlen und erstellen",
+  "Pay now": "Jetzt bezahlen",
+  "Pay now: {name}": "Jetzt bezahlen: {name}",
   "Payment failed": "Zahlung fehlgeschlagen",
   "Payment received. Your instance is being set up.": "Zahlung eingegangen. Ihre Instanz wird eingerichtet.",
   "Payment was cancelled. Nothing was charged.": "Die Zahlung wurde abgebrochen. Es wurde nichts berechnet.",
@@ -114,6 +116,7 @@
   "Sign out": "Abmelden",
   "Signed in as {email}.": "Angemeldet als {email}.",
   "Signing you in with Google…": "Sie werden mit Google angemeldet …",
+  "Something changed in the meantime. Try again.": "In der Zwischenzeit hat sich etwas geändert. Bitte erneut versuchen.",
   "Something went wrong. Try again in a moment.": "Etwas ist schiefgegangen. Bitte gleich noch einmal versuchen.",
   "Start free trial": "Kostenlose Testphase starten",
   "Starting the server": "Server wird gestartet",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "Dieser Name ist reserviert. Wählen Sie einen anderen.",
   "That was not accepted. Check what you entered and try again.": "Das wurde nicht akzeptiert. Prüfen Sie Ihre Eingabe und versuchen Sie es erneut.",
   "The AI agent is not part of the trial": "Der KI-Agent gehört nicht zur Testphase",
+  "The change to the {plan} plan takes effect when its payment arrives.": "Der Wechsel zum Tarif {plan} gilt, sobald seine Zahlung eingeht.",
+  "The change to the {plan} plan waits for its payment.": "Der Wechsel zum Tarif {plan} wartet auf seine Zahlung.",
   "The database cannot be reached right now. Try again in a moment.": "Die Datenbank ist gerade nicht erreichbar. Versuchen Sie es gleich noch einmal.",
   "The database took too long to answer. Try again, or ask for less at once.": "Die Datenbank hat zu lange für die Antwort gebraucht. Versuchen Sie es erneut oder fragen Sie weniger auf einmal an.",
   "The instance did not start": "Die Instanz ist nicht gestartet",
@@ -142,7 +147,9 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "Die Testphase endet am {date}. Danach werden die Instanz und alles darin gelöscht.",
   "There is no such instance": "Diese Instanz gibt es nicht",
   "This email address cannot be used for an account here. Try another Google account.": "Diese E-Mail-Adresse kann hier nicht für ein Konto verwendet werden. Versuchen Sie ein anderes Google-Konto.",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Diese E-Mail-Adresse kann hier nicht verwendet werden. Vor dem @ sind nur Buchstaben, Ziffern und . _ - erlaubt.",
   "This instance has no subscription yet.": "Diese Instanz hat noch kein Abonnement.",
+  "This plan cannot be bought right now. Choose another or try again later.": "Dieser Tarif kann gerade nicht gebucht werden. Wählen Sie einen anderen oder versuchen Sie es später erneut.",
   "Too many attempts. Try again in a minute.": "Zu viele Versuche. Bitte in einer Minute erneut versuchen.",
   "Too many sign-ups from this address. Try again later.": "Zu viele Registrierungen von dieser Adresse. Bitte später erneut versuchen.",
   "Try again": "Erneut versuchen",
@@ -158,5 +165,5 @@
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "Ihr Konto meldet sich mit Google an und hat kein Passwort. Mit diesem Passwort und Ihrer E-Mail-Adresse melden Sie sich bei der Instanz an. Mindestens 12 Zeichen.",
   "Your instances": "Ihre Instanzen",
   "Your own instance, with its own database and address": "Eine eigene Instanz mit eigener Datenbank und Adresse",
-  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "Diese E-Mail-Adresse kann hier nicht verwendet werden. Vor dem @ sind nur Buchstaben, Ziffern und . _ - erlaubt."
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "Ihre Zahlung ist unterwegs. Eine Bankzahlung kann einige Tage dauern; Ihre Instanz wird eingerichtet, sobald sie eingeht."
 }

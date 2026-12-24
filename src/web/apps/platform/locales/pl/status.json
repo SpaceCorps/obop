@@ -87,6 +87,8 @@
   "Password": "machine-drafted",
   "Password for the instance": "machine-drafted",
   "Pay and create": "machine-drafted",
+  "Pay now": "machine-drafted",
+  "Pay now: {name}": "machine-drafted",
   "Payment failed": "machine-drafted",
   "Payment received. Your instance is being set up.": "machine-drafted",
   "Payment was cancelled. Nothing was charged.": "machine-drafted",
@@ -114,6 +116,7 @@
   "Sign out": "machine-drafted",
   "Signed in as {email}.": "machine-drafted",
   "Signing you in with Google…": "machine-drafted",
+  "Something changed in the meantime. Try again.": "machine-drafted",
   "Something went wrong. Try again in a moment.": "machine-drafted",
   "Start free trial": "machine-drafted",
   "Starting the server": "machine-drafted",
@@ -122,6 +125,8 @@
   "That name is reserved. Choose another.": "machine-drafted",
   "That was not accepted. Check what you entered and try again.": "machine-drafted",
   "The AI agent is not part of the trial": "machine-drafted",
+  "The change to the {plan} plan takes effect when its payment arrives.": "machine-drafted",
+  "The change to the {plan} plan waits for its payment.": "machine-drafted",
   "The database cannot be reached right now. Try again in a moment.": "machine-drafted",
   "The database took too long to answer. Try again, or ask for less at once.": "machine-drafted",
   "The instance did not start": "machine-drafted",
@@ -142,7 +147,9 @@
   "The trial ends on {date}. Then the instance and everything in it is deleted.": "machine-drafted",
   "There is no such instance": "machine-drafted",
   "This email address cannot be used for an account here. Try another Google account.": "machine-drafted",
+  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "machine-drafted",
   "This instance has no subscription yet.": "machine-drafted",
+  "This plan cannot be bought right now. Choose another or try again later.": "machine-drafted",
   "Too many attempts. Try again in a minute.": "machine-drafted",
   "Too many sign-ups from this address. Try again later.": "machine-drafted",
   "Try again": "machine-drafted",
@@ -158,5 +165,5 @@
   "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.": "machine-drafted",
   "Your instances": "machine-drafted",
   "Your own instance, with its own database and address": "machine-drafted",
-  "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.": "machine-drafted"
+  "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.": "machine-drafted"
 }

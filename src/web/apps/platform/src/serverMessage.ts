@@ -128,6 +128,23 @@ const RULES: Rule[] = [
     /^(?:billing is not set up|Billing is not available right now, try again later)$/,
     () => t("Billing is not available right now. Try again later."),
   ],
+  // What asking for the payment page of an instance can answer (`pay.rs`, `prices.rs` and
+  // `settle.rs` of the platform crate, D114).
+  [
+    /^Your payment is on its way\. A bank payment can take a few days; your instance is set up when it arrives\.$/,
+    () =>
+      t(
+        "Your payment is on its way. A bank payment can take a few days; your instance is set up when it arrives.",
+      ),
+  ],
+  [
+    /^this plan cannot be bought right now, choose another or try again later$/,
+    () => t("This plan cannot be bought right now. Choose another or try again later."),
+  ],
+  [
+    /^the instance changed while the change was being made; try again$/,
+    () => t("Something changed in the meantime. Try again."),
+  ],
   [/^this instance has no subscription yet$/, () => t("This instance has no subscription yet.")],
   [
     NOT_A_NAME,
