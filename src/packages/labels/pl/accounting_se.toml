@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Księgowość Szwecja"
-description = "Szwedzka lokalizacja księgowości: dane firmy, serie dowodów, kody i pola VAT oraz raport VAT za okres zatwierdzany przez grupę accounting.approver. NIEZWERYFIKOWANE: nic nie sprawdzono w Skatteverket (SKV 4700) ani w SIE. Plan kont BAS nie jest dołączony; konta wybiera użytkownik. Kwoty w öre, stawki w punktach bazowych. Stąd nic nie jest składane."
-summary = "Dane szwedzkiej firmy, serie dowodów, kody i pola VAT oraz raport VAT. Wszystkie przypisania VAT NIEZWERYFIKOWANE."
+description = "Szwedzka lokalizacja księgowości: dane firmy, serie dowodów księgowych, kody i pola VAT oraz deklaracja VAT za okres, którą zatwierdza grupa accounting.approver. NIEZWERYFIKOWANE: niczego nie sprawdzono w Skatteverket (SKV 4700) ani ze specyfikacją SIE. Planu kont BAS nie dołączono; konta wybiera użytkownik. Kwoty w öre, stawki w punktach bazowych. Pakiet niczego nie składa w urzędzie."
+summary = "Dane szwedzkiej firmy, serie dowodów, kody i pola VAT oraz deklaracja VAT. Wszystkie przypisania VAT NIEZWERYFIKOWANE."
 
 [labels.pl.model.accounting_se_company]
 name = "Firma"
@@ -13,16 +13,16 @@ label = "Nazwa"
 description = "Pełna nazwa prawna firmy"
 
 [labels.pl.model.accounting_se_company.field.org_number]
-label = "Numer organizacji"
-description = "Numer organizacji, dziesięć cyfr jak 556000-0000; dla jednoosobowej działalności jest to numer osobisty, a więc dana osobowa"
+label = "Numer organizacyjny"
+description = "Numer organizacyjny (organisationsnummer), dziesięć cyfr, np. 556000-0000; w jednoosobowej działalności to osobisty numer identyfikacyjny, a więc dana osobowa"
 
 [labels.pl.model.accounting_se_company.field.vat_number]
 label = "Numer VAT"
-description = "Numer VAT jak SE556000000001; puste, gdy firma nie jest zarejestrowana jako podatnik VAT"
+description = "Numer VAT (momsregistreringsnummer), np. SE556000000001; puste, gdy firma nie jest zarejestrowana jako podatnik VAT"
 
 [labels.pl.model.accounting_se_company.field.f_skatt]
-label = "F-skatt"
-description = "Czy firma ma zatwierdzony status F-skatt (F-tax)"
+label = "Status F-skatt"
+description = "Czy firma ma zatwierdzony status F-skatt"
 
 [labels.pl.model.accounting_se_company.field.fiscal_year_start_month]
 label = "Miesiąc początku roku obrotowego"
@@ -30,7 +30,7 @@ description = "Miesiąc, w którym zaczyna się rok obrotowy, od 1 do 12; 1 ozna
 
 [labels.pl.model.accounting_se_company.field.vat_period]
 label = "Okres VAT"
-description = "Jak często składana jest deklaracja VAT: monthly, quarterly, yearly"
+description = "Jak często składana jest deklaracja VAT: miesięcznie, kwartalnie, rocznie"
 
 [labels.pl.model.accounting_se_company.field.vat_period.options]
 monthly = "Miesięcznie"
@@ -52,7 +52,7 @@ description = "E-mail kontaktowy w sprawach księgowości"
 [labels.pl.model.accounting_se_voucher_series]
 name = "Seria dowodów"
 plural = "Serie dowodów"
-description = "Seria dowodów, litera jak A, która grupuje dowody jednego rodzaju"
+description = "Seria dowodów księgowych (verifikationsserie): litera, np. A, która grupuje dowody jednego rodzaju"
 
 [labels.pl.model.accounting_se_voucher_series.field.code]
 label = "Kod"
@@ -64,15 +64,15 @@ description = "Co zawiera seria, na przykład Dowody ręczne"
 
 [labels.pl.model.accounting_se_voucher_series.field.journal_id]
 label = "Dziennik"
-description = "Dziennik księgowy, którego dowody należą do serii"
+description = "Dziennik księgowy, którego zapisy należą do tej serii"
 
 [labels.pl.model.accounting_se_voucher_series.field.is_default]
-label = "Domyślna"
-description = "Czy seria jest używana, gdy nie podano żadnej"
+label = "Seria domyślna"
+description = "Czy ta seria jest używana, gdy nie podano żadnej"
 
 [labels.pl.model.accounting_se_voucher_series.field.active]
 label = "Aktywna"
-description = "Czy serii można jeszcze używać"
+description = "Czy tej serii można jeszcze używać"
 
 [labels.pl.model.accounting_se_voucher_series.field.note]
 label = "Notatka"
@@ -81,33 +81,33 @@ description = "Uwagi o tym, jak używana jest seria"
 [labels.pl.model.accounting_se_vat_box]
 name = "Pole VAT"
 plural = "Pola VAT"
-description = "Pole szwedzkiej deklaracji VAT. NIEZWERYFIKOWANE, dopóki nie sprawdzono go z SKV 4700"
+description = "Pole szwedzkiej deklaracji VAT (momsdeklaration). NIEZWERYFIKOWANE, dopóki nie sprawdzono go z SKV 4700"
 
 [labels.pl.model.accounting_se_vat_box.field.box]
 label = "Pole"
 description = "Numer pola jak na formularzu, na przykład 05; żadne dwa pola nie mają tego samego numeru"
 
 [labels.pl.model.accounting_se_vat_box.field.label]
-label = "Nagłówek"
-description = "Nagłówek pola po szwedzku, jak na formularzu"
+label = "Nazwa pola"
+description = "Nazwa pola po szwedzku, jak na formularzu"
 
 [labels.pl.model.accounting_se_vat_box.field.kind]
 label = "Rodzaj"
-description = "Co zawiera pole: base (podstawa opodatkowania), output (VAT należny), input (VAT naliczony), result (VAT do zapłaty lub zwrotu)"
+description = "Co zawiera pole: podstawę opodatkowania, VAT należny, VAT naliczony albo VAT do zapłaty lub zwrotu"
 
 [labels.pl.model.accounting_se_vat_box.field.kind.options]
-base = "Podstawa"
+base = "Podstawa opodatkowania"
 output = "VAT należny"
 input = "VAT naliczony"
-result = "Wynik"
+result = "VAT do zapłaty lub zwrotu"
 
 [labels.pl.model.accounting_se_vat_box.field.not_used]
 label = "Nieużywane"
-description = "Czy firma nie używa pola; kwota trafiająca do nieużywanego pola jest błędem"
+description = "Czy firma nie używa tego pola; kwota, która trafia do pola oznaczonego jako nieużywane, jest błędem"
 
 [labels.pl.model.accounting_se_vat_box.field.review]
 label = "Weryfikacja"
-description = "Stan weryfikacji pola: unverified, verified. Zaczyna jako niezweryfikowane; weryfikuje tylko zatwierdzający, po sprawdzeniu z SKV 4700"
+description = "Status weryfikacji pola: niezweryfikowane, zweryfikowane. Na początku niezweryfikowane; weryfikuje tylko zatwierdzający, po sprawdzeniu z SKV 4700"
 
 [labels.pl.model.accounting_se_vat_box.field.review.options]
 unverified = "Niezweryfikowane"
@@ -115,15 +115,15 @@ verified = "Zweryfikowane"
 
 [labels.pl.model.accounting_se_vat_box.field.verified]
 label = "Zweryfikowane"
-description = "Czy pole zweryfikował właściciel; do tego czasu fałsz"
+description = "Czy właściciel zweryfikował to pole; do tego czasu: nie"
 
 [labels.pl.model.accounting_se_vat_box.field.verified_by]
-label = "Zweryfikował"
-description = "Nazwa logowania osoby, która zweryfikowała; zapisywana przy weryfikacji"
+label = "Zweryfikowane przez"
+description = "Login osoby, która zweryfikowała pole; zapisuje go akcja „Zweryfikuj”"
 
 [labels.pl.model.accounting_se_vat_box.field.verified_on]
-label = "Zweryfikowano dnia"
-description = "Data weryfikacji (RRRR-MM-DD); zapisywana przy weryfikacji"
+label = "Data weryfikacji"
+description = "Data weryfikacji (RRRR-MM-DD); zapisuje ją akcja „Zweryfikuj”"
 
 [labels.pl.model.accounting_se_vat_box.field.source]
 label = "Źródło"
@@ -131,63 +131,63 @@ description = "Skąd pochodzi pole i co sprawdzono, na przykład wydanie SKV 470
 
 [labels.pl.model.accounting_se_vat_box.action.verify]
 label = "Zweryfikuj"
-description = "Oznacz pole jako sprawdzone z SKV 4700 (tylko zatwierdzający); zapisuje, kto i kiedy zweryfikował"
+description = "Oznacza pole jako sprawdzone z SKV 4700 (tylko zatwierdzający); zapisuje, kto i kiedy je zweryfikował"
 confirm = "Oznaczyć to pole jako sprawdzone z formularzem SKV 4700?"
-done = "Pole sprawdzone"
+done = "Pole zweryfikowane"
 
 [labels.pl.model.accounting_se_vat_box.action.unverify]
 label = "Cofnij weryfikację"
-description = "Wycofaj weryfikację pola (tylko zatwierdzający)"
+description = "Wycofuje weryfikację pola (tylko zatwierdzający)"
 confirm = "Wycofać weryfikację tego pola?"
 done = "Weryfikacja wycofana"
 
 [labels.pl.model.accounting_se_vat_code]
 name = "Kod VAT"
 plural = "Kody VAT"
-description = "Kod VAT, który może nosić wiersz księgi głównej, powiązany z polem podstawy, polem VAT i kontami. NIEZWERYFIKOWANY, dopóki nie sprawdzono go z SKV 4700"
+description = "Kod VAT, który można nadać pozycji zapisu, powiązany z polem podstawy, polem VAT i kontami. NIEZWERYFIKOWANY, dopóki nie sprawdzono go z SKV 4700"
 
 [labels.pl.model.accounting_se_vat_code.field.code]
 label = "Kod"
-description = "Krótki kod jak S25 (sprzedaż z 25 procentami); żadne dwa kody nie mają tej samej wartości"
+description = "Krótki kod, np. S25 (sprzedaż ze stawką 25%); żadne dwa kody nie mają tej samej wartości"
 
 [labels.pl.model.accounting_se_vat_code.field.label]
 label = "Opis"
-description = "Co kod oznacza słowami"
+description = "Znaczenie kodu opisane słowami"
 
 [labels.pl.model.accounting_se_vat_code.field.treatment]
-label = "Traktowanie"
-description = "Rodzaj transakcji: sale_domestic, purchase_domestic, reverse_charge_eu, reverse_charge_non_eu, sale_eu_goods, sale_eu_services, export, exempt, none"
+label = "Rodzaj transakcji"
+description = "Rodzaj transakcji: sprzedaż lub zakup w Szwecji, odwrotne obciążenie w UE lub poza UE, sprzedaż towarów lub usług do UE, eksport, zwolnione z VAT, bez VAT"
 
 [labels.pl.model.accounting_se_vat_code.field.treatment.options]
 sale_domestic = "Sprzedaż w Szwecji"
 purchase_domestic = "Zakup w Szwecji"
 reverse_charge_eu = "Odwrotne obciążenie, UE"
 reverse_charge_non_eu = "Odwrotne obciążenie, poza UE"
-sale_eu_goods = "Sprzedaż towarów do UE"
+sale_eu_goods = "Sprzedaż towarów do UE (WDT)"
 sale_eu_services = "Sprzedaż usług do UE"
-export = "Sprzedaż eksportowa"
-exempt = "Zwolnione"
+export = "Eksport"
+exempt = "Zwolnione z VAT"
 none = "Bez VAT"
 
 [labels.pl.model.accounting_se_vat_code.field.rate_bp]
 label = "Stawka VAT (punkty bazowe)"
-description = "Stawka VAT w punktach bazowych: 2500 oznacza 25,00 procent, 1200 12,00, 600 6,00, 0 brak"
+description = "Stawka VAT w punktach bazowych: 2500 oznacza 25,00%, 1200 to 12,00%, 600 to 6,00%, 0 to brak VAT"
 
 [labels.pl.model.accounting_se_vat_code.field.base_box_id]
 label = "Pole podstawy"
-description = "Pole, które przyjmuje kwotę netto wierszy z tym kodem; puste, gdy brak"
+description = "Pole, do którego trafia kwota netto pozycji z tym kodem; puste, gdy nie ma takiego pola"
 
 [labels.pl.model.accounting_se_vat_code.field.base_side]
 label = "Strona podstawy"
-description = "Która strona wiersza liczy się jako podstawa: credit lub debit"
+description = "Która strona pozycji stanowi podstawę: Ma czy Winien"
 
 [labels.pl.model.accounting_se_vat_code.field.base_side.options]
 credit = "Ma"
-debit = "Wn"
+debit = "Winien"
 
 [labels.pl.model.accounting_se_vat_code.field.vat_box_id]
 label = "Pole VAT"
-description = "Pole, które przyjmuje kwotę VAT zaksięgowaną na koncie VAT; puste, gdy brak"
+description = "Pole, do którego trafia kwota VAT zaksięgowana na koncie VAT; puste, gdy nie ma takiego pola"
 
 [labels.pl.model.accounting_se_vat_code.field.vat_account_id]
 label = "Konto VAT"
@@ -195,23 +195,23 @@ description = "Konto, na którym księgowana jest kwota VAT. Wybiera je użytkow
 
 [labels.pl.model.accounting_se_vat_code.field.vat_side]
 label = "Strona konta VAT"
-description = "Która strona konta VAT liczy się jako VAT dla pola: credit lub debit"
+description = "Która strona konta VAT jest VAT-em dla tego pola: Ma czy Winien"
 
 [labels.pl.model.accounting_se_vat_code.field.vat_side.options]
 credit = "Ma"
-debit = "Wn"
+debit = "Winien"
 
 [labels.pl.model.accounting_se_vat_code.field.tax_id]
 label = "Podatek"
-description = "Księgowa stawka podatku, której odpowiada kod, jeśli istnieje"
+description = "Stawka podatku w Księgowości, której odpowiada ten kod, jeśli istnieje"
 
 [labels.pl.model.accounting_se_vat_code.field.active]
 label = "Aktywny"
-description = "Czy kod można jeszcze ustawiać na nowych wierszach"
+description = "Czy ten kod można jeszcze nadawać nowym pozycjom"
 
 [labels.pl.model.accounting_se_vat_code.field.review]
 label = "Weryfikacja"
-description = "Stan weryfikacji kodu: unverified, verified. Zaczyna jako niezweryfikowany; weryfikuje tylko zatwierdzający, po sprawdzeniu z SKV 4700"
+description = "Status weryfikacji kodu: niezweryfikowany, zweryfikowany. Na początku niezweryfikowany; weryfikuje tylko zatwierdzający, po sprawdzeniu z SKV 4700"
 
 [labels.pl.model.accounting_se_vat_code.field.review.options]
 unverified = "Niezweryfikowany"
@@ -219,15 +219,15 @@ verified = "Zweryfikowany"
 
 [labels.pl.model.accounting_se_vat_code.field.verified]
 label = "Zweryfikowany"
-description = "Czy kod zweryfikował właściciel; do tego czasu fałsz"
+description = "Czy właściciel zweryfikował ten kod; do tego czasu: nie"
 
 [labels.pl.model.accounting_se_vat_code.field.verified_by]
-label = "Zweryfikował"
-description = "Nazwa logowania osoby, która zweryfikowała; zapisywana przy weryfikacji"
+label = "Zweryfikowany przez"
+description = "Login osoby, która zweryfikowała kod; zapisuje go akcja „Zweryfikuj”"
 
 [labels.pl.model.accounting_se_vat_code.field.verified_on]
-label = "Zweryfikowano dnia"
-description = "Data weryfikacji (RRRR-MM-DD); zapisywana przy weryfikacji"
+label = "Data weryfikacji"
+description = "Data weryfikacji (RRRR-MM-DD); zapisuje ją akcja „Zweryfikuj”"
 
 [labels.pl.model.accounting_se_vat_code.field.source]
 label = "Źródło"
@@ -235,31 +235,31 @@ description = "Skąd pochodzi kod i co sprawdzono, na przykład wydanie SKV 4700
 
 [labels.pl.model.accounting_se_vat_code.action.verify]
 label = "Zweryfikuj"
-description = "Oznacz kod jako sprawdzony z SKV 4700 (tylko zatwierdzający); zapisuje, kto i kiedy zweryfikował"
+description = "Oznacza kod jako sprawdzony z SKV 4700 (tylko zatwierdzający); zapisuje, kto i kiedy go zweryfikował"
 confirm = "Oznaczyć ten kod VAT jako sprawdzony z formularzem SKV 4700?"
-done = "Kod VAT sprawdzony"
+done = "Kod VAT zweryfikowany"
 
 [labels.pl.model.accounting_se_vat_code.action.unverify]
 label = "Cofnij weryfikację"
-description = "Wycofaj weryfikację kodu (tylko zatwierdzający)"
+description = "Wycofuje weryfikację kodu (tylko zatwierdzający)"
 confirm = "Wycofać weryfikację tego kodu VAT?"
 done = "Weryfikacja wycofana"
 
 [labels.pl.model.accounting_se_vat_report]
-name = "Raport VAT"
-plural = "Raporty VAT"
-description = "Raport VAT za okres, przygotowany z księgi głównej i zatwierdzony przez osobę przed użyciem. NIEZWERYFIKOWANY: ten pakiet nie porównał go z SKV 4700"
+name = "Deklaracja VAT"
+plural = "Deklaracje VAT"
+description = "Deklaracja VAT (momsrapport) za jeden okres, przygotowana z księgi głównej i zatwierdzona przez człowieka przed użyciem. NIEZWERYFIKOWANA: ten pakiet nie porównał jej z SKV 4700"
 
 [labels.pl.model.accounting_se_vat_report.guard]
-message = "Zatwierdzonej lub złożonej deklaracji VAT nie można zmienić, z wyjątkiem jej notatek."
+message = "Zatwierdzonej lub złożonej deklaracji VAT nie można zmienić, z wyjątkiem jej uwag."
 
 [labels.pl.model.accounting_se_vat_report.field.name]
-label = "Nazwa"
+label = "Okres"
 description = "Nazwa okresu, na przykład 2026-Q3"
 
 [labels.pl.model.accounting_se_vat_report.field.period_kind]
 label = "Długość okresu"
-description = "Długość okresu: month, quarter, year"
+description = "Długość okresu: miesiąc, kwartał, rok"
 
 [labels.pl.model.accounting_se_vat_report.field.period_kind.options]
 month = "Miesiąc"
@@ -275,56 +275,56 @@ label = "Ostatni dzień"
 description = "Ostatni dzień okresu (RRRR-MM-DD)"
 
 [labels.pl.model.accounting_se_vat_report.field.due_on]
-label = "Termin"
-description = "Dzień, do którego deklaracja musi wpłynąć; podaje go przygotowujący, pakiet go nie oblicza"
+label = "Termin złożenia"
+description = "Termin złożenia deklaracji; podaje go osoba przygotowująca, pakiet go nie oblicza"
 
 [labels.pl.model.accounting_se_vat_report.field.company_id]
 label = "Firma"
-description = "Firma, której dotyczy raport"
+description = "Firma, której dotyczy deklaracja"
 
 [labels.pl.model.accounting_se_vat_report.field.output_vat]
 label = "VAT należny"
-description = "VAT należny za okres w öre, suma wierszy VAT należnego"
+description = "VAT należny za okres w öre, suma pozycji VAT należnego"
 
 [labels.pl.model.accounting_se_vat_report.field.input_vat]
 label = "VAT naliczony"
-description = "Podlegający odliczeniu VAT naliczony za okres w öre, suma wierszy VAT naliczonego"
+description = "Podlegający odliczeniu VAT naliczony za okres w öre, suma pozycji VAT naliczonego"
 
 [labels.pl.model.accounting_se_vat_report.field.vat_to_pay]
 label = "VAT do zapłaty lub zwrotu"
-description = "VAT należny minus VAT naliczony w öre; ujemny oznacza zwrot (pole 49)"
+description = "VAT należny minus VAT naliczony, w öre; wartość ujemna oznacza zwrot (pole 49)"
 
 [labels.pl.model.accounting_se_vat_report.field.boxes_confirmed]
-label = "Pola potwierdzone"
-description = "Zatwierdzający potwierdza, że każde pole raportu porównano z formularzem SKV 4700 i że użyte powiązania są zweryfikowane"
+label = "Pola sprawdzone z SKV 4700"
+description = "Zatwierdzający potwierdza, że każde pole deklaracji porównano z formularzem SKV 4700 i że użyte powiązania są zweryfikowane"
 
 [labels.pl.model.accounting_se_vat_report.field.notes]
-label = "Notatki"
-description = "Uwagi przygotowującego lub zatwierdzającego"
+label = "Uwagi"
+description = "Uwagi osoby przygotowującej lub zatwierdzającej"
 
 [labels.pl.model.accounting_se_vat_report.field.state]
-label = "Stan"
-description = "Stan raportu: draft, proposed, approved, filed"
+label = "Status"
+description = "Status deklaracji: wersja robocza, zaproponowana, zatwierdzona, złożona"
 
 [labels.pl.model.accounting_se_vat_report.field.state.options]
-draft = "Szkic"
-proposed = "Zaproponowany"
-approved = "Zatwierdzony"
-filed = "Złożony"
+draft = "Wersja robocza"
+proposed = "Zaproponowana"
+approved = "Zatwierdzona"
+filed = "Złożona"
 
 [labels.pl.model.accounting_se_vat_report.action.propose]
 label = "Zaproponuj"
-description = "Zaproponuj raport do zatwierdzenia; agenci mogą to robić"
+description = "Proponuje deklarację do zatwierdzenia; agenci mogą to robić"
 done = "Zaproponowano do zatwierdzenia"
 
 [labels.pl.model.accounting_se_vat_report.action.withdraw]
 label = "Wycofaj"
-description = "Cofnij zaproponowany raport do szkicu"
-done = "Przywrócono do szkicu"
+description = "Przywraca zaproponowaną deklarację do wersji roboczej"
+done = "Przywrócono wersję roboczą"
 
 [labels.pl.model.accounting_se_vat_report.action.approve]
 label = "Zatwierdź"
-description = "Zatwierdź raport (tylko zatwierdzający; pola muszą być potwierdzone jako sprawdzone z SKV 4700)"
+description = "Zatwierdza deklarację (tylko zatwierdzający; pola muszą być potwierdzone jako sprawdzone z SKV 4700)"
 confirm = "Zatwierdzić tę deklarację VAT? Nie będzie można jej już zmienić."
 done = "Deklaracja VAT zatwierdzona"
 
@@ -332,22 +332,22 @@ done = "Deklaracja VAT zatwierdzona"
 message = "Pola nie zostały potwierdzone jako sprawdzone z SKV 4700"
 
 [labels.pl.model.accounting_se_vat_report.action.record_filed]
-label = "Zapisz złożenie"
-description = "Zapisz, że deklarację złożono w Skatteverket poza tym systemem (tylko zatwierdzający)"
+label = "Oznacz jako złożoną"
+description = "Zapisuje, że deklarację złożono w Skatteverket poza tym systemem (tylko zatwierdzający)"
 confirm = "Zapisać, że tę deklarację złożono w Skatteverket?"
-done = "Zapisano jako złożoną"
+done = "Oznaczono jako złożoną"
 
 [labels.pl.model.accounting_se_vat_report_line]
-name = "Wiersz raportu VAT"
-plural = "Wiersze raportu VAT"
-description = "Pole raportu VAT z jego kwotą"
+name = "Pozycja deklaracji VAT"
+plural = "Pozycje deklaracji VAT"
+description = "Jedno pole deklaracji VAT z jego kwotą"
 
 [labels.pl.model.accounting_se_vat_report_line.guard]
 message = "Pozycji zatwierdzonej lub złożonej deklaracji VAT nie można zmienić."
 
 [labels.pl.model.accounting_se_vat_report_line.field.report_id]
-label = "Raport"
-description = "Raport, do którego należy wiersz"
+label = "Deklaracja VAT"
+description = "Deklaracja, do której należy pozycja"
 
 [labels.pl.model.accounting_se_vat_report_line.field.box_id]
 label = "Pole"
@@ -355,13 +355,13 @@ description = "Pole VAT"
 
 [labels.pl.model.accounting_se_vat_report_line.field.kind]
 label = "Rodzaj"
-description = "Rodzaj pola, skopiowany przez przygotowującego: base, output, input, result"
+description = "Rodzaj pola, skopiowany przez osobę przygotowującą: podstawa opodatkowania, VAT należny, VAT naliczony, VAT do zapłaty lub zwrotu"
 
 [labels.pl.model.accounting_se_vat_report_line.field.kind.options]
-base = "Podstawa"
+base = "Podstawa opodatkowania"
 output = "VAT należny"
 input = "VAT naliczony"
-result = "Wynik"
+result = "VAT do zapłaty lub zwrotu"
 
 [labels.pl.model.accounting_se_vat_report_line.field.amount]
 label = "Kwota"
@@ -369,7 +369,7 @@ description = "Kwota pola w öre"
 
 [labels.pl.model.accounting_se_vat_report_line.field.vouchers]
 label = "Dowody"
-description = "Odniesienia do dowodów składających się na kwotę, po jednym w wierszu, aby kontrolujący mógł ją prześledzić"
+description = "Numery dowodów składających się na kwotę, po jednym w wierszu, aby osoba sprawdzająca mogła je prześledzić"
 
 [labels.pl.model.accounting_se_vat_box.filter.unverified]
 label = "Niezweryfikowane"

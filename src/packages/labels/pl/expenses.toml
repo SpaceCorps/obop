@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Wydatki"
-description = "Wnioski o zwrot wydatków z obiegiem wersja robocza, przesłane, zatwierdzone i opłacone. Wypłata to osobne uprawnienie. Zatwierdzenie, odrzucenie i wypłata wymagają akceptacji człowieka; agenci tylko proponują. Paragon jako zdjęcie lub skan; zatwierdzone, opłacone i odrzucone wnioski są zablokowane. Numer z serii rocznej; pracownik widzi tylko własne wnioski, kierownicy i finanse wszystkie."
-summary = "Wnioski o zwrot wydatków pracowników z obiegiem wersja robocza, przesłane, zatwierdzone, opłacone."
+description = "Wnioski pracowników o zwrot wydatków z obiegiem: wersja robocza, przesłany, zatwierdzony, wypłacony. Wypłata to osobne uprawnienie. Zatwierdzenie, odrzucenie i wypłata wymagają decyzji człowieka; agenci mogą je tylko zaproponować. Dowód zakupu jako zdjęcie lub skan. Rozpatrzonego wniosku nie można zmienić poza dowodem i danymi płatności. Numery z serii rocznej; pracownik widzi tylko swoje wnioski."
+summary = "Wnioski pracowników o zwrot wydatków z obiegiem: wersja robocza, przesłany, zatwierdzony, wypłacony."
 
 [labels.pl.model.expenses_expense]
 name = "Wydatek"
@@ -9,7 +9,7 @@ plural = "Wydatki"
 description = "Kwota wydana przez pracownika na potrzeby firmy, o której zwrot się on ubiega"
 
 [labels.pl.model.expenses_expense.guard]
-message = "Zatwierdzonego, wypłaconego lub odrzuconego wniosku nie można zmienić, z wyjątkiem paragonu i danych płatności."
+message = "Zatwierdzonego, wypłaconego lub odrzuconego wniosku nie można zmienić, z wyjątkiem dowodu zakupu i danych płatności."
 
 [labels.pl.model.expenses_expense.field.description]
 label = "Opis"
@@ -20,12 +20,12 @@ label = "Pracownik"
 description = "Nazwa użytkownika osoby składającej wniosek o zwrot wydatku; domyślnie osoba tworząca wniosek"
 
 [labels.pl.model.expenses_expense.field.submitted_by]
-label = "Złożony przez"
-description = "Nazwa użytkownika osoby, która złożyła wniosek, zapisana przez akcję Złóż; ona również nie może go zatwierdzić, chyba że samodzielne zatwierdzanie jest dozwolone"
+label = "Przesłany przez"
+description = "Nazwa użytkownika osoby, która przesłała wniosek, zapisana przez akcję „Prześlij”; ona również nie może go zatwierdzić, chyba że samodzielne zatwierdzanie jest dozwolone"
 
 [labels.pl.model.expenses_expense.field.spent_on]
 label = "Data wydatku"
-description = "Data zakupu (YYYY-MM-DD)"
+description = "Data zakupu (RRRR-MM-DD)"
 
 [labels.pl.model.expenses_expense.field.category]
 label = "Kategoria"
@@ -41,34 +41,34 @@ other = "Inne"
 
 [labels.pl.model.expenses_expense.field.amount]
 label = "Kwota"
-description = "Kwota należna pracownikowi (w jednostkach podrzędnych waluty, np. grosze)"
+description = "Kwota należna pracownikowi (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.expenses_expense.field.currency]
 label = "Waluta"
 description = "Kod waluty ISO 4217, na przykład PLN"
 
 [labels.pl.model.expenses_expense.field.receipt_note]
-label = "Notatka do paragonu"
-description = "Gdzie przechowywany jest paragon i co na nim widnieje"
+label = "Uwagi do dowodu zakupu"
+description = "Gdzie przechowywany jest dowód zakupu i co na nim widnieje"
 
 [labels.pl.model.expenses_expense.field.paid_on]
-label = "Data płatności"
-description = "Data zwrotu środków pracownikowi (YYYY-MM-DD)"
+label = "Data wypłaty"
+description = "Data zwrotu środków pracownikowi (RRRR-MM-DD)"
 
 [labels.pl.model.expenses_expense.field.payment_reference]
-label = "Referencja płatności"
-description = "Tytuł przelewu bankowego ze zwrotem"
+label = "Tytuł przelewu"
+description = "Tytuł przelewu bankowego ze zwrotem wydatku"
 
 [labels.pl.model.expenses_expense.field.state]
 label = "Status"
-description = "Status wniosku: wersja robocza, przesłane, zatwierdzone, opłacone, odrzucone"
+description = "Status wniosku: wersja robocza, przesłany, zatwierdzony, wypłacony, odrzucony"
 
 [labels.pl.model.expenses_expense.field.state.options]
 draft = "Wersja robocza"
-submitted = "Przesłane"
-approved = "Zatwierdzone"
-paid = "Opłacone"
-refused = "Odrzucone"
+submitted = "Przesłany"
+approved = "Zatwierdzony"
+paid = "Wypłacony"
+refused = "Odrzucony"
 
 [labels.pl.model.expenses_expense.action.submit]
 label = "Prześlij"
@@ -81,10 +81,10 @@ description = "Zatwierdza przesłany wniosek (tylko kierownik)"
 done = "Wniosek zatwierdzony"
 
 [labels.pl.model.expenses_expense.action.pay]
-label = "Zapłać"
-description = "Rejestruje zwrot jako opłacony (tylko dział finansów); data wypłaty to dziś, jeśli nie podano innej"
-confirm = "Zapisać ten wniosek jako zapłacony?"
-done = "Wniosek oznaczony jako zapłacony"
+label = "Wypłać"
+description = "Rejestruje zwrot jako wypłacony (tylko dział finansów); data wypłaty to dziś, jeśli nie podano innej"
+confirm = "Zapisać ten wniosek jako wypłacony?"
+done = "Wniosek oznaczony jako wypłacony"
 
 [labels.pl.model.expenses_expense.action.refuse]
 label = "Odrzuć"
@@ -97,8 +97,8 @@ label = "Numer"
 description = "Numer wniosku, np. EXP-2026-0042, nadawany przy utworzeniu wniosku; seria zaczyna się od nowa każdego roku"
 
 [labels.pl.model.expenses_expense.field.receipt]
-description = "Zdjęcie lub skan paragonu (PDF lub obraz); do pobrania tylko dla osób, które mogą czytać wniosek"
-label = "Paragon"
+description = "Zdjęcie lub skan dowodu zakupu (PDF lub obraz); mogą go pobrać tylko osoby, które mają dostęp do wniosku"
+label = "Dowód zakupu"
 
 [labels.pl.model.expenses_expense.section.expense]
 label = "Wydatek"
@@ -107,7 +107,7 @@ label = "Wydatek"
 label = "Notatki"
 
 [labels.pl.model.expenses_expense.section.claimed_by]
-label = "Zgłaszający"
+label = "Wnioskodawca"
 
 [labels.pl.model.expenses_expense.section.payment]
 label = "Płatność"
@@ -119,4 +119,4 @@ label = "Moje wnioski"
 label = "Do zatwierdzenia"
 
 [labels.pl.model.expenses_expense.filter.to_pay]
-label = "Do zapłaty"
+label = "Do wypłaty"
