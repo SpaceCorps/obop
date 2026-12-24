@@ -1,7 +1,7 @@
 [labels.sv.module]
 name = "Kassa"
-description = "Butikskassor: kassakonfiguration, kassapass, order med rader och betalningar. Återbetalning och stängning av pass kräver en chefs godkännande. Totaler beräknas, kvitton får ett årligt löpnummer, betalning nekas tills totalen är täckt och skapar lagerrörelseutkast. Inställningarna för kassakontroll och återbetalning sparas bara; inget kontrollerar dem. Lagra aldrig kortnummer. Kräver Produkter."
-summary = "Butikskassor: kassapass, order med rader och betalningar. Återbetalning och stängning kräver godkännande."
+description = "Butikskassor med kassapass, försäljningar och betalningar. Återbetalning och stängning av pass kräver en chefs godkännande. Summorna räknas ut, kvittona får en obruten årlig nummerserie, och betalning nekas tills beloppet är täckt och skapar utkast till lagerrörelser. Inställningarna för kassakontroll och återbetalning sparas bara; inget kontrollerar dem. Lagra aldrig kortnummer. Kräver Produkter."
+summary = "Butikskassor: kassapass, försäljningar med rader och betalningar. Återbetalning och stängning kräver godkännande."
 
 [labels.sv.model.pos_config]
 name = "Kassa"
@@ -14,7 +14,7 @@ description = "Kassans eller butikens namn, till exempel Butiken på Storgatan"
 
 [labels.sv.model.pos_config.field.currency]
 label = "Valuta"
-description = "Valutakod enligt ISO 4217, till exempel SEK"
+description = "Valutakod enligt ISO 4217, till exempel SEK; instansens valuta om inget anges"
 
 [labels.sv.model.pos_config.field.receipt_header]
 label = "Kvittohuvud"
@@ -25,7 +25,7 @@ label = "Kassakontroll"
 description = "Om kontanterna i kassalådan ska räknas vid öppning och stängning; sparas bara, inget kontrollerar det"
 
 [labels.sv.model.pos_config.field.default_opening_cash]
-label = "Ingående kassa (standard)"
+label = "Växelkassa (standard)"
 description = "Kontanter som normalt lämnas kvar i kassalådan över natten (valutans minsta enhet)"
 
 [labels.sv.model.pos_config.field.allow_refunds]
@@ -50,23 +50,23 @@ description = "Kassan som kassapasset tillhör"
 
 [labels.sv.model.pos_session.field.cashier]
 label = "Kassör"
-description = "Namn på kassören som öppnade kassapasset"
+description = "Namn på kassören som öppnade kassapasset; den som öppnar det om inget anges"
 
 [labels.sv.model.pos_session.field.opened_on]
-label = "Öppnad den"
+label = "Öppnat den"
 description = "Dagen då kassapasset öppnades (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.pos_session.field.closed_on]
-label = "Stängd den"
+label = "Stängt den"
 description = "Dagen då kassapasset stängdes (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.pos_session.field.opening_cash]
-label = "Ingående kassa"
-description = "Kontanter som räknades i lådan vid öppning (minsta valutaenhet); om inget anges, beloppet som räknades när kassan senast stängdes, annars kassans vanliga växelkassa"
+label = "Ingående växelkassa"
+description = "Kontanter som räknades i kassalådan vid öppning (valutans minsta enhet); om inget anges beloppet som räknades när kassan senast stängdes, annars kassans vanliga växelkassa"
 
 [labels.sv.model.pos_session.field.expected_cash]
 label = "Förväntad kassa"
-description = "Kontanter som lådan ska innehålla vid stängning: växelkassan plus kontantbetalningarna för passets betalda försäljningar, minus kontanterna för försäljningar från stängda pass som återbetalats i det; för ett stängt pass beloppet det stängdes med"
+description = "Kontanter som ska finnas i kassalådan vid stängning: ingående växelkassa plus kontantbetalningarna för passets betalda försäljningar, minus kontanterna för försäljningar från stängda pass som återbetalats i det; för ett stängt pass beloppet det stängdes med"
 
 [labels.sv.model.pos_session.field.closing_cash]
 label = "Utgående kassa"
@@ -74,7 +74,7 @@ description = "Kontanter som faktiskt räknades i kassalådan vid stängning"
 
 [labels.sv.model.pos_session.field.cash_difference]
 label = "Kassadifferens"
-description = "Stängningskassa minus förväntad kassa när stängningskassan har räknats; negativt betyder att pengar saknas"
+description = "Utgående kassa minus förväntad kassa när kontanterna har räknats; negativt betyder att pengar saknas"
 
 [labels.sv.model.pos_session.field.note]
 label = "Anteckning"
@@ -89,9 +89,9 @@ open = "Öppet"
 closed = "Stängt"
 
 [labels.sv.model.pos_session.action.close]
-label = "Stäng"
+label = "Stäng kassapass"
 description = "Stäng kassapasset när kassalådan har räknats (endast chef)"
-confirm = "Stänga det här passet? Räkna kontanterna i lådan först; ett stängt pass kan inte ändras."
+confirm = "Stänga det här kassapasset? Räkna kontanterna i kassalådan först; ett stängt pass kan inte ändras."
 done = "Passet stängt"
 
 [labels.sv.model.pos_session.action.close.assert.difference_explained]
@@ -103,31 +103,31 @@ plural = "Försäljningar"
 description = "En försäljning som slagits in i en kassa"
 
 [labels.sv.model.pos_order.guard]
-message = "En betald, återbetald eller avbruten försäljning kan inte ändras. Återbetala den för att häva den."
+message = "En betald, återbetald eller makulerad försäljning kan inte ändras. Gör en återbetalning för att ångra den."
 
 [labels.sv.model.pos_order.field.session_id]
 label = "Kassapass"
-description = "Kassapasset som försäljningen gjordes i"
+description = "Kassapasset som försäljningen gjordes i; det enda öppna passet om inget anges"
 
 [labels.sv.model.pos_order.field.receipt_number]
 label = "Kvittonummer"
-description = "Nummer som skrivs ut på kvittot, som R-2026-000042: en serie utan luckor som börjar om varje år, tilldelas när försäljningen skapas"
+description = "Nummer som skrivs ut på kvittot, till exempel R-2026-000042: en obruten serie som börjar om varje år; tilldelas när försäljningen skapas"
 
 [labels.sv.model.pos_order.field.ordered_on]
-label = "Orderdatum"
+label = "Försäljningsdatum"
 description = "Försäljningsdagen (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.pos_order.field.customer_id]
 label = "Kund"
-description = "Kunden, när en sådan har identifierats"
+description = "Kunden, när den är känd"
 
 [labels.sv.model.pos_order.field.tax_total]
-label = "Skatt totalt"
-description = "Skatt som ingår i totalbeloppet (valutans minsta enhet)"
+label = "Moms"
+description = "Moms som ingår i totalbeloppet (valutans minsta enhet)"
 
 [labels.sv.model.pos_order.field.total]
 label = "Totalt"
-description = "Totalt belopp som kunden betalat inklusive skatt: summan av radsummorna (valutans minsta enhet)"
+description = "Totalt belopp som kunden betalat inklusive moms: summan av radsummorna (valutans minsta enhet)"
 
 [labels.sv.model.pos_order.field.note]
 label = "Anteckning"
@@ -135,22 +135,22 @@ description = "Kommentar om försäljningen"
 
 [labels.sv.model.pos_order.field.state]
 label = "Status"
-description = "Försäljningens status: utkast, betald, återbetald, annullerad"
+description = "Försäljningens status: utkast, betald, återbetald, makulerad"
 
 [labels.sv.model.pos_order.field.state.options]
 draft = "Utkast"
 paid = "Betald"
 refunded = "Återbetald"
-cancelled = "Annullerad"
+cancelled = "Makulerad"
 
 [labels.sv.model.pos_order.action.pay]
-label = "Betala"
-description = "Försäljningen är helt betald: nekas tills betalningarna täcker totalbeloppet; skapar ett lagerrörelseutkast per rad (kräver gruppen inventory.user)"
+label = "Ta betalt"
+description = "Försäljningen är helt betald: nekas tills betalningarna täcker totalbeloppet; skapar ett utkast till lagerrörelse per rad (kräver gruppen inventory.user)"
 done = "Försäljningen betald"
 
 [labels.sv.model.pos_order.action.cancel]
-label = "Annullera"
-description = "Annullera en försäljning som aldrig betalades"
+label = "Makulera"
+description = "Makulera en försäljning som aldrig betalades"
 confirm = "Makulera den här försäljningen? Den behåller sitt kvittonummer och kan inte ändras efteråt."
 
 [labels.sv.model.pos_order.action.refund]
@@ -165,10 +165,10 @@ plural = "Försäljningsrader"
 description = "En produktrad i en försäljning"
 
 [labels.sv.model.pos_order_line.guard]
-message = "Raderna i en betald, återbetald eller avbruten försäljning kan inte ändras."
+message = "Raderna i en betald, återbetald eller makulerad försäljning kan inte ändras."
 
 [labels.sv.model.pos_order_line.field.order_id]
-label = "Order"
+label = "Försäljning"
 description = "Försäljningen som raden tillhör"
 
 [labels.sv.model.pos_order_line.field.product_id]
@@ -177,23 +177,23 @@ description = "Den sålda produkten"
 
 [labels.sv.model.pos_order_line.field.description]
 label = "Beskrivning"
-description = "Text som visas på kvittot"
+description = "Text som visas på kvittot; produktens namn om inget anges"
 
 [labels.sv.model.pos_order_line.field.quantity]
 label = "Antal"
 description = "Antal sålda enheter"
 
 [labels.sv.model.pos_order_line.field.unit_price]
-label = "Styckpris"
-description = "Pris per enhet inklusive skatt (valutans minsta enhet)"
+label = "À-pris"
+description = "Pris per enhet inklusive moms (valutans minsta enhet); produktens försäljningspris om inget anges"
 
 [labels.sv.model.pos_order_line.field.discount_bp]
-label = "Rabatt (baspunkter)"
+label = "Rabatt"
 description = "Rabatt i baspunkter: 1000 är 10,00 procent"
 
 [labels.sv.model.pos_order_line.field.subtotal]
 label = "Delsumma"
-description = "Radsumma efter rabatt: antal gånger styckpris minus rabatten (valutans minsta enhet)"
+description = "Radsumma efter rabatt: antal gånger à-pris minus rabatten (valutans minsta enhet)"
 
 [labels.sv.model.pos_payment]
 name = "Betalning"
@@ -201,18 +201,18 @@ plural = "Betalningar"
 description = "En betalning mottagen för en försäljning; en försäljning kan betalas med flera betalsätt"
 
 [labels.sv.model.pos_payment.guard]
-message = "Betalningarna i en betald, återbetald eller avbruten försäljning kan inte ändras."
+message = "Betalningarna i en betald, återbetald eller makulerad försäljning kan inte ändras."
 
 [labels.sv.model.pos_payment.field.order_id]
-label = "Order"
+label = "Försäljning"
 description = "Försäljningen som betalningen avser"
 
 [labels.sv.model.pos_payment.field.method]
 label = "Betalsätt"
-description = "Hur kunden betalade: kontant, kort, banköverföring, presentkort, övrigt"
+description = "Hur kunden betalade: kontanter, kort, banköverföring, presentkort, övrigt"
 
 [labels.sv.model.pos_payment.field.method.options]
-cash = "Kontant"
+cash = "Kontanter"
 card = "Kort"
 bank_transfer = "Banköverföring"
 voucher = "Presentkort"
@@ -232,37 +232,37 @@ description = "Referens från kortterminalen eller betaltjänsten; aldrig ett ko
 
 [labels.sv.model.pos_order.field.stock_location_id]
 label = "Lagerplats"
-description = "Varifrån varorna lämnar lagret; betalningen skapar lagerflyttarna från den här platsen; om inget anges, passets lagerplats"
+description = "Lagerplatsen som varorna lämnar; betalningen skapar lagerrörelserna från den här platsen; passets lagerplats om inget anges"
 
 [labels.sv.model.pos_order.action.pay.assert.covered]
-message = "Betalningarna täcker inte försäljningens summa: lägg till en betalning för resten"
+message = "Betalningarna täcker inte försäljningens totalbelopp: lägg till en betalning för resten"
 
 [labels.sv.model.pos_config.field.stock_location_id]
 label = "Lagerplats"
-description = "Varifrån varorna som säljs i den här kassan lämnar lagret; dess pass och försäljningar tar den, och när en försäljning betalas skapas då lagerflyttarna"
+description = "Lagerplatsen som varorna i den här kassan säljs från; kassans pass och försäljningar använder den, och när en försäljning betalas skapas lagerrörelserna"
 
 [labels.sv.model.pos_session.field.closed_expected_cash]
 label = "Förväntad kassa vid stängning"
-description = "Den förväntade kassan när passet stängdes, sparad av åtgärden Stäng; ett stängt pass förväntade kassa och kassadifferens läses från den"
+description = "Den förväntade kassan när passet stängdes, sparad av åtgärden Stäng; ett stängt pass läser sin förväntade kassa och kassadifferens härifrån"
 
 [labels.sv.model.pos_session.field.closed_at]
-label = "Stängd"
-description = "När passet stängdes (UTC); kassans senast stängda pass föreslår nästa öppningskassa"
+label = "Stängt"
+description = "När passet stängdes (UTC); kassans senast stängda pass föreslår nästa ingående växelkassa"
 
 [labels.sv.model.pos_session.field.stock_location_id]
 label = "Lagerplats"
-description = "Varifrån varorna som säljs under det här passet lämnar lagret; om inget anges, kassans lagerplats"
+description = "Lagerplatsen som varorna under det här passet säljs från; kassans lagerplats om inget anges"
 
 [labels.sv.model.pos_order.field.cash_paid]
 label = "Betalt kontant"
-description = "Den del av betalningarna som gjordes kontant (minsta valutaenhet)"
+description = "Den del av betalningarna som gjordes kontant (valutans minsta enhet)"
 
 [labels.sv.model.pos_order.field.refund_session_id]
-label = "Återbetald i pass"
-description = "Passet vars kassalåda betalade ut kontanterna för en återbetalning, satt av servern när en försäljning från ett stängt pass återbetalas: passet som då är öppet i försäljningens kassa; tomt när försäljningens eget pass fortfarande var öppet"
+label = "Återbetald i kassapass"
+description = "Passet vars kassalåda betalade ut kontanterna för en återbetalning. Servern fyller i det när en försäljning från ett stängt pass återbetalas: passet som då är öppet i försäljningens kassa; tomt när försäljningens eget pass fortfarande var öppet"
 
 [labels.sv.model.pos_session.section.cash_count]
 label = "Kassaräkning"
 
 [labels.sv.model.pos_session.filter.open]
-label = "Öppna"
+label = "Öppna pass"

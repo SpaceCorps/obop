@@ -1,12 +1,12 @@
 [labels.sv.module]
 name = "Abonnemang"
-description = "Återkommande planer och kundabonnemang med flödet provperiod, aktivt, förfallet och annullerat. Det registrerar nästa fakturadatum men skapar inga fakturor på egen hand."
-summary = "Återkommande planer och kundabonnemang med flödet provperiod, aktivt, förfallet och annullerat."
+description = "Återkommande planer och kundabonnemang med flödet provperiod, aktivt, obetalt och uppsagt. Nästa fakturadatum registreras, men inga fakturor skapas automatiskt."
+summary = "Återkommande planer och kundabonnemang med flödet provperiod, aktivt, obetalt och uppsagt."
 
 [labels.sv.model.subscriptions_plan]
 name = "Plan"
 plural = "Planer"
-description = "Ett återkommande erbjudande som kunder kan prenumerera på"
+description = "Ett återkommande erbjudande som kunder kan teckna abonnemang på"
 
 [labels.sv.model.subscriptions_plan.field.name]
 label = "Namn"
@@ -27,7 +27,7 @@ yearly = "Årsvis"
 
 [labels.sv.model.subscriptions_plan.field.price]
 label = "Pris"
-description = "Standardpris per faktureringsintervall (valutans minsta enhet, till exempel ören)"
+description = "Standardpris per faktureringsintervall (valutans minsta enhet, till exempel öre)"
 
 [labels.sv.model.subscriptions_plan.field.trial_days]
 label = "Provperiod (dagar)"
@@ -43,7 +43,7 @@ plural = "Abonnemang"
 description = "En kunds återkommande abonnemang på en plan"
 
 [labels.sv.model.subscriptions_subscription.guard]
-message = "Ett avslutat abonnemang kan inte ändras. Starta ett nytt abonnemang i stället."
+message = "Ett uppsagt abonnemang kan inte ändras. Starta ett nytt abonnemang i stället."
 
 [labels.sv.model.subscriptions_subscription.field.customer_id]
 label = "Kund"
@@ -54,7 +54,7 @@ label = "Plan"
 description = "Planen som abonnemanget gäller"
 
 [labels.sv.model.subscriptions_subscription.field.started_on]
-label = "Startad den"
+label = "Startdatum"
 description = "Datum då abonnemanget började (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.subscriptions_subscription.field.trial_ends_on]
@@ -67,65 +67,65 @@ description = "Datum då nästa faktura ska skickas (ÅÅÅÅ-MM-DD), anges för
 
 [labels.sv.model.subscriptions_subscription.field.recurring_amount]
 label = "Återkommande belopp"
-description = "Belopp som faktureras varje intervall efter rabatter (valutans minsta enhet, till exempel ören)"
+description = "Belopp som faktureras varje intervall efter rabatter (valutans minsta enhet, till exempel öre); planens pris om inget anges"
 
 [labels.sv.model.subscriptions_subscription.field.currency]
 label = "Valuta"
-description = "Valutakod enligt ISO 4217, till exempel SEK"
+description = "Valutakod enligt ISO 4217, till exempel SEK; instansens valuta om inget anges"
 
 [labels.sv.model.subscriptions_subscription.field.seats]
-label = "Platser"
+label = "Licenser"
 description = "Antal licenser eller användare som ingår"
 
 [labels.sv.model.subscriptions_subscription.field.cancel_reason]
-label = "Annulleringsorsak"
+label = "Orsak till uppsägning"
 description = "Varför kunden sade upp abonnemanget"
 
 [labels.sv.model.subscriptions_subscription.field.state]
 label = "Status"
-description = "Abonnemangets status: provperiod, aktivt, förfallet, annullerat"
+description = "Abonnemangets status: provperiod, aktivt, obetalt, uppsagt"
 
 [labels.sv.model.subscriptions_subscription.field.state.options]
 trial = "Provperiod"
 active = "Aktivt"
-past_due = "Förfallet"
-cancelled = "Annullerat"
+past_due = "Obetalt"
+cancelled = "Uppsagt"
 
 [labels.sv.model.subscriptions_subscription.action.activate]
 label = "Aktivera"
 description = "Starta faktureringen när provperioden är slut"
 
 [labels.sv.model.subscriptions_subscription.action.mark_past_due]
-label = "Markera som förfallet"
-description = "Flagga ett aktivt abonnemang vars betalning misslyckades"
+label = "Markera som obetalt"
+description = "Markera ett aktivt abonnemang vars betalning misslyckades"
 
 [labels.sv.model.subscriptions_subscription.action.recover]
 label = "Återuppta"
-description = "Gör ett förfallet abonnemang aktivt igen efter betalning"
+description = "Gör ett obetalt abonnemang aktivt igen efter betalning"
 
 [labels.sv.model.subscriptions_subscription.action.cancel_trial]
-label = "Avbryt provperiod"
-description = "Avbryt ett abonnemang under provperioden"
-confirm = "Säga upp den här prenumerationen? Den kan inte ändras efteråt."
+label = "Säg upp"
+description = "Säg upp ett abonnemang under provperioden"
+confirm = "Säga upp det här abonnemanget? Det kan inte ändras efteråt."
 
 [labels.sv.model.subscriptions_subscription.action.cancel]
-label = "Annullera"
-description = "Annullera ett aktivt abonnemang"
-confirm = "Säga upp den här prenumerationen? Den kan inte ändras efteråt."
+label = "Säg upp"
+description = "Säg upp ett aktivt abonnemang"
+confirm = "Säga upp det här abonnemanget? Det kan inte ändras efteråt."
 
 [labels.sv.model.subscriptions_subscription.action.cancel_overdue]
-label = "Annullera förfallet"
-description = "Annullera ett förfallet abonnemang"
-confirm = "Säga upp den här prenumerationen? Den kan inte ändras efteråt."
+label = "Säg upp"
+description = "Säg upp ett obetalt abonnemang"
+confirm = "Säga upp det här abonnemanget? Det kan inte ändras efteråt."
 
 [labels.sv.model.subscriptions_subscription.section.billing]
 label = "Fakturering"
 
 [labels.sv.model.subscriptions_subscription.section.cancellation]
-label = "Annullering"
+label = "Uppsägning"
 
 [labels.sv.model.subscriptions_subscription.filter.trial_ends_this_week]
-label = "Provperioden slutar denna vecka"
+label = "Provperioden slutar den här veckan"
 
 [labels.sv.model.subscriptions_subscription.filter.invoice_due]
 label = "Ska faktureras"

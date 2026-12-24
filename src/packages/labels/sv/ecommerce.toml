@@ -1,13 +1,13 @@
 [labels.sv.module]
 name = "E-handel"
-description = "En webbutik: kategorier, erbjudanden med bilder och översättningar, leveranssätt, rabattkoder, skattesatser och webbeställningar. Servern drar av lagret, tillämpar rabatter och skatter och räknar ut priserna själv. Betalning med banköverföring, kort (Stripe Checkout) eller i demoläge. Återbetalningar kräver en chef. Kunduppgifter är aldrig offentliga. Kräver paketet Produkter."
+description = "En webbutik: kategorier, butiksartiklar med bilder och översättningar, leveranssätt, rabattkoder, momssatser och webborder. Servern drar av lagret, tillämpar rabatter och moms och räknar ut priserna själv. Betalning med banköverföring, kort (Stripe Checkout) eller i demoläge. Återbetalningar kräver en chefs godkännande. Kunduppgifter är aldrig offentliga. Kräver paketet Produkter."
 
 summary = "En webbutik: artiklar, leverans, rabattkoder och webborder, med en publik butik när webbplatsen är på."
 
 [labels.sv.model.ecommerce_category]
 name = "Kategori"
 plural = "Kategorier"
-description = "En grupp av artiklar som visas tillsammans i butiken"
+description = "En grupp av butiksartiklar som visas tillsammans i butiken"
 
 [labels.sv.model.ecommerce_category.field.name]
 label = "Namn"
@@ -26,7 +26,7 @@ label = "Ordningsföljd"
 description = "Ordning bland kategorierna, lägst först"
 
 [labels.sv.model.ecommerce_category.field.published]
-label = "Publicerad"
+label = "Visa i butiken"
 description = "Om kategorin syns för kunderna"
 
 [labels.sv.model.ecommerce_listing]
@@ -36,11 +36,11 @@ description = "En produkt så som den visas i webbutiken"
 
 [labels.sv.model.ecommerce_listing.field.product_id]
 label = "Produkt"
-description = "Produkten som säljs online"
+description = "Produkten som säljs i webbutiken"
 
 [labels.sv.model.ecommerce_listing.field.title]
 label = "Titel"
-description = "Titeln som visas i butiken"
+description = "Titeln som visas i butiken; produktens namn om inget anges"
 
 [labels.sv.model.ecommerce_listing.field.slug]
 label = "URL-slug"
@@ -56,14 +56,14 @@ description = "Beskrivning som visas på produktsidan, i Markdown"
 
 [labels.sv.model.ecommerce_listing.field.category_id]
 label = "Kategori"
-description = "Kategorin som artikeln visas under"
+description = "Kategorin som butiksartikeln visas under"
 
 [labels.sv.model.ecommerce_listing.field.price]
 label = "Pris"
-description = "Butikspris inklusive skatt (valutans minsta enhet, till exempel ören)"
+description = "Pris i butiken inklusive moms (valutans minsta enhet, till exempel öre); produktens försäljningspris om inget anges"
 
 [labels.sv.model.ecommerce_listing.field.compare_at_price]
-label = "Jämförpris"
+label = "Tidigare pris"
 description = "Tidigare pris som visas överstruket (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_listing.field.currency]
@@ -72,24 +72,24 @@ description = "Valutakod enligt ISO 4217 för priserna, till exempel SEK; tomt b
 
 [labels.sv.model.ecommerce_listing.field.sku]
 label = "Artikelnummer (SKU)"
-description = "Artikelnummer som visas på produktsidan"
+description = "Artikelnummer som visas på produktsidan; produktens artikelnummer om inget anges"
 
 [labels.sv.model.ecommerce_listing.field.stock_policy]
-label = "Lagerpolicy"
-description = "Vad som händer när lagret är slut: always_available (alltid tillgänglig), block_when_out (spärra vid slut), allow_backorder (tillåt restorder)"
+label = "Lagerregel"
+description = "Vad som händer när varan är slut i lager: alltid tillgänglig, spärra köp eller tillåt restorder"
 
 [labels.sv.model.ecommerce_listing.field.stock_policy.options]
 always_available = "Alltid tillgänglig"
-block_when_out = "Spärra vid slut i lager"
+block_when_out = "Spärra köp när varan är slut"
 allow_backorder = "Tillåt restorder"
 
 [labels.sv.model.ecommerce_listing.field.stock_quantity]
 label = "Lagersaldo"
-description = "Antal i lager, tillsammans med lagerregeln. Varje beställning drar av sina enheter i kassan, och en avbruten, utgången eller återbetald beställning lägger tillbaka dem; justera för hand efter en inventering"
+description = "Antal i lager, används tillsammans med lagerregeln. Varje order drar av sina enheter i kassan, och en annullerad, utgången eller återbetald order lägger tillbaka dem; rätta för hand efter en inventering"
 
 [labels.sv.model.ecommerce_listing.field.published]
-label = "Publicerad"
-description = "Om artikeln syns för kunderna"
+label = "Visa i butiken"
+description = "Om butiksartikeln syns för kunderna"
 
 [labels.sv.model.ecommerce_listing_translation]
 name = "Översättning av butiksartikel"
@@ -98,7 +98,7 @@ description = "En butiksartikel översatt till ett annat språk"
 
 [labels.sv.model.ecommerce_listing_translation.field.listing_id]
 label = "Butiksartikel"
-description = "Artikeln som översättningen gäller"
+description = "Butiksartikeln som översättningen gäller"
 
 [labels.sv.model.ecommerce_listing_translation.field.lang]
 label = "Språk"
@@ -119,7 +119,7 @@ description = "Översatt titel"
 
 [labels.sv.model.ecommerce_listing_translation.field.summary]
 label = "Sammanfattning"
-description = "Översatt korttext"
+description = "Översatt text på produktkortet"
 
 [labels.sv.model.ecommerce_listing_translation.field.description]
 label = "Beskrivning"
@@ -127,12 +127,12 @@ description = "Översatt beskrivning i Markdown"
 
 [labels.sv.model.ecommerce_listing_translation.field.published]
 label = "Publicerad"
-description = "Om översättningen visas; den nås bara medan dess artikel är publicerad"
+description = "Om översättningen visas; den nås bara medan dess butiksartikel är publicerad"
 
 [labels.sv.model.ecommerce_shipping_method]
 name = "Leveranssätt"
 plural = "Leveranssätt"
-description = "Ett sätt att leverera ordrar, med pris"
+description = "Ett sätt att leverera order, med pris"
 
 [labels.sv.model.ecommerce_shipping_method.field.name]
 label = "Namn"
@@ -144,11 +144,11 @@ description = "Transportören som levererar, till exempel DHL"
 
 [labels.sv.model.ecommerce_shipping_method.field.price]
 label = "Pris"
-description = "Leveranspris (valutans minsta enhet)"
+description = "Fraktpris (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_shipping_method.field.free_over]
 label = "Fri frakt över"
-description = "Ordertotal över vilken leveransen är gratis (valutans minsta enhet); tomt betyder aldrig"
+description = "Ordersumma över vilken frakten är gratis (valutans minsta enhet); tomt betyder aldrig"
 
 [labels.sv.model.ecommerce_shipping_method.field.delivery_days]
 label = "Leveranstid (dagar)"
@@ -161,15 +161,15 @@ description = "Om kunderna kan välja det"
 [labels.sv.model.ecommerce_discount_code]
 name = "Rabattkod"
 plural = "Rabattkoder"
-description = "En kod som kunden anger i kassan för att få avdrag"
+description = "En kod som kunden anger i kassan för att få rabatt"
 
 [labels.sv.model.ecommerce_discount_code.field.code]
 label = "Kod"
-description = "Koden som kunderna skriver in, till exempel VAR10"
+description = "Koden som kunderna skriver in, till exempel SOMMAR10"
 
 [labels.sv.model.ecommerce_discount_code.field.kind]
 label = "Typ"
-description = "Typ av avdrag: procent eller fast belopp"
+description = "Typ av rabatt: procent eller fast belopp"
 
 [labels.sv.model.ecommerce_discount_code.field.kind.options]
 percent = "Procent"
@@ -177,15 +177,15 @@ fixed = "Fast belopp"
 
 [labels.sv.model.ecommerce_discount_code.field.value]
 label = "Värde"
-description = "Avdrag: baspunkter för procent (1000 är 10,00 procent), valutans minsta enhet för fast belopp"
+description = "Rabatten: baspunkter för procent (1000 är 10,00 procent), valutans minsta enhet för fast belopp"
 
 [labels.sv.model.ecommerce_discount_code.field.starts_on]
-label = "Börjar den"
-description = "Första dagen koden fungerar (ÅÅÅÅ-MM-DD)"
+label = "Startdatum"
+description = "Första dagen koden gäller (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.ecommerce_discount_code.field.ends_on]
-label = "Slutar den"
-description = "Sista dagen koden fungerar (ÅÅÅÅ-MM-DD)"
+label = "Slutdatum"
+description = "Sista dagen koden gäller (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.ecommerce_discount_code.field.max_uses]
 label = "Max antal användningar"
@@ -193,11 +193,11 @@ description = "Hur många gånger koden får användas totalt; tomt betyder obeg
 
 [labels.sv.model.ecommerce_discount_code.field.used_count]
 label = "Antal användningar"
-description = "Hur många gånger den har använts. Butiken räknar en användning när beställningen läggs och ger tillbaka den om beställningen avbryts eller aldrig betalas"
+description = "Hur många gånger den har använts. Butiken räknar en användning när ordern läggs och räknar bort den om ordern annulleras eller aldrig betalas"
 
 [labels.sv.model.ecommerce_discount_code.field.minimum_order]
 label = "Minsta ordervärde"
-description = "Minsta ordertotal som koden gäller för (valutans minsta enhet)"
+description = "Lägsta ordersumma som koden gäller för (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_discount_code.field.active]
 label = "Aktiv"
@@ -206,14 +206,14 @@ description = "Om koden kan användas"
 [labels.sv.model.ecommerce_order]
 name = "Webborder"
 plural = "Webborder"
-description = "En order som lagts online"
+description = "En order som lagts i webbutiken"
 
 [labels.sv.model.ecommerce_order.guard]
-message = "En levererad, avbruten eller återbetald order kan inte ändras, bara dess kontakt och spårningsnummer."
+message = "En levererad, annullerad eller återbetald order kan inte ändras, bara dess kontakt och spårningsnummer."
 
 [labels.sv.model.ecommerce_order.field.number]
 label = "Nummer"
-description = "Ordernummer som visas för kunden. Fritext: paket kan inte generera nummerserier; den publika kassan skapar ett slumpmässigt nummer"
+description = "Ordernummer som visas för kunden. Fritext: paket kan inte skapa nummerserier; webbutikens kassa ger ett slumpmässigt nummer"
 
 [labels.sv.model.ecommerce_order.field.customer_email]
 label = "Kundens e-post"
@@ -224,12 +224,12 @@ label = "Kundens namn"
 description = "Kundens namn"
 
 [labels.sv.model.ecommerce_order.field.customer_id]
-label = "Kund"
-description = "Motsvarande kontakt, när kunden är känd"
+label = "Kontakt"
+description = "Kontakten som hör till kunden, när den är känd"
 
 [labels.sv.model.ecommerce_order.field.shipping_address]
 label = "Leveransadress"
-description = "Adress dit ordern levereras"
+description = "Adressen som ordern levereras till"
 
 [labels.sv.model.ecommerce_order.field.billing_address]
 label = "Fakturaadress"
@@ -241,10 +241,10 @@ description = "Det valda leveranssättet"
 
 [labels.sv.model.ecommerce_order.field.discount_code_id]
 label = "Rabattkod"
-description = "Rabattkoden som användes, om någon"
+description = "Rabattkoden som användes, om det fanns någon"
 
 [labels.sv.model.ecommerce_order.field.placed_on]
-label = "Lagd den"
+label = "Orderdatum"
 description = "Dagen då ordern lades (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.ecommerce_order.field.currency]
@@ -253,23 +253,23 @@ description = "Valutakod enligt ISO 4217, till exempel SEK"
 
 [labels.sv.model.ecommerce_order.field.subtotal]
 label = "Delsumma"
-description = "Summan av raderna till erbjudandens priser (minsta valutaenhet, beräknas av butiken i kassan)"
+description = "Summan av raderna till butiksartiklarnas priser (valutans minsta enhet; butiken räknar ut den i kassan)"
 
 [labels.sv.model.ecommerce_order.field.discount_total]
-label = "Rabatt totalt"
+label = "Rabatt"
 description = "Avdrag från rabattkoden (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_order.field.shipping_total]
-label = "Frakt totalt"
+label = "Frakt"
 description = "Fraktavgift (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_order.field.tax_total]
-label = "Skatt totalt"
-description = "All skatt på beställningen, både den del som ingår i priserna och den som läggs ovanpå (minsta valutaenhet)"
+label = "Moms"
+description = "All moms på ordern, både den del som ingår i priserna och den som läggs ovanpå (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_order.field.total]
 label = "Totalt"
-description = "Beloppet kunden betalar: rader minus rabatten plus leverans plus skatt som läggs ovanpå (minsta valutaenhet)"
+description = "Beloppet kunden betalar: raderna minus rabatten, plus frakten och den moms som läggs ovanpå (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_order.field.payment_reference]
 label = "Betalningsreferens"
@@ -281,7 +281,7 @@ description = "Transportörens spårningsnummer"
 
 [labels.sv.model.ecommerce_order.field.access_token]
 label = "Åtkomsttoken"
-description = "Hemlig länktoken som låter kunden som lade en publik order se bekräftelsesidan. Ingen kan läsa tillbaka den"
+description = "Hemlig token i länken som låter kunden som lade ordern se bekräftelsesidan. Ingen kan läsa ut den i efterhand"
 
 [labels.sv.model.ecommerce_order.field.state]
 label = "Status"
@@ -301,31 +301,31 @@ description = "Betalningen har kommit in"
 done = "Markerad som betald"
 
 [labels.sv.model.ecommerce_order.action.ship]
-label = "Skicka"
+label = "Markera som skickad"
 description = "Paketet lämnades till transportören"
-confirm = "Markera den här beställningen som skickad? Lägg först till spårningsnumret om det finns ett."
-done = "Skickad"
+confirm = "Markera den här ordern som skickad? Lägg först till spårningsnumret om det finns ett."
+done = "Markerad som skickad"
 
 [labels.sv.model.ecommerce_order.action.deliver]
-label = "Leverera"
-description = "Paketet nådde kunden"
-done = "Levererad"
+label = "Markera som levererad"
+description = "Paketet har kommit fram till kunden"
+done = "Markerad som levererad"
 
 [labels.sv.model.ecommerce_order.action.cancel]
 label = "Annullera"
 description = "Annullera en order som aldrig betalades"
-confirm = "Avbryta den här beställningen? Lagret går tillbaka till annonserna och den kan inte längre ändras."
+confirm = "Annullera den här ordern? Varorna läggs tillbaka på butiksartiklarna och ordern kan inte längre ändras."
 
 [labels.sv.model.ecommerce_order.action.refund]
 label = "Återbetala"
-description = "Betala tillbaka en betald order som inte levererats (endast chef)"
-confirm = "Återbetala den här beställningen? Pengarna går tillbaka till kunden och lagret till annonserna."
+description = "Betala tillbaka pengarna för en betald order som inte har levererats (endast chef)"
+confirm = "Återbetala den här ordern? Pengarna går tillbaka till kunden och varorna läggs tillbaka på butiksartiklarna."
 done = "Återbetald"
 
 [labels.sv.model.ecommerce_order.action.refund_delivered]
-label = "Återbetala efter leverans"
-description = "Betala tillbaka en levererad order, till exempel efter en retur (endast chef)"
-confirm = "Återbetala den här levererade beställningen? Pengarna går tillbaka till kunden; varorna går inte tillbaka till hyllan."
+label = "Återbetala"
+description = "Betala tillbaka pengarna för en levererad order, till exempel efter en retur (endast chef)"
+confirm = "Återbetala den här levererade ordern? Pengarna går tillbaka till kunden; varorna läggs inte tillbaka i lagret."
 done = "Återbetald"
 
 [labels.sv.model.ecommerce_order_line]
@@ -334,7 +334,7 @@ plural = "Orderrader"
 description = "En produktrad i en webborder"
 
 [labels.sv.model.ecommerce_order_line.guard]
-message = "Raderna i en levererad, avbruten eller återbetald order kan inte ändras."
+message = "Raderna i en levererad, annullerad eller återbetald order kan inte ändras."
 
 [labels.sv.model.ecommerce_order_line.field.order_id]
 label = "Order"
@@ -357,12 +357,12 @@ label = "Antal"
 description = "Antal beställda enheter"
 
 [labels.sv.model.ecommerce_order_line.field.unit_price]
-label = "Styckpris"
-description = "Pris per enhet inklusive skatt (valutans minsta enhet)"
+label = "À-pris"
+description = "Pris per enhet inklusive moms (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_order_line.field.subtotal]
 label = "Delsumma"
-description = "Radsumma (valutans minsta enhet, anges och beräknas inte)"
+description = "Radsumma (valutans minsta enhet; anges, räknas inte ut)"
 
 [labels.sv.model.ecommerce_listing.field.image]
 label = "Bild"
@@ -373,24 +373,24 @@ label = "Bildbeskrivning"
 description = "Text som beskriver huvudbilden för dem som inte kan se den"
 
 [labels.sv.model.ecommerce_listing_image]
-name = "Erbjudandebild"
-plural = "Erbjudandebilder"
-description = "En extra bild för ett erbjudandes galleri"
+name = "Produktbild"
+plural = "Produktbilder"
+description = "En extra bild till butiksartikelns galleri"
 
 [labels.sv.model.ecommerce_listing_image.field.listing_id]
-label = "Erbjudande"
-description = "Erbjudandet som bilden hör till; den visas bara medan erbjudandet är publicerat"
+label = "Butiksartikel"
+description = "Butiksartikeln som bilden hör till; bilden visas bara medan butiksartikeln är publicerad"
 
 [labels.sv.model.ecommerce_listing_image.field.image]
 label = "Bild"
 description = "Bilden (PNG, JPEG, WebP eller GIF, upp till 5 MiB)"
 
 [labels.sv.model.ecommerce_listing_image.field.alt]
-label = "Beskrivning"
+label = "Bildbeskrivning"
 description = "Text som beskriver bilden för dem som inte kan se den"
 
 [labels.sv.model.ecommerce_listing_image.field.sequence]
-label = "Ordning"
+label = "Ordningsföljd"
 description = "Ordning i galleriet, lägst först"
 
 [labels.sv.model.ecommerce_listing_image.field.published]
@@ -398,12 +398,12 @@ label = "Publicerad"
 description = "Om bilden visas i butiken"
 
 [labels.sv.model.ecommerce_discount_code.field.per_customer_limit]
-label = "Gräns per kund"
+label = "Max antal per kund"
 description = "Hur många gånger en kund (efter e-postadress) får använda koden; tomt betyder ingen gräns"
 
 [labels.sv.model.ecommerce_discount_code.field.category_id]
 label = "Kategori"
-description = "Bara erbjudanden i den här kategorin får rabatt; tomt betyder hela beställningen"
+description = "Bara butiksartiklar i den här kategorin får rabatten; tomt betyder hela ordern"
 
 [labels.sv.model.ecommerce_discount_use]
 name = "Kodanvändning"
@@ -411,7 +411,7 @@ plural = "Kodanvändningar"
 description = "Hur många gånger en kund har använt en rabattkod (kunden sparas som en hash, aldrig som e-postadress)"
 
 [labels.sv.model.ecommerce_discount_use.field.code_id]
-label = "Kod"
+label = "Rabattkod"
 description = "Rabattkoden"
 
 [labels.sv.model.ecommerce_discount_use.field.customer_hash]
@@ -423,29 +423,29 @@ label = "Användningar"
 description = "Användningar hittills"
 
 [labels.sv.model.ecommerce_tax_rate]
-name = "Skattesats"
-plural = "Skattesatser"
-description = "En skattesats som butiken tillämpar på erbjudanden, beräknad på servern"
+name = "Momssats"
+plural = "Momssatser"
+description = "En momssats som butiken tillämpar på sina artiklar; servern räknar ut momsen"
 
 [labels.sv.model.ecommerce_tax_rate.field.name]
 label = "Namn"
-description = "Namn som visas på beställningen, till exempel moms"
+description = "Namn som visas på ordern, till exempel moms"
 
 [labels.sv.model.ecommerce_tax_rate.field.rate_bp]
-label = "Sats (baspunkter)"
+label = "Sats"
 description = "Sats i baspunkter: 1900 är 19,00 procent"
 
 [labels.sv.model.ecommerce_tax_rate.field.country]
 label = "Land"
-description = "Tvåbokstavs landskod (till exempel DE) för leveransadressen som satsen gäller; tomt betyder varje land utan egen sats"
+description = "Landskod med två bokstäver (till exempel SE) för leveransadressen som satsen gäller; tomt betyder alla länder som inte har en egen sats"
 
 [labels.sv.model.ecommerce_tax_rate.field.category_id]
 label = "Kategori"
-description = "Bara erbjudanden i den här kategorin; tomt betyder alla erbjudanden (och leverans)"
+description = "Bara butiksartiklar i den här kategorin; tomt betyder alla butiksartiklar (och frakten)"
 
 [labels.sv.model.ecommerce_tax_rate.field.included]
 label = "Ingår i priserna"
-description = "Om erbjudandenas priser redan inkluderar skatten (vanligt i EU). Annars läggs skatten på i kassan"
+description = "Om priserna i butiken redan innehåller momsen (det vanliga i EU). Annars läggs momsen på i kassan"
 
 [labels.sv.model.ecommerce_tax_rate.field.active]
 label = "Aktiv"
@@ -453,27 +453,27 @@ description = "Om satsen tillämpas"
 
 [labels.sv.model.ecommerce_order.field.discount_code]
 label = "Använd rabattkod"
-description = "Koden kunden angav, så som den visas på beställningen"
+description = "Koden som kunden angav, så som den visas på ordern"
 
 [labels.sv.model.ecommerce_order.field.discount_use_id]
-label = "Användning per kund"
-description = "Vilken räknare per kund beställningen räknades mot, så att den kan ges tillbaka"
+label = "Kodanvändning"
+description = "Räknaren per kund som ordern räknades mot, så att användningen kan räknas bort igen"
 
 [labels.sv.model.ecommerce_order.field.country]
 label = "Land"
-description = "Tvåbokstavs landskod för leveransadressen, som avgör skattesatsen"
+description = "Landskod med två bokstäver för leveransadressen, som avgör momssatsen"
 
 [labels.sv.model.ecommerce_order.field.tax_summary]
-label = "Skatterader"
-description = "Beställningens skatterader som JSON: namn, sats i baspunkter, om den ingår i priserna, belopp"
+label = "Momsrader"
+description = "Orderns momsrader som JSON: namn, sats i baspunkter, om momsen ingår i priserna, belopp"
 
 [labels.sv.model.ecommerce_order.field.stock_returned]
-label = "Lager återlagt"
-description = "Sätts när enheterna från en avbruten, utgången eller återbetald beställning lagts tillbaka på erbjudandena, så att det bara sker en gång"
+label = "Lagret återlagt"
+description = "Sätts när enheterna från en annullerad, utgången eller återbetald order har lagts tillbaka på butiksartiklarna, så att det bara sker en gång"
 
 [labels.sv.model.ecommerce_order.field.reserved_until]
-label = "Lager reserverat till"
-description = "Unix-tid till vilken en obetald beställning håller sitt lager; därefter avbryts den och lagret läggs tillbaka"
+label = "Varor reserverade till"
+description = "Tidpunkt (Unix-tid) fram till vilken en obetald order håller sina varor reserverade; därefter annulleras den och varorna läggs tillbaka i lagret"
 
 [labels.sv.model.ecommerce_order.field.payment_method]
 label = "Betalsätt"
@@ -486,31 +486,31 @@ fake = "Demo (inga pengar)"
 
 [labels.sv.model.ecommerce_order_line.field.discount_amount]
 label = "Rabatt"
-description = "Del av beställningens rabatt som faller på den här raden (minsta valutaenhet)"
+description = "Den del av orderns rabatt som faller på den här raden (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_order_line.field.tax_name]
-label = "Skatt"
-description = "Namn på skatten som tillämpas på den här raden"
+label = "Momsens namn"
+description = "Namnet på momsen som tillämpas på den här raden"
 
 [labels.sv.model.ecommerce_order_line.field.tax_rate_bp]
-label = "Skattesats (bp)"
-description = "Skattesats för den här raden i baspunkter"
+label = "Momssats"
+description = "Momssats för den här raden i baspunkter"
 
 [labels.sv.model.ecommerce_order_line.field.tax_amount]
-label = "Skattebelopp"
-description = "Skatt på den här raden, inkluderad i priserna eller pålagd (minsta valutaenhet)"
+label = "Momsbelopp"
+description = "Momsen på den här raden, som ingår i priserna eller läggs ovanpå (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_payment]
 name = "Betalning"
 plural = "Betalningar"
-description = "En betalning för en webbeställning: vilken leverantör, dess referens, beloppet och vad som hände. Butiken ser aldrig kortuppgifter"
+description = "En betalning för en webborder: vilken betaltjänst, dess referens, beloppet och vad som hände. Butiken ser aldrig kortuppgifter"
 
 [labels.sv.model.ecommerce_payment.field.order_id]
-label = "Beställning"
-description = "Beställningen som betalas"
+label = "Order"
+description = "Ordern som betalas"
 
 [labels.sv.model.ecommerce_payment.field.provider]
-label = "Leverantör"
+label = "Betaltjänst"
 description = "Vem som tar emot betalningen: manual (banköverföring eller faktura), stripe (Stripe Checkout) eller fake (lokal demo)"
 
 [labels.sv.model.ecommerce_payment.field.provider.options]
@@ -519,8 +519,8 @@ stripe = "Kort (Stripe)"
 fake = "Demo (inga pengar)"
 
 [labels.sv.model.ecommerce_payment.field.external_id]
-label = "Leverantörens referens"
-description = "Leverantörens referens för betalningen, till exempel ett Stripe Checkout-sessions-id. Aldrig ett kortnummer"
+label = "Betaltjänstens referens"
+description = "Betaltjänstens referens för betalningen, till exempel ett sessions-id från Stripe Checkout. Aldrig ett kortnummer"
 
 [labels.sv.model.ecommerce_payment.field.checkout_url]
 label = "Betalningssida"
@@ -528,43 +528,43 @@ description = "Var kunden betalar; sparas så att betalningssidan kan skicka til
 
 [labels.sv.model.ecommerce_payment.field.state]
 label = "Status"
-description = "Betalningsstatus: öppen (väntar på kunden), lyckades, misslyckades, utgången, avbruten, återbetald"
+description = "Betalningens status: öppen (väntar på kunden), genomförd, misslyckad, utgången, avbruten, återbetald"
 
 [labels.sv.model.ecommerce_payment.field.state.options]
 open = "Öppen"
-succeeded = "Lyckades"
-failed = "Misslyckades"
+succeeded = "Genomförd"
+failed = "Misslyckad"
 expired = "Utgången"
 cancelled = "Avbruten"
 refunded = "Återbetald"
 
 [labels.sv.model.ecommerce_payment.field.amount]
 label = "Belopp"
-description = "Belopp att betala, satt av servern utifrån beställningen (minsta valutaenhet)"
+description = "Belopp att betala, satt av servern utifrån ordern (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_payment.field.currency]
 label = "Valuta"
-description = "ISO 4217-valutakod för beloppet"
+description = "Beloppets valutakod enligt ISO 4217"
 
 [labels.sv.model.ecommerce_payment.field.refund_id]
 label = "Återbetalningsreferens"
-description = "Leverantörens referens för återbetalningen, när betalningen har återbetalats"
+description = "Betaltjänstens referens för återbetalningen, när betalningen har återbetalats"
 
 [labels.sv.model.ecommerce_payment.field.refunded_amount]
 label = "Återbetalt belopp"
-description = "Belopp som återbetalats till kunden (minsta valutaenhet)"
+description = "Belopp som återbetalats till kunden (valutans minsta enhet)"
 
 [labels.sv.model.ecommerce_payment.field.event_ids]
 label = "Tillämpade händelser"
-description = "Id:n för leverantörens redan tillämpade händelser som JSON, så att en upprepad avisering inte ändrar något"
+description = "Id för de händelser från betaltjänsten som redan har tillämpats, som JSON, så att en upprepad avisering inte ändrar något"
 
 [labels.sv.model.ecommerce_payment.action.mark_failed]
 label = "Markera som misslyckad"
-description = "Leverantören rapporterar att betalningen misslyckades"
+description = "Betaltjänsten rapporterar att betalningen misslyckades"
 confirm = "Markera den här betalningen som misslyckad?"
 
 [labels.sv.model.ecommerce_payment.action.cancel]
-label = "Avbryt"
+label = "Sluta vänta"
 description = "Sluta vänta på den här betalningen"
 confirm = "Sluta vänta på den här betalningen?"
 
@@ -593,7 +593,7 @@ label = "Belopp"
 label = "Betalning"
 
 [labels.sv.model.ecommerce_order.section.checkout_record]
-label = "Kassapost"
+label = "Uppgifter från kassan"
 
 [labels.sv.model.ecommerce_listing.filter.in_the_shop]
 label = "I butiken"

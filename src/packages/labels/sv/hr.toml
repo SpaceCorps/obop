@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Personal"
-description = "Anställda, avdelningar och ledighetsansökningar. Personuppgifter klassas strikt: lön, bank och personnummer syns bara för chefer, och hälso- och fackuppgifter för den särskilda läsargruppen. En anställd ser och lämnar bara in sina egna ledighetsansökningar; hr.manager ser alla."
+description = "Anställda, avdelningar och ledighetsansökningar. Personuppgifter klassas strikt: lön, bankkonto och personnummer syns bara för chefer, och uppgifter om hälsa och facklig tillhörighet bara för den särskilda läsargruppen. En anställd ser och lämnar bara in sina egna ledighetsansökningar; hr.manager ser alla."
 summary = "Anställda, avdelningar och ledighetsansökningar, där lön- och hälsouppgifter är begränsade till rätt grupper."
 
 [labels.sv.model.hr_department]
@@ -14,11 +14,11 @@ description = "Avdelningens namn"
 
 [labels.sv.model.hr_department.field.head]
 label = "Avdelningschef (namn som text)"
-description = "Avdelningschefens namn som fritext, från tiden innan chefen kunde vara en anställd; lämna tomt när Avdelningschef är vald"
+description = "Avdelningschefens namn som fritext, från tiden innan chefen kunde väljas bland de anställda; lämna tomt när Avdelningschef är vald"
 
 [labels.sv.model.hr_department.field.cost_centre]
 label = "Kostnadsställe"
-description = "Kostnadsställeskod som ekonomi använder"
+description = "Kod för kostnadsstället som ekonomiavdelningen använder"
 
 [labels.sv.model.hr_employee]
 name = "Anställd"
@@ -46,7 +46,7 @@ label = "Avdelning"
 description = "Avdelningen som personen tillhör"
 
 [labels.sv.model.hr_employee.field.reports_to_id]
-label = "Rapporterar till"
+label = "Närmaste chef"
 description = "Personens närmaste chef"
 
 [labels.sv.model.hr_employee.field.hired_on]
@@ -58,7 +58,7 @@ label = "Anställningsform"
 description = "Typ av anställningsavtal: tillsvidare, visstid, konsult, praktikant"
 
 [labels.sv.model.hr_employee.field.contract_type.options]
-permanent = "Tillsvidare"
+permanent = "Tillsvidareanställning"
 fixed_term = "Visstidsanställning"
 contractor = "Konsult"
 intern = "Praktikant"
@@ -84,16 +84,16 @@ label = "Personnummer"
 description = "Personnummer eller annat nationellt id-nummer"
 
 [labels.sv.model.hr_employee.field.emergency_contact]
-label = "Nödkontakt"
-description = "Namn och telefonnummer till personen att ringa vid nödfall"
+label = "Kontakt vid nödfall"
+description = "Namn och telefonnummer till den person som ska kontaktas i en nödsituation"
 
 [labels.sv.model.hr_employee.field.salary]
 label = "Lön"
-description = "Bruttoårslön (valutans minsta enhet, till exempel ören)"
+description = "Årslön före skatt (valutans minsta enhet, till exempel öre)"
 
 [labels.sv.model.hr_employee.field.bank_iban]
-label = "Bankens IBAN"
-description = "Bankkonto som lönen betalas till"
+label = "Bankkonto (IBAN)"
+description = "Bankkontot som lönen betalas ut till"
 
 [labels.sv.model.hr_employee.field.union_member]
 label = "Fackmedlem"
@@ -118,23 +118,23 @@ offboarded = "Avslutad"
 
 [labels.sv.model.hr_employee.action.activate]
 label = "Aktivera"
-description = "Slutför introduktionen och markera den anställde som aktiv"
-done = "Medarbetaren är nu aktiv"
+description = "Slutför introduktionen och markera den anställda som aktiv"
+done = "Den anställda är nu aktiv"
 
 [labels.sv.model.hr_employee.action.offboard]
 label = "Avsluta anställning"
-description = "Avsluta anställningsposten; ångra bara efter beslut av HR"
-confirm = "Avsluta den här medarbetaren? Posten och dess uppgifter finns kvar, och inget steg flyttar tillbaka den."
-done = "Medarbetaren är avslutad"
+description = "Avsluta anställningen; ändra det bara efter beslut av HR"
+confirm = "Avsluta den här anställningen? Posten och dess uppgifter finns kvar, och det går inte att ångra."
+done = "Anställningen avslutad"
 
 [labels.sv.model.hr_leave_request]
 name = "Ledighetsansökan"
-plural = "Ledigheter"
+plural = "Ledighet"
 description = "En ansökan om ledighet"
 
 [labels.sv.model.hr_leave_request.field.employee_id]
 label = "Anställd"
-description = "Den anställde som ansöker om ledighet"
+description = "Den anställda som ansöker om ledighet"
 
 [labels.sv.model.hr_leave_request.field.leave_kind]
 label = "Ledighetstyp"
@@ -148,20 +148,20 @@ study = "Studieledighet"
 other = "Övrigt"
 
 [labels.sv.model.hr_leave_request.field.start_on]
-label = "Startdatum"
+label = "Första dag"
 description = "Första frånvarodagen (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.hr_leave_request.field.end_on]
-label = "Slutdatum"
+label = "Sista dag"
 description = "Sista frånvarodagen (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.hr_leave_request.field.days]
-label = "Dagar"
-description = "Begärda arbetsdagar"
+label = "Arbetsdagar"
+description = "Antal arbetsdagar som ansökan gäller"
 
 [labels.sv.model.hr_leave_request.field.reason]
 label = "Orsak"
-description = "Varför ledigheten begärs"
+description = "Varför den anställda ansöker om ledighet"
 
 [labels.sv.model.hr_leave_request.field.is_sick_leave]
 label = "Sjukfrånvaro"
@@ -173,37 +173,37 @@ description = "Hänvisning till läkarintyget, om det finns"
 
 [labels.sv.model.hr_leave_request.field.state]
 label = "Status"
-description = "Ansökans status: utkast, begärd, godkänd, avslagen"
+description = "Ansökans status: utkast, inskickad, godkänd, avslagen"
 
 [labels.sv.model.hr_leave_request.field.state.options]
 draft = "Utkast"
-requested = "Begärd"
+requested = "Inskickad"
 approved = "Godkänd"
 refused = "Avslagen"
 
 [labels.sv.model.hr_leave_request.action.request]
-label = "Begär"
+label = "Skicka in"
 description = "Skicka ansökan till chefen"
-done = "Skickad för godkännande"
+done = "Inskickad för godkännande"
 
 [labels.sv.model.hr_leave_request.action.approve]
 label = "Godkänn"
-description = "Godkänn en begärd ledighet (endast chef)"
-done = "Ledigheten beviljad"
+description = "Godkänn en ledighetsansökan (endast chef)"
+done = "Ledigheten godkänd"
 
 [labels.sv.model.hr_leave_request.action.refuse]
 label = "Avslå"
-description = "Avslå en begärd ledighet (endast chef)"
+description = "Avslå en ledighetsansökan (endast chef)"
 confirm = "Avslå den här ledighetsansökan?"
 done = "Ledigheten avslagen"
 
 [labels.sv.model.hr_employee.field.photo]
 label = "Foto"
-description = "Foto av personen (PNG, JPEG, WebP eller GIF; metadata som plats tas bort vid uppladdning). Personuppgift: aldrig offentlig"
+description = "Foto av personen (PNG, JPEG, WebP eller GIF; metadata som plats tas bort vid uppladdning). Personuppgift: visas aldrig offentligt"
 
 [labels.sv.model.hr_leave_request.field.requested_by]
-label = "Begärd av"
-description = "Användarnamnet som ansökan tillhör, satt endast av servern (ett skickat värde avvisas): den anställdas obop-användare om hen har en, annars personen som lämnar in ansökan, och på nytt när en ändring flyttar ansökan till en annan anställd. Bara den personen och hr.manager ser ansökan"
+label = "Sökande"
+description = "Användarnamnet som ansökan tillhör, satt endast av servern (ett skickat värde avvisas): den anställdas obop-användare om det finns en, annars personen som lämnar in ansökan, och på nytt när en ändring flyttar ansökan till en annan anställd. Bara den personen och hr.manager ser ansökan"
 
 [labels.sv.model.hr_leave_request.action.request.assert.dates_in_order]
 message = "Ledighetens sista dag ligger före dess första dag"
@@ -223,7 +223,7 @@ description = "Den anställda som leder avdelningen"
 
 [labels.sv.model.hr_employee.field.user]
 label = "obop-användare"
-description = "Personens användarnamn (inloggning) i obop, om hen har ett: ledighet som lämnas in för den anställda tillhör den användaren, och en ny ledighetsansökan från den användaren börjar på den anställda"
+description = "Personens användarnamn (inloggning) i obop, om det finns ett: ledighet som lämnas in för den anställda tillhör den användaren, och en ny ledighetsansökan från användaren utgår från den här anställda. En inloggning hör till högst en anställd"
 
 [labels.sv.model.hr_employee.filter.active]
 label = "Aktiva"

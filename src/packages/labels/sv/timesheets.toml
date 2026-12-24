@@ -9,7 +9,7 @@ plural = "Tidsregistreringar"
 description = "Tid som en person lagt på en uppgift en dag"
 
 [labels.sv.model.timesheets_entry.guard]
-message = "En godkänd tidrapport kan inte ändras. Be en chef att registrera en rättelse."
+message = "En godkänd tidsregistrering kan inte ändras. Be en chef registrera en rättelse."
 
 [labels.sv.model.timesheets_entry.field.task_id]
 label = "Uppgift"
@@ -20,11 +20,11 @@ label = "Medarbetare"
 description = "Användarnamn för personen som utförde arbetet; den som skapar posten om inget annat anges"
 
 [labels.sv.model.timesheets_entry.field.worked_on]
-label = "Arbetat den"
+label = "Dag"
 description = "Dagen då arbetet utfördes (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.timesheets_entry.field.minutes]
-label = "Minuter"
+label = "Tid"
 description = "Nedlagd tid, i minuter"
 
 [labels.sv.model.timesheets_entry.field.billable]
@@ -36,8 +36,8 @@ label = "Beskrivning"
 description = "Vad som gjordes"
 
 [labels.sv.model.timesheets_entry.field.cost_rate]
-label = "Kostnadssats"
-description = "Medarbetarens interna timkostnad vid registreringen (valutans minsta enhet, till exempel ören)"
+label = "Timkostnad"
+description = "Medarbetarens interna timkostnad vid registreringen (valutans minsta enhet, till exempel öre)"
 
 [labels.sv.model.timesheets_entry.field.state]
 label = "Status"
