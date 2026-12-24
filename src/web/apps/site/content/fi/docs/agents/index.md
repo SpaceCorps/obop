@@ -35,6 +35,6 @@ Tämä osio kertoo agenteista, jotka yhdistät ulkopuolelta. obopissa on myös o
 
 - Tehty: rajatut tunnisteet ja näkymä niiden luomiseen ja mitätöintiin, maskaus ja palautus, hyväksyntäsuunnitelmat ja hyväksyntäpostilaatikko, MCP stdio-yhteydellä ja HTTP:llä osoitteessa `/mcp`, REST ja CLI.
 - Tehty, mutta kokeiltu vain omalla testiasiakkaallamme ja automaattisilla testeillä, ei Claude Desktopilla, claude.ai:lla eikä Claude Codella: selainkirjautuminen (OAuth) MCP-asiakkaille.
-- Ei vielä tehty: agenttitunnisteet, jotka vanhenevat itsestään, ja keino, jolla ylläpitäjä mitätöi toisen henkilön tunnisteen. Jokainen mitätöi omansa kohdassa _Mukauta, Tietoturva, Agenttitunnukset_; selainkirjautumisella yhdistetyn sovelluksen pääsy peruutetaan kohdassa _Mukauta, Tietoturva, Yhdistetyt sovellukset_.
+- Ei vielä tehty: päättymispäivä, jonka voi asettaa agenttitunnisteelle, ja keino, jolla ylläpitäjä mitätöi toisen henkilön tunnisteen. Jokainen mitätöi omansa kohdassa _Mukauta, Tietoturva, Agenttitunnukset_; selainkirjautumisella yhdistetyn sovelluksen pääsy peruutetaan kohdassa _Mukauta, Tietoturva, Yhdistetyt sovellukset_.
 
 [Esimerkkityönkuluissa](/docs/agents/workflows/) on kehotteita ja kulkuja, joista voi lähteä liikkeelle, ja [Vianmäärityksestä](/docs/agents/troubleshooting/) apua, kun jokin ei toimi.

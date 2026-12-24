@@ -35,6 +35,6 @@ Ein **Agent** ist alles, was mit einem Agent-Token auf obop zugreift: ein MCP-Cl
 
 - Gebaut: Tokens mit eingeschränktem Umfang und die Seite zum Erstellen und Widerrufen, Maskierung und Wiederherstellung, Freigabepläne und der Freigabe-Eingang, MCP über stdio und über HTTP unter `/mcp`, REST und die CLI.
 - Gebaut, aber nur mit unserem eigenen Testclient und automatisierten Tests ausprobiert, nicht mit Claude Desktop, claude.ai oder Claude Code: die Anmeldung im Browser (OAuth) für MCP-Clients.
-- Noch nicht gebaut: Agent-Tokens, die von selbst ablaufen, und ein Weg, auf dem ein Administrator das Token einer anderen Person widerruft. Jede Person widerruft ihre eigenen unter _Anpassen, Sicherheit, Agent-Tokens_; eine App, die über die Anmeldung im Browser verbunden wurde, wird unter _Anpassen, Sicherheit, Verbundene Apps_ widerrufen.
+- Noch nicht gebaut: ein Ablaufdatum, das Sie für ein Agent-Token festlegen können, und ein Weg, auf dem ein Administrator das Token einer anderen Person widerruft. Jede Person widerruft ihre eigenen unter _Anpassen, Sicherheit, Agent-Tokens_; eine App, die über die Anmeldung im Browser verbunden wurde, wird unter _Anpassen, Sicherheit, Verbundene Apps_ widerrufen.
 
 Beispiele für Prompts und Abläufe finden Sie unter [Beispiel-Workflows](/docs/agents/workflows/), bei Problemen unter [Fehlerbehebung](/docs/agents/troubleshooting/).

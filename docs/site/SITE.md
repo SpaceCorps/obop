@@ -37,7 +37,7 @@ web/site/                dist/ at the root and the platform app under /app/  (se
 
 ### Why VitePress 2.0.0-alpha.20
 
-D38 names "VitePress 2 inside Vite+". The newest stable VitePress, 1.6.4 (2025-08), depends on Vite 5; the repository's toolchain is Vite 8. `vitepress@2.0.0-alpha.20` (2026-09-04, more than a month old, so inside the pin policy of D23) depends on `vite ^8.2.1` and `shiki ^4`, and installs against Vite+ 1.0.0 (Vite 8.3.4, Rolldown 1.2.14) without patches. The site builds with zero warnings and renders all 504 pages (72 per language) in about 10 to 15 seconds; the whole build, with the social cards, takes about half a minute (33 s measured). The risk of an alpha is accepted because the site is static output we can inspect, the theme is ours (we use almost nothing of VitePress beyond its Markdown pipeline, routing and build), and a fall back to 1.6.4 would need only the Vite pin. Revisit when 2.0 is stable.
+D38 names "VitePress 2 inside Vite+". The newest stable VitePress, 1.6.4 (2025-08), depends on Vite 5; the repository's toolchain is Vite 8. `vitepress@2.0.0-alpha.20` (2026-09-04, more than a month old, so inside the pin policy of D23) depends on `vite ^8.2.1` and `shiki ^4`, and installs against Vite+ 1.0.0 (Vite 8.3.4, Rolldown 1.2.14) without patches. The site builds with zero warnings. When it had 504 pages it rendered them in about 10 to 15 seconds, and the whole build, with the social cards, took about half a minute (33 s measured). It grows by seven pages, one per language, with each new app or blog post; `.generated/pages.json` lists the pages of the last build. The risk of an alpha is accepted because the site is static output we can inspect, the theme is ours (we use almost nothing of VitePress beyond its Markdown pipeline, routing and build), and a fall back to 1.6.4 would need only the Vite pin. Revisit when 2.0 is stable.
 
 ### Design decisions
 
@@ -61,7 +61,7 @@ Tokens you can put on their own line in a page: `%%catalog%%` (the bundled marke
 
 ### Pictures of the product
 
-The page about the AI assistant (`/assistant/`) and the start page show the real back office. The files are `public/pictures/assistant/<picture>.<locale>.png`, one for each language, because the words in a picture are the words a person looks for on the screen. They are always the light theme, at twice the size they are shown at, and in the page as `<figure class="shot">` with an `<img>` that has `width`, `height`, `loading="lazy"` and an alternative text that says what is to be seen, and a `<figcaption>`. The caption says that the data is sample data and that the answers come from a script.
+The page about the AI assistant (`/assistant/`) and the start page show the real back office. The files are `public/pictures/assistant/<picture>.<locale>.png`, one for each language, because the words in a picture are the words a person looks for on the screen. They are always the light theme, at twice the size they are shown at, and in the page as `<figure class="shot">` with an `<img>` that has `width`, `height`, `loading="lazy"` and an alternative text that says what is to be seen, and a `<figcaption>`. The caption of a picture that shows an answer of the assistant, today only `chat`, also says that the data is sample data and that the answers come from a script, not from an AI model.
 
 To take them again after a change of the panel, the approvals page or Customize:
 
@@ -156,4 +156,4 @@ The control plane serves `web/site` with a plain static file server. The site wo
 - The six built-in modules are described twice: in Rust and in `data/builtin/*.toml` (a snapshot). Only `connectors.toml` is checked against the Rust module (the connectors test `the_website_snapshot_matches_the_module` fails when it is stale and regenerates it with `OBOP_UPDATE_SNAPSHOT=1`); the other five are kept by hand. A test that compares those five with their modules would remove the drift risk.
 - Social cards are rasterised with `@resvg/resvg-js` (prebuilt binaries, no native build). Geist is a WOFF; the build unwraps it to TrueType in memory for resvg.
 - Search is a small script over JSON indexes (`/search/<locale>.json`), built from the page text at build time. It is plain substring scoring: good enough for a few hundred pages, not a full-text engine.
-- The site has 7 x 72 = 504 routes (every language, English included); the fallbacks are copies of the English text, generated, not stored.
+- Every page has a route in each of the seven languages, English included; after a build `.generated/pages.json` lists them all. The fallbacks are copies of the English text, generated, not stored.
