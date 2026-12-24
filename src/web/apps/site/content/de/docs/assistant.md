@@ -12,6 +12,8 @@ Was der Assistent kann, was er nicht erreicht und was Ihre Instanz verlässt, st
 2. Schreiben Sie eine Frage oder einen Auftrag und drücken Sie Enter. Umschalt+Enter beginnt eine neue Zeile.
 3. Lesen Sie die Antwort. Die Zeile _1 Werkzeug verwendet_ lässt sich öffnen und zeigt, welcher Befehl lief, was er bekam und was er zurückgab.
 
+Solange der Assistent arbeitet, steht auf der Senden-Schaltfläche _Anhalten_. Damit halten Sie die Antwort an: Der Assistent beginnt nichts Neues. Was er schon geändert hat, bleibt geändert, und der Chat sagt, dass Sie angehalten haben und was bis dahin getan wurde.
+
 In dem, was er aus Ihren Datensätzen liest, sieht der Assistent Namen, E-Mail-Adressen und andere Felder, die als personenbezogen markiert sind, nur als Platzhalter. Er kann also keinen Kontakt nach dem Namen suchen: Geben Sie ihm etwas anderes, zum Beispiel den Titel eines Leads oder die Nummer eines Auftrags. In der Antwort sehen Sie wieder die echten Namen. Was Sie schreiben, und freien Text wie Titel und Beschreibungen, sieht er so, wie er dasteht: siehe [Was Ihre Instanz verlässt](/assistant/#was-ihre-instanz-verlasst-und-wohin-es-geht).
 
 _Als ganze Seite öffnen_ zeigt denselben Chat auf einer eigenen Seite, mit Ihren früheren Chats daneben.
@@ -35,7 +37,7 @@ Der _Chatverlauf_ listet Ihre Chats auf. Sie können sie durchsuchen, umbenennen
 
 ## Wählen, wie viel er allein tun darf
 
-Sie brauchen die Berechtigung eines Administrators (`platform.admin`). Öffnen Sie _Anpassen, KI_, verschieben Sie den Regler und wählen Sie _Speichern_. Die Schaltfläche neben dem Nachrichtenfeld öffnet denselben Regler; eine Auswahl dort gilt sofort.
+Sie brauchen die Berechtigung eines Administrators (`platform.admin`). Öffnen Sie _Anpassen, KI_, verschieben Sie den Regler und wählen Sie _Speichern_. Die Schaltfläche neben dem Nachrichtenfeld öffnet denselben Regler; eine Auswahl dort gilt erst mit _Für alle festlegen_. Vor _Voll_ wird an beiden Stellen nachgefragt.
 
 Es gibt eine Stufe für die ganze Instanz, sie gilt also für alle. Eine Änderung mit dem Regler steht im Sicherheitsprotokoll.
 
@@ -76,14 +78,15 @@ Ein Administrator schaltet ihn unter _Anpassen, KI_ mit _KI-Assistent einschalte
 
 ## Was die Meldungen bedeuten
 
-Die erste Meldung steht in der Sprache des Backoffice. Die anderen kommen vom Server und sind auf Englisch.
+Die Meldungen stehen in der Sprache des Backoffice.
 
-| Meldung                                                                   | Was sie bedeutet                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| KI ist nicht eingerichtet                                                 | Die Adresse oder der Schlüssel fehlt, oder vor der Adresse fehlt `https://`. Siehe [Ein Modell verbinden](#ein-modell-verbinden).                                                                                      |
-| The AI key was refused. An administrator must check it.                   | Der Anbieter akzeptiert `OBOP_AI_KEY` nicht.                                                                                                                                                                           |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nennt ein Modell, das der Anbieter nicht hat.                                                                                                                                                          |
-| The AI service is unavailable. Try again later.                           | Der Anbieter ist überlastet oder nicht erreichbar, oder das Konto dort hat ein Limit erreicht oder kein Guthaben mehr. Oder obop lehnt die Adresse ab, weil sie mit `http://` beginnt oder in ein privates Netz führt. |
-| I stopped before finishing: ...                                           | Die Antwort hat eine der Grenzen oben erreicht. Die Meldung sagt, was bis dahin geändert wurde. Verlangen Sie weniger auf einmal.                                                                                      |
-| Data flows are switched off for this instance.                            | Ein Administrator hat in _Konnektoren_ alle Datenflüsse ausgeschaltet.                                                                                                                                                 |
-| The AI service's address is not on this instance's list of allowed hosts. | Setzen Sie den Host aus `OBOP_AI_BASE_URL` in _Konnektoren_ auf die Liste.                                                                                                                                             |
+| Meldung                                                                                                | Was sie bedeutet                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| KI ist nicht eingerichtet                                                                              | Die Adresse oder der Schlüssel fehlt, oder vor der Adresse fehlt `https://`. Siehe [Ein Modell verbinden](#ein-modell-verbinden).                                                                                                     |
+| Der KI-Schlüssel wurde abgelehnt. Ein Administrator muss ihn prüfen.                                   | Der Anbieter akzeptiert `OBOP_AI_KEY` nicht.                                                                                                                                                                                          |
+| Der KI-Dienst kennt das Modell ... nicht.                                                              | `OBOP_AI_MODEL` nennt ein Modell, das der Anbieter nicht hat.                                                                                                                                                                         |
+| Der KI-Dienst ist nicht erreichbar. Versuchen Sie es später erneut.                                    | Der Anbieter ist überlastet oder nicht erreichbar, oder das Konto dort hat ein Limit erreicht oder kein Guthaben mehr. Oder obop lehnt die Adresse ab, weil sie mit `http://` beginnt oder in ein privates Netz führt.                |
+| Ich habe vor dem Ende angehalten: ...                                                                  | Die Antwort hat eine der Grenzen oben erreicht. Die Meldung sagt, was bis dahin geändert wurde. Verlangen Sie weniger auf einmal.                                                                                                     |
+| Die Datenflüsse sind in dieser Instanz ausgeschaltet.                                                  | Ein Administrator hat in _Konnektoren_ alle Datenflüsse ausgeschaltet.                                                                                                                                                                |
+| Die Adresse des KI-Dienstes steht nicht auf der Liste der erlaubten Hosts dieser Instanz.              | Setzen Sie den Host aus `OBOP_AI_BASE_URL` in _Konnektoren_ auf die Liste.                                                                                                                                                            |
+| Gerade nutzen viele Personen den Assistenten, und er konnte Ihre Nachricht nicht rechtzeitig annehmen. | Die Instanz hat die ganze Zeit, die Ihre Nachricht warten konnte, schon an so vielen Antworten gearbeitet, wie sie gleichzeitig annimmt (`OBOP_AI_TURNS`). Nichts wurde gespeichert oder geändert: Senden Sie sie gleich noch einmal. |

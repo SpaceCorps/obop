@@ -8,11 +8,12 @@
 // draft, the open chat, the turns that are running): closing the sheet forgets none of it, and
 // signing out forgets all of it.
 import { useCallback, useEffect, useState } from "react";
-import { Dialog, IconButton, t } from "@obop/ui";
+import { Dialog, IconButton, Notice, t } from "@obop/ui";
 import { mayCall } from "../approvals/planApi.ts";
 import { aiStatus, type AiReply, type AiStatus } from "./aiApi.ts";
 import { holdAiState } from "./aiState.ts";
 import { AiPanel, aiHref, AI_PAGE } from "./AiPanel.tsx";
+import { noticeText } from "./problems.tsx";
 import "./ai.css";
 
 const bus = typeof EventTarget === "function" ? new EventTarget() : null;
@@ -34,10 +35,21 @@ function readStatus(token: string): Promise<AiReply<AiStatus>> {
   return p;
 }
 
-/** `ai.status` for this person, or null while unknown, off or refused. */
-export function useAiStatus(token: string): [AiStatus | null, (s: AiStatus) => void, boolean] {
+/** The server did not say: nothing answered, or it is too busy to. That is not "the assistant is off". */
+const unsaid = (r: AiReply<AiStatus>) =>
+  !r.ok && (r.status === 0 || r.status === 429 || r.status >= 500);
+
+/**
+ * `ai.status` for this person, or null while unknown, off or refused; then whether it was asked, and
+ * the server's reason when the assistant is off. A read that fails keeps what was known: the panel,
+ * which asks again after every turn, does not vanish with the connection.
+ */
+export function useAiStatus(
+  token: string,
+): [AiStatus | null, (s: AiStatus) => void, boolean, string] {
   const [status, setStatus] = useState<AiStatus | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [reason, setReason] = useState("");
   const read = useCallback(async () => {
     if (!token) return;
     // An agent token has no AI commands: not asked, so no refused call shows in the console.
@@ -47,7 +59,10 @@ export function useAiStatus(token: string): [AiStatus | null, (s: AiStatus) => v
       return;
     }
     const r = await readStatus(token);
-    setStatus(r.ok && r.value && r.value.enabled ? r.value : null);
+    if (!unsaid(r)) {
+      setStatus(r.ok && r.value && r.value.enabled ? r.value : null);
+      setReason((r.ok && r.value?.reason) || "");
+    }
     setLoaded(true);
   }, [token]);
   useEffect(() => {
@@ -56,7 +71,7 @@ export function useAiStatus(token: string): [AiStatus | null, (s: AiStatus) => v
     bus?.addEventListener(CHANGED, on);
     return () => bus?.removeEventListener(CHANGED, on);
   }, [read]);
-  return [status, setStatus, loaded];
+  return [status, setStatus, loaded, reason];
 }
 
 const onAiPage = () => /^#\/ai(\/|\?|$)/.test(location.hash);
@@ -125,6 +140,7 @@ export function AiEntry({ token }: { token: string }) {
             layout="sheet"
             onClose={() => setOpen(false)}
             onStatus={setStatus}
+            onStale={aiStatusChanged}
           />
         </Dialog>
       )}
@@ -134,14 +150,24 @@ export function AiEntry({ token }: { token: string }) {
 
 /** The page `#/ai`: the same panel, filling the page. */
 export function AiPage({ token }: { token: string }) {
-  const [status, setStatus, loaded] = useAiStatus(token);
+  const [status, setStatus, loaded, reason] = useAiStatus(token);
   useEffect(() => holdAiState(token), [token]);
   return (
     <section className="main panel ai-page" aria-label={t("AI assistant")}>
       {status ? (
-        <AiPanel token={token} status={status} layout="page" onStatus={setStatus} />
+        <AiPanel
+          token={token}
+          status={status}
+          layout="page"
+          onStatus={setStatus}
+          onStale={aiStatusChanged}
+        />
       ) : loaded ? (
-        <p className="hint pad">{t("AI is not available for this workspace.")}</p>
+        <div className="pad">
+          <Notice tone="info" title={t("AI is not available for this workspace.")}>
+            {reason && noticeText(reason)}
+          </Notice>
+        </div>
       ) : null}
     </section>
   );

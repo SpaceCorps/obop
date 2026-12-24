@@ -12,6 +12,8 @@ Qué sabe hacer el asistente, a qué no llega y qué sale de tu instancia está 
 2. Escribe una pregunta o un encargo y pulsa Intro. Mayús+Intro empieza una línea nueva.
 3. Lee la respuesta. La línea _Se usó 1 herramienta_ se abre y muestra qué comando se ejecutó, qué recibió y qué devolvió.
 
+Mientras el asistente trabaja, el botón de enviar dice _Detener_. Púlsalo para detener la respuesta: el asistente no empieza nada más. Lo que ya ha cambiado sigue cambiado, y el chat dice que lo detuviste y qué se había hecho hasta entonces.
+
 En lo que lee de tus registros, el asistente ve los nombres, las direcciones de correo y los demás campos marcados como datos personales solo como tokens marcadores. Por eso no puede buscar un contacto por su nombre: dale otra pista, como el título de una oportunidad o el número de un pedido. En la respuesta vuelves a ver los nombres reales. Lo que escribes, y el texto libre como títulos y descripciones, lo ve tal cual: consulta [Qué sale de tu instancia](/assistant/#que-sale-de-tu-instancia-y-adonde-va).
 
 _Abrir como página completa_ muestra el mismo chat en una página propia, con tus chats anteriores al lado.
@@ -35,7 +37,7 @@ _Historial de chats_ enumera tus chats. Puedes buscar en ellos, renombrarlos, ar
 
 ## Elige cuánto puede hacer solo
 
-Necesitas el permiso de un administrador (`platform.admin`). Abre _Personalizar, IA_, mueve el control deslizante y elige _Guardar_. El botón junto al campo del mensaje abre el mismo control; lo que elijas ahí vale al momento.
+Necesitas el permiso de un administrador (`platform.admin`). Abre _Personalizar, IA_, mueve el control deslizante y elige _Guardar_. El botón junto al campo del mensaje abre el mismo control; lo que elijas ahí vale cuando pulsas _Establecer para todos_. Antes de _Total_ se pide confirmación en los dos sitios.
 
 Hay un solo nivel para toda la instancia, así que vale para todo el mundo. Un cambio hecho con el control deslizante se anota en el registro de seguridad.
 
@@ -76,14 +78,15 @@ Un administrador lo desactiva para todo el mundo en _Personalizar, IA_ con _Acti
 
 ## Qué significan los mensajes
 
-El primer mensaje está en el idioma del back office. Los demás vienen del servidor y están en inglés.
+Los mensajes están en el idioma del back office.
 
-| Mensaje                                                                   | Qué significa                                                                                                                                                                                                           |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| La IA no está configurada                                                 | Falta la dirección o la clave, o falta `https://` delante de la dirección. Consulta [Conecta un modelo](#conecta-un-modelo).                                                                                            |
-| The AI key was refused. An administrator must check it.                   | El proveedor no acepta `OBOP_AI_KEY`.                                                                                                                                                                                   |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nombra un modelo que el proveedor no tiene.                                                                                                                                                             |
-| The AI service is unavailable. Try again later.                           | El proveedor está saturado o no se puede contactar con él, o la cuenta allí ha llegado a un límite o se ha quedado sin saldo. O bien obop rechaza la dirección, porque empieza por `http://` o lleva a una red privada. |
-| I stopped before finishing: ...                                           | La respuesta llegó a uno de los límites de arriba. El mensaje dice qué se había cambiado hasta entonces. Pide menos cosas a la vez.                                                                                     |
-| Data flows are switched off for this instance.                            | Un administrador ha desactivado todos los flujos de datos en _Conectores_.                                                                                                                                              |
-| The AI service's address is not on this instance's list of allowed hosts. | Añade el host de `OBOP_AI_BASE_URL` a la lista de _Conectores_.                                                                                                                                                         |
+| Mensaje                                                                                          | Qué significa                                                                                                                                                                                                           |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| La IA no está configurada                                                                        | Falta la dirección o la clave, o falta `https://` delante de la dirección. Consulta [Conecta un modelo](#conecta-un-modelo).                                                                                            |
+| La clave de IA fue rechazada. Un administrador debe revisarla.                                   | El proveedor no acepta `OBOP_AI_KEY`.                                                                                                                                                                                   |
+| El servicio de IA no conoce el modelo ...                                                        | `OBOP_AI_MODEL` nombra un modelo que el proveedor no tiene.                                                                                                                                                             |
+| El servicio de IA no está disponible. Inténtalo más tarde.                                       | El proveedor está saturado o no se puede contactar con él, o la cuenta allí ha llegado a un límite o se ha quedado sin saldo. O bien obop rechaza la dirección, porque empieza por `http://` o lleva a una red privada. |
+| Me detuve antes de terminar: ...                                                                 | La respuesta llegó a uno de los límites de arriba. El mensaje dice qué se había cambiado hasta entonces. Pide menos cosas a la vez.                                                                                     |
+| Los flujos de datos están desactivados en esta instancia.                                        | Un administrador ha desactivado todos los flujos de datos en _Conectores_.                                                                                                                                              |
+| La dirección del servicio de IA no está en la lista de hosts permitidos de esta instancia.       | Añade el host de `OBOP_AI_BASE_URL` a la lista de _Conectores_.                                                                                                                                                         |
+| Muchas personas están usando el asistente en este momento y no pudo atender tu mensaje a tiempo. | Durante todo el tiempo que tu mensaje podía esperar, la instancia ya estaba trabajando en tantas respuestas como admite a la vez (`OBOP_AI_TURNS`). No se guardó ni cambió nada: envíalo de nuevo dentro de un momento. |

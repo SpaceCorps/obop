@@ -12,6 +12,10 @@
 //!   `not_found_error` for the model the instance asked; "long answer" a reply that ran into the
 //!   length limit (`max_tokens`); "cut off call" one that ran into it inside a tool call, which the
 //!   agent must not run; "refuse" a refusal (`stop_reason` `refusal`);
+//! - "wait 3 seconds" takes that long for the first answer, "then wait 3 seconds" for the one after a
+//!   tool result, so that a person sees what a slow model looks like;
+//! - "create two" asks for two leads at once; "as a table" answers with a wide Markdown table, "very
+//!   long" with many paragraphs (each after the tool results, when the text asks for a tool too);
 //! - after a tool result it says what the tool answered;
 //! - anything else gets a greeting.
 //!
@@ -24,7 +28,77 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
+/// The words of one message. A text may come as a string or as the blocks it is short for.
+fn words_of(content: &J) -> Option<String> {
+    if let Some(text) = content.as_str() {
+        return Some(text.to_string());
+    }
+    let said: Vec<&str> = content
+        .as_array()?
+        .iter()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .collect();
+    (!said.is_empty()).then(|| said.join("\n"))
+}
+
+/// The words of the person's latest message, lower case. A message of tool results has none.
+fn asked(body: &J) -> String {
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .filter(|m| m["role"] == "user")
+        .find_map(|m| words_of(&m["content"]))
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+/// How long this answer takes: "wait N seconds" for the first one, "then wait N seconds" for the
+/// one after a tool result.
+fn pause(body: &J) -> std::time::Duration {
+    let said = asked(body);
+    let after_tool = body["messages"]
+        .as_array()
+        .and_then(|m| m.last())
+        .and_then(|m| m["content"].as_array())
+        .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "tool_result"));
+    let secs = said
+        .match_indices("wait ")
+        .filter(|(at, _)| said[..*at].ends_with("then ") == after_tool)
+        .find_map(|(at, w)| {
+            let rest = &said[at + w.len()..];
+            let n: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            n.parse::<u64>().ok()
+        })
+        .unwrap_or(0);
+    std::time::Duration::from_secs(secs.min(60))
+}
+
+const TABLE: &str = "## Open leads\n\nYou have **three** open leads. The biggest is *Acme renewal*.\n\n| Lead | Contact | Stage | Expected value | Next step | Last activity |\n| --- | --- | --- | ---: | --- | --- |\n| Acme renewal | Erika Example | Qualified | 12,500.00 EUR | Send the quote | 21 December |\n| New office furniture | Jan Kowalski | New | 3,200.00 EUR | Call back after the holidays | 18 December |\n| Website relaunch | Maija Meikäläinen | Negotiation | 48,000.00 EUR | Agree the start date | 23 December |\n\nWhat I would do next:\n\n1. Send Acme the quote.\n2. Call Jan after the holidays.\n\n- `lead.list` found all of them\n- Nothing was changed";
+
+/// The answer the person asked for by its look, if they did.
+fn shaped(said: &str) -> Option<J> {
+    let text = if said.contains("as a table") {
+        TABLE.to_string()
+    } else if said.contains("very long") {
+        let mut text = String::from("This is the first line of a very long answer.");
+        for n in 1..=40 {
+            text.push_str(&format!(
+                "\n\nParagraph {n}. The invoices of this month were compared with the orders they came from, and each difference was written down with the reason for it."
+            ));
+        }
+        text
+    } else {
+        return None;
+    };
+    Some(json!({"content": [{"type": "text", "text": text}],
+                "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 400}}))
+}
+
 fn reply_for(body: &J) -> (u16, J) {
+    let person = asked(body);
     let last = body["messages"]
         .as_array()
         .and_then(|m| m.last())
@@ -42,6 +116,9 @@ fn reply_for(body: &J) -> (u16, J) {
     // A tool result: summarise it.
     let results = of_kind("tool_result", "content");
     if !results.is_empty() {
+        if let Some(answer) = shaped(&person) {
+            return (200, answer);
+        }
         let said = results.join(" ");
         let short: String = said.chars().take(160).collect();
         return (
@@ -50,9 +127,8 @@ fn reply_for(body: &J) -> (u16, J) {
                    "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 12}}),
         );
     }
-    let said = last["content"]
-        .as_str()
-        .map_or_else(|| of_kind("text", "text").join("\n"), String::from)
+    let said = words_of(&last["content"])
+        .unwrap_or_default()
         .to_lowercase();
     if said.contains("budget") {
         return (
@@ -104,6 +180,11 @@ fn reply_for(body: &J) -> (u16, J) {
                    "usage": {"input_tokens": 20, "output_tokens": 0}}),
         );
     }
+    let wants_a_tool = ["create", "list", "leads"].iter().any(|w| said.contains(w));
+    if !wants_a_tool && let Some(answer) = shaped(&said) {
+        return (200, answer);
+    }
+    let two = said.contains("create two");
     let tool = if said.contains("create") {
         Some((
             "lead__create",
@@ -127,6 +208,14 @@ fn reply_for(body: &J) -> (u16, J) {
         }
     });
     match tool {
+        Some((name, input)) if two => (
+            200,
+            json!({"content": [
+                       {"type": "text", "text": "I will create both leads."},
+                       {"type": "tool_use", "id": "toolu_fake_1", "name": name, "input": input},
+                       {"type": "tool_use", "id": "toolu_fake_2", "name": name, "input": input}],
+                   "stop_reason": "tool_use", "usage": {"input_tokens": 30, "output_tokens": 16}}),
+        ),
         Some((name, input)) => (
             200,
             json!({"content": [{"type": "tool_use", "id": "toolu_fake_1", "name": name, "input": input}],
@@ -190,7 +279,7 @@ fn answer(mut s: TcpStream, delay: Duration, said: fn(&str)) {
         .unwrap_or(J::Null);
     let tools = body["tools"].as_array().map_or(0, Vec::len);
     let (status, out) = reply_for(&body);
-    std::thread::sleep(delay);
+    std::thread::sleep(delay + pause(&body));
     said(&format!(
         "request: {tools} tools offered, answering {status}"
     ));

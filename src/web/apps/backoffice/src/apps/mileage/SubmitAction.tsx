@@ -19,7 +19,7 @@ export const SUBMIT = "mileage_trip.submit";
  * either (U80): the save would remove the route and the server would refuse the submit.
  */
 export function offersSubmit(
-  row: { state?: unknown; purpose?: unknown },
+  row: { readonly state?: unknown; readonly purpose?: unknown; readonly [field: string]: unknown },
   drafted?: unknown,
 ): boolean {
   const purpose = drafted === undefined || drafted === "" ? row.purpose : drafted;

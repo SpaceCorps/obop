@@ -25,7 +25,7 @@ pub const SENDS_PER_MINUTE: u64 = 20;
 pub const MAX_RUNNING_TURNS: usize = 3;
 /// How long a running turn holds its lease when nobody releases it (a process that was killed).
 /// It is longer than a turn can take: the cap of a turn is 120 seconds.
-const LEASE_TTL_MS: u64 = 5 * 60 * 1000;
+pub(crate) const LEASE_TTL_MS: u64 = 5 * 60 * 1000;
 
 /// What a person is told when the chat already has a turn running.
 pub const BUSY_CHAT: &str = "The assistant is still answering your last message in this chat. Wait for it to finish, then send this again.";
@@ -75,6 +75,8 @@ fn person_prefix(owner: &str) -> String {
 pub struct Lease<'a> {
     b: &'a dyn Backend,
     keys: Vec<String>,
+    /// The turn that holds it: what the chat's entry says, and what a stop names (`crate::stop`).
+    pub turn: String,
 }
 
 impl Lease<'_> {
@@ -118,12 +120,14 @@ pub enum Admit<'a> {
 /// session for as long as it is held).
 pub fn admit<'a>(b: &'a dyn Backend, owner: &str, session: &str) -> Result<Admit<'a>, String> {
     let chat = chat_key(session);
-    if !b.kv_put_new(&chat, owner, Some(LEASE_TTL_MS))? {
+    let turn = uuid::Uuid::now_v7().to_string();
+    if !b.kv_put_new(&chat, &turn, Some(LEASE_TTL_MS))? {
         return Ok(Admit::ChatBusy);
     }
     let mut lease = Lease {
         b,
         keys: vec![chat],
+        turn,
     };
     let mine = format!("{}{session}", person_prefix(owner));
     b.kv_put_new(&mine, "1", Some(LEASE_TTL_MS))?;
@@ -134,9 +138,14 @@ pub fn admit<'a>(b: &'a dyn Backend, owner: &str, session: &str) -> Result<Admit
     Ok(Admit::Granted(lease))
 }
 
+/// The turn that runs in `session` now, if one does.
+pub fn running_turn(b: &dyn Backend, session: &str) -> Result<Option<String>, String> {
+    b.kv_get(&chat_key(session))
+}
+
 /// Whether a turn of `session` is running now.
 pub fn running(b: &dyn Backend, session: &str) -> bool {
-    b.kv_get(&chat_key(session)).ok().flatten().is_some()
+    running_turn(b, session).ok().flatten().is_some()
 }
 
 pub fn seq_of(f: &Fields) -> i64 {

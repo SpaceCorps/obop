@@ -12,6 +12,8 @@ Co asystent potrafi, do czego nie ma dostępu i co opuszcza Twoją instancję, o
 2. Napisz pytanie lub polecenie i naciśnij Enter. Shift+Enter zaczyna nowy wiersz.
 3. Przeczytaj odpowiedź. Wiersz _Użyto 1 narzędzia_ można rozwinąć: pokazuje, które polecenie zadziałało, co dostało i co zwróciło.
 
+Dopóki asystent pracuje, przycisk wysyłania ma napis _Zatrzymaj_. Naciśnij go, aby zatrzymać odpowiedź: asystent nie zacznie niczego nowego. To, co już zmienił, pozostaje zmienione, a czat informuje, że odpowiedź zatrzymano i co do tego czasu zostało zrobione.
+
 W tym, co czyta z Twoich rekordów, asystent widzi nazwiska, adresy e-mail i inne pola oznaczone jako dane osobowe tylko jako tokeny zastępcze. Nie może więc szukać kontaktu po nazwisku: podaj mu coś innego, na przykład tytuł leada lub numer zamówienia. W odpowiedzi znów widzisz prawdziwe nazwiska. To, co piszesz, oraz zwykły tekst, na przykład tytuły i opisy, widzi bez zmian: zobacz [Co opuszcza Twoją instancję](/assistant/#co-opuszcza-twoja-instancje-i-dokad-trafia).
 
 _Otwórz jako pełną stronę_ pokazuje ten sam czat na osobnej stronie, obok Twoich wcześniejszych czatów.
@@ -35,7 +37,7 @@ _Historia czatów_ zawiera listę Twoich czatów. Możesz je przeszukiwać, arch
 
 ## Wybierz, ile może zrobić sam
 
-Potrzebujesz uprawnienia administratora (`platform.admin`). Otwórz aplikację _Dostosowanie_, a w niej sekcję _AI_, przesuń suwak i wybierz _Zapisz_. Przycisk obok pola wiadomości otwiera ten sam suwak; wybór w tym miejscu działa od razu.
+Potrzebujesz uprawnienia administratora (`platform.admin`). Otwórz aplikację _Dostosowanie_, a w niej sekcję _AI_, przesuń suwak i wybierz _Zapisz_. Przycisk obok pola wiadomości otwiera ten sam suwak; wybór w tym miejscu działa dopiero po naciśnięciu _Ustaw dla wszystkich_. Przed poziomem _Pełny_ w obu miejscach trzeba potwierdzić.
 
 Jest jeden poziom dla całej instancji, więc dotyczy wszystkich. Zmiana zrobiona suwakiem trafia do dziennika bezpieczeństwa.
 
@@ -76,14 +78,15 @@ Administrator wyłącza go dla wszystkich w aplikacji _Dostosowanie_, w sekcji _
 
 ## Co znaczą komunikaty
 
-Pierwszy komunikat jest w języku back office. Pozostałe pochodzą z serwera i są po angielsku.
+Komunikaty są w języku back office.
 
-| Komunikat                                                                 | Co znaczy                                                                                                                                                                                      |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AI nie jest skonfigurowane                                                | Brakuje adresu lub klucza albo przed adresem brakuje `https://`. Zobacz [Połącz model](#połacz-model).                                                                                         |
-| The AI key was refused. An administrator must check it.                   | Dostawca nie przyjmuje `OBOP_AI_KEY`.                                                                                                                                                          |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` wskazuje model, którego dostawca nie ma.                                                                                                                                       |
-| The AI service is unavailable. Try again later.                           | Dostawca jest przeciążony lub nieosiągalny albo konto u niego osiągnęło limit lub nie ma już środków. Albo obop odrzuca adres, bo zaczyna się on od `http://` lub prowadzi do sieci prywatnej. |
-| I stopped before finishing: ...                                           | Odpowiedź osiągnęła jeden z powyższych limitów. Komunikat mówi, co do tej chwili zmieniono. Poproś o mniej naraz.                                                                              |
-| Data flows are switched off for this instance.                            | Administrator wyłączył w _Konektorach_ wszystkie przepływy danych.                                                                                                                             |
-| The AI service's address is not on this instance's list of allowed hosts. | Dodaj host z `OBOP_AI_BASE_URL` do listy w _Konektorach_.                                                                                                                                      |
+| Komunikat                                                                               | Co znaczy                                                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| AI nie jest skonfigurowane                                                              | Brakuje adresu lub klucza albo przed adresem brakuje `https://`. Zobacz [Połącz model](#połacz-model).                                                                                                       |
+| Klucz AI został odrzucony. Administrator musi go sprawdzić.                             | Dostawca nie przyjmuje `OBOP_AI_KEY`.                                                                                                                                                                        |
+| Usługa AI nie zna modelu ...                                                            | `OBOP_AI_MODEL` wskazuje model, którego dostawca nie ma.                                                                                                                                                     |
+| Usługa AI jest niedostępna. Spróbuj ponownie później.                                   | Dostawca jest przeciążony lub nieosiągalny albo konto u niego osiągnęło limit lub nie ma już środków. Albo obop odrzuca adres, bo zaczyna się on od `http://` lub prowadzi do sieci prywatnej.               |
+| Przerwano przed końcem: ...                                                             | Odpowiedź osiągnęła jeden z powyższych limitów. Komunikat mówi, co do tej chwili zmieniono. Poproś o mniej naraz.                                                                                            |
+| Przepływ danych jest wyłączony w tej instancji.                                         | Administrator wyłączył w _Konektorach_ wszystkie przepływy danych.                                                                                                                                           |
+| Adresu usługi AI nie ma na liście dozwolonych hostów tej instancji.                     | Dodaj host z `OBOP_AI_BASE_URL` do listy w _Konektorach_.                                                                                                                                                    |
+| W tej chwili z asystenta korzysta wiele osób i nie zdążył on przyjąć Twojej wiadomości. | Przez cały czas, w którym wiadomość mogła czekać, instancja pracowała już nad tyloma odpowiedziami, ile przyjmuje naraz (`OBOP_AI_TURNS`). Nic nie zapisano ani nie zmieniono: wyślij ją ponownie za chwilę. |

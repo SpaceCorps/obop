@@ -12,6 +12,8 @@ What the assistant can do, what it cannot reach and what leaves your instance is
 2. Write a question or an order and press Enter. Shift+Enter starts a new line.
 3. Read the answer. The line _Used 1 tool_ opens and shows which command ran, what it was given and what it returned.
 
+While the assistant works, the send button reads _Stop_. Choose it to stop the answer: the assistant starts nothing more. What it has already changed stays changed, and the chat says that you stopped it and what had been done by then.
+
 In what it reads from your records, the assistant sees names, email addresses and other fields marked as personal data only as placeholders. So it cannot look for a contact by name: give it something else to go by, such as the title of a lead or the number of an order. In the answer you see the real names again. What you type, and free text such as titles and descriptions, it sees as written: see [What leaves your instance](/assistant/#what-leaves-your-instance-and-where-it-goes).
 
 _Open as a full page_ shows the same chat on a page of its own, with your earlier chats beside it.
@@ -35,7 +37,7 @@ _Chat history_ lists your chats. You can search, rename, archive and delete them
 
 ## Choose how much it may do alone
 
-You need the permission of an administrator (`platform.admin`). Open _Customize, AI_, move the slider and choose _Save_. The button beside the message field opens the same slider; a choice there counts at once.
+You need the permission of an administrator (`platform.admin`). Open _Customize, AI_, move the slider and choose _Save_. The button beside the message field opens the same slider; there a choice counts when you press _Set for everyone_. _Full_ is asked about first, in both places.
 
 There is one level for the whole instance, so it counts for everybody. A change made with the slider is written to the security log.
 
@@ -76,14 +78,15 @@ An administrator switches it off for everybody under _Customize, AI_ with _Turn 
 
 ## What the messages mean
 
-The first message is in the language of the back office. The others come from the server and are in English.
+The messages are in the language of the back office.
 
-| Message                                                                   | What it means                                                                                                                                                                                             |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AI is not set up                                                          | The address or the key is missing, or `https://` is missing in front of the address. See [Connect a model](#connect-a-model).                                                                             |
-| The AI key was refused. An administrator must check it.                   | The provider does not accept `OBOP_AI_KEY`.                                                                                                                                                               |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` names a model that the provider does not have.                                                                                                                                            |
-| The AI service is unavailable. Try again later.                           | The provider is busy or cannot be reached, or the account there has reached a limit or has no credit left. Or obop refuses the address, because it starts with `http://` or leads into a private network. |
-| I stopped before finishing: ...                                           | The answer reached one of the limits above. The message says what was changed until then. Ask for less at once.                                                                                           |
-| Data flows are switched off for this instance.                            | An administrator switched off all data flows in _Connectors_.                                                                                                                                             |
-| The AI service's address is not on this instance's list of allowed hosts. | Add the host of `OBOP_AI_BASE_URL` to the list in _Connectors_.                                                                                                                                           |
+| Message                                                                                    | What it means                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI is not set up                                                                           | The address or the key is missing, or `https://` is missing in front of the address. See [Connect a model](#connect-a-model).                                                                             |
+| The AI key was refused. An administrator must check it.                                    | The provider does not accept `OBOP_AI_KEY`.                                                                                                                                                               |
+| The AI service does not know the model ...                                                 | `OBOP_AI_MODEL` names a model that the provider does not have.                                                                                                                                            |
+| The AI service is unavailable. Try again later.                                            | The provider is busy or cannot be reached, or the account there has reached a limit or has no credit left. Or obop refuses the address, because it starts with `http://` or leads into a private network. |
+| I stopped before finishing: ...                                                            | The answer reached one of the limits above. The message says what was changed until then. Ask for less at once.                                                                                           |
+| Data flows are switched off for this instance.                                             | An administrator switched off all data flows in _Connectors_.                                                                                                                                             |
+| The AI service's address is not on this instance's list of allowed hosts.                  | Add the host of `OBOP_AI_BASE_URL` to the list in _Connectors_.                                                                                                                                           |
+| Many people are using the assistant right now, and it could not take your message in time. | The instance was already working on as many answers as it takes at once (`OBOP_AI_TURNS`) for as long as your message could wait. Nothing was saved or changed: send it again in a moment.                |

@@ -3,7 +3,7 @@
 // translatable messages here; anything else is shown as received. When the server learns to send a
 // code with its messages, replace the patterns by that code.
 import { getLang, t, tx } from "@obop/ui";
-import type { FieldMeta, ModuleMeta } from "./api.ts";
+import type { FieldMeta, ModelMeta, ModuleMeta } from "./api.ts";
 import { formatDate, label, optionLabel } from "./format.ts";
 import { appTitle, fieldTitle, modelTitle } from "./labels.ts";
 import { showNumber, tooBig, tooLong, tooShort, tooSmall } from "./limits.ts";
@@ -20,6 +20,15 @@ function modelName(name: string): string {
     if (hit) return modelTitle(hit, m.id);
   }
   return tx("model", label(name));
+}
+
+/** A model as `/api/meta` described it, with the module it belongs to; `undefined` when unknown. */
+export function findModel(name: string): { model: ModelMeta; module: ModuleMeta } | undefined {
+  for (const module of modules) {
+    const model = module.models.find((x) => x.name === name);
+    if (model) return { model, module };
+  }
+  return undefined;
 }
 
 /** The field of a model as `/api/meta` described it, or `undefined` when either is unknown. */

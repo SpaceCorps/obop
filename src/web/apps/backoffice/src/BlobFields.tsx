@@ -227,7 +227,7 @@ export function BlobInput(p: BlobInputProps) {
   const d = useData();
   const form = useFieldForm();
   // The saved record this input edits, when it holds this field: it names a download (K55).
-  const record = form?.model.name === f.model ? form.record : undefined;
+  const record = form && form.model.name === f.model ? form.record : undefined;
   const isImage = f.kind === "image";
   const max = f.max_bytes ?? (isImage ? 5 * 1024 * 1024 : 25 * 1024 * 1024);
   const input = useRef<HTMLInputElement>(null);

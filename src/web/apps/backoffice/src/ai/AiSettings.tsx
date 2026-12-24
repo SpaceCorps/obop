@@ -13,6 +13,7 @@ import { Button, Notice, Select, Spinner, Switch, t } from "@obop/ui";
 import { aiConfigure, aiStatus, type AiStatus } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
+import { noticeText } from "./problems.tsx";
 
 export function AiSettings({
   token,
@@ -120,6 +121,7 @@ export function AiSettings({
           ))}
         </Select>
       )}
+      {status?.model_note && <Notice tone="info">{noticeText(status.model_note)}</Notice>}
       <h3>{t("How much should your agents do for you?")}</h3>
       <AutonomyStep
         key={String(status.autonomy)}

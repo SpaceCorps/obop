@@ -51,7 +51,7 @@ export function JobsApp({ app }: { app: App }) {
       const r = await d.run(command, body);
       setBusy("");
       if (r.kind === "ok") {
-        d.notify(done, "success");
+        d.notify(done);
       } else if (r.kind === "approval") {
         d.notify(t("Sent for approval: a person must approve it before it happens."), "info");
       } else {

@@ -12,6 +12,8 @@ Mitä avustaja osaa, mihin se ei pääse ja mitä instanssistasi lähtee ulos, k
 2. Kirjoita kysymys tai tehtävä ja paina Enter. Shift+Enter aloittaa uuden rivin.
 3. Lue vastaus. Rivin _Käytetty 1 työkalua_ voi avata: se näyttää, mikä komento ajettiin, mitä se sai ja mitä se palautti.
 
+Kun avustaja työskentelee, lähetyspainikkeessa lukee _Pysäytä_. Sillä pysäytät vastauksen: avustaja ei aloita enää mitään uutta. Jo tehdyt muutokset pysyvät voimassa, ja keskustelussa kerrotaan, että pysäytit vastauksen ja mitä siihen mennessä ehdittiin tehdä.
+
 Siinä, mitä avustaja lukee tietueistasi, se näkee nimet, sähköpostiosoitteet ja muut henkilötiedoiksi merkityt kentät vain paikkamerkkeinä. Se ei siis voi etsiä yhteystietoa nimellä: anna sille jotain muuta, esimerkiksi liidin otsikko tai tilauksen numero. Vastauksessa näet taas oikeat nimet. Sen, mitä kirjoitat, ja vapaan tekstin, kuten otsikot ja kuvaukset, se näkee sellaisenaan: katso [Mitä instanssistasi lähtee ulos](/assistant/#mita-instanssistasi-lahtee-ulos-ja-minne).
 
 _Avaa koko sivuna_ näyttää saman keskustelun omalla sivullaan, aiemmat keskustelusi vieressä.
@@ -35,7 +37,7 @@ _Keskusteluhistoria_ luettelee keskustelusi. Voit hakea niistä, nimetä niitä 
 
 ## Valitse, mitä se saa tehdä yksin
 
-Tarvitset ylläpitäjän käyttöoikeuden (`platform.admin`). Avaa _Mukauta, Tekoäly_, siirrä liukusäädintä ja valitse _Tallenna_. Viestikentän vieressä oleva painike avaa saman säätimen; siinä tehty valinta tulee voimaan heti.
+Tarvitset ylläpitäjän käyttöoikeuden (`platform.admin`). Avaa _Mukauta, Tekoäly_, siirrä liukusäädintä ja valitse _Tallenna_. Viestikentän vieressä oleva painike avaa saman säätimen; siinä tehty valinta tulee voimaan vasta, kun valitset _Aseta kaikille_. Ennen tasoa _Täysi_ kysytään vahvistus kummassakin paikassa.
 
 Koko instanssilla on yksi taso, joten se koskee kaikkia. Liukusäätimellä tehty muutos kirjataan tietoturvalokiin.
 
@@ -76,14 +78,15 @@ Ylläpitäjä kytkee sen kaikilta pois kohdassa _Mukauta, Tekoäly_ kytkimellä 
 
 ## Mitä viestit tarkoittavat
 
-Ensimmäinen viesti on hallintanäkymän kielellä. Muut tulevat palvelimelta ja ovat englanniksi.
+Viestit ovat hallintanäkymän kielellä.
 
-| Viesti                                                                    | Mitä se tarkoittaa                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Tekoälyä ei ole otettu käyttöön                                           | Osoite tai avain puuttuu, tai osoitteen alusta puuttuu `https://`. Katso [Yhdistä malli](#yhdista-malli).                                                                                                          |
-| The AI key was refused. An administrator must check it.                   | Tarjoaja ei hyväksy avainta `OBOP_AI_KEY`.                                                                                                                                                                         |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nimeää mallin, jota tarjoajalla ei ole.                                                                                                                                                            |
-| The AI service is unavailable. Try again later.                           | Tarjoaja on ruuhkautunut tai siihen ei saada yhteyttä, tai sen tili on saavuttanut rajan tai siltä on loppunut saldo. Tai obop hylkää osoitteen, koska sen alussa on `http://` tai se johtaa yksityiseen verkkoon. |
-| I stopped before finishing: ...                                           | Vastaus saavutti jonkin yllä olevista rajoista. Viesti kertoo, mitä siihen mennessä muutettiin. Pyydä kerralla vähemmän.                                                                                           |
-| Data flows are switched off for this instance.                            | Ylläpitäjä on kytkenyt kaikki tietovirrat pois _Liittimet_-sovelluksessa.                                                                                                                                          |
-| The AI service's address is not on this instance's list of allowed hosts. | Lisää muuttujan `OBOP_AI_BASE_URL` palvelin _Liittimet_-sovelluksen luetteloon.                                                                                                                                    |
+| Viesti                                                                           | Mitä se tarkoittaa                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tekoälyä ei ole otettu käyttöön                                                  | Osoite tai avain puuttuu, tai osoitteen alusta puuttuu `https://`. Katso [Yhdistä malli](#yhdista-malli).                                                                                                          |
+| Tekoälyavain hylättiin. Ylläpitäjän on tarkistettava se.                         | Tarjoaja ei hyväksy avainta `OBOP_AI_KEY`.                                                                                                                                                                         |
+| Tekoälypalvelu ei tunne mallia ...                                               | `OBOP_AI_MODEL` nimeää mallin, jota tarjoajalla ei ole.                                                                                                                                                            |
+| Tekoälypalvelu ei ole käytettävissä. Yritä myöhemmin uudelleen.                  | Tarjoaja on ruuhkautunut tai siihen ei saada yhteyttä, tai sen tili on saavuttanut rajan tai siltä on loppunut saldo. Tai obop hylkää osoitteen, koska sen alussa on `http://` tai se johtaa yksityiseen verkkoon. |
+| Pysähdyin ennen loppua: ...                                                      | Vastaus saavutti jonkin yllä olevista rajoista. Viesti kertoo, mitä siihen mennessä muutettiin. Pyydä kerralla vähemmän.                                                                                           |
+| Tietovirtaukset on poistettu käytöstä tässä instanssissa.                        | Ylläpitäjä on kytkenyt kaikki tietovirrat pois _Liittimet_-sovelluksessa.                                                                                                                                          |
+| Tekoälypalvelun osoite ei ole tämän instanssin sallittujen isäntien luettelossa. | Lisää muuttujan `OBOP_AI_BASE_URL` palvelin _Liittimet_-sovelluksen luetteloon.                                                                                                                                    |
+| Avustajaa käyttää juuri nyt moni, eikä se ehtinyt ottaa viestiäsi vastaan.       | Instanssi työsti koko sen ajan, jonka viestisi saattoi odottaa, jo niin monta vastausta kuin se ottaa kerralla (`OBOP_AI_TURNS`). Mitään ei tallennettu eikä muutettu: lähetä viesti hetken kuluttua uudelleen.    |

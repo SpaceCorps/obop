@@ -119,10 +119,37 @@ describe("the pages use the words of the back office", () => {
         "Save",
         "Turn the AI assistant on",
         "AI is not set up",
+        "Stop",
       ])
         expect(manual, `${locale}: ${word}`).toContain(shown(locale, word));
     });
   }
+});
+
+// Some answers the server words itself, in the language of the request (`words.rs` and
+// `egress.rs`, in the order of the languages here); the panel shows them as they come. The manual
+// lists them, so its rows are those words.
+describe("the manual has the server's own messages in the server's words", () => {
+  /** The seven sentences of a constant, written the way the site writes them: straight apostrophes. */
+  const sentences = (file: string, constant: RegExp) =>
+    [...(constant.exec(agent(file))?.[1] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) =>
+      m[1]!.replaceAll("’", "'"),
+    );
+  const busy = sentences("words.rs", /const BUSY_INSTANCE: Words = Words\(\[([\s\S]*?)\n\]\);/);
+  const flowsOff = sentences("egress.rs", /const FLOWS_OFF: Words = \[([\s\S]*?)\n\];/);
+  const host = sentences("egress.rs", /const HOST_NOT_ALLOWED: Words = \[([\s\S]*?)\n\];/);
+  test("one sentence for each language", () => {
+    for (const said of [busy, flowsOff, host]) expect(said).toHaveLength(LOCALES.length);
+  });
+  LOCALES.forEach((locale, n) => {
+    test(locale, () => {
+      const listed = rows(page(locale, "docs/assistant"), /./).map((r) => r[0]);
+      // The row of a full instance has its first sentence only.
+      expect(listed).toContain(/^.*?\./.exec(busy[n]!)![0]);
+      expect(listed).toContain(flowsOff[n]);
+      expect(listed).toContain(host[n]);
+    });
+  });
 });
 
 describe("the numbers and settings are those of the agent", () => {

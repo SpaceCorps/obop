@@ -88,7 +88,7 @@ description = "L'agent de l'instance : lui parler, demander s'il est activé, vo
 
 [labels.fr.model.ai.field.session]
 label = "Session"
-description = "send : la discussion à poursuivre ; omettez-la pour en commencer une nouvelle. La réponse nomme la discussion"
+description = "send : la discussion à poursuivre ; omettez-la pour en commencer une nouvelle. La réponse nomme la discussion. stop : la discussion dont le tour doit s'arrêter"
 
 [labels.fr.model.ai.field.text]
 label = "Texte"
@@ -96,7 +96,7 @@ description = "send : ce que dit la personne (1 à 8000 caractères)"
 
 [labels.fr.model.ai.field.status]
 label = "Statut"
-description = "send : ok, allowance_used (quota d'IA du mois épuisé), unavailable, rejected, not_configured, disabled, capped (limite d'étapes, de jetons, de temps ou de modifications), failed, busy (un tour est en cours), rate_limited (trop d'envois), read_only (discussion ancienne ou pleine : lue, pas poursuivie) ou gone (discussion supprimée entre-temps). La plupart laissent un message de l'assistant"
+description = "send : ok, allowance_used (quota d'IA épuisé), unavailable, rejected, not_configured, disabled, capped (limite d'étapes, de jetons, de temps ou de modifications), failed, busy (tour en cours ou trop de monde), rate_limited (trop d'envois), read_only (discussion ancienne ou pleine), gone (discussion supprimée) ou stopped (arrêté avec ai.stop). La plupart laissent un message de l'assistant"
 
 [labels.fr.model.ai.field.notice]
 label = "Avis"
@@ -208,7 +208,7 @@ description = "delete : vrai si un tour du chat était en cours ; il n'écrit pl
 
 [labels.fr.model.ai_message.field.note]
 label = "Remarque"
-description = "Posée sur une ligne que le serveur écrit pour dire comment un tour s'est terminé (le statut : failed, capped, unavailable, rejected, allowance_used ou disabled) ; le texte dit ce qui a été modifié. Jamais écrite par le modèle"
+description = "Posée sur une ligne que le serveur écrit pour dire comment un tour s'est terminé (le statut : failed, capped, unavailable, rejected, allowance_used, disabled ou stopped) ; le texte dit ce qui a été modifié. Jamais écrite par le modèle"
 
 [labels.fr.model.ai.field.changed]
 label = "Modifié"
@@ -225,3 +225,11 @@ description = "status : pourquoi le modèle utilisé n'est pas celui qui a été
 [labels.fr.model.ai.field.allowance]
 label = "Quota"
 description = "status : ce que le service d'IA indique du quota de cette instance : spent_usd, limit_usd et resets_at, chacun null s'il est inconnu ; null si le service ne le dit pas"
+
+[labels.fr.model.ai.field.stopping]
+label = "Arrêt en cours"
+description = "stop : vrai si un tour de la discussion était en cours et doit s'arrêter ; faux s'il n'y en avait pas"
+
+[labels.fr.model.ai.action.stop]
+label = "Arrêter"
+description = "Arrêter le tour en cours d'une de vos discussions : indiquez session. L'agent ne commence plus rien, un appel au modèle en cours n'est pas attendu, et la discussion dit que vous l'avez arrêté et ce qui avait été modifié ; ce qui a été modifié le reste. Renvoie session et stopping (faux si aucun tour n'était en cours). Réservé aux personnes"

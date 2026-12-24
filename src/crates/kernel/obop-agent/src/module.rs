@@ -13,6 +13,7 @@ use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
 use crate::places::Places;
 use crate::settings::{self, AiSettings, Config, LEVELS};
+use crate::stop::{self, Stoppable};
 use crate::turn::{self, Caps, NewMessage, RecordError, Status, TurnInput};
 use crate::vault::{self, Restorer};
 use crate::words;
@@ -179,7 +180,7 @@ fn message_model() -> ModelDef {
             t("plan_ids", "The proposals this message made: ids of plans that wait in the approvals inbox").kind(FieldKind::Json).readonly(),
             t("usage", "Tokens the model used for this message").kind(FieldKind::Json).readonly(),
             t("recorded_at", "When it was written").datetime().readonly(),
-            t("note", "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used or disabled); the text says what was changed. Never written by the model").readonly(),
+            t("note", "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used, disabled or stopped); the text says what was changed. Never written by the model").readonly(),
         ],
         commands: vec![],
         ext: Default::default(),
@@ -194,9 +195,9 @@ fn ai_model() -> ModelDef {
         write_group: ANY_GROUP,
         access: None,
         fields: vec![
-            t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat"),
+            t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat. stop: the chat whose turn is to stop"),
             p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
-            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token, time or change cap stopped the turn), failed (the model was cut off in the middle of a tool call: nothing was run; or the chat could not be saved), busy (a turn of this chat, or several of the person's chats, are running: nothing was run), rate_limited (too many sends in a minute: nothing was run), read_only (a chat from before chats kept their own placeholders, or one that holds as much personal data as a chat can, is read and not continued) or gone (the chat was deleted while the turn ran). Every status but ok, busy, rate_limited, gone and the ones that stop before anything is stored also leaves an assistant message in the chat that says what happened and what was changed"),
+            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token, time or change cap stopped the turn), failed (the model was cut off in the middle of a tool call: nothing was run; or the chat could not be saved), busy (a turn of this chat, or several of the person's chats, are running, or many people are using the assistant at once: nothing was run), rate_limited (too many sends in a minute: nothing was run), read_only (a chat from before chats kept their own placeholders, or one that holds as much personal data as a chat can, is read and not continued), gone (the chat was deleted while the turn ran) or stopped (the person stopped the turn with ai.stop). Every status but ok, busy, rate_limited, gone and the ones that stop before anything is stored also leaves an assistant message in the chat that says what happened and what was changed"),
             t("notice", "send: a sentence to show the person when status is not ok"),
             p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (the same text as the last answer in messages)").kind(FieldKind::LongText),
             p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results), with the values behind mask tokens put back for the person; the chat stores the tokens").kind(FieldKind::Json),
@@ -205,6 +206,7 @@ fn ai_model() -> ModelDef {
             t("changed", "send: the calls of the turn that changed data: name, status (ok: applied, proposed: waits for a person) and plan_id").kind(FieldKind::Json),
             t("usage", "send: tokens and steps of the turn").kind(FieldKind::Json),
             t("title", "send: the title of the chat"),
+            t("stopping", "stop: true when a turn of the chat was running and has been told to stop; false when none was").kind(FieldKind::Bool).readonly(),
             t("enabled", "configure: true switches the agent on for the whole instance, false switches it off; status: the agent is on (OBOP_AI is not off and ai.enabled is not false)").kind(FieldKind::Bool),
             t("switched_on", "status: the instance's own switch (ai.configure). enabled is also false when the server's environment turns the agent off, and then this switch cannot turn it on").kind(FieldKind::Bool).readonly(),
             t("configured", "status: an endpoint and a key are set").kind(FieldKind::Bool),
@@ -226,6 +228,12 @@ fn ai_model() -> ModelDef {
             CommandDef::new(
                 "send",
                 "Say something to the agent and get its answer: give text and, to continue a chat, its session. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. Returns session, status, notice, display, messages, plan_ids, tool_calls and usage. A person only",
+                ANY_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "stop",
+                "Stop the turn that is running in a chat of yours: give session. The agent starts nothing more, a call to the model is not waited for, and the chat says that you stopped it and what had been changed by then; what was changed stays changed. Returns session and stopping (false when no turn was running). A person only",
                 ANY_GROUP,
             )
             .of_model(),
@@ -857,6 +865,22 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             send(&d, &*b, &a, input)
         }),
     );
+    let b = backend.clone();
+    d.register_with_actor(
+        &m,
+        AI,
+        "stop",
+        Box::new(move |input| {
+            let owner = caller_id(input)?;
+            let id = txt(map(input)?, "session").to_string();
+            owned(&*b, SESSION, &id, &owner)?;
+            let stopping = stop::ask(&*b, &id)?;
+            Ok(Value::map([
+                ("session", Value::text(&id)),
+                ("stopping", Value::Bool(stopping)),
+            ]))
+        }),
+    );
 
     for id in [
         "ai_session.get",
@@ -873,6 +897,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "ai.autonomy_set",
         "ai.configure",
         "ai.send",
+        "ai.stop",
     ] {
         d.person_only(id);
         d.around(id, person_only());
@@ -1119,7 +1144,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     // One turn at a time in a chat, a few chats at once for a person and at most so many sends a
     // minute (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing, and one that is
     // refused because another answer is still being written is not counted (Z50).
-    let _lease = match chat::admit(b, &who.id, &session)? {
+    let lease = match chat::admit(b, &who.id, &session)? {
         chat::Admit::Granted(l) => l,
         chat::Admit::ChatBusy => return Ok(notice_answer("busy", chat::BUSY_CHAT)),
         chat::Admit::TooMany => return Ok(notice_answer("busy", chat::BUSY_PERSON)),
@@ -1207,6 +1232,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
 
     let groups: Vec<&str> = who.groups.iter().map(String::as_str).collect();
     let person = Principal::user(&who.id, &groups);
+    let stopped = || stop::asked(b, &session, &lease.turn);
     let outcome = turn::run_turn(
         &TurnInput {
             dispatcher: d,
@@ -1216,7 +1242,10 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             history,
             earlier_plans: &earlier_plans,
             user_text: text,
-            llm: &flow,
+            llm: &Stoppable {
+                model: &flow,
+                stopped: &stopped,
+            },
             model: &model,
             caps: a.caps,
             business: "this business",

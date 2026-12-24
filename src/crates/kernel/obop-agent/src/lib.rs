@@ -18,10 +18,11 @@
 //! - [`egress`]: the instance's data-flow policies, asked before every call to the model, and the
 //!   turn's row in the data flow log.
 //! - [`places`]: how many turns the whole instance runs at once, and who is next (D118).
+//! - [`stop`]: the mark that stops a running turn (`ai.stop`).
 //! - [`turn`]: the loop with its caps.
 //! - [`vault`]: the mask vault of a chat, sealed, one per chat.
 //! - [`settings`]: `OBOP_AI*` and the `ai` settings (`enabled`, `autonomy`, `disabled_modules`).
-//! - [`module`]: the built-in module `ai` (sessions, messages, `ai.send`, `ai.status`, the
+//! - [`module`]: the built-in module `ai` (sessions, messages, `ai.send`, `ai.stop`, `ai.status`, the
 //!   autonomy commands).
 //! - [`words`]: sentences for the person, in the seven languages.
 
@@ -34,6 +35,7 @@ pub mod llm;
 pub mod module;
 pub mod places;
 pub mod settings;
+pub mod stop;
 pub mod turn;
 pub mod vault;
 pub mod words;

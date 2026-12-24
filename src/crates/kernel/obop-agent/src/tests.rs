@@ -1798,6 +1798,17 @@ fn client_on(base: &str, clock: &Arc<TestClock>) -> AnthropicLlm {
         .unwrap()
         .with_retry(policy)
         .with_allowance_timeout(Duration::from_millis(400))
+        // The first reading is waited for until the question is over, however busy the machine is.
+        .with_allowance_wait(Duration::from_secs(30))
+}
+
+/// Wait until `done`: a question that runs behind the answer is over when it is over.
+fn until(what: &str, done: impl Fn() -> bool) {
+    let started = Instant::now();
+    while !done() {
+        assert!(started.elapsed() < Duration::from_secs(30), "{what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 #[test]
@@ -1853,7 +1864,98 @@ fn a_reading_of_the_allowance_is_kept_for_sixty_seconds() {
     assert_eq!(count(&seen), 1, "the second reading came from the cache");
     clock.advance(Duration::from_secs(2));
     assert!(llm.allowance().is_some());
-    assert_eq!(count(&seen), 2, "after a minute the proxy is asked again");
+    until("after a minute the proxy is asked again", || {
+        count(&seen) == 2
+    });
+}
+
+/// Z51: a status never waits for the proxy while there is a reading to show. Here the second
+/// question gets no answer: the first reading is given at once, and not once its time is over.
+#[test]
+fn an_old_reading_is_shown_while_a_new_one_is_asked_for() {
+    let (base, seen) = proxy_seq(vec![
+        Answer::Reply(200, vec![], KEY_INFO.to_string()),
+        Answer::Silence,
+    ]);
+    let clock = TestClock::new();
+    let llm = client_on(&base, &clock).with_allowance_timeout(Duration::from_secs(20));
+    assert!(llm.allowance().is_some());
+    clock.advance(Duration::from_secs(61));
+    let started = Instant::now();
+    let shown = llm.allowance().expect("the reading of a minute ago");
+    assert_eq!(shown.spent_usd, Some(1.25));
+    until("the proxy is asked again", || count(&seen) == 2);
+    // A second status does not ask a second time while the question is under way.
+    assert!(llm.allowance().is_some());
+    assert!(started.elapsed() < Duration::from_secs(15), "nobody waited");
+    assert_eq!(count(&seen), 2);
+}
+
+/// Z51: with nothing to show, or only something old, the wait is short however slow the proxy is.
+#[test]
+fn a_status_waits_only_a_moment_for_a_reading_it_does_not_have() {
+    let (base, _seen) = proxy_seq(vec![
+        Answer::Reply(200, vec![], KEY_INFO.to_string()),
+        Answer::Silence,
+    ]);
+    let clock = TestClock::new();
+    let llm = client_on(&base, &clock);
+    assert!(llm.allowance().is_some());
+    let llm = llm
+        .with_allowance_timeout(Duration::from_secs(20))
+        .with_allowance_wait(Duration::from_millis(20));
+    // Ten minutes later the reading is too old to be shown as what is true now.
+    clock.advance(Duration::from_secs(11 * 60));
+    let started = Instant::now();
+    assert_eq!(llm.allowance(), None);
+    assert!(started.elapsed() < Duration::from_secs(15), "it waited");
+}
+
+/// D119: a call that is running is given up when the person stops the turn. The proxy never
+/// answers, and the client alone would wait for it for a minute.
+#[test]
+fn a_running_call_is_given_up_when_the_person_stops() {
+    let (base, seen) = proxy_seq(vec![Answer::Silence]);
+    let (llm, _) = client(&base);
+    let stop = || count(&seen) == 1;
+    let started = Instant::now();
+    let e = llm.complete_unless(&request(), &stop).unwrap_err();
+    assert_eq!(e, LlmError::Stopped);
+    assert!(started.elapsed() < Duration::from_secs(30), "it waited");
+    // Stopped before it began: nothing is sent.
+    let e = llm.complete_unless(&request(), &|| true).unwrap_err();
+    assert_eq!(e, LlmError::Stopped);
+    assert_eq!(count(&seen), 1);
+    // Not stopped: the answer comes back as it does without the question.
+    let (base, _) = proxy(200, OK_BODY);
+    let (llm, _) = client(&base);
+    let r = llm.complete_unless(&request(), &|| false).unwrap();
+    assert_eq!(r.content[0]["text"], "hello");
+}
+
+/// D119: a turn that is stopped while the model answers runs none of the tools of that answer, and
+/// asks the model nothing more.
+#[test]
+fn a_stopped_turn_runs_no_tool_of_the_answer_it_was_waiting_for() {
+    use crate::stop::{STOPPED_NOTICE, Stoppable};
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "obop__meta", json!({}))]),
+        LlmReply::text("never asked"),
+    ]);
+    let pressed = || !llm.requests().is_empty();
+    let model = Stoppable {
+        model: &*llm,
+        stopped: &pressed,
+    };
+    let out = run_turn(&turn(&d, &p, &model), &mut Vault::new());
+    assert_eq!(out.status, Status::Stopped);
+    assert_eq!(out.status.name(), "stopped");
+    assert_eq!(out.notice.as_deref(), Some(STOPPED_NOTICE));
+    assert!(out.tool_calls.is_empty(), "{:?}", out.tool_calls);
+    assert!(out.messages.is_empty(), "{:?}", out.messages);
+    assert_eq!(llm.requests().len(), 1);
 }
 
 #[test]
@@ -1871,12 +1973,12 @@ fn a_proxy_that_refuses_or_is_slow_gives_no_reading_and_is_not_asked_at_once_aga
     );
     clock.advance(Duration::from_secs(16));
     assert_eq!(llm.allowance(), None);
-    assert_eq!(count(&seen), 2);
+    until("a failed reading is asked for again", || count(&seen) == 2);
     // Slow: the question has its own short time and no retry.
     let (base, seen) = proxy_seq(vec![Answer::Silence]);
     let llm = client_on(&base, &TestClock::new());
     assert_eq!(llm.allowance(), None);
-    assert_eq!(count(&seen), 1);
+    until("it was asked once", || count(&seen) == 1);
     // An answer that is not what LiteLLM sends is no reading either.
     let (base, _) = proxy(200, r#"{"unexpected":true}"#);
     assert_eq!(client_on(&base, &TestClock::new()).allowance(), None);

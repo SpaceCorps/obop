@@ -36,7 +36,8 @@
 use obop_connectors::net::{CallLimits, Client, ClientConfig, NetError, Request, Response};
 use serde_json::{Value as J, json};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 /// One call to the model.
@@ -119,10 +120,30 @@ pub enum LlmError {
     Unavailable(String),
     /// The endpoint refused the key or the request: an operator problem, not the person's.
     Rejected(String),
+    /// The person stopped the turn: the answer, if one comes, is not waited for and not used.
+    Stopped,
 }
 
 pub trait Llm: Send + Sync {
     fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError>;
+
+    /// [`Llm::complete`], given up as soon as `stopped` says that the person stopped the turn: then
+    /// the error is [`LlmError::Stopped`] and an answer that still comes is not used. As it stands
+    /// it asks before and after the call; a model that takes long asks during it too.
+    fn complete_unless(
+        &self,
+        req: &LlmRequest,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<LlmReply, LlmError> {
+        if stopped() {
+            return Err(LlmError::Stopped);
+        }
+        let reply = self.complete(req);
+        if stopped() {
+            return Err(LlmError::Stopped);
+        }
+        reply
+    }
 
     /// The host this model's calls go to, when it sends them to one: the instance's egress policy
     /// is applied to it before every call (`crate::egress`). A model with no host that a policy
@@ -271,7 +292,9 @@ impl std::fmt::Debug for RetryPolicy {
     }
 }
 
-/// The Anthropic Messages client.
+/// The Anthropic Messages client. A clone shares the readings of the allowance and the count of
+/// the calls that were given up.
+#[derive(Clone)]
 pub struct AnthropicLlm {
     base: String,
     key: String,
@@ -281,13 +304,51 @@ pub struct AnthropicLlm {
     retry: RetryPolicy,
     /// Mark what the provider may keep for the next call (see [`mark_for_the_cache`]).
     prompt_cache: bool,
-    /// The last reading of the key's allowance: when it was taken and what it said.
-    allowance: Mutex<Option<(Instant, Option<Allowance>)>>,
+    allowance: Arc<Readings>,
     allowance_timeout: Duration,
+    allowance_wait: Duration,
+    /// The calls to the model that have not returned yet, the ones that were given up included.
+    running: Arc<AtomicUsize>,
+}
+
+/// One call to the model on a thread of its own, counted until it returns.
+struct Running(Arc<AtomicUsize>);
+
+impl Running {
+    fn start(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// What is known of the key's allowance. One question at a time goes to the proxy, on a thread of its
+/// own, so that nobody who asks for the status waits for a slow proxy (Z51).
+#[derive(Default)]
+struct Readings {
+    state: Mutex<Reading>,
+    told: Condvar,
+}
+
+#[derive(Default)]
+struct Reading {
+    /// When the last question was answered, and what it said.
+    last: Option<(Instant, Option<Allowance>)>,
+    asking: bool,
 }
 
 /// How long a reading of the allowance is kept (a status poll must not ask the proxy each time).
 pub const ALLOWANCE_TTL: Duration = Duration::from_secs(60);
+/// How old a reading may be to be shown while a new one is asked for.
+pub const ALLOWANCE_SHOWN_FOR: Duration = Duration::from_secs(10 * 60);
+/// How long a status waits for the first reading (or one to replace an old one). With a reading to
+/// show it does not wait at all.
+pub const ALLOWANCE_WAIT: Duration = Duration::from_secs(1);
 /// How long a reading that failed is kept: a proxy that is down is not asked again at once.
 pub const ALLOWANCE_FAILED_TTL: Duration = Duration::from_secs(15);
 /// The whole time one question about the allowance may take, a connection included.
@@ -302,6 +363,12 @@ impl std::fmt::Debug for AnthropicLlm {
             .finish_non_exhaustive()
     }
 }
+
+/// How often a call that is running asks whether the person stopped the turn.
+const STOP_POLL: Duration = Duration::from_millis(250);
+/// A call that is given up still holds a thread and a connection until the proxy answers or its time
+/// is over. With more calls than this running, a stop waits for the answer instead of leaving one more.
+const MAX_CALLS_TO_LEAVE_ONE: usize = 32;
 
 /// The version header the Messages API wants.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -353,12 +420,13 @@ impl AnthropicLlm {
             timeout,
             retry: RetryPolicy::default(),
             prompt_cache: true,
-            allowance: Mutex::new(None),
+            allowance: Arc::new(Readings::default()),
             allowance_timeout: ALLOWANCE_TIMEOUT,
+            allowance_wait: ALLOWANCE_WAIT,
+            running: Arc::new(AtomicUsize::new(0)),
         })
     }
 
-    /// The same client with its own retry policy (tests).
     /// A shorter (or longer) time for the one question about the allowance (tests).
     pub fn with_allowance_timeout(mut self, t: Duration) -> Self {
         self.allowance_timeout = t;
@@ -372,6 +440,13 @@ impl AnthropicLlm {
         self
     }
 
+    /// Another time to wait for the first reading of the allowance (tests).
+    pub fn with_allowance_wait(mut self, t: Duration) -> Self {
+        self.allowance_wait = t;
+        self
+    }
+
+    /// The same client with its own retry policy (tests).
     pub fn with_retry(mut self, retry: RetryPolicy) -> Self {
         self.retry = retry;
         self
@@ -588,24 +663,96 @@ impl Llm for AnthropicLlm {
         Some(self.host.clone())
     }
 
+    /// What the proxy last said. A reading that is older than a minute is asked for again behind the
+    /// answer, not inside it; only a server that has nothing to show waits, for a moment.
     fn allowance(&self) -> Option<Allowance> {
         let now = (self.retry.now)();
-        {
-            let kept = self.allowance.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((at, reading)) = kept.as_ref() {
-                let ttl = if reading.is_some() {
-                    ALLOWANCE_TTL
-                } else {
-                    ALLOWANCE_FAILED_TTL
-                };
-                if now.saturating_duration_since(*at) < ttl {
-                    return reading.clone();
-                }
+        let known = &*self.allowance;
+        let mut state = known.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, reading)) = &state.last {
+            let kept_for = if reading.is_some() {
+                ALLOWANCE_TTL
+            } else {
+                ALLOWANCE_FAILED_TTL
+            };
+            if now.saturating_duration_since(*at) < kept_for {
+                return reading.clone();
             }
         }
-        let reading = self.ask_allowance();
-        *self.allowance.lock().unwrap_or_else(|e| e.into_inner()) = Some((now, reading.clone()));
-        reading
+        if !state.asking {
+            state.asking = true;
+            let (client, readings) = (self.clone(), self.allowance.clone());
+            let asked = std::thread::Builder::new()
+                .name("ai-allowance".into())
+                .spawn(move || {
+                    let reading = client.ask_allowance();
+                    let mut state = readings.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.last = Some(((client.retry.now)(), reading));
+                    state.asking = false;
+                    readings.told.notify_all();
+                });
+            if asked.is_err() {
+                state.asking = false;
+                return None;
+            }
+        }
+        if let Some((at, reading)) = &state.last
+            && now.saturating_duration_since(*at) < ALLOWANCE_SHOWN_FOR
+        {
+            return reading.clone();
+        }
+        let (state, _) = known
+            .told
+            .wait_timeout_while(state, self.allowance_wait, |s| s.asking)
+            .unwrap_or_else(|e| e.into_inner());
+        if state.asking {
+            return None;
+        }
+        state.last.as_ref().and_then(|(_, a)| a.clone())
+    }
+
+    /// The call runs on a thread of its own, so that the turn can give it up: the answer is then
+    /// dropped when it comes (what it cost is spent either way).
+    fn complete_unless(
+        &self,
+        req: &LlmRequest,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<LlmReply, LlmError> {
+        if stopped() {
+            return Err(LlmError::Stopped);
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        let (client, asked, counted) = (self.clone(), req.clone(), Running::start(&self.running));
+        let call = std::thread::Builder::new()
+            .name("ai-call".into())
+            .spawn(move || {
+                let _counted = counted;
+                let _ = tx.send(client.complete(&asked));
+            });
+        let Ok(call) = call else {
+            return self.complete(req);
+        };
+        loop {
+            match rx.recv_timeout(STOP_POLL) {
+                Ok(reply) => {
+                    return if stopped() {
+                        Err(LlmError::Stopped)
+                    } else {
+                        reply
+                    };
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if stopped() && self.running.load(Ordering::SeqCst) <= MAX_CALLS_TO_LEAVE_ONE {
+                        return Err(LlmError::Stopped);
+                    }
+                }
+                // The call ended with no answer: it panicked, and so does the turn, as before.
+                Err(mpsc::RecvTimeoutError::Disconnected) => match call.join() {
+                    Err(panic) => std::panic::resume_unwind(panic),
+                    Ok(()) => return Err(LlmError::Unavailable(unavailable_notice())),
+                },
+            }
+        }
     }
 }
 
