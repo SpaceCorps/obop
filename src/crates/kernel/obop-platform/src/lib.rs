@@ -2,6 +2,8 @@
 //! instances are records, and a `Provisioner` makes them real (a local process, a Sliplane
 //! service with its own database, or a fake for tests).
 
+#[cfg(test)]
+mod alert_hook_tests;
 mod alerts;
 pub mod billing;
 #[cfg(test)]
@@ -17,6 +19,9 @@ pub mod provision;
 pub mod recovery;
 pub mod settings;
 pub mod sliplane;
+mod strays;
+#[cfg(test)]
+mod strays_tests;
 #[cfg(test)]
 mod testhttp;
 pub mod trial;
@@ -24,9 +29,6 @@ pub mod update;
 pub mod watch;
 #[cfg(test)]
 mod watch_tests;
-
-#[cfg(test)]
-mod alert_hook_tests;
 
 use alerts::told;
 use obop_auth::Auth;
@@ -218,6 +220,8 @@ pub struct Platform {
     /// For each instance, the start of the debt of its key that has been alerted about (see
     /// `keys`).
     key_alerted: std::sync::Mutex<std::collections::HashMap<String, u64>>,
+    /// This process is comparing the services at the provider with the records (see `strays`).
+    comparing: std::sync::atomic::AtomicBool,
     /// What this process has seen happen, for `/metrics` (see `watch`).
     counts: watch::Counts,
     /// The address that is told about the alerts (`OBOP_PLATFORM_ALERT_URL`), when there is one.
@@ -329,6 +333,7 @@ impl Platform {
             key_cap_usd: std::sync::Mutex::new(None),
             alerts: std::sync::Mutex::default(),
             key_alerted: std::sync::Mutex::default(),
+            comparing: std::sync::atomic::AtomicBool::new(false),
             counts: watch::Counts::default(),
             alert_hook: std::sync::Mutex::default(),
         })
@@ -907,26 +912,15 @@ impl Platform {
             .and_then(J::as_str)
             .unwrap_or("");
         let mut p = Fields::new();
-        // A set-up that was given up while its subscription could not be ended told the person
-        // "is being cancelled". Once the subscription is ended that sentence is no longer true
-        // and would stay for ever: the plain failure text takes its place (audit BIL3).
-        let ended_now = |p: &mut Fields| {
-            if f.get("status").and_then(J::as_str) == Some("failed")
-                && f.get("error").and_then(J::as_str) == Some(recovery::SETUP_FAILED_CANCELLING)
-            {
-                p.insert("error".into(), J::from(recovery::SETUP_FAILED_REFUNDED));
-            }
-        };
         if sub.is_empty() {
             // Nothing to end: a debt that an earlier end already paid is forgotten.
             if f.get("billing_sync").and_then(J::as_str) == Some("cancel") {
                 p.insert("billing_sync".into(), J::from(""));
-                ended_now(&mut p);
-                self.finish_record(id, &p);
+                self.finish_ended(id, &p);
             }
             return true;
         }
-        let ended = match self
+        match self
             .billing()
             .ok_or("billing is not set up".to_string())
             .and_then(|b| b.cancel(sub))
@@ -934,7 +928,7 @@ impl Platform {
             Ok(()) => {
                 p.insert("billing_sync".into(), J::from(""));
                 p.insert("stripe_subscription".into(), J::from(""));
-                ended_now(&mut p);
+                self.finish_ended(id, &p);
                 true
             }
             Err(e) => {
@@ -943,11 +937,27 @@ impl Platform {
                     recovery::redact(&e)
                 );
                 p.insert("billing_sync".into(), J::from("cancel"));
+                self.finish_record(id, &p);
                 false
             }
-        };
-        self.finish_record(id, &p);
-        ended
+        }
+    }
+
+    /// Write `p` once a subscription is ended. A set-up that was given up while its subscription
+    /// could not be ended told the person "is being cancelled": that sentence is no longer true
+    /// and would stay for ever, so the plain failure text takes its place (audit BIL3). Whether
+    /// the record says it is decided by the write itself: the call to Stripe takes seconds, and
+    /// what the record said before it may be gone (Z48).
+    fn finish_ended(&self, id: &str, p: &Fields) {
+        let mut told = p.clone();
+        told.insert("error".into(), J::from(recovery::SETUP_FAILED_REFUNDED));
+        let cancelling = [
+            ("status", J::from("failed")),
+            ("error", J::from(recovery::SETUP_FAILED_CANCELLING)),
+        ];
+        if !self.finish_record_if(id, &told, &cancelling) {
+            self.finish_record(id, p);
+        }
     }
 
     /// Retry every key change and subscription end that was refused. Called by a timer in
@@ -1011,6 +1021,7 @@ impl Platform {
         std::thread::spawn(move || {
             loop {
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| me.reconcile()));
+                me.compare_services_when_due();
                 std::thread::sleep(every);
             }
         });

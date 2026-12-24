@@ -20,6 +20,7 @@ pub(crate) mod told {
     pub(crate) const DELAYED_PAYMENT_FAILED: &str =
         "A delayed payment failed. Nothing was set up, and the subscription is being cancelled.";
     pub(crate) const UNPAID_EXPIRED: &str = "An instance with a subscription was never paid for and has expired. Check Stripe for a payment that needs a refund.";
+    pub(crate) const SERVICE_WITHOUT_INSTANCE: &str = "The hosting provider has a service that is named like an instance and belongs to none. Look at it there, and delete it if nobody needs it.";
     pub(crate) const KEY_CHANGE_WAITS: &str = "The AI key of an instance has waited for a change for more than an hour: the llmproxy refuses it or cannot be reached.";
 }
 

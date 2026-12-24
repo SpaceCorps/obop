@@ -2627,6 +2627,50 @@ impl billing::Billing for AskedToCancel {
 }
 
 #[test]
+fn what_the_person_is_told_meanwhile_is_not_written_over_when_the_subscription_is_ended() {
+    each_backend(|name, r| {
+        let (i, _) =
+            r.p.create_instance_with(&r.tok, "acme-shop", "business", 2, true)
+                .unwrap();
+        let gave_up = [
+            ("status", J::from("failed")),
+            ("error", J::from(SETUP_FAILED_CANCELLING)),
+            ("stripe_subscription", J::from("sub_1")),
+            ("billing_sync", J::from("cancel")),
+        ];
+        // While Stripe is asked, the person deletes the instance.
+        let (p, id) = (r.p.clone(), i.id.clone());
+        r.p.set_billing(Some(Arc::new(AskedToCancel {
+            inner: r.stripe.clone(),
+            probe: Box::new(move |_| {
+                p.patch(
+                    &id,
+                    &[("status", J::from("deleting")), ("error", J::from(""))],
+                )
+                .unwrap();
+            }),
+        })));
+        r.p.patch(&i.id, &gave_up).unwrap();
+        assert!(r.p.cancel_subscription(&i.id));
+        let f = rec(&r.p, &i.id);
+        assert_eq!(
+            (&f["error"], &f["status"]),
+            (&J::from(""), &J::from("deleting")),
+            "{name}"
+        );
+        assert_eq!(
+            (&f["billing_sync"], &f["stripe_subscription"]),
+            (&J::from(""), &J::from(""))
+        );
+        // With nothing in between, the sentence that is no longer true goes.
+        r.p.set_billing(Some(r.stripe.clone()));
+        r.p.patch(&i.id, &gave_up).unwrap();
+        assert!(r.p.cancel_subscription(&i.id));
+        assert_eq!(rec(&r.p, &i.id)["error"], SETUP_FAILED_REFUNDED, "{name}");
+    });
+}
+
+#[test]
 fn a_subscription_that_is_paid_for_at_the_last_moment_is_not_cancelled() {
     each_backend(|name, r| {
         // Two instances whose delayed payment failed: both subscriptions are to be ended.

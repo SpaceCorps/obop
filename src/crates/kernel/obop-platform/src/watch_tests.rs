@@ -288,12 +288,14 @@ fn the_age_of_a_comparison_counts_from_its_last_success_or_else_from_its_first_t
     let backend = obop_storage::open("memory:").unwrap();
     let (p, _) = platform_on(backend.clone());
     let age = |p: &Platform| p.gauges().unwrap().comparisons;
+    let found = |p: &Platform| p.gauges().unwrap().differences;
     assert!(age(&p).is_empty(), "nothing is compared here");
     p.comparison_tried(Comparison::Services);
     p.set_clock(T0 + 100);
     p.comparison_tried(Comparison::Services);
     assert_eq!(age(&p), [("services", 100)], "it has never succeeded");
-    p.comparison_done(Comparison::Services);
+    assert!(found(&p).is_empty(), "and so has found nothing out");
+    p.comparison_done(Comparison::Services, 2);
     p.set_clock(T0 + 130);
     p.comparison_tried(Comparison::Services);
     assert_eq!(age(&p), [("services", 30)], "a try is no success");
@@ -301,6 +303,9 @@ fn the_age_of_a_comparison_counts_from_its_last_success_or_else_from_its_first_t
     let (other, _) = platform_on(backend);
     other.set_clock(T0 + 160);
     assert_eq!(age(&other), [("services", 60)]);
+    assert_eq!(found(&other), [("services", 2)]);
+    other.comparison_done(Comparison::Services, 0);
+    assert_eq!(found(&p), [("services", 0)]);
 }
 
 #[test]
@@ -325,7 +330,7 @@ fn everything() -> (Arc<Platform>, String, Instance) {
         per_account_per_day: 5,
     }));
     for c in Comparison::ALL {
-        p.comparison_tried(c);
+        p.comparison_done(c, 0);
     }
     let tok = p
         .signup("ada.lovelace@example.test", "correct horse battery")

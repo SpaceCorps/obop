@@ -57,6 +57,7 @@ impl PlatformApi for Plane {
             key_change_oldest_age: 90,
             trial_places: Some((2, 5)),
             comparisons: vec![("services", 60)],
+            differences: vec![("services", 1)],
         })
     }
 }
@@ -188,6 +189,7 @@ async fn the_control_plane_serves_what_it_counts_about_its_own_work() {
         "obop_platform_trial_places_used 2",
         "obop_platform_trial_places 5",
         "obop_platform_comparison_age_seconds{what=\"services\"} 60",
+        "obop_platform_comparison_differences{what=\"services\"} 1",
     ] {
         assert!(body.lines().any(|l| l == line), "{line} missing:\n{body}");
     }

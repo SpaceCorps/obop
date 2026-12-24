@@ -5,7 +5,8 @@
 //! webhooks of Stripe by what became of them, the set-ups that were given up, the sign-ups that a
 //! limit refused. [`Platform::gauges`] is what the records say now: the instances by status, the
 //! changes of an AI key that wait and how long the oldest has, the places of the free trial that
-//! are taken, and how long ago each comparison of the records with the other side last succeeded.
+//! are taken, and how long ago each comparison of the records with the other side last succeeded
+//! and what it found.
 //!
 //! No name, no address and no id is in any of them. The words a number is counted under are the
 //! ones written in this file, so the number of series is fixed too: a status that this file does
@@ -187,11 +188,16 @@ impl Platform {
             }
             trials += u64::from(trial::is_live_trial(f));
         }
-        let mut comparisons = Vec::new();
+        let (mut comparisons, mut differences) = (Vec::new(), Vec::new());
         for c in Comparison::ALL {
-            if let Some(t) = self.backend.kv_get(&c.key()).ok()? {
-                let t = t.parse::<u64>().unwrap_or(0);
+            if let Some(kept) = self.backend.kv_get(&c.key()).ok()? {
+                // The time, and what was found once it has succeeded.
+                let mut kept = kept.split(' ').map(str::parse::<u64>);
+                let t = kept.next().and_then(Result::ok).unwrap_or(0);
                 comparisons.push((c.word(), at.saturating_sub(t)));
+                if let Some(Ok(n)) = kept.next() {
+                    differences.push((c.word(), n));
+                }
             }
         }
         Some(PlaneGauges {
@@ -202,6 +208,7 @@ impl Platform {
                 .trial_policy()
                 .map(|p| (trials, p.max_instances as u64)),
             comparisons,
+            differences,
         })
     }
 
@@ -216,13 +223,11 @@ impl Platform {
         }
     }
 
-    /// The comparison `what` ran to its end without a fault. The time is kept in the store, so a
-    /// restart and every other process know it.
-    pub fn comparison_done(&self, what: Comparison) {
-        if let Err(e) = self
-            .backend
-            .kv_put(&what.key(), &self.clock().to_string(), None)
-        {
+    /// The comparison `what` ran to its end without a fault and found so many `differences`. Both
+    /// are kept in the store, so a restart and every other process know them.
+    pub fn comparison_done(&self, what: Comparison, differences: u64) {
+        let kept = format!("{} {differences}", self.clock());
+        if let Err(e) = self.backend.kv_put(&what.key(), &kept, None) {
             eprintln!("platform: the time of a comparison could not be kept: {e}");
         }
     }

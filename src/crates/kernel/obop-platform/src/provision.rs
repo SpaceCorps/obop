@@ -80,6 +80,15 @@ pub struct Provisioned {
     pub url: String,
 }
 
+/// A service that exists at the provider and is named like that of an instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Service {
+    /// The provider's own id, the `external_id` of the instance it belongs to.
+    pub id: String,
+    /// The slug in its name.
+    pub slug: String,
+}
+
 /// Reports what a long-running step is doing right now; shown live to the person waiting.
 pub type Progress<'a> = &'a (dyn Fn(&str) + Sync);
 
@@ -110,6 +119,15 @@ pub trait Provisioner: Send + Sync {
     /// meets such a name fails, and leaves what holds it alone.
     fn name_taken(&self, _slug: &str) -> Result<bool, String> {
         Ok(false)
+    }
+    /// Whether this provisioner can say which services exist (`services`).
+    fn lists_services(&self) -> bool {
+        false
+    }
+    /// The services that exist where the instances live and are named like an instance, whoever
+    /// made them. They are compared with the records, and only reported (see `strays`).
+    fn services(&self) -> Result<Vec<Service>, String> {
+        Err("this provisioner has no list of services".into())
     }
     /// Remove what was made for the instance `id` (its record), and nothing else: a failed set-up
     /// is cleaned up with this, and its name can be that of something it did not make.

@@ -2,7 +2,7 @@
 //! PostgreSQL, one service per instance. The CLI is the only thing that talks to Sliplane, so
 //! it is behind a trait and the whole flow is tested without a network.
 
-use crate::provision::{InstanceSpec, OnService, Progress, Provisioned, Provisioner};
+use crate::provision::{InstanceSpec, OnService, Progress, Provisioned, Provisioner, Service};
 use obop_auth::Auth;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -76,6 +76,10 @@ impl Runner for Cli {
 pub trait CellDb: Send + Sync {
     /// Whether the cell has something of that name already, whoever made it.
     fn holds(&self, slug: &str) -> Result<bool, String>;
+    /// Whether the cell itself runs as the service called `service`.
+    fn runs_as(&self, _service: &str) -> bool {
+        false
+    }
     /// Create role and database for `slug`, marked as those of the instance `id`. A name the cell
     /// holds already is refused and nothing of it is touched. The instance connects with
     /// `instance` (a name that resolves inside the hosting network); the control plane reaches the
@@ -237,17 +241,18 @@ fn there_is(c: &mut postgres::Client, name: &str) -> Result<bool, String> {
 impl CellDb for PgCell {
     fn holds(&self, slug: &str) -> Result<bool, String> {
         let name = ident(slug)?;
-        // The name of the service the cell itself runs as.
-        let service = Sliplane::service_name(slug);
-        let (admin_host, _) = split_url(&self.admin_url)?;
-        if [Some(admin_host.as_str()), self.instance_host.as_deref()]
-            .into_iter()
-            .flatten()
-            .any(|h| is_service_host(h, &service))
-        {
+        if self.runs_as(&Sliplane::service_name(slug)) {
             return Ok(true);
         }
         there_is(&mut self.admin()?, &name)
+    }
+
+    fn runs_as(&self, service: &str) -> bool {
+        let admin = split_url(&self.admin_url).ok().map(|(host, _)| host);
+        [admin.as_deref(), self.instance_host.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|h| is_service_host(h, service))
     }
 
     fn create_database(&self, id: &str, slug: &str) -> Result<DbUrls, String> {
@@ -357,6 +362,9 @@ pub struct Config {
     /// resolves. Without it, or while the name does not resolve, the instance keeps its
     /// `*.sliplane.app` address.
     pub instance_domain: Option<String>,
+    /// The ids of services that are named like an instance and are none (the operator's own), so
+    /// that the comparison with the records leaves them out.
+    pub other_services: Vec<String>,
 }
 
 impl Config {
@@ -423,6 +431,9 @@ impl Health for HttpHealth {
     }
 }
 
+/// What the name of an instance's service begins with; its slug follows.
+const SERVICE_PREFIX: &str = "obop-";
+
 pub struct Sliplane {
     cfg: Config,
     runner: Arc<dyn Runner>,
@@ -447,7 +458,7 @@ impl Sliplane {
     }
 
     fn service_name(slug: &str) -> String {
-        format!("obop-{slug}")
+        format!("{SERVICE_PREFIX}{slug}")
     }
 
     fn base(&self, cmd: &[&str]) -> Vec<String> {
@@ -800,6 +811,41 @@ impl Provisioner for Sliplane {
         self.cell.holds(slug)
     }
 
+    fn lists_services(&self) -> bool {
+        true
+    }
+
+    /// The services of the project that have the name of an instance. A name no instance can have
+    /// (the control plane's own `obop-platform`), the service the cell runs as and those the
+    /// operator named (`other_services`) are left out.
+    fn services(&self) -> Result<Vec<Service>, String> {
+        // The list has the environment of every service in it: nothing of it goes into an error.
+        let unread = || "sliplane printed a list of services that could not be read".to_string();
+        let out = self.runner.run(&self.base(&["services", "list"]))?;
+        let Ok(J::Array(all)) = serde_json::from_str::<J>(&out) else {
+            return Err(unread());
+        };
+        let mut found = Vec::new();
+        for s in &all {
+            let (Some(id), Some(name)) = (s["id"].as_str(), s["name"].as_str()) else {
+                return Err(unread());
+            };
+            let Some(slug) = name.strip_prefix(SERVICE_PREFIX) else {
+                continue;
+            };
+            if crate::names::check(slug).as_deref() == Ok(slug)
+                && !self.cell.runs_as(name)
+                && !self.cfg.other_services.iter().any(|o| o == id)
+            {
+                found.push(Service {
+                    id: id.to_string(),
+                    slug: slug.to_string(),
+                });
+            }
+        }
+        Ok(found)
+    }
+
     fn delete(
         &self,
         id: &str,
@@ -1001,6 +1047,62 @@ mod tests {
             registry_credential: None,
             settle: std::time::Duration::ZERO,
             instance_domain: None,
+            other_services: vec!["service_mine".into()],
+        }
+    }
+
+    /// Z26: the services of the project that an instance could have, and no other.
+    #[test]
+    fn the_services_named_like_an_instance_are_listed() {
+        let listed = |out: &str| {
+            let runner = Arc::new(FakeRunner::default());
+            runner.reply.lock().unwrap().push(Ok(out.into()));
+            let cell = Arc::new(PgCell {
+                admin_url: "postgres://admin:x@obop-cell.internal:5432/postgres".into(),
+                instance_host: None,
+            });
+            let got =
+                Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell).services();
+            assert_eq!(
+                runner.calls.lock().unwrap()[0].join(" "),
+                "services list -a acct --project-id project_1"
+            );
+            got
+        };
+        let service = |id: &str, name: &str| {
+            format!(
+                r#"{{"id":"{id}","name":"{name}","status":"live","env":[{{"key":"OBOP_AI_KEY","value":"hunter2"}}]}}"#
+            )
+        };
+        let all = [
+            service("service_1", "obop-acme"),
+            // The control plane's own, a database, the operator's own and the cell.
+            service("service_2", "obop-platform"),
+            service("service_3", "postgres"),
+            service("service_mine", "obop-website"),
+            service("service_4", "obop-cell"),
+            service("service_5", "obop-other-shop"),
+        ]
+        .join(",");
+        let two = |id: &str, slug: &str| Service {
+            id: id.into(),
+            slug: slug.into(),
+        };
+        assert_eq!(
+            listed(&format!("[{all}]")).unwrap(),
+            [two("service_1", "acme"), two("service_5", "other-shop")]
+        );
+        assert_eq!(listed("[]").unwrap(), []);
+        // Another shape is a fault and not an empty list, and what was printed is not repeated.
+        for odd in [
+            format!(r#"{{"services":[{all}]}}"#),
+            format!("[{all}"),
+            r#"[{"name":"obop-acme","env":"hunter2"}]"#.to_string(),
+            String::new(),
+        ] {
+            let e = listed(&odd).unwrap_err();
+            assert!(e.contains("could not be read"), "{e}");
+            assert!(!e.contains("hunter2") && !e.contains("acme"), "{e}");
         }
     }
 

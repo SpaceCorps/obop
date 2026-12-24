@@ -82,6 +82,12 @@ groups:
           severity: warning
         annotations:
           summary: The limit of the client address refuses many sign-ups.
+      - alert: ObopPlatformServiceWithoutInstance
+        expr: max(obop_platform_comparison_differences{what="services"}) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The provider runs a service that belongs to no instance.
       - alert: ObopPlatformComparisonOld
         expr: max by (what) (obop_platform_comparison_age_seconds) > 21600
         for: 5m

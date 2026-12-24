@@ -36,6 +36,8 @@ pub struct PlaneGauges {
     pub trial_places: Option<(u64, u64)>,
     /// The comparisons this control plane runs, and the seconds since each one last succeeded.
     pub comparisons: Vec<(&'static str, u64)>,
+    /// What each of them found the last time it succeeded: the things that only one side knows.
+    pub differences: Vec<(&'static str, u64)>,
 }
 
 /// The header of one series and a line for each row. `label` is the name of the label whose
@@ -143,6 +145,16 @@ fn render_gauges(t: &mut String, g: &PlaneGauges) {
             "Seconds since the control plane last compared its records with the other side without a fault, by what it compares (since the first try while it never has).",
             "what",
             &g.comparisons,
+        );
+    }
+    if !g.differences.is_empty() {
+        series(
+            t,
+            "obop_platform_comparison_differences",
+            "gauge",
+            "What the last comparison without a fault found on one side only, by what it compares (services: a service at the provider that belongs to no instance).",
+            "what",
+            &g.differences,
         );
     }
 }
