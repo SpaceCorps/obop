@@ -1,7 +1,7 @@
 [labels.de.module]
 name = "Fuhrpark"
-description = "Fahrzeuge, Fahrer und Servicehistorie für einen kleinen Fuhrpark. Erfasst Status und Serviceeinträge; Betriebskosten und Kraftstoffverbrauch werden nicht berechnet. Status und Führerscheinablauf eines Fahrers werden nur erfasst: Nichts prüft sie, auch nicht, wenn ein Fahrer einem Fahrzeug zugewiesen wird."
-summary = "Fahrzeuge, Fahrer und Servicehistorie für einen kleinen Fuhrpark."
+description = "Fahrzeuge, Fahrer und Werkstatthistorie für einen kleinen Fuhrpark. Erfasst Status und Werkstattaufträge; Betriebskosten und Kraftstoffverbrauch werden nicht berechnet. Status und Führerscheinablauf eines Fahrers werden nur erfasst: Nichts prüft sie, auch nicht, wenn ein Fahrer einem Fahrzeug zugewiesen wird."
+summary = "Fahrzeuge, Fahrer und Werkstatthistorie für einen kleinen Fuhrpark."
 
 [labels.de.model.fleet_vehicle]
 name = "Fahrzeug"
@@ -13,7 +13,7 @@ label = "Kennzeichen"
 description = "Amtliches Kennzeichen"
 
 [labels.de.model.fleet_vehicle.field.model]
-label = "Modell"
+label = "Marke und Modell"
 description = "Marke und Modell, zum Beispiel Renault Master"
 
 [labels.de.model.fleet_vehicle.field.vin]
@@ -37,10 +37,10 @@ description = "Zuletzt bekannter Kilometerstand"
 
 [labels.de.model.fleet_vehicle.field.acquired_on]
 label = "Angeschafft am"
-description = "Datum, an dem das Fahrzeug in den Fuhrpark kam (YYYY-MM-DD)"
+description = "Datum, an dem das Fahrzeug in den Fuhrpark kam (JJJJ-MM-TT)"
 
 [labels.de.model.fleet_vehicle.field.driver]
-label = "Fahrer"
+label = "Name des Fahrers (Freitext)"
 description = "Name des Fahrers, der das Fahrzeug aktuell nutzt, als Freitext"
 
 [labels.de.model.fleet_vehicle.field.driver_id]
@@ -58,8 +58,8 @@ maintenance = "Wartung"
 retired = "Ausgemustert"
 
 [labels.de.model.fleet_vehicle.action.dispatch]
-label = "In Einsatz nehmen"
-description = "Ein verfügbares Fahrzeug in Einsatz nehmen"
+label = "Einsetzen"
+description = "Ein verfügbares Fahrzeug einsetzen"
 done = "Das Fahrzeug ist im Einsatz"
 
 [labels.de.model.fleet_vehicle.action.return_to_pool]
@@ -69,8 +69,8 @@ done = "Das Fahrzeug ist wieder im Pool"
 
 [labels.de.model.fleet_vehicle.action.retire]
 label = "Ausmustern"
-description = "Ein verfügbares Fahrzeug endgültig aus dem Fuhrpark nehmen (braucht die genehmigende Person)"
-confirm = "Dieses Fahrzeug endgültig ausmustern? Kein Schritt holt es zurück."
+description = "Ein verfügbares Fahrzeug endgültig aus dem Fuhrpark nehmen (nur Genehmiger)"
+confirm = "Dieses Fahrzeug endgültig ausmustern? Es lässt sich danach nicht zurückholen."
 done = "Das Fahrzeug ist ausgemustert"
 
 [labels.de.model.fleet_vehicle_driver]
@@ -92,7 +92,7 @@ description = "Nummer des Führerscheins"
 
 [labels.de.model.fleet_vehicle_driver.field.licence_expiry]
 label = "Führerschein gültig bis"
-description = "Datum, an dem der Führerschein abläuft (YYYY-MM-DD)"
+description = "Datum, an dem der Führerschein abläuft (JJJJ-MM-TT)"
 
 [labels.de.model.fleet_vehicle_driver.field.state]
 label = "Status"
@@ -114,13 +114,13 @@ description = "Einen gesperrten Fahrer wieder auf aktiv setzen"
 done = "Der Fahrer ist wieder aktiv"
 
 [labels.de.model.fleet_vehicle_service]
-name = "Fahrzeugservice"
-plural = "Fahrzeugservices"
+name = "Werkstattauftrag"
+plural = "Werkstattaufträge"
 description = "Eine Wartung, Reparatur oder Inspektion an einem Fahrzeug"
 
 [labels.de.model.fleet_vehicle_service.field.vehicle_id]
 label = "Fahrzeug"
-description = "Das gewartete Fahrzeug"
+description = "Das Fahrzeug, um das es geht"
 
 [labels.de.model.fleet_vehicle_service.field.kind]
 label = "Art"
@@ -134,12 +134,12 @@ tyres = "Reifen"
 other = "Sonstiges"
 
 [labels.de.model.fleet_vehicle_service.field.service_on]
-label = "Servicedatum"
-description = "Datum des Auftrags (YYYY-MM-DD)"
+label = "Datum"
+description = "Datum des Auftrags (JJJJ-MM-TT)"
 
 [labels.de.model.fleet_vehicle_service.field.odometer_km]
 label = "Kilometerstand"
-description = "Kilometerstand zum Zeitpunkt des Services"
+description = "Kilometerstand zum Zeitpunkt des Auftrags"
 
 [labels.de.model.fleet_vehicle_service.field.cost]
 label = "Kosten"
@@ -163,15 +163,15 @@ done = "Erledigt"
 cancelled = "Storniert"
 
 [labels.de.model.fleet_vehicle_service.action.complete]
-label = "Erledigen"
+label = "Als erledigt markieren"
 description = "Einen geplanten Auftrag als erledigt markieren"
-done = "Der Service ist erledigt"
+done = "Der Werkstattauftrag ist erledigt"
 
 [labels.de.model.fleet_vehicle_service.action.cancel]
 label = "Stornieren"
 description = "Einen geplanten Auftrag stornieren"
-confirm = "Diesen Service absagen?"
-done = "Der Service ist abgesagt"
+confirm = "Diesen Werkstattauftrag stornieren?"
+done = "Der Werkstattauftrag ist storniert"
 
 [labels.de.model.fleet_vehicle.action.send_to_workshop]
 label = "In die Werkstatt"
@@ -180,7 +180,7 @@ done = "Das Fahrzeug ist in der Werkstatt"
 
 [labels.de.model.fleet_vehicle.action.back_in_service]
 label = "Zurück aus der Werkstatt"
-description = "Ein Fahrzeug aus der Werkstatt in den verfügbaren Bestand zurückgeben"
+description = "Ein Fahrzeug aus der Werkstatt zurück in den Pool der verfügbaren Fahrzeuge geben"
 done = "Das Fahrzeug ist wieder im Pool"
 
 [labels.de.model.fleet_vehicle.filter.available]

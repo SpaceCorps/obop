@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Termine"
-description = "Buchbare Ressourcen (Personen, Räume, Ausstattung) und Termine mit Datum, Start- und Endzeit sowie einem Statusablauf. Eine Ressource kann nicht zweimal zu überlappenden Zeiten gebucht werden, oder bei einer Kapazität nicht öfter gleichzeitig, als diese erlaubt (stornierte und nicht wahrgenommene Termine ausgenommen)."
+description = "Buchbare Ressourcen (Personen, Räume, Ausstattung) und Termine mit Datum, Start- und Endzeit sowie einem Statusablauf. Eine Ressource kann nicht zweimal zu überlappenden Zeiten gebucht werden, oder bei einer Kapazität nicht öfter gleichzeitig, als diese erlaubt (abgesagte und versäumte Termine ausgenommen)."
 summary = "Buchbare Personen, Räume und Ausstattung sowie Termine mit Start, Ende und Statusablauf."
 
 [labels.de.model.appointments_resource]
@@ -47,7 +47,7 @@ description = "Wofür der Termin gedacht ist"
 
 [labels.de.model.appointments_appointment.field.day]
 label = "Tag"
-description = "Datum des Termins (YYYY-MM-DD)"
+description = "Datum des Termins (JJJJ-MM-TT)"
 
 [labels.de.model.appointments_appointment.field.start_minute]
 label = "Startzeit"
@@ -58,57 +58,57 @@ label = "Endzeit"
 description = "Endzeit in Minuten seit Mitternacht, zum Beispiel 600 für 10:00"
 
 [labels.de.model.appointments_appointment.field.attendee_name]
-label = "Name Teilnehmer"
-description = "Name der teilnehmenden Person"
+label = "Teilnehmer"
+description = "Name des Teilnehmers"
 
 [labels.de.model.appointments_appointment.field.attendee_email]
-label = "E-Mail Teilnehmer"
-description = "E-Mail-Adresse der teilnehmenden Person"
+label = "E-Mail des Teilnehmers"
+description = "E-Mail-Adresse des Teilnehmers"
 
 [labels.de.model.appointments_appointment.field.attendee_phone]
-label = "Telefon Teilnehmer"
-description = "Telefonnummer der teilnehmenden Person"
+label = "Telefon des Teilnehmers"
+description = "Telefonnummer des Teilnehmers"
 
 [labels.de.model.appointments_appointment.field.notes]
 label = "Notizen"
-description = "Alles, was die gastgebende Person vorab wissen sollte"
+description = "Alles, was der Gastgeber vorab wissen sollte"
 
 [labels.de.model.appointments_appointment.field.state]
 label = "Status"
-description = "Buchungsstatus: terminiert, bestätigt, erledigt, storniert, nicht erschienen"
+description = "Buchungsstatus: geplant, bestätigt, stattgefunden, abgesagt, nicht erschienen"
 
 [labels.de.model.appointments_appointment.field.state.options]
-scheduled = "Terminiert"
+scheduled = "Geplant"
 confirmed = "Bestätigt"
-done = "Erledigt"
-cancelled = "Storniert"
+done = "Stattgefunden"
+cancelled = "Abgesagt"
 no_show = "Nicht erschienen"
 
 [labels.de.model.appointments_appointment.action.confirm]
 label = "Bestätigen"
-description = "Einen terminierten Termin bestätigen"
+description = "Einen geplanten Termin bestätigen; er darf nicht enden, bevor er beginnt"
 done = "Bestätigt"
 
 [labels.de.model.appointments_appointment.action.complete]
-label = "Erledigen"
+label = "Als stattgefunden markieren"
 description = "Einen bestätigten Termin als stattgefunden markieren"
 done = "Als stattgefunden markiert"
 
 [labels.de.model.appointments_appointment.action.cancel]
-label = "Stornieren"
-description = "Einen terminierten Termin stornieren"
+label = "Absagen"
+description = "Einen geplanten Termin absagen"
 confirm = "Diesen Termin absagen? Er kann danach nicht mehr geändert werden."
 
 [labels.de.model.appointments_appointment.action.mark_no_show]
 label = "Als nicht erschienen markieren"
-description = "Festhalten, dass die teilnehmende Person nicht gekommen ist"
-confirm = "Festhalten, dass die Person nicht gekommen ist?"
+description = "Festhalten, dass der Teilnehmer nicht gekommen ist"
+confirm = "Festhalten, dass der Teilnehmer nicht gekommen ist?"
 
 [labels.de.model.appointments_appointment.action.confirm.assert.ends_after_start]
-message = "Der Termin endet, bevor er beginnt: Legen Sie ein Ende nach dem Beginn fest"
+message = "Der Termin endet, bevor er beginnt: Wählen Sie eine Endzeit nach der Startzeit"
 
 [labels.de.model.appointments_appointment.rule.ends_after_start]
-message = "Der Termin endet, bevor er beginnt: Legen Sie ein Ende nach dem Beginn fest"
+message = "Der Termin endet, bevor er beginnt: Wählen Sie eine Endzeit nach der Startzeit"
 
 [labels.de.model.appointments_appointment.rule.no_double_booking]
 message = "Die Ressource ist zu dieser Zeit bereits gebucht: Wählen Sie eine andere Zeit oder eine andere Ressource"

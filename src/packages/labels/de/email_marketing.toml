@@ -1,11 +1,11 @@
 [labels.de.module]
 name = "E-Mail-Marketing"
-description = "Verteilerlisten, Kontakte mit Einwilligungsstatus und -datum sowie Kampagnen (Entwurf, terminiert, gesendet). Es wird keine E-Mail versendet: Eine Kampagne als gesendet zu markieren hält das nur fest und braucht die Genehmigung einer Führungskraft; Agenten dürfen es nur vorschlagen. Statistiken sind erfasste Zahlen. Personenbezogene Daten: Einwilligung aktuell halten, nur Einwilligte anschreiben."
-summary = "Verteilerlisten, Kontakte mit Einwilligung und Kampagnen. Kein E-Mail-Versand; das Markieren als gesendet braucht menschliche Genehmigung."
+description = "Verteilerlisten, Kontakte mit Einwilligungsstatus und -datum sowie Kampagnen (Entwurf, geplant, gesendet). Es wird keine E-Mail versendet: Eine Kampagne als gesendet zu markieren hält das nur fest, und ein Manager muss es genehmigen; Agenten dürfen es nur vorschlagen. Statistiken sind erfasste Zahlen. Personenbezogene Daten: Einwilligung aktuell halten, nur Einwilligte anschreiben."
+summary = "Verteilerlisten, Kontakte mit Einwilligung und Kampagnen. Kein E-Mail-Versand; das Markieren als gesendet muss eine Person genehmigen."
 
 [labels.de.model.email_marketing_list]
-name = "Liste"
-plural = "Listen"
+name = "Verteilerliste"
+plural = "Verteilerlisten"
 description = "Eine Verteilerliste, der Kontakte angehören können"
 
 [labels.de.model.email_marketing_list.field.name]
@@ -17,7 +17,7 @@ label = "Beschreibung"
 description = "Was Abonnenten erhalten"
 
 [labels.de.model.email_marketing_list.field.is_public]
-label = "Öffentlich"
+label = "Offen für Anmeldungen"
 description = "Ob sich Besucher selbst anmelden können"
 
 [labels.de.model.email_marketing_contact]
@@ -26,7 +26,7 @@ plural = "Kontakte"
 description = "Eine Person auf einer Verteilerliste"
 
 [labels.de.model.email_marketing_contact.field.list_id]
-label = "Liste"
+label = "Verteilerliste"
 description = "Die Liste, auf der der Kontakt steht"
 
 [labels.de.model.email_marketing_contact.field.email]
@@ -38,8 +38,8 @@ label = "Name"
 description = "Name des Kontakts"
 
 [labels.de.model.email_marketing_contact.field.consent_status]
-label = "Einwilligungsstatus"
-description = "Erlaubnis zum Anschreiben: ausstehend, eingewilligt, abgemeldet, unzustellbar"
+label = "Einwilligung"
+description = "Erlaubnis zum Anschreiben: ausstehend, eingewilligt, abgemeldet, unzustellbar; ohne Angabe ausstehend"
 
 [labels.de.model.email_marketing_contact.field.consent_status.options]
 pending = "Ausstehend"
@@ -49,7 +49,7 @@ bounced = "Unzustellbar"
 
 [labels.de.model.email_marketing_contact.field.consent_date]
 label = "Einwilligungsdatum"
-description = "Tag, an dem der Kontakt die Erlaubnis erteilt oder widerrufen hat (YYYY-MM-DD)"
+description = "Tag, an dem der Kontakt die Einwilligung erteilt oder widerrufen hat (JJJJ-MM-TT)"
 
 [labels.de.model.email_marketing_contact.field.consent_source]
 label = "Einwilligungsquelle"
@@ -61,7 +61,7 @@ plural = "Kampagnen"
 description = "Ein Mailing an eine Liste"
 
 [labels.de.model.email_marketing_campaign.guard]
-message = "Eine versendete oder abgebrochene Kampagne kann nicht geändert werden; nur ihre Statistik kann noch eingetragen werden."
+message = "Eine gesendete oder abgebrochene Kampagne kann nicht geändert werden; nur ihre Statistik kann noch eingetragen werden."
 
 [labels.de.model.email_marketing_campaign.field.name]
 label = "Name"
@@ -80,11 +80,11 @@ label = "Absendername"
 description = "Absendername, wie ihn Empfänger sehen"
 
 [labels.de.model.email_marketing_campaign.field.from_email]
-label = "Absender-E-Mail"
+label = "Absenderadresse"
 description = "Absenderadresse, wie sie Empfänger sehen"
 
 [labels.de.model.email_marketing_campaign.field.list_id]
-label = "Liste"
+label = "Verteilerliste"
 description = "Die Liste, an die die Kampagne geht"
 
 [labels.de.model.email_marketing_campaign.field.body]
@@ -93,11 +93,11 @@ description = "Inhalt der E-Mail (HTML oder Markdown, je nach Erwartung des Vers
 
 [labels.de.model.email_marketing_campaign.field.scheduled_for]
 label = "Geplant für"
-description = "Tag, an dem die Kampagne gesendet werden soll (YYYY-MM-DD)"
+description = "Tag, an dem die Kampagne gesendet werden soll (JJJJ-MM-TT)"
 
 [labels.de.model.email_marketing_campaign.field.sent_on]
 label = "Gesendet am"
-description = "Tag, an dem die Kampagne gesendet wurde (YYYY-MM-DD)"
+description = "Tag, an dem die Kampagne als gesendet markiert wurde (JJJJ-MM-TT); von der Aktion gesetzt"
 
 [labels.de.model.email_marketing_campaign.field.sent_count]
 label = "Gesendet"
@@ -125,13 +125,13 @@ description = "Empfänger, die sich aufgrund dieser Kampagne abgemeldet haben"
 
 [labels.de.model.email_marketing_campaign.field.state]
 label = "Status"
-description = "Kampagnenstatus: Entwurf, terminiert, gesendet, storniert"
+description = "Kampagnenstatus: Entwurf, geplant, gesendet, abgebrochen"
 
 [labels.de.model.email_marketing_campaign.field.state.options]
 draft = "Entwurf"
-scheduled = "Terminiert"
+scheduled = "Geplant"
 sent = "Gesendet"
-cancelled = "Storniert"
+cancelled = "Abgebrochen"
 
 [labels.de.model.email_marketing_campaign.action.schedule]
 label = "Einplanen"
@@ -140,23 +140,23 @@ done = "Geplant"
 
 [labels.de.model.email_marketing_campaign.action.send]
 label = "Als gesendet markieren"
-description = "Die terminierte Kampagne als gesendet markieren; es wird keine E-Mail versendet (nur Führungskräfte)"
+description = "Die geplante Kampagne als gesendet markieren; es wird keine E-Mail versendet (nur Manager)"
 confirm = "Diese Kampagne als gesendet markieren? Es wird keine E-Mail verschickt: Diese Instanz versendet noch keine E-Mails. Die Kampagne kann danach nicht mehr geändert werden."
 done = "Als gesendet markiert; es wurde keine E-Mail verschickt"
 
 [labels.de.model.email_marketing_campaign.action.send_now]
 label = "Als gesendet markieren"
-description = "Eine Kampagne im Entwurf als gesendet markieren; es wird keine E-Mail versendet (nur Führungskräfte)"
+description = "Eine Kampagne im Entwurf als gesendet markieren; es wird keine E-Mail versendet (nur Manager)"
 confirm = "Diese Kampagne als gesendet markieren? Es wird keine E-Mail verschickt: Diese Instanz versendet noch keine E-Mails. Die Kampagne kann danach nicht mehr geändert werden."
 done = "Als gesendet markiert; es wurde keine E-Mail verschickt"
 
 [labels.de.model.email_marketing_campaign.action.unschedule]
 label = "Einplanung aufheben"
-description = "Eine terminierte Kampagne zurück auf Entwurf setzen"
+description = "Eine geplante Kampagne zurück auf Entwurf setzen"
 
 [labels.de.model.email_marketing_campaign.action.cancel]
-label = "Stornieren"
-description = "Eine terminierte Kampagne stornieren"
+label = "Kampagne abbrechen"
+description = "Eine geplante Kampagne abbrechen"
 confirm = "Diese Kampagne abbrechen? Sie kann danach nicht mehr geändert werden."
 
 [labels.de.model.email_marketing_campaign.section.message]

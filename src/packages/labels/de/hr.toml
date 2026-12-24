@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Personal"
-description = "Mitarbeiter, Abteilungen und Abwesenheitsanträge. Personenbezogene Daten sind streng klassifiziert: Gehalt, Bankverbindung und Ausweisnummer sind nur für Führungskräfte sichtbar, Gesundheits- und Gewerkschaftsdaten nur für die Sonderlesegruppe. Mitarbeiter sehen und stellen nur ihre eigenen Abwesenheitsanträge; hr.manager sieht alle."
+description = "Mitarbeiter, Abteilungen und Abwesenheitsanträge. Personenbezogene Daten sind streng klassifiziert: Gehalt, Bankverbindung und Ausweisnummer sind nur für Manager sichtbar, Gesundheits- und Gewerkschaftsdaten nur für die Sonderlesegruppe. Mitarbeiter sehen und stellen nur ihre eigenen Abwesenheitsanträge; hr.manager sieht alle."
 summary = "Mitarbeiter, Abteilungen und Abwesenheitsanträge; Gehalts- und Gesundheitsdaten sind auf die richtigen Gruppen beschränkt."
 
 [labels.de.model.hr_department]
@@ -13,8 +13,8 @@ label = "Name"
 description = "Name der Abteilung"
 
 [labels.de.model.hr_department.field.head]
-label = "Leitung (Name als Text)"
-description = "Name der Abteilungsleitung als freier Text, aus der Zeit, bevor die Leitung ein Mitarbeiter sein konnte; leer lassen, wenn Leitung gesetzt ist"
+label = "Abteilungsleitung (Name als Text)"
+description = "Name der Abteilungsleitung als freier Text, aus der Zeit, bevor die Leitung ein Mitarbeiter sein konnte; leer lassen, wenn Abteilungsleitung gesetzt ist"
 
 [labels.de.model.hr_department.field.cost_centre]
 label = "Kostenstelle"
@@ -46,12 +46,12 @@ label = "Abteilung"
 description = "Die Abteilung, zu der die Person gehört"
 
 [labels.de.model.hr_employee.field.reports_to_id]
-label = "Berichtet an"
-description = "Die direkte Führungskraft der Person"
+label = "Vorgesetzter"
+description = "Der direkte Vorgesetzte der Person"
 
 [labels.de.model.hr_employee.field.hired_on]
 label = "Eingestellt am"
-description = "Erster Arbeitstag (YYYY-MM-DD)"
+description = "Erster Arbeitstag (JJJJ-MM-TT)"
 
 [labels.de.model.hr_employee.field.contract_type]
 label = "Vertragsart"
@@ -77,7 +77,7 @@ description = "Private Wohnadresse"
 
 [labels.de.model.hr_employee.field.birth_date]
 label = "Geburtsdatum"
-description = "Geburtsdatum (YYYY-MM-DD)"
+description = "Geburtsdatum (JJJJ-MM-TT)"
 
 [labels.de.model.hr_employee.field.national_id]
 label = "Ausweisnummer"
@@ -92,7 +92,7 @@ label = "Gehalt"
 description = "Brutto-Jahresgehalt (kleinste Währungseinheit, z. B. Cent)"
 
 [labels.de.model.hr_employee.field.bank_iban]
-label = "Bank-IBAN"
+label = "Bankkonto (IBAN)"
 description = "Bankkonto, auf das das Gehalt gezahlt wird"
 
 [labels.de.model.hr_employee.field.union_member]
@@ -101,7 +101,7 @@ description = "Ob die Person Mitglied einer Gewerkschaft ist"
 
 [labels.de.model.hr_employee.field.work_permit_expiry]
 label = "Arbeitserlaubnis gültig bis"
-description = "Datum, an dem die Arbeitserlaubnis abläuft, für Nicht-Staatsangehörige (YYYY-MM-DD)"
+description = "Datum, an dem die Arbeitserlaubnis abläuft, bei ausländischen Staatsangehörigen (JJJJ-MM-TT)"
 
 [labels.de.model.hr_employee.field.health_note]
 label = "Gesundheitshinweis"
@@ -123,9 +123,9 @@ done = "Der Mitarbeiter ist jetzt aktiv"
 
 [labels.de.model.hr_employee.action.offboard]
 label = "Austritt erfassen"
-description = "Den Beschäftigungsdatensatz beenden; nur mit Entscheidung der Personalabteilung rückgängig zu machen"
-confirm = "Diesen Mitarbeiter austreten lassen? Der Datensatz und seine Angaben bleiben, und kein Schritt macht das rückgängig."
-done = "Der Mitarbeiter ist ausgetreten"
+description = "Das Beschäftigungsverhältnis beenden; nur mit Entscheidung der Personalabteilung rückgängig zu machen"
+confirm = "Den Austritt dieses Mitarbeiters erfassen? Der Datensatz und seine Angaben bleiben erhalten, und kein Schritt macht den Austritt rückgängig."
+done = "Der Austritt ist erfasst"
 
 [labels.de.model.hr_leave_request]
 name = "Abwesenheitsantrag"
@@ -138,25 +138,25 @@ description = "Der Mitarbeiter, der freie Tage beantragt"
 
 [labels.de.model.hr_leave_request.field.leave_kind]
 label = "Abwesenheitsart"
-description = "Art der Abwesenheit: bezahlt, unbezahlt, Elternzeit, Bildung, Sonstiges"
+description = "Art der Abwesenheit: bezahlt, unbezahlt, Elternzeit, Bildungsurlaub, Sonstiges"
 
 [labels.de.model.hr_leave_request.field.leave_kind.options]
 paid = "Bezahlt"
 unpaid = "Unbezahlt"
 parental = "Elternzeit"
-study = "Bildung"
+study = "Bildungsurlaub"
 other = "Sonstiges"
 
 [labels.de.model.hr_leave_request.field.start_on]
-label = "Beginn"
-description = "Erster Abwesenheitstag (YYYY-MM-DD)"
+label = "Erster Tag"
+description = "Erster Abwesenheitstag (JJJJ-MM-TT)"
 
 [labels.de.model.hr_leave_request.field.end_on]
-label = "Ende"
-description = "Letzter Abwesenheitstag (YYYY-MM-DD)"
+label = "Letzter Tag"
+description = "Letzter Abwesenheitstag (JJJJ-MM-TT)"
 
 [labels.de.model.hr_leave_request.field.days]
-label = "Tage"
+label = "Arbeitstage"
 description = "Beantragte Arbeitstage"
 
 [labels.de.model.hr_leave_request.field.reason]
@@ -183,17 +183,17 @@ refused = "Abgelehnt"
 
 [labels.de.model.hr_leave_request.action.request]
 label = "Beantragen"
-description = "Den Antrag bei der Führungskraft einreichen"
-done = "Zur Freigabe gesendet"
+description = "Den Antrag beim Vorgesetzten einreichen"
+done = "Zur Genehmigung gesendet"
 
 [labels.de.model.hr_leave_request.action.approve]
 label = "Genehmigen"
-description = "Eine beantragte Abwesenheit genehmigen (nur Führungskräfte)"
+description = "Eine beantragte Abwesenheit genehmigen (nur Manager)"
 done = "Abwesenheit genehmigt"
 
 [labels.de.model.hr_leave_request.action.refuse]
 label = "Ablehnen"
-description = "Eine beantragte Abwesenheit ablehnen (nur Führungskräfte)"
+description = "Eine beantragte Abwesenheit ablehnen (nur Manager)"
 confirm = "Diesen Abwesenheitsantrag ablehnen?"
 done = "Abwesenheit abgelehnt"
 
@@ -218,18 +218,18 @@ message = "Der letzte Tag der Abwesenheit liegt vor ihrem ersten Tag"
 message = "Geben Sie die Zahl der Arbeitstage der Abwesenheit an"
 
 [labels.de.model.hr_department.field.head_id]
-label = "Leitung"
+label = "Abteilungsleitung"
 description = "Der Mitarbeiter, der die Abteilung leitet"
 
 [labels.de.model.hr_employee.field.user]
 label = "obop-Benutzer"
-description = "Der obop-Benutzername (Login) der Person, falls vorhanden: Abwesenheiten für diesen Mitarbeiter gehören diesem Benutzer, und ein neuer Abwesenheitsantrag dieses Benutzers beginnt mit diesem Mitarbeiter"
+description = "Der obop-Benutzername (Login) der Person, falls vorhanden: Abwesenheiten für diesen Mitarbeiter gehören diesem Benutzer, und ein neuer Abwesenheitsantrag dieses Benutzers beginnt mit diesem Mitarbeiter. Ein Login gehört zu höchstens einem Mitarbeiter"
 
 [labels.de.model.hr_employee.filter.active]
 label = "Aktiv"
 
 [labels.de.model.hr_employee.filter.onboarding]
-label = "Im Onboarding"
+label = "Einarbeitung"
 
 [labels.de.model.hr_leave_request.filter.to_approve]
 label = "Zu genehmigen"
@@ -253,10 +253,10 @@ label = "Beschäftigung"
 label = "Privat"
 
 [labels.de.model.hr_employee.section.pay]
-label = "Bezahlung"
+label = "Vergütung"
 
 [labels.de.model.hr_employee.section.sensitive]
-label = "Vertraulich"
+label = "Sensibel"
 
 [labels.de.model.hr_leave_request.section.leave]
 label = "Abwesenheit"

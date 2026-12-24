@@ -6,15 +6,15 @@ summary = "Projekte, Meilensteine und Aufgaben mit Zuständigen, Fristen und Sta
 [labels.de.model.projects_project]
 name = "Projekt"
 plural = "Projekte"
-description = "Ein Arbeitspaket mit einem Ziel"
+description = "Ein Vorhaben mit einem Ziel"
 
 [labels.de.model.projects_project.field.name]
 label = "Name"
 description = "Projektname"
 
 [labels.de.model.projects_project.field.code]
-label = "Code"
-description = "Kurzreferenz in Berichten, zum Beispiel WEB-24"
+label = "Kürzel"
+description = "Kürzel für Berichte, zum Beispiel WEB-24"
 
 [labels.de.model.projects_project.field.project_manager]
 label = "Projektleitung"
@@ -22,11 +22,11 @@ description = "Name der für das Projekt verantwortlichen Person"
 
 [labels.de.model.projects_project.field.start_on]
 label = "Beginn"
-description = "Geplantes Startdatum (YYYY-MM-DD)"
+description = "Geplantes Startdatum (JJJJ-MM-TT)"
 
 [labels.de.model.projects_project.field.deadline]
 label = "Frist"
-description = "Datum, bis zu dem das Projekt fertig sein muss (YYYY-MM-DD)"
+description = "Datum, bis zu dem das Projekt fertig sein muss (JJJJ-MM-TT)"
 
 [labels.de.model.projects_project.field.budget]
 label = "Budget"
@@ -46,21 +46,21 @@ description = "Ziel und Umfang des Projekts"
 
 [labels.de.model.projects_project.field.state]
 label = "Status"
-description = "Projektstatus: geplant, aktiv, erledigt"
+description = "Projektstatus: geplant, aktiv, abgeschlossen"
 
 [labels.de.model.projects_project.field.state.options]
 planned = "Geplant"
 active = "Aktiv"
-done = "Erledigt"
+done = "Abgeschlossen"
 
 [labels.de.model.projects_project.action.start]
 label = "Starten"
 description = "Ein geplantes Projekt auf aktiv setzen"
 
 [labels.de.model.projects_project.action.finish]
-label = "Fertigstellen"
-description = "Ein aktives Projekt als erledigt markieren"
-done = "Projekt erledigt"
+label = "Abschließen"
+description = "Ein aktives Projekt als abgeschlossen markieren"
+done = "Projekt abgeschlossen"
 
 [labels.de.model.projects_project.action.reopen]
 label = "Wieder öffnen"
@@ -81,11 +81,11 @@ description = "Name des Meilensteins, zum Beispiel Design freigegeben"
 
 [labels.de.model.projects_milestone.field.due_on]
 label = "Fällig am"
-description = "Datum, an dem der Meilenstein fällig ist (YYYY-MM-DD)"
+description = "Datum, an dem der Meilenstein fällig ist (JJJJ-MM-TT)"
 
 [labels.de.model.projects_milestone.field.description]
 label = "Beschreibung"
-description = "Was gelten muss, damit der Meilenstein als erreicht zählt"
+description = "Was erfüllt sein muss, damit der Meilenstein als erreicht gilt"
 
 [labels.de.model.projects_milestone.field.state]
 label = "Status"
@@ -103,7 +103,7 @@ description = "Einen ausstehenden Meilenstein als erreicht markieren"
 [labels.de.model.projects_milestone.action.miss]
 label = "Als verfehlt markieren"
 description = "Festhalten, dass ein ausstehender Meilenstein verfehlt wurde"
-confirm = "Diesen Meilenstein als verpasst festhalten?"
+confirm = "Diesen Meilenstein als verfehlt festhalten?"
 
 [labels.de.model.projects_task]
 name = "Aufgabe"
@@ -137,10 +137,10 @@ high = "Hoch"
 
 [labels.de.model.projects_task.field.due_on]
 label = "Fällig am"
-description = "Datum, an dem die Aufgabe fällig ist (YYYY-MM-DD)"
+description = "Datum, an dem die Aufgabe fällig ist (JJJJ-MM-TT)"
 
 [labels.de.model.projects_task.field.estimate_minutes]
-label = "Schätzung (Min.)"
+label = "Geschätzter Aufwand"
 description = "Geplanter Aufwand in Minuten"
 
 [labels.de.model.projects_task.field.description]
@@ -149,13 +149,13 @@ description = "Details, Abnahmekriterien und Links"
 
 [labels.de.model.projects_task.field.state]
 label = "Status"
-description = "Aufgabenstatus: zu erledigen, in Arbeit, erledigt, storniert"
+description = "Aufgabenstatus: zu erledigen, in Bearbeitung, erledigt, verworfen"
 
 [labels.de.model.projects_task.field.state.options]
 todo = "Zu erledigen"
-doing = "In Arbeit"
+doing = "In Bearbeitung"
 done = "Erledigt"
-cancelled = "Storniert"
+cancelled = "Verworfen"
 
 [labels.de.model.projects_task.action.begin]
 label = "Beginnen"
@@ -163,20 +163,20 @@ description = "Die Arbeit an einer Aufgabe beginnen, die zu erledigen ist"
 
 [labels.de.model.projects_task.action.complete]
 label = "Erledigen"
-description = "Eine Aufgabe in Arbeit als erledigt markieren"
+description = "Eine Aufgabe in Bearbeitung als erledigt markieren"
 
 [labels.de.model.projects_task.action.cancel]
-label = "Stornieren"
+label = "Verwerfen"
 description = "Eine Aufgabe verwerfen, die nie begonnen wurde"
-confirm = "Diese Aufgabe abbrechen?"
+confirm = "Diese Aufgabe verwerfen?"
 
 [labels.de.model.projects_project.field.estimate_minutes]
-label = "Geschätzte Minuten"
-description = "Für alle nicht stornierten Aufgaben des Projekts geschätzte Zeit in Minuten"
+label = "Geschätzter Aufwand"
+description = "Geschätzter Aufwand für alle nicht verworfenen Aufgaben des Projekts, in Minuten"
 
 [labels.de.model.projects_project.field.progress]
 label = "Fortschritt"
-description = "Anteil der erledigten Aufgaben des Projekts in Prozent; stornierte Aufgaben zählen nicht"
+description = "Anteil der erledigten Aufgaben des Projekts in Prozent; verworfene Aufgaben zählen nicht"
 
 [labels.de.model.projects_milestone.action.reset]
 label = "Zurücksetzen"
@@ -184,19 +184,19 @@ description = "Einen erreichten Meilenstein wieder auf ausstehend setzen, etwa w
 
 [labels.de.model.projects_milestone.action.reset_missed]
 label = "Zurücksetzen"
-description = "Einen verpassten Meilenstein wieder auf ausstehend setzen, etwa wenn sich sein Termin verschoben hat"
+description = "Einen verfehlten Meilenstein wieder auf ausstehend setzen, etwa wenn sich sein Termin verschoben hat"
 
 [labels.de.model.projects_task.action.complete_now]
 label = "Erledigen"
-description = "Eine offene Aufgabe als erledigt markieren, ohne sie vorher zu beginnen"
+description = "Eine Aufgabe als erledigt markieren, ohne sie vorher zu beginnen"
 
 [labels.de.model.projects_task.action.reopen]
 label = "Wieder öffnen"
-description = "Eine erledigte Aufgabe wieder öffnen, zurück zu offen"
+description = "Eine erledigte Aufgabe wieder öffnen; sie ist dann wieder zu erledigen"
 
 [labels.de.model.projects_task.action.reopen_cancelled]
 label = "Wieder öffnen"
-description = "Eine stornierte Aufgabe wieder öffnen, zurück zu offen"
+description = "Eine verworfene Aufgabe wieder öffnen; sie ist dann wieder zu erledigen"
 
 [labels.de.model.projects_task.filter.open]
 label = "Offen"

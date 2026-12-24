@@ -32,14 +32,14 @@ description = "Berechtigungsgruppen, die das Modul verwendet"
 
 [labels.de.model.module.action.install]
 label = "Installieren"
-description = "Ein Modul anhand des Texts seiner obop.toml installieren oder aktualisieren, samt der Abhängigkeiten, die es braucht"
+description = "Ein Modul anhand des Texts seiner obop.toml installieren oder aktualisieren, samt den Abhängigkeiten, die es braucht"
 
 [labels.de.model.module.action.uninstall]
 label = "Deinstallieren"
 description = "Ein Modul entfernen; seine Daten bleiben in der Datenbank. Wird abgelehnt, solange ein anderes Modul es braucht"
 
 [labels.de.model.marketplace_listing]
-name = "Marktplatz-Eintrag"
+name = "Marktplatzeintrag"
 description = "Ein Modul, das der Marktplatz anbietet"
 
 [labels.de.model.marketplace_listing.field.name]
@@ -72,11 +72,11 @@ description = "Berechtigungsgruppen, die das Modul verwendet"
 
 [labels.de.model.marketplace_listing.action.install]
 label = "Installieren"
-description = "Ein Modul anhand seiner ID aus dem Marktplatz installieren, samt der benötigten Abhängigkeiten, in einem Vorgang"
+description = "Ein Modul anhand seiner ID aus dem Marktplatz installieren, samt den benötigten Abhängigkeiten, in einem Vorgang"
 
 [labels.de.model.setting]
 name = "Einstellung"
-description = "Instanzweite Einstellungen als ein JSON-Objekt: Erscheinungsbild, Anordnung des App-Launchers, Sicherheitsrichtlinie und weitere. Jede Person liest sie, Administratoren schreiben sie; das Token einer mobilen App kann sie nicht lesen"
+description = "Instanzweite Einstellungen als ein JSON-Objekt: Erscheinungsbild, Anordnung im App-Starter, Sicherheitsrichtlinie und weitere. Jede Person liest sie, Administratoren schreiben sie; das Token einer mobilen App kann sie nicht lesen"
 
 [labels.de.model.setting.field.value]
 label = "Wert"
@@ -84,7 +84,7 @@ description = "Die Einstellungen als JSON-Objekt"
 
 [labels.de.model.security_event]
 name = "Sicherheitsereignis"
-description = "Ein Sicherheitsereignis bei der Anmeldung: Einrichtung der Zwei-Faktor-Authentifizierung, Nutzung eines Wiederherstellungscodes, Zurücksetzen oder Sperrung. Nur anhängbar."
+description = "Ein Sicherheitsereignis bei der Anmeldung: Einrichtung der Zwei-Faktor-Authentifizierung, Passkeys, Verwendung eines Wiederherstellungscodes, Zurücksetzen oder Sperre. Einträge kommen nur hinzu, sie werden nie geändert"
 
 [labels.de.model.security_event.field.user]
 label = "Benutzer"
@@ -131,7 +131,7 @@ label = "Lizenz-Link"
 description = "Link zur SPDX-Seite einer einzelnen Lizenzkennung"
 
 [labels.de.model.module.field.homepage]
-label = "Webseite"
+label = "Website"
 description = "Link zur Startseite des Moduls"
 
 [labels.de.model.module.field.repository]
@@ -144,7 +144,7 @@ description = "Link zur Dokumentation"
 
 [labels.de.model.module.field.support]
 label = "Support"
-description = "Link dazu, wo Unterstützung geleistet wird"
+description = "Link zum Support"
 
 [labels.de.model.module.field.keywords]
 label = "Schlagwörter"
@@ -164,7 +164,7 @@ description = "stable, beta oder experimental"
 
 [labels.de.model.module.field.requires_core]
 label = "Benötigt Kern"
-description = "Die Kernversionen, auf denen das Modul läuft, eine Semver-Anforderung"
+description = "Die Kernversionen, mit denen das Modul läuft, als Semver-Bereich"
 
 [labels.de.model.module.field.compatible]
 label = "Kompatibel"
@@ -192,15 +192,15 @@ description = "Wer es installiert hat"
 
 [labels.de.model.module.field.contents]
 label = "Inhalt"
-description = "Modelle, Felder, Aktionen, Freigabeschritte und Datenklassen, die das Modul deklariert"
+description = "Modelle, Felder, Aktionen, Genehmigungsschritte und Datenklassen, die das Modul deklariert"
 
 [labels.de.model.module.field.uninstallable]
-label = "Entfernbar"
-description = "Ob es jetzt entfernt werden kann"
+label = "Deinstallierbar"
+description = "Ob es jetzt deinstalliert werden kann"
 
 [labels.de.model.module.field.uninstall_blockers]
-label = "Entfernen blockiert durch"
-description = "Was das Entfernen verhindert (eine Liste)"
+label = "Deinstallation blockiert durch"
+description = "Was die Deinstallation verhindert (eine Liste)"
 
 [labels.de.model.module.field.warnings]
 label = "Warnungen"
@@ -227,7 +227,7 @@ label = "Lizenz-Link"
 description = "Link zur SPDX-Seite einer einzelnen Lizenzkennung"
 
 [labels.de.model.marketplace_listing.field.homepage]
-label = "Webseite"
+label = "Website"
 description = "Link zur Startseite des Moduls"
 
 [labels.de.model.marketplace_listing.field.repository]
@@ -240,7 +240,7 @@ description = "Link zur Dokumentation"
 
 [labels.de.model.marketplace_listing.field.support]
 label = "Support"
-description = "Link dazu, wo Unterstützung geleistet wird"
+description = "Link zum Support"
 
 [labels.de.model.marketplace_listing.field.keywords]
 label = "Schlagwörter"
@@ -260,7 +260,7 @@ description = "stable, beta oder experimental"
 
 [labels.de.model.marketplace_listing.field.requires_core]
 label = "Benötigt Kern"
-description = "Die Kernversionen, auf denen das Modul läuft, eine Semver-Anforderung"
+description = "Die Kernversionen, mit denen das Modul läuft, als Semver-Bereich"
 
 [labels.de.model.marketplace_listing.field.compatible]
 label = "Kompatibel"
@@ -292,7 +292,7 @@ description = "Die installierte Version, falls vorhanden"
 
 [labels.de.model.marketplace_listing.field.installable]
 label = "Installierbar"
-description = "Ob es hier jetzt installiert werden kann"
+description = "Ob es jetzt hier installiert werden kann"
 
 [labels.de.model.marketplace_listing.field.blockers]
 label = "Hindernisse"
@@ -304,7 +304,7 @@ description = "Was die Installation eines Moduls hier bewirken würde: die Schri
 
 [labels.de.model.module_plan.action.preview]
 label = "Vorschau"
-description = "Eine Installation planen, ohne sie auszuführen: die Schritte der Reihe nach mit Versionen und Lizenzen, Hindernisse und Warnungen. Gib id (Marktplatz) oder manifest (obop.toml-Text) an"
+description = "Eine Installation planen, ohne sie auszuführen: die Schritte der Reihe nach mit Versionen und Lizenzen, Hindernisse und Warnungen. Angeben: id (Marktplatz) oder manifest (Text einer obop.toml)"
 
 [labels.de.model.module_plan.field.manifest]
 label = "Manifest"
@@ -355,7 +355,7 @@ label = "Aktualisiert am"
 description = "Wann zuletzt aktualisiert wurde (Unix-Sekunden); leer, wenn nie"
 
 [labels.de.model.module.field.rollback_version]
-label = "Rollback-Version"
+label = "Vorherige Version"
 description = "Die Version vor dem letzten Update, falls sie aufbewahrt wird"
 
 [labels.de.model.module.field.rollback_available]
@@ -363,7 +363,7 @@ label = "Zurücksetzen möglich"
 description = "Ob das letzte Update jetzt rückgängig gemacht werden kann"
 
 [labels.de.model.module.field.rollback_blocker]
-label = "Hindernis fürs Zurücksetzen"
+label = "Hindernis für das Zurücksetzen"
 description = "Warum das letzte Update nicht rückgängig gemacht werden kann, falls es nicht geht"
 
 [labels.de.model.module.field.update_changelog]
@@ -384,7 +384,7 @@ description = "Was die angebotene Version an den Modellen ändert: hinzugefügte
 
 [labels.de.model.module.field.update_migrations]
 label = "Update-Migrationen"
-description = "Die Datenschritte, die das Update ausführen würde, in Worten (eine Liste)"
+description = "Die Schritte, mit denen das Update die Daten umstellen würde, in Worten (eine Liste)"
 
 [labels.de.model.module.field.updated]
 label = "Aktualisiert"
@@ -396,7 +396,7 @@ description = "Ergebnis von upgrade_all: die Module, deren Update blockiert war,
 
 [labels.de.model.module.field.stored_limits]
 label = "Gespeicherte Grenzwerte"
-description = "Ergebnis von stored_limits: je Feld mit einer Grenze die Datensätze, wie viele einen Wert außerhalb der Grenzen halten, und der längste Text (eine Liste)"
+description = "Ergebnis von stored_limits: je Feld mit einem Grenzwert die Zahl der Datensätze, wie viele davon einen Wert außerhalb der Grenzwerte haben, und der längste Text (eine Liste)"
 
 [labels.de.model.module.field.not_loaded]
 label = "Nicht geladen"
@@ -404,7 +404,7 @@ description = "Ergebnis von not_loaded: die installierten Pakete, die der antwor
 
 [labels.de.model.module.action.upgrade]
 label = "Aktualisieren"
-description = "Ein installiertes Modul auf die neuere Version aus dem Marktplatz aktualisieren, samt den Abhängigkeiten, die der Plan braucht, in einem atomaren Vorgang. id angeben"
+description = "Ein installiertes Modul auf die neuere Version aus dem Marktplatz aktualisieren, samt den Abhängigkeiten, die der Plan braucht, in einem atomaren Vorgang. Angeben: id"
 
 [labels.de.model.module.action.upgrade_all]
 label = "Alle aktualisieren"
@@ -412,15 +412,15 @@ description = "Jedes Modul aktualisieren, für das diese Instanz eine neuere Ver
 
 [labels.de.model.module.action.stored_limits]
 label = "Gespeicherte Werte prüfen"
-description = "Nur lesend: für jedes Feld mit einer Länge, einer Grenze oder einem Format, wie viele Datensätze es gibt, wie viele einen Wert außerhalb der jetzt geltenden Grenzen halten (gesetzt oder verschärft, nachdem sie geschrieben wurden), und der längste gespeicherte Text. id angeben, um ein Modul anzusehen; es liest jeden Datensatz jedes betrachteten Modells"
+description = "Nur lesend: für jedes Feld mit einer Länge, einer Grenze oder einem Format, wie viele Datensätze es gibt, wie viele davon einen Wert außerhalb der jetzt geltenden Grenzen haben (gesetzt oder verschärft, nachdem sie geschrieben wurden), und der längste gespeicherte Text. Mit id nur ein Modul ansehen; gelesen wird jeder Datensatz jedes betrachteten Modells"
 
 [labels.de.model.module.action.not_loaded]
 label = "Nicht geladene Pakete"
-description = "Nur lesend: die installierten Pakete, die der antwortende Prozess nicht geladen hat, je mit dem Grund, etwa einem benötigten Modul, das ausgeschaltet ist. Eine leere Liste heißt, dass nichts fehlt. Die offenen Zustandsadressen sagen das nie"
+description = "Nur lesend: die installierten Pakete, die der antwortende Prozess nicht geladen hat, je mit dem Grund, etwa einem benötigten Modul, das ausgeschaltet ist. Eine leere Liste heißt, dass nichts fehlt. Die offenen Health-Adressen nennen das nie"
 
 [labels.de.model.module.action.rollback]
 label = "Zurücksetzen"
-description = "Ein Modul auf die Version vor seinem letzten Update zurücksetzen, sofern die Daten es zulassen. id angeben"
+description = "Ein Modul auf die Version vor seinem letzten Update zurücksetzen, sofern die Daten es zulassen. Angeben: id"
 
 [labels.de.model.marketplace_listing.field.changelog]
 label = "Änderungsprotokoll"
@@ -440,7 +440,7 @@ description = "Eingabe für start: setzen, wenn ein eigenes Backup vorliegt und 
 
 [labels.de.model.instance_update.field.mode]
 label = "Modus"
-description = "managed (eine Steuerungsebene führt das Upgrade aus) oder self_hosted (Befehle zum selbst Ausführen)"
+description = "managed (eine Steuerungsebene führt das Upgrade aus) oder self_hosted (Befehle, die Sie selbst ausführen)"
 
 [labels.de.model.instance_update.field.current_version]
 label = "Aktuelle Version"
@@ -456,7 +456,7 @@ description = "Ob eine neuere Kernversion veröffentlicht ist"
 
 [labels.de.model.instance_update.field.feed]
 label = "Versions-Feed"
-description = "Woher die Releases gelesen wurden"
+description = "Woher die Versionen gelesen wurden"
 
 [labels.de.model.instance_update.field.feed_error]
 label = "Feed-Fehler"
@@ -467,8 +467,8 @@ label = "Geprüft am"
 description = "Wann der Feed gelesen wurde (Unix-Sekunden)"
 
 [labels.de.model.instance_update.field.releases]
-label = "Veröffentlichungen"
-description = "Veröffentlichte Releases, neueste zuerst, jeweils mit Hinweisen, ob die installierten Module dazu passen, und was es blockiert (eine Liste)"
+label = "Versionen"
+description = "Veröffentlichte Versionen, neueste zuerst, jeweils mit Hinweisen, ob die installierten Module dazu passen, und was sie blockiert (eine Liste)"
 
 [labels.de.model.instance_update.field.dropped]
 label = "Ausgelassen"
@@ -507,7 +507,7 @@ label = "Fehler"
 description = "Warum die Anfrage fehlschlug oder zurückgesetzt wurde"
 
 [labels.de.model.instance_update.field.backup]
-label = "Sicherung"
+label = "Backup-Pfad"
 description = "Pfad des Backups, das vor dem Update erstellt wurde"
 
 [labels.de.model.instance_update.field.started_at]
@@ -528,7 +528,7 @@ description = "Ob das letzte Update über die Steuerungsebene rückgängig gemac
 
 [labels.de.model.instance_update.action.check]
 label = "Prüfen"
-description = "Den Release-Feed lesen und jedes neuere Release gegen die installierten Module beurteilen; enthält den Status der letzten Anfrage"
+description = "Den Versions-Feed lesen und jede neuere Version gegen die installierten Module prüfen; enthält den Status der letzten Anfrage"
 
 [labels.de.model.instance_update.action.status]
 label = "Status"
@@ -536,7 +536,7 @@ description = "Der Status der letzten Update-Anfrage, während sie läuft von de
 
 [labels.de.model.instance_update.action.start]
 label = "Starten"
-description = "Die Instanz auf eine veröffentlichte Kernversion aktualisieren: erstellt ein Backup und bittet dann die Steuerungsebene, das Upgrade auszuführen. version angeben"
+description = "Die Instanz auf eine veröffentlichte Kernversion aktualisieren: erstellt ein Backup und bittet dann die Steuerungsebene, das Upgrade auszuführen. Angeben: version"
 
 [labels.de.model.instance_update.action.rollback]
 label = "Zurücksetzen"
@@ -557,7 +557,7 @@ description = "Ergebnis von set_groups: die Gruppen, die das Konto vorher hatte"
 
 [labels.de.model.user_account.field.password]
 label = "Passwort"
-description = "Eingabe von add: das Anfangspasswort (mindestens 12 Zeichen); die Person wählt bei der ersten Anmeldung ein eigenes. Wird nie angezeigt"
+description = "Eingabe von add: das Anfangspasswort (mindestens 12 Zeichen); die Person muss bei der ersten Anmeldung ein eigenes wählen. Wird nie angezeigt"
 
 [labels.de.model.user_account.field.must_change_password]
 label = "Muss Passwort ändern"
@@ -581,10 +581,10 @@ description = "Ob das Konto deaktiviert ist: Es kann sich nicht anmelden und sei
 
 [labels.de.model.user_account.field.offboarded]
 label = "Ausgeschieden"
-description = "Ob das Konto ausgeschieden ist: deaktiviert, mit endgültig widerrufenen Sitzungen, Agent-Tokens und verbundenen Apps"
+description = "Ob der Austritt der Person erfasst ist: Das Konto ist deaktiviert, und alle Sitzungen, Agent-Tokens und verbundenen Apps sind endgültig widerrufen"
 
 [labels.de.model.user_account.field.mfa_enabled]
-label = "Zwei-Faktor"
+label = "Zwei-Faktor aktiv"
 description = "Ob das Konto einen zweiten Anmeldefaktor hat (eine Authenticator-App oder einen Passkey)"
 
 [labels.de.model.user_account.field.sessions]
@@ -593,15 +593,15 @@ description = "Angemeldete Sitzungen, die noch gültig sind"
 
 [labels.de.model.user_account.action.add]
 label = "Hinzufügen"
-description = "Ein Konto anlegen. Angeben: id (der Benutzername), password (mindestens 12 Zeichen) und groups. Die Person wählt bei der ersten Anmeldung ein neues Passwort"
+description = "Ein Konto anlegen. Angeben: id (der Benutzername), password (mindestens 12 Zeichen) und groups. Die Person muss bei der ersten Anmeldung ein neues Passwort wählen"
 
 [labels.de.model.user_account.action.set_groups]
 label = "Gruppen setzen"
-description = "Die Berechtigungsgruppen eines Kontos ersetzen. Angeben: id und groups (die vollständige Liste danach). Gilt ab der nächsten Anfrage des Kontos. Abgelehnt bei unbekannten Gruppen, wenn man sich selbst oder dem letzten Administrator die Administratorgruppe nehmen will"
+description = "Die Berechtigungsgruppen eines Kontos ersetzen. Angeben: id und groups (die vollständige Liste danach). Gilt ab der nächsten Anfrage des Kontos. Wird abgelehnt bei unbekannten Gruppen und wenn jemand sich selbst oder dem letzten Administrator die Administratorgruppe entziehen will"
 
 [labels.de.model.user_account.action.offboard]
-label = "Ausscheiden lassen"
-description = "Ein Konto deaktivieren und jede Sitzung, jedes Agent-Token und jede verbundene App endgültig beenden. Eine spätere Aktivierung bringt sie nicht zurück. Angeben: id und optional note"
+label = "Austritt erfassen"
+description = "Ein Konto deaktivieren und alle seine Sitzungen, Agent-Tokens und verbundenen Apps endgültig beenden. Wird das Konto später wieder aktiviert, kommen sie nicht zurück. Angeben: id und optional note"
 
 [labels.de.model.user_account.action.disable]
 label = "Deaktivieren"
@@ -609,11 +609,11 @@ description = "Ein Konto deaktivieren: Es kann sich nicht anmelden und seine Tok
 
 [labels.de.model.user_account.action.enable]
 label = "Aktivieren"
-description = "Ein deaktiviertes Konto wieder aktivieren. Durch ein Ausscheiden widerrufene Zugänge bleiben widerrufen. Angeben: id"
+description = "Ein deaktiviertes Konto wieder aktivieren. Beim Austritt widerrufene Zugangsdaten bleiben widerrufen. Angeben: id"
 
 [labels.de.model.device]
 name = "Gerät"
-description = "Ein Telefon oder Tablet, auf dem eine mobile App angemeldet ist: angelegt bei der Anmeldung der App, beendet durch Widerruf. Eine Person sieht, benennt und widerruft ihre eigenen Geräte; die Geräteadministratoren sehen und widerrufen alle."
+description = "Ein Telefon oder Tablet, auf dem eine mobile App angemeldet ist: angelegt bei der Anmeldung der App, beendet durch Widerruf. Eine Person sieht, benennt und widerruft ihre eigenen Geräte; die Geräteadministratoren sehen und widerrufen alle; die App selbst sieht nur ihr eigenes Gerät und meldet nur dieses ab"
 
 [labels.de.model.device.field.user]
 label = "Benutzer"
@@ -633,11 +633,11 @@ description = "Die Plattform, die die App gemeldet hat, etwa android oder ios"
 
 [labels.de.model.device.field.app_version]
 label = "App-Version"
-description = "Die Version der App, wie sie sie bei der Anmeldung und bei jeder Erneuerung meldete"
+description = "Die Version der App, wie die App sie bei der Anmeldung und bei jeder Erneuerung gemeldet hat"
 
 [labels.de.model.device.field.push_token]
 label = "Push-Token"
-description = "Die Adresse des Push-Dienstes für dieses Gerät. Wird niemandem angezeigt und in dieser Version nicht geschrieben: Push gehört nicht zum ersten Mobile-Abschnitt"
+description = "Die Adresse des Push-Dienstes für dieses Gerät. Wird niemandem angezeigt und in dieser Version nicht geschrieben: Push gehört nicht zur ersten Ausbaustufe der mobilen App"
 
 [labels.de.model.device.field.registered_at]
 label = "Angemeldet am"
@@ -661,15 +661,15 @@ revoked = "Widerrufen"
 
 [labels.de.model.device.field.revoked_at]
 label = "Widerrufen am"
-description = "Wann das Gerät beendet wurde"
+description = "Wann die Anmeldung des Geräts beendet wurde"
 
 [labels.de.model.device.field.grant]
-label = "Anmeldefamilie"
-description = "Die Familie der Refresh-Tokens, an die das Gerät gebunden ist (eine Kennung, kein Token)"
+label = "Token-Familie"
+description = "Die Familie der Refresh-Tokens, an die das Gerät gebunden ist (eine ID, kein Token)"
 
 [labels.de.model.device.action.revoke]
 label = "Widerrufen"
-description = "Ein Gerät endgültig beenden: seine Refresh-Tokens funktionieren nicht mehr, sein Zugriffstoken stoppt bei der nächsten Anfrage, und die App muss sich neu anmelden. Eine Person widerruft ihre eigenen Geräte; ein Agent kann es nur vorschlagen. Angabe: id"
+description = "Ein Gerät endgültig abmelden: Seine Refresh-Tokens funktionieren nicht mehr, sein Zugriffstoken endet bei der nächsten Anfrage, und die App muss sich neu anmelden. Eine Person widerruft ihre eigenen Geräte; ein Agent kann es nur vorschlagen. Angeben: id"
 
 [labels.de.model.user_account.field.oid]
 label = "Objekt-ID"
@@ -692,16 +692,16 @@ label = "Von Microsoft lösen"
 description = "Die Bindung eines Kontos an eine Microsoft-Identität entfernen. Abgelehnt, solange sich das Konto nur mit Microsoft anmeldet. Angeben: id"
 
 [labels.de.model.user_account.action.set_sso_only]
-label = "Nur Microsoft setzen"
-description = "Ein Konto nur mit Microsoft anmelden lassen (es lehnt dann Passwort und Passkey allein ab) oder das wieder ausschalten. Angeben: id und sso_only (true oder false). Das Konto muss gebunden sein, und mindestens zwei andere Administratoren müssen sich weiter lokal mit einem zweiten Faktor anmelden. Beendet die Sitzungen des Kontos"
+label = "Nur Microsoft festlegen"
+description = "Ein Konto nur mit Microsoft anmelden lassen (Passwort und Passkey allein lehnt es dann ab) oder das ausschalten. Angeben: id und sso_only (true oder false). Das Konto muss gebunden sein und sich danach einmal über die Schaltfläche angemeldet haben (belegt die Objekt-ID); mindestens zwei andere Administratoren müssen sich weiter lokal mit zweitem Faktor anmelden. Beendet die Sitzungen des Kontos"
 
 [labels.de.model.user_account.field.sso_email]
 label = "Microsoft-Anmeldeadresse"
-description = "Die Anmeldeadresse, die Microsoft bei der letzten offenen Anmeldung gab und mit der die Berechtigungsliste vergleicht; leer, wenn die offene Anmeldung das Konto nicht verwaltet"
+description = "Die Anmeldeadresse, die Microsoft bei der letzten offenen Anmeldung übermittelt hat und nach der die Berechtigungsliste zuordnet; leer, wenn die offene Anmeldung das Konto nicht verwaltet"
 
 [labels.de.model.user_account.field.sso_name]
 label = "Microsoft-Name"
-description = "Der Name, den Microsoft bei der letzten offenen Anmeldung gab; leer, wenn die offene Anmeldung das Konto nicht verwaltet"
+description = "Der Name, den Microsoft bei der letzten offenen Anmeldung übermittelt hat; leer, wenn die offene Anmeldung das Konto nicht verwaltet"
 
 [labels.de.model.sso_provider]
 name = "Microsoft-Anmeldung"
@@ -745,15 +745,15 @@ description = "Ob es genug davon gibt (mindestens zwei), um ein Konto nur mit Mi
 
 [labels.de.model.sso_provider.action.configure]
 label = "Einrichten"
-description = "Den Microsoft-Entra-Mandanten festlegen, mit dem sich Personen anmelden. Angeben: tenant (die Mandanten-ID, eine GUID; common, organizations und consumers werden abgelehnt), client_id (die Anwendungs-ID der App-Registrierung) und beim ersten Mal client_secret; enabled ist standardmäßig true. Konten werden mit user_account.bind_sso gebunden. Für Agenten abgelehnt"
+description = "Den Microsoft-Entra-Mandanten festlegen, mit dem sich Personen anmelden. Angeben: tenant (die Mandanten-ID, eine GUID; common, organizations und consumers werden abgelehnt), client_id (die Anwendungs-ID) und beim ersten Mal client_secret; enabled behält seinen gespeicherten Wert (beim ersten Mal eingeschaltet). Konten werden mit user_account.bind_sso gebunden. Für Agenten abgelehnt"
 
 [labels.de.model.sso_provider.action.clear]
 label = "Entfernen"
-description = "Die Konfiguration der Microsoft-Anmeldung entfernen. Bindungen bleiben. Konten, die sich nur mit Microsoft anmelden, kommen dann nur noch über die Administratoren hinein, die Passwort und zweiten Faktor behalten. Für Agenten abgelehnt"
+description = "Die Konfiguration der Microsoft-Anmeldung entfernen. Bindungen bleiben. Konten, die sich nur mit Microsoft anmelden, können sich dann gar nicht mehr anmelden, bis die Anmeldung wieder eingerichtet ist oder ein Administrator „Nur Microsoft“ für sie ausschaltet (die Administratoren, die Passwort und zweiten Faktor behalten, können das). Für Agenten abgelehnt"
 
 [labels.de.model.sso_provider.field.auto_create]
 label = "Konten automatisch anlegen"
-description = "Ob eine erste Microsoft-Anmeldung des Mandanten, an die niemand gebunden ist, selbst ein Konto nur mit Microsoft anlegt (die offene Anmeldung)"
+description = "Ob die erste Microsoft-Anmeldung einer Person aus dem Mandanten, für die noch kein Konto gebunden ist, von selbst ein Konto anlegt, das sich nur mit Microsoft anmeldet (die offene Anmeldung)"
 
 [labels.de.model.sso_provider.field.allowed_domains]
 label = "Zugelassene Domänen"
@@ -769,11 +769,11 @@ description = "Ob eine Microsoft-Anmeldung für einen Administrator aus der Bere
 
 [labels.de.model.sso_provider.action.set_open]
 label = "Offene Anmeldung einstellen"
-description = "Die offene Anmeldung ändern: auto_create (braucht zwei Administratoren, die sich lokal mit einem zweiten Faktor anmelden), allowed_domains, default_groups und trust_idp_for_admins. Nicht Angegebenes behält seinen Wert. Abgelehnt für Agenten"
+description = "Die offene Anmeldung ändern: auto_create (neue Personen des Mandanten erhalten von selbst ein Konto; braucht zwei Administratoren mit lokaler Anmeldung und zweitem Faktor), allowed_domains (zugelassene Domänen; leer: niemand), default_groups (Gruppen jedes verwalteten Kontos), trust_idp_for_admins (Microsoft genügt für Administratoren der Berechtigungsliste). Der Rest bleibt. Für Agenten abgelehnt"
 
 [labels.de.model.sso_grant]
 name = "Berechtigungsliste der Microsoft-Anmeldung"
-description = "Die Gruppen, die jede Anmeldeadresse der offenen Microsoft-Anmeldung erhält. Sie bestimmt die von ihr vergebenen Gruppen sofort und bei jeder Anmeldung; von Hand vergebene Gruppen bleiben unberührt. Nur Administratoren ändern sie; ein Agent kann eine Änderung nur vorschlagen"
+description = "Die Berechtigungsliste der offenen Microsoft-Anmeldung: die Gruppen, die jede Anmeldeadresse erhält. Sie bestimmt die von ihr vergebenen Gruppen der Konten, die die offene Anmeldung verwaltet, sofort und bei jeder Anmeldung; von Hand vergebene Gruppen bleiben unberührt. Nur Administratoren ändern sie; ein Agent kann eine Änderung nur vorschlagen"
 
 [labels.de.model.sso_grant.field.email]
 label = "Anmeldeadresse"
@@ -789,7 +789,7 @@ description = "Die Konten, die die offene Anmeldung unter dieser Adresse verwalt
 
 [labels.de.model.sso_grant.field.csv]
 label = "CSV-Text"
-description = "Eingabe von import: die ganze Liste als CSV-Text mit den Spalten email und groups; sie ersetzt die Liste. Ergebnis von export: die Liste in dieser Form"
+description = "Eingabe von import: die ganze Liste als CSV-Text mit den Spalten email und groups (die Gruppen durch Semikolons oder Leerzeichen getrennt); sie ersetzt die Liste. Ergebnis von export: die Liste in dieser Form"
 
 [labels.de.model.sso_grant.field.dry_run]
 label = "Probelauf"
@@ -801,7 +801,7 @@ description = "Ergebnis von remove, import und apply: was sich geändert hat, in
 
 [labels.de.model.sso_grant.action.add]
 label = "Eintragen"
-description = "Einer Anmeldeadresse ihre Gruppen geben (die vollständige Liste; ein Eintrag wird ersetzt). Gilt sofort für das verwaltete Konto dieser Adresse. platform.admin nur, solange zwei lokale Administratoren mit zweitem Faktor bleiben. Angeben: email und groups"
+description = "Einer Anmeldeadresse ihre Gruppen geben (die vollständige Liste; ein vorhandener Eintrag wird ersetzt). Gilt sofort für das Konto, das die offene Anmeldung unter dieser Adresse verwaltet. platform.admin wird nur vergeben, solange zwei Administratoren bleiben, die sich lokal mit einem zweiten Faktor anmelden. Angeben: email und groups"
 
 [labels.de.model.sso_grant.action.remove]
 label = "Entfernen"
@@ -817,7 +817,7 @@ description = "Die ganze Liste als CSV-Text (Spalten email und groups), in der F
 
 [labels.de.model.sso_grant.action.apply]
 label = "Anwenden"
-description = "Die Liste und die Standardgruppen jetzt auf jedes verwaltete Konto anwenden (nach einer Wiederherstellung oder wenn es wieder zwei lokale Administratoren gibt)"
+description = "Die Berechtigungsliste und die Standardgruppen jetzt auf jedes Konto anwenden, das die offene Anmeldung verwaltet (nach einer Wiederherstellung oder wenn es wieder zwei lokale Administratoren gibt)"
 
 [labels.de.model.instance_brand]
 name = "Marke der Instanz"
@@ -829,7 +829,7 @@ description = "Der Produktname, 1 bis 40 Zeichen (Buchstaben, Ziffern, Leerzeich
 
 [labels.de.model.instance_brand.field.slug]
 label = "Kurzname"
-description = "Eine kurze Kennung: a-z, 0-9 und -, beginnt mit einem Buchstaben, endet nicht auf -, höchstens 30 Zeichen. Leer bedeutet: aus dem Namen abgeleitet. Bewusst öffentlich, daher ohne personenbezogene Daten"
+description = "Ein kurzer Bezeichner: a-z, 0-9 und -, beginnt mit einem Buchstaben, endet nicht auf -, höchstens 30 Zeichen. Leer bedeutet: aus dem Namen abgeleitet. Bewusst öffentlich, daher ohne personenbezogene Daten"
 
 [labels.de.model.instance_brand.field.title_en]
 label = "Titel (Englisch)"
@@ -937,7 +937,7 @@ description = "Das Branding der Instanz entfernen: Der eine Datensatz wird gelö
 
 [labels.de.model.import_map]
 name = "Importzuordnung"
-description = "Woher ein importierter Datensatz stammt: der Schlüssel (Quellsystem, Quelltabelle, Quell-ID) der Zeile, aus der er entstand. Mit search einen Schlüssel nachschlagen, mit get einen Datensatz."
+description = "Woher ein importierter Datensatz stammt: der Schlüssel (Quellsystem, Quelltabelle, Quell-ID) der Zeile, aus der er entstand, geschrieben von bulk_create, wenn eine Quelle angegeben ist. `search` findet den Datensatz zu einem Quellschlüssel (source_system, source_table, source_id, optional model), `get` die Schlüssel eines Datensatzes (model und id). Gezeigt wird nur, was der Aufrufer lesen darf"
 
 [labels.de.model.import_map.field.model]
 label = "Modell"
@@ -969,7 +969,7 @@ description = "Wer ihn importiert hat"
 
 [labels.de.model.service_account]
 name = "Dienstkonto"
-description = "Ein maschineller Aufrufer mit Berechtigungsgruppen und Schlüsseln, die enden, ohne Passwort und Anmeldung. Nur Administratoren ändern es; ein Agent kann eine Änderung nur vorschlagen"
+description = "Ein Konto für ein Programm: Es hat Berechtigungsgruppen und Schlüssel mit Ablaufdatum, aber kein Passwort und keine Anmeldung. Nur Administratoren ändern es; ein Agent kann eine Änderung nur vorschlagen"
 
 [labels.de.model.service_account.field.description]
 label = "Beschreibung"
@@ -984,31 +984,31 @@ label = "Aufrufe pro Minute"
 description = "Wie viele Aufrufe pro Minute das Konto machen darf, 1 bis 100000"
 
 [labels.de.model.service_account.field.bulk_per_minute]
-label = "Massenaufrufe pro Minute"
-description = "Wie viele bulk_create-Aufrufe pro Minute; 0 erlaubt keinen"
+label = "Sammelaufrufe pro Minute"
+description = "Wie viele Sammelaufrufe pro Minute (bulk_create, bulk_upsert und bulk_delete teilen sich einen Zähler); 0 erlaubt keinen"
 
 [labels.de.model.service_account.field.uploads_per_10_minutes]
-label = "Uploads in zehn Minuten"
+label = "Uploads in 10 Minuten"
 description = "Wie viele Uploads in zehn Minuten; 0 erlaubt keinen"
 
 [labels.de.model.service_account.field.disabled]
 label = "Deaktiviert"
-description = "Ob seine Schlüssel angehalten sind, bis es aktiviert wird"
+description = "Ob seine Schlüssel gesperrt sind, bis es wieder aktiviert wird"
 
 [labels.de.model.service_account.field.retired]
 label = "Stillgelegt"
-description = "Ob es endgültig stillgelegt wurde, mit allen Schlüsseln widerrufen"
+description = "Ob es endgültig stillgelegt wurde und alle seine Schlüssel widerrufen sind"
 
 [labels.de.model.service_account.field.live_keys]
-label = "Funktionierende Schlüssel"
-description = "Wie viele Schlüssel jetzt funktionieren, höchstens 2"
+label = "Gültige Schlüssel"
+description = "Wie viele Schlüssel jetzt gültig sind, höchstens 2"
 
 [labels.de.model.service_account.field.last_used_at]
 label = "Zuletzt verwendet"
 description = "Wann ein Schlüssel zuletzt verwendet wurde, in Sekunden seit 1970"
 
 [labels.de.model.service_account.field.made_at]
-label = "Erstellt"
+label = "Erstellt am"
 description = "Wann es erstellt wurde, in Sekunden seit 1970"
 
 [labels.de.model.service_account.field.made_by]
@@ -1041,11 +1041,11 @@ description = "Die Grenzen ändern. Angeben: id und eine der drei"
 
 [labels.de.model.service_account.action.disable]
 label = "Deaktivieren"
-description = "Seine Schlüssel anhalten, bis es aktiviert wird. Angeben: id"
+description = "Seine Schlüssel sperren, bis es wieder aktiviert wird. Angeben: id"
 
 [labels.de.model.service_account.action.enable]
 label = "Aktivieren"
-description = "Seine Schlüssel wieder funktionieren lassen. Angeben: id"
+description = "Seine Schlüssel wieder zulassen. Angeben: id"
 
 [labels.de.model.service_account.action.retire]
 label = "Stilllegen"
@@ -1053,7 +1053,7 @@ description = "Es endgültig deaktivieren und jeden Schlüssel widerrufen. Angeb
 
 [labels.de.model.service_key]
 name = "Dienstschlüssel"
-description = "Ein Schlüssel eines Dienstkontos: Er endet an einem Datum, höchstens zwei funktionieren gleichzeitig, und nur ein Hash wird gespeichert. Nur Administratoren ändern ihn; ein Agent kann eine Änderung nur vorschlagen"
+description = "Ein Schlüssel eines Dienstkontos: Er läuft an einem festen Datum ab, höchstens zwei gelten gleichzeitig, und nur ein Hash wird gespeichert. Nur Administratoren ändern ihn; ein Agent kann eine Änderung nur vorschlagen"
 
 [labels.de.model.service_key.field.account]
 label = "Konto"
@@ -1068,8 +1068,8 @@ label = "Tage"
 description = "Eingabe von issue und import: wie viele Tage der Schlüssel gilt, 1 bis 180"
 
 [labels.de.model.service_key.field.contracts]
-label = "Verträge"
-description = "Die Verträge, auf die der Schlüssel beschränkt ist, durch Kommas getrennt; leer für einen Schlüssel, der Befehle aufruft"
+label = "API-Verträge"
+description = "Die API-Verträge, auf die der Schlüssel beschränkt ist, durch Kommas getrennt; leer für einen Schlüssel, der Befehle aufruft"
 
 [labels.de.model.service_key.field.hash]
 label = "Schlüssel-Hash"
@@ -1081,7 +1081,7 @@ description = "Eingabe von import: true für einen reinen Hash, den niemand gepr
 
 [labels.de.model.service_key.field.key]
 label = "Schlüssel"
-description = "Ergebnis von issue: wird der genehmigenden Person einmal angezeigt, nie gespeichert"
+description = "Ergebnis von issue: wird der Person, die genehmigt, einmal angezeigt, nie gespeichert"
 
 [labels.de.model.service_key.field.imported]
 label = "Importiert"
@@ -1092,32 +1092,32 @@ label = "Status"
 description = "live (gültig), ended (abgelaufen) oder revoked (widerrufen)"
 
 [labels.de.model.service_key.field.expires_at]
-label = "Endet"
-description = "Wann er endet, in Sekunden seit 1970"
+label = "Läuft ab am"
+description = "Wann er abläuft, in Sekunden seit 1970"
 
 [labels.de.model.service_key.field.days_left]
 label = "Verbleibende Tage"
-description = "Tage bis zum Ende"
+description = "Tage bis zum Ablauf"
 
 [labels.de.model.service_key.field.expiring_soon]
-label = "Endet bald"
-description = "Ob er innerhalb von 14 Tagen endet"
+label = "Läuft bald ab"
+description = "Ob er innerhalb von 14 Tagen abläuft"
 
 [labels.de.model.service_key.field.last_used_at]
 label = "Zuletzt verwendet"
 description = "Wann er zuletzt verwendet wurde, auf fünf Minuten genau, in Sekunden seit 1970"
 
 [labels.de.model.service_key.field.made_at]
-label = "Erstellt"
-description = "Wann es erstellt wurde, in Sekunden seit 1970"
+label = "Erstellt am"
+description = "Wann er erstellt wurde, in Sekunden seit 1970"
 
 [labels.de.model.service_key.field.made_by]
 label = "Erstellt von"
-description = "Wer es erstellt hat"
+description = "Wer ihn erstellt hat"
 
 [labels.de.model.service_key.action.issue]
 label = "Ausstellen"
-description = "Einen Schlüssel erstellen, der in days Tagen endet, 1 bis 180. Angeben: account, days und optional label und contracts. Die Antwort zeigt den Schlüssel einmal"
+description = "Einen Schlüssel erstellen, der nach days Tagen abläuft (1 bis 180). Angeben: account, days und optional label und contracts. Die Antwort zeigt den Schlüssel einmal"
 
 [labels.de.model.service_key.action.import]
 label = "Importieren"
@@ -1125,15 +1125,15 @@ description = "Einen vorhandenen Schlüssel über seinen Hash übernehmen. Angeb
 
 [labels.de.model.service_key.action.revoke]
 label = "Widerrufen"
-description = "Einen Schlüssel endgültig beenden. Angeben: account und id"
+description = "Einen Schlüssel endgültig widerrufen. Angeben: account und id"
 
 [labels.de.model.plan]
-name = "Freigabeanfrage"
+name = "Genehmigungsanfrage"
 description = "Eine Anfrage eines Agenten, die auf eine Person wartet oder entschieden wurde: wer welchen Befehl für welchen Datensatz vorgeschlagen hat, wann und was daraus wurde. Eine Person sieht die Anfragen, die sie entscheiden könnte, und die ihrer eigenen Agenten; ein Agent sieht nur seine eigenen, mit get"
 
 [labels.de.model.plan.field.seen_version]
 label = "Gesehene Version"
-description = "Eingabe von approve: die Version des Datensatzes, die der Person gezeigt wurde (seen_version in der Antwort von get); hat sich der Datensatz seitdem geändert, läuft nichts und die Anfrage wartet weiter"
+description = "Eingabe von approve: die Version des Datensatzes, die der Person gezeigt wurde (seen_version in der Antwort von get); hat sich der Datensatz seitdem geändert, wird nichts ausgeführt, und die Anfrage wartet weiter"
 
 [labels.de.model.plan.field.reason]
 label = "Grund"
@@ -1144,16 +1144,16 @@ label = "Zählen"
 description = "Wie viele Anfragen auf die fragende Person warten (waiting), wie viele davon ihre eigenen Agenten gestellt haben (mine_waiting) und ob sie welche entscheiden darf (can_decide). Nur für eine Person"
 
 [labels.de.model.plan.action.approve]
-label = "Freigeben"
-description = "Eine wartende Anfrage freigeben: Der Befehl läuft so, wie der Agent ihn vorgeschlagen hat. id und aus get seen_version angeben: Hat sich der Datensatz seitdem geändert, läuft nichts. Nur für eine Person"
+label = "Genehmigen"
+description = "Eine wartende Anfrage genehmigen: Der Befehl wird so ausgeführt, wie der Agent ihn vorgeschlagen hat. Angeben: id und, aus get, seen_version. Hat sich der Datensatz seitdem geändert, wird nichts ausgeführt. Nur für eine Person"
 
 [labels.de.model.plan.action.reject]
 label = "Ablehnen"
-description = "Eine wartende Anfrage ablehnen: Nichts läuft, und der Agent erfährt es. id und auf Wunsch einen Grund (höchstens 300 Zeichen) angeben. Nur für eine Person"
+description = "Eine wartende Anfrage ablehnen: Nichts wird ausgeführt, und der Agent erfährt es. Angeben: id und auf Wunsch einen Grund (höchstens 300 Zeichen). Nur für eine Person"
 
 [labels.de.model.route_owner]
 name = "Routenbesitzer"
-description = "Wer eine Route beantwortet, die ein Upstream-Dienst beantworten kann: die Instanz (local) oder der Upstream-Dienst. Ein Wechsel gilt ab der nächsten Anfrage. Nur Operatoren, die routes.operator selbst innehaben, dürfen eine Route umschalten, und nur eine Person"
+description = "Wer eine Route beantwortet, die ein Upstream-Dienst beantworten kann: die Instanz (local) oder der Upstream-Dienst. Ein Wechsel gilt ab der nächsten Anfrage. Nur Betreiber, die routes.operator selbst innehaben, dürfen eine Route umschalten, und nur eine Person"
 
 [labels.de.model.route_owner.field.owner]
 label = "Besitzer"
@@ -1169,7 +1169,7 @@ description = "route, oder fallback für die Pfade des Baums, die keine Route be
 
 [labels.de.model.route_owner.field.source]
 label = "Quelle"
-description = "record, wenn ein Operator den Besitzer gesetzt hat, start, wenn es der vom Build deklarierte Besitzer ist"
+description = "record, wenn ein Betreiber den Besitzer gesetzt hat, start, wenn es der vom Build deklarierte Besitzer ist"
 
 [labels.de.model.route_owner.field.start]
 label = "Startbesitzer"
@@ -1192,24 +1192,24 @@ label = "Unterbrecher seit"
 description = "Wann der Unterbrecher zuletzt den Zustand gewechselt hat, in Sekunden seit 1970"
 
 [labels.de.model.route_owner.field.changed_at]
-label = "Geändert"
-description = "Wann ein Operator den Besitzer zuletzt gesetzt hat, in Sekunden seit 1970"
+label = "Geändert am"
+description = "Wann ein Betreiber den Besitzer zuletzt gesetzt hat, in Sekunden seit 1970"
 
 [labels.de.model.route_owner.field.changed_by]
 label = "Geändert von"
 description = "Wer den Besitzer zuletzt gesetzt hat"
 
 [labels.de.model.route_owner.field.previous]
-label = "Vorher"
+label = "Vorheriger Besitzer"
 description = "Ergebnis von set: der Besitzer davor"
 
 [labels.de.model.route_owner.action.set]
 label = "Besitzer setzen"
-description = "Festlegen, wer eine Route ab der nächsten Anfrage beantwortet: id angeben (eine Routen-ID, oder BAUM:fallback für die Pfade eines Baums, die keine Route besitzt) und owner (local oder upstream). Nur eine Person mit routes.operator darf es ausführen"
+description = "Festlegen, wer eine Route ab der nächsten Anfrage beantwortet. Angeben: id (eine Routen-ID, oder BAUM:fallback für die Pfade eines Baums, die keine Route besitzt) und owner (local oder upstream). Nur eine Person mit routes.operator darf es ausführen"
 
 [labels.de.model.route_owner.field.contract]
-label = "Vertrag"
-description = "Ergebnis von status: der Vertrag der Route, name@major"
+label = "API-Vertrag"
+description = "Ergebnis von status: der API-Vertrag der Route, name@major"
 
 [labels.de.model.route_owner.field.path]
 label = "Pfad"
@@ -1220,7 +1220,7 @@ label = "Methoden"
 description = "Ergebnis von status: die Methoden der Route, durch Kommas getrennt"
 
 [labels.de.model.route_owner.field.access]
-label = "Zugang"
+label = "Zugriff"
 description = "Ergebnis von status: key, wenn die Route einen Dienstschlüssel verlangt, open, wenn sie keinen verlangt"
 
 [labels.de.model.route_owner.field.group]
@@ -1229,19 +1229,19 @@ description = "Ergebnis von status: die Gruppe, die ein Konto für die Route bra
 
 [labels.de.model.route_owner.field.calls]
 label = "Aufrufe"
-description = "Ergebnis von status: die Aufrufe der letzten 28 Tage (heute und die 27 Tage davor), beide Eigentümer zusammen"
+description = "Ergebnis von status: die Aufrufe der letzten 28 Tage (heute und die 27 Tage davor), beide Besitzer zusammen"
 
 [labels.de.model.route_owner.field.calls_local]
 label = "Hier beantwortete Aufrufe"
 description = "Ergebnis von status: die Aufrufe der letzten 28 Tage, die die Instanz beantwortet hat"
 
 [labels.de.model.route_owner.field.calls_upstream]
-label = "Upstream beantwortete Aufrufe"
+label = "Vom Upstream beantwortete Aufrufe"
 description = "Ergebnis von status: die Aufrufe der letzten 28 Tage, die der Upstream-Dienst beantwortet hat"
 
 [labels.de.model.route_owner.field.idle]
 label = "Ungenutzt"
-description = "Ergebnis von status: wahr, wenn die Route in den letzten 28 Tagen keinen Aufruf hatte"
+description = "Ergebnis von status: true, wenn die Route in den letzten 28 Tagen keinen Aufruf hatte"
 
 [labels.de.model.route_owner.field.limit_per_day]
 label = "Grenze pro Tag"
@@ -1249,7 +1249,7 @@ description = "Ergebnis von status: die Aufrufe, die eine Adresse pro UTC-Tag an
 
 [labels.de.model.route_owner.field.no_limit]
 label = "Ohne Grenze"
-description = "Ergebnis von status: wahr bei einer offenen Route ohne Grenze pro Adresse"
+description = "Ergebnis von status: true bei einer offenen Route ohne Grenze pro Adresse"
 
 [labels.de.model.route_owner.field.caller]
 label = "Aufrufer"
@@ -1261,4 +1261,4 @@ description = "Ergebnis von status, wenn caller angegeben ist: die Aufrufe diese
 
 [labels.de.model.route_owner.action.status]
 label = "Stand"
-description = "Nur lesen: jede Route der Routenbäume der Module mit ihrem Eigentümer, ihren Aufrufen der letzten 28 Tage je Eigentümer (die Instanz oder der Upstream-Dienst) und ob eine offene Route keine Grenze pro Adresse hat. Mit id für eine Route, mit caller für die Aufrufe eines Aufrufers. Eine Route ohne Aufruf in 28 Tagen ist idle"
+description = "Nur lesend: jede Route der Routenbäume der Module mit ihrem Besitzer, ihren Aufrufen der letzten 28 Tage je Besitzer (die Instanz oder der Upstream-Dienst) und ob eine offene Route keine Grenze pro Adresse hat. Mit id für eine Route, mit caller für die Aufrufe eines Aufrufers. Eine Route ohne Aufruf in 28 Tagen ist idle"

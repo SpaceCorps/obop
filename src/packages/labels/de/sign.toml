@@ -1,12 +1,12 @@
 [labels.de.module]
-name = "Signatur"
-description = "Dokumentvorlagen und Signaturanfragen. Eine Anfrage kann auf ein PDF in Dokumente zeigen: Beim Senden wird eine exakte Kopie festgehalten, und ein Manager erstellt einen Einmal-Link, den die unterzeichnende Person ohne Konto öffnet, um zu lesen, den vollen Namen einzugeben und zuzustimmen. Nur eine einfache elektronische Signatur: Der Link ist die einzige Prüfung. Agenten erstellen keine Links."
-summary = "Dokumentvorlagen und Signaturanfragen; ein PDF aus Dokumente lässt sich per Einmal-Link unterzeichnen. Einfache elektronische Signatur."
+name = "Unterschriften"
+description = "Dokumentvorlagen und Unterschriftsanfragen. Eine Anfrage kann auf ein PDF in Dokumente zeigen: Beim Senden wird eine exakte Kopie festgehalten, und ein Manager erstellt einen Einmal-Link, den der Unterzeichner ohne Konto öffnet, um zu lesen, den vollen Namen einzugeben und zuzustimmen. Nur eine einfache elektronische Signatur: Der Link ist die einzige Prüfung. Agenten erstellen keine Links."
+summary = "Dokumentvorlagen und Unterschriftsanfragen; ein PDF aus Dokumente per Einmal-Link unterschreiben. Einfache elektronische Signatur."
 
 [labels.de.model.sign_template]
 name = "Vorlage"
 plural = "Vorlagen"
-description = "Ein Dokument, das zur Unterzeichnung versendet werden kann"
+description = "Ein Dokument, das zur Unterschrift versendet werden kann"
 
 [labels.de.model.sign_template.field.name]
 label = "Name"
@@ -14,24 +14,24 @@ description = "Name der Vorlage, zum Beispiel Arbeitsvertrag"
 
 [labels.de.model.sign_template.field.description]
 label = "Beschreibung"
-description = "Wofür das Dokument gedacht ist und wer es unterzeichnet"
+description = "Wofür das Dokument gedacht ist und wer es unterschreibt"
 
 [labels.de.model.sign_template.field.body]
 label = "Inhalt"
 description = "Der Dokumenttext oder ein Verweis darauf, wo die Datei liegt"
 
 [labels.de.model.sign_template.field.signer_role]
-label = "Rolle Unterzeichner"
-description = "Rolle der Person, die unterzeichnet, zum Beispiel Kunde"
+label = "Rolle des Unterzeichners"
+description = "Rolle der Person, die unterschreibt, zum Beispiel Kunde"
 
 [labels.de.model.sign_template.field.active]
 label = "Aktiv"
 description = "Ob neue Anfragen die Vorlage verwenden können"
 
 [labels.de.model.sign_request]
-name = "Signaturanfrage"
-plural = "Signaturanfragen"
-description = "Eine Aufforderung an eine Person, ein Dokument zu unterzeichnen"
+name = "Unterschriftsanfrage"
+plural = "Unterschriftsanfragen"
+description = "Eine Aufforderung an eine Person, ein Dokument zu unterschreiben"
 
 [labels.de.model.sign_request.field.template_id]
 label = "Vorlage"
@@ -39,7 +39,7 @@ description = "Die Dokumentvorlage zum Senden; leer bei einer Anfrage zu einem D
 
 [labels.de.model.sign_request.field.document_id]
 label = "Dokument"
-description = "Das PDF in Dokumente, das die unterzeichnende Person liest und unterzeichnet; beim Senden der Anfrage wird sein SHA-256 genommen und eine exakte Kopie festgehalten"
+description = "Das PDF in Dokumente, das der Unterzeichner liest und unterschreibt; beim Senden der Anfrage wird sein SHA-256 berechnet und eine exakte Kopie festgehalten"
 
 [labels.de.model.sign_request.field.no_document]
 label = "Ohne Dokument"
@@ -54,64 +54,64 @@ label = "Nachricht"
 description = "Nachricht, die dem Unterzeichner in der Anfrage angezeigt wird"
 
 [labels.de.model.sign_request.field.signer_name]
-label = "Name Unterzeichner"
-description = "Name der Person, die unterzeichnen muss"
+label = "Name des Unterzeichners"
+description = "Name der Person, die unterschreiben soll"
 
 [labels.de.model.sign_request.field.signer_email]
-label = "E-Mail Unterzeichner"
-description = "E-Mail-Adresse der unterzeichnenden Person; optional, bei einer Anfrage zu einem Dokument wird keine E-Mail versendet"
+label = "E-Mail des Unterzeichners"
+description = "E-Mail-Adresse des Unterzeichners; optional, bei einer Anfrage zu einem Dokument wird keine E-Mail versendet"
 
 [labels.de.model.sign_request.field.sent_on]
 label = "Gesendet am"
-description = "Tag, an dem die Anfrage gesendet wurde (YYYY-MM-DD)"
+description = "Tag, an dem die Anfrage gesendet wurde (JJJJ-MM-TT)"
 
 [labels.de.model.sign_request.field.expires_on]
 label = "Läuft ab am"
-description = "Letzter Tag, an dem die Anfrage unterzeichnet werden kann (YYYY-MM-DD)"
+description = "Letzter Tag, an dem die Anfrage unterschrieben werden kann (JJJJ-MM-TT)"
 
 [labels.de.model.sign_request.field.show_history]
-label = "Bisherige Unterschriften der unterzeichnenden Person zeigen"
-description = "Zeigt der unterzeichnenden Person, wer dieselbe Datei (gleiches Dokument, SHA-256) über eine Anfrage mit gesetztem Häkchen unterzeichnet hat: Name und Zeit. Vorher wird sie darauf hingewiesen, dass ihre eigenen auch gezeigt werden. Nur für eine Datei, die mehrere benannte Personen gemeinsam unterzeichnen, nie für Unbeteiligte. Vor dem Häkchen Unterzeichnetes wird nie gezeigt. Leer bedeutet aus"
+label = "Bisherige Unterschriften anzeigen"
+description = "Zeigt dem Unterzeichner, wer dieselbe Datei (gleiches Dokument, gleicher SHA-256) über eine Anfrage mit diesem Haken unterschrieben hat: Name und Zeit. Vorher wird er darauf hingewiesen, dass auch seine Angaben gezeigt werden. Nur für eine Datei, die mehrere benannte Personen gemeinsam unterschreiben, nie für Unbeteiligte. Vor dem Haken Unterschriebenes wird nie aufgeführt. Leer bedeutet aus"
 
 [labels.de.model.sign_request.field.signed_on]
-label = "Unterzeichnet am"
-description = "Tag, an dem das Dokument unterzeichnet wurde (YYYY-MM-DD)"
+label = "Unterschrieben am"
+description = "Tag, an dem das Dokument unterschrieben wurde (JJJJ-MM-TT)"
 
 [labels.de.model.sign_request.field.signer_ip]
-label = "IP-Adresse Unterzeichner"
-description = "Adresse, von der die Unterschrift kam, wie die Proxy-Kette sie meldet (Beleg)"
+label = "IP-Adresse des Unterzeichners"
+description = "Adresse, von der die Unterschrift kam, wie die Proxy-Kette sie meldet (Nachweis)"
 
 [labels.de.model.sign_request.field.signer_user_agent]
-label = "User-Agent Unterzeichner"
-description = "Browser, mit dem unterzeichnet wurde (Beleg)"
+label = "Browser des Unterzeichners"
+description = "Browser, mit dem unterschrieben wurde (Nachweis)"
 
 [labels.de.model.sign_request.field.signature_reference]
-label = "Signaturreferenz"
-description = "Wo die Unterschrift gespeichert ist; typed:NAME bei einem über einen Link eingegebenen Namen"
+label = "Referenz der Unterschrift"
+description = "Wo die Unterschrift gespeichert ist; typed:NAME bei einem über einen Link eingegebenen Namen, also personenbezogen wie der Name selbst"
 
 [labels.de.model.sign_request.field.document_hash]
-label = "Dokument-Hash"
-description = "SHA-256-Hash (hex) der Datei, die zur Unterzeichnung gesendet wurde; wird beim Senden einer Anfrage zu einem Dokument gesetzt. Der Eintrag ist nicht manipulationssicher: Eine Administratorin oder wer die Datenbank beschreiben kann, kann ihn ändern"
+label = "Dokument-Hash (SHA-256)"
+description = "SHA-256-Hash (hex) der Datei, die zur Unterschrift gesendet wurde; wird beim Senden einer Anfrage zu einem Dokument gesetzt. Der Eintrag ist nicht manipulationssicher: Ein Administrator und jeder, der in die Datenbank schreiben kann, kann ihn ändern"
 
 [labels.de.model.sign_request.field.document_file]
 label = "Festgehaltene Kopie"
-description = "Die exakte Kopie des zur Unterzeichnung gesendeten PDF, damit ein Austausch der Datei in Dokumente nicht ändern kann, was unterzeichnet wurde; niemand hält die Gruppe, nur ein Administrator liest sie"
+description = "Die exakte Kopie des zur Unterschrift gesendeten PDF, damit ein Austausch der Datei in Dokumente nicht ändern kann, was unterschrieben wurde; niemand hat die Gruppe, daher kann nur ein Administrator sie lesen"
 
 [labels.de.model.sign_request.field.signed_at]
-label = "Unterzeichnet um"
-description = "Wann die unterzeichnende Person über den Link unterzeichnet hat (UTC, Serveruhr)"
+label = "Zeitpunkt der Unterschrift"
+description = "Wann der Unterzeichner über den Link unterschrieben hat (UTC, Serveruhr)"
 
 [labels.de.model.sign_request.field.signed_name]
 label = "Eingegebener Name"
-description = "Der vollständige Name, den die unterzeichnende Person eingegeben hat (Beleg); signer_name bleibt der Name, der angefragt wurde"
+description = "Der vollständige Name, den der Unterzeichner eingegeben hat (Nachweis); signer_name bleibt der angefragte Name"
 
 [labels.de.model.sign_request.field.consent_version]
-label = "Version der Einwilligung"
-description = "Kennung des Einwilligungstexts: Version, die Sprache der Absendung (die lang des Formulars, wenn sie eine der sieben nennt; fehlt im Formular das Feld lang ganz, die der Adresse; sonst die des Browsers, die der Instanz, dann Englisch; kein Beweis für die gezeigte Seite), und die ersten 8 Hex-Zeichen eines Hashs der Texte dieser Sprache, zum Beispiel v1-draft/de/9ebff173"
+label = "Version des Zustimmungstexts"
+description = "ID des Zustimmungstexts: seine Version, die Sprache der Absendung (das Feld lang des Formulars, wenn es eine der sieben nennt; fehlt das Feld ganz, die der Adresse; sonst die des Browsers, die der Instanz, dann Englisch; kein Beweis für die gezeigte Seite) und die ersten 8 Hex-Zeichen eines Hashs der Texte dieser Sprache, zum Beispiel v1-draft/de/9ebff173"
 
 [labels.de.model.sign_request.field.evidence_check]
 label = "Prüfung der Nachweise"
-description = "Ob die Nachweise einer per Link unterzeichneten Anfrage noch dem Eintrag im Sicherheitsprotokoll beim Unterzeichnen entsprechen (ab Sign 0.3.0 auch Titel, Nachricht und angefragter Name): stimmt überein, weicht ab (nach dem Unterzeichnen geändert) oder kein Eintrag. Nur bei get ermittelt, in Listen leer. Nicht fälschungssicher: Wer die Datenbank schreiben kann, kann beides ändern"
+description = "Ob die Nachweise einer per Link unterschriebenen Anfrage noch dem entsprechen, was das Sicherheitsprotokoll beim Unterschreiben festhielt (ab Sign 0.3.0 auch Titel, Nachricht und angefragter Name): stimmt überein, weicht ab (danach geändert) oder kein Eintrag. Nur bei get ermittelt, in Listen leer. Nicht manipulationssicher: Wer in die Datenbank schreiben kann, kann beides ändern"
 
 [labels.de.model.sign_request.field.evidence_check.options]
 matches = "Stimmt überein"
@@ -120,12 +120,12 @@ no_entry = "Kein Eintrag"
 
 [labels.de.model.sign_request.field.state]
 label = "Status"
-description = "Anfragestatus: Entwurf, gesendet, unterzeichnet, abgelehnt, abgelaufen"
+description = "Anfragestatus: Entwurf, gesendet, unterschrieben, abgelehnt, abgelaufen"
 
 [labels.de.model.sign_request.field.state.options]
 draft = "Entwurf"
 sent = "Gesendet"
-signed = "Unterzeichnet"
+signed = "Unterschrieben"
 declined = "Abgelehnt"
 expired = "Abgelaufen"
 
@@ -135,16 +135,16 @@ description = "Die Anfrage an den Unterzeichner senden"
 done = "An den Unterzeichner gesendet"
 
 [labels.de.model.sign_request.action.sign]
-label = "Unterzeichnen"
-description = "Von Hand festhalten, dass der Unterzeichner unterzeichnet hat; nur für eine Anfrage ohne Dokument, denn eine Anfrage zu einem Dokument unterzeichnet der Unterzeichner über den Link"
-confirm = "Festhalten, dass der Unterzeichner unterschrieben hat? Eine Anfrage zu einem Dokument wird stattdessen über ihren Signaturlink unterschrieben."
+label = "Als unterschrieben markieren"
+description = "Von Hand festhalten, dass der Unterzeichner unterschrieben hat; nur für eine Anfrage ohne Dokument, denn eine Anfrage zu einem Dokument unterschreibt der Unterzeichner über den Link"
+confirm = "Festhalten, dass der Unterzeichner unterschrieben hat? Eine Anfrage zu einem Dokument wird stattdessen über ihren Unterschriftslink unterschrieben."
 done = "Als unterschrieben markiert"
 
 [labels.de.model.sign_request.action.sign.assert.document_request]
-message = "Eine Anfrage zu einem Dokument unterzeichnet der Unterzeichner über den Link; sie kann nicht von Hand als unterzeichnet markiert werden"
+message = "Eine Anfrage zu einem Dokument unterschreibt der Unterzeichner über den Unterschriftslink; sie kann nicht von Hand als unterschrieben markiert werden"
 
 [labels.de.model.sign_request.action.decline]
-label = "Ablehnen"
+label = "Ablehnung erfassen"
 description = "Festhalten, dass der Unterzeichner abgelehnt hat"
 confirm = "Festhalten, dass der Unterzeichner abgelehnt hat?"
 done = "Als abgelehnt markiert"
@@ -157,17 +157,17 @@ done = "Als abgelaufen markiert"
 
 [labels.de.model.sign_request.action.send_document]
 label = "Dokument senden"
-description = "Eine Anfrage zu einem Dokument in Dokumente senden: nimmt den SHA-256 des PDF, hält eine exakte Kopie fest und setzt die Anfrage auf gesendet; danach den Unterschriftslink erstellen"
-done = "Gesendet. Erstellen Sie als Nächstes den Signaturlink."
+description = "Eine Anfrage zu einem Dokument in Dokumente senden: berechnet den SHA-256 des PDF, hält eine exakte Kopie fest und setzt die Anfrage auf gesendet; danach den Unterschriftslink erstellen"
+done = "Gesendet. Erstellen Sie als Nächstes den Unterschriftslink."
 
 [labels.de.model.sign_link]
 name = "Unterschriftslink"
 plural = "Unterschriftslinks"
-description = "Ein Einmal-Link, mit dem eine Person eine Anfrage unterzeichnen kann; nur ein Hash des Geheimnisses wird gespeichert, deshalb wird der Link beim Erstellen einmal angezeigt"
+description = "Ein Einmal-Link, mit dem eine Person eine Anfrage unterschreiben kann; gespeichert wird nur ein Hash des Geheimnisses, deshalb wird der Link nur einmal beim Erstellen angezeigt"
 
 [labels.de.model.sign_link.field.request_id]
 label = "Anfrage"
-description = "Die Signaturanfrage, die dieser Link öffnet"
+description = "Die Unterschriftsanfrage, die dieser Link öffnet"
 
 [labels.de.model.sign_link.field.expires_at]
 label = "Gültig bis"
@@ -175,7 +175,7 @@ description = "Wann der Link nicht mehr funktioniert (UTC); höchstens 14 Tage n
 
 [labels.de.model.sign_link.field.used_at]
 label = "Verwendet am"
-description = "Wann der Link zum Unterzeichnen verwendet wurde (UTC); ein Link funktioniert nur einmal"
+description = "Wann mit dem Link unterschrieben wurde (UTC); ein Link funktioniert nur einmal"
 
 [labels.de.model.sign_link.field.revoked_at]
 label = "Widerrufen am"
