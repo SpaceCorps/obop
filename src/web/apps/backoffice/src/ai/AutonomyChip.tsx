@@ -13,7 +13,6 @@
 // and the slider goes back to the level the server has.
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { Icon, Notice, Popover, t } from "@obop/ui";
-import { followSettings, type Settings } from "../api.ts";
 import { mayCall } from "../approvals/planApi.ts";
 import { autonomySet, type Autonomy } from "./aiApi.ts";
 import { AutonomySlider } from "./AutonomySlider.tsx";
@@ -23,15 +22,12 @@ export function AutonomyChip({
   token,
   level,
   onChanged,
-  onSettings,
 }: {
   token: string;
   /** The level the instance is at now. */
   level: Autonomy;
   /** The server has a new level that was chosen here. */
   onChanged: (level: Autonomy) => void;
-  /** The settings as the server holds them after the change, for the page's copy. */
-  onSettings?: (s: Settings) => void;
 }) {
   const [may, setMay] = useState(false);
   useEffect(() => {
@@ -58,9 +54,7 @@ export function AutonomyChip({
         </>
       }
     >
-      {() => (
-        <ChipPanel token={token} level={level} onChanged={onChanged} onSettings={onSettings} />
-      )}
+      {() => <ChipPanel token={token} level={level} onChanged={onChanged} />}
     </Popover>
   );
 }
@@ -69,12 +63,10 @@ function ChipPanel({
   token,
   level,
   onChanged,
-  onSettings,
 }: {
   token: string;
   level: Autonomy;
   onChanged: (level: Autonomy) => void;
-  onSettings?: (s: Settings) => void;
 }) {
   // Where the slider stands while the choice is being made; nothing is sent before it is made.
   const [chosen, setChosen] = useState<Autonomy>(level);
@@ -125,10 +117,8 @@ function ChipPanel({
       sending.current = false;
       setBusy(false);
     }
-    if (saved) {
-      onChanged(n);
-      void followSettings(token, onSettings);
-    } else {
+    if (saved) onChanged(n);
+    else {
       latest.current = level;
       setChosen(level);
       setFailed(true);

@@ -482,7 +482,6 @@ export function App() {
           onBrand={() => go({ app: "customize", model: "brand", tab: "brand" })}
           onSecurity={() => go({ app: "customize", model: "security", tab: "security" })}
           token={token}
-          onSettings={applySettings}
         />
         <div className="workspace">
           {app && app.id !== "customize" && (
@@ -555,7 +554,7 @@ export function App() {
                   notify={notify}
                 />
               ) : route.app === AI_PAGE ? (
-                <AiPage token={token} onSettings={applySettings} />
+                <AiPage token={token} />
               ) : isApprovals(route) ? (
                 <ApprovalsPage route={route} go={go} />
               ) : extPage ? (

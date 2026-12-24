@@ -96,7 +96,7 @@ description = "send: vad personen säger (1 till 8000 tecken)"
 
 [labels.sv.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (månadens AI-kvot förbrukad), unavailable, rejected, not_configured, disabled, capped (gräns för steg, token, tid eller ändringar), failed, busy (en vända pågår: inget kördes), rate_limited (för många sändningar), read_only (gammal chatt: läses, fortsätts inte) eller gone (chatten raderades under tiden). De flesta lämnar ett assistentmeddelande"
+description = "send: ok, allowance_used (månadens AI-kvot förbrukad), unavailable, rejected, not_configured, disabled, capped (gräns för steg, token, tid eller ändringar), failed, busy (en vända pågår: inget kördes), rate_limited (för många sändningar), read_only (gammal eller full chatt: läses, fortsätts inte) eller gone (chatten raderades under tiden). De flesta lämnar ett assistentmeddelande"
 
 [labels.sv.model.ai.field.notice]
 label = "Notis"
@@ -128,7 +128,11 @@ description = "send: chattens titel"
 
 [labels.sv.model.ai.field.enabled]
 label = "Aktiverad"
-description = "status: agenten är på (OBOP_AI är inte off och ai.enabled är inte false)"
+description = "configure: true slår på agenten för hela instansen, false stänger av den; status: agenten är på (OBOP_AI är inte off och ai.enabled är inte false)"
+
+[labels.sv.model.ai.field.switched_on]
+label = "Påslagen"
+description = "status: instansens egen strömbrytare (ai.configure). enabled är false även när serverns miljö stänger av agenten, och då kan den här strömbrytaren inte slå på den"
 
 [labels.sv.model.ai.field.configured]
 label = "Konfigurerad"
@@ -140,7 +144,7 @@ description = "status: varför agenten inte kan användas, när den inte kan det
 
 [labels.sv.model.ai.field.model]
 label = "Modell"
-description = "status: modellen som efterfrågas: den instansen valde bland de tillåtna, annars standard"
+description = "configure: modellen som ska användas, en av models, eller en tom text för standard; status: modellen som efterfrågas: den instansen valde bland de tillåtna, annars standard"
 
 [labels.sv.model.ai.field.plan]
 label = "Plan"
@@ -168,7 +172,7 @@ description = "Om en person har satt nivån (false: det är standard)"
 
 [labels.sv.model.ai.field.disabled_modules]
 label = "Avstängda moduler"
-description = "Moduler som agenten låter vara"
+description = "configure: id för de moduler som agenten låter vara, en lista eller en text med kommatecken, tom för inga; status: modulerna som den låter vara"
 
 [labels.sv.model.ai.field.levels]
 label = "Nivåer"
@@ -189,6 +193,10 @@ description = "Autonominivån (0 Endast läsa, 1 Läsa och utkast, 2 Assistent, 
 [labels.sv.model.ai.action.autonomy_set]
 label = "Ställ in autonomi"
 description = "Ställ in autonominivån: ange level, 0 till 3. Kräver platform.admin, endast personer; agenten kan inte höja sin egen nivå"
+
+[labels.sv.model.ai.action.configure]
+label = "Ställ in agenten"
+description = "Ställ in agenten för hela instansen: enabled (true eller false), model (en av modellerna i ai.status, tom för standard) och disabled_modules (moduler som den låter vara). Det som utelämnas förblir som det är; nivån ställs in med autonomy_set. Svarar som status. Kräver platform.admin, endast personer"
 
 [labels.sv.model.ai_session.field.deleted_messages]
 label = "Raderade meddelanden"

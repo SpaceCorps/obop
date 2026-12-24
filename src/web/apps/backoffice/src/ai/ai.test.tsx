@@ -29,15 +29,15 @@ let messagesBy: Record<string, Record<string, unknown>[]>;
 let plans: Record<string, string>;
 /** While set, `ai_message.list` waits for it (a chat that is slow to load). */
 let gate: Promise<void> | null;
-/** The status `setting.get` answers with, when it is not 200. */
-let settingsFail: number | null;
+/** A status makes `ai.status` answer with that error. */
+let statusFail: number | null;
+/** What `ai.configure` answers: 200 changes the status as the server does, another refuses. */
+let configureStatus: number;
 let sendAnswer: () => Response | Promise<Response>;
 /** The commands the signed-in person may call (`GET /api/commands`); null: the catalogue cannot be read. */
 let catalogue: string[] | null;
 /** The status `ai.autonomy_set` answers with. */
 let autonomySetStatus: number;
-/** The instance settings text the server holds (`setting.get`). */
-let settingsText: string;
 
 const json = (code: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -93,7 +93,8 @@ beforeEach(async () => {
   messagesBy = {};
   plans = { "plan-9": "waiting" };
   gate = null;
-  settingsFail = null;
+  statusFail = null;
+  configureStatus = 200;
   sendAnswer = () =>
     json(200, {
       value: {
@@ -106,7 +107,6 @@ beforeEach(async () => {
     });
   catalogue = null;
   autonomySetStatus = 200;
-  settingsText = "{}";
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -119,6 +119,7 @@ beforeEach(async () => {
       calls.push({ command, body });
       switch (command) {
         case "ai.status":
+          if (statusFail) return json(statusFail, { error: "down" });
           return status ? json(200, { value: status }) : json(404, {});
         case "ai_session.list": {
           const refused = refusedOption(body);
@@ -169,13 +170,11 @@ beforeEach(async () => {
             : json(autonomySetStatus, { error: "needs platform.admin" });
         case "ai.autonomy_get":
           return json(200, { value: { level: 2, stored: false } });
-        case "setting.get":
-          return settingsFail
-            ? json(settingsFail, { error: "down" })
-            : json(200, { value: { id: "instance", value: settingsText } });
-        case "setting.update":
-          settingsText = String(body.value);
-          return json(200, { value: { id: "instance", value: settingsText } });
+        case "ai.configure":
+          if (configureStatus !== 200) return json(configureStatus, { error: "refused" });
+          status = { ...status, ...body };
+          if ("enabled" in body) status.switched_on = body.enabled;
+          return json(200, { value: status });
         default:
           return json(404, {});
       }
@@ -687,35 +686,6 @@ describe("the autonomy chip", () => {
     catalogue = ["ai.status", "ai.autonomy_get", "ai.autonomy_set"];
     await openChip("root-tok");
     expect(slider()).toBeTruthy();
-  });
-
-  it("hands the settings the server holds on after the level is saved", async () => {
-    settingsText = JSON.stringify({ ai: { autonomy: 3 }, theme: { accent: "#123456" } });
-    const onSettings = vi.fn();
-    await mount(<AiEntry token="tok" onSettings={onSettings} />);
-    await act(async () => button("AI assistant")!.click());
-    await settle();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(slider(), "ArrowRight");
-    expect(onSettings).not.toHaveBeenCalled();
-    await press(slider(), "Enter");
-    await settle();
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(onSettings).toHaveBeenCalledWith({ ai: { autonomy: 3 }, theme: { accent: "#123456" } });
-  });
-
-  it("does not hand on what it could not read", async () => {
-    settingsText = "not json";
-    const onSettings = vi.fn();
-    await mount(<AiEntry token="tok" onSettings={onSettings} />);
-    await act(async () => button("AI assistant")!.click());
-    await settle();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(slider(), "ArrowRight");
-    await press(slider(), "Enter");
-    await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
-    expect(onSettings).not.toHaveBeenCalled();
   });
 });
 
@@ -1501,49 +1471,62 @@ describe("the model", () => {
 
 describe("Customize, AI", () => {
   const notify = vi.fn();
-  const onSettings = vi.fn();
   const screen = async () => {
     notify.mockClear();
-    onSettings.mockClear();
-    await mount(<AiSettings token="tok" notify={notify} onSettings={onSettings} />);
+    await mount(<AiSettings token="tok" notify={notify} />);
     await settleAll();
   };
   const sw = () => q<HTMLInputElement>("input[role=switch]");
-  const updates = () => calls.filter((c) => c.command === "setting.update");
+  const changes = () => calls.filter((c) => c.command === "ai.configure").map((c) => c.body);
+  const saveFailed = () =>
+    expect(notify).toHaveBeenCalledWith("The setting could not be saved. Try again.", "error");
 
   it("says the environment switched the assistant off, and shows the switch off and unusable", async () => {
     status = {
       enabled: false,
+      switched_on: true,
       configured: true,
       autonomy: 2,
       reason: "The AI assistant is switched off on this instance.",
     };
-    settingsText = "{}";
     await screen();
     expect(document.body.textContent).toContain(
       "The assistant is switched off in this instance's environment.",
     );
     expect(sw()?.checked).toBe(false);
     expect(sw()?.disabled).toBe(true);
-    expect(updates()).toEqual([]);
+    expect(changes()).toEqual([]);
   });
 
-  it("lets an administrator turn the assistant on again when it was the setting that turned it off", async () => {
-    status = { enabled: false, configured: true, autonomy: 2, reason: "off" };
-    settingsText = JSON.stringify({ ai: { enabled: false } });
+  it("lets an administrator turn the assistant on again when it was the switch that turned it off", async () => {
+    status = {
+      enabled: false,
+      switched_on: false,
+      configured: true,
+      autonomy: 2,
+      reason: "off",
+    };
     await screen();
     expect(document.body.textContent).not.toContain("in this instance's environment");
     expect(sw()?.checked).toBe(false);
     expect(sw()?.disabled).toBe(false);
-    // Turned on: the server now says enabled. The screen reads the status again, so the old "off"
-    // is not taken for the environment's, and the switch stays on.
-    status = { enabled: true, configured: true, autonomy: 2 };
     await act(async () => sw()!.click());
     await settleAll();
-    expect(JSON.parse(String(updates().at(-1)?.body.value))).toEqual({ ai: { enabled: true } });
+    // Only the switch is sent: the level, the model and the modules stay as the server has them.
+    expect(changes()).toEqual([{ enabled: true }]);
     expect(sw()?.checked).toBe(true);
     expect(sw()?.disabled).toBe(false);
     expect(document.body.textContent).not.toContain("in this instance's environment");
+  });
+
+  it("says so when the switch could not be saved, and leaves it as the server has it", async () => {
+    status = { enabled: true, switched_on: true, configured: true, autonomy: 2 };
+    configureStatus = 500;
+    await screen();
+    await act(async () => sw()!.click());
+    await settleAll();
+    saveFailed();
+    expect(sw()?.checked).toBe(true);
   });
 
   it("says that no model is connected, and where it is set up", async () => {
@@ -1560,32 +1543,37 @@ describe("Customize, AI", () => {
     expect(document.body.textContent).not.toContain("Customize, AI");
   });
 
-  it("offers the models the server lists and saves the choice in ai.model, keeping every other key", async () => {
+  it("offers the models the server lists and saves the choice alone", async () => {
     status = {
       enabled: true,
+      switched_on: true,
       configured: true,
-      autonomy: 2,
+      autonomy: 1,
       model: "model-a",
       models: ["model-a", "model-b"],
     };
-    settingsText = JSON.stringify({
-      ai: { enabled: true, autonomy: 1 },
-      theme: { accent: "#123456" },
-    });
     await screen();
-    const pick = q<HTMLSelectElement>("select")!;
-    expect([...pick.options].map((o) => o.value)).toEqual(["model-a", "model-b"]);
-    expect(pick.value).toBe("model-a");
-    await act(async () => {
-      pick.value = "model-b";
-      pick.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const pick = () => q<HTMLSelectElement>("select")!;
+    const choose = (model: string) =>
+      act(async () => {
+        pick().value = model;
+        pick().dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    expect([...pick().options].map((o) => o.value)).toEqual(["model-a", "model-b"]);
+    expect(pick().value).toBe("model-a");
+    await choose("model-b");
     await settleAll();
-    expect(JSON.parse(String(updates()[0]?.body.value))).toEqual({
-      ai: { enabled: true, autonomy: 1, model: "model-b" },
-      theme: { accent: "#123456" },
-    });
+    expect(changes()).toEqual([{ model: "model-b" }]);
+    expect(pick().value).toBe("model-b");
     expect(notify).toHaveBeenCalledWith("Saved.", "ok");
+    // Refused: said, and the list shows the model that is still in use.
+    notify.mockClear();
+    configureStatus = 400;
+    await choose("model-a");
+    await settleAll();
+    saveFailed();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(pick().value).toBe("model-b");
   });
 
   it("offers no choice when the instance has one model", async () => {
@@ -1600,16 +1588,29 @@ describe("Customize, AI", () => {
     expect(q("select")).toBeNull();
   });
 
-  it("shows an error with a retry, and no switch drawn from defaults, when the settings cannot be read", async () => {
-    settingsFail = 500;
+  it("shows the level the server has", async () => {
+    status = { enabled: true, switched_on: true, configured: true, autonomy: 1 };
+    await screen();
+    expect(q("[role=slider]")?.getAttribute("aria-valuenow")).toBe("1");
+  });
+
+  it("shows an error with a retry, and no switch drawn from defaults, when the status cannot be read", async () => {
+    statusFail = 500;
     await screen();
     expect(sw()).toBeNull();
     expect(document.body.textContent).toContain("The AI settings could not be read.");
-    settingsFail = null;
+    statusFail = null;
     await act(async () => button("Try again")!.click());
     await settleAll();
     expect(sw()).toBeTruthy();
     expect(document.body.textContent).not.toContain("could not be read");
+  });
+
+  it("says that a server without the assistant has none", async () => {
+    statusFail = 404;
+    await screen();
+    expect(sw()).toBeNull();
+    expect(document.body.textContent).toContain("AI is not available on this server.");
   });
 });
 

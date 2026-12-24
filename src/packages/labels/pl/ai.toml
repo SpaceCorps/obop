@@ -96,7 +96,7 @@ description = "send: to, co mówi osoba (od 1 do 8000 znaków)"
 
 [labels.pl.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (miesięczny limit AI wyczerpany), unavailable, rejected, not_configured, disabled, capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura: nic nie uruchomiono), rate_limited (zbyt wiele wysłań), read_only (stary czat: czytany, nie kontynuowany) lub gone (czat usunięto w trakcie). Większość zostawia wiadomość asystenta"
+description = "send: ok, allowance_used (miesięczny limit AI wyczerpany), unavailable, rejected, not_configured, disabled, capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura: nic nie uruchomiono), rate_limited (zbyt wiele wysłań), read_only (stary lub pełny czat: czytany, nie kontynuowany) lub gone (czat usunięto w trakcie). Większość zostawia wiadomość asystenta"
 
 [labels.pl.model.ai.field.notice]
 label = "Komunikat"
@@ -128,7 +128,11 @@ description = "send: tytuł czatu"
 
 [labels.pl.model.ai.field.enabled]
 label = "Włączony"
-description = "status: agent jest włączony (OBOP_AI nie jest off, a ai.enabled nie jest false)"
+description = "configure: true włącza agenta dla całej instancji, false go wyłącza; status: agent jest włączony (OBOP_AI nie jest off, a ai.enabled nie jest false)"
+
+[labels.pl.model.ai.field.switched_on]
+label = "Przełącznik"
+description = "status: własny przełącznik instancji (ai.configure). enabled ma wartość false także wtedy, gdy agenta wyłącza środowisko serwera; ten przełącznik nie może go wtedy włączyć"
 
 [labels.pl.model.ai.field.configured]
 label = "Skonfigurowany"
@@ -140,7 +144,7 @@ description = "status: dlaczego agent jest nieużyteczny, jeśli tak jest"
 
 [labels.pl.model.ai.field.model]
 label = "Model"
-description = "status: model, o który prosi: ten, który instancja wybrała spośród dozwolonych, w przeciwnym razie domyślny"
+description = "configure: model, który ma być używany, jeden z models, albo pusty tekst dla domyślnego; status: model, o który prosi: ten, który instancja wybrała spośród dozwolonych, w przeciwnym razie domyślny"
 
 [labels.pl.model.ai.field.plan]
 label = "Plan"
@@ -168,7 +172,7 @@ description = "Czy osoba ustawiła poziom (false: to wartość domyślna)"
 
 [labels.pl.model.ai.field.disabled_modules]
 label = "Wyłączone moduły"
-description = "Moduły, których agent nie rusza"
+description = "configure: identyfikatory modułów, których agent nie rusza, jako lista lub tekst z przecinkami, puste dla żadnego; status: moduły, których nie rusza"
 
 [labels.pl.model.ai.field.levels]
 label = "Poziomy"
@@ -189,6 +193,10 @@ description = "Poziom autonomii (0 Tylko odczyt, 1 Odczyt i szkice, 2 Asystent, 
 [labels.pl.model.ai.action.autonomy_set]
 label = "Ustaw autonomię"
 description = "Ustaw poziom autonomii: podaj level, od 0 do 3. Wymaga platform.admin, tylko dla osób; agent nie może podnieść własnego poziomu"
+
+[labels.pl.model.ai.action.configure]
+label = "Skonfiguruj agenta"
+description = "Skonfiguruj agenta dla całej instancji: enabled (true lub false), model (jeden z modeli z ai.status, pusty dla domyślnego) i disabled_modules (moduły, których nie rusza). To, czego nie podano, zostaje bez zmian; poziom ustawia autonomy_set. Odpowiada tak jak status. Wymaga platform.admin, tylko dla osób"
 
 [labels.pl.model.ai_session.field.deleted_messages]
 label = "Usunięte wiadomości"

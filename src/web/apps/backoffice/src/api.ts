@@ -961,7 +961,8 @@ async function changeSettings(
 
 /**
  * The one way to change the instance settings. The object holds the theme, the apps, the language,
- * the sign-in policy, the AI switches and more, and a save replaces all of it, so a writer that
+ * the sign-in policy and more (the assistant's settings have a row and commands of their own, see
+ * ai/aiApi.ts), and a save replaces all of it, so a writer that
  * saved what its screen loaded earlier would undo what was changed since, in another screen of
  * this tab or by someone else (D110, audit API1). This reads the settings now, strictly (a read
  * that fails stops the write and nothing is sent), lets `change` say the keys it owns from that
@@ -976,19 +977,6 @@ export function updateSettings(
   const run = settingsLine.then(() => changeSettings(token, change));
   settingsLine = run.catch(() => undefined);
   return run;
-}
-
-/**
- * After a command that writes into the settings itself (`ai.autonomy_set`): read them again and hand
- * them on, so the copy the page keeps follows. A read that fails leaves the page as it is.
- */
-export async function followSettings(
-  token: string,
-  onSettings: ((s: Settings) => void) | undefined,
-): Promise<void> {
-  if (!onSettings) return;
-  const r = await readSettings(token);
-  if (r.kind === "ok") onSettings(r.settings);
 }
 
 export type Theme = {

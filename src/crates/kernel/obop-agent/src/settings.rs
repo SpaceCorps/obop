@@ -1,10 +1,15 @@
 //! The agent's switches: the environment (`OBOP_AI*`, set by the operator or the control plane)
-//! and the instance settings (`ai.enabled`, `ai.autonomy`, `ai.disabled_modules`, kept in the
-//! `ai` object of the one settings record that Customize writes).
+//! and the stored settings `ai.enabled`, `ai.autonomy`, `ai.model` and `ai.disabled_modules`.
+//!
+//! The stored ones have a row of their own in the settings table (`obop_setting/ai`, D118), as the
+//! company settings have, and only the commands `ai.configure` and `ai.autonomy_set` write it. They
+//! were a key of the instance settings before, an object that the back office reads, changes and
+//! saves as a whole: whoever saved the copy they had read earlier put back an old level or switched
+//! the agent on again. That key is read until the first change and never written.
 
 use crate::places::{DEFAULT_TURNS, MAX_TURNS};
 use obop_storage::{Backend, Fields};
-use serde_json::{Value as J, json};
+use serde_json::{Map, Value as J};
 
 /// The four stops of the autonomy slider (spec D110 section 4), by number.
 pub const LEVELS: [(&str, &str); 4] = [
@@ -222,82 +227,181 @@ pub struct AiSettings {
     pub level: u8,
     pub level_stored: bool,
     pub disabled_modules: Vec<String>,
-    /// `ai.model` as stored, before it is held to the allowed list ([`Config::model_in_use`]).
+    /// `ai.model` as stored, before it is held to the allowed list ([`Config::model_in_use`]): a
+    /// plan can lose a model after it was chosen.
     pub model: Option<String>,
 }
 
 const MODEL: &str = "obop_setting";
-const ID: &str = "instance";
+/// The row of the assistant's settings.
+const ID: &str = "ai";
+/// The instance settings, one object in one row, whose `ai` key held them until D118.
+const SHARED: &str = "instance";
+/// Held for the time of a change, across processes.
+const LOCK: &str = "settings.ai";
 
-fn stored(backend: &dyn Backend) -> Result<J, String> {
-    Ok(backend
-        .get(MODEL, ID)?
-        .and_then(|f| f.get("value").and_then(J::as_str).map(String::from))
-        .and_then(|t| serde_json::from_str::<J>(&t).ok())
-        .filter(J::is_object)
-        .unwrap_or_else(|| json!({})))
+/// The row of the assistant's settings, when it has one. A row that holds no object is an error and
+/// never "nothing is set": that would switch the agent on at a level nobody chose.
+fn own(b: &dyn Backend) -> Result<Option<Map<String, J>>, String> {
+    let Some(row) = b.get(MODEL, ID)? else {
+        return Ok(None);
+    };
+    row.get("value")
+        .and_then(J::as_str)
+        .and_then(|t| serde_json::from_str::<Map<String, J>>(t).ok())
+        .map(Some)
+        .ok_or_else(|| "the stored settings of the AI assistant cannot be read".into())
 }
 
-/// The settings now. A refused read is the error, never the default (a fault must not switch the
-/// agent on at a level the person did not choose).
-pub fn read(backend: &dyn Backend, cfg: &Config) -> Result<AiSettings, String> {
-    let all = stored(backend)?;
-    let ai = &all["ai"];
-    let level = ai["autonomy"].as_u64().filter(|n| *n <= 3);
-    Ok(AiSettings {
-        enabled: ai["enabled"].as_bool().unwrap_or(true),
-        level: level.map_or(cfg.default_level, |n| n as u8),
+/// The `ai` key of the instance settings as it stands, whatever it is.
+pub fn in_the_shared_object(b: &dyn Backend) -> Result<Option<J>, String> {
+    Ok(b.get(MODEL, SHARED)?
+        .and_then(|f| f.get("value").and_then(J::as_str).map(String::from))
+        .and_then(|t| serde_json::from_str::<Map<String, J>>(&t).ok())
+        .and_then(|mut all| all.remove("ai")))
+}
+
+/// The settings as stored: their own row once there is one, and until the first change what the
+/// instance settings say.
+fn stored(b: &dyn Backend) -> Result<Map<String, J>, String> {
+    if let Some(own) = own(b)? {
+        return Ok(own);
+    }
+    Ok(match in_the_shared_object(b)? {
+        Some(J::Object(m)) => m,
+        _ => Map::new(),
+    })
+}
+
+fn put(b: &dyn Backend, all: &Map<String, J>) -> Result<(), String> {
+    let mut f = Fields::new();
+    f.insert("value".into(), J::from(J::Object(all.clone()).to_string()));
+    if !b.update(MODEL, ID, &f)? {
+        b.insert(MODEL, ID, &f)?;
+    }
+    Ok(())
+}
+
+fn lock(b: &dyn Backend) -> Result<obop_storage::LockGuard, String> {
+    b.lock(LOCK)
+        .map_err(|e| format!("the settings of the AI assistant cannot be changed now: {e}"))
+}
+
+/// What a change made of the settings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Change {
+    pub before: AiSettings,
+    pub after: AiSettings,
+}
+
+/// Lay `patch` over the stored settings: a null takes a key away, and the default holds again. The
+/// first change gives the settings their own row, with everything that the instance settings said.
+/// Two changes at once both hold: each reads what the other wrote.
+pub fn update(b: &dyn Backend, cfg: &Config, patch: &Map<String, J>) -> Result<Change, String> {
+    let _held = lock(b)?;
+    let mut all = stored(b)?;
+    let before = parsed(&all, cfg);
+    for (k, v) in patch {
+        if v.is_null() {
+            all.remove(k);
+        } else {
+            all.insert(k.clone(), v.clone());
+        }
+    }
+    put(b, &all)?;
+    Ok(Change {
+        before,
+        after: parsed(&all, cfg),
+    })
+}
+
+/// Give the settings their own row as they are, when they have none: the instance settings are
+/// about to be written without the `ai` key that they are still read from.
+pub fn adopt(b: &dyn Backend) -> Result<(), String> {
+    let _held = lock(b)?;
+    if own(b)?.is_none()
+        && let Some(J::Object(old)) = in_the_shared_object(b)?
+    {
+        put(b, &old)?;
+    }
+    Ok(())
+}
+
+fn parsed(ai: &Map<String, J>, cfg: &Config) -> AiSettings {
+    let level = ai
+        .get("autonomy")
+        .and_then(J::as_u64)
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|n| *n <= 3);
+    AiSettings {
+        enabled: ai.get("enabled").and_then(J::as_bool).unwrap_or(true),
+        level: level.unwrap_or(cfg.default_level),
         level_stored: level.is_some(),
-        disabled_modules: ai["disabled_modules"]
-            .as_array()
+        disabled_modules: ai
+            .get("disabled_modules")
+            .and_then(J::as_array)
             .map(|a| {
                 a.iter()
                     .filter_map(|v| v.as_str().map(String::from))
                     .collect()
             })
             .unwrap_or_default(),
-        model: ai["model"]
-            .as_str()
+        model: ai
+            .get("model")
+            .and_then(J::as_str)
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty()),
-    })
+    }
 }
 
-/// Store the level in the `ai` object, leaving every other setting as it is.
-pub fn write_level(backend: &dyn Backend, level: u8) -> Result<(), String> {
-    let mut all = stored(backend)?;
-    if !all["ai"].is_object() {
-        all["ai"] = json!({});
-    }
-    all["ai"]["autonomy"] = json!(level);
-    let mut f = Fields::new();
-    f.insert("value".into(), J::from(all.to_string()));
-    if !backend.update(MODEL, ID, &f)? {
-        backend.insert(MODEL, ID, &f)?;
-    }
-    Ok(())
+/// The settings now. A refused read is the error, never the default (a fault must not switch the
+/// agent on at a level the person did not choose).
+pub fn read(backend: &dyn Backend, cfg: &Config) -> Result<AiSettings, String> {
+    Ok(parsed(&stored(backend)?, cfg))
 }
 
-/// Store the model the instance uses (`ai.model`), or clear it with `None` (the default model is
-/// used again). It is held to the allowed list when it is read ([`Config::model_in_use`]), so a
-/// name that is not allowed is kept but not used.
-pub fn write_model(backend: &dyn Backend, model: Option<&str>) -> Result<(), String> {
-    let mut all = stored(backend)?;
-    if !all["ai"].is_object() {
-        all["ai"] = json!({});
-    }
-    match model {
-        Some(m) => all["ai"]["model"] = json!(m),
-        None => {
-            if let Some(o) = all["ai"].as_object_mut() {
-                o.remove("model");
+/// A stored name in a line of the security log: a model's or a module's name and nothing else that
+/// somebody may have written into the old object.
+fn named(raw: &str) -> String {
+    model_name(raw).unwrap_or_else(|| "(not a name)".into())
+}
+
+impl Change {
+    /// What the change did to the switch, the model and the modules, for the security log: one part
+    /// for each that is not what it was, and an empty text when nothing changed.
+    pub fn said(&self) -> String {
+        let (before, after) = (&self.before, &self.after);
+        let modules = |s: &AiSettings| {
+            let names: Vec<String> = s
+                .disabled_modules
+                .iter()
+                .take(20)
+                .map(|m| named(m))
+                .collect();
+            match (names.is_empty(), s.disabled_modules.len() > names.len()) {
+                (true, _) => "none".to_string(),
+                (_, false) => names.join(", "),
+                (_, true) => format!("{} and more", names.join(", ")),
             }
+        };
+        let model = |s: &AiSettings| s.model.as_deref().map_or("the default".into(), named);
+        let mut out = Vec::new();
+        if before.enabled != after.enabled {
+            out.push(format!(
+                "enabled from {} to {}",
+                before.enabled, after.enabled
+            ));
         }
+        if before.model != after.model {
+            out.push(format!("model from {} to {}", model(before), model(after)));
+        }
+        if before.disabled_modules != after.disabled_modules {
+            out.push(format!(
+                "modules left alone from {} to {}",
+                modules(before),
+                modules(after)
+            ));
+        }
+        out.join("; ")
     }
-    let mut f = Fields::new();
-    f.insert("value".into(), J::from(all.to_string()));
-    if !backend.update(MODEL, ID, &f)? {
-        backend.insert(MODEL, ID, &f)?;
-    }
-    Ok(())
 }

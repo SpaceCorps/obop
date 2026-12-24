@@ -165,7 +165,8 @@ impl Allowance {
         })
     }
 
-    /// Read the answer of `/key/info`. `None` when the body holds no `info` object at all.
+    /// Read the answer of `/key/info`. `None` when the body holds no `info` object, or one that says
+    /// none of the three: an allowance of three unknowns is no reading (Z49).
     pub fn from_key_info(body: &J) -> Option<Self> {
         let info = body.get("info")?.as_object()?;
         let num = |k: &str| info.get(k).and_then(J::as_f64).filter(|n| n.is_finite());
@@ -175,11 +176,12 @@ impl Allowance {
             .map(str::trim)
             .filter(|s| !s.is_empty() && s.len() <= 64)
             .map(String::from);
-        Some(Self {
+        let read = Self {
             spent_usd: num("spend"),
             limit_usd: num("max_budget"),
             resets_at,
-        })
+        };
+        (read != Self::default()).then_some(read)
     }
 }
 

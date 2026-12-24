@@ -1,6 +1,6 @@
 // Every call of the AI assistant (D110, docs/spec/hosted-ai.md section 4), in one file so the real
-// shapes of the server (`ai.status`, `ai_session.*`, `ai_message.list`, `ai.send`, `ai.autonomy_get`
-// and `ai.autonomy_set`) are adjusted in one place. Like planApi.ts it keeps the whole refusal (the
+// shapes of the server (`ai.status`, `ai_session.*`, `ai_message.list`, `ai.send`, `ai.autonomy_get`,
+// `ai.autonomy_set` and `ai.configure`) are adjusted in one place. Like planApi.ts it keeps the whole refusal (the
 // status and the stable code), not only the sentence, because "this month's allowance is used" and
 // "AI is not set up" are told apart by their code, never by the server's English.
 //
@@ -23,6 +23,11 @@ export type Allowance = {
 /** `ai.status`: what the button and the panel need to know. */
 export type AiStatus = {
   enabled: boolean;
+  /**
+   * The instance's own switch, which `ai.configure` turns. `enabled` is also false when the server's
+   * environment turns the assistant off, and this switch cannot turn it on then.
+   */
+  switched_on?: boolean;
   configured: boolean;
   /** The model in use. */
   model?: string | null;
@@ -151,12 +156,16 @@ export function problemOf(f: AiFail): SendProblem {
   return "other";
 }
 
+type RawStatus = AiStatus & { level?: number };
 /** `ai.status` as the panel reads it: the level under both names it has had, the rest as sent. */
-export const aiStatus = (token: string) =>
-  mapped(post<AiStatus & { level?: number }>(token, "ai.status"), (s) => ({
-    ...s,
-    autonomy: clampLevel(s.autonomy ?? s.level),
-  }));
+const toStatus = (s: RawStatus): AiStatus => ({
+  ...s,
+  autonomy: clampLevel(s.autonomy ?? s.level),
+});
+export const aiStatus = (token: string) => mapped(post<RawStatus>(token, "ai.status"), toStatus);
+/** `ai.configure` (administrators): what is left out stays as it is. Answers the new status. */
+export const aiConfigure = (token: string, change: { enabled?: boolean; model?: string }) =>
+  mapped(post<RawStatus>(token, "ai.configure", change), toStatus);
 
 const archivedIs = (archived: boolean) => [{ field: "archived", op: "eq", value: archived }];
 /** The most chats one page of the history holds; more are asked for with `offset`. */

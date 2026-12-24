@@ -9,7 +9,6 @@
 // signing out forgets all of it.
 import { useCallback, useEffect, useState } from "react";
 import { Dialog, IconButton, t } from "@obop/ui";
-import type { Settings } from "../api.ts";
 import { mayCall } from "../approvals/planApi.ts";
 import { aiStatus, type AiReply, type AiStatus } from "./aiApi.ts";
 import { holdAiState } from "./aiState.ts";
@@ -67,14 +66,7 @@ const isToggle = (e: KeyboardEvent): boolean =>
   (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j";
 
 /** The button, the sheet and the shortcut. Rendered by the top bar; draws nothing while AI is off. */
-export function AiEntry({
-  token,
-  onSettings,
-}: {
-  token: string;
-  /** The panel changed the instance settings (the autonomy): the page's copy follows. */
-  onSettings?: (s: Settings) => void;
-}) {
+export function AiEntry({ token }: { token: string }) {
   const [status, setStatus] = useAiStatus(token);
   const [open, setOpen] = useState(false);
   const live = !!status;
@@ -133,7 +125,6 @@ export function AiEntry({
             layout="sheet"
             onClose={() => setOpen(false)}
             onStatus={setStatus}
-            onSettings={onSettings}
           />
         </Dialog>
       )}
@@ -142,25 +133,13 @@ export function AiEntry({
 }
 
 /** The page `#/ai`: the same panel, filling the page. */
-export function AiPage({
-  token,
-  onSettings,
-}: {
-  token: string;
-  onSettings?: (s: Settings) => void;
-}) {
+export function AiPage({ token }: { token: string }) {
   const [status, setStatus, loaded] = useAiStatus(token);
   useEffect(() => holdAiState(token), [token]);
   return (
     <section className="main panel ai-page" aria-label={t("AI assistant")}>
       {status ? (
-        <AiPanel
-          token={token}
-          status={status}
-          layout="page"
-          onStatus={setStatus}
-          onSettings={onSettings}
-        />
+        <AiPanel token={token} status={status} layout="page" onStatus={setStatus} />
       ) : loaded ? (
         <p className="hint pad">{t("AI is not available for this workspace.")}</p>
       ) : null}

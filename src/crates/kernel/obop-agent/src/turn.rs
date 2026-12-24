@@ -266,12 +266,13 @@ Rules you always keep:\n\
 
 /// A tool's name as it is written into text that the model reads again (the attribute of a
 /// `<tool_result>` wrapper and the line `[Tool call NAME: ...]` of the replayed history): the
-/// characters that tool names are made of and nothing that could end the attribute or the line. The
-/// model chose the name, and a record it read may have told it which.
+/// characters that tool names are made of, no more of them than a name can have, and nothing that
+/// could end the attribute or the line. The model chose the name, and a record it read may have told
+/// it which.
 pub(crate) fn tool_label(name: &str) -> String {
     let clean: String = name
         .chars()
-        .take(80)
+        .take(MAX_TOOL_NAME)
         .map(|c| {
             if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':') {
                 c
@@ -287,17 +288,21 @@ pub(crate) fn tool_label(name: &str) -> String {
     }
 }
 
+/// The longest name a tool has, as the provider sets it.
+const MAX_TOOL_NAME: usize = 128;
+
 /// The name a call is kept under in the chat and the reply. In two-step mode `call_tool` is only
 /// the door and the tool that it names is what was called, so that the note of a turn that stopped,
-/// `changed` and the replayed history say what was changed and not that something was.
+/// `changed` and the replayed history say what was changed and not that something was. The model
+/// wrote the name, so it is held to what a name can be: a tool that exists keeps its own.
 pub(crate) fn recorded_name(name: &str, input: &J, two_step: bool) -> String {
     if two_step
         && name == catalogue::CALL
         && let Some(inner) = input["name"].as_str().filter(|n| !n.is_empty())
     {
-        return inner.to_string();
+        return tool_label(inner);
     }
-    name.to_string()
+    tool_label(name)
 }
 
 /// Wrap a tool's answer as untrusted data for the model. A long answer is cut, and the model is
@@ -803,7 +808,10 @@ impl Run<'_> {
             call.status = "refused".into();
             return (
                 call,
-                refused(&format!("there is no tool {tool:?} for you at this level")),
+                refused(&format!(
+                    "there is no tool {} for you at this level",
+                    tool_label(&tool)
+                )),
             );
         };
         if self.cat.two_step && name != catalogue::CALL {
@@ -841,6 +849,17 @@ impl Run<'_> {
                 refused(&format!(
                     "{tok} is a placeholder for personal data and works only as the whole value of a field; inside a longer text it would be stored as the placeholder. Nothing was written. Put {tok} alone in a field that holds that kind of data, or leave it out and tell the person"
                 )),
+            );
+        }
+        // The chat keeps the values behind its placeholders, and it is full: what it holds can still
+        // be used and written, nothing more is read (Z50).
+        if effect == catalogue::Effect::Read && crate::vault::is_full(self.vault) {
+            call.status = "refused".into();
+            return (
+                call,
+                refused(
+                    "not read: this chat holds as much personal data as one chat can. Answer with what you have, and tell the person to start a new chat for the rest",
+                ),
             );
         }
         let (tool, args) = self.as_a_page(tool, args);

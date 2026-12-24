@@ -199,9 +199,7 @@ export function Customize(p: Props) {
           {tab === "updates" && <UpdatesPage token={p.token} notify={p.notify} />}
           {tab === "build" && <BuildTab {...p} />}
           {tab === "security" && <SecurityTab {...p} />}
-          {tab === "ai" && (
-            <AiSettings token={p.token} notify={p.notify} onSettings={p.onSettings} />
-          )}
+          {tab === "ai" && <AiSettings token={p.token} notify={p.notify} />}
           {tab === "mail" && (
             <MailTab
               token={p.token}

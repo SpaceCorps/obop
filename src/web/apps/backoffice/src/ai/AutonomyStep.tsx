@@ -3,7 +3,6 @@
 // nothing is stored until the person saves (`ai.autonomy_set`).
 import { useState } from "react";
 import { Button, Notice, t } from "@obop/ui";
-import { followSettings, type Settings } from "../api.ts";
 import { autonomySet, AUTONOMY_DEFAULT, type Autonomy } from "./aiApi.ts";
 import { AutonomySlider } from "./AutonomySlider.tsx";
 
@@ -13,7 +12,6 @@ export function AutonomyStep({
   saveLabel,
   onSaved,
   onSkip,
-  onSettings,
 }: {
   token: string;
   initial?: Autonomy;
@@ -21,11 +19,6 @@ export function AutonomyStep({
   onSaved: (level: Autonomy) => void;
   /** Offered on the first-run step, where the choice can wait for Customize, AI. */
   onSkip?: () => void;
-  /**
-   * The settings as the server holds them after the level was saved (it lives in them, as
-   * `ai.autonomy`): where a page keeps a copy of them, it follows. The first-run step has none.
-   */
-  onSettings?: (s: Settings) => void;
 }) {
   const [level, setLevel] = useState<Autonomy>(initial);
   const [busy, setBusy] = useState(false);
@@ -35,10 +28,8 @@ export function AutonomyStep({
     setFailed(false);
     const r = await autonomySet(token, level);
     setBusy(false);
-    if (r.ok) {
-      onSaved(level);
-      void followSettings(token, onSettings);
-    } else setFailed(true);
+    if (r.ok) onSaved(level);
+    else setFailed(true);
   }
   return (
     <div className="ai-step">

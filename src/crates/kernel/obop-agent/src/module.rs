@@ -180,7 +180,7 @@ fn ai_model() -> ModelDef {
         fields: vec![
             t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat"),
             p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
-            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token, time or change cap stopped the turn), failed (the model was cut off in the middle of a tool call: nothing was run; or the chat could not be saved), busy (a turn of this chat, or several of the person's chats, are running: nothing was run), rate_limited (too many sends in a minute: nothing was run), read_only (a chat from before chats kept their own placeholders is read, not continued) or gone (the chat was deleted while the turn ran). Every status but ok, busy, rate_limited, gone and the ones that stop before anything is stored also leaves an assistant message in the chat that says what happened and what was changed"),
+            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token, time or change cap stopped the turn), failed (the model was cut off in the middle of a tool call: nothing was run; or the chat could not be saved), busy (a turn of this chat, or several of the person's chats, are running: nothing was run), rate_limited (too many sends in a minute: nothing was run), read_only (a chat from before chats kept their own placeholders, or one that holds as much personal data as a chat can, is read and not continued) or gone (the chat was deleted while the turn ran). Every status but ok, busy, rate_limited, gone and the ones that stop before anything is stored also leaves an assistant message in the chat that says what happened and what was changed"),
             t("notice", "send: a sentence to show the person when status is not ok"),
             p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (the same text as the last answer in messages)").kind(FieldKind::LongText),
             p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results), with the values behind mask tokens put back for the person; the chat stores the tokens").kind(FieldKind::Json),
@@ -189,10 +189,11 @@ fn ai_model() -> ModelDef {
             t("changed", "send: the calls of the turn that changed data: name, status (ok: applied, proposed: waits for a person) and plan_id").kind(FieldKind::Json),
             t("usage", "send: tokens and steps of the turn").kind(FieldKind::Json),
             t("title", "send: the title of the chat"),
-            t("enabled", "status: the agent is on (OBOP_AI is not off and ai.enabled is not false)").kind(FieldKind::Bool),
+            t("enabled", "configure: true switches the agent on for the whole instance, false switches it off; status: the agent is on (OBOP_AI is not off and ai.enabled is not false)").kind(FieldKind::Bool),
+            t("switched_on", "status: the instance's own switch (ai.configure). enabled is also false when the server's environment turns the agent off, and then this switch cannot turn it on").kind(FieldKind::Bool).readonly(),
             t("configured", "status: an endpoint and a key are set").kind(FieldKind::Bool),
             t("reason", "status: why the agent is not usable, when it is not"),
-            t("model", "status: the model it asks: the one the instance chose among the models it may use, else the default").readonly(),
+            t("model", "configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
             t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
             t("model_note", "status: why the model in use is not the one that was chosen, when that is so").readonly(),
             t("allowance", "status: what the AI service says of this instance's allowance: spent_usd, limit_usd and resets_at, each null when unknown; null when the service does not say").kind(FieldKind::Json).readonly(),
@@ -202,7 +203,7 @@ fn ai_model() -> ModelDef {
             t("label", "The name of the level: Read only, Read and draft, Assistant or Full").readonly(),
             t("description", "What the level lets the agent do").readonly(),
             t("stored", "Whether a person set the level (false: it is the default)").kind(FieldKind::Bool).readonly(),
-            t("disabled_modules", "Modules the agent leaves alone").kind(FieldKind::Json).readonly(),
+            t("disabled_modules", "configure: the ids of the modules the agent leaves alone, a list or a text with commas, empty for none; status: the modules it leaves alone").kind(FieldKind::Json),
             t("levels", "autonomy_get: the four levels with their labels and descriptions").kind(FieldKind::Json).readonly(),
         ],
         commands: vec![
@@ -227,6 +228,12 @@ fn ai_model() -> ModelDef {
             CommandDef::new(
                 "autonomy_set",
                 "Set the autonomy level: give level, 0 to 3. Needs platform.admin, a person only; the agent cannot raise its own level",
+                ADMIN_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "configure",
+                "Set up the agent for the whole instance: enabled (true or false), model (one of the models of ai.status, or empty for the default) and disabled_modules (the modules it leaves alone). What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
                 ADMIN_GROUP,
             )
             .of_model(),
@@ -574,6 +581,11 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         Box::new(move |input| {
             let owner = caller_id(input)?;
             let x = map(input)?;
+            if !matches!(x.get("title"), None | Some(Value::Null | Value::Text(_))) {
+                return Err(format!(
+                    "ai_session.title is a text of at most {MAX_TITLE_CHARS} characters"
+                ));
+            }
             let title = txt(x, "title");
             if title.chars().count() > MAX_TITLE_CHARS {
                 return Err(format!(
@@ -617,8 +629,16 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                         }
                         patch.insert("title".into(), J::from(t));
                     }
+                    ("title", _) => {
+                        return Err(format!(
+                            "ai_session.title is a text of 1 to {MAX_TITLE_CHARS} characters"
+                        ));
+                    }
                     ("archived", Value::Bool(a)) => {
                         patch.insert("archived".into(), J::from(*a));
+                    }
+                    ("archived", _) => {
+                        return Err("ai_session.archived is true or false".into());
                     }
                     (k, _) => {
                         return Err(format!(
@@ -763,19 +783,51 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                 Some(Value::Int(n)) if (0..=3).contains(n) => *n as u8,
                 _ => return Err("level is a whole number from 0 (Read only) to 3 (Full)".into()),
             };
-            let before = settings::read(&*b, &a.cfg)?;
-            settings::write_level(&*b, level)?;
+            let patch = serde_json::Map::from_iter([("autonomy".to_string(), J::from(level))]);
+            let done = settings::update(&*b, &a.cfg, &patch)?;
             audit::record_event(
                 &*b,
                 now_secs(),
                 "(instance)",
                 "ai_autonomy_set",
                 &who.caller,
-                &format!("from {} to {level}", before.level),
+                &format!("from {} to {level}", done.before.level),
             );
             let mut v = level_json(level);
             v["stored"] = J::from(true);
             Ok(Value::from_json(&v))
+        }),
+    );
+    let (b, a, w) = (backend.clone(), agent.clone(), Arc::downgrade(d));
+    d.register_with_actor(
+        &m,
+        AI,
+        "configure",
+        Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
+            let who = Actor::from_input(input);
+            let patch = asked_for(&d, &a.cfg, map(input)?)?;
+            let done = settings::update(&*b, &a.cfg, &patch)?;
+            let said = done.said();
+            if !said.is_empty() {
+                audit::record_event(
+                    &*b,
+                    now_secs(),
+                    "(instance)",
+                    "ai_configured",
+                    &who.caller,
+                    &said,
+                );
+            }
+            status(&*b, &a)
+        }),
+    );
+    let b = backend.clone();
+    d.around(
+        "setting.update",
+        Box::new(move |_, input, inner| {
+            keep_apart(&*b, input)?;
+            inner(input)
         }),
     );
     let (b, a, w) = (backend.clone(), agent.clone(), Arc::downgrade(d));
@@ -802,6 +854,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "ai.status",
         "ai.autonomy_get",
         "ai.autonomy_set",
+        "ai.configure",
         "ai.send",
     ] {
         d.person_only(id);
@@ -810,6 +863,88 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
     // A send waits for its place and for the model, for seconds and up to minutes: it does not wait
     // on the threads that everybody's ordinary requests are answered on (D118).
     d.mark_waits_outside("ai.send");
+}
+
+/// What `ai.configure` was asked to change, as the settings store it.
+fn asked_for(d: &Dispatcher, cfg: &Config, x: &M) -> Result<serde_json::Map<String, J>, String> {
+    let mut patch = serde_json::Map::new();
+    for (k, v) in x.iter().filter(|(k, _)| !k.starts_with('_')) {
+        let to = match (k.as_str(), v) {
+            ("enabled", Value::Bool(on)) => J::from(*on),
+            ("enabled", _) => return Err("enabled is true or false".into()),
+            ("model", Value::Null) => J::Null,
+            ("model", Value::Text(m)) if m.trim().is_empty() => J::Null,
+            ("model", Value::Text(m)) if cfg.models.iter().any(|x| x == m.trim()) => {
+                J::from(m.trim())
+            }
+            ("model", _) => {
+                return Err(format!(
+                    "model is one of the models this instance may use: {}",
+                    cfg.models.join(", ")
+                ));
+            }
+            ("disabled_modules", v) => modules_named(d, v)?,
+            _ => {
+                return Err("ai.configure takes enabled, model and disabled_modules; the level is set with ai.autonomy_set".into());
+            }
+        };
+        patch.insert(k.clone(), to);
+    }
+    if patch.is_empty() {
+        return Err("say what to change: enabled, model or disabled_modules".into());
+    }
+    Ok(patch)
+}
+
+/// The ids of modules in a list or in a text with commas, each once. An id that no module of the
+/// instance has is refused: a slip would leave the module that was meant open to the agent.
+fn modules_named(d: &Dispatcher, v: &Value) -> Result<J, String> {
+    let not_ids = || "disabled_modules is a list of module ids".to_string();
+    let given: Vec<&str> = match v {
+        Value::Null => Vec::new(),
+        Value::Text(t) => t.split(',').collect(),
+        Value::List(l) => l
+            .iter()
+            .map(|x| match x {
+                Value::Text(t) => Ok(t.as_str()),
+                _ => Err(not_ids()),
+            })
+            .collect::<Result<_, _>>()?,
+        _ => return Err(not_ids()),
+    };
+    let there = d.module_ids();
+    let mut ids: Vec<&str> = Vec::new();
+    for id in given.into_iter().map(str::trim).filter(|s| !s.is_empty()) {
+        if !there.iter().any(|m| m == id) {
+            let short: String = id.chars().take(60).collect();
+            return Err(format!("this instance has no module {short:?}"));
+        }
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok(if ids.is_empty() { J::Null } else { json!(ids) })
+}
+
+/// Said when the assistant's settings are changed where they used to be.
+const MOVED: &str = "the settings of the AI assistant are not part of the instance settings any more: change them with ai.configure and ai.autonomy_set, and send the ai key as it was or leave it out. Nothing was saved";
+
+/// `setting.update` saves the instance settings as one object, and the assistant's have a row of
+/// their own (D118). An `ai` key that would change is refused, because the change would do nothing
+/// and nobody would know; one that is left out goes, after what it says was kept.
+fn keep_apart(b: &dyn Backend, input: &Value) -> Result<(), String> {
+    let Value::Map(x) = input else {
+        return Ok(());
+    };
+    // What is no object is refused by the command itself.
+    let Ok(J::Object(new)) = serde_json::from_str::<J>(txt(x, "value")) else {
+        return Ok(());
+    };
+    match new.get("ai") {
+        None => settings::adopt(b),
+        Some(ai) if settings::in_the_shared_object(b)?.as_ref() == Some(ai) => Ok(()),
+        Some(_) => Err(MOVED.into()),
+    }
 }
 
 fn level_json(level: u8) -> J {
@@ -847,6 +982,7 @@ fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
     let mut v = level_json(s.level);
     v["stored"] = J::from(s.level_stored);
     v["enabled"] = J::from(!a.cfg.off && s.enabled);
+    v["switched_on"] = J::from(s.enabled);
     v["configured"] = J::from(a.llm().is_some());
     v["reason"] = if ok { J::Null } else { J::from(reason) };
     v["model"] = J::from(choice.model.as_str());
@@ -962,8 +1098,14 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         owned(b, SESSION, sid, &who.id)?;
         sid.to_string()
     };
-    // At most so many sends a minute for a person, one turn at a time in a chat and a few chats at
-    // once for a person (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing.
+    // One turn at a time in a chat, a few chats at once for a person and at most so many sends a
+    // minute (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing, and one that is
+    // refused because another answer is still being written is not counted (Z50).
+    let _lease = match chat::admit(b, &who.id, &session)? {
+        chat::Admit::Granted(l) => l,
+        chat::Admit::ChatBusy => return Ok(notice_answer("busy", chat::BUSY_CHAT)),
+        chat::Admit::TooMany => return Ok(notice_answer("busy", chat::BUSY_PERSON)),
+    };
     if let Err(wait) = obop_storage::limit::hit(
         b,
         &format!("ai_send:{}", who.id),
@@ -972,11 +1114,6 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     ) {
         return Ok(notice_answer("rate_limited", &chat::rate_notice(wait)));
     }
-    let _lease = match chat::admit(b, &who.id, &session)? {
-        chat::Admit::Granted(l) => l,
-        chat::Admit::ChatBusy => return Ok(notice_answer("busy", chat::BUSY_CHAT)),
-        chat::Admit::TooMany => return Ok(notice_answer("busy", chat::BUSY_PERSON)),
-    };
     // One of the instance's places (D118). Nothing was stored yet, so a send that gets none in time
     // left nothing behind and the person sends it again.
     let Some(place) = a.places.take(b, &who.id)? else {
@@ -1014,6 +1151,9 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         if !vault::exists(b, &session)? && chat::holds_orphan_tokens(&rows) {
             return Ok(notice_answer("read_only", chat::LEGACY_NOTICE));
         }
+        if vault::is_full(&vault) {
+            return Ok(notice_answer("read_only", words::CHAT_FULL.now()));
+        }
         (chat::history_of(&rows), chat::plans_of(&rows), vault)
     };
     let shown = chat::Shown::default();
@@ -1035,8 +1175,10 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         Ok(()) => {}
         Err(RecordError::Gone) => return Ok(notice_answer("gone", turn::GONE_NOTICE)),
         Err(RecordError::Store(e)) => {
+            // Nothing stays of a chat that could not keep its first message: neither its row nor
+            // the record of its placeholders. The fault that stopped the write does not stop this.
             if is_new {
-                let _ = b.delete(SESSION, &session);
+                let _ = obop_storage::fault::allow(|| chat::delete_chat(b, &session));
             }
             return Err(e);
         }

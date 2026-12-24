@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 // The writers of the instance settings (D110, audit API1 and UI10). The settings are one object that
-// holds the theme, the apps, the language, the sign-in policy, the AI switches and more, and a save
-// replaces all of it. A writer that saved what its page loaded earlier undid what was changed since:
-// turn the assistant off or set Read only in Customize, AI, then set a theme for everyone, and the
-// whole `ai` key was gone. Every writer now reads the object afresh, changes only its own keys and
-// saves, and a read that fails stops it. The server here is a stub of `fetch` that holds the one
+// holds the theme, the apps, the language, the sign-in policy and more, and a save replaces all of
+// it. A writer that saved what its page loaded earlier undid what was changed since: a theme set for
+// everyone took the whole `ai` key away, when the assistant's switches were still kept in it. Every
+// writer now reads the object afresh, changes only its own keys and saves, and a read that fails
+// stops it. The assistant's settings have a row and commands of their own (D118), and its screen does
+// not write this object at all; an `ai` key that an instance still has goes back as it was, because
+// the server refuses to have it changed here. The server is a stub of `fetch` that holds the one
 // settings text; the pages are given an empty copy, as a page is that loaded before the change.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -38,7 +40,7 @@ const json = (code: number, body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
-/** What an administrator left on the server: the AI switches are the ones that must survive. */
+/** What an administrator left on the server; `ai` is where the assistant's settings used to be. */
 const AI = { enabled: false, autonomy: 0, disabled_modules: ["hr"] };
 const held = () => ({
   ai: AI,
@@ -75,9 +77,17 @@ beforeEach(async () => {
         case "user_account.list":
           return json(200, { value: [] });
         case "ai.status":
-          return json(200, { value: { enabled: true, configured: true, autonomy: 0 } });
-        case "ai.autonomy_get":
-          return json(200, { value: { level: 0, stored: true } });
+        case "ai.configure":
+          return json(200, {
+            value: {
+              enabled: true,
+              switched_on: true,
+              configured: true,
+              autonomy: 0,
+              model: "model-a",
+              models: ["model-a", "model-b"],
+            },
+          });
         case "ai.autonomy_set":
           return json(200, { value: {} });
         default:
@@ -379,73 +389,21 @@ describe("the set-up card", () => {
 });
 
 describe("Customize, AI", () => {
-  const screen = (onSettings: (s: Settings) => void, notify: (t: string, k?: string) => void) =>
-    mount(<AiSettings token="tok" notify={notify} onSettings={onSettings} />);
-
-  it("turns the assistant on without touching the level, the modules kept from it or any other setting", async () => {
-    const onSettings = vi.fn();
-    await screen(onSettings, none);
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(false);
+  it("saves the switch, the model and the level with the assistant's own commands and never touches the shared object", async () => {
+    await mount(<AiSettings token="tok" notify={none} />);
     await click(toggle("Turn the AI assistant on"));
-    const body = sent();
-    expect(body).toEqual({ ...held(), ai: { ...AI, enabled: true } });
-    expect(onSettings.mock.calls[0]![0]).toEqual(body);
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(true);
-  });
-
-  it("sends nothing, and says so, when the settings cannot be read when the switch is flipped", async () => {
-    const onSettings = vi.fn();
-    const notify = vi.fn();
-    await screen(onSettings, notify);
-    readFails = 500;
-    await click(toggle("Turn the AI assistant on"));
-    expect(updates()).toEqual([]);
-    expect(onSettings).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith("The setting could not be saved. Try again.", "error");
-    // Nothing was saved, so the switch still says what the server holds.
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(false);
-    expect(JSON.parse(stored)).toEqual(held());
-  });
-
-  it("shows an error with a retry instead of a switch drawn from defaults when the first read failed, and saves nothing", async () => {
-    readFails = 500;
-    const notify = vi.fn();
-    await screen(none, notify);
-    // No switch is drawn "on" from a read that failed: there is nothing to flip over the object.
-    expect(toggle("Turn the AI assistant on")).toBeUndefined();
-    expect(document.body.textContent).toContain("The AI settings could not be read.");
-    expect(updates()).toEqual([]);
-    readFails = null;
-    await click(button("Try again"));
-    // Read again, the screen shows what the server holds (off), and still nothing was written.
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(false);
-    expect(updates()).toEqual([]);
-  });
-
-  it("hands the settings on after the level is saved, which lives in them", async () => {
-    const onSettings = vi.fn();
-    await screen(onSettings, none);
-    // The server stores the level in the `ai` key itself; the stub does as the server does.
-    const answer = vi.mocked(fetch).getMockImplementation()!;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (String(url).startsWith("/api/ai/autonomy_set")) {
-          const level = (JSON.parse(String(init?.body)) as { level: number }).level;
-          const now = JSON.parse(stored) as { ai: Record<string, unknown> };
-          stored = JSON.stringify({ ...now, ai: { ...now.ai, autonomy: level } });
-        }
-        return answer(url, init);
-      }),
-    );
-    const slider = document.querySelector<HTMLElement>("[role=slider]")!;
-    await act(async () =>
-      slider.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
-      ),
-    );
+    const pick = document.querySelector<HTMLSelectElement>("select")!;
+    await act(async () => {
+      pick.value = "model-b";
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settled();
     await click(button("Save"));
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(onSettings.mock.calls[0]![0]).toEqual({ ...held(), ai: { ...AI, autonomy: 1 } });
+    expect(calls.filter((c) => c.command !== "ai.status").map((c) => [c.command, c.body])).toEqual([
+      ["ai.configure", { enabled: false }],
+      ["ai.configure", { model: "model-b" }],
+      ["ai.autonomy_set", { level: 0 }],
+    ]);
+    expect(JSON.parse(stored)).toEqual(held());
   });
 });

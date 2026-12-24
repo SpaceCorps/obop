@@ -462,19 +462,15 @@ test.describe("the assistant on an instance that has a model", () => {
       expect(await api.run("sam", "ai.status")).toMatchObject({ enabled: true });
     } finally {
       // The setting is the instance's: put it back whatever happened above.
-      const now = JSON.parse((await api.run("root", "setting.get", { id: "instance" })).value);
-      if (now.ai?.enabled === false)
-        await api.run("root", "setting.update", {
-          id: "instance",
-          value: JSON.stringify({ ...now, ai: { ...now.ai, enabled: true } }),
-        });
+      await api.run("root", "ai.configure", { enabled: true });
     }
   });
 
-  // The instance settings are one object that the theme, the apps, the sign-in policy and the AI
-  // switches share. The page keeps a copy of it, and the writers of the other screens used to save
-  // that copy whole, so "Set for everyone" on the Theme tab put back an assistant that had just been
-  // switched off, and the level somebody else had chosen meanwhile (audit API1, UI10).
+  // The instance settings are one object that the theme, the apps and the sign-in policy share, and
+  // the AI switches were in it too: the page keeps a copy, and "Set for everyone" on the Theme tab put
+  // back an assistant that had just been switched off, and the level somebody else had chosen
+  // meanwhile (audit API1, UI10). They have a row of their own now (D118), which no other screen and
+  // no client with an old copy of the object can write over.
   test("'Set for everyone' on the Theme tab keeps what was changed in the AI settings, here or elsewhere", async ({
     page,
     api,
@@ -501,10 +497,19 @@ test.describe("the assistant on an instance that has a model", () => {
       // The theme is saved, and the assistant is still off, at the level that was chosen meanwhile.
       const now = JSON.parse((await api.run("root", "setting.get", { id: "instance" })).value);
       expect(now.theme).toMatchObject({ accent: "#d6336c" });
-      expect(now.ai).toMatchObject({ enabled: false, autonomy: 1 });
-      expect(await api.run("sam", "ai.status")).toMatchObject({ enabled: false, level: 1 });
+      const off = { enabled: false, switched_on: false, level: 1 };
+      expect(await api.run("sam", "ai.status")).toMatchObject(off);
+      // Nor does a client that saves the object as it was before any of this.
+      await api.run("root", "setting.update", { id: "instance", value: before });
+      expect(await api.run("sam", "ai.status")).toMatchObject(off);
+      const log = (await api.run("root", "security_event.list", { limit: 1000 })) as any[];
+      expect(log.filter((e) => e.kind === "ai_configured").map((e) => e.detail)).toContain(
+        "enabled from true to false",
+      );
     } finally {
       await api.run("root", "setting.update", { id: "instance", value: before });
+      await api.run("root", "ai.configure", { enabled: true });
+      await api.run("root", "ai.autonomy_set", { level: 2 });
     }
   });
 });

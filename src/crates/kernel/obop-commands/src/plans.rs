@@ -21,7 +21,7 @@
 //! command's group and can read the target record through the generated `get`, which applies
 //! the read group, the row rules and the masking; a command without a record is shown on the group
 //! alone) and to the owner of the proposing agent (`{owner}/agent` for the owner's agent tokens,
-//! `{owner}/assistant` for the assistant inside obop, D118). A decided plan is shown to the
+//! `{owner}/assistant` for the built-in assistant, D118). A decided plan is shown to the
 //! owner, to the person who decided it and to the people who could have. To everybody else the
 //! plan does not exist: the answer is the not-found of an unknown plan, the same for hidden,
 //! unknown, decided long ago and not yours. The count is the length of the same list.

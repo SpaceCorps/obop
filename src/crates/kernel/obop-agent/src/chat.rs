@@ -77,13 +77,31 @@ pub struct Lease<'a> {
     keys: Vec<String>,
 }
 
+impl Lease<'_> {
+    /// Give the lease back, and answer a line for the log for each entry that could not be deleted.
+    /// A line does not name the entry: the key of one of them holds the account's name.
+    pub(crate) fn give_back(&mut self) -> Vec<String> {
+        let b = self.b;
+        obop_storage::fault::allow(|| {
+            self.keys
+                .drain(..)
+                .filter_map(|k| b.kv_delete(&k).err())
+                .map(|e| {
+                    format!(
+                        "ai: a turn ended and its lease could not be given back; until it expires, in {} minutes at most, the person may be told that the assistant is still answering: {e}",
+                        LEASE_TTL_MS / 60_000
+                    )
+                })
+                .collect()
+        })
+    }
+}
+
 impl Drop for Lease<'_> {
     fn drop(&mut self) {
-        obop_storage::fault::allow(|| {
-            for k in &self.keys {
-                let _ = self.b.kv_delete(k);
-            }
-        });
+        for line in self.give_back() {
+            eprintln!("{line}");
+        }
     }
 }
 

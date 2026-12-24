@@ -16,7 +16,6 @@ import {
   type KeyboardEvent,
 } from "react";
 import { Icon, IconButton, Notice, Spinner, t, useI18n } from "@obop/ui";
-import type { Settings } from "../api.ts";
 import { href } from "../route.ts";
 import {
   messageList,
@@ -126,7 +125,6 @@ export function AiPanel({
   layout,
   onClose,
   onStatus,
-  onSettings,
 }: {
   token: string;
   status: AiStatus;
@@ -134,8 +132,6 @@ export function AiPanel({
   onClose?: () => void;
   /** The status changed here (the autonomy): the button and others read it again. */
   onStatus: (s: AiStatus) => void;
-  /** The instance settings changed here (the autonomy): the page's copy follows. */
-  onSettings?: (s: Settings) => void;
 }) {
   useI18n();
   const { draft, active, working, notes, ended } = useAiState();
@@ -512,7 +508,6 @@ export function AiPanel({
                 token={token}
                 level={level}
                 onChanged={(n) => onStatus({ ...status, autonomy: n })}
-                onSettings={onSettings}
               />
               <span className="ai-composer-hint hint">
                 {t("Enter sends, Shift+Enter adds a line")}
