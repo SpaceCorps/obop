@@ -1912,6 +1912,23 @@ impl Dispatcher {
         input: &Value,
         force_proposal: bool,
     ) -> Result<Response, CallError> {
+        // What the call puts back for tokens is taken out again of what it says in words.
+        let mut put = Vec::new();
+        let out = self.dispatch(surface, p, vault, id, input, force_proposal, &mut put);
+        remask::answer(id, out, put)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dispatch(
+        &self,
+        surface: Surface,
+        p: &Principal,
+        vault: &mut Vault,
+        id: &str,
+        input: &Value,
+        force_proposal: bool,
+        put: &mut Vec<remask::Put>,
+    ) -> Result<Response, CallError> {
         self.sync();
         let c = self
             .commands
@@ -1956,7 +1973,7 @@ impl Dispatcher {
                 input,
             ));
         }
-        let mut input = self.restore(p, vault, input)?;
+        let mut input = self.restore(p, vault, input, put)?;
         if let Value::Map(m) = &mut input {
             // The caller is set by the dispatcher and by guards, never by a client.
             m.remove("_caller");
@@ -2446,23 +2463,44 @@ impl Dispatcher {
     }
 
     /// Replace tokens in input text with the values they stand for, if the principal could read
-    /// the record they came from (D10).
-    fn restore(&self, p: &Principal, vault: &Vault, v: &Value) -> Result<Value, CallError> {
+    /// the record they came from (D10). Each value put back is added to `put`. A record id, the
+    /// field and operator of a filter, a sort order and an aggregation name things and hold no
+    /// value: no token is put back there, so nothing that is built on a name keeps or repeats
+    /// what a token hides.
+    fn restore(
+        &self,
+        p: &Principal,
+        vault: &Vault,
+        v: &Value,
+        put: &mut Vec<remask::Put>,
+    ) -> Result<Value, CallError> {
         Ok(match v {
             Value::Text(t) => match vault.restore_typed(t, |_| allows_any_read(p)) {
-                Ok(Restored::Text(real)) => Value::Text(real.into()),
-                Ok(Restored::Json(real)) => Value::from_json(&real),
+                Ok(Restored::Text(real)) => {
+                    put.push((real.to_string(), t.to_string()));
+                    Value::Text(real.into())
+                }
+                Ok(Restored::Json(real)) => {
+                    put.push((real.to_string(), t.to_string()));
+                    Value::from_json(&real)
+                }
                 Err(RestoreError::UnknownToken(_)) => v.clone(), // ordinary text
                 Err(e) => return Err(CallError::Restore(e)),
             },
             Value::List(l) => Value::List(
                 l.iter()
-                    .map(|x| self.restore(p, vault, x))
+                    .map(|x| self.restore(p, vault, x, put))
                     .collect::<Result<_, _>>()?,
             ),
             Value::Map(m) => Value::Map(
                 m.iter()
-                    .map(|(k, x)| Ok((k.clone(), self.restore(p, vault, x)?)))
+                    .map(|(k, x)| {
+                        let x = match k.as_str() {
+                            "id" | "ids" | "field" | "op" | "order" | "aggregate" => x.clone(),
+                            _ => self.restore(p, vault, x, put)?,
+                        };
+                        Ok((k.clone(), x))
+                    })
                     .collect::<Result<_, CallError>>()?,
             ),
             other => other.clone(),
@@ -2582,6 +2620,7 @@ use obop_command_validation::kinds;
 pub use obop_command_validation::{errors, locale};
 mod observe;
 mod paging;
+mod remask;
 pub use obop_command_query::aggregate;
 pub mod collate {
     pub(crate) use obop_command_query::collate::DbRules;

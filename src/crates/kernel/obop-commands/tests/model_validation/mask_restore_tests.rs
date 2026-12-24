@@ -25,6 +25,7 @@ fn module() -> Module {
             personal("nickname"),
             personal("score").kind(FieldKind::Number),
             personal("vip").kind(FieldKind::Bool),
+            personal("badge").unique(),
             plain("title"),
             plain("rank").kind(FieldKind::Number),
         ],
@@ -155,6 +156,91 @@ fn an_agent_is_shown_null_as_null_and_a_number_as_a_token_of_that_number() {
         "not the text [masked]"
     );
     assert_eq!(field(&now, "vip"), Value::Null);
+}
+
+/// What a token hides is not read back out of a refusal: not by naming a record or a field with
+/// the token, and not through a refusal that quotes a value the token put back.
+#[test]
+fn a_refusal_does_not_say_what_a_token_hides() {
+    let r = Rig::new();
+    let id = r.card();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    r.call(
+        &r.person,
+        &mut Vault::new(),
+        "mr_card.create",
+        Value::map([("badge", Value::text("Ada Lovelace"))]),
+    )
+    .unwrap();
+    let condition = Value::map([
+        ("field", token.clone()),
+        ("op", Value::text("eq")),
+        ("value", Value::text("x")),
+    ]);
+    let sort = Value::map([("field", token.clone()), ("dir", Value::text("asc"))]);
+    for (command, input) in [
+        ("mr_card.get", Value::map([("id", token.clone())])),
+        (
+            "mr_card.search",
+            Value::map([("filter", Value::List(vec![condition]))]),
+        ),
+        (
+            "mr_card.search",
+            Value::map([("order", Value::List(vec![sort]))]),
+        ),
+        ("mr_card.create", Value::map([("badge", token.clone())])),
+    ] {
+        let e = r.call(&r.agent, &mut vault, command, input).unwrap_err();
+        let CallError::Handler(said) = &e else {
+            panic!("{command}: {e:?}")
+        };
+        assert!(
+            said.contains(token.as_text()) && !said.contains("Lovelace"),
+            "{command}: {said}"
+        );
+    }
+    // The rows a bulk write lists as refused, too.
+    let rows = Value::List(vec![Value::map([("badge", token.clone())])]);
+    let listed = r
+        .call(
+            &r.agent,
+            &mut vault,
+            "mr_card.bulk_create",
+            Value::map([("dry_run", Value::Bool(true)), ("rows", rows)]),
+        )
+        .unwrap();
+    let said = format!("{:?}", field(&listed, "errors"));
+    assert!(
+        said.contains(token.as_text()) && !said.contains("Lovelace"),
+        "{said}"
+    );
+    // A proposal names its record and the agent may read that back: it holds the token.
+    r.d.register_plans(&Module {
+        id: "mrp".into(),
+        models: vec![obop_commands::plans::model_def()],
+        ..Module::default()
+    });
+    let change = Value::map([("id", token.clone()), ("title", Value::text("x"))]);
+    let proposed = r.d.call_proposing(
+        Surface::Rest,
+        &r.agent,
+        &mut vault,
+        "mr_card.update",
+        &change,
+    );
+    let Err(CallError::ApprovalRequired { plan_id }) = proposed else {
+        panic!("{proposed:?}")
+    };
+    let plan = r
+        .call(
+            &r.agent,
+            &mut vault,
+            "plan.get",
+            Value::map([("id", Value::text(&plan_id))]),
+        )
+        .unwrap();
+    assert_eq!(field(&plan, "record_id"), token);
 }
 
 /// O37: a token goes back into a masked field, never into one the agent reads in clear.
