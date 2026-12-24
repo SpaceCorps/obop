@@ -35,7 +35,7 @@ _Chatthistorik_ listar dina chattar. Du kan söka i dem, byta namn på dem, arki
 
 ## Välj hur mycket den får göra själv
 
-Du behöver en administratörs behörighet (`platform.admin`). Öppna _Anpassa, AI_, flytta reglaget och välj _Spara_. Knappen bredvid meddelandefältet öppnar samma reglage; ett val där gäller direkt.
+Du behöver en administratörs behörighet (`platform.admin`). Öppna _Anpassa, AI_, flytta reglaget och välj _Spara_. Knappen bredvid meddelandefältet öppnar samma reglage; ett val där gäller först när du väljer _Ange för alla_. Innan nivån _Full_ får du bekräfta på båda ställena.
 
 Det finns en nivå för hela instansen, så den gäller för alla. En ändring som görs med reglaget skrivs till säkerhetsloggen.
 
@@ -73,14 +73,14 @@ En administratör stänger av den för alla under _Anpassa, AI_ med _Slå på AI
 
 ## Vad meddelandena betyder
 
-Det första meddelandet är på samma språk som back office. De andra kommer från servern och är på engelska.
+Meddelandena är på samma språk som back office.
 
-| Meddelande                                                                | Vad det betyder                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AI är inte konfigurerat                                                   | Adressen eller nyckeln saknas, eller så saknas `https://` framför adressen. Se [Anslut en modell](#anslut-en-modell).                                                                                                |
-| The AI key was refused. An administrator must check it.                   | Leverantören godtar inte `OBOP_AI_KEY`.                                                                                                                                                                              |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` anger en modell som leverantören inte har.                                                                                                                                                           |
-| The AI service is unavailable. Try again later.                           | Leverantören är överbelastad eller går inte att nå, eller så har kontot där nått en gräns eller slut på kredit. Eller så nekar obop adressen, eftersom den börjar med `http://` eller leder till ett privat nätverk. |
-| I stopped before finishing: ...                                           | Svaret nådde en av gränserna ovan. Meddelandet säger vad som hade ändrats fram till dess. Be om mindre åt gången.                                                                                                    |
-| Data flows are switched off for this instance.                            | En administratör har stängt av alla dataflöden i _Kopplingar_.                                                                                                                                                       |
-| The AI service's address is not on this instance's list of allowed hosts. | Lägg till värden i `OBOP_AI_BASE_URL` i listan i _Kopplingar_.                                                                                                                                                       |
+| Meddelande                                                                        | Vad det betyder                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI är inte konfigurerat                                                           | Adressen eller nyckeln saknas, eller så saknas `https://` framför adressen. Se [Anslut en modell](#anslut-en-modell).                                                                                                |
+| AI-nyckeln godtogs inte. En administratör måste kontrollera den.                  | Leverantören godtar inte `OBOP_AI_KEY`.                                                                                                                                                                              |
+| AI-tjänsten känner inte till modellen ...                                         | `OBOP_AI_MODEL` anger en modell som leverantören inte har.                                                                                                                                                           |
+| AI-tjänsten är inte tillgänglig. Försök igen senare.                              | Leverantören är överbelastad eller går inte att nå, eller så har kontot där nått en gräns eller slut på kredit. Eller så nekar obop adressen, eftersom den börjar med `http://` eller leder till ett privat nätverk. |
+| Jag stannade innan jag var klar: ...                                              | Svaret nådde en av gränserna ovan. Meddelandet säger vad som hade ändrats fram till dess. Be om mindre åt gången.                                                                                                    |
+| Dataflöden är avstängda för den här instansen, så inget skickas till AI-tjänsten. | En administratör har stängt av alla dataflöden i _Kopplingar_.                                                                                                                                                       |
+| AI-tjänstens adress finns inte på den här instansens lista över tillåtna värdar.  | Lägg till värden i `OBOP_AI_BASE_URL` i listan i _Kopplingar_.                                                                                                                                                       |

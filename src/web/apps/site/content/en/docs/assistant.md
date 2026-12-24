@@ -35,7 +35,7 @@ _Chat history_ lists your chats. You can search, rename, archive and delete them
 
 ## Choose how much it may do alone
 
-You need the permission of an administrator (`platform.admin`). Open _Customize, AI_, move the slider and choose _Save_. The button beside the message field opens the same slider; a choice there counts at once.
+You need the permission of an administrator (`platform.admin`). Open _Customize, AI_, move the slider and choose _Save_. The button beside the message field opens the same slider; there a choice counts when you press _Set for everyone_. _Full_ is asked about first, in both places.
 
 There is one level for the whole instance, so it counts for everybody. A change made with the slider is written to the security log.
 
@@ -73,7 +73,7 @@ An administrator switches it off for everybody under _Customize, AI_ with _Turn 
 
 ## What the messages mean
 
-The first message is in the language of the back office. The others come from the server and are in English.
+The messages are in the language of the back office.
 
 | Message                                                                   | What it means                                                                                                                                                                                             |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

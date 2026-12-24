@@ -35,7 +35,7 @@ _Keskusteluhistoria_ luettelee keskustelusi. Voit hakea niistä, nimetä niitä 
 
 ## Valitse, mitä se saa tehdä yksin
 
-Tarvitset ylläpitäjän käyttöoikeuden (`platform.admin`). Avaa _Mukauta, Tekoäly_, siirrä liukusäädintä ja valitse _Tallenna_. Viestikentän vieressä oleva painike avaa saman säätimen; siinä tehty valinta tulee voimaan heti.
+Tarvitset ylläpitäjän käyttöoikeuden (`platform.admin`). Avaa _Mukauta, Tekoäly_, siirrä liukusäädintä ja valitse _Tallenna_. Viestikentän vieressä oleva painike avaa saman säätimen; siinä tehty valinta tulee voimaan vasta, kun valitset _Aseta kaikille_. Ennen tasoa _Täysi_ kysytään vahvistus kummassakin paikassa.
 
 Koko instanssilla on yksi taso, joten se koskee kaikkia. Liukusäätimellä tehty muutos kirjataan tietoturvalokiin.
 
@@ -73,14 +73,14 @@ Ylläpitäjä kytkee sen kaikilta pois kohdassa _Mukauta, Tekoäly_ kytkimellä 
 
 ## Mitä viestit tarkoittavat
 
-Ensimmäinen viesti on hallintanäkymän kielellä. Muut tulevat palvelimelta ja ovat englanniksi.
+Viestit ovat hallintanäkymän kielellä.
 
-| Viesti                                                                    | Mitä se tarkoittaa                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Tekoälyä ei ole otettu käyttöön                                           | Osoite tai avain puuttuu, tai osoitteen alusta puuttuu `https://`. Katso [Yhdistä malli](#yhdista-malli).                                                                                                          |
-| The AI key was refused. An administrator must check it.                   | Tarjoaja ei hyväksy avainta `OBOP_AI_KEY`.                                                                                                                                                                         |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` nimeää mallin, jota tarjoajalla ei ole.                                                                                                                                                            |
-| The AI service is unavailable. Try again later.                           | Tarjoaja on ruuhkautunut tai siihen ei saada yhteyttä, tai sen tili on saavuttanut rajan tai siltä on loppunut saldo. Tai obop hylkää osoitteen, koska sen alussa on `http://` tai se johtaa yksityiseen verkkoon. |
-| I stopped before finishing: ...                                           | Vastaus saavutti jonkin yllä olevista rajoista. Viesti kertoo, mitä siihen mennessä muutettiin. Pyydä kerralla vähemmän.                                                                                           |
-| Data flows are switched off for this instance.                            | Ylläpitäjä on kytkenyt kaikki tietovirrat pois _Liittimet_-sovelluksessa.                                                                                                                                          |
-| The AI service's address is not on this instance's list of allowed hosts. | Lisää muuttujan `OBOP_AI_BASE_URL` palvelin _Liittimet_-sovelluksen luetteloon.                                                                                                                                    |
+| Viesti                                                                                               | Mitä se tarkoittaa                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tekoälyä ei ole otettu käyttöön                                                                      | Osoite tai avain puuttuu, tai osoitteen alusta puuttuu `https://`. Katso [Yhdistä malli](#yhdista-malli).                                                                                                          |
+| Tekoälyavain hylättiin. Ylläpitäjän on tarkistettava se.                                             | Tarjoaja ei hyväksy avainta `OBOP_AI_KEY`.                                                                                                                                                                         |
+| Tekoälypalvelu ei tunne mallia ...                                                                   | `OBOP_AI_MODEL` nimeää mallin, jota tarjoajalla ei ole.                                                                                                                                                            |
+| Tekoälypalvelu ei ole käytettävissä. Yritä myöhemmin uudelleen.                                      | Tarjoaja on ruuhkautunut tai siihen ei saada yhteyttä, tai sen tili on saavuttanut rajan tai siltä on loppunut saldo. Tai obop hylkää osoitteen, koska sen alussa on `http://` tai se johtaa yksityiseen verkkoon. |
+| Pysähdyin ennen loppua: ...                                                                          | Vastaus saavutti jonkin yllä olevista rajoista. Viesti kertoo, mitä siihen mennessä muutettiin. Pyydä kerralla vähemmän.                                                                                           |
+| Tietovirtaukset on poistettu käytöstä tässä instanssissa, joten tekoälypalveluun ei lähetetä mitään. | Ylläpitäjä on kytkenyt kaikki tietovirrat pois _Liittimet_-sovelluksessa.                                                                                                                                          |
+| Tekoälypalvelun osoite ei ole tämän instanssin sallittujen palvelimien luettelossa.                  | Lisää muuttujan `OBOP_AI_BASE_URL` palvelin _Liittimet_-sovelluksen luetteloon.                                                                                                                                    |

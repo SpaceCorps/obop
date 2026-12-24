@@ -35,7 +35,7 @@ _Historique des chats_ liste vos chats. Vous pouvez y chercher, les renommer, le
 
 ## Choisir ce qu'il peut faire seul
 
-Il vous faut la permission d'un administrateur (`platform.admin`). Ouvrez _Personnaliser, IA_, déplacez le curseur et choisissez _Enregistrer_. Le bouton à côté du champ de message ouvre le même curseur ; un choix fait là compte tout de suite.
+Il vous faut la permission d'un administrateur (`platform.admin`). Ouvrez _Personnaliser, IA_, déplacez le curseur et choisissez _Enregistrer_. Le bouton à côté du champ de message ouvre le même curseur ; là, un choix ne compte qu'avec _Définir pour tout le monde_. Le niveau _Total_ demande d'abord une confirmation aux deux endroits.
 
 Il y a un seul niveau pour toute l'instance : il vaut donc pour tout le monde. Un changement fait avec le curseur est inscrit au journal de sécurité.
 
@@ -73,14 +73,14 @@ Un administrateur le désactive pour tout le monde sous _Personnaliser, IA_ avec
 
 ## Ce que veulent dire les messages
 
-Le premier message est dans la langue du back-office. Les autres viennent du serveur et sont en anglais.
+Les messages sont dans la langue du back-office.
 
-| Message                                                                   | Ce qu'il veut dire                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| L'IA n'est pas configurée                                                 | L'adresse ou la clé manque, ou il manque `https://` devant l'adresse. Voir [Connecter un modèle](#connecter-un-modele).                                                                                            |
-| The AI key was refused. An administrator must check it.                   | Le fournisseur n'accepte pas `OBOP_AI_KEY`.                                                                                                                                                                        |
-| The AI service does not know the model ...                                | `OBOP_AI_MODEL` désigne un modèle que le fournisseur n'a pas.                                                                                                                                                      |
-| The AI service is unavailable. Try again later.                           | Le fournisseur est surchargé ou injoignable, ou bien le compte chez lui a atteint une limite ou n'a plus de crédit. Ou bien obop refuse l'adresse, parce qu'elle commence par `http://` ou mène à un réseau privé. |
-| I stopped before finishing: ...                                           | La réponse a atteint l'une des limites ci-dessus. Le message dit ce qui a été modifié jusque-là. Demandez moins de choses à la fois.                                                                               |
-| Data flows are switched off for this instance.                            | Un administrateur a coupé tous les flux de données dans _Connecteurs_.                                                                                                                                             |
-| The AI service's address is not on this instance's list of allowed hosts. | Ajoutez l'hôte de `OBOP_AI_BASE_URL` à la liste dans _Connecteurs_.                                                                                                                                                |
+| Message                                                                                      | Ce qu'il veut dire                                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| L'IA n'est pas configurée                                                                    | L'adresse ou la clé manque, ou il manque `https://` devant l'adresse. Voir [Connecter un modèle](#connecter-un-modele).                                                                                            |
+| La clé d'IA a été refusée. Un administrateur doit la vérifier.                               | Le fournisseur n'accepte pas `OBOP_AI_KEY`.                                                                                                                                                                        |
+| Le service d'IA ne connaît pas le modèle ...                                                 | `OBOP_AI_MODEL` désigne un modèle que le fournisseur n'a pas.                                                                                                                                                      |
+| Le service d'IA est indisponible. Réessayez plus tard.                                       | Le fournisseur est surchargé ou injoignable, ou bien le compte chez lui a atteint une limite ou n'a plus de crédit. Ou bien obop refuse l'adresse, parce qu'elle commence par `http://` ou mène à un réseau privé. |
+| Je me suis arrêté avant la fin : ...                                                         | La réponse a atteint l'une des limites ci-dessus. Le message dit ce qui a été modifié jusque-là. Demandez moins de choses à la fois.                                                                               |
+| Les flux de données sont désactivés pour cette instance : rien n'est envoyé au service d'IA. | Un administrateur a coupé tous les flux de données dans _Connecteurs_.                                                                                                                                             |
+| L'adresse du service d'IA ne figure pas dans la liste des hôtes autorisés de cette instance. | Ajoutez l'hôte de `OBOP_AI_BASE_URL` à la liste dans _Connecteurs_.                                                                                                                                                |
