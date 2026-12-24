@@ -356,11 +356,11 @@ fn no_record(model: &str, id: &str) -> String {
     obop_commands::errors::no_record(model, id)
 }
 
-/// The record `id` of `model` if `owner` owns it. Somebody else's record is reported exactly like
-/// one that does not exist.
+/// The record `id` of `model` if `owner` owns it. Somebody else's record, and a row the assistant
+/// did not write (`chat::ours`), are reported exactly like one that does not exist.
 fn owned(b: &dyn Backend, model: &str, id: &str, owner: &str) -> Result<Fields, String> {
     match b.get(model, id)? {
-        Some(r) if r.get("owner").and_then(J::as_str) == Some(owner) => Ok(r),
+        Some(r) if chat::ours(&r) && r.get("owner").and_then(J::as_str) == Some(owner) => Ok(r),
         _ => Err(no_record(model, id)),
     }
 }
@@ -699,7 +699,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                     // A chat that is not the caller's, or does not exist, has no rows to them.
                     Some(sid) => match b.get(SESSION, &sid)? {
                         Some(row)
-                            if row.get("owner").and_then(J::as_str) == Some(owner.as_str()) =>
+                            if chat::ours(&row)
+                                && row.get("owner").and_then(J::as_str) == Some(owner.as_str()) =>
                         {
                             chat::messages_of(&*b, &sid)?
                         }
