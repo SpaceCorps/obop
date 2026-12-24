@@ -92,8 +92,10 @@
   .ai-new {
     padding-inline: var(--space-2);
   }
+  /* The sheet is as wide as the screen here, so the full page would show nothing more. */
   .ai-new-label,
-  .ai-model {
+  .ai-model,
+  .ai-head .tip:has(> .ai-full) {
     display: none;
   }
   .ai-head {
@@ -238,9 +240,13 @@
   gap: var(--space-3);
   padding: var(--space-4);
 }
+.ai-thread:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
 .ai-welcome {
   margin: auto;
-  max-inline-size: 28rem;
+  inline-size: min(28rem, 100%);
   display: grid;
   justify-items: center;
   gap: var(--space-2);
@@ -250,6 +256,41 @@
 .ai-welcome h3 {
   margin: 0;
   color: var(--text);
+}
+.ai-starters {
+  list-style: none;
+  inline-size: 100%;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.ai-starters button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ai-starters button:hover {
+  border-color: var(--accent-line);
+  background: var(--surface-2);
+}
+.ai-starters button:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ai-starters .ico {
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 .ai-msg {
   display: flex;
@@ -274,16 +315,140 @@
   background: var(--accent-fill);
   color: var(--on-accent);
 }
+/* An answer is read, not glanced at: it takes the width of the chat, and its line breaks and tables
+   are drawn by the Markdown view. */
 .ai-msg.theirs .ai-bubble {
+  max-inline-size: 100%;
   background: var(--surface-2);
   color: var(--text);
+  white-space: normal;
+}
+.ai-md > :first-child {
+  margin-block-start: 0;
+}
+.ai-md > :last-child {
+  margin-block-end: 0;
+}
+/* A cell keeps its words whole and the table scrolls in its own box: a number cut in two lines, or a
+   name broken inside a word, cannot be read. */
+.ai-md .md-table {
+  max-inline-size: 100%;
+  overflow-wrap: normal;
+}
+.ai-md .md-table :is(th, td) {
+  max-inline-size: 18rem;
+  background: var(--surface);
+}
+.ai-md pre {
+  background: var(--surface);
+}
+.ai-msg-acts {
+  display: flex;
+  gap: var(--space-1);
+  margin-block-start: calc(-1 * var(--space-1));
+}
+.ai-records {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.ai-records li {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.ai-records a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  min-block-size: 1.75rem;
+  padding: 0.1rem var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+.ai-records a:hover {
+  background: var(--surface-2);
+}
+.ai-records a:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ai-records a .ico {
+  flex-shrink: 0;
+}
+.ai-records a span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 40rem), (pointer: coarse) {
+  .ai-records a {
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-3);
+  }
+}
+/* What the server wrote for a turn that ended without an answer. */
+.ai-note {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  inline-size: min(100%, 34rem);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.ai-note > .ico {
+  flex-shrink: 0;
+  margin-block-start: 0.1rem;
+  color: var(--warning-ink);
+}
+.ai-note[data-status="stopped"] > .ico {
+  color: var(--text-muted);
+}
+.ai-note-text {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.ai-note-text strong {
+  font-weight: var(--weight-medium);
+}
+.ai-note-text span {
+  color: var(--text-muted);
 }
 .ai-working {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+.ai-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+.ai-working small {
+  flex-basis: 100%;
+}
+/* On the wide page the conversation is a column that can be read, not lines across the screen. */
+.ai-page .ai-thread > *,
+.ai-page .ai-chat > :not(.ai-thread) {
+  inline-size: 100%;
+  max-inline-size: 52rem;
+  margin-inline: auto;
+}
+.ai-page .ai-chat > .ai-composer {
+  max-inline-size: 54rem;
 }
 
 /* Steps: the tool calls of a turn, folded. */

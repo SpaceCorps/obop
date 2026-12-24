@@ -163,6 +163,37 @@
   font-size: var(--text-xs);
   text-transform: lowercase;
 }
+/* A copy button on its own, beside what it copies. */
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: 1.75rem;
+  padding: 0.1rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.copy-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.copy-btn:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.copy-btn[data-said="failed"] {
+  color: var(--danger-ink);
+}
+@media (max-width: 40rem), (pointer: coarse) {
+  .copy-btn {
+    min-block-size: 2.75rem;
+    padding-inline: 0.75rem;
+  }
+}
 .codeblock-copy {
   display: inline-flex;
   align-items: center;

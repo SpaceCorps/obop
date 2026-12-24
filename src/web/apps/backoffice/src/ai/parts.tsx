@@ -1,11 +1,26 @@
 // The pieces of the AI assistant's panel, each drawn from plain props so a story or a test can show
 // it alone: a proposal card, the collapsible steps of a turn, a message, the session list and the
 // allowance meter. The panel (AiPanel.tsx) holds the state and the calls.
-import { useState, type ReactNode } from "react";
-import { ConfirmDialog, fmt, Icon, Input, Menu, t } from "@obop/ui";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Button,
+  ConfirmDialog,
+  CopyButton,
+  fmt,
+  Icon,
+  Input,
+  Menu,
+  Notice,
+  Spinner,
+  t,
+} from "@obop/ui";
 import { approvalsHref } from "../approvals/route.ts";
+import { MarkdownView } from "../inputs/MarkdownField.tsx";
 import type { AiMessage, AiSession, Allowance, ToolCall } from "./aiApi.ts";
+import type { Turn } from "./aiState.ts";
 import type { PlanState } from "./planState.ts";
+import { answerText, TurnNote } from "./problems.tsx";
+import type { Touched } from "./records.ts";
 import { groupByDay, stepName } from "./words.ts";
 
 /**
@@ -77,10 +92,19 @@ function stepBadge(status: string | undefined): { text: string; bad: boolean } |
  * asked and what it answered. The answers are the `tool` rows of the chat, found by the call's id
  * (`outputs`); a step names the command it ran, also behind `call_tool`.
  */
-export function Steps({ calls, outputs }: { calls: ToolCall[]; outputs?: Record<string, string> }) {
+export function Steps({
+  calls,
+  outputs,
+  live,
+}: {
+  calls: ToolCall[];
+  outputs?: Record<string, string>;
+  /** The turn is still running: what it has done so far is shown and not folded away. */
+  live?: boolean;
+}) {
   if (!calls.length) return null;
   return (
-    <details className="ai-steps">
+    <details className="ai-steps" open={live || undefined}>
       <summary>
         {t("{n, plural, one {Used # tool} other {Used # tools}}", { n: calls.length })}
       </summary>
@@ -127,37 +151,128 @@ export function planIdsOf(messages: readonly AiMessage[]): string[] {
   return [...ids];
 }
 
+/** A message as the thread shows it: the question it belongs to and what its turn called so far. */
+export type Shown = { m: AiMessage; asked?: string; ends: boolean; calls: ToolCall[] };
+
+/** The messages of a thread, turn by turn: `ends` marks the last one of each (the `tool` rows are not drawn). */
+export function byTurn(messages: readonly AiMessage[]): Shown[] {
+  const rows = messages.filter((m) => m.role !== "tool");
+  let asked: string | undefined;
+  let calls: ToolCall[] = [];
+  return rows.map((m, i) => {
+    if (m.role === "user") [asked, calls] = [m.content, []];
+    else calls = [...calls, ...(m.tool_calls ?? [])];
+    return { m, asked, ends: !rows[i + 1] || rows[i + 1]!.role === "user", calls };
+  });
+}
+
+const LONG_S = 10;
+
+/**
+ * The line under a turn that is running: that it works, or is stopping, and for how long already. The
+ * time is for the eyes; read aloud every second it would only be noise. A turn may take two minutes,
+ * so after a while it says that nobody has to wait at the screen.
+ */
+export function Working({ turn }: { turn: Turn }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - turn.since) / 1000));
+  return (
+    <div className="ai-working">
+      <Spinner size={14} />
+      <span role="status">
+        {turn.stopping ? t("Stopping…") : t("The assistant is working…")}
+        {turn.stopFailed && ` ${t("It could not be stopped. Try again.")}`}
+      </span>
+      {seconds >= 3 && (
+        <span className="ai-elapsed" aria-hidden="true">
+          {fmt.number(seconds, { style: "unit", unit: "second", unitDisplay: "narrow" })}
+        </span>
+      )}
+      {seconds >= LONG_S && !turn.stopping && (
+        <small>{t("You can close this and go on working. The answer will be here.")}</small>
+      )}
+    </div>
+  );
+}
+
+/** The records behind an answer, as links: what was changed first, then what was looked at. */
+function Records({ records }: { records: readonly Touched[] }) {
+  if (!records.length) return null;
+  return (
+    <ul className="ai-records" aria-label={t("Records behind this answer")}>
+      {records.map((r) => (
+        <li key={r.href}>
+          <a href={r.href} data-changed={r.changed || undefined}>
+            <Icon name={r.changed ? "edit" : "external"} size={14} />
+            <span>{r.title}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
  * One message: the person's on the end side, the assistant's with its steps and proposal cards. An
- * answer with no words, no steps and no proposal says so, so a refused or empty answer is not a gap.
+ * answer is Markdown, drawn as text (headings, lists, tables), never as markup of its own. An
+ * answer with no words, no steps and no proposal says so, so a refused or empty answer is not a gap;
+ * the message the server writes for a turn that ended without one is told apart from an answer.
  */
 export function Message({
   m,
   outputs,
   plans,
+  records = [],
+  last,
+  live,
+  onRetry,
 }: {
   m: AiMessage;
   outputs?: Record<string, string>;
   plans?: Record<string, PlanState>;
+  /** What the whole turn touched: given to its last message. */
+  records?: readonly Touched[];
+  /** The last message of its turn: the answer, which can be copied. */
+  last?: boolean;
+  /** The turn is still running. */
+  live?: boolean;
+  /** Ask the question of this turn again. */
+  onRetry?: () => void;
 }) {
   if (m.role === "tool") return null;
   const mine = m.role === "user";
+  const text = mine ? m.content : answerText(m.content);
   const ids = [...new Set([...(m.plan_ids ?? []), ...(mine ? [] : planCalls(m))])];
   const calls = m.tool_calls ?? [];
   const silent = !mine && !m.content.trim() && calls.length === 0 && ids.length === 0;
+  const said = <span className="sr-only">{mine ? t("You said:") : t("Assistant said:")}</span>;
   return (
     <div className={`ai-msg ${mine ? "mine" : "theirs"}`}>
-      {!mine && <Steps calls={calls} outputs={outputs} />}
-      {m.content && (
-        <div className="ai-bubble">
-          <span className="sr-only">{mine ? t("You said:") : t("Assistant said:")}</span>
-          {m.content}
-        </div>
+      {!mine && <Steps calls={calls} outputs={outputs} live={live} />}
+      {m.note ? (
+        <TurnNote m={m} onRetry={onRetry} />
+      ) : (
+        m.content.trim() && (
+          <div className="ai-bubble">
+            {said}
+            {mine ? m.content : <MarkdownView text={text} breaks className="ai-md" />}
+          </div>
+        )
       )}
       {silent && <div className="ai-silent hint">{t("The assistant gave no answer.")}</div>}
       {ids.map((id) => (
         <ProposalCard key={id} planId={id} state={plans?.[id]} />
       ))}
+      {!live && <Records records={records} />}
+      {last && !live && !m.note && m.content.trim() && (
+        <div className="ai-msg-acts">
+          <CopyButton text={text} />
+        </div>
+      )}
     </div>
   );
 }
@@ -222,6 +337,8 @@ export function SessionList({
   activeId,
   query,
   loading,
+  failed,
+  onRetry,
   searching,
   onQuery,
   onOpen,
@@ -238,6 +355,9 @@ export function SessionList({
   activeId?: string;
   query: string;
   loading?: boolean;
+  /** The list could not be read: it says so, with a way to try again, and not that there are no chats. */
+  failed?: boolean;
+  onRetry?: () => void;
   searching?: boolean;
   /** The list shows the archived chats (a search always looks at all of them). */
   archived?: boolean;
@@ -256,6 +376,16 @@ export function SessionList({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [asking, setAsking] = useState<AiSession | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** The keyboard goes back to the chat it was on, or to the search field when that one is gone. */
+  const goBack = (id: string) =>
+    setTimeout(() => {
+      const chats = [...(list.current?.querySelectorAll<HTMLElement>("[data-chat]") ?? [])];
+      (
+        chats.find((x) => x.dataset.chat === id) ??
+        list.current?.querySelector<HTMLElement>("input[type=search]")
+      )?.focus();
+    }, 0);
   const finish = (s: AiSession) => {
     const title = draft.trim();
     setRenaming(null);
@@ -263,7 +393,7 @@ export function SessionList({
   };
   const groups = groupByDay(rows);
   return (
-    <div className="ai-sessions">
+    <div className="ai-sessions" ref={list}>
       {header}
       <div className="searchfield ai-search">
         <Icon name="search" size={16} />
@@ -288,7 +418,16 @@ export function SessionList({
         </div>
       )}
       <div className="ai-session-scroll" aria-busy={loading || undefined}>
-        {!rows.length && !loading && (
+        {failed && !loading && (
+          <div className="ai-empty">
+            <Notice
+              tone="danger"
+              title={t("Your chats could not be loaded.")}
+              action={onRetry && <Button onClick={onRetry}>{t("Try again")}</Button>}
+            />
+          </div>
+        )}
+        {!rows.length && !loading && !failed && (
           <p className="ai-empty hint">
             {query.trim() && !searching
               ? t("No chat matches.")
@@ -312,10 +451,14 @@ export function SessionList({
                       onChange={(e) => setDraft(e.target.value)}
                       onBlur={() => finish(s)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") finish(s);
+                        if (e.key === "Enter") {
+                          finish(s);
+                          goBack(s.id);
+                        }
                         if (e.key === "Escape") {
                           e.stopPropagation();
                           setRenaming(null);
+                          goBack(s.id);
                         }
                       }}
                     />
@@ -324,6 +467,7 @@ export function SessionList({
                       <button
                         type="button"
                         className="ai-session"
+                        data-chat={s.id}
                         aria-current={s.id === activeId || undefined}
                         onClick={() => onOpen(s.id)}
                       >
@@ -347,7 +491,10 @@ export function SessionList({
                           {
                             label: s.archived ? t("Restore") : t("Archive"),
                             icon: "undo",
-                            onSelect: () => onArchive(s.id, !s.archived),
+                            onSelect: () => {
+                              onArchive(s.id, !s.archived);
+                              goBack("");
+                            },
                           },
                           "separator",
                           {
@@ -381,6 +528,7 @@ export function SessionList({
           onConfirm={() => {
             onDelete(asking.id);
             setAsking(null);
+            goBack("");
           }}
         >
           <p>

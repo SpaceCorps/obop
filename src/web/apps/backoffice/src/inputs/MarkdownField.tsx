@@ -73,7 +73,7 @@ function BlockView({ b }: { b: Block }): ReactNode {
     }
     case "table":
       return (
-        <div className="md-table">
+        <div className="md-table" tabIndex={0} role="group" aria-label={t("Table")}>
           <table>
             <thead>
               <tr>
@@ -117,12 +117,23 @@ function BlockView({ b }: { b: Block }): ReactNode {
   }
 }
 
-/** Markdown drawn as text with headings, lists, links and tables. */
-export function MarkdownView({ text, className = "" }: { text: string; className?: string }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text]);
+/**
+ * Markdown drawn as text with headings, lists, links and tables. `breaks` keeps the line breaks
+ * inside a paragraph, as a chat does; otherwise they are spaces, as in a document.
+ */
+export function MarkdownView({
+  text,
+  className = "",
+  breaks = false,
+}: {
+  text: string;
+  className?: string;
+  breaks?: boolean;
+}) {
+  const blocks = useMemo(() => parseMarkdown(text, { breaks }), [text, breaks]);
   if (!text.trim()) return <p className={`md dim ${className}`}>—</p>;
   return (
-    <div className={`md ${className}`}>
+    <div className={`md${breaks ? " md-breaks" : ""} ${className}`}>
       {blocks.map((b, i) => (
         <BlockView key={i} b={b} />
       ))}

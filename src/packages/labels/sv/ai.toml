@@ -88,7 +88,7 @@ description = "Instansens agent: prata med den, fråga om den är på och se ell
 
 [labels.sv.model.ai.field.session]
 label = "Session"
-description = "send: chatten som ska fortsätta; utelämna för att starta en ny. Svaret anger chatten"
+description = "send: chatten som ska fortsätta; utelämna för att starta en ny. Svaret anger chatten. stop: chatten vars tur ska stoppas"
 
 [labels.sv.model.ai.field.text]
 label = "Text"
@@ -96,7 +96,7 @@ description = "send: vad personen säger (1 till 8000 tecken)"
 
 [labels.sv.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (månadens AI-kvot förbrukad), unavailable, rejected, not_configured, disabled, capped (gräns för steg, token, tid eller ändringar), failed, busy (en vända pågår: inget kördes), rate_limited (för många sändningar), read_only (gammal chatt: läses, fortsätts inte) eller gone (chatten raderades under tiden). De flesta lämnar ett assistentmeddelande"
+description = "send: ok, allowance_used (månadens AI-kvot förbrukad), unavailable, rejected, not_configured, disabled, capped (gräns för steg, token, tid eller ändringar), failed, busy (en vända pågår), rate_limited (för många sändningar), read_only (gammal chatt, kan bara läsas), gone (chatten raderad) eller stopped (stoppad med ai.stop). De flesta lämnar ett assistentmeddelande"
 
 [labels.sv.model.ai.field.notice]
 label = "Notis"
@@ -200,7 +200,7 @@ description = "delete: sant om en tur i chatten pågick; den skriver inte mer oc
 
 [labels.sv.model.ai_message.field.note]
 label = "Anteckning"
-description = "Sätts på en rad som servern skriver för att säga hur en tur slutade (status: failed, capped, unavailable, rejected, allowance_used eller disabled); texten säger vad som ändrades. Skrivs aldrig av modellen"
+description = "Sätts på en rad som servern skriver för att säga hur en tur slutade (status: failed, capped, unavailable, rejected, allowance_used, disabled eller stopped); texten säger vad som ändrades. Skrivs aldrig av modellen"
 
 [labels.sv.model.ai.field.changed]
 label = "Ändrat"
@@ -217,3 +217,11 @@ description = "status: varför modellen som används inte är den som valdes, n�
 [labels.sv.model.ai.field.allowance]
 label = "Kvot"
 description = "status: vad AI-tjänsten säger om den här instansens kvot: spent_usd, limit_usd och resets_at, var och en null när okänd; null när tjänsten inte säger något"
+
+[labels.sv.model.ai.field.stopping]
+label = "Stoppas"
+description = "stop: sant om en tur i chatten pågick och ska stoppas; falskt om ingen pågick"
+
+[labels.sv.model.ai.action.stop]
+label = "Stoppa"
+description = "Stoppa turen som pågår i en av dina chattar: ange session. Agenten börjar inget nytt, ett pågående anrop till modellen väntas inte in, och chatten säger att du stoppade den och vad som hade ändrats då; det som ändrats förblir ändrat. Returnerar session och stopping (falskt om ingen tur pågick). Endast personer"

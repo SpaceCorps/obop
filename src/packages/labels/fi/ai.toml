@@ -88,7 +88,7 @@ description = "Instanssin agentti: puhu sille, kysy onko se päällä ja katso t
 
 [labels.fi.model.ai.field.session]
 label = "Istunto"
-description = "send: jatkettava keskustelu; jätä pois aloittaaksesi uuden. Vastaus nimeää keskustelun"
+description = "send: jatkettava keskustelu; jätä pois aloittaaksesi uuden. Vastaus nimeää keskustelun. stop: keskustelu, jonka kierros pysäytetään"
 
 [labels.fi.model.ai.field.text]
 label = "Teksti"
@@ -96,7 +96,7 @@ description = "send: mitä henkilö sanoo (1–8000 merkkiä)"
 
 [labels.fi.model.ai.field.status]
 label = "Tila"
-description = "send: ok, allowance_used (kuukauden tekoälykiintiö käytetty), unavailable, rejected, not_configured, disabled, capped (askel-, token-, aika- tai muutosraja), failed, busy (vuoro on käynnissä: mitään ei ajettu), rate_limited (liian monta lähetystä), read_only (vanha keskustelu: luetaan, ei jatketa) tai gone (keskustelu poistettiin kesken). Useimmat jättävät avustajan viestin"
+description = "send: ok, allowance_used (kuukauden tekoälykiintiö käytetty), unavailable, rejected, not_configured, disabled, capped (askel-, token-, aika- tai muutosraja), failed, busy (vuoro on käynnissä), rate_limited (liian monta lähetystä), read_only (vanha keskustelu, vain luettavissa), gone (keskustelu poistettu) tai stopped (pysäytetty komennolla ai.stop). Useimmat jättävät avustajan viestin"
 
 [labels.fi.model.ai.field.notice]
 label = "Ilmoitus"
@@ -200,7 +200,7 @@ description = "delete: tosi, jos keskustelun kierros oli käynnissä; se ei kirj
 
 [labels.fi.model.ai_message.field.note]
 label = "Huomautus"
-description = "Asetetaan riville, jonka palvelin kirjoittaa kertoakseen, miten kierros päättyi (tila: failed, capped, unavailable, rejected, allowance_used tai disabled); teksti kertoo, mitä muutettiin. Malli ei koskaan kirjoita sitä"
+description = "Asetetaan riville, jonka palvelin kirjoittaa kertoakseen, miten kierros päättyi (tila: failed, capped, unavailable, rejected, allowance_used, disabled tai stopped); teksti kertoo, mitä muutettiin. Malli ei koskaan kirjoita sitä"
 
 [labels.fi.model.ai.field.changed]
 label = "Muutettu"
@@ -217,3 +217,11 @@ description = "status: miksi käytössä oleva malli ei ole valittu malli, jos n
 [labels.fi.model.ai.field.allowance]
 label = "Käyttökiintiö"
 description = "status: mitä tekoälypalvelu kertoo tämän instanssin kiintiöstä: spent_usd, limit_usd ja resets_at, kukin null, jos tuntematon; null, jos palvelu ei kerro"
+
+[labels.fi.model.ai.field.stopping]
+label = "Pysäytetään"
+description = "stop: tosi, jos keskustelun kierros oli käynnissä ja se pysäytetään; epätosi, jos mikään ei ollut käynnissä"
+
+[labels.fi.model.ai.action.stop]
+label = "Pysäytä"
+description = "Pysäytä oman keskustelusi käynnissä oleva kierros: anna session. Agentti ei aloita mitään uutta, käynnissä olevaa mallikutsua ei odoteta, ja keskustelu kertoo, että pysäytit sen ja mitä siihen mennessä oli muutettu; tehdyt muutokset jäävät voimaan. Palauttaa session ja stopping (epätosi, jos kierrosta ei ollut käynnissä). Vain henkilöille"

@@ -2194,6 +2194,118 @@ async fn one_turn_at_a_time_in_a_chat_and_the_lease_is_always_given_back() {
     );
 }
 
+/// A model during whose second answer the person presses Stop.
+struct PressesStop {
+    inner: Arc<FakeLlm>,
+    calls: std::sync::atomic::AtomicUsize,
+    b: Arc<dyn obop_storage::Backend>,
+}
+
+impl obop_agent::Llm for PressesStop {
+    fn complete(&self, req: &obop_agent::LlmRequest) -> Result<LlmReply, LlmError> {
+        if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+            let (chat, _) = obop_agent::chat::sessions_of(&*self.b, "ada")
+                .unwrap()
+                .pop()
+                .unwrap();
+            assert!(obop_agent::stop::ask(&*self.b, &chat).unwrap());
+        }
+        self.inner.complete(req)
+    }
+}
+
+/// D119: the person stops a turn. What a finished step did stays and is named, the tools of the
+/// answer that was still coming do not run, and the next message of the chat is answered.
+#[tokio::test]
+async fn a_person_stops_the_turn_that_is_running() {
+    let w = world();
+    w.level(3);
+    let inner = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__create", json!({"title": "Before the stop"}))]),
+        LlmReply::tools(&[("c2", "lead__create", json!({"title": "After the stop"}))]),
+        LlmReply::text("The next answer."),
+    ]);
+    w.app.agent.set_llm(Arc::new(PressesStop {
+        inner: inner.clone(),
+        calls: Default::default(),
+        b: w.app.store.backend(),
+    }));
+    let (s, b) = w.say("ada", "create two leads", None).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["value"]["status"], "stopped", "{b}");
+    assert_eq!(b["value"]["notice"], "You stopped this answer.", "{b}");
+    assert_eq!(w.leads(), 1, "the tools of the second answer did not run");
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    let rows = b["value"]["messages"].as_array().unwrap();
+    let last = rows.last().unwrap();
+    assert_eq!(last["note"], "stopped", "{last}");
+    assert_eq!(
+        last["content"],
+        "You stopped this answer. Changed before it stopped: lead__create."
+    );
+    // The mark was for that turn: the next one runs to its end.
+    let (_, next) = w.say("ada", "and now?", Some(&session)).await;
+    assert_eq!(next["value"]["status"], "ok", "{next}");
+    assert_eq!(next["value"]["display"], "The next answer.");
+}
+
+/// D119: `ai.stop` says whether a turn was running, and is for the owner of the chat alone:
+/// somebody else's chat is reported like one that does not exist.
+#[tokio::test]
+async fn the_stop_command_is_for_the_owner_of_the_chat() {
+    let w = world();
+    w.level(0);
+    w.model(&FakeLlm::replies(vec![LlmReply::text("Hi.")]));
+    let (_, b) = w.say("ada", "hello", None).await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    let ada = token(&w.r, "ada").await;
+    let (s, idle) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai/stop",
+        json!({"session": session}),
+    )
+    .await;
+    assert_eq!(s, 200, "{idle}");
+    assert_eq!(
+        idle["value"],
+        json!({"session": session, "stopping": false})
+    );
+    let be = w.app.store.backend();
+    be.kv_put_new(&format!("ai:turn:chat:{session}"), "turn-1", Some(60_000))
+        .unwrap();
+    let bob = token(&w.r, "bob").await;
+    let (s, no) = post(
+        &w.r,
+        Some(&bob),
+        "/api/ai/stop",
+        json!({"session": session}),
+    )
+    .await;
+    let (s2, none) = post(
+        &w.r,
+        Some(&bob),
+        "/api/ai/stop",
+        json!({"session": "nothing"}),
+    )
+    .await;
+    assert_eq!((s, s2), (400, 400), "{no} {none}");
+    for refused in [&no, &none] {
+        assert_eq!(refused["code"], "record_not_found", "{refused}");
+    }
+    assert!(!obop_agent::stop::asked(&*be, &session, "turn-1"));
+    let (_, on) = post(
+        &w.r,
+        Some(&ada),
+        "/api/ai/stop",
+        json!({"session": session}),
+    )
+    .await;
+    assert_eq!(on["value"]["stopping"], true, "{on}");
+    assert!(obop_agent::stop::asked(&*be, &session, "turn-1"));
+    assert!(!obop_agent::stop::asked(&*be, &session, "turn-2"));
+}
+
 /// ABU3, ABU11, API4: a person has a bounded number of turns running and of sends in a minute.
 #[tokio::test]
 async fn a_person_has_a_bounded_number_of_turns_and_sends() {
@@ -3312,7 +3424,7 @@ async fn the_chat_commands_are_on_every_surface_for_a_person_and_for_no_other_ca
     );
     assert_eq!(
         commands_of("ai"),
-        set(&["autonomy_get", "autonomy_set", "send", "status"])
+        set(&["autonomy_get", "autonomy_set", "send", "status", "stop"])
     );
     for module in d.meta(Surface::Rest, &person) {
         for m in module.models {

@@ -14,6 +14,7 @@ import { readSettings, updateSettings, type Settings } from "../api.ts";
 import { aiStatus, autonomyGet, clampLevel, type AiStatus, type Autonomy } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
+import { noticeText } from "./problems.tsx";
 
 /** The `ai` key of the instance settings: the switch, the model, the level and the modules kept from it. */
 type WithAi = Settings & { ai?: { enabled?: boolean; model?: string } };
@@ -168,6 +169,7 @@ export function AiSettings({
           ))}
         </Select>
       )}
+      {status?.model_note && <Notice tone="info">{noticeText(status.model_note)}</Notice>}
       <h3>{t("How much should your agents do for you?")}</h3>
       <AutonomyStep
         key={String(level)}

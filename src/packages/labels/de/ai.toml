@@ -88,7 +88,7 @@ description = "Der Agent der Instanz: mit ihm sprechen, fragen, ob er aktiv ist,
 
 [labels.de.model.ai.field.session]
 label = "Sitzung"
-description = "send: der Chat, der fortgesetzt wird; weglassen, um einen neuen zu beginnen. Die Antwort nennt den Chat"
+description = "send: der Chat, der fortgesetzt wird; weglassen, um einen neuen zu beginnen. Die Antwort nennt den Chat. stop: der Chat, dessen Durchlauf anhalten soll"
 
 [labels.de.model.ai.field.text]
 label = "Text"
@@ -96,7 +96,7 @@ description = "send: was die Person sagt (1 bis 8000 Zeichen)"
 
 [labels.de.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (KI-Kontingent des Monats aufgebraucht), unavailable, rejected, not_configured, disabled, capped (Schritt-, Token-, Zeit- oder Änderungsgrenze), failed, busy (ein Durchgang läuft), rate_limited (zu viele Sendungen), read_only (alter Chat: gelesen, nicht fortgesetzt) oder gone (Chat währenddessen gelöscht). Die meisten hinterlassen eine Assistentennachricht"
+description = "send: ok, allowance_used (KI-Kontingent des Monats aufgebraucht), unavailable, rejected, not_configured, disabled, capped (Schritt-, Token-, Zeit- oder Änderungsgrenze), failed, busy (ein Durchgang läuft), rate_limited (zu viele Sendungen), read_only (alter Chat, nur lesbar), gone (Chat gelöscht) oder stopped (mit ai.stop angehalten). Die meisten hinterlassen eine Assistentennachricht"
 
 [labels.de.model.ai.field.notice]
 label = "Hinweis"
@@ -200,7 +200,7 @@ description = "delete: wahr, wenn ein Durchlauf des Chats lief; er schreibt nich
 
 [labels.de.model.ai_message.field.note]
 label = "Vermerk"
-description = "Gesetzt bei einer Zeile, die der Server schreibt, um zu sagen, wie ein Durchlauf endete (der Status: failed, capped, unavailable, rejected, allowance_used oder disabled); der Text sagt, was geändert wurde. Wird nie vom Modell geschrieben"
+description = "Gesetzt bei einer Zeile, die der Server schreibt, um zu sagen, wie ein Durchlauf endete (der Status: failed, capped, unavailable, rejected, allowance_used, disabled oder stopped); der Text sagt, was geändert wurde. Wird nie vom Modell geschrieben"
 
 [labels.de.model.ai.field.changed]
 label = "Geändert"
@@ -217,3 +217,11 @@ description = "status: warum das verwendete Modell nicht das gewählte ist, fall
 [labels.de.model.ai.field.allowance]
 label = "Kontingent"
 description = "status: was der KI-Dienst über das Kontingent dieser Instanz sagt: spent_usd, limit_usd und resets_at, jeweils null, wenn unbekannt; null, wenn der Dienst nichts sagt"
+
+[labels.de.model.ai.field.stopping]
+label = "Wird angehalten"
+description = "stop: true, wenn ein Durchlauf des Chats lief und angehalten wird; false, wenn keiner lief"
+
+[labels.de.model.ai.action.stop]
+label = "Anhalten"
+description = "Den laufenden Durchlauf eines eigenen Chats anhalten: session angeben. Der Agent beginnt nichts Neues, auf eine laufende Anfrage an das Modell wird nicht gewartet, und der Chat sagt, dass Sie angehalten haben und was bis dahin geändert wurde; Geändertes bleibt geändert. Liefert session und stopping (false, wenn kein Durchlauf lief). Nur für Personen"

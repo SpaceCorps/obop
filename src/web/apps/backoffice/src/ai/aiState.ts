@@ -6,16 +6,18 @@
 // said "working" for good (or none at all, so a second turn could start in the same chat). Here
 // they live once per tab and per sign-in, outside React, and every panel reads them:
 //
-//  - the draft in the composer and the chat that is open;
-//  - which chats have a turn running. A turn belongs to its chat: another chat stays free to ask,
-//    and the answer that comes late is noted for its own chat only;
+//  - the chat that is open, and for each chat what is typed in it (Z51: one text for all of them put
+//    the words meant for one chat into another);
+//  - which chats have a turn running, since when, and whether it was told to stop. A turn belongs to
+//    its chat: another chat stays free to ask, and the answer that comes late is noted for its own
+//    chat only;
 //  - for each chat, why its last turn did not end in an answer (the server's status and sentence);
-//  - the end of the latest turn, so a panel that shows that chat reads it again.
+//  - for each chat, the end of its latest turn, so a panel that shows that chat reads it again.
 //
 // It is memory only, nothing is written to a storage, and it is forgotten when the person signs out
 // (the top-bar entry, which lives as long as the sign-in, lets go of it).
 import { useSyncExternalStore } from "react";
-import { messageList, send, type AiMessage } from "./aiApi.ts";
+import { messageList, send, stop, type AiMessage } from "./aiApi.ts";
 
 /** Why the last turn of a chat did not end in an answer. */
 export type Note = {
@@ -29,29 +31,43 @@ export type Note = {
   stored?: boolean;
 };
 
-/** The end of a turn: which chat, which one it was, and the rows the reply carried. */
-export type TurnEnd = { chat: string; n: number; rows: AiMessage[]; stored: boolean };
+/** A turn that is running. */
+export type Turn = {
+  /** When it was sent (`Date.now()`). */
+  since: number;
+  /** The person asked for it to stop; it ends by itself a moment later. */
+  stopping: boolean;
+  /** The last try to stop it did not reach the server. */
+  stopFailed: boolean;
+};
+
+/** The end of a turn: which one it was, and the rows the reply carried. */
+export type TurnEnd = { n: number; rows: AiMessage[]; stored: boolean };
 
 export type AiSnapshot = {
   token: string;
-  /** The text in the composer. */
-  draft: string;
+  /** What is typed in each chat. The key "" is the chat that does not exist yet. */
+  drafts: Readonly<Record<string, string>>;
   /** The chat that is open; null for a new one. */
   active: string | null;
-  /** The chats that have a turn running. */
-  working: readonly string[];
+  /** The turns that are running, by chat. */
+  turns: Readonly<Record<string, Turn>>;
   /** Per chat, the note of its last turn. The key "" is a chat that could not be made. */
   notes: Readonly<Record<string, Note>>;
-  ended: TurnEnd | null;
+  /** Per chat, the end of its latest turn. */
+  ends: Readonly<Record<string, TurnEnd>>;
+  /** How many turns have ended, in any chat. */
+  ended: number;
 };
 
 const empty = (token: string): AiSnapshot => ({
   token,
-  draft: "",
+  drafts: {},
   active: null,
-  working: [],
+  turns: {},
   notes: {},
-  ended: null,
+  ends: {},
+  ended: 0,
 });
 
 let snap = empty("");
@@ -101,15 +117,20 @@ export function holdAiState(token: string): () => void {
   };
 }
 
-export const setDraft = (draft: string) => patch({ draft });
-export const setActive = (active: string | null) => patch({ active });
-
-/** The notes without the one of `chat`. */
-function without(notes: Readonly<Record<string, Note>>, chat: string): Record<string, Note> {
-  const rest = { ...notes };
+/** `of` without the entry of `chat`. */
+function without<T>(of: Readonly<Record<string, T>>, chat: string): Record<string, T> {
+  const rest = { ...of };
   delete rest[chat];
   return rest;
 }
+
+/** What is typed in a chat (null: the one that does not exist yet). */
+export const setDraft = (chat: string | null, text: string) =>
+  patch({ drafts: { ...snap.drafts, [chat ?? ""]: text } });
+
+/** Open a chat, or none. What was said of a chat that could not be made is over with it. */
+export const setActive = (active: string | null) =>
+  patch({ active, notes: without(snap.notes, "") });
 
 /** Say why a chat's last turn did not end in an answer, or clear what was said (null). */
 export function setNote(chat: string, note: Note | null) {
@@ -120,20 +141,26 @@ export function setNote(chat: string, note: Note | null) {
 /** A chat that no longer exists: nothing of it is kept, and it is no longer working. */
 export function forgetChat(chat: string) {
   patch({
+    drafts: without(snap.drafts, chat),
+    turns: without(snap.turns, chat),
     notes: without(snap.notes, chat),
-    working: snap.working.filter((c) => c !== chat),
+    ends: without(snap.ends, chat),
     ...(snap.active === chat ? { active: null } : {}),
   });
 }
 
 /** The statuses whose turn the server refuses before it stores anything. */
-const NEVER_STORED = new Set(["not_configured", "disabled", "busy"]);
+const NEVER_STORED = new Set(["not_configured", "disabled", "busy", "rate_limited", "read_only"]);
 
 /** The failed text goes back in front of what has been typed since, so nothing is lost. */
-function giveBack(text: string, typed: string): string {
+function giveBack(text: string, typed = ""): string {
   if (!typed.trim() || typed === text) return text;
   return `${text}\n\n${typed}`;
 }
+
+/** Whether the server says that the chat does not exist (any more). */
+const isGone = (note: Note) =>
+  note.status === "gone" || note.code === "record_not_found" || note.code === "not_found";
 
 /**
  * Whether the chat holds the person's message: its newest page has a message of theirs with this
@@ -152,20 +179,46 @@ async function keptByServer(
   );
 }
 
+/** What became of a turn: its note (null after an answer), whether the words are kept, its rows. */
+type Outcome = { note: Note | null; stored: boolean; rows: AiMessage[] };
+
+async function runTurn(
+  token: string,
+  chat: string,
+  text: string,
+  known: ReadonlySet<string>,
+): Promise<Outcome> {
+  const r = await send(token, chat, text);
+  if (r.ok) {
+    const { status, notice, messages: rows } = r.value;
+    if (status === "ok") return { note: null, stored: true, rows };
+    const stored =
+      !NEVER_STORED.has(status) &&
+      (rows.some((m) => m.role === "user") || (await keptByServer(token, chat, text, known)));
+    return { note: { status, notice, stored }, stored, rows };
+  }
+  const note = { status: r.status === 0 ? "network" : "error", notice: r.error, code: r.code };
+  if (isGone(note)) return { note: { ...note, status: "gone" }, stored: false, rows: [] };
+  const stored = await keptByServer(token, chat, text, known);
+  return { note: { ...note, stored }, stored, rows: [] };
+}
+
 /**
  * One turn of a chat. The chat is marked as working until the server has answered, whatever panel
  * is open then (or none), and what the answer means is kept for that chat:
  *
  *  - an answer that carries the person's stored message (every status the server says after it began
- *    the turn, `capped`, `rejected`, `allowance_used` and the like) leaves the composer empty: the
- *    chat has the words, and the panel shows the chat as the server holds it;
- *  - an answer that stored nothing (`busy`, `not_configured`, `disabled`), and a call that did not
- *    reach the server, give the words back to the composer;
+ *    the turn, `capped`, `rejected`, `allowance_used`, `stopped` and the like) leaves the composer
+ *    empty: the chat has the words, and the panel shows the chat as the server holds it;
+ *  - an answer that stored nothing (`busy`, `rate_limited`, `read_only`, `not_configured`,
+ *    `disabled`), and a call that did not reach the server, give the words back to the composer;
  *  - a call that failed with no reply to read is checked against the chat before anything is
- *    given back: the server may have stored the question and be answering it still.
+ *    given back: the server may have stored the question and be answering it still;
+ *  - a chat that was deleted elsewhere is let go, and the words go back into a new chat.
  *
- * `known` are the ids of the messages the panel already shows, so that a message that was there
- * before this turn is not taken for its own.
+ * Whatever goes wrong, also in this code, the chat does not stay "working". `known` are the ids of
+ * the messages the panel already shows, so that a message that was there before this turn is not
+ * taken for its own.
  */
 export async function sendTurn(
   token: string,
@@ -173,39 +226,63 @@ export async function sendTurn(
   text: string,
   known: ReadonlySet<string>,
 ): Promise<void> {
-  if (snap.token !== token || snap.working.includes(chat)) return;
+  if (snap.token !== token || chat in snap.turns) return;
   const mine = generation;
-  patch({ working: [...snap.working, chat], notes: without(snap.notes, chat) });
-  const r = await send(token, chat, text);
-  // Signed out (or in again) while it ran: what came back belongs to a session that ended.
-  if (mine !== generation) return;
-  let note: Note | null = null;
-  let stored: boolean;
-  let rows: AiMessage[] = [];
-  if (r.ok) {
-    const { status, notice } = r.value;
-    rows = r.value.messages;
-    if (status === "ok") stored = true;
-    else if (NEVER_STORED.has(status)) stored = false;
-    else
-      stored =
-        rows.some((m) => m.role === "user") || (await keptByServer(token, chat, text, known));
-    if (mine !== generation) return;
-    if (status !== "ok") note = { status, notice, stored };
-  } else {
-    stored = await keptByServer(token, chat, text, known);
-    if (mine !== generation) return;
-    note = {
-      status: r.status === 0 ? "network" : "error",
-      notice: r.error,
-      code: r.code,
-      stored,
-    };
+  const turn: Turn = { since: Date.now(), stopping: false, stopFailed: false };
+  patch({ turns: { ...snap.turns, [chat]: turn }, notes: without(snap.notes, chat) });
+  let out: Outcome = { note: { status: "error", notice: "" }, stored: false, rows: [] };
+  try {
+    out = await runTurn(token, chat, text, known);
+  } finally {
+    // Signed out (or in again) while it ran: what came back belongs to a session that ended. A chat
+    // that this person deleted meanwhile is forgotten already, and nothing is said about it.
+    if (mine === generation && chat in snap.turns) finish(chat, text, out);
+  }
+}
+
+function finish(chat: string, text: string, { note, stored, rows }: Outcome) {
+  const ended = snap.ended + 1;
+  if (note && isGone(note)) {
+    const typed = snap.drafts[chat];
+    forgetChat(chat);
+    patch({
+      ended,
+      notes: { ...snap.notes, "": { ...note, stored } },
+      drafts: {
+        ...snap.drafts,
+        "": giveBack(stored ? (typed ?? "") : giveBack(text, typed), snap.drafts[""]),
+      },
+    });
+    return;
   }
   patch({
-    working: snap.working.filter((c) => c !== chat),
+    ended,
+    turns: without(snap.turns, chat),
     notes: note ? { ...snap.notes, [chat]: note } : snap.notes,
-    draft: stored ? snap.draft : giveBack(text, snap.draft),
-    ended: { chat, n: (snap.ended?.n ?? 0) + 1, rows, stored },
+    drafts: stored ? snap.drafts : { ...snap.drafts, [chat]: giveBack(text, snap.drafts[chat]) },
+    ends: { ...snap.ends, [chat]: { n: ended, rows, stored } },
   });
+}
+
+const STOP_AGAIN_MS = 1000;
+const STOP_TRIES = 5;
+
+/**
+ * Stop the turn of a chat (`ai.stop`). The turn ends by itself a moment later and its own reply says
+ * so; until then the chat says that it is stopping. The server may answer that no turn is running
+ * when the message has not reached it yet, so it is asked again while the turn has not ended.
+ */
+export async function stopTurn(token: string, chat: string): Promise<void> {
+  const turn = snap.turns[chat];
+  if (snap.token !== token || !turn || turn.stopping) return;
+  const running = () => snap.turns[chat]?.since === turn.since;
+  const say = (change: Partial<Turn>) =>
+    running() && patch({ turns: { ...snap.turns, [chat]: { ...snap.turns[chat]!, ...change } } });
+  say({ stopping: true, stopFailed: false });
+  for (let i = 0; i < STOP_TRIES && running(); i++) {
+    const r = await stop(token, chat);
+    if (!r.ok) return void say({ stopping: false, stopFailed: true });
+    if (r.value) return;
+    await new Promise((done) => setTimeout(done, STOP_AGAIN_MS));
+  }
 }

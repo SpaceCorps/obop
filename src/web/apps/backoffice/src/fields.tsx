@@ -310,7 +310,7 @@ function describe(
  * is not a live region. A screen reader is told in words when the text gets close to the limit and
  * when it goes over, once for each and never per key: the message is the same for every count in
  * a band. The region is always there for a field with a limit, so the first change is announced. */
-function CharCounter({
+export function CharCounter({
   id,
   state,
   max,

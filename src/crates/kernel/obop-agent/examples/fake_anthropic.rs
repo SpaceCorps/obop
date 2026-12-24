@@ -11,6 +11,10 @@
 //!   `not_found_error` for the model the instance asked; "long answer" a reply that ran into the
 //!   length limit (`max_tokens`); "cut off call" one that ran into it inside a tool call, which the
 //!   agent must not run; "refuse" a refusal (`stop_reason` `refusal`);
+//! - "wait 3 seconds" takes that long for the first answer, "then wait 3 seconds" for the one after a
+//!   tool result, so that a person sees what a slow model looks like;
+//! - "create two" asks for two leads at once; "as a table" answers with a wide Markdown table, "very
+//!   long" with many paragraphs (each after the tool results, when the text asks for a tool too);
 //! - after a tool result it says what the tool answered;
 //! - anything else gets a greeting.
 //!
@@ -22,7 +26,62 @@ use serde_json::{Value as J, json};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 
+/// The words of the person's latest message, lower case.
+fn asked(body: &J) -> String {
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .filter(|m| m["role"] == "user")
+        .find_map(|m| m["content"].as_str())
+        .unwrap_or("")
+        .to_lowercase()
+}
+
+/// How long this answer takes: "wait N seconds" for the first one, "then wait N seconds" for the
+/// one after a tool result.
+fn pause(body: &J) -> std::time::Duration {
+    let said = asked(body);
+    let after_tool = body["messages"]
+        .as_array()
+        .and_then(|m| m.last())
+        .is_some_and(|m| m["content"].is_array());
+    let secs = said
+        .match_indices("wait ")
+        .filter(|(at, _)| said[..*at].ends_with("then ") == after_tool)
+        .find_map(|(at, w)| {
+            let rest = &said[at + w.len()..];
+            let n: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            n.parse::<u64>().ok()
+        })
+        .unwrap_or(0);
+    std::time::Duration::from_secs(secs.min(60))
+}
+
+const TABLE: &str = "## Open leads\n\nYou have **three** open leads. The biggest is *Acme renewal*.\n\n| Lead | Contact | Stage | Expected value | Next step | Last activity |\n| --- | --- | --- | ---: | --- | --- |\n| Acme renewal | Erika Example | Qualified | 12,500.00 EUR | Send the quote | 21 December |\n| New office furniture | Jan Kowalski | New | 3,200.00 EUR | Call back after the holidays | 18 December |\n| Website relaunch | Maija Meikäläinen | Negotiation | 48,000.00 EUR | Agree the start date | 23 December |\n\nWhat I would do next:\n\n1. Send Acme the quote.\n2. Call Jan after the holidays.\n\n- `lead.list` found all of them\n- Nothing was changed";
+
+/// The answer the person asked for by its look, if they did.
+fn shaped(said: &str) -> Option<J> {
+    let text = if said.contains("as a table") {
+        TABLE.to_string()
+    } else if said.contains("very long") {
+        let mut text = String::from("This is the first line of a very long answer.");
+        for n in 1..=40 {
+            text.push_str(&format!(
+                "\n\nParagraph {n}. The invoices of this month were compared with the orders they came from, and each difference was written down with the reason for it."
+            ));
+        }
+        text
+    } else {
+        return None;
+    };
+    Some(json!({"content": [{"type": "text", "text": text}],
+                "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 400}}))
+}
+
 fn reply_for(body: &J) -> (u16, J) {
+    let person = asked(body);
     let last = body["messages"]
         .as_array()
         .and_then(|m| m.last())
@@ -30,6 +89,9 @@ fn reply_for(body: &J) -> (u16, J) {
         .unwrap_or(J::Null);
     // A tool result: summarise it.
     if let Some(blocks) = last["content"].as_array() {
+        if let Some(answer) = shaped(&person) {
+            return (200, answer);
+        }
         let said: String = blocks
             .iter()
             .filter(|b| b["type"] == "tool_result")
@@ -94,6 +156,11 @@ fn reply_for(body: &J) -> (u16, J) {
                    "usage": {"input_tokens": 20, "output_tokens": 0}}),
         );
     }
+    let wants_a_tool = ["create", "list", "leads"].iter().any(|w| said.contains(w));
+    if !wants_a_tool && let Some(answer) = shaped(&said) {
+        return (200, answer);
+    }
+    let two = said.contains("create two");
     let tool = if said.contains("create") {
         Some((
             "lead__create",
@@ -117,6 +184,14 @@ fn reply_for(body: &J) -> (u16, J) {
         }
     });
     match tool {
+        Some((name, input)) if two => (
+            200,
+            json!({"content": [
+                       {"type": "text", "text": "I will create both leads."},
+                       {"type": "tool_use", "id": "toolu_fake_1", "name": name, "input": input},
+                       {"type": "tool_use", "id": "toolu_fake_2", "name": name, "input": input}],
+                   "stop_reason": "tool_use", "usage": {"input_tokens": 30, "output_tokens": 16}}),
+        ),
         Some((name, input)) => (
             200,
             json!({"content": [{"type": "tool_use", "id": "toolu_fake_1", "name": name, "input": input}],
@@ -135,7 +210,14 @@ fn main() {
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind");
     eprintln!("fake anthropic on http://127.0.0.1:{port}");
     for stream in listener.incoming() {
-        let Ok(mut s) = stream else { continue };
+        let Ok(s) = stream else { continue };
+        // One thread for each request: a slow answer holds up nobody else's.
+        std::thread::spawn(move || answer(s));
+    }
+}
+
+fn answer(mut s: std::net::TcpStream) {
+    {
         let mut buf = Vec::new();
         let mut chunk = [0u8; 8192];
         loop {
@@ -173,7 +255,7 @@ fn main() {
                 out.len()
             );
             let _ = s.write_all(reply.as_bytes());
-            continue;
+            return;
         }
         let body: J = text
             .split_once("\r\n\r\n")
@@ -181,6 +263,7 @@ fn main() {
             .unwrap_or(J::Null);
         let tools = body["tools"].as_array().map_or(0, Vec::len);
         let (status, out) = reply_for(&body);
+        std::thread::sleep(pause(&body));
         eprintln!("request: {} tools offered, answering {status}", tools);
         let out = out.to_string();
         let reply = format!(

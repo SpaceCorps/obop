@@ -13,10 +13,11 @@
 //! - [`chat`]: a chat's storage: keyed reads, the step written under the chat's lock, the lease of
 //!   a running turn, the history a retry replays, the delete.
 //! - [`egress`]: the instance's data-flow policy, read before every call to the model.
+//! - [`stop`]: the mark that stops a running turn (`ai.stop`).
 //! - [`turn`]: the loop with its caps.
 //! - [`vault`]: the mask vault of a chat, sealed, one per chat.
 //! - [`settings`]: `OBOP_AI*` and the `ai` settings (`enabled`, `autonomy`, `disabled_modules`).
-//! - [`module`]: the built-in module `ai` (sessions, messages, `ai.send`, `ai.status`, the
+//! - [`module`]: the built-in module `ai` (sessions, messages, `ai.send`, `ai.stop`, `ai.status`, the
 //!   autonomy commands).
 
 pub mod catalogue;
@@ -25,6 +26,7 @@ pub mod egress;
 pub mod llm;
 pub mod module;
 pub mod settings;
+pub mod stop;
 pub mod turn;
 pub mod vault;
 

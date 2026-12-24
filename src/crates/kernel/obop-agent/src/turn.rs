@@ -5,6 +5,7 @@
 
 use crate::catalogue::{self, Catalogue};
 use crate::llm::{Llm, LlmError, LlmReply, LlmRequest};
+use crate::stop::STOPPED_NOTICE;
 use obop_commands::{Dispatcher, Principal, Surface, Vault};
 use obop_masking::{first_embedded_token, restore_text};
 use serde_json::{Value as J, json};
@@ -118,6 +119,8 @@ pub enum Status {
     Disabled,
     /// The chat was deleted while the turn ran: the turn stopped writing.
     Gone,
+    /// The person stopped the turn (`ai.stop`).
+    Stopped,
 }
 
 impl Status {
@@ -131,6 +134,7 @@ impl Status {
             Self::Failed => "failed",
             Self::Disabled => "disabled",
             Self::Gone => "gone",
+            Self::Stopped => "stopped",
         }
     }
 }
@@ -500,6 +504,7 @@ impl Run<'_> {
                         LlmError::AllowanceUsed(m) => (Status::AllowanceUsed, m),
                         LlmError::Unavailable(m) => (Status::Unavailable, m),
                         LlmError::Rejected(m) => (Status::Rejected, m),
+                        LlmError::Stopped => (Status::Stopped, STOPPED_NOTICE.to_string()),
                     };
                     self.out.status = status;
                     self.out.notice = Some(notice);

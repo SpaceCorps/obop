@@ -88,7 +88,7 @@ description = "Agent instancji: rozmawiaj z nim, pytaj, czy jest włączony, i s
 
 [labels.pl.model.ai.field.session]
 label = "Sesja"
-description = "send: czat do kontynuowania; pomiń, aby zacząć nowy. Odpowiedź podaje nazwę czatu"
+description = "send: czat do kontynuowania; pomiń, aby zacząć nowy. Odpowiedź podaje nazwę czatu. stop: czat, którego tura ma się zatrzymać"
 
 [labels.pl.model.ai.field.text]
 label = "Tekst"
@@ -96,7 +96,7 @@ description = "send: to, co mówi osoba (od 1 do 8000 znaków)"
 
 [labels.pl.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (miesięczny limit AI wyczerpany), unavailable, rejected, not_configured, disabled, capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura: nic nie uruchomiono), rate_limited (zbyt wiele wysłań), read_only (stary czat: czytany, nie kontynuowany) lub gone (czat usunięto w trakcie). Większość zostawia wiadomość asystenta"
+description = "send: ok, allowance_used (miesięczny limit AI wyczerpany), unavailable, rejected, not_configured, disabled, capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura: nic nie uruchomiono), rate_limited (zbyt wiele wysłań), read_only (stary czat: czytany, nie kontynuowany), gone (czat usunięto w trakcie) lub stopped (zatrzymano przez ai.stop). Większość zostawia wiadomość asystenta"
 
 [labels.pl.model.ai.field.notice]
 label = "Komunikat"
@@ -200,7 +200,7 @@ description = "delete: prawda, gdy tura czatu trwała; przestaje zapisywać, a j
 
 [labels.pl.model.ai_message.field.note]
 label = "Adnotacja"
-description = "Ustawiana w wierszu, który zapisuje serwer, by powiedzieć, jak zakończyła się tura (status: failed, capped, unavailable, rejected, allowance_used lub disabled); tekst mówi, co zmieniono. Nigdy nie pisze jej model"
+description = "Ustawiana w wierszu, który zapisuje serwer, by powiedzieć, jak zakończyła się tura (status: failed, capped, unavailable, rejected, allowance_used, disabled lub stopped); tekst mówi, co zmieniono. Nigdy nie pisze jej model"
 
 [labels.pl.model.ai.field.changed]
 label = "Zmieniono"
@@ -217,3 +217,11 @@ description = "status: dlaczego używany model nie jest tym, który wybrano, je�
 [labels.pl.model.ai.field.allowance]
 label = "Limit"
 description = "status: co usługa AI mówi o limicie tej instancji: spent_usd, limit_usd i resets_at, każde null, gdy nieznane; null, gdy usługa tego nie podaje"
+
+[labels.pl.model.ai.field.stopping]
+label = "Zatrzymywanie"
+description = "stop: prawda, gdy tura czatu trwała i ma się zatrzymać; fałsz, gdy żadna nie trwała"
+
+[labels.pl.model.ai.action.stop]
+label = "Zatrzymaj"
+description = "Zatrzymaj turę, która trwa w Twoim czacie: podaj session. Agent nie zaczyna nic więcej, trwające zapytanie do modelu nie jest oczekiwane, a czat mówi, że go zatrzymano i co zmieniono do tej chwili; zmiany pozostają. Zwraca session i stopping (fałsz, gdy żadna tura nie trwała). Tylko dla osób"
