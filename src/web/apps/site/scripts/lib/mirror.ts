@@ -24,6 +24,9 @@ export function homeMirror(m: Messages, prefix: string, apps: App[]): string {
   for (const p of h.pillars) out.push(`### ${p.title}`, "", p.body, "", `*${p.tag}*`, "");
   out.push(`### ${h.flowLabel}`, "");
   h.flow.forEach((f, i) => out.push(`${i + 1}. **${f.title}.** ${f.body}`));
+  out.push("", `## ${h.assistantTitle}`, "", h.assistantBody, "");
+  for (const t of h.assistantTicks) out.push(`- ${t}`);
+  out.push("", `[${h.assistantCta}](${prefix}/assistant/)`);
   out.push("", `## ${h.marketTitle}`, "", h.marketBody, "");
   for (const t of h.marketTicks) out.push(`- ${t}`);
   out.push("", `## ${h.stepsTitle}`, "");

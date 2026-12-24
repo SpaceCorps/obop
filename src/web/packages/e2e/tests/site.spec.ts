@@ -1716,6 +1716,70 @@ test.describe("website without JavaScript", () => {
       await expect(page.locator(".page > .plans")).not.toContainText(old);
   });
 
+  test("the page about the AI assistant and the start page show the back office in the language of the page", async ({
+    page,
+  }) => {
+    for (const [locale, m] of Object.entries(messages)) {
+      const prefix = locale === "en" ? "" : `/${locale}`;
+      // Every picture is there, has the size the page keeps free for it, and says what it shows.
+      const loaded = (sel: string) =>
+        page.locator(sel).evaluateAll((all) =>
+          Promise.all(
+            (all as HTMLImageElement[]).map(async (i) => {
+              i.loading = "eager";
+              await i.decode();
+              const twice =
+                i.naturalWidth === 2 * i.width || i.width < Number(i.getAttribute("width"));
+              return { src: new URL(i.src).pathname, twice, alt: i.alt.length > 80 };
+            }),
+          ),
+        );
+      const shot = (name: string) => ({
+        src: `/pictures/assistant/${name}.${locale}.png`,
+        twice: true,
+        alt: true,
+      });
+      await page.goto(`${base()}${prefix}/assistant/`);
+      await expect(page.getByRole("note")).toHaveCount(0);
+      expect(await loaded("main img"), locale).toEqual(["chat", "levels", "approval"].map(shot));
+
+      await page.goto(`${base()}${prefix}/`);
+      const part = page.locator("section#assistant");
+      await expect(part.getByRole("heading", { level: 2 })).toHaveText(m.home.assistantTitle);
+      await expect(part.getByRole("link", { name: m.home.assistantCta })).toHaveAttribute(
+        "href",
+        `${prefix}/assistant/`,
+      );
+      expect(await loaded("section#assistant img"), locale).toEqual([shot("chat")]);
+    }
+  });
+
+  test("the header has room for its links and buttons in every language, at every width that shows them", async ({
+    page,
+  }) => {
+    // English and German show the links from 64rem on, the languages with longer words from 80rem.
+    for (const [locale, m] of Object.entries(messages))
+      for (const width of [1025, 1280, 1408, 1440]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto(`${base()}${locale === "en" ? "" : `/${locale}`}/about/`);
+        const links = page.locator("nav.main-nav a");
+        await expect(links).toHaveCount(m.nav.length);
+        const wide = width >= 1280 || locale === "en" || locale === "de";
+        if (wide) await expect(links.last()).toBeVisible();
+        else await expect(links.last()).toBeHidden();
+        const room = await page.evaluate(() => {
+          const shown = [...document.querySelectorAll("header .bar > *, header .bar a")]
+            .map((e) => e.getBoundingClientRect())
+            .filter((r) => r.width > 0);
+          return {
+            right: Math.max(...shown.map((r) => r.right)) <= document.documentElement.clientWidth,
+            scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          };
+        });
+        expect(room, `${locale} at ${width}`).toEqual({ right: true, scroll: true });
+      }
+  });
+
   test("the 404 page is friendly, has search and links, and asks not to be indexed", async ({
     page,
   }) => {
@@ -2588,6 +2652,8 @@ test.describe("accessibility", () => {
     "/apps/accounting/",
     "/pl/apps/manufacturing/",
     "/marketplace/",
+    "/assistant/",
+    "/fr/docs/assistant/",
   ];
 
   test("sample pages: named controls, heading order, landmarks, unique ids, image alt, language", async ({

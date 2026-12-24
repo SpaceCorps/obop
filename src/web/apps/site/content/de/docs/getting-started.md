@@ -57,11 +57,12 @@ cargo run -- serve --static web/apps/backoffice/dist
 
 1. **Eine App installieren.** Öffnen Sie _Anpassen, Module_ und dort den Reiter _Marktplatz_, und installieren Sie eine App wie Helpdesk oder Projekte. Zum Installieren und Entfernen von Apps ist die Administratorgruppe nötig. Die integrierten Apps sind bereits vorhanden, darunter Kontakte, Produkte, CRM, Verkauf, Rechnungsstellung und Konnektoren (die sechs mit einer App-Seite).
 2. **Datensätze anlegen.** Öffnen Sie eine App, wählen Sie _Neu_ und füllen Sie das Formular aus. Listen, Boards und die Seitenleiste werden aus der Beschreibung der App erzeugt.
-3. **Einen Agenten einladen.** Für Agent-Tokens gibt es noch keine Oberfläche. Melden Sie sich über die REST-API an und [erstellen Sie ein Agent-Token](/docs/agents/tokens/), dann [verbinden Sie sich über MCP](/docs/agents/mcp/) oder nutzen [REST](/docs/agents/rest/).
+3. **Einen Agenten einladen.** Öffnen Sie _Anpassen, Sicherheit_ und [erstellen Sie ein Agent-Token](/docs/agents/tokens/), dann [verbinden Sie sich über MCP](/docs/agents/mcp/) oder nutzen Sie [REST](/docs/agents/rest/).
 
 ## Wie es weitergeht
 
 - Lernen Sie die Bausteine unter [Konzepte](/docs/concepts/) kennen.
 - Stöbern Sie in den [Apps](/apps/) und installieren Sie die, die Sie brauchen, über _Anpassen_ oder auf der Kommandozeile mit `obop modules install-from helpdesk`.
 - Richten Sie einen Agenten ein: [Überblick über KI-Agenten](/docs/agents/).
+- Fragen Sie den Assistenten im Backoffice: [Den KI-Assistenten benutzen](/docs/assistant/).
 - Schreiben Sie Ihre eigene App: [Referenz zum Modul-Manifest](/docs/reference/module-manifest/).

@@ -53,6 +53,7 @@ export const es: Messages = {
   nav: [
     { label: "Aplicaciones", href: "/apps/" },
     { label: "Plataforma", href: "/platform/" },
+    { label: "Asistente", href: "/assistant/" },
     { label: "Marketplace", href: "/marketplace/" },
     { label: "Documentación", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
@@ -65,6 +66,7 @@ export const es: Messages = {
         links: [
           { label: "Aplicaciones", href: "/apps/" },
           { label: "Plataforma", href: "/platform/" },
+          { label: "Asistente de IA", href: "/assistant/" },
           { label: "Marketplace", href: "/marketplace/" },
           { label: "Precios", href: "/pricing/" },
           { label: "Novedades", href: "/changelog/" },
@@ -163,6 +165,20 @@ export const es: Messages = {
         body: "El cambio solo se realiza cuando una persona dice que sí.",
       },
     ],
+    assistantTitle: "Un asistente de IA en el back office",
+    assistantBody:
+      "Pregunta por tus registros con palabras sencillas, o di qué hay que crear o cambiar. El asistente usa los mismos comandos que tú, con tus permisos y nunca con más.",
+    assistantTicks: [
+      "Eliges uno de cuatro niveles, desde «Solo lectura» hasta «Total»",
+      "Cada cambio espera a una persona hasta que elijas un nivel que permita más, y nunca puede aprobar uno por sí mismo",
+      "No llega a los usuarios, las claves, el inicio de sesión, los RR. HH. ni las nóminas",
+      "Necesita un modelo de IA: en tu propio servidor conectas uno con tu propia clave",
+    ],
+    assistantCta: "Qué hace el asistente",
+    assistantAlt:
+      "El asistente en el back office. Una persona pregunta qué oportunidades siguen abiertas y recibe una lista de cuatro con su total. Después pide una oportunidad nueva para un café, y una tarjeta dice que ese cambio espera la aprobación.",
+    assistantCaption:
+      "El back office real con datos de ejemplo. Las respuestas de esta imagen vienen de un script, no de un modelo de IA.",
     marketTitle: "Instala lo que necesites. Sube lo que construyas.",
     marketBody:
       "Los administradores añaden módulos con un clic desde el marketplace, o suben su propio paquete. Un módulo describe sus modelos, campos y flujo de trabajo en un solo archivo y obtiene al instante la API, las herramientas para agentes, los permisos y las reglas de privacidad, igual que todo lo demás.",

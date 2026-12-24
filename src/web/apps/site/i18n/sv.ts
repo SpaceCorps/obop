@@ -53,6 +53,7 @@ export const sv: Messages = {
   nav: [
     { label: "Appar", href: "/apps/" },
     { label: "Plattform", href: "/platform/" },
+    { label: "Assistent", href: "/assistant/" },
     { label: "Marknadsplats", href: "/marketplace/" },
     { label: "Dokumentation", href: "/docs/" },
     { label: "Blogg", href: "/blog/" },
@@ -65,6 +66,7 @@ export const sv: Messages = {
         links: [
           { label: "Appar", href: "/apps/" },
           { label: "Plattform", href: "/platform/" },
+          { label: "AI-assistent", href: "/assistant/" },
           { label: "Marknadsplats", href: "/marketplace/" },
           { label: "Priser", href: "/pricing/" },
           { label: "Ändringslogg", href: "/changelog/" },
@@ -163,6 +165,20 @@ export const sv: Messages = {
         body: "Ändringen görs först när en person säger ja.",
       },
     ],
+    assistantTitle: "En AI-assistent i back office",
+    assistantBody:
+      "Fråga om dina poster med vanliga ord, eller säg vad som ska skapas eller ändras. Assistenten använder samma kommandon som du, med dina behörigheter och aldrig fler.",
+    assistantTicks: [
+      "Du väljer en av fyra nivåer, från ”Endast läsa” till ”Full”",
+      "Varje ändring väntar på en människa tills du väljer en nivå som tillåter mer, och den kan aldrig själv godkänna något",
+      "Den når inte användare, nycklar, inloggning, personal eller löner",
+      "Den behöver en AI-modell: på din egen server ansluter du en med din egen nyckel",
+    ],
+    assistantCta: "Vad assistenten gör",
+    assistantAlt:
+      "Assistenten i back office. En person frågar vilka leads som fortfarande är öppna och får en lista med fyra leads och deras summa. Sedan ber personen om ett nytt lead för ett kafé, och ett kort säger att ändringen väntar på godkännande.",
+    assistantCaption:
+      "Det riktiga back office med exempeldata. Svaren i bilden kommer från ett skript, inte från en AI-modell.",
     marketTitle: "Installera det du behöver. Ladda upp det du bygger.",
     marketBody:
       "Administratörer lägger till moduler med ett klick från marknadsplatsen, eller laddar upp ett eget paket. En modul beskriver sina modeller, fält och arbetsflöde i en enda fil och får direkt API, agentverktyg, behörigheter och integritetsregler som allt annat.",
