@@ -158,7 +158,7 @@ description = "autonomy_get: nivån från 0 till 3; autonomy_set: nivån som ska
 
 [labels.sv.model.ai.field.label]
 label = "Benämning"
-description = "Nivåns namn: Endast läsa, Läsa och föreslå, Assistent eller Fullständig"
+description = "Nivåns namn: Endast läsning, Läsning och utkast, Assistent eller Fullständig"
 
 [labels.sv.model.ai.field.description]
 label = "Beskrivning"
@@ -186,7 +186,7 @@ description = "Om agenten är på och konfigurerad, dess modell och nuvarande ni
 
 [labels.sv.model.ai.action.autonomy_get]
 label = "Hämta självständighet"
-description = "Nivån av självständighet (0 Endast läsa, 1 Läsa och föreslå, 2 Assistent, 3 Fullständig) och de fyra nivåerna med vad var och en tillåter. Endast personer"
+description = "Nivån av självständighet (0 Endast läsning, 1 Läsning och utkast, 2 Assistent, 3 Fullständig) och de fyra nivåerna med vad var och en tillåter. Endast personer"
 
 [labels.sv.model.ai.action.autonomy_set]
 label = "Ställ in självständighet"

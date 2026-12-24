@@ -100,7 +100,7 @@ description = "Vad som hände: enrol_begin, enrol_confirm, disable, reset, recov
 
 [labels.sv.model.security_event.field.actor]
 label = "Utförd av"
-description = "Vem som gjorde det: användaren, en administratör eller operatören"
+description = "Vem som gjorde det: användaren, en administratör eller den som driver servern"
 
 [labels.sv.model.security_event.field.detail]
 label = "Detalj"
