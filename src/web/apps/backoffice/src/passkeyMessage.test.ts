@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { twoFactorMessage } from "@obop/ui";
 import { passkeyMessage } from "./Passkeys.tsx";
 import type { Failure } from "./passkeys.ts";

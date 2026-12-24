@@ -10,7 +10,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
-import { updateSettings, type ModuleMeta, type Settings } from "./api.ts";
+import {
+  resetDamagedSettings,
+  settingsLimit,
+  updateSettings,
+  type ModuleMeta,
+  type Settings,
+} from "./api.ts";
 import type { App } from "./Chrome.tsx";
 import { Customize } from "./Customize.tsx";
 import { AiSettings } from "./ai/AiSettings.tsx";
@@ -31,6 +37,14 @@ let readFails: number | null;
 let writeFails: number | null;
 /** The server takes a turn of the event loop to answer `setting.get`, so two readers can overlap. */
 let slowRead: boolean;
+/** So many calls are taken and never answered: only the caller can end them. */
+let hangs: number;
+
+/** What a server that hangs gives: nothing, until the caller gives up. */
+const never = (init?: RequestInit) =>
+  new Promise<Response>((_, reject) =>
+    init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+  );
 
 const json = (code: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -54,6 +68,7 @@ beforeEach(async () => {
   readFails = null;
   writeFails = null;
   slowRead = false;
+  hangs = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -62,6 +77,10 @@ beforeEach(async () => {
       const command = `${m[1]}.${m[2]}`;
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
       calls.push({ command, body });
+      if (hangs > 0) {
+        hangs--;
+        return never(init);
+      }
       switch (command) {
         case "setting.get":
           if (slowRead) await new Promise((r) => setTimeout(r, 0));
@@ -170,6 +189,37 @@ describe("updateSettings", () => {
     }
   });
 
+  it("gives up on a call that is never answered, so the next save is not held back", async () => {
+    const usual = settingsLimit.ms;
+    settingsLimit.ms = 30;
+    try {
+      hangs = 1; // the read of the first
+      const first = updateSettings("tok", () => ({ language: "sv" }));
+      const second = updateSettings("tok", () => ({ language: "fi" }));
+      expect((await first).kind).toBe("error");
+      expect((await second).kind).toBe("ok");
+      expect(JSON.parse(stored).language).toBe("fi");
+      calls = [];
+      slowRead = false;
+      const third = updateSettings("tok", () => {
+        hangs = 1; // the save of the third
+        return { language: "es" };
+      });
+      const fourth = updateSettings("tok", () => ({ currency: "SEK" }));
+      expect((await third).kind).toBe("error");
+      expect((await fourth).kind).toBe("ok");
+      // It was asked once: a call that ran out of time is not repeated.
+      expect(calls.map((c) => c.command)).toEqual([
+        "setting.get",
+        "setting.update",
+        "setting.get",
+        "setting.update",
+      ]);
+    } finally {
+      settingsLimit.ms = usual;
+    }
+  });
+
   it("says so when the save is refused, and changes nothing it did not send", async () => {
     writeFails = 403;
     const r = await updateSettings("tok", () => ({ language: "sv" }));
@@ -202,6 +252,49 @@ describe("updateSettings", () => {
   });
 });
 
+describe("settings that cannot be read", () => {
+  it("are replaced by the defaults when an administrator asks for it", async () => {
+    for (const text of ["not json at all", "[]", "null", '"text"', ""]) {
+      stored = text;
+      const r = await resetDamagedSettings("tok");
+      expect(r, text).toEqual({ kind: "ok", settings: {} });
+      expect(stored, text).toBe("{}");
+    }
+    // Every writer works again.
+    expect((await updateSettings("tok", () => ({ language: "fi" }))).kind).toBe("ok");
+    expect(JSON.parse(stored)).toEqual({ language: "fi" });
+  });
+
+  it("are never emptied when they turn out to be readable, or when nobody knows", async () => {
+    expect(await resetDamagedSettings("tok")).toEqual({ kind: "ok", settings: held() });
+    readFails = 500;
+    expect((await resetDamagedSettings("tok")).kind).toBe("error");
+    readFails = null;
+    expect(updates()).toEqual([]);
+    expect(JSON.parse(stored)).toEqual(held());
+  });
+
+  it("are said in Customize, with the way out, and it asks first", async () => {
+    stored = "not json at all";
+    const onSettings = vi.fn();
+    await openCustomize("theme", { onSettings, damaged: true });
+    expect(document.body.textContent).toContain("The settings of this instance cannot be read");
+    await click(button("Start again from the defaults"));
+    expect(updates()).toEqual([]);
+    writeFails = 500;
+    await click(button("Start again"));
+    expect(document.querySelector("[role=alertdialog] [role=alert]")?.textContent).toBe(
+      "Could not save",
+    );
+    writeFails = null;
+    calls = [];
+    await click(button("Start again"));
+    expect(sent()).toEqual({});
+    expect(onSettings).toHaveBeenCalledWith({});
+    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+  });
+});
+
 const none = () => {};
 
 /** Customize on one tab, as an administrator, with a copy of the settings that knows nothing. */
@@ -209,6 +302,7 @@ async function openCustomize(
   tab: string,
   extra: {
     apps?: App[];
+    damaged?: boolean;
     onSettings?: (s: Settings) => void;
     notify?: (t: string, k?: string) => void;
   } = {},
@@ -222,6 +316,7 @@ async function openCustomize(
       apps={extra.apps ?? []}
       modules={[]}
       settings={{}}
+      settingsDamaged={extra.damaged}
       isAdmin
       me="ann@example.test"
       modulesRoute={{ tab: "installed", id: "", panel: "overview" }}
@@ -289,6 +384,25 @@ describe("Customize, with a page that loaded the settings before the AI was chan
       hidden: ["crm"],
     });
     expect(body.mystery).toEqual({ keep: ["me"] });
+  });
+
+  it("a colour is saved once, when the choice is made, and shown on the way", async () => {
+    await openCustomize("apps", { apps: [crm] });
+    const colour = document.querySelector<HTMLInputElement>('input[type="color"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    // A drag through the picker: the browser sends `input` for each step, and `change` at the end.
+    for (const step of ["#111111", "#222222", "#333333"]) {
+      await act(async () => {
+        setValue.set!.call(colour, step);
+        colour.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settled();
+      expect(colour.value).toBe(step);
+    }
+    expect(updates()).toEqual([]);
+    await act(async () => void colour.dispatchEvent(new Event("change", { bubbles: true })));
+    await settled();
+    expect(sent()).toEqual({ ...held(), apps: { colors: { crm: "#333333" } } });
   });
 
   it("'Reset the launcher' empties the layout and nothing else", async () => {

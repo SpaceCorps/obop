@@ -13,7 +13,11 @@ import { FormBody } from "./FormBody.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const field = (name: string, kind: string, extra: Partial<FieldMeta> = {}): FieldMeta => ({
+const field = (
+  name: string,
+  kind: FieldMeta["kind"],
+  extra: Partial<FieldMeta> = {},
+): FieldMeta => ({
   name,
   kind,
   description: "",
@@ -102,15 +106,18 @@ describe("FieldInput with a prefix", () => {
     expect(boxes().length).toBe(0);
   });
 
-  it.each(["longtext", "bool", "file", "image"])("never draws a box for %s", async (kind) => {
-    expect(PREFIXED_KINDS.has(kind)).toBe(false);
-    await render(
-      <FieldFormProvider value={{ model: people, peek: () => undefined, fill: () => {} }}>
-        {input(field("f", kind))}
-      </FieldFormProvider>,
-    );
-    expect(boxes().length).toBe(0);
-  });
+  it.each(["longtext", "bool", "file", "image"] as const)(
+    "never draws a box for %s",
+    async (kind) => {
+      expect(PREFIXED_KINDS.has(kind)).toBe(false);
+      await render(
+        <FieldFormProvider value={{ model: people, peek: () => undefined, fill: () => {} }}>
+          {input(field("f", kind))}
+        </FieldFormProvider>,
+      );
+      expect(boxes().length).toBe(0);
+    },
+  );
 
   it("keeps a text field's counter outside the box", async () => {
     await render(input(field("f", "text", { max_length: 20 }), { value: "x".repeat(19) }));

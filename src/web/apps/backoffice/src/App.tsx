@@ -119,6 +119,11 @@ export function App() {
   const [email, setEmail] = useState(() => read("obop-user"));
   const [modules, setModules] = useState<ModuleMeta[]>([]);
   const [settings, setSettings] = useState<Settings>({});
+  // What the server holds as settings is no JSON object: the page is drawn from the defaults, as the
+  // server's own readers do, and Customize says so.
+  const [settingsDamaged, setSettingsDamaged] = useState(false);
+  // The instance theme the page was last drawn with, as text.
+  const drawnTheme = useRef<string | undefined>(undefined);
   const [ready, setReady] = useState(false);
   // The first read of the metadata failed (no connection, or the server answered with an error).
   const [loadFailed, setLoadFailed] = useState(false);
@@ -179,8 +184,10 @@ export function App() {
     if (m === null) return signOut();
     // A read of the instance settings that failed is a failed load too: the language, the currency
     // and the theme would otherwise be drawn from defaults, and every screen that shows a setting
-    // (the assistant's autonomy among them) would show the default as if it were the choice.
-    if (m === "failed" || (m !== "enrolment" && m !== "password" && s.kind === "error")) {
+    // (the assistant's autonomy among them) would show the default as if it were the choice. A
+    // damaged text is another matter: trying again does not help, and nobody would get in.
+    const settingsFailed = s.kind === "error" && !s.damaged;
+    if (m === "failed" || (m !== "enrolment" && m !== "password" && settingsFailed)) {
       // Keep what is on screen after a failed refresh; show the recovery screen on a first load.
       setLoadFailed(true);
       return;
@@ -206,6 +213,8 @@ export function App() {
     }
     setModules(m);
     setSettings(settingsRead);
+    setSettingsDamaged(s.kind === "error" && !!s.damaged);
+    drawnTheme.current = JSON.stringify(settingsRead.theme);
     applyTheme(resolveTheme(settingsRead.theme));
     setReady(true);
   }, [token, signOut, sessions]);
@@ -266,10 +275,15 @@ export function App() {
   useHostNotices(notify);
 
   // What a writer of the settings saved, as the server holds it now: the page's copy follows, and
-  // the theme is drawn again from it. The writers read the settings afresh before they save, so
-  // this copy is for drawing only, never the base of a save.
+  // the theme is drawn again when it is another one. A theme somebody is trying out (Customize,
+  // Theme) stays when only another setting was saved. The writers read the settings afresh before
+  // they save, so this copy is for drawing only, never the base of a save.
   const applySettings = useCallback((s: Settings) => {
     setSettings(s);
+    setSettingsDamaged(false);
+    const theme = JSON.stringify(s.theme);
+    if (theme === drawnTheme.current) return;
+    drawnTheme.current = theme;
     applyTheme(resolveTheme(s.theme));
   }, []);
   // A new page clears what an older one said; a toast from the last moment (the save that moved
@@ -528,6 +542,7 @@ export function App() {
                   apps={apps}
                   modules={modules}
                   settings={settings}
+                  settingsDamaged={settingsDamaged}
                   isAdmin={isAdmin}
                   me={email}
                   modulesRoute={parseModulesRoute(route)}

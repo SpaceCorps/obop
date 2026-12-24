@@ -12,6 +12,7 @@ import {
   type InputHTMLAttributes,
   type ReactElement,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
@@ -296,7 +297,8 @@ export function Select({
   );
 }
 
-export type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps;
+export type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> &
+  FieldProps & { ref?: Ref<HTMLTextAreaElement> };
 
 export function Textarea({ label, hint, error, id, required, className, ...rest }: TextareaProps) {
   const { base, describedBy } = useFieldIds(id, hint, error);
