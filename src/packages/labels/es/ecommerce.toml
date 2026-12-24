@@ -461,7 +461,7 @@ description = "Contador de usos por cliente en el que se contó este pedido, par
 
 [labels.es.model.ecommerce_order.field.country]
 label = "País"
-description = "Código de país de dos letras de la dirección de entrega, que decide el tipo impositivo"
+description = "Código de país de dos letras de la dirección de entrega, que determina el tipo impositivo"
 
 [labels.es.model.ecommerce_order.field.tax_summary]
 label = "Líneas de impuesto"

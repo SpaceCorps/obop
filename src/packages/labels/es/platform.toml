@@ -613,7 +613,7 @@ description = "Volver a activar una cuenta desactivada. Los accesos revocados po
 
 [labels.es.model.device]
 name = "Dispositivo"
-description = "Un teléfono o tableta en el que una aplicación móvil tiene la sesión iniciada: se crea cuando la aplicación inicia sesión y termina al revocarlo. Cada persona ve, renombra y revoca sus propios dispositivos; los administradores de dispositivos, todos; la propia aplicación solo ve su dispositivo y cierra su sesión"
+description = "Un teléfono o tableta en el que una aplicación móvil tiene la sesión iniciada: se crea cuando la aplicación inicia sesión y termina al revocarlo. Cada persona ve, renombra y revoca sus propios dispositivos; los administradores de dispositivos, todos; la propia aplicación solo ve su dispositivo y solo puede cerrar la sesión de este"
 
 [labels.es.model.device.field.user]
 label = "Usuario"
@@ -1077,7 +1077,7 @@ description = "Entrada de import: la línea de la herramienta de hash para la cl
 
 [labels.es.model.service_key.field.unchecked]
 label = "Sin comprobar"
-description = "Entrada de import: true para un hash sin más que nadie ha comprobado"
+description = "Entrada de import: true para un hash suelto que nadie ha comprobado"
 
 [labels.es.model.service_key.field.key]
 label = "Clave"

@@ -9,7 +9,7 @@ plural = "Proveedores"
 description = "Condiciones de compra de un contacto al que compras"
 
 [labels.es.model.purchase_vendor.field.party_id]
-label = "Contacto"
+label = "Tercero"
 description = "La ficha de contacto del proveedor"
 
 [labels.es.model.purchase_vendor.field.vendor_reference]

@@ -7,7 +7,7 @@ summary = "Un asistente que trabaja con tus propios permisos: lee, prepara borra
 
 [labels.es.model.ai_session]
 name = "Sesión"
-description = "El chat de una persona con el agente. Solo su propietario lo ve: nadie más lo lee, modifica ni elimina, ni siquiera un administrador. Al eliminarlo se eliminan para siempre sus mensajes y la tabla sellada de sus tokens de enmascaramiento. list y search aceptan q: palabras que contengan el título o un mensaje"
+description = "El chat de una persona con el agente. Solo su propietario lo ve: nadie más lo lee, modifica ni elimina, ni siquiera un administrador. Al eliminarlo se eliminan para siempre sus mensajes y la tabla sellada de sus tokens de enmascaramiento. list y search aceptan q: palabras que aparezcan en el título o en un mensaje"
 
 [labels.es.model.ai_session.field.title]
 label = "Título"
@@ -180,7 +180,7 @@ description = "Decir algo al agente y obtener su respuesta: indica un texto y, p
 
 [labels.es.model.ai.action.status]
 label = "Estado"
-description = "Dice si el agente está activado y configurado, qué modelo usa y el nivel de autonomía actual. Solo para personas"
+description = "Indica si el agente está activado y configurado, qué modelo usa y el nivel de autonomía actual. Solo para personas"
 
 [labels.es.model.ai.action.autonomy_get]
 label = "Consultar autonomía"

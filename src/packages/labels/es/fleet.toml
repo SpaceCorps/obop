@@ -120,7 +120,7 @@ description = "Un trabajo de mantenimiento, reparación o inspección de un veh�
 
 [labels.es.model.fleet_vehicle_service.field.vehicle_id]
 label = "Vehículo"
-description = "El vehículo al que se refiere el trabajo"
+description = "El vehículo en el que se hace el trabajo"
 
 [labels.es.model.fleet_vehicle_service.field.kind]
 label = "Tipo"

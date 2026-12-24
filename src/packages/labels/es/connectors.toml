@@ -493,7 +493,7 @@ description = "Por qué falló, sin contenido"
 
 [labels.es.model.data_flow_log]
 name = "Registro de flujos de datos"
-description = "Registro en el que solo se añade, con cada flujo: cuándo, qué, cuántos, qué campos, cómo se trataron y un hash del contenido; nunca el contenido"
+description = "Registro de cada flujo, al que solo se pueden añadir entradas: cuándo, qué, cuántos, qué campos, cómo se trataron y un hash del contenido; nunca el contenido"
 
 [labels.es.model.data_flow_log.field.connection]
 label = "Conexión"

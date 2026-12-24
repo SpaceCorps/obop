@@ -18,7 +18,7 @@ description = "Nombre de la receta, por ejemplo Montaje estándar"
 
 [labels.es.model.manufacturing_bom.field.quantity]
 label = "Cantidad"
-description = "Unidades de producto terminado que se obtienen cada vez"
+description = "Unidades de producto terminado que se obtienen en cada fabricación"
 
 [labels.es.model.manufacturing_bom.field.instructions]
 label = "Instrucciones"
@@ -43,7 +43,7 @@ description = "El producto que se consume"
 
 [labels.es.model.manufacturing_bom_line.field.quantity]
 label = "Cantidad"
-description = "Unidades del componente que se usan cada vez"
+description = "Unidades del componente que se usan en cada fabricación"
 
 [labels.es.model.manufacturing_order]
 name = "Orden de fabricación"

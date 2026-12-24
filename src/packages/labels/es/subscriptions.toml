@@ -1,7 +1,7 @@
 [labels.es.module]
 name = "Suscripciones"
-description = "Planes recurrentes y suscripciones de clientes con un flujo de en prueba, activa, impagada y cancelada. Registra la fecha de la próxima factura; no crea facturas por sí solo."
-summary = "Planes recurrentes y suscripciones de clientes con un flujo de en prueba, activa, impagada y cancelada."
+description = "Planes recurrentes y suscripciones de clientes con los estados en prueba, activa, impagada y cancelada. Registra la fecha de la próxima factura; no crea facturas por sí solo."
+summary = "Planes recurrentes y suscripciones de clientes con los estados en prueba, activa, impagada y cancelada."
 
 [labels.es.model.subscriptions_plan]
 name = "Plan"

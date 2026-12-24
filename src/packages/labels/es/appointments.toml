@@ -100,7 +100,7 @@ description = "Cancelar una cita programada"
 confirm = "¿Cancelar esta cita? Después ya no se podrá modificar."
 
 [labels.es.model.appointments_appointment.action.mark_no_show]
-label = "Marcar como no presentada"
+label = "Marcar que no se presentó"
 description = "Registrar que el asistente no se presentó"
 confirm = "¿Registrar que el asistente no se presentó?"
 
