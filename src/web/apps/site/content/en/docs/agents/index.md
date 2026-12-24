@@ -35,6 +35,6 @@ An **agent** is anything that acts on obop with an agent token: an MCP client su
 
 - Built: scoped tokens and the screen to create and revoke them, masking and restore, approval plans and the approvals inbox, MCP over stdio and over HTTP at `/mcp`, REST and the CLI.
 - Built, but tried only against our own test client and automated tests, not against Claude Desktop, claude.ai or Claude Code: the browser sign-in (OAuth) for MCP clients.
-- Not built yet: agent tokens that expire by themselves, and a way for an administrator to revoke another person's token. Each person revokes their own under _Customize, Security, Agent tokens_; an app connected through the browser sign-in is revoked under _Customize, Security, Connected apps_.
+- Not built yet: an end date that you can set on an agent token, and a way for an administrator to revoke another person's token. Each person revokes their own under _Customize, Security, Agent tokens_; an app connected through the browser sign-in is revoked under _Customize, Security, Connected apps_.
 
 See [Example workflows](/docs/agents/workflows/) for prompts and flows to start from, and [Troubleshooting](/docs/agents/troubleshooting/) when something does not work.
