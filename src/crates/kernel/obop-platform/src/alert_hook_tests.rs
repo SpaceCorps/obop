@@ -116,14 +116,32 @@ fn each_way_a_webhook_is_refused_tells_the_address() {
         send(&p, body, &sig);
         assert_eq!(texts(&s, 1), [said(told::WEBHOOK_REFUSED)], "{body}");
     }
-    // One that is only not ours is no fault.
+    // One that is only not ours is no fault, and a request without any signature is not from
+    // Stripe: a stranger who tries the address wakes nobody.
     let s = serve(|_| ok("ok"));
     let (p, _) = platform_on(obop_storage::open("memory:").unwrap());
     p.configure_with(&env(Some(&s)), "127.0.0.1:0").unwrap();
     p.set_billing(Some(Arc::new(FakeStripe::new())));
     let other = json!({"id": "evt_3", "type": "customer.created"}).to_string();
     send(&p, &other, &FakeStripe::signed(&other, now()));
+    assert!(p.stripe_webhook(&|_| None, other.as_bytes()).is_err());
     texts(&s, 0);
+}
+
+#[test]
+fn a_webhook_that_cannot_be_applied_tells_the_address() {
+    let s = serve(|_| ok("ok"));
+    let (flaky, backend) = obop_storage::testing::Flaky::memory();
+    let (p, _) = platform_on(backend);
+    p.configure_with(&env(Some(&s)), "127.0.0.1:0").unwrap();
+    p.set_billing(Some(Arc::new(FakeStripe::new())));
+    let paid = json!({"id": "evt_4", "type": "checkout.session.completed", "data": {"object": {
+        "client_reference_id": "i-1", "customer": "cus_1", "subscription": "sub_1",
+        "mode": "subscription", "payment_status": "paid"}}})
+    .to_string();
+    flaky.fail_gets_of(TABLE, "no space left on the device");
+    send(&p, &paid, &FakeStripe::signed(&paid, now()));
+    assert_eq!(texts(&s, 1), [said(told::WEBHOOK_NOT_APPLIED)]);
 }
 
 #[test]

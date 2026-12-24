@@ -43,8 +43,10 @@ impl PlatformApi for Plane {
     fn counts(&self) -> Option<PlaneCounts> {
         Some(PlaneCounts {
             webhooks: vec![("applied", 2), ("failed", 0)],
+            setup_attempts_failed: vec![("yes", 8), ("no", 0)],
             setups_failed: vec![("yes", 1), ("no", 0)],
             signups_refused: 3,
+            alerts: vec![("late_payment", 1)],
         })
     }
     fn gauges(&self) -> Option<PlaneGauges> {
@@ -55,6 +57,7 @@ impl PlatformApi for Plane {
             instances: vec![("running", 1 + self.readings.fetch_add(1, Ordering::Relaxed))],
             key_changes_waiting: 1,
             key_change_oldest_age: 90,
+            subscription_ends_waiting: 2,
             trial_places: Some((2, 5)),
             comparisons: vec![("services", 60)],
             differences: vec![("services", 1)],
@@ -180,12 +183,15 @@ async fn the_control_plane_serves_what_it_counts_about_its_own_work() {
         "# TYPE obop_platform_webhooks_total counter",
         "obop_platform_webhooks_total{result=\"applied\"} 2",
         "obop_platform_webhooks_total{result=\"failed\"} 0",
+        "obop_platform_setup_attempts_failed_total{paid=\"yes\"} 8",
         "obop_platform_setups_failed_total{paid=\"yes\"} 1",
         "obop_platform_signups_refused_total 3",
+        "obop_platform_alerts_total{about=\"late_payment\"} 1",
         "# TYPE obop_platform_instances gauge",
         "obop_platform_instances{status=\"running\"} 1",
         "obop_platform_key_changes_waiting 1",
         "obop_platform_key_change_oldest_age_seconds 90",
+        "obop_platform_subscription_ends_waiting 2",
         "obop_platform_trial_places_used 2",
         "obop_platform_trial_places 5",
         "obop_platform_comparison_age_seconds{what=\"services\"} 60",

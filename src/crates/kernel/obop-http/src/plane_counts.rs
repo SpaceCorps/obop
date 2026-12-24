@@ -16,10 +16,15 @@ use std::fmt::Write;
 pub struct PlaneCounts {
     /// The webhooks of Stripe, by what became of them.
     pub webhooks: Vec<(&'static str, u64)>,
+    /// The attempts at setting an instance up that failed, by whether it was paid for (`yes` or
+    /// `no`). A paid one is tried six times.
+    pub setup_attempts_failed: Vec<(&'static str, u64)>,
     /// The set-ups that were given up, by whether the instance was paid for (`yes` or `no`).
     pub setups_failed: Vec<(&'static str, u64)>,
     /// The sign-ups refused by the limit of the client address.
     pub signups_refused: u64,
+    /// The `ALERT` lines, by what they are about.
+    pub alerts: Vec<(&'static str, u64)>,
 }
 
 /// What the records say now. Reading it goes through every instance, so one reading is shared
@@ -32,6 +37,8 @@ pub struct PlaneGauges {
     pub key_changes_waiting: u64,
     /// How long the oldest of those changes has waited, in seconds (0 when none waits).
     pub key_change_oldest_age: u64,
+    /// The instances whose subscription still has to be ended at Stripe.
+    pub subscription_ends_waiting: u64,
     /// The places of the free trial that are taken and the places there are, while it is offered.
     pub trial_places: Option<(u64, u64)>,
     /// The comparisons this control plane runs, and the seconds since each one last succeeded.
@@ -72,9 +79,17 @@ fn render_counts(t: &mut String, c: &PlaneCounts) {
         t,
         "obop_platform_webhooks_total",
         "counter",
-        "Webhooks of Stripe by what became of them: applied, ignored (a type obop does not use), repeated (applied before), unmatched (no instance it belongs to), wrong_mode (test and live mixed up), bad_signature, malformed, unavailable (the database was busy, Stripe sends it again), failed (not applied, Stripe sends it again) or not_set_up (this control plane has no Stripe settings).",
+        "Webhooks of Stripe by what became of them: applied, ignored (a type obop does not use), repeated (applied before), unmatched (no instance it belongs to), wrong_mode (test and live mixed up), bad_signature, malformed, unavailable (the database was busy, Stripe sends it again), failed (not applied, Stripe sends it again), not_set_up (this control plane has no Stripe settings) or unsigned (no signature at all: not sent by Stripe).",
         "result",
         &c.webhooks,
+    );
+    series(
+        t,
+        "obop_platform_setup_attempts_failed_total",
+        "counter",
+        "Attempts at setting an instance up that failed, by whether it was paid for (a paid one is tried six times within about an hour).",
+        "paid",
+        &c.setup_attempts_failed,
     );
     series(
         t,
@@ -91,6 +106,14 @@ fn render_counts(t: &mut String, c: &PlaneCounts) {
         "Sign-ups refused by the limit of the client address (OBOP_PLATFORM_SIGNUPS_PER_HOUR).",
         "",
         &[("", c.signups_refused)],
+    );
+    series(
+        t,
+        "obop_platform_alerts_total",
+        "counter",
+        "ALERT lines written to the log, by what they are about (a refused webhook is counted in obop_platform_webhooks_total).",
+        "about",
+        &c.alerts,
     );
 }
 
@@ -118,6 +141,14 @@ fn render_gauges(t: &mut String, g: &PlaneGauges) {
         "How long the oldest waiting change of an AI key has waited (0 when none waits).",
         "",
         &[("", g.key_change_oldest_age)],
+    );
+    series(
+        t,
+        "obop_platform_subscription_ends_waiting",
+        "gauge",
+        "Instances whose subscription still has to be ended at Stripe (the customer is charged until it is).",
+        "",
+        &[("", g.subscription_ends_waiting)],
     );
     if let Some((used, places)) = g.trial_places {
         series(

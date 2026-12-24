@@ -18,6 +18,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::SeqCst;
 
 const HOUR_MS: u64 = 3600 * 1000;
+/// The counter that lives for the hour after a comparison was started, for all processes.
+const STARTED: &str = "platform.compare:services";
 /// A service that was reported and is still there is reported once more after this long.
 const REMIND_MS: u64 = 30 * 24 * HOUR_MS;
 
@@ -65,26 +67,46 @@ impl Platform {
 
     /// Start `compare_services` when it is due, which is once an hour over all processes. It runs
     /// on a thread of its own: nothing limits how long the provider's command line tool takes,
-    /// and the reconciler has other work to do.
+    /// and the reconciler has other work to do. One that has not come back when the next is due
+    /// is said in the log, once an hour: nothing else would name the reason.
     pub(crate) fn compare_services_when_due(self: &Arc<Self>) {
-        if !self.provisioner.lists_services() || self.comparing.swap(true, SeqCst) {
+        use obop_storage::limit::allow;
+        if !self.provisioner.lists_services() {
             return;
         }
-        let due =
-            obop_storage::limit::allow(&*self.backend, "platform.compare:services", 1, HOUR_MS);
-        if !due {
+        if self.comparing.swap(true, SeqCst) {
+            if self.backend.counter_get(STARTED) == Ok(0)
+                && allow(&*self.backend, "platform.compare:hangs", 1, HOUR_MS)
+            {
+                alerts::info(
+                    "the comparison of the services at the provider with the instances has not come back for an hour: the provider's command line tool hangs, and nothing is compared until the control plane is restarted",
+                );
+            }
+            return;
+        }
+        if !allow(&*self.backend, STARTED, 1, HOUR_MS) {
             self.comparing.store(false, SeqCst);
             return;
         }
         let me = self.clone();
-        std::thread::spawn(move || {
-            let run = std::panic::AssertUnwindSafe(|| me.compare_services());
-            if let Ok(Err(e)) = std::panic::catch_unwind(run) {
-                alerts::info(&format!(
-                    "the services at the provider could not be compared with the instances: {e}"
-                ));
-            }
-            me.comparing.store(false, SeqCst);
-        });
+        let started = std::thread::Builder::new()
+            .name("obop-compare".into())
+            .spawn(move || {
+                let run = std::panic::AssertUnwindSafe(|| me.compare_services());
+                if let Ok(Err(e)) = std::panic::catch_unwind(run) {
+                    alerts::info(&format!(
+                        "the services at the provider could not be compared with the instances: {e}"
+                    ));
+                }
+                me.comparing.store(false, SeqCst);
+            });
+        if let Err(e) = started {
+            // No thread to be had: the next pass tries again.
+            self.comparing.store(false, SeqCst);
+            let _ = self.backend.counter_reset(STARTED);
+            alerts::info(&format!(
+                "the comparison of the services at the provider could not be started: {e}"
+            ));
+        }
     }
 }

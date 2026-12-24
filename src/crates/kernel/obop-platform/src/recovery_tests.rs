@@ -2657,6 +2657,73 @@ fn what_the_person_is_told_meanwhile_is_not_written_over_when_the_subscription_i
 }
 
 #[test]
+fn a_payment_that_waits_for_the_end_of_its_subscription_starts_nothing_and_is_to_be_refunded() {
+    each_backend(|name, r| {
+        let (i, _) =
+            r.p.create_instance_with(&r.tok, "one-shop", "business", 2, true)
+                .unwrap();
+        let page = r.stripe.page_of(&i.id).unwrap().id;
+        assert!(r.stripe.finish(&page, "sub_one-shop", false));
+        r.stripe
+            .tell("sub_one-shop", |s| s.status = "incomplete".into());
+        // The delayed payment failed, so the subscription is to be ended.
+        r.p.patch(
+            &i.id,
+            &[
+                ("stripe_subscription", J::from("sub_one-shop")),
+                ("billing_sync", J::from("cancel")),
+            ],
+        )
+        .unwrap();
+        // The customer pays the open invoice while Stripe is being asked, and the event of it is
+        // here before Stripe's answer is.
+        let (p, stripe) = (r.p.clone(), r.stripe.clone());
+        r.stripe.after_the_next("cancel", move || {
+            stripe.bill("sub_one-shop", obop_stripe_read::Bill::Paid);
+            sub_paid(&p, "one-shop", "too-late");
+        });
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}");
+        let f = rec(&r.p, &i.id);
+        assert_eq!(f["status"], "awaiting_payment", "{name}: nothing is set up");
+        assert_eq!(f["stripe_subscription"], "", "{name}");
+        assert_eq!(f["refund_due"], true, "{name}");
+        assert!(r.fake.created.lock().unwrap().is_empty(), "{name}");
+        let said = r.p.alerts();
+        assert_eq!(said.len(), 1, "{name}: {said:?}");
+        assert!(said[0].contains("refund due"), "{name}: {said:?}");
+        assert!(said[0].contains(&i.id), "{name}: {said:?}");
+    });
+}
+
+#[test]
+fn a_deletion_that_fails_is_an_alert_each_time_it_fails() {
+    let r = rig(RetryPolicy::instant());
+    let id = running_instance(&r);
+    let counted = |p: &Platform| {
+        let all = p.counts().alerts;
+        all.iter().find(|(w, _)| *w == "deletion_failed").unwrap().1
+    };
+    for n in 1..=2 {
+        *r.fake.delete_fail.lock().unwrap() = Some("the provider refused".into());
+        r.p.delete_instance(&r.tok, &id).unwrap();
+        until("the deletion ends", || counted(&r.p) == n);
+        idle(&r.p, &id);
+        assert_eq!(status(&r.p, &id), "failed");
+    }
+    let said = r.p.alerts();
+    assert!(
+        said.iter().all(|l| l.contains("could not be deleted")),
+        "{said:?}"
+    );
+    // The one that works says nothing.
+    *r.fake.delete_fail.lock().unwrap() = None;
+    r.p.delete_instance(&r.tok, &id).unwrap();
+    until("deleted", || status(&r.p, &id) == "deleted");
+    idle(&r.p, &id);
+    assert_eq!(counted(&r.p), 2);
+}
+
+#[test]
 fn a_subscription_that_is_paid_for_at_the_last_moment_is_not_cancelled() {
     each_backend(|name, r| {
         // Two instances whose delayed payment failed: both subscriptions are to be ended.

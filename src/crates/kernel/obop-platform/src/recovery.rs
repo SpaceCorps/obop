@@ -360,6 +360,7 @@ impl Platform {
     /// the sentence `told` (one of `alerts::told`).
     pub(crate) fn alert(&self, told: &'static str, what: String) {
         let line = crate::alerts::alert(&what);
+        self.counts.alert(told);
         self.tell(told);
         let mut a = self
             .alerts
@@ -572,6 +573,7 @@ impl Platform {
             .unwrap_or("")
             .is_empty();
         eprintln!("platform: setting up instance {id} failed (attempt {n}): {reason}");
+        self.counts.attempt_failed(paid);
         self.clean_up_attempt(id);
         let policy = self.retry_policy();
         let at = self.clock();
@@ -779,6 +781,12 @@ impl Platform {
                 patch.insert("error".into(), J::from(DELETE_FAILED));
                 patch.insert("admin_hash".into(), J::from(""));
                 self.finish_record(id, &patch);
+                // The record says `failed`, as after a set-up that was cleaned up, so nothing
+                // else tells that something was left standing.
+                self.alert(
+                    told::DELETION_FAILED,
+                    format!("instance {id} could not be deleted: its service or its database may still be there, and a subscription behind it is not ended"),
+                );
             }
         }
         if deleted {

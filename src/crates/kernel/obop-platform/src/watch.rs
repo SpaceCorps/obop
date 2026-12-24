@@ -2,16 +2,18 @@
 //! PROPOSED; `docs/ISSUES.md` Z38 and AA4; `docs/DEPLOY.md` "Watching the control plane").
 //!
 //! Two kinds of numbers. [`Counts`] is what this process has seen happen since it started: the
-//! webhooks of Stripe by what became of them, the set-ups that were given up, the sign-ups that a
-//! limit refused. [`Platform::gauges`] is what the records say now: the instances by status, the
-//! changes of an AI key that wait and how long the oldest has, the places of the free trial that
-//! are taken, and how long ago each comparison of the records with the other side last succeeded
-//! and what it found.
+//! webhooks of Stripe by what became of them, the attempts at a set-up that failed and the set-ups
+//! that were given up, the sign-ups that a limit refused, the alerts by what they are about.
+//! [`Platform::gauges`] is what the records say now: the instances by status, the changes of an AI
+//! key that wait and how long the oldest has, the subscriptions that still have to be ended, the
+//! places of the free trial that are taken, and how long ago each comparison of the records with
+//! the other side last succeeded and what it found.
 //!
 //! No name, no address and no id is in any of them. The words a number is counted under are the
 //! ones written in this file, so the number of series is fixed too: a status that this file does
 //! not know is counted under `other`.
 
+use crate::alerts::told;
 use crate::{Platform, TABLE, billing, status_of, trial};
 use obop_http::plane_counts::{PlaneCounts, PlaneGauges};
 use obop_http::platform_billing::HookError;
@@ -39,10 +41,12 @@ pub(crate) enum Webhook {
     Failed,
     /// This control plane has no Stripe settings.
     NotSetUp,
+    /// It carried no signature at all, so it was not Stripe that sent it.
+    Unsigned,
 }
 
 impl Webhook {
-    const ALL: [(Webhook, &'static str); 10] = [
+    const ALL: [(Webhook, &'static str); 11] = [
         (Webhook::Applied, "applied"),
         (Webhook::Ignored, "ignored"),
         (Webhook::Repeated, "repeated"),
@@ -53,6 +57,7 @@ impl Webhook {
         (Webhook::Unavailable, "unavailable"),
         (Webhook::Failed, "failed"),
         (Webhook::NotSetUp, "not_set_up"),
+        (Webhook::Unsigned, "unsigned"),
     ];
 
     /// The event `kind` was applied, or it found nothing it belongs to.
@@ -80,18 +85,40 @@ impl Webhook {
 #[derive(Default)]
 pub(crate) struct Counts {
     webhooks: [AtomicU64; Webhook::ALL.len()],
+    attempts_failed_paid: AtomicU64,
+    attempts_failed_free: AtomicU64,
     setups_failed_paid: AtomicU64,
     setups_failed_free: AtomicU64,
     signups_refused: AtomicU64,
+    alerts: [AtomicU64; told::COUNTED.len()],
 }
 
 impl Counts {
-    pub(crate) fn webhook(&self, outcome: &Result<Webhook, HookError>) {
+    /// `signed`: the request had a `Stripe-Signature` header, whatever stood in it.
+    pub(crate) fn webhook(&self, outcome: &Result<Webhook, HookError>, signed: bool) {
         let w = match outcome {
+            _ if !signed => Webhook::Unsigned,
             Ok(w) => *w,
             Err(e) => Webhook::of_error(e),
         };
         self.webhooks[w as usize].fetch_add(1, Relaxed);
+    }
+
+    /// One attempt at setting an instance up failed; others may follow.
+    pub(crate) fn attempt_failed(&self, paid: bool) {
+        if paid {
+            &self.attempts_failed_paid
+        } else {
+            &self.attempts_failed_free
+        }
+        .fetch_add(1, Relaxed);
+    }
+
+    /// An alert line was written; `what` is the sentence of `alerts::told` that goes with it.
+    pub(crate) fn alert(&self, what: &str) {
+        if let Some(i) = told::COUNTED.iter().position(|(s, _)| *s == what) {
+            self.alerts[i].fetch_add(1, Relaxed);
+        }
     }
 
     /// The set-up of an instance was given up: its record says `failed`.
@@ -151,11 +178,20 @@ impl Platform {
                 .iter()
                 .map(|(w, word)| (*word, c.webhooks[*w as usize].load(Relaxed)))
                 .collect(),
+            setup_attempts_failed: vec![
+                ("yes", c.attempts_failed_paid.load(Relaxed)),
+                ("no", c.attempts_failed_free.load(Relaxed)),
+            ],
             setups_failed: vec![
                 ("yes", c.setups_failed_paid.load(Relaxed)),
                 ("no", c.setups_failed_free.load(Relaxed)),
             ],
             signups_refused: c.signups_refused.load(Relaxed),
+            alerts: told::COUNTED
+                .iter()
+                .zip(&c.alerts)
+                .map(|((_, word), n)| (*word, n.load(Relaxed)))
+                .collect(),
         }
     }
 
@@ -165,8 +201,11 @@ impl Platform {
         let all = self.backend.list(TABLE).ok()?;
         let at = self.clock();
         let mut by_status = STATUSES.map(|s| (s, 0u64));
-        let (mut waiting, mut oldest, mut trials) = (0u64, 0u64, 0u64);
+        let (mut waiting, mut oldest, mut trials, mut ends) = (0u64, 0u64, 0u64, 0u64);
         for (_, f) in &all {
+            // A deleted instance can still owe the end of its subscription, and the customer is
+            // charged until Stripe has taken it.
+            ends += u64::from(f.get("billing_sync").and_then(J::as_str) == Some("cancel"));
             let status = status_of(f);
             if status != "deleted" {
                 let i = STATUSES
@@ -204,6 +243,7 @@ impl Platform {
             instances: by_status.to_vec(),
             key_changes_waiting: waiting,
             key_change_oldest_age: oldest,
+            subscription_ends_waiting: ends,
             trial_places: self
                 .trial_policy()
                 .map(|p| (trials, p.max_instances as u64)),

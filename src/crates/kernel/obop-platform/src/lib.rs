@@ -458,16 +458,33 @@ impl Platform {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = h;
     }
 
+    fn hook(&self) -> Option<Arc<obop_alert_hook::Hook>> {
+        self.alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     /// Tell the operator's address `what`, one of the sentences of `alerts::told`. Nothing is
     /// sent when there is none, and nothing waits for it.
     fn tell(&self, what: &'static str) {
-        let hook = self
-            .alert_hook
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        if let Some(h) = hook {
+        if let Some(h) = self.hook() {
             h.tell(&self.backend, what);
+        }
+    }
+
+    /// As `tell`, for a sentence that need not follow later when it was sent a short while ago.
+    fn mention(&self, what: &'static str) {
+        if let Some(h) = self.hook() {
+            h.mention(&self.backend, what);
+        }
+    }
+
+    /// Send the address what was raised again while it was quiet about it, once that time is over
+    /// (the reconciler asks at each pass).
+    fn say_what_was_held_back(&self) {
+        if let Some(h) = self.hook() {
+            h.tell_what_was_held_back(&self.backend);
         }
     }
 
@@ -901,13 +918,20 @@ impl Platform {
     }
 
     /// Run `reconcile` at once (what a restart left is taken up now) and then every `every`,
-    /// for the life of the process. A pass that panics does not end the timer.
+    /// for the life of the process. A step that panics ends neither the timer nor the other
+    /// steps: whatever stops here is not retried by anybody until the next start.
     pub fn spawn_reconciler(self: &Arc<Self>, every: std::time::Duration) {
         let me = self.clone();
         std::thread::spawn(move || {
+            let step = |f: &dyn Fn()| {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+            };
             loop {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| me.reconcile()));
-                me.compare_services_when_due();
+                step(&|| {
+                    me.reconcile();
+                });
+                step(&|| me.compare_services_when_due());
+                step(&|| me.say_what_was_held_back());
                 std::thread::sleep(every);
             }
         });
@@ -939,14 +963,20 @@ impl Platform {
         header: &dyn Fn(&str) -> Option<String>,
         body: &[u8],
     ) -> Result<(), HookError> {
+        // Everything Stripe sends has this header, so a request without it is a stranger's: it is
+        // refused and logged like the others, and neither counts as a fault nor wakes anybody.
+        let signed = header("stripe-signature").is_some();
         let outcome = self.take_webhook(header, body);
-        self.counts.webhook(&outcome);
-        // The refusals of `billing.rs` that write an alert line.
-        if matches!(
-            outcome,
+        self.counts.webhook(&outcome, signed);
+        match outcome {
+            // The refusals of `billing.rs` that write an alert line.
             Err(HookError::Unauthorized | HookError::Malformed) | Ok(watch::Webhook::WrongMode)
-        ) {
-            self.tell(told::WEBHOOK_REFUSED);
+                if signed =>
+            {
+                self.tell(told::WEBHOOK_REFUSED);
+            }
+            Err(HookError::Failed(_)) => self.tell(told::WEBHOOK_NOT_APPLIED),
+            _ => {}
         }
         outcome.map(drop)
     }

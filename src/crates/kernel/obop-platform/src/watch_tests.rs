@@ -102,7 +102,8 @@ fn every_webhook_is_counted_by_what_became_of_it() {
             "malformed",
             "unavailable",
             "failed",
-            "not_set_up"
+            "not_set_up",
+            "unsigned"
         ]
     );
     assert!(webhooks(&p).is_empty());
@@ -132,6 +133,9 @@ fn every_webhook_is_counted_by_what_became_of_it() {
     let event = paid("evt_paid", &i.id);
     send(&p, &event, false);
     moved("a signature that does not hold", "bad_signature");
+    // Anybody can send this one, so it is told apart from what a wrong secret looks like.
+    assert!(p.stripe_webhook(&|_| None, event.as_bytes()).is_err());
+    moved("a request with no signature", "unsigned");
     send(&p, "not json", true);
     moved("a body that is no event", "malformed");
     flaky.fail_gets_of("connector_seen", "the store did not answer");
@@ -166,6 +170,13 @@ fn every_webhook_is_counted_by_what_became_of_it() {
 }
 
 #[test]
+fn a_stranger_without_a_signature_is_no_sign_that_stripe_is_not_set_up() {
+    let (p, _) = platform();
+    assert!(p.stripe_webhook(&|_| None, b"{}").is_err());
+    assert_eq!(webhooks(&p), [("unsigned", 1)]);
+}
+
+#[test]
 fn a_set_up_that_is_given_up_is_counted_once_and_by_whether_it_was_paid_for() {
     let (p, fake) = platform();
     let stripe = Arc::new(FakeStripe::new());
@@ -174,6 +185,7 @@ fn a_set_up_that_is_given_up_is_counted_once_and_by_whether_it_was_paid_for() {
         .signup("ada@example.test", "correct horse battery")
         .unwrap();
     let failed = |p: &Platform| p.counts().setups_failed;
+    let attempts = |p: &Platform| p.counts().setup_attempts_failed;
     assert_eq!(failed(&p), [("yes", 0), ("no", 0)]);
     // Two failures that a later attempt makes good are no failed set-up.
     fake.fail_next(2, "no capacity");
@@ -185,6 +197,7 @@ fn a_set_up_that_is_given_up_is_counted_once_and_by_whether_it_was_paid_for() {
         p.get(&tok, &i.id).unwrap().status == "running"
     });
     assert_eq!(failed(&p), [("yes", 0), ("no", 0)]);
+    assert_eq!(attempts(&p), [("yes", 2), ("no", 0)], "each is counted");
     // Six in a row end it: one set-up, whatever it took.
     fake.fail_next(6, "no capacity");
     let (i, _) = p
@@ -194,6 +207,13 @@ fn a_set_up_that_is_given_up_is_counted_once_and_by_whether_it_was_paid_for() {
     until("failed", || p.get(&tok, &i.id).unwrap().status == "failed");
     until("the count", || failed(&p)[0].1 > 0);
     assert_eq!(failed(&p), [("yes", 1), ("no", 0)]);
+    assert_eq!(attempts(&p), [("yes", 8), ("no", 0)]);
+    let about = |word: &str| {
+        let all = p.counts().alerts;
+        all.iter().find(|(w, _)| *w == word).unwrap().1
+    };
+    until("the alert", || about("paid_setup_failed") == 1);
+    assert_eq!(p.counts().alerts.iter().map(|(_, n)| n).sum::<u64>(), 1);
     // One that nobody pays for fails at once, and is told apart.
     fake.fail_next(1, "no capacity");
     let (i, _) = p
@@ -202,6 +222,59 @@ fn a_set_up_that_is_given_up_is_counted_once_and_by_whether_it_was_paid_for() {
     until("failed", || p.get(&tok, &i.id).unwrap().status == "failed");
     until("the count", || failed(&p)[1].1 > 0);
     assert_eq!(failed(&p), [("yes", 1), ("no", 1)]);
+    assert_eq!(attempts(&p), [("yes", 8), ("no", 1)]);
+}
+
+#[test]
+fn every_alert_line_has_a_word_it_is_counted_under() {
+    // `Platform::alert` counts by the sentence it is given; one that is not in the list would be
+    // counted nowhere, and no rule would see it.
+    let words: std::collections::BTreeSet<&str> =
+        alerts::told::COUNTED.iter().map(|(_, w)| *w).collect();
+    assert_eq!(words.len(), alerts::told::COUNTED.len());
+    let sources = [
+        include_str!("lib.rs"),
+        include_str!("recovery.rs"),
+        include_str!("keys.rs"),
+        include_str!("strays.rs"),
+        include_str!("pay.rs"),
+        include_str!("settle.rs"),
+        include_str!("prices.rs"),
+        include_str!("subscribe.rs"),
+        include_str!("trial.rs"),
+    ];
+    // The ones the operator's address is told without an alert line.
+    let told_only = ["STARTED", "WEBHOOK_REFUSED", "WEBHOOK_NOT_APPLIED"];
+    let mut calls = 0;
+    for source in sources {
+        for name in source.split("told::").skip(1) {
+            let end = name.find(|c: char| !c.is_ascii_uppercase() && c != '_');
+            let name = &name[..end.unwrap_or(name.len())];
+            if name.is_empty() || told_only.contains(&name) {
+                continue;
+            }
+            let listed = include_str!("alerts.rs").contains(&format!("({name}, \""));
+            assert!(listed, "{name} is not in told::COUNTED");
+            calls += 1;
+        }
+    }
+    // Every file that writes an alert line is one of those above.
+    for f in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
+        let path = f.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        if !name.ends_with(".rs") || name.ends_with("_tests.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path)
+            .unwrap()
+            .replace("\r\n", "\n");
+        let writes = text.contains("self.alert(") || text.contains(".alert_once(");
+        assert!(
+            !writes || sources.iter().any(|s| s.replace("\r\n", "\n") == text),
+            "{name} writes alert lines and is not looked at here"
+        );
+    }
+    assert!(calls >= 20, "{calls}");
 }
 
 #[test]
@@ -265,7 +338,14 @@ fn the_gauges_say_what_the_records_say() {
     // A debt from before the time was kept has no age.
     add(&p, "h", &[st("past_due"), ("ai_sync", J::from("update"))]);
     add(&p, "i", &[st("something new")]);
+    // Two subscriptions still have to be ended, and one of the instances is gone already.
+    p.patch("f", &[("billing_sync", J::from("cancel"))])
+        .unwrap();
+    p.patch("g", &[("billing_sync", J::from("cancel"))])
+        .unwrap();
+    p.patch("h", &[("billing_sync", J::from(""))]).unwrap();
     let g = p.gauges().unwrap();
+    assert_eq!(g.subscription_ends_waiting, 2);
     for (status, n) in [
         ("awaiting_payment", 0),
         ("provisioning", 1),
@@ -400,8 +480,12 @@ fn the_alert_rules_use_only_series_and_words_that_are_served() {
             .next()
             .unwrap();
         for (series, rest) in series_in(expr) {
-            // The one series of these rules that every process has (`ops.rs`).
-            if series == "obop_db_up" {
+            // Every selector names the job: two control planes in one monitoring system are not
+            // added together, and an instance that is scraped as well is not taken for one.
+            let m = rest.strip_prefix("{job=\"obop-control-plane\"");
+            let m = m.unwrap_or_else(|| panic!("{name}: {series} is asked for without the job"));
+            // The two series of these rules that every process has (`ops.rs`).
+            if series == "obop_db_up" || series == "obop_http_requests_total" {
                 continue;
             }
             assert!(
@@ -411,10 +495,12 @@ fn the_alert_rules_use_only_series_and_words_that_are_served() {
             used.insert(series);
             // A word that is asked for is one that is served: a typing error would make a rule
             // that never fires.
-            let Some(m) = rest.strip_prefix('{') else {
+            let Some((label, words)) = m[..m.find('}').unwrap()]
+                .strip_prefix(',')
+                .and_then(|l| l.split_once('='))
+            else {
                 continue;
             };
-            let (label, words) = m[..m.find('}').unwrap()].split_once('=').unwrap();
             for w in words.trim_start_matches('~').trim_matches('"').split('|') {
                 assert!(
                     served.contains(&format!("{series}{{{label}=\"{w}\"}}")),
