@@ -979,7 +979,7 @@ description = "Vem som importerade den"
 [labels.sv.model.service_account]
 name = "Tjänstekonto"
 plural = "Tjänstekonton"
-description = "Ett konto för program som anropar obop, med behörighetsgrupper och nycklar som upphör, utan lösenord och inloggning. Bara administratörer ändrar det; en agent kan bara föreslå en ändring"
+description = "Ett konto för program som gör anrop, med behörighetsgrupper och nycklar som upphör, utan lösenord och inloggning. Bara administratörer ändrar det; en agent kan bara föreslå en ändring"
 
 [labels.sv.model.service_account.field.description]
 label = "Beskrivning"
