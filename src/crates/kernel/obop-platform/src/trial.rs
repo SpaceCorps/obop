@@ -177,6 +177,7 @@ impl Platform {
         if trials.len() >= policy.max_instances {
             return Err(FULL.into());
         }
+        self.refuse_an_ending_account(&owner)?;
         self.refuse_a_held_name(&slug)?;
         // The day's count comes last: it is the only check that spends something, so a refusal
         // above leaves the person their tries.

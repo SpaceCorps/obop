@@ -272,7 +272,13 @@ pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     ) || (first_word == Some("platform")
         && matches!(
             second_word,
-            Some("upgrade-instances" | "release" | "register-instance" | "update-token")
+            Some(
+                "upgrade-instances"
+                    | "release"
+                    | "register-instance"
+                    | "update-token"
+                    | "delete-account"
+            )
         ))
     {
         apply_address_rule(&addresses_of(args));
@@ -284,6 +290,13 @@ pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     if first == "platform" && args.get(1).map(String::as_str) == Some("upgrade-instances") {
         let mut rest: Vec<String> = args[2..].to_vec();
         return Some(upgrade_instances(&mut rest).map_or_else(|c| c, |()| ExitCode::SUCCESS));
+    }
+    if first == "platform" && args.get(1).map(String::as_str) == Some("delete-account") {
+        let mut rest: Vec<String> = args[2..].to_vec();
+        return Some(
+            crate::account_end_cmd::delete_account(&mut rest)
+                .map_or_else(|c| c, |()| ExitCode::SUCCESS),
+        );
     }
     if !matches!(
         first,

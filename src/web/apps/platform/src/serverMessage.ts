@@ -129,6 +129,16 @@ const RULES: Rule[] = [
       ),
   ],
   [/^this free trial has ended$/, () => t("This free trial has ended.")],
+  // The end of an account (`obop-platform/src/account_end.rs`, D115).
+  [
+    /^an administrator account cannot be deleted here$/,
+    () => t("An administrator account cannot be deleted here."),
+  ],
+  [/^this account is being deleted$/, () => t("This account is being deleted.")],
+  [
+    /^that is not the Google account this account signs in with$/,
+    () => t("That is not the Google account you sign in with here."),
+  ],
   // An account that signs in with Google has no password to give an instance
   // (`NEEDS_INSTANCE_PASSWORD` in `obop-platform/src/lib.rs`): the form asks for one, and a page
   // that did not know it yet is told, and then asks (`needsInstancePassword`).

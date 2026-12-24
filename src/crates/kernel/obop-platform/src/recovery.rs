@@ -794,6 +794,7 @@ impl Platform {
             // The page first: a payment on it in the last moment brings a subscription along.
             self.close_page(id);
             self.cancel_subscription(id);
+            self.after_deletion(&g("owner"));
         }
     }
 
@@ -953,7 +954,7 @@ impl Platform {
         let recovered = self.recover();
         self.compare();
         self.close_pages();
-        recovered + self.reconcile_keys()
+        recovered + self.reconcile_keys() + self.go_on_with_account_ends()
     }
 }
 

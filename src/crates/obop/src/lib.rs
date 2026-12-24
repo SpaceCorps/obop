@@ -21,6 +21,9 @@ mod site_cmd;
 use site_cmd::*;
 mod platform_cmd;
 use platform_cmd::*;
+mod account_end_cmd;
+#[cfg(test)]
+mod account_end_cmd_tests;
 #[cfg(test)]
 #[path = "../tests/support/accounts.rs"]
 mod accounts;

@@ -196,7 +196,7 @@ pub fn platform(base: &str) -> J {
             "/api/platform/instances/{id}/delete": {"post": {"operationId": "deleteInstance", "summary": "Delete an instance (returns at once with status deleting)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"202": ok(json!({"$ref": "#/components/schemas/Instance"}), "Teardown started."), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
             "/api/platform/plans": {"get": {"operationId": "plans", "summary": "The hosted plans (D110, proposed: not offered or charged): price in EUR per month (no VAT is added), the most instances an account may hold (each billed as its own subscription), the AI allowance as a USD cap per budget period (30d at the proxy, which resets it on the 1st of the month, UTC) and about that many tokens, the models on the key and the rate limit. Public", "responses": {"200": {"description": "{plans: [{id, name, price_eur, currency, interval, instances, ai_cap_usd, approx_tokens, models, rpm}], google: whether Continue with Google is offered, billing: whether this control plane has Stripe set up, so that a new instance waits for its payment (false: instances are made without one), trial: the free trial that is offered or null, plans_open: whether one of the plans can be chosen now}"}}}},
             "/api/platform/google/start": {"get": {"operationId": "googleStart", "summary": "Begin Continue with Google: a 303 to Google's sign-in page (scopes openid and email, PKCE, a nonce), with a cookie that ties the sign-in to this browser. For a navigation of a browser, not for scripts. Offered when the operator set it up (the plans reply says google: true). Sixty in ten minutes for each client address", "responses": {"303": {"description": "To Google; to the same address at the site's own name when the browser is at another one; or back to /app/ with #google_error=limited or #google_error=unavailable (also when it is not set up)."}, "400": {"description": "Not a navigation of a browser."}}}},
-            "/api/platform/google/callback": {"get": {"operationId": "googleCallback", "summary": "Where Google sends the browser back. A navigation is always answered with a 303 to /app/ with #google=<one-time code> or #google_error=<cancelled|unavailable|failed|exists|another|limited|address|unverified>: never a session, an address or a text of Google's in the address. An identity is bound to an account it made, never to an account that exists (exists: one with a password; another: one that another Google account made). Not for scripts", "responses": {"303": {"description": "Back to the sign-up app."}, "400": {"description": "Not a navigation of a browser."}}}},
+            "/api/platform/google/callback": {"get": {"operationId": "googleCallback", "summary": "Where Google sends the browser back. A navigation is always answered with a 303 to /app/ with #google=<one-time code>, #google_confirm=<one-time proof> (after /google/confirm) or #google_error=<cancelled|unavailable|failed|exists|another|limited|address|unverified|not_yours>: never a session, an address or a text of Google's in the address. An identity is bound to an account it made, never to an account that exists (exists: one with a password; another: one that another Google account made). Not for scripts", "responses": {"303": {"description": "Back to the sign-up app."}, "400": {"description": "Not a navigation of a browser."}}}},
             "/api/platform/google/exchange": {"post": {"operationId": "googleExchange", "summary": "Spend the one-time code of #google=<code>, once and within a minute, with the cookie that came with the code to the browser that signed in. Answers as login does: a session token, or mfa_required with an mfa_token for an account that has two-factor on", "requestBody": json_body(json!({"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}})), "responses": {"200": ok(json!({"type": "object", "properties": {"token": {"type": "string"}}}), "A session token."), "401": error_responses()["401"].clone(), "404": {"description": "Continue with Google is not set up."}}}},
             "/api/platform/stripe/webhook": {"post": {"operationId": "stripeWebhook", "summary": "Stripe's webhook (checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, and the events of invoices and subscriptions listed in docs/DEPLOY.md). The raw body is checked against the Stripe-Signature header. An event only says where to look: what is so now is read from Stripe. An event id is written down after the event was applied; an id that was applied is answered 200 and ignored. An event that found nothing to apply to (an instance this control plane does not know, a test event for a live key or the reverse) is answered 200 as well and its id is not written down, so sending it again once the cause is gone applies it. Not for people", "responses": {"200": {"description": "Received. It does not say that the event changed something."}, "400": {"description": "The signature or the body is not valid."}, "404": {"description": "Billing is not set up."}, "503": {"description": "The database is busy; Stripe retries."}}}},
             "/api/platform/instances/{id}/billing-portal": {"post": {"operationId": "billingPortal", "summary": "A Stripe customer portal address for the instance's subscription (payment method, invoices, cancel)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": ok(json!({"type": "object", "properties": {"url": {"type": "string"}}}), "The portal address."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
@@ -215,9 +215,47 @@ pub fn platform(base: &str) -> J {
         "components": {"securitySchemes": bearer(), "schemas": {"Error": error_schema(), "Instance": instance}}
     });
     if let Some(paths) = doc["paths"].as_object_mut() {
+        paths.extend(account_end(&s));
         declare_503(paths);
     }
     doc
+}
+
+/// The paths of the control plane that end an account (D115).
+fn account_end(security: &J) -> serde_json::Map<String, J> {
+    let gone = ok(
+        json!({"type": "object", "properties": {
+            "deleted": {"type": "boolean", "description": "The account is gone already."},
+            "instances": {"type": "integer", "description": "How many of its instances have to be taken down first."}}}),
+        "Deleted, or on its way.",
+    );
+    let body = |first: &str| {
+        json_body(
+            json!({"type": "object", "required": [first], "properties": {
+            first: {"type": "string"}, "code": {"type": "string"}, "recovery_code": {"type": "string"}}}),
+        )
+    };
+    let answers = json!({"200": gone, "400": error_responses()["400"].clone(), "401": error_responses()["401"].clone(),
+        "429": {"description": "Too many wrong passwords or codes; wait a minute."}});
+    let mut with_google = answers.clone();
+    with_google["404"] = json!({"description": "Continue with Google is not set up."});
+    [
+        (
+            "/api/platform/account/delete",
+            json!({"post": {"operationId": "deleteAccount", "summary": "Delete your account and everything it has, for good: the instances with their data, then the account. Asks for the password again, and for code or recovery_code when two-factor is on. Every session ends at once and nobody can sign in to the account any more; the account itself goes when its last instance is gone, which takes minutes", "security": security, "requestBody": body("password"), "responses": answers}}),
+        ),
+        (
+            "/api/platform/google/confirm",
+            json!({"get": {"operationId": "googleConfirm", "summary": "Continue with Google once more, for a person who is signed in and wants what cannot be taken back. Ends at /app/#google_confirm=<code> (proof for ten minutes that the person was there, and no sign-in) or /app/#google_error=<word>. Makes no account. For a browser, not for a client", "responses": {"303": {"description": "To Google, or to the sign-up app with the word of the failure."}, "400": {"description": "Not a navigation of a browser."}}}}),
+        ),
+        (
+            "/api/platform/google/delete-account",
+            json!({"post": {"operationId": "deleteAccountWithGoogle", "summary": "As deleteAccount, for an account that signs in with Google and has no password: proof is the code of #google_confirm=<code>, sent with the cookie that came with it", "security": security, "requestBody": body("proof"), "responses": with_google}}),
+        ),
+    ]
+    .into_iter()
+    .map(|(path, item)| (path.to_string(), item))
+    .collect()
 }
 
 fn kind_schema(kind: &str, options: Option<&[String]>, to: Option<&str>) -> J {

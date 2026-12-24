@@ -18,6 +18,7 @@ pub(crate) mod told {
         "A customer paid for an instance that could not be set up. A refund is due.";
     pub(crate) const LATE_PAYMENT: &str = "A customer paid too late: the instance is deleted or its subscription has ended. A refund is due.";
     pub(crate) const DELETION_FAILED: &str = "An instance could not be deleted. It still runs or still holds data, and a subscription behind it is still charged.";
+    pub(crate) const ACCOUNT_DELETION_WAITS: &str = "An account that was to be deleted more than a day ago is still there: one of its instances could not be taken down.";
     pub(crate) const DELAYED_PAYMENT_FAILED: &str =
         "A delayed payment failed. Nothing was set up, and the subscription is being cancelled.";
     pub(crate) const TRIAL_PAYMENT_FAILED: &str = "A delayed payment for a free trial failed. It stays a trial, and the subscription is being cancelled.";
@@ -35,7 +36,7 @@ pub(crate) mod told {
 
     /// What `Platform::alert` can be about, and the word each is counted under in `/metrics`
     /// (`watch`). A webhook that is refused is counted by its result instead.
-    pub(crate) const COUNTED: [(&str, &str); 15] = [
+    pub(crate) const COUNTED: [(&str, &str); 16] = [
         (PAID_SETUP_FAILED, "paid_setup_failed"),
         (LATE_PAYMENT, "late_payment"),
         (SECOND_PAYMENT, "second_payment"),
@@ -49,6 +50,7 @@ pub(crate) mod told {
         (PLAN_SETTINGS_WAIT, "plan_settings_wait"),
         (UNPAID_EXPIRED, "unpaid_expired"),
         (DELETION_FAILED, "deletion_failed"),
+        (ACCOUNT_DELETION_WAITS, "account_deletion_waits"),
         (SERVICE_WITHOUT_INSTANCE, "service_without_instance"),
         (KEY_CHANGE_WAITS, "key_change_waits"),
     ];

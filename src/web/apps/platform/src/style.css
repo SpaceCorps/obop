@@ -414,6 +414,40 @@
   flex-direction: column;
   gap: var(--space-4);
 }
+/* The end of an account: its entry below the two-factor settings, and the dialog that asks. */
+.account-end-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--border);
+}
+.account-end-entry h3,
+.account-end-entry p {
+  margin: 0;
+}
+.account-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.account-end p,
+.account-end ul {
+  margin: 0;
+}
+.account-end ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-5);
+}
+.account-end li {
+  overflow-wrap: anywhere;
+}
+.account-end .google-btn {
+  inline-size: auto;
+}
 /* The trial said alone, where there is no plan to choose: a card that is not a control. */
 .plan-card.trial-alone {
   cursor: auto;

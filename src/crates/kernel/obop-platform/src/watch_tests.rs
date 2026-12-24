@@ -242,6 +242,7 @@ fn every_alert_line_has_a_word_it_is_counted_under() {
         include_str!("prices.rs"),
         include_str!("subscribe.rs"),
         include_str!("trial.rs"),
+        include_str!("account_end.rs"),
     ];
     // The ones the operator's address is told without an alert line.
     let told_only = ["STARTED", "WEBHOOK_REFUSED", "WEBHOOK_NOT_APPLIED"];

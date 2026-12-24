@@ -94,11 +94,11 @@ groups:
         annotations:
           summary: Stripe has not taken the end of a subscription for an hour. The customer is still charged.
       - alert: ObopPlatformDeletionFailed
-        expr: sum(increase(obop_platform_alerts_total{job="obop-control-plane",about="deletion_failed"}[1h])) > 0
+        expr: sum(increase(obop_platform_alerts_total{job="obop-control-plane",about=~"deletion_failed|account_deletion_waits"}[1h])) > 0
         labels:
           severity: warning
         annotations:
-          summary: An instance could not be deleted.
+          summary: An instance could not be deleted, or an account waits for one of its instances to go.
       - alert: ObopPlatformWorkStuck
         expr: max by (status) (obop_platform_instances{job="obop-control-plane",status=~"provisioning|deleting"}) > 0
         for: 2h

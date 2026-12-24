@@ -35,10 +35,12 @@ import {
   pay,
   remove,
   signup,
+  type AccountEnded,
   type AiUsage,
   type Instance,
   type PlanChoice,
 } from "./api.ts";
+import { AccountEnd, AccountEndEntry, AccountEndedNotice } from "./AccountEnd.tsx";
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
 import { GoogleButton, googleProblem, readGoogleReturn, type GoogleReturn } from "./google.tsx";
 import { NAME_MAX, checkName } from "./names.ts";
@@ -100,10 +102,13 @@ const TERMS = {
 function Auth({
   onToken,
   google,
+  ended,
 }: {
   onToken: (token: string) => void;
   /** What the address came back from Google with, when it did (`readGoogleReturn`). */
   google: GoogleReturn | null;
+  /** The person has just deleted their account. */
+  ended: AccountEnded | null;
 }) {
   // The website's "Sign in" link ends in #sign-in, and a person whom Google brought back to an
   // account that exists is told how to sign in to it: both get the form for that.
@@ -145,6 +150,11 @@ function Auth({
     returned.current = true;
     if ("error" in google) {
       setError(() => googleProblem(google.error));
+      return;
+    }
+    // They were at Google to confirm something for a session that ended meanwhile.
+    if ("confirm" in google) {
+      setError(() => t("You are not signed in"));
       return;
     }
     void (async () => {
@@ -268,6 +278,7 @@ function Auth({
             <h2>{mode === "signup" ? t("Create your account") : t("Sign in")}</h2>
             <p className="hint">{t("Create and manage obop instances from this server.")}</p>
           </div>
+          {ended && <AccountEndedNotice how={ended} />}
           {googleOn && (
             <>
               <GoogleButton />
@@ -506,7 +517,19 @@ export function App() {
   useEffect(() => {
     if (fromStripe) window.history.replaceState(null, "", window.location.pathname);
   }, [fromStripe]);
-  if (!token) return <Auth onToken={setToken} google={fromGoogle} />;
+  // An account that was deleted here: the sign-in page says so until somebody signs in.
+  const [ended, setEnded] = useState<AccountEnded | null>(null);
+  if (!token)
+    return (
+      <Auth
+        onToken={(next) => {
+          setEnded(null);
+          setToken(next);
+        }}
+        google={fromGoogle}
+        ended={ended}
+      />
+    );
   // The token is the key: nothing of one account (its instances, a name or a password half typed,
   // an error) is still on the page when somebody signs in to another one.
   return (
@@ -520,6 +543,11 @@ export function App() {
         setFromStripe(null);
         setToken("");
       }}
+      onEnded={(how) => {
+        setEnded(how);
+        setFromStripe(null);
+        setToken("");
+      }}
     />
   );
 }
@@ -530,6 +558,7 @@ function SignedIn({
   google,
   back,
   onSignOut,
+  onEnded,
 }: {
   token: string;
   /** Keep another session, or none (`""`): the person is signed out. */
@@ -540,13 +569,19 @@ function SignedIn({
   back: StripeReturn | null;
   /** The person chose to sign out (a session that ended goes through `setToken`). */
   onSignOut: () => void;
+  /** The person deleted the account. */
+  onEnded: (how: AccountEnded) => void;
 }) {
   const [instances, setInstances] = useState<Instance[]>([]);
+  // The list has been read: what is not on it is not there.
+  const [listed, setListed] = useState(false);
   const [error, setError] = useWorded();
   const [toDelete, setToDelete] = useState<Instance | null>(null);
   // The free trial a plan is being chosen for.
   const [toBuy, setToBuy] = useState<Instance | null>(null);
   const [security, setSecurity] = useState(false);
+  // The person is about to delete the account. Back from confirming it at Google, they still are.
+  const [ending, setEnding] = useState(() => google !== null && "confirm" in google);
   const [toast, setToast] = useState<string | null>(null);
   // One object for the session: the panel starts over when it is handed another one, and the QR code
   // or the recovery codes it shows once would be gone at the next poll or message of this page.
@@ -610,7 +645,10 @@ function SignedIn({
 
   const refresh = useCallback(async () => {
     const r = await list(token);
-    if (r.ok) setInstances(r.value.instances);
+    if (r.ok) {
+      setInstances(r.value.instances);
+      setListed(true);
+    }
     // Only an ended session signs the person out. A lost request or a server that is
     // restarting leaves the list as it was; the next poll asks again.
     else if (r.status === 401) setToken("");
@@ -1019,7 +1057,27 @@ function SignedIn({
               {toast}
             </p>
           )}
+          <AccountEndEntry
+            onStart={() => {
+              setSecurity(false);
+              setEnding(true);
+            }}
+          />
         </Dialog>
+      )}
+      {/* Not before it is known what the account has and how its person signs in: the dialog says
+          what goes. */}
+      {ending && listed && account && (
+        <AccountEnd
+          token={token}
+          email={account.email}
+          instances={instances}
+          hasPassword={account.password}
+          twoFactor={twoFactor}
+          proof={google && "confirm" in google ? google.confirm : null}
+          onClose={() => setEnding(false)}
+          onEnded={onEnded}
+        />
       )}
       {toBuy && (
         <TrialUpgrade
