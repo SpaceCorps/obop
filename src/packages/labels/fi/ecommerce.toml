@@ -1,33 +1,33 @@
 [labels.fi.module]
 name = "Verkkokauppa"
-description = "Verkkokauppa: luokat, tuotesivut käännöksineen, toimitustavat, alennuskoodit ja verkkotilaukset. Kun julkinen sivusto on käytössä, asiakkaat tilaavat ilman tiliä. Palvelin laskee hinnat, alennukset ja verot ja vähentää varastosaldon. Maksu tilisiirrolla, kortilla (Stripe Checkout) tai esittelynä. Hyvityksen hyväksyy pääkäyttäjä. Asiakastiedot eivät ole koskaan julkisia. Vaatii Tuotteet-paketin."
+description = "Verkkokauppa: tuoteryhmät, tuotesivut käännöksineen, toimitustavat, alennuskoodit ja verkkotilaukset. Kun julkinen sivusto on käytössä, asiakkaat tilaavat ilman tiliä. Palvelin laskee hinnat, alennukset ja verot ja vähentää varastosaldon. Maksu tilisiirrolla, kortilla (Stripe Checkout) tai esittelynä. Hyvityksen hyväksyy pääkäyttäjä. Asiakastiedot eivät ole koskaan julkisia. Vaatii Tuotteet-paketin."
 
 summary = "Verkkokauppa: tuotesivut, toimitustavat, alennuskoodit ja verkkotilaukset sekä julkinen kauppa, kun sivusto on käytössä."
 
 [labels.fi.model.ecommerce_category]
-name = "Luokka"
-plural = "Luokat"
+name = "Tuoteryhmä"
+plural = "Tuoteryhmät"
 description = "Kaupassa yhdessä näytettävien tuotesivujen ryhmä"
 
 [labels.fi.model.ecommerce_category.field.name]
 label = "Nimi"
-description = "Kaupassa näytettävä luokan nimi"
+description = "Kaupassa näytettävä tuoteryhmän nimi"
 
 [labels.fi.model.ecommerce_category.field.slug]
 label = "URL-tunnus"
-description = "Luokan osa verkko-osoitteessa, pienillä kirjaimilla ja yhdysviivoin"
+description = "Tuoteryhmän osa verkko-osoitteessa, pienillä kirjaimilla ja yhdysmerkein"
 
 [labels.fi.model.ecommerce_category.field.description]
 label = "Kuvaus"
-description = "Lyhyt teksti luokasta"
+description = "Lyhyt teksti tuoteryhmästä"
 
 [labels.fi.model.ecommerce_category.field.sequence]
 label = "Järjestys"
-description = "Luokkien järjestys, pienin ensin"
+description = "Tuoteryhmien järjestys, pienin ensin"
 
 [labels.fi.model.ecommerce_category.field.published]
 label = "Näytä kaupassa"
-description = "Näkyykö luokka asiakkaille"
+description = "Näkyykö tuoteryhmä asiakkaille"
 
 [labels.fi.model.ecommerce_listing]
 name = "Tuotesivu"
@@ -44,7 +44,7 @@ description = "Kaupassa näytettävä otsikko; tuotteen nimi, ellei toista annet
 
 [labels.fi.model.ecommerce_listing.field.slug]
 label = "URL-tunnus"
-description = "Tuotesivun osa verkko-osoitteessa, pienillä kirjaimilla ja yhdysviivoin"
+description = "Tuotesivun osa verkko-osoitteessa, pienillä kirjaimilla ja yhdysmerkein"
 
 [labels.fi.model.ecommerce_listing.field.summary]
 label = "Yhteenveto"
@@ -55,8 +55,8 @@ label = "Kuvaus"
 description = "Tuotesivulla näytettävä kuvaus Markdown-muodossa"
 
 [labels.fi.model.ecommerce_listing.field.category_id]
-label = "Luokka"
-description = "Luokka, jossa tuotesivu näytetään"
+label = "Tuoteryhmä"
+description = "Tuoteryhmä, jossa tuotesivu näytetään"
 
 [labels.fi.model.ecommerce_listing.field.price]
 label = "Hinta"
@@ -402,8 +402,8 @@ label = "Käyttöraja asiakasta kohti"
 description = "Kuinka monta kertaa yksi asiakas (sähköpostiosoitteen mukaan) voi käyttää koodia; tyhjä tarkoittaa, ettei rajaa ole"
 
 [labels.fi.model.ecommerce_discount_code.field.category_id]
-label = "Luokka"
-description = "Vain tämän luokan tuotteet saavat alennuksen; tyhjä tarkoittaa koko tilausta"
+label = "Tuoteryhmä"
+description = "Vain tämän tuoteryhmän tuotteet saavat alennuksen; tyhjä tarkoittaa koko tilausta"
 
 [labels.fi.model.ecommerce_discount_use]
 name = "Alennuskoodin käyttö"
@@ -440,8 +440,8 @@ label = "Maa"
 description = "Toimitusosoitteen kaksikirjaiminen maakoodi (esimerkiksi DE), jota verokanta koskee; tyhjä tarkoittaa kaikkia maita, joilla ei ole omaa verokantaa"
 
 [labels.fi.model.ecommerce_tax_rate.field.category_id]
-label = "Luokka"
-description = "Vain tämän luokan tuotteet; tyhjä tarkoittaa kaikkia tuotteita (ja toimitusta)"
+label = "Tuoteryhmä"
+description = "Vain tämän tuoteryhmän tuotteet; tyhjä tarkoittaa kaikkia tuotteita (ja toimitusta)"
 
 [labels.fi.model.ecommerce_tax_rate.field.included]
 label = "Sisältyy hintoihin"

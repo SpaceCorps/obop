@@ -17,7 +17,7 @@ description = "Sivun otsikko"
 
 [labels.fi.model.website_page.field.slug]
 label = "URL-tunnus"
-description = "Sivun polku verkko-osoitteessa ilman vinoviivoja alussa ja lopussa, pienillä kirjaimilla ja yhdysviivoin, esimerkiksi tietoa-meista. Sivu, jonka URL-tunnus on home, on etusivu"
+description = "Sivun polku verkko-osoitteessa ilman vinoviivoja alussa ja lopussa, pienillä kirjaimilla ja yhdysmerkein, esimerkiksi tietoa-meista. Sivu, jonka URL-tunnus on home, on etusivu"
 
 [labels.fi.model.website_page.field.body]
 label = "Sisältö"
@@ -101,7 +101,7 @@ description = "Kirjoituksen otsikko"
 
 [labels.fi.model.website_blog_post.field.slug]
 label = "URL-tunnus"
-description = "Kirjoituksen osa verkko-osoitteessa, pienillä kirjaimilla ja yhdysviivoin"
+description = "Kirjoituksen osa verkko-osoitteessa, pienillä kirjaimilla ja yhdysmerkein"
 
 [labels.fi.model.website_blog_post.field.author_name]
 label = "Kirjoittaja (sisäinen, ei näytetä)"

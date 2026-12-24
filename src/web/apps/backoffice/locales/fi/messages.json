@@ -1582,7 +1582,7 @@
   "Installed modules that depend on this one, and the versions they support": "Asennetut moduulit, jotka riippuvat tästä, ja niiden tukemat versiot",
   "Installing it also installs": "Asennus asentaa myös",
   "Internal": "Sisäinen",
-  "Invalid username or password": "Virheellinen käyttäjätunnus tai salasana",
+  "Invalid username or password": "Väärä käyttäjätunnus tai salasana",
   "Invite people": "Kutsu käyttäjiä",
   "Invoice": "Lasku",
   "Invoice {number}": "Lasku {number}",
