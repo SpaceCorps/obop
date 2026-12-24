@@ -560,7 +560,7 @@ fn the_new_texts_keep_the_claims_of_the_texts_they_stand_for() {
                 "Kontynuuj tylko wtedy, gdy sam rozpocząłeś to",
                 "Jatka vain, jos aloitit tämän",
                 "Fortsätt bara om du själv startade",
-                "Continúe solo si usted mismo inició",
+                "Continúa solo si fuiste tú quien",
             ],
         ),
         // Steps that need approval still wait for a person ...
