@@ -2,6 +2,8 @@
 //! instances are records, and a `Provisioner` makes them real (a local process, a Sliplane
 //! service with its own database, or a fake for tests).
 
+#[cfg(test)]
+mod alert_hook_tests;
 mod alerts;
 pub mod billing;
 #[cfg(test)]
@@ -26,14 +28,22 @@ pub mod settle;
 #[cfg(test)]
 mod settle_tests;
 pub mod sliplane;
+mod strays;
+#[cfg(test)]
+mod strays_tests;
 pub mod subscribe;
 #[cfg(test)]
 mod testhttp;
 pub mod trial;
 pub mod update;
+pub mod watch;
+#[cfg(test)]
+mod watch_tests;
 
+use alerts::told;
 use obop_auth::Auth;
 use obop_commands::Authenticator;
+use obop_http::platform_billing::HookError;
 use obop_storage::{Backend, Fields};
 use provision::{InstanceSpec, Provisioner};
 use serde_json::{Value as J, json};
@@ -257,9 +267,6 @@ pub struct Platform {
     key_cap_usd: std::sync::Mutex<Option<f64>>,
     /// The `ALERT` lines printed so far (see `recovery`).
     alerts: std::sync::Mutex<Vec<String>>,
-    /// The instances whose key changes this process is applying right now, one thread each (see
-    /// `keys`).
-    key_guard: std::sync::Mutex<std::collections::HashSet<String>>,
     /// For each instance, the start of the debt of its key that has been alerted about (see
     /// `keys`).
     key_alerted: std::sync::Mutex<std::collections::HashMap<String, u64>>,
@@ -269,6 +276,12 @@ pub struct Platform {
     past_due_days: std::sync::atomic::AtomicU64,
     /// What Stripe said last about the price of each plan (see `prices`).
     prices: prices::Prices,
+    /// This process is comparing the services at the provider with the records (see `strays`).
+    comparing: std::sync::atomic::AtomicBool,
+    /// What this process has seen happen, for `/metrics` (see `watch`).
+    counts: watch::Counts,
+    /// The address that is told about the alerts (`OBOP_PLATFORM_ALERT_URL`), when there is one.
+    alert_hook: std::sync::Mutex<Option<Arc<obop_alert_hook::Hook>>>,
 }
 
 /// A keyed hash of `data` for `purpose`, under a secret that never leaves this database: 16 hex
@@ -375,11 +388,13 @@ impl Platform {
             trial: std::sync::Mutex::new(None),
             key_cap_usd: std::sync::Mutex::new(None),
             alerts: std::sync::Mutex::default(),
-            key_guard: std::sync::Mutex::default(),
             key_alerted: std::sync::Mutex::default(),
             alerted: std::sync::Mutex::default(),
             past_due_days: std::sync::atomic::AtomicU64::new(settle::PAST_DUE_AI_DAYS),
             prices: prices::Prices::default(),
+            comparing: std::sync::atomic::AtomicBool::new(false),
+            counts: watch::Counts::default(),
+            alert_hook: std::sync::Mutex::default(),
         })
     }
 
@@ -436,6 +451,26 @@ impl Platform {
         *self.llm.lock().unwrap() = l;
     }
 
+    pub fn set_alert_hook(&self, h: Option<Arc<obop_alert_hook::Hook>>) {
+        *self
+            .alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = h;
+    }
+
+    /// Tell the operator's address `what`, one of the sentences of `alerts::told`. Nothing is
+    /// sent when there is none, and nothing waits for it.
+    fn tell(&self, what: &'static str) {
+        let hook = self
+            .alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(h) = hook {
+            h.tell(&self.backend, what);
+        }
+    }
+
     fn billing(&self) -> Option<Arc<dyn billing::Billing>> {
         self.billing.lock().unwrap().clone()
     }
@@ -489,6 +524,13 @@ impl Platform {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
         {
             v.push(format!("Stripe is in TEST mode: the AI key of every new instance is capped at {cap:.2} USD (OBOP_STRIPE_TEST_FUNDS=1 gives test instances the allowance of their plan)."));
+        }
+        if let Some(h) = &*self
+            .alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            v.push(format!("Alerts are also sent to the address in OBOP_PLATFORM_ALERT_URL, at {}: what happened in general words, without ids. The details are in this log.", h.host()));
         }
         v
     }
@@ -553,6 +595,7 @@ impl Platform {
             return Ok(());
         };
         obop_storage::limit::hit(&*self.backend, &key, self.signup_limit(), 3_600_000)
+            .inspect_err(|_| self.counts.signup_refused())
     }
 
     /// The counter of the sign-up limit for `client`: the keyed hash of its address bucket, so
@@ -851,10 +894,10 @@ impl Platform {
             })
             .map(|(id, _)| id)
             .collect();
-        for id in &cancels {
-            self.end_what_is_owed(id);
-        }
-        keys + cancels.len()
+        keys + cancels
+            .iter()
+            .filter(|id| self.end_what_is_owed(id))
+            .count()
     }
 
     /// Run `reconcile` at once (what a restart left is taken up now) and then every `every`,
@@ -864,6 +907,7 @@ impl Platform {
         std::thread::spawn(move || {
             loop {
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| me.reconcile()));
+                me.compare_services_when_due();
                 std::thread::sleep(every);
             }
         });
@@ -888,25 +932,42 @@ impl Platform {
     /// plane does not know) is answered and not written down either, so a resend after the key or
     /// the record is right applies it (audit BIL7). An event that was applied before is answered
     /// and left alone. Applying reads what Stripe says now (`settle`), so two deliveries of one
-    /// event at the same time are harmless, and so is one that comes late.
+    /// event at the same time are harmless, and so is one that comes late. What became of it is
+    /// counted for `/metrics` (`watch`).
     pub fn stripe_webhook(
         self: &Arc<Self>,
         header: &dyn Fn(&str) -> Option<String>,
         body: &[u8],
-    ) -> Result<(), obop_http::platform_billing::HookError> {
+    ) -> Result<(), HookError> {
+        let outcome = self.take_webhook(header, body);
+        self.counts.webhook(&outcome);
+        // The refusals of `billing.rs` that write an alert line.
+        if matches!(
+            outcome,
+            Err(HookError::Unauthorized | HookError::Malformed) | Ok(watch::Webhook::WrongMode)
+        ) {
+            self.tell(told::WEBHOOK_REFUSED);
+        }
+        outcome.map(drop)
+    }
+
+    fn take_webhook(
+        self: &Arc<Self>,
+        header: &dyn Fn(&str) -> Option<String>,
+        body: &[u8],
+    ) -> Result<watch::Webhook, HookError> {
         use obop_connectors::webhook::{Seen, VerifyError};
-        use obop_http::platform_billing::HookError;
         let billing = self.billing().ok_or(HookError::NotConfigured)?;
         let ev = billing.verify(header, body, now())?;
         match Seen::seen(&*self.backend, "platform-stripe", &ev.id) {
             Ok(false) => {}
-            Ok(true) => return Ok(()),
+            Ok(true) => return Ok(watch::Webhook::Repeated),
             Err(_) => return Err(HookError::Unavailable("the database is busy".into())),
         }
         if self.apply_event(&ev).map_err(HookError::Failed)? == Outcome::Unmatched {
             // Answered, but not written down: whatever was missing (the right Stripe key, the
             // instance) may be there when the same event is sent again from the Dashboard.
-            return Ok(());
+            return Ok(watch::Webhook::of_event(&ev.kind, false));
         }
         match Seen::claim(&*self.backend, "platform-stripe", &ev.id, now()) {
             // Another delivery of the same event got there first: both applied it, once each.
@@ -914,7 +975,7 @@ impl Platform {
             // Not written down: a later delivery applies it again, which changes nothing.
             Err(e) => alerts::info(&format!("could not write down an applied event: {e}")),
         }
-        Ok(())
+        Ok(watch::Webhook::of_event(&ev.kind, true))
     }
 
     /// Do what an event asks for: look at the page or the subscription it is about.
@@ -1580,6 +1641,12 @@ impl obop_http::PlatformApi for Api {
     }
     fn ready(&self) -> Result<(), String> {
         self.0.backend.counter_get("health.ping").map(|_| ())
+    }
+    fn counts(&self) -> Option<obop_http::plane_counts::PlaneCounts> {
+        Some(self.0.counts())
+    }
+    fn gauges(&self) -> Option<obop_http::plane_counts::PlaneGauges> {
+        self.0.gauges()
     }
 }
 

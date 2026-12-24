@@ -500,8 +500,8 @@ impl FakeStripe {
         price_of(plan)
     }
 
-    /// Run `f` once, after the next answer to `what` (`checkout`, `page`, `subscription` or
-    /// `change`) was fixed and before it is given: what `f` changes is newer than the answer.
+    /// Run `f` once, after the next answer to `what` (`checkout`, `page`, `subscription`, `change`
+    /// or `cancel`) was fixed and before it is given: what `f` changes is newer than the answer.
     pub fn after_the_next(&self, what: &'static str, f: impl FnOnce() + Send + 'static) {
         self.after.lock().unwrap().push((what, Box::new(f)));
     }
@@ -622,13 +622,16 @@ impl Billing for FakeStripe {
 
     fn cancel(&self, sub: &str) -> Result<(), String> {
         self.rec(Call::Cancel(sub.into()))?;
-        let mut st = self.state.lock().unwrap();
-        let time = st.time();
-        let k = st.known(sub, "cus_1", "solo");
-        if k.sub.status != "canceled" {
-            k.sub.status = "canceled".into();
-            k.sub.ended_at = Some(time);
+        {
+            let mut st = self.state.lock().unwrap();
+            let time = st.time();
+            let k = st.known(sub, "cus_1", "solo");
+            if k.sub.status != "canceled" {
+                k.sub.status = "canceled".into();
+                k.sub.ended_at = Some(time);
+            }
         }
+        self.then("cancel");
         Ok(())
     }
 

@@ -11,12 +11,21 @@
 //! the time it was first written (`ai_sync_since`), and one that is older than an hour raises one
 //! alert.
 //!
-//! One thread of this process applies the intents of an instance at a time: a writer that finds
-//! the instance being applied leaves its intent on the record, and the thread that holds it reads
-//! the record again after its call and applies the newer one. Two processes that apply the same
-//! instance at once are not ordered by this (the compare-and-set loses no intent, but a slow call
-//! of one can land at the proxy after a newer call of the other).
+//! One thread applies the intents of an instance at a time, over all processes (D116; Z46). It
+//! holds a lease on the record ([`Hold`]) with a fencing token, as `obop-jobs` has: each hold gets the
+//! next number of `ai_fence`, and every write of a holder names its number, so one whose lease
+//! went to somebody else can clear nothing. A writer that finds the key held leaves its intent
+//! on the record, and the holder reads the record again after its call and applies the newer
+//! one: the calls reach the proxy in the order the intents were written in.
+//!
+//! The proxy itself knows no fencing token. A holder that was held up for longer than its lease
+//! (a machine that was suspended, clocks that differ by minutes) may make one call after a newer
+//! one of the next holder. It finds its lease gone when it looks at the record after the call,
+//! and then has what the key should be said once more ([`Platform::say_key_again`]), so that the
+//! last call the proxy gets is the right one. What stays open is a call that the proxy takes
+//! more than its time limit to carry out: nothing on its side puts that one in order.
 
+use crate::alerts::told;
 use crate::{
     Change, NO_LONGER_SET_UP, Platform, TABLE, llmproxy, owner_ref, plans, provision, status_of,
 };
@@ -28,6 +37,12 @@ pub(crate) const OLD_DEBT_SECS: u64 = 3600;
 
 /// Calls one pass makes for one instance before it leaves the rest to the reconciler.
 const ROUNDS: usize = 4;
+
+/// How long a hold on a key lasts without a new look at the record. Between two looks a holder
+/// asks the proxy twice at most (an `unblock` updates the limits first), and each request ends
+/// within 25 seconds (the outbound client's 20 and 5 for the name), so one that is alive is well
+/// inside it; one that died is waited for no longer than this.
+pub(crate) const KEY_LEASE_SECS: u64 = 120;
 
 pub(crate) fn text<'a>(f: &'a Fields, k: &str) -> &'a str {
     f.get(k).and_then(J::as_str).unwrap_or("")
@@ -59,32 +74,91 @@ pub(crate) fn merge(pending: &str, op: &str) -> (&'static str, bool) {
     }
 }
 
-/// One thread of this process applies the intents of one instance (see the module text).
-struct Applying<'a> {
+/// The right to change the key of one instance at the proxy (see the module text): a lease on its
+/// record, and the number (`ai_fence`) that this hold and no other has. Let go of when it is
+/// dropped.
+struct Hold<'a> {
     p: &'a Platform,
     id: String,
+    fence: u64,
 }
 
-impl<'a> Applying<'a> {
-    fn take(p: &'a Platform, id: &str) -> Option<Applying<'a>> {
-        p.key_guard
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id.to_string())
-            .then(|| Applying {
-                p,
-                id: id.to_string(),
-            })
+/// What a holder finds when it looks at the record again.
+enum Look {
+    /// Still its own, for another [`KEY_LEASE_SECS`]: the record as it is now.
+    Held(Fields),
+    /// The lease ran out and another holder has the key.
+    Lost,
+    /// The store did not answer, or the record is gone.
+    Unknown,
+}
+
+impl<'a> Hold<'a> {
+    /// Take the key of instance `id`, with the record as it was read. `None` when the record owes
+    /// it nothing, while another thread or process holds it, and when the store does not answer:
+    /// an intent then stays on the record for the holder, or for the reconciler.
+    fn take(p: &'a Platform, id: &str) -> Option<(Hold<'a>, Fields)> {
+        let f = p.backend.get(TABLE, id).ok()??;
+        if text(&f, "ai_sync").is_empty() {
+            p.forget_alert(id);
+            return None;
+        }
+        if number(&f, "ai_lease_until") > p.clock() {
+            return None;
+        }
+        let fence = number(&f, "ai_fence") + 1;
+        let mut take = Fields::new();
+        take.insert("ai_fence".into(), J::from(fence));
+        take.insert("ai_lease_until".into(), J::from(p.clock() + KEY_LEASE_SECS));
+        let expect = [
+            ("ai_fence", raw(&f, "ai_fence")),
+            ("ai_lease_until", raw(&f, "ai_lease_until")),
+        ];
+        // Only the one whose write went through has the number: a `Hold` that was made for the
+        // other would let go of the winner's lease when it is dropped.
+        if !matches!(p.patch_if(id, &take, &expect), Ok(true)) {
+            return None;
+        }
+        let id = id.to_string();
+        Some((Hold { p, id, fence }, f))
+    }
+
+    /// What a write of this holder rests on.
+    fn mine(&self) -> (&'static str, J) {
+        ("ai_fence", J::from(self.fence))
+    }
+
+    /// Read the record again and, when it owes the key something, keep the lease for the call
+    /// that follows.
+    fn look(&self) -> Look {
+        let Ok(Some(f)) = self.p.backend.get(TABLE, &self.id) else {
+            return Look::Unknown;
+        };
+        if number(&f, "ai_fence") != self.fence {
+            return Look::Lost;
+        }
+        if text(&f, "ai_sync").is_empty() {
+            return Look::Held(f);
+        }
+        let mut keep = Fields::new();
+        keep.insert(
+            "ai_lease_until".into(),
+            J::from(self.p.clock() + KEY_LEASE_SECS),
+        );
+        match self.p.patch_if(&self.id, &keep, &[self.mine()]) {
+            Ok(true) => Look::Held(f),
+            Ok(false) => Look::Lost,
+            Err(_) => Look::Unknown,
+        }
     }
 }
 
-impl Drop for Applying<'_> {
+impl Drop for Hold<'_> {
     fn drop(&mut self) {
-        self.p
-            .key_guard
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&self.id);
+        let mut free = Fields::new();
+        free.insert("ai_lease_until".into(), J::from(0u64));
+        // One that is not written runs out by itself.
+        let _ = self.p.patch_if(&self.id, &free, &[self.mine()]);
     }
 }
 
@@ -168,6 +242,7 @@ impl Platform {
         // The new key supersedes whatever an old, refused deletion was still to remove.
         p.insert("ai_sync".into(), J::from(""));
         p.insert("ai_sync_since".into(), J::from(0u64));
+        p.insert("ai_blocked".into(), J::from(false));
         self.backend.update(TABLE, id, &p)?;
         // The subscription may have ended while the key was being made: its end asked for a
         // block when the record held no key, so the block found nothing to do. The record is
@@ -185,6 +260,14 @@ impl Platform {
                 },
             );
             return Err(NO_LONGER_SET_UP.into());
+        }
+        // The plan may have changed as well: an event that came while the key was being made
+        // found no key whose limits it could change. The key gets the limits of the plan the
+        // record has now, and the service is given that plan (Z46).
+        let mut plan = plan;
+        if let Some(newer) = plans::plan(text(&now, "plan")).filter(|p| p.id != plan.id) {
+            plan = newer;
+            self.sync_key(id, "update");
         }
         Ok(provision::AiEnv {
             base_url: llm.base_url(),
@@ -254,11 +337,11 @@ impl Platform {
         // read of a pass and before its hold on the instance is let go: its writer found the
         // instance being applied and left, so nobody would apply it until the reconciler did.
         for _ in 0..3 {
-            let Some(applying) = Applying::take(self, id) else {
+            let Some((hold, f)) = Hold::take(self, id) else {
                 return called;
             };
-            let refused = self.apply_rounds(id, &mut called);
-            drop(applying);
+            let refused = self.apply_rounds(&hold, f, &mut called);
+            drop(hold);
             let more = match self.backend.get(TABLE, id) {
                 Ok(Some(f)) if text(&f, "ai_sync").is_empty() => {
                     self.forget_alert(id);
@@ -274,14 +357,25 @@ impl Platform {
         called
     }
 
-    /// The rounds of one pass: read the record, apply its intent, clear it by compare-and-set on
-    /// the generation, read again. Answers the generation whose call the proxy refused, if one was.
-    fn apply_rounds(&self, id: &str, called: &mut bool) -> Option<u64> {
+    /// The rounds of one pass: apply the intent of the record `f`, clear it by compare-and-set on
+    /// the generation and the hold, look at the record again. Answers the generation whose call
+    /// the proxy refused, if one was.
+    fn apply_rounds(&self, hold: &Hold, mut f: Fields, called: &mut bool) -> Option<u64> {
+        let id = hold.id.as_str();
         let mut refused: Option<u64> = None;
-        for _ in 0..ROUNDS {
-            let Ok(Some(f)) = self.backend.get(TABLE, id) else {
-                return refused;
-            };
+        for round in 0..ROUNDS {
+            if round > 0 {
+                f = match hold.look() {
+                    Look::Held(f) => f,
+                    Look::Lost => {
+                        // Whether the last call came before or after those of the next holder is
+                        // not known.
+                        self.say_key_again(id);
+                        return refused;
+                    }
+                    Look::Unknown => return refused,
+                };
+            }
             let op = text(&f, "ai_sync");
             if op.is_empty() {
                 return None;
@@ -298,6 +392,7 @@ impl Platform {
             let expect = [
                 ("ai_sync_gen", raw(&f, "ai_sync_gen")),
                 ("ai_key_id", raw(&f, "ai_key_id")),
+                hold.mine(),
             ];
             if key.is_empty() {
                 // Nothing to change: a debt left for a key that is gone is forgotten, unless a
@@ -314,9 +409,13 @@ impl Platform {
             *called = true;
             match call(&*llm, op, key, limits) {
                 Ok(()) => {
-                    if op == "delete" {
-                        p.insert("ai_key_id".into(), J::from(""));
-                    }
+                    // What the key is now, for a holder that has to say it again.
+                    match op {
+                        "delete" => p.insert("ai_key_id".into(), J::from("")),
+                        "block" => p.insert("ai_blocked".into(), J::from(true)),
+                        "unblock" => p.insert("ai_blocked".into(), J::from(false)),
+                        _ => None,
+                    };
                     if !self.finish_record_if(id, &p, &expect) {
                         eprintln!(
                             "platform: the AI key of instance {id} was changed again during the call to the llmproxy ({op}); the newer change is applied next"
@@ -333,6 +432,43 @@ impl Platform {
             }
         }
         refused
+    }
+
+    /// A holder that lost its lease made a call that may have come after those of the next one.
+    /// What the key should be is owed once more: the change that waits, as a new one (the call
+    /// that is being made for it is then not the last), or, with none, what was applied last.
+    /// Whoever holds the key next applies it in order.
+    fn say_key_again(&self, id: &str) {
+        eprintln!(
+            "platform: a call about the AI key of instance {id} took longer than its hold on the key, which another process has now; what the key should be is applied once more"
+        );
+        for _ in 0..5 {
+            let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+                return;
+            };
+            if text(&f, "ai_key_id").is_empty() {
+                return;
+            }
+            // A key that was blocked before this was written down belongs to a suspended instance,
+            // or to one that has not paid for some days.
+            let blocked = f.get("ai_blocked").and_then(J::as_bool).unwrap_or_else(|| {
+                status_of(&f) == "suspended" || f.get("ai_held").and_then(J::as_bool) == Some(true)
+            });
+            let (op, since) = match text(&f, "ai_sync") {
+                "" if blocked => ("block", self.clock()),
+                "" => ("unblock", self.clock()),
+                waits => (waits, number(&f, "ai_sync_since")),
+            };
+            let mut p = Fields::new();
+            p.insert("ai_sync".into(), J::from(op));
+            p.insert("ai_sync_gen".into(), J::from(number(&f, "ai_sync_gen") + 1));
+            p.insert("ai_sync_since".into(), J::from(since));
+            let expect =
+                ["ai_sync", "ai_sync_gen", "ai_key_id", "ai_blocked"].map(|k| (k, raw(&f, k)));
+            if !matches!(self.patch_if(id, &p, &expect), Ok(false)) {
+                return;
+            }
+        }
     }
 
     /// The debt of the instance is paid: the memory that it raised an alert is dropped with it
@@ -370,7 +506,7 @@ impl Platform {
             .insert(id.to_string(), since)
             != Some(since);
         if first {
-            self.alert(format!(
+            self.alert(told::KEY_CHANGE_WAITS, format!(
                 "the AI key of instance {id} has had a change waiting for {} hours ({op}); the llmproxy refuses it or cannot be reached, and it is tried again at every pass",
                 age / 3600
             ));

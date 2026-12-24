@@ -37,6 +37,7 @@ pub mod ops;
 pub(crate) mod passkeys;
 pub mod passthrough;
 pub mod payments;
+pub mod plane_counts;
 pub mod public;
 pub mod public_urls;
 pub mod routes;
@@ -1345,6 +1346,14 @@ pub trait PlatformApi: Send + Sync {
     fn ready(&self) -> Result<(), String> {
         Ok(())
     }
+    /// What this process has counted about its own work, for `/metrics` (D116).
+    fn counts(&self) -> Option<plane_counts::PlaneCounts> {
+        None
+    }
+    /// What the records say now, for `/metrics` (D116); `None` when they cannot be read.
+    fn gauges(&self) -> Option<plane_counts::PlaneGauges> {
+        None
+    }
 }
 
 type Api = State<Arc<dyn PlatformApi>>;
@@ -1414,8 +1423,6 @@ pub fn platform_router_with_metrics(
     extra: Router,
 ) -> Router {
     let plane = ops::PlaneOps::new(metrics);
-    let ready_api = api.clone();
-    let ready: ops::PlaneReady = Arc::new(move || ready_api.ready());
     let r = Router::new()
         .route("/api/platform/signup", post(p_signup))
         .route("/api/platform/login", post(p_login))
@@ -1467,7 +1474,7 @@ pub fn platform_router_with_metrics(
         .with_state(api.clone())
         .route(
             "/metrics",
-            get(ops::plane_metrics).with_state((plane.clone(), ready)),
+            get(ops::plane_metrics).with_state((plane.clone(), api.clone())),
         )
         .route("/openapi.json", get(platform_openapi))
         .route("/api/openapi.json", get(platform_openapi))

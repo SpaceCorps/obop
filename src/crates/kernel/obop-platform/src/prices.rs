@@ -13,6 +13,7 @@
 //! the setting and what differs. While Stripe has not answered for a price, nothing is known: the
 //! plan is shown, and Stripe is asked once more before anybody is sent to a payment page.
 
+use crate::alerts::told;
 use crate::plans::{self, Plan};
 use crate::{Platform, alerts, recovery};
 use std::collections::BTreeMap;
@@ -79,7 +80,7 @@ impl Platform {
         let before = self.prices.seen().insert(plan.id, new).map(|s| s.wrong);
         let (name, setting) = (plan.name, setting(plan));
         if !right && before.as_ref() != Some(&wrong) {
-            self.alert(format!(
+            self.alert(told::PRICE_DIFFERS, format!(
                 "the price of the {name} plan at Stripe ({setting}) is not the one of the plan table: {}; the plan is not offered until it is",
                 wrong.join(", ")
             ));

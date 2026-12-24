@@ -25,6 +25,7 @@
 //! * A free trial runs without a payment, so only money that is there changes it: it becomes the
 //!   plan that was bought, in place (`subscribe::judge_trial`).
 
+use crate::alerts::told;
 use crate::billing::Billing;
 use crate::keys::{number, raw, text};
 use crate::pay::{Finished, has_ended, with_id};
@@ -66,13 +67,18 @@ pub(crate) struct Verdict {
     start: bool,
     /// The money is there for a free trial that runs: it is on this plan now.
     pub bought: Option<&'static Plan>,
-    /// What the operator has to hear, once it is written.
-    pub alert: Option<String>,
+    /// What the operator has to hear once it is written, and what the operator's address is told
+    /// (`alerts::told`).
+    alert: Option<(&'static str, String)>,
 }
 
 impl Verdict {
     pub(crate) fn set(&mut self, k: &str, v: impl Into<J>) {
         self.patch.insert(k.into(), v.into());
+    }
+
+    pub(crate) fn alert(&mut self, told: &'static str, what: String) {
+        self.alert = Some((told, what));
     }
 }
 
@@ -93,16 +99,21 @@ pub(crate) struct Terms {
 }
 
 /// The text of the alert about a delayed payment that failed before anything was bought: an
-/// instance that was never made, or a free `trial` that goes on as it was.
-pub(crate) fn failed_payment(id: &str, trial: bool) -> String {
-    let what = if trial {
-        "the instance stays a free trial"
+/// instance that was never made, or a free `trial` that goes on as it was. What the operator's
+/// address is told of it comes first.
+pub(crate) fn failed_payment(id: &str, trial: bool) -> (&'static str, String) {
+    let (told, what) = if trial {
+        (
+            told::TRIAL_PAYMENT_FAILED,
+            "the instance stays a free trial",
+        )
     } else {
-        "nothing is provisioned"
+        (told::DELAYED_PAYMENT_FAILED, "nothing is provisioned")
     };
-    format!(
+    let line = format!(
         "a delayed payment failed, {what} and the subscription is being cancelled (instance {id})"
-    )
+    );
+    (told, line)
 }
 
 /// What the subscription, as Stripe has it now, makes of the record `f` of instance `id`.
@@ -129,7 +140,7 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
     let nothing_made = text(f, "url").is_empty();
     let became = match (status, standing) {
         ("awaiting_payment", Standing::Paid) if t.sold.is_none() => {
-            v.alert = Some(format!(
+            v.alert(told::PAID_AT_ANOTHER_PRICE, format!(
                 "instance {id} waits for its payment and its subscription ({}) is paid at a price that is none of the plans': nothing is started; look at it in Stripe",
                 sub.id
             ));
@@ -142,7 +153,8 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
             if text(f, "billing_sync") != "cancel" {
                 v.set("billing_sync", "cancel");
                 v.set("billing_sync_since", t.at);
-                v.alert = Some(failed_payment(id, false));
+                let (told, what) = failed_payment(id, false);
+                v.alert(told, what);
             }
             status
         }
@@ -162,7 +174,7 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
                 v.set("refund_due", true);
                 v.set("refund_for", with_id(text(f, "refund_for"), &sub.id));
                 v.set("refund_flagged_at", t.at);
-                v.alert = Some(format!(
+                v.alert(told::PAID_FOR_NOTHING, format!(
                     "instance {id} was paid for and its subscription ended before anything was set up, refund due (subscription {})",
                     sub.id
                 ));
@@ -172,7 +184,7 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
         ("running", Standing::Late) => "past_due",
         ("past_due", Standing::Paid | Standing::Waiting) => "running",
         ("suspended", Standing::Paid) if nothing_made => {
-            v.alert = Some(format!(
+            v.alert(told::PAID_SETUP_FAILED, format!(
                 "instance {id} is paid for again and was never set up: refund it or make it by hand (subscription {})",
                 sub.id
             ));
@@ -319,14 +331,14 @@ impl Platform {
             let Some(sub) = b.subscription(subscription)? else {
                 // The key of another account or of the other mode, most likely: with it every
                 // subscription would look gone, so nothing is concluded from it.
-                self.alert_once(format!(
+                self.alert_once(told::STRIPE_IS_UNCLEAR, format!(
                     "Stripe does not know the subscription of instance {id} ({subscription}): is the secret key the one of the right account and mode? Nothing was changed"
                 ));
                 self.checked(id, &f)?;
                 return Ok(None);
             };
             if sub.standing() == Standing::Unknown {
-                self.alert_once(format!(
+                self.alert_once(told::STRIPE_IS_UNCLEAR, format!(
                     "the subscription of instance {id} ({subscription}) has a status this control plane does not know; nothing was changed"
                 ));
             }
@@ -395,8 +407,8 @@ impl Platform {
         if v.key.is_some() {
             self.apply_key(id);
         }
-        if let Some(a) = v.alert {
-            self.alert_once(a);
+        if let Some((told, what)) = v.alert {
+            self.alert_once(told, what);
         }
         Ok(true)
     }

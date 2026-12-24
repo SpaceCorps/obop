@@ -3,12 +3,15 @@
 use super::*;
 use axum::body::Body;
 use axum::http::Request as HttpRequest;
-use std::sync::atomic::{AtomicBool, Ordering};
+use plane_counts::{PlaneCounts, PlaneGauges};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tower::ServiceExt;
 
 #[derive(Default)]
 struct Plane {
     down: AtomicBool,
+    /// How often the records were read for the metrics.
+    readings: AtomicU64,
 }
 
 impl PlatformApi for Plane {
@@ -36,6 +39,26 @@ impl PlatformApi for Plane {
         } else {
             Ok(())
         }
+    }
+    fn counts(&self) -> Option<PlaneCounts> {
+        Some(PlaneCounts {
+            webhooks: vec![("applied", 2), ("failed", 0)],
+            setups_failed: vec![("yes", 1), ("no", 0)],
+            signups_refused: 3,
+        })
+    }
+    fn gauges(&self) -> Option<PlaneGauges> {
+        if self.down.load(Ordering::Relaxed) {
+            return None;
+        }
+        Some(PlaneGauges {
+            instances: vec![("running", 1 + self.readings.fetch_add(1, Ordering::Relaxed))],
+            key_changes_waiting: 1,
+            key_change_oldest_age: 90,
+            trial_places: Some((2, 5)),
+            comparisons: vec![("services", 60)],
+            differences: vec![("services", 1)],
+        })
     }
 }
 
@@ -141,5 +164,46 @@ async fn the_control_plane_serves_metrics_to_whoever_the_operator_opened_them_to
     assert!(
         !body.contains("127.0.0.1"),
         "no host in the metrics: {body}"
+    );
+}
+
+#[tokio::test]
+async fn the_control_plane_serves_what_it_counts_about_its_own_work() {
+    let token = "plane-metrics-token-0123456789";
+    let open = |plane: Arc<Plane>| {
+        platform_router_with_metrics(plane, None, ops::MetricsAccess::token(token), Router::new())
+    };
+    let plane = Arc::new(Plane::default());
+    let r = open(plane.clone());
+    let (_, body) = get_with(&r, "/metrics", Some(token)).await;
+    for line in [
+        "# TYPE obop_platform_webhooks_total counter",
+        "obop_platform_webhooks_total{result=\"applied\"} 2",
+        "obop_platform_webhooks_total{result=\"failed\"} 0",
+        "obop_platform_setups_failed_total{paid=\"yes\"} 1",
+        "obop_platform_signups_refused_total 3",
+        "# TYPE obop_platform_instances gauge",
+        "obop_platform_instances{status=\"running\"} 1",
+        "obop_platform_key_changes_waiting 1",
+        "obop_platform_key_change_oldest_age_seconds 90",
+        "obop_platform_trial_places_used 2",
+        "obop_platform_trial_places 5",
+        "obop_platform_comparison_age_seconds{what=\"services\"} 60",
+        "obop_platform_comparison_differences{what=\"services\"} 1",
+    ] {
+        assert!(body.lines().any(|l| l == line), "{line} missing:\n{body}");
+    }
+    // Reading the records goes through every instance: scrapes close together share one reading.
+    get_with(&r, "/metrics", Some(token)).await;
+    assert_eq!(plane.readings.load(Ordering::Relaxed), 1);
+    // Records that cannot be read give no number, and what the process counted itself stays.
+    plane.down.store(true, Ordering::Relaxed);
+    let (s, body) = get_with(&open(plane), "/metrics", Some(token)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.contains("obop_db_up 0"), "{body}");
+    assert!(!body.contains("obop_platform_instances"), "{body}");
+    assert!(
+        body.contains("obop_platform_signups_refused_total 3"),
+        "{body}"
     );
 }

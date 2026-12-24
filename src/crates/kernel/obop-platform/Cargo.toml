@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-alert-hook.workspace = true
 obop-commands.workspace = true
 obop-auth.workspace = true
 obop-http.workspace = true
@@ -30,4 +31,5 @@ workspace = true
 
 [dev-dependencies]
 obop-auth = { workspace = true, features = ["test-support"] }
+obop-outbound = { workspace = true, features = ["test-support"] }
 obop-storage = { workspace = true, features = ["test-support"] }

@@ -27,6 +27,7 @@
 //! teardown as a deletion the person asked for. With Stripe set up a trial can become a paid plan
 //! in place (`subscribe`), and then it has no end any more.
 
+use crate::alerts::told;
 use crate::{Instance, Platform, TABLE, names, owner_ref, plans, recovery, status_of, subscribe};
 use obop_storage::Fields;
 use serde_json::Value as J;
@@ -276,7 +277,7 @@ impl Platform {
             // The money did not come in all this time, or Stripe could not be asked, or it was
             // paid at a price that is none of ours: the end of the subscription looks once more,
             // and a payment that arrives later has to be found there by hand.
-            self.alert(format!(
+            self.alert(told::UNPAID_EXPIRED, format!(
                 "the trial of instance {id} ended while a payment for it was open; its subscription ({sub}) ends with it; check Stripe for a payment that needs a refund"
             ));
         }
@@ -290,7 +291,7 @@ impl Platform {
 /// (`url` is empty), so it holds no service and no database; the person is told to delete it, and
 /// until then it holds only its name. A trial whose deletion failed keeps its address and counts,
 /// and so does one that is being deleted: its service or its database may still be there.
-fn is_live_trial(f: &Fields) -> bool {
+pub(crate) fn is_live_trial(f: &Fields) -> bool {
     if f.get("plan").and_then(J::as_str) != Some(plans::TRIAL) {
         return false;
     }

@@ -1,0 +1,97 @@
+# Alert rules for the control plane (`obop platform serve`), for Prometheus (D116).
+#
+# What each alert means and what to do about it: docs/DEPLOY.md, "Watching the control plane". A
+# test holds this file to the series the control plane serves and to that table
+# (crates/kernel/obop-platform/src/watch_tests.rs).
+#
+# Name it under `rule_files:` in prometheus.yml, and give the scrape job of the control plane the
+# name `obop-control-plane`: the first two rules look for it by that name. Who is told, and how, is
+# up to your Alertmanager. The numbers are a start for a small control plane: change them to
+# yours.
+groups:
+  - name: obop-control-plane
+    rules:
+      - alert: ObopPlatformDown
+        expr: up{job="obop-control-plane"} == 0 or absent(up{job="obop-control-plane"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The control plane does not answer.
+      - alert: ObopPlatformDatabaseDown
+        expr: obop_db_up{job="obop-control-plane"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The database of the control plane does not answer.
+      - alert: ObopPlatformWebhooksRefused
+        expr: >-
+          sum(increase(obop_platform_webhooks_total{result=~"bad_signature|malformed|wrong_mode"}[1h])) > 2
+          and sum(increase(obop_platform_webhooks_total{result=~"applied|ignored|repeated"}[1h])) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The webhooks of Stripe are refused and none is accepted.
+      - alert: ObopPlatformWebhooksFailing
+        expr: sum(increase(obop_platform_webhooks_total{result=~"failed|unavailable"}[1h])) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Webhooks of Stripe arrive and cannot be applied.
+      - alert: ObopPlatformPaidSetupFailed
+        expr: sum(increase(obop_platform_setups_failed_total{paid="yes"}[1h])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A customer paid for an instance that could not be set up. A refund is due.
+      - alert: ObopPlatformFreeSetupFailed
+        expr: sum(increase(obop_platform_setups_failed_total{paid="no"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A free trial could not be set up.
+      - alert: ObopPlatformWorkStuck
+        expr: max by (status) (obop_platform_instances{status=~"provisioning|deleting"}) > 0
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: For two hours there has been an instance that is {{ $labels.status }}.
+      - alert: ObopPlatformKeyChangeWaiting
+        expr: max(obop_platform_key_change_oldest_age_seconds) > 3600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The AI key of an instance has waited for a change for more than an hour.
+      - alert: ObopPlatformTrialsNearlyFull
+        expr: >-
+          max(obop_platform_trial_places_used) >= 0.8 * max(obop_platform_trial_places)
+          and max(obop_platform_trial_places) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Four in five places of the free trial are taken.
+      - alert: ObopPlatformSignupsRefused
+        expr: sum(increase(obop_platform_signups_refused_total[1h])) > 20
+        labels:
+          severity: warning
+        annotations:
+          summary: The limit of the client address refuses many sign-ups.
+      - alert: ObopPlatformServiceWithoutInstance
+        expr: max(obop_platform_comparison_differences{what="services"}) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The provider runs a service that belongs to no instance.
+      - alert: ObopPlatformComparisonOld
+        expr: max by (what) (obop_platform_comparison_age_seconds) > 21600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The comparison of the {{ $labels.what }} has not succeeded for six hours.

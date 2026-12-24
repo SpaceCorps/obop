@@ -1344,8 +1344,9 @@ fn a_wrong_google_setting_leaves_the_button_off_and_the_start_stands() {
     }
 }
 
-/// Every setting of Google, Stripe and the proxy that `settings.rs` reads is on the list of what
-/// an instance started on this machine never inherits, so a new one is not forgotten there.
+/// Every setting of Google, Stripe, the proxy and the alerts that `settings.rs` reads is on the
+/// list of what an instance started on this machine never inherits, so a new one is not
+/// forgotten there.
 #[test]
 fn an_instance_inherits_no_setting_of_google_stripe_or_the_proxy() {
     let src = include_str!("settings.rs");
@@ -1353,13 +1354,18 @@ fn an_instance_inherits_no_setting_of_google_stripe_or_the_proxy() {
     let read: std::collections::BTreeSet<&str> = src
         .split('"')
         .filter(|s| {
-            ["OBOP_GOOGLE_", "OBOP_STRIPE_", "OBOP_LLMPROXY_"]
-                .iter()
-                .any(|p| s.len() > p.len() && s.starts_with(p))
+            [
+                "OBOP_GOOGLE_",
+                "OBOP_STRIPE_",
+                "OBOP_LLMPROXY_",
+                "OBOP_PLATFORM_ALERT_",
+            ]
+            .iter()
+            .any(|p| s.len() > p.len() && s.starts_with(p))
                 && s.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')
         })
         .collect();
-    assert!(read.len() >= 9, "the settings were found: {read:?}");
+    assert!(read.len() >= 10, "the settings were found: {read:?}");
     for name in read {
         assert!(
             provision::CONTROL_ONLY_ENV.contains(&name),

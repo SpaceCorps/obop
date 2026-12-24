@@ -18,6 +18,7 @@
 //! itself. A payment for an instance the person had, whose event comes late or twice, is not such
 //! a payment and changes nothing.
 
+use crate::alerts::told;
 use crate::billing::{Billing, CheckoutRequest};
 use crate::keys::{OLD_DEBT_SECS, number, raw, text};
 use crate::settle::{KEPT_CHANGING, ROUNDS, failed_payment};
@@ -387,7 +388,8 @@ impl Platform {
             })
         })?;
         if let Some(f) = owed {
-            self.alert(failed_payment(id, subscribe::is_trial(&f)));
+            let (told, what) = failed_payment(id, subscribe::is_trial(&f));
+            self.alert(told, what);
         }
         Ok(())
     }
@@ -409,7 +411,7 @@ impl Platform {
             .subscription(subscription)?
             .is_some_and(|s| s.paid.is_some());
         if paid && self.flag_refund(id, subscription, None)? {
-            self.alert(format!(
+            self.alert(told::LATE_PAYMENT, format!(
                 "payment for an instance that is being deleted, its subscription ends with it, refund due (subscription {subscription})"
             ));
         }
@@ -433,7 +435,7 @@ impl Platform {
         // The flag comes first, so a Stripe that is down fails the event (it is sent again) and
         // nobody has to wait for it to hear that this customer may have paid for nothing.
         let not_yet = |e: String| {
-            self.alert(format!(
+            self.alert(told::LATE_PAYMENT, format!(
                 "late payment for deleted instance, refund due, and the subscription could not be cancelled yet; the event is sent again (subscription {subscription})"
             ));
             e
@@ -461,7 +463,7 @@ impl Platform {
         }
         self.subscription_is_over(id, subscription);
         if for_nothing && (news || !over) {
-            self.alert(format!(
+            self.alert(told::LATE_PAYMENT, format!(
                 "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
             ));
         } else if !over {
@@ -485,17 +487,17 @@ impl Platform {
         }
         if sub.paid.is_some() && self.flag_refund(id, subscription, None)? {
             let f = self.backend.get(TABLE, id)?.unwrap_or_default();
-            self.alert(if subscribe::is_trial(&f) && !subscribe::can_be_bought(&f) {
+            if subscribe::is_trial(&f) && !subscribe::can_be_bought(&f) {
                 // Its deletion failed half way: there may be nothing left to sell.
-                format!(
+                self.alert(told::PAID_FOR_NOTHING, format!(
                     "payment for a trial that is {}, the subscription is being ended, refund due (instance {id}, subscription {subscription})",
                     status_of(&f)
-                )
+                ));
             } else {
-                format!(
+                self.alert(told::SECOND_PAYMENT, format!(
                     "instance {id} was paid for a second time, the second subscription is being ended, refund due (subscription {subscription})"
-                )
-            });
+                ));
+            }
         }
         b.cancel(subscription)?;
         self.subscription_is_over(id, subscription);
@@ -571,7 +573,7 @@ impl Platform {
             return Ok(());
         }
         if self.flag_refund(id, subscription, Some(at))? {
-            self.alert(format!(
+            self.alert(told::PAID_FOR_NOTHING, format!(
                 "money came for a subscription that was over, refund due (instance {id}, subscription {subscription})"
             ));
         }
@@ -626,7 +628,7 @@ impl Platform {
                 .is_some_and(|s| s.paid.is_some())
             && self.flag_refund(id, sub, None).unwrap_or(false)
         {
-            self.alert(format!(
+            self.alert(told::PAID_FOR_NOTHING, format!(
                 "money came for a subscription that was over, refund due (instance {id}, subscription {sub})"
             ));
         }
@@ -677,12 +679,18 @@ impl Platform {
         }
     }
 
-    /// End the subscription an instance owes the end of. One that still waits for its payment is
-    /// read first: the money may have come since the debt was written.
-    pub(crate) fn end_what_is_owed(self: &Arc<Self>, id: &str) {
+    /// End the subscription an instance owes the end of, if it still does on the record as it is
+    /// now and nothing works on it: a payment that arrived since the list was read clears the debt
+    /// with the set-up it starts, and a subscription that was just paid for must not end (Z46). One
+    /// that still waits for its payment is read first: the money may have come since the debt was
+    /// written. True when one was owed.
+    pub(crate) fn end_what_is_owed(self: &Arc<Self>, id: &str) -> bool {
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
-            return;
+            return false;
         };
+        if text(&f, "billing_sync") != "cancel" || self.is_busy(id, &f) {
+            return false;
+        }
         if waits_for_its_payment(&f) {
             if let Err(e) = self.settle(id) {
                 eprintln!(
@@ -690,16 +698,17 @@ impl Platform {
                     recovery::redact(&e)
                 );
                 self.alert_if_debt_is_old(id, &f, "billing_sync");
-                return;
+                return true;
             }
             let owed = self.backend.get(TABLE, id).ok().flatten();
             if owed.is_none_or(|f| text(&f, "billing_sync") != "cancel") {
-                return;
+                return true;
             }
         }
         if !self.cancel_subscription(id) {
             self.alert_if_debt_is_old(id, &f, "billing_sync");
         }
+        true
     }
 
     // ---- closing a page -------------------------------------------------------------------
@@ -790,6 +799,7 @@ impl Platform {
             // later debt of the same instance is heard of again.
             self.alert_for(
                 &format!("{id} {debt} {since}"),
+                told::STRIPE_END_WAITS,
                 format!(
                     "instance {id} {what} for more than an hour; Stripe refuses it or cannot be reached, a person may be charged for nothing, and it is tried again at every pass"
                 ),
@@ -798,11 +808,11 @@ impl Platform {
     }
 
     /// Raise an alert that is worth hearing once, not at every pass that finds the same thing.
-    pub(crate) fn alert_once(&self, what: String) {
-        self.alert_for(&what.clone(), what);
+    pub(crate) fn alert_once(&self, told: &'static str, what: String) {
+        self.alert_for(&what.clone(), told, what);
     }
 
-    fn alert_for(&self, about: &str, what: String) {
+    fn alert_for(&self, about: &str, told: &'static str, what: String) {
         let mut said = self
             .alerted
             .lock()
@@ -813,7 +823,7 @@ impl Platform {
         let news = said.insert(about.to_string());
         drop(said);
         if news {
-            self.alert(what);
+            self.alert(told, what);
         }
     }
 }

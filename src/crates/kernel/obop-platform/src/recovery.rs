@@ -20,6 +20,7 @@
 //! The reason a set-up failed is kept on the record in `failure` (secrets taken out) and in the
 //! log. The customer sees a neutral sentence in `error`, never the provisioner's own text.
 
+use crate::alerts::told;
 use crate::{Platform, TABLE, now, provision, status_of, subscribe};
 use obop_storage::Fields;
 use serde_json::Value as J;
@@ -103,13 +104,21 @@ impl RetryPolicy {
 /// of a `NAME=value` whose name says key, token, secret, password, credential, DSN or database
 /// URL, also when the value is in quotes and holds spaces (`password="two words"`) or is a JSON
 /// member (`"api_key": "a b"`); the password of a URL; whatever follows `Bearer`; and anything
-/// that carries the prefix of one of our own or Stripe's secrets. Control characters go, and the
-/// text is cut at 500 characters.
+/// that carries the prefix of one of our own or Stripe's secrets. A value that is not in quotes
+/// may hold spaces too, and nothing says where it ends: everything up to the next option
+/// (`--env`) or the next `NAME=value` goes with it, which is the safe way to be wrong. Control
+/// characters go, and the text is cut at 500 characters.
 pub fn redact(s: &str) -> String {
     let s = mask_quoted(s);
     let mut out: Vec<String> = Vec::new();
     let mut mask_next = false;
+    let mut in_secret = false;
     for w in s.split_whitespace() {
+        if in_secret && !starts_anew(w) {
+            continue;
+        }
+        // A value in quotes is masked already, and is known to have ended.
+        in_secret = secret_value(w).is_some_and(|v| !v.starts_with(MASK));
         if std::mem::take(&mut mask_next) {
             out.push("…".into());
             continue;
@@ -145,6 +154,36 @@ fn secret_name(name: &str) -> bool {
         || n.ends_with("DSN")
         || n.ends_with("DATABASE_URL")
         || n == "AUTHORIZATION"
+}
+
+/// What stands where a secret was.
+const MASK: &str = "…";
+
+/// The name at the end of `s`: its last letters, digits and underscores.
+fn name_at_end(s: &str) -> &str {
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    s.rfind(|c| !is_name(c)).map_or(s, |i| {
+        &s[i + s[i..].chars().next().map_or(1, char::len_utf8)..]
+    })
+}
+
+/// The value of the word `w` when it is a `NAME=value` whose name says that it is a secret.
+fn secret_value(w: &str) -> Option<&str> {
+    let (before, value) = w.split_once('=')?;
+    let name = name_at_end(before);
+    (!name.is_empty() && secret_name(name)).then_some(value)
+}
+
+/// Whether the word `w` cannot belong to a value that began before it: an option (`--env`) or
+/// another setting (`NAME=value`; the `==` at the end of a base64 text is none).
+fn starts_anew(w: &str) -> bool {
+    let option = w
+        .strip_prefix("--")
+        .is_some_and(|o| o.starts_with(|c: char| c.is_ascii_alphabetic()));
+    let setting = w.split_once('=').is_some_and(|(before, value)| {
+        !name_at_end(before).is_empty() && !value.is_empty() && !value.starts_with('=')
+    });
+    option || setting
 }
 
 /// Take the quoted value of a secret-named setting or JSON member out of `s`. The word by word
@@ -201,24 +240,13 @@ fn mask_quoted(s: &str) -> String {
 
 fn redact_word(w: &str) -> String {
     // NAME=value, with the value cut off where the name's secret says so.
-    if let Some(eq) = w.find('=') {
-        let before = &w[..eq];
-        let name: String = before
-            .chars()
-            .rev()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect();
-        if !name.is_empty() && secret_name(&name) {
-            let tail = if w.ends_with(['"', '\'']) {
-                &w[w.len() - 1..]
-            } else {
-                ""
-            };
-            return format!("{}=…{tail}", &w[..eq]);
-        }
+    if let Some(value) = secret_value(w) {
+        let tail = if w.ends_with(['"', '\'']) {
+            &w[w.len() - 1..]
+        } else {
+            ""
+        };
+        return format!("{}{MASK}{tail}", &w[..w.len() - value.len()]);
     }
     // scheme://user:password@host
     if let Some(i) = w.find("://") {
@@ -327,10 +355,12 @@ impl Platform {
             .clone()
     }
 
-    /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`) and keep a copy
-    /// for the tests, which cannot read the thread of a recovery run.
-    pub(crate) fn alert(&self, what: String) {
+    /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`), keep a copy for
+    /// the tests, which cannot read the thread of a recovery run, and tell the operator's address
+    /// the sentence `told` (one of `alerts::told`).
+    pub(crate) fn alert(&self, told: &'static str, what: String) {
         let line = crate::alerts::alert(&what);
+        self.tell(told);
         let mut a = self
             .alerts
             .lock()
@@ -603,17 +633,21 @@ impl Platform {
         if !self.finish_record_if(id, &p, &still) {
             return self.left_alone(id, "no longer provisioning", &reason);
         }
+        self.counts.setup_failed(paid);
         if paid {
             // Its success puts "was cancelled" in the place of "is being cancelled".
             let cancelled = self.cancel_subscription(id);
-            self.alert(format!(
-                "paid instance {id} could not be set up; subscription {}; refund due",
-                if cancelled {
-                    "cancelled"
-                } else {
-                    "cancel pending"
-                }
-            ));
+            self.alert(
+                told::PAID_SETUP_FAILED,
+                format!(
+                    "paid instance {id} could not be set up; subscription {}; refund due",
+                    if cancelled {
+                        "cancelled"
+                    } else {
+                        "cancel pending"
+                    }
+                ),
+            );
         }
         Next::Over
     }
@@ -889,7 +923,7 @@ impl Platform {
         } else {
             // The money did not come in all this time, or Stripe could not be asked: a payment
             // that arrives later has to be found there by hand.
-            self.alert(format!(
+            self.alert(told::UNPAID_EXPIRED, format!(
                 "unpaid instance {id} expired after {} days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund",
                 AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS / 86_400
             ));
@@ -996,6 +1030,36 @@ mod tests {
             for keep in keeps {
                 assert!(r.contains(keep), "{keep:?} not in {r:?} (from {line:?})");
             }
+        }
+        // A value with no quotes around it ends where something else begins: whatever could be
+        // part of it goes with its first word (Z48).
+        for (line, leaks, keep) in [
+            (
+                "env OBOP_SECRET_KEY=deadbeef cafe f00d --plan solo was refused",
+                &["deadbeef", "cafe", "f00d"][..],
+                "env OBOP_SECRET_KEY=… --plan solo was refused",
+            ),
+            (
+                "password=two words here user=ada: no such user",
+                &["two", "words", "here"],
+                "password=… user=ada: no such user",
+            ),
+            (
+                "retry token=abc -def == gh== is not valid",
+                &["abc", "def", "gh"],
+                "retry token=…",
+            ),
+            (
+                "secret=one two password=three four --env A=b",
+                &["one", "two", "three", "four"],
+                "secret=… password=… --env A=b",
+            ),
+        ] {
+            let r = redact(line);
+            for leak in leaks {
+                assert!(!r.contains(leak), "{leak:?} in {r:?} (from {line:?})");
+            }
+            assert_eq!(r, keep);
         }
         // Quoted text of a name that is not a secret stays as it is, and so does a quote that
         // follows no separator.

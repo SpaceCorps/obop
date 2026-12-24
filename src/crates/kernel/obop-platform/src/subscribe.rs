@@ -27,6 +27,7 @@
 //! it is over, so two tabs cannot both be paid; a second subscription that comes all the same (a
 //! link somebody made by hand) is ended and flagged for a refund, as for any other instance.
 
+use crate::alerts::told;
 use crate::keys::{number, raw, text};
 use crate::pay::{self, Finished, has_ended, with_id};
 use crate::plans::{self, Plan};
@@ -127,7 +128,7 @@ pub(crate) fn judge_trial(id: &str, f: &Fields, sub: &Subscription, t: &Terms, v
                 v.set("billing_sync", "cancel");
                 v.set("billing_sync_since", t.at);
                 for_nothing(v);
-                v.alert = Some(format!(
+                v.alert(told::PAID_FOR_NOTHING, format!(
                     "payment for a trial that is {}, the subscription is being cancelled, refund due (instance {id}, subscription {})",
                     status_of(f),
                     sub.id
@@ -160,7 +161,7 @@ pub(crate) fn judge_trial(id: &str, f: &Fields, sub: &Subscription, t: &Terms, v
                 // It is kept, as for a payment that is on its way, until somebody has looked at it;
                 // when it goes all the same, its subscription ends and the refund is flagged.
                 v.set("payment_until", ends + PAYMENT_ON_ITS_WAY_SECS);
-                v.alert = Some(format!(
+                v.alert(told::PAID_AT_ANOTHER_PRICE, format!(
                     "the free trial of instance {id} has a paid subscription ({}) at a price that is none of the plans': it stays a trial; look at it in Stripe",
                     sub.id
                 ));
@@ -177,7 +178,8 @@ pub(crate) fn judge_trial(id: &str, f: &Fields, sub: &Subscription, t: &Terms, v
                 v.set("billing_sync", "cancel");
                 v.set("billing_sync_since", t.at);
                 v.set("payment_until", time_to_pay_again(f, t.at));
-                v.alert = Some(failed_payment(id, true));
+                let (told, what) = failed_payment(id, true);
+                v.alert(told, what);
             }
         }
         // Nothing brings it back. The id goes, so that nothing later cancels or renews it. When it
@@ -193,7 +195,7 @@ pub(crate) fn judge_trial(id: &str, f: &Fields, sub: &Subscription, t: &Terms, v
             v.set("payment_until", time_to_pay_again(f, t.at));
             if sub.paid.is_some() {
                 for_nothing(v);
-                v.alert = Some(format!(
+                v.alert(told::PAID_FOR_NOTHING, format!(
                     "the free trial of instance {id} was paid for and the subscription ended before it became a plan, refund due (subscription {})",
                     sub.id
                 ));
@@ -218,7 +220,7 @@ impl Platform {
         id: &str,
         plan_id: &str,
     ) -> Result<String, String> {
-        let told = |e: String| {
+        let neutral = |e: String| {
             eprintln!(
                 "platform: no payment page could be had for the trial of instance {id}: {}",
                 recovery::redact(&e)
@@ -238,7 +240,7 @@ impl Platform {
             let subscription = text(&f, "stripe_subscription");
             if !subscription.is_empty() {
                 // A page was finished. What became of the payment is Stripe's to say.
-                self.settle(id).map_err(told)?;
+                self.settle(id).map_err(neutral)?;
                 let (_, g) = self.owned(token, id)?;
                 if !is_trial(&g) || text(&g, "stripe_subscription") != subscription {
                     continue;
@@ -268,7 +270,7 @@ impl Platform {
             self.may_sell(plan, pay::PAYMENT_NOT_STARTED)?;
             let page = text(&f, "stripe_checkout").to_string();
             if !page.is_empty() {
-                let mut seen = b.session(&page).map_err(told)?;
+                let mut seen = b.session(&page).map_err(neutral)?;
                 if let Some(s) = seen.as_ref().filter(|s| s.page == Page::Open) {
                     if text(&f, "checkout_plan") == plan.id
                         && text(&f, "checkout_sync") != "expire"
@@ -278,13 +280,13 @@ impl Platform {
                     }
                     // The person chose another plan. The page before it is closed first, so there
                     // are never two that could both be paid.
-                    seen = b.expire(&page).map_err(told)?;
+                    seen = b.expire(&page).map_err(neutral)?;
                 }
                 match seen {
                     // It was finished, a moment ago perhaps: what was bought on it counts.
                     Some(s) if s.page == Page::Complete => {
                         self.page_finished(id, &Finished::of(&s), false)
-                            .map_err(told)?;
+                            .map_err(neutral)?;
                         let (_, g) = self.owned(token, id)?;
                         let over = is_trial(&g)
                             && text(&g, "stripe_subscription").is_empty()
@@ -295,7 +297,7 @@ impl Platform {
                         f = g;
                     }
                     Some(s) if s.page != Page::Expired => {
-                        return Err(told("the page is in a state that says nothing".into()));
+                        return Err(neutral("the page is in a state that says nothing".into()));
                     }
                     _ => {}
                 }
@@ -315,7 +317,7 @@ impl Platform {
                     key: format!("obop-checkout-{id}-{}-{before}-{minute}", plan.id),
                     expires_at: Some(closes),
                 })
-                .map_err(told)?;
+                .map_err(neutral)?;
             let kept = self.keep_page_of_a_trial(id, &f, &c.id, plan, closes);
             if !matches!(kept, Ok(true)) {
                 // Somebody was faster: another click, a payment, a deletion. The page is closed
@@ -329,7 +331,7 @@ impl Platform {
                 if !same {
                     let _ = b.expire(&c.id);
                 }
-                kept.map_err(told)?;
+                kept.map_err(neutral)?;
             }
             // The next round reads the page that the record has and gives its address.
         }
@@ -403,7 +405,7 @@ impl Platform {
         if b.subscription(held)?.is_some_and(|s| s.paid.is_some())
             && self.flag_refund(id, held, None)?
         {
-            self.alert(format!(
+            self.alert(told::PAID_FOR_NOTHING, format!(
                 "money came for a subscription that was over, refund due (instance {id}, subscription {held})"
             ));
         }
@@ -468,7 +470,7 @@ impl Platform {
                 // Said when the quick attempts are used up, and then about once a day.
                 if n == recovery::MAX_ATTEMPTS || n > recovery::MAX_ATTEMPTS && n.is_multiple_of(32)
                 {
-                    self.alert(format!(
+                    self.alert(told::PLAN_SETTINGS_WAIT, format!(
                         "paid instance {id} still has the settings of a free trial after {n} attempts (no AI key, or a key its service does not have); it runs with its data and is tried again: {e}"
                     ));
                 }
