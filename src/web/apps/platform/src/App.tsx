@@ -44,6 +44,12 @@ import { GoogleButton, googleProblem, readGoogleReturn, type GoogleReturn } from
 import { NAME_MAX, checkName } from "./names.ts";
 import { PlanPicker, dateOf, isOffered, usd, usePlans } from "./plans.tsx";
 import {
+  TrialUpgrade,
+  gettingItsPlan,
+  readStripeReturn,
+  type StripeReturn,
+} from "./TrialUpgrade.tsx";
+import {
   clock,
   mayBeGoogleAccount,
   nameProblem,
@@ -492,12 +498,11 @@ export function App() {
     // signs out in this same page: the spent code sent a second time, or an old refusal shown.
     setFromGoogle(null);
   }, []);
-  // Stripe sends the person back with ?checkout=success or cancelled. Kept here and not with the
-  // session: one that ended while the person was paying is signed in again first, and the page then
-  // still says that the payment came. Signing out ends it: the next person here paid for nothing.
-  const [fromStripe, setFromStripe] = useState(() =>
-    new URLSearchParams(window.location.search).get("checkout"),
-  );
+  // Stripe sends the person back with ?checkout=success or cancelled, and with plan or kept when it
+  // was about a free trial. Kept here and not with the session: one that ended while the person was
+  // paying is signed in again first, and the page then still says that the payment came. Signing
+  // out ends it: the next person here paid for nothing.
+  const [fromStripe, setFromStripe] = useState(() => readStripeReturn(window.location.search));
   useEffect(() => {
     if (fromStripe) window.history.replaceState(null, "", window.location.pathname);
   }, [fromStripe]);
@@ -531,14 +536,16 @@ function SignedIn({
   setToken: (token: string) => void;
   /** What going to Google came to, for a person who kept the session they had. */
   google: GoogleReturn | null;
-  /** What going to Stripe came to: `success`, `cancelled` or nothing. */
-  back: string | null;
+  /** What going to Stripe came to, or nothing. */
+  back: StripeReturn | null;
   /** The person chose to sign out (a session that ended goes through `setToken`). */
   onSignOut: () => void;
 }) {
   const [instances, setInstances] = useState<Instance[]>([]);
   const [error, setError] = useWorded();
   const [toDelete, setToDelete] = useState<Instance | null>(null);
+  // The free trial a plan is being chosen for.
+  const [toBuy, setToBuy] = useState<Instance | null>(null);
   const [security, setSecurity] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   // One object for the session: the panel starts over when it is handed another one, and the QR code
@@ -613,12 +620,19 @@ function SignedIn({
     void refresh();
   }, [refresh]);
 
+  // The trial the person comes back from paying for. It is a trial until Stripe confirms the
+  // payment to the control plane, which takes a moment, or days for a bank debit (`billing`).
+  const bought = back?.what === "plan" ? instances.find((i) => i.id === back.instance) : undefined;
+  const confirming = bought?.plan === "trial" && !bought.billing;
+
   // Poll while anything is still being set up.
   const busy = instances.some(
     (i) =>
       i.status === "provisioning" ||
       i.status === "deleting" ||
-      (i.status === "awaiting_payment" && back === "success"),
+      (i.status === "awaiting_payment" && back?.what === "success") ||
+      (i === bought && confirming) ||
+      gettingItsPlan(i),
   );
   // A bank payment was started and not received: the instance says so, and nothing else here
   // says "payment received".
@@ -731,7 +745,8 @@ function SignedIn({
                       {i.status === "suspended" &&
                         t("The subscription ended. The data is kept. How long is not decided yet.")}
                     </div>
-                    {nextPlan && i.payment && (
+                    {/* A free trial says it in its own words, further down. */}
+                    {nextPlan && i.payment && i.plan !== "trial" && (
                       <div className="hint">
                         {i.payment === "due"
                           ? t("The change to the {plan} plan waits for its payment.", {
@@ -745,6 +760,7 @@ function SignedIn({
                     )}
                     {i.plan === "trial" &&
                       !!i.trial_ends_at &&
+                      !i.billing &&
                       (i.status === "running" || i.status === "provisioning") && (
                         <div className="hint">
                           {t(
@@ -753,6 +769,20 @@ function SignedIn({
                           )}
                         </div>
                       )}
+                    {i.plan === "trial" && i.billing && i.status === "running" && (
+                      <div className="hint">
+                        {t(
+                          "A payment for this instance is on its way. It becomes your plan when the payment arrives.",
+                        )}
+                      </div>
+                    )}
+                    {gettingItsPlan(i) && (
+                      <div className="hint" role="status">
+                        {t(
+                          "The instance restarts with the settings of its plan. This takes a few minutes.",
+                        )}
+                      </div>
+                    )}
                   </div>
                   {/* The address of an instance is its public site, which is empty on a new
                       instance. The person wants the back office, where the same email and
@@ -779,6 +809,16 @@ function SignedIn({
                       {t("Pay now")}
                     </Button>
                   )}
+                  {/* Only where plans can be bought: on a server with no payment provider a trial
+                      ends, and nothing is offered that cannot be had. */}
+                  {payFirst && i.plan === "trial" && i.status === "running" && !i.billing && (
+                    <Button
+                      aria-label={t("Choose a plan for {name}", { name: i.name })}
+                      onClick={() => setToBuy(i)}
+                    >
+                      {t("Choose a plan")}
+                    </Button>
+                  )}
                   {i.billing && (
                     <Button
                       variant="ghost"
@@ -802,11 +842,25 @@ function SignedIn({
             );
           })}
         </ul>
-        {back === "success" && !onItsWay && (
+        {back?.what === "success" && !onItsWay && (
           <Notice tone="success" title={t("Payment received. Your instance is being set up.")} />
         )}
-        {back === "cancelled" && (
+        {(back?.what === "cancelled" || back?.what === "kept") && (
           <Notice tone="info" title={t("Payment was cancelled. Nothing was charged.")} />
+        )}
+        {confirming && (
+          <Notice
+            tone="info"
+            title={t(
+              "Waiting for the payment to be confirmed. Until then the trial stays as it is.",
+            )}
+          />
+        )}
+        {bought && bought.plan !== "trial" && (
+          <Notice
+            tone="success"
+            title={t("Payment received. The instance is on its plan now, with everything in it.")}
+          />
         )}
         <form
           className="create panel"
@@ -966,6 +1020,14 @@ function SignedIn({
             </p>
           )}
         </Dialog>
+      )}
+      {toBuy && (
+        <TrialUpgrade
+          token={token}
+          instance={toBuy}
+          plans={planList}
+          onClose={() => setToBuy(null)}
+        />
       )}
       {toDelete && (
         <ConfirmDialog

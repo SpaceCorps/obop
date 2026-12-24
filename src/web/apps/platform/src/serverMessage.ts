@@ -112,6 +112,23 @@ const RULES: Rule[] = [
     () => t("You have started too many trials today. Try again tomorrow."),
   ],
   [/^the plan is unknown$/, () => t("Choose a plan")],
+  // A plan for a free trial that cannot be had now (`obop-platform/src/subscribe.rs`, D115).
+  [
+    /^this instance already has a plan$/,
+    () => t("This instance already has a plan. Reload the page."),
+  ],
+  [
+    /^only a free trial that is running can become a plan$/,
+    () => t("Only a free trial that is running can become a plan."),
+  ],
+  [
+    /^a payment for this instance is already on its way; it becomes your plan when the payment arrives$/,
+    () =>
+      t(
+        "A payment for this instance is on its way. It becomes your plan when the payment arrives.",
+      ),
+  ],
+  [/^this free trial has ended$/, () => t("This free trial has ended.")],
   // An account that signs in with Google has no password to give an instance
   // (`NEEDS_INSTANCE_PASSWORD` in `obop-platform/src/lib.rs`): the form asks for one, and a page
   // that did not know it yet is told, and then asks (`needsInstancePassword`).

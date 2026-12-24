@@ -2,7 +2,7 @@
 //! PostgreSQL, one service per instance. The CLI is the only thing that talks to Sliplane, so
 //! it is behind a trait and the whole flow is tested without a network.
 
-use crate::provision::{InstanceSpec, OnService, Progress, Provisioned, Provisioner};
+use crate::provision::{InstanceSpec, OnService, Progress, Provisioned, Provisioner, Var};
 use obop_auth::Auth;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -576,6 +576,91 @@ impl Sliplane {
         None
     }
 
+    /// Change a running service and deploy it again: to `image` when one is given, else on the image
+    /// it has, with `vars` added to its environment. Returns when the service is live and answers.
+    fn redeploy(
+        &self,
+        slug: &str,
+        external_id: &str,
+        image: Option<&str>,
+        vars: &[Var],
+        progress: Progress,
+    ) -> Result<(), String> {
+        // Only ever touch a service that is ours.
+        let mut get = self.base(&["services", "get"]);
+        get.extend(["--service-id".into(), external_id.into()]);
+        let j: J = serde_json::from_str(&self.runner.run(&get)?).map_err(|e| e.to_string())?;
+        if j["name"].as_str() != Some(&Self::service_name(slug)) {
+            return Err(format!(
+                "refusing to {}: the service name does not match this instance",
+                if image.is_some() {
+                    "upgrade"
+                } else {
+                    "change the settings"
+                }
+            ));
+        }
+        let domain = j["network"]["managedDomain"]
+            .as_str()
+            .ok_or("sliplane returned no domain")?
+            .to_string();
+        let mut upd = self.base(&["services", "update"]);
+        upd.extend(["--service-id".into(), external_id.into()]);
+        match image {
+            Some(i) => {
+                progress(&format!("Pointing the service at {i}"));
+                upd.extend(["--image".into(), i.into()]);
+            }
+            None => progress("Changing the settings of the service"),
+        }
+        // Add to the environment, never replace it: the secrets stay as they are.
+        upd.extend(["--env".into(), "OBOP_AUTO_MIGRATE=1".into()]);
+        // Instances created before the control plane knew its backup directory get it with the
+        // next upgrade (D73): merged in like the line above, so nothing else is replaced.
+        if let Some(d) = &self.cfg.backup_dir {
+            upd.extend(["--env".into(), format!("OBOP_BACKUP_DIR={d}")]);
+        }
+        for (k, v, secret) in vars {
+            upd.extend([
+                if *secret { "--secret-env" } else { "--env" }.to_string(),
+                format!("{k}={v}"),
+            ]);
+        }
+        upd.push("--merge-env".into());
+        if let Some(c) = &self.cfg.registry_credential {
+            upd.extend(["--registry-credential-id".into(), c.clone()]);
+        }
+        self.runner.run(&upd)?;
+        progress(match image {
+            Some(_) => "Deploying the new version",
+            None => "Restarting with the new settings",
+        });
+        let mut dep = self.base(&["services", "deploy"]);
+        dep.extend(["--service-id".into(), external_id.into()]);
+        self.runner.run(&dep)?;
+        std::thread::sleep(self.cfg.settle);
+        self.wait_live(external_id, progress)?;
+        // The service must report the image we asked for, when it says which it runs.
+        if let Some(image) = image {
+            let mut again = self.base(&["services", "get"]);
+            again.extend(["--service-id".into(), external_id.into()]);
+            if let Ok(out) = self.runner.run(&again)
+                && let Ok(now) = serde_json::from_str::<J>(&out)
+                && let Some(running) = now["image"].as_str().or(now["source"]["image"].as_str())
+                && running != image
+            {
+                return Err(format!(
+                    "the service is live but runs {running}, not {image}"
+                ));
+            }
+        }
+        progress(match image {
+            Some(_) => "Waiting for the new version to answer",
+            None => "Waiting for the instance to answer",
+        });
+        self.health.check(&format!("https://{domain}"))
+    }
+
     /// Delete a service after checking that it is one of ours.
     fn delete_service(&self, slug: &str, id: &str) -> Result<(), String> {
         let mut get = self.base(&["services", "get"]);
@@ -740,60 +825,17 @@ impl Provisioner for Sliplane {
         image: &str,
         progress: Progress,
     ) -> Result<(), String> {
-        // Only ever touch a service that is ours.
-        let mut get = self.base(&["services", "get"]);
-        get.extend(["--service-id".into(), external_id.into()]);
-        let j: J = serde_json::from_str(&self.runner.run(&get)?).map_err(|e| e.to_string())?;
-        if j["name"].as_str() != Some(&Self::service_name(slug)) {
-            return Err(
-                "refusing to upgrade: the service name does not match this instance".into(),
-            );
-        }
-        let domain = j["network"]["managedDomain"]
-            .as_str()
-            .ok_or("sliplane returned no domain")?
-            .to_string();
-        progress(&format!("Pointing the service at {image}"));
-        let mut upd = self.base(&["services", "update"]);
-        upd.extend([
-            "--service-id".into(),
-            external_id.into(),
-            "--image".into(),
-            image.into(),
-            // Add to the environment, never replace it: the secrets stay as they are.
-            "--env".into(),
-            "OBOP_AUTO_MIGRATE=1".into(),
-        ]);
-        // Instances created before the control plane knew its backup directory get it with the
-        // next upgrade (D73): merged in like the line above, so nothing else is replaced.
-        if let Some(d) = &self.cfg.backup_dir {
-            upd.extend(["--env".into(), format!("OBOP_BACKUP_DIR={d}")]);
-        }
-        upd.push("--merge-env".into());
-        if let Some(c) = &self.cfg.registry_credential {
-            upd.extend(["--registry-credential-id".into(), c.clone()]);
-        }
-        self.runner.run(&upd)?;
-        progress("Deploying the new version");
-        let mut dep = self.base(&["services", "deploy"]);
-        dep.extend(["--service-id".into(), external_id.into()]);
-        self.runner.run(&dep)?;
-        std::thread::sleep(self.cfg.settle);
-        self.wait_live(external_id, progress)?;
-        // The service must report the image we asked for, when it says which it runs.
-        let mut again = self.base(&["services", "get"]);
-        again.extend(["--service-id".into(), external_id.into()]);
-        if let Ok(out) = self.runner.run(&again)
-            && let Ok(now) = serde_json::from_str::<J>(&out)
-            && let Some(running) = now["image"].as_str().or(now["source"]["image"].as_str())
-            && running != image
-        {
-            return Err(format!(
-                "the service is live but runs {running}, not {image}"
-            ));
-        }
-        progress("Waiting for the new version to answer");
-        self.health.check(&format!("https://{domain}"))
+        self.redeploy(slug, external_id, Some(image), &[], progress)
+    }
+
+    fn configure(
+        &self,
+        slug: &str,
+        external_id: &str,
+        vars: &[Var],
+        progress: Progress,
+    ) -> Result<(), String> {
+        self.redeploy(slug, external_id, None, vars, progress)
     }
 
     fn name_taken(&self, slug: &str) -> Result<bool, String> {
@@ -1768,6 +1810,65 @@ mod tests {
                 .join(" ")
                 .contains("OBOP_BACKUP_DIR")
         );
+    }
+
+    /// A trial that became a plan: the service gets its AI settings merged into what it has, stays
+    /// on its image, and is deployed again.
+    #[test]
+    fn new_settings_are_merged_into_a_running_service_which_stays_on_its_image() {
+        let replies = || {
+            vec![
+                Ok(CREATED.to_string()),
+                Ok("{}".into()),
+                Ok("{}".into()),
+                Ok(LIVE.into()),
+            ]
+        };
+        let vars: Vec<Var> = vec![
+            ("OBOP_AI_KEY", "sk-new".into(), true),
+            ("OBOP_AI_PLAN", "team".into(), false),
+        ];
+        let (s, runner, health) = upgrader(replies(), Ok(()));
+        s.configure("acme", "service_9", &vars, NOOP).unwrap();
+        let calls: Vec<String> = runner
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.join(" "))
+            .collect();
+        assert!(calls[0].starts_with("services get"), "{calls:?}");
+        for want in [
+            "services update",
+            "--service-id service_9",
+            "--secret-env OBOP_AI_KEY=sk-new",
+            "--env OBOP_AI_PLAN=team",
+            "--merge-env",
+        ] {
+            assert!(calls[1].contains(want), "{want} missing from {}", calls[1]);
+        }
+        // The key is only ever a secret variable, the image is not touched and nothing is replaced.
+        assert!(!calls[1].contains("--env OBOP_AI_KEY"), "{}", calls[1]);
+        assert!(!calls[1].contains("--image"), "{}", calls[1]);
+        assert!(!calls[1].contains("--replace-env"), "{}", calls[1]);
+        assert!(calls[2].starts_with("services deploy"), "{calls:?}");
+        assert_eq!(
+            *health.0.lock().unwrap(),
+            ["https://obop-acme.sliplane.app"]
+        );
+        // One that does not answer afterwards is an error, and so is a service that is not ours.
+        let (s, _, _) = upgrader(replies(), Err("did not answer 200".into()));
+        assert_eq!(
+            s.configure("acme", "service_9", &vars, NOOP).unwrap_err(),
+            "did not answer 200"
+        );
+        let (s, runner, _) = upgrader(
+            vec![Ok(r#"{"id":"service_9","name":"someone-else"}"#.into())],
+            Ok(()),
+        );
+        let e = s.configure("acme", "service_9", &vars, NOOP).unwrap_err();
+        assert!(e.contains("does not match"), "{e}");
+        assert_eq!(runner.calls.lock().unwrap().len(), 1, "nothing was changed");
     }
 
     #[test]

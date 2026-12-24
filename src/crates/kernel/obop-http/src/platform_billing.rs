@@ -104,6 +104,16 @@ pub(crate) async fn p_change_plan(
         .await
 }
 
+/// `POST /api/platform/instances/{id}/subscribe`: a free trial gets a payment page.
+pub(crate) async fn p_subscribe(
+    State(api): Api,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Json(b): Json<J>,
+) -> Response {
+    blocking(move || answer(api.subscribe(bearer(&h), &id, b["plan"].as_str().unwrap_or("")))).await
+}
+
 pub(crate) async fn p_ai_usage(State(api): Api, h: HeaderMap, Path(id): Path<String>) -> Response {
     blocking(move || answer(api.ai_usage(bearer(&h), &id))).await
 }

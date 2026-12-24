@@ -31,6 +31,11 @@ const BAD_PER_MINUTE: u64 = 120;
 
 pub const TOKEN_PREFIX: &str = "obu_";
 
+/// What an instance is told that asks for an update while the control plane deploys it for another
+/// reason. The word `already` makes it a 409, like an update that runs.
+pub(crate) const BEING_CHANGED: &str =
+    "the instance is already being changed; try again in a few minutes";
+
 /// The hash a token is stored under.
 pub fn hash_token(token: &str) -> String {
     obop_keys::hex(&Sha256::digest(token.as_bytes()))
@@ -474,6 +479,10 @@ impl Platform {
         }
         if i.image == image {
             return Err("the instance already runs this release".into());
+        }
+        // A trial that has just become a plan is given its settings: that is a deploy as well.
+        if self.is_busy(&c.instance, &f) {
+            return Err(BEING_CHANGED.into());
         }
         let ext = f
             .get("external_id")

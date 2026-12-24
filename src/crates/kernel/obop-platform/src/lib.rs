@@ -26,6 +26,7 @@ pub mod settle;
 #[cfg(test)]
 mod settle_tests;
 pub mod sliplane;
+pub mod subscribe;
 #[cfg(test)]
 mod testhttp;
 pub mod trial;
@@ -126,6 +127,33 @@ fn payment_of(f: &Fields) -> &'static str {
         ("running" | "past_due", "on_its_way") => "on_its_way",
         _ => "",
     }
+}
+
+/// Whether the account `owner` may hold one more instance, on `plan`: its cap is the largest
+/// instance count among the plans it holds, the new one included; every instance has a
+/// subscription of its own. A free trial is not one of them: it has its own limits (`trial`), and a
+/// person who tries obop can still buy it.
+fn room_for(all: &[Instance], owner: &str, plan: &plans::Plan) -> Result<(), String> {
+    let mine: Vec<&Instance> = all
+        .iter()
+        .filter(|i| i.owner == owner && i.status != "deleted" && i.plan != plans::TRIAL)
+        .collect();
+    let cap = mine
+        .iter()
+        .filter_map(|i| plans::plan(&i.plan))
+        .map(|p| p.instances)
+        .chain([plan.instances])
+        .max()
+        .unwrap_or(1);
+    if mine.len() >= cap {
+        return Err(format!(
+            "the {} plan allows {} instance{}; choose a bigger plan to add more",
+            plan.name,
+            cap,
+            if cap == 1 { "" } else { "s" }
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -633,28 +661,7 @@ impl Platform {
         if all.iter().any(|i| i.slug == slug && i.status != "deleted") {
             return Err(format!("the name {slug} is taken"));
         }
-        // The account's cap is the largest instance count among the plans it holds, the new one
-        // included; every instance has a subscription of its own. A free trial is not one of
-        // them: it has its own limits (`trial`), and a person who tries obop can still buy it.
-        let mine: Vec<&Instance> = all
-            .iter()
-            .filter(|i| i.owner == owner && i.status != "deleted" && i.plan != plans::TRIAL)
-            .collect();
-        let cap = mine
-            .iter()
-            .filter_map(|i| plans::plan(&i.plan))
-            .map(|p| p.instances)
-            .chain([plan.instances])
-            .max()
-            .unwrap_or(1);
-        if mine.len() >= cap {
-            return Err(format!(
-                "the {} plan allows {} instance{}; choose a bigger plan to add more",
-                plan.name,
-                cap,
-                if cap == 1 { "" } else { "s" }
-            ));
-        }
+        room_for(&all, &owner, plan)?;
         self.refuse_a_held_name(&slug)?;
         self.auth.password_hash(&owner).ok_or("account not found")?;
         let id = uuid::Uuid::now_v7().to_string();
@@ -762,10 +769,6 @@ impl Platform {
             plans::TRIAL => None,
             p => Some(plans::plan(p).ok_or("the plan is unknown")?),
         };
-        let autonomy = f
-            .get("autonomy")
-            .and_then(J::as_u64)
-            .map_or(plans::DEFAULT_AUTONOMY, |a| a.min(3) as u8);
         // The administrator of the instance is made with the account's password hash, or, for an
         // account that has no password (it signs in with Google), with the one the person chose
         // for this instance (`instance_admin_hash`), which the record holds until it is running.
@@ -785,52 +788,7 @@ impl Platform {
         let mut ai = None;
         if let (Some(llm), Some(plan)) = (self.llm(), plan) {
             self.set_phase(id, "Creating the AI key");
-            // A key an earlier attempt left (its deletion was refused) goes first: nothing holds
-            // its secret, and one instance never has two.
-            if !g("ai_key_id").is_empty() {
-                self.drop_key(id);
-            }
-            let k = llm
-                .generate(&llmproxy::NewKey {
-                    // One alias per instance, so a retry meets its own key and nobody else's.
-                    alias: format!("obop-{id}"),
-                    limits: self.key_limits(plan),
-                    instance: slug.clone(),
-                    plan: plan.id.into(),
-                    owner_ref: owner_ref(&self.backend, &owner)?,
-                })
-                .map_err(|e| format!("the AI key could not be made: {e}"))?;
-            let mut p = Fields::new();
-            p.insert("ai_key_id".into(), J::from(k.id.as_str()));
-            // The new key supersedes whatever an old, refused deletion was still to remove.
-            p.insert("ai_sync".into(), J::from(""));
-            p.insert("ai_sync_since".into(), J::from(0u64));
-            self.backend.update(TABLE, id, &p)?;
-            // The subscription may have ended while the key was being made: its end asked for a
-            // block when the record held no key, so the block found nothing to do. The record is
-            // read once more, now that the key is on it. An instance that is no longer being set
-            // up gets no service from this attempt: the key is blocked (the subscription ended),
-            // or deleted (anything else), and the attempt stops.
-            let now = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
-            match status_of(&now) {
-                "provisioning" => {}
-                "suspended" => {
-                    self.sync_key(id, "block");
-                    return Err(NO_LONGER_SET_UP.into());
-                }
-                _ => {
-                    self.sync_key(id, "delete");
-                    return Err(NO_LONGER_SET_UP.into());
-                }
-            }
-            ai = Some(provision::AiEnv {
-                base_url: llm.base_url(),
-                key: k.secret,
-                model: plan.default_model().into(),
-                models: plan.models.iter().map(|m| (*m).to_string()).collect(),
-                plan: plan.id.into(),
-                autonomy,
-            });
+            ai = Some(self.make_key(id, &f, plan, &*llm, &["provisioning"])?);
         }
         let spec = InstanceSpec {
             id: id.to_string(),
@@ -1600,6 +1558,11 @@ impl obop_http::PlatformApi for Api {
     fn pay(&self, token: &str, id: &str) -> Result<J, String> {
         self.0.pay(token, id).map(|(i, url)| with_pay_url(&i, url))
     }
+    fn subscribe(&self, token: &str, id: &str, plan: &str) -> Result<J, String> {
+        self.0
+            .subscribe(token, id, plan)
+            .map(|url| json!({"checkout_url": url}))
+    }
     fn ai_usage(&self, token: &str, id: &str) -> Result<J, String> {
         self.0.ai_usage(token, id)
     }
@@ -2146,6 +2109,9 @@ mod hosted_tests;
 
 #[cfg(test)]
 mod recovery_tests;
+
+#[cfg(test)]
+mod subscribe_tests;
 
 #[cfg(test)]
 mod trial_tests;

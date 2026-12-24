@@ -23,7 +23,7 @@ use crate::keys::{OLD_DEBT_SECS, number, raw, text};
 use crate::settle::{KEPT_CHANGING, ROUNDS, failed_payment};
 use crate::{
     BILLING_UNAVAILABLE, Change, Instance, Outcome, Platform, TABLE, alerts, plans, recovery,
-    status_of,
+    status_of, subscribe,
 };
 use obop_storage::Fields;
 use obop_stripe_read::{Bill, Page, Session, Standing, Subscription};
@@ -55,9 +55,17 @@ pub(crate) fn has_ended(f: &Fields, subscription: &str) -> bool {
     has_id(text(f, "ended_subscriptions"), subscription)
 }
 
-/// Something is running, or was: the service of the instance came up at least once.
+/// Something that is paid for is running, or was: the service of the instance came up at least
+/// once, and not only as a free trial. Money that comes for a trial that never became a plan was
+/// for nothing, however long the trial ran.
 fn was_made(f: &Fields) -> bool {
-    !text(f, "url").is_empty()
+    !text(f, "url").is_empty() && !subscribe::is_trial(f)
+}
+
+/// The record waits for a payment to be what somebody wants to buy: an instance that was not paid
+/// for yet, or a free trial that runs (`subscribe`).
+fn waits_for_its_payment(f: &Fields) -> bool {
+    status_of(f) == "awaiting_payment" || subscribe::can_be_bought(f)
 }
 
 /// A finished Checkout page: what of it matters.
@@ -95,6 +103,7 @@ impl Platform {
             success_url: format!("{back}/app/?checkout=success&instance={id}"),
             cancel_url: format!("{back}/app/?checkout=cancelled&instance={id}"),
             key,
+            expires_at: None,
         }
     }
 
@@ -291,12 +300,13 @@ impl Platform {
                 return Ok(Outcome::Handled);
             }
             let b = self.billing().ok_or("billing is not set up")?;
-            let waits = matches!(status, "awaiting_payment" | "deleting")
+            let waits = (waits_for_its_payment(&f) || status == "deleting")
                 && !has_ended(&f, done.subscription);
             if waits
                 && (held.is_empty()
                     || b.subscription(held)?
-                        .is_none_or(|s| s.standing() == Standing::Ended))
+                        .is_none_or(|s| s.standing() == Standing::Ended)
+                    || self.pays_before_the_other(instance, &f, done.subscription)?)
             {
                 // The ids are kept whatever became of the payment, so that later events find the
                 // instance; whether it was paid is read in the next round.
@@ -348,7 +358,7 @@ impl Platform {
     fn the_payment_failed(&self, id: &str, subscription: &str) -> Result<(), String> {
         let at = self.clock();
         let owed = self.change_if(id, |f| {
-            let waits = status_of(f) == "awaiting_payment"
+            let waits = waits_for_its_payment(f)
                 && !subscription.is_empty()
                 && text(f, "stripe_subscription") == subscription
                 && text(f, "billing_sync") != "cancel";
@@ -359,11 +369,25 @@ impl Platform {
                 ]);
                 c.expect
                     .push(("stripe_subscription", J::from(subscription)));
+                if subscribe::is_trial(f) {
+                    // The trial goes on, with nothing on its way and time to pay in another way.
+                    c.expect.push(("plan", raw(f, "plan")));
+                    for (k, v) in [
+                        (
+                            "payment_until",
+                            J::from(subscribe::time_to_pay_again(f, at)),
+                        ),
+                        ("pending_plan", J::from("")),
+                        ("pending_pay", J::from("")),
+                    ] {
+                        c.patch.insert(k.into(), v);
+                    }
+                }
                 c
             })
         })?;
-        if owed.is_some() {
-            self.alert(failed_payment(id));
+        if let Some(f) = owed {
+            self.alert(failed_payment(id, subscribe::is_trial(&f)));
         }
         Ok(())
     }
@@ -460,9 +484,18 @@ impl Platform {
             return Ok(Outcome::Handled);
         }
         if sub.paid.is_some() && self.flag_refund(id, subscription, None)? {
-            self.alert(format!(
-                "instance {id} was paid for a second time, the second subscription is being ended, refund due (subscription {subscription})"
-            ));
+            let f = self.backend.get(TABLE, id)?.unwrap_or_default();
+            self.alert(if subscribe::is_trial(&f) && !subscribe::can_be_bought(&f) {
+                // Its deletion failed half way: there may be nothing left to sell.
+                format!(
+                    "payment for a trial that is {}, the subscription is being ended, refund due (instance {id}, subscription {subscription})",
+                    status_of(&f)
+                )
+            } else {
+                format!(
+                    "instance {id} was paid for a second time, the second subscription is being ended, refund due (subscription {subscription})"
+                )
+            });
         }
         b.cancel(subscription)?;
         self.subscription_is_over(id, subscription);
@@ -473,7 +506,7 @@ impl Platform {
 
     /// Flag that money was taken for nothing on `subscription`. True when that is news: the flag
     /// covers every payment made until it was written, and one that came later counts anew.
-    fn flag_refund(
+    pub(crate) fn flag_refund(
         &self,
         id: &str,
         subscription: &str,
@@ -581,10 +614,11 @@ impl Platform {
             return false;
         }
         self.subscription_is_over(id, sub);
-        // The money may have come in the last moment, for an instance that was never made. The
-        // subscription takes nothing more now, so this answer is the last one.
+        // The money may have come in the last moment, for an instance that was never made or for a
+        // trial that did not become a plan. The subscription takes nothing more now, so this
+        // answer is the last one.
         if !was_made(&f)
-            && matches!(status_of(&f), "awaiting_payment" | "deleted")
+            && (subscribe::is_trial(&f) || matches!(status_of(&f), "awaiting_payment" | "deleted"))
             && let Some(b) = self.billing()
             && b.subscription(sub)
                 .ok()
@@ -649,7 +683,7 @@ impl Platform {
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
             return;
         };
-        if status_of(&f) == "awaiting_payment" {
+        if waits_for_its_payment(&f) {
             if let Err(e) = self.settle(id) {
                 eprintln!(
                     "platform: instance {id} could not be compared with Stripe: {}",

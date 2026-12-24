@@ -30,7 +30,11 @@ export type Instance = {
   trial_ends_at?: number;
   /** The instance has an AI key, so its allowance can be read. */
   ai: boolean;
-  /** The instance has a subscription, so the billing portal exists. */
+  /**
+   * The instance has a subscription, so the billing portal exists. On a free trial it says that a
+   * payment for a plan is on its way (a bank debit takes days): the trial becomes the plan when it
+   * arrives.
+   */
   billing: boolean;
   /**
    * What is to be paid now: `due` (the instance itself, or the change to `pending_plan`; `pay`
@@ -175,6 +179,14 @@ export const pay = (token: string, id: string) =>
   );
 export const billingPortal = (token: string, id: string) =>
   request<{ url: string }>(token, "POST", `/api/platform/instances/${id}/billing-portal`, {});
+/**
+ * Turn a free trial into a plan in place (D115): the address of the page where it is paid for. The
+ * trial is what it was until the payment is there.
+ */
+export const subscribe = (token: string, id: string, plan: PlanId) =>
+  request<{ checkout_url: string }>(token, "POST", `/api/platform/instances/${id}/subscribe`, {
+    plan,
+  });
 export const aiUsage = (token: string, id: string) =>
   request<AiUsage>(token, "GET", `/api/platform/instances/${id}/ai-usage`);
 export const remove = (token: string, id: string) =>

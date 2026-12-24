@@ -39,9 +39,12 @@ pub const CONTROL_ONLY_ENV: [&str; 12] = [
     "OBOP_GOOGLE_TEST_BASE",
 ];
 
+/// One environment variable of an instance: `(name, value, secret)`.
+pub type Var = (&'static str, String, bool);
+
 impl AiEnv {
     /// `(name, value, secret)` for each variable.
-    pub fn vars(&self) -> Vec<(&'static str, String, bool)> {
+    pub fn vars(&self) -> Vec<Var> {
         vec![
             ("OBOP_AI_BASE_URL", self.base_url.clone(), false),
             ("OBOP_AI_KEY", self.key.clone(), true),
@@ -146,7 +149,24 @@ pub trait Provisioner: Send + Sync {
     ) -> Result<(), String> {
         Err("this provisioner cannot upgrade instances in place".into())
     }
+    /// Give a running instance these settings beside the ones it has (one of the same name is
+    /// replaced, every other one stays), start it again on the image and the data it has, and
+    /// return only when it answers. This is how a free trial that became a paid plan gets its AI
+    /// key (`subscribe`). It can be asked for again: the last values win. An error means the
+    /// instance may be down, or may still run with the settings it had.
+    fn configure(
+        &self,
+        _slug: &str,
+        _external_id: &str,
+        _vars: &[Var],
+        _progress: Progress,
+    ) -> Result<(), String> {
+        Err("this provisioner cannot change the settings of a running instance".into())
+    }
 }
+
+/// The slug a `configure` was for, and the settings it was given.
+pub type Configured = (String, Vec<(String, String)>);
 
 /// Records what it was asked to do. For tests.
 #[derive(Default)]
@@ -195,6 +215,12 @@ pub struct Fake {
     pub held: Mutex<Vec<String>>,
     /// Fail `name_taken` with this message (a cell that does not answer).
     pub held_fail: Mutex<Option<String>>,
+    /// The slug and the settings of each `configure`, in order.
+    pub configured: Mutex<Vec<Configured>>,
+    /// Fail every `configure` with this message.
+    pub configure_fail: Mutex<Option<String>>,
+    /// The lock every `configure` waits on: a test that holds it keeps one in the middle.
+    pub configuring: Mutex<()>,
 }
 
 impl Fake {
@@ -279,6 +305,30 @@ impl Provisioner for Fake {
         Ok(())
     }
 
+    fn configure(
+        &self,
+        slug: &str,
+        _: &str,
+        vars: &[Var],
+        progress: Progress,
+    ) -> Result<(), String> {
+        progress("Restarting the instance");
+        drop(
+            self.configuring
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        if let Some(e) = self.configure_fail.lock().unwrap().clone() {
+            return Err(e);
+        }
+        let vars = vars
+            .iter()
+            .map(|(k, v, _)| ((*k).to_string(), v.clone()))
+            .collect();
+        self.configured.lock().unwrap().push((slug.into(), vars));
+        Ok(())
+    }
+
     fn name_taken(&self, slug: &str) -> Result<bool, String> {
         if let Some(e) = self.held_fail.lock().unwrap().clone() {
             return Err(e);
@@ -313,7 +363,21 @@ pub struct Local {
     pub exe: std::path::PathBuf,
     pub data_dir: std::path::PathBuf,
     pub static_dir: Option<String>,
-    children: Mutex<std::collections::HashMap<String, std::process::Child>>,
+    children: Mutex<std::collections::HashMap<String, Server>>,
+}
+
+/// A server this process started, and what it takes to start it again with other settings.
+struct Server {
+    child: std::process::Child,
+    addr: String,
+    env: Vec<(String, String)>,
+}
+
+impl Server {
+    fn stop(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 impl Local {
@@ -332,6 +396,64 @@ impl Local {
 
     fn db_path(&self, slug: &str) -> std::path::PathBuf {
         self.data_dir.join(format!("{slug}.db"))
+    }
+
+    /// Start the server of `slug` on its database, with `env` as the settings that are its own, and
+    /// wait until it listens.
+    fn start(&self, slug: &str, addr: String, env: Vec<(String, String)>) -> Result<(), String> {
+        let db = format!("sqlite://{}", self.db_path(slug).display());
+        let mut cmd = std::process::Command::new(&self.exe);
+        cmd.args(["serve", "--addr", &addr, "--db", &db]);
+        // The control plane's own backup schedule, copy target and host name are its own: a tenant
+        // that inherited them would run a second scheduler into the same directory (D73).
+        for own in [
+            "OBOP_BACKUP_SCHEDULE",
+            "OBOP_BACKUP_COPY_DIR",
+            "OBOP_HOST_ID",
+        ] {
+            cmd.env_remove(own);
+        }
+        // The control plane's own proxy master key, Stripe keys and Google client are never a
+        // tenant's (D110); an instance gets its own AI key and nothing of the admin side.
+        for own in CONTROL_ONLY_ENV {
+            cmd.env_remove(own);
+        }
+        for own in [
+            "OBOP_AI_KEY",
+            "OBOP_AI_BASE_URL",
+            "OBOP_AI_MODEL",
+            "OBOP_AI_MODELS",
+            "OBOP_AI_PLAN",
+            "OBOP_AI_AUTONOMY",
+        ] {
+            cmd.env_remove(own);
+        }
+        for (k, v) in &env {
+            cmd.env(k, v);
+        }
+        if let Some(s) = &self.static_dir {
+            cmd.args(["--static", s]);
+        }
+        let child = cmd
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| format!("cannot start {}: {e}", self.exe.display()))?;
+        self.children.lock().unwrap().insert(
+            slug.to_string(),
+            Server {
+                child,
+                addr: addr.clone(),
+                env,
+            },
+        );
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(&addr).is_ok() {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Err("the instance did not start listening".into())
     }
 }
 
@@ -358,63 +480,43 @@ impl Provisioner for Local {
             .map_err(|e| e.to_string())?
             .port();
         let addr = format!("127.0.0.1:{port}");
-        let mut cmd = std::process::Command::new(&self.exe);
-        cmd.args(["serve", "--addr", &addr, "--db", &db]);
+        let mut env = Vec::new();
         if !spec.update_token.is_empty() && !spec.control_url.is_empty() {
-            cmd.env("OBOP_UPDATE_TOKEN", &spec.update_token)
-                .env("OBOP_UPDATE_URL", &spec.control_url);
-        }
-        // The control plane's own backup schedule, copy target and host name are its own: a tenant
-        // that inherited them would run a second scheduler into the same directory (D73).
-        for own in [
-            "OBOP_BACKUP_SCHEDULE",
-            "OBOP_BACKUP_COPY_DIR",
-            "OBOP_HOST_ID",
-        ] {
-            cmd.env_remove(own);
-        }
-        // The control plane's own proxy master key, Stripe keys and Google client are never a
-        // tenant's (D110); an instance gets its own AI key and nothing of the admin side.
-        for own in CONTROL_ONLY_ENV {
-            cmd.env_remove(own);
-        }
-        for own in [
-            "OBOP_AI_KEY",
-            "OBOP_AI_BASE_URL",
-            "OBOP_AI_MODEL",
-            "OBOP_AI_MODELS",
-            "OBOP_AI_PLAN",
-            "OBOP_AI_AUTONOMY",
-        ] {
-            cmd.env_remove(own);
+            env.push(("OBOP_UPDATE_TOKEN".to_string(), spec.update_token.clone()));
+            env.push(("OBOP_UPDATE_URL".to_string(), spec.control_url.clone()));
         }
         if let Some(ai) = &spec.ai {
-            for (k, v, _) in ai.vars() {
-                cmd.env(k, v);
-            }
+            env.extend(ai.vars().into_iter().map(|(k, v, _)| (k.to_string(), v)));
         }
-        if let Some(s) = &self.static_dir {
-            cmd.args(["--static", s]);
-        }
-        let child = cmd
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| format!("cannot start {}: {e}", self.exe.display()))?;
-        self.children
+        self.start(&spec.slug, addr.clone(), env)?;
+        Ok(Provisioned {
+            external_id: port.to_string(),
+            url: format!("http://{addr}"),
+        })
+    }
+
+    /// Stop the server and start it again on the same address and the same database file. Only one
+    /// that this process started can be: after a restart of the control plane nothing here knows
+    /// the servers that were left running.
+    fn configure(
+        &self,
+        slug: &str,
+        _: &str,
+        vars: &[Var],
+        progress: Progress,
+    ) -> Result<(), String> {
+        let server = self
+            .children
             .lock()
             .unwrap()
-            .insert(spec.slug.clone(), child);
-        for _ in 0..100 {
-            if std::net::TcpStream::connect(&addr).is_ok() {
-                return Ok(Provisioned {
-                    external_id: port.to_string(),
-                    url: format!("http://{addr}"),
-                });
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        Err("the instance did not start listening".into())
+            .remove(slug)
+            .ok_or("this control plane did not start the server of the instance")?;
+        progress("Restarting the instance");
+        let (addr, mut env) = (server.addr.clone(), server.env.clone());
+        server.stop();
+        env.retain(|(k, _)| !vars.iter().any(|(name, _, _)| name == k));
+        env.extend(vars.iter().map(|(k, v, _)| ((*k).to_string(), v.clone())));
+        self.start(slug, addr, env)
     }
 
     /// A database file of that name is there. No instance on record has the name when this is
@@ -425,9 +527,8 @@ impl Provisioner for Local {
 
     fn delete(&self, _: &str, slug: &str, _: &str, progress: Progress) -> Result<(), String> {
         progress("Stopping the server and removing its data");
-        if let Some(mut c) = self.children.lock().unwrap().remove(slug) {
-            let _ = c.kill();
-            let _ = c.wait();
+        if let Some(server) = self.children.lock().unwrap().remove(slug) {
+            server.stop();
         }
         for ext in ["", "-wal", "-shm"] {
             let _ = std::fs::remove_file(format!("{}{ext}", self.db_path(slug).display()));

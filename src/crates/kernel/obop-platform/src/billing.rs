@@ -38,8 +38,12 @@ pub struct CheckoutRequest {
     pub success_url: String,
     pub cancel_url: String,
     /// What Stripe tells two requests for the same page apart from two pages by: the same text
-    /// gives the same page for a day, whatever became of it.
+    /// gives the same page for a day, whatever became of it. Stripe refuses it for a request that
+    /// says anything else than the first one did, `expires_at` included.
     pub key: String,
+    /// When the page stops taking a payment (seconds since the epoch), 30 minutes to 24 hours from
+    /// now by Stripe's rule; `None` leaves it to Stripe, which means 24 hours.
+    pub expires_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -394,23 +398,26 @@ impl Billing for Stripe {
         let price = self
             .price_id(r.plan)
             .ok_or("no Stripe price for this plan")?;
-        let v = self.ok(self.call(
-            "POST",
-            "/v1/checkout/sessions",
-            &[
-                ("mode", "subscription"),
-                ("line_items[0][price]", price),
-                ("line_items[0][quantity]", "1"),
-                ("success_url", &r.success_url),
-                ("cancel_url", &r.cancel_url),
-                ("client_reference_id", &r.instance_id),
-                ("metadata[instance]", &r.instance_id),
-                ("metadata[plan]", r.plan),
-                ("subscription_data[metadata][instance]", &r.instance_id),
-                ("subscription_data[metadata][plan]", r.plan),
-            ],
-            Some(&r.key),
-        )?)?;
+        let expires = r.expires_at.map(|t| t.to_string());
+        let mut form = vec![
+            ("mode", "subscription"),
+            ("line_items[0][price]", price),
+            ("line_items[0][quantity]", "1"),
+            ("success_url", r.success_url.as_str()),
+            ("cancel_url", r.cancel_url.as_str()),
+            ("client_reference_id", r.instance_id.as_str()),
+            ("metadata[instance]", r.instance_id.as_str()),
+            ("metadata[plan]", r.plan),
+            (
+                "subscription_data[metadata][instance]",
+                r.instance_id.as_str(),
+            ),
+            ("subscription_data[metadata][plan]", r.plan),
+        ];
+        if let Some(t) = &expires {
+            form.push(("expires_at", t.as_str()));
+        }
+        let v = self.ok(self.call("POST", "/v1/checkout/sessions", &form, Some(&r.key))?)?;
         let (id, url) = (s(&v["id"]), s(&v["url"]));
         if !id.starts_with("cs_") || !self.is_page(&url) {
             return Err("Stripe's answer was not a Checkout Session".into());
@@ -743,6 +750,7 @@ mod tests {
                 success_url: "https://obop.test/app/?paid=1".into(),
                 cancel_url: "https://obop.test/app/".into(),
                 key: "obop-checkout-inst-1".into(),
+                expires_at: None,
             })
             .unwrap();
         assert_eq!(c.id, "cs_test_1");
@@ -766,6 +774,39 @@ mod tests {
             assert!(body.contains(want), "{want} in {body}");
         }
         assert!(!body.contains("email") && !body.contains('@'));
+        assert!(!body.contains("expires_at"), "Stripe's own 24 hours");
+    }
+
+    #[test]
+    fn each_page_of_a_trial_is_a_call_of_its_own_and_says_when_it_closes() {
+        let (port, seen) = serve(|_| {
+            (
+                200,
+                r#"{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}"#.into(),
+            )
+        });
+        let st = real(port);
+        for page in [1, 2] {
+            st.checkout(&CheckoutRequest {
+                instance_id: "inst-1".into(),
+                plan: "solo",
+                success_url: "https://obop.test/app/".into(),
+                cancel_url: "https://obop.test/app/".into(),
+                key: format!("obop-checkout-inst-1-{page}"),
+                expires_at: Some(1_800_003_600),
+            })
+            .unwrap();
+        }
+        let seen = seen.lock().unwrap().clone();
+        // With one key for both, Stripe would answer the second with the first page (or refuse it,
+        // when the plan is another one).
+        for (n, req) in seen.iter().enumerate() {
+            let head = req.to_lowercase();
+            let key = format!("idempotency-key: obop-checkout-inst-1-{}\r\n", n + 1);
+            assert!(head.contains(&key), "{head}");
+            assert!(req.contains("expires_at=1800003600"), "{req}");
+        }
+        assert_eq!(seen.len(), 2);
     }
 
     #[test]

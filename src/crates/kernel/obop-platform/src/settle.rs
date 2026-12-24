@@ -22,12 +22,14 @@
 //! * A subscription that is over, unpaid or paused suspends the instance and blocks its key.
 //! * A cheaper plan counts at once. A dearer one counts when an invoice that charged for it is
 //!   paid, whoever asked for it: the sign-up app, the API or Stripe's customer portal.
+//! * A free trial runs without a payment, so only money that is there changes it: it becomes the
+//!   plan that was bought, in place (`subscribe::judge_trial`).
 
 use crate::billing::Billing;
 use crate::keys::{number, raw, text};
 use crate::pay::{Finished, has_ended, with_id};
 use crate::plans::{self, Plan};
-use crate::{Outcome, Platform, TABLE, recovery, status_of};
+use crate::{Outcome, Platform, TABLE, recovery, status_of, subscribe};
 use obop_storage::Fields;
 use obop_stripe_read::{Page, Price, Standing, Subscription};
 use serde_json::Value as J;
@@ -56,40 +58,50 @@ pub(crate) const KEPT_CHANGING: &str =
 
 /// What a reading makes of a record.
 #[derive(Default)]
-struct Verdict {
+pub(crate) struct Verdict {
     patch: Fields,
     /// The change of the AI key that goes with it.
     key: Option<&'static str>,
     /// The money is there: the set-up starts.
     start: bool,
+    /// The money is there for a free trial that runs: it is on this plan now.
+    pub bought: Option<&'static Plan>,
     /// What the operator has to hear, once it is written.
-    alert: Option<String>,
+    pub alert: Option<String>,
 }
 
 impl Verdict {
-    fn set(&mut self, k: &str, v: impl Into<J>) {
+    pub(crate) fn set(&mut self, k: &str, v: impl Into<J>) {
         self.patch.insert(k.into(), v.into());
     }
 }
 
 /// What `judge` knows besides the record and the subscription.
-struct Terms {
+pub(crate) struct Terms {
     /// The plan the subscription's price stands for.
-    sold: Option<&'static Plan>,
+    pub sold: Option<&'static Plan>,
     /// That price is what the plan table says it should be.
-    right: bool,
+    pub right: bool,
     /// The plan of a change that waits for its payment.
     next: Option<&'static Plan>,
     /// Now.
-    at: u64,
+    pub at: u64,
     /// Seconds a `past_due` instance keeps its AI.
     grace: u64,
+    /// The service of a free trial that becomes a plan has settings to get.
+    pub settings: bool,
 }
 
-/// The text of the alert about a delayed payment that failed before anything was made.
-pub(crate) fn failed_payment(id: &str) -> String {
+/// The text of the alert about a delayed payment that failed before anything was bought: an
+/// instance that was never made, or a free `trial` that goes on as it was.
+pub(crate) fn failed_payment(id: &str, trial: bool) -> String {
+    let what = if trial {
+        "the instance stays a free trial"
+    } else {
+        "nothing is provisioned"
+    };
     format!(
-        "a delayed payment failed, nothing is provisioned and the subscription is being cancelled (instance {id})"
+        "a delayed payment failed, {what} and the subscription is being cancelled (instance {id})"
     )
 }
 
@@ -107,6 +119,10 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
         && end > number(f, "paid_until")
     {
         v.set("paid_until", end);
+    }
+    if subscribe::is_trial(f) {
+        subscribe::judge_trial(id, f, sub, t, &mut v);
+        return v;
     }
 
     // ---- the status ----
@@ -126,7 +142,7 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
             if text(f, "billing_sync") != "cancel" {
                 v.set("billing_sync", "cancel");
                 v.set("billing_sync_since", t.at);
-                v.alert = Some(failed_payment(id));
+                v.alert = Some(failed_payment(id, false));
             }
             status
         }
@@ -326,6 +342,7 @@ impl Platform {
                 next: next.and_then(plans::plan),
                 at: self.clock(),
                 grace: self.past_due_ai_days() * DAY,
+                settings: self.llm().is_some(),
             };
             let verdict = judge(id, &f, &sub, &terms);
             if self.write(id, &f, verdict)? {
@@ -350,9 +367,10 @@ impl Platform {
         if let Some(op) = v.key {
             self.owe_key(f, op, &mut patch, &mut expect);
         }
-        // A delete reads the status and writes `deleting` under this lock: the start of a set-up
-        // takes it too, or a set-up could begin behind a record that says it is gone.
-        let names = if v.start {
+        // A delete reads the status and writes `deleting` under this lock, and so does the end of a
+        // trial: the start of a set-up and a trial that is bought take it too, or a set-up could
+        // begin behind a record that says it is gone, and a plan could be deleted as a trial.
+        let names = if v.start || v.bought.is_some() {
             Some(self.backend.lock("platform.instances")?)
         } else {
             None
@@ -364,6 +382,15 @@ impl Platform {
         }
         if v.start {
             self.spawn_provision(id);
+        }
+        if let Some(plan) = v.bought {
+            eprintln!(
+                "platform: the trial of instance {id} was paid for and is on the {} plan now",
+                plan.id
+            );
+            if patch.get("settings_due") == Some(&J::Bool(true)) {
+                self.spawn_settings(id);
+            }
         }
         if v.key.is_some() {
             self.apply_key(id);
@@ -432,6 +459,10 @@ impl Platform {
             "awaiting_payment" if subscription || !text(f, "stripe_checkout").is_empty() => {
                 Some(last.max(number(f, "checkout_at")) + COMPARE_WAITING_SECS)
             }
+            // The same for a free trial somebody opened a page for (`subscribe`).
+            "running" | "failed" if subscribe::is_trial(f) => (subscription
+                || !text(f, "stripe_checkout").is_empty())
+            .then(|| last.max(number(f, "checkout_at")) + COMPARE_WAITING_SECS),
             s @ ("provisioning" | "running" | "past_due" | "suspended" | "failed")
                 if subscription =>
             {
@@ -507,6 +538,11 @@ impl Platform {
         match b.session(page)? {
             Some(s) if s.page == Page::Complete => {
                 self.page_finished(id, &Finished::of(&s), false).map(|_| ())
+            }
+            // A trial lives on for days after its page: nobody asks about that one again.
+            None if subscribe::is_trial(&f) => self.page_of_a_trial_is_over(id, &f),
+            Some(s) if s.page == Page::Expired && subscribe::is_trial(&f) => {
+                self.page_of_a_trial_is_over(id, &f)
             }
             _ => self.checked(id, &f),
         }
