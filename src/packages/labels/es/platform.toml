@@ -772,12 +772,12 @@ label = "Configurar el inicio de sesión abierto"
 description = "Cambiar el inicio de sesión abierto: auto_create (requiere dos administradores que inicien sesión localmente con un segundo factor), allowed_domains (si está vacío, no se admite a nadie), default_groups y trust_idp_for_admins. Lo que no se indica conserva su valor. Se rechaza para agentes"
 
 [labels.es.model.sso_grant]
-name = "Asignaciones del inicio de sesión con Microsoft"
+name = "Asignación del inicio de sesión con Microsoft"
 description = "La lista de asignaciones del inicio de sesión abierto con Microsoft: los grupos que recibe cada dirección. Decide los grupos que ha dado, al instante y en cada inicio de sesión; los grupos asignados a mano no se tocan nunca. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.sso_grant.field.email]
 label = "Dirección de inicio de sesión"
-description = "La dirección de inicio de sesión de la entrada, comparada sin distinguir mayúsculas"
+description = "La dirección de inicio de sesión de la entrada, comparada sin distinguir entre mayúsculas y minúsculas"
 
 [labels.es.model.sso_grant.field.groups]
 label = "Grupos"

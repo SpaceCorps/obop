@@ -151,7 +151,7 @@ description = "Retirar definitivamente una entrada publicada"
 confirm = "¿Archivar esta entrada? Deja de estar en línea para siempre y ya no se podrá modificar."
 
 [labels.es.model.website_form_submission]
-name = "Envío de formulario"
+name = "Formulario recibido"
 plural = "Formularios recibidos"
 description = "Un mensaje que un visitante envió mediante un formulario del sitio"
 

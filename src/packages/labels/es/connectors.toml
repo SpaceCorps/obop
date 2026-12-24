@@ -234,7 +234,7 @@ description = "Un nombre que indique para qué sirve la conexión"
 
 [labels.es.model.connection.field.provider]
 label = "Proveedor"
-description = "Identificador del proveedor del catálogo"
+description = "Identificador del proveedor en el catálogo"
 
 [labels.es.model.connection.field.owner_scope]
 label = "Ámbito del propietario"
@@ -708,7 +708,7 @@ description = "Cada campo con su clase y tratamiento, como JSON; nunca se guarda
 
 [labels.es.model.privacy_preview.action.render]
 label = "Generar"
-description = "Generar un registro de ejemplo tras el enmascaramiento y la seudonimización"
+description = "Mostrar un registro de ejemplo tal como queda tras el enmascaramiento y la seudonimización"
 
 # The providers of the catalogue, offered where a setting or a connection picks one (GitHub issue 108).
 # Machine-drafted; the native-speaker review is the gate.

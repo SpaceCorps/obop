@@ -92,7 +92,7 @@ Hemos diseñado las dos pantallas que usarán las personas.
 </ul>
 <div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Descargar XRechnung</span><span class="mockup-btn">Descargar PDF ZUGFeRD</span></div>
 </div>
-<figcaption>Envío: una factura contabilizada con sus archivos de factura electrónica, con las reglas ya comprobadas antes de que alguien los descargue. Datos de ejemplo.</figcaption>
+<figcaption>Envío: una factura contabilizada con sus archivos de factura electrónica, cuya conformidad con las reglas se comprueba antes de que alguien los descargue. Datos de ejemplo.</figcaption>
 </figure>
 
 ## Las fechas

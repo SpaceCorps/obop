@@ -46,7 +46,7 @@ description = "Cuántos puntos envió el dispositivo para este viaje; el conduct
 
 [labels.es.model.mileage_trip.field.last_seq]
 label = "Último n.º de secuencia"
-description = "El número de secuencia del último punto que registró el dispositivo; se fija antes de terminar"
+description = "El número de secuencia del último punto que registró el dispositivo; el conductor lo indica antes de terminar el viaje"
 
 [labels.es.model.mileage_trip.field.point_count]
 label = "Número de puntos"
