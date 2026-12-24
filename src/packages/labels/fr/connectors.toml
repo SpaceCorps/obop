@@ -25,7 +25,7 @@ automation = "Automatisation"
 
 [labels.fr.model.connector_provider.field.maturity]
 label = "Maturité"
-description = "Ce qui existe : fonctionnel, adaptateur générique ou définition seule"
+description = "Ce qui existe : fonctionnel, adaptateur générique ou définition seule"
 
 [labels.fr.model.connector_provider.field.maturity.options]
 working = "Fonctionnel"
@@ -96,7 +96,7 @@ description = "Où le fournisseur publie son accord de traitement des données"
 
 [labels.fr.model.connector_provider.field.eu_adequate]
 label = "Adéquation UE"
-description = "Si les transferts reposent sur un traitement dans l’UE ou un pays adéquat : oui, non ou à vérifier auprès du fournisseur"
+description = "Si les transferts reposent sur un traitement dans l’UE ou un pays adéquat : oui, non ou à vérifier auprès du fournisseur"
 
 [labels.fr.model.connector_provider.field.eu_adequate.options]
 yes = "Oui"
@@ -109,11 +109,11 @@ description = "Ce qu’il faut confirmer auprès du fournisseur avant de s’app
 
 [labels.fr.model.connector_provider.field.allowed_hosts]
 label = "Hôtes autorisés"
-description = "Hôtes auxquels le fournisseur se connecte, séparés par des virgules ; vide signifie que la connexion indique les siens"
+description = "Hôtes auxquels le fournisseur se connecte, séparés par des virgules ; vide signifie que la connexion indique les siens"
 
 [labels.fr.model.connector_provider.field.config_fields]
 label = "Champs de configuration"
-description = "Réglages et identifiants dont le fournisseur a besoin, sous forme de liste JSON"
+description = "Paramètres et identifiants dont le fournisseur a besoin, sous forme de liste JSON"
 
 [labels.fr.model.connector_provider.field.setup]
 label = "Configuration"
@@ -160,7 +160,7 @@ description = "Texte montré aux personnes lorsqu’on leur demande leur consent
 
 [labels.fr.model.provider_policy]
 name = "Politique du fournisseur"
-description = "Ce qu’un administrateur a décidé pour un fournisseur : activé, pour qui, base juridique, accord et client OAuth"
+description = "Ce qu’un administrateur a décidé pour un fournisseur : activé, pour qui, base juridique, accord et client OAuth"
 
 [labels.fr.model.provider_policy.field.provider]
 label = "Fournisseur"
@@ -176,19 +176,19 @@ description = "Les personnes ayant connectors.user peuvent connecter leurs propr
 
 [labels.fr.model.provider_policy.field.allowed_group]
 label = "Groupe autorisé"
-description = "Groupe d’autorisation qui peut l’utiliser ; vide signifie connectors.user"
+description = "Groupe d’autorisation qui peut l’utiliser ; vide signifie connectors.user"
 
 [labels.fr.model.provider_policy.field.workspace_id]
 label = "Lecteur de travail"
-description = "Google Drive : le lecteur dans lequel l’instance travaille (root est Mon Drive, vide signifie aucun)"
+description = "Google Drive : le lecteur dans lequel l’instance travaille (root est Mon Drive, vide signifie aucun)"
 
 [labels.fr.model.provider_policy.field.workspace_name]
 label = "Nom du lecteur de travail"
-description = "Google Drive : le nom de ce lecteur, pour l’affichage"
+description = "Google Drive : le nom de ce lecteur, pour l’affichage"
 
 [labels.fr.model.provider_policy.field.write_group]
 label = "Groupe d’écriture"
-description = "Google Drive : groupe d’autorisation qui peut y créer des dossiers, des Docs et des envois ; vide signifie platform.admin"
+description = "Google Drive : groupe d’autorisation qui peut y créer des dossiers, des Docs et des envois ; vide signifie platform.admin"
 
 [labels.fr.model.provider_policy.field.legal_basis]
 label = "Base juridique"
@@ -222,7 +222,7 @@ description = "Identifiant du client OAuth que vous avez enregistré auprès du 
 
 [labels.fr.model.provider_policy.field.oauth_client_secret]
 label = "Secret du client OAuth"
-description = "Secret du client OAuth ; en écriture seule, stocké chiffré"
+description = "Secret du client OAuth ; en écriture seule, stocké chiffré"
 
 [labels.fr.model.connection]
 name = "Connexion"
@@ -254,7 +254,7 @@ description = "Groupes d’autorisation du propriétaire lors de la dernière mo
 
 [labels.fr.model.connection.field.state]
 label = "État"
-description = "Où en est la connexion : brouillon, connectée, en pause, erreur ou révoquée"
+description = "Où en est la connexion : brouillon, connectée, en pause, erreur ou révoquée"
 
 [labels.fr.model.connection.field.state.options]
 draft = "Brouillon"
@@ -265,11 +265,11 @@ revoked = "Révoquée"
 
 [labels.fr.model.connection.field.config]
 label = "Configuration"
-description = "Réglages non secrets sous forme d’objet JSON"
+description = "Paramètres non secrets sous forme d’objet JSON"
 
 [labels.fr.model.connection.field.credentials]
 label = "Identifiants"
-description = "Identifiants sous forme d’objet JSON ; en écriture seule, stockés chiffrés, jamais renvoyés"
+description = "Identifiants sous forme d’objet JSON ; en écriture seule, stockés chiffrés, jamais renvoyés"
 
 [labels.fr.model.connection.field.credentials_hint]
 label = "Indice sur les identifiants"
@@ -277,11 +277,11 @@ description = "Indique si des identifiants sont définis, avec au plus les quatr
 
 [labels.fr.model.connection.field.oauth_tokens]
 label = "Jetons OAuth"
-description = "Jetons OAuth ; en écriture seule, stockés chiffrés, jamais renvoyés"
+description = "Jetons OAuth ; en écriture seule, stockés chiffrés, jamais renvoyés"
 
 [labels.fr.model.connection.field.field_allowlist]
 label = "Liste de champs autorisés"
-description = "Champs qui peuvent sortir ou être acceptés, sous forme d’objet JSON modèle vers noms de champs ; vide signifie rien"
+description = "Champs qui peuvent sortir ou être acceptés, sous forme d’objet JSON modèle vers noms de champs ; vide signifie rien"
 
 [labels.fr.model.connection.field.policy]
 label = "Politique"
@@ -309,15 +309,15 @@ description = "Résumé du dernier échec, sans contenu"
 
 [labels.fr.model.connection.field.result]
 label = "Résultat"
-description = "Résultat de la dernière commande (test, exécution, lien d’autorisation) ; jamais stocké"
+description = "Résultat de la dernière commande (test, exécution, lien d’autorisation) ; jamais stocké"
 
 [labels.fr.model.connection.action.connect]
 label = "Connecter"
-description = "Démarrer les flux : nécessite une base juridique enregistrée et des réglages complets"
+description = "Démarrer les flux : nécessite une base juridique enregistrée et des paramètres complets"
 
 [labels.fr.model.connection.action.pause]
 label = "Mettre en pause"
-description = "Arrêter les flux sans perdre les réglages"
+description = "Arrêter les flux sans perdre les paramètres"
 
 [labels.fr.model.connection.action.resume]
 label = "Reprendre"
@@ -329,15 +329,15 @@ description = "Redémarrer les flux après une erreur"
 
 [labels.fr.model.connection.action.revoke]
 label = "Révoquer"
-description = "Mettre fin définitivement à la connexion : l’accès s’arrête, les identifiants, jetons et tables de pseudonymes sont supprimés"
+description = "Mettre fin définitivement à la connexion : l’accès s’arrête, les identifiants, jetons et tables de pseudonymes sont supprimés"
 
 [labels.fr.model.connection.action.test]
 label = "Tester"
-description = "Vérifier les réglages et l’adresse sans envoyer de données personnelles"
+description = "Vérifier les paramètres et l’adresse sans envoyer de données personnelles"
 
 [labels.fr.model.connection.action.sync]
 label = "Synchroniser"
-description = "Exécuter la connexion maintenant : envoyer, récupérer ou produire le fichier"
+description = "Exécuter la connexion maintenant : envoyer, récupérer ou produire le fichier"
 
 [labels.fr.model.connection.action.oauth_start]
 label = "Démarrer OAuth"
@@ -345,7 +345,7 @@ description = "Obtenir le lien où la personne autorise la connexion auprès du 
 
 [labels.fr.model.consent]
 name = "Consentement"
-description = "La base juridique enregistrée pour une connexion : qui, pourquoi, quelles classes de données, et si elle a été retirée"
+description = "La base juridique enregistrée pour une connexion : qui, pourquoi, quelles classes de données, et si elle a été retirée"
 
 [labels.fr.model.consent.field.connection]
 label = "Connexion"
@@ -366,7 +366,7 @@ superseded = "Remplacée"
 
 [labels.fr.model.consent.field.subject_kind]
 label = "Type de personne concernée"
-description = "À qui appartient la base : une personne, un contact ou l’instance"
+description = "À qui appartient la base : une personne, un contact ou l’instance"
 
 [labels.fr.model.consent.field.subject_kind.options]
 user = "Personne"
@@ -397,7 +397,7 @@ legal_obligation = "Obligation légale"
 
 [labels.fr.model.consent.field.note]
 label = "Remarque"
-description = "Explication ; pour l’intérêt légitime, le test de mise en balance"
+description = "Explication ; pour l’intérêt légitime, le test de mise en balance"
 
 [labels.fr.model.consent.field.classes]
 label = "Classes"
@@ -421,11 +421,11 @@ description = "Qui l’a retirée"
 
 [labels.fr.model.consent.action.withdraw]
 label = "Retirer"
-description = "Retirer la base : la connexion est révoquée et ses identifiants et jetons sont supprimés"
+description = "Retirer la base : la connexion est révoquée et ses identifiants et jetons sont supprimés"
 
 [labels.fr.model.sync_run]
 name = "Exécution de synchronisation"
-description = "Une exécution d’une connexion : quand, combien d’enregistrements et comment elle s’est terminée ; jamais les données"
+description = "Une exécution d’une connexion : quand, combien d’enregistrements et comment elle s’est terminée ; jamais les données"
 
 [labels.fr.model.sync_run.field.connection]
 label = "Connexion"
@@ -493,7 +493,7 @@ description = "Pourquoi elle a échoué, sans contenu"
 
 [labels.fr.model.data_flow_log]
 name = "Journal des flux de données"
-description = "Journal en ajout seul de chaque flux : quand, quoi, combien, quels champs, quel traitement, et une empreinte du contenu ; jamais le contenu"
+description = "Journal en ajout seul de chaque flux : quand, quoi, combien, quels champs, quel traitement, et une empreinte du contenu ; jamais le contenu"
 
 [labels.fr.model.data_flow_log.field.connection]
 label = "Connexion"
@@ -556,7 +556,7 @@ description = "Pourquoi un flux a été refusé ou un enregistrement rejeté"
 
 [labels.fr.model.processing_register]
 name = "Registre des traitements"
-description = "Le registre des activités de traitement (RGPD, article 30) généré à partir des connexions ; exportable en CSV"
+description = "Le registre des activités de traitement (RGPD, article 30) généré à partir des connexions ; exportable en CSV"
 
 [labels.fr.model.processing_register.field.connection]
 label = "Connexion"
@@ -628,7 +628,7 @@ description = "Mesures techniques et organisationnelles"
 
 [labels.fr.model.processing_register.field.csv]
 label = "CSV"
-description = "Le registre en CSV ; rempli par la commande d’export, jamais stocké"
+description = "Le registre en CSV ; rempli par la commande d’export, jamais stocké"
 
 [labels.fr.model.processing_register.action.export_csv]
 label = "Exporter en CSV"
@@ -636,11 +636,11 @@ description = "Exporter le registre en CSV"
 
 [labels.fr.model.egress_policy]
 name = "Politique de sortie des données"
-description = "Interrupteurs pour toute l’instance : l’interrupteur général, les fournisseurs UE uniquement, l’exigence d’accord et la liste d’hôtes autorisés"
+description = "Interrupteurs pour toute l’instance : l’interrupteur général, les fournisseurs UE uniquement, l’exigence d’accord et la liste d’hôtes autorisés"
 
 [labels.fr.model.egress_policy.field.flows_enabled]
 label = "Flux activés"
-description = "Interrupteur général : désactivé, rien ne sort et rien n’est accepté"
+description = "Interrupteur général : désactivé, rien ne sort et rien n’est accepté"
 
 [labels.fr.model.egress_policy.field.eu_only]
 label = "UE uniquement"
@@ -652,7 +652,7 @@ description = "Les données personnelles, même pseudonymisées, ne vont qu’au
 
 [labels.fr.model.egress_policy.field.host_allowlist]
 label = "Liste d’hôtes autorisés"
-description = "Hôtes que les connexions peuvent joindre, séparés par des virgules ; vide signifie aucune restriction supplémentaire"
+description = "Hôtes que les connexions peuvent joindre, séparés par des virgules ; vide signifie aucune restriction supplémentaire"
 
 [labels.fr.model.egress_policy.field.default_retention_days]
 label = "Jours de conservation par défaut"
@@ -660,11 +660,11 @@ description = "Conservation des journaux des connexions qui n’existent plus"
 
 [labels.fr.model.egress_policy.field.result]
 label = "Résultat"
-description = "Résultat de la dernière commande (liste de contrôle, purge) ; jamais stocké"
+description = "Résultat de la dernière commande (liste de contrôle, purge) ; jamais stocké"
 
 [labels.fr.model.egress_policy.action.checklist]
 label = "Liste de contrôle"
-description = "Vérifier ce qui est configuré : accords, conservation, bases juridiques, validations"
+description = "Vérifier ce qui est configuré : accords, conservation, bases juridiques, validations"
 
 [labels.fr.model.egress_policy.action.purge]
 label = "Purger"
@@ -672,7 +672,7 @@ description = "Supprimer les journaux de flux et les exécutions plus anciens qu
 
 [labels.fr.model.privacy_preview]
 name = "Aperçu de confidentialité"
-description = "À quoi ressemble un enregistrement d’exemple après la politique : le contenu exact et le traitement de chaque champ"
+description = "À quoi ressemble un enregistrement d’exemple après la politique : le contenu exact et le traitement de chaque champ"
 
 [labels.fr.model.privacy_preview.field.provider]
 label = "Fournisseur"
@@ -688,7 +688,7 @@ description = "Le modèle à prévisualiser"
 
 [labels.fr.model.privacy_preview.field.record_id]
 label = "Enregistrement"
-description = "Un enregistrement servant d’exemple ; vide signifie le premier"
+description = "Un enregistrement servant d’exemple ; vide signifie le premier"
 
 [labels.fr.model.privacy_preview.field.field_allowlist]
 label = "Liste de champs autorisés"
@@ -700,11 +700,11 @@ description = "JSON de politique à prévisualiser"
 
 [labels.fr.model.privacy_preview.field.payload]
 label = "Contenu"
-description = "Le contenu après traitement, en JSON ; jamais stocké"
+description = "Le contenu après traitement, en JSON ; jamais stocké"
 
 [labels.fr.model.privacy_preview.field.treatments]
 label = "Traitements"
-description = "Chaque champ avec sa classe et son traitement, en JSON ; jamais stocké"
+description = "Chaque champ avec sa classe et son traitement, en JSON ; jamais stocké"
 
 [labels.fr.model.privacy_preview.action.render]
 label = "Générer"

@@ -1,6 +1,6 @@
 [labels.fr.module]
 name = "Personnaliser"
-summary = "Personnaliser l’instance : thème, applications, modules et place de marché."
+summary = "Personnaliser l’instance : thème, applications, modules et place de marché."
 
 [labels.fr.model.module]
 name = "Module"
@@ -36,7 +36,7 @@ description = "Installer ou mettre à jour un module à partir du texte de son o
 
 [labels.fr.model.module.action.uninstall]
 label = "Désinstaller"
-description = "Retirer un module ; ses données restent dans la base. Refusé tant qu'un autre module en a besoin"
+description = "Retirer un module ; ses données restent dans la base. Refusé tant qu’un autre module en a besoin"
 
 [labels.fr.model.marketplace_listing]
 name = "Fiche de la place de marché"
@@ -84,7 +84,7 @@ description = "Les paramètres sous forme d’objet JSON"
 
 [labels.fr.model.security_event]
 name = "Événement de sécurité"
-description = "Un événement de sécurité à la connexion : activation de l'authentification à deux facteurs, utilisation d'un code de récupération, réinitialisation ou blocage. En ajout seul."
+description = "Un événement de sécurité à la connexion : activation de l’authentification à deux facteurs, utilisation d’un code de récupération, réinitialisation ou blocage. En ajout seul."
 
 [labels.fr.model.security_event.field.user]
 label = "Utilisateur"
@@ -92,11 +92,11 @@ description = "Le compte concerné"
 
 [labels.fr.model.security_event.field.kind]
 label = "Événement"
-description = "Ce qui s'est passé : enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session"
+description = "Ce qui s’est passé : enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session"
 
 [labels.fr.model.security_event.field.actor]
 label = "Effectué par"
-description = "Qui l'a fait : l'utilisateur, un administrateur ou l'opérateur"
+description = "Qui l’a fait : l’utilisateur, un administrateur ou l’opérateur"
 
 [labels.fr.model.security_event.field.detail]
 label = "Détail"
@@ -104,7 +104,7 @@ description = "Une courte note, sans code ni secret"
 
 [labels.fr.model.security_event.field.at]
 label = "Heure"
-description = "Quand cela s'est produit, en UTC (RFC 3339)"
+description = "Quand cela s’est produit, en UTC (RFC 3339)"
 
 [labels.fr.model.module.field.summary]
 label = "Résumé"
@@ -128,11 +128,11 @@ description = "spdx, custom, proprietary ou none"
 
 [labels.fr.model.module.field.license_url]
 label = "Lien de la licence"
-description = "Lien vers la page SPDX d'un identifiant de licence unique"
+description = "Lien vers la page SPDX d’un identifiant de licence unique"
 
 [labels.fr.model.module.field.homepage]
 label = "Site web"
-description = "Lien vers la page d'accueil du module"
+description = "Lien vers la page d’accueil du module"
 
 [labels.fr.model.module.field.repository]
 label = "Dépôt"
@@ -144,7 +144,7 @@ description = "Lien vers la documentation"
 
 [labels.fr.model.module.field.support]
 label = "Assistance"
-description = "Lien vers l'endroit où l'assistance est fournie"
+description = "Lien vers l’endroit où l’assistance est fournie"
 
 [labels.fr.model.module.field.keywords]
 label = "Mots-clés"
@@ -152,11 +152,11 @@ description = "Mots-clés de recherche (une liste)"
 
 [labels.fr.model.module.field.categories]
 label = "Catégories"
-description = "Catégories : finance, sales, supply-chain, people, services, marketing, productivity, platform, other"
+description = "Catégories : finance, sales, supply-chain, people, services, marketing, productivity, platform, other"
 
 [labels.fr.model.module.field.icon]
 label = "Icône"
-description = "Nom d'une icône intégrée"
+description = "Nom d’une icône intégrée"
 
 [labels.fr.model.module.field.maturity]
 label = "Maturité"
@@ -168,7 +168,7 @@ description = "Les versions du noyau sur lesquelles le module fonctionne, une ex
 
 [labels.fr.model.module.field.compatible]
 label = "Compatible"
-description = "Indique si le noyau en cours d'exécution satisfait l'exigence sur le noyau"
+description = "Indique si le noyau en cours d’exécution satisfait l’exigence sur le noyau"
 
 [labels.fr.model.module.field.dependencies]
 label = "Dépendances"
@@ -184,19 +184,19 @@ description = "La version plus récente proposée par la place de marché, le ca
 
 [labels.fr.model.module.field.installed_at]
 label = "Installé le"
-description = "Date d'installation (secondes Unix) ; vide pour les modules intégrés"
+description = "Date d’installation (secondes Unix) ; vide pour les modules intégrés"
 
 [labels.fr.model.module.field.installed_by]
 label = "Installé par"
-description = "Qui l'a installé"
+description = "Qui l’a installé"
 
 [labels.fr.model.module.field.contents]
 label = "Contenu"
-description = "Modèles, champs, actions, étapes d'approbation et classes de données que le module déclare"
+description = "Modèles, champs, actions, étapes d’approbation et classes de données que le module déclare"
 
 [labels.fr.model.module.field.uninstallable]
 label = "Désinstallable"
-description = "Indique s'il peut être retiré maintenant"
+description = "Indique s’il peut être retiré maintenant"
 
 [labels.fr.model.module.field.uninstall_blockers]
 label = "Retrait bloqué par"
@@ -204,7 +204,7 @@ description = "Ce qui empêche son retrait (une liste)"
 
 [labels.fr.model.module.field.warnings]
 label = "Avertissements"
-description = "Remarques qui n'empêchent rien, par exemple une licence propriétaire (une liste)"
+description = "Remarques qui n’empêchent rien, par exemple une licence propriétaire (une liste)"
 
 [labels.fr.model.marketplace_listing.field.summary]
 label = "Résumé"
@@ -224,11 +224,11 @@ description = "spdx, custom, proprietary ou none"
 
 [labels.fr.model.marketplace_listing.field.license_url]
 label = "Lien de la licence"
-description = "Lien vers la page SPDX d'un identifiant de licence unique"
+description = "Lien vers la page SPDX d’un identifiant de licence unique"
 
 [labels.fr.model.marketplace_listing.field.homepage]
 label = "Site web"
-description = "Lien vers la page d'accueil du module"
+description = "Lien vers la page d’accueil du module"
 
 [labels.fr.model.marketplace_listing.field.repository]
 label = "Dépôt"
@@ -240,7 +240,7 @@ description = "Lien vers la documentation"
 
 [labels.fr.model.marketplace_listing.field.support]
 label = "Assistance"
-description = "Lien vers l'endroit où l'assistance est fournie"
+description = "Lien vers l’endroit où l’assistance est fournie"
 
 [labels.fr.model.marketplace_listing.field.keywords]
 label = "Mots-clés"
@@ -248,11 +248,11 @@ description = "Mots-clés de recherche (une liste)"
 
 [labels.fr.model.marketplace_listing.field.categories]
 label = "Catégories"
-description = "Catégories : finance, sales, supply-chain, people, services, marketing, productivity, platform, other"
+description = "Catégories : finance, sales, supply-chain, people, services, marketing, productivity, platform, other"
 
 [labels.fr.model.marketplace_listing.field.icon]
 label = "Icône"
-description = "Nom d'une icône intégrée"
+description = "Nom d’une icône intégrée"
 
 [labels.fr.model.marketplace_listing.field.maturity]
 label = "Maturité"
@@ -264,7 +264,7 @@ description = "Les versions du noyau sur lesquelles le module fonctionne, une ex
 
 [labels.fr.model.marketplace_listing.field.compatible]
 label = "Compatible"
-description = "Indique si le noyau en cours d'exécution satisfait l'exigence sur le noyau"
+description = "Indique si le noyau en cours d’exécution satisfait l’exigence sur le noyau"
 
 [labels.fr.model.marketplace_listing.field.dependencies]
 label = "Dépendances"
@@ -280,7 +280,7 @@ description = "La version plus récente proposée par la place de marché, le ca
 
 [labels.fr.model.marketplace_listing.field.without_dependencies]
 label = "Sans dépendances"
-description = "Doit être false ou absent : les dépendances requises ne peuvent pas être ignorées"
+description = "Doit être false ou absent : les dépendances requises ne peuvent pas être ignorées"
 
 [labels.fr.model.marketplace_listing.field.installed]
 label = "Installé"
@@ -292,27 +292,27 @@ description = "La version installée, le cas échéant"
 
 [labels.fr.model.marketplace_listing.field.installable]
 label = "Installable"
-description = "Indique s'il peut être installé ici maintenant"
+description = "Indique s’il peut être installé ici maintenant"
 
 [labels.fr.model.marketplace_listing.field.blockers]
 label = "Obstacles"
-description = "Ce qui empêche l'installation (une liste)"
+description = "Ce qui empêche l’installation (une liste)"
 
 [labels.fr.model.module_plan]
-name = "Plan d'installation"
-description = "Ce que l'installation d'un module ferait ici : les étapes dans l'ordre, les obstacles et les avertissements"
+name = "Plan d’installation"
+description = "Ce que l’installation d’un module ferait ici : les étapes dans l’ordre, les obstacles et les avertissements"
 
 [labels.fr.model.module_plan.action.preview]
 label = "Aperçu"
-description = "Planifier une installation sans l'exécuter : les étapes dans l'ordre avec versions et licences, obstacles et avertissements. Indiquez id (place de marché) ou manifest (texte d'obop.toml)"
+description = "Planifier une installation sans l’exécuter : les étapes dans l’ordre avec versions et licences, obstacles et avertissements. Indiquez id (place de marché) ou manifest (texte d’obop.toml)"
 
 [labels.fr.model.module_plan.field.manifest]
 label = "Manifeste"
-description = "Entrée : le texte d'un obop.toml à planifier (ou id pour un paquet de la place de marché)"
+description = "Entrée : le texte d’un obop.toml à planifier (ou id pour un paquet de la place de marché)"
 
 [labels.fr.model.module_plan.field.ok]
 label = "Exécutable"
-description = "Indique si le plan n'a aucun obstacle"
+description = "Indique si le plan n’a aucun obstacle"
 
 [labels.fr.model.module_plan.field.root]
 label = "Module"
@@ -320,31 +320,31 @@ description = "Le module visé par le plan"
 
 [labels.fr.model.module_plan.field.core_version]
 label = "Version du noyau"
-description = "La version du noyau en cours d'exécution"
+description = "La version du noyau en cours d’exécution"
 
 [labels.fr.model.module_plan.field.steps]
 label = "Étapes"
-description = "Les modules à installer ou à mettre à jour, dépendances d'abord (une liste)"
+description = "Les modules à installer ou à mettre à jour, dépendances d’abord (une liste)"
 
 [labels.fr.model.module_plan.field.blockers]
 label = "Obstacles"
-description = "Ce qui empêche l'installation (une liste)"
+description = "Ce qui empêche l’installation (une liste)"
 
 [labels.fr.model.module_plan.field.warnings]
 label = "Avertissements"
-description = "Remarques qui n'empêchent rien, par exemple une licence propriétaire (une liste)"
+description = "Remarques qui n’empêchent rien, par exemple une licence propriétaire (une liste)"
 
 [labels.fr.model.module.field.steps]
 label = "Étapes"
-description = "Les modules à installer ou à mettre à jour, dépendances d'abord (une liste)"
+description = "Les modules à installer ou à mettre à jour, dépendances d’abord (une liste)"
 
 [labels.fr.model.marketplace_listing.field.steps]
 label = "Étapes"
-description = "Les modules à installer ou à mettre à jour, dépendances d'abord (une liste)"
+description = "Les modules à installer ou à mettre à jour, dépendances d’abord (une liste)"
 
 [labels.fr.model.marketplace_listing.field.warnings]
 label = "Avertissements"
-description = "Remarques qui n'empêchent rien, par exemple une licence propriétaire (une liste)"
+description = "Remarques qui n’empêchent rien, par exemple une licence propriétaire (une liste)"
 
 [labels.fr.model.module.field.changelog]
 label = "Journal des modifications"
@@ -352,7 +352,7 @@ description = "Notes de version de cette version"
 
 [labels.fr.model.module.field.upgraded_at]
 label = "Mis à jour le"
-description = "Date de la dernière mise à jour (secondes Unix) ; vide si jamais"
+description = "Date de la dernière mise à jour (secondes Unix) ; vide si jamais"
 
 [labels.fr.model.module.field.rollback_version]
 label = "Version de retour"
@@ -380,7 +380,7 @@ description = "Ce qui empêche la mise à jour vers la version proposée (une li
 
 [labels.fr.model.module.field.update_changes]
 label = "Changements de la mise à jour"
-description = "Ce que la version proposée change dans les modèles : champs ajoutés, supprimés ou dont le type change (une liste)"
+description = "Ce que la version proposée change dans les modèles : champs ajoutés, supprimés ou dont le type change (une liste)"
 
 [labels.fr.model.module.field.update_migrations]
 label = "Migrations de la mise à jour"
@@ -388,19 +388,19 @@ description = "Les étapes de données que la mise à jour exécuterait, en clai
 
 [labels.fr.model.module.field.updated]
 label = "Mis à jour"
-description = "Résultat de upgrade_all : les modules qui ont été mis à jour (une liste)"
+description = "Résultat de upgrade_all : les modules qui ont été mis à jour (une liste)"
 
 [labels.fr.model.module.field.skipped]
 label = "Ignorés"
-description = "Résultat de upgrade_all : les modules dont la mise à jour était bloquée, avec la raison (une liste)"
+description = "Résultat de upgrade_all : les modules dont la mise à jour était bloquée, avec la raison (une liste)"
 
 [labels.fr.model.module.field.stored_limits]
 label = "Valeurs hors limites"
-description = "Résultat de stored_limits : pour chaque champ soumis à une limite, les enregistrements, combien ont une valeur hors des limites, et le texte le plus long (une liste)"
+description = "Résultat de stored_limits : pour chaque champ soumis à une limite, les enregistrements, combien ont une valeur hors des limites, et le texte le plus long (une liste)"
 
 [labels.fr.model.module.field.not_loaded]
 label = "Non chargés"
-description = "Résultat de not_loaded : les paquets installés que le processus qui répond n'a pas chargés, chacun avec id, nom, version et motif (une liste)"
+description = "Résultat de not_loaded : les paquets installés que le processus qui répond n’a pas chargés, chacun avec id, nom, version et motif (une liste)"
 
 [labels.fr.model.module.action.upgrade]
 label = "Mettre à niveau"
@@ -408,15 +408,15 @@ description = "Mettre à jour un module installé vers la version plus récente 
 
 [labels.fr.model.module.action.upgrade_all]
 label = "Tout mettre à niveau"
-description = "Mettre à jour chaque module pour lequel cette instance peut prendre une version plus récente ; un module dont la mise à jour est bloquée reste en l'état et est signalé"
+description = "Mettre à jour chaque module pour lequel cette instance peut prendre une version plus récente ; un module dont la mise à jour est bloquée reste en l’état et est signalé"
 
 [labels.fr.model.module.action.stored_limits]
 label = "Vérifier les valeurs enregistrées"
-description = "Lecture seule : pour chaque champ soumis à une longueur, une borne ou un format, le nombre d'enregistrements, combien ont une valeur hors des limites appliquées maintenant (fixées ou resserrées après leur écriture), et le texte enregistré le plus long. Indiquez id pour examiner un module ; la commande lit chaque enregistrement de chaque modèle examiné"
+description = "Lecture seule : pour chaque champ soumis à une longueur, une borne ou un format, le nombre d’enregistrements, combien ont une valeur hors des limites appliquées maintenant (fixées ou resserrées après leur écriture), et le texte enregistré le plus long. Indiquez id pour examiner un module ; la commande lit chaque enregistrement de chaque modèle examiné"
 
 [labels.fr.model.module.action.not_loaded]
 label = "Paquets non chargés"
-description = "Lecture seule : les paquets installés que le processus qui répond n'a pas chargés, chacun avec le motif, par exemple un module requis qui est désactivé. Une liste vide signifie qu'il ne manque rien. Les adresses d'état ouvertes ne le disent jamais"
+description = "Lecture seule : les paquets installés que le processus qui répond n’a pas chargés, chacun avec le motif, par exemple un module requis qui est désactivé. Une liste vide signifie qu’il ne manque rien. Les adresses d’état ouvertes ne le disent jamais"
 
 [labels.fr.model.module.action.rollback]
 label = "Revenir en arrière"
@@ -427,24 +427,24 @@ label = "Journal des modifications"
 description = "Notes de version de cette version"
 
 [labels.fr.model.instance_update]
-name = "Mise à jour de l'instance"
-description = "La mise à jour de l'instance elle-même : la version du noyau en cours et la plus récente, la compatibilité des modules installés, et la demande au plan de contrôle qui exécute la mise à niveau"
+name = "Mise à jour de l’instance"
+description = "La mise à jour de l’instance elle-même : la version du noyau en cours et la plus récente, la compatibilité des modules installés, et la demande au plan de contrôle qui exécute la mise à niveau"
 
 [labels.fr.model.instance_update.field.version]
 label = "Version"
-description = "Entrée de start : la version publiée vers laquelle mettre à jour"
+description = "Entrée de start : la version publiée vers laquelle mettre à jour"
 
 [labels.fr.model.instance_update.field.skip_backup]
 label = "Ignorer la sauvegarde"
-description = "Entrée de start : à activer si vous avez votre propre sauvegarde et qu'aucune ne peut être réalisée ici"
+description = "Entrée de start : à activer si vous avez votre propre sauvegarde et qu’aucune ne peut être réalisée ici"
 
 [labels.fr.model.instance_update.field.mode]
-label = "Mode d'exécution"
+label = "Mode d’exécution"
 description = "managed (un plan de contrôle exécute la mise à niveau) ou self_hosted (commandes à exécuter soi-même)"
 
 [labels.fr.model.instance_update.field.current_version]
 label = "Version actuelle"
-description = "La version du noyau qu'exécute cette instance"
+description = "La version du noyau qu’exécute cette instance"
 
 [labels.fr.model.instance_update.field.latest_version]
 label = "Dernière version"
@@ -456,11 +456,11 @@ description = "Indique si une version plus récente du noyau est publiée"
 
 [labels.fr.model.instance_update.field.feed]
 label = "Flux"
-description = "D'où les versions ont été lues"
+description = "D’où les versions ont été lues"
 
 [labels.fr.model.instance_update.field.feed_error]
 label = "Erreur de flux"
-description = "Pourquoi le flux n'a pas pu être lu, le cas échéant"
+description = "Pourquoi le flux n’a pas pu être lu, le cas échéant"
 
 [labels.fr.model.instance_update.field.checked_at]
 label = "Vérifié le"
@@ -468,11 +468,11 @@ description = "Date de lecture du flux (secondes Unix)"
 
 [labels.fr.model.instance_update.field.releases]
 label = "Versions publiées"
-description = "Versions publiées, les plus récentes d'abord, chacune avec ses notes, sa compatibilité avec les modules installés et ce qui la bloque (une liste)"
+description = "Versions publiées, les plus récentes d’abord, chacune avec ses notes, sa compatibilité avec les modules installés et ce qui la bloque (une liste)"
 
 [labels.fr.model.instance_update.field.dropped]
 label = "Écartées"
-description = "Entrées du flux écartées parce qu'elles ont échoué au contrôle d'intégrité (une liste)"
+description = "Entrées du flux écartées parce qu’elles ont échoué au contrôle d’intégrité (une liste)"
 
 [labels.fr.model.instance_update.field.instructions]
 label = "Instructions"
@@ -528,36 +528,36 @@ description = "Indique si la dernière mise à jour peut être annulée via le p
 
 [labels.fr.model.instance_update.action.check]
 label = "Vérifier"
-description = "Lire le flux des versions et évaluer chaque version plus récente par rapport aux modules installés ; inclut l'état de la dernière demande"
+description = "Lire le flux des versions et évaluer chaque version plus récente par rapport aux modules installés ; inclut l’état de la dernière demande"
 
 [labels.fr.model.instance_update.action.status]
 label = "État"
-description = "L'état de la dernière demande de mise à jour, actualisé depuis le plan de contrôle pendant son exécution"
+description = "L’état de la dernière demande de mise à jour, actualisé depuis le plan de contrôle pendant son exécution"
 
 [labels.fr.model.instance_update.action.start]
 label = "Démarrer"
-description = "Mettre l'instance à jour vers une version publiée du noyau : réalise une sauvegarde, puis demande au plan de contrôle d'exécuter la mise à niveau. Indiquer version"
+description = "Mettre l’instance à jour vers une version publiée du noyau : réalise une sauvegarde, puis demande au plan de contrôle d’exécuter la mise à niveau. Indiquer version"
 
 [labels.fr.model.instance_update.action.rollback]
 label = "Revenir en arrière"
-description = "Demander au plan de contrôle de remettre l'instance sur la version précédant la dernière mise à jour"
+description = "Demander au plan de contrôle de remettre l’instance sur la version précédant la dernière mise à jour"
 
 
 [labels.fr.model.user_account]
 name = "Compte utilisateur"
-description = "Une personne qui peut se connecter à cette instance, avec les groupes de permissions qu’elle détient. Modifié uniquement par les administrateurs ; un agent ne peut que proposer une modification"
+description = "Une personne qui peut se connecter à cette instance, avec les groupes de permissions qu’elle détient. Modifié uniquement par les administrateurs ; un agent ne peut que proposer une modification"
 
 [labels.fr.model.user_account.field.groups]
 label = "Groupes"
-description = "Les groupes de permissions du compte, séparés par des virgules. Entrée de add et set_groups : la liste complète que le compte doit détenir ensuite"
+description = "Les groupes de permissions du compte, séparés par des virgules. Entrée de add et set_groups : la liste complète que le compte doit détenir ensuite"
 
 [labels.fr.model.user_account.field.previous_groups]
 label = "Groupes précédents"
-description = "Résultat de set_groups : les groupes que le compte détenait avant"
+description = "Résultat de set_groups : les groupes que le compte détenait avant"
 
 [labels.fr.model.user_account.field.password]
 label = "Mot de passe"
-description = "Entrée de add : le mot de passe initial (au moins 12 caractères) ; la personne choisit le sien à la première connexion. Jamais affiché"
+description = "Entrée de add : le mot de passe initial (au moins 12 caractères) ; la personne choisit le sien à la première connexion. Jamais affiché"
 
 [labels.fr.model.user_account.field.must_change_password]
 label = "Doit changer de mot de passe"
@@ -565,11 +565,11 @@ description = "Si la personne doit choisir un nouveau mot de passe à la prochai
 
 [labels.fr.model.user_account.field.note]
 label = "Note"
-description = "Entrée de offboard : une courte raison conservée dans le journal de sécurité (pas de secrets ; 200 caractères)"
+description = "Entrée de offboard : une courte raison conservée dans le journal de sécurité (pas de secrets ; 200 caractères)"
 
 [labels.fr.model.user_account.field.revoked]
 label = "Révoqué"
-description = "Résultat de offboard : ce qui a été terminé définitivement, en mots"
+description = "Résultat de offboard : ce qui a été terminé définitivement, en mots"
 
 [labels.fr.model.user_account.field.admin]
 label = "Administrateur"
@@ -577,11 +577,11 @@ description = "Si le compte détient le groupe administrateur"
 
 [labels.fr.model.user_account.field.disabled]
 label = "Désactivé"
-description = "Si le compte est désactivé : il ne peut pas se connecter et ses jetons ne fonctionnent pas"
+description = "Si le compte est désactivé : il ne peut pas se connecter et ses jetons ne fonctionnent pas"
 
 [labels.fr.model.user_account.field.offboarded]
 label = "Hors service"
-description = "Si le compte a été mis hors service : désactivé, avec chaque session, jeton d’agent et application connectée définitivement révoqués"
+description = "Si le compte a été mis hors service : désactivé, avec chaque session, jeton d’agent et application connectée définitivement révoqués"
 
 [labels.fr.model.user_account.field.mfa_enabled]
 label = "Double authentification"
@@ -605,7 +605,7 @@ description = "Désactiver un compte et terminer définitivement chaque session,
 
 [labels.fr.model.user_account.action.disable]
 label = "Désactiver"
-description = "Désactiver un compte : il ne peut pas se connecter et ses jetons cessent de fonctionner jusqu’à sa réactivation. Donner id"
+description = "Désactiver un compte : il ne peut pas se connecter et ses jetons cessent de fonctionner jusqu’à sa réactivation. Donner id"
 
 [labels.fr.model.user_account.action.enable]
 label = "Activer"
@@ -613,47 +613,47 @@ description = "Réactiver un compte désactivé. Les accès révoqués par une m
 
 [labels.fr.model.device]
 name = "Appareil"
-description = "Un téléphone ou une tablette sur lequel une application mobile est connectée : créé à la connexion de l'application, terminé par une révocation. Une personne voit, renomme et révoque ses propres appareils ; les administrateurs d'appareils voient et révoquent tous les appareils."
+description = "Un téléphone ou une tablette sur lequel une application mobile est connectée : créé à la connexion de l’application, terminé par une révocation. Une personne voit, renomme et révoque ses propres appareils ; les administrateurs d’appareils voient et révoquent tous les appareils."
 
 [labels.fr.model.device.field.user]
 label = "Utilisateur"
-description = "Le compte auquel appartient l'appareil"
+description = "Le compte auquel appartient l’appareil"
 
 [labels.fr.model.device.field.name]
 label = "Nom"
-description = "Comment l'appareil s'appelle ; la personne peut le renommer"
+description = "Comment l’appareil s’appelle ; la personne peut le renommer"
 
 [labels.fr.model.device.field.client_name]
 label = "Application"
-description = "L'application mobile qui s'est connectée, telle qu'elle s'est nommée"
+description = "L’application mobile qui s’est connectée, telle qu’elle s’est nommée"
 
 [labels.fr.model.device.field.platform]
 label = "Plateforme"
-description = "La plateforme indiquée par l'application, par exemple android ou ios"
+description = "La plateforme indiquée par l’application, par exemple android ou ios"
 
 [labels.fr.model.device.field.app_version]
-label = "Version de l'application"
-description = "La version de l'application, telle qu'elle l'a indiquée à la connexion et à chaque renouvellement"
+label = "Version de l’application"
+description = "La version de l’application, telle qu’elle l’a indiquée à la connexion et à chaque renouvellement"
 
 [labels.fr.model.device.field.push_token]
 label = "Jeton push"
-description = "L'adresse du service push pour cet appareil. N'est montrée à personne et n'est pas écrite dans cette version : le push ne fait pas partie de la première tranche mobile"
+description = "L’adresse du service push pour cet appareil. N’est montrée à personne et n’est pas écrite dans cette version : le push ne fait pas partie de la première tranche mobile"
 
 [labels.fr.model.device.field.registered_at]
 label = "Connecté le"
-description = "Quand l'application s'est connectée sur cet appareil"
+description = "Quand l’application s’est connectée sur cet appareil"
 
 [labels.fr.model.device.field.last_seen]
 label = "Dernière activité"
-description = "Quand l'appareil a renouvelé sa connexion pour la dernière fois (l'heure du dernier renouvellement, pas de chaque requête)"
+description = "Quand l’appareil a renouvelé sa connexion pour la dernière fois (l’heure du dernier renouvellement, pas de chaque requête)"
 
 [labels.fr.model.device.field.expires_at]
 label = "Expire le"
-description = "Quand la connexion de l'appareil prend fin si elle n'est pas renouvelée"
+description = "Quand la connexion de l’appareil prend fin si elle n’est pas renouvelée"
 
 [labels.fr.model.device.field.state]
 label = "État"
-description = "active tant que l'appareil peut se connecter ; revoked une fois terminé"
+description = "active tant que l’appareil peut se connecter ; revoked une fois terminé"
 
 [labels.fr.model.device.field.state.options]
 active = "Actif"
@@ -661,27 +661,27 @@ revoked = "Révoqué"
 
 [labels.fr.model.device.field.revoked_at]
 label = "Révoqué le"
-description = "Quand l'appareil a été terminé"
+description = "Quand l’appareil a été terminé"
 
 [labels.fr.model.device.field.grant]
 label = "Famille de connexion"
-description = "La famille de jetons d'actualisation à laquelle l'appareil est lié (un identifiant, pas un jeton)"
+description = "La famille de jetons d’actualisation à laquelle l’appareil est lié (un identifiant, pas un jeton)"
 
 [labels.fr.model.device.action.revoke]
 label = "Révoquer"
-description = "Mettre fin à un appareil pour de bon : ses jetons d'actualisation ne fonctionnent plus, son jeton d'accès s'arrête à la prochaine requête et l'application doit se reconnecter. Une personne révoque ses propres appareils ; un agent ne peut que le proposer. Donner id"
+description = "Mettre fin à un appareil définitivement : ses jetons d’actualisation ne fonctionnent plus, son jeton d’accès s’arrête à la prochaine requête et l’application doit se reconnecter. Une personne révoque ses propres appareils ; un agent ne peut que le proposer. Donner id"
 
 [labels.fr.model.user_account.field.oid]
 label = "ID d’objet"
-description = "Entrée de bind_sso : l’ID d’objet de la personne dans l’annuaire Microsoft, un GUID (ni adresse e-mail ni nom d’utilisateur principal)"
+description = "Entrée de bind_sso : l’ID d’objet de la personne dans l’annuaire Microsoft, un GUID (ni adresse e-mail ni nom d’utilisateur principal)"
 
 [labels.fr.model.user_account.field.sso_oid]
 label = "ID d’objet Microsoft"
-description = "L’ID d’objet auquel le compte est lié pour se connecter avec Microsoft ; vide s’il n’est pas lié"
+description = "L’ID d’objet auquel le compte est lié pour se connecter avec Microsoft ; vide s’il n’est pas lié"
 
 [labels.fr.model.user_account.field.sso_only]
 label = "Microsoft uniquement"
-description = "Si le compte se connecte uniquement avec Microsoft : il n’a ni mot de passe ni clé d’accès pour se connecter seul. Entrée de set_sso_only (true ou false)"
+description = "Si le compte se connecte uniquement avec Microsoft : il n’a ni mot de passe ni clé d’accès pour se connecter seul. Entrée de set_sso_only (true ou false)"
 
 [labels.fr.model.user_account.action.bind_sso]
 label = "Lier à Microsoft"
@@ -697,15 +697,15 @@ description = "Faire se connecter un compte uniquement avec Microsoft (il refuse
 
 [labels.fr.model.user_account.field.sso_email]
 label = "Adresse de connexion Microsoft"
-description = "L'adresse de connexion donnée par Microsoft à la dernière connexion ouverte, que compare la liste d'attribution ; vide si la connexion ouverte ne gère pas le compte"
+description = "L’adresse de connexion donnée par Microsoft à la dernière connexion ouverte, que compare la liste d’attribution ; vide si la connexion ouverte ne gère pas le compte"
 
 [labels.fr.model.user_account.field.sso_name]
 label = "Nom Microsoft"
-description = "Le nom donné par Microsoft à la dernière connexion ouverte ; vide si la connexion ouverte ne gère pas le compte"
+description = "Le nom donné par Microsoft à la dernière connexion ouverte ; vide si la connexion ouverte ne gère pas le compte"
 
 [labels.fr.model.sso_provider]
 name = "Connexion Microsoft"
-description = "Le locataire Microsoft Entra avec lequel les personnes se connectent : un seul locataire, fixé par son ID. Modifié uniquement par les administrateurs, jamais par un agent"
+description = "Le locataire Microsoft Entra avec lequel les personnes se connectent : un seul locataire, fixé par son ID. Modifié uniquement par les administrateurs, jamais par un agent"
 
 [labels.fr.model.sso_provider.field.tenant]
 label = "Locataire"
@@ -717,11 +717,11 @@ description = "L’ID d’application (client) de l’inscription d’applicatio
 
 [labels.fr.model.sso_provider.field.client_secret]
 label = "Secret client"
-description = "Entrée de configure : le secret client de l’inscription d’application, conservé scellé sous le secret du serveur. Jamais affiché"
+description = "Entrée de configure : le secret client de l’inscription d’application, conservé scellé sous le secret du serveur. Jamais affiché"
 
 [labels.fr.model.sso_provider.field.enabled]
 label = "Activé"
-description = "Si la page de connexion propose « Se connecter avec Microsoft »"
+description = "Si la page de connexion propose « Se connecter avec Microsoft »"
 
 [labels.fr.model.sso_provider.field.secret_set]
 label = "Secret enregistré"
@@ -745,7 +745,7 @@ description = "Si leur nombre suffit (au moins deux) pour qu’un compte se conn
 
 [labels.fr.model.sso_provider.action.configure]
 label = "Configurer"
-description = "Définir le locataire Microsoft Entra avec lequel les personnes se connectent. Donner tenant (l’ID du locataire, un GUID ; common, organizations et consumers sont refusés), client_id (l’ID d’application de l’inscription d’application) et, la première fois, client_secret ; enabled vaut true par défaut. Les comptes sont liés avec user_account.bind_sso. Refusé pour les agents"
+description = "Définir le locataire Microsoft Entra avec lequel les personnes se connectent. Donner tenant (l’ID du locataire, un GUID ; common, organizations et consumers sont refusés), client_id (l’ID d’application de l’inscription d’application) et, la première fois, client_secret ; enabled vaut true par défaut. Les comptes sont liés avec user_account.bind_sso. Refusé pour les agents"
 
 [labels.fr.model.sso_provider.action.clear]
 label = "Supprimer"
@@ -757,7 +757,7 @@ description = "Si une première connexion Microsoft du locataire, liée à perso
 
 [labels.fr.model.sso_provider.field.allowed_domains]
 label = "Domaines autorisés"
-description = "Les domaines des adresses de connexion que la connexion ouverte admet, séparés par des virgules ; vide n'admet personne"
+description = "Les domaines des adresses de connexion que la connexion ouverte admet, séparés par des virgules ; vide n’admet personne"
 
 [labels.fr.model.sso_provider.field.default_groups]
 label = "Groupes par défaut"
@@ -765,23 +765,23 @@ description = "Les groupes de chaque compte que gère la connexion ouverte, sép
 
 [labels.fr.model.sso_provider.field.trust_idp_for_admins]
 label = "Faire confiance à Microsoft pour les administrateurs"
-description = "Si une connexion Microsoft suffit pour un administrateur issu de la liste d'attribution, sans second facteur obop"
+description = "Si une connexion Microsoft suffit pour un administrateur issu de la liste d’attribution, sans second facteur obop"
 
 [labels.fr.model.sso_provider.action.set_open]
 label = "Régler la connexion ouverte"
-description = "Modifier la connexion ouverte : auto_create (il faut deux administrateurs qui se connectent localement avec un second facteur), allowed_domains, default_groups et trust_idp_for_admins. Ce qui n'est pas donné garde sa valeur. Refusé aux agents"
+description = "Modifier la connexion ouverte : auto_create (il faut deux administrateurs qui se connectent localement avec un second facteur), allowed_domains, default_groups et trust_idp_for_admins. Ce qui n’est pas donné garde sa valeur. Refusé aux agents"
 
 [labels.fr.model.sso_grant]
-name = "Liste d'attribution de la connexion Microsoft"
-description = "Les groupes donnés à chaque adresse de connexion de la connexion Microsoft ouverte. Elle décide des groupes qu'elle a donnés, aussitôt et à chaque connexion ; les groupes donnés à la main ne sont jamais touchés. Modifiée seulement par des administrateurs ; un agent ne peut que proposer"
+name = "Liste d’attribution de la connexion Microsoft"
+description = "Les groupes donnés à chaque adresse de connexion de la connexion Microsoft ouverte. Elle décide des groupes qu’elle a donnés, aussitôt et à chaque connexion ; les groupes donnés à la main ne sont jamais touchés. Modifiée seulement par des administrateurs ; un agent ne peut que proposer"
 
 [labels.fr.model.sso_grant.field.email]
 label = "Adresse de connexion"
-description = "L'adresse de connexion de l'entrée, comparée sans tenir compte de la casse"
+description = "L’adresse de connexion de l’entrée, comparée sans tenir compte de la casse"
 
 [labels.fr.model.sso_grant.field.groups]
 label = "Groupes"
-description = "Les groupes de l'adresse, séparés par des virgules. Entrée de add : la liste complète après"
+description = "Les groupes de l’adresse, séparés par des virgules. Entrée de add : la liste complète après"
 
 [labels.fr.model.sso_grant.field.accounts]
 label = "Comptes"
@@ -789,27 +789,27 @@ description = "Les comptes que la connexion ouverte gère sous cette adresse, s�
 
 [labels.fr.model.sso_grant.field.csv]
 label = "Texte CSV"
-description = "Entrée de import : toute la liste en texte CSV avec les colonnes email et groups ; elle remplace la liste. Résultat de export : la liste sous cette forme"
+description = "Entrée de import : toute la liste en texte CSV avec les colonnes email et groups ; elle remplace la liste. Résultat de export : la liste sous cette forme"
 
 [labels.fr.model.sso_grant.field.dry_run]
 label = "Essai à blanc"
-description = "Entrée de import : dire seulement ce qui changerait"
+description = "Entrée de import : dire seulement ce qui changerait"
 
 [labels.fr.model.sso_grant.field.result]
 label = "Résultat"
-description = "Résultat de remove, import et apply : ce qui a changé, en mots"
+description = "Résultat de remove, import et apply : ce qui a changé, en mots"
 
 [labels.fr.model.sso_grant.action.add]
 label = "Ajouter"
-description = "Donner ses groupes à une adresse de connexion (la liste complète ; une entrée existante est remplacée). S'applique aussitôt au compte géré de cette adresse. platform.admin seulement tant que restent deux administrateurs locaux avec un second facteur. Donner email et groups"
+description = "Donner ses groupes à une adresse de connexion (la liste complète ; une entrée existante est remplacée). S’applique aussitôt au compte géré de cette adresse. platform.admin seulement tant que restent deux administrateurs locaux avec un second facteur. Donner email et groups"
 
 [labels.fr.model.sso_grant.action.remove]
 label = "Retirer"
-description = "Retirer l'entrée d'une adresse de connexion. Les groupes qu'elle a donnés sont retirés du compte aussitôt ; ceux donnés à la main restent. Donner email"
+description = "Retirer l’entrée d’une adresse de connexion. Les groupes qu’elle a donnés sont retirés du compte aussitôt ; ceux donnés à la main restent. Donner email"
 
 [labels.fr.model.sso_grant.action.import]
 label = "Importer"
-description = "Remplacer toute la liste par un texte CSV (colonnes email et groups) et l'appliquer aussitôt. Chaque ligne est vérifiée d'abord ; une ligne fautive ne change rien. Donner csv et, au choix, dry_run"
+description = "Remplacer toute la liste par un texte CSV (colonnes email et groups) et l’appliquer aussitôt. Chaque ligne est vérifiée d’abord ; une ligne fautive ne change rien. Donner csv et, au choix, dry_run"
 
 [labels.fr.model.sso_grant.action.export]
 label = "Exporter"
@@ -820,156 +820,156 @@ label = "Appliquer"
 description = "Appliquer maintenant la liste et les groupes par défaut à chaque compte géré (après une restauration, ou quand il y a de nouveau deux administrateurs locaux)"
 
 [labels.fr.model.instance_brand]
-name = "Marque de l'instance"
-description = "L'image de marque de l'instance : le nom, l'identifiant court, le logo, ainsi qu'un titre et un message par langue. Un seul enregistrement, public par conception, modifié uniquement par une personne disposant de platform.admin et jamais par un agent"
+name = "Marque de l’instance"
+description = "L’image de marque de l’instance : le nom, l’identifiant court, le logo, ainsi qu’un titre et un message par langue. Un seul enregistrement, public par conception, modifié uniquement par une personne disposant de platform.admin et jamais par un agent"
 
 [labels.fr.model.instance_brand.field.name]
 label = "Nom"
-description = "Le nom du produit, de 1 à 40 caractères (lettres, chiffres, espaces et - . , & ' + _ ( ) !). Obligatoire : une marque sans nom n'est pas enregistrée. Public par conception, donc sans données personnelles"
+description = "Le nom du produit, de 1 à 40 caractères (lettres, chiffres, espaces et - . , & ' + _ ( ) !). Obligatoire : une marque sans nom n’est pas enregistrée. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.slug]
 label = "Identifiant court"
-description = "Un identifiant court : a-z, 0-9 et -, commençant par une lettre, ne finissant pas par -, 30 caractères au plus. Vide : dérivé du nom. Public par conception, donc sans données personnelles"
+description = "Un identifiant court : a-z, 0-9 et -, commençant par une lettre, ne finissant pas par -, 30 caractères au plus. Vide : dérivé du nom. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.title_en]
 label = "Titre (anglais)"
-description = "Le titre en anglais : la ligne à côté du logo, 60 caractères au plus. Vide : le nom. C'est aussi le titre de chaque langue qui n'a pas le sien. Public par conception, donc sans données personnelles"
+description = "Le titre en anglais : la ligne à côté du logo, 60 caractères au plus. Vide : le nom. C’est aussi le titre de chaque langue qui n’a pas le sien. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.title_de]
 label = "Titre (allemand)"
-description = "Le titre en allemand : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
+description = "Le titre en allemand : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.title_fr]
 label = "Titre (français)"
-description = "Le titre en français : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
+description = "Le titre en français : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.title_pl]
 label = "Titre (polonais)"
-description = "Le titre en polonais : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
+description = "Le titre en polonais : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.title_fi]
 label = "Titre (finnois)"
-description = "Le titre en finnois : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
+description = "Le titre en finnois : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.title_sv]
 label = "Titre (suédois)"
-description = "Le titre en suédois : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
+description = "Le titre en suédois : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.title_es]
 label = "Titre (espagnol)"
-description = "Le titre en espagnol : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
+description = "Le titre en espagnol : la ligne à côté du logo, 60 caractères au plus. Vide : le titre anglais, puis le nom. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.message_en]
 label = "Message (anglais)"
-description = "Le message en anglais : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : aucun. C'est aussi le message de chaque langue qui n'a pas le sien. Public par conception, donc sans données personnelles"
+description = "Le message en anglais : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : aucun. C’est aussi le message de chaque langue qui n’a pas le sien. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.message_de]
 label = "Message (allemand)"
-description = "Le message en allemand : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
+description = "Le message en allemand : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.message_fr]
 label = "Message (français)"
-description = "Le message en français : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
+description = "Le message en français : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.message_pl]
 label = "Message (polonais)"
-description = "Le message en polonais : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
+description = "Le message en polonais : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.message_fi]
 label = "Message (finnois)"
-description = "Le message en finnois : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
+description = "Le message en finnois : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.message_sv]
 label = "Message (suédois)"
-description = "Le message en suédois : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
+description = "Le message en suédois : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.message_es]
 label = "Message (espagnol)"
-description = "Le message en espagnol : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
+description = "Le message en espagnol : un texte simple de 240 caractères au plus, sans lien ni balisage. Vide : le message anglais, puis aucun. Public par conception, donc sans données personnelles"
 
 [labels.fr.model.instance_brand.field.logo_svg]
 label = "Logo (SVG)"
-description = "Entrée de configure : le texte d'un fichier SVG, 256 Kio au plus, un sous-ensemble strict (formes et tracés en couleurs unies ; ni script, ni texte, ni image, ni lien). Ce qui est enregistré est le texte canonique que le serveur a réécrit, jamais l'entrée ; get ne le renvoie pas. Vide : il est effacé et le logo est alors dessiné à partir du nom"
+description = "Entrée de configure : le texte d’un fichier SVG, 256 Kio au plus, un sous-ensemble strict (formes et tracés en couleurs unies ; ni script, ni texte, ni image, ni lien). Ce qui est enregistré est le texte canonique que le serveur a réécrit, jamais l’entrée ; get ne le renvoie pas. Vide : il est effacé et le logo est alors dessiné à partir du nom"
 
 [labels.fr.model.instance_brand.field.hide_product_docs]
 label = "Masquer la documentation du produit"
-description = "true ou false : masquer la charte graphique et le guide dans Personnaliser, le menu du compte et la palette de commandes. Désactivé tant qu'un true booléen n'est pas enregistré. Non affiché avant la connexion ; toute personne connectée peut le lire"
+description = "true ou false : masquer la charte graphique et le guide dans Personnaliser, le menu du compte et la palette de commandes. Désactivé tant qu’un true booléen n’est pas enregistré. Non affiché avant la connexion ; toute personne connectée peut le lire"
 
 [labels.fr.model.instance_brand.field.dry_run]
 label = "Simulation"
-description = "Entrée de configure et clear : true ou false. Avec true, tout est vérifié et rien n'est écrit ni journalisé ; la réponse dit ce qui se passerait et renvoie dry_run"
+description = "Entrée de configure et clear : true ou false. Avec true, tout est vérifié et rien n’est écrit ni journalisé ; la réponse dit ce qui se passerait et renvoie dry_run"
 
 [labels.fr.model.instance_brand.field.set]
 label = "Définie"
-description = "Réponse de get : si une marque est définie, c'est-à-dire si l'enregistrement existe"
+description = "Réponse de get : si une marque est définie, c’est-à-dire si l’enregistrement existe"
 
 [labels.fr.model.instance_brand.field.v]
 label = "Version du logo"
-description = "Réponse de get et configure : la version du logo (16 chiffres hexadécimaux), qui change avec le logo ; vide quand aucune marque n'est définie"
+description = "Réponse de get et configure : la version du logo (16 chiffres hexadécimaux), qui change avec le logo ; vide quand aucune marque n’est définie"
 
 [labels.fr.model.instance_brand.field.effective]
 label = "En vigueur"
-description = "Réponse de get : un objet JSON qui donne, pour chaque valeur en vigueur (name, slug, logo, tile_accent, accent, authenticator_issuer, site.title, site.logo_url, site.accent, favicon, title_XX et message_XX; XX est le code de la langue : en, de, fr, pl, fi, sv, es), sa valeur et la source retenue : record, env, site, theme, unreadable ou default"
+description = "Réponse de get : un objet JSON qui donne, pour chaque valeur en vigueur (name, slug, logo, tile_accent, accent, authenticator_issuer, site.title, site.logo_url, site.accent, favicon, title_XX et message_XX; XX est le code de la langue : en, de, fr, pl, fi, sv, es), sa valeur et la source retenue : record, env, site, theme, unreadable ou default"
 
 [labels.fr.model.instance_brand.field.fallbacks]
 label = "Valeurs de repli"
-description = "Réponse de get : une liste JSON des champs enregistrés qui ont échoué à la vérification de lecture et sont revenus à une valeur par défaut, chacun avec son champ et sa raison"
+description = "Réponse de get : une liste JSON des champs enregistrés qui ont échoué à la vérification de lecture et sont revenus à une valeur par défaut, chacun avec son champ et sa raison"
 
 [labels.fr.model.instance_brand.field.changes]
 label = "Modifications"
-description = "Réponse de configure : une liste JSON des champs modifiés (avec dry_run, qui le seraient), chacun avec field, old et new ; le logo comme ancienne et nouvelle version"
+description = "Réponse de configure : une liste JSON des champs modifiés (avec dry_run, qui le seraient), chacun avec field, old et new ; le logo comme ancienne et nouvelle version"
 
 [labels.fr.model.instance_brand.field.refusals]
 label = "Refus"
-description = "Réponse de configure avec dry_run : une liste JSON de ce qu'un vrai appel refuserait, chaque refus avec field et rule"
+description = "Réponse de configure avec dry_run : une liste JSON de ce qu’un vrai appel refuserait, chaque refus avec field et rule"
 
 [labels.fr.model.instance_brand.field.cleared]
 label = "Supprimée"
-description = "Réponse de clear : si une marque a été supprimée (avec dry_run, si elle le serait)"
+description = "Réponse de clear : si une marque a été supprimée (avec dry_run, si elle le serait)"
 
 [labels.fr.model.instance_brand.action.configure]
 label = "Configurer"
-description = "Définir l'image de marque. Ne donnez que les champs à modifier (les autres restent) ; le premier appel exige name. Champs : name, slug, title_XX, message_XX, logo_svg (texte SVG), hide_product_docs (true ou false). Un texte vide efface un champ, sauf name. dry_run (true ou false) n'écrit rien. Répond : changes et v (avec dry_run aussi refusals). Réservé à une personne avec platform.admin"
+description = "Définir l’image de marque. Ne donnez que les champs à modifier (les autres restent) ; le premier appel exige name. Champs : name, slug, title_XX, message_XX, logo_svg (texte SVG), hide_product_docs (true ou false). Un texte vide efface un champ, sauf name. dry_run (true ou false) n’écrit rien. Répond : changes et v (avec dry_run aussi refusals). Réservé à une personne avec platform.admin"
 
 [labels.fr.model.instance_brand.action.clear]
 label = "Supprimer"
-description = "Supprimer l'image de marque de l'instance : l'unique enregistrement est effacé, aucune marque n'est donc définie. dry_run (true ou false) vérifie sans rien supprimer. Répond par cleared : true quand une marque a été supprimée (avec dry_run, le serait), false sinon, et rien n'est écrit alors. Seule une personne avec platform.admin peut l'exécuter"
+description = "Supprimer l’image de marque de l’instance : l’unique enregistrement est effacé, aucune marque n’est donc définie. dry_run (true ou false) vérifie sans rien supprimer. Répond par cleared : true quand une marque a été supprimée (avec dry_run, le serait), false sinon, et rien n’est écrit alors. Seule une personne avec platform.admin peut l’exécuter"
 
 [labels.fr.model.import_map]
-name = "Table d'import"
-description = "D'où vient un enregistrement importé : la clé (système source, table source, identifiant source) de la ligne dont il est issu. Retrouver une clé avec search, un enregistrement avec get."
+name = "Table d’import"
+description = "D’où vient un enregistrement importé : la clé (système source, table source, identifiant source) de la ligne dont il est issu. Retrouver une clé avec search, un enregistrement avec get."
 
 [labels.fr.model.import_map.field.model]
 label = "Modèle"
-description = "Le modèle de l'enregistrement importé"
+description = "Le modèle de l’enregistrement importé"
 
 [labels.fr.model.import_map.field.record]
 label = "Enregistrement"
-description = "L'identifiant de l'enregistrement importé"
+description = "L’identifiant de l’enregistrement importé"
 
 [labels.fr.model.import_map.field.source_system]
 label = "Système source"
-description = "Le système externe d'où vient la ligne, tel que l'import l'a nommé"
+description = "Le système externe d’où vient la ligne, tel que l’import l’a nommé"
 
 [labels.fr.model.import_map.field.source_table]
 label = "Table source"
-description = "La table, la feuille ou le fichier de ce système d'où vient la ligne"
+description = "La table, la feuille ou le fichier de ce système d’où vient la ligne"
 
 [labels.fr.model.import_map.field.source_id]
 label = "Identifiant source"
-description = "L'identifiant de la ligne dans cette table"
+description = "L’identifiant de la ligne dans cette table"
 
 [labels.fr.model.import_map.field.imported_at]
 label = "Importé le"
-description = "Quand l'enregistrement a été importé"
+description = "Quand l’enregistrement a été importé"
 
 [labels.fr.model.import_map.field.imported_by]
 label = "Importé par"
-description = "Qui l'a importé"
+description = "Qui l’a importé"
 
 [labels.fr.model.service_account]
 name = "Compte de service"
-description = "Un appelant automatique avec des groupes de permissions et des clés qui expirent, sans mot de passe ni connexion. Seuls les administrateurs le modifient ; un agent ne peut que proposer une modification"
+description = "Un appelant automatique avec des groupes de permissions et des clés qui expirent, sans mot de passe ni connexion. Seuls les administrateurs le modifient ; un agent ne peut que proposer une modification"
 
 [labels.fr.model.service_account.field.description]
 label = "Description"
@@ -981,23 +981,23 @@ description = "Les groupes de permissions du compte, séparés par des virgules.
 
 [labels.fr.model.service_account.field.per_minute]
 label = "Appels par minute"
-description = "Combien d'appels par minute le compte peut faire, de 1 à 100000"
+description = "Combien d’appels par minute le compte peut faire, de 1 à 100000"
 
 [labels.fr.model.service_account.field.bulk_per_minute]
 label = "Appels en masse par minute"
-description = "Combien d'appels bulk_create par minute ; 0 n'en autorise aucun"
+description = "Combien d’appels bulk_create par minute ; 0 n’en autorise aucun"
 
 [labels.fr.model.service_account.field.uploads_per_10_minutes]
 label = "Téléversements en dix minutes"
-description = "Combien de téléversements en dix minutes ; 0 n'en autorise aucun"
+description = "Combien de téléversements en dix minutes ; 0 n’en autorise aucun"
 
 [labels.fr.model.service_account.field.disabled]
 label = "Désactivé"
-description = "Si ses clés sont arrêtées jusqu'à son activation"
+description = "Si ses clés sont arrêtées jusqu’à son activation"
 
 [labels.fr.model.service_account.field.retired]
 label = "Retiré"
-description = "S'il a été retiré définitivement, toutes ses clés étant révoquées"
+description = "S’il a été retiré définitivement, toutes ses clés étant révoquées"
 
 [labels.fr.model.service_account.field.live_keys]
 label = "Clés valides"
@@ -1013,47 +1013,47 @@ description = "Quand il a été créé, en secondes depuis 1970"
 
 [labels.fr.model.service_account.field.made_by]
 label = "Créé par"
-description = "Qui l'a créé"
+description = "Qui l’a créé"
 
 [labels.fr.model.service_account.field.previous_groups]
 label = "Groupes précédents"
-description = "Résultat de set_groups : les groupes qu'il avait avant"
+description = "Résultat de set_groups : les groupes qu’il avait avant"
 
 [labels.fr.model.service_account.field.note]
 label = "Note"
-description = "Entrée de retire : une courte raison pour le journal de sécurité, sans secrets"
+description = "Entrée de retire : une courte raison pour le journal de sécurité, sans secrets"
 
 [labels.fr.model.service_account.field.revoked_keys]
 label = "Clés révoquées"
-description = "Résultat de retire : combien de clés ont été révoquées"
+description = "Résultat de retire : combien de clés ont été révoquées"
 
 [labels.fr.model.service_account.action.add]
 label = "Ajouter"
-description = "Créer un compte de service. Donner : id, description, groups et éventuellement les limites"
+description = "Créer un compte de service. Donner : id, description, groups et éventuellement les limites"
 
 [labels.fr.model.service_account.action.set_groups]
 label = "Définir les groupes"
-description = "Remplacer les groupes. Donner : id et groups"
+description = "Remplacer les groupes. Donner : id et groups"
 
 [labels.fr.model.service_account.action.set_limits]
 label = "Définir les limites"
-description = "Modifier les limites. Donner : id et l'une des trois"
+description = "Modifier les limites. Donner : id et l’une des trois"
 
 [labels.fr.model.service_account.action.disable]
 label = "Désactiver"
-description = "Arrêter ses clés jusqu'à son activation. Donner : id"
+description = "Arrêter ses clés jusqu’à son activation. Donner : id"
 
 [labels.fr.model.service_account.action.enable]
 label = "Activer"
-description = "Faire refonctionner ses clés. Donner : id"
+description = "Faire refonctionner ses clés. Donner : id"
 
 [labels.fr.model.service_account.action.retire]
 label = "Retirer"
-description = "Le désactiver définitivement et révoquer chaque clé. Donner : id et éventuellement note"
+description = "Le désactiver définitivement et révoquer chaque clé. Donner : id et éventuellement note"
 
 [labels.fr.model.service_key]
 name = "Clé de service"
-description = "Une clé d'un compte de service : elle expire à une date, deux au plus fonctionnent à la fois, et seule une empreinte est conservée. Seuls les administrateurs la modifient ; un agent ne peut que proposer une modification"
+description = "Une clé d’un compte de service : elle expire à une date, deux au plus fonctionnent à la fois, et seule une empreinte est conservée. Seuls les administrateurs la modifient ; un agent ne peut que proposer une modification"
 
 [labels.fr.model.service_key.field.account]
 label = "Compte"
@@ -1065,27 +1065,27 @@ description = "À quoi sert la clé, sur une ligne, sans secrets"
 
 [labels.fr.model.service_key.field.days]
 label = "Jours"
-description = "Entrée de issue et import : combien de jours la clé fonctionne, de 1 à 180"
+description = "Entrée de issue et import : combien de jours la clé fonctionne, de 1 à 180"
 
 [labels.fr.model.service_key.field.contracts]
 label = "Contrats"
-description = "Les contrats auxquels la clé est limitée, séparés par des virgules ; vide pour une clé qui appelle des commandes"
+description = "Les contrats auxquels la clé est limitée, séparés par des virgules ; vide pour une clé qui appelle des commandes"
 
 [labels.fr.model.service_key.field.hash]
 label = "Empreinte de la clé"
-description = "Entrée de import : la ligne de l'outil d'empreinte pour la clé existante, jamais la clé"
+description = "Entrée de import : la ligne de l’outil d’empreinte pour la clé existante, jamais la clé"
 
 [labels.fr.model.service_key.field.unchecked]
 label = "Non vérifié"
-description = "Entrée de import : true pour une empreinte brute que personne n'a vérifiée"
+description = "Entrée de import : true pour une empreinte brute que personne n’a vérifiée"
 
 [labels.fr.model.service_key.field.key]
 label = "Clé"
-description = "Résultat de issue : montrée une fois à la personne qui approuve, jamais stockée"
+description = "Résultat de issue : montrée une fois à la personne qui approuve, jamais stockée"
 
 [labels.fr.model.service_key.field.imported]
 label = "Importée"
-description = "S'il a été importé par son empreinte"
+description = "S’il a été importé par son empreinte"
 
 [labels.fr.model.service_key.field.status]
 label = "Statut"
@@ -1113,63 +1113,63 @@ description = "Quand il a été créé, en secondes depuis 1970"
 
 [labels.fr.model.service_key.field.made_by]
 label = "Créé par"
-description = "Qui l'a créé"
+description = "Qui l’a créé"
 
 [labels.fr.model.service_key.action.issue]
 label = "Émettre"
-description = "Créer une clé qui expire dans days jours, de 1 à 180. Donner : account, days et éventuellement label et contracts. La réponse montre la clé une seule fois"
+description = "Créer une clé qui expire dans days jours, de 1 à 180. Donner : account, days et éventuellement label et contracts. La réponse montre la clé une seule fois"
 
 [labels.fr.model.service_key.action.import]
 label = "Importer"
-description = "Reprendre une clé existante par son empreinte. Donner : account, hash, days et éventuellement label et contracts"
+description = "Reprendre une clé existante par son empreinte. Donner : account, hash, days et éventuellement label et contracts"
 
 [labels.fr.model.service_key.action.revoke]
 label = "Révoquer"
-description = "Mettre fin définitivement à une clé. Donner : account et id"
+description = "Mettre fin définitivement à une clé. Donner : account et id"
 
 [labels.fr.model.plan]
-name = "Demande d'approbation"
-description = "Une demande faite par un agent qui attend une personne, ou qui a été tranchée : qui a proposé quelle commande sur quel enregistrement, quand, et ce qu'il en est advenu. Une personne voit les demandes qu'elle pourrait trancher et celles de ses propres agents ; un agent ne voit que les siennes, avec get"
+name = "Demande d’approbation"
+description = "Une demande faite par un agent qui attend une personne, ou qui a été tranchée : qui a proposé quelle commande sur quel enregistrement, quand, et ce qu’il en est advenu. Une personne voit les demandes qu’elle pourrait trancher et celles de ses propres agents ; un agent ne voit que les siennes, avec get"
 
 [labels.fr.model.plan.field.seen_version]
 label = "Version vue"
-description = "Entrée de approve : la version de l'enregistrement montrée à la personne (seen_version dans la réponse de get) ; si l'enregistrement a changé depuis, rien ne s'exécute et la demande reste en attente"
+description = "Entrée de approve : la version de l’enregistrement montrée à la personne (seen_version dans la réponse de get) ; si l’enregistrement a changé depuis, rien ne s’exécute et la demande reste en attente"
 
 [labels.fr.model.plan.field.reason]
 label = "Motif"
-description = "Entrée de reject : pourquoi, en 300 caractères au plus, pour que l'agent le lise ; tenu à l'écart de toute instruction"
+description = "Entrée de reject : pourquoi, en 300 caractères au plus, pour que l’agent le lise ; tenu à l’écart de toute instruction"
 
 [labels.fr.model.plan.action.count]
 label = "Compter"
-description = "Combien de demandes attendent la personne qui demande (waiting), combien d'entre elles viennent de ses propres agents (mine_waiting) et si elle peut en trancher (can_decide). Réservé à une personne"
+description = "Combien de demandes attendent la personne qui demande (waiting), combien d’entre elles viennent de ses propres agents (mine_waiting) et si elle peut en trancher (can_decide). Réservé à une personne"
 
 [labels.fr.model.plan.action.approve]
 label = "Approuver"
-description = "Approuver une demande en attente : la commande s'exécute telle que l'agent l'a proposée. Indiquez id et, depuis get, seen_version : si l'enregistrement a changé depuis, rien ne s'exécute. Réservé à une personne"
+description = "Approuver une demande en attente : la commande s’exécute telle que l’agent l’a proposée. Indiquez id et, depuis get, seen_version : si l’enregistrement a changé depuis, rien ne s’exécute. Réservé à une personne"
 
 [labels.fr.model.plan.action.reject]
 label = "Refuser"
-description = "Refuser une demande en attente : rien ne s'exécute et l'agent en est informé. Indiquez id et, si vous le souhaitez, un motif (300 caractères au plus). Réservé à une personne"
+description = "Refuser une demande en attente : rien ne s’exécute et l’agent en est informé. Indiquez id et, si vous le souhaitez, un motif (300 caractères au plus). Réservé à une personne"
 
 [labels.fr.model.route_owner]
 name = "Propriétaire de route"
-description = "Qui répond à une route à laquelle un service amont peut répondre : l'instance (local) ou le service amont. Un changement prend effet à la requête suivante. Seuls les opérateurs qui détiennent eux-mêmes routes.operator peuvent basculer une route, et seulement une personne"
+description = "Qui répond à une route à laquelle un service amont peut répondre : l’instance (local) ou le service amont. Un changement prend effet à la requête suivante. Seuls les opérateurs qui détiennent eux-mêmes routes.operator peuvent basculer une route, et seulement une personne"
 
 [labels.fr.model.route_owner.field.owner]
 label = "Propriétaire"
-description = "local ou upstream. Entrée de set : qui répond à la route à partir de maintenant"
+description = "local ou upstream. Entrée de set : qui répond à la route à partir de maintenant"
 
 [labels.fr.model.route_owner.field.tree]
 label = "Arbre de routes"
-description = "Le préfixe de l'arbre de routes auquel la route appartient"
+description = "Le préfixe de l’arbre de routes auquel la route appartient"
 
 [labels.fr.model.route_owner.field.kind]
 label = "Genre"
-description = "route, ou fallback pour les chemins de l'arbre qu'aucune route ne possède"
+description = "route, ou fallback pour les chemins de l’arbre qu’aucune route ne possède"
 
 [labels.fr.model.route_owner.field.source]
 label = "Source"
-description = "record quand un opérateur a fixé le propriétaire, start quand c'est le propriétaire déclaré par le build"
+description = "record quand un opérateur a fixé le propriétaire, start quand c’est le propriétaire déclaré par le build"
 
 [labels.fr.model.route_owner.field.start]
 label = "Propriétaire initial"
@@ -1185,11 +1185,11 @@ description = "Si la route répond à une méthode autre que GET et HEAD"
 
 [labels.fr.model.route_owner.field.breaker]
 label = "Disjoncteur"
-description = "Le disjoncteur du service amont de l'arbre tel que le serveur l'a signalé en dernier : closed, open ou half_open, ou unknown avant la première requête"
+description = "Le disjoncteur du service amont de l’arbre tel que le serveur l’a signalé en dernier : closed, open ou half_open, ou unknown avant la première requête"
 
 [labels.fr.model.route_owner.field.breaker_since]
 label = "Disjoncteur depuis"
-description = "Quand le disjoncteur a changé d'état pour la dernière fois, en secondes depuis 1970"
+description = "Quand le disjoncteur a changé d’état pour la dernière fois, en secondes depuis 1970"
 
 [labels.fr.model.route_owner.field.changed_at]
 label = "Modifié"
@@ -1201,64 +1201,64 @@ description = "Qui a fixé le propriétaire en dernier"
 
 [labels.fr.model.route_owner.field.previous]
 label = "Précédent"
-description = "Résultat de set : le propriétaire d'avant"
+description = "Résultat de set : le propriétaire d’avant"
 
 [labels.fr.model.route_owner.action.set]
 label = "Fixer le propriétaire"
-description = "Dire qui répond à une route à partir de la requête suivante : donner id (un identifiant de route, ou ARBRE:fallback pour les chemins d'un arbre qu'aucune route ne possède) et owner (local ou upstream). Seule une personne qui détient routes.operator peut l'exécuter"
+description = "Dire qui répond à une route à partir de la requête suivante : donner id (un identifiant de route, ou ARBRE:fallback pour les chemins d’un arbre qu’aucune route ne possède) et owner (local ou upstream). Seule une personne qui détient routes.operator peut l’exécuter"
 
 [labels.fr.model.route_owner.field.contract]
 label = "Contrat"
-description = "Résultat de status : le contrat de la route, name@major"
+description = "Résultat de status : le contrat de la route, name@major"
 
 [labels.fr.model.route_owner.field.path]
 label = "Chemin"
-description = "Résultat de status : le chemin de la route sous le préfixe de son arbre"
+description = "Résultat de status : le chemin de la route sous le préfixe de son arbre"
 
 [labels.fr.model.route_owner.field.methods]
 label = "Méthodes"
-description = "Résultat de status : les méthodes de la route, séparées par des virgules"
+description = "Résultat de status : les méthodes de la route, séparées par des virgules"
 
 [labels.fr.model.route_owner.field.access]
 label = "Accès"
-description = "Résultat de status : key si la route demande une clé de service, open si elle n'en demande aucune"
+description = "Résultat de status : key si la route demande une clé de service, open si elle n’en demande aucune"
 
 [labels.fr.model.route_owner.field.group]
 label = "Groupe"
-description = "Résultat de status : le groupe dont un compte a besoin pour la route ; vide pour une route ouverte"
+description = "Résultat de status : le groupe dont un compte a besoin pour la route ; vide pour une route ouverte"
 
 [labels.fr.model.route_owner.field.calls]
 label = "Appels"
-description = "Résultat de status : les appels des 28 derniers jours (aujourd'hui et les 27 jours avant), les deux propriétaires ensemble"
+description = "Résultat de status : les appels des 28 derniers jours (aujourd’hui et les 27 jours avant), les deux propriétaires ensemble"
 
 [labels.fr.model.route_owner.field.calls_local]
 label = "Appels traités ici"
-description = "Résultat de status : les appels des 28 derniers jours que l'instance a traités"
+description = "Résultat de status : les appels des 28 derniers jours que l’instance a traités"
 
 [labels.fr.model.route_owner.field.calls_upstream]
 label = "Appels traités par le service amont"
-description = "Résultat de status : les appels des 28 derniers jours que le service amont a traités"
+description = "Résultat de status : les appels des 28 derniers jours que le service amont a traités"
 
 [labels.fr.model.route_owner.field.idle]
 label = "Inactive"
-description = "Résultat de status : vrai si la route n'a reçu aucun appel pendant les 28 derniers jours"
+description = "Résultat de status : vrai si la route n’a reçu aucun appel pendant les 28 derniers jours"
 
 [labels.fr.model.route_owner.field.limit_per_day]
 label = "Limite par jour"
-description = "Résultat de status : les appels qu'une adresse peut faire à une route ouverte par jour UTC ; vide s'il n'y en a pas ou si la route n'est pas ouverte"
+description = "Résultat de status : les appels qu’une adresse peut faire à une route ouverte par jour UTC ; vide s’il n’y en a pas ou si la route n’est pas ouverte"
 
 [labels.fr.model.route_owner.field.no_limit]
 label = "Sans limite"
-description = "Résultat de status : vrai pour une route ouverte sans limite par adresse"
+description = "Résultat de status : vrai pour une route ouverte sans limite par adresse"
 
 [labels.fr.model.route_owner.field.caller]
 label = "Appelant"
-description = "Entrée de status : un appelant à compter (l'id d'un compte de service, ou unknown:XXXXXXXX pour une clé inconnue comme le journal la montre). Résultat : la même chose"
+description = "Entrée de status : un appelant à compter (l’id d’un compte de service, ou unknown:XXXXXXXX pour une clé inconnue comme le journal la montre). Résultat : la même chose"
 
 [labels.fr.model.route_owner.field.caller_calls]
-label = "Appels de l'appelant"
-description = "Résultat de status si caller est donné : les appels de cet appelant pendant les 28 derniers jours"
+label = "Appels de l’appelant"
+description = "Résultat de status si caller est donné : les appels de cet appelant pendant les 28 derniers jours"
 
 [labels.fr.model.route_owner.action.status]
 label = "État"
-description = "Lecture seule : chaque route des arbres de routes des modules avec son propriétaire, ses appels des 28 derniers jours par propriétaire (l'instance ou le service amont) et si une route ouverte n'a pas de limite par adresse. Avec id pour une route, avec caller pour les appels d'un appelant. Une route sans appel en 28 jours est idle"
+description = "Lecture seule : chaque route des arbres de routes des modules avec son propriétaire, ses appels des 28 derniers jours par propriétaire (l’instance ou le service amont) et si une route ouverte n’a pas de limite par adresse. Avec id pour une route, avec caller pour les appels d’un appelant. Une route sans appel en 28 jours est idle"

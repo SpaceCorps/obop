@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Site web"
-description = "Contenu d’un site web public : pages avec slug, menus, articles de blog, traductions et formulaires envoyés par les visiteurs. Avec le site public activé, le contenu publié est servi sans connexion ; seuls les champs publics sont visibles. La publication exige une approbation humaine ; les agents peuvent seulement la proposer. Les expéditeurs sont des données personnelles, jamais publiques."
-summary = "Pages, menus, articles de blog et formulaires envoyés, servis comme site web public si le site est activé."
+description = "Contenu d’un site web public : pages, menus, articles de blog, traductions et formulaires envoyés par les visiteurs. Avec le site public activé, le contenu publié est servi sans connexion, et seuls les champs publics sont visibles. Publier exige l’approbation d’une personne ; les agents peuvent seulement le proposer. Les expéditeurs sont des données personnelles, jamais publiques."
+summary = "Pages, menus, articles de blog et formulaires reçus, servis comme site web public si le site est activé."
 
 [labels.fr.model.website_page]
 name = "Page"
@@ -9,7 +9,7 @@ plural = "Pages"
 description = "Une page du site web"
 
 [labels.fr.model.website_page.guard]
-message = "Une page archivée est retirée pour de bon. Créez une nouvelle page pour la remplacer."
+message = "Une page archivée est retirée définitivement. Créez une nouvelle page pour la remplacer."
 
 [labels.fr.model.website_page.field.title]
 label = "Titre"
@@ -17,23 +17,23 @@ description = "Titre de la page"
 
 [labels.fr.model.website_page.field.slug]
 label = "Slug"
-description = "Chemin d’URL de la page sans barre oblique aux extrémités, en minuscules avec des tirets, par exemple a-propos. La page dont le slug est home est la page d’accueil"
+description = "Partie de l’adresse propre à la page, sans barre oblique aux extrémités, en minuscules avec des tirets, par exemple a-propos. La page dont le slug est home est la page d’accueil"
 
 [labels.fr.model.website_page.field.body]
 label = "Contenu"
-description = "Contenu de la page en Markdown (un sous-ensemble sûr : titres, listes, liens, emphase, code, citations, tableaux)"
+description = "Contenu de la page en Markdown (un sous-ensemble sûr : titres, listes, liens, gras et italique, code, citations, tableaux)"
 
 [labels.fr.model.website_page.field.seo_title]
 label = "Titre SEO"
-description = "Titre affiché dans les résultats de recherche ; vide signifie le titre de la page"
+description = "Titre affiché dans les résultats de recherche ; si le champ est vide, le titre de la page"
 
 [labels.fr.model.website_page.field.seo_description]
 label = "Description SEO"
 description = "Description affichée dans les résultats de recherche"
 
 [labels.fr.model.website_page.field.published_on]
-label = "Publié le"
-description = "Jour où la page est devenue publique (YYYY-MM-DD)"
+label = "Publiée le"
+description = "Jour où la page est devenue publique (AAAA-MM-JJ) ; si le champ est vide, la publication y met la date du jour"
 
 [labels.fr.model.website_page.field.state]
 label = "Statut"
@@ -47,7 +47,7 @@ archived = "Archivée"
 [labels.fr.model.website_page.action.publish]
 label = "Publier"
 description = "Rend la page publique (responsable uniquement)"
-done = "Publié"
+done = "Page publiée"
 
 [labels.fr.model.website_page.action.unpublish]
 label = "Dépublier"
@@ -56,7 +56,7 @@ description = "Met la page hors ligne et la remet en brouillon"
 [labels.fr.model.website_page.action.archive]
 label = "Archiver"
 description = "Retire définitivement une page publiée"
-confirm = "Archiver cette page ? Elle est retirée du site pour de bon, son adresse indique qu'elle n'existe plus et elle ne pourra plus être modifiée."
+confirm = "Archiver cette page ? Elle est retirée du site définitivement, son adresse indique qu’elle n’existe plus et elle ne pourra plus être modifiée."
 
 [labels.fr.model.website_menu_item]
 name = "Élément de menu"
@@ -68,16 +68,16 @@ label = "Libellé"
 description = "Texte affiché dans le menu"
 
 [labels.fr.model.website_menu_item.field.url]
-label = "URL"
-description = "Destination de l’entrée : un slug de page commençant par une barre oblique ou une adresse complète"
+label = "Lien"
+description = "Où mène l’entrée : le slug d’une page précédé d’une barre oblique, ou une adresse complète"
 
 [labels.fr.model.website_menu_item.field.parent_id]
-label = "Parent"
-description = "L’entrée sous laquelle celle-ci est imbriquée ; vide pour une entrée de premier niveau"
+label = "Élément parent"
+description = "L’entrée sous laquelle celle-ci est placée ; vide pour une entrée de premier niveau"
 
 [labels.fr.model.website_menu_item.field.sequence]
-label = "Séquence"
-description = "Ordre parmi les entrées de même niveau, le plus petit d’abord"
+label = "Ordre"
+description = "Ordre parmi les entrées de même niveau, la plus petite valeur d’abord"
 
 [labels.fr.model.website_menu_item.field.visible]
 label = "Visible"
@@ -93,7 +93,7 @@ plural = "Articles de blog"
 description = "Un article de blog"
 
 [labels.fr.model.website_blog_post.guard]
-message = "Un article archivé est retiré pour de bon. Écrivez un nouvel article pour le remplacer."
+message = "Un article archivé est retiré définitivement. Écrivez un nouvel article pour le remplacer."
 
 [labels.fr.model.website_blog_post.field.title]
 label = "Titre"
@@ -101,14 +101,14 @@ description = "Titre de l’article"
 
 [labels.fr.model.website_blog_post.field.slug]
 label = "Slug"
-description = "Partie d’URL de l’article, en minuscules avec des tirets"
+description = "Partie de l’adresse propre à l’article, en minuscules avec des tirets"
 
 [labels.fr.model.website_blog_post.field.author_name]
-label = "Nom de l’auteur"
-description = "Nom de l’auteur, pour les dossiers internes de l’équipe"
+label = "Auteur (interne, non affiché)"
+description = "Nom de l’auteur, pour les dossiers de l’équipe ; jamais affiché sur le site (la ligne d’auteur l’est)"
 
 [labels.fr.model.website_blog_post.field.byline]
-label = "Signature"
+label = "Auteur affiché"
 description = "Ligne d’auteur affichée publiquement, par exemple le nom de l’équipe ou de la marque ; n’indiquez un nom de personne que si elle y a consenti"
 
 [labels.fr.model.website_blog_post.field.summary]
@@ -117,7 +117,7 @@ description = "Accroche affichée dans les listes"
 
 [labels.fr.model.website_blog_post.field.body]
 label = "Contenu"
-description = "Contenu de l’article en Markdown (un sous-ensemble sûr : titres, listes, liens, emphase, code, citations, tableaux)"
+description = "Contenu de l’article en Markdown (un sous-ensemble sûr : titres, listes, liens, gras et italique, code, citations, tableaux)"
 
 [labels.fr.model.website_blog_post.field.tags]
 label = "Étiquettes"
@@ -125,7 +125,7 @@ description = "Étiquettes séparées par des virgules, par exemple actualites,p
 
 [labels.fr.model.website_blog_post.field.published_on]
 label = "Publié le"
-description = "Jour de datation de l’article (YYYY-MM-DD)"
+description = "Date de l’article (AAAA-MM-JJ) ; si le champ est vide, la publication y met la date du jour"
 
 [labels.fr.model.website_blog_post.field.state]
 label = "Statut"
@@ -139,7 +139,7 @@ archived = "Archivé"
 [labels.fr.model.website_blog_post.action.publish]
 label = "Publier"
 description = "Rend l’article public (responsable uniquement)"
-done = "Publié"
+done = "Article publié"
 
 [labels.fr.model.website_blog_post.action.unpublish]
 label = "Dépublier"
@@ -148,11 +148,11 @@ description = "Met l’article hors ligne et le remet en brouillon"
 [labels.fr.model.website_blog_post.action.archive]
 label = "Archiver"
 description = "Retire un article publié"
-confirm = "Archiver cet article de blog ? Il est retiré du site pour de bon et ne pourra plus être modifié."
+confirm = "Archiver cet article ? Il est retiré du site définitivement et ne pourra plus être modifié."
 
 [labels.fr.model.website_form_submission]
-name = "Envoi de formulaire"
-plural = "Envois de formulaire"
+name = "Formulaire reçu"
+plural = "Formulaires reçus"
 description = "Un message qu’un visiteur a envoyé par un formulaire du site"
 
 [labels.fr.model.website_form_submission.field.form_name]
@@ -181,11 +181,11 @@ description = "Slug de la page où se trouvait le formulaire"
 
 [labels.fr.model.website_form_submission.field.submitted_on]
 label = "Envoyé le"
-description = "Jour de l’envoi (YYYY-MM-DD)"
+description = "Jour de l’envoi (AAAA-MM-JJ)"
 
 [labels.fr.model.website_form_submission.field.consent_given]
 label = "Consentement donné"
-description = "Indique si le visiteur a coché la case de consentement pour être contacté"
+description = "Indique si le visiteur a coché la case autorisant à le contacter"
 
 [labels.fr.model.website_form_submission.field.state]
 label = "Statut"
@@ -199,12 +199,12 @@ spam = "Spam"
 [labels.fr.model.website_form_submission.action.handle]
 label = "Traiter"
 description = "Marque le message comme répondu ou traité"
-done = "Marquée comme traitée"
+done = "Marqué comme traité"
 
 [labels.fr.model.website_form_submission.action.mark_spam]
-label = "Marquer spam"
+label = "Marquer comme spam"
 description = "Marque le message comme spam"
-done = "Marquée comme indésirable"
+done = "Marqué comme spam"
 
 [labels.fr.model.website_page_translation]
 name = "Traduction de page"
@@ -213,7 +213,7 @@ description = "Une page traduite dans une autre langue ; le site public la mont
 
 [labels.fr.model.website_page_translation.field.page_id]
 label = "Page"
-description = "La page que cette traduction traduit"
+description = "La page dont c’est la traduction"
 
 [labels.fr.model.website_page_translation.field.lang]
 label = "Langue"
@@ -246,7 +246,7 @@ description = "Description traduite affichée dans les résultats de recherche"
 
 [labels.fr.model.website_page_translation.field.published]
 label = "Publiée"
-description = "Indique si la traduction est affichée ; elle n’est accessible que tant que sa page est publiée"
+description = "Indique si la traduction est affichée ; elle n’est accessible que si sa page est publiée"
 
 [labels.fr.model.website_blog_post_translation]
 name = "Traduction d’article de blog"
@@ -255,7 +255,7 @@ description = "Un article de blog traduit dans une autre langue"
 
 [labels.fr.model.website_blog_post_translation.field.post_id]
 label = "Article"
-description = "L’article que cette traduction traduit"
+description = "L’article dont c’est la traduction"
 
 [labels.fr.model.website_blog_post_translation.field.lang]
 label = "Langue"
@@ -284,23 +284,23 @@ description = "Contenu d’article traduit en Markdown"
 
 [labels.fr.model.website_blog_post_translation.field.published]
 label = "Publiée"
-description = "Indique si la traduction est affichée ; elle n’est accessible que tant que son article est publié"
+description = "Indique si la traduction est affichée ; elle n’est accessible que si son article est publié"
 
 [labels.fr.model.website_page.field.cover_image]
 label = "Image de couverture"
 description = "Image affichée en haut de la page et dans les aperçus de lien (PNG, JPEG, WebP ou GIF, réencodée au téléversement)"
 
 [labels.fr.model.website_page.field.cover_alt]
-label = "Description de la couverture"
-description = "Texte qui décrit l'image de couverture pour les personnes qui ne peuvent pas la voir"
+label = "Description de l’image de couverture"
+description = "Texte qui décrit l’image de couverture pour les personnes qui ne peuvent pas la voir"
 
 [labels.fr.model.website_blog_post.field.cover_image]
 label = "Image de couverture"
-description = "Image affichée en haut de l'article et dans les aperçus de lien (PNG, JPEG, WebP ou GIF, réencodée au téléversement)"
+description = "Image affichée en haut de l’article et dans les aperçus de lien (PNG, JPEG, WebP ou GIF, réencodée au téléversement)"
 
 [labels.fr.model.website_blog_post.field.cover_alt]
-label = "Description de la couverture"
-description = "Texte qui décrit l'image de couverture pour les personnes qui ne peuvent pas la voir"
+label = "Description de l’image de couverture"
+description = "Texte qui décrit l’image de couverture pour les personnes qui ne peuvent pas la voir"
 
 [labels.fr.model.website_page.section.content]
 label = "Contenu"
@@ -318,4 +318,4 @@ label = "Contenu"
 label = "Image de couverture"
 
 [labels.fr.model.website_form_submission.filter.new]
-label = "Nouvelles"
+label = "Nouveaux"

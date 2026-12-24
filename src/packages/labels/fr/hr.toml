@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Ressources humaines"
-description = "Employés, départements et demandes de congé. Les données personnelles sont classées strictement : la paie, la banque et l’identifiant national ne sont visibles que des responsables, et les données de santé et syndicales du groupe de lecture spécial. Un employé ne voit et ne dépose que ses propres demandes de congé ; hr.manager les voit toutes."
-summary = "Employés, départements et demandes de congé, avec paie et données de santé réservées aux groupes autorisés."
+description = "Employés, départements et demandes de congé. Les données personnelles sont strictement classées : salaire, banque et identifiant national ne sont visibles que des responsables, les données de santé et syndicales que du groupe de lecture spécial. Un employé ne voit et ne dépose que ses propres demandes de congé ; hr.manager les voit toutes."
+summary = "Employés, départements et demandes de congé ; salaires et données de santé réservés aux groupes autorisés."
 
 [labels.fr.model.hr_department]
 name = "Département"
@@ -14,7 +14,7 @@ description = "Nom du département"
 
 [labels.fr.model.hr_department.field.head]
 label = "Responsable (nom en texte)"
-description = "Nom du responsable du département en texte libre, d’avant que le responsable puisse être un employé ; laissez vide lorsque Responsable est renseigné"
+description = "Nom du responsable en texte libre, datant d’avant la possibilité de choisir un employé ; à laisser vide si Responsable est renseigné"
 
 [labels.fr.model.hr_department.field.cost_centre]
 label = "Centre de coûts"
@@ -51,7 +51,7 @@ description = "Le supérieur hiérarchique de la personne"
 
 [labels.fr.model.hr_employee.field.hired_on]
 label = "Date d’embauche"
-description = "Premier jour d’emploi (YYYY-MM-DD)"
+description = "Premier jour d’emploi (AAAA-MM-JJ)"
 
 [labels.fr.model.hr_employee.field.contract_type]
 label = "Type de contrat"
@@ -77,7 +77,7 @@ description = "Adresse du domicile"
 
 [labels.fr.model.hr_employee.field.birth_date]
 label = "Date de naissance"
-description = "Date de naissance (YYYY-MM-DD)"
+description = "Date de naissance (AAAA-MM-JJ)"
 
 [labels.fr.model.hr_employee.field.national_id]
 label = "Identifiant national"
@@ -89,19 +89,19 @@ description = "Nom et téléphone de la personne à appeler en cas d’urgence"
 
 [labels.fr.model.hr_employee.field.salary]
 label = "Salaire"
-description = "Salaire annuel brut (plus petite unité monétaire, par exemple en centimes)"
+description = "Salaire annuel brut (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.hr_employee.field.bank_iban]
-label = "IBAN bancaire"
+label = "Compte bancaire (IBAN)"
 description = "Compte bancaire sur lequel le salaire est versé"
 
 [labels.fr.model.hr_employee.field.union_member]
-label = "Syndiqué"
+label = "Membre d’un syndicat"
 description = "Indique si la personne est membre d’un syndicat"
 
 [labels.fr.model.hr_employee.field.work_permit_expiry]
 label = "Expiration du permis de travail"
-description = "Date d’expiration du permis de travail, pour les non-ressortissants (YYYY-MM-DD)"
+description = "Date d’expiration du permis de travail, pour les non-ressortissants (AAAA-MM-JJ)"
 
 [labels.fr.model.hr_employee.field.health_note]
 label = "Note de santé"
@@ -109,23 +109,23 @@ description = "État de santé ou handicap pertinent pour le lieu de travail"
 
 [labels.fr.model.hr_employee.field.state]
 label = "Statut"
-description = "Statut d’emploi : intégration, actif, sorti"
+description = "Statut d’emploi : en intégration, actif, sorti"
 
 [labels.fr.model.hr_employee.field.state.options]
-onboarding = "Intégration"
+onboarding = "En intégration"
 active = "Actif"
 offboarded = "Sorti"
 
 [labels.fr.model.hr_employee.action.activate]
 label = "Activer"
 description = "Termine l’intégration et marque l’employé comme actif"
-done = "L'employé est maintenant actif"
+done = "L’employé est maintenant actif"
 
 [labels.fr.model.hr_employee.action.offboard]
-label = "Valider le départ"
-description = "Met fin au dossier d’emploi ; ne l’annulez que sur décision des RH"
-confirm = "Faire sortir cet employé ? La fiche et ses informations restent, et aucune étape ne le fait revenir."
-done = "L'employé est sorti"
+label = "Enregistrer le départ"
+description = "Met fin au dossier d’emploi ; retour en arrière uniquement sur décision des RH"
+confirm = "Enregistrer le départ de cet employé ? Sa fiche et ses informations sont conservées ; cette action est irréversible."
+done = "Départ enregistré"
 
 [labels.fr.model.hr_leave_request]
 name = "Demande de congé"
@@ -148,27 +148,27 @@ study = "Études"
 other = "Autre"
 
 [labels.fr.model.hr_leave_request.field.start_on]
-label = "Début le"
-description = "Premier jour d’absence (YYYY-MM-DD)"
+label = "Premier jour"
+description = "Premier jour d’absence (AAAA-MM-JJ)"
 
 [labels.fr.model.hr_leave_request.field.end_on]
-label = "Fin le"
-description = "Dernier jour d’absence (YYYY-MM-DD)"
+label = "Dernier jour"
+description = "Dernier jour d’absence (AAAA-MM-JJ)"
 
 [labels.fr.model.hr_leave_request.field.days]
-label = "Jours"
-description = "Jours ouvrés demandés"
+label = "Jours ouvrés"
+description = "Nombre de jours ouvrés demandés"
 
 [labels.fr.model.hr_leave_request.field.reason]
 label = "Motif"
-description = "Raison de la demande de congé"
+description = "Pourquoi le congé est demandé"
 
 [labels.fr.model.hr_leave_request.field.is_sick_leave]
 label = "Arrêt maladie"
 description = "Indique si l’absence est due à une maladie"
 
 [labels.fr.model.hr_leave_request.field.medical_note]
-label = "Note médicale"
+label = "Certificat médical"
 description = "Référence du certificat médical, le cas échéant"
 
 [labels.fr.model.hr_leave_request.field.state]
@@ -182,9 +182,9 @@ approved = "Approuvée"
 refused = "Refusée"
 
 [labels.fr.model.hr_leave_request.action.request]
-label = "Demander"
+label = "Envoyer la demande"
 description = "Soumet la demande au responsable"
-done = "Envoyé pour approbation"
+done = "Envoyée pour approbation"
 
 [labels.fr.model.hr_leave_request.action.approve]
 label = "Approuver"
@@ -194,25 +194,25 @@ done = "Congé approuvé"
 [labels.fr.model.hr_leave_request.action.refuse]
 label = "Refuser"
 description = "Refuse un congé demandé (responsable uniquement)"
-confirm = "Refuser cette demande de congé ?"
+confirm = "Refuser cette demande de congé ?"
 done = "Congé refusé"
 
 [labels.fr.model.hr_employee.field.photo]
 label = "Photo"
-description = "Photo de la personne (PNG, JPEG, WebP ou GIF ; les métadonnées comme la localisation sont supprimées au téléversement). Donnée personnelle : jamais publique"
+description = "Photo de la personne (PNG, JPEG, WebP ou GIF ; les métadonnées comme la localisation sont supprimées au téléversement). Donnée personnelle : jamais publique"
 
 [labels.fr.model.hr_leave_request.field.requested_by]
-label = "Demandé par"
-description = "Nom d’utilisateur auquel appartient la demande, fixé uniquement par le serveur (une valeur envoyée est refusée) : l’utilisateur obop de l’employé s’il en a un, sinon la personne qui dépose la demande, et de nouveau quand une modification passe la demande à un autre employé. Seuls elle et hr.manager voient la demande"
+label = "Demandée par"
+description = "Nom d’utilisateur auquel appartient la demande, renseigné uniquement par le serveur (une valeur envoyée est refusée) : l’utilisateur obop de l’employé s’il en a un, sinon la personne qui dépose la demande ; renseigné de nouveau quand une modification attribue la demande à un autre employé. Seuls cette personne et hr.manager voient la demande"
 
 [labels.fr.model.hr_leave_request.action.request.assert.dates_in_order]
-message = "Le dernier jour du congé est avant son premier jour"
+message = "Le dernier jour du congé précède le premier jour"
 
 [labels.fr.model.hr_leave_request.action.request.assert.days_given]
 message = "Indiquez le nombre de jours ouvrés du congé"
 
 [labels.fr.model.hr_leave_request.action.approve.assert.dates_in_order]
-message = "Le dernier jour du congé est avant son premier jour"
+message = "Le dernier jour du congé précède le premier jour"
 
 [labels.fr.model.hr_leave_request.action.approve.assert.days_given]
 message = "Indiquez le nombre de jours ouvrés du congé"
@@ -223,7 +223,7 @@ description = "L’employé qui dirige le département"
 
 [labels.fr.model.hr_employee.field.user]
 label = "Utilisateur obop"
-description = "Le nom d’utilisateur obop (identifiant) de la personne, s’il existe : les congés déposés pour cet employé appartiennent à cet utilisateur, et une nouvelle demande de congé de cet utilisateur commence sur cet employé"
+description = "Le nom d’utilisateur obop (identifiant) de la personne, s’il existe : les congés déposés pour cet employé appartiennent à cet utilisateur, et une nouvelle demande de congé de cet utilisateur est préremplie avec cet employé. Un identifiant correspond à un seul employé au plus"
 
 [labels.fr.model.hr_employee.filter.active]
 label = "Actifs"
@@ -250,13 +250,13 @@ label = "Travail"
 label = "Emploi"
 
 [labels.fr.model.hr_employee.section.private]
-label = "Privé"
+label = "Informations personnelles"
 
 [labels.fr.model.hr_employee.section.pay]
 label = "Rémunération"
 
 [labels.fr.model.hr_employee.section.sensitive]
-label = "Sensible"
+label = "Données sensibles"
 
 [labels.fr.model.hr_leave_request.section.leave]
 label = "Congé"

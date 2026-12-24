@@ -2,13 +2,13 @@
 
 [labels.fr.module]
 name = "Stockage des fichiers"
-description = "Où sont conservés les images et fichiers envoyés : dans obop, dans le Google Drive connecté, sur un site Microsoft 365 ou dans un bucket S3."
-summary = "Choisir où sont conservés les fichiers envoyés : obop, Google Drive, Microsoft 365 ou un bucket S3."
+description = "Où sont conservés les images et fichiers envoyés : dans obop, dans le Google Drive connecté, sur un site Microsoft 365 ou dans un bucket S3."
+summary = "Choisir où sont conservés les fichiers envoyés : obop, Google Drive, Microsoft 365 ou un bucket S3."
 
 [labels.fr.model.file_place]
 name = "Lieu de stockage"
 plural = "Lieux de stockage"
-description = "Un lieu où conserver les fichiers envoyés : le stockage propre à obop, le Google Drive connecté, un site Microsoft 365 ou un bucket S3"
+description = "Un lieu où conserver les fichiers envoyés : le stockage propre à obop, le Google Drive connecté, un site Microsoft 365 ou un bucket S3"
 
 [labels.fr.model.file_place.field.name]
 label = "Nom"
@@ -47,11 +47,11 @@ description = "Des fichiers d’avant un changement peuvent encore être ici"
 
 [labels.fr.model.file_place.field.moved]
 label = "Déplacés"
-description = "Sortie de move_files : fichiers déplacés par cet appel"
+description = "Sortie de move_files : fichiers déplacés par cet appel"
 
 [labels.fr.model.file_place.field.left]
 label = "Restants"
-description = "Sortie de move_files : fichiers encore à déplacer ; relancer jusqu’à obtenir 0"
+description = "Sortie de move_files : fichiers encore à déplacer ; relancer jusqu’à obtenir 0"
 
 [labels.fr.model.file_place.action.check]
 label = "Vérifier"
