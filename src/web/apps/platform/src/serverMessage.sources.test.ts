@@ -53,6 +53,14 @@ function sentences(): string[] {
   ];
   expect(refusals.length, "the sentences of subscribe.rs were found").toBe(4);
   for (const m of refusals) found.add(m[1]!);
+  // The end of an account has three (`account_end.rs`, D115).
+  const end = [
+    ...rust("obop-platform/src/account_end.rs").matchAll(
+      new RegExp(`pub const [A-Z_]+: &str =\\s*${literal}`, "g"),
+    ),
+  ];
+  expect(end.length, "the sentences of account_end.rs were found").toBe(3);
+  for (const m of end) found.add(m[1]!);
   for (const m of subscribe.matchAll(new RegExp(`(?:Err|ok_or)\\(\\s*${literal}`, "g")))
     found.add(m[1]!);
   return [...found];
@@ -94,6 +102,12 @@ const SHOWN: Record<string, string> = {
   "a payment for this instance is already on its way; it becomes your plan when the payment arrives":
     "a payment for this instance is already on its way; it becomes your plan when the payment arrives",
   "this free trial has ended": "this free trial has ended",
+  // The end of an account (`account_end.rs`).
+  "an administrator account cannot be deleted here":
+    "an administrator account cannot be deleted here",
+  "this account is being deleted": "this account is being deleted",
+  "that is not the Google account this account signs in with":
+    "that is not the Google account this account signs in with",
 };
 
 /** Not shown by the sign-up app, each with the reason. The code sentence covers a client that does. */

@@ -2,6 +2,9 @@
 //! instances are records, and a `Provisioner` makes them real (a local process, a Sliplane
 //! service with its own database, or a fake for tests).
 
+pub mod account_end;
+#[cfg(test)]
+mod account_end_tests;
 mod alerts;
 pub mod billing;
 #[cfg(test)]
@@ -627,6 +630,7 @@ impl Platform {
             return Err(format!("the name {slug} is taken"));
         }
         room_for(&all, &owner, plan)?;
+        self.refuse_an_ending_account(&owner)?;
         self.refuse_a_held_name(&slug)?;
         self.auth.password_hash(&owner).ok_or("account not found")?;
         let id = uuid::Uuid::now_v7().to_string();
@@ -1674,8 +1678,14 @@ impl Platform {
     /// deletion whose thread is gone (the process stopped) takes it up again.
     pub fn delete_instance(self: &Arc<Self>, token: &str, id: &str) -> Result<Instance, String> {
         // Whose instance it is (and that it exists) is settled first; what it is doing is read
-        // again below, under the lock.
+        // again in `start_deletion`, under the lock.
         self.get(token, id)?;
+        self.start_deletion(id)
+    }
+
+    /// Start tearing the instance `id` down, whoever it belongs to: for its owner
+    /// (`delete_instance`) and for an account that goes with all it has (`account_end`).
+    pub(crate) fn start_deletion(self: &Arc<Self>, id: &str) -> Result<Instance, String> {
         // From the status that is read to `deleting` is one step under the lock that
         // `begin_provisioning` and the claims take too. A payment that arrives now either starts
         // the set-up first (the status read here is then `provisioning` and the delete is
@@ -1840,6 +1850,34 @@ impl obop_http::PlatformApi for Api {
         binder: &str,
     ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
         self.0.google_exchange(client, code, binder)
+    }
+    fn google_confirm_start(
+        &self,
+        client: &str,
+    ) -> Result<obop_http::platform_google::GoogleStart, obop_http::platform_google::GoogleStartError>
+    {
+        self.0.google_confirm_start(client)
+    }
+    fn delete_account(
+        &self,
+        token: &str,
+        password: &str,
+        code: Option<&str>,
+        recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        self.0.delete_account(token, password, code, recovery)
+    }
+    fn delete_account_with_google(
+        &self,
+        token: &str,
+        client: &str,
+        proof: &str,
+        binder: &str,
+        code: Option<&str>,
+        recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        self.0
+            .delete_account_with_google(token, client, proof, binder, code, recovery)
     }
     fn list(&self, token: &str) -> Result<Vec<J>, String> {
         let path = self.0.provisioner.admin_path();

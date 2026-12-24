@@ -374,7 +374,14 @@ impl Platform {
     }
 
     fn audit(&self, subject: &str, kind: &str, actor: &str, detail: &str) {
-        obop_commands::audit::record_event(&*self.backend, now(), subject, kind, actor, detail);
+        obop_commands::audit::record_event(
+            &*self.backend,
+            self.clock(),
+            subject,
+            kind,
+            actor,
+            detail,
+        );
     }
 
     /// The state of the instance's update: what the page polls.

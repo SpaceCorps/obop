@@ -238,6 +238,10 @@ pub const USAGE: &str = "usage: obop <command>
   platform release list | withdraw V            the releases instances read at /api/releases
   platform register-instance SLUG --url URL [--external-id ID] [--image REF] [--token-stdin]
   platform update-token SLUG [--revoke]         register an instance this control plane did not create, or issue a new update token
+  platform delete-account EMAIL [--yes] [--db URL]
+                                                delete an account of the control plane for good, with its instances and their data;
+                                                without --yes it only says what would go. The running control plane takes the
+                                                instances down first, then the account goes; run it again to see what is left
   platform upgrade-instances --image TAG [--only SLUG] [--dry-run] [--db URL] [--provisioner sliplane]
                                                 move every running instance to a published image, one at a time, each after the
                                                 previous one is healthy; stops at the first failure. TAG is a commit tag

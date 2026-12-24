@@ -306,7 +306,7 @@ pub(crate) async fn storage_faults(req: Request, next: Next) -> Response {
         }
         return resp;
     };
-    // The two addresses of the Microsoft sign-in, and the two of "Continue with Google" on the
+    // The two addresses of the Microsoft sign-in, and the three of "Continue with Google" on the
     // control plane, are reached by a navigation of the browser and answer every failure with a
     // redirect that names it (`#oidc_error=busy`, `#google_error=unavailable`, or the return page
     // of an app's flow): that redirect is kept, so the person lands on the sign-in page and not on
@@ -329,6 +329,7 @@ fn is_sign_in_navigation(path: &str) -> bool {
         "/api/auth/oidc/start"
             | "/api/auth/oidc/callback"
             | "/api/platform/google/start"
+            | "/api/platform/google/confirm"
             | "/api/platform/google/callback"
     )
 }
@@ -1178,6 +1179,7 @@ mod tests {
             .route("/api/auth/oidc/start", busy_redirect.clone())
             .route("/api/platform/google/callback", busy_redirect.clone())
             .route("/api/platform/google/start", busy_redirect.clone())
+            .route("/api/platform/google/confirm", busy_redirect.clone())
             .route("/api/redirect_busy", busy_redirect)
             .layer(axum::middleware::from_fn(storage_faults));
         (flaky, db, router)
@@ -1328,6 +1330,7 @@ mod tests {
             "/api/auth/oidc/start",
             "/api/platform/google/callback",
             "/api/platform/google/start",
+            "/api/platform/google/confirm",
         ] {
             let (s, h, body) = call(&r, "GET", path).await;
             assert_eq!(s, StatusCode::SEE_OTHER, "{path}: {body}");

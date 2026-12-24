@@ -373,7 +373,8 @@ impl Platform {
                     J::from(self.clock() + self.retry_policy().delay_after(n)),
                 );
                 // Said when the quick attempts are used up, and then about once a day.
-                if n == recovery::MAX_ATTEMPTS || n > recovery::MAX_ATTEMPTS && n.is_multiple_of(32) {
+                if n == recovery::MAX_ATTEMPTS || n > recovery::MAX_ATTEMPTS && n.is_multiple_of(32)
+                {
                     self.alert(format!(
                         "paid instance {id} still has the settings of a free trial after {n} attempts (no AI key, or a key its service does not have); it runs with its data and is tried again: {e}"
                     ));

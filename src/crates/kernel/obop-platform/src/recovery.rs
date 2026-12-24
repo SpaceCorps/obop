@@ -721,6 +721,7 @@ impl Platform {
         if deleted {
             self.apply_key(id);
             self.cancel_subscription(id);
+            self.after_deletion(&g("owner"));
         }
     }
 
@@ -847,7 +848,7 @@ impl Platform {
         if let Err(e) = self.backend.purge_expired() {
             eprintln!("platform: the rows whose time is up could not be removed: {e}");
         }
-        self.recover() + self.reconcile_keys()
+        self.recover() + self.reconcile_keys() + self.go_on_with_account_ends()
     }
 }
 

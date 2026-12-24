@@ -166,6 +166,20 @@ export const subscribe = (token: string, id: string, plan: PlanId) =>
   request<{ checkout_url: string }>(token, "POST", `/api/platform/instances/${id}/subscribe`, {
     plan,
   });
+/** What deleting an account came to: gone, or going when so many instances are taken down. */
+export type AccountEnded = { deleted: boolean; instances: number };
+/**
+ * Delete the account that is signed in, with its instances and everything in them (D115). The
+ * session is over with the answer.
+ */
+export const deleteAccount = (token: string, password: string, factor: Factor) =>
+  request<AccountEnded>(token, "POST", "/api/platform/account/delete", { password, ...factor });
+/**
+ * The same for an account that signs in with Google and has no password: `proof` is what the
+ * address came back with (`#google_confirm=`), and the browser sends the cookie that came with it.
+ */
+export const deleteAccountWithGoogle = (token: string, proof: string) =>
+  request<AccountEnded>(token, "POST", "/api/platform/google/delete-account", { proof });
 export const aiUsage = (token: string, id: string) =>
   request<AiUsage>(token, "GET", `/api/platform/instances/${id}/ai-usage`);
 export const remove = (token: string, id: string) =>

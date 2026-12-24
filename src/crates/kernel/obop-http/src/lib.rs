@@ -56,6 +56,7 @@ mod auth_platform_login_tests;
 mod error_tests;
 #[cfg(test)]
 mod passthrough_tests;
+mod platform_account;
 pub mod platform_billing;
 pub mod platform_google;
 #[cfg(test)]
@@ -1282,6 +1283,40 @@ pub trait PlatformApi: Send + Sync {
     ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
         Err(obop_commands::MfaError::NotFound)
     }
+    /// Begin the round trip to Google that proves once more who a signed-in person is
+    /// (`platform_google::p_confirm`).
+    fn google_confirm_start(
+        &self,
+        _client: &str,
+    ) -> Result<platform_google::GoogleStart, platform_google::GoogleStartError> {
+        Err(platform_google::GoogleStartError::NotOffered)
+    }
+    // ---- the end of an account (`platform_account`) -------------------------------------------
+    /// Delete the account of the signed-in person with everything it has, for good: with its
+    /// password, and its second factor when it has one. The answer is how many of its instances
+    /// have to be taken down first (none: the account is gone).
+    fn delete_account(
+        &self,
+        _token: &str,
+        _password: &str,
+        _code: Option<&str>,
+        _recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        Err(obop_commands::MfaError::NotFound)
+    }
+    /// The same for an account with no password: `proof` is the code that a round trip begun with
+    /// `google_confirm_start` ended in, `binder` the cookie of the browser that made it.
+    fn delete_account_with_google(
+        &self,
+        _token: &str,
+        _client: &str,
+        _proof: &str,
+        _binder: &str,
+        _code: Option<&str>,
+        _recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        Err(obop_commands::MfaError::NotFound)
+    }
     /// The hosted plans (D110). Public.
     fn plans(&self) -> Result<J, String> {
         Err("this control plane has no plans".into())
@@ -1424,6 +1459,18 @@ pub fn platform_router_with_metrics(
         .route(
             "/api/platform/google/exchange",
             post(platform_google::p_exchange),
+        )
+        .route(
+            "/api/platform/google/confirm",
+            get(platform_google::p_confirm),
+        )
+        .route(
+            "/api/platform/google/delete-account",
+            post(platform_account::p_delete_with_google),
+        )
+        .route(
+            "/api/platform/account/delete",
+            post(platform_account::p_delete),
         )
         .route(
             "/api/platform/stripe/webhook",
