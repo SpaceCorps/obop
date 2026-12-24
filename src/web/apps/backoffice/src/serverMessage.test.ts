@@ -54,6 +54,8 @@ const SAMPLES: string[] = [
   "fleet_vehicle.owner: a ref needs `to`, the target model",
   "fleet_vehicle.plate: field has no description",
   "no mail server is set up: add one under Customize, Mail",
+  "not in a free trial: mail, webhooks and connections to other services are switched off",
+  "switched off on this server: mail, webhooks and connections to other services (OBOP_CONNECTORS_OUTBOUND)",
   "no mail server sends messages of the kind invoice: list it on a server or mark one as the default",
 ];
 

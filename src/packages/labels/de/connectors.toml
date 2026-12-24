@@ -45,6 +45,7 @@ browse = "Lesen auf Abruf"
 mail = "E-Mail senden"
 native = "Nativ (Baustein des Builds)"
 storage = "Dateispeicher"
+ai_model = "KI-Modell"
 none = "Keine"
 
 [labels.de.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Nur anfügbares Protokoll jedes Datenflusses: wann, was, wie viel
 
 [labels.de.model.data_flow_log.field.connection]
 label = "Verbindung"
-description = "Die Verbindung, zu der der Datenfluss gehört"
+description = "Die Verbindung, zu der der Datenfluss gehört; leer bei einer Frage an den KI-Modelldienst, der keine hat"
 
 [labels.de.model.data_flow_log.field.owner_user]
 label = "Eigentümer"
-description = "Eigentümer der Verbindung"
+description = "Eigentümer der Verbindung oder die Person, deren Frage an den KI-Modelldienst ging"
 
 [labels.de.model.data_flow_log.field.at]
 label = "Zeitpunkt"
@@ -658,6 +659,15 @@ description = "Hosts, die Verbindungen erreichen dürfen, durch Komma getrennt; 
 label = "Standard-Aufbewahrungstage"
 description = "Aufbewahrung für Protokolle von Verbindungen, die es nicht mehr gibt"
 
+[labels.de.model.egress_policy.field.outbound]
+label = "Verbindungen nach außen"
+description = "Ob diese Instanz E-Mails senden, Webhooks aufrufen und sich mit anderen Diensten verbinden darf; das legt fest, wer den Server betreibt, und in einer kostenlosen Testphase ist es aus"
+
+[labels.de.model.egress_policy.field.outbound.options]
+on = "Erlaubt"
+trial = "Aus: kostenlose Testphase"
+off = "Aus"
+
 [labels.de.model.egress_policy.field.result]
 label = "Ergebnis"
 description = "Ausgabe des letzten Befehls (Checkliste, Bereinigung); wird nie gespeichert"
@@ -725,6 +735,7 @@ github_webhook = "GitHub (Webhook)"
 google_drive = "Google Drive (Dokumente durchsuchen und hinzufügen)"
 s3_storage = "S3-Speicher (hochgeladene Dateien)"
 microsoft_files = "Microsoft-365-Speicher (hochgeladene Dateien)"
+ai_model = "KI-Modelldienst"
 postmark = "Postmark (E-Mail senden)"
 sendgrid = "SendGrid (E-Mail senden)"
 mailgun = "Mailgun (E-Mail senden)"

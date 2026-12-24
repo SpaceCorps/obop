@@ -3445,5 +3445,13 @@
   "Move older files here": "Déplacer les anciens fichiers ici",
   "Moving files. Keep this page open.": "Déplacement des fichiers. Gardez cette page ouverte.",
   "Moving files. Keep this page open. Still to move: {count}.": "Déplacement des fichiers. Gardez cette page ouverte. Restants : {count}.",
-  "Not connected": "Non connecté"
+  "Not connected": "Non connecté",
+  "Not in a free trial": "Pas pendant un essai gratuit",
+  "While it is a free trial, this instance sends no mail, calls no webhooks and connects to no other service. What you set up here is kept.": "Pendant l’essai gratuit, cette instance n’envoie pas d’e-mails, n’appelle pas de webhooks et ne se connecte à aucun autre service. Ce que vous configurez ici est conservé.",
+  "Switched off on this server": "Désactivé sur ce serveur",
+  "Whoever runs this server switched off mail, webhooks and connections to other services. What you set up here is kept.": "L’exploitant de ce serveur a désactivé les e-mails, les webhooks et les connexions à d’autres services. Ce que vous configurez ici est conservé.",
+  "Not in a free trial: mail, webhooks and connections to other services are switched off": "Pas pendant un essai gratuit : les e-mails, les webhooks et les connexions à d’autres services sont désactivés",
+  "Mail, webhooks and connections to other services are switched off on this server": "Les e-mails, les webhooks et les connexions à d’autres services sont désactivés sur ce serveur",
+  "The assistant may send data to this service": "L’assistant peut envoyer des données à ce service",
+  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Cette instance exige un accord avec chaque destinataire de données personnelles. Si vous enregistrez sans accord, l’assistant s’arrête."
 }

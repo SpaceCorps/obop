@@ -88,6 +88,7 @@ fn no_connection_of_the_pool_is_held_while_a_file_is_outside_and_the_bytes_are_k
         Config {
             public_url: None,
             allow_loopback: true,
+            ..Config::default()
         },
         vec![p],
         Some(Client::new(ClientConfig {

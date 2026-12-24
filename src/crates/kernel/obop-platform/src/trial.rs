@@ -28,7 +28,9 @@
 //! in place (`subscribe`), and then it has no end any more.
 
 use crate::alerts::told;
+use crate::provision::StateEnv;
 use crate::{Instance, Platform, TABLE, names, owner_ref, plans, recovery, status_of, subscribe};
+use obop_connectors::net::{OUTBOUND_ENV, Outbound};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -284,6 +286,41 @@ impl Platform {
         }
         self.spawn_delete(id);
         true
+    }
+}
+
+/// Whether the instance of this record may send mail, call webhooks and connect to other services
+/// (D117): a free trial may not, because anybody can start one with a mail address. `None` for an
+/// instance with no plan: an operator registered it, and its settings are the operator's.
+fn outbound(f: &Fields) -> Option<Outbound> {
+    match f.get("plan").and_then(J::as_str).unwrap_or("") {
+        "" => None,
+        plans::TRIAL => Some(Outbound::Trial),
+        _ => Some(Outbound::Open),
+    }
+}
+
+/// The settings of an instance that follow from the state of its record. The one place that
+/// decides them: whatever gives an instance its settings (the set-up, an upgrade, a change of its
+/// plan) hands these over with them, and each is written out, "on" too, because a change of
+/// settings adds to the ones there are and takes none away.
+pub(crate) fn state_env(f: &Fields) -> StateEnv {
+    outbound(f)
+        .map(|o| (OUTBOUND_ENV, o.as_str().to_string()))
+        .into_iter()
+        .collect()
+}
+
+impl Platform {
+    /// [`state_env`] of the instance `id` as its record is now. None when the record cannot be
+    /// read: the settings the instance has stay as they are.
+    pub(crate) fn state_env_of(&self, id: &str) -> StateEnv {
+        self.backend
+            .get(TABLE, id)
+            .ok()
+            .flatten()
+            .map(|f| state_env(&f))
+            .unwrap_or_default()
     }
 }
 

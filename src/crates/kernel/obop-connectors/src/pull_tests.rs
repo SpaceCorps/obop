@@ -54,6 +54,7 @@ fn rig_with(p: Provider, reply: impl Fn(&str) -> String + Send + Sync + 'static)
         Config {
             public_url: Some("https://obop.example".into()),
             allow_loopback: true,
+            ..Config::default()
         },
         vec![p],
         None,

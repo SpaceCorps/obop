@@ -201,6 +201,7 @@ fn build_with(trees: Vec<RouteTree>, allow_loopback: bool) -> Result<Rig, RouteE
         obop_connectors::runtime::Config {
             allow_loopback,
             public_url: None,
+            ..obop_connectors::runtime::Config::default()
         },
     ));
     state.set_route_trees(trees)?;

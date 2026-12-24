@@ -12,7 +12,8 @@
 //! - [`catalogue`]: the tools of a turn, from the generator that MCP uses.
 //! - [`chat`]: a chat's storage: keyed reads, the step written under the chat's lock, the lease of
 //!   a running turn, the history a retry replays, the delete.
-//! - [`egress`]: the instance's data-flow policy, read before every call to the model.
+//! - [`egress`]: the instance's data-flow policies, asked before every call to the model, and the
+//!   turn's row in the data flow log.
 //! - [`turn`]: the loop with its caps.
 //! - [`vault`]: the mask vault of a chat, sealed, one per chat.
 //! - [`settings`]: `OBOP_AI*` and the `ai` settings (`enabled`, `autonomy`, `disabled_modules`).

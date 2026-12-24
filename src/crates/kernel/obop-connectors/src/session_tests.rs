@@ -72,6 +72,7 @@ fn rig_full(
         Config {
             public_url: Some("https://obop.example".into()),
             allow_loopback: true,
+            ..Config::default()
         },
         vec![p],
         None,

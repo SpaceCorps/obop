@@ -795,30 +795,178 @@ fn the_policy_is_asked_before_every_call_of_a_turn_and_a_refusal_ends_it() {
     assert_eq!(out.tool_calls.len(), 1);
 }
 
-#[test]
-fn the_policy_names_the_endpoint_host_it_lets_through() {
-    use crate::egress::{FLOWS_OFF, HOST_NOT_ALLOWED, check};
-    let b = obop_storage::open("memory:").unwrap();
-    // Never saved: the default policy lets everything through.
-    assert!(check(&*b, None).is_ok());
-    let put = |f: serde_json::Value| {
-        let serde_json::Value::Object(f) = f else {
-            panic!()
-        };
-        if b.get("egress_policy", "instance").unwrap().is_some() {
-            b.update("egress_policy", "instance", &f).unwrap();
-        } else {
-            b.insert("egress_policy", "instance", &f).unwrap();
-        }
+/// The model service of a test, as the server's settings name it.
+fn service() -> obop_connectors::assistant::Service {
+    obop_connectors::assistant::Service {
+        host: Some("models.example.test".into()),
+        in_eu: false,
+        on: true,
+    }
+}
+
+fn save(b: &dyn obop_storage::Backend, model: &str, id: &str, f: serde_json::Value) {
+    let serde_json::Value::Object(f) = f else {
+        panic!("an object")
     };
-    put(json!({"host_allowlist": "api.example.test, *.proxy.test"}));
-    assert!(check(&*b, Some("API.example.test")).is_ok());
-    assert!(check(&*b, Some("eu.proxy.test")).is_ok());
-    assert_eq!(check(&*b, Some("proxy.test")), Err(HOST_NOT_ALLOWED.into()));
-    assert_eq!(check(&*b, Some("evil.test")), Err(HOST_NOT_ALLOWED.into()));
-    assert_eq!(check(&*b, None), Err(HOST_NOT_ALLOWED.into()));
-    put(json!({"flows_enabled": false}));
-    assert_eq!(check(&*b, Some("api.example.test")), Err(FLOWS_OFF.into()));
+    if b.get(model, id).unwrap().is_some() {
+        b.update(model, id, &f).unwrap();
+    } else {
+        b.insert(model, id, &f).unwrap();
+    }
+}
+
+/// D117: a refusal is told to the person in their language, each reason in words of its own, and the
+/// data flow log says that a call did not go. Asking again and again fills no log.
+#[test]
+fn a_call_that_may_not_go_is_told_in_the_persons_language_and_logged() {
+    use crate::egress::Flow;
+    let b = obop_storage::open("memory:").unwrap();
+    let llm = FakeLlm::replies(vec![]);
+    let flow = Flow::new(&*b, &*llm, service(), "ada");
+    assert_eq!(flow.gate(), Ok(()));
+    assert!(b.list("data_flow_log").unwrap().is_empty());
+    let mut told = std::collections::BTreeSet::new();
+    let policies = [
+        ("egress_policy", "instance", json!({"flows_enabled": false})),
+        (
+            "egress_policy",
+            "instance",
+            json!({"flows_enabled": true, "host_allowlist": "hooks.example.org"}),
+        ),
+        (
+            "egress_policy",
+            "instance",
+            json!({"host_allowlist": "", "eu_only": true}),
+        ),
+        (
+            "provider_policy",
+            "p",
+            json!({"provider": "ai_model", "enabled": true}),
+        ),
+        ("provider_policy", "p", json!({"enabled": false})),
+    ];
+    for (n, (model, id, f)) in policies.into_iter().enumerate() {
+        save(&*b, model, id, f);
+        for lang in obop_commands::locale::LANGUAGES {
+            let _scope = obop_commands::locale::scope(Some(lang));
+            let said = flow.gate().unwrap_err();
+            assert!(
+                told.insert(said.clone()),
+                "{lang}: {said:?} says nothing new"
+            );
+        }
+        let rows = b.list("data_flow_log").unwrap();
+        assert!(rows.iter().all(|(_, f)| f["outcome"] == "refused"
+            && f["owner_user"] == "ada"
+            && f["record_count"] == 0));
+        let reasons: std::collections::BTreeSet<&str> = rows
+            .iter()
+            .map(|(_, f)| f["reason"].as_str().unwrap())
+            .collect();
+        assert_eq!(reasons.len(), (n + 1).min(3), "{reasons:?}");
+        assert_eq!(rows.len(), ((n + 1) * 7).min(20), "20 a minute are kept");
+    }
+    assert!(llm.requests().is_empty());
+}
+
+/// D74: a store that cannot be read is told as that, and it is not a refusal in the log.
+#[test]
+fn a_policy_that_cannot_be_read_is_told_as_temporary() {
+    use obop_storage::testing::{Flaky, Mode};
+    let (flaky, b) = Flaky::memory();
+    let llm = FakeLlm::replies(vec![]);
+    let flow = crate::egress::Flow::new(&*b, &*llm, service(), "ada");
+    flaky.refuse_model("provider_policy", Mode::Reads);
+    let said = flow.gate().unwrap_err();
+    assert!(said.contains("try again in a minute"), "{said}");
+    flaky.allow_models();
+    assert!(b.list("data_flow_log").unwrap().is_empty());
+}
+
+/// Looks at the data flow log at the moment a call arrives.
+struct Watching {
+    inner: Arc<FakeLlm>,
+    b: Arc<dyn obop_storage::Backend>,
+    seen: std::sync::Mutex<Vec<(i64, String, String)>>,
+}
+
+impl Llm for Watching {
+    fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError> {
+        for (_, f) in self.b.list("data_flow_log").unwrap() {
+            self.seen.lock().unwrap().push((
+                f["record_count"].as_i64().unwrap(),
+                f["fields_sent"].as_str().unwrap().into(),
+                f["payload_hash"].as_str().unwrap().into(),
+            ));
+        }
+        self.inner.complete(req)
+    }
+}
+
+/// Z22, D117: a turn is one row of the data flow log. It is there before the first call leaves, and
+/// says before each later call what goes with it: names, counts and a hash, never the content.
+#[test]
+fn a_turn_is_one_row_of_the_log_and_is_there_before_each_call_leaves() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let b = obop_storage::open("memory:").unwrap();
+    let llm = Watching {
+        inner: FakeLlm::replies(vec![
+            LlmReply::tools(&[
+                ("c1", "obop__meta", json!({})),
+                ("c2", "made_up__tool", json!({"name": "Erika Example"})),
+            ]),
+            LlmReply::text("done"),
+        ]),
+        b: b.clone(),
+        seen: Default::default(),
+    };
+    let mut flow = crate::egress::Flow::new(&*b, &llm, service(), "ada");
+    flow.history = true;
+    let gate = || flow.gate();
+    let mut inp = turn(&d, &p, &flow);
+    inp.gate = &gate;
+    let out = run_turn(&inp, &mut Vault::new());
+    assert_eq!(out.status, Status::Ok, "{:?}", out.notice);
+    let seen = llm.seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2, "one row at each of the two calls: {seen:?}");
+    assert_eq!((seen[0].0, seen[0].1.as_str()), (1, "message,history"));
+    // The made-up tool ran nothing, so nothing of it is listed.
+    assert_eq!(
+        (seen[1].0, seen[1].1.as_str()),
+        (2, "message,history,obop.meta")
+    );
+    assert!(seen.iter().all(|s| s.2.len() == 64) && seen[0].2 != seen[1].2);
+    let rows = b.list("data_flow_log").unwrap();
+    assert_eq!(rows.len(), 1);
+    let f = &rows[0].1;
+    assert_eq!(
+        (&f["outcome"], &f["owner_user"]),
+        (&json!("released"), &json!("ada"))
+    );
+    assert_eq!(f["masking_mode"], "allow=1;mask=1");
+    let text = serde_json::to_string(f).unwrap();
+    assert!(
+        !text.contains("Erika") && !text.contains(inp.user_text),
+        "{text}"
+    );
+}
+
+/// D74: what cannot be written down is not sent.
+#[test]
+fn a_call_that_cannot_be_logged_is_not_made() {
+    use obop_storage::testing::Flaky;
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let (flaky, b) = Flaky::memory();
+    let llm = FakeLlm::replies(vec![LlmReply::text("never asked")]);
+    let flow = crate::egress::Flow::new(&*b, &*llm, service(), "ada");
+    flaky.fail_inserts_into("data_flow_log", "boom");
+    let out = run_turn(&turn(&d, &p, &flow), &mut Vault::new());
+    assert_eq!(out.status, Status::Unavailable);
+    let said = out.notice.unwrap();
+    assert!(said.contains("could not be written to the log"), "{said}");
+    assert!(llm.requests().is_empty(), "the model was asked");
 }
 
 // ---- the small pure rules ----------------------------------------------------------------------

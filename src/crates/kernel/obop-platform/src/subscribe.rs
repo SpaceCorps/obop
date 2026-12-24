@@ -32,7 +32,7 @@ use crate::keys::{number, raw, text};
 use crate::pay::{self, Finished, has_ended, with_id};
 use crate::plans::{self, Plan};
 use crate::settle::{KEPT_CHANGING, ROUNDS, Terms, Verdict, failed_payment};
-use crate::{Instance, Platform, TABLE, billing, recovery, status_of};
+use crate::{Instance, Platform, TABLE, billing, recovery, status_of, trial};
 use obop_storage::Fields;
 use obop_stripe_read::{Page, Standing, Subscription};
 use serde_json::Value as J;
@@ -152,9 +152,9 @@ pub(crate) fn judge_trial(id: &str, f: &Fields, sub: &Subscription, t: &Terms, v
                 // A cancellation that a failed payment left to do belongs to a payment that is no
                 // longer the last word.
                 v.set("billing_sync", "");
-                v.set("settings_due", t.settings);
+                v.set("settings_due", true);
                 // Said at once, so that a page that asks now goes on asking until they are there.
-                v.set("phase", if t.settings { SETTING_UP_THE_PLAN } else { "" });
+                v.set("phase", SETTING_UP_THE_PLAN);
                 v.bought = Some(plan);
             }
             None => {
@@ -471,7 +471,7 @@ impl Platform {
                 if n == recovery::MAX_ATTEMPTS || n > recovery::MAX_ATTEMPTS && n.is_multiple_of(32)
                 {
                     self.alert(told::PLAN_SETTINGS_WAIT, format!(
-                        "paid instance {id} still has the settings of a free trial after {n} attempts (no AI key, or a key its service does not have); it runs with its data and is tried again: {e}"
+                        "paid instance {id} still has the settings of a free trial after {n} attempts (no AI key, or a key its service does not have, and no mail or calls to other services); it runs with its data and is tried again: {e}"
                     ));
                 }
             }
@@ -491,20 +491,20 @@ impl Platform {
         if !settings_owed(&f) {
             return Ok(());
         }
-        // An AI proxy that was switched off since has nothing to hand over.
-        let Some(llm) = self.llm() else {
-            return Ok(());
-        };
         let plan = plans::plan(text(&f, "plan")).ok_or("the plan is unknown")?;
         self.set_phase(id, SETTING_UP_THE_PLAN);
-        let ai = self.make_key(id, &f, plan, &*llm, &["running", "past_due"])?;
+        // With no AI proxy there is no key to hand over. What the instance may call from now on
+        // changes all the same (D117).
+        let mut vars = match self.llm() {
+            Some(llm) => self
+                .make_key(id, &f, plan, &*llm, &["running", "past_due"])?
+                .vars(),
+            None => Vec::new(),
+        };
+        vars.extend(trial::state_env(&f).into_iter().map(|(k, v)| (k, v, false)));
         // The person sees one text for all of it: what the provisioner reports is about a service.
         let alive = |_: &str| self.set_phase(id, SETTING_UP_THE_PLAN);
-        self.provisioner.configure(
-            text(&f, "slug"),
-            text(&f, "external_id"),
-            &ai.vars(),
-            &alive,
-        )
+        self.provisioner
+            .configure(text(&f, "slug"), text(&f, "external_id"), &vars, &alive)
     }
 }

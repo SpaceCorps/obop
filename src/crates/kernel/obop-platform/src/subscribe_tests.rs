@@ -212,6 +212,10 @@ fn a_trial_that_is_paid_for_becomes_the_plan_in_place_with_its_data_and_an_ai_ke
     assert_eq!(var("OBOP_AI_KEY"), FakeProxy::secret_of(1));
     assert_eq!(var("OBOP_AI_PLAN"), "team");
     assert_eq!(var("OBOP_AI_MODELS"), "claude-haiku-5-5,claude-sonnet-5-5");
+    // It was made with the limits of a trial, and may call other services from now on (D117).
+    let made = r.fake.created.lock().unwrap()[0].state_env.clone();
+    assert_eq!(made, [("OBOP_CONNECTORS_OUTBOUND", "trial".to_string())]);
+    assert_eq!(var("OBOP_CONNECTORS_OUTBOUND"), "on");
     let ProxyCall::Generate(k) = r.proxy.calls()[0].clone() else {
         panic!()
     };
@@ -824,7 +828,7 @@ fn what_cannot_be_bought_is_refused_before_stripe_is_asked() {
 }
 
 #[test]
-fn without_an_ai_proxy_the_plan_is_set_and_the_service_is_left_alone() {
+fn without_an_ai_proxy_the_plan_is_set_and_the_service_may_call_out() {
     let r = rig();
     r.p.set_llmproxy(None);
     let i = trial(&r, "acme");
@@ -833,6 +837,14 @@ fn without_an_ai_proxy_the_plan_is_set_and_the_service_is_left_alone() {
     let now = r.p.get(&r.tok, &i.id).unwrap();
     assert_eq!((now.plan.as_str(), now.trial_ends_at), ("solo", 0));
     assert!(now.billing && !now.ai);
+    // There is no key to hand over, and the instance leaves the limits of a trial (D117).
+    wait_settled(&r, &i.id);
+    assert_eq!(
+        *r.fake.configured.lock().unwrap(),
+        [(
+            "acme".to_string(),
+            vec![("OBOP_CONNECTORS_OUTBOUND".to_string(), "on".to_string())]
+        )]
+    );
     assert_eq!(r.p.recover(), 0);
-    assert!(r.fake.configured.lock().unwrap().is_empty());
 }

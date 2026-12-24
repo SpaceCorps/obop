@@ -14,10 +14,14 @@
 //!   The one 3xx that is not a redirect, 304 Not Modified, is handed to the caller.
 //! - Timeouts and size caps on both directions; no URL query, header or body is ever put in an
 //!   error or a log line.
+//! - A client whose instance may not call out ([`Outbound`], a free trial) refuses every call,
+//!   HTTP and mail alike, before it looks up a name.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::Duration;
+
+pub use crate::switch::{OUTBOUND_ENV, Outbound};
 
 pub const USER_AGENT: &str = concat!("obop-connectors/", env!("CARGO_PKG_VERSION"));
 
@@ -193,6 +197,8 @@ pub const HOSTS_UNREADABLE: &str =
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NetError {
+    /// The instance may not call out at all; the text says why ([`Outbound::refusal`]).
+    HeldBack(&'static str),
     /// The URL is not acceptable (scheme, syntax, credentials in it).
     BadUrl(&'static str),
     /// The host is not on an allow-list.
@@ -209,6 +215,7 @@ pub enum NetError {
 impl std::fmt::Display for NetError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::HeldBack(why) => f.write_str(why),
             Self::BadUrl(why) => write!(f, "url refused: {why}"),
             Self::HostNotAllowed(h) => write!(f, "host {h} is not on the allow-list"),
             Self::BlockedAddress(h) => {
@@ -227,6 +234,8 @@ impl std::error::Error for NetError {}
 
 #[derive(Debug, Clone)]
 pub struct ClientConfig {
+    /// Whether this client may call out at all (D117).
+    pub outbound: Outbound,
     /// Allow a literal loopback host over plain http (tests, local development).
     pub allow_loopback: bool,
     pub timeout: Duration,
@@ -242,6 +251,7 @@ pub struct ClientConfig {
 impl Default for ClientConfig {
     fn default() -> Self {
         Self {
+            outbound: Outbound::Open,
             allow_loopback: false,
             timeout: Duration::from_secs(20),
             max_request: 1024 * 1024,
@@ -512,7 +522,10 @@ impl Client {
     }
 
     /// Check a URL against the rules and resolve it once. Used by `send` and by the connection
-    /// test, which reports why a URL would be refused without sending anything.
+    /// test, which reports why a URL would be refused without sending anything. Every call to the
+    /// outside passes here, mail included, so this is where a client that may not call out says
+    /// so ([`ClientConfig::outbound`]). [`Client::check_shape`] does not: an address can be
+    /// entered and kept while nothing may leave.
     pub fn vet(&self, url: &str, allowed_hosts: &[String]) -> Result<Vetted, NetError> {
         self.vet_with(url, allowed_hosts, false)
     }
@@ -526,6 +539,9 @@ impl Client {
         allowed_hosts: &[String],
         private_network: bool,
     ) -> Result<Vetted, NetError> {
+        if let Some(why) = self.cfg.outbound.refusal() {
+            return Err(NetError::HeldBack(why));
+        }
         let (u, host) = self.check_shape(url, allowed_hosts)?;
         let literal: Option<IpAddr> = host.parse().ok();
         let port = u
@@ -1146,6 +1162,78 @@ mod tests {
             let _ = c.check_shape(&url("b.example"), &both);
         }
         assert_eq!(reads.load(Ordering::SeqCst), after_start);
+    }
+
+    #[test]
+    fn a_client_that_may_not_call_out_looks_up_nothing_and_connects_to_nothing() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Counting(AtomicUsize);
+        impl Lookup for Counting {
+            fn lookup(&self, _: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok(vec![SocketAddr::new(
+                    "93.184.216.34".parse().unwrap(),
+                    port,
+                )])
+            }
+        }
+        let hosts = vec!["hooks.example.com".to_string(), "127.0.0.1".to_string()];
+        // A receiver on this machine that must never hear from the client.
+        let receiver = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        receiver.set_nonblocking(true).unwrap();
+        let local = format!("http://{}/hook", receiver.local_addr().unwrap());
+        for outbound in [Outbound::Trial, Outbound::Off] {
+            let lookups = Arc::new(Counting(AtomicUsize::new(0)));
+            let c = Client::with_lookup(
+                ClientConfig {
+                    outbound,
+                    allow_loopback: true,
+                    ..ClientConfig::default()
+                },
+                lookups.clone(),
+            );
+            let why = outbound.refusal().unwrap();
+            let post = |url| Request {
+                method: "POST",
+                url,
+                headers: vec![],
+                body: Some(b"{}".to_vec()),
+                allowed_hosts: &hosts,
+            };
+            for url in ["https://hooks.example.com/in", local.as_str()] {
+                assert_eq!(c.send(post(url)).unwrap_err(), NetError::HeldBack(why));
+                assert_eq!(
+                    c.send_within(post(url), Duration::from_secs(1))
+                        .unwrap_err(),
+                    NetError::HeldBack(why)
+                );
+                assert_eq!(
+                    c.send_stream(
+                        post(url),
+                        CallLimits::default(),
+                        &mut |_, _| BodyUse::Stream,
+                        &mut |_| true
+                    )
+                    .unwrap_err(),
+                    NetError::HeldBack(why)
+                );
+                // The way of the mail client, which opens its own connection to what it is told.
+                assert_eq!(
+                    c.vet_with(url, &hosts, true).unwrap_err(),
+                    NetError::HeldBack(why)
+                );
+                // An address can still be entered and kept.
+                assert!(c.check_shape(url, &hosts).is_ok());
+            }
+            assert_eq!(lookups.0.load(Ordering::SeqCst), 0, "no name was looked up");
+            assert_eq!(NetError::HeldBack(why).to_string(), why);
+        }
+        assert!(receiver.accept().is_err(), "nothing connected");
+        // The same client without the switch does both.
+        let lookups = Arc::new(Counting(AtomicUsize::new(0)));
+        let open = Client::with_lookup(ClientConfig::default(), lookups.clone());
+        assert!(open.vet("https://hooks.example.com/in", &hosts).is_ok());
+        assert_eq!(lookups.0.load(Ordering::SeqCst), 1);
     }
 
     #[test]

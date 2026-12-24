@@ -94,8 +94,6 @@ pub(crate) struct Terms {
     pub at: u64,
     /// Seconds a `past_due` instance keeps its AI.
     grace: u64,
-    /// The service of a free trial that becomes a plan has settings to get.
-    pub settings: bool,
 }
 
 /// The text of the alert about a delayed payment that failed before anything was bought: an
@@ -356,7 +354,6 @@ impl Platform {
                 next: next.and_then(plans::plan),
                 at: self.clock(),
                 grace: self.past_due_ai_days() * DAY,
-                settings: self.llm().is_some(),
             };
             let verdict = judge(id, &f, &sub, &terms);
             if self.write(id, &f, verdict)? {

@@ -57,6 +57,11 @@ impl AiEnv {
     }
 }
 
+/// Plain settings, as `(name, value)`, that follow from the state of an instance's record and not
+/// from a choice of the operator (`trial::state_env`, D117). An instance gets them when it is made
+/// and again with every later change of its settings, so that they follow the state.
+pub type StateEnv = Vec<(&'static str, String)>;
+
 #[derive(Debug, Clone)]
 pub struct InstanceSpec {
     /// The id of the instance's record. What a provisioner makes in a place it shares with others
@@ -74,6 +79,7 @@ pub struct InstanceSpec {
     pub control_url: String,
     /// The instance's AI key and plan (D110); `None` when the control plane has no llmproxy.
     pub ai: Option<AiEnv>,
+    pub state_env: StateEnv,
 }
 
 #[derive(Debug, Clone)]
@@ -168,11 +174,26 @@ pub trait Provisioner: Send + Sync {
     ) -> Result<(), String> {
         Err("this provisioner cannot upgrade instances in place".into())
     }
+    /// `upgrade`, which also gives the instance the settings that follow from its state now
+    /// (D117), merged into the ones it has. This is what the control plane calls. The default
+    /// gives nothing; a provisioner that overrides this gives its `upgrade` the body
+    /// `self.upgrade_with(slug, external_id, image, &[], progress)`.
+    fn upgrade_with(
+        &self,
+        slug: &str,
+        external_id: &str,
+        image: &str,
+        _state_env: &[(&'static str, String)],
+        progress: Progress,
+    ) -> Result<(), String> {
+        self.upgrade(slug, external_id, image, progress)
+    }
     /// Give a running instance these settings beside the ones it has (one of the same name is
     /// replaced, every other one stays), start it again on the image and the data it has, and
     /// return only when it answers. This is how a free trial that became a paid plan gets its AI
-    /// key (`subscribe`). It can be asked for again: the last values win. An error means the
-    /// instance may be down, or may still run with the settings it had.
+    /// key (`subscribe`) and may call other services from then on (D117). It can be asked for
+    /// again: the last values win. An error means the instance may be down, or may still run with
+    /// the settings it had.
     fn configure(
         &self,
         _slug: &str,
@@ -197,6 +218,8 @@ pub struct Fake {
     pub delete_fail: Mutex<Option<String>>,
     /// `(slug, image)` of each upgrade, in order.
     pub upgraded: Mutex<Vec<(String, String)>>,
+    /// The settings that each call of `upgrade_with` gave, in order, whether it worked or not.
+    pub upgrade_env: Mutex<Vec<StateEnv>>,
     /// Fail the upgrade of this slug.
     pub upgrade_fail_for: Mutex<Option<String>>,
     /// The image reported for new instances.
@@ -308,7 +331,25 @@ impl Provisioner for Fake {
         self.image.lock().unwrap().clone()
     }
 
-    fn upgrade(&self, slug: &str, _: &str, image: &str, progress: Progress) -> Result<(), String> {
+    fn upgrade(
+        &self,
+        slug: &str,
+        external_id: &str,
+        image: &str,
+        progress: Progress,
+    ) -> Result<(), String> {
+        self.upgrade_with(slug, external_id, image, &[], progress)
+    }
+
+    fn upgrade_with(
+        &self,
+        slug: &str,
+        _: &str,
+        image: &str,
+        state_env: &[(&'static str, String)],
+        progress: Progress,
+    ) -> Result<(), String> {
+        self.upgrade_env.lock().unwrap().push(state_env.to_vec());
         progress("Redeploying the instance");
         std::thread::sleep(*self.upgrade_delay.lock().unwrap());
         if self.upgrade_fail_image.lock().unwrap().as_deref() == Some(image) {
@@ -444,6 +485,7 @@ impl Local {
             "OBOP_AI_MODELS",
             "OBOP_AI_PLAN",
             "OBOP_AI_AUTONOMY",
+            obop_connectors::net::OUTBOUND_ENV,
         ] {
             cmd.env_remove(own);
         }
@@ -506,6 +548,9 @@ impl Provisioner for Local {
         }
         if let Some(ai) = &spec.ai {
             env.extend(ai.vars().into_iter().map(|(k, v, _)| (k.to_string(), v)));
+        }
+        for (k, v) in &spec.state_env {
+            env.push(((*k).to_string(), v.clone()));
         }
         self.start(&spec.slug, addr.clone(), env)?;
         Ok(Provisioned {

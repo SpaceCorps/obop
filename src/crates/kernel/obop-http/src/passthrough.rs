@@ -73,7 +73,7 @@ use axum::{
 use obop_commands::route_owner;
 use obop_connectors::model::InstancePolicy;
 use obop_connectors::net::{
-    Client, ClientConfig, HOSTS_UNREADABLE, NetError, Request as NetRequest, host_matches,
+    Client, ClientConfig, HOSTS_UNREADABLE, NetError, Outbound, Request as NetRequest, host_matches,
 };
 use obop_storage::Backend;
 use std::collections::VecDeque;
@@ -531,12 +531,14 @@ fn secs_left(d: Duration) -> u64 {
 
 /// Where the egress gates of D101 that apply to a forwarded call are read (D102 Decision 18): the
 /// store that holds the operator's egress policy (its switch and its host allow-list), and
-/// `OBOP_CONNECTORS_ALLOW_LOOPBACK` as the connectors' runtime read it. `HttpState::set_route_trees`
-/// takes both from the runtime given to `set_connectors`; nothing of a build sets them.
+/// `OBOP_CONNECTORS_ALLOW_LOOPBACK` and `OBOP_CONNECTORS_OUTBOUND` (D117) as the connectors'
+/// runtime read them. `HttpState::set_route_trees` takes them from the runtime given to
+/// `set_connectors`; nothing of a build sets them.
 #[derive(Clone)]
 pub(crate) struct Gates {
     pub policy: Arc<dyn Backend>,
     pub allow_loopback: bool,
+    pub outbound: Outbound,
 }
 
 impl Gates {
@@ -544,6 +546,7 @@ impl Gates {
         Self {
             policy: rt.backend.clone(),
             allow_loopback: rt.cfg.allow_loopback,
+            outbound: rt.cfg.outbound,
         }
     }
 }
@@ -576,7 +579,7 @@ fn egress_off() -> Response {
                 StatusCode::SERVICE_UNAVAILABLE,
                 TEXT,
                 "egress_off",
-                "The operator's egress policy stops every outbound call, and a forwarded call is one.",
+                "The operator stops every outbound call of this instance, and a forwarded call is one.",
             ),
             RefusalKind::Unavailable,
             "egress_off",
@@ -627,6 +630,7 @@ impl Rt {
         // few seconds the client keeps a list for its other callers.
         let client = Client::new(ClientConfig {
             allow_loopback: gates.allow_loopback,
+            outbound: gates.outbound,
             timeout: up.timeout,
             max_request: up.request_limit,
             max_response: up.response_limit,
@@ -685,7 +689,7 @@ impl Rt {
             // A policy that cannot be read is never a yes.
             Err(why) => return Some(policy_unreadable(&why)),
         };
-        if !policy.flows_enabled {
+        if !policy.flows_enabled || self.gates.outbound.refusal().is_some() {
             return Some(egress_off());
         }
         // The list as it is now; the client checks its own copy again when it sends.

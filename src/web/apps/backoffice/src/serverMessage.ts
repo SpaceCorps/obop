@@ -342,6 +342,16 @@ const GUARD_RULES: Rule[] = [
 ];
 
 const RULES: Rule[] = [
+  // The switch for mail, webhooks and connections (obop-outbound `switch.rs`, D117).
+  [
+    /^not in a free trial: mail, webhooks and connections to other services are switched off$/,
+    () =>
+      t("Not in a free trial: mail, webhooks and connections to other services are switched off"),
+  ],
+  [
+    /^switched off on this server: mail, webhooks and connections to other services \(\w+\)$/,
+    () => t("Mail, webhooks and connections to other services are switched off on this server"),
+  ],
   // Mail (obop-mail): a message queued with no server to send it.
   [
     /^no mail server is set up: add one under Customize, Mail$/,

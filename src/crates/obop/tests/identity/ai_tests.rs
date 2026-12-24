@@ -775,6 +775,83 @@ async fn the_agent_asks_no_model_whose_host_the_operators_list_leaves_out() {
     assert!(anon.requests().is_empty());
 }
 
+/// Z22, D117: a turn is one row of the instance's data flow log, without its content, and the records
+/// of processing name the service. The administrator's policy for the service holds for the agent as
+/// it does for a connection; while none is saved the agent works, as it did before there was one.
+#[tokio::test]
+async fn the_agent_is_a_flow_of_the_instance_like_any_other() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("One lead."),
+        LlmReply::text("Hello again."),
+    ]);
+    llm.set_host("models.example.test");
+    w.model(&llm);
+    let root = token(&w.r, "root").await;
+    let (_, b) = w.say("ada", "list my leads", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    let rows = |path: &'static str| {
+        let (r, root) = (w.r.clone(), root.clone());
+        async move {
+            let (s, b) = post(&r, Some(&root), path, json!({})).await;
+            assert_eq!(s, 200, "{b}");
+            b["value"].as_array().unwrap().clone()
+        }
+    };
+    let log = rows("/api/data_flow_log/list").await;
+    assert_eq!(log.len(), 1, "two calls to the model are one turn: {log:?}");
+    assert_eq!(log[0]["owner_user"], "ada");
+    assert_eq!(log[0]["outcome"], "released");
+    assert_eq!(log[0]["fields_sent"], "message,lead.list");
+    assert_eq!(log[0]["masking_mode"], "allow=1;mask=1");
+    let text = log[0].to_string();
+    for content in ["list my leads", "Acme", "Erika", "One lead"] {
+        assert!(!text.contains(content), "{content:?} is in the log: {text}");
+    }
+    let register = rows("/api/processing_register/list").await;
+    assert_eq!(register.len(), 1, "{register:?}");
+    assert_eq!(register[0]["provider"], "ai_model");
+    assert!(
+        register[0]["recipient"]
+            .as_str()
+            .unwrap()
+            .contains("models.example.test"),
+        "{register:?}"
+    );
+    // A saved policy holds in full: no agreement, and the instance requires one.
+    let (s, p) = post(
+        &w.r,
+        Some(&root),
+        "/api/provider_policy/create",
+        json!({"provider": "ai_model", "enabled": true}),
+    )
+    .await;
+    assert_eq!(s, 200, "{p}");
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "disabled", "{b}");
+    let notice = b["value"]["notice"].as_str().unwrap();
+    assert!(notice.contains("requires an agreement"), "{notice}");
+    assert_eq!(llm.requests().len(), 2, "the model was asked");
+    let log = rows("/api/data_flow_log/list").await;
+    let refused: Vec<&J> = log.iter().filter(|r| r["outcome"] == "refused").collect();
+    assert_eq!((log.len(), refused.len()), (2, 1), "{log:?}");
+    assert!(refused[0]["reason"].as_str().unwrap().contains("agreement"));
+    // With the agreement recorded the same question is answered.
+    let (s, b) = post(
+        &w.r,
+        Some(&root),
+        "/api/provider_policy/update",
+        json!({"id": p["value"]["id"], "dpa_recorded": true}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+}
+
 /// PRV1: when the policy cannot be read, nothing is sent (a storage error is not "nothing set").
 #[tokio::test]
 async fn the_agent_asks_no_model_when_the_data_flow_policy_cannot_be_read() {
