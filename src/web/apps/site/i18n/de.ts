@@ -53,6 +53,7 @@ export const de: Messages = {
   nav: [
     { label: "Apps", href: "/apps/" },
     { label: "Plattform", href: "/platform/" },
+    { label: "Assistent", href: "/assistant/" },
     { label: "Marktplatz", href: "/marketplace/" },
     { label: "Doku", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
@@ -65,6 +66,7 @@ export const de: Messages = {
         links: [
           { label: "Apps", href: "/apps/" },
           { label: "Plattform", href: "/platform/" },
+          { label: "KI-Assistent", href: "/assistant/" },
           { label: "Marktplatz", href: "/marketplace/" },
           { label: "Preise", href: "/pricing/" },
           { label: "Änderungsprotokoll", href: "/changelog/" },
@@ -163,6 +165,20 @@ export const de: Messages = {
         body: "Die Änderung wird erst ausgeführt, wenn eine Person zustimmt.",
       },
     ],
+    assistantTitle: "Ein KI-Assistent im Backoffice",
+    assistantBody:
+      "Fragen Sie in einfachen Worten nach Ihren Datensätzen, oder sagen Sie, was angelegt oder geändert werden soll. Der Assistent nutzt dieselben Befehle wie Sie, mit Ihren Berechtigungen und nie mit mehr.",
+    assistantTicks: [
+      "Sie wählen eine von vier Stufen, von „Nur lesen“ bis „Voll“",
+      "Jede Änderung wartet auf einen Menschen, bis Sie eine Stufe wählen, die mehr erlaubt, und genehmigen kann er selbst nie etwas",
+      "Benutzer, Schlüssel, Anmeldung und die App Personal erreicht er nicht",
+      "Er braucht ein KI-Modell: Auf Ihrem eigenen Server verbinden Sie eines mit Ihrem eigenen Schlüssel; in der kostenlosen Testphase gibt es keines",
+    ],
+    assistantCta: "Was der Assistent kann",
+    assistantAlt:
+      "Der Assistent im Backoffice. Eine Person fragt, welche Leads noch offen sind, und bekommt eine Liste mit vier Leads und ihrer Summe. Dann bittet sie um einen neuen Lead für ein Café, und eine Karte sagt, dass diese Änderung auf Genehmigung wartet.",
+    assistantCaption:
+      "Das echte Backoffice mit Beispieldaten. Die Antworten in diesem Bild stammen aus einem Skript, nicht von einem KI-Modell.",
     marketTitle: "Installieren Sie, was Sie brauchen. Laden Sie hoch, was Sie bauen.",
     marketBody:
       "Administratoren fügen Module mit einem Klick aus dem Marktplatz hinzu oder laden ein eigenes Paket hoch. Ein Modul beschreibt seine Modelle, Felder und Workflows in einer einzigen Datei und erhält wie alles andere sofort die API, die Agenten-Tools, die Berechtigungen und die Datenschutzregeln.",

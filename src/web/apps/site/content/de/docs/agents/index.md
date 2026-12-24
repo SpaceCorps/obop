@@ -4,6 +4,8 @@ description: "So richten Sie KI-Agenten für obop ein: das Agentenmodell, Tokens
 lead: "Für obop sind KI-Agenten vollwertige Benutzer, deren Rechte bewusst begrenzt sind. Diese Seite erklärt das Modell; die nächsten Seiten zeigen, wie Sie einen Agenten einrichten."
 ---
 
+Dieser Abschnitt handelt von Agenten, die Sie von außen verbinden. obop hat auch einen eigenen Assistenten im Backoffice, der kein Token braucht: siehe [Den KI-Assistenten benutzen](/docs/assistant/).
+
 ## Das Agentenmodell
 
 Ein **Agent** ist alles, was mit einem Agent-Token auf obop zugreift: ein MCP-Client wie Claude Desktop oder Cursor, ein Skript, das die REST-API aufruft, oder die Kommandozeile. Agenten arbeiten mit denselben Datensätzen und denselben Befehlen wie Menschen. Vier Regeln machen das sicher.
@@ -31,7 +33,8 @@ Ein **Agent** ist alles, was mit einem Agent-Token auf obop zugreift: ein MCP-Cl
 
 ## Was es heute gibt und was nicht
 
-- Gebaut: Tokens mit eingeschränkten Berechtigungen, Maskierung und Wiederherstellung der Werte, Pläne zur Genehmigung, MCP über stdio und über HTTP unter `/mcp`, REST und die CLI.
-- Gebaut, aber nur mit unserem eigenen Testclient und automatisierten Tests ausprobiert, nicht mit Claude Desktop, claude.ai oder Claude Code: die Anmeldung im Browser (OAuth) für MCP-Clients. Noch nicht gebaut: eine Oberfläche zum Erstellen oder Widerrufen von Agent-Tokens; eine Liste offener Genehmigungen in der Oberfläche. Agent-Tokens laufen nicht ab, und einen Befehl, um ein einzelnes zu widerrufen, gibt es noch nicht; eine App, die über die Anmeldung im Browser verbunden wurde, lässt sich unter _Anpassen, Sicherheit, Verbundene Apps_ widerrufen. Darauf weisen wir erneut hin, wo es wichtig ist.
+- Gebaut: Tokens mit eingeschränkten Berechtigungen und die Seite zum Erstellen und Widerrufen, Maskierung und Wiederherstellung der Werte, Pläne zur Genehmigung und die Seite „Genehmigungen“, MCP über stdio und über HTTP unter `/mcp`, REST und die CLI.
+- Gebaut, aber nur mit unserem eigenen Testclient und automatisierten Tests ausprobiert, nicht mit Claude Desktop, claude.ai oder Claude Code: die Anmeldung im Browser (OAuth) für MCP-Clients.
+- Noch nicht gebaut: Agent-Tokens, die von selbst ablaufen, und ein Weg, auf dem ein Administrator das Token einer anderen Person widerruft. Jede Person widerruft ihre eigenen unter _Anpassen, Sicherheit, Agent-Tokens_; eine App, die über die Anmeldung im Browser verbunden wurde, wird unter _Anpassen, Sicherheit, Verbundene Apps_ widerrufen.
 
 Beispiele für Prompts und Abläufe finden Sie unter [Beispiel-Workflows](/docs/agents/workflows/), bei Problemen unter [Fehlerbehebung](/docs/agents/troubleshooting/).

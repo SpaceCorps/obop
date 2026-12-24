@@ -55,6 +55,7 @@ export const en: Messages = {
   nav: [
     { label: "Apps", href: "/apps/" },
     { label: "Platform", href: "/platform/" },
+    { label: "Assistant", href: "/assistant/" },
     { label: "Marketplace", href: "/marketplace/" },
     { label: "Docs", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
@@ -67,6 +68,7 @@ export const en: Messages = {
         links: [
           { label: "Apps", href: "/apps/" },
           { label: "Platform", href: "/platform/" },
+          { label: "AI assistant", href: "/assistant/" },
           { label: "Marketplace", href: "/marketplace/" },
           { label: "Pricing", href: "/pricing/" },
           { label: "Changelog", href: "/changelog/" },
@@ -158,6 +160,20 @@ export const en: Messages = {
         body: "The change is made only when a person says yes.",
       },
     ],
+    assistantTitle: "An AI assistant in the back office",
+    assistantBody:
+      "Ask about your records in plain words, or say what should be created or changed. The assistant uses the same commands as you do, with your permissions and never more.",
+    assistantTicks: [
+      "You choose one of four levels, from read only to full",
+      "Every change waits for a person until you choose a level that allows more, and it can never approve one itself",
+      "It cannot reach users, keys, sign-in or the HR app",
+      "It needs an AI model: on your own server you connect one with your own key; the free trial has none",
+    ],
+    assistantCta: "What the assistant does",
+    assistantAlt:
+      "The assistant in the back office. A person asks which leads are still open and gets a list of four with their total. Then the person asks for a new lead for a café, and a card says that this change is waiting for approval.",
+    assistantCaption:
+      "The real back office with sample data. The answers in this picture come from a script, not from an AI model.",
     marketTitle: "Install what you need. Upload what you build.",
     marketBody:
       "Admins add modules in a click from the marketplace, or upload their own package. A module describes its models, fields and workflow in one file, and instantly gets the API, the agent tools, the permissions and the privacy rules like everything else.",
