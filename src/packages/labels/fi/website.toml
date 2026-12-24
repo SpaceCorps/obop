@@ -1,7 +1,7 @@
 [labels.fi.module]
 name = "Verkkosivusto"
-description = "Julkisen verkkosivuston sisältö: sivut, valikkokohdat, blogikirjoitukset, niiden käännökset ja kävijöiden lähettämät lomakeviestit. Kun julkinen sivusto on käytössä, julkaistu sisältö tarjoillaan kävijöille hakukoneystävällisenä ilman kirjautumista; vain julkiseksi merkityt kentät näkyvät. Julkaisu vaatii ihmisen hyväksynnän. Lähettäjät ovat henkilötietoja."
-summary = "Sivut, valikot, blogikirjoitukset ja lomakeviestit, jotka tarjoillaan julkisena sivustona, kun sivusto on käytössä."
+description = "Julkisen verkkosivuston sisältö: sivut, valikkokohdat, blogikirjoitukset, niiden käännökset ja kävijöiden lähettämät lomakeviestit. Kun julkinen sivusto on käytössä, kävijät näkevät julkaistun sisällön hakukoneystävällisinä sivuina ilman kirjautumista; vain julkisiksi merkityt kentät näkyvät. Julkaiseminen vaatii ihmisen hyväksynnän; agentit voivat vain ehdottaa sitä."
+summary = "Sivut, valikot, blogikirjoitukset ja lomakeviestit, jotka näkyvät julkisena sivustona, kun sivusto on käytössä."
 
 [labels.fi.model.website_page]
 name = "Sivu"
@@ -17,7 +17,7 @@ description = "Sivun otsikko"
 
 [labels.fi.model.website_page.field.slug]
 label = "URL-tunnus"
-description = "Sivun URL-polku ilman vinoviivoja päissä, pienillä kirjaimilla ja viivoilla, esimerkiksi tietoa-meista. Sivu, jonka URL-tunnus on home, on etusivu"
+description = "Sivun polku verkko-osoitteessa ilman vinoviivoja alussa ja lopussa, pienillä kirjaimilla ja yhdysviivoin, esimerkiksi tietoa-meista. Sivu, jonka URL-tunnus on home, on etusivu"
 
 [labels.fi.model.website_page.field.body]
 label = "Sisältö"
@@ -33,7 +33,7 @@ description = "Hakutuloksissa näytettävä kuvaus"
 
 [labels.fi.model.website_page.field.published_on]
 label = "Julkaistu"
-description = "Päivä, jona sivu julkaistiin (YYYY-MM-DD)"
+description = "Päivä, jona sivu julkaistiin (VVVV-KK-PP); jos kenttä on tyhjä, julkaiseminen asettaa siihen kuluvan päivän"
 
 [labels.fi.model.website_page.field.state]
 label = "Tila"
@@ -46,45 +46,45 @@ archived = "Arkistoitu"
 
 [labels.fi.model.website_page.action.publish]
 label = "Julkaise"
-description = "Julkaise sivu (vain esihenkilö)"
+description = "Tee sivusta julkinen (vain pääkäyttäjä)"
 done = "Julkaistu"
 
 [labels.fi.model.website_page.action.unpublish]
-label = "Peru julkaisu"
+label = "Peruuta julkaisu"
 description = "Poista sivu verkosta ja palauta se luonnokseksi"
 
 [labels.fi.model.website_page.action.archive]
 label = "Arkistoi"
 description = "Poista julkaistu sivu lopullisesti käytöstä"
-confirm = "Arkistoidaanko tämä sivu? Se poistuu verkosta pysyvästi, sen osoite kertoo sen poistuneen, eikä sitä voi enää muuttaa."
+confirm = "Arkistoidaanko tämä sivu? Se poistuu verkosta lopullisesti, sen osoite kertoo sivun poistuneen, eikä sitä voi enää muuttaa."
 
 [labels.fi.model.website_menu_item]
 name = "Valikkokohta"
 plural = "Valikko"
-description = "Sivuston navigaation kohta"
+description = "Sivuston valikon kohta"
 
 [labels.fi.model.website_menu_item.field.label]
-label = "Nimike"
+label = "Valikkoteksti"
 description = "Valikossa näytettävä teksti"
 
 [labels.fi.model.website_menu_item.field.url]
-label = "URL"
-description = "Minne kohta johtaa: vinoviivalla alkava sivun URL-tunnus tai täysi osoite"
+label = "Linkki"
+description = "Mihin kohta johtaa: vinoviivalla alkava sivun URL-tunnus tai täydellinen osoite"
 
 [labels.fi.model.website_menu_item.field.parent_id]
-label = "Ylätaso"
-description = "Kohta, jonka alle tämä sijoitetaan; tyhjä ylimmän tason kohdalle"
+label = "Ylempi kohta"
+description = "Valikkokohta, jonka alla tämä on; tyhjä, jos kohta on ylimmällä tasolla"
 
 [labels.fi.model.website_menu_item.field.sequence]
 label = "Järjestys"
-description = "Järjestys samalla tasolla olevien joukossa, pienin ensin"
+description = "Järjestys saman tason kohtien joukossa, pienin ensin"
 
 [labels.fi.model.website_menu_item.field.visible]
 label = "Näkyvissä"
 description = "Näytetäänkö kohta"
 
 [labels.fi.model.website_menu_item.field.new_window]
-label = "Uusi ikkuna"
+label = "Avaa uuteen ikkunaan"
 description = "Aukeaako linkki uuteen ikkunaan"
 
 [labels.fi.model.website_blog_post]
@@ -93,7 +93,7 @@ plural = "Blogikirjoitukset"
 description = "Blogikirjoitus"
 
 [labels.fi.model.website_blog_post.guard]
-message = "Arkistoitu kirjoitus on poistettu käytöstä lopullisesti. Kirjoita uusi kirjoitus sen tilalle."
+message = "Arkistoitu kirjoitus on poistettu käytöstä lopullisesti. Kirjoita uusi sen tilalle."
 
 [labels.fi.model.website_blog_post.field.title]
 label = "Otsikko"
@@ -101,31 +101,31 @@ description = "Kirjoituksen otsikko"
 
 [labels.fi.model.website_blog_post.field.slug]
 label = "URL-tunnus"
-description = "Kirjoituksen URL-osa, pienillä kirjaimilla ja viivoilla"
+description = "Kirjoituksen osa verkko-osoitteessa, pienillä kirjaimilla ja yhdysviivoin"
 
 [labels.fi.model.website_blog_post.field.author_name]
-label = "Kirjoittajan nimi"
-description = "Kirjoittajan nimi tiimin omiin tietoihin"
+label = "Kirjoittaja (sisäinen, ei näytetä)"
+description = "Kirjoittajan nimi tiimin omaan käyttöön; ei koskaan näy sivustolla (siellä näkyy näytettävä tekijä)"
 
 [labels.fi.model.website_blog_post.field.byline]
-label = "Julkinen tekijärivi"
-description = "Julkisesti näytettävä tekijärivi, esimerkiksi tiimin tai brändin nimi; käytä henkilön nimeä vain, jos hän on suostunut siihen"
+label = "Näytettävä tekijä"
+description = "Julkisesti näytettävä tekijä, esimerkiksi tiimin tai brändin nimi; käytä henkilön nimeä vain, jos hän on suostunut siihen"
 
 [labels.fi.model.website_blog_post.field.summary]
 label = "Yhteenveto"
-description = "Luetteloissa näytettävä esittely"
+description = "Luetteloissa näytettävä lyhyt esittely"
 
 [labels.fi.model.website_blog_post.field.body]
 label = "Sisältö"
 description = "Kirjoituksen sisältö Markdown-muodossa (turvallinen osajoukko: otsikot, luettelot, linkit, korostukset, koodi, lainaukset, taulukot)"
 
 [labels.fi.model.website_blog_post.field.tags]
-label = "Tunnisteet"
-description = "Pilkulla erotetut tunnisteet, esimerkiksi uutiset,tuote"
+label = "Avainsanat"
+description = "Pilkuilla erotetut avainsanat, esimerkiksi uutiset,tuote"
 
 [labels.fi.model.website_blog_post.field.published_on]
 label = "Julkaistu"
-description = "Kirjoituksen päiväys (YYYY-MM-DD)"
+description = "Kirjoituksen päiväys (VVVV-KK-PP); jos kenttä on tyhjä, julkaiseminen asettaa siihen kuluvan päivän"
 
 [labels.fi.model.website_blog_post.field.state]
 label = "Tila"
@@ -138,25 +138,25 @@ archived = "Arkistoitu"
 
 [labels.fi.model.website_blog_post.action.publish]
 label = "Julkaise"
-description = "Julkaise kirjoitus (vain esihenkilö)"
+description = "Tee kirjoituksesta julkinen (vain pääkäyttäjä)"
 done = "Julkaistu"
 
 [labels.fi.model.website_blog_post.action.unpublish]
-label = "Peru julkaisu"
+label = "Peruuta julkaisu"
 description = "Poista kirjoitus verkosta ja palauta se luonnokseksi"
 
 [labels.fi.model.website_blog_post.action.archive]
 label = "Arkistoi"
 description = "Poista julkaistu kirjoitus käytöstä"
-confirm = "Arkistoidaanko tämä kirjoitus? Se poistuu verkosta pysyvästi eikä sitä voi enää muuttaa."
+confirm = "Arkistoidaanko tämä kirjoitus? Se poistuu verkosta lopullisesti, eikä sitä voi enää muuttaa."
 
 [labels.fi.model.website_form_submission]
 name = "Lomakeviesti"
 plural = "Lomakeviestit"
-description = "Kävijän sivuston lomakkeella lähettämä viesti"
+description = "Viesti, jonka kävijä lähetti sivuston lomakkeella"
 
 [labels.fi.model.website_form_submission.field.form_name]
-label = "Lomakkeen nimi"
+label = "Lomake"
 description = "Mistä lomakkeesta viesti tuli, esimerkiksi yhteydenotto"
 
 [labels.fi.model.website_form_submission.field.sender_name]
@@ -164,11 +164,11 @@ label = "Lähettäjän nimi"
 description = "Kävijän antama nimi"
 
 [labels.fi.model.website_form_submission.field.sender_email]
-label = "Lähettäjän sähköposti"
+label = "Sähköposti"
 description = "Kävijän antama sähköpostiosoite"
 
 [labels.fi.model.website_form_submission.field.sender_phone]
-label = "Lähettäjän puhelin"
+label = "Puhelin"
 description = "Kävijän antama puhelinnumero"
 
 [labels.fi.model.website_form_submission.field.message]
@@ -176,16 +176,16 @@ label = "Viesti"
 description = "Mitä kävijä kirjoitti"
 
 [labels.fi.model.website_form_submission.field.source_page]
-label = "Lähdesivu"
-description = "Sivun URL-tunnus, jolla lomake oli"
+label = "Lähetetty sivulta"
+description = "Sen sivun URL-tunnus, jolla lomake oli"
 
 [labels.fi.model.website_form_submission.field.submitted_on]
-label = "Lähetetty"
-description = "Lähetyspäivä (YYYY-MM-DD)"
+label = "Lähetyspäivä"
+description = "Päivä, jona viesti lähetettiin (VVVV-KK-PP)"
 
 [labels.fi.model.website_form_submission.field.consent_given]
 label = "Suostumus annettu"
-description = "Rastiko kävijä suostumusruudun yhteydenottoa varten"
+description = "Valitsiko kävijä suostumusruudun yhteydenottoa varten"
 
 [labels.fi.model.website_form_submission.field.state]
 label = "Tila"
@@ -197,7 +197,7 @@ handled = "Käsitelty"
 spam = "Roskaposti"
 
 [labels.fi.model.website_form_submission.action.handle]
-label = "Käsittele"
+label = "Merkitse käsitellyksi"
 description = "Merkitse viesti vastatuksi tai hoidetuksi"
 done = "Merkitty käsitellyksi"
 
@@ -246,7 +246,7 @@ description = "Käännetty hakutuloksissa näytettävä kuvaus"
 
 [labels.fi.model.website_page_translation.field.published]
 label = "Julkaistu"
-description = "Näytetäänkö käännös; se on tavoitettavissa vain, kun sen sivu on julkaistu"
+description = "Näytetäänkö käännös; se on saatavilla vain, kun sen sivu on julkaistu"
 
 [labels.fi.model.website_blog_post_translation]
 name = "Blogikirjoituksen käännös"
@@ -276,7 +276,7 @@ description = "Käännetty kirjoituksen otsikko"
 
 [labels.fi.model.website_blog_post_translation.field.summary]
 label = "Yhteenveto"
-description = "Käännetty esittely"
+description = "Käännetty lyhyt esittely"
 
 [labels.fi.model.website_blog_post_translation.field.body]
 label = "Sisältö"
@@ -284,11 +284,11 @@ description = "Käännetty kirjoituksen sisältö Markdown-muodossa"
 
 [labels.fi.model.website_blog_post_translation.field.published]
 label = "Julkaistu"
-description = "Näytetäänkö käännös; se on tavoitettavissa vain, kun sen kirjoitus on julkaistu"
+description = "Näytetäänkö käännös; se on saatavilla vain, kun sen kirjoitus on julkaistu"
 
 [labels.fi.model.website_page.field.cover_image]
 label = "Kansikuva"
-description = "Kuva sivun yläosassa ja linkkien esikatselussa (PNG, JPEG, WebP tai GIF, koodataan uudelleen latauksessa)"
+description = "Kuva sivun yläosassa ja linkkien esikatselussa (PNG, JPEG, WebP tai GIF; koodataan uudelleen, kun se ladataan palveluun)"
 
 [labels.fi.model.website_page.field.cover_alt]
 label = "Kansikuvan kuvaus"
@@ -296,7 +296,7 @@ description = "Teksti, joka kuvaa kansikuvan niille, jotka eivät näe sitä"
 
 [labels.fi.model.website_blog_post.field.cover_image]
 label = "Kansikuva"
-description = "Kuva kirjoituksen yläosassa ja linkkien esikatselussa (PNG, JPEG, WebP tai GIF, koodataan uudelleen latauksessa)"
+description = "Kuva kirjoituksen yläosassa ja linkkien esikatselussa (PNG, JPEG, WebP tai GIF; koodataan uudelleen, kun se ladataan palveluun)"
 
 [labels.fi.model.website_blog_post.field.cover_alt]
 label = "Kansikuvan kuvaus"

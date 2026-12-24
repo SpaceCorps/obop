@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Sähköpostimarkkinointi"
-description = "Postituslistat, yhteystiedot suostumuksen tilan ja päivän kanssa sekä kampanjat luonnos-, ajoitettu- ja lähetetty-kulussa. Sähköpostia ei lähetetä: kampanjan merkitseminen lähetetyksi vain kirjaa sen ja vaatii esihenkilön hyväksynnän; agentit voivat vain ehdottaa sitä. Tilastot syötetään tai tuodaan, niitä ei lasketa. Älä koskaan lähetä viestiä yhteystiedolle, joka ei ole tilannut."
+description = "Postituslistat, niiden yhteystiedot suostumuksen tiloineen ja päivineen sekä kampanjat luonnoksesta ajoitettuun ja lähetettyyn. Sähköpostia ei lähetetä: lähetetyksi merkitseminen vain kirjaa asian ja vaatii pääkäyttäjän hyväksynnän; agentit voivat vain ehdottaa sitä. Tilastot syötetään tai tuodaan. Yhteystiedot ovat henkilötietoja: älä lähetä viestiä henkilölle, joka ei ole suostunut siihen."
 summary = "Postituslistat, yhteystiedot suostumuksineen ja kampanjat. Sähköpostia ei lähetetä; lähetetyksi merkitseminen vaatii hyväksynnän."
 
 [labels.fi.model.email_marketing_list]
@@ -17,7 +17,7 @@ label = "Kuvaus"
 description = "Mitä tilaajat saavat"
 
 [labels.fi.model.email_marketing_list.field.is_public]
-label = "Julkinen"
+label = "Avoin tilaajille"
 description = "Voivatko kävijät liittyä listalle itse"
 
 [labels.fi.model.email_marketing_contact]
@@ -38,18 +38,18 @@ label = "Nimi"
 description = "Yhteystiedon nimi"
 
 [labels.fi.model.email_marketing_contact.field.consent_status]
-label = "Suostumuksen tila"
-description = "Lähetyslupa: odottaa, tilannut, kieltäytynyt, palautunut"
+label = "Suostumus"
+description = "Lupa lähettää sähköpostia: odottaa, suostunut, kieltäytynyt, palautunut; odottaa, ellei toista anneta"
 
 [labels.fi.model.email_marketing_contact.field.consent_status.options]
 pending = "Odottaa"
-opted_in = "Tilannut"
+opted_in = "Suostunut"
 opted_out = "Kieltäytynyt"
 bounced = "Palautunut"
 
 [labels.fi.model.email_marketing_contact.field.consent_date]
 label = "Suostumuksen päivä"
-description = "Päivä, jona yhteystieto antoi tai peruutti luvan (YYYY-MM-DD)"
+description = "Päivä, jona henkilö antoi tai peruutti luvan (VVVV-KK-PP)"
 
 [labels.fi.model.email_marketing_contact.field.consent_source]
 label = "Suostumuksen lähde"
@@ -61,7 +61,7 @@ plural = "Kampanjat"
 description = "Yksi postitus listalle"
 
 [labels.fi.model.email_marketing_campaign.guard]
-message = "Lähetettyä tai peruttua kampanjaa ei voi muuttaa; vain sen tilastot voi vielä kirjata."
+message = "Lähetettyä tai peruutettua kampanjaa ei voi muuttaa; vain sen tilastoja voi vielä kirjata."
 
 [labels.fi.model.email_marketing_campaign.field.name]
 label = "Nimi"
@@ -73,7 +73,7 @@ description = "Sähköpostin aiherivi"
 
 [labels.fi.model.email_marketing_campaign.field.preview_text]
 label = "Esikatseluteksti"
-description = "Lyhyt teksti, joka näkyy aiheen jälkeen saapuneet-kansiossa"
+description = "Lyhyt teksti, joka näkyy postilaatikossa aiheen jälkeen"
 
 [labels.fi.model.email_marketing_campaign.field.from_name]
 label = "Lähettäjän nimi"
@@ -89,30 +89,30 @@ description = "Lista, jolle kampanja lähetetään"
 
 [labels.fi.model.email_marketing_campaign.field.body]
 label = "Sisältö"
-description = "Sähköpostin sisältö (HTML tai Markdown lähettäjän odotuksen mukaan)"
+description = "Sähköpostin sisältö (HTML tai Markdown sen mukaan, mitä lähettävä järjestelmä odottaa)"
 
 [labels.fi.model.email_marketing_campaign.field.scheduled_for]
 label = "Ajoitettu"
-description = "Päivä, jona kampanja lähetetään (YYYY-MM-DD)"
+description = "Päivä, jona kampanja on tarkoitus lähettää (VVVV-KK-PP)"
 
 [labels.fi.model.email_marketing_campaign.field.sent_on]
 label = "Lähetetty"
-description = "Päivä, jona kampanja lähetettiin (YYYY-MM-DD)"
+description = "Päivä, jona kampanja merkittiin lähetetyksi (VVVV-KK-PP); toiminto asettaa sen"
 
 [labels.fi.model.email_marketing_campaign.field.sent_count]
 label = "Lähetetyt"
-description = "Postipalvelimelle luovutetut viestit"
+description = "Sähköpostipalvelimelle luovutetut viestit"
 
 [labels.fi.model.email_marketing_campaign.field.delivered_count]
 label = "Toimitetut"
-description = "Vastaanottajien palvelimien hyväksymät viestit"
+description = "Vastaanottajien palvelinten hyväksymät viestit"
 
 [labels.fi.model.email_marketing_campaign.field.opened_count]
 label = "Avatut"
 description = "Vastaanottajat, jotka avasivat viestin"
 
 [labels.fi.model.email_marketing_campaign.field.clicked_count]
-label = "Klikkaukset"
+label = "Klikanneet"
 description = "Vastaanottajat, jotka klikkasivat linkkiä"
 
 [labels.fi.model.email_marketing_campaign.field.bounced_count]
@@ -136,17 +136,17 @@ cancelled = "Peruutettu"
 [labels.fi.model.email_marketing_campaign.action.schedule]
 label = "Ajoita"
 description = "Merkitse kampanja ajoitetuksi sen päivälle"
-done = "Ajastettu"
+done = "Ajoitettu"
 
 [labels.fi.model.email_marketing_campaign.action.send]
 label = "Merkitse lähetetyksi"
-description = "Merkitse ajoitettu kampanja lähetetyksi; sähköpostia ei lähetetä (vain esihenkilö)"
+description = "Merkitse ajoitettu kampanja lähetetyksi; sähköpostia ei lähetetä (vain pääkäyttäjä)"
 confirm = "Merkitäänkö tämä kampanja lähetetyksi? Sähköpostia ei lähetetä: tämä instanssi ei vielä lähetä sähköpostia. Kampanjaa ei voi sen jälkeen muuttaa."
 done = "Merkitty lähetetyksi; sähköpostia ei lähetetty"
 
 [labels.fi.model.email_marketing_campaign.action.send_now]
 label = "Merkitse lähetetyksi"
-description = "Merkitse luonnoskampanja lähetetyksi; sähköpostia ei lähetetä (vain esihenkilö)"
+description = "Merkitse luonnoksena oleva kampanja lähetetyksi; sähköpostia ei lähetetä (vain pääkäyttäjä)"
 confirm = "Merkitäänkö tämä kampanja lähetetyksi? Sähköpostia ei lähetetä: tämä instanssi ei vielä lähetä sähköpostia. Kampanjaa ei voi sen jälkeen muuttaa."
 done = "Merkitty lähetetyksi; sähköpostia ei lähetetty"
 
@@ -157,7 +157,7 @@ description = "Palauta ajoitettu kampanja luonnokseksi"
 [labels.fi.model.email_marketing_campaign.action.cancel]
 label = "Peruuta"
 description = "Peruuta ajoitettu kampanja"
-confirm = "Perutaanko tämä kampanja? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä kampanja? Sitä ei voi sen jälkeen muuttaa."
 
 [labels.fi.model.email_marketing_campaign.section.message]
 label = "Viesti"

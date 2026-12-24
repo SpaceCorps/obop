@@ -1,7 +1,7 @@
 [labels.fi.module]
 name = "Koontinäytöt"
-description = "Koontinäytöt ja niiden ruudut tallennettuna tietona käyttöliittymän piirrettäväksi. Koontinäytöllä on otsikko ja omistaja, ja se on yksityinen (myös dashboards.manager näkee sen), ellei sitä jaeta. Ruutu määrittelee lajin, luettavan tietuetyypin, mittarikentän, yhdistämistavan, ryhmittelyn, jakson, suodattimen ja järjestyksen. Paketti ei tarkista tietuetyyppiä tai kenttiä eikä laske mitään."
-summary = "Koontinäytöt ja ruudut tallennettuna tietona, jotka käyttöliittymä piirtää KPI-lukuina, kaavioina ja taulukoina."
+description = "Koontinäytöt ja niiden ruudut tallennettuna tietona, jonka käyttöliittymä piirtää. Koontinäytöllä on otsikko ja omistaja, ja sen näkevät vain omistaja ja dashboards.manager, ellei sitä jaeta. Ruutu määrittelee lajin, luettavan tietuetyypin, laskettavan kentän, laskutavan, ryhmittelyn, ajanjakson, suodattimen ja järjestyksen. Paketti ei tarkista tietuetyyppiä eikä kenttiä, eikä se laske mitään."
+summary = "Koontinäytöt ja niiden ruudut tallennettuna tietona, jonka käyttöliittymä piirtää KPI-lukuina, kaavioina ja taulukkoina."
 
 [labels.fi.model.dashboards_dashboard]
 name = "Koontinäyttö"
@@ -14,7 +14,7 @@ description = "Koontinäytön otsikko, esimerkiksi Myynnin yleiskatsaus"
 
 [labels.fi.model.dashboards_dashboard.field.owner]
 label = "Omistaja"
-description = "Koontinäytön omistajan käyttäjänimi; sen luova henkilö, ellei toisin määritetä"
+description = "Koontinäytön omistajan käyttäjätunnus; koontinäytön luonut henkilö, ellei toisin määritetä"
 
 [labels.fi.model.dashboards_dashboard.field.description]
 label = "Kuvaus"
@@ -22,7 +22,7 @@ description = "Mitä koontinäyttö näyttää ja kenelle"
 
 [labels.fi.model.dashboards_dashboard.field.shared]
 label = "Jaettu"
-description = "Näkevätkö kaikki, joilla on koontinäyttöjen lukuoikeus, tämän (ja sen ruudut), vai vain omistaja ja dashboards.manager; palvelin valvoo tätä"
+description = "Näkevätkö tämän koontinäytön ruutuineen kaikki, joilla on koontinäyttöjen lukuoikeus, vai vain omistaja ja dashboards.manager; palvelin valvoo tätä"
 
 [labels.fi.model.dashboards_dashboard.field.position]
 label = "Järjestys"
@@ -31,7 +31,7 @@ description = "Koontinäyttöjen järjestys, pienin ensin"
 [labels.fi.model.dashboards_widget]
 name = "Ruutu"
 plural = "Ruudut"
-description = "Yksi koontinäytön ruutu, joka määritellään sillä, mitä luetaan ja miten tiedot yhdistetään"
+description = "Yksi koontinäytön ruutu: mitä se lukee ja miten tiedot lasketaan yhteen"
 
 [labels.fi.model.dashboards_widget.field.dashboard_id]
 label = "Koontinäyttö"
@@ -57,12 +57,12 @@ label = "Tietuetyypin nimi"
 description = "Tietuetyyppi, jota ruutu lukee, esimerkiksi sale_order"
 
 [labels.fi.model.dashboards_widget.field.measure_field]
-label = "Mittarikenttä"
-description = "Yhdistettävä kenttä: tietuetyypin luku- tai rahakenttä; tyhjä laskettaessa lukumäärää"
+label = "Laskettava kenttä"
+description = "Kenttä, josta lasketaan: tietuetyypin luku- tai rahakenttä; tyhjä, kun lasketaan tietueiden lukumäärää"
 
 [labels.fi.model.dashboards_widget.field.aggregate]
-label = "Yhdistämistapa"
-description = "Miten tietueet yhdistetään: lukumäärä tai summa"
+label = "Laskutapa"
+description = "Miten tietueista lasketaan luku: lukumäärä tai summa"
 
 [labels.fi.model.dashboards_widget.field.aggregate.options]
 count = "Lukumäärä"
@@ -70,11 +70,11 @@ sum = "Summa"
 
 [labels.fi.model.dashboards_widget.field.group_by]
 label = "Ryhmittely"
-description = "Kenttä, jolla tulos jaetaan (valinta-, viite- tai päivämääräkenttä); tyhjä yhdelle arvolle"
+description = "Kenttä, jonka mukaan tulos jaetaan (valinta-, viite- tai päivämääräkenttä); tyhjä, kun tuloksena on yksi luku"
 
 [labels.fi.model.dashboards_widget.field.period]
-label = "Jakso"
-description = "Kun group_by on päivämäärä tai päivämäärä ja aika: jakso, jonka mukaan arvot lasketaan (päivä, viikko, ISO-viikko, kuukausi tai vuosi); tyhjä tarkoittaa kuukautta"
+label = "Ajanjakso"
+description = "Kun ryhmittelykenttä on päivä tai päivä ja kellonaika: ajanjakso, jota kohti arvot lasketaan (päivä, viikko, ISO-viikko, kuukausi tai vuosi); tyhjä tarkoittaa kuukautta"
 
 [labels.fi.model.dashboards_widget.field.period.options]
 day = "Päivä"
@@ -85,8 +85,8 @@ year = "Vuosi"
 
 [labels.fi.model.dashboards_widget.field.filter]
 label = "Suodatin"
-description = "JSON-olio, jossa kentän nimi on yhdistetty tarkkaan arvoon, jota tietueiden on vastattava, esimerkiksi state = paid; tyhjä tarkoittaa kaikkia tietueita"
+description = "JSON-olio, jossa kentän nimeen on liitetty tarkka arvo, joka tietueella on oltava, esimerkiksi state = paid; tyhjä tarkoittaa kaikkia tietueita"
 
 [labels.fi.model.dashboards_widget.field.position]
 label = "Järjestys"
-description = "Ruudun paikka koontinäytöllä, pienin ensin"
+description = "Ruudun järjestys koontinäytöllä, pienin ensin"
