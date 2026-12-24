@@ -396,7 +396,7 @@ legitimate_interest = "Berechtigtes Interesse"
 legal_obligation = "Rechtliche Verpflichtung"
 
 [labels.de.model.consent.field.note]
-label = "Hinweis"
+label = "Erläuterung"
 description = "Erläuterung; bei berechtigtem Interesse die Interessenabwägung"
 
 [labels.de.model.consent.field.classes]

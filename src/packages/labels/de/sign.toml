@@ -186,7 +186,7 @@ label = "Link-Adresse"
 description = "Der Link selbst: nur in der Antwort von create, einmal angezeigt, nie gespeichert und nie von get, list oder search zurückgegeben"
 
 [labels.de.model.sign_request.section.request]
-label = "Anliegen"
+label = "Anfrage"
 
 [labels.de.model.sign_request.section.options]
 label = "Optionen"

@@ -159,7 +159,7 @@ smtp = "SMTP-Relay"
 provider = "Anbieter"
 
 [labels.de.model.mail_server.field.enabled]
-label = "Aktiv"
+label = "Aktiviert"
 description = "E-Mails dürfen über diesen Server versendet werden"
 
 [labels.de.model.mail_server.field.is_default]
@@ -175,7 +175,7 @@ label = "Hostname"
 description = "SMTP: Hostname des Relays"
 
 [labels.de.model.mail_server.field.port]
-label = "Portnummer"
+label = "Port"
 description = "SMTP: Port (587 für STARTTLS, 465 für TLS)"
 
 [labels.de.model.mail_server.field.security]
