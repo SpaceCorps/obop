@@ -78,6 +78,14 @@ impl Format {
         }
     }
 
+    /// The XML syntax of the format.
+    pub(crate) fn syntax(self) -> Syntax {
+        match self {
+            Self::XrechnungCii | Self::En16931Cii => Syntax::Cii,
+            Self::XrechnungUbl | Self::PeppolBis3 | Self::En16931Ubl => Syntax::Ubl,
+        }
+    }
+
     /// The format named by a BT-24 specification identifier in a document of `syntax`, or
     /// `None` when the identifier does not claim EN 16931 (for example Factur-X MINIMUM).
     pub(crate) fn detect(syntax: Syntax, specification: &str) -> Option<Self> {
@@ -105,6 +113,21 @@ impl Format {
 impl fmt::Display for Format {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+/// What BT-24 holds for a file of the XRechnung extension, before its version.
+const XRECHNUNG_EXTENSION: &str = "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_";
+
+/// Whether a BT-24 specification identifier names the XRechnung extension.
+pub(crate) fn is_xrechnung_extension(specification: &str) -> bool {
+    specification.contains(XRECHNUNG_EXTENSION)
+}
+
+impl EInvoice {
+    /// Whether the invoice uses the XRechnung extension of KoSIT.
+    pub(crate) fn is_xrechnung_extension(&self) -> bool {
+        is_xrechnung_extension(&self.specification)
     }
 }
 

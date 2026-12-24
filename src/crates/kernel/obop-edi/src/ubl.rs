@@ -7,6 +7,7 @@ use roxmltree::Node;
 use crate::error::ReadError;
 use crate::model::{
     Date, EInvoice, Format, Line, Party, Syntax, ThirdPartyPayment, Totals, VatGroup,
+    is_xrechnung_extension,
 };
 use crate::vat_totals::{BT110, vat_totals};
 use crate::xml::{
@@ -32,9 +33,6 @@ const BT10: &str = "BT-10 buyer reference";
 const BT20: &str = "BT-20 payment terms";
 const BT24: &str = "BT-24 specification identifier";
 const BT25: &str = "BT-25 preceding invoice reference";
-
-/// What BT-24 holds for a file of the XRechnung extension, before its version.
-const XRECHNUNG_EXTENSION: &str = "#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_";
 
 /// What differs between the two UBL documents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,7 +144,7 @@ pub(crate) fn read(root: Node<'_, '_>, kind: Kind) -> Result<EInvoice, ReadError
     }
 
     let mut totals = totals(root, &currency, vat_accounting_currency.as_deref())?;
-    if specification.contains(XRECHNUNG_EXTENSION) {
+    if is_xrechnung_extension(&specification) {
         totals.third_party_payments = third_party_payments(root)?;
     }
 
