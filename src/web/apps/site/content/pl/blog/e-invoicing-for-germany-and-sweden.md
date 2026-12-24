@@ -1,6 +1,6 @@
 ---
 title: "E-faktury dla Niemiec i Szwecji: co budujemy"
-description: "Niemcy wprowadzają od 2028 roku obowiązek ustrukturyzowanych e-faktur między firmami w Niemczech, a szwedzcy zamawiający publiczni już je przyjmują. Tak obop zamierza je czytać, sprawdzać i tworzyć, a to istnieje już dziś."
+description: "Niemcy wprowadzają od 2028 roku obowiązek ustrukturyzowanych e-faktur między firmami w Niemczech, a szwedzcy zamawiający publiczni już je przyjmują. Jak obop zamierza je odczytywać, sprawdzać i tworzyć oraz co jest gotowe już dziś."
 date: "2026-12-11"
 author: "Abhinav Singh"
 ---
@@ -29,21 +29,21 @@ Niemcy akceptują kilka formatów. obop planuje obsłużyć trzy z nich: XRechnu
 
 ## Szwecja
 
-W Szwecji obowiązek dotyczy faktur do sektora publicznego. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) weszła w życie 2019-04-01. W zamówieniach wszczętych od tego dnia faktury dostawcy do zamawiającego publicznego muszą być fakturami elektronicznymi zgodnymi z europejską normą EN 16931 (4 §), a zamawiający publiczni muszą takie faktury odbierać i przetwarzać (5 §). Dostawca i zamawiający mogą uzgodnić inną normę. Ustawa nie wskazuje formatu. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [odpowiedzialny od 2026-07-01 za przepisy o elektronicznej wymianie informacji urzędów państwowych (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), zaleca Peppol BIS Billing 3, implementację EN 16931, a [urzędy państwowe muszą go obsługiwać](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Zamawiający publiczni muszą być zarejestrowani w Peppol jako odbiorcy faktur i muszą móc odbierać zarówno UBL, jak i CII.
+W Szwecji obowiązek dotyczy faktur do sektora publicznego. [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) weszła w życie 2019-04-01. W postępowaniach wszczętych od tego dnia faktury dostawcy dla zamawiającego publicznego muszą być fakturami elektronicznymi zgodnymi z europejską normą EN 16931 (4 §), a zamawiający publiczni muszą takie faktury odbierać i przetwarzać (5 §). Dostawca i zamawiający mogą uzgodnić inną normę. Ustawa nie wskazuje formatu. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [odpowiedzialny od 2026-07-01 za przepisy o elektronicznej wymianie informacji urzędów państwowych (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), zaleca Peppol BIS Billing 3, implementację EN 16931, a [urzędy państwowe muszą go obsługiwać](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Zamawiający publiczni muszą być zarejestrowani w Peppol jako odbiorcy faktur i muszą móc odbierać zarówno UBL, jak i CII.
 
 ## Co obop ma dziś
 
-Dziś aplikacja Fakturowanie w obop przechowuje faktury dla klientów i ich pozycje, sumuje kwotę i nadaje każdej zaksięgowanej fakturze kolejny numer z ciągłej rocznej serii. Księguje człowiek; agent AI może to zaproponować. Następnym krokiem są e-faktury: czytanie, sprawdzanie i tworzenie plików EN 16931, z zestawieniem VAT według stawek.
+Dziś aplikacja Fakturowanie w obop przechowuje faktury dla klientów i ich pozycje, sumuje kwotę i nadaje każdej wystawionej fakturze kolejny numer z ciągłej rocznej serii. Fakturę wystawia człowiek; agent AI może to zaproponować. Następnym krokiem są e-faktury: odczytywanie, sprawdzanie i tworzenie plików EN 16931, z zestawieniem VAT według stawek.
 
 ## Czego spodziewać się po obop
 
 Oto, co nadchodzi, krok po kroku.
 
-**Odbiór.** Człowiek albo działający w jego imieniu agent AI przekaże obop plik e-faktury: plik XML albo PDF ZUGFeRD z XML w środku. obop go odczyta i sprawdzi względem reguł EN 16931 i reguł danego formatu: czy sumy się zgadzają i czy wymagane pola są obecne. Sprawdzi też, czy faktura zakupowa nie została już wcześniej zaksięgowana, po sprzedawcy, numerze, kwocie i dacie. Wynikiem będzie szkic faktury zakupowej. Sam plik zostanie zachowany bez zmian, razem z jego odciskiem (skrótem SHA-256).
+**Odbiór.** Człowiek albo działający w jego imieniu agent AI przekaże obop plik e-faktury: plik XML albo PDF ZUGFeRD z XML w środku. obop go odczyta i sprawdzi jego zgodność z regułami EN 16931 i danego formatu: czy sumy się zgadzają i czy są wszystkie wymagane pola. Sprawdzi też, po sprzedawcy, numerze, kwocie i dacie, czy faktura zakupu nie została już wcześniej zaksięgowana. Wynikiem będzie wersja robocza faktury zakupu. Sam plik zostanie zachowany bez zmian, razem ze swoim skrótem (SHA-256).
 
-**Wysyłanie.** Gdy człowiek zaksięguje fakturę, obop najpierw sprawdzi, czy jej sumy są poprawne, i dopiero wtedy nada jej numer. Z zaksięgowanej faktury utworzy plik XRechnung lub ZUGFeRD dla klientów z Niemiec, sprawdzi ten plik względem reguł, zachowa go bez zmian i wyśle e-mailem albo zapisze jako plik. Odczyt faktur Peppol BIS Billing 3.0 jest częścią obecnych prac; ich tworzenie dla klientów ze Szwecji jest zaplanowane na później. Odrzucona faktura zachowa swój numer; poprawką będzie faktura korygująca i nowa faktura. Wysyłanie przez sieć Peppol przyjdzie później, w drugiej fali planu. Będzie się odbywać przez certyfikowany punkt dostępowy wybrany przez firmę, z jej własnymi danymi dostępowymi. SpaceCorps nie będzie prowadzić punktu dostępowego.
+**Wysyłanie.** Gdy człowiek wystawi fakturę, obop najpierw sprawdzi, czy jej sumy są poprawne, i dopiero wtedy nada jej numer. Z wystawionej faktury utworzy plik XRechnung lub ZUGFeRD dla klientów z Niemiec, sprawdzi jego zgodność z regułami, zachowa go bez zmian i wyśle e-mailem albo zapisze jako plik. Odczyt faktur Peppol BIS Billing 3.0 jest częścią obecnych prac; ich tworzenie dla klientów ze Szwecji jest zaplanowane na później. Odrzucona faktura zachowa swój numer; poprawką będzie faktura korygująca i nowa faktura. Wysyłanie przez sieć Peppol przyjdzie później, w drugiej fali planu. Będzie się odbywać przez certyfikowany punkt dostępowy wybrany przez firmę, z jej własnymi danymi dostępowymi. SpaceCorps nie będzie prowadzić punktu dostępowego.
 
-**Agenci AI.** Agent AI będzie mógł odczytać e-fakturę i wynik jej sprawdzenia oraz przygotować z niej szkic faktury zakupowej. Księgowanie faktury sprzedażowej lub zakupowej pozostanie w rękach ludzi: agent je zaproponuje, a człowiek zaksięguje. Gdy agent poprosi o wysłanie e-faktury, wysyłka zaczeka, aż człowiek ją potwierdzi. Jak wszystko w obop, każdy krok będzie poleceniem, które działa tak samo w CLI, w REST API i przez MCP, więc agent AI może odczytać przychodzącą fakturę albo przygotować wychodzącą równie łatwo jak człowiek.
+**Agenci AI.** Agent AI będzie mógł odczytać e-fakturę i wynik jej sprawdzenia oraz przygotować z niej wersję roboczą faktury zakupu. Wystawianie faktur sprzedaży i księgowanie faktur zakupu pozostanie w rękach ludzi: agent to zaproponuje, a zrobi to człowiek. Gdy agent poprosi o wysłanie e-faktury, wysyłka zaczeka, aż człowiek ją potwierdzi. Jak wszystko w obop, każdy krok będzie poleceniem, które działa tak samo w CLI, w REST API i przez MCP, więc agent AI może odczytać przychodzącą fakturę albo przygotować wychodzącą równie łatwo jak człowiek.
 
 ## Jak zbudowana jest e-faktura
 
@@ -52,12 +52,12 @@ Oto, co nadchodzi, krok po kroku.
 - **XRechnung i Peppol BIS Billing 3.0** dodają do tego reguły kraju lub sieci: które pola są wymagane, które kody są dozwolone. XRechnung to reguły niemieckie; Peppol BIS jest używany w całej Europie i zalecany w Szwecji.
 - **E-mail, plik i Peppol** to sposoby przesłania pliku. E-mail i plik nie wymagają umowy z nikim. Peppol to sieć, do której dołącza się przez punkt dostępowy.
 
-## Podglądy projektu
+## Projekty ekranów
 
 Zaprojektowaliśmy dwa ekrany, z których będą korzystać ludzie.
 
 <figure class="mockup">
-<div class="mockup-label">Podgląd projektu</div>
+<div class="mockup-label">Projekt ekranu</div>
 <div class="mockup-card">
 <div class="mockup-head"><span class="mockup-title">Przychodząca e-faktura · rechnung-4711.pdf</span><span class="mockup-tag">ZUGFeRD · EN 16931</span></div>
 <dl class="mockup-rows">
@@ -67,32 +67,32 @@ Zaprojektowaliśmy dwa ekrany, z których będą korzystać ludzie.
 <div><dt>Netto · VAT · Do zapłaty</dt><dd>1000,00 € · 190,00 € · 1190,00 €</dd></div>
 </dl>
 <ul class="mockup-checks">
-<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Zaliczone: </span>Sumy się zgadzają</span></li>
-<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Zaliczone: </span>Nie zaksięgowano wcześniej</span></li>
-<li class="mockup-warn"><span class="mockup-icon" aria-hidden="true">!</span><span><span class="sr-only">Ostrzeżenie: </span>Sprzedawca nie jest jeszcze kontaktem</span></li>
+<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Poprawne: </span>Sumy się zgadzają</span></li>
+<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Poprawne: </span>Nie zaksięgowano wcześniej</span></li>
+<li class="mockup-warn"><span class="mockup-icon" aria-hidden="true">!</span><span><span class="sr-only">Ostrzeżenie: </span>Sprzedawcy nie ma jeszcze wśród kontrahentów</span></li>
 </ul>
-<div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Utwórz szkic faktury zakupowej</span><span class="mockup-btn">Odrzuć</span></div>
+<div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Utwórz roboczą fakturę zakupu</span><span class="mockup-btn">Odrzuć</span></div>
 </div>
-<figcaption>Odbiór: odebrana e-faktura po odczytaniu i sprawdzeniu przez obop, zanim człowiek utworzy szkic faktury zakupowej. Dane przykładowe.</figcaption>
+<figcaption>Odbiór: odebrana e-faktura po odczytaniu i sprawdzeniu przez obop, zanim człowiek utworzy roboczą fakturę zakupu. Dane przykładowe.</figcaption>
 </figure>
 
 <figure class="mockup">
-<div class="mockup-label">Podgląd projektu</div>
+<div class="mockup-label">Projekt ekranu</div>
 <div class="mockup-card">
-<div class="mockup-head"><span class="mockup-title">INV-2026-00042 · Schmidt Logistik AG (TEST)</span><span class="mockup-tag">Zaksięgowana</span></div>
+<div class="mockup-head"><span class="mockup-title">INV-2026-00042 · Schmidt Logistik AG (TEST)</span><span class="mockup-tag">Wystawiona</span></div>
 <dl class="mockup-rows">
 <div><dt>Razem z VAT</dt><dd>2380,00 €</dd></div>
 <div><dt>Format e-faktury</dt><dd>XRechnung (CII) · ZUGFeRD PDF</dd></div>
-<div><dt>Referencja nabywcy (BT-10)</dt><dd>PO-88213</dd></div>
+<div><dt>Numer referencyjny nabywcy (BT-10)</dt><dd>PO-88213</dd></div>
 </dl>
 <ul class="mockup-checks">
-<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Zaliczone: </span>Reguły EN 16931 spełnione</span></li>
-<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Zaliczone: </span>Każda pozycja ma podatek i kategorię VAT</span></li>
+<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Poprawne: </span>Reguły EN 16931 spełnione</span></li>
+<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Poprawne: </span>Każda pozycja ma podatek i kategorię VAT</span></li>
 <li class="mockup-warn"><span class="mockup-icon" aria-hidden="true">!</span><span><span class="sr-only">Ostrzeżenie: </span>Brak numeru VAT nabywcy</span></li>
 </ul>
 <div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Pobierz XRechnung</span><span class="mockup-btn">Pobierz PDF ZUGFeRD</span></div>
 </div>
-<figcaption>Wysyłka: zaksięgowana faktura z plikami e-faktury, sprawdzonymi względem reguł, zanim ktokolwiek je pobierze. Dane przykładowe.</figcaption>
+<figcaption>Wysyłka: wystawiona faktura z plikami e-faktury, których zgodność z regułami sprawdzono, zanim ktokolwiek je pobierze. Dane przykładowe.</figcaption>
 </figure>
 
 ## Terminy
@@ -101,13 +101,13 @@ Pakiet niemiecki ma docelową datę wersji stabilnej 2027-09-30, trzy miesiące 
 
 ## Co dalej
 
-obop ma teraz bibliotekę `obop-edi`, która odczytuje e-faktury w obu składniach, CII i UBL: XRechnung, Peppol BIS Billing 3.0 i czysty EN 16931. Odczytuje numer, daty, sprzedawcę i nabywcę, pozycje, zestawienie VAT i sumy do jednego rekordu, odrzuca niebezpieczny XML i jest testowana na własnych przykładowych plikach. Nie jest jeszcze połączona z aplikacją do fakturowania, więc dziś nie można jeszcze przesłać e-faktury. Pozostaje: sprawdzanie (czy sumy się zgadzają, reguły EN 16931 i XRechnung oraz wyszukiwanie duplikatów), odczyt XML z pliku PDF ZUGFeRD i połączenie modułu odczytu z fakturowaniem.
+obop ma teraz bibliotekę `obop-edi`, która odczytuje e-faktury w obu składniach, CII i UBL: XRechnung, Peppol BIS Billing 3.0 i czysty EN 16931. Odczytuje numer, daty, sprzedawcę i nabywcę, pozycje, zestawienie VAT i sumy do jednego rekordu, odrzuca niebezpieczny XML i jest testowana na naszych własnych przykładowych plikach. Nie jest jeszcze połączona z aplikacją Fakturowanie, więc dziś nie można jeszcze wczytać e-faktury. Pozostaje: sprawdzanie (czy sumy się zgadzają, reguły EN 16931 i XRechnung oraz wyszukiwanie duplikatów), odczyt XML z pliku PDF ZUGFeRD i połączenie modułu odczytu z fakturowaniem.
 
 Możesz śledzić pracę w [repozytorium](https://github.com/SpaceCorps/obop), gdzie [plan pakietu niemieckiego](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) i stojące za nim [decyzje](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) są publiczne.
 
 ## Źródła
 
-(pobrane 2026-11-25 lub w podanym dniu)
+(dostęp: 2026-11-25 lub w podanym dniu)
 
 - [§ 14 UStG, Ausstellung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14.html), Bundesministerium der Justiz (gesetze-im-internet.de)
 - [§ 14b UStG, Aufbewahrung von Rechnungen](https://www.gesetze-im-internet.de/ustg_1980/__14b.html), Bundesministerium der Justiz (gesetze-im-internet.de)
