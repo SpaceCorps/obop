@@ -1610,6 +1610,35 @@ While the core is below 1.0 a minor version may break (D55). Within that: (1) a 
 
 See "The published image": build, then `obop platform upgrade-instances --image <commit>`. Hosted instances run with `OBOP_AUTO_MIGRATE=1`, so the redeploy migrates; set `OBOP_BACKUP_DIR` on a volume so the migration is preceded by a verified backup. Take a backup of the cell (or of the instance with `obop backup`) before a release that has migration steps; the command stops at the first instance that fails its health check and names it.
 
+### Coming from 0.2.3 or older
+
+Release 0.2.4 brought the assistant (the built-in module `ai`, "The agent" below) and the places where files are kept (`files`). What an update does to an instance that is in use was tried with a 0.2.3 filled with accounts, records in ten apps, a customer's own package, settings, a theme, tokens, a second factor and waiting proposals, on SQLite and on PostgreSQL (`src/testdata/upgrade`, `src/crates/obop/tests/upgrade.rs`):
+
+- **There is no schema step.** The schema version is 2 before and after, `obop migrate run` has nothing to do, and a server on PostgreSQL starts without `--auto-migrate`. Take a backup first all the same.
+- **What was there stays.** Accounts, permission groups, passwords, second factors, open sessions, agent tokens, service keys, settings, theme and language, installed packages, records, uploaded files, and the proposals that wait for approval.
+- **Everybody who signs in gets the assistant's button**, whatever their groups, and the assistant can do only what that person can. Agent tokens, service accounts and phone apps do not reach it: they are answered `not found`. Its level is 2 (every change waits for a person) until an administrator sets another.
+- **It does nothing until you set it up.** Without `OBOP_AI_BASE_URL` and `OBOP_AI_KEY` it says that it is not set up, and no text leaves the instance. If you do not want it, set `OBOP_AI=off` before the first start of the new version: nobody gets the button, and the address `#/ai` only says that AI is not available.
+- **You can go back.** 0.2.3 opens the database again, with everything the newer version wrote. Chats with the assistant stay in the database, unseen, and are there again after the next update. A backup of either version restores into the other; proposals that wait for approval are in no backup.
+
+If the log of the first start says `could not load installed module`, or Customize > Modules lists something under "Package health", read on.
+
+### When a new version takes a name of yours
+
+A new version can bring a built-in module, and its id and the names of its models are then its own. 0.2.4 took the ids `ai` and `files` and the model names `ai`, `ai_session`, `ai_message`, `file_place` and `sso_grant`. (A customer's own build that has a native module of such a name does not start; docs/CUSTOMER-BUILDS.md, "When obop takes a name of yours".)
+
+**What happens.** An installed package of that id, or with a model of that name, is not loaded: none of its screens and commands is there. The package that needs it is not loaded either, so that nothing works on half of its parts. The rest of the instance runs, the built-in module too. The log and Customize > Modules, "Package health", name each package with the reason. The records are untouched, and the assistant does not take rows of a package called `ai` for its chats.
+
+**The way out** needs the version you came from, because only that one still reads the package's records:
+
+1. Go back to it (the image tag or program of before) and take a backup. If the update ran schema steps, restore the backup from before the update instead.
+2. Give the package another id. Its model names, its permission groups and its references begin with the id, so they change with it. Install it beside the old one, and hand the new groups to the people who had the old ones.
+3. Copy the records: read them with `obop call --all MODEL search` (or over REST) and create them with `bulk_create`. A record gets a new id, so copy what others point at first and put the new ids into the references.
+4. A package that needs the old one gets a new version that names the new id. If its records point at the old ones, that takes two versions, because the model a reference points to cannot be changed. The first needs both packages and has a second reference field beside the old one, which you fill with the new ids. The second needs only the new package and no longer has the old field (the data step `drop_field` with `confirm = true`).
+5. Delete the records of the old package, then uninstall it. Rows that stay behind harm nothing, but at each start the log may say that a unique index (`ai_session.owner`) could not be made, until they are gone.
+6. Update again.
+
+If nothing of the package is worth keeping, uninstalling it is enough, in the new version too. Packages that need it have to be uninstalled first.
+
 ## The published image
 
 `.github/workflows/image.yml` builds the root `Dockerfile` for `linux/amd64` on every push to `main` or `deploy`, with the BuildKit layer cache (the Rust dependencies are a separate, cached `cargo-chef` layer, so a source-only change rebuilds only the workspace) and publishes it to GitHub Container Registry as

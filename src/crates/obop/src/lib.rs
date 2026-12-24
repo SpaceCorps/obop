@@ -606,6 +606,10 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     // `platform serve`, ...) never read the setting (D109, decision 2).
     let upload_limit =
         obop_commands::blobs::upload_limit_from_env().map_err(|e| fail(&format!("error: {e}")))?;
+    // So is a module of this build whose name obop has taken (Z42): a start that migrates the
+    // database and is refused after it leaves one that the version before may not open any more,
+    // and that version is where the refusal sends the operator.
+    o.build.check_names().map_err(refused_build)?;
     let url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());
     let store = obop_commands::Store::open(&url)
         .map_err(|e| fail(&format!("cannot open database: {e}")))?;
@@ -671,13 +675,16 @@ fn open_app_with(o: &Opts, seed_allowed: bool) -> Result<App, ExitCode> {
     Ok(app)
 }
 
+/// The end of a command whose build is refused: the reason, and status 2.
+fn refused_build(e: BuildError) -> ExitCode {
+    eprintln!("error: {e}");
+    ExitCode::from(2)
+}
+
 /// Build the app on the store, and apply the zones of the environment: the two steps of a start
 /// whose refusals come before the backup pool's (D108).
 fn build_app(store: obop_commands::Store, o: &Opts) -> Result<App, ExitCode> {
-    let app = App::with_build(store, &o.build).map_err(|e| {
-        eprintln!("error: {e}");
-        ExitCode::from(2)
-    })?;
+    let app = App::with_build(store, &o.build).map_err(refused_build)?;
     app.set_zones_from_env()
         .map_err(|e| fail(&format!("error: {e}")))?;
     Ok(app)

@@ -102,6 +102,47 @@ describe("server messages in every language", () => {
     expect(storageFaultMessage(503, undefined)).toBeNull();
   });
 
+  // `module.not_loaded` (D98 C3, D121), as `obop-pkg/src/installer.rs` words it: the sentences of
+  // its log, half of a line and with backticks, are replaced in English too.
+  const NOT_LOADED: [string, string[]][] = [
+    [
+      'its id `ai` is the id of a built-in module of this version of obop, so it is not registered. Its record and its records are untouched; nothing of the built-in module was changed. To keep using it, go back to the version of obop that still loads it, install it there under another id, copy its records over, delete the old ones and uninstall this one; then update again (docs/DEPLOY.md, "When a new version takes a name of yours")',
+      ["ai", "docs/DEPLOY.md"],
+    ],
+    [
+      'it declares a model named `ai_message`, which this version of obop keeps for its own records (a built-in model or a table of the program), so it is not registered. Its records are untouched. Uninstall the package; its records stay where they are. A new version that renames the model is accepted only while the model holds no records. To take the records along: docs/DEPLOY.md, "When a new version takes a name of yours"',
+      ["ai_message", "docs/DEPLOY.md"],
+    ],
+    [
+      "it needs the package ai, which is not loaded: a built-in module of this version of obop has the id `ai`",
+      ["ai"],
+    ],
+    [
+      "it needs the package notes, which is not loaded: it needs the package ai_session, which is not loaded: this version of obop has taken the name of its model `ai_session`",
+      ["notes", "ai_session"],
+    ],
+    [
+      "it needs the module probe, which is compiled in and switched off; name probe in the instance's list of optional modules",
+      ["probe"],
+    ],
+  ];
+  for (const lang of ["en", ...LANGS] as Lang[]) {
+    it(`${lang}: says why a package is not loaded and what to do, with the ids as they are`, async () => {
+      if (lang !== "en") provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      // The title of the id is the built-in module's now, and not the package's.
+      registerMeta([{ id: "ai", name: "AI assistant", models: [] }]);
+      for (const [raw, says] of NOT_LOADED) {
+        const out = serverMessage(raw);
+        for (const word of says) expect(out).toContain(word);
+        expect(out).not.toMatch(
+          /[`{}]|AI assistant|compiled in|which is not loaded:|this version of/,
+        );
+        expect(out[0]).toBe(out[0]!.toUpperCase());
+      }
+    });
+  }
+
   it("names modules, fields and options the way the interface does", async () => {
     provideCatalogue("de", read("de"));
     await setLanguage("de", false);

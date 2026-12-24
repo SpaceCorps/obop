@@ -1441,6 +1441,93 @@ fn the_provision_command_covers_an_optional_module_that_is_off() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Z42: a new version of obop can bring a module that has the id or a model name of a customer's
+/// own (0.2.4 brought `ai` and `files`). The build is refused, on or off, before anything else is
+/// asked of the module, and the reason says what to do and where it is written down.
+#[test]
+fn a_name_that_a_new_version_took_is_refused_with_the_way_out() {
+    let told = |why: &str, what: &str| {
+        for part in [
+            what,
+            "this version of obop",
+            "stay on the version of obop you came from until your module has a name of its own",
+            "docs/CUSTOMER-BUILDS.md, \"When obop takes a name of yours\"",
+        ] {
+            assert!(why.contains(part), "{part:?} is missing: {why}");
+        }
+    };
+    for id in ["ai", "files"] {
+        let probe = || Probe { id, ..Probe::new() };
+        let what =
+            format!("module {id}: another module already has this id: it is a built-in module");
+        told(&refused(&Build::stock().module(probe())), &what);
+        let off = Build::stock().optional(probe()).with_optional_modules("");
+        told(&refused(&off), &what);
+    }
+    for noun in ["ai", "ai_session", "ai_message"] {
+        let probe = Probe {
+            noun,
+            ..Probe::new()
+        };
+        told(
+            &refused(&Build::stock().module(probe)),
+            &format!("module probe: the model {noun} is already taken"),
+        );
+    }
+    // A module with SQL of its own is told about its name, not about the database it would need.
+    let why = refused(&Build::stock().module(Probe {
+        id: "ai",
+        sql: true,
+        ..Probe::new()
+    }));
+    told(&why, "module ai: another module already has this id");
+    assert!(!why.contains("PostgreSQL"), "{why}");
+    // The names of obop's own modules that this check knows are those that register.
+    let stock = make(&Build::stock()).unwrap();
+    for m in &stock.modules {
+        let id: &'static str = Box::leak(m.id.clone().into_boxed_str());
+        let why = refused(&Build::stock().module(Probe { id, ..Probe::new() }));
+        assert!(why.contains("already has this id"), "{id}: {why}");
+    }
+}
+
+/// The same through the program: every command ends with the reason and status 2 before it opens
+/// the database. A start would otherwise migrate it first and then be refused, and the version
+/// before, where the reason sends the operator, may not open it any more; `migrate` and `provision`
+/// make no app, so they went ahead.
+#[test]
+fn a_module_with_a_name_of_obops_own_is_refused_by_every_command_before_anything_runs() {
+    let dir = scratch("taken-name");
+    let db = format!("sqlite://{}/i.db", dir.display());
+    let env = [
+        ("PROBE_ID", "ai"),
+        ("PROBE_STEPS", "ok"),
+        ("OBOP_DB_MODULE_ROLE", "obop_modules"),
+    ];
+    for args in [
+        &["serve", "--addr", "127.0.0.1:0", "--db", &db][..],
+        &["admin", "users", "--db", &db],
+        &["migrate", "status", "--db", &db],
+        &["migrate", "plan", "--db", &db],
+        &["migrate", "run", "--db", &db],
+        &["modules", "check"],
+        &["modules", "sql", "provision", "--dry-run", "--db", &db],
+        &["modules", "sql", "provision", "--db", &db],
+    ] {
+        let r = run_in(&dir, args, &env, "");
+        let said = format!("{}{}", r.out, r.err);
+        assert_eq!(r.code, 2, "{args:?}: {said}");
+        assert!(
+            said.contains("module ai: another module already has this id")
+                && said.contains("\"When obop takes a name of yours\""),
+            "{args:?}: {said}"
+        );
+        assert!(!said.contains("CREATE "), "{args:?}: {said}");
+        assert!(!dir.join("i.db").exists(), "{args:?} opened the database");
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn an_optional_module_that_is_off_still_gets_the_checks_that_need_no_other_module() {
     // A clash is found whether or not the module is switched on, so that switching it on later

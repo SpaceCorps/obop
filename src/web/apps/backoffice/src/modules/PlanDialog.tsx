@@ -284,12 +284,16 @@ export function PlanDialog({
   );
 }
 
-/** Removing a module: what depends on it blocks the removal, and says so. */
+/**
+ * Removing a module: what depends on it blocks the removal, and says so. A package that is not
+ * loaded has no app in the launcher, and installing it again may be what this version refuses.
+ */
 export function UninstallDialog({
   token,
   row,
   title,
   nameOf,
+  loaded,
   onClose,
   onDone,
 }: {
@@ -297,6 +301,7 @@ export function UninstallDialog({
   row: Row;
   title: string;
   nameOf: (id: string) => string;
+  loaded: boolean;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -354,9 +359,13 @@ export function UninstallDialog({
           </>
         ) : (
           <p>
-            {t(
-              "The app leaves the launcher and its commands stop working. Its records stay in the database, so installing it again brings them back.",
-            )}
+            {loaded
+              ? t(
+                  "The app leaves the launcher and its commands stop working. Its records stay in the database, so installing it again brings them back.",
+                )
+              : t(
+                  "This package is not loaded, so no screen and no command goes away. Its records stay in the database.",
+                )}
           </p>
         )}
         {failure && (

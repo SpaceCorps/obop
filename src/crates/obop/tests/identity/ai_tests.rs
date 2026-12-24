@@ -104,6 +104,66 @@ impl World {
     }
 }
 
+/// Z42: an instance that had a package of its own called `ai` before obop had an assistant holds
+/// rows of that package in `ai_session` and `ai_message`. They are not chats: whoever they name as
+/// their owner does not see, change, delete or continue them, and they stay as they are.
+#[tokio::test]
+async fn rows_of_an_older_package_are_not_shown_as_chats() {
+    let store = obop_commands::Store::new();
+    let b = store.backend();
+    let row = |v: J| v.as_object().unwrap().clone();
+    let visits = [
+        row(json!({"owner": "ada", "title": "Vaccination", "ai_id": "bella"})),
+        row(json!({"owner": "ada", "title": "Hooves"})),
+    ];
+    b.insert("ai_session", "visit-1", &visits[0]).unwrap();
+    b.insert("ai_session", "visit-2", &visits[1]).unwrap();
+    b.insert(
+        "ai_message",
+        "note-1",
+        &row(json!({"owner": "ada", "session": "visit-1", "text": "All is well"})),
+    )
+    .unwrap();
+    let w = world_over(App::with_store(store));
+    let llm = FakeLlm::replies(vec![LlmReply::text("Hello.")]);
+    w.model(&llm);
+    let ada = token(&w.r, "ada").await;
+    let ask = |path: &'static str, body: J| post(&w.r, Some(&ada), path, body);
+    for path in ["/api/ai_session/list", "/api/ai_message/list"] {
+        let (code, b) = ask(path, json!({})).await;
+        assert_eq!((code, &b["value"]), (200, &json!([])), "{path}: {b}");
+    }
+    let (_, b) = ask("/api/ai_message/list", json!({"session": "visit-1"})).await;
+    assert_eq!(b["value"], json!([]), "{b}");
+    for (path, body) in [
+        ("/api/ai_session/get", json!({"id": "visit-1"})),
+        (
+            "/api/ai_session/update",
+            json!({"id": "visit-1", "title": "x"}),
+        ),
+        ("/api/ai_session/delete", json!({"id": "visit-1"})),
+        ("/api/ai_message/get", json!({"id": "note-1"})),
+        (
+            "/api/ai/send",
+            json!({"text": "hello", "session": "visit-1"}),
+        ),
+    ] {
+        let (code, b) = ask(path, body).await;
+        assert!((400..500).contains(&code), "{path}: {code} {b}");
+    }
+    // A chat of her own is the only one she has.
+    let (code, sent) = w.say("ada", "hello", None).await;
+    assert_eq!(code, 200, "{sent}");
+    let (_, b) = ask("/api/ai_session/list", json!({})).await;
+    assert_eq!(b["value"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["value"][0]["id"], sent["value"]["session"]);
+    // The rows of the package are what they were.
+    let b = w.app.store.backend();
+    for (id, was) in [("visit-1", &visits[0]), ("visit-2", &visits[1])] {
+        assert_eq!(&b.get("ai_session", id).unwrap().unwrap(), was);
+    }
+}
+
 /// The status of each tool call of a finished `ai.send`, in order.
 fn statuses(b: &J) -> Vec<String> {
     b["value"]["tool_calls"]

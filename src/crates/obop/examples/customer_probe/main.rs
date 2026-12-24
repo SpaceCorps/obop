@@ -14,6 +14,8 @@
 //! grant, which the lint refuses; `PROBE_STEPS=undeclared` lists steps without declaring SQL.
 //! `PROBE_ERASE` says how a person is erased from the probe's `note` table (D99 Decision 16).
 //! `PROBE_INDEX=1` declares an index on the title of the probe's model (D78).
+//! `PROBE_ID` gives the module another id: `ai` is the module a customer had before obop took the
+//! name (Z42).
 //! `PROBE_REACH` adds what the build serves and reaches (`reach.rs`): `on` declares the probe's
 //! route tree and adds its provider, `broken` declares a tree that `obop serve` refuses.
 
@@ -37,6 +39,9 @@ fn main() -> std::process::ExitCode {
         let group: &'static str = Box::leak(group.into_boxed_str());
         module.reader = group;
         module.writer = group;
+    }
+    if let Ok(id) = std::env::var("PROBE_ID") {
+        module.id = Box::leak(id.into_boxed_str());
     }
     if std::env::var("PROBE_SQL").is_ok_and(|v| v == "1") {
         module.sql = true;

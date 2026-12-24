@@ -18,3 +18,8 @@ src/web/packages/client/src/generated/** linguist-generated
 
 # E-invoice samples: byte for byte as committed (their SHA-256 is in provenance.json).
 src/testdata/e-invoices/** -text
+
+# Databases and a sealed backup of an older release: byte for byte (src/testdata/upgrade/README.md).
+src/testdata/upgrade/*.dat binary
+src/testdata/upgrade/*.obbk binary
+src/testdata/upgrade/*.manifest.json -text
