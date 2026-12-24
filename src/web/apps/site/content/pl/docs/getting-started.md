@@ -59,11 +59,12 @@ Nazwy elementów interfejsu podajemy tak, jak wyświetla je aplikacja w języku 
 
 1. **Zainstaluj aplikację.** Otwórz aplikację _Dostosowanie_, w niej _Moduły_ i kartę _Marketplace_, a potem zainstaluj aplikację, na przykład Helpdesk lub Projekty. Instalowanie i usuwanie aplikacji wymaga grupy administratora. Wbudowane aplikacje są już dostępne, a wśród nich Kontrahenci, Produkty, CRM, Sprzedaż, Fakturowanie i Konektory (te sześć ma swoją stronę).
 2. **Utwórz rekordy.** Otwórz aplikację, wybierz _Nowy_ i wypełnij formularz. Listy, tablice i panel boczny są generowane z opisu aplikacji.
-3. **Zaproś agenta.** Nie ma jeszcze ekranu do tokenów agentów. Zaloguj się przez REST API i [utwórz token agenta](/docs/agents/tokens/), a potem [połącz się przez MCP](/docs/agents/mcp/) lub użyj [REST](/docs/agents/rest/).
+3. **Zaproś agenta.** Otwórz aplikację _Dostosowanie_, a w niej sekcję _Bezpieczeństwo_, i [utwórz token agenta](/docs/agents/tokens/), a potem [połącz się przez MCP](/docs/agents/mcp/) lub użyj [REST](/docs/agents/rest/).
 
 ## Co dalej
 
 - Poznaj elementy składowe w części [Pojęcia](/docs/concepts/).
 - Przejrzyj [aplikacje](/apps/) i zainstaluj potrzebne w aplikacji _Dostosowanie_ albo z wiersza poleceń poleceniem `obop modules install-from helpdesk`.
 - Skonfiguruj agenta: [przegląd agentów](/docs/agents/).
+- Zapytaj asystenta w back office: [korzystanie z asystenta AI](/docs/assistant/).
 - Napisz własną aplikację: [opis manifestu modułu](/docs/reference/module-manifest/).
