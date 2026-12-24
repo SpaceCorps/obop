@@ -827,6 +827,21 @@ fn what_cannot_be_bought_is_refused_before_stripe_is_asked() {
     assert_eq!(r.p.get(&r.tok, &i.id).unwrap().plan, "trial");
 }
 
+/// A free trial is none of the instances a plan counts, for a change of plan as for a new instance.
+#[test]
+fn a_running_trial_does_not_stand_in_the_way_of_a_change_of_plan() {
+    let r = rig();
+    let (i, _) =
+        r.p.create_instance_with(&r.tok, "shop", "solo", 2, true)
+            .unwrap();
+    pay(&r, &i, "sub_shop", "solo");
+    wait_for("the instance runs", || {
+        r.p.get(&r.tok, &i.id).unwrap().status == "running"
+    });
+    trial(&r, "acme");
+    assert_eq!(r.p.change_plan(&r.tok, &i.id, "team").unwrap().plan, "team");
+}
+
 #[test]
 fn without_an_ai_proxy_the_plan_is_set_and_the_service_may_call_out() {
     let r = rig();

@@ -1104,10 +1104,11 @@ impl Platform {
         if sub.is_empty() && self.billing().is_some() {
             return Err(PLAN_NEEDS_SUBSCRIPTION.into());
         }
+        // A free trial is none of the instances a plan counts (`room_for`).
         let live = self
             .list(token)?
             .iter()
-            .filter(|x| x.status != "deleted")
+            .filter(|x| x.plan != plans::TRIAL)
             .count();
         if live > plan.instances {
             return Err(format!(
