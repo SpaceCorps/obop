@@ -69,9 +69,17 @@ node src/daily/check.mjs built
 4. `gh pr checks <n> --watch` until every check is green (the CI run is long, about an hour; wait). A red check: read the log, fix, push.
 5. `gh pr merge <n> --squash`. **Not `--auto`:** the repository has `allow_auto_merge` off (`gh api repos/SpaceCorps/obop --jq .allow_auto_merge`).
    Do not use `--admin`. Merge only after the checks are green.
-6. After the merge the `image` workflow builds the site image; the site updates from it. Verify each URL with a cache-busting query:
+6. After the merge the posts go live by themselves, about an hour later: when `ci` and `image` have passed on `main`, the workflow
+   `deploy` tries the image out, deploys it and looks at the posts (docs/DEPLOY.md, "The daily posts go live by themselves").
+   Ask every few minutes, for at most two hours, with a cache-busting query:
    `curl -s "https://obop.dev/blog/<slug>/?v=$(date +%s)"` returns 200 with the title, and `/blog/`, `/blog/feed.xml` and
-   `/sitemap-en.xml` (or the index `/sitemap.xml`) list the slug. If a URL is not live after the deploy, say so; do not claim it.
+   `/sitemap-en.xml` list the slug. If a URL is not live then, find out why (`gh run list --workflow deploy.yml --limit 5`,
+   `gh run view <id> --log`) and say so first in the report; do not claim it. Look at these runs when the posts are live, too: a red
+   one means that something else on obop.dev is not right, and that also comes first in the report.
+   - `gh run rerun <id> --failed`, once, is fine in two cases: `ci` or `image` failed on `main` for a reason outside the code (a network
+     error, a flaky test), or `deploy` stopped with "GitHub did not say" or "Sliplane did not take the deploy". It checks everything again.
+   - Everything else is for the owner, and so is what docs/DEPLOY.md says about it: report it and leave it. Never start `deploy` by hand,
+     never turn it on when it is off, and change nothing at Sliplane or in the settings and secrets of the repository.
 7. Report the URLs, the topics used, what the checks said and anything skipped.
 
 ## Never
