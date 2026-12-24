@@ -164,11 +164,10 @@ describe("the numbers and settings are those of the agent", () => {
         rust("chat.rs", "SENDS_PER_MINUTE"),
         rust("chat.rs", "MAX_RUNNING_TURNS"),
       ]);
-      // How many earlier messages go to the model with a question, on both pages.
-      const kept = Number(
-        /inp\.history\.iter\(\)\.rev\(\)\.take\((\d+)\)/.exec(agent("turn.rs"))![1],
-      );
-      expect(numbers(limits[2]!), locale).toEqual([kept]);
+      // How many earlier messages go to the model with a question, on both pages; the manual has
+      // the bound on their characters too.
+      const kept = rust("chat.rs", "REPLAY_MESSAGES");
+      expect(numbers(limits[2]!), locale).toEqual([kept, rust("chat.rs", "REPLAY_CHARS")]);
       const sent = page(locale, "assistant")
         .split(/^## /m)
         .at(-2)!
