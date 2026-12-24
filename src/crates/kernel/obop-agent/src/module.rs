@@ -994,7 +994,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         place.renew();
         egress::check(b, host.as_deref())
     };
-    let (history, mut vault) = if is_new {
+    let (history, earlier_plans, mut vault) = if is_new {
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
         f.insert("owner".into(), J::from(who.id.as_str()));
@@ -1003,7 +1003,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         f.insert("recorded_at".into(), J::from(stamp()));
         f.insert("modified_at".into(), J::from(stamp()));
         insert_session(b, &session, &mut f)?;
-        (Vec::new(), Vault::new())
+        (Vec::new(), Vec::new(), Vault::new())
     } else {
         // Before anything is written: a vault that cannot be opened ends the send, and the
         // person starts a new chat. It is never replaced by an empty one (the tokens would be
@@ -1014,7 +1014,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         if !vault::exists(b, &session)? && chat::holds_orphan_tokens(&rows) {
             return Ok(notice_answer("read_only", chat::LEGACY_NOTICE));
         }
-        (chat::history_of(&rows), vault)
+        (chat::history_of(&rows), chat::plans_of(&rows), vault)
     };
     let shown = chat::Shown::default();
     let now = stamp;
@@ -1051,6 +1051,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             level: s.level,
             disabled: &s.disabled_modules,
             history,
+            earlier_plans: &earlier_plans,
             user_text: text,
             llm: &*llm,
             model: &model,

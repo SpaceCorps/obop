@@ -6116,7 +6116,7 @@ export interface components {
             own_agent: boolean;
             /** @description The person the proposing agent acts for. */
             owner?: string | null;
-            /** @description The principal that proposed it: {owner}/agent for an agent token. */
+            /** @description The principal that proposed it: {owner}/agent for an agent token, {owner}/assistant for the assistant inside obop. */
             proposer: string;
             /** @description The agent still holds the permission the command needs; when false it cannot run and only reject is useful. */
             proposer_can_run: boolean;

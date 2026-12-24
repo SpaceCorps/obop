@@ -354,7 +354,7 @@
             ]
           },
           "proposer": {
-            "description": "The principal that proposed it: {owner}/agent for an agent token.",
+            "description": "The principal that proposed it: {owner}/agent for an agent token, {owner}/assistant for the assistant inside obop.",
             "type": "string"
           },
           "proposer_can_run": {

@@ -2083,6 +2083,7 @@ async fn a_turn_stops_at_its_step_cap() {
             level: 0,
             disabled: &[],
             history: vec![],
+            earlier_plans: &[],
             user_text: "loop",
             llm: &*llm,
             model: "m",
@@ -2428,6 +2429,7 @@ async fn a_turn_changes_a_bounded_number_of_records_at_once() {
                 level: 3,
                 disabled: &[],
                 history: vec![],
+                earlier_plans: &[],
                 user_text: "make leads",
                 llm: &**llm,
                 model: "m",
@@ -3389,6 +3391,95 @@ const CHAT_COMMANDS: [&str; 13] = [
 fn rest_path(id: &str) -> String {
     let (model, command) = id.split_once('.').unwrap();
     format!("/api/{model}/{command}")
+}
+
+/// Z41 (D118): the assistant proposes under a name of its own, so the person's agent tokens and the
+/// assistant do not share their waiting requests and do not read each other's. A chat from before
+/// still finds what it proposed under the old name, and nothing else that stands under it.
+#[tokio::test]
+async fn the_assistant_proposes_under_its_own_name_and_an_older_chat_keeps_its_proposals() {
+    use obop_commands::CallError;
+    let w = world();
+    w.level(2);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let d = &w.app.dispatcher;
+    let groups = ["crm.user", "base.user"];
+    let token_agent = Principal::agent("ada/agent", &groups, &groups);
+    let propose = |title: &str| -> String {
+        let input = Value::from_json(&json!({"id": "l1", "title": title}));
+        let mut v = Vault::new();
+        match d.call_proposing(Surface::Mcp, &token_agent, &mut v, "lead.update", &input) {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("expected a proposal, got {:?}", other.err()),
+        }
+    };
+    let (of_the_chat, of_a_token) = (propose("Said in the chat"), propose("Said by a token"));
+    // A chat from before the change: the first of the two is its own.
+    let llm = FakeLlm::replies(vec![LlmReply::text("It waits for you.")]);
+    w.model(&llm);
+    let (_, b) = w.say("ada", "rename the lead", None).await;
+    let chat = b["value"]["session"].as_str().unwrap().to_string();
+    let be = w.app.store.backend();
+    let (row, _) = be
+        .list("ai_message")
+        .unwrap()
+        .into_iter()
+        .find(|(_, f)| f["role"] == "assistant")
+        .unwrap();
+    let mut patch = obop_storage::Fields::new();
+    patch.insert("plan_ids".into(), json!([of_the_chat]));
+    be.update("ai_message", &row, &patch).unwrap();
+
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[
+            ("c1", "plan__get", json!({"id": of_the_chat})),
+            ("c2", "plan__get", json!({"id": of_a_token})),
+            (
+                "c3",
+                "lead__update",
+                json!({"id": "l1", "title": "Acme 2027"}),
+            ),
+        ]),
+        LlmReply::text("One waits, and I proposed another."),
+    ]);
+    w.model(&llm);
+    let (_, b) = w.say("ada", "and now?", Some(&chat)).await;
+    assert_eq!(statuses(&b), ["ok", "error", "proposed"], "{b}");
+    assert!(read_by_model(&llm.requests()[1]).contains("waiting"));
+    let own = b["value"]["plan_ids"][0].as_str().unwrap().to_string();
+
+    // The person has all three in one inbox, each with who asked, and the tokens' agent does not
+    // read the assistant's.
+    let ada = token(&w.r, "ada").await;
+    let (_, plans) = post(&w.r, Some(&ada), "/api/plan/list", json!({})).await;
+    let rows = plans["value"]["rows"].as_array().unwrap();
+    let who = |id: &str| rows.iter().find(|r| r["id"] == id).unwrap();
+    assert_eq!(rows.len(), 3, "{plans}");
+    assert_eq!(who(&own)["proposer"], "ada/assistant");
+    assert_eq!(who(&of_the_chat)["proposer"], "ada/agent");
+    for r in rows {
+        assert_eq!(
+            (&r["owner"], &r["own_agent"]),
+            (&json!("ada"), &json!(true))
+        );
+        assert_eq!(r["can_approve"], true, "{r}");
+    }
+    let asked = Value::from_json(&json!({"id": own}));
+    let refused = d.call(
+        Surface::Mcp,
+        &token_agent,
+        &mut Vault::new(),
+        "plan.get",
+        &asked,
+    );
+    assert!(matches!(refused, Err(CallError::UnknownPlan(_))));
+
+    // Both are approved and run: the old name's and the new one's.
+    for (id, title) in [(&of_the_chat, "Said in the chat"), (&own, "Acme 2027")] {
+        let (s, b) = post(&w.r, Some(&ada), "/api/plan/approve", json!({"id": id})).await;
+        assert_eq!(s, 200, "{b}");
+        assert_eq!(w.field("lead", "l1", "title"), title);
+    }
 }
 
 /// API9 and PRV6 at the dispatcher, with no HTTP in the way: the catalogues of the three surfaces

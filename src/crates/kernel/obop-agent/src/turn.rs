@@ -94,6 +94,9 @@ pub struct TurnInput<'a> {
     pub disabled: &'a [String],
     /// Earlier user and assistant texts of the session, oldest first.
     pub history: Vec<(String, String)>,
+    /// The proposals the chat already holds, by id: those from before the assistant had a principal
+    /// of its own are kept under another name (see `Run::exec`).
+    pub earlier_plans: &'a [String],
     pub user_text: &'a str,
     pub llm: &'a dyn Llm,
     pub model: &'a str,
@@ -861,14 +864,21 @@ impl Run<'_> {
                 )),
             );
         }
-        let r = obop_mcp::run_tool(
-            self.inp.dispatcher,
-            &self.cat.agent,
-            self.vault,
-            &tool,
-            &args,
-            propose,
-        );
+        let d = self.inp.dispatcher;
+        let mut r = obop_mcp::run_tool(d, &self.cat.agent, self.vault, &tool, &args, propose);
+        // An agent reads only what it proposed itself. What this chat proposed before the assistant
+        // had a principal of its own stands under the name of the person's agent tokens, and is
+        // asked for under that name; any other proposal of theirs stays unread (Z41, D118).
+        if tool == "plan__get"
+            && r.as_ref().map_or(true, |v| v["isError"] == true)
+            && args["id"]
+                .as_str()
+                .is_some_and(|id| self.inp.earlier_plans.iter().any(|p| p == id))
+        {
+            let mut before = self.cat.agent.clone();
+            before.id = format!("{}{}", self.inp.person.id, obop_commands::AGENT_OF);
+            r = obop_mcp::run_tool(d, &before, self.vault, &tool, &args, propose);
+        }
         match r {
             Err(m) => (call, json!({"status": "error", "message": m}).to_string()),
             Ok(res) => {

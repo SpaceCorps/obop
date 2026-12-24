@@ -8,14 +8,14 @@ pub use shared::Shared;
 use shared::{Pending, Plans, Receipts};
 
 pub use obop_command_api::{
-    ADMIN_GROUP, ANY_GROUP, AccountsApi, Actor, AgentTokenInfo, AnonGroup, AnonLine, Authenticator,
-    CallError, FakeView, HookReply, LoginOutcome, MfaApi, MfaError, NewKey, NewUser, OAuthTokens,
-    PasskeyApi, PaymentHooks, PaymentPort, PaymentView, Principal, PrincipalKind, Reauth,
-    RestoreError, ServiceApi, ServiceError, ServiceLimits, ServiceUse, SetupApi, SetupError,
-    SetupRequest, SetupStatus, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoGrantRow,
-    SsoIdentity, SsoLeg, SsoOpenChange, SsoProfile, SsoProvider, StartPayment, Started, Surface,
-    Value, Vault, WebauthnCtx, accounts, audit, csv, devices, document, json, names, pay, service,
-    setup, shapes, sso,
+    ADMIN_GROUP, AGENT_OF, ANY_GROUP, ASSISTANT_OF, AccountsApi, Actor, AgentTokenInfo, AnonGroup,
+    AnonLine, Authenticator, CallError, FakeView, HookReply, LoginOutcome, MfaApi, MfaError,
+    NewKey, NewUser, OAuthTokens, PasskeyApi, PaymentHooks, PaymentPort, PaymentView, Principal,
+    PrincipalKind, Reauth, RestoreError, ServiceApi, ServiceError, ServiceLimits, ServiceUse,
+    SetupApi, SetupError, SetupRequest, SetupStatus, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn,
+    SsoGrantRow, SsoIdentity, SsoLeg, SsoOpenChange, SsoProfile, SsoProvider, StartPayment,
+    Started, Surface, Value, Vault, WebauthnCtx, account_of, accounts, audit, csv, devices,
+    document, json, names, pay, service, setup, shapes, sso,
 };
 use obop_masking::{Restored, mode_for};
 pub use obop_registry::Bound;

@@ -219,7 +219,13 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
     }
     let groups: Vec<&str> = person.groups.iter().map(String::as_str).collect();
     let scope_list: Vec<&str> = scopes.iter().map(String::as_str).collect();
-    let agent = Principal::agent(&format!("{}/agent", person.id), &groups, &scope_list);
+    // Its own principal, apart from the person's agent tokens (Z41, D118): what is counted or kept
+    // per principal is its own. Still an agent of that person, with no group they do not hold.
+    let agent = Principal::agent(
+        &format!("{}{}", person.id, obop_commands::ASSISTANT_OF),
+        &groups,
+        &scope_list,
+    );
     // The same generator as `tools/list`, said in the short form.
     let modules = d.meta(Surface::Mcp, &agent);
     let models: HashMap<&str, &ModelInfo> = modules

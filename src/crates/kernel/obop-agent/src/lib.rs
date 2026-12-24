@@ -1,7 +1,8 @@
 //! The in-app agent (D110, docs/spec/hosted-ai.md section 4).
 //!
 //! The agent is a principal that uses the command catalogue and nothing else: each turn runs as the
-//! signed-in person's agent (`<person>/agent`), narrowed to the groups of the tools the autonomy
+//! signed-in person's assistant (`<person>/assistant`, an agent of that person and a principal of
+//! its own beside their agent tokens, D118), narrowed to the groups of the tools the autonomy
 //! level offers, through the one `Dispatcher`, so permissions, masking, field limits, the audit
 //! log and the approvals inbox (D97) are the ordinary ones. At the levels that propose, a change
 //! is stored as a plan and waits for a person; the agent never approves, and users, keys, tokens,

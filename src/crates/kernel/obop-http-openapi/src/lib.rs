@@ -725,7 +725,7 @@ pub fn describe_plans(doc: &mut J, commands: &[&str]) {
             "kind": {"type": "string", "enum": ["update", "create", "bulk_create", "delete", "bulk_delete", "action", "other"], "description": "What sort of change it is."},
             "record_id": tn("The record it changes; null for a create or a command without a record."),
             "record_title": tn("The record's title as the person reads it (the model's ui.title, else its name or number); null when there is none or it is not shown."),
-            "proposer": t("The principal that proposed it: {owner}/agent for an agent token."),
+            "proposer": t("The principal that proposed it: {owner}/agent for an agent token, {owner}/assistant for the assistant inside obop."),
             "owner": tn("The person the proposing agent acts for."),
             "own_agent": {"type": "boolean", "description": "The proposer is an agent of the person who asks."},
             "created_at": time("When it was proposed; null for a request made before receipts existed (time unknown)."),

@@ -619,7 +619,7 @@ impl Auth {
     ) -> Result<(), MfaError> {
         let actor = admin_name(admin)?;
         // An approved proposal of an agent runs as `alice/agent`, which may not disable `alice`.
-        let user = actor.strip_suffix("/agent").unwrap_or(actor);
+        let user = obop_commands::account_of(actor);
         self.set_disabled_as(actor, Some(user), target, disabled)
     }
 

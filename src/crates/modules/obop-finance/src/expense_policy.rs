@@ -157,7 +157,7 @@ fn approver(p: &Principal, input: &Value) -> String {
     } else {
         stamped
     };
-    id.strip_suffix("/agent").unwrap_or(&id).to_string()
+    obop_commands::account_of(&id).to_string()
 }
 
 /// Refuse the approval of the claim `input.id` by `who` when they are its employee or the person
@@ -170,13 +170,13 @@ fn refuse_own(b: &dyn obop_storage::Backend, input: &Value, who: &str) -> Result
     let Some(claim) = b.get("expenses_expense", &id).map_err(|e| e.to_string())? else {
         return Ok(());
     };
-    let who = norm(who.strip_suffix("/agent").unwrap_or(who));
-    // A name stored by an agent ("ann/agent") is the person behind it.
+    let who = norm(obop_commands::account_of(who));
+    // A name stored by an agent ("ann/agent", "ann/assistant") is the person behind it.
     let named = |k: &str| {
         claim
             .get(k)
             .and_then(J::as_str)
-            .map(|s| norm(s.strip_suffix("/agent").unwrap_or(s)))
+            .map(|s| norm(obop_commands::account_of(s)))
     };
     if !who.is_empty()
         && [named("employee"), named("submitted_by")]

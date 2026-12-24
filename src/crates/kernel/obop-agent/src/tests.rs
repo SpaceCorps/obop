@@ -566,6 +566,7 @@ fn turn<'a>(d: &'a Dispatcher, p: &'a Principal, llm: &'a dyn Llm) -> TurnInput<
         level: 2,
         disabled: &[],
         history: vec![],
+        earlier_plans: &[],
         user_text: "hello",
         llm,
         model: "claude-test",

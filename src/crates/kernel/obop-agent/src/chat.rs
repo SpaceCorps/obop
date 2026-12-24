@@ -346,6 +346,15 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
     out
 }
 
+/// The proposals that the assistant made in a chat, by id.
+pub fn plans_of(rows: &[(String, Fields)]) -> Vec<String> {
+    rows.iter()
+        .filter_map(|(_, f)| f.get("plan_ids").and_then(J::as_array))
+        .flatten()
+        .filter_map(|id| id.as_str().map(String::from))
+        .collect()
+}
+
 /// The most of a chat's past that one call to the model sends again: messages and characters.
 const REPLAY_MESSAGES: usize = 30;
 const REPLAY_CHARS: usize = 24_000;
