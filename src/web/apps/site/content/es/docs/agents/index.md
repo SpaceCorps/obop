@@ -35,6 +35,6 @@ Un **agente** es cualquier cosa que actúa sobre obop con un token de agente: un
 
 - Construido: tokens con alcance limitado y la pantalla para crearlos y revocarlos, enmascarado y restauración, planes de aprobación y la bandeja de aprobaciones, MCP sobre stdio y sobre HTTP en `/mcp`, REST y la CLI.
 - Construido, pero probado solo con nuestro propio cliente de pruebas y con pruebas automatizadas, no con Claude Desktop, claude.ai ni Claude Code: el inicio de sesión en el navegador (OAuth) para clientes MCP.
-- Aún no construido: tokens de agente que caduquen solos, y una forma de que un administrador revoque el token de otra persona. Cada persona revoca los suyos en _Personalizar, Seguridad, Tokens de agente_; una aplicación conectada mediante el inicio de sesión en el navegador se revoca en _Personalizar, Seguridad, Aplicaciones conectadas_.
+- Aún no construido: una fecha de caducidad que puedas fijar para un token de agente, y una forma de que un administrador revoque el token de otra persona. Cada persona revoca los suyos en _Personalizar, Seguridad, Tokens de agente_; una aplicación conectada mediante el inicio de sesión en el navegador se revoca en _Personalizar, Seguridad, Aplicaciones conectadas_.
 
 Consulta [Flujos de ejemplo](/docs/agents/workflows/) para prompts y flujos de partida, y [Solución de problemas](/docs/agents/troubleshooting/) cuando algo no funcione.

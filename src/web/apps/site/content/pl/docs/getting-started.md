@@ -59,7 +59,7 @@ Nazwy elementów interfejsu podajemy tak, jak wyświetla je aplikacja w języku 
 
 1. **Zainstaluj aplikację.** Otwórz aplikację _Dostosowanie_, w niej _Moduły_ i kartę _Marketplace_, a potem zainstaluj aplikację, na przykład Helpdesk lub Projekty. Instalowanie i usuwanie aplikacji wymaga grupy administratora. Wbudowane aplikacje są już dostępne, a wśród nich Kontakty, Produkty, CRM, Sprzedaż, Fakturowanie i Konektory (sześć, które mają stronę aplikacji).
 2. **Utwórz rekordy.** Otwórz aplikację, wybierz _Nowy_ i wypełnij formularz. Listy, tablice i panel boczny są generowane z opisu aplikacji.
-3. **Zaproś agenta.** Otwórz _Dostosuj, Bezpieczeństwo_ i [utwórz token agenta](/docs/agents/tokens/), a potem [połącz się przez MCP](/docs/agents/mcp/) lub użyj [REST](/docs/agents/rest/).
+3. **Zaproś agenta.** Otwórz aplikację _Dostosowanie_, a w niej sekcję _Bezpieczeństwo_, i [utwórz token agenta](/docs/agents/tokens/), a potem [połącz się przez MCP](/docs/agents/mcp/) lub użyj [REST](/docs/agents/rest/).
 
 ## Co dalej
 

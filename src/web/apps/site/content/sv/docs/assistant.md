@@ -55,7 +55,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_MODEL`        | Namnet på modellen.                                                                                                                                                                                                                                                      | Den första i `OBOP_AI_MODELS`, annars `claude-sonnet-5-5` |
 | `OBOP_AI_MODELS`       | En lista med modellnamn, åtskilda med kommatecken, högst 16. En administratör kan då välja ett av dem under _Anpassa, AI_.                                                                                                                                               | Bara den enda modellen                                    |
 | `OBOP_AI_AUTONOMY`     | Nivån tills en administratör väljer en: `0` Endast läsa, `1` Läsa och skissa, `2` Assistent, `3` Full.                                                                                                                                                                   | `2`                                                       |
-| `OBOP_AI`              | `off` tar bort assistenten ur instansen. Ingen skärmbild kan slå på den igen.                                                                                                                                                                                            | Assistenten finns.                                        |
+| `OBOP_AI`              | `off` tar bort assistenten ur instansen. Ingen sida i back office kan slå på den igen.                                                                                                                                                                                   | Assistenten finns.                                        |
 | `OBOP_AI_TURNS`        | Hur många svar hela instansen arbetar med samtidigt, från 1 till 64. En fråga utan ledig plats väntar högst 30 sekunder på en.                                                                                                                                           | `32`                                                      |
 | `OBOP_AI_PROMPT_CACHE` | `off` utelämnar märkningarna som låter leverantören behålla den upprepade delen av en förfrågan i några minuter och läsa den billigare. För en adress som vägrar märkningarna.                                                                                           | På                                                        |
 
@@ -68,7 +68,7 @@ En administratör stänger av den för alla under _Anpassa, AI_ med _Slå på AI
 
 ## Gränser
 
-- Ett svar får ta 120 sekunder, 8 frågor till modellen och 80 000 token. Det får ändra 25 poster direkt.
+- Ett svar får ta 120 sekunder, 8 frågor till modellen och 80 000 tokens. Det får ändra 25 poster direkt.
 - En person kan skicka 20 meddelanden i minuten, och 3 chattar kan svara samtidigt.
 - Med en fråga får assistenten chattens tidigare meddelanden: högst 30 stycken och högst 24 000 tecken. I en chatt som blir längre än så utelämnas den äldre hälften.
 - En begäran som ingen avgör upphör efter 7 dagar.

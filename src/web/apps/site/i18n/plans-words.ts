@@ -48,7 +48,7 @@ export const PLAN_WORDS: Record<Locale, PlanWords> = {
   },
   de: {
     lead: "Das ist ein Vorschlag, kein Angebot. Wird er beschlossen, würden Sie sich registrieren, einen Tarif wählen, bezahlen und eine eigene Instanz bekommen, mit jedem Modul und einem Agenten, der mit denselben Befehlen arbeitet wie Sie. Sie würden festlegen, wie viel er allein tut, von „Nur lesen“ bis „Voll“, und jede Änderung, die er vorschlägt, würde in Ihrem Freigabe-Eingang warten, sofern Sie nichts anderes einstellen.",
-    note: "Vorgeschlagene Preise in Euro pro Monat, zzgl. MwSt. Heute ist nichts beschlossen, es wird nichts angeboten und nichts berechnet. Das KI-Kontingent ist eine Obergrenze in US-Dollar für jeweils 30 Tage auf dem Schlüssel einer Instanz beim Modell-Proxy von SpaceCorps. Wie viele Token es ergibt, hängt vom Modell ab, und ein stärkeres Modell verbraucht es schneller. Jeder Tarif hätte jedes Modul. Die dedizierten Server oben sind unabhängig davon geplant und bleiben, wie sie sind. Wer obop selbst hostet, kann einen eigenen KI-Schlüssel benutzen, ganz ohne Tarif.",
+    note: "Vorgeschlagene Preise in Euro pro Monat, zzgl. MwSt. Heute ist nichts beschlossen, es wird nichts angeboten und nichts berechnet. Das KI-Kontingent ist eine Obergrenze in US-Dollar für jeweils 30 Tage auf dem Schlüssel einer Instanz beim Modell-Proxy von SpaceCorps. Wie viele Tokens es ergibt, hängt vom Modell ab, und ein stärkeres Modell verbraucht es schneller. Jeder Tarif hätte jedes Modul. Die dedizierten Server oben sind unabhängig davon geplant und bleiben, wie sie sind. Wer obop selbst hostet, kann einen eigenen KI-Schlüssel benutzen, ganz ohne Tarif.",
     period: "/Monat",
     eur: (n) => `€${n}`,
     blurb: {
@@ -68,7 +68,7 @@ export const PLAN_WORDS: Record<Locale, PlanWords> = {
   },
   fr: {
     lead: "C'est une proposition, pas une offre. Si elle était adoptée, vous pourriez vous inscrire, choisir une formule, payer et obtenir votre propre instance, avec tous les modules et un agent qui travaille avec les mêmes commandes que vous. Vous choisiriez ce qu'il fait seul, de « Lecture seule » à « Total », et chaque modification qu'il propose attendrait dans votre boîte d'approbations, sauf si vous en décidiez autrement.",
-    note: "Prix proposés en euros par mois, hors TVA. Aujourd'hui, rien n'est décidé, rien n'est proposé à la vente et rien n'est facturé. Le quota d'IA est un plafond en dollars américains pour chaque période de 30 jours, sur la clé d'une instance auprès du proxy de modèles de SpaceCorps. Le nombre de jetons qu'il permet dépend du modèle, et un modèle plus puissant l'épuise plus vite. Chaque formule aurait tous les modules. Les serveurs dédiés ci-dessus sont prévus séparément et restent tels quels. Si vous hébergez obop vous-même, vous pouvez utiliser votre propre clé d'IA, sans aucune formule.",
+    note: "Prix proposés en euros par mois, hors TVA. Aujourd'hui, rien n'est décidé, rien n'est proposé à la vente et rien n'est facturé. Le quota d'IA est un plafond en dollars américains pour chaque période de 30 jours, sur la clé d'une instance auprès du proxy de modèles de SpaceCorps. Le nombre de tokens qu'il permet dépend du modèle, et un modèle plus puissant l'épuise plus vite. Chaque formule aurait tous les modules. Les serveurs dédiés ci-dessus sont prévus séparément et restent tels quels. Si vous hébergez obop vous-même, vous pouvez utiliser votre propre clé d'IA, sans aucune formule.",
     period: "/mois",
     eur: (n) => `${n} €`,
     blurb: {
