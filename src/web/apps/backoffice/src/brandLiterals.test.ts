@@ -87,6 +87,11 @@ const ALLOWED: Allowed[] = [
   // Names the server and the page agree on, and the product's own mark.
   { file: `${UI}/i18n/store.ts`, text: "obop-default-language", why: WIRE },
   { file: `${UI}/brand.ts`, text: "obop-brand", why: WIRE },
+  {
+    file: `${BO}/ai/words.ts`,
+    text: "obop__",
+    why: "How the names of the assistant's own tools begin on the server (`obop__meta`); a step says it in words.",
+  },
   { file: `${BO}/connectors/FileStorage.tsx`, text: "obop", why: WIRE },
   {
     file: `${UI}/brand.ts`,
