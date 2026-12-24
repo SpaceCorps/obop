@@ -78,6 +78,67 @@ fn a_sentence_is_sent_once_an_hour_whichever_process_says_it() {
     assert!(all[1].contains(REFUSED), "{}", all[1]);
 }
 
+/// A hook with a quiet time that a test can wait for.
+fn brief(s: &Server, quiet: Duration) -> Arc<Hook> {
+    Arc::new(
+        Hook::new(&format!("http://127.0.0.1:{}{PATH}", s.port), "obop test")
+            .unwrap()
+            .with_quiet(quiet),
+    )
+}
+
+/// Ask for what was held back until the quiet time is over and the address has `n` requests.
+fn later(h: &Arc<Hook>, shared: &Arc<dyn Backend>, s: &Server, n: usize) {
+    for _ in 0..1500 {
+        h.tell_what_was_held_back(shared);
+        if seen(s).len() >= n {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    exactly(s, n);
+}
+
+#[test]
+fn what_is_raised_again_in_the_quiet_time_is_sent_when_it_is_over() {
+    let s = serve(|_| ok("ok"));
+    let (h, shared) = (brief(&s, Duration::from_millis(700)), store());
+    // The second customer, and a third: one more message tells of both, and not at once.
+    for _ in 0..3 {
+        h.tell(&shared, REFUND);
+    }
+    exactly(&s, 1);
+    later(&h, &shared, &s, 2);
+    // Nothing was raised since, so nothing follows.
+    std::thread::sleep(Duration::from_millis(900));
+    h.tell_what_was_held_back(&shared);
+    exactly(&s, 2);
+}
+
+#[test]
+fn what_another_process_kept_from_being_sent_is_sent_later_unless_it_is_worth_nothing_then() {
+    let s = serve(|_| ok("ok"));
+    let quiet = Duration::from_secs(5);
+    let (one, two, shared) = (brief(&s, quiet), brief(&s, quiet), store());
+    one.tell(&shared, REFUND);
+    one.mention(&shared, REFUSED);
+    exactly(&s, 2);
+    two.mention(&shared, REFUSED);
+    two.tell(&shared, REFUND);
+    exactly(&s, 2);
+    later(&two, &shared, &s, 3);
+    assert!(seen(&s)[2].contains(REFUND));
+}
+
+#[test]
+fn an_address_that_was_changed_has_been_told_nothing_yet() {
+    let (old, new, shared) = (serve(|_| ok("ok")), serve(|_| ok("ok")), store());
+    hook(&old).tell(&shared, REFUND);
+    exactly(&old, 1);
+    hook(&new).tell(&shared, REFUND);
+    exactly(&new, 1);
+}
+
 #[test]
 fn a_database_that_does_not_answer_neither_silences_nor_floods() {
     let s = serve(|_| ok("ok"));

@@ -398,16 +398,33 @@ impl Platform {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = h;
     }
 
+    fn hook(&self) -> Option<Arc<obop_alert_hook::Hook>> {
+        self.alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
     /// Tell the operator's address `what`, one of the sentences of `alerts::told`. Nothing is
     /// sent when there is none, and nothing waits for it.
     fn tell(&self, what: &'static str) {
-        let hook = self
-            .alert_hook
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone();
-        if let Some(h) = hook {
+        if let Some(h) = self.hook() {
             h.tell(&self.backend, what);
+        }
+    }
+
+    /// As `tell`, for a sentence that need not follow later when it was sent a short while ago.
+    fn mention(&self, what: &'static str) {
+        if let Some(h) = self.hook() {
+            h.mention(&self.backend, what);
+        }
+    }
+
+    /// Send the address what was raised again while it was quiet about it, once that time is over
+    /// (the reconciler asks at each pass).
+    fn say_what_was_held_back(&self) {
+        if let Some(h) = self.hook() {
+            h.tell_what_was_held_back(&self.backend);
         }
     }
 
@@ -994,11 +1011,12 @@ impl Platform {
     }
 
     /// End the subscription the record still owes the end of. Decided and done under the lock of
-    /// the instance's events, on the record as it is then: a payment that arrives at this moment
-    /// either comes first, and nothing is owed any more (`begin_provisioning` clears it), or waits
-    /// for Stripe's answer, so a subscription that was just paid for is never ended (Z46). This
-    /// is the one call to Stripe that is made with that lock held. Only events of this instance
-    /// wait for it. True when the record still owed one.
+    /// the instance's events, on the record as it is then: a payment that gets the lock first is
+    /// the last word, and nothing is owed any more (`begin_provisioning` clears it). One that has
+    /// to wait for Stripe's answer finds the subscription gone from the record: nothing is set
+    /// up for it, and the operator is told to refund it (`paid_after_the_end`) (Z46). This is the
+    /// one call to Stripe that is made with that lock held. Only events of this instance wait for
+    /// it. True when the record still owed one.
     fn settle_cancel(&self, id: &str) -> bool {
         let Ok(_held) = self.event_lock(id) else {
             return false;
@@ -1015,13 +1033,20 @@ impl Platform {
     }
 
     /// Run `reconcile` at once (what a restart left is taken up now) and then every `every`,
-    /// for the life of the process. A pass that panics does not end the timer.
+    /// for the life of the process. A step that panics ends neither the timer nor the other
+    /// steps: whatever stops here is not retried by anybody until the next start.
     pub fn spawn_reconciler(self: &Arc<Self>, every: std::time::Duration) {
         let me = self.clone();
         std::thread::spawn(move || {
+            let step = |f: &dyn Fn()| {
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+            };
             loop {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| me.reconcile()));
-                me.compare_services_when_due();
+                step(&|| {
+                    me.reconcile();
+                });
+                step(&|| me.compare_services_when_due());
+                step(&|| me.say_what_was_held_back());
                 std::thread::sleep(every);
             }
         });
@@ -1062,14 +1087,20 @@ impl Platform {
         header: &dyn Fn(&str) -> Option<String>,
         body: &[u8],
     ) -> Result<(), HookError> {
+        // Everything Stripe sends has this header, so a request without it is a stranger's: it is
+        // refused and logged like the others, and neither counts as a fault nor wakes anybody.
+        let signed = header("stripe-signature").is_some();
         let outcome = self.take_webhook(header, body);
-        self.counts.webhook(&outcome);
-        // The refusals of `billing.rs` that write an alert line.
-        if matches!(
-            outcome,
+        self.counts.webhook(&outcome, signed);
+        match outcome {
+            // The refusals of `billing.rs` that write an alert line.
             Err(HookError::Unauthorized | HookError::Malformed) | Ok(watch::Webhook::WrongMode)
-        ) {
-            self.tell(told::WEBHOOK_REFUSED);
+                if signed =>
+            {
+                self.tell(told::WEBHOOK_REFUSED);
+            }
+            Err(HookError::Failed(_)) => self.tell(told::WEBHOOK_NOT_APPLIED),
+            _ => {}
         }
         outcome.map(drop)
     }
@@ -1195,6 +1226,18 @@ impl Platform {
         Ok(Outcome::Handled)
     }
 
+    /// The money for a subscription that was ended while the event waited for the lock
+    /// (`settle_cancel`; Z46). Nothing is set up for it: the instance would run with no
+    /// subscription on its record, so nothing would ever bill or suspend it. It is a payment that
+    /// came too late, and the operator is told to refund it as for a deleted instance.
+    fn paid_after_the_end(&self, id: &str, subscription: &str) -> Result<Outcome, String> {
+        self.patch(id, &[("refund_due", J::from(true))])?;
+        self.alert(told::LATE_PAYMENT, format!(
+            "payment for a subscription that had just been ended, nothing is set up for it, refund due (instance {id}, subscription {subscription})"
+        ));
+        Ok(Outcome::Handled)
+    }
+
     fn apply_event(self: &Arc<Self>, ev: &billing::Event) -> Result<Outcome, String> {
         use billing::Kind;
         match &ev.kind {
@@ -1280,6 +1323,11 @@ impl Platform {
                 let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
+                // The record was found by the subscription before the lock was had, and what the
+                // lock was waited for may have been the end of that subscription.
+                if f.get("stripe_subscription").and_then(J::as_str) != Some(subscription.as_str()) {
+                    return self.paid_after_the_end(&id, subscription);
+                }
                 if let Some(t) = period_end {
                     self.paid_until_to(&id, &f, *t)?;
                 }

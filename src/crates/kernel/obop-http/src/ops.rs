@@ -37,6 +37,10 @@ const READY_TTL: Duration = Duration::from_secs(2);
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
 /// The session count and queue depth read many rows; scrapes share one reading this long.
 const GAUGE_TTL: Duration = Duration::from_secs(15);
+/// How long the last reading of a control plane's records is served while they cannot be read. A
+/// full connection pool passes, and an alert that waits for a number to stay high begins to wait
+/// again when the number is gone for one scrape.
+const GAUGE_KEPT: Duration = Duration::from_secs(300);
 /// A metrics token shorter than this is refused at start-up.
 pub const MIN_TOKEN_LEN: usize = 16;
 
@@ -940,20 +944,25 @@ impl PlaneOps {
         })
     }
 
-    /// What the records say, read at most every [`GAUGE_TTL`] however often it is scraped.
-    /// `None` while they cannot be read: the series are then absent and `obop_db_up` says why.
-    fn gauges(&self, api: &dyn super::PlatformApi) -> Option<PlaneGauges> {
+    /// What the records say, read at most every [`GAUGE_TTL`] however often it is scraped. While
+    /// they cannot be read the last reading stands for [`GAUGE_KEPT`]; then the series are absent.
+    fn gauges(&self, read: impl FnOnce() -> Option<PlaneGauges>) -> Option<PlaneGauges> {
         let held = self
             .gauges
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
-        if let Some((at, g)) = held
-            && at.elapsed() < GAUGE_TTL
-        {
+        let younger = |than: Duration| {
+            held.as_ref()
+                .filter(|(at, _)| at.elapsed() < than)
+                .map(|(_, g)| g.clone())
+        };
+        if let Some(g) = younger(GAUGE_TTL) {
             return Some(g);
         }
-        let g = api.gauges()?;
+        let Some(g) = read() else {
+            return younger(GAUGE_KEPT);
+        };
         *self.gauges.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), g.clone()));
         Some(g)
     }
@@ -991,7 +1000,7 @@ pub(crate) async fn plane_metrics(
                 let mut t = render_process(&p.ops);
                 render_db_up(&mut t, || api.ready());
                 render_pools(&mut t);
-                t += &plane_counts::text(api.counts().as_ref(), p.gauges(&*api).as_ref());
+                t += &plane_counts::text(api.counts().as_ref(), p.gauges(|| api.gauges()).as_ref());
                 t
             })
             .await;
@@ -1554,6 +1563,28 @@ mod tests {
             classify(true, Err(Fault::Unavailable.message("cannot reach"))),
             Ready::No("database unreachable")
         );
+    }
+
+    #[test]
+    fn the_last_reading_of_the_records_stands_for_a_while_when_they_cannot_be_read() {
+        let p = PlaneOps::new(MetricsAccess::Disabled);
+        let reading = |n| PlaneGauges {
+            key_changes_waiting: n,
+            ..PlaneGauges::default()
+        };
+        let make_older = |secs: u64| {
+            let mut held = p.gauges.lock().unwrap();
+            let at = Instant::now().checked_sub(Duration::from_secs(secs));
+            held.as_mut().unwrap().0 = at.unwrap();
+        };
+        assert_eq!(p.gauges(|| None), None, "nothing was ever read");
+        assert_eq!(p.gauges(|| Some(reading(1))), Some(reading(1)));
+        assert_eq!(p.gauges(|| panic!("read again at once")), Some(reading(1)));
+        make_older(60);
+        assert_eq!(p.gauges(|| None), Some(reading(1)), "the store is busy");
+        assert_eq!(p.gauges(|| Some(reading(2))), Some(reading(2)));
+        make_older(301);
+        assert_eq!(p.gauges(|| None), None, "too old to be true");
     }
 
     #[test]

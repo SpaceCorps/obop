@@ -79,6 +79,8 @@ struct Hold<'a> {
     p: &'a Platform,
     id: String,
     fence: u64,
+    /// When the lease ends, as this holder last wrote it.
+    until: std::cell::Cell<u64>,
 }
 
 /// What a holder finds when it looks at the record again.
@@ -105,9 +107,10 @@ impl<'a> Hold<'a> {
             return None;
         }
         let fence = number(&f, "ai_fence") + 1;
+        let until = p.clock() + KEY_LEASE_SECS;
         let mut take = Fields::new();
         take.insert("ai_fence".into(), J::from(fence));
-        take.insert("ai_lease_until".into(), J::from(p.clock() + KEY_LEASE_SECS));
+        take.insert("ai_lease_until".into(), J::from(until));
         let expect = [
             ("ai_fence", raw(&f, "ai_fence")),
             ("ai_lease_until", raw(&f, "ai_lease_until")),
@@ -117,8 +120,19 @@ impl<'a> Hold<'a> {
         if !matches!(p.patch_if(id, &take, &expect), Ok(true)) {
             return None;
         }
-        let id = id.to_string();
-        Some((Hold { p, id, fence }, f))
+        let hold = Hold {
+            p,
+            id: id.to_string(),
+            fence,
+            until: std::cell::Cell::new(until),
+        };
+        Some((hold, f))
+    }
+
+    /// Whether the lease has run out by now, so that another holder may have made a call while
+    /// this one made its last.
+    fn ran_out(&self) -> bool {
+        self.p.clock() >= self.until.get()
     }
 
     /// What a write of this holder rests on.
@@ -138,13 +152,14 @@ impl<'a> Hold<'a> {
         if text(&f, "ai_sync").is_empty() {
             return Look::Held(f);
         }
+        let until = self.p.clock() + KEY_LEASE_SECS;
         let mut keep = Fields::new();
-        keep.insert(
-            "ai_lease_until".into(),
-            J::from(self.p.clock() + KEY_LEASE_SECS),
-        );
+        keep.insert("ai_lease_until".into(), J::from(until));
         match self.p.patch_if(&self.id, &keep, &[self.mine()]) {
-            Ok(true) => Look::Held(f),
+            Ok(true) => {
+                self.until.set(until);
+                Look::Held(f)
+            }
             Ok(false) => Look::Lost,
             Err(_) => Look::Unknown,
         }
@@ -300,7 +315,14 @@ impl Platform {
                         self.say_key_again(id);
                         return refused;
                     }
-                    Look::Unknown => return refused,
+                    Look::Unknown => {
+                        // The store did not answer. The last call is in order unless it went on
+                        // for longer than the lease.
+                        if hold.ran_out() {
+                            self.say_key_again(id);
+                        }
+                        return refused;
+                    }
                 };
             }
             let op = text(&f, "ai_sync");
@@ -358,6 +380,10 @@ impl Platform {
                 }
             }
         }
+        // No look at the record follows the last round.
+        if hold.ran_out() {
+            self.say_key_again(id);
+        }
         refused
     }
 
@@ -370,7 +396,12 @@ impl Platform {
             "platform: a call about the AI key of instance {id} took longer than its hold on the key, which another process has now; what the key should be is applied once more"
         );
         for _ in 0..5 {
-            let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            // A busy store means "later": whoever comes here has nobody to do it instead.
+            let read =
+                obop_storage::fault::patiently(60, std::time::Duration::from_secs(1), || {
+                    self.backend.get(TABLE, id)
+                });
+            let Ok(Some(f)) = read else {
                 return;
             };
             if text(&f, "ai_key_id").is_empty() {
@@ -392,7 +423,11 @@ impl Platform {
             p.insert("ai_sync_since".into(), J::from(since));
             let expect =
                 ["ai_sync", "ai_sync_gen", "ai_key_id", "ai_blocked"].map(|k| (k, raw(&f, k)));
-            if !matches!(self.patch_if(id, &p, &expect), Ok(false)) {
+            let wrote =
+                obop_storage::fault::patiently(60, std::time::Duration::from_secs(1), || {
+                    self.patch_if(id, &p, &expect)
+                });
+            if !matches!(wrote, Ok(false)) {
                 return;
             }
         }

@@ -196,7 +196,7 @@ impl Platform {
         every: std::time::Duration,
     ) -> Result<(), String> {
         self.configure_with(env, bind)?;
-        self.tell(crate::alerts::told::STARTED);
+        self.mention(crate::alerts::told::STARTED);
         self.spawn_reconciler(every);
         Ok(())
     }
