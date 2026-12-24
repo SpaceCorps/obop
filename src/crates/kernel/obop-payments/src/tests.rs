@@ -283,6 +283,14 @@ fn env_with(stripe: bool, demo: bool, methods: &str) -> Env {
 }
 
 fn env_on(store: Store, stripe: bool, demo: bool, methods: &str) -> Env {
+    let keys = stripe.then(|| StripeKeys {
+        api_key: KEY.into(),
+        signing_secret: SECRET.into(),
+    });
+    env_keys(store, keys, demo, methods)
+}
+
+fn env_keys(store: Store, keys: Option<StripeKeys>, demo: bool, methods: &str) -> Env {
     let d = Arc::new(Dispatcher::new());
     base::register(&d, &store);
     product::register(&d, &store);
@@ -310,10 +318,7 @@ fn env_on(store: Store, stripe: bool, demo: bool, methods: &str) -> Env {
         store.backend(),
         d.clone(),
         client,
-        Arc::new(StaticKeys(stripe.then(|| StripeKeys {
-            api_key: KEY.into(),
-            signing_secret: SECRET.into(),
-        }))),
+        Arc::new(StaticKeys(keys)),
         Config {
             demo,
             stripe_base: stand.base(),
@@ -1035,6 +1040,29 @@ fn security_the_stripe_provider_accepts_a_signature_stripe_computed_for_a_real_s
             .unwrap_err(),
         WebhookError::Unauthorized
     );
+}
+
+#[test]
+fn security_a_blank_signing_secret_accepts_no_notification() {
+    for blank in ["", "   "] {
+        let keys = StripeKeys {
+            api_key: KEY.into(),
+            signing_secret: blank.into(),
+        };
+        let e = env_keys(Store::new(), Some(keys), false, "stripe");
+        e.buy("sencha-green-tea", "1", "stripe", &[]);
+        let (oid, order) = e.last_order();
+        let (sid, _) = e.stand.sessions().remove(0);
+        let total = order["total"].as_i64().unwrap();
+        let body = event("evt_9", "checkout.session.completed", &sid, total, "paid");
+        let now = obop_connectors::util::now();
+        assert_eq!(
+            e.hook(&body, now, blank),
+            HookReply::Unauthorized,
+            "secret {blank:?}"
+        );
+        assert_eq!(e.order_state(&oid), "pending", "secret {blank:?}");
+    }
 }
 
 #[test]
