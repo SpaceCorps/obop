@@ -21,6 +21,9 @@ pub mod sliplane;
 mod testhttp;
 pub mod trial;
 pub mod update;
+pub mod watch;
+#[cfg(test)]
+mod watch_tests;
 
 use obop_auth::Auth;
 use obop_commands::Authenticator;
@@ -213,6 +216,8 @@ pub struct Platform {
     /// For each instance, the start of the debt of its key that has been alerted about (see
     /// `keys`).
     key_alerted: std::sync::Mutex<std::collections::HashMap<String, u64>>,
+    /// What this process has seen happen, for `/metrics` (see `watch`).
+    counts: watch::Counts,
 }
 
 /// A keyed hash of `data` for `purpose`, under a secret that never leaves this database: 16 hex
@@ -321,6 +326,7 @@ impl Platform {
             alerts: std::sync::Mutex::default(),
             key_guard: std::sync::Mutex::default(),
             key_alerted: std::sync::Mutex::default(),
+            counts: watch::Counts::default(),
         })
     }
 
@@ -493,6 +499,7 @@ impl Platform {
             return Ok(());
         };
         obop_storage::limit::hit(&*self.backend, &key, self.signup_limit(), 3_600_000)
+            .inspect_err(|_| self.counts.signup_refused())
     }
 
     /// The counter of the sign-up limit for `client`: the keyed hash of its address bucket, so
@@ -978,25 +985,35 @@ impl Platform {
     /// and left alone. Applying is idempotent, so two
     /// deliveries of one event at the same time are harmless: provisioning starts once (the
     /// status check under the instance lock in `begin_provisioning`), the rest sets what is
-    /// already set.
+    /// already set. What became of it is counted for `/metrics` (`watch`).
     pub fn stripe_webhook(
         self: &Arc<Self>,
         header: &dyn Fn(&str) -> Option<String>,
         body: &[u8],
     ) -> Result<(), obop_http::platform_billing::HookError> {
+        let outcome = self.take_webhook(header, body);
+        self.counts.webhook(&outcome);
+        outcome.map(drop)
+    }
+
+    fn take_webhook(
+        self: &Arc<Self>,
+        header: &dyn Fn(&str) -> Option<String>,
+        body: &[u8],
+    ) -> Result<watch::Webhook, obop_http::platform_billing::HookError> {
         use obop_connectors::webhook::{Seen, VerifyError};
         use obop_http::platform_billing::HookError;
         let billing = self.billing().ok_or(HookError::NotConfigured)?;
         let ev = billing.verify(header, body, now())?;
         match Seen::seen(&*self.backend, "platform-stripe", &ev.id) {
             Ok(false) => {}
-            Ok(true) => return Ok(()),
+            Ok(true) => return Ok(watch::Webhook::Repeated),
             Err(_) => return Err(HookError::Unavailable("the database is busy".into())),
         }
         if self.apply_event(&ev).map_err(HookError::Failed)? == Outcome::Unmatched {
             // Answered, but not written down: whatever was missing (the right Stripe key, the
             // instance) may be there when the same event is sent again from the Dashboard.
-            return Ok(());
+            return Ok(watch::Webhook::of_event(&ev.kind, false));
         }
         match Seen::claim(&*self.backend, "platform-stripe", &ev.id, now()) {
             // Another delivery of the same event got there first: both applied it, once each.
@@ -1004,7 +1021,7 @@ impl Platform {
             // Not written down: a later delivery applies it again, which changes nothing.
             Err(e) => alerts::info(&format!("could not write down an applied event: {e}")),
         }
-        Ok(())
+        Ok(watch::Webhook::of_event(&ev.kind, true))
     }
 
     /// Hold the lock of one instance's events: no other delivery, in this process or another,
@@ -1898,6 +1915,12 @@ impl obop_http::PlatformApi for Api {
     }
     fn ready(&self) -> Result<(), String> {
         self.0.backend.counter_get("health.ping").map(|_| ())
+    }
+    fn counts(&self) -> Option<obop_http::plane_counts::PlaneCounts> {
+        Some(self.0.counts())
+    }
+    fn gauges(&self) -> Option<obop_http::plane_counts::PlaneGauges> {
+        self.0.gauges()
     }
 }
 

@@ -243,7 +243,7 @@ impl Platform {
 /// (`url` is empty), so it holds no service and no database; the person is told to delete it, and
 /// until then it holds only its name. A trial whose deletion failed keeps its address and counts,
 /// and so does one that is being deleted: its service or its database may still be there.
-fn is_live_trial(f: &Fields) -> bool {
+pub(crate) fn is_live_trial(f: &Fields) -> bool {
     if f.get("plan").and_then(J::as_str) != Some(plans::TRIAL) {
         return false;
     }

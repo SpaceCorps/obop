@@ -9,6 +9,7 @@
 //! of them can be shadowed.
 
 use super::HttpState;
+use super::plane_counts::{self, PlaneGauges};
 use axum::{
     body::Body,
     extract::{ConnectInfo, Request, State},
@@ -922,22 +923,41 @@ fn render_rest(s: &HttpState, mut t: String) -> String {
     t
 }
 
-/// The metrics of the control plane (`obop platform serve`, I6): who may read them and the HTTP
-/// counters of its router.
+/// The metrics of the control plane (`obop platform serve`, I6): who may read them, the HTTP
+/// counters of its router and the last reading of its records.
 pub struct PlaneOps {
     ops: Ops,
+    gauges: Mutex<Option<(Instant, PlaneGauges)>>,
 }
 
 impl PlaneOps {
     pub fn new(access: MetricsAccess) -> Arc<Self> {
         let ops = Ops::new();
         ops.set_access(access);
-        Arc::new(PlaneOps { ops })
+        Arc::new(PlaneOps {
+            ops,
+            gauges: Mutex::new(None),
+        })
+    }
+
+    /// What the records say, read at most every [`GAUGE_TTL`] however often it is scraped.
+    /// `None` while they cannot be read: the series are then absent and `obop_db_up` says why.
+    fn gauges(&self, api: &dyn super::PlatformApi) -> Option<PlaneGauges> {
+        let held = self
+            .gauges
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some((at, g)) = held
+            && at.elapsed() < GAUGE_TTL
+        {
+            return Some(g);
+        }
+        let g = api.gauges()?;
+        *self.gauges.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), g.clone()));
+        Some(g)
     }
 }
-
-/// Whether the control plane's database answers (`PlatformApi::ready`).
-pub(crate) type PlaneReady = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
 /// Counts the control plane's responses, as [`track`] does for an instance.
 pub(crate) async fn plane_track(
@@ -952,10 +972,11 @@ pub(crate) async fn plane_track(
 }
 
 /// `GET /metrics` of the control plane: build, uptime, the HTTP counters, whether its database
-/// answers (`ready`) and the connection pools of the process. The same access rule as an
-/// instance (`OBOP_METRICS_TOKEN`, or a direct loopback caller on a loopback bind).
+/// answers, the connection pools of the process and what the control plane counts about its own
+/// work (D116, `plane_counts`). The same access rule as an instance (`OBOP_METRICS_TOKEN`, or a
+/// direct loopback caller on a loopback bind).
 pub(crate) async fn plane_metrics(
-    State((p, ready)): State<(Arc<PlaneOps>, PlaneReady)>,
+    State((p, api)): State<(Arc<PlaneOps>, Arc<dyn super::PlatformApi>)>,
     req: Request,
 ) -> Response {
     let access = p
@@ -968,8 +989,9 @@ pub(crate) async fn plane_metrics(
         Verdict::Allowed => {
             let body = super::blocking(move || {
                 let mut t = render_process(&p.ops);
-                render_db_up(&mut t, || ready());
+                render_db_up(&mut t, || api.ready());
                 render_pools(&mut t);
+                t += &plane_counts::text(api.counts().as_ref(), p.gauges(&*api).as_ref());
                 t
             })
             .await;

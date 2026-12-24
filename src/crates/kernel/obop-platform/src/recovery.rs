@@ -575,6 +575,7 @@ impl Platform {
         if !self.finish_record_if(id, &p, &still) {
             return self.left_alone(id, "no longer provisioning", &reason);
         }
+        self.counts.setup_failed(paid);
         if paid {
             self.alert(format!(
                 "paid instance {id} could not be set up; subscription {}; refund due",
