@@ -20,6 +20,7 @@
 //! The reason a set-up failed is kept on the record in `failure` (secrets taken out) and in the
 //! log. The customer sees a neutral sentence in `error`, never the provisioner's own text.
 
+use crate::alerts::told;
 use crate::{Platform, TABLE, now, provision, status_of};
 use obop_storage::Fields;
 use serde_json::Value as J;
@@ -310,10 +311,12 @@ impl Platform {
             .clone()
     }
 
-    /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`) and keep a copy
-    /// for the tests, which cannot read the thread of a recovery run.
-    pub(crate) fn alert(&self, what: String) {
+    /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`), keep a copy for
+    /// the tests, which cannot read the thread of a recovery run, and tell the operator's address
+    /// the sentence `told` (one of `alerts::told`).
+    pub(crate) fn alert(&self, told: &'static str, what: String) {
         let line = crate::alerts::alert(&what);
+        self.tell(told);
         let mut a = self
             .alerts
             .lock()
@@ -577,14 +580,17 @@ impl Platform {
         }
         self.counts.setup_failed(paid);
         if paid {
-            self.alert(format!(
-                "paid instance {id} could not be set up; subscription {}; refund due",
-                if cancelled {
-                    "cancelled"
-                } else {
-                    "cancel pending"
-                }
-            ));
+            self.alert(
+                told::PAID_SETUP_FAILED,
+                format!(
+                    "paid instance {id} could not be set up; subscription {}; refund due",
+                    if cancelled {
+                        "cancelled"
+                    } else {
+                        "cancel pending"
+                    }
+                ),
+            );
         }
         Next::Over
     }
@@ -827,7 +833,7 @@ impl Platform {
         } else {
             // Nothing says whether money was taken: Stripe has the answer, and a payment whose
             // event never came has to be found there by hand.
-            self.alert(format!(
+            self.alert(told::UNPAID_EXPIRED, format!(
                 "unpaid instance {id} expired after {} days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund",
                 AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS / 86_400
             ));

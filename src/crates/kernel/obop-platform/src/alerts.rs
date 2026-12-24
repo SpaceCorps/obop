@@ -4,13 +4,30 @@
 //! refused, a payment that needs a refund). An `info` line is only a note. Neither ever carries
 //! a body, a header, a secret or a customer's data: the reason class and, where the operator
 //! needs it to find the thing in Stripe's dashboard, a Stripe object id.
+//!
+//! An operator who has no monitoring system can have one address told of the alerts as well
+//! (`OBOP_PLATFORM_ALERT_URL`, D116). It gets one of the sentences of [`told`] and never the line:
+//! the ids stay in the log.
 
-use std::cell::RefCell;
+/// What the operator's address is told. Each alert names one of these.
+pub(crate) mod told {
+    pub(crate) const STARTED: &str = "It has started. This address is told when something needs a look, each thing once an hour at most.";
+    pub(crate) const WEBHOOK_REFUSED: &str = "A webhook of Stripe was refused. If customers are paying, check the webhook secret and the Stripe key first.";
+    pub(crate) const PAID_SETUP_FAILED: &str =
+        "A customer paid for an instance that could not be set up. A refund is due.";
+    pub(crate) const LATE_PAYMENT: &str =
+        "A customer paid for an instance that was deleted or is being deleted. A refund is due.";
+    pub(crate) const DELAYED_PAYMENT_FAILED: &str =
+        "A delayed payment failed. Nothing was set up, and the subscription is being cancelled.";
+    pub(crate) const UNPAID_EXPIRED: &str = "An instance with a subscription was never paid for and has expired. Check Stripe for a payment that needs a refund.";
+    pub(crate) const KEY_CHANGE_WAITS: &str = "The AI key of an instance has waited for a change for more than an hour: the llmproxy refuses it or cannot be reached.";
+}
 
+#[cfg(test)]
 thread_local! {
-    /// The lines this thread keeps for a test that asked for them with [`keep`]. `None` in a
-    /// server, which keeps nothing: the lines go to stderr and nowhere else.
-    static KEPT: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    /// The lines this thread keeps for a test that asked for them with [`keep`].
+    static KEPT: std::cell::RefCell<Option<Vec<String>>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// A line the operator must see: `ALERT obop-platform: <what>`. The line as written is given
@@ -28,6 +45,7 @@ fn emit(line: String) -> String {
     // One line, whatever the text carried (a Stripe id is signed data, but never trust a log).
     let line: String = line.chars().filter(|c| !c.is_control()).collect();
     eprintln!("{line}");
+    #[cfg(test)]
     KEPT.with(|k| {
         if let Some(lines) = k.borrow_mut().as_mut() {
             lines.push(line.clone());
@@ -36,14 +54,14 @@ fn emit(line: String) -> String {
     line
 }
 
-/// Start keeping this thread's lines, from now on, for [`take`]. Only the tests read them.
-#[allow(dead_code)]
+/// Start keeping this thread's lines, from now on, for [`take`].
+#[cfg(test)]
 pub(crate) fn keep() {
     KEPT.with(|k| *k.borrow_mut() = Some(Vec::new()));
 }
 
 /// The lines this thread has written since [`keep`] or the last call to this function.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn take() -> Vec<String> {
     KEPT.with(|k| {
         k.borrow_mut()

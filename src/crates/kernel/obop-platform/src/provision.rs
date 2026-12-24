@@ -24,7 +24,8 @@ impl std::fmt::Debug for AiEnv {
 
 /// The environment variable names the control plane's own settings use: a tenant must never
 /// inherit them.
-pub const CONTROL_ONLY_ENV: [&str; 12] = [
+pub const CONTROL_ONLY_ENV: [&str; 13] = [
+    "OBOP_PLATFORM_ALERT_URL",
     "OBOP_LLMPROXY_MASTER_KEY",
     "OBOP_LLMPROXY_URL",
     "OBOP_STRIPE_SECRET_KEY",

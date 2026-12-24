@@ -119,6 +119,18 @@ pub fn llmproxy_from(
     }
 }
 
+/// The address that is told about the alerts (D116): `Ok(None)` when it is not set. The error
+/// names the setting and what is wrong with it, never its value: whoever has the address can
+/// write to it.
+pub fn alert_hook_from(
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<Arc<obop_alert_hook::Hook>>, String> {
+    get(env, "OBOP_PLATFORM_ALERT_URL")
+        .map(|url| obop_alert_hook::Hook::new(&url, "obop control plane").map(Arc::new))
+        .transpose()
+        .map_err(|e| format!("OBOP_PLATFORM_ALERT_URL: {e}"))
+}
+
 /// "Continue with Google" from the settings: `Ok(None)` when none of the Google variables is set,
 /// an error naming what is missing when only some are. The redirect address Google must be told
 /// about is made from `OBOP_PUBLIC_URL`. `OBOP_GOOGLE_TEST_BASE` points the sign-in at a stand-in
@@ -184,6 +196,7 @@ impl Platform {
         every: std::time::Duration,
     ) -> Result<(), String> {
         self.configure_with(env, bind)?;
+        self.tell(crate::alerts::told::STARTED);
         self.spawn_reconciler(every);
         Ok(())
     }
@@ -198,6 +211,7 @@ impl Platform {
         let llm = llmproxy_from(env)?;
         let signups = signup_limit_from(env)?;
         let trial = crate::trial::policy_from(env)?;
+        let alert_hook = alert_hook_from(env)?;
         // One more way in, not something the site stands on: a Google setting that is wrong or
         // is missing its other half leaves the button off, and `announce` says so. It does not
         // stop the start, because a host restarts the control plane at every changed setting, so
@@ -222,6 +236,7 @@ impl Platform {
         self.set_llmproxy(llm);
         self.set_key_cap_usd(cap);
         self.set_trial(trial);
+        self.set_alert_hook(alert_hook);
         self.set_google_from(google);
         if let Some(n) = signups {
             self.set_signup_limit(n);

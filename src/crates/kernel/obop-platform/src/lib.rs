@@ -25,8 +25,13 @@ pub mod watch;
 #[cfg(test)]
 mod watch_tests;
 
+#[cfg(test)]
+mod alert_hook_tests;
+
+use alerts::told;
 use obop_auth::Auth;
 use obop_commands::Authenticator;
+use obop_http::platform_billing::HookError;
 use obop_storage::{Backend, Fields};
 use provision::{InstanceSpec, Provisioner};
 use serde_json::{Value as J, json};
@@ -218,6 +223,8 @@ pub struct Platform {
     key_alerted: std::sync::Mutex<std::collections::HashMap<String, u64>>,
     /// What this process has seen happen, for `/metrics` (see `watch`).
     counts: watch::Counts,
+    /// The address that is told about the alerts (`OBOP_PLATFORM_ALERT_URL`), when there is one.
+    alert_hook: std::sync::Mutex<Option<Arc<obop_alert_hook::Hook>>>,
 }
 
 /// A keyed hash of `data` for `purpose`, under a secret that never leaves this database: 16 hex
@@ -327,6 +334,7 @@ impl Platform {
             key_guard: std::sync::Mutex::default(),
             key_alerted: std::sync::Mutex::default(),
             counts: watch::Counts::default(),
+            alert_hook: std::sync::Mutex::default(),
         })
     }
 
@@ -382,6 +390,26 @@ impl Platform {
         *self.llm.lock().unwrap() = l;
     }
 
+    pub fn set_alert_hook(&self, h: Option<Arc<obop_alert_hook::Hook>>) {
+        *self
+            .alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = h;
+    }
+
+    /// Tell the operator's address `what`, one of the sentences of `alerts::told`. Nothing is
+    /// sent when there is none, and nothing waits for it.
+    fn tell(&self, what: &'static str) {
+        let hook = self
+            .alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(h) = hook {
+            h.tell(&self.backend, what);
+        }
+    }
+
     fn billing(&self) -> Option<Arc<dyn billing::Billing>> {
         self.billing.lock().unwrap().clone()
     }
@@ -435,6 +463,13 @@ impl Platform {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
         {
             v.push(format!("Stripe is in TEST mode: the AI key of every new instance is capped at {cap:.2} USD (OBOP_STRIPE_TEST_FUNDS=1 gives test instances the allowance of their plan)."));
+        }
+        if let Some(h) = &*self
+            .alert_hook
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            v.push(format!("Alerts are also sent to the address in OBOP_PLATFORM_ALERT_URL, at {}: what happened in general words, without ids. The details are in this log.", h.host()));
         }
         v
     }
@@ -990,9 +1025,16 @@ impl Platform {
         self: &Arc<Self>,
         header: &dyn Fn(&str) -> Option<String>,
         body: &[u8],
-    ) -> Result<(), obop_http::platform_billing::HookError> {
+    ) -> Result<(), HookError> {
         let outcome = self.take_webhook(header, body);
         self.counts.webhook(&outcome);
+        // The refusals of `billing.rs` that write an alert line.
+        if matches!(
+            outcome,
+            Err(HookError::Unauthorized | HookError::Malformed) | Ok(watch::Webhook::WrongMode)
+        ) {
+            self.tell(told::WEBHOOK_REFUSED);
+        }
         outcome.map(drop)
     }
 
@@ -1000,9 +1042,8 @@ impl Platform {
         self: &Arc<Self>,
         header: &dyn Fn(&str) -> Option<String>,
         body: &[u8],
-    ) -> Result<watch::Webhook, obop_http::platform_billing::HookError> {
+    ) -> Result<watch::Webhook, HookError> {
         use obop_connectors::webhook::{Seen, VerifyError};
-        use obop_http::platform_billing::HookError;
         let billing = self.billing().ok_or(HookError::NotConfigured)?;
         let ev = billing.verify(header, body, now())?;
         match Seen::seen(&*self.backend, "platform-stripe", &ev.id) {
@@ -1107,12 +1148,12 @@ impl Platform {
             // The event fails and Stripe sends it again, but for as long as Stripe cannot be
             // reached nobody would hear that this customer paid for nothing: the operator is
             // told now, and again each time the event comes.
-            self.alert(format!(
+            self.alert(told::LATE_PAYMENT, format!(
                 "late payment for deleted instance, refund due, and the subscription could not be cancelled yet; the event is sent again (subscription {subscription})"
             ));
             return Err(e);
         }
-        self.alert(format!(
+        self.alert(told::LATE_PAYMENT, format!(
             "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
         ));
         Ok(Outcome::Handled)
@@ -1159,7 +1200,7 @@ impl Platform {
                                 // The deletion ends the subscription it finds on the record
                                 // (it reads the record again when the service is gone).
                                 self.patch(instance, &[("refund_due", J::from(true))])?;
-                                self.alert(format!(
+                                self.alert(told::LATE_PAYMENT, format!(
                                     "payment for an instance that is being deleted, its subscription ends with it, refund due (subscription {subscription})"
                                 ));
                             }
@@ -1187,7 +1228,7 @@ impl Platform {
                     .is_some_and(|f| status_of(&f) == "awaiting_payment");
                 if waiting {
                     self.patch(instance, &[("billing_sync", J::from("cancel"))])?;
-                    self.alert(format!(
+                    self.alert(told::DELAYED_PAYMENT_FAILED, format!(
                         "a delayed payment failed, nothing is provisioned and the subscription is being cancelled (instance {instance})"
                     ));
                 } else {

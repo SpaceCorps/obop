@@ -17,6 +17,7 @@
 //! instance at once are not ordered by this (the compare-and-set loses no intent, but a slow call
 //! of one can land at the proxy after a newer call of the other).
 
+use crate::alerts::told;
 use crate::{Change, Platform, TABLE, llmproxy, plans, status_of};
 use obop_storage::Fields;
 use serde_json::Value as J;
@@ -298,7 +299,7 @@ impl Platform {
             .insert(id.to_string(), since)
             != Some(since);
         if first {
-            self.alert(format!(
+            self.alert(told::KEY_CHANGE_WAITS, format!(
                 "the AI key of instance {id} has had a change waiting for {} hours ({op}); the llmproxy refuses it or cannot be reached, and it is tried again at every pass",
                 age / 3600
             ));

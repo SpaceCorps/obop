@@ -170,12 +170,7 @@ async fn the_control_plane_serves_metrics_to_whoever_the_operator_opened_them_to
 async fn the_control_plane_serves_what_it_counts_about_its_own_work() {
     let token = "plane-metrics-token-0123456789";
     let open = |plane: Arc<Plane>| {
-        platform_router_with_metrics(
-            plane,
-            None,
-            ops::MetricsAccess::token(token),
-            Router::new(),
-        )
+        platform_router_with_metrics(plane, None, ops::MetricsAccess::token(token), Router::new())
     };
     let plane = Arc::new(Plane::default());
     let r = open(plane.clone());
