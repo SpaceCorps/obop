@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useSite } from "../composables.ts";
 import PageHeader from "./PageHeader.vue";
 import { PLANS } from "../../../data/plans.ts";
-import { PLAN_WORDS as W } from "../../../i18n/plans-words.ts";
+import { PLAN_WORDS } from "../../../i18n/plans-words.ts";
 
-const { m, href } = useSite();
+const { m, href, locale } = useSite();
+/** The words of the proposed plans, in the language of the page. */
+const W = computed(() => PLAN_WORDS[locale.value]);
 </script>
 
 <template>
@@ -28,14 +31,13 @@ const { m, href } = useSite();
     </div>
     <p class="fine center">{{ m.pricing.note }}</p>
     <!-- The plans of D110 are a proposal the owner has not decided: the heading and the label say
-         so in the reader's language, the body is English and marked so (UI guidelines, rule 8).
-         Audit SGN6. -->
+         so before the first price, and the lead and the note say it again. Audit SGN6. -->
     <section class="ai-plans" aria-labelledby="ai-plans-title">
       <h2 id="ai-plans-title" class="center">{{ m.pricing.proposedTitle }}</h2>
       <p class="center">
         <span class="pill warn">{{ m.pricing.proposedBadge }}</span>
       </p>
-      <div lang="en">
+      <div>
         <p class="blurb center">{{ W.lead }}</p>
         <div class="plans">
           <article v-for="p in PLANS" :key="p.id" :class="{ hl: p.id === 'team' }">

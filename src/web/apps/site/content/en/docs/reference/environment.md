@@ -1,6 +1,6 @@
 ---
 title: "Environment variables"
-description: "The environment variables obop reads: database URL, agent token, marketplace URL, and the settings of the control plane and Sliplane provisioner."
+description: "The environment variables obop reads: database URL, agent token, marketplace URL, the AI assistant, and the settings of the control plane and Sliplane provisioner."
 ---
 
 This page lists environment variables obop reads, but not all of them: `obop --help` names more, such as `OBOP_TRUST_PROXY`, `OBOP_PUBLIC_SITE` and `OBOP_BLOB_STORE`. Command line flags win over variables.
@@ -42,6 +42,20 @@ This page lists environment variables obop reads, but not all of them: `obop --h
 | `OBOP_REQUIRE_MFA_FOR_ADMINS`                                                                               | `0` makes "require two-factor for administrators" off until an administrator stores a value; the default is on.                                                                                                                                                                                                                                                                                                                                                              | on                                                                           |
 | `OBOP_DEV_INSECURE_KEY`                                                                                     | `1` uses a public key for two-factor secrets and logs a warning. Development only.                                                                                                                                                                                                                                                                                                                                                                                           | off                                                                          |
 | `OBOP_CONNECTORS_ALLOW_LOOPBACK`                                                                            | `1` lets connections, and the upstream service of a module route tree (D102 R3), reach loopback addresses over plain http. For tests and local development only; the compliance checklist flags it.                                                                                                                                                                                                                                                                          | off                                                                          |
+
+## The AI assistant
+
+Read once at start by `obop serve`. The assistant answers when both `OBOP_AI_BASE_URL` and `OBOP_AI_KEY` are set. How to set it up is on the page [Use the AI assistant](/docs/assistant/).
+
+| Variable           | Meaning                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OBOP_AI_BASE_URL` | The address of a service that understands the Anthropic Messages API: `https://api.anthropic.com` or a proxy of your own. `https` only, with a valid certificate and a public IP address: an address in a private network or on the same machine is refused. obop posts to `/v1/messages` below it and reaches no other host for the assistant. No default. |
+| `OBOP_AI_KEY`      | The key for that address. Set it as a secret. It is never shown and never logged.                                                                                                                                                                                                                                                                           |
+| `OBOP_AI_MODEL`    | The model that is asked. Default: the first name in `OBOP_AI_MODELS`, else `claude-sonnet-5-5`.                                                                                                                                                                                                                                                             |
+| `OBOP_AI_MODELS`   | Comma-separated model names an administrator may choose from under Customize, AI; at most 16.                                                                                                                                                                                                                                                               |
+| `OBOP_AI_AUTONOMY` | How much the assistant may do alone until an administrator chooses: `0` read only, `1` read and draft, `2` assistant (default), `3` full.                                                                                                                                                                                                                   |
+| `OBOP_AI_PLAN`     | The name of a hosted plan, shown to people and nothing else. The control plane sets it; leave it out on your own server.                                                                                                                                                                                                                                    |
+| `OBOP_AI`          | `off` takes the assistant out of the instance, whatever the setting in Customize says.                                                                                                                                                                                                                                                                      |
 
 ## PostgreSQL connection pool
 
@@ -87,7 +101,28 @@ Used by `obop platform serve`.
 | `OBOP_CONTROL_URL`                                               | The address new instances are given to reach this control plane (their `OBOP_UPDATE_URL`). Default `OBOP_PUBLIC_URL`.                                                                                         |
 | `OBOP_INSTANCE_DOMAIN`                                           | With the `sliplane` provisioner: a domain under which each new instance also gets the address `<slug>.<domain>` once that name resolves (a wildcard DNS record); otherwise it keeps Sliplane's address.       |
 | `OBOP_PLATFORM_ADMINS`, `OBOP_STATUS_INTERVAL_SECS`              | Staff emails for the forum and status console; how often the status checks run (default 60; one process per interval runs them).                                                                              |
+| `OBOP_PLATFORM_SIGNUPS_PER_HOUR`                                 | How many sign-ups one client address may make in an hour: 1 to 10,000 (default 5). Read once at start; another value stops the start.                                                                         |
+| `OBOP_TRUST_PROXY`                                               | `1` (or `--trust-proxy`) counts that limit by the address in `X-Forwarded-For`. Set it behind a proxy you control and nowhere else.                                                                           |
+| `OBOP_GOOGLE_CLIENT_ID`, `OBOP_GOOGLE_CLIENT_SECRET`             | Both set: the sign-up page also offers _Continue with Google_. Set the second one as a secret.                                                                                                                |
+| `OBOP_TRIAL_DAYS`                                                | Offers a free trial that is deleted after this many days, 1 to 90. Not set: no trials.                                                                                                                        |
+| `OBOP_TRIAL_MAX_INSTANCES`, `OBOP_TRIAL_PER_ACCOUNT_PER_DAY`     | How many trials may exist at once (0 to 1,000, default 10; 0 accepts no new one) and how many one account may start in a day (1 to 100, default 5). Both need `OBOP_TRIAL_DAYS`.                              |
 | `OBOP_MARKETPLACE_URL`                                           | Optional extra catalog for every instance.                                                                                                                                                                    |
+
+### Settings of the proposed hosted plans
+
+The [plans with an AI allowance](/pricing/) are a proposal: not decided, not offered and not charged. The control plane can already read the settings below. It has been tested with them only against stand-ins, never against the real Stripe or a real proxy. With none of them set it charges nothing and gives no instance an AI key.
+
+| Variable                                                                         | Meaning                                                                                                                                     |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OBOP_STRIPE_SECRET_KEY`                                                         | The secret key of a Stripe account, in test or live mode. Set it as a secret.                                                               |
+| `OBOP_STRIPE_WEBHOOK_SECRET`                                                     | The signing secret of the webhook endpoint at `/api/platform/stripe/webhook`. Set it as a secret.                                           |
+| `OBOP_STRIPE_PRICE_SOLO`, `OBOP_STRIPE_PRICE_TEAM`, `OBOP_STRIPE_PRICE_BUSINESS` | The ids of three different monthly prices at Stripe.                                                                                        |
+| `OBOP_STRIPE_TEST_FUNDS`                                                         | `1` gives an instance its full AI allowance while the Stripe key is a test key; otherwise the allowance is held at 0.50 US dollars.         |
+| `OBOP_STRIPE_API_BASE`                                                           | Another address in place of Stripe's own, for a test against a stand-in. That address receives the secret key, so name only a host you run. |
+| `OBOP_LLMPROXY_URL`, `OBOP_LLMPROXY_MASTER_KEY`                                  | The model proxy that makes one AI key for each instance, and its master key. Set the key as a secret; no instance ever gets it.             |
+| `OBOP_ALLOW_FREE_HOSTED`                                                         | `1` lets the control plane start on a public address with the proxy set and Stripe not set. Without it that start is refused.               |
+
+The secret key, the webhook secret and the three prices belong together, and they need `OBOP_PUBLIC_URL`. When only some of them are there, the control plane does not start and names what is missing.
 
 ## Sliplane provisioner
 
