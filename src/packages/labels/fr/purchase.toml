@@ -10,7 +10,7 @@ description = "Les conditions d’achat d’un contact chez qui vous achetez"
 
 [labels.fr.model.purchase_vendor.field.party_id]
 label = "Contact"
-description = "La fiche contact du fournisseur"
+description = "L’enregistrement de contact du fournisseur"
 
 [labels.fr.model.purchase_vendor.field.vendor_reference]
 label = "Notre numéro de client"

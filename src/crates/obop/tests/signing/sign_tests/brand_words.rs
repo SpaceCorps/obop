@@ -27,7 +27,7 @@ const WORDS: [(&str, &str, &str); 7] = [
     (
         "fr",
         "Adresse e-mail du signataire ; facultative, obop n'envoie pas d'e-mail pour une demande portant sur un document",
-        "Adresse e-mail du signataire ; facultative, aucun e-mail n'est envoyé pour une demande portant sur un document",
+        "Adresse e-mail du signataire ; facultative, aucun e-mail n’est envoyé pour une demande portant sur un document",
     ),
     (
         "pl",

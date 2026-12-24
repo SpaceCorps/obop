@@ -2,21 +2,21 @@
 
 [labels.fr.module]
 name = "Stockage des fichiers"
-description = "Où sont conservés les images et fichiers envoyés : dans obop, dans le Google Drive connecté, sur un site Microsoft 365 ou dans un bucket S3."
-summary = "Choisir où sont conservés les fichiers envoyés : obop, Google Drive, Microsoft 365 ou un bucket S3."
+description = "Où sont conservés les images et les fichiers téléversés : dans obop, dans le Google Drive connecté, sur un site Microsoft 365 ou dans un bucket S3."
+summary = "Choisissez où conserver les fichiers téléversés : obop, Google Drive, Microsoft 365 ou un bucket S3."
 
 [labels.fr.model.file_place]
-name = "Lieu de stockage"
-plural = "Lieux de stockage"
-description = "Un lieu où conserver les fichiers envoyés : le stockage propre à obop, le Google Drive connecté, un site Microsoft 365 ou un bucket S3"
+name = "Emplacement de stockage"
+plural = "Emplacements de stockage"
+description = "Un emplacement où les fichiers téléversés peuvent être conservés : le stockage propre à obop, le Google Drive connecté, un site Microsoft 365 ou un bucket S3"
 
 [labels.fr.model.file_place.field.name]
 label = "Nom"
-description = "Le nom du lieu"
+description = "Le nom de l’emplacement"
 
 [labels.fr.model.file_place.field.kind]
 label = "Type"
-description = "Ce qu’est le lieu"
+description = "Le type d’emplacement"
 
 [labels.fr.model.file_place.field.kind.options]
 obop = "obop"
@@ -25,8 +25,8 @@ microsoft = "Microsoft 365"
 s3 = "Bucket S3"
 
 [labels.fr.model.file_place.field.state]
-label = "État"
-description = "Si des fichiers peuvent y être conservés maintenant"
+label = "Statut"
+description = "Indique si des fichiers peuvent y être conservés maintenant"
 
 [labels.fr.model.file_place.field.state.options]
 ready = "Prêt"
@@ -43,24 +43,24 @@ description = "Les nouveaux fichiers sont conservés ici"
 
 [labels.fr.model.file_place.field.older_files]
 label = "Anciens fichiers ici"
-description = "Des fichiers d’avant un changement peuvent encore être ici"
+description = "Des fichiers datant d’avant un changement peuvent encore se trouver ici"
 
 [labels.fr.model.file_place.field.moved]
 label = "Déplacés"
-description = "Sortie de move_files : fichiers déplacés par cet appel"
+description = "Résultat de move_files : nombre de fichiers déplacés par cet appel"
 
 [labels.fr.model.file_place.field.left]
 label = "Restants"
-description = "Sortie de move_files : fichiers encore à déplacer ; relancer jusqu’à obtenir 0"
+description = "Résultat de move_files : fichiers encore à déplacer ; relancez jusqu’à obtenir 0"
 
 [labels.fr.model.file_place.action.check]
 label = "Vérifier"
-description = "Enregistrer un petit fichier de test dans le lieu, le relire et le supprimer"
+description = "Enregistre un petit fichier de test dans l’emplacement, le relit, puis le supprime"
 
 [labels.fr.model.file_place.action.use]
 label = "Conserver les fichiers ici"
-description = "Conserver les nouveaux fichiers dans ce lieu à partir de maintenant, après vérification. Les anciens fichiers restent lisibles là où ils sont"
+description = "Conserve désormais les nouveaux fichiers dans cet emplacement, après l’avoir vérifié. Les anciens fichiers restent lisibles là où ils sont"
 
 [labels.fr.model.file_place.action.move_files]
 label = "Déplacer les anciens fichiers ici"
-description = "Amener les anciens fichiers dans ce lieu, qui doit être celui utilisé. Travaille quelques secondes et indique combien il en reste"
+description = "Amène les anciens fichiers dans cet emplacement, qui doit être celui en service. L’opération dure quelques secondes et indique combien il en reste"
