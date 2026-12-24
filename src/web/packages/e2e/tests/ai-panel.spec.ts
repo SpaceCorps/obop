@@ -2,6 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { tr } from "../support/catalogue.ts";
 import { aiUrl, appUrl, fakeModelBinary } from "../support/env.ts";
 import { expect, test, type Api } from "../support/fixtures.ts";
+import { layoutProblems } from "../support/layout.ts";
+import { audit, TOUCH } from "../support/touch.ts";
 
 // The AI assistant's panel (D110, docs/spec/hosted-ai.md section 5) in the real built app, against the
 // real server and a scripted model. The `ai` instance (support/serve.ts) is given a model: the
@@ -10,9 +12,14 @@ import { expect, test, type Api } from "../support/fixtures.ts";
 //   "create"                       asks for the tool lead__create (a lead titled "Created by the fake agent")
 //   "list" or "leads"              asks for lead__list
 //   "budget"                       answers the proxy's budget error (the allowance is used)
+//   "unknown model"                answers that it does not know the model
+//   "wait 5 seconds"               takes that long for its first answer
+//   "then wait 5 seconds"          takes that long after a tool has answered
+//   "as a table", "very long"      answers with a wide Markdown table, or with forty paragraphs
 //   after a tool's answer          says what the tool answered
 //   anything else                  "Hello from the fake model."
-// so the words typed below keep clear of those four. The other instances have no model.
+// so the words typed below keep clear of these where they do not mean them. The other instances have
+// no model.
 //
 // Every question ends in a number made from the clock, so a chat found by its title or its words is
 // this test's own, whatever the earlier tests (or an earlier run of this one) left in the history.
@@ -35,17 +42,21 @@ const composer = (scope: Page | Locator) =>
 const history = (scope: Page | Locator) =>
   scope.getByRole("complementary", { name: "Chat history" });
 const thread = (scope: Page | Locator) => scope.getByRole("log");
+/** The line under a turn that is running. */
+const working = (scope: Page | Locator) => thread(scope).locator(".ai-working");
+/** What the server wrote for the turns that ended without an answer. */
+const notes = (scope: Page | Locator) => thread(scope).locator(".ai-note");
 const search = (page: Page) => page.getByRole("searchbox", { name: "Search your chats" });
 /** The chip beside the composer; its name says the level it is at. */
 const chip = (page: Page, level: string) =>
   page.getByRole("button", { name: `Autonomy: ${level}. Change` });
 
-/** Say something in the open panel and wait until the assistant has answered it (`answer` is a text of the reply). */
+/** Say something in the open panel and wait until its turn has ended (`answer` is a text of the reply). */
 async function say(scope: Page | Locator, text: string, answer: string | RegExp) {
   await composer(scope).fill(text);
   await composer(scope).press("Enter");
   await expect(thread(scope)).toContainText(answer);
-  await expect(composer(scope)).toBeEnabled();
+  await expect(working(scope)).toHaveCount(0);
 }
 
 /** A chat made through the API as `who` (the panel's own flows are tried elsewhere); returns its id. */
@@ -455,10 +466,9 @@ test.describe("the assistant on an instance that has a model", () => {
     await expect(sheet(page).getByRole("button", { name: "Send", exact: true })).toBeDisabled();
     // The model did not answer and no answer is made up for it: the one assistant message is the
     // note the server wrote for a turn that stopped, which says what happened and that nothing changed.
-    const notes = thread(sheet(page)).locator(".ai-msg:not(.mine)");
-    await expect(notes).toHaveCount(1);
-    await expect(notes).toContainText("This month's AI allowance is used");
-    await expect(notes).toContainText("Nothing was changed.");
+    await expect(thread(sheet(page)).locator(".ai-msg:not(.mine)")).toHaveCount(1);
+    await expect(notes(sheet(page))).toContainText("This month's AI allowance is used");
+    await expect(notes(sheet(page))).toContainText("Nothing was changed.");
   });
 
   test("the administrator can switch the assistant off for everybody in Customize, and on again", async ({
@@ -534,6 +544,272 @@ test.describe("the assistant on an instance that has a model", () => {
     } finally {
       await api.run("root", "setting.update", { id: "instance", value: before });
     }
+  });
+
+  // A turn may take two minutes. The panel used to say one line for all of it, with no way out, and a
+  // turn that ended without an answer left nothing to press (audit UI17, Z51).
+  test("a slow answer shows what it has done so far, is stopped with one press, and can be asked again", async ({
+    page,
+    api,
+    signIn,
+  }) => {
+    test.setTimeout(60_000);
+    await signIn("sam");
+    await aiButton(page).click();
+    // The list is read at once; the scripted model then takes its time over the answer.
+    const question = `Please list the leads, then wait 40 seconds ${tag()}`;
+    await composer(sheet(page)).fill(question);
+    await composer(sheet(page)).press("Enter");
+    await expect(working(sheet(page))).toContainText("The assistant is working…");
+    // The step that is done is there while the turn still runs, and so is the time it has taken.
+    await expect(thread(sheet(page)).getByText("Look up leads", { exact: true })).toBeVisible();
+    await expect(working(sheet(page)).locator(".ai-elapsed")).toHaveText(/^\d+s$/);
+    // The field stays free, so the next question can be written meanwhile.
+    await composer(sheet(page)).fill("Half a thought");
+
+    await sheet(page).getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(working(sheet(page))).toHaveCount(0);
+    await expect(notes(sheet(page))).toHaveCount(1);
+    await expect(notes(sheet(page))).toContainText("You stopped this answer.");
+    await expect(notes(sheet(page))).toContainText("Nothing was changed.");
+    // The button that was pressed is "Send" again, and the keyboard goes on in the field.
+    await expect(composer(sheet(page))).toBeFocused();
+    await expect(composer(sheet(page))).toHaveValue("Half a thought");
+    await expect(sheet(page).getByRole("button", { name: "Send", exact: true })).toBeEnabled();
+    // The server stopped it too, long before the forty seconds: the chat says so to every reader.
+    const [c] = (await api.run("sam", "ai_session.list")).filter((x: any) => x.title === question);
+    const rows = (await api.run("sam", "ai_message.list", {
+      filter: [{ field: "session", op: "eq", value: c.id }],
+    })) as any[];
+    expect(rows.filter((m) => m.note).map((m) => m.note)).toEqual(["stopped"]);
+
+    // The same question again, with one press; what is typed stays where it is.
+    await notes(sheet(page)).getByRole("button", { name: "Try again" }).click();
+    await expect(working(sheet(page))).toBeVisible();
+    await expect(thread(sheet(page)).locator(".ai-msg.mine")).toHaveText([
+      new RegExp(question),
+      new RegExp(question),
+    ]);
+    await expect(composer(sheet(page))).toHaveValue("Half a thought");
+    await sheet(page).getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(working(sheet(page))).toHaveCount(0);
+    await expect(notes(sheet(page))).toHaveCount(2);
+  });
+
+  test("the sheet can be closed while an answer is on its way, and the answer is there when it opens again", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("sam");
+    await aiButton(page).click();
+    await composer(sheet(page)).fill(`Please wait 5 seconds ${tag()}`);
+    await composer(sheet(page)).press("Enter");
+    await expect(working(sheet(page))).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    // The page underneath is free meanwhile; the panel says that the turn still runs, then its answer.
+    await aiButton(page).click();
+    await expect(working(sheet(page))).toBeVisible();
+    await expect(thread(sheet(page))).toContainText(FAKE_ANSWER);
+    await expect(working(sheet(page))).toHaveCount(0);
+  });
+
+  test("a turn that fails says why, and is asked again with one press", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("sam");
+    await aiButton(page).click();
+    await say(sheet(page), `Which unknown model is this ${tag()}?`, "does not know the model");
+    // The sentence is said once, in the thread, where it stays; no second one lies over the composer.
+    await expect(notes(sheet(page))).toHaveCount(1);
+    await expect(notes(sheet(page))).toContainText("An administrator must set it.");
+    await expect(sheet(page).locator(".ai-problem")).toHaveCount(0);
+    await notes(sheet(page)).getByRole("button", { name: "Try again" }).click();
+    await expect(notes(sheet(page))).toHaveCount(2);
+    await expect(thread(sheet(page)).locator(".ai-msg.mine")).toHaveCount(2);
+    // Only the newest one can be asked again.
+    await expect(thread(sheet(page)).getByRole("button", { name: "Try again" })).toHaveCount(1);
+  });
+
+  // On a wide screen the sheet grew with what was in it, and on a narrow one the page did, so a long
+  // conversation pushed the message field off the screen.
+  test("a very long answer is read from its question, with the message field in reach in the sheet and on the page, at every width", async ({
+    page,
+    signIn,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn("sam");
+    await aiButton(page).click();
+    await say(sheet(page), `Tell me something short ${tag()}`, FAKE_ANSWER);
+    const question = `Tell me something very long ${tag()}`;
+    await say(sheet(page), question, "Paragraph 40.");
+    const asked = thread(sheet(page)).locator(".ai-msg.mine", { hasText: question });
+    const below = (await asked.boundingBox())!.y - (await thread(sheet(page)).boundingBox())!.y;
+    expect(below, "the question is at the top of the thread").toBeGreaterThanOrEqual(0);
+    expect(below).toBeLessThan(40);
+    await expect(thread(sheet(page)).getByText(/^Paragraph 1\./)).toBeInViewport();
+
+    const inReach = async (scope: Page | Locator, where: string) => {
+      const send = scope.getByRole("button", { name: "Send", exact: true });
+      await expect(composer(scope), where).toBeInViewport({ ratio: 1 });
+      await expect(send, where).toBeInViewport({ ratio: 1 });
+      // The end of the answer is reached in the thread's own box.
+      await thread(scope).evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await expect(thread(scope).getByText(/^Paragraph 40\./), where).toBeInViewport();
+      await expect(composer(scope), where).toBeInViewport({ ratio: 1 });
+    };
+    const widths = [1280, 768, 375];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await inReach(sheet(page), `the sheet at ${width} px`);
+    }
+    // The same chat on the page, which takes the place of the sheet.
+    await page.goto("/#/ai");
+    await expect(sheet(page)).toHaveCount(0);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await inReach(page, `the page at ${width} px`);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+        `the page itself does not scroll at ${width} px`,
+      ).toBeLessThanOrEqual(0);
+    }
+  });
+
+  test("the keyboard is in the message field when the panel opens and back where it was when it closes", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("sam");
+    // From the button.
+    await aiButton(page).focus();
+    await page.keyboard.press("Enter");
+    await expect(composer(sheet(page))).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(aiButton(page)).toBeFocused();
+    // From wherever the person is, with the shortcut.
+    const account = page.getByRole("button", { name: "Account", exact: true });
+    await account.focus();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(composer(sheet(page))).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+j");
+    await expect(sheet(page)).toHaveCount(0);
+    await expect(account).toBeFocused();
+    // A new chat and an opened one go on in the field too, with no mouse.
+    await page.keyboard.press("ControlOrMeta+j");
+    const question = `What does the Avocet file say ${tag()}?`;
+    await say(sheet(page), question, FAKE_ANSWER);
+    await sheet(page).getByRole("button", { name: "New chat", exact: true }).press("Enter");
+    await expect(sheet(page).getByRole("heading", { name: "How can I help?" })).toBeVisible();
+    await expect(composer(sheet(page))).toBeFocused();
+    await sheet(page).getByRole("button", { name: "Chat history" }).press("Enter");
+    await history(sheet(page)).getByRole("button", { name: question, exact: true }).press("Enter");
+    await expect(thread(sheet(page))).toContainText(question);
+    await expect(composer(sheet(page))).toBeFocused();
+  });
+});
+
+// The panel in a hand: what a first look offers, an answer with a table wider than the screen, what can
+// be done with an answer, and the history. `isMobile` and `hasTouch` make the browser a phone's.
+test.describe("the assistant on a phone", () => {
+  test.use({
+    baseURL: aiUrl(),
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("an empty chat offers questions about the person's own apps; an answer's table scrolls in its own box, and the answer is copied and followed to its records", async ({
+    page,
+    signIn,
+  }) => {
+    // What is copied is recorded, not put on the clipboard of the machine that runs the test.
+    await page.addInitScript(() => {
+      const copied: string[] = [];
+      Object.assign(globalThis, { copied });
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text: string) => void copied.push(text) },
+      });
+    });
+    await signIn("sam");
+    await aiButton(page).tap();
+    // Sam sells: he is asked about leads and quotes, and not about the invoices he may not see.
+    const ideas = sheet(page).getByRole("list", { name: "Ideas to start with" });
+    await expect(ideas.getByRole("button")).toHaveText([
+      "Show my open leads as a table",
+      "Which quotes are still waiting for an answer?",
+      "What can you help me with?",
+    ]);
+    // On a touch screen the keyboard stays down until it is asked for: it would cover half of this.
+    await expect(composer(sheet(page))).not.toBeFocused();
+
+    await ideas.getByRole("button", { name: "Show my open leads as a table" }).tap();
+    const table = thread(sheet(page)).getByRole("table");
+    await expect(table).toBeVisible();
+    await expect(working(sheet(page))).toHaveCount(0);
+    // Six columns do not fit a phone: the table moves sideways in its own box and the screen does not.
+    // An amount keeps its currency beside it, and no row is more than two lines high.
+    const box = await thread(sheet(page))
+      .getByRole("group", { name: "Table" })
+      .evaluate((el) => ({
+        wide: el.scrollWidth,
+        shown: el.clientWidth,
+        lines: [...el.querySelectorAll("tbody tr")].map((tr) =>
+          [...tr.children].map((td) => {
+            const text = document.createRange();
+            text.selectNodeContents(td);
+            return new Set([...text.getClientRects()].map((r) => Math.round(r.top))).size;
+          }),
+        ),
+      }));
+    expect(box.wide).toBeGreaterThan(box.shown);
+    expect(box.lines.map((cells) => cells[3])).toEqual([1, 1, 1]);
+    expect(Math.max(...box.lines.flat())).toBeLessThanOrEqual(2);
+    expect(await layoutProblems(page)).toEqual([]);
+
+    // The answer is taken along as it was written, so it is still a table where it is pasted.
+    await thread(sheet(page)).getByRole("button", { name: "Copy", exact: true }).tap();
+    await expect(thread(sheet(page)).getByRole("button", { name: "Copied" })).toBeVisible();
+    const copied = await page.evaluate(() => (globalThis as any).copied as string[]);
+    expect(copied).toHaveLength(1);
+    expect(copied[0]).toContain("| Acme renewal | Erika Example |");
+
+    // And it leads to what it was read from; the sheet gives way to the page.
+    const records = thread(sheet(page)).getByRole("list", { name: "Records behind this answer" });
+    await records.getByRole("link", { name: "Leads" }).tap();
+    await expect(page).toHaveURL(/#\/crm\/lead$/);
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test("the history fills the sheet, every control is big enough for a finger, and choosing a chat shows it", async ({
+    page,
+    api,
+    signIn,
+  }) => {
+    const n = tag();
+    const question = `When does the Lapwing contract end ${n}, and who has to be told about it before then?`;
+    await chat(api, "sam", question);
+    const title = `${question.slice(0, 60)}...`;
+    await signIn("sam");
+    await aiButton(page).tap();
+    await sheet(page).getByRole("button", { name: "Chat history" }).tap();
+    const list = history(sheet(page));
+    const row = list.getByRole("button", { name: title, exact: true });
+    await expect(row).toBeVisible();
+    await expect(thread(sheet(page))).toBeHidden();
+    expect(await layoutProblems(page)).toEqual([]);
+    const small = (await audit(page)).small.filter((x) => !x.inline);
+    expect(small, `under ${TOUCH} px`).toEqual([]);
+
+    await row.tap();
+    await expect(thread(sheet(page))).toContainText(question);
+    await expect(list).toBeHidden();
+    // The chat has the focus, not the field: no keyboard comes up over what was opened to be read.
+    await expect(thread(sheet(page))).toBeFocused();
+    await expect(sheet(page).getByRole("button", { name: "Chat history" })).toBeVisible();
   });
 });
 
@@ -661,6 +937,8 @@ test.describe("the page of the assistant on a narrow screen", () => {
     const toggle = page.getByRole("button", { name: "Chat history", exact: true });
     await expect(toggle).toBeVisible();
     await expect(history(page)).toBeHidden();
+    // The page is the assistant's own: no menu of its tables beside it, whose links all led back here.
+    await expect(page.getByRole("navigation", { name: "AI assistant menu" })).toHaveCount(0);
     await toggle.click();
     await expect(history(page)).toBeVisible();
     const row = history(page).getByRole("button", { name: question, exact: true });

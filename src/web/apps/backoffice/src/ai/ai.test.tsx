@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import { SignIn } from "../SignIn.tsx";
-import { TopBar } from "../Chrome.tsx";
+import { Palette, TopBar } from "../Chrome.tsx";
 import { AiEntry, AiPage } from "./AiEntry.tsx";
 import { MESSAGE_PAGE, SESSION_PAGE } from "./aiApi.ts";
 import { AiSettings } from "./AiSettings.tsx";
@@ -1801,6 +1801,36 @@ describe("the account menu", () => {
   it("offers nothing when the assistant is off", async () => {
     status = { enabled: false, configured: false, autonomy: 2 };
     expect((await items("tok")).some((el) => el.textContent?.includes("AI assistant"))).toBe(false);
+  });
+});
+
+// Every address of the assistant is its one page, so a link to a list of its tables, to a new chat or to
+// a chat that the palette found would open that page and nothing else.
+describe("the command palette", () => {
+  it("offers no list of the assistant's tables and does not search them", async () => {
+    const model = (name: string) => ({
+      name,
+      can_create: true,
+      fields: [{ name: "title", kind: "text" }],
+      actions: [],
+    });
+    const app = (id: string, name: string, model_: string) =>
+      ({ id, name, color: "#000", module: { id, name, models: [model(model_)] } }) as never;
+    await mount(
+      <Palette
+        apps={[app("ai", "AI assistant", "ai_session"), app("crm", "CRM", "lead")]}
+        data={{ token: "tok", store: { cached: () => undefined, peek: () => undefined } } as never}
+        onClose={() => {}}
+      />,
+    );
+    const hits = () =>
+      [...document.querySelectorAll(".palette [role=option]")].map((x) => x.textContent);
+    typeInto(q<HTMLInputElement>(".palette input")!, "new");
+    await act(async () => new Promise((r) => setTimeout(r, 200)));
+    expect(hits().some((x) => /lead/i.test(x ?? ""))).toBe(true);
+    expect(hits().filter((x) => /session|assistant/i.test(x ?? ""))).toEqual([]);
+    expect(calls.some((c) => c.command === "ai_session.search")).toBe(false);
+    expect(calls.some((c) => c.command === "lead.search")).toBe(true);
   });
 });
 

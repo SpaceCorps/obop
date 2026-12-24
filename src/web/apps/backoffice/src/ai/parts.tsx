@@ -249,6 +249,8 @@ export function Message({
   const ids = [...new Set([...(m.plan_ids ?? []), ...(mine ? [] : planCalls(m))])];
   const calls = m.tool_calls ?? [];
   const silent = !mine && !m.content.trim() && calls.length === 0 && ids.length === 0;
+  /** An answer can be taken along; what the server wrote for a turn without one is no answer. */
+  const copied = last && !mine && !m.note && m.content.trim() !== "";
   const said = <span className="sr-only">{mine ? t("You said:") : t("Assistant said:")}</span>;
   return (
     <div className={`ai-msg ${mine ? "mine" : "theirs"}`}>
@@ -267,10 +269,10 @@ export function Message({
       {ids.map((id) => (
         <ProposalCard key={id} planId={id} state={plans?.[id]} />
       ))}
-      {!live && <Records records={records} />}
-      {last && !live && !m.note && m.content.trim() && (
+      {!live && (records.length > 0 || copied) && (
         <div className="ai-msg-acts">
-          <CopyButton text={text} />
+          <Records records={records} />
+          {copied && <CopyButton text={text} />}
         </div>
       )}
     </div>

@@ -115,7 +115,7 @@ describe("the server's sentences about a turn", () => {
     ]) {
       expect(source("turn.rs")).toContain(added);
       expect(answerText(`So far:\n\n${added}`)).toMatch(
-        /^So far:\n\n\[(Die Antwort|Der Assistent) /,
+        /^So far:\n\n\*(Die Antwort|Der Assistent) [^*]+\*$/,
       );
     }
   });

@@ -158,7 +158,10 @@ export function noticeText(sentence: string, status = ""): string {
   return said;
 }
 
-/** What the server adds to an answer, in brackets (`turn.rs`), in the person's language. */
+/**
+ * What the server adds to an answer, in brackets (`turn.rs`): said in the person's language and drawn
+ * in italics, so that it reads as a remark about the answer and not as part of it.
+ */
 const ADDED: readonly [string, () => string][] = [
   [
     "The answer was cut off at the length limit. Ask me to continue, or narrow the request.",
@@ -171,7 +174,7 @@ const ADDED: readonly [string, () => string][] = [
   ],
 ];
 export const answerText = (content: string): string =>
-  ADDED.reduce((text, [said, say]) => text.replace(`[${said}]`, () => `[${say()}]`), content);
+  ADDED.reduce((text, [said, say]) => text.replace(`[${said}]`, () => `*${say()}*`), content);
 
 /** The names of the commands in one of the server's lists: "lead__create, invoice__post". */
 const named = (list: string) => list.split(", ").map(commandName).join(", ");

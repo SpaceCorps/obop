@@ -197,7 +197,8 @@ export function AiPanel({
     const asked = el?.querySelectorAll<HTMLElement>(".ai-msg.mine");
     const last = asked?.[asked.length - 1];
     if (!el || !last) return 0;
-    return Math.min(last.offsetTop - el.offsetTop - 12, el.scrollHeight - el.clientHeight);
+    // Counted from the top of the thread, which is what its messages are placed in (ai.css).
+    return Math.min(last.offsetTop - 12, el.scrollHeight - el.clientHeight);
   };
   const lastId = messages[messages.length - 1]?.id;
   useLayoutEffect(() => {
@@ -494,7 +495,10 @@ export function AiPanel({
       onMore={moreChats !== null ? () => void loadMoreChats() : undefined}
       moreBusy={loadingChats}
       onQuery={setQuery}
-      onOpen={(id) => void open(id)}
+      onOpen={(id) => {
+        void open(id);
+        land();
+      }}
       onRename={(id, title) => void change(sessionRename(token, id, title))}
       onArchive={(id, a) => void change(sessionArchive(token, id, a))}
       onDelete={(id) =>

@@ -356,6 +356,9 @@ export function App() {
     [modules, settings, isAdmin, lang, locale],
   );
   const app = apps.find((a) => a.id === route.app);
+  // The generated menu of the open app. Customize and the assistant bring a way around of their own:
+  // every address of the assistant is its one page, so a menu of its models would lead nowhere.
+  const menuApp = app && app.id !== "customize" && app.id !== AI_PAGE ? app : undefined;
   // Everyone may set their own theme and read the brand book, and a holder of mail.admin may open
   // the Mail tab (docs/spec/mail.md 1); the rest of Customize is for admins.
   const personalCustomize =
@@ -487,7 +490,7 @@ export function App() {
           current={app}
           email={email}
           menuOpen={menu}
-          hasMenu={!!app && app.id !== "customize"}
+          hasMenu={!!menuApp}
           onMenu={() => setMenu(!menu)}
           onLauncher={() => setLauncher(true)}
           onPalette={() => setPalette(true)}
@@ -499,16 +502,16 @@ export function App() {
           onSettings={applySettings}
         />
         <div className="workspace">
-          {app && app.id !== "customize" && (
+          {menuApp && (
             <nav
               id="app-menu"
               className={`sidebar${menu ? " open" : ""}`}
-              aria-label={t("{app} menu", { app: app.name })}
+              aria-label={t("{app} menu", { app: menuApp.name })}
               onClick={() => setMenu(false)}
             >
               <div className="side-head">
-                <AppIcon app={app} size={32} />
-                <strong>{app.name}</strong>
+                <AppIcon app={menuApp} size={32} />
+                <strong>{menuApp.name}</strong>
               </div>
               {ext.nav ?? (
                 <>
@@ -516,7 +519,7 @@ export function App() {
                     <NavEntry key={l.key} link={l} />
                   ))}
                   <AppNav
-                    app={app}
+                    app={menuApp}
                     route={route}
                     current={!extPage && !isOverview(route) && !atHome ? model?.name : undefined}
                     overview={(!extPage || !!ext.overview) && (isOverview(route) || atHome)}

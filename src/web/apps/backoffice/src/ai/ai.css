@@ -42,8 +42,19 @@
   min-inline-size: 0;
   background: var(--surface);
 }
-.ai-page .ai-panel {
-  block-size: calc(100dvh - 3.5rem);
+/* Up to 60rem the document scrolls, not the page's panel (style.css). A conversation scrolls in its own
+   box there too, so that the message field stays in reach under a long one: the panel is as tall as
+   what the bar (3.5rem), and on a tablet the page's margin and frame, leave of the screen. */
+@media (max-width: 60rem) {
+  .ai-page .ai-panel {
+    flex: none;
+    block-size: calc(100dvh - 4.25rem - 2px);
+  }
+}
+@media (max-width: 40rem) {
+  .ai-page .ai-panel {
+    block-size: calc(100dvh - 3.5rem);
+  }
 }
 .ai-head {
   display: flex;
@@ -90,7 +101,9 @@
 /* On a narrow screen "New chat" is its plus sign alone (it keeps its name for a screen reader). */
 @media (max-width: 30rem) {
   .ai-new {
-    padding-inline: var(--space-2);
+    inline-size: 2.75rem;
+    padding-inline: 0;
+    justify-content: center;
   }
   /* The sheet is as wide as the screen here, so the full page would show nothing more. */
   .ai-new-label,
@@ -224,6 +237,15 @@
   padding-inline: var(--space-4);
   padding-block-end: var(--space-1);
 }
+@media (pointer: coarse) {
+  .ai-session,
+  .ai-archived-switch .linkbtn {
+    min-block-size: 2.75rem;
+  }
+  .ai-session {
+    justify-content: center;
+  }
+}
 .ai-more,
 .ai-older {
   display: flex;
@@ -232,7 +254,10 @@
 }
 
 /* ---------- Conversation ---------- */
+/* Positioned, so that what is only read aloud in it ("You said:") scrolls and is cut with it: placed in
+   the page instead, it made the page itself as long as the conversation. */
 .ai-thread {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   display: flex;
@@ -339,13 +364,34 @@
   max-inline-size: 18rem;
   background: var(--surface);
 }
+.ai-md .md-table th {
+  text-align: start;
+}
+/* A column set to the right holds amounts: the currency stays beside its number. */
+.ai-md .md-table :is(th, td)[style*="right"] {
+  white-space: nowrap;
+}
+/* On a phone four columns do not fit, however their words are cut. They take the width they want and
+   the table scrolls, so that a row is two lines high and not six. */
+@media (max-width: 40rem) {
+  .ai-md .md-table table:has(th:nth-child(4)) {
+    inline-size: max-content;
+  }
+  .ai-md .md-table :is(th, td) {
+    max-inline-size: 12rem;
+  }
+}
 .ai-md pre {
   background: var(--surface);
 }
+/* What can be done with an answer: the records behind it, then the copy button, on one line while
+   there is room. */
 .ai-msg-acts {
   display: flex;
-  gap: var(--space-1);
-  margin-block-start: calc(-1 * var(--space-1));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  max-inline-size: 100%;
 }
 .ai-records {
   display: flex;
@@ -440,15 +486,16 @@
 .ai-working small {
   flex-basis: 100%;
 }
-/* On the wide page the conversation is a column that can be read, not lines across the screen. */
+/* On the wide page the conversation is a column that can be read, not lines across the screen. What
+   stands under it has the gutter of the panel inside its own box. */
 .ai-page .ai-thread > *,
 .ai-page .ai-chat > :not(.ai-thread) {
   inline-size: 100%;
   max-inline-size: 52rem;
   margin-inline: auto;
 }
-.ai-page .ai-chat > .ai-composer {
-  max-inline-size: 54rem;
+.ai-page .ai-chat > :not(.ai-thread) {
+  max-inline-size: calc(52rem + 2 * var(--space-4));
 }
 
 /* Steps: the tool calls of a turn, folded. */
@@ -462,6 +509,11 @@
 }
 .ai-steps summary:focus-visible {
   outline: 2px solid var(--focus);
+}
+@media (pointer: coarse) {
+  .ai-steps summary {
+    padding-block: 0.8rem;
+  }
 }
 .ai-steps ol {
   margin: var(--space-1) 0 0;
@@ -571,6 +623,7 @@
   inline-size: 100%;
   min-block-size: 3.5rem;
   max-block-size: 10rem;
+  field-sizing: content;
   resize: vertical;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
@@ -584,6 +637,12 @@
 }
 .ai-composer textarea:disabled {
   cursor: not-allowed;
+}
+/* It grows with its text; the handle is for a mouse. */
+@media (pointer: coarse) {
+  .ai-composer textarea {
+    resize: none;
+  }
 }
 .ai-composer-bar {
   display: flex;
