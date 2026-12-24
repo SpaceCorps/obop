@@ -35,7 +35,7 @@ description = "En begäran om att en person ska signera ett dokument"
 
 [labels.sv.model.sign_request.field.template_id]
 label = "Mall"
-description = "Dokumentmallen som skickas; tom för en begäran om ett dokument i Dokument"
+description = "Dokumentmallen som skickas; tom när begäran gäller ett dokument i Dokument"
 
 [labels.sv.model.sign_request.field.document_id]
 label = "Dokument"
@@ -43,7 +43,7 @@ description = "PDF:en i Dokument som undertecknaren läser och signerar; när be
 
 [labels.sv.model.sign_request.field.no_document]
 label = "Utan dokument"
-description = "Om begäran inte gäller ett dokument i Dokument; en sådan begäran ser alla som får läsa begäranden, en begäran om ett dokument bara de som får se det dokumentet"
+description = "Om begäran inte gäller ett dokument i Dokument; en sådan begäran ser alla som får läsa begäranden, medan en begäran som gäller ett dokument bara syns för dem som får se dokumentet"
 
 [labels.sv.model.sign_request.field.title]
 label = "Titel"
@@ -59,7 +59,7 @@ description = "Namn på personen som ska signera"
 
 [labels.sv.model.sign_request.field.signer_email]
 label = "Undertecknarens e-post"
-description = "Undertecknarens e-postadress; valfri, inget e-postmeddelande skickas för en begäran om ett dokument"
+description = "Undertecknarens e-postadress; valfri, inget e-postmeddelande skickas när begäran gäller ett dokument"
 
 [labels.sv.model.sign_request.field.sent_on]
 label = "Skickad den"
@@ -91,7 +91,7 @@ description = "Var signaturen finns; typed:NAMN för ett namn som skrivits via e
 
 [labels.sv.model.sign_request.field.document_hash]
 label = "Dokumentets hashvärde"
-description = "SHA-256-hash (hex) av filen som skickades för signering; sätts när en begäran om ett dokument skickas. Posten är inte manipulationssäker: en administratör eller den som kan skriva i databasen kan ändra den"
+description = "SHA-256-hash (hex) av filen som skickades för signering; sätts när en begäran som gäller ett dokument skickas. Posten är inte manipulationssäker: en administratör eller den som kan skriva i databasen kan ändra den"
 
 [labels.sv.model.sign_request.field.document_file]
 label = "Sparad kopia"
@@ -136,12 +136,12 @@ done = "Skickad till undertecknaren"
 
 [labels.sv.model.sign_request.action.sign]
 label = "Markera som signerad"
-description = "Registrera för hand att undertecknaren har signerat; bara för en begäran utan dokument, eftersom en begäran om ett dokument signeras av undertecknaren via länken"
-confirm = "Registrera att undertecknaren har signerat? En begäran om ett dokument signeras i stället via sin signeringslänk."
+description = "Registrera för hand att undertecknaren har signerat; bara för en begäran utan dokument, eftersom undertecknaren själv signerar via länken när begäran gäller ett dokument"
+confirm = "Registrera att undertecknaren har signerat? En begäran som gäller ett dokument signeras i stället via sin signeringslänk."
 done = "Markerad som signerad"
 
 [labels.sv.model.sign_request.action.sign.assert.document_request]
-message = "En begäran om ett dokument signeras av undertecknaren via länken; den kan inte markeras som signerad för hand"
+message = "En begäran som gäller ett dokument signeras av undertecknaren via länken; den kan inte markeras som signerad för hand"
 
 [labels.sv.model.sign_request.action.decline]
 label = "Avböj"
@@ -157,7 +157,7 @@ done = "Markerad som utgången"
 
 [labels.sv.model.sign_request.action.send_document]
 label = "Skicka dokument"
-description = "Skicka en begäran om ett dokument i Dokument: tar PDF:ens SHA-256, sparar en exakt kopia och flyttar begäran till skickad; skapa därefter signeringslänken"
+description = "Skicka en begäran som gäller ett dokument i Dokument: tar PDF:ens SHA-256, sparar en exakt kopia och flyttar begäran till skickad; skapa därefter signeringslänken"
 done = "Skickad. Skapa signeringslänken härnäst."
 
 [labels.sv.model.sign_link]
@@ -213,7 +213,7 @@ description = "En länk till den signerade kopian av ett dokument: den PDF som s
 
 [labels.sv.model.sign_copy_link.field.document_id]
 label = "Dokument"
-description = "Dokumentet vars signerade kopia länken öppnar; varje begäran om dokumentet måste vara signerad"
+description = "Dokumentet vars signerade kopia länken öppnar; varje begäran som gäller dokumentet måste vara signerad"
 
 [labels.sv.model.sign_copy_link.field.document_hash]
 label = "Filens hash (SHA-256)"

@@ -21,7 +21,7 @@ description = "Användarnamn för personen som begär ersättning; den som skapa
 
 [labels.sv.model.expenses_expense.field.submitted_by]
 label = "Inskickat av"
-description = "Användarnamn för den som skickade in utlägget, registreras av åtgärden Skicka in; den personen får inte heller godkänna det, såvida inte självgodkännande är tillåtet"
+description = "Användarnamn för den som skickade in utlägget, registreras av åtgärden Skicka in; den personen får inte heller godkänna det, om det inte är tillåtet att godkänna egna utlägg"
 
 [labels.sv.model.expenses_expense.field.spent_on]
 label = "Datum"

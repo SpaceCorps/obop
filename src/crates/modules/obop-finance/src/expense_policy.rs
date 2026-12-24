@@ -93,7 +93,7 @@ pub fn refusal_text(lang: Option<&str>) -> &'static str {
             "Teit tämän kulukorvauksen itse, joten jonkun toisen on hyväksyttävä se. Ylläpitäjä voi sallia oman hyväksynnän kulujen asetuksissa."
         }
         Some("sv") => {
-            "Du har själv gjort det här utlägget, så någon annan måste godkänna det. En administratör kan tillåta självgodkännande i inställningarna för utlägg."
+            "Du har själv lagt in det här utlägget, så någon annan måste godkänna det. En administratör kan tillåta att man godkänner egna utlägg i inställningarna för utlägg."
         }
         Some("es") => {
             "Usted hizo esta solicitud de gastos, así que otra persona debe aprobarla. Un administrador puede permitir la autoaprobación en los ajustes de gastos."
@@ -130,7 +130,7 @@ pub fn frozen_employee_text(lang: Option<&str>) -> &'static str {
             "Lähetetyn kulukorvauksen henkilöä ei voi enää muuttaa. Hylkää korvaus ja tee uusi, jos se on väärin."
         }
         Some("sv") => {
-            "Personen på ett inskickat utlägg kan inte längre ändras. Avslå utlägget och gör ett nytt om det är fel."
+            "Den anställda på ett inskickat utlägg kan inte längre ändras. Avslå utlägget och skapa ett nytt om det är fel."
         }
         Some("es") => {
             "La persona de una solicitud de gastos enviada ya no se puede cambiar. Rechace la solicitud y cree una nueva si es incorrecta."
