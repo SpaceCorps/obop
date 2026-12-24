@@ -14,7 +14,7 @@ description = "Nombre del departamento"
 
 [labels.es.model.hr_department.field.head]
 label = "Responsable (nombre como texto)"
-description = "Nombre del responsable del departamento como texto libre, de antes de que el responsable pudiera ser un empleado; déjelo vacío cuando Responsable esté indicado"
+description = "Nombre del responsable del departamento como texto libre, de antes de que pudiera ser un empleado; déjalo vacío cuando se indique el empleado responsable"
 
 [labels.es.model.hr_department.field.cost_centre]
 label = "Centro de coste"
@@ -31,7 +31,7 @@ description = "Nombre completo"
 
 [labels.es.model.hr_employee.field.job_title]
 label = "Cargo"
-description = "Puesto"
+description = "Cargo que ocupa la persona"
 
 [labels.es.model.hr_employee.field.work_email]
 label = "Correo electrónico de trabajo"
@@ -46,12 +46,12 @@ label = "Departamento"
 description = "El departamento al que pertenece la persona"
 
 [labels.es.model.hr_employee.field.reports_to_id]
-label = "Responde ante"
-description = "El responsable directo de la persona"
+label = "Responsable directo"
+description = "El empleado del que depende directamente la persona"
 
 [labels.es.model.hr_employee.field.hired_on]
 label = "Fecha de contratación"
-description = "Primer día de empleo (YYYY-MM-DD)"
+description = "Primer día de empleo (AAAA-MM-DD)"
 
 [labels.es.model.hr_employee.field.contract_type]
 label = "Tipo de contrato"
@@ -60,7 +60,7 @@ description = "Tipo de contrato: indefinido, temporal, autónomo, becario"
 [labels.es.model.hr_employee.field.contract_type.options]
 permanent = "Indefinido"
 fixed_term = "Temporal"
-contractor = "Contratista"
+contractor = "Autónomo"
 intern = "Becario"
 
 [labels.es.model.hr_employee.field.private_email]
@@ -77,11 +77,11 @@ description = "Domicilio particular"
 
 [labels.es.model.hr_employee.field.birth_date]
 label = "Fecha de nacimiento"
-description = "Fecha de nacimiento (YYYY-MM-DD)"
+description = "Fecha de nacimiento (AAAA-MM-DD)"
 
 [labels.es.model.hr_employee.field.national_id]
-label = "Documento nacional de identidad"
-description = "Documento nacional de identidad o número de la seguridad social"
+label = "Documento de identidad"
+description = "Documento de identidad o número de la Seguridad Social"
 
 [labels.es.model.hr_employee.field.emergency_contact]
 label = "Contacto de emergencia"
@@ -89,10 +89,10 @@ description = "Nombre y teléfono de la persona a la que llamar en caso de emerg
 
 [labels.es.model.hr_employee.field.salary]
 label = "Salario"
-description = "Salario bruto anual (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Salario bruto anual (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.hr_employee.field.bank_iban]
-label = "IBAN bancario"
+label = "IBAN"
 description = "Cuenta bancaria en la que se ingresa el salario"
 
 [labels.es.model.hr_employee.field.union_member]
@@ -101,7 +101,7 @@ description = "Indica si la persona está afiliada a un sindicato"
 
 [labels.es.model.hr_employee.field.work_permit_expiry]
 label = "Caducidad del permiso de trabajo"
-description = "Fecha de caducidad del permiso de trabajo, para extranjeros (YYYY-MM-DD)"
+description = "Fecha de caducidad del permiso de trabajo, para extranjeros (AAAA-MM-DD)"
 
 [labels.es.model.hr_employee.field.health_note]
 label = "Nota de salud"
@@ -109,10 +109,10 @@ description = "Condición de salud o discapacidad relevante en el lugar de traba
 
 [labels.es.model.hr_employee.field.state]
 label = "Estado"
-description = "Estado laboral: incorporación, activo, baja definitiva"
+description = "Situación laboral: en incorporación, activo, desvinculado"
 
 [labels.es.model.hr_employee.field.state.options]
-onboarding = "Incorporación"
+onboarding = "En incorporación"
 active = "Activo"
 offboarded = "Desvinculado"
 
@@ -123,37 +123,37 @@ done = "El empleado ya está activo"
 
 [labels.es.model.hr_employee.action.offboard]
 label = "Desvincular"
-description = "Cerrar el registro laboral; solo se revierte con una decisión de RR. HH."
-confirm = "¿Dar de baja a este empleado? La ficha y sus datos se conservan, y ningún paso la devuelve."
-done = "El empleado está dado de baja"
+description = "Cerrar la ficha laboral; solo se revierte con una decisión de Recursos Humanos"
+confirm = "¿Desvincular a este empleado? La ficha y sus datos se conservan. No se puede deshacer."
+done = "Empleado desvinculado"
 
 [labels.es.model.hr_leave_request]
 name = "Solicitud de ausencia"
 plural = "Ausencias"
-description = "Una solicitud de tiempo libre"
+description = "Una solicitud para ausentarse del trabajo"
 
 [labels.es.model.hr_leave_request.field.employee_id]
 label = "Empleado"
-description = "El empleado que pide tiempo libre"
+description = "El empleado que solicita la ausencia"
 
 [labels.es.model.hr_leave_request.field.leave_kind]
 label = "Tipo de ausencia"
 description = "Tipo de ausencia: retribuida, no retribuida, parental, estudios, otra"
 
 [labels.es.model.hr_leave_request.field.leave_kind.options]
-paid = "Pagado"
-unpaid = "No retribuido"
+paid = "Retribuida"
+unpaid = "No retribuida"
 parental = "Parental"
 study = "Estudios"
-other = "Otro"
+other = "Otra"
 
 [labels.es.model.hr_leave_request.field.start_on]
 label = "Fecha de inicio"
-description = "Primer día de ausencia (YYYY-MM-DD)"
+description = "Primer día de ausencia (AAAA-MM-DD)"
 
 [labels.es.model.hr_leave_request.field.end_on]
 label = "Fecha de fin"
-description = "Último día de ausencia (YYYY-MM-DD)"
+description = "Último día de ausencia (AAAA-MM-DD)"
 
 [labels.es.model.hr_leave_request.field.days]
 label = "Días"
@@ -168,7 +168,7 @@ label = "Baja por enfermedad"
 description = "Indica si la ausencia se debe a una enfermedad"
 
 [labels.es.model.hr_leave_request.field.medical_note]
-label = "Nota médica"
+label = "Justificante médico"
 description = "Referencia del certificado médico, si lo hay"
 
 [labels.es.model.hr_leave_request.field.state]
@@ -177,14 +177,14 @@ description = "Estado de la solicitud: borrador, solicitada, aprobada, rechazada
 
 [labels.es.model.hr_leave_request.field.state.options]
 draft = "Borrador"
-requested = "Solicitado"
-approved = "Aprobado"
-refused = "Rechazado"
+requested = "Solicitada"
+approved = "Aprobada"
+refused = "Rechazada"
 
 [labels.es.model.hr_leave_request.action.request]
 label = "Solicitar"
 description = "Enviar la solicitud al responsable"
-done = "Enviado para aprobación"
+done = "Enviada para su aprobación"
 
 [labels.es.model.hr_leave_request.action.approve]
 label = "Aprobar"
@@ -209,13 +209,13 @@ description = "Nombre de usuario al que pertenece la solicitud, fijado solo por 
 message = "El último día de la ausencia es anterior a su primer día"
 
 [labels.es.model.hr_leave_request.action.request.assert.days_given]
-message = "Indique el número de días laborables de la ausencia"
+message = "Indica el número de días laborables de la ausencia"
 
 [labels.es.model.hr_leave_request.action.approve.assert.dates_in_order]
 message = "El último día de la ausencia es anterior a su primer día"
 
 [labels.es.model.hr_leave_request.action.approve.assert.days_given]
-message = "Indique el número de días laborables de la ausencia"
+message = "Indica el número de días laborables de la ausencia"
 
 [labels.es.model.hr_department.field.head_id]
 label = "Responsable del departamento"
@@ -223,7 +223,7 @@ description = "El empleado que dirige el departamento"
 
 [labels.es.model.hr_employee.field.user]
 label = "Usuario de obop"
-description = "El nombre de usuario de obop (inicio de sesión) de la persona, si tiene uno: las ausencias presentadas para este empleado pertenecen a ese usuario, y una nueva solicitud de ausencia de ese usuario empieza en este empleado"
+description = "El nombre de usuario de obop (inicio de sesión) de la persona, si lo tiene: las ausencias presentadas para este empleado pertenecen a ese usuario, y una nueva solicitud de ausencia de ese usuario se abre con este empleado. Un usuario corresponde como máximo a un empleado"
 
 [labels.es.model.hr_employee.filter.active]
 label = "Activos"
@@ -247,16 +247,16 @@ label = "No rechazadas"
 label = "Trabajo"
 
 [labels.es.model.hr_employee.section.employment]
-label = "Empleo"
+label = "Contratación"
 
 [labels.es.model.hr_employee.section.private]
-label = "Privado"
+label = "Datos personales"
 
 [labels.es.model.hr_employee.section.pay]
 label = "Retribución"
 
 [labels.es.model.hr_employee.section.sensitive]
-label = "Confidencial"
+label = "Datos sensibles"
 
 [labels.es.model.hr_leave_request.section.leave]
 label = "Ausencia"

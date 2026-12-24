@@ -1,12 +1,12 @@
 [labels.es.module]
 name = "Paneles de control"
-description = "Paneles de control y sus widgets guardados como datos, para que una interfaz los muestre. Un panel es privado para su propietario (y dashboards.manager) salvo que se comparta. Un widget define tipo, modelo, campo de medida, agregación (contar o sumar), agrupación, periodo, filtro y posición. El paquete solo guarda la definición; no comprueba que existan el modelo o los campos y no calcula nada."
-summary = "Paneles y widgets guardados como datos, para que el backoffice los muestre como KPI, gráficos y tablas."
+description = "Paneles de control y sus tarjetas, guardados como datos para que una interfaz los muestre. Un panel es privado para su propietario (y dashboards.manager) salvo que se comparta. Una tarjeta define tipo, modelo, campo de medida, agregación (contar o sumar), agrupación, periodo, filtro y posición. El paquete solo guarda la definición; no comprueba que existan el modelo o los campos y no calcula nada."
+summary = "Paneles y tarjetas guardados como datos, para que el back office los muestre como KPI, gráficos y tablas."
 
 [labels.es.model.dashboards_dashboard]
 name = "Panel de control"
 plural = "Paneles de control"
-description = "Un panel de control: una colección ordenada de widgets con título"
+description = "Un panel de control: un conjunto ordenado de tarjetas, con título"
 
 [labels.es.model.dashboards_dashboard.field.title]
 label = "Título"
@@ -22,7 +22,7 @@ description = "Qué muestra el panel y para quién"
 
 [labels.es.model.dashboards_dashboard.field.shared]
 label = "Compartido"
-description = "Indica si lo ve todo el que puede leer paneles (y sus tarjetas) o solo el propietario y dashboards.manager; el servidor lo aplica"
+description = "Indica si pueden ver el panel (y sus tarjetas) todos los que pueden leer paneles, o solo el propietario y dashboards.manager; el servidor lo aplica"
 
 [labels.es.model.dashboards_dashboard.field.position]
 label = "Posición"
@@ -35,7 +35,7 @@ description = "Una tarjeta de un panel, definida por lo que lee y cómo lo agreg
 
 [labels.es.model.dashboards_widget.field.dashboard_id]
 label = "Panel de control"
-description = "El panel en el que está el widget"
+description = "El panel en el que está la tarjeta"
 
 [labels.es.model.dashboards_widget.field.title]
 label = "Título"
@@ -74,7 +74,7 @@ description = "Campo por el que dividir el resultado (selección, referencia o f
 
 [labels.es.model.dashboards_widget.field.period]
 label = "Periodo"
-description = "Si group_by es una fecha o una fecha y hora: el periodo por el que se cuentan sus valores (día, semana, semana ISO, mes o año); vacío significa mes"
+description = "Si group_by es una fecha o una fecha y hora: el periodo por el que se cuentan sus valores (día, semana, semana ISO, mes o año); si está vacío, mes"
 
 [labels.es.model.dashboards_widget.field.period.options]
 day = "Día"
@@ -85,7 +85,7 @@ year = "Año"
 
 [labels.es.model.dashboards_widget.field.filter]
 label = "Filtro"
-description = "Objeto JSON de nombres de campo con los valores exactos que deben cumplir los registros, por ejemplo state = paid; vacío significa todos los registros"
+description = "Objeto JSON de nombres de campo con los valores exactos que deben cumplir los registros, por ejemplo state = paid; si está vacío, todos los registros"
 
 [labels.es.model.dashboards_widget.field.position]
 label = "Posición"

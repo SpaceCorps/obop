@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Personalizar"
-summary = "Personaliza la instancia: tema, aplicaciones, módulos y el marketplace."
+summary = "Personaliza la instancia: tema, aplicaciones, módulos y mercado."
 
 [labels.es.model.module]
 name = "Módulo"
@@ -76,7 +76,7 @@ description = "Instalar un módulo del mercado por su id, con las dependencias q
 
 [labels.es.model.setting]
 name = "Ajuste"
-description = "Ajustes de toda la instancia como un objeto JSON: tema, distribución del lanzador de aplicaciones, política de seguridad y otros. Cada persona los lee, los administradores los escriben; el token de una aplicación móvil no puede leerlos"
+description = "Ajustes de toda la instancia como un objeto JSON: tema, distribución del lanzador de aplicaciones, política de seguridad y otros. Los puede leer cualquier persona y solo los cambian los administradores; el token de una aplicación móvil no puede leerlos"
 
 [labels.es.model.setting.field.value]
 label = "Valor"
@@ -84,7 +84,7 @@ description = "Los ajustes como un objeto JSON"
 
 [labels.es.model.security_event]
 name = "Evento de seguridad"
-description = "Un evento de seguridad del inicio de sesión: activación de la autenticación en dos pasos, uso de un código de recuperación, restablecimiento o bloqueo. Solo se añade."
+description = "Un evento de seguridad del inicio de sesión: activación de la autenticación en dos pasos, claves de acceso, uso de un código de recuperación, restablecimiento o bloqueo. Solo se añaden, nunca se modifican"
 
 [labels.es.model.security_event.field.user]
 label = "Usuario"
@@ -92,7 +92,7 @@ description = "La cuenta a la que se refiere el evento"
 
 [labels.es.model.security_event.field.kind]
 label = "Evento"
-description = "Qué ocurrió: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session"
+description = "Qué ocurrió, por ejemplo enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout o limited_session"
 
 [labels.es.model.security_event.field.actor]
 label = "Realizado por"
@@ -168,7 +168,7 @@ description = "Las versiones del núcleo en las que funciona el módulo, un requ
 
 [labels.es.model.module.field.compatible]
 label = "Compatible"
-description = "Si el núcleo en ejecución cumple el requisito de núcleo"
+description = "Indica si el núcleo en ejecución cumple el requisito de núcleo"
 
 [labels.es.model.module.field.dependencies]
 label = "Dependencias"
@@ -176,7 +176,7 @@ description = "Dependencias con su requisito y cómo está cada una (una lista)"
 
 [labels.es.model.module.field.dependents]
 label = "Requerido por"
-description = "Identificadores de los módulos instalados que necesitan este (una lista)"
+description = "ID de los módulos instalados que necesitan este (una lista)"
 
 [labels.es.model.module.field.update_available]
 label = "Actualización disponible"
@@ -184,7 +184,7 @@ description = "La versión más reciente que ofrece el mercado, si la hay"
 
 [labels.es.model.module.field.installed_at]
 label = "Instalado el"
-description = "Cuándo se instaló (segundos Unix); vacío en los módulos integrados"
+description = "Cuándo se instaló (hora Unix, en segundos); vacío en los módulos integrados"
 
 [labels.es.model.module.field.installed_by]
 label = "Instalado por"
@@ -196,10 +196,10 @@ description = "Modelos, campos, acciones, pasos de aprobación y clases de datos
 
 [labels.es.model.module.field.uninstallable]
 label = "Se puede quitar"
-description = "Si se puede quitar ahora"
+description = "Indica si se puede quitar ahora"
 
 [labels.es.model.module.field.uninstall_blockers]
-label = "Retirada bloqueada por"
+label = "Impedimentos para quitarlo"
 description = "Qué impide quitarlo (una lista)"
 
 [labels.es.model.module.field.warnings]
@@ -264,7 +264,7 @@ description = "Las versiones del núcleo en las que funciona el módulo, un requ
 
 [labels.es.model.marketplace_listing.field.compatible]
 label = "Compatible"
-description = "Si el núcleo en ejecución cumple el requisito de núcleo"
+description = "Indica si el núcleo en ejecución cumple el requisito de núcleo"
 
 [labels.es.model.marketplace_listing.field.dependencies]
 label = "Dependencias"
@@ -272,7 +272,7 @@ description = "Dependencias con su requisito y cómo está cada una (una lista)"
 
 [labels.es.model.marketplace_listing.field.dependents]
 label = "Requerido por"
-description = "Identificadores de los módulos instalados que necesitan este (una lista)"
+description = "ID de los módulos instalados que necesitan este (una lista)"
 
 [labels.es.model.marketplace_listing.field.update_available]
 label = "Actualización disponible"
@@ -284,7 +284,7 @@ description = "Debe ser false o estar ausente: las dependencias necesarias no se
 
 [labels.es.model.marketplace_listing.field.installed]
 label = "Instalado"
-description = "Si hay una versión instalada"
+description = "Indica si hay una versión instalada"
 
 [labels.es.model.marketplace_listing.field.installed_version]
 label = "Versión instalada"
@@ -292,7 +292,7 @@ description = "La versión instalada, si la hay"
 
 [labels.es.model.marketplace_listing.field.installable]
 label = "Instalable"
-description = "Si se puede instalar aquí ahora"
+description = "Indica si se puede instalar aquí ahora"
 
 [labels.es.model.marketplace_listing.field.blockers]
 label = "Impedimentos"
@@ -304,15 +304,15 @@ description = "Lo que haría aquí la instalación de un módulo: los pasos en o
 
 [labels.es.model.module_plan.action.preview]
 label = "Vista previa"
-description = "Planifica una instalación sin ejecutarla: los pasos en orden con versiones y licencias, impedimentos y advertencias. Indica id (mercado) o manifest (texto de obop.toml)"
+description = "Planificar una instalación sin ejecutarla: los pasos en orden con versiones y licencias, impedimentos y advertencias. Indica id (mercado) o manifest (texto de obop.toml)"
 
 [labels.es.model.module_plan.field.manifest]
 label = "Manifiesto"
-description = "Entrada: el texto de un obop.toml que planificar (o id de un paquete del mercado)"
+description = "Entrada: el texto del obop.toml que se quiere planificar (o indica id para un paquete del mercado)"
 
 [labels.es.model.module_plan.field.ok]
-label = "Ejecutable"
-description = "Si el plan no tiene impedimentos"
+label = "Se puede ejecutar"
+description = "Indica si el plan no tiene impedimentos"
 
 [labels.es.model.module_plan.field.root]
 label = "Módulo"
@@ -324,7 +324,7 @@ description = "La versión del núcleo en ejecución"
 
 [labels.es.model.module_plan.field.steps]
 label = "Pasos"
-description = "Los módulos que instalar o actualizar, primero las dependencias (una lista)"
+description = "Los módulos que se instalarán o actualizarán, primero las dependencias (una lista)"
 
 [labels.es.model.module_plan.field.blockers]
 label = "Impedimentos"
@@ -336,11 +336,11 @@ description = "Notas que no impiden nada, por ejemplo una licencia propietaria (
 
 [labels.es.model.module.field.steps]
 label = "Pasos"
-description = "Los módulos que instalar o actualizar, primero las dependencias (una lista)"
+description = "Los módulos que se instalarán o actualizarán, primero las dependencias (una lista)"
 
 [labels.es.model.marketplace_listing.field.steps]
 label = "Pasos"
-description = "Los módulos que instalar o actualizar, primero las dependencias (una lista)"
+description = "Los módulos que se instalarán o actualizarán, primero las dependencias (una lista)"
 
 [labels.es.model.marketplace_listing.field.warnings]
 label = "Advertencias"
@@ -348,19 +348,19 @@ description = "Notas que no impiden nada, por ejemplo una licencia propietaria (
 
 [labels.es.model.module.field.changelog]
 label = "Registro de cambios"
-description = "Notas de la versión de esta versión"
+description = "Notas de esta versión"
 
 [labels.es.model.module.field.upgraded_at]
 label = "Actualizado el"
-description = "Cuándo se actualizó por última vez (segundos Unix); vacío si nunca"
+description = "Cuándo se actualizó por última vez (hora Unix, en segundos); vacío si nunca"
 
 [labels.es.model.module.field.rollback_version]
-label = "Versión de reversión"
+label = "Versión anterior"
 description = "La versión anterior a la última actualización, si se conserva"
 
 [labels.es.model.module.field.rollback_available]
 label = "Reversión disponible"
-description = "Si la última actualización se puede deshacer ahora"
+description = "Indica si la última actualización se puede deshacer ahora"
 
 [labels.es.model.module.field.rollback_blocker]
 label = "Impedimento de reversión"
@@ -372,7 +372,7 @@ description = "Notas de la versión que se ofrece"
 
 [labels.es.model.module.field.update_compatible]
 label = "Actualización compatible"
-description = "Si la versión que se ofrece se puede instalar aquí ahora"
+description = "Indica si la versión que se ofrece se puede instalar aquí ahora"
 
 [labels.es.model.module.field.update_blockers]
 label = "Impedimentos de la actualización"
@@ -404,39 +404,39 @@ description = "Resultado de not_loaded: los paquetes instalados que el proceso q
 
 [labels.es.model.module.action.upgrade]
 label = "Actualizar"
-description = "Actualizar un módulo instalado a la versión más reciente que ofrece el mercado, con las dependencias que necesita el plan, en una sola operación atómica. Indicar id"
+description = "Actualizar un módulo instalado a la versión más reciente que ofrece el mercado, con las dependencias que necesita el plan, en una sola operación atómica. Indica id"
 
 [labels.es.model.module.action.upgrade_all]
 label = "Actualizar todos"
-description = "Actualizar cada módulo que tenga una versión más reciente que esta instancia pueda admitir; un módulo cuya actualización está bloqueada se queda como está y se informa"
+description = "Actualizar todos los módulos que tengan una versión más reciente que esta instancia admita; un módulo cuya actualización está bloqueada se queda como está y se informa de ello"
 
 [labels.es.model.module.action.stored_limits]
 label = "Comprobar valores guardados"
-description = "Solo lectura: por cada campo con una longitud, un límite o un formato, cuántos registros hay, cuántos tienen un valor fuera de los límites aplicados ahora (fijados o endurecidos después de escribirse) y el texto guardado más largo. Indique id para ver un módulo; lee cada registro de cada modelo que examina"
+description = "Solo lectura: por cada campo con una longitud, un límite o un formato, cuántos registros hay, cuántos tienen un valor fuera de los límites que se aplican ahora (fijados o reducidos después de escribirse) y el texto guardado más largo. Indica id para ver un solo módulo; lee todos los registros de cada modelo"
 
 [labels.es.model.module.action.not_loaded]
 label = "Paquetes no cargados"
-description = "Solo lectura: los paquetes instalados que el proceso que responde no ha cargado, cada uno con el motivo, por ejemplo un módulo necesario que está apagado. Una lista vacía significa que no falta nada. Las direcciones de estado abiertas nunca lo dicen"
+description = "Solo lectura: los paquetes instalados que el proceso que responde no ha cargado, cada uno con el motivo, por ejemplo un módulo necesario que está desactivado. Una lista vacía significa que no falta nada. Las direcciones de estado abiertas nunca lo dicen"
 
 [labels.es.model.module.action.rollback]
 label = "Revertir"
-description = "Devolver un módulo a la versión anterior a su última actualización, cuando los datos lo permiten. Indicar id"
+description = "Devolver un módulo a la versión anterior a su última actualización, cuando los datos lo permiten. Indica id"
 
 [labels.es.model.marketplace_listing.field.changelog]
 label = "Registro de cambios"
-description = "Notas de la versión de esta versión"
+description = "Notas de esta versión"
 
 [labels.es.model.instance_update]
 name = "Actualización de la instancia"
-description = "La actualización de la propia instancia: la versión del núcleo en ejecución y la más reciente, si los módulos instalados encajan, y la solicitud al plano de control que ejecuta la actualización"
+description = "La actualización de la propia instancia: la versión del núcleo en ejecución y la más reciente, si los módulos instalados son compatibles, y la solicitud al plano de control que ejecuta la actualización"
 
 [labels.es.model.instance_update.field.version]
 label = "Versión"
-description = "Entrada de start: la versión publicada a la que actualizar"
+description = "Entrada de start: la versión publicada a la que se quiere actualizar"
 
 [labels.es.model.instance_update.field.skip_backup]
-label = "Omitir copia de seguridad"
-description = "Entrada de start: se marca cuando se tiene una copia de seguridad propia y aquí no se puede hacer ninguna"
+label = "Omitir la copia de seguridad"
+description = "Entrada de start: márcalo si tienes tu propia copia de seguridad y aquí no se puede hacer ninguna"
 
 [labels.es.model.instance_update.field.mode]
 label = "Modo"
@@ -452,23 +452,23 @@ description = "La versión del núcleo publicada más reciente"
 
 [labels.es.model.instance_update.field.update_available]
 label = "Actualización disponible"
-description = "Si hay publicada una versión más reciente del núcleo"
+description = "Indica si hay publicada una versión más reciente del núcleo"
 
 [labels.es.model.instance_update.field.feed]
-label = "Canal"
+label = "Canal de versiones"
 description = "De dónde se leyeron las versiones"
 
 [labels.es.model.instance_update.field.feed_error]
-label = "Error del canal"
+label = "Error del canal de versiones"
 description = "Por qué no se pudo leer el canal, si no se pudo"
 
 [labels.es.model.instance_update.field.checked_at]
 label = "Comprobado el"
-description = "Cuándo se leyó el canal (segundos Unix)"
+description = "Cuándo se leyó el canal (hora Unix, en segundos)"
 
 [labels.es.model.instance_update.field.releases]
 label = "Versiones publicadas"
-description = "Versiones publicadas, las más recientes primero, cada una con sus notas, si los módulos instalados encajan y qué la bloquea (una lista)"
+description = "Versiones publicadas, las más recientes primero, cada una con sus notas, si los módulos instalados son compatibles y qué la bloquea (una lista)"
 
 [labels.es.model.instance_update.field.dropped]
 label = "Descartadas"
@@ -512,7 +512,7 @@ description = "Ruta de la copia de seguridad hecha antes de la actualización"
 
 [labels.es.model.instance_update.field.started_at]
 label = "Iniciado el"
-description = "Cuándo se hizo la solicitud (segundos Unix)"
+description = "Cuándo se hizo la solicitud (hora Unix, en segundos)"
 
 [labels.es.model.instance_update.field.started_by]
 label = "Iniciado por"
@@ -520,23 +520,23 @@ description = "Quién hizo la solicitud"
 
 [labels.es.model.instance_update.field.finished_at]
 label = "Terminado el"
-description = "Cuándo terminó (segundos Unix)"
+description = "Cuándo terminó (hora Unix, en segundos)"
 
 [labels.es.model.instance_update.field.can_rollback]
 label = "Se puede revertir"
-description = "Si la última actualización se puede revertir mediante el plano de control"
+description = "Indica si la última actualización se puede revertir mediante el plano de control"
 
 [labels.es.model.instance_update.action.check]
 label = "Comprobar"
-description = "Leer el canal de versiones y evaluar cada versión más reciente frente a los módulos instalados; incluye el estado de la última solicitud"
+description = "Leer el canal de versiones y comprobar si cada versión más reciente es compatible con los módulos instalados; incluye el estado de la última solicitud"
 
 [labels.es.model.instance_update.action.status]
 label = "Estado"
-description = "El estado de la última solicitud de actualización, refrescado desde el plano de control mientras se ejecuta"
+description = "El estado de la última solicitud de actualización, actualizado desde el plano de control mientras se ejecuta"
 
 [labels.es.model.instance_update.action.start]
 label = "Iniciar"
-description = "Actualizar la instancia a una versión publicada del núcleo: hace una copia de seguridad y luego pide al plano de control que ejecute la actualización. Indicar version"
+description = "Actualizar la instancia a una versión publicada del núcleo: hace una copia de seguridad y luego pide al plano de control que ejecute la actualización. Indica version"
 
 [labels.es.model.instance_update.action.rollback]
 label = "Revertir"
@@ -557,11 +557,11 @@ description = "Resultado de set_groups: los grupos que la cuenta tenía antes"
 
 [labels.es.model.user_account.field.password]
 label = "Contraseña"
-description = "Entrada de add: la contraseña inicial (al menos 12 caracteres); la persona elige la suya al iniciar sesión por primera vez. Nunca se muestra"
+description = "Entrada de add: la contraseña inicial (al menos 12 caracteres); la persona debe elegir la suya al iniciar sesión por primera vez. Nunca se muestra"
 
 [labels.es.model.user_account.field.must_change_password]
 label = "Debe cambiar la contraseña"
-description = "Si la persona debe elegir una contraseña nueva en el próximo inicio de sesión"
+description = "Indica si la persona debe elegir una contraseña nueva en el próximo inicio de sesión"
 
 [labels.es.model.user_account.field.note]
 label = "Nota"
@@ -569,23 +569,23 @@ description = "Entrada de offboard: un motivo breve que se guarda en el registro
 
 [labels.es.model.user_account.field.revoked]
 label = "Revocado"
-description = "Resultado de offboard: lo que se terminó definitivamente, en palabras"
+description = "Resultado de offboard: lo que se revocó definitivamente, en palabras"
 
 [labels.es.model.user_account.field.admin]
 label = "Administrador"
-description = "Si la cuenta pertenece al grupo de administradores"
+description = "Indica si la cuenta pertenece al grupo de administradores"
 
 [labels.es.model.user_account.field.disabled]
 label = "Desactivada"
-description = "Si la cuenta está desactivada: no puede iniciar sesión y sus tokens no funcionan"
+description = "Indica si la cuenta está desactivada: no puede iniciar sesión y sus tokens no funcionan"
 
 [labels.es.model.user_account.field.offboarded]
 label = "Dada de baja"
-description = "Si la cuenta se dio de baja: desactivada, con todas las sesiones, tokens de agente y aplicaciones conectadas revocados definitivamente"
+description = "Indica si la cuenta se dio de baja: desactivada, con todas las sesiones, tokens de agente y aplicaciones conectadas revocados definitivamente"
 
 [labels.es.model.user_account.field.mfa_enabled]
-label = "Dos factores"
-description = "Si la cuenta tiene un segundo factor de inicio de sesión (una aplicación de autenticación o una clave de acceso)"
+label = "Segundo factor"
+description = "Indica si la cuenta tiene un segundo factor de inicio de sesión (una aplicación de autenticación o una clave de acceso)"
 
 [labels.es.model.user_account.field.sessions]
 label = "Sesiones"
@@ -593,27 +593,27 @@ description = "Sesiones iniciadas que siguen siendo válidas"
 
 [labels.es.model.user_account.action.add]
 label = "Añadir"
-description = "Crear una cuenta. Indique id (el nombre de usuario), password (al menos 12 caracteres) y groups. La persona elige una contraseña nueva al iniciar sesión por primera vez"
+description = "Crear una cuenta. Indica id (el nombre de usuario), password (al menos 12 caracteres) y groups. La persona debe elegir una contraseña nueva al iniciar sesión por primera vez"
 
 [labels.es.model.user_account.action.set_groups]
-label = "Establecer grupos"
-description = "Sustituir los grupos de permisos de una cuenta. Indique id y groups (la lista completa después). Surte efecto en la próxima solicitud de la cuenta. Se rechaza para grupos desconocidos y al quitar el grupo de administradores a uno mismo o al último administrador"
+label = "Definir grupos"
+description = "Sustituir los grupos de permisos de una cuenta. Indica id y groups (la lista completa que debe quedar). Surte efecto en la próxima petición de la cuenta. Se rechaza si hay grupos desconocidos o si quita el grupo de administradores a uno mismo o al último administrador"
 
 [labels.es.model.user_account.action.offboard]
 label = "Dar de baja"
-description = "Desactivar una cuenta y terminar definitivamente cada sesión, token de agente y aplicación conectada. Activarla más tarde no los devuelve. Indique id y, si quiere, note"
+description = "Desactivar una cuenta y revocar definitivamente todas sus sesiones, tokens de agente y aplicaciones conectadas. Volver a activarla no los devuelve. Indica id y, si quieres, note"
 
 [labels.es.model.user_account.action.disable]
 label = "Desactivar"
-description = "Desactivar una cuenta: no puede iniciar sesión y sus tokens dejan de funcionar hasta que se active de nuevo. Indique id"
+description = "Desactivar una cuenta: no puede iniciar sesión y sus tokens dejan de funcionar hasta que se vuelva a activar. Indica id"
 
 [labels.es.model.user_account.action.enable]
 label = "Activar"
-description = "Volver a activar una cuenta desactivada. Los accesos revocados por una baja siguen revocados. Indique id"
+description = "Volver a activar una cuenta desactivada. Los accesos revocados por una baja siguen revocados. Indica id"
 
 [labels.es.model.device]
 name = "Dispositivo"
-description = "Un teléfono o tableta en el que una aplicación móvil tiene la sesión iniciada: se crea cuando la aplicación inicia sesión y termina al revocarla. Una persona ve, renombra y revoca sus propios dispositivos; los administradores de dispositivos ven y revocan todos."
+description = "Un teléfono o tableta en el que una aplicación móvil tiene la sesión iniciada: se crea cuando la aplicación inicia sesión y termina al revocarlo. Cada persona ve, renombra y revoca sus propios dispositivos; los administradores de dispositivos, todos; la propia aplicación solo ve su dispositivo y cierra su sesión"
 
 [labels.es.model.device.field.user]
 label = "Usuario"
@@ -637,23 +637,23 @@ description = "La versión de la aplicación, tal como la indicó al iniciar ses
 
 [labels.es.model.device.field.push_token]
 label = "Token push"
-description = "La dirección del servicio push de este dispositivo. No se muestra a nadie y no se escribe en esta versión: el push no forma parte de la primera entrega móvil"
+description = "La dirección del servicio push de este dispositivo. No se muestra a nadie y esta versión no la guarda: las notificaciones push no forman parte de la primera entrega móvil"
 
 [labels.es.model.device.field.registered_at]
-label = "Sesión iniciada"
+label = "Sesión iniciada el"
 description = "Cuándo inició sesión la aplicación en este dispositivo"
 
 [labels.es.model.device.field.last_seen]
 label = "Última actividad"
-description = "Cuándo renovó el dispositivo su sesión por última vez (la hora de la última renovación, no de cada solicitud)"
+description = "Cuándo renovó el dispositivo su sesión por última vez (la hora de la última renovación, no de cada petición)"
 
 [labels.es.model.device.field.expires_at]
-label = "Caduca"
+label = "Caduca el"
 description = "Cuándo termina la sesión del dispositivo si no se renueva"
 
 [labels.es.model.device.field.state]
 label = "Estado"
-description = "active mientras el dispositivo puede iniciar sesión; revoked una vez terminado"
+description = "active mientras el dispositivo puede iniciar sesión; revoked una vez revocado"
 
 [labels.es.model.device.field.state.options]
 active = "Activo"
@@ -661,15 +661,15 @@ revoked = "Revocado"
 
 [labels.es.model.device.field.revoked_at]
 label = "Revocado el"
-description = "Cuándo se terminó el dispositivo"
+description = "Cuándo se revocó el dispositivo"
 
 [labels.es.model.device.field.grant]
 label = "Familia de sesión"
-description = "La familia de tokens de renovación a la que está ligado el dispositivo (un identificador, no un token)"
+description = "La familia de tokens de renovación a la que está vinculado el dispositivo (un identificador, no un token)"
 
 [labels.es.model.device.action.revoke]
 label = "Revocar"
-description = "Terminar un dispositivo para siempre: sus tokens de renovación dejan de funcionar, su token de acceso se detiene en la siguiente solicitud y la aplicación debe iniciar sesión de nuevo. Una persona revoca sus propios dispositivos; un agente solo puede proponerlo. Indique id"
+description = "Revocar un dispositivo para siempre: sus tokens de renovación dejan de funcionar, su token de acceso deja de servir en la siguiente petición y la aplicación debe iniciar sesión de nuevo. Cada persona revoca sus propios dispositivos; un agente solo puede proponerlo. Indica id"
 
 [labels.es.model.user_account.field.oid]
 label = "ID de objeto"
@@ -681,23 +681,23 @@ description = "El ID de objeto al que está vinculada la cuenta para iniciar ses
 
 [labels.es.model.user_account.field.sso_only]
 label = "Solo Microsoft"
-description = "Si la cuenta inicia sesión solo con Microsoft: no tiene inicio de sesión propio con contraseña ni clave de acceso. Entrada de set_sso_only (true o false)"
+description = "Indica si la cuenta inicia sesión solo con Microsoft: no tiene inicio de sesión propio con contraseña ni clave de acceso. Entrada de set_sso_only (true o false)"
 
 [labels.es.model.user_account.action.bind_sso]
 label = "Vincular con Microsoft"
-description = "Vincular una cuenta existente a la identidad Microsoft de una persona para que pueda iniciar sesión con Microsoft. Indique id y oid (el ID de objeto de la persona en el directorio, un GUID). No crea ninguna cuenta ni concede permisos"
+description = "Vincular una cuenta existente a la identidad de Microsoft de una persona para que pueda iniciar sesión con Microsoft. Indica id y oid (el ID de objeto de la persona en el directorio, un GUID). No crea ninguna cuenta ni concede permisos"
 
 [labels.es.model.user_account.action.unbind_sso]
 label = "Desvincular de Microsoft"
-description = "Quitar el vínculo de una cuenta con una identidad Microsoft. Se rechaza mientras la cuenta inicie sesión solo con Microsoft. Indique id"
+description = "Quitar el vínculo de una cuenta con una identidad de Microsoft. Se rechaza mientras la cuenta inicie sesión solo con Microsoft. Indica id"
 
 [labels.es.model.user_account.action.set_sso_only]
-label = "Definir solo Microsoft"
-description = "Hacer que una cuenta inicie sesión solo con Microsoft (rechaza entonces la contraseña y la clave de acceso por sí solas), o desactivarlo. Indique id y sso_only (true o false). La cuenta debe estar vinculada y al menos otros dos administradores deben seguir iniciando sesión localmente con un segundo factor. Cierra las sesiones de la cuenta"
+label = "Definir Solo Microsoft"
+description = "Hacer que una cuenta inicie sesión solo con Microsoft (ya no sirven por sí solas su contraseña ni su clave de acceso) o desactivarlo. Indica id y sso_only (true o false). La cuenta debe estar vinculada y haber entrado después una vez con el botón, y deben quedar al menos otros dos administradores que inicien sesión localmente con un segundo factor. Cierra las sesiones de la cuenta"
 
 [labels.es.model.user_account.field.sso_email]
 label = "Dirección de inicio de sesión de Microsoft"
-description = "La dirección que dio Microsoft en el último inicio de sesión abierto, con la que compara la lista de concesiones; vacía si el inicio de sesión abierto no gestiona la cuenta"
+description = "La dirección que dio Microsoft en el último inicio de sesión abierto, la que se busca en la lista de asignaciones; vacía si el inicio de sesión abierto no gestiona la cuenta"
 
 [labels.es.model.user_account.field.sso_name]
 label = "Nombre de Microsoft"
@@ -717,15 +717,15 @@ description = "El ID de aplicación (cliente) del registro de aplicación en ese
 
 [labels.es.model.sso_provider.field.client_secret]
 label = "Secreto de cliente"
-description = "Entrada de configure: el secreto de cliente del registro de aplicación, guardado sellado bajo el secreto del servidor. Nunca se muestra"
+description = "Entrada de configure: el secreto de cliente del registro de aplicación; se guarda sellado con el secreto del servidor. Nunca se muestra"
 
 [labels.es.model.sso_provider.field.enabled]
 label = "Activado"
-description = "Si la página de inicio de sesión ofrece «Iniciar sesión con Microsoft»"
+description = "Indica si la página de inicio de sesión ofrece «Iniciar sesión con Microsoft»"
 
 [labels.es.model.sso_provider.field.secret_set]
 label = "Secreto guardado"
-description = "Si hay un secreto de cliente guardado"
+description = "Indica si hay un secreto de cliente guardado"
 
 [labels.es.model.sso_provider.field.modified_at]
 label = "Modificado el"
@@ -737,43 +737,43 @@ description = "Quién la cambió por última vez"
 
 [labels.es.model.sso_provider.field.break_glass]
 label = "Administradores de emergencia"
-description = "Los administradores que inician sesión localmente con contraseña y un segundo factor (la vía de entrada cuando no se puede llegar a Microsoft), separados por comas"
+description = "Los administradores que inician sesión localmente con contraseña y un segundo factor (la vía de entrada cuando Microsoft no está disponible), separados por comas"
 
 [labels.es.model.sso_provider.field.break_glass_enough]
 label = "Suficientes administradores de emergencia"
-description = "Si hay suficientes (al menos dos) para que una cuenta inicie sesión solo con Microsoft"
+description = "Indica si hay suficientes (al menos dos) para que una cuenta inicie sesión solo con Microsoft"
 
 [labels.es.model.sso_provider.action.configure]
 label = "Configurar"
-description = "Establecer el inquilino de Microsoft Entra con el que inician sesión las personas. Indique tenant (el ID del inquilino, un GUID; common, organizations y consumers se rechazan), client_id (el ID de aplicación del registro de aplicación) y, la primera vez, client_secret; enabled es true por defecto. Las cuentas se vinculan con user_account.bind_sso. Se rechaza para agentes"
+description = "Configurar el inquilino de Microsoft Entra con el que inician sesión las personas. Indica tenant (el ID del inquilino, un GUID; no valen common, organizations ni consumers), client_id (el ID de aplicación del registro de aplicación) y, la primera vez, client_secret; enabled conserva su valor (activado la primera vez). Las cuentas se vinculan con user_account.bind_sso. Se rechaza para agentes"
 
 [labels.es.model.sso_provider.action.clear]
 label = "Eliminar"
-description = "Eliminar la configuración del inicio de sesión con Microsoft. Los vínculos se conservan. Las cuentas que inician sesión solo con Microsoft solo podrán entrar entonces por los administradores que conservan contraseña y segundo factor. Se rechaza para agentes"
+description = "Eliminar la configuración del inicio de sesión con Microsoft. Los vínculos se conservan. Las cuentas que inician sesión solo con Microsoft no podrán entrar hasta que se configure de nuevo o un administrador les quite Solo Microsoft (pueden hacerlo los que conservan contraseña y segundo factor). Se rechaza para agentes"
 
 [labels.es.model.sso_provider.field.auto_create]
 label = "Creación automática de cuentas"
-description = "Si un primer inicio de sesión de Microsoft del inquilino, sin nadie vinculado, crea por sí mismo una cuenta solo de Microsoft (el inicio de sesión abierto)"
+description = "Indica si el primer inicio de sesión con Microsoft de alguien del inquilino que no está vinculado a ninguna cuenta crea por sí solo una cuenta solo de Microsoft (el inicio de sesión abierto)"
 
 [labels.es.model.sso_provider.field.allowed_domains]
 label = "Dominios permitidos"
-description = "Los dominios de las direcciones de inicio de sesión que admite el inicio de sesión abierto, separados por comas; vacío no admite a nadie"
+description = "Los dominios de las direcciones de inicio de sesión que admite el inicio de sesión abierto, separados por comas; si está vacío, no admite a nadie"
 
 [labels.es.model.sso_provider.field.default_groups]
 label = "Grupos predeterminados"
-description = "Los grupos de cada cuenta que gestiona el inicio de sesión abierto, separados por comas"
+description = "Los grupos que tiene cada cuenta que gestiona el inicio de sesión abierto, separados por comas"
 
 [labels.es.model.sso_provider.field.trust_idp_for_admins]
 label = "Confiar en Microsoft para los administradores"
-description = "Si un inicio de sesión de Microsoft basta para un administrador de la lista de concesiones, sin segundo factor de obop"
+description = "Indica si un inicio de sesión con Microsoft basta para un administrador nombrado por la lista de asignaciones, sin segundo factor de obop"
 
 [labels.es.model.sso_provider.action.set_open]
 label = "Configurar el inicio de sesión abierto"
-description = "Cambiar el inicio de sesión abierto: auto_create (requiere dos administradores que inicien sesión localmente con un segundo factor), allowed_domains, default_groups y trust_idp_for_admins. Lo que no se indica conserva su valor. Rechazado para agentes"
+description = "Cambiar el inicio de sesión abierto: auto_create (requiere dos administradores que inicien sesión localmente con un segundo factor), allowed_domains (si está vacío, no se admite a nadie), default_groups y trust_idp_for_admins. Lo que no se indica conserva su valor. Se rechaza para agentes"
 
 [labels.es.model.sso_grant]
-name = "Lista de concesiones del inicio de sesión de Microsoft"
-description = "Los grupos que recibe cada dirección del inicio de sesión abierto de Microsoft. Decide los grupos que dio, al instante y en cada inicio de sesión; los grupos dados a mano no se tocan nunca. Solo la cambian administradores; un agente solo puede proponer un cambio"
+name = "Asignaciones del inicio de sesión con Microsoft"
+description = "La lista de asignaciones del inicio de sesión abierto con Microsoft: los grupos que recibe cada dirección. Decide los grupos que ha dado, al instante y en cada inicio de sesión; los grupos asignados a mano no se tocan nunca. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.sso_grant.field.email]
 label = "Dirección de inicio de sesión"
@@ -781,7 +781,7 @@ description = "La dirección de inicio de sesión de la entrada, comparada sin d
 
 [labels.es.model.sso_grant.field.groups]
 label = "Grupos"
-description = "Los grupos de la dirección, separados por comas. Entrada de add: la lista completa después"
+description = "Los grupos de la dirección, separados por comas. Entrada de add: la lista completa que debe quedar"
 
 [labels.es.model.sso_grant.field.accounts]
 label = "Cuentas"
@@ -789,7 +789,7 @@ description = "Las cuentas que el inicio de sesión abierto gestiona con esta di
 
 [labels.es.model.sso_grant.field.csv]
 label = "Texto CSV"
-description = "Entrada de import: toda la lista como texto CSV con las columnas email y groups; sustituye la lista. Resultado de export: la lista en esa forma"
+description = "Entrada de import: toda la lista como texto CSV con las columnas email y groups (los grupos, separados por punto y coma o espacios); sustituye la lista. Resultado de export: la lista en esa forma"
 
 [labels.es.model.sso_grant.field.dry_run]
 label = "Simulación"
@@ -801,23 +801,23 @@ description = "Resultado de remove, import y apply: qué cambió, en palabras"
 
 [labels.es.model.sso_grant.action.add]
 label = "Añadir"
-description = "Dar sus grupos a una dirección de inicio de sesión (la lista completa; una entrada existente se sustituye). Se aplica al instante a la cuenta gestionada de esa dirección. platform.admin solo mientras queden dos administradores locales con segundo factor. Indicar email y groups"
+description = "Dar sus grupos a una dirección de inicio de sesión (la lista completa; una entrada existente se sustituye). Se aplica al instante a la cuenta gestionada de esa dirección. platform.admin solo se da mientras queden dos administradores que inicien sesión localmente con un segundo factor. Indica email y groups"
 
 [labels.es.model.sso_grant.action.remove]
 label = "Quitar"
-description = "Quitar la entrada de una dirección de inicio de sesión. Los grupos que dio se quitan de la cuenta al instante; los dados a mano se quedan. Indicar email"
+description = "Quitar la entrada de una dirección de inicio de sesión. Los grupos que dio se quitan de la cuenta al instante; los asignados a mano se quedan. Indica email"
 
 [labels.es.model.sso_grant.action.import]
 label = "Importar"
-description = "Sustituir toda la lista por un texto CSV (columnas email y groups) y aplicarla al instante. Cada fila se comprueba primero; una fila errónea no cambia nada. Indicar csv y, opcionalmente, dry_run"
+description = "Sustituir toda la lista de asignaciones por un texto CSV (columnas email y groups) y aplicarla al instante. Primero se comprueban todas las filas; una fila errónea no cambia nada. Indica csv y, si quieres, dry_run"
 
 [labels.es.model.sso_grant.action.export]
 label = "Exportar"
-description = "Toda la lista como texto CSV (columnas email y groups), en la forma que lee import"
+description = "Toda la lista de asignaciones como texto CSV (columnas email y groups), en la forma que lee import"
 
 [labels.es.model.sso_grant.action.apply]
 label = "Aplicar"
-description = "Aplicar ahora la lista y los grupos predeterminados a cada cuenta gestionada (tras una restauración o cuando vuelva a haber dos administradores locales)"
+description = "Aplicar ahora la lista de asignaciones y los grupos predeterminados a todas las cuentas que gestiona el inicio de sesión abierto (tras una restauración o cuando vuelva a haber dos administradores locales)"
 
 [labels.es.model.instance_brand]
 name = "Marca de la instancia"
@@ -829,71 +829,71 @@ description = "El nombre del producto, de 1 a 40 caracteres (letras, dígitos, e
 
 [labels.es.model.instance_brand.field.slug]
 label = "Identificador corto"
-description = "Un identificador corto: a-z, 0-9 y -, empieza por una letra, no termina en -, 30 caracteres como máximo. Vacío significa derivado del nombre. Público por diseño, por lo que no contiene datos personales"
+description = "Un identificador corto: a-z, 0-9 y -, empieza por una letra, no termina en -, 30 caracteres como máximo. Si está vacío, se deriva del nombre. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.title_en]
 label = "Título (inglés)"
-description = "El título en inglés: la línea junto al logotipo, 60 caracteres como máximo. Vacío significa el nombre. Es también el título de cada idioma que no tiene uno propio. Público por diseño, por lo que no contiene datos personales"
+description = "El título en inglés: la línea junto al logotipo, 60 caracteres como máximo. Si está vacío, se usa el nombre. Es también el título de los idiomas que no tienen uno propio. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.title_de]
 label = "Título (alemán)"
-description = "El título en alemán: la línea junto al logotipo, 60 caracteres como máximo. Vacío significa el título en inglés y después el nombre. Público por diseño, por lo que no contiene datos personales"
+description = "El título en alemán: la línea junto al logotipo, 60 caracteres como máximo. Si está vacío, se usa el título en inglés y, si no lo hay, el nombre. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.title_fr]
 label = "Título (francés)"
-description = "El título en francés: la línea junto al logotipo, 60 caracteres como máximo. Vacío significa el título en inglés y después el nombre. Público por diseño, por lo que no contiene datos personales"
+description = "El título en francés: la línea junto al logotipo, 60 caracteres como máximo. Si está vacío, se usa el título en inglés y, si no lo hay, el nombre. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.title_pl]
 label = "Título (polaco)"
-description = "El título en polaco: la línea junto al logotipo, 60 caracteres como máximo. Vacío significa el título en inglés y después el nombre. Público por diseño, por lo que no contiene datos personales"
+description = "El título en polaco: la línea junto al logotipo, 60 caracteres como máximo. Si está vacío, se usa el título en inglés y, si no lo hay, el nombre. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.title_fi]
 label = "Título (finés)"
-description = "El título en finés: la línea junto al logotipo, 60 caracteres como máximo. Vacío significa el título en inglés y después el nombre. Público por diseño, por lo que no contiene datos personales"
+description = "El título en finés: la línea junto al logotipo, 60 caracteres como máximo. Si está vacío, se usa el título en inglés y, si no lo hay, el nombre. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.title_sv]
 label = "Título (sueco)"
-description = "El título en sueco: la línea junto al logotipo, 60 caracteres como máximo. Vacío significa el título en inglés y después el nombre. Público por diseño, por lo que no contiene datos personales"
+description = "El título en sueco: la línea junto al logotipo, 60 caracteres como máximo. Si está vacío, se usa el título en inglés y, si no lo hay, el nombre. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.title_es]
 label = "Título (español)"
-description = "El título en español: la línea junto al logotipo, 60 caracteres como máximo. Vacío significa el título en inglés y después el nombre. Público por diseño, por lo que no contiene datos personales"
+description = "El título en español: la línea junto al logotipo, 60 caracteres como máximo. Si está vacío, se usa el título en inglés y, si no lo hay, el nombre. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.message_en]
 label = "Mensaje (inglés)"
-description = "El mensaje en inglés: un texto sencillo de 240 caracteres como máximo, sin enlaces ni marcado. Vacío significa ninguno. Es también el mensaje de cada idioma que no tiene uno propio. Público por diseño, por lo que no contiene datos personales"
+description = "El mensaje en inglés: un texto sin formato de 240 caracteres como máximo, sin enlaces ni marcado. Si está vacío, no hay mensaje. Es también el mensaje de los idiomas que no tienen uno propio. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.message_de]
 label = "Mensaje (alemán)"
-description = "El mensaje en alemán: un texto sencillo de 240 caracteres como máximo, sin enlaces ni marcado. Vacío significa el mensaje en inglés y después ninguno. Público por diseño, por lo que no contiene datos personales"
+description = "El mensaje en alemán: un texto sin formato de 240 caracteres como máximo, sin enlaces ni marcado. Si está vacío, se usa el mensaje en inglés, si lo hay. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.message_fr]
 label = "Mensaje (francés)"
-description = "El mensaje en francés: un texto sencillo de 240 caracteres como máximo, sin enlaces ni marcado. Vacío significa el mensaje en inglés y después ninguno. Público por diseño, por lo que no contiene datos personales"
+description = "El mensaje en francés: un texto sin formato de 240 caracteres como máximo, sin enlaces ni marcado. Si está vacío, se usa el mensaje en inglés, si lo hay. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.message_pl]
 label = "Mensaje (polaco)"
-description = "El mensaje en polaco: un texto sencillo de 240 caracteres como máximo, sin enlaces ni marcado. Vacío significa el mensaje en inglés y después ninguno. Público por diseño, por lo que no contiene datos personales"
+description = "El mensaje en polaco: un texto sin formato de 240 caracteres como máximo, sin enlaces ni marcado. Si está vacío, se usa el mensaje en inglés, si lo hay. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.message_fi]
 label = "Mensaje (finés)"
-description = "El mensaje en finés: un texto sencillo de 240 caracteres como máximo, sin enlaces ni marcado. Vacío significa el mensaje en inglés y después ninguno. Público por diseño, por lo que no contiene datos personales"
+description = "El mensaje en finés: un texto sin formato de 240 caracteres como máximo, sin enlaces ni marcado. Si está vacío, se usa el mensaje en inglés, si lo hay. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.message_sv]
 label = "Mensaje (sueco)"
-description = "El mensaje en sueco: un texto sencillo de 240 caracteres como máximo, sin enlaces ni marcado. Vacío significa el mensaje en inglés y después ninguno. Público por diseño, por lo que no contiene datos personales"
+description = "El mensaje en sueco: un texto sin formato de 240 caracteres como máximo, sin enlaces ni marcado. Si está vacío, se usa el mensaje en inglés, si lo hay. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.message_es]
 label = "Mensaje (español)"
-description = "El mensaje en español: un texto sencillo de 240 caracteres como máximo, sin enlaces ni marcado. Vacío significa el mensaje en inglés y después ninguno. Público por diseño, por lo que no contiene datos personales"
+description = "El mensaje en español: un texto sin formato de 240 caracteres como máximo, sin enlaces ni marcado. Si está vacío, se usa el mensaje en inglés, si lo hay. Público por diseño, por lo que no contiene datos personales"
 
 [labels.es.model.instance_brand.field.logo_svg]
 label = "Logotipo (SVG)"
-description = "Entrada de configure: el texto de un archivo SVG, 256 KiB como máximo, un subconjunto estricto (formas y trazados en colores lisos; sin script, texto, imagen ni enlace). Lo que se guarda es el texto canónico que el servidor reescribió, nunca la entrada; get no lo devuelve. Vacío lo borra, y el logotipo se dibuja entonces a partir del nombre"
+description = "Entrada de configure: el texto de un archivo SVG, 256 KiB como máximo, un subconjunto estricto (formas y trazados en colores lisos; sin scripts, texto, imágenes ni enlaces). Lo que se guarda es el texto canónico que reescribe el servidor, nunca la entrada; get no lo devuelve. Si está vacío, se borra, y el logotipo se dibuja entonces a partir del nombre"
 
 [labels.es.model.instance_brand.field.hide_product_docs]
 label = "Ocultar la documentación del producto"
-description = "true o false: oculta el manual de marca y la guía en Personalizar, el menú de la cuenta y la paleta de comandos. Desactivado mientras no se guarde un true booleano. No se muestra antes de iniciar sesión; cualquier persona con sesión iniciada puede leerlo"
+description = "true o false: oculta el manual de marca y la guía en Personalizar, el menú de la cuenta y la paleta de comandos. Desactivado mientras no se guarde un true booleano. No se muestra antes de iniciar sesión; puede leerlo cualquier persona con la sesión iniciada"
 
 [labels.es.model.instance_brand.field.dry_run]
 label = "Simulación"
@@ -901,7 +901,7 @@ description = "Entrada de configure y clear: true o false. Con true se comprueba
 
 [labels.es.model.instance_brand.field.set]
 label = "Definida"
-description = "Respuesta de get: si hay una marca definida, es decir, si el registro existe"
+description = "Respuesta de get: indica si hay una marca definida, es decir, si el registro existe"
 
 [labels.es.model.instance_brand.field.v]
 label = "Versión del logotipo"
@@ -913,7 +913,7 @@ description = "Respuesta de get: un objeto JSON con, para cada valor en vigor (n
 
 [labels.es.model.instance_brand.field.fallbacks]
 label = "Valores de respaldo"
-description = "Respuesta de get: una lista JSON de los campos guardados que no pasaron la comprobación de lectura y volvieron a un valor por defecto, cada uno con su campo y su motivo"
+description = "Respuesta de get: una lista JSON de los campos guardados que no pasaron la comprobación de lectura y volvieron a un valor predeterminado, cada uno con field y reason"
 
 [labels.es.model.instance_brand.field.changes]
 label = "Cambios"
@@ -925,19 +925,19 @@ description = "Respuesta de configure con dry_run: una lista JSON de lo que una 
 
 [labels.es.model.instance_brand.field.cleared]
 label = "Eliminada"
-description = "Respuesta de clear: si se eliminó una marca (con dry_run, si se eliminaría)"
+description = "Respuesta de clear: indica si se eliminó una marca (con dry_run, si se eliminaría)"
 
 [labels.es.model.instance_brand.action.configure]
 label = "Configurar"
-description = "Definir la marca. Indique solo los campos a cambiar (los demás se conservan); la primera llamada necesita name. Campos: name, slug, title_XX, message_XX, logo_svg (texto SVG), hide_product_docs (true o false). Un texto vacío borra un campo, salvo name. dry_run (true o false) no escribe nada. Responde: changes y v (con dry_run también refusals). Solo una persona con platform.admin puede usarlo"
+description = "Definir la marca. Indica solo los campos que cambian (los demás se conservan); la primera llamada necesita name. Campos: name, slug, title_XX, message_XX, logo_svg (texto SVG), hide_product_docs (true o false). Un texto vacío borra un campo, salvo name. dry_run (true o false) no escribe nada. Responde changes y v (con dry_run también refusals). Solo puede ejecutarlo una persona con platform.admin"
 
 [labels.es.model.instance_brand.action.clear]
 label = "Eliminar"
-description = "Eliminar la marca de la instancia: se borra el único registro, así que no hay ninguna marca definida. dry_run (true o false) solo comprueba y no elimina nada. Responde con cleared: true cuando se eliminó una marca (con dry_run: se eliminaría), en caso contrario false, y entonces no se escribe nada. Solo una persona con platform.admin puede ejecutarlo"
+description = "Eliminar la marca de la instancia: se borra el único registro, así que no hay ninguna marca definida. dry_run (true o false) solo comprueba y no elimina nada. Responde con cleared: true cuando se eliminó una marca (con dry_run: se eliminaría), en caso contrario false, y entonces no se escribe nada. Solo puede ejecutarlo una persona con platform.admin"
 
 [labels.es.model.import_map]
 name = "Mapa de importación"
-description = "De dónde viene un registro importado: la clave (sistema de origen, tabla de origen, id de origen) de la fila de la que se creó. Busque una clave con search y un registro con get."
+description = "De dónde viene un registro importado: la clave (sistema de origen, tabla de origen, id de origen) de la fila de la que se creó. Busca el registro de una clave con search y las claves de un registro con get"
 
 [labels.es.model.import_map.field.model]
 label = "Modelo"
@@ -956,7 +956,7 @@ label = "Tabla de origen"
 description = "La tabla, hoja o archivo de ese sistema del que vino la fila"
 
 [labels.es.model.import_map.field.source_id]
-label = "Id de origen"
+label = "ID de origen"
 description = "El id de la fila en esa tabla"
 
 [labels.es.model.import_map.field.imported_at]
@@ -969,7 +969,7 @@ description = "Quién lo importó"
 
 [labels.es.model.service_account]
 name = "Cuenta de servicio"
-description = "Un llamante automático con grupos de permisos y claves que caducan, sin contraseña ni inicio de sesión. Solo los administradores lo cambian; un agente solo puede proponer un cambio"
+description = "Una cuenta para programas, con grupos de permisos y claves que caducan, sin contraseña ni inicio de sesión. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.service_account.field.description]
 label = "Descripción"
@@ -985,7 +985,7 @@ description = "Cuántas llamadas por minuto puede hacer la cuenta, de 1 a 100000
 
 [labels.es.model.service_account.field.bulk_per_minute]
 label = "Llamadas masivas por minuto"
-description = "Cuántas llamadas bulk_create por minuto; 0 no permite ninguna"
+description = "Cuántas llamadas masivas por minuto (bulk_create, bulk_upsert y bulk_delete comparten un mismo contador); 0 no permite ninguna"
 
 [labels.es.model.service_account.field.uploads_per_10_minutes]
 label = "Subidas en diez minutos"
@@ -993,11 +993,11 @@ description = "Cuántas subidas en diez minutos; 0 no permite ninguna"
 
 [labels.es.model.service_account.field.disabled]
 label = "Desactivada"
-description = "Si sus claves están detenidas hasta que se active"
+description = "Indica si sus claves están detenidas hasta que se vuelva a activar"
 
 [labels.es.model.service_account.field.retired]
 label = "Retirada"
-description = "Si se retiró para siempre, con todas las claves revocadas"
+description = "Indica si se retiró para siempre, con todas las claves revocadas"
 
 [labels.es.model.service_account.field.live_keys]
 label = "Claves válidas"
@@ -1008,12 +1008,12 @@ label = "Último uso"
 description = "Cuándo se usó una clave por última vez, en segundos desde 1970"
 
 [labels.es.model.service_account.field.made_at]
-label = "Creado"
+label = "Creada el"
 description = "Cuándo se creó, en segundos desde 1970"
 
 [labels.es.model.service_account.field.made_by]
-label = "Creado por"
-description = "Quién lo creó"
+label = "Creada por"
+description = "Quién la creó"
 
 [labels.es.model.service_account.field.previous_groups]
 label = "Grupos anteriores"
@@ -1029,31 +1029,31 @@ description = "Resultado de retire: cuántas claves se revocaron"
 
 [labels.es.model.service_account.action.add]
 label = "Añadir"
-description = "Crear una cuenta de servicio. Indique: id, description, groups y, si quiere, los límites"
+description = "Crear una cuenta de servicio. Indica id, description, groups y, si quieres, los límites"
 
 [labels.es.model.service_account.action.set_groups]
 label = "Definir grupos"
-description = "Sustituir los grupos. Indique: id y groups"
+description = "Sustituir los grupos. Indica id y groups"
 
 [labels.es.model.service_account.action.set_limits]
 label = "Definir límites"
-description = "Cambiar los límites. Indique: id y cualquiera de los tres"
+description = "Cambiar los límites. Indica id y cualquiera de los tres"
 
 [labels.es.model.service_account.action.disable]
 label = "Desactivar"
-description = "Detener sus claves hasta que se active. Indique: id"
+description = "Detener sus claves hasta que se vuelva a activar. Indica id"
 
 [labels.es.model.service_account.action.enable]
 label = "Activar"
-description = "Hacer que sus claves funcionen de nuevo. Indique: id"
+description = "Hacer que sus claves funcionen de nuevo. Indica id"
 
 [labels.es.model.service_account.action.retire]
 label = "Retirar"
-description = "Desactivarla para siempre y revocar cada clave. Indique: id y, si quiere, note"
+description = "Desactivarla para siempre y revocar todas sus claves. Indica id y, si quieres, note"
 
 [labels.es.model.service_key]
 name = "Clave de servicio"
-description = "Una clave de una cuenta de servicio: termina en una fecha, como máximo funcionan dos a la vez y solo se guarda un hash. Solo los administradores la cambian; un agente solo puede proponer un cambio"
+description = "Una clave de una cuenta de servicio: caduca en una fecha, como máximo funcionan dos a la vez y solo se guarda un hash. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.service_key.field.account]
 label = "Cuenta"
@@ -1077,7 +1077,7 @@ description = "Entrada de import: la línea de la herramienta de hash para la cl
 
 [labels.es.model.service_key.field.unchecked]
 label = "Sin comprobar"
-description = "Entrada de import: true para un hash simple que nadie comprobó"
+description = "Entrada de import: true para un hash sin más que nadie ha comprobado"
 
 [labels.es.model.service_key.field.key]
 label = "Clave"
@@ -1085,47 +1085,47 @@ description = "Resultado de issue: se muestra una vez a quien aprueba, nunca se 
 
 [labels.es.model.service_key.field.imported]
 label = "Importada"
-description = "Si se importó por su hash"
+description = "Indica si se importó por su hash"
 
 [labels.es.model.service_key.field.status]
 label = "Estado"
 description = "live (válida), ended (caducada) o revoked (revocada)"
 
 [labels.es.model.service_key.field.expires_at]
-label = "Termina"
-description = "Cuándo termina, en segundos desde 1970"
+label = "Caduca el"
+description = "Cuándo caduca, en segundos desde 1970"
 
 [labels.es.model.service_key.field.days_left]
 label = "Días restantes"
-description = "Días hasta que termina"
+description = "Días hasta que caduca"
 
 [labels.es.model.service_key.field.expiring_soon]
-label = "Termina pronto"
-description = "Si termina en menos de 14 días"
+label = "Caduca pronto"
+description = "Indica si caduca en menos de 14 días"
 
 [labels.es.model.service_key.field.last_used_at]
 label = "Último uso"
 description = "Cuándo se usó por última vez, con precisión de cinco minutos, en segundos desde 1970"
 
 [labels.es.model.service_key.field.made_at]
-label = "Creado"
+label = "Creada el"
 description = "Cuándo se creó, en segundos desde 1970"
 
 [labels.es.model.service_key.field.made_by]
-label = "Creado por"
-description = "Quién lo creó"
+label = "Creada por"
+description = "Quién la creó"
 
 [labels.es.model.service_key.action.issue]
 label = "Emitir"
-description = "Crear una clave que termina en days días, de 1 a 180. Indique: account, days y, si quiere, label y contracts. La respuesta muestra la clave una sola vez"
+description = "Crear una clave que caduca en days días, de 1 a 180. Indica account, days y, si quieres, label y contracts. La respuesta muestra la clave una sola vez"
 
 [labels.es.model.service_key.action.import]
 label = "Importar"
-description = "Asumir una clave existente por su hash. Indique: account, hash, days y, si quiere, label y contracts"
+description = "Incorporar una clave existente mediante su hash. Indica account, hash, days y, si quieres, label y contracts"
 
 [labels.es.model.service_key.action.revoke]
 label = "Revocar"
-description = "Terminar una clave para siempre. Indique: account e id"
+description = "Revocar una clave para siempre. Indica account e id"
 
 [labels.es.model.plan]
 name = "Solicitud de aprobación"
@@ -1145,15 +1145,15 @@ description = "Cuántas solicitudes esperan a la persona que pregunta (waiting),
 
 [labels.es.model.plan.action.approve]
 label = "Aprobar"
-description = "Aprobar una solicitud en espera: el comando se ejecuta tal como lo propuso el agente. Indique id y, de get, seen_version: si el registro cambió desde entonces, no se ejecuta nada. Solo una persona"
+description = "Aprobar una solicitud en espera: el comando se ejecuta tal como lo propuso el agente. Indica id y el seen_version que da get: si el registro cambió desde entonces, no se ejecuta nada. Solo una persona"
 
 [labels.es.model.plan.action.reject]
 label = "Rechazar"
-description = "Rechazar una solicitud en espera: no se ejecuta nada y se informa al agente. Indique id y, si quiere, un motivo (300 caracteres como máximo). Solo una persona"
+description = "Rechazar una solicitud en espera: no se ejecuta nada y se informa al agente. Indica id y, si quieres, un motivo (300 caracteres como máximo). Solo una persona"
 
 [labels.es.model.route_owner]
-name = "Propietario de ruta"
-description = "Quién responde a una ruta que un servicio ascendente puede responder: la instancia (local) o el servicio ascendente. Un cambio rige desde la siguiente petición. Solo los operadores que tienen routes.operator pueden cambiar una ruta, y solo una persona"
+name = "Propietario de la ruta"
+description = "Quién responde a una ruta que también puede responder un servicio externo: la instancia (local) o el servicio externo. Un cambio rige desde la siguiente petición. Solo pueden cambiar una ruta los operadores que tienen routes.operator, y solo una persona"
 
 [labels.es.model.route_owner.field.owner]
 label = "Propietario"
@@ -1165,7 +1165,7 @@ description = "El prefijo del árbol de rutas al que pertenece la ruta"
 
 [labels.es.model.route_owner.field.kind]
 label = "Tipo"
-description = "route, o fallback para las rutas del árbol que ninguna ruta posee"
+description = "route, o fallback para las direcciones del árbol que no pertenecen a ninguna ruta"
 
 [labels.es.model.route_owner.field.source]
 label = "Origen"
@@ -1177,15 +1177,15 @@ description = "El propietario que declaró la compilación"
 
 [labels.es.model.route_owner.field.relay_writes]
 label = "Reenvía escrituras"
-description = "Si la ruta reenvía un método distinto de GET y HEAD cuando el servicio ascendente la posee"
+description = "Indica si la ruta reenvía un método distinto de GET y HEAD cuando el servicio externo es el propietario"
 
 [labels.es.model.route_owner.field.writes]
 label = "Escribe"
-description = "Si la ruta responde a un método distinto de GET y HEAD"
+description = "Indica si la ruta responde a un método distinto de GET y HEAD"
 
 [labels.es.model.route_owner.field.breaker]
 label = "Cortacircuitos"
-description = "El cortacircuitos del servicio ascendente del árbol según lo informó el servidor por última vez: closed, open o half_open, o unknown antes de la primera petición"
+description = "El cortacircuitos del servicio externo del árbol según lo informó el servidor por última vez: closed, open o half_open, o unknown antes de la primera petición"
 
 [labels.es.model.route_owner.field.breaker_since]
 label = "Cortacircuitos desde"
@@ -1205,15 +1205,15 @@ description = "Resultado de set: el propietario de antes"
 
 [labels.es.model.route_owner.action.set]
 label = "Fijar propietario"
-description = "Decir quién responde a una ruta desde la siguiente petición: indique id (un id de ruta, o ARBOL:fallback para las rutas de un árbol que ninguna ruta posee) y owner (local o upstream). Solo una persona que tenga routes.operator puede ejecutarlo"
+description = "Fijar quién responde a una ruta desde la siguiente petición: indica id (un id de ruta, o ÁRBOL:fallback para las direcciones de un árbol que no pertenecen a ninguna ruta) y owner (local o upstream). Solo puede ejecutarlo una persona que tenga routes.operator"
 
 [labels.es.model.route_owner.field.contract]
 label = "Contrato"
 description = "Resultado de status: el contrato de la ruta, name@major"
 
 [labels.es.model.route_owner.field.path]
-label = "Camino"
-description = "Resultado de status: el camino de la ruta bajo el prefijo de su árbol"
+label = "Ruta de la URL"
+description = "Resultado de status: la parte de la URL de la ruta que sigue al prefijo de su árbol"
 
 [labels.es.model.route_owner.field.methods]
 label = "Métodos"
@@ -1244,7 +1244,7 @@ label = "Inactiva"
 description = "Resultado de status: verdadero si la ruta no tuvo ninguna llamada en los últimos 28 días"
 
 [labels.es.model.route_owner.field.limit_per_day]
-label = "Límite por día"
+label = "Límite diario"
 description = "Resultado de status: las llamadas que una dirección puede hacer a una ruta abierta en un día UTC; vacío si no hay o la ruta no es abierta"
 
 [labels.es.model.route_owner.field.no_limit]
@@ -1253,12 +1253,12 @@ description = "Resultado de status: verdadero en una ruta abierta sin límite po
 
 [labels.es.model.route_owner.field.caller]
 label = "Llamante"
-description = "Entrada de status: un llamante que contar (el id de una cuenta de servicio, o unknown:XXXXXXXX para una clave desconocida como la muestra el registro). Resultado: lo mismo"
+description = "Entrada de status: el llamante que se quiere contar (el id de una cuenta de servicio, o unknown:XXXXXXXX para una clave desconocida tal como la muestra el registro). Resultado: el mismo"
 
 [labels.es.model.route_owner.field.caller_calls]
 label = "Llamadas del llamante"
-description = "Resultado de status si se da caller: las llamadas de ese llamante en los últimos 28 días"
+description = "Resultado de status si se indica caller: las llamadas de ese llamante en los últimos 28 días"
 
 [labels.es.model.route_owner.action.status]
 label = "Estado"
-description = "Solo lectura: cada ruta de los árboles de rutas de los módulos con su propietario, sus llamadas de los últimos 28 días por propietario (la instancia o el servicio externo) y si una ruta abierta no tiene límite por dirección. Con id para una ruta, con caller para las llamadas de un llamante. Una ruta sin llamadas en 28 días es idle"
+description = "Solo lectura: cada ruta de los árboles de rutas de los módulos con su propietario, sus llamadas de los últimos 28 días por propietario (la instancia o el servicio externo) y si una ruta abierta no tiene límite por dirección. Indica id para una sola ruta y caller para las llamadas de un llamante. Una ruta sin llamadas en 28 días aparece como idle"

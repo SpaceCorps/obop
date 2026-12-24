@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Comercio electrónico"
-description = "Una tienda en línea: categorías, ofertas con imágenes y traducciones, envíos, códigos de descuento, tipos de impuesto y pedidos web. El servidor descuenta el stock, aplica descuentos e impuestos y calcula cada precio él mismo. Pago por transferencia, tarjeta (Stripe Checkout) o demostración. Reembolsos: un responsable. Datos de clientes nunca públicos. Requiere el paquete Productos."
+description = "Una tienda online: categorías, fichas con imágenes y traducciones, envíos, códigos de descuento, tipos impositivos y pedidos web. El servidor descuenta el stock, aplica descuentos e impuestos y calcula él mismo cada precio. Pago por transferencia, tarjeta (Stripe Checkout) o demostración. Los reembolsos los aprueba un responsable. Los datos de clientes nunca son públicos. Requiere Productos."
 
 summary = "Una tienda online: fichas, envíos, códigos de descuento y pedidos web, con tienda pública cuando el sitio está activado."
 
@@ -22,7 +22,7 @@ label = "Descripción"
 description = "Texto breve sobre la categoría"
 
 [labels.es.model.ecommerce_category.field.sequence]
-label = "Secuencia"
+label = "Orden"
 description = "Orden entre categorías, de menor a mayor"
 
 [labels.es.model.ecommerce_category.field.published]
@@ -40,7 +40,7 @@ description = "El producto que se vende online"
 
 [labels.es.model.ecommerce_listing.field.title]
 label = "Título"
-description = "Título que se muestra en la tienda"
+description = "Título que se muestra en la tienda; si no se indica otro, el nombre del producto"
 
 [labels.es.model.ecommerce_listing.field.slug]
 label = "Slug"
@@ -60,32 +60,32 @@ description = "La categoría bajo la que se muestra la ficha"
 
 [labels.es.model.ecommerce_listing.field.price]
 label = "Precio"
-description = "Precio en tienda con impuestos incluidos (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Precio en la tienda con impuestos incluidos (en la unidad mínima de la moneda, por ejemplo céntimos); si no se indica otro, el precio de tarifa del producto"
 
 [labels.es.model.ecommerce_listing.field.compare_at_price]
-label = "Precio de comparación"
-description = "Precio anterior mostrado tachado (unidad menor de la moneda)"
+label = "Precio anterior"
+description = "Precio anterior, que se muestra tachado (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_listing.field.currency]
 label = "Moneda"
-description = "Código de moneda ISO 4217 de los precios, por ejemplo EUR; vacío significa la moneda de la tienda de los ajustes de la instancia"
+description = "Código de moneda ISO 4217 de los precios, por ejemplo EUR; si está vacío, la moneda de la tienda de los ajustes de la instancia"
 
 [labels.es.model.ecommerce_listing.field.sku]
 label = "SKU"
-description = "Código de artículo (SKU) que se muestra en la página del producto"
+description = "Código de artículo (SKU) que se muestra en la página del producto; si no se indica otro, el SKU del producto"
 
 [labels.es.model.ecommerce_listing.field.stock_policy]
-label = "Política de existencias"
-description = "Qué pasa cuando se agota el stock: siempre disponible, bloquear al agotarse, permitir pedidos pendientes de entrega"
+label = "Política de stock"
+description = "Qué pasa cuando se agota el stock: siempre disponible, bloquear sin stock, permitir pedidos sin stock"
 
 [labels.es.model.ecommerce_listing.field.stock_policy.options]
 always_available = "Siempre disponible"
-block_when_out = "Bloquear sin existencias"
-allow_backorder = "Permitir pedidos pendientes"
+block_when_out = "Bloquear sin stock"
+allow_backorder = "Permitir pedidos sin stock"
 
 [labels.es.model.ecommerce_listing.field.stock_quantity]
 label = "Cantidad en stock"
-description = "Unidades en stock, junto con la regla de stock. Cada pedido descuenta sus unidades al pagar y un pedido cancelado, caducado o reembolsado las devuelve; corríjalo a mano tras un recuento"
+description = "Unidades en stock, junto con la política de stock. Cada pedido descuenta sus unidades al finalizar la compra, y un pedido cancelado, caducado o reembolsado las devuelve; corrígelo a mano tras un recuento"
 
 [labels.es.model.ecommerce_listing.field.published]
 label = "Publicado"
@@ -98,7 +98,7 @@ description = "Una ficha traducida a otro idioma"
 
 [labels.es.model.ecommerce_listing_translation.field.listing_id]
 label = "Ficha"
-description = "La ficha que traduce esta traducción"
+description = "La ficha a la que corresponde esta traducción"
 
 [labels.es.model.ecommerce_listing_translation.field.lang]
 label = "Idioma"
@@ -144,11 +144,11 @@ description = "Transportista que entrega, por ejemplo DHL"
 
 [labels.es.model.ecommerce_shipping_method.field.price]
 label = "Precio"
-description = "Precio del envío (unidad menor de la moneda)"
+description = "Precio del envío (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_shipping_method.field.free_over]
 label = "Gratis a partir de"
-description = "Total del pedido a partir del cual el envío es gratuito (unidad menor de la moneda); vacío significa nunca"
+description = "Total del pedido a partir del cual el envío es gratuito (en la unidad mínima de la moneda); si está vacío, nunca"
 
 [labels.es.model.ecommerce_shipping_method.field.delivery_days]
 label = "Días de entrega"
@@ -161,7 +161,7 @@ description = "Indica si los compradores pueden elegirlo"
 [labels.es.model.ecommerce_discount_code]
 name = "Código de descuento"
 plural = "Códigos de descuento"
-description = "Un código que el comprador introduce al finalizar la compra para obtener una rebaja"
+description = "Un código que el comprador introduce al finalizar la compra para obtener un descuento"
 
 [labels.es.model.ecommerce_discount_code.field.code]
 label = "Código"
@@ -169,7 +169,7 @@ description = "El código que escriben los compradores, por ejemplo PRIMAVERA10"
 
 [labels.es.model.ecommerce_discount_code.field.kind]
 label = "Tipo"
-description = "Tipo de rebaja: porcentaje o importe fijo"
+description = "Tipo de descuento: porcentaje o importe fijo"
 
 [labels.es.model.ecommerce_discount_code.field.kind.options]
 percent = "Porcentaje"
@@ -177,27 +177,27 @@ fixed = "Importe fijo"
 
 [labels.es.model.ecommerce_discount_code.field.value]
 label = "Valor"
-description = "Rebaja: puntos básicos para porcentaje (1000 es 10,00 %), unidad menor de la moneda para importe fijo"
+description = "Descuento: puntos básicos para un porcentaje (1000 es 10,00 %), unidad mínima de la moneda para un importe fijo"
 
 [labels.es.model.ecommerce_discount_code.field.starts_on]
-label = "Fecha de comienzo"
-description = "Primer día en que funciona el código (YYYY-MM-DD)"
+label = "Fecha de inicio"
+description = "Primer día en que funciona el código (AAAA-MM-DD)"
 
 [labels.es.model.ecommerce_discount_code.field.ends_on]
-label = "Fecha de finalización"
-description = "Último día en que funciona el código (YYYY-MM-DD)"
+label = "Fecha de fin"
+description = "Último día en que funciona el código (AAAA-MM-DD)"
 
 [labels.es.model.ecommerce_discount_code.field.max_uses]
 label = "Usos máximos"
-description = "Cuántas veces se puede usar el código en total; vacío significa sin límite"
+description = "Cuántas veces se puede usar el código en total; si está vacío, sin límite"
 
 [labels.es.model.ecommerce_discount_code.field.used_count]
 label = "Usos"
-description = "Cuántas veces se ha usado. La tienda cuenta un uso al hacer el pedido y lo devuelve si el pedido se cancela o nunca se paga"
+description = "Cuántas veces se ha usado. La tienda cuenta un uso al hacerse el pedido y lo resta si el pedido se cancela o nunca se paga"
 
 [labels.es.model.ecommerce_discount_code.field.minimum_order]
 label = "Pedido mínimo"
-description = "Total de pedido mínimo al que se aplica el código (unidad menor de la moneda)"
+description = "Total mínimo del pedido para poder usar el código (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_discount_code.field.active]
 label = "Activo"
@@ -244,8 +244,8 @@ label = "Código de descuento"
 description = "El código de descuento usado, si lo hay"
 
 [labels.es.model.ecommerce_order.field.placed_on]
-label = "Fecha de realización"
-description = "Día en que se hizo el pedido (YYYY-MM-DD)"
+label = "Fecha del pedido"
+description = "Día en que se hizo el pedido (AAAA-MM-DD)"
 
 [labels.es.model.ecommerce_order.field.currency]
 label = "Moneda"
@@ -253,23 +253,23 @@ description = "Código de moneda ISO 4217, por ejemplo EUR"
 
 [labels.es.model.ecommerce_order.field.subtotal]
 label = "Subtotal"
-description = "Suma de las líneas a los precios de las ofertas (unidad mínima de moneda, calculada por la tienda al pagar)"
+description = "Suma de las líneas a los precios de las fichas (en la unidad mínima de la moneda, calculada por la tienda al finalizar la compra)"
 
 [labels.es.model.ecommerce_order.field.discount_total]
 label = "Total de descuentos"
-description = "Rebaja del código de descuento (unidad menor de la moneda)"
+description = "Descuento del código (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_order.field.shipping_total]
 label = "Total de envío"
-description = "Gastos de envío (unidad menor de la moneda)"
+description = "Gastos de envío (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_order.field.tax_total]
 label = "Total de impuestos"
-description = "Todo el impuesto del pedido, la parte incluida en los precios y la añadida encima (unidad mínima de moneda)"
+description = "Todo el impuesto del pedido: la parte incluida en los precios y la que se añade (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_order.field.total]
 label = "Total"
-description = "Importe que paga el cliente: líneas, menos el descuento, más el envío, más el impuesto añadido (unidad mínima de moneda)"
+description = "Importe que paga el comprador: líneas, menos el descuento, más el envío, más el impuesto que se añade (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_order.field.payment_reference]
 label = "Referencia de pago"
@@ -281,11 +281,11 @@ description = "Número de seguimiento del transportista"
 
 [labels.es.model.ecommerce_order.field.access_token]
 label = "Token de acceso"
-description = "Token secreto del enlace que permite al comprador de un pedido público ver su página de confirmación. Nadie puede volver a leerlo"
+description = "Token secreto del enlace con el que quien hizo un pedido público ve su página de confirmación. Nadie puede volver a leerlo"
 
 [labels.es.model.ecommerce_order.field.state]
 label = "Estado"
-description = "Estado de cumplimiento: pendiente, pagado, enviado, entregado, cancelado, reembolsado"
+description = "Estado del pedido: pendiente, pagado, enviado, entregado, cancelado, reembolsado"
 
 [labels.es.model.ecommerce_order.field.state.options]
 pending = "Pendiente"
@@ -297,13 +297,13 @@ refunded = "Reembolsado"
 
 [labels.es.model.ecommerce_order.action.mark_paid]
 label = "Marcar como pagado"
-description = "El pago ha llegado"
+description = "Se ha recibido el pago"
 done = "Marcado como pagado"
 
 [labels.es.model.ecommerce_order.action.ship]
 label = "Enviar"
 description = "El paquete se entregó al transportista"
-confirm = "¿Marcar este pedido como enviado? Añada primero el número de seguimiento si lo hay."
+confirm = "¿Marcar este pedido como enviado? Añade primero el número de seguimiento si lo hay."
 done = "Enviado"
 
 [labels.es.model.ecommerce_order.action.deliver]
@@ -314,18 +314,18 @@ done = "Entregado"
 [labels.es.model.ecommerce_order.action.cancel]
 label = "Cancelar"
 description = "Cancelar un pedido que nunca se pagó"
-confirm = "¿Cancelar este pedido? Su stock vuelve a los anuncios y ya no se podrá modificar."
+confirm = "¿Cancelar este pedido? Su stock vuelve a las fichas y ya no se podrá modificar."
 
 [labels.es.model.ecommerce_order.action.refund]
 label = "Reembolsar"
 description = "Devolver el dinero de un pedido pagado que no se entregó (solo responsables)"
-confirm = "¿Reembolsar este pedido? El dinero vuelve al comprador y el stock a los anuncios."
+confirm = "¿Reembolsar este pedido? El dinero vuelve al comprador y el stock, a las fichas."
 done = "Reembolsado"
 
 [labels.es.model.ecommerce_order.action.refund_delivered]
 label = "Reembolsar tras la entrega"
 description = "Devolver el dinero de un pedido entregado, por ejemplo tras una devolución (solo responsables)"
-confirm = "¿Reembolsar este pedido entregado? El dinero vuelve al comprador; la mercancía no vuelve a la estantería."
+confirm = "¿Reembolsar este pedido entregado? El dinero vuelve al comprador; la mercancía no vuelve al stock."
 done = "Reembolsado"
 
 [labels.es.model.ecommerce_order_line]
@@ -358,11 +358,11 @@ description = "Unidades pedidas"
 
 [labels.es.model.ecommerce_order_line.field.unit_price]
 label = "Precio unitario"
-description = "Precio por unidad con impuestos incluidos (unidad menor de la moneda)"
+description = "Precio por unidad con impuestos incluidos (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_order_line.field.subtotal]
 label = "Subtotal"
-description = "Total de la línea (unidad menor de la moneda, introducido, no calculado)"
+description = "Total de la línea (en la unidad mínima de la moneda, introducido a mano, no calculado)"
 
 [labels.es.model.ecommerce_listing.field.image]
 label = "Imagen"
@@ -373,13 +373,13 @@ label = "Descripción de la imagen"
 description = "Texto que describe la imagen principal para quienes no pueden verla"
 
 [labels.es.model.ecommerce_listing_image]
-name = "Imagen de la oferta"
-plural = "Imágenes de la oferta"
-description = "Una imagen adicional de una oferta para su galería"
+name = "Imagen de la ficha"
+plural = "Imágenes de fichas"
+description = "Una imagen adicional de una ficha para su galería"
 
 [labels.es.model.ecommerce_listing_image.field.listing_id]
-label = "Oferta"
-description = "La oferta a la que pertenece la imagen; solo se muestra mientras la oferta esté publicada"
+label = "Ficha"
+description = "La ficha a la que pertenece la imagen; solo se muestra mientras la ficha esté publicada"
 
 [labels.es.model.ecommerce_listing_image.field.image]
 label = "Imagen"
@@ -391,19 +391,19 @@ description = "Texto que describe la imagen para quienes no pueden verla"
 
 [labels.es.model.ecommerce_listing_image.field.sequence]
 label = "Orden"
-description = "Orden en la galería, el menor primero"
+description = "Orden en la galería, de menor a mayor"
 
 [labels.es.model.ecommerce_listing_image.field.published]
 label = "Publicado"
-description = "Si la imagen se muestra en la tienda"
+description = "Indica si la imagen se muestra en la tienda"
 
 [labels.es.model.ecommerce_discount_code.field.per_customer_limit]
 label = "Límite por cliente"
-description = "Cuántas veces puede usar el código un cliente (por correo electrónico); vacío significa sin límite"
+description = "Cuántas veces puede usar el código un mismo cliente (por correo electrónico); si está vacío, sin límite"
 
 [labels.es.model.ecommerce_discount_code.field.category_id]
 label = "Categoría"
-description = "Solo las ofertas de esta categoría reciben la reducción; vacío significa todo el pedido"
+description = "El descuento solo se aplica a las fichas de esta categoría; si está vacío, a todo el pedido"
 
 [labels.es.model.ecommerce_discount_use]
 name = "Uso de código"
@@ -423,9 +423,9 @@ label = "Usos"
 description = "Usos hasta ahora"
 
 [labels.es.model.ecommerce_tax_rate]
-name = "Tipo de impuesto"
-plural = "Tipos de impuesto"
-description = "Un tipo de impuesto que la tienda aplica a las ofertas, calculado en el servidor"
+name = "Tipo impositivo"
+plural = "Tipos impositivos"
+description = "Un tipo impositivo que la tienda aplica a las fichas, calculado en el servidor"
 
 [labels.es.model.ecommerce_tax_rate.field.name]
 label = "Nombre"
@@ -433,35 +433,35 @@ description = "Nombre que se muestra en el pedido, por ejemplo IVA"
 
 [labels.es.model.ecommerce_tax_rate.field.rate_bp]
 label = "Tipo (puntos básicos)"
-description = "Tipo en puntos básicos: 1900 es el 19,00 por ciento"
+description = "Tipo en puntos básicos: 1900 es 19,00 %"
 
 [labels.es.model.ecommerce_tax_rate.field.country]
 label = "País"
-description = "Código de país de dos letras (por ejemplo DE) de la dirección de entrega a la que se aplica el tipo; vacío significa todo país sin tipo propio"
+description = "Código de país de dos letras (por ejemplo DE) de la dirección de entrega a la que se aplica el tipo; si está vacío, todos los países sin tipo propio"
 
 [labels.es.model.ecommerce_tax_rate.field.category_id]
 label = "Categoría"
-description = "Solo las ofertas de esta categoría; vacío significa todas las ofertas (y el envío)"
+description = "Solo las fichas de esta categoría; si está vacío, todas las fichas (y el envío)"
 
 [labels.es.model.ecommerce_tax_rate.field.included]
 label = "Incluido en los precios"
-description = "Si los precios de las ofertas ya incluyen este impuesto (lo habitual en la UE). Si no, el impuesto se añade al pagar"
+description = "Indica si los precios de las fichas ya incluyen este impuesto (lo habitual en la UE). Si no, el impuesto se añade al finalizar la compra"
 
 [labels.es.model.ecommerce_tax_rate.field.active]
 label = "Activo"
-description = "Si el tipo se aplica"
+description = "Indica si el tipo se aplica"
 
 [labels.es.model.ecommerce_order.field.discount_code]
 label = "Código de descuento usado"
-description = "El código que introdujo el cliente, tal como aparece en el pedido"
+description = "El código que introdujo el comprador, tal como aparece en el pedido"
 
 [labels.es.model.ecommerce_order.field.discount_use_id]
 label = "Uso por cliente"
-description = "Contra qué contador por cliente se contó este pedido, para poder devolverlo"
+description = "Contador de usos por cliente en el que se contó este pedido, para poder restarlo"
 
 [labels.es.model.ecommerce_order.field.country]
 label = "País"
-description = "Código de país de dos letras de la dirección de entrega, que decide el tipo de impuesto"
+description = "Código de país de dos letras de la dirección de entrega, que decide el tipo impositivo"
 
 [labels.es.model.ecommerce_order.field.tax_summary]
 label = "Líneas de impuesto"
@@ -469,15 +469,15 @@ description = "Las líneas de impuesto del pedido en JSON: nombre, tipo en punto
 
 [labels.es.model.ecommerce_order.field.stock_returned]
 label = "Stock devuelto"
-description = "Se activa cuando las unidades de un pedido cancelado, caducado o reembolsado se devolvieron a las ofertas, para que ocurra una sola vez"
+description = "Se marca cuando las unidades de un pedido cancelado, caducado o reembolsado se devolvieron a las fichas, para que ocurra una sola vez"
 
 [labels.es.model.ecommerce_order.field.reserved_until]
 label = "Stock reservado hasta"
-description = "Hora Unix hasta la que un pedido sin pagar retiene su stock; después se cancela y el stock vuelve"
+description = "Hora Unix hasta la que un pedido sin pagar retiene su stock; después se cancela y el stock se devuelve"
 
 [labels.es.model.ecommerce_order.field.payment_method]
 label = "Método de pago"
-description = "Cómo eligió pagar el cliente: manual (transferencia o factura), stripe (tarjeta) o fake (demo)"
+description = "Cómo eligió pagar el comprador: manual (transferencia o factura), stripe (tarjeta) o fake (demostración)"
 
 [labels.es.model.ecommerce_order.field.payment_method.options]
 manual = "Transferencia o factura"
@@ -486,19 +486,19 @@ fake = "Demostración (sin dinero)"
 
 [labels.es.model.ecommerce_order_line.field.discount_amount]
 label = "Descuento"
-description = "Parte del descuento del pedido que corresponde a esta línea (unidad mínima de moneda)"
+description = "Parte del descuento del pedido que corresponde a esta línea (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_order_line.field.tax_name]
 label = "Impuesto"
 description = "Nombre del impuesto aplicado a esta línea"
 
 [labels.es.model.ecommerce_order_line.field.tax_rate_bp]
-label = "Tipo de impuesto (pb)"
-description = "Tipo de impuesto de esta línea en puntos básicos"
+label = "Tipo impositivo (puntos básicos)"
+description = "Tipo impositivo de esta línea en puntos básicos"
 
 [labels.es.model.ecommerce_order_line.field.tax_amount]
 label = "Importe del impuesto"
-description = "Impuesto de esta línea, incluido en los precios o añadido (unidad mínima de moneda)"
+description = "Impuesto de esta línea, incluido en los precios o añadido (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_payment]
 name = "Pago"
@@ -511,7 +511,7 @@ description = "El pedido que se paga"
 
 [labels.es.model.ecommerce_payment.field.provider]
 label = "Proveedor"
-description = "Quién cobra: manual (transferencia o factura), stripe (Stripe Checkout) o fake (demo local)"
+description = "Quién cobra: manual (transferencia o factura), stripe (Stripe Checkout) o fake (demostración local)"
 
 [labels.es.model.ecommerce_payment.field.provider.options]
 manual = "Transferencia o factura"
@@ -520,19 +520,19 @@ fake = "Demostración (sin dinero)"
 
 [labels.es.model.ecommerce_payment.field.external_id]
 label = "Referencia del proveedor"
-description = "La referencia del proveedor para este pago, por ejemplo el id de una sesión de Stripe Checkout. Nunca un número de tarjeta"
+description = "La referencia del proveedor para este pago, por ejemplo el identificador de una sesión de Stripe Checkout. Nunca un número de tarjeta"
 
 [labels.es.model.ecommerce_payment.field.checkout_url]
 label = "Página de pago"
-description = "Dónde paga el cliente; se guarda para que la página de pago pueda enviarlo allí mientras el pago esté abierto"
+description = "Dónde paga el comprador; se guarda para que la página de pago pueda volver a llevarlo allí mientras el pago esté abierto"
 
 [labels.es.model.ecommerce_payment.field.state]
 label = "Estado"
-description = "Estado del pago: abierto (esperando al cliente), correcto, fallido, caducado, cancelado, reembolsado"
+description = "Estado del pago: abierto (a la espera del comprador), completado, fallido, caducado, cancelado, reembolsado"
 
 [labels.es.model.ecommerce_payment.field.state.options]
 open = "Abierto"
-succeeded = "Correcto"
+succeeded = "Completado"
 failed = "Fallido"
 expired = "Caducado"
 cancelled = "Cancelado"
@@ -540,7 +540,7 @@ refunded = "Reembolsado"
 
 [labels.es.model.ecommerce_payment.field.amount]
 label = "Importe"
-description = "Importe a pagar, fijado por el servidor a partir del pedido (unidad mínima de moneda)"
+description = "Importe a pagar, fijado por el servidor a partir del pedido (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_payment.field.currency]
 label = "Moneda"
@@ -552,11 +552,11 @@ description = "La referencia del proveedor para el reembolso, una vez reembolsad
 
 [labels.es.model.ecommerce_payment.field.refunded_amount]
 label = "Importe reembolsado"
-description = "Importe devuelto al cliente (unidad mínima de moneda)"
+description = "Importe devuelto al comprador (en la unidad mínima de la moneda)"
 
 [labels.es.model.ecommerce_payment.field.event_ids]
 label = "Eventos aplicados"
-description = "Ids de los eventos del proveedor ya aplicados, en JSON, para que una notificación repetida no cambie nada"
+description = "Identificadores de los eventos del proveedor ya aplicados, en JSON, para que una notificación repetida no cambie nada"
 
 [labels.es.model.ecommerce_payment.action.mark_failed]
 label = "Marcar como fallido"
@@ -572,7 +572,7 @@ confirm = "¿Dejar de esperar este pago?"
 label = "En la tienda"
 
 [labels.es.model.ecommerce_listing.section.stock]
-label = "Existencias"
+label = "Stock"
 
 [labels.es.model.ecommerce_listing.section.product_page]
 label = "Página del producto"
@@ -593,7 +593,7 @@ label = "Importes"
 label = "Pago"
 
 [labels.es.model.ecommerce_order.section.checkout_record]
-label = "Registro de cobro"
+label = "Registro de la compra"
 
 [labels.es.model.ecommerce_listing.filter.in_the_shop]
 label = "En la tienda"

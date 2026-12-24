@@ -9,7 +9,7 @@ plural = "Proveedores"
 description = "Condiciones de compra de un contacto al que compras"
 
 [labels.es.model.purchase_vendor.field.party_id]
-label = "Tercero"
+label = "Contacto"
 description = "La ficha de contacto del proveedor"
 
 [labels.es.model.purchase_vendor.field.vendor_reference]
@@ -33,7 +33,7 @@ label = "Activo"
 description = "Indica si todavía compras a este proveedor"
 
 [labels.es.model.purchase_order]
-name = "Pedido"
+name = "Pedido de compra"
 plural = "Pedidos de compra"
 description = "Una solicitud a un proveedor para que suministre bienes o servicios"
 
@@ -50,11 +50,11 @@ description = "El proveedor al que se hace el pedido"
 
 [labels.es.model.purchase_order.field.ordered_on]
 label = "Fecha del pedido"
-description = "Fecha en que se hizo el pedido (YYYY-MM-DD)"
+description = "Fecha en que se hizo el pedido (AAAA-MM-DD)"
 
 [labels.es.model.purchase_order.field.expected_on]
 label = "Fecha prevista"
-description = "Fecha en que se esperan los bienes (YYYY-MM-DD)"
+description = "Fecha en que se espera la mercancía (AAAA-MM-DD)"
 
 [labels.es.model.purchase_order.field.currency]
 label = "Moneda"
@@ -62,7 +62,7 @@ description = "Código de moneda ISO 4217, por ejemplo EUR"
 
 [labels.es.model.purchase_order.field.total]
 label = "Total"
-description = "Total del pedido: la suma de los importes de las líneas (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Total del pedido: la suma de los importes de las líneas (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.purchase_order.field.notes]
 label = "Notas"
@@ -86,19 +86,19 @@ done = "Marcado como enviado"
 
 [labels.es.model.purchase_order.action.confirm]
 label = "Confirmar"
-description = "Comprometer el pedido con el proveedor (solo responsables)"
+description = "Hacer el pedido en firme al proveedor (solo responsables)"
 confirm = "¿Confirmar este pedido con el proveedor?"
 done = "Pedido confirmado"
 
 [labels.es.model.purchase_order.action.receive]
 label = "Recibir"
-description = "Registrar que llegó la mercancía: se crea un movimiento de stock en borrador por línea para que el almacén lo valide (requiere el grupo inventory.user)"
-confirm = "¿Recibir la mercancía? Con una ubicación de recepción indicada, se crea un movimiento de stock en borrador por cada línea para que el almacén lo valide, y el pedido ya no se podrá modificar."
+description = "Registrar que llegó la mercancía: en la ubicación de recepción se crea un movimiento de stock en borrador por línea, por la cantidad recibida si se indicó y, si no, por la pedida, para que el almacén lo valide; los movimientos llevan el número del pedido como documento de origen (requiere el grupo inventory.user)"
+confirm = "¿Recibir la mercancía? Si hay una ubicación de recepción, se crea un movimiento de stock en borrador por cada línea para que el almacén lo valide, y el pedido ya no se podrá modificar."
 done = "Pedido recibido"
 
 [labels.es.model.purchase_order.action.cancel]
 label = "Cancelar"
-description = "Cancelar un pedido que aún no se envió"
+description = "Cancelar un pedido que aún no se ha enviado"
 confirm = "¿Cancelar este pedido?"
 done = "Pedido cancelado"
 
@@ -128,27 +128,27 @@ description = "Unidades pedidas"
 
 [labels.es.model.purchase_order_line.field.unit_price]
 label = "Precio unitario"
-description = "Precio acordado por unidad (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Precio acordado por unidad (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.purchase_order_line.field.received_quantity]
 label = "Cantidad recibida"
-description = "Unidades que llegaron realmente, si difieren de lo pedido; vacío significa que llegó la cantidad pedida. Indíquelo antes de recibir el pedido"
+description = "Unidades que llegaron, si son menos o más de las pedidas; si está vacío, llegó la cantidad pedida. Indícalas antes de recibir el pedido"
 
 [labels.es.model.purchase_order.field.number]
 label = "Número"
-description = "Número de pedido de compra como PO-00042, asignado al crear el pedido"
+description = "Número de pedido de compra, como PO-00042; se asigna al crear el pedido"
 
 [labels.es.model.purchase_order.field.receive_location_id]
 label = "Ubicación de recepción"
-description = "Dónde se van a recibir las mercancías; al recibir el pedido se crean los movimientos de stock hacia esta ubicación"
+description = "Dónde se va a recibir la mercancía; al recibir el pedido se crean los movimientos de stock hacia esta ubicación"
 
 [labels.es.model.purchase_order_line.field.amount]
 label = "Importe"
-description = "Importe de la línea: cantidad por precio unitario (unidad menor de la moneda)"
+description = "Importe de la línea: cantidad por precio unitario (en la unidad mínima de la moneda)"
 
 [labels.es.model.purchase_order_line.field.receipt_quantity]
-label = "Cantidad a recibir"
-description = "Unidades que la recepción pone en stock: la cantidad recibida si se indica, si no la cantidad pedida"
+label = "Cantidad que entra en stock"
+description = "Unidades que la recepción pone en stock: la cantidad recibida si se indicó y, si no, la pedida"
 
 [labels.es.model.purchase_order.filter.to_send]
 label = "Por enviar"

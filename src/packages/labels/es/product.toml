@@ -12,15 +12,15 @@ description = "Nombre del producto"
 
 [labels.es.model.product.field.sku]
 label = "SKU"
-description = "Código de artículo (SKU); no hay dos productos con el mismo"
+description = "Código de artículo (SKU); no puede haber dos productos con el mismo"
 
 [labels.es.model.product.field.list_price_minor]
 label = "Precio de tarifa"
-description = "Precio de lista en la unidad menor de la moneda"
+description = "Precio de tarifa en la unidad mínima de la moneda"
 
 [labels.es.model.product.field.cost_minor]
 label = "Coste"
-description = "Coste unitario en la unidad menor de la moneda"
+description = "Coste unitario en la unidad mínima de la moneda"
 
 [labels.es.model.product.field.image]
 label = "Imagen"
