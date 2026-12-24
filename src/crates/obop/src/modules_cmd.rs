@@ -100,6 +100,8 @@ pub(super) fn modules_sql_provision(o: &Opts, dry_run: bool) -> Exit {
         println!("no module of this build declares SQL of its own: nothing to provision");
         return Ok(());
     }
+    // No schema and no role for a module that no start would accept.
+    o.build.check_names().map_err(crate::refused_build)?;
     let login = std::env::var("OBOP_DB_MODULE_ROLE")
         .ok()
         .map(|v| v.trim().to_string())
