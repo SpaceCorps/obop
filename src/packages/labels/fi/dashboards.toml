@@ -61,7 +61,7 @@ label = "Laskettava kenttä"
 description = "Kenttä, josta lasketaan: tietuetyypin luku- tai rahakenttä; tyhjä, kun lasketaan tietueiden lukumäärää"
 
 [labels.fi.model.dashboards_widget.field.aggregate]
-label = "Laskutapa"
+label = "Laskentatapa"
 description = "Miten tietueista lasketaan luku: lukumäärä tai summa"
 
 [labels.fi.model.dashboards_widget.field.aggregate.options]

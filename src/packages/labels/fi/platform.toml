@@ -996,8 +996,8 @@ label = "Poistettu käytöstä"
 description = "Onko sen avaimet pysäytetty, kunnes se otetaan käyttöön"
 
 [labels.fi.model.service_account.field.retired]
-label = "Poistettu käytöstä pysyvästi"
-description = "Onko tili poistettu käytöstä pysyvästi ja sen kaikki avaimet mitätöity"
+label = "Lopetettu"
+description = "Onko tili lopetettu pysyvästi ja sen kaikki avaimet mitätöity"
 
 [labels.fi.model.service_account.field.live_keys]
 label = "Toimivat avaimet"
@@ -1048,8 +1048,8 @@ label = "Ota käyttöön"
 description = "Ota tilin avaimet uudelleen käyttöön. Anna id"
 
 [labels.fi.model.service_account.action.retire]
-label = "Poista käytöstä pysyvästi"
-description = "Poista tili käytöstä pysyvästi ja mitätöi sen kaikki avaimet. Anna id ja halutessasi note"
+label = "Lopeta tili"
+description = "Lopeta tili pysyvästi ja mitätöi sen kaikki avaimet. Anna id ja halutessasi note"
 
 [labels.fi.model.service_key]
 name = "Palveluavain"

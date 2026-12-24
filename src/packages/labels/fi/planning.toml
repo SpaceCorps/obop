@@ -38,8 +38,8 @@ label = "Päättyy"
 description = "Päättymisaika minuutteina keskiyöstä (1020 tarkoittaa kello 17.00)"
 
 [labels.fi.model.planning_shift]
-name = "Vuoro"
-plural = "Vuorot"
+name = "Työvuoro"
+plural = "Työvuorot"
 description = "Yhden päivän työjakso yhteen rooliin; sille voi valita työntekijän"
 
 [labels.fi.model.planning_shift.field.name]
@@ -100,7 +100,7 @@ message = "Vuoro päättyy ennen alkamistaan: aseta päättymisaika alkamisajan 
 message = "Työntekijällä on jo vuoro samaan aikaan: valitse toinen aika tai toinen työntekijä"
 
 [labels.fi.model.planning_shift.filter.open_shifts]
-label = "Avoimet vuorot"
+label = "Avoimet työvuorot"
 
 [labels.fi.model.planning_shift.filter.not_published]
 label = "Julkaisemattomat"

@@ -342,7 +342,7 @@ description = "Avoin saatava tai velka, jonka tämä maksu kuittaa; kaksi pankki
 
 [labels.fi.model.accounting_bank_statement_line.field.state]
 label = "Tila"
-description = "Kohdistuksen tila: kohdistamaton, kohdistettu, täsmäytetty"
+description = "Kohdistuksen tila: kohdistettavana, kohdistettu, täsmäytetty"
 
 [labels.fi.model.accounting_bank_statement_line.field.state.options]
 unmatched = "Kohdistettavana"
