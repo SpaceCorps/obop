@@ -1252,13 +1252,13 @@ label = "Sin límite"
 description = "Resultado de status: verdadero en una ruta abierta sin límite por dirección"
 
 [labels.es.model.route_owner.field.caller]
-label = "Llamante"
-description = "Entrada de status: el llamante que se quiere contar (el id de una cuenta de servicio, o unknown:XXXXXXXX para una clave desconocida tal como la muestra el registro). Resultado: el mismo"
+label = "Programa que llama"
+description = "Entrada de status: el programa que se quiere contar (el id de una cuenta de servicio, o unknown:XXXXXXXX para una clave desconocida tal como la muestra el registro). Resultado: el mismo"
 
 [labels.es.model.route_owner.field.caller_calls]
-label = "Llamadas del llamante"
-description = "Resultado de status si se indica caller: las llamadas de ese llamante en los últimos 28 días"
+label = "Llamadas del programa"
+description = "Resultado de status si se indica caller: las llamadas de ese programa en los últimos 28 días"
 
 [labels.es.model.route_owner.action.status]
 label = "Estado"
-description = "Solo lectura: cada ruta de los árboles de rutas de los módulos con su propietario, sus llamadas de los últimos 28 días por propietario (la instancia o el servicio externo) y si una ruta abierta no tiene límite por dirección. Indica id para una sola ruta y caller para las llamadas de un llamante. Una ruta sin llamadas en 28 días aparece como idle"
+description = "Solo lectura: cada ruta de los árboles de rutas de los módulos con su propietario, sus llamadas de los últimos 28 días por propietario (la instancia o el servicio externo) y si una ruta abierta no tiene límite por dirección. Indica id para una sola ruta y caller para las llamadas de un programa. Una ruta sin llamadas en 28 días aparece como idle"

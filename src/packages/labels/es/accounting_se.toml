@@ -315,7 +315,7 @@ filed = "Presentado"
 [labels.es.model.accounting_se_vat_report.action.propose]
 label = "Proponer"
 description = "Proponer el informe para su aprobación; los agentes pueden hacerlo"
-done = "Propuesto para aprobación"
+done = "Propuesto para su aprobación"
 
 [labels.es.model.accounting_se_vat_report.action.withdraw]
 label = "Retirar"
