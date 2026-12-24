@@ -4,6 +4,8 @@ description: "Jak skonfigurować agentów AI do pracy z obop: model agenta, toke
 lead: "obop traktuje agentów AI jak pełnoprawnych użytkowników, którzy są celowo ograniczeni. Ta strona opisuje model; kolejne pokazują, jak skonfigurować agenta."
 ---
 
+Ta część dotyczy agentów, których łączysz z zewnątrz. obop ma też własnego asystenta w back office, który nie potrzebuje tokenu: zobacz [Korzystanie z asystenta AI](/docs/assistant/).
+
 ## Model agenta
 
 **Agent** to wszystko, co działa w obop za pomocą tokenu agenta: klient MCP, taki jak Claude Desktop lub Cursor, skrypt wywołujący REST API albo wiersz poleceń. Agenci pracują na tych samych rekordach i za pomocą tych samych poleceń co ludzie. Bezpieczeństwo zapewniają cztery zasady.
@@ -31,7 +33,8 @@ lead: "obop traktuje agentów AI jak pełnoprawnych użytkowników, którzy są 
 
 ## Co istnieje dziś, a czego jeszcze nie ma
 
-- Gotowe: tokeny o ograniczonym zakresie, maskowanie i przywracanie, plany zatwierdzania, MCP przez stdio i przez HTTP pod adresem `/mcp`, REST i CLI.
-- Gotowe, ale wypróbowane tylko z naszym własnym klientem testowym i testami automatycznymi, nie z Claude Desktop, claude.ai ani Claude Code: logowanie w przeglądarce (OAuth) dla klientów MCP. Jeszcze niegotowe: ekran do tworzenia i unieważniania tokenów agentów; lista oczekujących zatwierdzeń w interfejsie. Tokeny agentów nie wygasają i nie ma jeszcze polecenia do unieważnienia pojedynczego tokenu; aplikacji połączonej przez logowanie w przeglądarce można cofnąć dostęp w _Dostosuj, Bezpieczeństwo, Połączone aplikacje_. Przypominamy o tym w miejscach, w których ma to znaczenie.
+- Gotowe: tokeny o ograniczonym zakresie i ekran do ich tworzenia i odwoływania, maskowanie i przywracanie, plany zatwierdzania i skrzynka zatwierdzeń, MCP przez stdio i przez HTTP pod adresem `/mcp`, REST i CLI.
+- Gotowe, ale wypróbowane tylko z naszym własnym klientem testowym i testami automatycznymi, nie z Claude Desktop, claude.ai ani Claude Code: logowanie w przeglądarce (OAuth) dla klientów MCP.
+- Jeszcze niegotowe: tokeny agentów, które same wygasają, i sposób, w jaki administrator odwoła token innej osoby. Każdy odwołuje własne w _Dostosuj, Bezpieczeństwo, Tokeny agentów_; aplikacji połączonej przez logowanie w przeglądarce cofa się dostęp w _Dostosuj, Bezpieczeństwo, Połączone aplikacje_.
 
 Gotowe prompty i przepływy znajdziesz w [Przykładowych przepływach pracy](/docs/agents/workflows/), a gdy coś nie działa, zajrzyj do [Rozwiązywania problemów](/docs/agents/troubleshooting/).

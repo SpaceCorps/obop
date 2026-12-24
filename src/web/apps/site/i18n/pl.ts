@@ -53,6 +53,7 @@ export const pl: Messages = {
   nav: [
     { label: "Aplikacje", href: "/apps/" },
     { label: "Platforma", href: "/platform/" },
+    { label: "Asystent", href: "/assistant/" },
     { label: "Marketplace", href: "/marketplace/" },
     { label: "Dokumentacja", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
@@ -65,6 +66,7 @@ export const pl: Messages = {
         links: [
           { label: "Aplikacje", href: "/apps/" },
           { label: "Platforma", href: "/platform/" },
+          { label: "Asystent AI", href: "/assistant/" },
           { label: "Marketplace", href: "/marketplace/" },
           { label: "Cennik", href: "/pricing/" },
           { label: "Dziennik zmian", href: "/changelog/" },
@@ -163,6 +165,20 @@ export const pl: Messages = {
         body: "Zmiana zostaje wprowadzona dopiero wtedy, gdy człowiek się na nią zgodzi.",
       },
     ],
+    assistantTitle: "Asystent AI w back office",
+    assistantBody:
+      "Pytaj o swoje rekordy zwykłymi słowami albo powiedz, co utworzyć lub zmienić. Asystent używa tych samych poleceń co Ty, z Twoimi uprawnieniami i nigdy z większymi.",
+    assistantTicks: [
+      "Wybierasz jeden z czterech poziomów, od „Tylko odczyt” do „Pełny”",
+      "Każda zmiana czeka na człowieka, dopóki nie wybierzesz poziomu, który pozwala na więcej, a sam nigdy niczego nie zatwierdzi",
+      "Nie ma dostępu do użytkowników, kluczy, logowania ani aplikacji Kadry",
+      "Potrzebuje modelu AI: na własnym serwerze łączysz go własnym kluczem; bezpłatna wersja próbna go nie ma",
+    ],
+    assistantCta: "Co robi asystent",
+    assistantAlt:
+      "Asystent w back office. Osoba pyta, które leady są jeszcze otwarte, i dostaje listę czterech z ich sumą. Potem prosi o nowy lead dla kawiarni, a karta informuje, że ta zmiana czeka na zatwierdzenie.",
+    assistantCaption:
+      "Prawdziwy back office z przykładowymi danymi. Odpowiedzi na tym obrazie pochodzą ze skryptu, a nie z modelu AI.",
     marketTitle: "Zainstaluj to, czego potrzebujesz. Wgraj to, co zbudujesz.",
     marketBody:
       "Administratorzy dodają moduły z marketplace'u jednym kliknięciem albo wgrywają własny pakiet. Moduł opisuje swoje modele, pola i przepływ pracy w jednym pliku i od razu dostaje API, narzędzia dla agentów, uprawnienia oraz zasady prywatności, tak jak wszystko inne.",
