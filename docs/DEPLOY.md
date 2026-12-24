@@ -840,7 +840,7 @@ An account without an instance is gone when the command returns. The command doe
 | Stripe | Keeps its own records of the customer and the payments. Nothing is deleted there. |
 | The log of the process | Names instances by the id of the record, or by their address. It ends where the operator's log ends. |
 
-**Why something stays (PROPOSED, for counsel to confirm).** The nameless record and the customer number are what lets the operator match a payment with the books and settle a refund, and the one line in the log shows that a request was carried out. Whether that is the right list, how long each part may be kept, and what the privacy notice says about it are for counsel (`docs/ISSUES.md` AA3). The privacy notice was not changed.
+**Why something stays (PROPOSED, for counsel to confirm).** The nameless record and the customer number are what lets the operator match a payment with the books and settle a refund, and the one line in the log shows that a request was carried out. Whether that is the right list, how long each part may be kept, and what the privacy notice says about it are for counsel (`docs/ISSUES.md` AA3). The privacy draft on the website (`web/apps/site/content/en/privacy.md`) says how to delete an account, what goes and what stays; counsel has not reviewed it.
 
 ### Not covered
 
