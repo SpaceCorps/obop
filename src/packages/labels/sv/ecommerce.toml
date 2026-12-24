@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "E-handel"
-description = "En webbutik: kategorier, butiksartiklar med bilder och översättningar, leveranssätt, rabattkoder, momssatser och webborder. Servern drar av lagret, tillämpar rabatter och moms och räknar ut priserna själv. Betalning med banköverföring, kort (Stripe Checkout) eller i demoläge. Återbetalningar kräver en chefs godkännande. Kunduppgifter är aldrig offentliga. Kräver paketet Produkter."
+description = "En webbutik: kategorier, butiksartiklar med bilder och översättningar, leveranssätt, rabattkoder, momssatser och webborder. Servern drar av lagret, tillämpar rabatter och moms och räknar ut priserna själv. Betalning med banköverföring, kort (Stripe Checkout) eller i demoläge. Återbetalningar kräver godkännande av en ansvarig. Kunduppgifter är aldrig offentliga. Kräver paketet Produkter."
 
 summary = "En webbutik: artiklar, leverans, rabattkoder och webborder, med en publik butik när webbplatsen är på."
 
@@ -318,13 +318,13 @@ confirm = "Annullera den här ordern? Varorna läggs tillbaka på butiksartiklar
 
 [labels.sv.model.ecommerce_order.action.refund]
 label = "Återbetala"
-description = "Betala tillbaka pengarna för en betald order som inte har levererats (endast chef)"
+description = "Betala tillbaka pengarna för en betald order som inte har levererats (endast ansvarig)"
 confirm = "Återbetala den här ordern? Pengarna går tillbaka till kunden och varorna läggs tillbaka på butiksartiklarna."
 done = "Återbetald"
 
 [labels.sv.model.ecommerce_order.action.refund_delivered]
 label = "Återbetala"
-description = "Betala tillbaka pengarna för en levererad order, till exempel efter en retur (endast chef)"
+description = "Betala tillbaka pengarna för en levererad order, till exempel efter en retur (endast ansvarig)"
 confirm = "Återbetala den här levererade ordern? Pengarna går tillbaka till kunden; varorna läggs inte tillbaka i lagret."
 done = "Återbetald"
 

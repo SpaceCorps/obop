@@ -123,7 +123,7 @@ cancelled = "Annullerad"
 
 [labels.sv.model.inventory_move.action.validate]
 label = "Bekräfta"
-description = "Bekräfta att varorna verkligen har flyttats: antalet dras från saldot på källplatsen och läggs till på målplatsen (endast lagerchef); en klar rörelse kan inte ångras"
+description = "Bekräfta att varorna verkligen har flyttats: antalet dras från saldot på källplatsen och läggs till på målplatsen (endast lageransvarig); en klar rörelse kan inte ångras"
 confirm = "Bekräfta den här rörelsen? Lagret ändras nu, och en klar rörelse kan inte ångras."
 done = "Lagret uppdaterat"
 

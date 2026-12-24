@@ -9,7 +9,7 @@ plural = "Tidsregistreringar"
 description = "Tid som en person lagt på en uppgift en dag"
 
 [labels.sv.model.timesheets_entry.guard]
-message = "En godkänd tidsregistrering kan inte ändras. Be en chef registrera en rättelse."
+message = "En godkänd tidsregistrering kan inte ändras. Be en ansvarig registrera en rättelse."
 
 [labels.sv.model.timesheets_entry.field.task_id]
 label = "Uppgift"
@@ -55,13 +55,13 @@ done = "Inskickad för godkännande"
 
 [labels.sv.model.timesheets_entry.action.approve]
 label = "Godkänn"
-description = "Godkänn en inskickad registrering (endast chef)"
+description = "Godkänn en inskickad registrering (endast ansvarig)"
 confirm = "Godkänna den här tidsregistreringen? Den kan inte ändras efteråt."
 done = "Godkänd"
 
 [labels.sv.model.timesheets_entry.action.reject]
 label = "Avvisa"
-description = "Skicka tillbaka en inskickad registrering till utkast (endast chef)"
+description = "Skicka tillbaka en inskickad registrering till utkast (endast ansvarig)"
 done = "Skickad tillbaka till utkast"
 
 [labels.sv.model.timesheets_entry.filter.mine]

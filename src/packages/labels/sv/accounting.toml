@@ -306,7 +306,7 @@ plural = "Banktransaktioner"
 description = "En rad i ett kontoutdrag som väntar på att matchas mot verifikationer"
 
 [labels.sv.model.accounting_bank_statement_line.guard]
-message = "En avstämd banktransaktion kan inte ändras. En chef kan först ångra avstämningen."
+message = "En avstämd banktransaktion kan inte ändras. En ansvarig kan först ångra avstämningen."
 
 [labels.sv.model.accounting_bank_statement_line.field.journal_id]
 label = "Bankjournal"
@@ -356,8 +356,8 @@ done = "Matchad"
 
 [labels.sv.model.accounting_bank_statement_line.action.reconcile]
 label = "Stäm av"
-description = "Stäm av en matchad rad (endast chef)"
-confirm = "Stämma av den här banktransaktionen? Den kan inte ändras förrän en chef ångrar avstämningen."
+description = "Stäm av en matchad rad (endast ansvarig)"
+confirm = "Stämma av den här banktransaktionen? Den kan inte ändras förrän en ansvarig ångrar avstämningen."
 done = "Avstämd"
 
 [labels.sv.model.accounting_bank_statement_line.action.unmatch]
@@ -368,7 +368,7 @@ done = "Matchningen ångrad"
 
 [labels.sv.model.accounting_bank_statement_line.action.unreconcile]
 label = "Ångra avstämning"
-description = "Ångra en avstämning som blev fel; raden blir matchad igen och kan ändras (endast chefer)"
+description = "Ångra en avstämning som blev fel; raden blir matchad igen och kan ändras (endast ansvarig)"
 confirm = "Ångra avstämningen av den här banktransaktionen? Den blir matchad igen och kan ändras."
 done = "Avstämningen ångrad"
 

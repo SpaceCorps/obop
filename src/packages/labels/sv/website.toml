@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Webbplats"
-description = "Innehåll till en publik webbplats: sidor med URL-slug och flödet utkast, publicerad, arkiverad, menyval, blogginlägg med byline och publiceringsdatum, översättningar av båda samt formulärsvar från besökare. Publicering gör innehåll offentligt och kräver mänskligt godkännande; agenter får bara föreslå. Avsändare är personuppgifter och är aldrig offentliga."
+description = "Innehåll till en publik webbplats: sidor med webbadress och flödet utkast, publicerad och arkiverad, menyval, blogginlägg med författarrad och publiceringsdatum, översättningar av båda samt formulärsvar från besökare. Publicering gör innehållet offentligt och kräver att en person godkänner; agenter får bara föreslå. Avsändarnas uppgifter är personuppgifter och blir aldrig offentliga."
 summary = "Sidor, menyer, blogginlägg och formulärsvar, som en publik webbplats när webbplatsen är på."
 
 [labels.sv.model.website_page]
@@ -9,7 +9,7 @@ plural = "Sidor"
 description = "En sida på webbplatsen"
 
 [labels.sv.model.website_page.guard]
-message = "En arkiverad sida är tagen ur bruk för gott. Skapa en ny sida som ersätter den."
+message = "En arkiverad sida är borttagen från webbplatsen för gott. Skapa en ny sida som ersätter den."
 
 [labels.sv.model.website_page.field.title]
 label = "Titel"
@@ -33,7 +33,7 @@ description = "Beskrivning som visas i sökresultat"
 
 [labels.sv.model.website_page.field.published_on]
 label = "Publicerad den"
-description = "Dagen då sidan blev offentlig (ÅÅÅÅ-MM-DD)"
+description = "Dagen då sidan blev offentlig (ÅÅÅÅ-MM-DD); publiceringen sätter dagens datum om fältet är tomt"
 
 [labels.sv.model.website_page.field.state]
 label = "Status"
@@ -46,7 +46,7 @@ archived = "Arkiverad"
 
 [labels.sv.model.website_page.action.publish]
 label = "Publicera"
-description = "Gör sidan offentlig (endast chef)"
+description = "Gör sidan offentlig (endast ansvarig)"
 done = "Publicerad"
 
 [labels.sv.model.website_page.action.unpublish]
@@ -55,7 +55,7 @@ description = "Ta ner sidan och återställ den till utkast"
 
 [labels.sv.model.website_page.action.archive]
 label = "Arkivera"
-description = "Ta en publicerad sida ur bruk för gott"
+description = "Ta bort en publicerad sida från webbplatsen för gott"
 confirm = "Arkivera den här sidan? Den tas ner för gott, dess adress svarar att den är borta och den kan inte längre ändras."
 
 [labels.sv.model.website_menu_item]
@@ -68,11 +68,11 @@ label = "Etikett"
 description = "Text som visas i menyn"
 
 [labels.sv.model.website_menu_item.field.url]
-label = "URL"
+label = "Länk"
 description = "Vart valet leder: en sidas slug som börjar med snedstreck, eller en fullständig adress"
 
 [labels.sv.model.website_menu_item.field.parent_id]
-label = "Överordnad"
+label = "Ligger under"
 description = "Valet som det här ligger under; tomt för ett val på översta nivån"
 
 [labels.sv.model.website_menu_item.field.sequence]
@@ -93,7 +93,7 @@ plural = "Blogginlägg"
 description = "Ett blogginlägg"
 
 [labels.sv.model.website_blog_post.guard]
-message = "Ett arkiverat inlägg är taget ur bruk för gott. Skriv ett nytt inlägg som ersätter det."
+message = "Ett arkiverat inlägg är borttaget från webbplatsen för gott. Skriv ett nytt inlägg som ersätter det."
 
 [labels.sv.model.website_blog_post.field.title]
 label = "Titel"
@@ -104,8 +104,8 @@ label = "URL-slug"
 description = "Inläggets del av webbadressen, gemener med bindestreck"
 
 [labels.sv.model.website_blog_post.field.author_name]
-label = "Författarens namn"
-description = "Författarens namn, för teamets egna register"
+label = "Författare (internt, visas inte)"
+description = "Författarens namn, för teamets egna anteckningar; visas aldrig på webbplatsen (det gör författarraden)"
 
 [labels.sv.model.website_blog_post.field.byline]
 label = "Författarrad"
@@ -113,7 +113,7 @@ description = "Författarrad som visas offentligt, till exempel teamets eller va
 
 [labels.sv.model.website_blog_post.field.summary]
 label = "Sammanfattning"
-description = "Teaser som visas i listor"
+description = "Kort ingress som visas i listor"
 
 [labels.sv.model.website_blog_post.field.body]
 label = "Brödtext"
@@ -125,7 +125,7 @@ description = "Kommaseparerade taggar, till exempel nyheter,produkt"
 
 [labels.sv.model.website_blog_post.field.published_on]
 label = "Publicerad den"
-description = "Dagen som inlägget är daterat (ÅÅÅÅ-MM-DD)"
+description = "Dagen som inlägget är daterat (ÅÅÅÅ-MM-DD); publiceringen sätter dagens datum om fältet är tomt"
 
 [labels.sv.model.website_blog_post.field.state]
 label = "Status"
@@ -138,8 +138,8 @@ archived = "Arkiverat"
 
 [labels.sv.model.website_blog_post.action.publish]
 label = "Publicera"
-description = "Gör inlägget offentligt (endast chef)"
-done = "Publicerad"
+description = "Gör inlägget offentligt (endast ansvarig)"
+done = "Publicerat"
 
 [labels.sv.model.website_blog_post.action.unpublish]
 label = "Avpublicera"
@@ -147,7 +147,7 @@ description = "Ta ner inlägget och återställ det till utkast"
 
 [labels.sv.model.website_blog_post.action.archive]
 label = "Arkivera"
-description = "Ta ett publicerat inlägg ur bruk"
+description = "Ta bort ett publicerat inlägg från webbplatsen"
 confirm = "Arkivera det här inlägget? Det tas ner för gott och kan inte längre ändras."
 
 [labels.sv.model.website_form_submission]
@@ -156,7 +156,7 @@ plural = "Formulärsvar"
 description = "Ett meddelande som en besökare skickade via ett formulär på webbplatsen"
 
 [labels.sv.model.website_form_submission.field.form_name]
-label = "Formulärnamn"
+label = "Formulär"
 description = "Vilket formulär det kom från, till exempel contact"
 
 [labels.sv.model.website_form_submission.field.sender_name]
@@ -164,11 +164,11 @@ label = "Avsändarnamn"
 description = "Namnet som besökaren angav"
 
 [labels.sv.model.website_form_submission.field.sender_email]
-label = "Avsändarens e-post"
+label = "E-post"
 description = "E-postadressen som besökaren angav"
 
 [labels.sv.model.website_form_submission.field.sender_phone]
-label = "Avsändarens telefon"
+label = "Telefon"
 description = "Telefonnumret som besökaren angav"
 
 [labels.sv.model.website_form_submission.field.message]
@@ -176,11 +176,11 @@ label = "Meddelande"
 description = "Vad besökaren skrev"
 
 [labels.sv.model.website_form_submission.field.source_page]
-label = "Källsida"
+label = "Skickat från sidan"
 description = "Slug för sidan som formuläret fanns på"
 
 [labels.sv.model.website_form_submission.field.submitted_on]
-label = "Inskickad den"
+label = "Inskickat den"
 description = "Dagen för inskickningen (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.website_form_submission.field.consent_given]
@@ -189,22 +189,22 @@ description = "Om besökaren kryssade i rutan för samtycke till kontakt"
 
 [labels.sv.model.website_form_submission.field.state]
 label = "Status"
-description = "Hanteringsstatus: ny, hanterad, skräppost"
+description = "Status: nytt, hanterat, skräppost"
 
 [labels.sv.model.website_form_submission.field.state.options]
-new = "Ny"
-handled = "Hanterad"
+new = "Nytt"
+handled = "Hanterat"
 spam = "Skräppost"
 
 [labels.sv.model.website_form_submission.action.handle]
-label = "Hantera"
+label = "Markera som hanterat"
 description = "Markera meddelandet som besvarat eller åtgärdat"
-done = "Markerad som hanterad"
+done = "Markerat som hanterat"
 
 [labels.sv.model.website_form_submission.action.mark_spam]
 label = "Markera som skräppost"
 description = "Markera meddelandet som skräppost"
-done = "Markerad som skräp"
+done = "Markerat som skräppost"
 
 [labels.sv.model.website_page_translation]
 name = "Sidöversättning"
@@ -249,8 +249,8 @@ label = "Publicerad"
 description = "Om översättningen visas; den nås bara medan dess sida är publicerad"
 
 [labels.sv.model.website_blog_post_translation]
-name = "Blogginläggsöversättning"
-plural = "Blogginläggsöversättningar"
+name = "Inläggsöversättning"
+plural = "Inläggsöversättningar"
 description = "Ett blogginlägg översatt till ett annat språk"
 
 [labels.sv.model.website_blog_post_translation.field.post_id]
@@ -276,7 +276,7 @@ description = "Översatt inläggstitel"
 
 [labels.sv.model.website_blog_post_translation.field.summary]
 label = "Sammanfattning"
-description = "Översatt teaser"
+description = "Översatt ingress"
 
 [labels.sv.model.website_blog_post_translation.field.body]
 label = "Brödtext"
@@ -288,18 +288,18 @@ description = "Om översättningen visas; den nås bara medan dess inlägg är p
 
 [labels.sv.model.website_page.field.cover_image]
 label = "Omslagsbild"
-description = "Bild överst i sidan och i länkförhandsvisningar (PNG, JPEG, WebP eller GIF, kodas om vid uppladdning)"
+description = "Bild överst på sidan och i förhandsvisningar av länkar (PNG, JPEG, WebP eller GIF, kodas om vid uppladdning)"
 
 [labels.sv.model.website_page.field.cover_alt]
-label = "Omslagsbildens beskrivning"
+label = "Beskrivning av omslagsbilden"
 description = "Text som beskriver omslagsbilden för dem som inte kan se den"
 
 [labels.sv.model.website_blog_post.field.cover_image]
 label = "Omslagsbild"
-description = "Bild överst i inlägget och i länkförhandsvisningar (PNG, JPEG, WebP eller GIF, kodas om vid uppladdning)"
+description = "Bild överst i inlägget och i förhandsvisningar av länkar (PNG, JPEG, WebP eller GIF, kodas om vid uppladdning)"
 
 [labels.sv.model.website_blog_post.field.cover_alt]
-label = "Omslagsbildens beskrivning"
+label = "Beskrivning av omslagsbilden"
 description = "Text som beskriver omslagsbilden för dem som inte kan se den"
 
 [labels.sv.model.website_page.section.content]

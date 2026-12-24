@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Tillverkning"
-description = "Stycklistor och tillverkningsorder med flödet utkast, bekräftad, pågår och klar. En order listar komponenterna den förbrukar; när ordern slutförs skapas de lagerrörelser som tar komponenterna ur lager på produktionsplatsen och lägger in den färdiga produkten där. Klara och annullerade order är låsta."
+description = "Stycklistor och tillverkningsorder med flödet utkast, bekräftad, pågår och klar. En order listar komponenterna den förbrukar; när ordern slutförs skapas de lagerrörelser som tar komponenterna ur lager på tillverkningsplatsen och lägger in den färdiga produkten där. Klara och annullerade order är låsta."
 summary = "Stycklistor och tillverkningsorder med flödet utkast, bekräftad, pågår och klar."
 
 [labels.sv.model.manufacturing_bom]
@@ -70,7 +70,7 @@ label = "Planerad start"
 description = "Datum då tillverkningen ska starta (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.manufacturing_order.field.deadline]
-label = "Tidsfrist"
+label = "Deadline"
 description = "Datum då varorna behövs (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.manufacturing_order.field.responsible]
@@ -90,14 +90,14 @@ cancelled = "Annullerad"
 
 [labels.sv.model.manufacturing_order.action.confirm]
 label = "Bekräfta"
-description = "Bekräfta ett orderutkast så att tillverkningen kan planeras; ordern behöver den färdiga produkten, en produktionsplats och minst en komponentrad"
+description = "Bekräfta ett orderutkast så att tillverkningen kan planeras; ordern behöver den färdiga produkten, en tillverkningsplats och minst en komponentrad"
 done = "Ordern bekräftad"
 
 [labels.sv.model.manufacturing_order.action.confirm.assert.has_product]
-message = "Välj den färdiga produkten först: när ordern slutförs läggs den i lager på produktionsplatsen"
+message = "Välj den färdiga produkten först: när ordern slutförs läggs den i lager på tillverkningsplatsen"
 
 [labels.sv.model.manufacturing_order.action.confirm.assert.has_location]
-message = "Välj produktionsplatsen först: när ordern slutförs tas komponenterna ut och produkten läggs in där"
+message = "Välj tillverkningsplatsen först: när ordern slutförs tas komponenterna ut och produkten läggs in där"
 
 [labels.sv.model.manufacturing_order.action.confirm.assert.has_components]
 message = "Lägg till komponenterna först: en order utan komponenter skapar inga lagerrörelser när den slutförs"
@@ -109,8 +109,8 @@ done = "Tillverkningen startad"
 
 [labels.sv.model.manufacturing_order.action.finish]
 label = "Slutför"
-description = "Markera tillverkningen som klar: med en produktionsplats skapas ett utkast till lagerrörelse per komponent som tar den därifrån och ett som lägger in den färdiga produkten där, med ordernumret som källdokument; lagret bekräftar dem (kräver gruppen inventory.user)"
-confirm = "Markera tillverkningen som klar? Lagerrörelser tar ut komponenterna och lägger in den färdiga produkten på produktionsplatsen. En klar order kan inte längre ändras."
+description = "Markera tillverkningen som klar: med en tillverkningsplats skapas ett utkast till lagerrörelse per komponent som tar den därifrån och ett som lägger in den färdiga produkten där, med ordernumret som källdokument; lagret bekräftar dem (kräver gruppen inventory.user)"
+confirm = "Markera tillverkningen som klar? Lagerrörelser tar ut komponenterna och lägger in den färdiga produkten på tillverkningsplatsen. En klar order kan inte längre ändras."
 done = "Tillverkningen klar"
 
 [labels.sv.model.manufacturing_order.action.cancel]
@@ -124,8 +124,8 @@ label = "Produkt"
 description = "Den färdiga produkt som tillverkas; hämtas från stycklistan när den inte anges"
 
 [labels.sv.model.manufacturing_order.field.location_id]
-label = "Produktionsplats"
-description = "Produktionsplatsen: när ordern slutförs skapas de lagerrörelser som tar komponenterna härifrån och lägger den färdiga produkten här; tomt skapar inga rörelser"
+label = "Tillverkningsplats"
+description = "Tillverkningsplatsen: när ordern slutförs skapas de lagerrörelser som tar komponenterna härifrån och lägger den färdiga produkten här; tomt skapar inga rörelser"
 
 [labels.sv.model.manufacturing_order_line]
 name = "Komponent"

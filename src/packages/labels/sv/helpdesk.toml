@@ -1,20 +1,20 @@
 [labels.sv.module]
 name = "Kundtjänst"
-description = "Supportärenden med prioritet, allvarlighetsgrad, servicenivåmål och flödet öppen, pågår, löst och stängd. Målen registreras men tillämpas och tidtas inte automatiskt. Varje ärende får ett nummer ur en serie när det skapas."
-summary = "Supportärenden med prioritet, allvarlighetsgrad, servicenivåmål och flödet från öppen till stängd."
+description = "Supportärenden med prioritet, allvarlighetsgrad, servicenivåmål och flödet öppet, pågår, löst och stängt. Målen registreras, men inget bevakar dem eller mäter tiden automatiskt. Varje ärende får ett nummer ur en serie när det skapas."
+summary = "Supportärenden med prioritet, allvarlighetsgrad, servicenivåmål och flödet från öppet till stängt."
 
 [labels.sv.model.helpdesk_sla]
-name = "SLA"
-plural = "SLA:er"
-description = "En servicenivåpolicy: hur snabbt ärenden med en viss prioritet ska besvaras och lösas"
+name = "SLA-regel"
+plural = "SLA-regler"
+description = "En regel för servicenivån: hur snabbt ärenden med en viss prioritet ska besvaras och lösas"
 
 [labels.sv.model.helpdesk_sla.field.name]
 label = "Namn"
-description = "Policyns namn, till exempel Brådskande inom 4 timmar"
+description = "Regelns namn, till exempel Brådskande inom 4 timmar"
 
 [labels.sv.model.helpdesk_sla.field.priority]
 label = "Prioritet"
-description = "Ärendeprioritet som policyn gäller för: låg, normal, hög, brådskande"
+description = "Ärendeprioriteten som regeln gäller för: låg, normal, hög, brådskande"
 
 [labels.sv.model.helpdesk_sla.field.priority.options]
 low = "Låg"
@@ -23,16 +23,16 @@ high = "Hög"
 urgent = "Brådskande"
 
 [labels.sv.model.helpdesk_sla.field.first_response_minutes]
-label = "Första svar (minuter)"
+label = "Första svar inom"
 description = "Mål för tiden till första svar, i minuter"
 
 [labels.sv.model.helpdesk_sla.field.resolution_minutes]
-label = "Lösningstid (minuter)"
+label = "Löst inom"
 description = "Mål för tiden till lösning av ärendet, i minuter"
 
 [labels.sv.model.helpdesk_sla.field.active]
 label = "Aktiv"
-description = "Om policyn kan kopplas till nya ärenden"
+description = "Om regeln kan kopplas till nya ärenden"
 
 [labels.sv.model.helpdesk_ticket]
 name = "Ärende"
@@ -51,7 +51,7 @@ label = "Beskrivning"
 description = "Fullständig beskrivning av problemet och vad kunden har provat"
 
 [labels.sv.model.helpdesk_ticket.field.requester_name]
-label = "Anmälarens namn"
+label = "Anmälare"
 description = "Namn på personen som ber om hjälp"
 
 [labels.sv.model.helpdesk_ticket.field.requester_email]
@@ -60,13 +60,13 @@ description = "E-postadress till personen som ber om hjälp"
 
 [labels.sv.model.helpdesk_ticket.field.category]
 label = "Kategori"
-description = "Vilken typ av förfrågan det är: fråga, incident, problem, önskemål om funktion"
+description = "Typ av ärende: fråga, incident, problem, funktionsönskemål"
 
 [labels.sv.model.helpdesk_ticket.field.category.options]
 question = "Fråga"
 incident = "Incident"
 problem = "Problem"
-feature_request = "Önskemål om funktion"
+feature_request = "Funktionsönskemål"
 
 [labels.sv.model.helpdesk_ticket.field.priority]
 label = "Prioritet"
@@ -80,7 +80,7 @@ urgent = "Brådskande"
 
 [labels.sv.model.helpdesk_ticket.field.severity]
 label = "Allvarlighetsgrad"
-description = "Hur illa kunden påverkas: mindre, allvarlig, kritisk"
+description = "Hur hårt kunden drabbas: mindre, allvarlig, kritisk"
 
 [labels.sv.model.helpdesk_ticket.field.severity.options]
 minor = "Mindre"
@@ -88,15 +88,15 @@ major = "Allvarlig"
 critical = "Kritisk"
 
 [labels.sv.model.helpdesk_ticket.field.assignee]
-label = "Tilldelad"
-description = "Namn på handläggaren som arbetar med ärendet"
+label = "Handläggare"
+description = "Namn på handläggaren som arbetar med ärendet; den som tar ärendet fylls i om fältet är tomt"
 
 [labels.sv.model.helpdesk_ticket.field.sla_id]
-label = "SLA"
-description = "Servicenivåpolicy som ärendet mäts mot"
+label = "SLA-regel"
+description = "Servicenivåregeln som ärendet mäts mot"
 
 [labels.sv.model.helpdesk_ticket.field.opened_on]
-label = "Öppnad den"
+label = "Inkom den"
 description = "Datum då ärendet kom in (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.helpdesk_ticket.field.first_response_on]
@@ -104,12 +104,12 @@ label = "Första svar den"
 description = "Datum för det första svaret till kunden (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.helpdesk_ticket.field.due_on]
-label = "Förfallodatum"
-description = "Datum då det enligt policyn ska vara löst (ÅÅÅÅ-MM-DD)"
+label = "Ska vara löst senast"
+description = "Datum då ärendet ska vara löst enligt regeln (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.helpdesk_ticket.field.resolved_on]
 label = "Löst den"
-description = "Datum då problemet löstes (ÅÅÅÅ-MM-DD)"
+description = "Datum då problemet löstes (ÅÅÅÅ-MM-DD); dagens datum sätts när ärendet löses om fältet är tomt"
 
 [labels.sv.model.helpdesk_ticket.field.resolution]
 label = "Lösning"
@@ -117,13 +117,13 @@ description = "Hur problemet löstes"
 
 [labels.sv.model.helpdesk_ticket.field.state]
 label = "Status"
-description = "Ärendets status: öppen, pågår, löst, stängd"
+description = "Ärendets status: öppet, pågår, löst, stängt"
 
 [labels.sv.model.helpdesk_ticket.field.state.options]
-open = "Öppen"
+open = "Öppet"
 in_progress = "Pågår"
 resolved = "Löst"
-closed = "Stängd"
+closed = "Stängt"
 
 [labels.sv.model.helpdesk_ticket.action.take]
 label = "Ta ärendet"
@@ -131,32 +131,32 @@ description = "Börja arbeta med ett öppet ärende"
 done = "Ärendet taget"
 
 [labels.sv.model.helpdesk_ticket.action.resolve]
-label = "Lös"
+label = "Markera som löst"
 description = "Markera ett pågående ärende som löst"
 done = "Ärendet löst"
 
 [labels.sv.model.helpdesk_ticket.action.close]
-label = "Stäng"
-description = "Stäng ett löst ärende för gott (endast chef)"
+label = "Stäng ärendet"
+description = "Stäng ett löst ärende för gott (endast ansvarig)"
 confirm = "Stänga det här ärendet för gott? Ett stängt ärende kan inte längre ändras."
 done = "Ärendet stängt"
 
 [labels.sv.model.helpdesk_ticket.action.reopen]
 label = "Öppna igen"
-description = "Öppna ett löst ärende igen när problemet kom tillbaka"
+description = "Öppna ett löst ärende igen när problemet har kommit tillbaka"
 
 [labels.sv.model.helpdesk_ticket.field.number]
 label = "Nummer"
-description = "Ärendenummer som TCK-00042, tilldelas när ärendet skapas"
+description = "Ärendenummer, till exempel TCK-00042; tilldelas när ärendet skapas"
 
 [labels.sv.model.helpdesk_ticket.section.request]
 label = "Ärende"
 
 [labels.sv.model.helpdesk_ticket.section.requester]
-label = "Beställare"
+label = "Anmälare"
 
 [labels.sv.model.helpdesk_ticket.section.handling]
-label = "Hantering"
+label = "Handläggning"
 
 [labels.sv.model.helpdesk_ticket.section.resolution]
 label = "Lösning"
@@ -165,7 +165,7 @@ label = "Lösning"
 label = "Ej stängda"
 
 [labels.sv.model.helpdesk_ticket.filter.unassigned]
-label = "Ej tilldelade"
+label = "Utan handläggare"
 
 [labels.sv.model.helpdesk_ticket.filter.mine]
 label = "Mina"

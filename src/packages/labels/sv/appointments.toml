@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Tidsbokning"
-description = "Bokningsbara resurser (personer, rum, utrustning) och bokningar med datum, start- och sluttid och ett statusflöde. En resurs kan inte bokas två gånger på tider som överlappar, eller fler gånger samtidigt än dess kapacitet tillåter när den har en (avbokade och uteblivna bokningar undantagna)."
+description = "Bokningsbara resurser (personer, rum, utrustning) och bokningar med datum, start- och sluttid och ett statusflöde. En resurs kan inte dubbelbokas; har den en kapacitet kan den inte bokas fler gånger samtidigt än den räcker till (avbokade och uteblivna bokningar räknas inte)."
 summary = "Bokningsbara personer, rum och utrustning samt bokningar med start, slut och ett statusflöde."
 
 [labels.sv.model.appointments_resource]
@@ -23,7 +23,7 @@ equipment = "Utrustning"
 
 [labels.sv.model.appointments_resource.field.capacity]
 label = "Kapacitet"
-description = "Hur många personer den kan hantera samtidigt"
+description = "Hur många personer den kan ta emot samtidigt"
 
 [labels.sv.model.appointments_resource.field.active]
 label = "Aktiv"
@@ -35,7 +35,7 @@ plural = "Bokningar"
 description = "En bokning av en resurs vid en viss tid"
 
 [labels.sv.model.appointments_appointment.guard]
-message = "Ett genomfört, avbokat eller missat besök kan inte ändras. Boka ett nytt i stället."
+message = "En genomförd, avbokad eller utebliven bokning kan inte ändras. Gör en ny bokning i stället."
 
 [labels.sv.model.appointments_appointment.field.resource_id]
 label = "Resurs"
@@ -50,15 +50,15 @@ label = "Dag"
 description = "Bokningens datum (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.appointments_appointment.field.start_minute]
-label = "Startminut"
+label = "Start"
 description = "Starttid i minuter efter midnatt, till exempel 540 för 09:00"
 
 [labels.sv.model.appointments_appointment.field.end_minute]
-label = "Slutminut"
+label = "Slut"
 description = "Sluttid i minuter efter midnatt, till exempel 600 för 10:00"
 
 [labels.sv.model.appointments_appointment.field.attendee_name]
-label = "Deltagarens namn"
+label = "Deltagare"
 description = "Namn på personen som deltar"
 
 [labels.sv.model.appointments_appointment.field.attendee_email]
@@ -75,28 +75,28 @@ description = "Sådant som värden bör känna till i förväg"
 
 [labels.sv.model.appointments_appointment.field.state]
 label = "Status"
-description = "Bokningens status: schemalagd, bekräftad, klar, annullerad, utebliven"
+description = "Bokningens status: bokad, bekräftad, genomförd, avbokad, utebliven"
 
 [labels.sv.model.appointments_appointment.field.state.options]
-scheduled = "Schemalagd"
+scheduled = "Bokad"
 confirmed = "Bekräftad"
-done = "Klar"
-cancelled = "Annullerad"
+done = "Genomförd"
+cancelled = "Avbokad"
 no_show = "Utebliven"
 
 [labels.sv.model.appointments_appointment.action.confirm]
 label = "Bekräfta"
-description = "Bekräfta en schemalagd bokning"
+description = "Bekräfta en bokad tid; den får inte sluta innan den börjar"
 done = "Bekräftad"
 
 [labels.sv.model.appointments_appointment.action.complete]
-label = "Slutför"
+label = "Markera som genomförd"
 description = "Markera en bekräftad bokning som genomförd"
 done = "Markerad som genomförd"
 
 [labels.sv.model.appointments_appointment.action.cancel]
-label = "Annullera"
-description = "Annullera en schemalagd bokning"
+label = "Avboka"
+description = "Avboka en bokad tid"
 confirm = "Avboka den här bokningen? Den kan inte ändras efteråt."
 
 [labels.sv.model.appointments_appointment.action.mark_no_show]
@@ -105,10 +105,10 @@ description = "Registrera att deltagaren inte kom"
 confirm = "Registrera att deltagaren inte kom?"
 
 [labels.sv.model.appointments_appointment.action.confirm.assert.ends_after_start]
-message = "Bokningen slutar innan den börjar: ange en sluttid efter starten"
+message = "Bokningen slutar innan den börjar: ange en sluttid efter starttiden"
 
 [labels.sv.model.appointments_appointment.rule.ends_after_start]
-message = "Bokningen slutar innan den börjar: ange en sluttid efter starten"
+message = "Bokningen slutar innan den börjar: ange en sluttid efter starttiden"
 
 [labels.sv.model.appointments_appointment.rule.no_double_booking]
 message = "Resursen är redan bokad vid den tiden: välj en annan tid eller en annan resurs"

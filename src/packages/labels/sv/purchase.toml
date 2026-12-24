@@ -86,7 +86,7 @@ done = "Markerad som skickad"
 
 [labels.sv.model.purchase_order.action.confirm]
 label = "Bekräfta"
-description = "Gör ordern bindande hos leverantören (endast chef)"
+description = "Gör ordern bindande hos leverantören (endast ansvarig)"
 confirm = "Bekräfta den här ordern med leverantören?"
 done = "Ordern bekräftad"
 

@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Kassa"
-description = "Butikskassor med kassapass, försäljningar och betalningar. Återbetalning och stängning av pass kräver en chefs godkännande. Summorna räknas ut, kvittona får en obruten årlig nummerserie, och betalning nekas tills beloppet är täckt och skapar utkast till lagerrörelser. Inställningarna för kassakontroll och återbetalning sparas bara; inget kontrollerar dem. Lagra aldrig kortnummer. Kräver Produkter."
+description = "Butikskassor med kassapass, försäljningar och betalningar. Återbetalning och stängning av pass kräver godkännande av en ansvarig. Summorna räknas ut, kvittona får en obruten årlig nummerserie, och betalning nekas tills beloppet är täckt och skapar utkast till lagerrörelser. Inställningarna för kassakontroll och återbetalning sparas men tillämpas inte. Lagra aldrig kortnummer. Kräver Produkter."
 summary = "Butikskassor: kassapass, försäljningar med rader och betalningar. Återbetalning och stängning kräver godkännande."
 
 [labels.sv.model.pos_config]
@@ -90,7 +90,7 @@ closed = "Stängt"
 
 [labels.sv.model.pos_session.action.close]
 label = "Stäng kassapass"
-description = "Stäng kassapasset när kassalådan har räknats (endast chef)"
+description = "Stäng kassapasset när kassalådan har räknats (endast ansvarig)"
 confirm = "Stänga det här kassapasset? Räkna kontanterna i kassalådan först; ett stängt pass kan inte ändras."
 done = "Passet stängt"
 
@@ -155,7 +155,7 @@ confirm = "Makulera den här försäljningen? Den behåller sitt kvittonummer oc
 
 [labels.sv.model.pos_order.action.refund]
 label = "Återbetala"
-description = "Återbetala en betald försäljning till kunden (endast chef)"
+description = "Återbetala en betald försäljning till kunden (endast ansvarig)"
 confirm = "Återbetala den här försäljningen till kunden?"
 done = "Försäljningen återbetald"
 

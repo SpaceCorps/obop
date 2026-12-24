@@ -2,6 +2,7 @@
   "Bank",
   "Basic",
   "Budget",
+  "Deadline",
   "Diesel",
   "Filter",
   "Hybrid",
@@ -21,6 +22,8 @@
   "Standard",
   "Status",
   "Stripe",
+  "Support",
+  "Test",
   "Text",
   "Version",
   "Webhook"

@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Utlägg"
-description = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt. Utbetalning är en separat behörighet. Att godkänna, avslå och betala ut kräver mänskligt godkännande; agenter får bara föreslå. Kvittot kan bifogas som foto eller skanning. Godkända, utbetalda och avslagna utlägg är låsta utom kvitto och betalningsuppgifter. En anställd ser bara sina egna utlägg, chefer och ekonomi ser alla."
+description = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt. Utbetalning är en separat behörighet. Att godkänna, avslå och betala ut kräver mänskligt godkännande; agenter får bara föreslå. Kvittot kan bifogas som foto eller skanning. Godkända, utbetalda och avslagna utlägg är låsta utom kvitto och betalningsuppgifter. En anställd ser bara sina egna utlägg, ansvariga och ekonomi ser alla."
 summary = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt."
 
 [labels.sv.model.expenses_expense]
@@ -77,7 +77,7 @@ done = "Inskickat för godkännande"
 
 [labels.sv.model.expenses_expense.action.approve]
 label = "Godkänn"
-description = "Godkänn ett inskickat utlägg (endast chef)"
+description = "Godkänn ett inskickat utlägg (endast ansvarig)"
 done = "Utlägget godkänt"
 
 [labels.sv.model.expenses_expense.action.pay]
@@ -88,7 +88,7 @@ done = "Utlägget markerat som utbetalt"
 
 [labels.sv.model.expenses_expense.action.refuse]
 label = "Avslå"
-description = "Avslå ett inskickat utlägg (endast chef)"
+description = "Avslå ett inskickat utlägg (endast ansvarig)"
 confirm = "Avslå det här utlägget? Ett avslaget utlägg kan inte längre ändras."
 done = "Utlägget avslaget"
 

@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Personal"
-description = "Anställda, avdelningar och ledighetsansökningar. Personuppgifter klassas strikt: lön, bankkonto och personnummer syns bara för chefer, och uppgifter om hälsa och facklig tillhörighet bara för den särskilda läsargruppen. En anställd ser och lämnar bara in sina egna ledighetsansökningar; hr.manager ser alla."
+description = "Anställda, avdelningar och ledighetsansökningar. Personuppgifter klassas strikt: lön, bankkonto och personnummer syns bara för HR-ansvariga, och uppgifter om hälsa och facklig tillhörighet bara för den särskilda läsargruppen. En anställd ser och lämnar bara in sina egna ledighetsansökningar; hr.manager ser alla."
 summary = "Anställda, avdelningar och ledighetsansökningar, där lön- och hälsouppgifter är begränsade till rätt grupper."
 
 [labels.sv.model.hr_department]
@@ -188,12 +188,12 @@ done = "Inskickad för godkännande"
 
 [labels.sv.model.hr_leave_request.action.approve]
 label = "Godkänn"
-description = "Godkänn en ledighetsansökan (endast chef)"
+description = "Godkänn en ledighetsansökan (endast HR-ansvarig)"
 done = "Ledigheten godkänd"
 
 [labels.sv.model.hr_leave_request.action.refuse]
 label = "Avslå"
-description = "Avslå en ledighetsansökan (endast chef)"
+description = "Avslå en ledighetsansökan (endast HR-ansvarig)"
 confirm = "Avslå den här ledighetsansökan?"
 done = "Ledigheten avslagen"
 
