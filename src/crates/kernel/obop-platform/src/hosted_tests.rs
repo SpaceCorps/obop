@@ -35,11 +35,15 @@ fn rig() -> Rig {
     }
 }
 
+/// Wait until the instance has this status and the thread that works on it is done: a set-up that
+/// is given up writes its status first, and its last words when the subscription has ended.
 fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
     for _ in 0..3000 {
-        let i = p.get(tok, id).unwrap();
-        if i.status == status {
-            return i;
+        if !p.is_active(id) {
+            let i = p.get(tok, id).unwrap();
+            if i.status == status {
+                return i;
+            }
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
