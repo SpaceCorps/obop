@@ -25,7 +25,7 @@ export const PORT_VARIABLES = [
   // The control plane that is paid through a stand-in Stripe and buys its AI keys from a stand-in
   // llmproxy (tests/paid.spec.ts).
   "OBOP_E2E_PAID_PORT",
-  "OBOP_E2E_STRIPE_PORT",
+  "OBOP_E2E_PAID_STRIPE_PORT",
   "OBOP_E2E_LLMPROXY_PORT",
 ] as const;
 

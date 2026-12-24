@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { startGoogle } from "./google.ts";
 import { startIdp } from "./idp.ts";
 import { startLlmProxy } from "./llmproxy.ts";
-import { startStripe } from "./stripe.ts";
+import { startPaidStripe } from "./paid-stripe.ts";
 import {
   aiModel,
   aiModelUrl,
@@ -30,8 +30,8 @@ import {
   shopOwner,
   sso,
   siteDir,
-  stripe,
-  stripeUrl,
+  paidStripe,
+  paidStripeUrl,
   updateToken,
   users,
 } from "./env.ts";
@@ -438,8 +438,8 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   // Stripe's test mode gives a key half a dollar unless the operator says the proxy has funds.
   const db = `sqlite://${join(dir, "paid.sqlite")}`;
   standIns.push(
-    startStripe(
-      Number(process.env.OBOP_E2E_STRIPE_PORT),
+    startPaidStripe(
+      Number(process.env.OBOP_E2E_PAID_STRIPE_PORT),
       `${paidUrl()}/api/platform/stripe/webhook`,
     ),
     startLlmProxy(Number(process.env.OBOP_E2E_LLMPROXY_PORT)),
@@ -447,12 +447,12 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
   extraEnv.OBOP_PUBLIC_URL = paidUrl();
   extraEnv.OBOP_COMMUNITY = "0";
-  extraEnv.OBOP_STRIPE_API_BASE = stripeUrl();
-  extraEnv.OBOP_STRIPE_SECRET_KEY = stripe.secretKey;
-  extraEnv.OBOP_STRIPE_WEBHOOK_SECRET = stripe.webhookSecret;
-  extraEnv.OBOP_STRIPE_PRICE_SOLO = stripe.prices.solo.id;
-  extraEnv.OBOP_STRIPE_PRICE_TEAM = stripe.prices.team.id;
-  extraEnv.OBOP_STRIPE_PRICE_BUSINESS = stripe.prices.business.id;
+  extraEnv.OBOP_STRIPE_API_BASE = paidStripeUrl();
+  extraEnv.OBOP_STRIPE_SECRET_KEY = paidStripe.secretKey;
+  extraEnv.OBOP_STRIPE_WEBHOOK_SECRET = paidStripe.webhookSecret;
+  extraEnv.OBOP_STRIPE_PRICE_SOLO = paidStripe.prices.solo.id;
+  extraEnv.OBOP_STRIPE_PRICE_TEAM = paidStripe.prices.team.id;
+  extraEnv.OBOP_STRIPE_PRICE_BUSINESS = paidStripe.prices.business.id;
   extraEnv.OBOP_STRIPE_TEST_FUNDS = "1";
   extraEnv.OBOP_LLMPROXY_URL = llmProxyUrl();
   extraEnv.OBOP_LLMPROXY_MASTER_KEY = llmProxy.masterKey;

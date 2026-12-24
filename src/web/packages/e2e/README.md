@@ -87,7 +87,7 @@ skipped; CI builds the example, and a missing build fails the launcher there.
 instance run, moves it to another plan, cancels in the portal and sees it end, on a control plane that has every Stripe
 setting and an llmproxy (`serve.ts paid`). The launcher starts two stand-ins before the server and stops them with it:
 
-- `support/stripe.ts`: the API calls the control plane makes, the payment page, the customer portal and the signed
+- `support/paid-stripe.ts`: the API calls the control plane makes, the payment page, the customer portal and the signed
   events. It refuses what Stripe's public documentation says Stripe refuses (another key, a parameter that is not
   documented, a missing value, an idempotency key spent on another request) in Stripe's error shape, and signs events as
   documented, the entries for debugging included. Its pages have the names `https://checkout.stripe.test` and
@@ -100,6 +100,16 @@ setting and an llmproxy (`serve.ts paid`). The launcher starts two stand-ins bef
 
 Neither was ever compared with the real service (docs/ISSUES.md, Z17). Every other server of the suite is started with
 the Stripe and llmproxy variables cleared, so a real key in a shell reaches none of them.
+
+## The sign-up app with the keyboard only
+
+`tests/signup-steps.spec.ts` goes from the start page of the website to a running instance and to its end without a
+pointer, on a phone, a tablet, a laptop and a wide screen (375, 768, 1280 and 2560 px, light and dark), and through the
+stand-in's payment pages and back. After each step it checks where the focus is, that every stop draws a ring, what the
+page's live region said (each change once, by the name of the instance, and never the clocks that run on the page), and
+that every control has a name (`unnamedControls` with `strict`: a picture counts by its own name). A second test opens
+the form and the plans in all seven languages from 320 to 2560 px and looks for cut-off text and sideways scroll. No
+screen reader runs here: the tests hold what one is given to read.
 
 ## Languages
 

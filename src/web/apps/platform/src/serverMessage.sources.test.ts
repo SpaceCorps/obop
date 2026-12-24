@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
-import { STEPS, phaseStep, phaseText, serverMessage } from "./serverMessage.ts";
+import { STEPS, phaseSeconds, phaseStep, phaseText, serverMessage } from "./serverMessage.ts";
 
 // Every sentence the control plane can send a client, and every error code it sends with it, is
 // either mapped to a sentence in the person's language or listed here with the reason it is not
@@ -11,6 +11,9 @@ const LANGS: Lang[] = ["de", "fr", "pl", "fi", "sv", "es"];
 
 const read = (lang: string): Record<string, string> =>
   JSON.parse(readFileSync(new URL(`../locales/${lang}/messages.json`, import.meta.url), "utf8"));
+/** English shows the sentence of the server as it came, but for its first letter. */
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 const rust = (path: string) =>
   readFileSync(new URL(`../../../../crates/kernel/${path}`, import.meta.url), "utf8");
 
@@ -126,9 +129,10 @@ describe("the sentences of the control plane's lib.rs", () => {
       expect(now.has(s), `no longer in lib.rs: ${s}`).toBe(true);
   });
 
-  it("are shown as received in English", async () => {
+  it("are shown as received in English, with a capital", async () => {
     await setLanguage("en", false);
-    for (const sample of Object.values(SHOWN)) expect(serverMessage(sample, "error")).toBe(sample);
+    for (const sample of Object.values(SHOWN))
+      expect(serverMessage(sample, "error")).toBe(capital(sample));
   });
 
   for (const lang of LANGS) {
@@ -238,7 +242,7 @@ describe("the phases of a set-up and a deletion", () => {
   });
 
   for (const lang of LANGS) {
-    it(`${lang}: each is in the language, with its name and its time`, async () => {
+    it(`${lang}: each is in the language, with its name and without its time`, async () => {
       provideCatalogue(lang, read(lang));
       await setLanguage(lang, false);
       for (const sample of [...Object.values(SET_UP).map(([s]) => s), ...DELETION]) {
@@ -247,7 +251,9 @@ describe("the phases of a set-up and a deletion", () => {
         expect(/[{}]/.test(out), `${sample} -> ${out}`).toBe(false);
       }
       expect(phaseText("Waiting for acme.example.test to resolve")).toContain("acme.example.test");
-      expect(phaseText("Building and starting the service (4m 05s)")).toMatch(/4.*05/);
+      const timed = "Building and starting the service (4m 05s)";
+      expect(phaseText(timed)).not.toMatch(/\d/);
+      expect(phaseSeconds(timed)).toBe(245);
     });
   }
 });
@@ -275,8 +281,8 @@ describe("the error codes of the control plane", () => {
     for (const code of CODES) expect(serverMessage("", code), code).not.toBe("");
     // A server or a database that did not answer in time: what it is, not "something went wrong".
     expect(serverMessage("", "unavailable")).toBe("The server is busy. Try again in a moment.");
-    // A message the server sent is shown as received.
-    expect(serverMessage("that is not allowed", "invalid_input")).toBe("that is not allowed");
+    // A message the server sent is shown as received, with a capital.
+    expect(serverMessage("that is not allowed", "invalid_input")).toBe("That is not allowed");
   });
 
   for (const lang of LANGS) {
@@ -344,9 +350,9 @@ describe("the sentences of the other crates the sign-up reaches", () => {
     expect(rust("obop-http/src/lib.rs")).toContain(`"${FROM_HTTP}"`);
   });
 
-  it("in English: the busy one as received, the other without a username nobody was asked for", async () => {
+  it("in English: the busy one as received, with a capital, the other without a username nobody was asked for", async () => {
     await setLanguage("en", false);
-    expect(serverMessage(FROM_HTTP, "unavailable")).toBe(FROM_HTTP);
+    expect(serverMessage(FROM_HTTP, "unavailable")).toBe(capital(FROM_HTTP));
     expect(serverMessage(FROM_AUTH, "invalid_input")).toBe(
       "This email address cannot be used here. Only letters, digits and . _ - are allowed before the @.",
     );

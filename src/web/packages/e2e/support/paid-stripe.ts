@@ -21,7 +21,7 @@
 // Test code only.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { stripe } from "./env.ts";
+import { paidStripe } from "./env.ts";
 
 type Form = { [name: string]: string | Form };
 type Json = Record<string, unknown>;
@@ -203,7 +203,7 @@ const ENABLED_EVENTS = [
 ];
 const MONTH = 30 * 24 * 3600;
 
-export function startStripe(port: number, webhookUrl: string) {
+export function startPaidStripe(port: number, webhookUrl: string) {
   const origin = `http://127.0.0.1:${port}`;
   const sessions = new Map<string, Session>();
   const subscriptions = new Map<string, Subscription>();
@@ -218,7 +218,7 @@ export function startStripe(port: number, webhookUrl: string) {
   let cardDeclined = false;
 
   const priceOf = (price: string, param: string) => {
-    const p = Object.values(stripe.prices).find((x) => x.id === price);
+    const p = Object.values(paidStripe.prices).find((x) => x.id === price);
     if (!p) throw invalid(`No such price: '${price}'`, param, "resource_missing");
     return p;
   };
@@ -229,7 +229,7 @@ export function startStripe(port: number, webhookUrl: string) {
       object: "price",
       active: true,
       billing_scheme: "per_unit",
-      currency: stripe.currency,
+      currency: paidStripe.currency,
       livemode: false,
       metadata: {},
       nickname: p.name,
@@ -249,7 +249,7 @@ export function startStripe(port: number, webhookUrl: string) {
     cancel_url: s.cancelUrl,
     client_reference_id: s.reference,
     created: s.created,
-    currency: stripe.currency,
+    currency: paidStripe.currency,
     customer: s.customer,
     expires_at: s.created + 24 * 3600,
     livemode: false,
@@ -270,7 +270,7 @@ export function startStripe(port: number, webhookUrl: string) {
     canceled_at: s.canceledAt,
     collection_method: "charge_automatically",
     created: s.created,
-    currency: stripe.currency,
+    currency: paidStripe.currency,
     customer: s.customer,
     ended_at: s.endedAt,
     // The current API keeps the period on the item, not on the subscription.
@@ -303,7 +303,7 @@ export function startStripe(port: number, webhookUrl: string) {
     amount_paid: paid ? priceOf(s.price, "price").amount : 0,
     billing_reason: reason,
     created: nowSeconds(),
-    currency: stripe.currency,
+    currency: paidStripe.currency,
     customer: s.customer,
     lines: {
       object: "list",
@@ -312,7 +312,7 @@ export function startStripe(port: number, webhookUrl: string) {
           id: id("il"),
           object: "line_item",
           amount: priceOf(s.price, "price").amount,
-          currency: stripe.currency,
+          currency: paidStripe.currency,
           period: { start: s.periodStart, end: s.periodEnd },
         },
       ],
@@ -336,7 +336,7 @@ export function startStripe(port: number, webhookUrl: string) {
   const signatureOf = (body: string, how: Signature): string | null => {
     if (how === "none") return null;
     const t = nowSeconds() - (how === "old" ? 1800 : 0);
-    const secret = how === "wrong" ? "whsec_of_somebody_else" : stripe.webhookSecret;
+    const secret = how === "wrong" ? "whsec_of_somebody_else" : paidStripe.webhookSecret;
     const v1 = createHmac("sha256", secret).update(`${t}.${body}`).digest("hex");
     const digest = createHash("sha256").update(body).digest("hex");
     return `t=${t},v1=${v1},v0=${digest},secret=whsec_********,destination=we_e2e,payload=${digest.slice(-8)}`;
@@ -569,7 +569,7 @@ export function startStripe(port: number, webhookUrl: string) {
     let answer: Json;
     try {
       const given = Buffer.from(req.headers.authorization ?? "");
-      const want = Buffer.from(`Bearer ${stripe.secretKey}`);
+      const want = Buffer.from(`Bearer ${paidStripe.secretKey}`);
       if (given.length !== want.length || !timingSafeEqual(given, want))
         throw invalid("Invalid API Key provided", undefined, undefined, 401);
       if (
@@ -650,7 +650,7 @@ export function startStripe(port: number, webhookUrl: string) {
   };
 
   const perMonth = (price: string) =>
-    `${new Intl.NumberFormat("en", { style: "currency", currency: stripe.currency }).format(priceOf(price, "price").amount / 100)} per month`;
+    `${new Intl.NumberFormat("en", { style: "currency", currency: paidStripe.currency }).format(priceOf(price, "price").amount / 100)} per month`;
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", origin);

@@ -300,7 +300,7 @@ describe("signing up from too many places", () => {
     await type(field("password"), "correct horse battery");
     await type(field("confirm"), "correct horse battery");
     await click(button("Create account"));
-    expect(text()).toContain("too many sign-ups from this address, try again later");
+    expect(text()).toContain("Too many sign-ups from this address, try again later");
     expect(button("Create account")!.disabled).toBe(false);
   });
 });
@@ -381,6 +381,10 @@ describe("the password, asked for twice when an account is made", () => {
 
 describe("the return from Stripe", () => {
   const PAID = "Payment received. Your instance is being set up.";
+  const BACK = "/?checkout=success&instance=i1";
+  beforeEach(() => {
+    server.rows = [row({ status: "provisioning", phase: "Queued", url: "" })];
+  });
   const signUp = async () => {
     await type(field("email"), "ada@example.test");
     await type(field("password"), "correct horse battery");
@@ -390,7 +394,7 @@ describe("the return from Stripe", () => {
 
   it("is said on the page and taken out of the address", async () => {
     sessionStorage.setItem(TOKEN_KEY, "session");
-    history.replaceState(null, "", "/?checkout=success");
+    history.replaceState(null, "", BACK);
     await mount();
     expect(text()).toContain(PAID);
     expect(location.search).toBe("");
@@ -398,7 +402,7 @@ describe("the return from Stripe", () => {
 
   it("is still said when the session had ended and the person signs in again first", async () => {
     sessionStorage.setItem(TOKEN_KEY, "session");
-    history.replaceState(null, "", "/?checkout=success");
+    history.replaceState(null, "", BACK);
     server.instances = "signed-out";
     await mount();
     expect(text()).toContain("Create your account");
@@ -664,8 +668,8 @@ describe("signing in with Google", () => {
 
   // Such an account has no password: both refusals below are all its owner gets on this form.
   it.each([
-    ["Create account", "user ada@example.test exists"],
-    ["Sign in", "invalid username or password"],
+    ["Create account", "User ada@example.test exists"],
+    ["Sign in", "Invalid username or password"],
   ])("is pointed at when the email form is refused (%s)", async (send, refusal) => {
     const hint = "If you made this account with Google, use the Continue with Google button.";
     server.google = true;
@@ -685,7 +689,7 @@ describe("signing in with Google", () => {
     if (send === "Create account") {
       server.signup = "limit";
       await click(button(send));
-      expect(text()).toContain("too many sign-ups from this address");
+      expect(text()).toContain("Too many sign-ups from this address");
       expect(text()).not.toContain(hint);
     }
   });
@@ -698,7 +702,7 @@ describe("signing in with Google", () => {
     await type(field("confirm"), "correct horse battery");
     await click(button("Create account"));
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      "user ada@example.test exists",
+      "User ada@example.test exists",
     );
   });
 
@@ -937,7 +941,7 @@ describe("signing in with Google", () => {
       expect(field("admin_password")).toBeNull();
       await type(field("name"), "Acme Trading");
       await click(button("Create"));
-      expect(text()).toContain("choose a password for the instance: your account signs in with");
+      expect(text()).toContain("Choose a password for the instance: your account signs in with");
       expect(field("admin_password")).not.toBeNull();
       expect(field("name").value).toBe("Acme Trading");
       // Whose account it is was not said yet, and the page does not say "Signed in as ." for it.

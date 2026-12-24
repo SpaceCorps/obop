@@ -265,10 +265,10 @@ export const googleIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_
  * The control plane that is paid through Stripe and buys the AI keys of its instances from an
  * llmproxy (tests/paid.spec.ts, D110), and what the operator would have set up for it: Stripe's keys
  * and its three monthly prices, and the master key of the proxy. The stand-ins are
- * `support/stripe.ts` and `support/llmproxy.ts`. Every value is made up; the key and the secret have
+ * `support/paid-stripe.ts` and `support/llmproxy.ts`. Every value is made up; the key and the secret have
  * the prefixes of Stripe's test mode, which is what the control plane reads the mode from.
  */
-export const stripe = {
+export const paidStripe = {
   secretKey: "sk_test_e2e_stand_in",
   webhookSecret: "whsec_e2e_stand_in",
   currency: "eur",
@@ -281,7 +281,7 @@ export const stripe = {
 } as const;
 export const llmProxy = { masterKey: "e2e-llmproxy-master-key" } as const;
 export const paidUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PAID_PORT}`;
-export const stripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
+export const paidStripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PAID_STRIPE_PORT}`;
 export const llmProxyUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_LLMPROXY_PORT}`;
 /** A small marketplace the specs fill (D63): packages the app instance can update to. */
 export const marketUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;

@@ -183,7 +183,7 @@ const RULES: Rule[] = [
 
 /**
  * A refusal of the control plane in the person's language. `raw` is its `error` text, `code` its
- * `code`. English shows the server's own sentence as received (but for `NOT_A_NAME`). Another
+ * `code`. English shows the server's own sentence, with a capital (but for `NOT_A_NAME`). Another
  * language gets the rule for the sentence, else the sentence of the code, else (a code the app does
  * not know) the text as received. A refusal that carries no text still says something, by its code.
  */
@@ -191,7 +191,8 @@ export function serverMessage(raw: string | undefined | null, code?: string | nu
   const text = raw ?? "";
   const word = CODE_WORDS[text] ?? (code ? CODE_WORDS[code] : undefined);
   if (word) return word();
-  if (text && getLang() === "en" && !NOT_A_NAME.test(text)) return text;
+  if (text && getLang() === "en" && !NOT_A_NAME.test(text))
+    return text.charAt(0).toUpperCase() + text.slice(1);
   for (const [re, fn] of RULES) {
     const m = re.exec(text);
     if (m) return fn(m);
@@ -238,21 +239,28 @@ export function phaseStep(raw: string): number | null {
   }
 }
 
-/** What the background job reports (English text from the server), in the person's language. */
+/** "(4m 05s)" at the end of a phase: how long the background job has been at it. */
+const SINCE = / \((\d+)m (\d+)s\)$/;
+
+/** The seconds a phase says it has taken; 0 for one that does not say. */
+export function phaseSeconds(raw: string): number {
+  const m = SINCE.exec(raw);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 0;
+}
+
+/**
+ * What the background job reports (English text from the server), in the person's language. The time
+ * that some phases carry is left out: the page shows one clock (`phaseSeconds`), and the words are
+ * read out when they change, which a time does every few seconds.
+ */
 export function phaseText(raw: string): string {
-  const timed =
-    /^(Building and starting the service|Waiting for the address to resolve) \((\d+)m (\d+)s\)$/.exec(
-      raw,
-    );
-  if (timed) {
-    const time = clock(timed[2]!, timed[3]!);
-    return timed[1]!.startsWith("Building")
-      ? t("Building and starting the service ({time})", { time })
-      : t("Waiting for the address to resolve ({time})", { time });
-  }
   const own = /^Waiting for (\S+) to resolve$/.exec(raw);
   if (own) return t("Waiting for {name} to resolve", { name: own[1]! });
-  switch (raw) {
+  switch (raw.replace(SINCE, "")) {
+    case "Building and starting the service":
+      return t("Building and starting the service");
+    case "Waiting for the address to resolve":
+      return t("Waiting for the address to resolve");
     case "Queued":
       return t("Queued");
     case "Setting up your instance":

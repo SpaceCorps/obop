@@ -1,16 +1,18 @@
 // The paid way (D110, PROPOSED: nothing is offered or charged): what a person sees from the sign-up to
 // the end of a subscription, on a control plane that has every Stripe setting and an llmproxy
 // (`support/serve.ts paid`), against the real binary, a fake provisioner and two stand-ins
-// (`support/stripe.ts`, `support/llmproxy.ts`). The money rules themselves are held by the unit tests of
+// (`support/paid-stripe.ts`, `support/llmproxy.ts`). The money rules themselves are held by the unit tests of
 // `obop-platform`; this is the page, the payment page, the signed events that come after it (at once,
 // late, twice, in the wrong order, and not from Stripe) and what is on the page then.
 //
 // Nothing here has met the real Stripe or a real LiteLLM (docs/ISSUES.md, Z17).
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { llmProxyUrl, paidUrl, stripe, stripeUrl } from "../support/env.ts";
+import { llmProxyUrl, paidStripe, paidStripeUrl, paidUrl } from "../support/env.ts";
 import { expect, test } from "../support/fixtures.ts";
 
 const PASSWORD = "e2e paid password 1";
+/** What a person who paid reads until Stripe has said so. */
+const CONFIRMING = "Your instance is set up as soon as the payment is confirmed.";
 const emailFor = (uid: (p: string) => string) => `${uid("payer").replace(/ /g, "-")}@example.test`;
 // 3 to 30 characters; the slug comes from the name.
 const nameFor = (uid: (p: string) => string) => uid("Paid").replace(/ /g, "").slice(0, 24);
@@ -35,13 +37,13 @@ type Key = {
 
 /** What the stand-in for Stripe holds of one instance, and what it was asked about it. */
 const stripeState = async (request: APIRequestContext, instance: string): Promise<State> =>
-  (await request.get(`${stripeUrl()}/control/state?instance=${instance}`)).json();
+  (await request.get(`${paidStripeUrl()}/control/state?instance=${instance}`)).json();
 const stripeControl = async (request: APIRequestContext, query: string) =>
-  expect((await request.get(`${stripeUrl()}/control?${query}`)).ok()).toBe(true);
+  expect((await request.get(`${paidStripeUrl()}/control?${query}`)).ok()).toBe(true);
 /** Send one event to the webhook as Stripe does; what the control plane answered. */
 async function deliver(request: APIRequestContext, event: Event, signature = "good") {
   const r = await request.get(
-    `${stripeUrl()}/control/send?event=${event.id}&signature=${signature}`,
+    `${paidStripeUrl()}/control/send?event=${event.id}&signature=${signature}`,
   );
   return ((await r.json()) as { status: number }).status;
 }
@@ -62,7 +64,7 @@ async function reachStripe(page: Page) {
   await page.context().route(/^https:\/\/(checkout|billing)\.stripe\.test\//, async (route) => {
     const u = new URL(route.request().url());
     const response = await route.fetch({
-      url: `${stripeUrl()}${u.pathname}${u.search}`,
+      url: `${paidStripeUrl()}${u.pathname}${u.search}`,
       maxRedirects: 0,
     });
     await route.fulfill({ response });
@@ -107,7 +109,7 @@ async function asPerson(page: Page, request: APIRequestContext) {
 }
 
 test.describe("what the cards say is what the payment page takes", () => {
-  for (const [id, price] of Object.entries(stripe.prices)) {
+  for (const [id, price] of Object.entries(paidStripe.prices)) {
     const plan = price.name.replace("obop ", "");
     test(`${plan}: the name, the price and the currency`, async ({ page, request, uid }) => {
       const { plans, billing } = await (
@@ -118,7 +120,7 @@ test.describe("what the cards say is what the payment page takes", () => {
       // What the control plane offers is what the operator made in Stripe: name, amount, currency.
       expect(offered.name).toBe(plan);
       expect(offered.price_eur * 100).toBe(price.amount);
-      expect(offered.currency.toLowerCase()).toBe(stripe.currency);
+      expect(offered.currency.toLowerCase()).toBe(paidStripe.currency);
 
       await signUp(page, emailFor(uid));
       const card = page.getByRole("radio", { name: plan, exact: true });
@@ -135,6 +137,7 @@ test.describe("from the sign-up to the end of the subscription", () => {
     request,
     uid,
   }) => {
+    test.setTimeout(90_000);
     await signUp(page, emailFor(uid));
     const name = nameFor(uid);
     await toPayment(page, "Team", name);
@@ -169,7 +172,7 @@ test.describe("from the sign-up to the end of the subscription", () => {
     await page.reload();
     const meter = item.getByRole("meter", { name: "AI allowance" });
     await expect(meter).toHaveAttribute("aria-valuenow", "25");
-    await expect(item.getByText("$3 of $12 AI allowance used")).toBeVisible();
+    await expect(item.getByText("$3 of $12 of this month's AI allowance used")).toBeVisible();
 
     // A dearer plan is paid at once or not at all: a declined card changes nothing.
     await stripeControl(request, "card=declined");
@@ -179,7 +182,7 @@ test.describe("from the sign-up to the end of the subscription", () => {
     expect((await person.changePlan(id, "business")).status()).toBeLessThan(300);
     await page.reload();
     await expect(item.getByText("Business", { exact: true })).toBeVisible();
-    await expect(item.getByText("of $35 AI allowance used")).toBeVisible();
+    await expect(item.getByText("of $35 of this month's AI allowance used")).toBeVisible();
     expect((await proxyKeys(request, id))[0]).toMatchObject({ maxBudget: 35, blocked: false });
 
     // The portal says what is paid now, and ends it there at the end of the paid period.
@@ -191,7 +194,7 @@ test.describe("from the sign-up to the end of the subscription", () => {
     await expect(page).toHaveURL(`${paidUrl()}/app/`);
     await expect(item.getByText("Running", { exact: true })).toBeVisible();
 
-    await request.get(`${stripeUrl()}/control/period-end?instance=${id}`);
+    await request.get(`${paidStripeUrl()}/control/period-end?instance=${id}`);
     await expect
       .poll(async () => {
         await page.reload();
@@ -265,7 +268,9 @@ test.describe("the events of Stripe", () => {
     await signUp(page, email);
     await toPayment(page, "Team", name);
     await page.getByRole("button", { name: "Subscribe" }).click();
-    await expect(page.getByText("Payment received.")).toBeVisible();
+    // The person paid, but no message of Stripe says so yet: the page does not claim that it did.
+    await expect(page.getByText(CONFIRMING)).toBeVisible();
+    await expect(page.getByText("Payment received.")).toHaveCount(0);
     const id = await (await asPerson(page, request)).idOf(name);
     const event = async (type: string) =>
       (await stripeState(request, id)).events.findLast((e) => e.type === type)!;
@@ -278,10 +283,11 @@ test.describe("the events of Stripe", () => {
     uid,
   }) => {
     const { id, event, item } = await paidAndHeld(page, request, emailFor(uid), nameFor(uid));
-    // Late: the page says that the payment came and waits, and does not say that it failed.
+    // Late: the page waits with the person, and says neither that the money came nor that it did not.
     await expect(item.getByText("Waiting for payment", { exact: true })).toBeVisible();
     await page.waitForTimeout(2500);
     await expect(item.getByText("Waiting for payment", { exact: true })).toBeVisible();
+    await expect(page.getByText(CONFIRMING)).toBeVisible();
 
     // The wrong order and twice: the invoice before the completed payment, and each of them again.
     // The control plane may ask for a repeat of what it cannot place yet, as Stripe allows.
@@ -296,6 +302,8 @@ test.describe("the events of Stripe", () => {
 
     // The page finds out by itself, without a reload.
     await expect(item.getByText("Running", { exact: true })).toBeVisible();
+    await expect(page.getByText("Payment received.")).toBeVisible();
+    await expect(page.getByText(CONFIRMING)).toHaveCount(0);
     await expect(itemOf(page, "Paid")).toHaveCount(1);
     expect(await proxyKeys(request, id)).toHaveLength(1);
   });
@@ -330,7 +338,7 @@ test.describe("the events of Stripe", () => {
     await item.getByRole("button", { name: "Billing" }).click();
     await page.getByRole("button", { name: "Cancel subscription" }).click();
     await page.getByRole("link", { name: "Return to obop" }).click();
-    await request.get(`${stripeUrl()}/control/period-end?instance=${id}`);
+    await request.get(`${paidStripeUrl()}/control/period-end?instance=${id}`);
     expect(await deliver(request, await event("customer.subscription.deleted"))).toBe(200);
 
     // What Stripe made before the end and delivers after it.
