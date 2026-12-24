@@ -57,11 +57,12 @@ cargo run -- serve --static web/apps/backoffice/dist
 
 1. **Installera en app.** Öppna _Anpassa, Moduler_ och fliken _Marknadsplats_, och installera en app som Kundtjänst eller Projekt. För att installera och ta bort appar krävs administratörsgruppen. De inbyggda apparna finns redan, bland dem Kontakter, Produkter, CRM, Försäljning, Fakturering och Kopplingar (de sex som har en appsida).
 2. **Skapa poster.** Öppna en app, välj _Ny_ och fyll i formuläret. Listor, tavlor och sidopanelen genereras från appens beskrivning.
-3. **Bjud in en agent.** Det finns ännu ingen skärmbild för agenttoken. Logga in via REST-API:et och [skapa en agenttoken](/docs/agents/tokens/), och [anslut sedan via MCP](/docs/agents/mcp/) eller använd [REST](/docs/agents/rest/).
+3. **Bjud in en agent.** Öppna _Anpassa, Säkerhet_ och [skapa en agenttoken](/docs/agents/tokens/), och [anslut sedan via MCP](/docs/agents/mcp/) eller använd [REST](/docs/agents/rest/).
 
 ## Vad händer härnäst
 
 - Lär dig byggstenarna i [Grundbegrepp](/docs/concepts/).
 - Bläddra bland [apparna](/apps/) och installera de du behöver från _Anpassa_, eller från kommandoraden med `obop modules install-from helpdesk`.
 - Ställ in en agent: [Översikt över AI-agenter](/docs/agents/).
+- Fråga assistenten i back office: [Använd AI-assistenten](/docs/assistant/).
 - Skriv din egen app: [referens för modulmanifestet](/docs/reference/module-manifest/).

@@ -953,6 +953,18 @@ fieldset.seg input:focus-visible + label {
     grid-template-columns: 1fr;
   }
 }
+/* The proposed plans: a section of their own below the planned servers, three cards in a row. */
+.ai-plans {
+  margin-block-start: var(--space-12);
+}
+.ai-plans p.center {
+  margin-block-end: var(--space-5);
+}
+@media (min-width: 72rem) {
+  .ai-plans .plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .plans article {
   display: flex;
   flex-direction: column;
@@ -1972,12 +1984,54 @@ section.cta p {
 .prose td code {
   white-space: nowrap;
 }
+/* The four levels of the AI assistant. On a phone the three columns share the width and their words
+   wrap, so the last one, what waits for a person, is not cut off at the edge. */
+@media (max-width: 40rem) {
+  .prose .levels table {
+    display: table;
+    table-layout: fixed;
+    font-size: var(--text-sm);
+  }
+  .prose .levels :is(th, td) {
+    padding: var(--space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .prose .levels th:first-child {
+    inline-size: 27%;
+  }
+  .prose .levels th:nth-child(2) {
+    inline-size: 31%;
+  }
+}
 .prose small {
   color: var(--text-muted);
 }
 .en-note {
   padding-inline-start: var(--space-3);
   border-inline-start: 2px solid var(--border-strong);
+}
+
+/* A picture of the back office. It is light in both themes, so a frame sets it off the page. */
+.shot {
+  margin: 0;
+}
+.prose .shot {
+  margin-block: var(--space-6);
+}
+.shot img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+}
+.shot figcaption {
+  margin-block-start: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 /* Code blocks (Shiki, dual theme) */
@@ -2237,6 +2291,13 @@ div[class*="language-"] button.copy.copied {
   }
   .search-link {
     display: inline-grid;
+  }
+  /* Seven links and both buttons: French needs this to fit from 80rem on, German from 64rem. */
+  .main-nav {
+    gap: 0;
+  }
+  nav.main-nav a {
+    padding-inline: 0.5rem;
   }
 }
 /* The bar holds the links and both buttons from 64rem on in English and in German. The words of the

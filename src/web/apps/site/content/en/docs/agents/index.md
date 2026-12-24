@@ -4,6 +4,8 @@ description: "How to set up AI agents to work with obop: the agent model, scoped
 lead: "obop treats AI agents as first-class users that are limited on purpose. This page explains the model; the next pages show how to set one up."
 ---
 
+This section is about agents that you connect from outside. obop also has an assistant of its own in the back office, which needs no token: see [Use the AI assistant](/docs/assistant/).
+
 ## The agent model
 
 An **agent** is anything that acts on obop with an agent token: an MCP client such as Claude Desktop or Cursor, a script that calls the REST API, or the command line. Agents work on the same records and through the same commands as people. Four rules make that safe.
@@ -31,7 +33,8 @@ An **agent** is anything that acts on obop with an agent token: an MCP client su
 
 ## What exists today, and what does not
 
-- Built: scoped tokens, masking and restore, approval plans, MCP over stdio and over HTTP at `/mcp`, REST and the CLI.
-- Built, but tried only against our own test client and automated tests, not against Claude Desktop, claude.ai or Claude Code: the browser sign-in (OAuth) for MCP clients. Not built yet: a screen for creating or revoking agent tokens; a list of pending approvals in the interface. Agent tokens do not expire and there is no command to revoke a single one yet; an app connected through the browser sign-in can be revoked under _Customize, Security, Connected apps_. These are called out again where they matter.
+- Built: scoped tokens and the screen to create and revoke them, masking and restore, approval plans and the approvals inbox, MCP over stdio and over HTTP at `/mcp`, REST and the CLI.
+- Built, but tried only against our own test client and automated tests, not against Claude Desktop, claude.ai or Claude Code: the browser sign-in (OAuth) for MCP clients.
+- Not built yet: agent tokens that expire by themselves, and a way for an administrator to revoke another person's token. Each person revokes their own under _Customize, Security, Agent tokens_; an app connected through the browser sign-in is revoked under _Customize, Security, Connected apps_.
 
 See [Example workflows](/docs/agents/workflows/) for prompts and flows to start from, and [Troubleshooting](/docs/agents/troubleshooting/) when something does not work.
