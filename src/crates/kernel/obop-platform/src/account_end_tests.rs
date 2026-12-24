@@ -102,21 +102,35 @@ fn trial(r: &Rig, tok: &str, name: &str) -> Instance {
     i
 }
 
-/// An instance on a plan, paid for.
-fn paid(r: &Rig, tok: &str, name: &str, sub: &str) -> Instance {
-    let (i, _) =
-        r.p.create_instance_with(tok, name, "solo", 2, true)
-            .unwrap();
-    let body = json!({"id": format!("evt_{sub}"), "type": "checkout.session.completed",
-        "data": {"object": {"client_reference_id": i.id, "customer": format!("cus_{sub}"),
-            "subscription": sub, "mode": "subscription", "payment_status": "paid"}}})
-    .to_string();
+/// An event of Stripe, as it sends it.
+fn deliver(r: &Rig, id: &str, ty: &str, object: J) {
+    let body = json!({"id": id, "type": ty, "data": {"object": object}}).to_string();
     let sig = FakeStripe::signed(&body, now());
     r.p.stripe_webhook(
         &|n| (n == "stripe-signature").then(|| sig.clone()),
         body.as_bytes(),
     )
     .unwrap();
+}
+
+/// The event of the finished and paid page of the instance `id`.
+fn finished_page(r: &Rig, event: &str, id: &str, sub: &str) {
+    let page = r.stripe.page_of(id).unwrap().id;
+    deliver(
+        r,
+        event,
+        "checkout.session.completed",
+        json!({"id": page, "client_reference_id": id, "customer": format!("cus_{sub}"),
+            "subscription": sub, "mode": "subscription", "payment_status": "paid"}),
+    );
+}
+
+/// An instance on a plan, paid for.
+fn paid(r: &Rig, tok: &str, name: &str, sub: &str) -> Instance {
+    let (i, _) =
+        r.p.create_instance_with(tok, name, "solo", 2, true)
+            .unwrap();
+    finished_page(r, &format!("evt_{sub}"), &i.id, sub);
     runs(r, tok, &i.id);
     i
 }
@@ -333,6 +347,44 @@ fn an_administrator_of_the_control_plane_is_not_deleted_here() {
     );
     assert!(r.p.me(&tok).is_ok());
     assert!(r.b.list(ENDING).unwrap().is_empty());
+}
+
+// ---- money ----------------------------------------------------------------------------------------
+
+/// What was paid for an instance the person had is not money for nothing, although the account's end
+/// takes its address off the record: not when the end of the subscription is refused while the
+/// account goes and is made later, and not when events of Stripe come after everything is gone.
+#[test]
+fn what_was_paid_for_a_used_instance_is_not_flagged_once_the_account_is_gone() {
+    let r = rig();
+    // Stripe tells the same time as this control plane.
+    r.stripe.set_clock(T0);
+    let ada = r.p.signup(ADA, PW).unwrap();
+    let i = paid(&r, &ada, "Loom", "sub_ada");
+    *r.stripe.fail.lock().unwrap() = Some("Stripe is away".into());
+    assert_eq!(r.p.delete_account(&ada, PW, None, None), Ok(1));
+    gone(&r, ADA);
+    let record = || r.b.get(TABLE, &i.id).unwrap().unwrap();
+    assert_eq!(record()["stripe_subscription"], "sub_ada", "still to end");
+    *r.stripe.fail.lock().unwrap() = None;
+    r.p.reconcile();
+    quiet(&r.p);
+    assert_eq!(
+        record()["stripe_subscription"],
+        "",
+        "ended at the next pass"
+    );
+    assert_ne!(record().get("refund_due"), Some(&J::Bool(true)));
+    finished_page(&r, "evt_late_page", &i.id, "sub_ada");
+    deliver(
+        &r,
+        "evt_late_invoice",
+        "invoice.paid",
+        json!({"subscription": "sub_ada", "status_transitions": {"paid_at": T0}}),
+    );
+    assert_ne!(record().get("refund_due"), Some(&J::Bool(true)));
+    let said = r.p.alerts();
+    assert!(said.iter().all(|a| !a.contains("refund")), "{said:?}");
 }
 
 // ---- while it goes --------------------------------------------------------------------------------

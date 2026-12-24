@@ -4,8 +4,8 @@
 //! What goes: every instance with everything in it, the account with its password and all that is
 //! signed in to it, the lines of the security log about it, and what names the person on the
 //! records of the instances (the address, the name they gave, the address of the instance). What
-//! stays is a record that names nobody: that an instance existed, when, on which plan, and the id
-//! of its customer at Stripe.
+//! stays is a record that names nobody: that an instance existed, when, on which plan, whether it
+//! was ever set up, and the id of its customer at Stripe.
 //!
 //! An instance takes minutes to take down, so this is a job. A note ([`ENDING`]) is written first
 //! and goes last, in one step with the account itself. From the note on nobody signs in to the
@@ -14,6 +14,7 @@
 //! twice changes nothing.
 
 use crate::alerts::told;
+use crate::pay::WAS_MADE;
 use crate::{Instance, Platform, TABLE, status_of, update};
 use obop_auth::{Auth, EVENT_TABLE};
 use obop_commands::{MfaError, audit};
@@ -227,6 +228,11 @@ fn forget(b: &dyn Backend, all: &[(String, Fields)], id: &str, f: &Fields) -> Re
     let mut p = Fields::new();
     for k in NAMES {
         p.insert(k.into(), J::from(""));
+    }
+    // The address said that the instance was set up, which tells money that paid for something
+    // from money for nothing (`pay`). A mark that names nobody says it from now on.
+    if !text(f, "url").is_empty() {
+        p.insert(WAS_MADE.into(), J::from(true));
     }
     b.update(TABLE, id, &p)?;
     Ok(())

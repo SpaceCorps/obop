@@ -56,11 +56,16 @@ pub(crate) fn has_ended(f: &Fields, subscription: &str) -> bool {
     has_id(text(f, "ended_subscriptions"), subscription)
 }
 
+/// The field that stands for the address of an instance on a record that no longer has it: the
+/// account it belonged to was deleted (`account_end`). It names nobody.
+pub(crate) const WAS_MADE: &str = "was_made";
+
 /// Something that is paid for is running, or was: the service of the instance came up at least
-/// once, and not only as a free trial. Money that comes for a trial that never became a plan was
-/// for nothing, however long the trial ran.
+/// once (the record has its address, or the mark in its place), and not only as a free trial. Money
+/// that comes for a trial that never became a plan was for nothing, however long the trial ran.
 fn was_made(f: &Fields) -> bool {
-    !text(f, "url").is_empty() && !subscribe::is_trial(f)
+    let up = !text(f, "url").is_empty() || f.get(WAS_MADE).and_then(J::as_bool) == Some(true);
+    up && !subscribe::is_trial(f)
 }
 
 /// The record waits for a payment to be what somebody wants to buy: an instance that was not paid
