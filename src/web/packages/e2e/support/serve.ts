@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { startGoogle } from "./google.ts";
 import { startIdp } from "./idp.ts";
+import { startStripe } from "./stripe.ts";
 import {
   aiModel,
   aiModelUrl,
@@ -21,10 +22,13 @@ import {
   nextMinor,
   nextPatch,
   obopBinary,
+  plansUrl,
   secretKey,
   shopOwner,
   sso,
   siteDir,
+  stripe,
+  stripeUrl,
   updateToken,
   users,
 } from "./env.ts";
@@ -145,6 +149,9 @@ async function startModel(port: string | undefined): Promise<ChildProcess> {
   died.catch(() => {});
   return child;
 }
+
+// The stand-in for Stripe, run beside the `plans` control plane and stopped with it.
+let payments: ReturnType<typeof startStripe> | undefined;
 
 let args: string[];
 const extraEnv: Record<string, string> = {};
@@ -423,9 +430,38 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
     "--static",
     siteDir,
   ];
+} else if (kind === "plans") {
+  // A free trial beside plans that can be bought (tests/trial-plan.spec.ts): a control plane whose
+  // Stripe is the stand-in this launcher runs beside it, on loopback.
+  const db = `sqlite://${join(dir, "plans.sqlite")}`;
+  payments = startStripe(Number(process.env.OBOP_E2E_STRIPE_PORT), plansUrl());
+  extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
+  extraEnv.OBOP_CONTROL_URL = plansUrl();
+  extraEnv.OBOP_PUBLIC_URL = plansUrl();
+  extraEnv.OBOP_TRIAL_DAYS = "14";
+  extraEnv.OBOP_TRIAL_MAX_INSTANCES = "50";
+  extraEnv.OBOP_COMMUNITY = "0";
+  extraEnv.OBOP_STRIPE_API_BASE = stripeUrl();
+  extraEnv.OBOP_STRIPE_SECRET_KEY = stripe.secretKey;
+  extraEnv.OBOP_STRIPE_WEBHOOK_SECRET = stripe.webhookSecret;
+  extraEnv.OBOP_STRIPE_PRICE_SOLO = stripe.prices.solo;
+  extraEnv.OBOP_STRIPE_PRICE_TEAM = stripe.prices.team;
+  extraEnv.OBOP_STRIPE_PRICE_BUSINESS = stripe.prices.business;
+  args = [
+    "platform",
+    "serve",
+    "--provisioner",
+    "fake",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_PLANS_PORT}`,
+    "--db",
+    db,
+    "--static",
+    siteDir,
+  ];
 } else
   throw new Error(
-    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|shop|platform|trial|google|market",
+    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|shop|platform|trial|google|plans|market",
   );
 
 // Connectors: the specs run a receiver on loopback, which is refused unless the operator allows it.
@@ -444,9 +480,9 @@ const child = spawn(bin, args, {
     OBOP_DEFAULT_LANGUAGE: kind === "language" ? "sv" : "",
     // Likewise only the `ai` instance has a model (set in extraEnv): the others say "AI is not set
     // up", and a key or a switch in the developer's shell must not change that.
-    // Only the `trial` and `google` control planes offer a trial and leave out the forum; a value in
-    // the developer's shell must not turn either on for the others.
-    ...(kind === "trial" || kind === "google"
+    // Only the `trial`, `google` and `plans` control planes offer a trial and leave out the forum; a
+    // value in the developer's shell must not turn either on for the others.
+    ...(kind === "trial" || kind === "google" || kind === "plans"
       ? {}
       : {
           OBOP_TRIAL_DAYS: "",
@@ -477,6 +513,8 @@ const child = spawn(bin, args, {
 const stopAll = (sig: NodeJS.Signals) => {
   child.kill(sig);
   model?.kill();
+  payments?.close();
+  payments?.closeAllConnections();
 };
 const stopped = register(dir, kind, () => stopAll("SIGTERM"));
 for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => stopAll(sig));

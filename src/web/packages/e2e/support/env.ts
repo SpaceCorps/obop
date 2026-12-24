@@ -258,6 +258,20 @@ export const google = {
 } as const;
 export const googleUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
 export const googleIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
+/**
+ * The control plane that offers the free trial beside plans that can be bought
+ * (tests/trial-plan.spec.ts), and the stand-in for Stripe it asks (`support/stripe.ts`). The values
+ * are throwaways; the key is put together here so that no scanner takes it for a real one. The page
+ * a person would pay on (`pages`) does not exist: the spec answers for it in the browser.
+ */
+export const stripe = {
+  secretKey: ["sk", "test", "e2e0001"].join("_"),
+  webhookSecret: ["whsec", "e2e0001"].join("_"),
+  prices: { solo: "price_e2e_solo", team: "price_e2e_team", business: "price_e2e_business" },
+  pages: "https://checkout.stripe.test",
+} as const;
+export const plansUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_PORT}`;
+export const stripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
 /** A small marketplace the specs fill (D63): packages the app instance can update to. */
 export const marketUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
 export const marketDir = () => join(process.env.OBOP_E2E_DIR ?? "", "market");

@@ -31,6 +31,13 @@ pub struct CheckoutRequest {
     pub plan: &'static str,
     pub success_url: String,
     pub cancel_url: String,
+    /// Which page of the instance this is. A new instance has one, page 0. A free trial that is to
+    /// become a plan can have several, numbered from 1 (`subscribe`): each is a call of its own to
+    /// Stripe, with an idempotency key of its own.
+    pub page: u64,
+    /// When the page stops taking a payment (seconds since the epoch), 30 minutes to 24 hours from
+    /// now by Stripe's rule; `None` leaves it to Stripe, which means 24 hours.
+    pub expires_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,10 +58,16 @@ pub enum Kind {
         /// The session's `payment_status` is `paid` or `no_payment_required`. A delayed method
         /// (a bank debit) completes the session as `unpaid`; the instance then waits.
         paid: bool,
+        /// The plan the page was for (`metadata.plan`, which `checkout` sent along), when it is one
+        /// of ours. A new instance has its plan on the record already; a free trial gets it from
+        /// here.
+        plan: Option<String>,
     },
     /// `checkout.session.async_payment_failed`: a delayed payment did not go through.
     CheckoutPaymentFailed {
         instance: String,
+        /// The subscription the page had made; empty when the event names none.
+        subscription: String,
     },
     InvoicePaid {
         subscription: String,
@@ -353,24 +366,30 @@ fn period_end_of_invoice(o: &J) -> Option<u64> {
 impl Billing for Stripe {
     fn checkout(&self, r: &CheckoutRequest) -> Result<Checkout, String> {
         let price = self.price(r.plan).ok_or("no Stripe price for this plan")?;
-        let key = format!("obop-checkout-{}", r.instance_id);
-        let v = self.ok(self.call(
-            "POST",
-            "/v1/checkout/sessions",
-            &[
-                ("mode", "subscription"),
-                ("line_items[0][price]", price),
-                ("line_items[0][quantity]", "1"),
-                ("success_url", &r.success_url),
-                ("cancel_url", &r.cancel_url),
-                ("client_reference_id", &r.instance_id),
-                ("metadata[instance]", &r.instance_id),
-                ("metadata[plan]", r.plan),
-                ("subscription_data[metadata][instance]", &r.instance_id),
-                ("subscription_data[metadata][plan]", r.plan),
-            ],
-            Some(&key),
-        )?)?;
+        let key = match r.page {
+            0 => format!("obop-checkout-{}", r.instance_id),
+            n => format!("obop-checkout-{}-{n}", r.instance_id),
+        };
+        let expires = r.expires_at.map(|t| t.to_string());
+        let mut form = vec![
+            ("mode", "subscription"),
+            ("line_items[0][price]", price),
+            ("line_items[0][quantity]", "1"),
+            ("success_url", r.success_url.as_str()),
+            ("cancel_url", r.cancel_url.as_str()),
+            ("client_reference_id", r.instance_id.as_str()),
+            ("metadata[instance]", r.instance_id.as_str()),
+            ("metadata[plan]", r.plan),
+            (
+                "subscription_data[metadata][instance]",
+                r.instance_id.as_str(),
+            ),
+            ("subscription_data[metadata][plan]", r.plan),
+        ];
+        if let Some(t) = &expires {
+            form.push(("expires_at", t.as_str()));
+        }
+        let v = self.ok(self.call("POST", "/v1/checkout/sessions", &form, Some(&key))?)?;
         let (id, url) = (s(&v["id"]), s(&v["url"]));
         if !id.starts_with("cs_") || !url.starts_with("https://") {
             return Err("Stripe's answer was not a Checkout Session".into());
@@ -517,7 +536,10 @@ impl Stripe {
                     );
                     Kind::Ignored
                 } else if ty == "checkout.session.async_payment_failed" {
-                    Kind::CheckoutPaymentFailed { instance }
+                    Kind::CheckoutPaymentFailed {
+                        instance,
+                        subscription,
+                    }
                 } else if subscription.is_empty() {
                     return Err(HookError::Malformed);
                 } else {
@@ -532,6 +554,10 @@ impl Stripe {
                                 o["payment_status"].as_str(),
                                 Some("paid" | "no_payment_required")
                             ),
+                        plan: o["metadata"]["plan"]
+                            .as_str()
+                            .and_then(crate::plans::plan)
+                            .map(|p| p.id.to_string()),
                     }
                 }
             }
@@ -754,6 +780,8 @@ mod tests {
                 plan: "team",
                 success_url: "https://obop.test/app/?paid=1".into(),
                 cancel_url: "https://obop.test/app/".into(),
+                page: 0,
+                expires_at: None,
             })
             .unwrap();
         assert_eq!(c.id, "cs_test_1");
@@ -777,6 +805,39 @@ mod tests {
             assert!(body.contains(want), "{want} in {body}");
         }
         assert!(!body.contains("email") && !body.contains('@'));
+        assert!(!body.contains("expires_at"), "Stripe's own 24 hours");
+    }
+
+    #[test]
+    fn each_page_of_a_trial_is_a_call_of_its_own_and_says_when_it_closes() {
+        let (port, seen) = serve(|_| {
+            (
+                200,
+                r#"{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}"#.into(),
+            )
+        });
+        let st = real(port);
+        for page in [1, 2] {
+            st.checkout(&CheckoutRequest {
+                instance_id: "inst-1".into(),
+                plan: "solo",
+                success_url: "https://obop.test/app/".into(),
+                cancel_url: "https://obop.test/app/".into(),
+                page,
+                expires_at: Some(1_800_003_600),
+            })
+            .unwrap();
+        }
+        let seen = seen.lock().unwrap().clone();
+        // With one key for both, Stripe would answer the second with the first page (or refuse it,
+        // when the plan is another one).
+        for (n, req) in seen.iter().enumerate() {
+            let head = req.to_lowercase();
+            let key = format!("idempotency-key: obop-checkout-inst-1-{}\r\n", n + 1);
+            assert!(head.contains(&key), "{head}");
+            assert!(req.contains("expires_at=1800003600"), "{req}");
+        }
+        assert_eq!(seen.len(), 2);
     }
 
     #[test]
@@ -1158,7 +1219,7 @@ mod tests {
         );
         let done = ev(
             "checkout.session.completed",
-            json!({"client_reference_id": "inst-1", "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
+            json!({"client_reference_id": "inst-1", "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid", "metadata": {"instance": "inst-1", "plan": "team"}}),
         );
         assert_eq!(
             check(&f, &done, now, now).unwrap().kind,
@@ -1166,9 +1227,22 @@ mod tests {
                 instance: "inst-1".into(),
                 customer: "cus_1".into(),
                 subscription: "sub_1".into(),
-                paid: true
+                paid: true,
+                plan: Some("team".into()),
             }
         );
+        // A plan that is none of ours (and the trial, which is never bought) is not believed.
+        for other in ["gold", "trial", ""] {
+            let odd = ev(
+                "checkout.session.completed",
+                json!({"client_reference_id": "inst-1", "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid", "metadata": {"plan": other}}),
+            );
+            let Kind::CheckoutCompleted { plan, .. } = check(&f, &odd, now, now).unwrap().kind
+            else {
+                panic!("{other}")
+            };
+            assert_eq!(plan, None, "{other}");
+        }
         let upd = ev(
             "customer.subscription.updated",
             json!({"id": "sub_1", "items": {"data": [{"price": {"id": "price_business"}}]}, "current_period_end": 5}),
@@ -1249,6 +1323,7 @@ mod tests {
             customer: "cus_1".into(),
             subscription: "sub_1".into(),
             paid,
+            plan: None,
         };
         let ty = "checkout.session.completed";
         assert_eq!(read(ty, Some("paid")), completed(true));
@@ -1264,7 +1339,8 @@ mod tests {
         assert_eq!(
             read("checkout.session.async_payment_failed", Some("unpaid")),
             Kind::CheckoutPaymentFailed {
-                instance: "inst-1".into()
+                instance: "inst-1".into(),
+                subscription: "sub_1".into(),
             }
         );
     }

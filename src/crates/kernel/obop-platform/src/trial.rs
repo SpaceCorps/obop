@@ -21,12 +21,13 @@
 //! An account holds one live trial at a time. A set-up that failed holds no place: it was cleaned
 //! up before it was marked `failed` and never had an address, so nothing of it is left to take
 //! down, and a provider that is down cannot fill the places of the server with trials that never
-//! ran. A trial has no subscription, no AI key and no plan to
+//! ran. A trial has no AI key and no plan to
 //! change; its record says `plan = "trial"` and `trial_ends_at` (seconds since the epoch). The
 //! reconciler (`recover`) starts the deletion of a trial that has run out, with the same
-//! teardown as a deletion the person asked for.
+//! teardown as a deletion the person asked for. With Stripe set up a trial can become a paid plan
+//! in place (`subscribe`), and then it has no end any more.
 
-use crate::{Instance, Platform, TABLE, names, owner_ref, plans, status_of};
+use crate::{Instance, Platform, TABLE, names, owner_ref, plans, status_of, subscribe};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -204,7 +205,8 @@ impl Platform {
     /// Start the deletion of a trial whose time is up, with the teardown a deletion the person
     /// asked for has. Only a trial that is `running` or `failed` is taken (one that is being set up
     /// is let finish, and one that is being deleted is already on its way); what is read here is
-    /// read again under the lock, so a trial that was just deleted or upgraded is left alone.
+    /// read again under the lock, so a trial that was just deleted or paid for is left alone, and
+    /// so is one whose payment may still come (`subscribe::kept_until`).
     /// True when the deletion was started.
     pub(crate) fn expire_trial(self: &Arc<Self>, id: &str, at: u64) -> bool {
         let Ok(held) = self.backend.lock("platform.instances") else {
@@ -213,12 +215,8 @@ impl Platform {
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
             return false;
         };
-        let ends = f.get("trial_ends_at").and_then(J::as_u64).unwrap_or(0);
-        if f.get("plan").and_then(J::as_str) != Some(plans::TRIAL)
-            || ends == 0
-            || at < ends
-            || !matches!(status_of(&f), "running" | "failed")
-        {
+        let ends = subscribe::kept_until(&f);
+        if ends == 0 || at < ends || !matches!(status_of(&f), "running" | "failed") {
             return false;
         }
         let mut p = Fields::new();
@@ -233,6 +231,17 @@ impl Platform {
         }
         drop(held);
         eprintln!("platform: the trial of instance {id} has ended; it is being deleted");
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("");
+        if !sub.is_empty() {
+            // Nothing says whether money was taken: Stripe has the answer, and a payment whose
+            // event never came has to be found there by hand.
+            self.alert(format!(
+                "the trial of instance {id} ended while a payment for it was open; its subscription ({sub}) ends with it; check Stripe for a payment that needs a refund"
+            ));
+        }
         self.spawn_delete(id);
         true
     }

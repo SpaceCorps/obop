@@ -20,7 +20,7 @@
 //! The reason a set-up failed is kept on the record in `failure` (secrets taken out) and in the
 //! log. The customer sees a neutral sentence in `error`, never the provisioner's own text.
 
-use crate::{Platform, TABLE, now, provision, status_of};
+use crate::{Platform, TABLE, now, provision, status_of, subscribe};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -333,7 +333,7 @@ impl Platform {
 
     /// Take the instance for this thread, or `None` when another thread or process has it, or
     /// the record is no longer in `status`. The lease is written under the cross-process lock.
-    fn claim(self: &Arc<Self>, id: &str, status: &str) -> Option<Claim> {
+    pub(crate) fn claim(self: &Arc<Self>, id: &str, status: &str) -> Option<Claim> {
         let _g = patient(|| self.backend.lock("platform.instances")).ok()?;
         let f = patient(|| self.backend.get(TABLE, id)).ok()??;
         if f.get("status").and_then(J::as_str) != Some(status) {
@@ -727,9 +727,10 @@ impl Platform {
     // ---- the reconciler's share -----------------------------------------------------------
 
     /// Take up what a stop left behind: attempts that are due, attempts and deletions whose
-    /// lease ran out with no thread behind them, unpaid instances that waited too long, and free
-    /// trials whose time is up. Returns how many things it started. A lease that has not run out belongs to another
-    /// process and is left alone.
+    /// lease ran out with no thread behind them, unpaid instances that waited too long, free
+    /// trials whose time is up, and plans whose service does not have their settings yet. Returns
+    /// how many things it started. A lease that has not run out belongs to another process and is
+    /// left alone.
     pub fn recover(self: &Arc<Self>) -> usize {
         let at = self.clock();
         let Ok(all) = self.backend.list(TABLE) else {
@@ -767,9 +768,12 @@ impl Platform {
                 }
                 // A free trial whose time is up (`trial`): the first test is on the list read
                 // here, and `expire_trial` decides again on the record under the lock.
-                "running" | "failed" => {
-                    let ends = num("trial_ends_at");
+                s @ ("running" | "failed") => {
+                    let ends = subscribe::kept_until(&f);
                     if ends > 0 && at >= ends && self.expire_trial(&id, at) {
+                        started += 1;
+                    } else if s == "running" && self.settings_are_due(&id, &f, at) {
+                        self.spawn_settings(&id);
                         started += 1;
                     }
                 }

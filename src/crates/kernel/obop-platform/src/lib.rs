@@ -17,6 +17,7 @@ pub mod provision;
 pub mod recovery;
 pub mod settings;
 pub mod sliplane;
+pub mod subscribe;
 #[cfg(test)]
 mod testhttp;
 pub mod trial;
@@ -112,6 +113,33 @@ impl Change {
 /// The status a record holds.
 fn status_of(f: &Fields) -> &str {
     f.get("status").and_then(J::as_str).unwrap_or("")
+}
+
+/// Whether the account `owner` may hold one more instance, on `plan`: its cap is the largest
+/// instance count among the plans it holds, the new one included; every instance has a
+/// subscription of its own. A free trial is not one of them: it has its own limits (`trial`), and a
+/// person who tries obop can still buy it.
+fn room_for(all: &[Instance], owner: &str, plan: &plans::Plan) -> Result<(), String> {
+    let mine: Vec<&Instance> = all
+        .iter()
+        .filter(|i| i.owner == owner && i.status != "deleted" && i.plan != plans::TRIAL)
+        .collect();
+    let cap = mine
+        .iter()
+        .filter_map(|i| plans::plan(&i.plan))
+        .map(|p| p.instances)
+        .chain([plan.instances])
+        .max()
+        .unwrap_or(1);
+    if mine.len() >= cap {
+        return Err(format!(
+            "the {} plan allows {} instance{}; choose a bigger plan to add more",
+            plan.name,
+            cap,
+            if cap == 1 { "" } else { "s" }
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -598,28 +626,7 @@ impl Platform {
         if all.iter().any(|i| i.slug == slug && i.status != "deleted") {
             return Err(format!("the name {slug} is taken"));
         }
-        // The account's cap is the largest instance count among the plans it holds, the new one
-        // included; every instance has a subscription of its own. A free trial is not one of
-        // them: it has its own limits (`trial`), and a person who tries obop can still buy it.
-        let mine: Vec<&Instance> = all
-            .iter()
-            .filter(|i| i.owner == owner && i.status != "deleted" && i.plan != plans::TRIAL)
-            .collect();
-        let cap = mine
-            .iter()
-            .filter_map(|i| plans::plan(&i.plan))
-            .map(|p| p.instances)
-            .chain([plan.instances])
-            .max()
-            .unwrap_or(1);
-        if mine.len() >= cap {
-            return Err(format!(
-                "the {} plan allows {} instance{}; choose a bigger plan to add more",
-                plan.name,
-                cap,
-                if cap == 1 { "" } else { "s" }
-            ));
-        }
+        room_for(&all, &owner, plan)?;
         self.refuse_a_held_name(&slug)?;
         self.auth.password_hash(&owner).ok_or("account not found")?;
         let id = uuid::Uuid::now_v7().to_string();
@@ -644,6 +651,8 @@ impl Platform {
             plan: plan.id,
             success_url: format!("{back}/app/?checkout=success&instance={id}"),
             cancel_url: format!("{back}/app/?checkout=cancelled&instance={id}"),
+            page: 0,
+            expires_at: None,
         });
         match made {
             Ok(c) => Ok((Instance::from_fields(&id, &f), Some(c.url))),
@@ -746,10 +755,6 @@ impl Platform {
             plans::TRIAL => None,
             p => Some(plans::plan(p).ok_or("the plan is unknown")?),
         };
-        let autonomy = f
-            .get("autonomy")
-            .and_then(J::as_u64)
-            .map_or(plans::DEFAULT_AUTONOMY, |a| a.min(3) as u8);
         // The administrator of the instance is made with the account's password hash, or, for an
         // account that has no password (it signs in with Google), with the one the person chose
         // for this instance (`instance_admin_hash`), which the record holds until it is running.
@@ -769,52 +774,7 @@ impl Platform {
         let mut ai = None;
         if let (Some(llm), Some(plan)) = (self.llm(), plan) {
             self.set_phase(id, "Creating the AI key");
-            // A key an earlier attempt left (its deletion was refused) goes first: nothing holds
-            // its secret, and one instance never has two.
-            if !g("ai_key_id").is_empty() {
-                self.drop_key(id);
-            }
-            let k = llm
-                .generate(&llmproxy::NewKey {
-                    // One alias per instance, so a retry meets its own key and nobody else's.
-                    alias: format!("obop-{id}"),
-                    limits: self.key_limits(plan),
-                    instance: slug.clone(),
-                    plan: plan.id.into(),
-                    owner_ref: owner_ref(&self.backend, &owner)?,
-                })
-                .map_err(|e| format!("the AI key could not be made: {e}"))?;
-            let mut p = Fields::new();
-            p.insert("ai_key_id".into(), J::from(k.id.as_str()));
-            // The new key supersedes whatever an old, refused deletion was still to remove.
-            p.insert("ai_sync".into(), J::from(""));
-            p.insert("ai_sync_since".into(), J::from(0u64));
-            self.backend.update(TABLE, id, &p)?;
-            // The subscription may have ended while the key was being made: its end asked for a
-            // block when the record held no key, so the block found nothing to do. The record is
-            // read once more, now that the key is on it. An instance that is no longer being set
-            // up gets no service from this attempt: the key is blocked (the subscription ended),
-            // or deleted (anything else), and the attempt stops.
-            let now = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
-            match status_of(&now) {
-                "provisioning" => {}
-                "suspended" => {
-                    self.sync_key(id, "block");
-                    return Err(NO_LONGER_SET_UP.into());
-                }
-                _ => {
-                    self.sync_key(id, "delete");
-                    return Err(NO_LONGER_SET_UP.into());
-                }
-            }
-            ai = Some(provision::AiEnv {
-                base_url: llm.base_url(),
-                key: k.secret,
-                model: plan.default_model().into(),
-                models: plan.models.iter().map(|m| (*m).to_string()).collect(),
-                plan: plan.id.into(),
-                autonomy,
-            });
+            ai = Some(self.make_key(id, &f, plan, &*llm, &["provisioning"])?);
         }
         let spec = InstanceSpec {
             id: id.to_string(),
@@ -1082,7 +1042,29 @@ impl Platform {
         subscription: &str,
         held: obop_storage::LockGuard,
     ) -> Result<Outcome, String> {
-        self.patch(instance, &[("refund_due", J::from(true))])?;
+        self.unwanted_payment(
+            instance,
+            subscription,
+            "late payment for deleted instance",
+            true,
+            held,
+        )
+    }
+
+    /// A payment for something that cannot be given (`what` says which): its subscription ends, and
+    /// when money was taken (`paid`) the record is flagged for a refund. See `late_payment`.
+    fn unwanted_payment(
+        &self,
+        instance: &str,
+        subscription: &str,
+        what: &str,
+        paid: bool,
+        held: obop_storage::LockGuard,
+    ) -> Result<Outcome, String> {
+        if paid {
+            self.patch(instance, &[("refund_due", J::from(true))])?;
+        }
+        let refund = if paid { ", refund due" } else { "" };
         drop(held);
         if let Some(b) = self.billing()
             && let Err(e) = b.cancel(subscription)
@@ -1091,12 +1073,12 @@ impl Platform {
             // reached nobody would hear that this customer paid for nothing: the operator is
             // told now, and again each time the event comes.
             self.alert(format!(
-                "late payment for deleted instance, refund due, and the subscription could not be cancelled yet; the event is sent again (subscription {subscription})"
+                "{what}{refund}, and the subscription could not be cancelled yet; the event is sent again (subscription {subscription})"
             ));
             return Err(e);
         }
         self.alert(format!(
-            "late payment for deleted instance, subscription cancelled, refund due (subscription {subscription})"
+            "{what}, subscription cancelled{refund} (subscription {subscription})"
         ));
         Ok(Outcome::Handled)
     }
@@ -1109,6 +1091,7 @@ impl Platform {
                 customer,
                 subscription,
                 paid,
+                plan,
             } => {
                 let held = self.event_lock(instance)?;
                 let Some(f) = self.backend.get(TABLE, instance)? else {
@@ -1119,6 +1102,34 @@ impl Platform {
                 };
                 if status_of(&f) == "deleted" {
                     return self.late_payment(instance, subscription, held);
+                }
+                if subscribe::is_trial(&f) && status_of(&f) != "deleting" {
+                    let pay = subscribe::Payment {
+                        customer,
+                        subscription,
+                        paid: *paid,
+                        plan: plan.as_deref(),
+                    };
+                    return self.trial_payment(instance, &f, &pay, held);
+                }
+                // A new instance has one payment page. One that was a trial can have had several,
+                // and a second one that is paid as well buys nothing: the instance keeps the
+                // subscription it has.
+                let own = f
+                    .get("stripe_subscription")
+                    .and_then(J::as_str)
+                    .unwrap_or("");
+                if !own.is_empty()
+                    && own != subscription
+                    && !matches!(status_of(&f), "awaiting_payment" | "deleting")
+                {
+                    return self.unwanted_payment(
+                        instance,
+                        subscription,
+                        "second payment for an instance that has a subscription",
+                        *paid,
+                        held,
+                    );
                 }
                 // The ids are kept whatever the payment says, so the later events find it.
                 self.patch(
@@ -1157,18 +1168,25 @@ impl Platform {
                     );
                 }
             }
-            Kind::CheckoutPaymentFailed { instance } => {
+            Kind::CheckoutPaymentFailed {
+                instance,
+                subscription,
+            } => {
                 // The payment will not come: the subscription behind it is ended by the
                 // reconciler (which clears its id), and the instance, which then holds no
                 // subscription, gives its name back after the 48 hours of an unpaid one. Only an
                 // instance that is still waiting for this payment is touched, and only then is
                 // the operator told that its subscription is ending.
                 let _held = self.event_lock(instance)?;
-                let waiting = self
-                    .backend
-                    .get(TABLE, instance)?
-                    .is_some_and(|f| status_of(&f) == "awaiting_payment");
-                if waiting {
+                let f = self.backend.get(TABLE, instance)?.unwrap_or_default();
+                let waiting = status_of(&f) == "awaiting_payment";
+                if subscribe::is_trial(&f) && !matches!(status_of(&f), "deleting" | "deleted") {
+                    if self.trial_payment_failed(instance, &f, subscription, true)? {
+                        self.alert(format!(
+                            "a delayed payment failed, the instance stays a free trial and the subscription is being cancelled (instance {instance})"
+                        ));
+                    }
+                } else if waiting {
                     self.patch(instance, &[("billing_sync", J::from("cancel"))])?;
                     self.alert(format!(
                         "a delayed payment failed, nothing is provisioned and the subscription is being cancelled (instance {instance})"
@@ -1191,6 +1209,16 @@ impl Platform {
                 }
                 if !self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
                     return Ok(Outcome::Handled);
+                }
+                if subscribe::is_trial(&f) && status_of(&f) != "deleting" {
+                    // The bank debit of a trial's payment page went through.
+                    let pay = subscribe::Payment {
+                        customer: "",
+                        subscription,
+                        paid: true,
+                        plan: None,
+                    };
+                    return self.trial_payment(&id, &f, &pay, held);
                 }
                 match status_of(&f) {
                     "awaiting_payment" => {
@@ -1233,8 +1261,10 @@ impl Platform {
                     return Ok(Outcome::Unmatched);
                 };
                 if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
+                    // A trial whose payment did not go through is still a trial, and owes nothing.
                     self.change_if(&id, |f| {
-                        (status_of(f) == "running").then(|| Change::to("past_due", &[]))
+                        (status_of(f) == "running" && !subscribe::is_trial(f))
+                            .then(|| Change::to("past_due", &[]))
                     })?;
                 }
             }
@@ -1242,7 +1272,11 @@ impl Platform {
                 let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
-                if f.get("status").and_then(J::as_str) == Some("awaiting_payment") {
+                if subscribe::is_trial(&f) {
+                    if self.is_current(&id, &f, ev.created, STATUS_EVENT_AT)? {
+                        self.trial_payment_failed(&id, &f, subscription, false)?;
+                    }
+                } else if f.get("status").and_then(J::as_str) == Some("awaiting_payment") {
                     // The payment failed, or the subscription ended before it was paid: nothing
                     // was ever running to suspend. The id goes, so that nothing later cancels or
                     // renews a subscription that is gone, and the status stays: a suspended
@@ -1287,6 +1321,10 @@ impl Platform {
                 let Some((id, f, held)) = self.locked_by_subscription(subscription)? else {
                     return Ok(Outcome::Unmatched);
                 };
+                if subscribe::is_trial(&f) {
+                    // Not paid yet: the plan and the paid period come with the payment.
+                    return Ok(Outcome::Handled);
+                }
                 if let Some(t) = period_end {
                     self.paid_until_to(&id, &f, *t)?;
                 }
@@ -1881,6 +1919,11 @@ impl obop_http::PlatformApi for Api {
     fn change_plan(&self, token: &str, id: &str, plan: &str) -> Result<J, String> {
         self.0.change_plan(token, id, plan).map(|i| i.to_json())
     }
+    fn subscribe(&self, token: &str, id: &str, plan: &str) -> Result<J, String> {
+        self.0
+            .subscribe(token, id, plan)
+            .map(|url| json!({"checkout_url": url}))
+    }
     fn ai_usage(&self, token: &str, id: &str) -> Result<J, String> {
         self.0.ai_usage(token, id)
     }
@@ -2427,6 +2470,9 @@ mod hosted_tests;
 
 #[cfg(test)]
 mod recovery_tests;
+
+#[cfg(test)]
+mod subscribe_tests;
 
 #[cfg(test)]
 mod trial_tests;

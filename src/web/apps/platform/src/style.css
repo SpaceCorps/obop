@@ -408,6 +408,12 @@
     color: Highlight;
   }
 }
+/* The dialog in which a plan is chosen for a free trial. */
+.trial-upgrade {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
 /* The trial said alone, where there is no plan to choose: a card that is not a control. */
 .plan-card.trial-alone {
   cursor: auto;

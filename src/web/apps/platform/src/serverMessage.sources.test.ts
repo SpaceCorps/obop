@@ -40,6 +40,21 @@ function sentences(): string[] {
   const consts = [...trial.matchAll(new RegExp(`pub const [A-Z_]+: &str =\\s*${literal}`, "g"))];
   expect(consts.length, "the trial's sentences were found").toBe(6);
   for (const m of consts) found.add(m[1]!.replace(/\\"/g, '"'));
+  // And those of a trial that cannot become a plan now are in `subscribe.rs` (D115): four constants
+  // and the refusals written in place. (The phase text among the constants is no refusal.)
+  const subscribe = rust("obop-platform/src/subscribe.rs");
+  const refusals = [
+    ...subscribe.matchAll(
+      new RegExp(
+        `pub const (?:HAS_A_PLAN|NOT_RUNNING|PAYMENT_ON_ITS_WAY|TRIAL_IS_OVER): &str =\\s*${literal}`,
+        "g",
+      ),
+    ),
+  ];
+  expect(refusals.length, "the sentences of subscribe.rs were found").toBe(4);
+  for (const m of refusals) found.add(m[1]!);
+  for (const m of subscribe.matchAll(new RegExp(`(?:Err|ok_or)\\(\\s*${literal}`, "g")))
+    found.add(m[1]!);
   return [...found];
 }
 
@@ -72,6 +87,13 @@ const SHOWN: Record<string, string> = {
   "choose a password for the instance: your account signs in with Google and has none":
     "choose a password for the instance: your account signs in with Google and has none",
   "password must be at least 12 characters": "password must be at least 12 characters",
+  // A plan for a free trial that cannot be had now (`subscribe.rs`).
+  "this instance already has a plan": "this instance already has a plan",
+  "only a free trial that is running can become a plan":
+    "only a free trial that is running can become a plan",
+  "a payment for this instance is already on its way; it becomes your plan when the payment arrives":
+    "a payment for this instance is already on its way; it becomes your plan when the payment arrives",
+  "this free trial has ended": "this free trial has ended",
 };
 
 /** Not shown by the sign-up app, each with the reason. The code sentence covers a client that does. */
@@ -100,6 +122,10 @@ const NOT_SHOWN: Record<string, string> = {
   "paid plans are not open yet, start the free trial":
     "the app hides the plan cards while the plans cannot be bought, so it sends no plan; a stale page gets the code's sentence",
   "a free trial has no plan to change": "the sign-up app has no plan change screen",
+  "the trial changed while its payment was being written down":
+    "the answer to Stripe's webhook, which sends the event again",
+  "the provisioner stopped unexpectedly":
+    "why a service did not get the settings of its plan, in the operator's log",
   "the password chosen for the instance is not on its record":
     "why a set-up stopped, in the operator's log; the person reads the neutral sentence of a failed set-up",
 };

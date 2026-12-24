@@ -1305,6 +1305,10 @@ pub trait PlatformApi: Send + Sync {
     fn change_plan(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
         Err("plans are not set up".into())
     }
+    /// A payment page that turns a free trial into the plan in place: `{checkout_url}`.
+    fn subscribe(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
+        Err("billing is not set up".into())
+    }
     fn ai_usage(&self, _token: &str, _id: &str) -> Result<J, String> {
         Err("AI is not set up".into())
     }
@@ -1432,6 +1436,10 @@ pub fn platform_router_with_metrics(
         .route(
             "/api/platform/instances/{id}/plan",
             post(platform_billing::p_change_plan),
+        )
+        .route(
+            "/api/platform/instances/{id}/subscribe",
+            post(platform_billing::p_subscribe),
         )
         .route(
             "/api/platform/instances/{id}/ai-usage",

@@ -17,7 +17,9 @@
 //! instance at once are not ordered by this (the compare-and-set loses no intent, but a slow call
 //! of one can land at the proxy after a newer call of the other).
 
-use crate::{Change, Platform, TABLE, llmproxy, plans, status_of};
+use crate::{
+    Change, NO_LONGER_SET_UP, Platform, TABLE, llmproxy, owner_ref, plans, provision, status_of,
+};
 use obop_storage::Fields;
 use serde_json::Value as J;
 
@@ -133,6 +135,68 @@ impl Platform {
         if pending.is_empty() {
             patch.insert("ai_sync_since".into(), J::from(self.clock()));
         }
+    }
+
+    /// Make the AI key of the instance `id` (its record is `f`) for `plan` and answer what its
+    /// service is started with. A key an earlier attempt left (its deletion was refused, or the
+    /// process stopped before the service had it) goes first: nothing holds its secret, and one
+    /// instance never has two. Only an instance that is still in one of the states `while_in`
+    /// when the key is on its record goes on; any other gets [`NO_LONGER_SET_UP`].
+    pub(crate) fn make_key(
+        &self,
+        id: &str,
+        f: &Fields,
+        plan: &plans::Plan,
+        llm: &dyn llmproxy::LlmProxy,
+        while_in: &[&str],
+    ) -> Result<provision::AiEnv, String> {
+        if !text(f, "ai_key_id").is_empty() {
+            self.drop_key(id);
+        }
+        let k = llm
+            .generate(&llmproxy::NewKey {
+                // One alias per instance, so a retry meets its own key and nobody else's.
+                alias: format!("obop-{id}"),
+                limits: self.key_limits(plan),
+                instance: text(f, "slug").into(),
+                plan: plan.id.into(),
+                owner_ref: owner_ref(&self.backend, text(f, "owner"))?,
+            })
+            .map_err(|e| format!("the AI key could not be made: {e}"))?;
+        let mut p = Fields::new();
+        p.insert("ai_key_id".into(), J::from(k.id.as_str()));
+        // The new key supersedes whatever an old, refused deletion was still to remove.
+        p.insert("ai_sync".into(), J::from(""));
+        p.insert("ai_sync_since".into(), J::from(0u64));
+        self.backend.update(TABLE, id, &p)?;
+        // The subscription may have ended while the key was being made: its end asked for a
+        // block when the record held no key, so the block found nothing to do. The record is
+        // read once more, now that the key is on it. An instance that moved on gets no service
+        // from this: the key is blocked (the subscription ended), or deleted (anything else).
+        let now = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+        let status = status_of(&now);
+        if !while_in.contains(&status) {
+            self.sync_key(
+                id,
+                if status == "suspended" {
+                    "block"
+                } else {
+                    "delete"
+                },
+            );
+            return Err(NO_LONGER_SET_UP.into());
+        }
+        Ok(provision::AiEnv {
+            base_url: llm.base_url(),
+            key: k.secret,
+            model: plan.default_model().into(),
+            models: plan.models.iter().map(|m| (*m).to_string()).collect(),
+            plan: plan.id.into(),
+            autonomy: f
+                .get("autonomy")
+                .and_then(J::as_u64)
+                .map_or(plans::DEFAULT_AUTONOMY, |a| a.min(3) as u8),
+        })
     }
 
     /// Delete the key of an instance that did not start, and forget it.
