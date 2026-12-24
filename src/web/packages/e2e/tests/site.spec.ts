@@ -3812,7 +3812,7 @@ test.describe("accessibility", () => {
       // the rest) are not on it: they have seams (softname.ts), a soft hyphen at the joints of the
       // compound, so a line that is too short for one breaks it there and the browser never cuts it
       // inside a word; they were on this list, three of them at 125 percent text on a 375 px phone.
-      // What remains is one Finnish tagline word.
+      // The last word on it was in a Finnish tagline, which was reworded on 2026-12-24.
       const indexes = Object.keys(messages).map((l) => (l === "en" ? "/apps/" : `/${l}/apps/`));
       const widest: Record<string, string[]> = {
         "640@200": [],
@@ -3820,7 +3820,7 @@ test.describe("accessibility", () => {
         "390@150": [],
         "390@200": [],
         "375@200": [],
-        "375@125": ["myyntimahdollisuuksia"],
+        "375@125": [],
         "360@175": [],
         "320@150": [],
         "320@200": [],
