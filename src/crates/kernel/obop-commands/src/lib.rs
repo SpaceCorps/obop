@@ -130,6 +130,8 @@ struct Guarded {
     /// of one call cannot interleave with another guarded call.
     serialize: bool,
     guard: Guard,
+    /// Checks a module added itself (`add_guard`, `prepend_guard`).
+    own: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -1280,6 +1282,7 @@ impl Dispatcher {
                 module: module.into(),
                 serialize,
                 guard,
+                own: false,
             }),
         );
     }
@@ -1313,6 +1316,7 @@ impl Dispatcher {
                 module: module.into(),
                 serialize,
                 guard: combined,
+                own: true,
             }),
         );
     }
@@ -1347,6 +1351,7 @@ impl Dispatcher {
                 module: module.into(),
                 serialize,
                 guard: combined,
+                own: true,
             }),
         );
     }
@@ -2180,17 +2185,24 @@ impl Dispatcher {
         engine::implied::ask(steps, || (c.handler)(&input))
     }
 
-    /// For `bulk_upsert` and `bulk_delete`: the guards of the model's `create`, `update` and
-    /// `delete`, the caller, and which of those commands the bulk path cannot stand in for (a
-    /// wrapper, a screen or a handler of the module's own), for the length of the call
-    /// (`engine::replay`).
+    /// For `bulk_create`, `bulk_upsert` and `bulk_delete`: the guards of the single commands, the
+    /// caller, and which of those commands the bulk path cannot stand in for (a wrapper, a screen
+    /// or a handler of the module's own), for the length of the call (`engine::replay`). A
+    /// `bulk_create` that its module guards, wraps or screens itself answers for its own rows, so
+    /// it is given no guard of `create` to run.
     fn replay_scope(&self, c: &Registered, p: &Principal) -> Option<engine::replay::Scope> {
-        if !c.generated || !(c.id.ends_with(".bulk_upsert") || c.id.ends_with(".bulk_delete")) {
+        if !c.generated {
             return None;
         }
+        let commands: &[&'static str] = match c.id.rsplit_once('.')?.1 {
+            "bulk_create" if self.checked_by_its_module(&c.id) => &[],
+            "bulk_create" => &["create"],
+            "bulk_upsert" | "bulk_delete" => &["create", "update", "delete"],
+            _ => return None,
+        };
         let mut guards = HashMap::new();
         let mut wrapped = Vec::new();
-        for cmd in ["create", "update", "delete"] {
+        for &cmd in commands {
             let id = format!("{}.{cmd}", c.model);
             if let Some(g) = self.guards.read().unwrap().get(&id) {
                 guards.insert(cmd, g.clone());
@@ -2213,6 +2225,13 @@ impl Dispatcher {
             guards,
             wrapped,
         }))
+    }
+
+    /// Whether a module added checks of its own to the command `id`.
+    fn checked_by_its_module(&self, id: &str) -> bool {
+        self.around.read().unwrap().contains_key(id)
+            || self.screens.read().unwrap().contains_key(id)
+            || self.guards.read().unwrap().get(id).is_some_and(|g| g.own)
     }
 
     fn run(

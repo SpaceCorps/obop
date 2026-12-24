@@ -30,6 +30,7 @@
 use super::access::{Gate, creator_blocked};
 use super::crud::{check_fields, default_governed, own_default, system_error, to_fields};
 use super::effects::lookup_fn;
+use super::replay;
 use super::seq;
 use super::unit::{Mark, R, Unit};
 use super::{Actor, Engine};
@@ -132,7 +133,7 @@ fn import_row(
             Ok(Outcome::Existing(id))
         }
         Mapped::No { stale } => {
-            let id = create_row(eng, def, look, actor, unit, row).map_err(|e| (None, e))?;
+            let id = guarded_row(eng, def, look, actor, unit, row).map_err(|e| (None, e))?;
             let entry = import_map::entry_id(def.name, k.system, k.table, k.id);
             if stale {
                 // The record of the old entry was deleted: the entry is replaced.
@@ -417,8 +418,9 @@ pub(super) fn idempotency_id(model: &str, actor: &Actor, key: &str) -> String {
     hex(&h.finalize())
 }
 
-/// One row, checked and added to `unit` exactly as `create` does it.
-pub(super) fn create_row(
+/// One row of `bulk_create`: the guard of `create` first (`replay`), with the row as the input of
+/// that command, so a row is refused where the create of it by itself would be; then the row.
+fn guarded_row(
     eng: &Engine,
     def: &Arc<ModelDef>,
     look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
@@ -426,6 +428,20 @@ pub(super) fn create_row(
     unit: &mut Unit<'_>,
     row: &BTreeMap<String, Value>,
 ) -> R<String> {
+    let Some(replay) = replay::current() else {
+        return create_row(eng, def, look, actor, unit, row);
+    };
+    refuse_unsettable(def, row)?;
+    let v = replay.guard("create", &Value::Map(row.clone()))?;
+    match super::upsert::verdict(v, actor, &format!("{}.create", def.name))? {
+        Some(Value::Map(m)) => create_row(eng, def, look, actor, unit, &m),
+        Some(_) => Err("a row must be an object".into()),
+        None => create_row(eng, def, look, actor, unit, row),
+    }
+}
+
+/// What no bulk write takes from a row, said before anything else looks at it.
+fn refuse_unsettable(def: &ModelDef, row: &BTreeMap<String, Value>) -> R<()> {
     if row.contains_key("id") {
         return Err("id is assigned by the system and cannot be set".into());
     }
@@ -436,6 +452,19 @@ pub(super) fn create_row(
             return Err(blob_error(def, f.name));
         }
     }
+    Ok(())
+}
+
+/// One row, checked and added to `unit` exactly as `create` does it.
+pub(super) fn create_row(
+    eng: &Engine,
+    def: &Arc<ModelDef>,
+    look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    actor: &Actor,
+    unit: &mut Unit<'_>,
+    row: &BTreeMap<String, Value>,
+) -> R<String> {
+    refuse_unsettable(def, row)?;
     let mut row = Value::Map(row.clone());
     // Governed fields start at their first option, as the guard of `create` decides.
     if let Some(g) = create_guard(def) {
@@ -538,6 +567,12 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
             ));
         }
     };
+    // A `create` that a module wrapped or wrote by hand holds rules that no row here would meet.
+    if let Some(why) =
+        replay::current().and_then(|r| r.refusal(def.name, "bulk_create", &["create"]))
+    {
+        return Err(why);
+    }
     let (rows, from_csv) = incoming(def, m)?;
     let source = import_map::parse_source(m.get("source"), rows.len())?;
     let on_existing_error = match (m.get("on_existing"), &source) {
@@ -633,7 +668,7 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
                 },
                 &mut used,
             ),
-            (Ok(f), ..) => create_row(eng, def, &look, &actor, &mut unit, f)
+            (Ok(f), ..) => guarded_row(eng, def, &look, &actor, &mut unit, f)
                 .map(Outcome::Created)
                 .map_err(|e| (None, e)),
         };

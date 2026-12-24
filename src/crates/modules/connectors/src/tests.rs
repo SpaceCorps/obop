@@ -4204,3 +4204,20 @@ fn a_file_storage_connects_without_fields_but_not_without_a_basis() {
     give_basis(&e, &admin(), id);
     ok(&e, &admin(), "connection.connect", json!({"id": id}));
 }
+
+#[test]
+fn bulk_create_makes_no_connection_or_consent_that_create_refuses() {
+    let e = env();
+    // The provider is not enabled for people: neither command makes the connection.
+    let row = json!({"name": "planted", "provider": "webhook_out", "owner_scope": "instance"});
+    let one = err(&e, &ann(), "connection.create", row.clone());
+    let bulk = err(&e, &ann(), "connection.bulk_create", json!({"rows": [row]}));
+    assert!(bulk.contains(&one), "{one} / {bulk}");
+    let consent = json!({"rows": [{"purpose": "x", "legal_basis": "consent"}]});
+    let m = err(&e, &ann(), "consent.bulk_create", consent);
+    assert!(m.contains("is not available"), "{m}");
+    for model in ["connection", "consent"] {
+        let id = format!("{model}.list");
+        assert_eq!(ok(&e, &admin(), &id, json!({})), json!([]));
+    }
+}

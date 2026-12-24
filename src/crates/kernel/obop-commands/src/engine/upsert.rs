@@ -268,7 +268,7 @@ fn replay_of(
 }
 
 /// What a guard said about a row of a bulk write: the input to run instead, or the refusal.
-fn verdict(v: Verdict, actor: &Actor, command: &str) -> R<Option<Value>> {
+pub(super) fn verdict(v: Verdict, actor: &Actor, command: &str) -> R<Option<Value>> {
     if !v.pre.is_empty() {
         return Err(format!(
             "this row moves a governed field, which only the model's actions do; use {command} and the action for that record"
