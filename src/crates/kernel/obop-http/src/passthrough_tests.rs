@@ -131,6 +131,7 @@ fn gates(s: &HttpState, allow_loopback: bool) -> Gates {
     Gates {
         policy: s.shared.backend.clone(),
         allow_loopback,
+        outbound: Default::default(),
     }
 }
 
@@ -662,6 +663,22 @@ async fn the_egress_switch_off_refuses_every_forwarded_call() {
     assert_eq!(up.hits.load(Ordering::SeqCst), 1);
 }
 
+/// An instance that may not call out (D117) forwards nothing either.
+#[tokio::test]
+async fn an_instance_that_may_not_call_out_forwards_nothing() {
+    let up = upstream();
+    let s = state();
+    let g = Gates {
+        outbound: obop_connectors::net::Outbound::Off,
+        ..gates(&s, true)
+    };
+    let rt = Rt::new("ext", &quick(&up.origin), &g).unwrap();
+    let r = go(&s, &rt, "GET", "/kpi", "", false).await;
+    refused_by_the_gates(r, StatusCode::SERVICE_UNAVAILABLE, "egress_off").await;
+    assert_eq!(up.hits.load(Ordering::SeqCst), 0);
+    assert_eq!(rt.view().calls, 0);
+}
+
 /// A store that cannot read the operator's policy is a 503, never a yes: nothing is sent.
 #[tokio::test]
 async fn a_policy_that_cannot_be_read_lets_nothing_out() {
@@ -671,6 +688,7 @@ async fn a_policy_that_cannot_be_read_lets_nothing_out() {
     let g = Gates {
         policy: flaky.clone(),
         allow_loopback: true,
+        outbound: Default::default(),
     };
     let rt = Rt::new("ext", &quick(&up.origin), &g).unwrap();
     flaky.refuse_model(
@@ -831,6 +849,7 @@ async fn a_list_the_client_cannot_read_at_send_is_a_503_and_not_a_failure() {
     let g = Gates {
         policy: flaky.clone(),
         allow_loopback: true,
+        outbound: Default::default(),
     };
     let rt = Rt::new("ext", &quick(&up.origin), &g).unwrap();
     let rt2 = rt.clone();

@@ -6,7 +6,7 @@ import Icon from "./Icon.vue";
 import Logo from "./Logo.vue";
 import Tile from "./Tile.vue";
 
-const { m, href, locale } = useSite();
+const { m, href, locale, signUp } = useSite();
 
 /** A label the site already has (navigation or footer), found by its link target. */
 const label = (to: string) =>
@@ -61,8 +61,14 @@ const openCards = computed(() =>
           <div class="actions">
             <!-- The sign-up app is not a page of this site: `target` keeps the router of the site
                  from taking the click for one of its own pages. -->
-            <a class="btn primary large" href="/app/" target="_self">{{ m.ui.tryFree }}</a>
-            <a class="btn large" :href="href('/docs/getting-started/')">{{ m.home.ctaPrimary }}</a>
+            <a v-if="signUp" class="btn primary large" href="/app/" target="_self">{{
+              m.ui.tryFree
+            }}</a>
+            <a
+              :class="['btn', 'large', { primary: !signUp }]"
+              :href="href('/docs/getting-started/')"
+              >{{ m.home.ctaPrimary }}</a
+            >
             <a class="btn large" :href="href('/apps/')">{{ m.home.ctaSecondary }}</a>
           </div>
         </div>

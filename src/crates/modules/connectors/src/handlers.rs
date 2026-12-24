@@ -74,7 +74,12 @@ fn virtual_model(d: &Dispatcher, m: &Module, model: &'static str, rows: Rows) {
 }
 
 fn provider_fields(rt: &Runtime, p: &Provider) -> Fields {
-    let pp = provider_policy(&*rt.backend, p.id).unwrap_or_default();
+    let own = provider_policy(&*rt.backend, p.id);
+    // The assistant asks its service until an administrator says otherwise (D117).
+    let asked = own.is_none()
+        && p.engine == obop_connectors::Engine::AiModel
+        && rt.assistant().is_some_and(|s| s.on);
+    let pp = own.unwrap_or_default();
     let j = |v: J| v;
     let mut f = Fields::new();
     let mut put = |k: &str, v: J| {
@@ -102,7 +107,7 @@ fn provider_fields(rt: &Runtime, p: &Provider) -> Fields {
         "oauth_scopes",
         j(p.oauth.as_ref().map_or("", |o| o.scopes).into()),
     );
-    put("enabled", j(pp.enabled.into()));
+    put("enabled", j((pp.enabled || asked).into()));
     put("users_may_use", j(pp.users_may_use.into()));
     put("dpa_recorded", j(pp.dpa_recorded.into()));
     if !pp.legal_basis.is_empty() {
@@ -126,6 +131,8 @@ fn instance_fields(rt: &Runtime) -> Result<Fields, String> {
         "default_retention_days".into(),
         p.default_retention_days.into(),
     );
+    // Not a setting of the instance: the server was started with it (D117).
+    f.insert("outbound".into(), rt.egress.outbound().as_str().into());
     Ok(f)
 }
 
@@ -163,6 +170,7 @@ fn precheck_connect(rt: &Runtime, c: &Connection, p: &Provider) -> Result<(), St
     if p.engine == obop_connectors::Engine::None {
         return Err(format!("{} is a definition only; nothing runs yet", p.name));
     }
+    rt.egress.may_call(p).map_err(|r| r.to_string())?;
     let pp = provider_policy(&*rt.backend, p.id).filter(|x| x.enabled);
     let Some(pp) = pp else {
         return Err(format!(

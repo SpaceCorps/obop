@@ -19,6 +19,7 @@ use crate::words;
 use obop_commands::{
     ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, Vault, audit,
 };
+use obop_connectors::assistant::{Service, authorise};
 use obop_masking::{restore_json, restore_text};
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module, ModuleMeta};
 use obop_storage::{Backend, Fields};
@@ -87,6 +88,21 @@ impl Agent {
 
     fn llm(&self) -> Option<Arc<dyn Llm>> {
         self.llm.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The model service of this server as a data flow of the instance, for the connectors'
+    /// catalogue, records of processing and checklist (D117); `None` while the server is set to none.
+    pub fn service(&self, b: &dyn Backend) -> Option<Service> {
+        let on = !self.cfg.off && settings::read(b, &self.cfg).is_ok_and(|s| s.enabled);
+        self.llm().map(|llm| self.service_of(&*llm, on))
+    }
+
+    fn service_of(&self, llm: &dyn Llm, on: bool) -> Service {
+        Service {
+            host: llm.endpoint_host(),
+            in_eu: self.cfg.in_eu,
+            on,
+        }
     }
 }
 
@@ -368,11 +384,11 @@ fn no_record(model: &str, id: &str) -> String {
     obop_commands::errors::no_record(model, id)
 }
 
-/// The record `id` of `model` if `owner` owns it. Somebody else's record is reported exactly like
-/// one that does not exist.
+/// The record `id` of `model` if `owner` owns it. Somebody else's record, and a row the assistant
+/// did not write (`chat::ours`), are reported exactly like one that does not exist.
 fn owned(b: &dyn Backend, model: &str, id: &str, owner: &str) -> Result<Fields, String> {
     match b.get(model, id)? {
-        Some(r) if r.get("owner").and_then(J::as_str) == Some(owner) => Ok(r),
+        Some(r) if chat::ours(&r) && r.get("owner").and_then(J::as_str) == Some(owner) => Ok(r),
         _ => Err(no_record(model, id)),
     }
 }
@@ -724,7 +740,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                     // A chat that is not the caller's, or does not exist, has no rows to them.
                     Some(sid) => match b.get(SESSION, &sid)? {
                         Some(row)
-                            if row.get("owner").and_then(J::as_str) == Some(owner.as_str()) =>
+                            if chat::ours(&row)
+                                && row.get("owner").and_then(J::as_str) == Some(owner.as_str()) =>
                         {
                             chat::messages_of(&*b, &sid)?
                         }
@@ -996,7 +1013,7 @@ fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
     v["allowance"] = a
         .llm()
         .filter(|_| ok)
-        .filter(|l| egress::check(b, l.endpoint_host().as_deref()).is_ok())
+        .filter(|l| authorise(b, &a.service_of(&**l, true)).is_ok())
         .and_then(|l| l.allowance())
         .map_or(J::Null, |al| al.to_json());
     Ok(Value::from_json(&v))
@@ -1053,7 +1070,7 @@ fn note_row(outcome: &turn::Outcome) -> NewMessage {
 type Ready = (AiSettings, Arc<dyn Llm>);
 
 /// Whether a turn may run now, or the answer that says why not.
-fn ready(b: &dyn Backend, a: &Agent) -> Result<Result<Ready, Value>, String> {
+fn ready(b: &dyn Backend, a: &Agent, who: &str) -> Result<Result<Ready, Value>, String> {
     let s = settings::read(b, &a.cfg)?;
     let (ok, reason) = usable(a, &s);
     let Some(llm) = a.llm().filter(|_| ok) else {
@@ -1064,10 +1081,11 @@ fn ready(b: &dyn Backend, a: &Agent) -> Result<Result<Ready, Value>, String> {
         };
         return Ok(Err(notice_answer(status, reason)));
     };
-    // The instance's data-flow policy is read before anything is created or sent, and again before
-    // each call of the turn (PRV1): a policy that is off, unreadable or does not name the model's
-    // host answers like a switched-off agent, with the reason.
-    Ok(match egress::check(b, llm.endpoint_host().as_deref()) {
+    // The instance's data-flow policies are read before anything is created or sent, and again
+    // before each call of the turn (PRV1, D117): one that is unreadable or does not let the call go
+    // answers like a switched-off agent, with the reason.
+    let gate = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), who).gate();
+    Ok(match gate {
         Ok(()) => Ok((s, llm)),
         Err(why) => Err(notice_answer("disabled", &why)),
     })
@@ -1083,7 +1101,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
         return Err(format!("text has 1 to {MAX_TEXT_CHARS} characters"));
     }
-    if let Err(answer) = ready(b, a)? {
+    if let Err(answer) = ready(b, a, &who.id)? {
         return Ok(answer);
     }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
@@ -1120,17 +1138,14 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         return Ok(notice_answer("busy", words::BUSY_INSTANCE.now()));
     };
     // Read after the wait: what an administrator switched off or lowered meanwhile holds.
-    let (s, llm) = match ready(b, a)? {
+    let (s, llm) = match ready(b, a, &who.id)? {
         Ok(x) => x,
         Err(answer) => return Ok(answer),
     };
     // The model is the instance's choice among the models its plan allows, never the message's.
     let model = a.cfg.model_in_use(s.model.as_deref()).model;
-    let host = llm.endpoint_host();
-    let gate = || {
-        place.renew();
-        egress::check(b, host.as_deref())
-    };
+    // Every call of the turn passes the policies and keeps the turn's one row in the data flow log.
+    let mut flow = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), &who.id);
     let (history, earlier_plans, mut vault) = if is_new {
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
@@ -1155,6 +1170,12 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             return Ok(notice_answer("read_only", words::CHAT_FULL.now()));
         }
         (chat::history_of(&rows), chat::plans_of(&rows), vault)
+    };
+    flow.history = !history.is_empty();
+    // Asked before each call: the place of the turn is renewed, and the policies are read again.
+    let gate = || {
+        place.renew();
+        flow.gate()
     };
     let shown = chat::Shown::default();
     let now = stamp;
@@ -1195,7 +1216,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             history,
             earlier_plans: &earlier_plans,
             user_text: text,
-            llm: &*llm,
+            llm: &flow,
             model: &model,
             caps: a.caps,
             business: "this business",

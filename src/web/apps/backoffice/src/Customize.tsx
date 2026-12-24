@@ -11,6 +11,7 @@ import { DetailPanel } from "./modules/DetailPanel.tsx";
 import { ModulesPage } from "./modules/ModulesPage.tsx";
 import type { ModulesRoute } from "./modules/types.ts";
 import { useModulesView } from "./modules/view.ts";
+import { keyOf } from "./modules/status.ts";
 import { IdentityTab } from "./Identity.tsx";
 import { MailTab } from "./mail/MailTab.tsx";
 import { BuildTab } from "./ModuleBuilder.tsx";
@@ -223,14 +224,14 @@ export function Customize(p: Props) {
       </section>
       {tab === "modules" && view.selected && (
         <DetailPanel
-          key={view.selected.row.id}
+          key={keyOf(view.selected.row)}
           row={view.selected.row}
           kind={view.selected.kind}
           panel={p.modulesRoute.panel}
           setPanel={(panel) => p.goModules({ panel })}
           onClose={() => p.goModules({ id: "" })}
           core={view.core}
-          title={view.nameOf(view.selected.row.id)}
+          title={view.nameOf(keyOf(view.selected.row))}
           description={view.descriptionOf(view.selected.row)}
           nameOf={view.nameOf}
           index={view.rowsById}

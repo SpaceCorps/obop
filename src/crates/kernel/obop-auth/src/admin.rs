@@ -671,7 +671,7 @@ impl Auth {
     }
 }
 
-fn describe(e: MfaError) -> String {
+pub(crate) fn describe(e: MfaError) -> String {
     match e {
         MfaError::Invalid(m)
         | MfaError::Denied(m)

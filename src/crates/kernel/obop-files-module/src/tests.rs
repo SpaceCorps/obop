@@ -22,6 +22,7 @@ fn world() -> World {
         Config {
             public_url: None,
             allow_loopback: true,
+            ..Config::default()
         },
     );
     let places = FilePlaces::new(rt.clone());
@@ -220,6 +221,7 @@ fn files_go_to_the_team_drive_and_can_come_back() {
         Config {
             public_url: None,
             allow_loopback: true,
+            ..Config::default()
         },
     );
     other.routes().attach(FilePlaces::new(rt));
@@ -293,6 +295,7 @@ fn files_go_to_a_microsoft_site_and_can_come_back() {
         Config {
             public_url: None,
             allow_loopback: true,
+            ..Config::default()
         },
         vec![p, provider(DRIVE).unwrap()],
         None,

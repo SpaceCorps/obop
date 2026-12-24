@@ -15,7 +15,8 @@
 //! - [`cut`]: what is kept of a tool's answer that is too long.
 //! - [`chat`]: a chat's storage: keyed reads, the step written under the chat's lock, the lease of
 //!   a running turn, the history a retry replays, the delete.
-//! - [`egress`]: the instance's data-flow policy, read before every call to the model.
+//! - [`egress`]: the instance's data-flow policies, asked before every call to the model, and the
+//!   turn's row in the data flow log.
 //! - [`places`]: how many turns the whole instance runs at once, and who is next (D118).
 //! - [`turn`]: the loop with its caps.
 //! - [`vault`]: the mask vault of a chat, sealed, one per chat.

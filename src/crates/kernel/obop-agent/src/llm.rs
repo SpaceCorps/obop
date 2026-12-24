@@ -187,7 +187,7 @@ impl Allowance {
 
 /// What a person is told when the allowance is used.
 pub fn allowance_notice() -> String {
-    "This month's AI allowance is used. It starts again at the next renewal; until then everything else in obop keeps working."
+    "This month's AI allowance is used. It starts again on the first of the month; until then everything else in obop keeps working."
         .into()
 }
 

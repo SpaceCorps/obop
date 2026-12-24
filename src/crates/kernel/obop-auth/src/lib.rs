@@ -15,6 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod account;
 mod admin;
+mod erase;
 mod external;
 mod mfa;
 mod oauth;
@@ -807,6 +808,8 @@ mod brand_enrol_tests;
 mod device_tests;
 #[cfg(test)]
 mod epoch_tests;
+#[cfg(test)]
+mod erase_tests;
 #[cfg(test)]
 mod external_tests;
 #[cfg(test)]

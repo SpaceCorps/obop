@@ -45,6 +45,7 @@ browse = "Lecture à la demande"
 mail = "Envoi d’e-mails"
 native = "Natif (module du build)"
 storage = "Stockage de fichiers"
+ai_model = "Modèle d’IA"
 none = "Aucun"
 
 [labels.fr.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Journal en ajout seul de chaque flux : quand, quoi, combien, quel
 
 [labels.fr.model.data_flow_log.field.connection]
 label = "Connexion"
-description = "La connexion à laquelle appartient le flux"
+description = "La connexion à laquelle appartient le flux ; vide pour une question au service de modèle d’IA, qui n’en a pas"
 
 [labels.fr.model.data_flow_log.field.owner_user]
 label = "Propriétaire"
-description = "Propriétaire de la connexion"
+description = "Propriétaire de la connexion, ou la personne dont la question est allée au service de modèle d’IA"
 
 [labels.fr.model.data_flow_log.field.at]
 label = "Date et heure"
@@ -658,6 +659,15 @@ description = "Hôtes que les connexions peuvent joindre, séparés par des virg
 label = "Jours de conservation par défaut"
 description = "Conservation des journaux des connexions qui n’existent plus"
 
+[labels.fr.model.egress_policy.field.outbound]
+label = "Liaisons vers l’extérieur"
+description = "Indique si cette instance peut envoyer des e-mails, appeler des webhooks et se connecter à d’autres services ; c’est l’exploitant du serveur qui le décide, et c’est désactivé pendant un essai gratuit"
+
+[labels.fr.model.egress_policy.field.outbound.options]
+on = "Autorisées"
+trial = "Désactivées : essai gratuit"
+off = "Désactivées"
+
 [labels.fr.model.egress_policy.field.result]
 label = "Résultat"
 description = "Résultat de la dernière commande (liste de contrôle, purge) ; jamais stocké"
@@ -725,6 +735,7 @@ github_webhook = "GitHub (webhook entrant)"
 google_drive = "Google Drive (parcourir et ajouter des documents)"
 s3_storage = "Stockage S3 (fichiers envoyés)"
 microsoft_files = "Stockage Microsoft 365 (fichiers envoyés)"
+ai_model = "Service de modèle d’IA"
 postmark = "Postmark (envoi d’e-mails)"
 sendgrid = "SendGrid (envoi d’e-mails)"
 mailgun = "Mailgun (envoi d’e-mails)"

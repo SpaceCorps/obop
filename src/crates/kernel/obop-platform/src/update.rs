@@ -31,6 +31,11 @@ const BAD_PER_MINUTE: u64 = 120;
 
 pub const TOKEN_PREFIX: &str = "obu_";
 
+/// What an instance is told that asks for an update while the control plane deploys it for another
+/// reason. The word `already` makes it a 409, like an update that runs.
+pub(crate) const BEING_CHANGED: &str =
+    "the instance is already being changed; try again in a few minutes";
+
 /// The hash a token is stored under.
 pub fn hash_token(token: &str) -> String {
     obop_keys::hex(&Sha256::digest(token.as_bytes()))
@@ -369,7 +374,14 @@ impl Platform {
     }
 
     fn audit(&self, subject: &str, kind: &str, actor: &str, detail: &str) {
-        obop_commands::audit::record_event(&*self.backend, now(), subject, kind, actor, detail);
+        obop_commands::audit::record_event(
+            &*self.backend,
+            self.clock(),
+            subject,
+            kind,
+            actor,
+            detail,
+        );
     }
 
     /// The state of the instance's update: what the page polls.
@@ -475,6 +487,10 @@ impl Platform {
         if i.image == image {
             return Err("the instance already runs this release".into());
         }
+        // A trial that has just become a plan is given its settings: that is a deploy as well.
+        if self.is_busy(&c.instance, &f) {
+            return Err(BEING_CHANGED.into());
+        }
         let ext = f
             .get("external_id")
             .and_then(J::as_str)
@@ -522,7 +538,9 @@ impl Platform {
             let mut done = Fields::new();
             done.insert("phase".into(), J::from(""));
             done.insert("update_at".into(), J::from(now()));
-            match me.provisioner.upgrade(&slug, &ext, &image, &phase) {
+            let state = me.state_env_of(&id);
+            let upgrade = |to: &str| me.provisioner.upgrade_with(&slug, &ext, to, &state, &phase);
+            match upgrade(&image) {
                 Ok(()) => {
                     done.insert("image".into(), J::from(image.as_str()));
                     done.insert("update_state".into(), J::from("succeeded"));
@@ -530,8 +548,7 @@ impl Platform {
                 }
                 Err(e) => {
                     // The new version did not come up: put the old one back before saying so.
-                    let back = (!prev_image.is_empty())
-                        .then(|| me.provisioner.upgrade(&slug, &ext, &prev_image, &phase));
+                    let back = (!prev_image.is_empty()).then(|| upgrade(&prev_image));
                     match back {
                         Some(Ok(())) => {
                             done.insert("update_state".into(), J::from("rolled_back"));

@@ -69,7 +69,14 @@ test.describe("before there is an account", () => {
   }) => {
     await page.goto(`${trialUrl()}/app/`);
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
-    await expect(page.getByText("Try it free for 14 days. No card needed.")).toBeVisible();
+    // Beside the form, and on a phone, which does not draw that column, above it.
+    const free = page
+      .getByText("Try it free for 14 days. No card needed.")
+      .filter({ visible: true });
+    await expect(free).toHaveCount(1);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(free).toHaveCount(1);
+    await expect(page.locator("form.auth")).toContainText("Try it free for 14 days.");
     await expect(page.getByRole("link", { name: "terms", exact: true })).toHaveAttribute(
       "href",
       "/terms/",
@@ -186,6 +193,9 @@ test.describe("when the server is full", () => {
       // The plans reply is cached by the browser for a minute; this page has not asked yet.
       await page.goto(`${trialUrl()}/app/`);
       await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
+      await expect(
+        page.getByText("Free trials are full right now. Try again later."),
+      ).toBeVisible();
       await expect(page.getByText("Try it free for 14 days")).toHaveCount(0);
 
       await page.getByLabel("Email").fill(emailFor(uid));

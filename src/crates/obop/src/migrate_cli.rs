@@ -313,12 +313,13 @@ pub fn migrate(args: &mut Vec<String>, build: &crate::Build) -> Exit {
 }
 
 /// The steps these commands run are those of the modules that are on (D98 C3), so a list of
-/// optional modules that names something else ends them as it ends a start: with status 2.
+/// optional modules that names something else ends them as it ends a start: with status 2. So does
+/// a module that has a name of obop's own, before a step of it changes the database.
 fn optional_list(build: &crate::Build) -> Exit {
-    build.check_optional_list().map_err(|e| {
-        eprintln!("error: {e}");
-        std::process::ExitCode::from(2)
-    })
+    build
+        .check_names()
+        .and_then(|()| build.check_optional_list())
+        .map_err(crate::refused_build)
 }
 
 /// The grants and revokes between modules that a run made (D99 Decision 17), for the security log:

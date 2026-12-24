@@ -30,8 +30,20 @@ export type Instance = {
   trial_ends_at?: number;
   /** The instance has an AI key, so its allowance can be read. */
   ai: boolean;
-  /** The instance has a subscription, so the billing portal exists. */
+  /**
+   * The instance has a subscription, so the billing portal exists. On a free trial it says that a
+   * payment for a plan is on its way (a bank debit takes days): the trial becomes the plan when it
+   * arrives.
+   */
   billing: boolean;
+  /**
+   * What is to be paid now: `due` (the instance itself, or the change to `pending_plan`; `pay`
+   * gives the page), `on_its_way` (a bank payment takes days) or nothing. Absent from an older
+   * control plane.
+   */
+  payment?: "" | "due" | "on_its_way";
+  /** The plan the instance moves to when its payment arrives. */
+  pending_plan?: PlanId | "";
 };
 
 export type PlanId = "solo" | "team" | "business";
@@ -52,6 +64,8 @@ export type Plan = {
   approx_tokens: number;
   models: string[];
   rpm: number;
+  /** False while the plan cannot be bought: its price at Stripe is not the one shown here. */
+  offered?: boolean;
 };
 
 export type AiUsage = {
@@ -152,8 +166,41 @@ export const plans = () =>
     plans_open?: boolean;
     google?: boolean;
   }>("", "GET", "/api/platform/plans");
+/**
+ * Where the person pays what the instance waits for: Stripe's open page, or a new one when that is
+ * over. `pay_url` is null when nothing is left to pay (the payment came in the meantime).
+ */
+export const pay = (token: string, id: string) =>
+  request<Instance & { pay_url: string | null }>(
+    token,
+    "POST",
+    `/api/platform/instances/${id}/pay`,
+    {},
+  );
 export const billingPortal = (token: string, id: string) =>
   request<{ url: string }>(token, "POST", `/api/platform/instances/${id}/billing-portal`, {});
+/**
+ * Turn a free trial into a plan in place (D115): the address of the page where it is paid for. The
+ * trial is what it was until the payment is there.
+ */
+export const subscribe = (token: string, id: string, plan: PlanId) =>
+  request<{ checkout_url: string }>(token, "POST", `/api/platform/instances/${id}/subscribe`, {
+    plan,
+  });
+/** What deleting an account came to: gone, or going when so many instances are taken down. */
+export type AccountEnded = { deleted: boolean; instances: number };
+/**
+ * Delete the account that is signed in, with its instances and everything in them (D115). The
+ * session is over with the answer.
+ */
+export const deleteAccount = (token: string, password: string, factor: Factor) =>
+  request<AccountEnded>(token, "POST", "/api/platform/account/delete", { password, ...factor });
+/**
+ * The same for an account that signs in with Google and has no password: `proof` is what the
+ * address came back with (`#google_confirm=`), and the browser sends the cookie that came with it.
+ */
+export const deleteAccountWithGoogle = (token: string, proof: string) =>
+  request<AccountEnded>(token, "POST", "/api/platform/google/delete-account", { proof });
 export const aiUsage = (token: string, id: string) =>
   request<AiUsage>(token, "GET", `/api/platform/instances/${id}/ai-usage`);
 export const remove = (token: string, id: string) =>

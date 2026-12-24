@@ -65,6 +65,9 @@ pub struct Config {
     /// `OBOP_AI_PROMPT_CACHE`: mark what the provider may keep for the next call (`crate::llm`). On
     /// unless it is `off`, for an endpoint that does not take the marks.
     pub prompt_cache: bool,
+    /// `OBOP_AI_EU=1`: whoever runs the server says that the model service keeps the data in the
+    /// EU. An instance that is EU only asks no other (D117).
+    pub in_eu: bool,
 }
 
 impl std::fmt::Debug for Config {
@@ -91,6 +94,7 @@ impl Default for Config {
             plan: None,
             turns: DEFAULT_TURNS,
             prompt_cache: true,
+            in_eu: false,
         }
     }
 }
@@ -180,6 +184,7 @@ impl Config {
             plan: env("OBOP_AI_PLAN"),
             turns: turns_from(env("OBOP_AI_TURNS").as_deref()),
             prompt_cache: !is_off("OBOP_AI_PROMPT_CACHE"),
+            in_eu: env("OBOP_AI_EU").is_some_and(|v| v == "1"),
         }
     }
 

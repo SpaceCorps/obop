@@ -150,10 +150,18 @@ pub fn messages_of(b: &dyn Backend, session: &str) -> Result<Vec<(String, Fields
     Ok(rows)
 }
 
+/// Whether a row of `ai_session` or `ai_message` was written by the assistant: it stamps every row.
+/// An instance that had a package of its own called `ai` before it was updated can hold rows of
+/// that package under these names. They are no chats: they are not shown, changed or deleted here,
+/// and they wait for the package's own way out (docs/DEPLOY.md).
+pub fn ours(f: &Fields) -> bool {
+    f.get("recorded_at").and_then(J::as_str).is_some()
+}
+
 /// The chats of one person, by the index of `(owner, recorded_at)`. Only that person's.
 pub fn sessions_of(b: &dyn Backend, owner: &str) -> Result<Vec<(String, Fields)>, String> {
     let mut rows = b.find_unique(SESSION, &["owner"], &[json!(owner)])?;
-    rows.retain(|(_, f)| f.get("owner").and_then(J::as_str) == Some(owner));
+    rows.retain(|(_, f)| ours(f) && f.get("owner").and_then(J::as_str) == Some(owner));
     rows.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(rows)
 }

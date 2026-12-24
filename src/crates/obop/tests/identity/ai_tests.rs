@@ -141,6 +141,66 @@ impl World {
     }
 }
 
+/// Z42: an instance that had a package of its own called `ai` before obop had an assistant holds
+/// rows of that package in `ai_session` and `ai_message`. They are not chats: whoever they name as
+/// their owner does not see, change, delete or continue them, and they stay as they are.
+#[tokio::test]
+async fn rows_of_an_older_package_are_not_shown_as_chats() {
+    let store = obop_commands::Store::new();
+    let b = store.backend();
+    let row = |v: J| v.as_object().unwrap().clone();
+    let visits = [
+        row(json!({"owner": "ada", "title": "Vaccination", "ai_id": "bella"})),
+        row(json!({"owner": "ada", "title": "Hooves"})),
+    ];
+    b.insert("ai_session", "visit-1", &visits[0]).unwrap();
+    b.insert("ai_session", "visit-2", &visits[1]).unwrap();
+    b.insert(
+        "ai_message",
+        "note-1",
+        &row(json!({"owner": "ada", "session": "visit-1", "text": "All is well"})),
+    )
+    .unwrap();
+    let w = world_over(App::with_store(store));
+    let llm = FakeLlm::replies(vec![LlmReply::text("Hello.")]);
+    w.model(&llm);
+    let ada = token(&w.r, "ada").await;
+    let ask = |path: &'static str, body: J| post(&w.r, Some(&ada), path, body);
+    for path in ["/api/ai_session/list", "/api/ai_message/list"] {
+        let (code, b) = ask(path, json!({})).await;
+        assert_eq!((code, &b["value"]), (200, &json!([])), "{path}: {b}");
+    }
+    let (_, b) = ask("/api/ai_message/list", json!({"session": "visit-1"})).await;
+    assert_eq!(b["value"], json!([]), "{b}");
+    for (path, body) in [
+        ("/api/ai_session/get", json!({"id": "visit-1"})),
+        (
+            "/api/ai_session/update",
+            json!({"id": "visit-1", "title": "x"}),
+        ),
+        ("/api/ai_session/delete", json!({"id": "visit-1"})),
+        ("/api/ai_message/get", json!({"id": "note-1"})),
+        (
+            "/api/ai/send",
+            json!({"text": "hello", "session": "visit-1"}),
+        ),
+    ] {
+        let (code, b) = ask(path, body).await;
+        assert!((400..500).contains(&code), "{path}: {code} {b}");
+    }
+    // A chat of her own is the only one she has.
+    let (code, sent) = w.say("ada", "hello", None).await;
+    assert_eq!(code, 200, "{sent}");
+    let (_, b) = ask("/api/ai_session/list", json!({})).await;
+    assert_eq!(b["value"].as_array().unwrap().len(), 1, "{b}");
+    assert_eq!(b["value"][0]["id"], sent["value"]["session"]);
+    // The rows of the package are what they were.
+    let b = w.app.store.backend();
+    for (id, was) in [("visit-1", &visits[0]), ("visit-2", &visits[1])] {
+        assert_eq!(&b.get("ai_session", id).unwrap().unwrap(), was);
+    }
+}
+
 /// The status of each tool call of a finished `ai.send`, in order.
 fn statuses(b: &J) -> Vec<String> {
     b["value"]["tool_calls"]
@@ -813,6 +873,83 @@ async fn the_agent_asks_no_model_whose_host_the_operators_list_leaves_out() {
     let (_, b) = w.say("ada", "hello", None).await;
     assert_eq!(b["value"]["status"], "disabled", "{b}");
     assert!(anon.requests().is_empty());
+}
+
+/// Z22, D117: a turn is one row of the instance's data flow log, without its content, and the records
+/// of processing name the service. The administrator's policy for the service holds for the agent as
+/// it does for a connection; while none is saved the agent works, as it did before there was one.
+#[tokio::test]
+async fn the_agent_is_a_flow_of_the_instance_like_any_other() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("One lead."),
+        LlmReply::text("Hello again."),
+    ]);
+    llm.set_host("models.example.test");
+    w.model(&llm);
+    let root = token(&w.r, "root").await;
+    let (_, b) = w.say("ada", "list my leads", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    let rows = |path: &'static str| {
+        let (r, root) = (w.r.clone(), root.clone());
+        async move {
+            let (s, b) = post(&r, Some(&root), path, json!({})).await;
+            assert_eq!(s, 200, "{b}");
+            b["value"].as_array().unwrap().clone()
+        }
+    };
+    let log = rows("/api/data_flow_log/list").await;
+    assert_eq!(log.len(), 1, "two calls to the model are one turn: {log:?}");
+    assert_eq!(log[0]["owner_user"], "ada");
+    assert_eq!(log[0]["outcome"], "released");
+    assert_eq!(log[0]["fields_sent"], "message,lead.list");
+    assert_eq!(log[0]["masking_mode"], "allow=1;mask=1");
+    let text = log[0].to_string();
+    for content in ["list my leads", "Acme", "Erika", "One lead"] {
+        assert!(!text.contains(content), "{content:?} is in the log: {text}");
+    }
+    let register = rows("/api/processing_register/list").await;
+    assert_eq!(register.len(), 1, "{register:?}");
+    assert_eq!(register[0]["provider"], "ai_model");
+    assert!(
+        register[0]["recipient"]
+            .as_str()
+            .unwrap()
+            .contains("models.example.test"),
+        "{register:?}"
+    );
+    // A saved policy holds in full: no agreement, and the instance requires one.
+    let (s, p) = post(
+        &w.r,
+        Some(&root),
+        "/api/provider_policy/create",
+        json!({"provider": "ai_model", "enabled": true}),
+    )
+    .await;
+    assert_eq!(s, 200, "{p}");
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "disabled", "{b}");
+    let notice = b["value"]["notice"].as_str().unwrap();
+    assert!(notice.contains("requires an agreement"), "{notice}");
+    assert_eq!(llm.requests().len(), 2, "the model was asked");
+    let log = rows("/api/data_flow_log/list").await;
+    let refused: Vec<&J> = log.iter().filter(|r| r["outcome"] == "refused").collect();
+    assert_eq!((log.len(), refused.len()), (2, 1), "{log:?}");
+    assert!(refused[0]["reason"].as_str().unwrap().contains("agreement"));
+    // With the agreement recorded the same question is answered.
+    let (s, b) = post(
+        &w.r,
+        Some(&root),
+        "/api/provider_policy/update",
+        json!({"id": p["value"]["id"], "dpa_recorded": true}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let (_, b) = w.say("ada", "hello", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
 }
 
 /// PRV1: when the policy cannot be read, nothing is sent (a storage error is not "nothing set").

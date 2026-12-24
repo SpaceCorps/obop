@@ -35,11 +35,15 @@ fn rig() -> Rig {
     }
 }
 
+/// Wait until the instance has this status and the thread that works on it is done: a set-up that
+/// is given up writes its status first, and its last words when the subscription has ended.
 fn wait_for(p: &Platform, tok: &str, id: &str, status: &str) -> Instance {
     for _ in 0..3000 {
-        let i = p.get(tok, id).unwrap();
-        if i.status == status {
-            return i;
+        if !p.is_active(id) {
+            let i = p.get(tok, id).unwrap();
+            if i.status == status {
+                return i;
+            }
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
@@ -315,9 +319,15 @@ fn a_failed_payment_a_cancelled_subscription_and_a_paid_invoice_move_the_instanc
         ("running", 1_900_000_000)
     );
 
+    // Stripe gave up on an invoice: the subscription is unpaid. (One that is cancelled is over
+    // for good: nothing brings that back.)
     deliver(
         &r.p,
-        &event("evt_d", "customer.subscription.deleted", json!({"id": sub})),
+        &event(
+            "evt_d",
+            "customer.subscription.updated",
+            json!({"id": sub, "status": "unpaid"}),
+        ),
     )
     .unwrap();
     assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "suspended");

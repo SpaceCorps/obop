@@ -995,9 +995,8 @@ impl Session {
                         Timeout | Transport(_) | Resolve(_) => {
                             (FailureKind::Network, RetryClass::Retriable)
                         }
-                        BadUrl(_) | HostNotAllowed(_) | BlockedAddress(_) | Redirect(_) => {
-                            (FailureKind::Request, RetryClass::Permanent)
-                        }
+                        HeldBack(_) | BadUrl(_) | HostNotAllowed(_) | BlockedAddress(_)
+                        | Redirect(_) => (FailureKind::Request, RetryClass::Permanent),
                         TooLarge(_) => (FailureKind::Limit, RetryClass::Permanent),
                     };
                     // Cleaned like every other reason: the text of a network error is the

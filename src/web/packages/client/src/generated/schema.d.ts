@@ -6291,7 +6291,7 @@ export interface components {
              * @description The generic engine that runs it
              * @enum {string}
              */
-            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "native" | "storage" | "none";
+            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "native" | "storage" | "ai_model" | "none";
             /**
              * @description Whether transfers rest on EU or adequate-country processing: yes, no or verify with the provider
              * @enum {string}
@@ -6375,7 +6375,7 @@ export interface components {
         data_flow_log: {
             /** @description When it happened */
             at?: string;
-            /** @description The connection the flow belongs to */
+            /** @description The connection the flow belongs to; empty for a question to the AI model service, which has none */
             connection?: string;
             /**
              * @description Whether data went out or came in
@@ -6395,7 +6395,7 @@ export interface components {
              * @enum {string}
              */
             outcome?: "released" | "received" | "refused" | "rejected" | "erased";
-            /** @description Owner of the connection (personal data: agents see it masked) */
+            /** @description Owner of the connection, or the person whose question went to the AI model service (personal data: agents see it masked) */
             owner_user?: string;
             /** @description SHA-256 of the payload after treatment */
             payload_hash?: string;
@@ -6460,6 +6460,11 @@ export interface components {
             flows_enabled?: boolean;
             /** @description Hosts connections may reach, comma separated; empty means no extra restriction */
             host_allowlist?: string;
+            /**
+             * @description Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial
+             * @enum {string}
+             */
+            outbound?: "on" | "trial" | "off";
             /** @description Personal data, even pseudonymised, only goes to providers whose agreement is recorded */
             require_dpa?: boolean;
             /** @description Output of the last command (checklist, purge); never stored */
@@ -7155,7 +7160,7 @@ export interface components {
              * @description Id of the provider this policy is for
              * @enum {string}
              */
-            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
             /** @description People with connectors.user may connect their own accounts */
             users_may_use?: boolean;
             /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -14154,6 +14159,11 @@ export interface operations {
                     /** @description Hosts connections may reach, comma separated; empty means no extra restriction */
                     host_allowlist?: string;
                     id: string;
+                    /**
+                     * @description Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial
+                     * @enum {string}
+                     */
+                    outbound?: "on" | "trial" | "off";
                     /** @description Personal data, even pseudonymised, only goes to providers whose agreement is recorded */
                     require_dpa?: boolean;
                     /** @description Output of the last command (checklist, purge); never stored */
@@ -29536,7 +29546,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -29780,7 +29790,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -29917,7 +29927,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -30401,7 +30411,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */

@@ -430,6 +430,7 @@ describe("sending", () => {
     sendAnswer = () => json(429, { code: "ai_allowance_used", error: "budget exceeded" });
     await say("Please help");
     expect(document.body.textContent).toContain("This month's AI allowance is used");
+    expect(document.body.textContent).toContain("answers again when the allowance starts again");
     expect(document.body.textContent).not.toContain("budget exceeded");
     expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.value).toBe("Please help");
     expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(true);

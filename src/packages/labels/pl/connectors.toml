@@ -45,6 +45,7 @@ browse = "Odczyt na żądanie"
 mail = "Wysyłka e-maili"
 native = "Natywny (moduł builda)"
 storage = "Magazyn plików"
+ai_model = "Model AI"
 none = "Brak"
 
 [labels.pl.model.connector_provider.field.auth_kind]
@@ -497,11 +498,11 @@ description = "Dziennik tylko do dopisywania każdego przepływu: kiedy, co, ile
 
 [labels.pl.model.data_flow_log.field.connection]
 label = "Połączenie"
-description = "Połączenie, do którego należy przepływ"
+description = "Połączenie, do którego należy przepływ; puste dla pytania do usługi modelu AI, która go nie ma"
 
 [labels.pl.model.data_flow_log.field.owner_user]
 label = "Właściciel"
-description = "Właściciel połączenia"
+description = "Właściciel połączenia albo osoba, której pytanie trafiło do usługi modelu AI"
 
 [labels.pl.model.data_flow_log.field.at]
 label = "Czas"
@@ -658,6 +659,15 @@ description = "Hosty, z którymi połączenia mogą się łączyć, oddzielone p
 label = "Domyślne dni przechowywania"
 description = "Przechowywanie dzienników połączeń, które już nie istnieją"
 
+[labels.pl.model.egress_policy.field.outbound]
+label = "Połączenia na zewnątrz"
+description = "Czy ta instancja może wysyłać pocztę, wywoływać webhooki i łączyć się z innymi usługami; ustala to operator serwera, a w bezpłatnej wersji próbnej jest to wyłączone"
+
+[labels.pl.model.egress_policy.field.outbound.options]
+on = "Dozwolone"
+trial = "Wyłączone: bezpłatna wersja próbna"
+off = "Wyłączone"
+
 [labels.pl.model.egress_policy.field.result]
 label = "Wynik"
 description = "Wynik ostatniego polecenia (lista kontrolna, czyszczenie); nigdy nie jest zapisywany"
@@ -725,6 +735,7 @@ github_webhook = "GitHub (webhook przychodzący)"
 google_drive = "Google Drive (przeglądanie i dodawanie dokumentów)"
 s3_storage = "Magazyn S3 (przesłane pliki)"
 microsoft_files = "Magazyn Microsoft 365 (przesłane pliki)"
+ai_model = "Usługa modelu AI"
 postmark = "Postmark (wysyłka poczty)"
 sendgrid = "SendGrid (wysyłka poczty)"
 mailgun = "Mailgun (wysyłka poczty)"

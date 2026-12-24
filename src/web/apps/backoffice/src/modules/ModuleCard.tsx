@@ -2,7 +2,7 @@ import { Button, Icon, t } from "@obop/ui";
 import { AppIcon } from "../Chrome.tsx";
 import { appColor } from "../theme.ts";
 import { CoreBadge, LicenseBadge, MaturityBadge, SourceBadge } from "./badges.tsx";
-import { dependencyLine, installState } from "./status.ts";
+import { dependencyLine, installState, keyOf } from "./status.ts";
 import type { Row } from "./types.ts";
 
 export type CardActions = {
@@ -103,7 +103,7 @@ export function ModuleCard({
     <article className={`card mod-card${selected ? " selected" : ""}`} aria-label={title}>
       <div className="mod-top">
         <AppIcon
-          app={{ id: row.id, name: row.name, color: appColor(row.id, undefined, row.name) }}
+          app={{ id: keyOf(row), name: row.name, color: appColor(keyOf(row), undefined, row.name) }}
           size={44}
         />
         <div className="mod-title">
@@ -111,7 +111,7 @@ export function ModuleCard({
             <a
               className="mod-link"
               href={href}
-              data-module={row.id}
+              data-module={keyOf(row)}
               aria-current={selected ? "true" : undefined}
             >
               {title}

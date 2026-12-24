@@ -474,6 +474,7 @@ async fn rig_over(store: Store, brand: Option<Brand<'_>>) -> Rig {
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            ..Config::default()
         },
         providers(),
         None,

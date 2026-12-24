@@ -1,8 +1,8 @@
 /**
  * The planned hosted plans with AI (D110, `docs/spec/hosted-ai.md` section 1). One table, kept
  * equal to `crates/kernel/obop-platform/src/plans.rs` (`scripts/lib/plans.test.ts` compares the
- * two). Euro, excluding VAT, per month. The AI allowance is a USD cap per 30 days on the
- * instance's key; how many tokens it buys depends on the model.
+ * two). Euro, excluding VAT, per month. The AI allowance is a USD cap a month on the instance's
+ * key (it starts again on the first of the month, UTC); how many tokens it buys depends on the model.
  * These plans are PROPOSED (D110), not decided by the owner, and nothing is offered or charged:
  * the pricing page says so next to these numbers (`scripts/lib/pricing.test.ts` holds it).
  */
@@ -16,7 +16,7 @@ export interface HostedPlan {
    * allowance (docs/DEPLOY.md, "Hosted plans, Stripe and the llmproxy"; audit SGN3, DOC6).
    */
   instances: number;
-  /** The AI cap in USD per 30 days, for each instance. */
+  /** The AI cap in USD a month, for each instance. */
   aiCapUsd: number;
   /**
    * The cap in millions of tokens at the blended price of Haiku, the default model. It is true for

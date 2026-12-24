@@ -46,7 +46,11 @@ The free trial runs on Sliplane servers. The places data is processed and the li
 
 ## How long
 
-When the trial ends, the control plane deletes the instance and drops its database, with everything you entered in it. It keeps its own record of the instance (owner email, name, address, dates), marked deleted. No command deletes a control plane account yet, so the account record (email address, password hash or Google account id) is kept until we remove it by hand; ask through the [Contact](/contact/) page. An entry in the log about a sign-in with Google is deleted after a year; the other entries of your account are kept until we remove them by hand with it. Backups an instance wrote are not removed.
+When the trial ends, the control plane deletes the instance and drops its database, with everything you entered in it. It keeps its own record of the instance (owner email, name, address, dates), marked deleted, until you delete your account. The account (email address, password hash or Google account id) is also kept until you delete it. An entry in the log about a sign-in with Google is deleted after a year; the other entries of your account are kept as long as the account is.
+
+**Deleting your account.** In the sign-up app choose **Security** and then **Delete account**, or ask us through the [Contact](/contact/) page. This deletes your instances with their databases, your account (email address, password hash, second factor, passkeys, sessions and the link to a Google account) and the log entries about your account, and it clears your email address and the names and web addresses of your instances from our records of them. What stays does not name you: a record that an instance existed (its plan, its dates and whether it was set up), log entries about that instance that point to the record only, and one line that an account was deleted. A keyed hash that counts the trials started in a day ends within a day.
+
+Backups are not edited. Backups of our databases hold your data until they are replaced, and restoring an old one can bring a deleted account back. Backups an instance wrote are not removed.
 
 ## Your rights
 

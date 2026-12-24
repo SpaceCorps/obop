@@ -35,8 +35,9 @@ for each rule that can be tested, so a rule is not something a reviewer has to r
 | --- | --- | --- |
 | 1 colour, 2 type, 3 focus, 4 pointer, 5 motion | `web/packages/ui/src/design-guard.test.ts` (reads every style sheet, Vue `<style>` block and React file of the three packages) | `vp test`, CI `web` job |
 | Contrast of what is drawn, in light and dark, hovered and not | `site.spec.ts` (`contrast`), `colors.test.ts` and `tokens.test.ts` for the tokens themselves | CI `e2e` and `web` jobs |
-| Keyboard: tab walk, focus ring on every stop, never under the sticky header | `site.spec.ts` | CI `e2e` |
-| No sideways scroll, no word cut in the middle, large text, 320 px phone | `site.spec.ts` (the website; the sign-up app has no such test yet) | CI `e2e` |
+| Keyboard: tab walk, focus ring on every stop, never under the sticky header | `site.spec.ts`; `signup-steps.spec.ts` walks the sign-up app from the start page to a running instance | CI `e2e` |
+| What a screen reader is told in the sign-up app: names, messages tied to their field, the live region, the focus after each step | `web/apps/platform/src/steps.test.tsx`, `signup-steps.spec.ts` (no screen reader runs there) | CI `web` and `e2e` |
+| No sideways scroll, no word cut in the middle, large text, 320 px phone | `site.spec.ts`; `signup-steps.spec.ts` for the sign-up app in every language, 320 to 2560 px (not large text) | CI `e2e` |
 | Ultrawide column | `ultrawide.spec.ts` | CI `e2e` |
 | Translations | `vp run i18n:check`, `strings.test.ts` | CI `web` |
 

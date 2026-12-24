@@ -215,12 +215,31 @@ describe("with no payment provider, the trial is the only thing offered", () => 
     expect(posted()).toHaveLength(0);
   });
 
+  it("says that the trial is full before an account is made, unless there is a plan to buy", async () => {
+    const FULL = "Free trials are full right now. Try again later.";
+    sessionStorage.removeItem(TOKEN_KEY);
+    reply = { ...NO_STRIPE, trial: { days: 14, open: false } };
+    await mount();
+    expect(text()).toContain("Create your account");
+    expect(text()).toContain(FULL);
+    expect(text()).not.toContain("Try it free");
+    // A person who has an account is not told what does not concern them.
+    await click(button("I already have an account"));
+    expect(text()).not.toContain(FULL);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    reply = { billing: true, plans_open: true, trial: { days: 14, open: false } };
+    await mount();
+    expect(text()).toContain("Create your account");
+    expect(text()).not.toContain(FULL);
+  });
+
   it("shows what the server says when it refuses a second trial", async () => {
     await mount();
     refuse = "you already have a free trial; delete it to start another";
     await type(container.querySelector<HTMLInputElement>('input[name="name"]')!, "Another");
     await click(button("Start free trial"));
-    expect(text()).toContain("you already have a free trial; delete it to start another");
+    expect(text()).toContain("You already have a free trial; delete it to start another");
     // The button is usable again.
     expect(button("Start free trial")!.disabled).toBe(false);
   });
