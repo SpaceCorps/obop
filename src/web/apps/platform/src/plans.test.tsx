@@ -8,8 +8,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
-import type { Instance, Plan } from "./api.ts";
+import type { Instance } from "./api.ts";
 import { Allowance } from "./App.tsx";
+import { plansOfServer } from "./plans.rust.ts";
 import { PlanPicker } from "./plans.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,42 +21,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const read = (lang: string): Record<string, string> =>
   JSON.parse(readFileSync(resolve(here, "../locales", lang, "messages.json"), "utf8"));
 
-/** The three plans as `GET /api/platform/plans` sends them (crates/kernel/obop-platform/src/plans.rs). */
-const PLANS: Plan[] = [
-  {
-    id: "solo",
-    name: "Solo",
-    price_eur: 19,
-    currency: "EUR",
-    instances: 1,
-    ai_cap_usd: 4,
-    approx_tokens: 20_000_000,
-    models: ["claude-haiku-5-5"],
-    rpm: 30,
-  },
-  {
-    id: "team",
-    name: "Team",
-    price_eur: 49,
-    currency: "EUR",
-    instances: 1,
-    ai_cap_usd: 12,
-    approx_tokens: 65_000_000,
-    models: ["claude-haiku-5-5", "claude-sonnet-5-5"],
-    rpm: 60,
-  },
-  {
-    id: "business",
-    name: "Business",
-    price_eur: 129,
-    currency: "EUR",
-    instances: 3,
-    ai_cap_usd: 35,
-    approx_tokens: 190_000_000,
-    models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
-    rpm: 120,
-  },
-];
+/** The three plans as `GET /api/platform/plans` sends them. */
+const PLANS = plansOfServer();
 
 let container: HTMLDivElement;
 let root: Root;
@@ -86,6 +53,17 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+});
+
+describe("the name and the price of a card", () => {
+  it("are those of the control plane's own table, in its currency", async () => {
+    await show();
+    expect(PLANS.map((p) => p.id)).toEqual(["solo", "team", "business"]);
+    const said = (name: string) => card(name).querySelector(".plan-price")?.textContent;
+    expect(said("Solo")).toBe("€19 a month");
+    expect(said("Team")).toBe("€49 a month");
+    expect(said("Business")).toBe("€129 a month");
+  });
 });
 
 describe("what a card says about instances", () => {

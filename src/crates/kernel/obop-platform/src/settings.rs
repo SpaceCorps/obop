@@ -111,7 +111,14 @@ pub fn llmproxy_from(
     ) {
         (None, None) => Ok(None),
         (Some(url), Some(key)) => {
-            llmproxy::LiteLlm::new(Client::new(ClientConfig::default()), &url, &key)
+            // A proxy on this machine (a trial run, the stand-in of the browser tests) is reached
+            // at its loopback address, as Stripe's stand-in is. At any other address the client
+            // keeps to public ones.
+            let client = Client::new(ClientConfig {
+                allow_loopback: crate::google::on_this_machine(&url),
+                ..ClientConfig::default()
+            });
+            llmproxy::LiteLlm::new(client, &url, &key)
                 .map(|l| Some(Arc::new(l) as Arc<dyn llmproxy::LlmProxy>))
         }
         (None, _) => Err("OBOP_LLMPROXY_URL is not set".into()),
@@ -507,6 +514,34 @@ mod tests {
             .unwrap();
         assert_eq!(p.key_limits(business).max_budget_usd, 35.0);
         assert!(!p.announce().iter().any(|l| l.contains("TEST mode")));
+    }
+
+    #[test]
+    fn a_proxy_on_this_machine_is_reached_and_a_name_that_only_looks_like_it_is_not() {
+        let (port, seen) = crate::testhttp::serve(|_| {
+            (
+                200,
+                r#"{"info":{"spend":1.0,"max_budget":4.0,"budget_reset_at":"2027-01-01T00:00:00Z"}}"#
+                    .to_string(),
+            )
+        });
+        let at = |url: &str| {
+            llmproxy_from(&env(&[
+                ("OBOP_LLMPROXY_URL", url),
+                ("OBOP_LLMPROXY_MASTER_KEY", "master-1"),
+            ]))
+            .unwrap()
+            .unwrap()
+        };
+        let info = at(&format!("http://127.0.0.1:{port}")).info("hash-1");
+        assert_eq!(info.unwrap().spend_usd, 1.0);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        // The switch is for this machine only: a private address is refused as before, and a host
+        // whose name begins like the loopback address is not this machine.
+        assert!(at("http://10.0.0.5:1").info("hash-1").is_err());
+        assert!(!crate::google::on_this_machine(
+            "http://127.0.0.1.example.test:1"
+        ));
     }
 
     #[test]

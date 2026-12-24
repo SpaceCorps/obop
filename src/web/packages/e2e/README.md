@@ -81,6 +81,26 @@ sentences keep clear of those words. Every other instance is started with the `O
 no model and its assistant says that AI is not set up. Without the build the instance is not started and the spec is
 skipped; CI builds the example, and a missing build fails the launcher there.
 
+## The paid way
+
+`tests/paid.spec.ts` (D110, proposed: nothing is offered or charged) signs a person up, chooses a plan, pays, sees the
+instance run, moves it to another plan, cancels in the portal and sees it end, on a control plane that has every Stripe
+setting and an llmproxy (`serve.ts paid`). The launcher starts two stand-ins before the server and stops them with it:
+
+- `support/stripe.ts`: the API calls the control plane makes, the payment page, the customer portal and the signed
+  events. It refuses what Stripe's public documentation says Stripe refuses (another key, a parameter that is not
+  documented, a missing value, an idempotency key spent on another request) in Stripe's error shape, and signs events as
+  documented, the entries for debugging included. Its pages have the names `https://checkout.stripe.test` and
+  `https://billing.stripe.test`, because the control plane takes only https addresses from Stripe, and the spec routes
+  those names to it. Events go out at once; `GET /control?deliver=hold` holds them, and
+  `GET /control/send?event=<id>&signature=good|wrong|old|none` sends one, so a spec can have them late, twice, in the
+  wrong order or badly signed. `GET /control/state` says what was made and asked for.
+- `support/llmproxy.ts`: LiteLLM's key calls, one key for each alias, a budget that starts again on the first of the
+  month (UTC). `GET /control/keys` lists the keys without their secrets.
+
+Neither was ever compared with the real service (docs/ISSUES.md, Z17). Every other server of the suite is started with
+the Stripe and llmproxy variables cleared, so a real key in a shell reaches none of them.
+
 ## Languages
 
 The suite pins English: the `language` option (default `en`) stores `obop-lang` before any page script

@@ -19,6 +19,7 @@ function rustPlans() {
     ].map((x) => x[1]![0]!.toUpperCase() + x[1]!.slice(1));
     return {
       id: /id: "(\w+)"/.exec(body)![1],
+      name: /name: "([^"]+)"/.exec(body)![1],
       eur: num("price_eur"),
       instances: num("instances"),
       aiCapUsd: num("ai_cap_usd"),
@@ -33,7 +34,21 @@ describe("the plans of the pricing page", () => {
   test("are the plans of the control plane", () => {
     const want = rustPlans();
     expect(want).toHaveLength(3);
-    expect(PLANS.map(({ name: _name, ...p }) => p)).toEqual(want);
+    expect(PLANS).toEqual(want);
+  });
+
+  // The page writes its prices with a euro sign and says "in euro"; the control plane sends the
+  // currency with each plan, and Stripe takes the payment in it (audit SGN11).
+  test("are priced in the currency of the control plane", () => {
+    const currency = /"currency": "(\w+)"/.exec(rust)![1]!;
+    expect(currency).toBe("EUR");
+    const said = new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    });
+    for (const p of PLANS) expect(PLAN_WORDS.eur(p.eur), p.id).toBe(said.format(p.eur));
+    expect(PLAN_WORDS.note).toContain("in euro per month");
   });
 });
 
