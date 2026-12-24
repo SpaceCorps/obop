@@ -31,7 +31,7 @@ description = "Dokumentets titel"
 
 [labels.sv.model.documents_document.field.folder_id]
 label = "Mapp"
-description = "Mappen som dokumentet är arkiverat i"
+description = "Mappen som dokumentet ligger i"
 
 [labels.sv.model.documents_document.field.kind]
 label = "Typ"

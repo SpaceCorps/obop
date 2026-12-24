@@ -54,7 +54,7 @@ description = "Hur anslutningen autentiseras"
 
 [labels.sv.model.connector_provider.field.auth_kind.options]
 api_key = "API-nyckel"
-bearer_token = "Bearer-token"
+bearer_token = "Bärartoken"
 basic = "Basic"
 oauth2 = "OAuth 2"
 oauth2_app = "OAuth 2 (enbart applikation)"
@@ -170,7 +170,7 @@ description = "Id för leverantören som inställningen gäller"
 
 [labels.sv.model.provider_policy.field.enabled]
 label = "Aktiverad"
-description = "Leverantören får anslutas överhuvudtaget"
+description = "Om leverantören över huvud taget får anslutas"
 
 [labels.sv.model.provider_policy.field.users_may_use]
 label = "Egna konton tillåtna"
@@ -280,11 +280,11 @@ description = "Om inloggningsuppgifter är sparade, med högst de fyra sista tec
 
 [labels.sv.model.connection.field.oauth_tokens]
 label = "OAuth-tokens"
-description = "OAuth-token; endast för inmatning, lagras krypterade, returneras aldrig"
+description = "OAuth-tokens; endast för inmatning, lagras krypterade, returneras aldrig"
 
 [labels.sv.model.connection.field.field_allowlist]
 label = "Tillåtna fält"
-description = "Fält som får lämna eller tas emot, som JSON-objekt med modell till fältnamn; tomt betyder inget"
+description = "Fält som får skickas ut eller tas emot, som ett JSON-objekt med fältnamnen för varje modell; tomt betyder inget"
 
 [labels.sv.model.connection.field.policy]
 label = "Policy"
@@ -531,7 +531,7 @@ description = "Hur många poster"
 
 [labels.sv.model.data_flow_log.field.fields_sent]
 label = "Skickade fält"
-description = "Fält som lämnade eller accepterades, kommaseparerade"
+description = "Fält som skickades ut eller togs emot, kommaseparerade"
 
 [labels.sv.model.data_flow_log.field.fields_denied]
 label = "Nekade fält"
@@ -547,14 +547,14 @@ description = "SHA-256 av innehållet efter behandling"
 
 [labels.sv.model.data_flow_log.field.outcome]
 label = "Utfall"
-description = "utlämnad, mottagen, nekad, avvisad eller raderad"
+description = "utlämnat, mottaget, nekat, avvisat eller raderat"
 
 [labels.sv.model.data_flow_log.field.outcome.options]
-released = "Utlämnad"
-received = "Mottagen"
-refused = "Nekad"
-rejected = "Avvisad"
-erased = "Raderad"
+released = "Utlämnat"
+received = "Mottaget"
+refused = "Nekat"
+rejected = "Avvisat"
+erased = "Raderat"
 
 [labels.sv.model.data_flow_log.field.reason]
 label = "Orsak"
@@ -652,7 +652,7 @@ description = "Huvudbrytare: när den är av lämnar inget systemet och inget ac
 
 [labels.sv.model.egress_policy.field.eu_only]
 label = "Endast EU"
-description = "Personuppgifter går bara till leverantörer med EU- eller adekvansgrund"
+description = "Personuppgifter går bara till leverantörer som behandlar dem inom EU eller i ett land med adekvat skyddsnivå"
 
 [labels.sv.model.egress_policy.field.require_dpa]
 label = "Kräv biträdesavtal"
@@ -701,7 +701,7 @@ description = "En post att använda som exempel; tomt betyder den första"
 
 [labels.sv.model.privacy_preview.field.field_allowlist]
 label = "Tillåtna fält"
-description = "Fält som ska ingå, som JSON-objekt med modell till fältnamn"
+description = "Fält som ska ingå, som ett JSON-objekt med fältnamnen för varje modell"
 
 [labels.sv.model.privacy_preview.field.policy]
 label = "Policy"

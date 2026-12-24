@@ -9,7 +9,7 @@ plural = "Resor"
 description = "En resa som en förare registrerat: sträcka, status och granskning"
 
 [labels.sv.model.mileage_trip.field.client_trip_id]
-label = "Appens resa-id"
+label = "Appens rese-id"
 description = "Id som appen skapar när föraren trycker på Start (ett slumpmässigt UUID, version 4: inte version 7, som innehåller tiden); unikt per förare, och så hittar appen sin resa igen"
 
 [labels.sv.model.mileage_trip.field.driver]
@@ -58,7 +58,7 @@ label = "Högsta löpnummer"
 description = "Det högsta löpnumret bland de lagrade punkterna"
 
 [labels.sv.model.mileage_trip.field.integrity]
-label = "Integritet"
+label = "Kontrollflaggor"
 description = "Flaggor som kontrollen satte vid avslut: seq_gap, speed_jump, low_accuracy, before_start och reanchor med antal; tomt när spåret var rent"
 
 [labels.sv.model.mileage_trip.field.start_lat]
@@ -82,7 +82,7 @@ label = "Orsak till kassering"
 description = "Varför föraren kasserar resan; skrivs före kasseringen"
 
 [labels.sv.model.mileage_trip.field.reject_reason]
-label = "Orsak till avslag"
+label = "Orsak till avvisning"
 description = "Varför granskaren avvisar resan; skrivs under granskningen och rensas när föraren skickar in igen"
 
 [labels.sv.model.mileage_trip.field.reviewed_by]
@@ -126,7 +126,7 @@ done = "Resan bekräftad"
 
 [labels.sv.model.mileage_trip.action.reject]
 label = "Avvisa"
-description = "Avvisa en resa under granskning; skriv orsaken till avslaget först. En granskare kan inte avvisa sin egen resa"
+description = "Avvisa en resa under granskning; skriv orsaken till avvisningen först. En granskare kan inte avvisa sin egen resa"
 done = "Resan avvisad"
 
 [labels.sv.model.mileage_trip.action.reopen]

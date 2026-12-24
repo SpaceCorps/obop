@@ -126,7 +126,7 @@
   "The database took too long to answer. Try again, or ask for less at once.": "Databasen svarade för långsamt. Försök igen, eller be om mindre åt gången.",
   "The instance did not start": "Instansen startade inte",
   "The instance is created when the payment goes through.": "Instansen skapas när betalningen har gått igenom.",
-  "The last payment failed. Update your payment method to keep the instance.": "Den senaste betalningen misslyckades. Uppdatera ditt betalningssätt för att behålla instansen.",
+  "The last payment failed. Update your payment method to keep the instance.": "Den senaste betalningen misslyckades. Uppdatera ditt betalsätt för att behålla instansen.",
   "The name {name} is taken": "Namnet {name} är upptaget",
   "The name can only use the letters a to z (accents such as ä and é are fine), digits and hyphens": "Namnet får bara innehålla bokstäverna a till z (accenter som ä och é går bra), siffror och bindestreck",
   "The name is too long (80 characters at most)": "Namnet är för långt (högst 80 tecken)",

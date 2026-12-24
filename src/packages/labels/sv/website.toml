@@ -51,12 +51,12 @@ done = "Publicerad"
 
 [labels.sv.model.website_page.action.unpublish]
 label = "Avpublicera"
-description = "Ta ner sidan och återställ den till utkast"
+description = "Ta ned sidan och återställ den till utkast"
 
 [labels.sv.model.website_page.action.archive]
 label = "Arkivera"
 description = "Ta bort en publicerad sida från webbplatsen för gott"
-confirm = "Arkivera den här sidan? Den tas ner för gott, dess adress svarar att den är borta och den kan inte längre ändras."
+confirm = "Arkivera den här sidan? Den tas ned för gott, dess adress svarar att den är borta och den kan inte längre ändras."
 
 [labels.sv.model.website_menu_item]
 name = "Menyval"
@@ -143,12 +143,12 @@ done = "Publicerat"
 
 [labels.sv.model.website_blog_post.action.unpublish]
 label = "Avpublicera"
-description = "Ta ner inlägget och återställ det till utkast"
+description = "Ta ned inlägget och återställ det till utkast"
 
 [labels.sv.model.website_blog_post.action.archive]
 label = "Arkivera"
 description = "Ta bort ett publicerat inlägg från webbplatsen"
-confirm = "Arkivera det här inlägget? Det tas ner för gott och kan inte längre ändras."
+confirm = "Arkivera det här inlägget? Det tas ned för gott och kan inte längre ändras."
 
 [labels.sv.model.website_form_submission]
 name = "Formulärsvar"

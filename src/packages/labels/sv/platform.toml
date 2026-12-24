@@ -139,8 +139,8 @@ label = "Hemsida"
 description = "Länk till modulens hemsida"
 
 [labels.sv.model.module.field.repository]
-label = "Kodförråd"
-description = "Länk till källkodsförrådet"
+label = "Kodarkiv"
+description = "Länk till kodarkivet"
 
 [labels.sv.model.module.field.documentation]
 label = "Dokumentation"
@@ -235,8 +235,8 @@ label = "Hemsida"
 description = "Länk till modulens hemsida"
 
 [labels.sv.model.marketplace_listing.field.repository]
-label = "Kodförråd"
-description = "Länk till källkodsförrådet"
+label = "Kodarkiv"
+description = "Länk till kodarkivet"
 
 [labels.sv.model.marketplace_listing.field.documentation]
 label = "Dokumentation"
@@ -308,7 +308,7 @@ plural = "Installationsplaner"
 description = "Vad installationen av en modul skulle göra här: stegen i ordning, hinder och varningar"
 
 [labels.sv.model.module_plan.action.preview]
-label = "Förhandsgranska"
+label = "Förhandsvisa"
 description = "Planera en installation utan att utföra den: stegen i ordning med versioner och licenser, hinder och varningar. Ange id (marknadsplatsen) eller manifest (obop.toml-text)"
 
 [labels.sv.model.module_plan.field.manifest]
@@ -584,7 +584,7 @@ description = "Om kontot tillhör administratörsgruppen"
 
 [labels.sv.model.user_account.field.disabled]
 label = "Inaktiverad"
-description = "Om kontot är inaktiverat: det kan inte logga in och dess token fungerar inte"
+description = "Om kontot är inaktiverat: det kan inte logga in och dess tokens fungerar inte"
 
 [labels.sv.model.user_account.field.offboarded]
 label = "Avslutad"
@@ -612,7 +612,7 @@ description = "Inaktivera ett konto och avsluta för gott alla sessioner, agentt
 
 [labels.sv.model.user_account.action.disable]
 label = "Inaktivera"
-description = "Inaktivera ett konto: det kan inte logga in och dess token slutar fungera tills det aktiveras igen. Ange id"
+description = "Inaktivera ett konto: det kan inte logga in och dess tokens slutar fungera tills det aktiveras igen. Ange id"
 
 [labels.sv.model.user_account.action.enable]
 label = "Aktivera"
@@ -937,7 +937,7 @@ description = "Svar från clear: om ett varumärke togs bort (med dry_run: om de
 
 [labels.sv.model.instance_brand.action.configure]
 label = "Konfigurera"
-description = "Ställ in varumärket. Ange bara fälten som ska ändras (de andra behåller sitt värde); det första anropet kräver name. Fält: name, slug, title_XX, message_XX, logo_svg (SVG-text), hide_product_docs (true eller false). En tom text rensar ett fält, utom name. dry_run (true eller false) skriver inget. Svarar changes och v (med dry_run även refusals). Bara en person med platform.admin får köra det"
+description = "Ställ in varumärket. Ange bara fälten som ska ändras (de andra behåller sitt värde); det första anropet kräver name. Fält: name, slug, title_XX, message_XX, logo_svg (SVG-text), hide_product_docs (true eller false). En tom text rensar ett fält, utom name. dry_run (true eller false) skriver inget. Svarar med changes och v (med dry_run även refusals). Bara en person med platform.admin får köra det"
 
 [labels.sv.model.instance_brand.action.clear]
 label = "Ta bort"
@@ -991,7 +991,7 @@ description = "Kontots behörighetsgrupper, avgränsade med kommatecken. Aldrig 
 
 [labels.sv.model.service_account.field.per_minute]
 label = "Anrop per minut"
-description = "Hur många anrop per minut kontot får göra, 1 till 100000"
+description = "Hur många anrop per minut kontot får göra, 1 till 100 000"
 
 [labels.sv.model.service_account.field.bulk_per_minute]
 label = "Massanrop per minut"

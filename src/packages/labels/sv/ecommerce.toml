@@ -76,12 +76,12 @@ description = "Artikelnummer som visas på produktsidan; produktens artikelnumme
 
 [labels.sv.model.ecommerce_listing.field.stock_policy]
 label = "Lagerregel"
-description = "Vad som händer när varan är slut i lager: alltid tillgänglig, spärra köp eller tillåt restorder"
+description = "Vad som händer när varan är slut i lager: alltid tillgänglig, spärra köp eller tillåt köp ändå"
 
 [labels.sv.model.ecommerce_listing.field.stock_policy.options]
 always_available = "Alltid tillgänglig"
 block_when_out = "Spärra köp när varan är slut"
-allow_backorder = "Tillåt restorder"
+allow_backorder = "Tillåt köp när varan är slut"
 
 [labels.sv.model.ecommerce_listing.field.stock_quantity]
 label = "Lagersaldo"

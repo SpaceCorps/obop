@@ -197,7 +197,7 @@ description = "SMTP: användarnamn; tomt betyder ingen inloggning"
 
 [labels.sv.model.mail_server.field.password]
 label = "Lösenord"
-description = "SMTP: lösenord; endast skrivbart, lagras krypterat, returneras aldrig"
+description = "SMTP: lösenord; endast för inmatning, lagras krypterat, returneras aldrig"
 
 [labels.sv.model.mail_server.field.password_set]
 label = "Lösenord sparat"
