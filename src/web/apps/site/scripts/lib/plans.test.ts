@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
 import { PLANS } from "../../data/plans.ts";
+import { LOCALES, type Locale } from "../../i18n/index.ts";
 import { PLAN_WORDS } from "../../i18n/plans-words.ts";
 
 // The Rust table is the source: the control plane charges and caps by it.
@@ -42,40 +43,114 @@ describe("the plans of the pricing page", () => {
 // "Hosted plans, Stripe and the llmproxy"). A card must not read as three instances for the price
 // (D110, audit SGN3, DOC6).
 describe("what the cards say about instances", () => {
-  test("a plan that holds more than one says each is billed on its own", () => {
-    for (const p of PLANS) {
-      const first = PLAN_WORDS.features(p)[0]!;
-      if (p.instances === 1) expect(first, p.id).toBe("1 instance");
-      else {
-        expect(first, p.id).toContain(`Up to ${p.instances} instances`);
-        expect(first, p.id).toContain("billed on its own");
-        expect(first, p.id).toContain("its own AI allowance");
+  interface Says {
+    one: string;
+    upTo: (n: number) => string;
+    billedAlone: string;
+    ownAllowance: string;
+    cap: (usd: number) => string;
+    each: string;
+    depends: string;
+  }
+  const SAYS: Record<Locale, Says> = {
+    en: {
+      one: "1 instance",
+      upTo: (n) => `Up to ${n} instances`,
+      billedAlone: "billed on its own",
+      ownAllowance: "its own AI allowance",
+      cap: (usd) => `AI allowance: US$${usd} per 30 days`,
+      each: "for each instance",
+      depends: "depends on the model",
+    },
+    de: {
+      one: "1 Instanz",
+      upTo: (n) => `Bis zu ${n} Instanzen`,
+      billedAlone: "einzeln abgerechnet",
+      ownAllowance: "ein eigenes KI-Kontingent",
+      cap: (usd) => `KI-Kontingent: ${usd} USD pro 30 Tage`,
+      each: "für jede Instanz",
+      depends: "hängt vom Modell ab",
+    },
+    fr: {
+      one: "1 instance",
+      upTo: (n) => `Jusqu'à ${n} instances`,
+      billedAlone: "facturée séparément",
+      ownAllowance: "son propre quota d'IA",
+      cap: (usd) => `Quota d'IA : ${usd} USD par période de 30 jours`,
+      each: "pour chaque instance",
+      depends: "dépend du modèle",
+    },
+    pl: {
+      one: "1 instancja",
+      upTo: (n) => `Do ${n} instancji`,
+      billedAlone: "rozliczana osobno",
+      ownAllowance: "własny limit AI",
+      cap: (usd) => `Limit AI: ${usd} USD na 30 dni`,
+      each: "dla każdej instancji",
+      depends: "zależy od modelu",
+    },
+    fi: {
+      one: "1 instanssi",
+      upTo: (n) => `Enintään ${n} instanssia`,
+      billedAlone: "laskutetaan erikseen",
+      ownAllowance: "oma tekoälykiintiönsä",
+      cap: (usd) => `Tekoälykiintiö: ${usd} USD / 30 päivää`,
+      each: "jokaiselle instanssille",
+      depends: "riippuu mallista",
+    },
+    sv: {
+      one: "1 instans",
+      upTo: (n) => `Upp till ${n} instanser`,
+      billedAlone: "faktureras för sig",
+      ownAllowance: "en egen AI-kvot",
+      cap: (usd) => `AI-kvot: ${usd} USD per 30 dagar`,
+      each: "för varje instans",
+      depends: "beror på modellen",
+    },
+    es: {
+      one: "1 instancia",
+      upTo: (n) => `Hasta ${n} instancias`,
+      billedAlone: "se factura por separado",
+      ownAllowance: "su propia cuota de IA",
+      cap: (usd) => `Cuota de IA: ${usd} USD cada 30 días`,
+      each: "para cada instancia",
+      depends: "depende del modelo",
+    },
+  };
+
+  for (const locale of LOCALES) {
+    const w = PLAN_WORDS[locale];
+    const says = SAYS[locale];
+
+    test(`${locale}: a plan that holds more than one says each is billed on its own`, () => {
+      for (const p of PLANS) {
+        const first = w.features(p)[0]!;
+        if (p.instances === 1) expect(first, p.id).toBe(says.one);
+        else {
+          expect(first, p.id).toContain(says.upTo(p.instances));
+          expect(first, p.id).toContain(says.billedAlone);
+          expect(first, p.id).toContain(says.ownAllowance);
+        }
       }
-    }
-  });
+    });
 
-  test("the allowance is the dollar cap per 30 days, never a token count", () => {
-    for (const p of PLANS) {
-      const line = PLAN_WORDS.features(p).find((f) => f.startsWith("AI allowance"))!;
-      expect(line, p.id).toContain(`US$${p.aiCapUsd} per 30 days`);
-      if (p.instances > 1) expect(line, p.id).toContain("for each instance");
-    }
-    // A token count is the cap at the price of one model; it is true for that model only.
-    const words = [
-      PLAN_WORDS.lead,
-      PLAN_WORDS.note,
-      ...PLANS.flatMap((p) => PLAN_WORDS.features(p)),
-    ];
-    for (const w of words) expect(w, w).not.toMatch(/million tokens|about [\d.]+ ?(?:million|M)/i);
-    expect(PLAN_WORDS.note).toContain("depends on the model");
-  });
+    test(`${locale}: the allowance is the dollar cap per 30 days, never a token count`, () => {
+      for (const p of PLANS) {
+        const line = w.features(p)[1]!;
+        expect(line.startsWith(says.cap(p.aiCapUsd)), `${p.id}: ${line}`).toBe(true);
+        expect(line.includes(says.each), p.id).toBe(p.instances > 1);
+      }
+      // A token count is the cap at the price of one model; it is true for that model only.
+      for (const s of [w.lead, w.note, ...PLANS.flatMap((p) => w.features(p))])
+        expect(s, s).not.toMatch(/\d[\d.,]*\s*(?:\p{L}+\s+){0,2}(?:token|jeton)/iu);
+      expect(w.note).toContain(says.depends);
+    });
 
-  test("nothing on a card says the instances are included in the price", () => {
-    const words = [
-      ...Object.values(PLAN_WORDS.blurb),
-      ...PLANS.flatMap((p) => PLAN_WORDS.features(p)),
-    ];
-    for (const w of words)
-      expect(w, w).not.toMatch(/room for|instances? included|included instances?/i);
-  });
+    test(`${locale}: nothing on a card says the instances are included in the price`, () => {
+      for (const s of [...Object.values(w.blurb), ...PLANS.flatMap((p) => w.features(p))])
+        expect(s, s).not.toMatch(
+          /room for|included|inklusive|enthalten|inclus|w cenie|zawart|sisälty|ingår|incluid/i,
+        );
+    });
+  }
 });

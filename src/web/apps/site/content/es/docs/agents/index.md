@@ -4,6 +4,8 @@ description: "Cómo configurar agentes de IA para que trabajen con obop: el mode
 lead: "obop trata a los agentes de IA como usuarios de pleno derecho, con límites puestos a propósito. Esta página explica el modelo; las siguientes muestran cómo configurar uno."
 ---
 
+Esta sección trata de los agentes que conectas desde fuera. obop también tiene su propio asistente en el back office, que no necesita token: consulta [Usar el asistente de IA](/docs/assistant/).
+
 ## El modelo de agentes
 
 Un **agente** es todo lo que actúa en obop con un token de agente: un cliente MCP como Claude Desktop o Cursor, un script que llama a la API REST, o la línea de comandos. Los agentes trabajan con los mismos registros y los mismos comandos que las personas. Cuatro reglas lo hacen seguro.
@@ -31,7 +33,8 @@ Un **agente** es todo lo que actúa en obop con un token de agente: un cliente M
 
 ## Qué existe hoy y qué no
 
-- Ya existe: tokens de alcance limitado, enmascaramiento y restitución de los valores, planes de aprobación, MCP sobre stdio y sobre HTTP en `/mcp`, REST y la CLI.
-- Ya existe, pero solo se ha probado con nuestro propio cliente de pruebas y con pruebas automatizadas, no con Claude Desktop, claude.ai ni Claude Code: el inicio de sesión en el navegador (OAuth) para clientes MCP. Aún no existe: una pantalla para crear o revocar tokens de agente; una lista de aprobaciones pendientes en la interfaz. Los tokens de agente no caducan y todavía no hay un comando para revocar uno solo; una aplicación conectada mediante el inicio de sesión en el navegador se puede revocar en _Personalizar, Seguridad, Aplicaciones conectadas_. Lo recordamos allí donde importa.
+- Ya existe: tokens de alcance limitado y la pantalla para crearlos y revocarlos, enmascaramiento y restitución de los valores, planes de aprobación y la bandeja de aprobaciones, MCP sobre stdio y sobre HTTP en `/mcp`, REST y la CLI.
+- Ya existe, pero solo se ha probado con nuestro propio cliente de pruebas y con pruebas automatizadas, no con Claude Desktop, claude.ai ni Claude Code: el inicio de sesión en el navegador (OAuth) para clientes MCP.
+- Aún no existen: tokens de agente que caduquen por sí solos, ni una forma de que un administrador revoque el token de otra persona. Cada persona revoca los suyos en _Personalizar, Seguridad, Tokens de agente_; una aplicación conectada mediante el inicio de sesión en el navegador se revoca en _Personalizar, Seguridad, Aplicaciones conectadas_.
 
 En [Flujos de ejemplo](/docs/agents/workflows/) hay prompts y flujos para empezar, y en [Solución de problemas](/docs/agents/troubleshooting/), ayuda para cuando algo no funcione.
