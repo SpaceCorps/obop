@@ -7,7 +7,7 @@ export const GITHUB = "https://github.com/SpaceCorps/obop";
 
 /** Locale, strings and link helper for the current page. Works during static rendering. */
 export function useSite() {
-  const { frontmatter, page } = useData();
+  const { frontmatter, page, theme } = useData<{ signUp: boolean }>();
   const fm = computed(() => frontmatter.value as Record<string, any>);
   const locale = computed<Locale>(() => (fm.value["locale"] as Locale | undefined) ?? "en");
   const m = computed<Messages>(() => messages[locale.value]);
@@ -18,5 +18,7 @@ export function useSite() {
     const own = (translated as Record<string, string[]>)[locale.value] ?? [];
     return own.includes(p.split(/[#?]/)[0]!) ? `${prefix.value}${p}` : p;
   };
-  return { fm, page, locale, m, prefix, href };
+  /** There is a sign-up app at /app/ to lead to (scripts/lib/paths.ts). */
+  const signUp = computed(() => theme.value.signUp);
+  return { fm, page, locale, m, prefix, href, signUp };
 }
