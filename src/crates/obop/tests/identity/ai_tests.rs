@@ -167,7 +167,10 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
             || name == "plan__get";
         assert!(ok, "a read-only agent was offered {name}");
     }
-    assert!(offered.contains(&"lead__list".to_string()));
+    // `lead__list` is not shown, because `lead__search` answers the same and how many there are; it
+    // runs all the same.
+    assert!(offered.contains(&"lead__search".to_string()));
+    assert!(!offered.contains(&"lead__list".to_string()));
     // Nothing changed, and the four writes were refused, the read ran.
     assert_eq!(w.leads(), 1);
     let rec = w.app.store.backend().get("lead", "l1").unwrap().unwrap();
@@ -1438,8 +1441,8 @@ async fn a_long_result_is_cut_with_a_marker_the_model_and_the_chat_both_carry() 
     let (_, b) = w.say("ada", "list every lead", None).await;
     let told = read_by_model(&llm.requests()[1]);
     assert!(
-        told.contains("[Result cut: showing the first 20000 of ")
-            && told.contains("characters. Ask for a narrower query.]"),
+        told.contains(" of 60 records. Ask for a narrower query")
+            && told.contains("[Result cut: showing the first "),
         "{}",
         &told[told.len().saturating_sub(300)..]
     );
@@ -1447,7 +1450,7 @@ async fn a_long_result_is_cut_with_a_marker_the_model_and_the_chat_both_carry() 
     assert!(told.find("[Result cut").unwrap() < told.find("</tool_result>").unwrap());
     // The system prompt told the model what the marker means.
     assert!(llm.requests()[0].system.contains("[Result cut"));
-    // The stored copy is cut at 4,000 and marked.
+    // The stored copy is cut at 4,000 characters, after a whole record, and marked.
     let ada = token(&w.r, "ada").await;
     let session = b["value"]["session"].as_str().unwrap();
     let (_, m) = post(
@@ -1463,13 +1466,169 @@ async fn a_long_result_is_cut_with_a_marker_the_model_and_the_chat_both_carry() 
         .iter()
         .find(|r| r["role"] == "tool")
         .unwrap();
+    let kept = tool["content"].as_str().unwrap();
     assert!(
-        tool["content"]
-            .as_str()
-            .unwrap()
-            .contains("[Cut: the chat keeps the first 4000 of "),
+        kept.contains("[Cut: the chat keeps the first ") && kept.ends_with(" of 60 records.]"),
         "{tool}"
     );
+    assert!(kept.chars().count() < 4_100, "{}", kept.chars().count());
+}
+
+/// What the model was told by the last tool result of a request, as the JSON that it is.
+fn last_answer(req: &obop_agent::LlmRequest) -> J {
+    let told = read_by_model(req);
+    let last = told.rsplit_once("untrusted-data\">\n").unwrap().1;
+    let json = last.split_once("\n</tool_result>").unwrap().0;
+    serde_json::from_str(json.split_once("\n[Result cut").map_or(json, |(j, _)| j)).unwrap()
+}
+
+/// Z24: a list answers a page and how many there are in all, however the model asked for it, and
+/// "how many, how much" is answered from every record without one of them being sent.
+#[tokio::test]
+async fn a_list_says_how_many_there_are_and_a_summary_counts_them_without_the_rows() {
+    let w = world();
+    w.level(0);
+    let b = w.app.store.backend();
+    for i in 0..60i64 {
+        let mut f = obop_storage::Fields::new();
+        f.insert("title".into(), json!(format!("Lead {i}")));
+        f.insert("contact_name".into(), json!("Erika Example"));
+        f.insert(
+            "stage".into(),
+            json!(if i % 3 == 0 { "won" } else { "new" }),
+        );
+        f.insert("expected_revenue_minor".into(), json!(i * 100));
+        b.insert("lead", &format!("l{i:03}"), &f).unwrap();
+    }
+    let sums = json!({"aggregate": {"group_by": ["stage"], "measures": [{"op": "sum", "field": "expected_revenue_minor"}]}});
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::tools(&[("c2", "lead__search", json!({"limit": 5_000}))]),
+        LlmReply::tools(&[("c3", "lead__search", json!({"limit": 2}))]),
+        LlmReply::tools(&[("c4", "lead__search", sums)]),
+        LlmReply::text("Sixty leads."),
+    ]);
+    w.model(&llm);
+    let (_, answer) = w
+        .say("ada", "how many leads, and what are they worth?", None)
+        .await;
+    assert_eq!(statuses(&answer), ["ok", "ok", "ok", "ok"], "{answer}");
+    let r = llm.requests();
+    let list = last_answer(&r[1]);
+    assert_eq!(list["value"]["rows"].as_array().unwrap().len(), 25);
+    assert_eq!(list["value"]["total"], 60, "{list}");
+    assert!(list["value"]["next"].is_string(), "{list}");
+    // The chat says what the model called.
+    assert_eq!(answer["value"]["tool_calls"][0]["name"], "lead__list");
+    // A page of any length is answered with the total; a very long one is held to 200.
+    assert_eq!(last_answer(&r[2])["value"]["total"], 60);
+    let two = last_answer(&r[3]);
+    assert_eq!(two["value"]["rows"].as_array().unwrap().len(), 2);
+    assert_eq!(two["value"]["total"], 60);
+    assert_eq!(two["value"]["rows"][0]["id"], "l000", "{two}");
+    // The summary: no row, and every record is in it.
+    let sum = last_answer(&r[4]);
+    assert_eq!(sum["value"]["rows"], json!([]), "{sum}");
+    let mut by_stage: Vec<(String, i64, J)> = sum["value"]["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| {
+            let worth = g["measures"].as_object().unwrap().values().next().unwrap();
+            (
+                g["key"]["stage"].as_str().unwrap().to_string(),
+                g["count"].as_i64().unwrap(),
+                worth.clone(),
+            )
+        })
+        .collect();
+    by_stage.sort_by(|a, b| a.0.cmp(&b.0));
+    let won: i64 = (0..60).filter(|i| i % 3 == 0).map(|i| i * 100).sum();
+    let all: i64 = (0..60).map(|i| i * 100).sum();
+    assert_eq!(by_stage[0], ("new".into(), 40, json!(all - won)), "{sum}");
+    assert_eq!(by_stage[1], ("won".into(), 20, json!(won)), "{sum}");
+}
+
+/// The next page goes on where the last one ended, whether or not the model names an order.
+#[tokio::test]
+async fn a_page_goes_on_after_the_last_one() {
+    struct Pages(std::sync::Mutex<Vec<J>>);
+    impl obop_agent::Llm for Pages {
+        fn complete(&self, req: &obop_agent::LlmRequest) -> Result<LlmReply, LlmError> {
+            let mut seen = self.0.lock().unwrap();
+            let args = if req.messages.len() == 1 {
+                json!({"limit": 2})
+            } else {
+                let page = last_answer(req);
+                let next = page["value"]["next"].clone();
+                seen.push(page);
+                if next.is_null() {
+                    return Ok(LlmReply::text("That is all of them."));
+                }
+                json!({"limit": 2, "after": next})
+            };
+            Ok(LlmReply::tools(&[("c", "lead__search", args)]))
+        }
+    }
+    let w = world();
+    w.level(0);
+    for i in 0..5 {
+        w.lead(&format!("l{i}"), "L", "Erika Example");
+    }
+    let llm = Arc::new(Pages(std::sync::Mutex::new(Vec::new())));
+    w.app.agent.set_llm(llm.clone());
+    let (_, answer) = w.say("ada", "every lead, two at a time", None).await;
+    assert_eq!(statuses(&answer), ["ok", "ok", "ok"], "{answer}");
+    let ids: Vec<Vec<String>> = llm
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            assert_eq!(p["value"]["total"], 5, "{p}");
+            let rows = p["value"]["rows"].as_array().unwrap();
+            let id = |r: &J| r["id"].as_str().unwrap().to_string();
+            rows.iter().map(id).collect()
+        })
+        .collect();
+    assert_eq!(ids, [vec!["l0", "l1"], vec!["l2", "l3"], vec!["l4"]]);
+}
+
+/// D118: a model asks for a page, not for everything: the records of a page of 5,000 would be read,
+/// masked and then cut away.
+#[tokio::test]
+async fn a_very_long_page_is_held_to_two_hundred_records() {
+    let w = world();
+    w.level(0);
+    for i in 0..230 {
+        w.lead(&format!("l{i:03}"), "L", &format!("Person {i}"));
+    }
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__search", json!({"limit": 5_000}))]),
+        LlmReply::tools(&[("c2", "lead__search", json!({"limit": -3}))]),
+        LlmReply::text("done"),
+    ]);
+    w.model(&llm);
+    let (_, answer) = w.say("ada", "every lead", None).await;
+    let told = read_by_model(&llm.requests()[1]);
+    assert!(
+        told.contains(" of 230 records") || told.contains("\"total\":230"),
+        "{told}"
+    );
+    // Each record that was read was masked: the vault of the chat grew by the page and not by all.
+    let session = answer["value"]["session"].as_str().unwrap();
+    let table = obop_agent::vault::load(
+        &*w.app.store.backend(),
+        &w.app.dispatcher.shared_parts().unwrap().1,
+        session,
+        "ada",
+    )
+    .unwrap()
+    .to_json()
+    .to_string();
+    assert!(table.contains("CONTACT_NAME_200") && !table.contains("CONTACT_NAME_201"));
+    // What is no page size is the command's to refuse, in its own words.
+    assert_eq!(statuses(&answer)[1], "error", "{answer}");
 }
 
 #[tokio::test]
@@ -3854,4 +4013,311 @@ async fn a_send_that_waited_runs_under_the_settings_of_the_moment_it_begins() {
     let (_, b) = send.await.unwrap();
     assert_eq!(statuses(&b), ["refused"], "{b}");
     assert_eq!(w.leads(), 0, "nothing was made");
+}
+
+// ---- what a turn sends to the model (Z40, D118) ------------------------------------------------
+
+fn chars(v: &J) -> usize {
+    v.to_string().chars().count()
+}
+
+/// How many characters one call to the model sends besides the chat: the system prompt and the
+/// tools. A test and not a note, because this is most of what a plan's allowance is spent on, and it
+/// grows one well-meant sentence at a time. Run with `-- --nocapture` it prints the figures that
+/// docs/DEPLOY.md, "What a turn sends and costs", is made from.
+fn sizes_of(w: &World, instance: &str, bounds: [usize; 3]) {
+    let people: [(&str, &[&str]); 3] = [
+        ("sales person", &["crm.user", "base.user"]),
+        (
+            "orders and invoices",
+            &["sales.user", "invoicing.user", "base.user"],
+        ),
+        ("owner", &["platform.admin"]),
+    ];
+    let d = &w.app.dispatcher;
+    for ((who, groups), most) in people.into_iter().zip(bounds) {
+        let person = Principal::user("pin", groups);
+        let cat = catalogue::build(d, &person, 2, &[]);
+        let system = obop_agent::turn::system_prompt("this business", 2)
+            .chars()
+            .count();
+        let tools = chars(&J::Array(cat.for_model()));
+        println!(
+            "{instance}, {who}: {} commands, two-step {}, system prompt {system}, tools {tools}, all definitions {}",
+            cat.offered.len(),
+            cat.two_step,
+            chars(&J::Array(cat.tools.clone())),
+        );
+        assert!(system < 6_000, "the system prompt has {system} characters");
+        assert!(
+            tools < most,
+            "{instance}, {who}: the tools have {tools} characters"
+        );
+        // Whatever a model asks to be shown, the answer stays small.
+        for q in [
+            "lead search",
+            "list open leads",
+            "invoice create",
+            "party",
+            "how much did we sell",
+            "unpaid invoices",
+        ] {
+            let found = cat.search(q);
+            println!("   {q:?}: {} characters, {}", chars(&found), names(&found));
+            assert!(chars(&found) < 9_500, "{q}: {}", chars(&found));
+        }
+        let all = cat.about(&json!({})).unwrap();
+        println!("   obop__meta: {} characters", chars(&all));
+        assert!(chars(&all) < 20_000, "{}", chars(&all));
+        for m in all["modules"].as_array().unwrap() {
+            let one = cat.about(&json!({"module": m["module"]})).unwrap();
+            assert!(chars(&one) < 20_000, "{}: {}", m["module"], chars(&one));
+        }
+    }
+}
+
+/// The names of the tools that a search found.
+fn names(found: &J) -> String {
+    let of = |t: &J| t["name"].as_str().unwrap_or("").to_string();
+    let tools = found["tools"].as_array().unwrap();
+    tools.iter().map(of).collect::<Vec<_>>().join(" ")
+}
+
+#[test]
+fn what_a_call_sends_stays_small_on_a_new_instance() {
+    sizes_of(&world(), "new instance", [17_000, 3_000, 3_000]);
+}
+
+#[test]
+fn what_a_call_sends_stays_small_with_every_package_installed() {
+    let w = world();
+    install_every_package(&w);
+    sizes_of(&w, "every package", [17_000, 3_000, 5_000]);
+}
+
+/// What a whole turn sends, call by call: a question that takes one look at 25 records, asked by a
+/// person whose tools are all sent and by one for whom the tool has to be found first. The bounds are
+/// what a turn may grow to before the estimate in docs/DEPLOY.md is wrong.
+#[tokio::test]
+async fn what_a_normal_turn_sends_stays_small() {
+    let w = world();
+    w.level(2);
+    for i in 0..60 {
+        let mut f = obop_storage::Fields::new();
+        f.insert(
+            "title".into(),
+            json!(format!("Renewal for customer {i:03}")),
+        );
+        f.insert("contact_name".into(), json!(format!("Person {i:03}")));
+        f.insert(
+            "stage".into(),
+            json!(if i % 6 == 0 { "won" } else { "new" }),
+        );
+        f.insert("expected_revenue_minor".into(), json!(125_000 + i));
+        let b = w.app.store.backend();
+        b.insert(
+            "lead",
+            &format!("0193b2c4-7a10-7c3e-9f00-0000000{i:05}"),
+            &f,
+        )
+        .unwrap();
+    }
+    let look = json!({"filter": [{"field": "stage", "op": "eq", "value": "new"}]});
+    let answer =
+        LlmReply::text("There are 50 open leads. The largest is Renewal for customer 059.");
+    let find = LlmReply::tools(&[("c1", "search_tools", json!({"query": "lead search"}))]);
+    let call = json!({"name": "lead__search", "arguments": look});
+    for (who, script, most) in [
+        (
+            "ada",
+            vec![
+                LlmReply::tools(&[("c1", "lead__search", look.clone())]),
+                answer.clone(),
+            ],
+            32_000,
+        ),
+        (
+            "root",
+            vec![
+                find,
+                LlmReply::tools(&[("c2", "call_tool", call)]),
+                answer.clone(),
+            ],
+            32_000,
+        ),
+    ] {
+        let llm = FakeLlm::replies(script);
+        w.model(&llm);
+        let (_, b) = w
+            .say(who, "Which leads are open, and which is the largest?", None)
+            .await;
+        assert_eq!(b["value"]["status"], "ok", "{b}");
+        let sent: Vec<[usize; 2]> = llm
+            .requests()
+            .iter()
+            .map(|r| {
+                let fixed = r.system.chars().count() + chars(&J::Array(r.tools.clone()));
+                [fixed, chars(&J::Array(r.messages.clone()))]
+            })
+            .collect();
+        println!("{who}: characters of each call (the same in each, the chat): {sent:?}");
+        let all: usize = sent.iter().flatten().sum();
+        assert!(
+            all < most,
+            "{who}: {all} characters in {} calls",
+            sent.len()
+        );
+    }
+}
+
+/// D118: the words a person uses find the command: the plural, "add" for create, "how many" for the
+/// search that counts. The first match is the plain command, not the one for many records.
+#[test]
+fn the_words_a_person_uses_find_the_command() {
+    let w = world();
+    let root = Principal::user("root", &["platform.admin"]);
+    let cat = catalogue::build(&w.app.dispatcher, &root, 2, &[]);
+    for (asked, want) in [
+        ("lead create", "lead__create"),
+        ("add a lead", "lead__create"),
+        ("list open leads", "lead__search"),
+        ("how many leads", "lead__search"),
+        ("find the party", "party__search"),
+        ("change a lead", "lead__update"),
+        ("new invoices", "invoice__create"),
+        ("remove the lead", "lead__delete"),
+        ("mark lead won", "lead__mark_won"),
+    ] {
+        let found = cat.search(asked);
+        assert_eq!(
+            found["tools"][0]["name"],
+            want,
+            "{asked}: {}",
+            names(&found)
+        );
+        assert!(found["tools"].as_array().unwrap().len() <= 5);
+    }
+    // The names of the matches that did not fit are there too, and what matches nothing says so.
+    let more = cat.search("lead");
+    assert!(!more["also"].as_array().unwrap().is_empty(), "{more}");
+    let none = cat.search("zeppelin");
+    assert_eq!(none["tools"], json!([]));
+    assert!(
+        none["say"].as_str().unwrap().contains("obop__meta"),
+        "{none}"
+    );
+}
+
+/// D118: `obop__meta` names what there is, and describes a model when it is asked for. It knows only
+/// what the agent has a tool for.
+#[test]
+fn the_instance_is_described_by_name_and_a_model_on_demand() {
+    let w = world();
+    let ada = Principal::user("ada", &["crm.user", "base.user"]);
+    let cat = catalogue::build(&w.app.dispatcher, &ada, 2, &[]);
+    let all = cat.about(&json!({})).unwrap();
+    let crm = all["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["module"] == "crm")
+        .unwrap();
+    assert!(crm["models"].as_array().unwrap().contains(&json!("lead")));
+    let lead = cat.about(&json!({"model": "lead"})).unwrap();
+    let field = |name: &str| {
+        lead["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["name"] == name)
+            .unwrap_or_else(|| panic!("{lead}"))
+            .clone()
+    };
+    assert!(field("title")["description"].as_str().unwrap().len() > 5);
+    assert_eq!(field("contact_name")["mark"], "masked");
+    assert!(
+        field("stage")["options"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("won"))
+    );
+    let tools = lead["tools"].as_array().unwrap();
+    assert!(tools.contains(&json!("lead__search")) && tools.contains(&json!("lead__mark_won")));
+    // By module: its models with a line of fields each.
+    let module = cat.about(&json!({"module": "crm"})).unwrap();
+    assert!(
+        module["models"]
+            .to_string()
+            .contains("contact_name (masked)"),
+        "{module}"
+    );
+    // What the agent has no tool for is not there, for a person who may and for one who may not.
+    let root = Principal::user("root", &["platform.admin"]);
+    let cat = catalogue::build(&w.app.dispatcher, &root, 3, &[]);
+    for out_of_reach in [
+        "user_account",
+        "security_event",
+        "connection",
+        "ai_message",
+        "nothing",
+    ] {
+        let e = cat.about(&json!({"model": out_of_reach})).unwrap_err();
+        assert!(e.contains("no model"), "{e}");
+        assert!(
+            !cat.about(&json!({}))
+                .unwrap()
+                .to_string()
+                .contains(&format!("\"{out_of_reach}\""))
+        );
+    }
+}
+
+/// D118: what the short definitions leave out changes nothing that a command takes: every field that
+/// the full definition of a write names is in the short one, with the same type and options, and
+/// nothing is required that was not.
+#[test]
+fn a_short_definition_names_every_field_that_the_full_one_does() {
+    let w = world();
+    let root = Principal::user("root", &["platform.admin"]);
+    let cat = catalogue::build(&w.app.dispatcher, &root, 2, &[]);
+    let full: std::collections::BTreeMap<String, J> =
+        obop_mcp::schema::tools(&w.app.dispatcher, &cat.agent)
+            .into_iter()
+            .map(|t| (t["name"].as_str().unwrap().to_string(), t))
+            .collect();
+    let mut seen = 0;
+    for t in &cat.tools {
+        let name = t["name"].as_str().unwrap();
+        if !(name.ends_with("__create") || name.ends_with("__update")) {
+            continue;
+        }
+        let (long, short) = (&full[name]["inputSchema"], &t["input_schema"]);
+        if long.get("properties").is_none() {
+            // A command that MCP itself says nothing more of than that it takes an object.
+            assert_eq!(long, short, "{name}");
+            continue;
+        }
+        let keys = |s: &J| -> BTreeSet<String> {
+            s["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .cloned()
+                .collect()
+        };
+        assert_eq!(keys(long), keys(short), "{name}");
+        for k in keys(long) {
+            let (a, b) = (&long["properties"][&k], &short["properties"][&k]);
+            for same in ["type", "enum", "format"] {
+                assert_eq!(a[same], b[same], "{name}.{k}.{same}");
+            }
+        }
+        let needs = |s: &J| -> BTreeSet<String> {
+            let r = s["required"].as_array().cloned().unwrap_or_default();
+            r.iter().map(|v| v.as_str().unwrap().to_string()).collect()
+        };
+        assert_eq!(needs(long), needs(short), "{name}");
+        seen += 1;
+    }
+    assert!(seen > 10, "{seen}");
 }

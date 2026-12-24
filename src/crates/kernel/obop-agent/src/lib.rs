@@ -10,6 +10,8 @@
 //! - [`llm`]: the model client (`AnthropicLlm` for the Messages API of the llmproxy, `FakeLlm`
 //!   for tests).
 //! - [`catalogue`]: the tools of a turn, from the generator that MCP uses.
+//! - [`brief`]: the tools in as few words as the model needs (D118).
+//! - [`cut`]: what is kept of a tool's answer that is too long.
 //! - [`chat`]: a chat's storage: keyed reads, the step written under the chat's lock, the lease of
 //!   a running turn, the history a retry replays, the delete.
 //! - [`egress`]: the instance's data-flow policy, read before every call to the model.
@@ -21,8 +23,10 @@
 //!   autonomy commands).
 //! - [`words`]: sentences for the person, in the seven languages.
 
+pub mod brief;
 pub mod catalogue;
 pub mod chat;
+pub mod cut;
 pub mod egress;
 pub mod llm;
 pub mod module;

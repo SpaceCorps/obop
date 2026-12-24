@@ -30,14 +30,19 @@ fn reply_for(body: &J) -> (u16, J) {
         .and_then(|m| m.last())
         .cloned()
         .unwrap_or(J::Null);
-    // A tool result: summarise it.
-    if let Some(blocks) = last["content"].as_array() {
-        let said: String = blocks
+    // What the blocks of one kind say. A text may come as a string or as the blocks it is short for.
+    let blocks = last["content"].as_array().cloned().unwrap_or_default();
+    let of_kind = |kind: &str, field: &str| -> Vec<String> {
+        blocks
             .iter()
-            .filter(|b| b["type"] == "tool_result")
-            .filter_map(|b| b["content"].as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+            .filter(|b| b["type"] == kind)
+            .filter_map(|b| b[field].as_str().map(String::from))
+            .collect()
+    };
+    // A tool result: summarise it.
+    let results = of_kind("tool_result", "content");
+    if !results.is_empty() {
+        let said = results.join(" ");
         let short: String = said.chars().take(160).collect();
         return (
             200,
@@ -45,7 +50,10 @@ fn reply_for(body: &J) -> (u16, J) {
                    "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 12}}),
         );
     }
-    let said = last["content"].as_str().unwrap_or("").to_lowercase();
+    let said = last["content"]
+        .as_str()
+        .map_or_else(|| of_kind("text", "text").join("\n"), String::from)
+        .to_lowercase();
     if said.contains("budget") {
         return (
             422,

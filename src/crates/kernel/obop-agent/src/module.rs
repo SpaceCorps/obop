@@ -63,7 +63,7 @@ impl Agent {
                 let loopback =
                     std::env::var("OBOP_CONNECTORS_ALLOW_LOOPBACK").is_ok_and(|v| v == "1");
                 match AnthropicLlm::new(b, k, loopback) {
-                    Ok(c) => Some(Arc::new(c)),
+                    Ok(c) => Some(Arc::new(c.with_prompt_cache(cfg.prompt_cache))),
                     Err(e) => {
                         eprintln!("ai: {e}");
                         None

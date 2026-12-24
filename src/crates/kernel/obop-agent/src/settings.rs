@@ -57,6 +57,9 @@ pub struct Config {
     pub plan: Option<String>,
     /// `OBOP_AI_TURNS`: how many turns the whole instance runs at once (`crate::places`).
     pub turns: usize,
+    /// `OBOP_AI_PROMPT_CACHE`: mark what the provider may keep for the next call (`crate::llm`). On
+    /// unless it is `off`, for an endpoint that does not take the marks.
+    pub prompt_cache: bool,
 }
 
 impl std::fmt::Debug for Config {
@@ -82,6 +85,7 @@ impl Default for Config {
             default_level: DEFAULT_LEVEL,
             plan: None,
             turns: DEFAULT_TURNS,
+            prompt_cache: true,
         }
     }
 }
@@ -154,9 +158,12 @@ impl Config {
             env("OBOP_AI_MODEL").as_deref(),
             env("OBOP_AI_MODELS").as_deref(),
         );
+        let is_off = |name: &str| {
+            env(name)
+                .is_some_and(|v| matches!(v.to_lowercase().as_str(), "off" | "0" | "false" | "no"))
+        };
         Self {
-            off: env("OBOP_AI")
-                .is_some_and(|v| matches!(v.to_lowercase().as_str(), "off" | "0" | "false" | "no")),
+            off: is_off("OBOP_AI"),
             base_url: env("OBOP_AI_BASE_URL"),
             key: env("OBOP_AI_KEY"),
             model,
@@ -167,6 +174,7 @@ impl Config {
                 .unwrap_or(DEFAULT_LEVEL),
             plan: env("OBOP_AI_PLAN"),
             turns: turns_from(env("OBOP_AI_TURNS").as_deref()),
+            prompt_cache: !is_off("OBOP_AI_PROMPT_CACHE"),
         }
     }
 

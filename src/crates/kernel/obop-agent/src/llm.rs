@@ -61,7 +61,11 @@ pub struct LlmReply {
     pub content: Vec<J>,
     /// Why the model stopped: `end_turn`, `tool_use`, `max_tokens` (cut off), `refusal` ...
     pub stop_reason: String,
+    /// Every token that was sent, the ones that were read from the provider's cache included.
+    /// 0 when the endpoint did not say.
     pub input_tokens: u64,
+    /// Those of `input_tokens` that the provider read from its cache.
+    pub cached_tokens: u64,
     pub output_tokens: u64,
 }
 
@@ -71,6 +75,7 @@ impl LlmReply {
             content: vec![json!({"type": "text", "text": s})],
             stop_reason: "end_turn".into(),
             input_tokens: 10,
+            cached_tokens: 0,
             output_tokens: 5,
         }
     }
@@ -86,6 +91,7 @@ impl LlmReply {
                 .collect(),
             stop_reason: "tool_use".into(),
             input_tokens: 10,
+            cached_tokens: 0,
             output_tokens: 5,
         }
     }
@@ -271,6 +277,8 @@ pub struct AnthropicLlm {
     client: Client,
     timeout: Duration,
     retry: RetryPolicy,
+    /// Mark what the provider may keep for the next call (see [`mark_for_the_cache`]).
+    prompt_cache: bool,
     /// The last reading of the key's allowance: when it was taken and what it said.
     allowance: Mutex<Option<(Instant, Option<Allowance>)>>,
     allowance_timeout: Duration,
@@ -342,6 +350,7 @@ impl AnthropicLlm {
             client: Client::new(cfg),
             timeout,
             retry: RetryPolicy::default(),
+            prompt_cache: true,
             allowance: Mutex::new(None),
             allowance_timeout: ALLOWANCE_TIMEOUT,
         })
@@ -351,6 +360,13 @@ impl AnthropicLlm {
     /// A shorter (or longer) time for the one question about the allowance (tests).
     pub fn with_allowance_timeout(mut self, t: Duration) -> Self {
         self.allowance_timeout = t;
+        self
+    }
+
+    /// The same client with the marks for the provider's cache on (the default) or off
+    /// (`OBOP_AI_PROMPT_CACHE`).
+    pub fn with_prompt_cache(mut self, on: bool) -> Self {
+        self.prompt_cache = on;
         self
     }
 
@@ -403,11 +419,18 @@ impl AnthropicLlm {
             error: LlmError::Unavailable(unavailable_notice()),
             retry_in: None,
         })?;
+        let used = |k: &str| v["usage"][k].as_u64().unwrap_or(0);
+        // With a cache, `input_tokens` is only what came after the last mark: what was read from the
+        // cache and what was written to it are counted apart, and all three were sent.
+        let cached_tokens = used("cache_read_input_tokens");
         Ok(LlmReply {
             content: v["content"].as_array().cloned().unwrap_or_default(),
             stop_reason: v["stop_reason"].as_str().unwrap_or("").to_string(),
-            input_tokens: v["usage"]["input_tokens"].as_u64().unwrap_or(0),
-            output_tokens: v["usage"]["output_tokens"].as_u64().unwrap_or(0),
+            input_tokens: used("input_tokens")
+                + used("cache_creation_input_tokens")
+                + cached_tokens,
+            cached_tokens,
+            output_tokens: used("output_tokens"),
         })
     }
 
@@ -481,6 +504,36 @@ impl AnthropicLlm {
     }
 }
 
+/// Mark what the provider may keep for the next call (its "prompt caching": `cache_control` on a
+/// content block, kept five minutes and again five after each use). A prompt is read in the order
+/// tools, system, messages, and what is kept is the part of it up to a mark. Two are set: at the end
+/// of the system prompt, which covers the tools and is the same for every chat of people with the same
+/// tools, and at the end of the last message, because the next call of the turn begins with all of this
+/// one. A part that is too short to be kept is not, and that is no error.
+fn mark_for_the_cache(body: &mut J) {
+    let mark = json!({"type": "ephemeral"});
+    // Only a block can carry a mark, so a text is written as the block it is short for: everywhere,
+    // because the last message of this call is in the middle of the next one, and what was kept is
+    // found again only when it is sent in the same form.
+    for m in body["messages"].as_array_mut().into_iter().flatten() {
+        if let Some(text) = m["content"].as_str().map(String::from) {
+            m["content"] = json!([{"type": "text", "text": text}]);
+        }
+    }
+    let last = body["messages"]
+        .as_array_mut()
+        .and_then(|m| m.last_mut())
+        .and_then(|m| m["content"].as_array_mut())
+        .and_then(|blocks| blocks.last_mut())
+        .and_then(J::as_object_mut);
+    if let Some(block) = last {
+        block.insert("cache_control".into(), mark.clone());
+    }
+    if let Some(text) = body["system"].as_str().map(String::from) {
+        body["system"] = json!([{"type": "text", "text": text, "cache_control": mark}]);
+    }
+}
+
 impl Llm for AnthropicLlm {
     fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError> {
         let mut body = json!({
@@ -491,6 +544,9 @@ impl Llm for AnthropicLlm {
         });
         if !req.tools.is_empty() {
             body["tools"] = J::from(req.tools.clone());
+        }
+        if self.prompt_cache {
+            mark_for_the_cache(&mut body);
         }
         let url = format!("{}/v1/messages", self.base);
         let bytes = body.to_string().into_bytes();
