@@ -419,9 +419,9 @@ fn an_instance_that_cannot_be_deleted_keeps_the_account_waiting_and_the_operator
 
 // ---- a stop in the middle -------------------------------------------------------------------------
 
-/// A process is killed at one position after the other, and a new one takes over its store. Either
-/// nothing had begun (the person is still in and asks again) or the account goes to the end, and
-/// nothing is left that names the person.
+/// A process is cut off from its store at one position after the other, for good, and a new one
+/// takes over. Either nothing had begun (the person is still in and asks again) or the account goes
+/// to the end, and nothing is left that names the person.
 #[test]
 fn a_stop_at_any_point_is_made_good_by_the_next_start() {
     let (mut whole, mut finished) = (0, 0);
@@ -441,6 +441,17 @@ fn a_stop_at_any_point_is_made_good_by_the_next_start() {
             Arc::strong_count(&old.p) == 1 || way.refused() > refused
         });
         let hit = way.refused() > refused;
+        // A thread that waits for the store to answer again keeps the lock it holds, and a process
+        // that is gone holds none: such a thread gets the store back, so that it ends.
+        for _ in 0..20 {
+            if Arc::strong_count(&old.p) > 1 {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
+        if Arc::strong_count(&old.p) > 1 {
+            way.refuse_call_after(0);
+            quiet(&old.p);
+        }
         let r = Rig {
             p: plane(&b, &old.fake, &old.stripe, &old.proxy),
             b,
