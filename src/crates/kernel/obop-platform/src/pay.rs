@@ -18,7 +18,6 @@
 //! itself. A payment for an instance the person had, whose event comes late or twice, is not such
 //! a payment and changes nothing.
 
-use crate::account_end::WAS_MADE;
 use crate::alerts::told;
 use crate::billing::{Billing, CheckoutRequest};
 use crate::keys::{OLD_DEBT_SECS, number, raw, text};
@@ -61,7 +60,7 @@ pub(crate) fn has_ended(f: &Fields, subscription: &str) -> bool {
 /// once (the record has its address, or the mark in its place), and not only as a free trial. Money
 /// that comes for a trial that never became a plan was for nothing, however long the trial ran.
 fn was_made(f: &Fields) -> bool {
-    let up = !text(f, "url").is_empty() || f.get(WAS_MADE).and_then(J::as_bool) == Some(true);
+    let up = !text(f, "url").is_empty() || f.get("was_made").and_then(J::as_bool) == Some(true);
     up && !subscribe::is_trial(f)
 }
 

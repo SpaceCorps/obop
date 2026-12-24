@@ -23,9 +23,6 @@ use std::sync::Arc;
 
 /// The accounts that are being deleted, by name.
 pub(crate) const ENDING: &str = "platform_account_end";
-/// The field that stands for the address of an instance on a record that no longer has it, because
-/// the account it belonged to was deleted. It names nobody (`pay` reads it).
-pub(crate) const WAS_MADE: &str = "was_made";
 /// Held while the end of an account is finished. One for all, because the name of a lock is kept
 /// for a while and must not be somebody's address.
 const LOCK: &str = "platform.account_end";
@@ -232,9 +229,9 @@ fn forget(b: &dyn Backend, all: &[(String, Fields)], id: &str, f: &Fields) -> Re
         p.insert(k.into(), J::from(""));
     }
     // The address said that the instance was set up, which tells money that paid for something
-    // from money for nothing (`pay`). A mark that names nobody says it from now on.
+    // from money for nothing (`pay`). The mark `was_made`, which names nobody, says it from now on.
     if !text(f, "url").is_empty() {
-        p.insert(WAS_MADE.into(), J::from(true));
+        p.insert("was_made".into(), J::from(true));
     }
     b.update(TABLE, id, &p)?;
     Ok(())
