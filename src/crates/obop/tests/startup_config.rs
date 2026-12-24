@@ -596,6 +596,14 @@ fn the_control_plane_serves_metrics_with_and_without_a_token() {
     );
     assert_eq!(st, 200, "{r}");
     assert!(r.contains("obop_build_info"), "{r}");
+    // What the control plane counts and what it reads from its records come through its real
+    // `PlatformApi`, which compiles without the two methods as well.
+    for line in [
+        "obop_platform_webhooks_total{result=\"applied\"} 0",
+        "obop_platform_instances{status=\"running\"} 0",
+    ] {
+        assert!(r.contains(line), "{line} is missing in:\n{r}");
+    }
     // The merged routes still answer next to it.
     assert_eq!(http(s.port, "GET", "/status", &[]).0, 200);
     drop(s);

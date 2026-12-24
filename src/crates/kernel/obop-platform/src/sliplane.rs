@@ -1301,8 +1301,10 @@ mod tests {
                 admin_url: "postgres://admin:x@obop-cell.internal:5432/postgres".into(),
                 instance_host: None,
             });
-            let got =
-                Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell).services();
+            let sliplane = Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell);
+            // Without this the comparison with the provider never runs and says nothing.
+            assert!(sliplane.lists_services());
+            let got = sliplane.services();
             assert_eq!(
                 runner.calls.lock().unwrap()[0].join(" "),
                 "services list -a acct --project-id project_1"
