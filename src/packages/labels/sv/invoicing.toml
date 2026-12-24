@@ -1,27 +1,27 @@
 [labels.sv.module]
 name = "Fakturering"
-summary = "Kundfakturor med livscykeln utkast, bokförd och annullerad."
+summary = "Kundfakturor med livscykeln utkast, bokförd och makulerad."
 
 [labels.sv.model.invoice]
-name = "Faktura"
+name = "Kundfaktura"
 plural = "Kundfakturor"
-description = "En kundfaktura; ingen åtgärd återför en bokförd faktura till utkast eller annullerar den"
+description = "En kundfaktura; ingen åtgärd återställer en bokförd faktura till utkast eller makulerar den"
 
 [labels.sv.model.invoice.guard]
 message = "En bokförd faktura kan inte ändras."
 
 [labels.sv.model.invoice.field.sale_order_id]
 label = "Försäljningsorder"
-description = "Id för den ursprungliga försäljningsordern"
+description = "Id för försäljningsordern som fakturan kommer från"
 
 [labels.sv.model.invoice.field.state]
 label = "Status"
-description = "Livscykel: utkast, bokförd eller annullerad"
+description = "Livscykel: utkast, bokförd eller makulerad"
 
 [labels.sv.model.invoice.field.state.options]
 draft = "Utkast"
 posted = "Bokförd"
-cancelled = "Annullerad"
+cancelled = "Makulerad"
 
 [labels.sv.model.invoice.field.total_minor]
 label = "Totalt"
@@ -29,7 +29,7 @@ description = "Fakturans totalbelopp i valutans minsta enhet, summan av raderna"
 
 [labels.sv.model.invoice.field.number]
 label = "Nummer"
-description = "Nummer ur en årlig nummerserie utan luckor, som INV-2026-00042, tilldelas vid bokföring"
+description = "Nummer ur en obruten årlig nummerserie, till exempel INV-2026-00042; tilldelas vid bokföring"
 
 [labels.sv.model.invoice.field.issue_date]
 label = "Fakturadatum"
@@ -41,27 +41,27 @@ description = "Datum då betalningen förfaller (ÅÅÅÅ-MM-DD); inte före fak
 
 [labels.sv.model.invoice.field.our_reference]
 label = "Vår referens"
-description = "Vår referens som skrivs på fakturan, fri text"
+description = "Vår referens som skrivs på fakturan, i fritext"
 
 [labels.sv.model.invoice.field.their_reference]
 label = "Er referens"
-description = "Kundens referens som skrivs på fakturan, fri text"
+description = "Kundens referens som skrivs på fakturan, i fritext"
 
 [labels.sv.model.invoice.action.post]
 label = "Bokför"
-description = "Bokför en faktura i utkast och ge den nästa nummer i serien"
+description = "Bokför ett fakturautkast och ge fakturan nästa nummer i serien"
 confirm = "Bokföra den här fakturan? Den får sitt nummer och kan inte längre ändras."
 done = "Fakturan bokförd"
 
 [labels.sv.model.invoice.action.cancel]
-label = "Annullera"
-description = "Annullera en faktura i utkast"
+label = "Makulera"
+description = "Makulera ett fakturautkast"
 confirm = "Makulera det här fakturautkastet?"
-done = "Fakturan makulerad"
+done = "Fakturautkastet makulerat"
 
 [labels.sv.model.invoice.field.party_id]
-label = "Part"
-description = "Kundens part-id"
+label = "Kund"
+description = "Fakturans kund"
 
 [labels.sv.model.invoice.field.currency]
 label = "Valuta"
@@ -86,15 +86,15 @@ description = "Det som faktureras"
 
 [labels.sv.model.invoice_line.field.quantity]
 label = "Antal"
-description = "Fakturerad mängd"
+description = "Fakturerat antal"
 
 [labels.sv.model.invoice_line.field.unit_price_minor]
-label = "Enhetspris"
+label = "À-pris"
 description = "Pris för en enhet i valutans minsta enhet"
 
 [labels.sv.model.invoice_line.field.amount_minor]
 label = "Belopp"
-description = "Radbelopp i minsta enhet: antal gånger enhetspris"
+description = "Radbelopp i valutans minsta enhet: antal gånger à-pris"
 
 [labels.sv.model.invoice.section.invoice]
 label = "Faktura"
