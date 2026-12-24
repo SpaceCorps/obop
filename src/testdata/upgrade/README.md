@@ -14,7 +14,7 @@ What obop 0.2.3 left behind after real use, so that a test can start today's pro
 
 Everything in here is invented. The passwords, tokens and keys were made for these files and open nothing else, so they may be read and copied.
 
-In the instance: eight people (an administrator with a second factor, a disabled one, one who left, one with a temporary password, others with few rights), records in the built-in apps and in six bundled packages, an uploaded file, settings with a theme, two agent tokens, a service account with a key, and two proposals of agents that wait for a person.
+In the instance: eight people (an administrator with a second factor, a disabled one, one who left, one with a temporary password, others with few rights), records in ten apps (five built in, five of the six bundled packages it has) and in the customer's own package, an uploaded file, settings with a theme, two agent tokens, a service account with a key, and two proposals of agents that wait for a person.
 
 **What ends with time.** The sessions ended 12 hours after the files were made, the proposals end after 7 days and the service key after 180 days, so the tests do not ask about them. They were tried by hand on the day (2026-12-24): all of them worked in the new version.
 
