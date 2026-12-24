@@ -155,12 +155,11 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
         }
         ("running", Standing::Late) => "past_due",
         ("past_due", Standing::Paid | Standing::Waiting) => "running",
+        // Its payments stopped before it was made, so there is nothing to bring back: it is set
+        // up, with every attempt a new instance has.
         ("suspended", Standing::Paid) if nothing_made => {
-            v.alert = Some(format!(
-                "instance {id} is paid for again and was never set up: refund it or make it by hand (subscription {})",
-                sub.id
-            ));
-            "failed"
+            v.set("provision_attempts", 0u64);
+            "provisioning"
         }
         ("suspended", Standing::Paid) => "running",
         // A set-up that was given up ends its subscription itself: that is the end it wanted.
@@ -191,6 +190,8 @@ fn judge(id: &str, f: &Fields, sub: &Subscription, t: &Terms) -> Verdict {
             v.set("suspended_at", t.at);
             block = true;
         }
+        // Only money leads on from `suspended`. A set-up that begins anew replaces the key, but one
+        // that was still under way ends with the key that was blocked, so it is opened here too.
         unblock = status == "suspended" || (status == "past_due" && held && became == "running");
     }
     // What a `past_due` instance keeps: its AI, for the days the operator gives it.
@@ -275,14 +276,15 @@ impl Platform {
         self.past_due_days.load(Relaxed)
     }
 
-    /// The plan a price stands for: the one it is configured for, or, for a price that is
-    /// configured no more (the operator made new ones), the one that costs just that.
+    /// The plan a price stands for: the one that costs just that, or, for a price that costs
+    /// what none of them does, the one it is configured for. What it costs comes first, so two
+    /// ids mixed up in the settings take no plan from a person who pays for it, and a price that
+    /// is configured no more (the operator made new ones) is known all the same.
     fn plan_sold(&self, b: &dyn Billing, price: &Price) -> Option<&'static Plan> {
-        b.plan_of(&price.id).and_then(plans::plan).or_else(|| {
-            plans::PLANS
-                .iter()
-                .find(|p| price.unlike_monthly(p.cents(), plans::CURRENCY).is_empty())
-        })
+        plans::PLANS
+            .iter()
+            .find(|p| price.unlike_monthly(p.cents(), plans::CURRENCY).is_empty())
+            .or_else(|| b.plan_of(&price.id).and_then(plans::plan))
     }
 
     /// Read the subscription of instance `id` from Stripe and make the record say what it says

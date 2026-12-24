@@ -303,7 +303,7 @@ impl Platform {
                 self.adopt(instance, &f, done)?;
                 continue;
             }
-            return self.second_subscription(instance, done.subscription);
+            return self.second_subscription(instance, &f, done.subscription);
         }
         Err(KEPT_CHANGING.into())
     }
@@ -449,22 +449,39 @@ impl Platform {
     /// A finished page brought a subscription to an instance that has one, or that waits for none
     /// (a Payment Link with the reference of an instance, for example). The one that serves the
     /// instance stays, this one ends, and what was paid on it is to be given back.
-    fn second_subscription(&self, id: &str, subscription: &str) -> Result<Outcome, String> {
+    fn second_subscription(
+        &self,
+        id: &str,
+        f: &Fields,
+        subscription: &str,
+    ) -> Result<Outcome, String> {
+        // One that ended on this record was dealt with when it did.
+        if has_ended(f, subscription) {
+            alerts::info("ignored a Checkout Session whose subscription is over");
+            return Ok(Outcome::Handled);
+        }
         let b = self.billing().ok_or("billing is not set up")?;
         let Some(sub) = b.subscription(subscription)? else {
             alerts::info("ignored a Checkout Session whose subscription Stripe does not know");
             return Ok(Outcome::Unmatched);
         };
-        if sub.standing() == Standing::Ended {
-            alerts::info("ignored a Checkout Session whose subscription is over");
-            return Ok(Outcome::Handled);
+        let flag = |s: &Subscription| -> Result<(), String> {
+            if s.paid.is_some() && self.flag_refund(id, subscription, None)? {
+                self.alert(format!(
+                    "instance {id} was paid for a second time, the second subscription is being ended, refund due (subscription {subscription})"
+                ));
+            }
+            Ok(())
+        };
+        flag(&sub)?;
+        if sub.standing() != Standing::Ended {
+            b.cancel(subscription)?;
+            // The money may have come in the last moment. The subscription takes nothing more
+            // now, so this answer is the last one.
+            if let Some(last) = b.subscription(subscription)? {
+                flag(&last)?;
+            }
         }
-        if sub.paid.is_some() && self.flag_refund(id, subscription, None)? {
-            self.alert(format!(
-                "instance {id} was paid for a second time, the second subscription is being ended, refund due (subscription {subscription})"
-            ));
-        }
-        b.cancel(subscription)?;
         self.subscription_is_over(id, subscription);
         Ok(Outcome::Handled)
     }
