@@ -508,6 +508,9 @@ mod tests {
         assert_eq!(Scheme::parse("header"), Some(Scheme::Header));
     }
 
+    /// The headers of a request, as `verify` asks for them.
+    type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+
     #[test]
     fn a_blank_secret_verifies_nothing() {
         let body = br#"{"id":"evt_1"}"#.as_slice();
@@ -523,7 +526,7 @@ mod tests {
             )]);
             let plain = headers(&[("x-docuseal-secret", secret.into())]);
             let standard = standard(secret, "evt_1", NOW, body);
-            let requests: [(Scheme, &dyn Fn(&str) -> Option<String>); 4] = [
+            let requests: [(Scheme, Lookup); 4] = [
                 (Scheme::Stripe, &stripe),
                 (Scheme::GitHub, &github),
                 (Scheme::Header, &plain),
