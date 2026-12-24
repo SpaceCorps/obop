@@ -8,9 +8,16 @@ use serde_json::Value as J;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A setting of a service whose value is a secret: its name and the value.
+pub type Secret = (&'static str, String);
+
 /// Runs `sliplane` with the given arguments and returns stdout.
 pub trait Runner: Send + Sync {
     fn run(&self, args: &[String]) -> Result<String, String>;
+    /// As [`Runner::run`], for a call that gives a service settings that are secrets. Every
+    /// program of a machine can read the command line of the others while they run, so the
+    /// secrets are handed over beside the arguments and never among them (D117, audit PRX10).
+    fn run_with_secrets(&self, args: &[String], secrets: &[Secret]) -> Result<String, String>;
 }
 
 pub struct Cli;
@@ -42,9 +49,9 @@ pub fn clean_error(stderr: &str) -> String {
 
 impl Cli {
     /// What a finished call is: its output, or the error it printed. The error is kept in
-    /// records and logs and shown on screens, and a CLI may echo the command line it was given
-    /// (`--secret-env NAME=value`) or the body of a refusal: every secret is taken out here,
-    /// where the text enters the control plane (D110, audit PRX10).
+    /// records and logs and shown on screens, and a CLI may echo what it was given or the body of
+    /// a refusal: every secret is taken out here, where the text enters the control plane (D110,
+    /// audit PRX10).
     fn outcome(success: bool, stdout: &[u8], stderr: &[u8]) -> Result<String, String> {
         if success {
             Ok(String::from_utf8_lossy(stdout).into_owned())
@@ -65,6 +72,102 @@ impl Runner for Cli {
             .map_err(|e| format!("cannot run the sliplane CLI: {e}"))?;
         Cli::outcome(out.status.success(), &out.stdout, &out.stderr)
     }
+
+    fn run_with_secrets(&self, args: &[String], secrets: &[Secret]) -> Result<String, String> {
+        if secrets.is_empty() {
+            return self.run(args);
+        }
+        let mut cmd = std::process::Command::new("sliplane");
+        cmd.arg("--json").args(args);
+        let out = output_with_secrets(cmd, secrets)
+            .map_err(|e| format!("cannot run the sliplane CLI: {e}"))?;
+        Cli::outcome(out.status.success(), &out.stdout, &out.stderr).map_err(or_too_old)
+    }
+}
+
+/// The CLI's option for a file of secret settings (since 1.3.0): "keeps values out of argv".
+const SECRET_FILE: &str = "--secret-env-file";
+
+const TOO_OLD: &str = "the sliplane CLI on this server is too old to be given an instance's secrets safely: 1.3.0 or newer is needed (it reads them from a file and not from its command line)";
+
+/// A CLI from before 1.3.0 does not know the option: say what to do about it.
+fn or_too_old(e: String) -> String {
+    if e.contains(SECRET_FILE) && e.contains("unexpected argument") {
+        TOO_OLD.into()
+    } else {
+        e
+    }
+}
+
+/// The secrets as the CLI's file format: `NAME="value"`, one a line. Quoted always, so that a `#`,
+/// a space or a quote in a value is part of the value.
+fn secret_file(secrets: &[Secret]) -> String {
+    let mut out = String::new();
+    for (name, value) in secrets {
+        out.push_str(name);
+        out.push_str("=\"");
+        for c in value.chars() {
+            match c {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c => out.push(c),
+            }
+        }
+        out.push_str("\"\n");
+    }
+    out
+}
+
+/// Run `cmd` and give it the secrets as the file it is told to read: its standard input, so that
+/// they are on no disk either.
+#[cfg(unix)]
+fn output_with_secrets(
+    mut cmd: std::process::Command,
+    secrets: &[Secret],
+) -> std::io::Result<std::process::Output> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = cmd
+        .args([SECRET_FILE, "/dev/stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut to) = child.stdin.take() {
+        // A CLI that stopped before it read them (it does not know the option, say) tells why
+        // itself; that is the error to report, not the closed pipe.
+        let _ = to.write_all(secret_file(secrets).as_bytes());
+    }
+    child.wait_with_output()
+}
+
+/// Run `cmd` and give it the secrets as the file it is told to read. A system without
+/// `/dev/stdin` (a developer's Windows machine) gets a file in the person's own temporary folder,
+/// which is gone when the call is over.
+#[cfg(not(unix))]
+fn output_with_secrets(
+    mut cmd: std::process::Command,
+    secrets: &[Secret],
+) -> std::io::Result<std::process::Output> {
+    use std::io::Write;
+    struct Gone(std::path::PathBuf);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let path = std::env::temp_dir().join(format!("obop-{}.env", uuid::Uuid::now_v7()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    let path = Gone(path);
+    file.write_all(secret_file(secrets).as_bytes())?;
+    drop(file);
+    cmd.arg(SECRET_FILE).arg(&path.0).output()
 }
 
 /// The shared PostgreSQL cluster that holds one database per business.
@@ -649,17 +752,12 @@ impl Provisioner for Sliplane {
                     "false".into(),
                 ]),
             }
-            args.extend([
-                "--secret-env".into(),
-                format!("OBOP_DATABASE_URL={}", urls.instance),
-            ]);
+            // Beside the arguments, never among them (D117).
+            let mut secrets: Vec<Secret> = vec![("OBOP_DATABASE_URL", urls.instance.clone())];
             // D53: every instance seals its two-factor secrets under its own random key. It
             // exists only as this secret env var; it is never logged, stored by the control
-            // plane or put on the command line of anything but this one call.
-            args.extend([
-                "--secret-env".into(),
-                format!("OBOP_SECRET_KEY={}", new_secret_key()?),
-            ]);
+            // plane or put on a command line.
+            secrets.push(("OBOP_SECRET_KEY", new_secret_key()?));
             if let Some(m) = &self.cfg.marketplace_url {
                 args.extend(["--env".into(), format!("OBOP_MARKETPLACE_URL={m}")]);
             }
@@ -669,9 +767,8 @@ impl Provisioner for Sliplane {
             // D63: the instance may ask this control plane to upgrade it (and nothing else)
             // with its own token, which is a secret like the key above.
             if !spec.update_token.is_empty() && !spec.control_url.is_empty() {
+                secrets.push(("OBOP_UPDATE_TOKEN", spec.update_token.clone()));
                 args.extend([
-                    "--secret-env".into(),
-                    format!("OBOP_UPDATE_TOKEN={}", spec.update_token),
                     "--env".into(),
                     format!("OBOP_UPDATE_URL={}", spec.control_url),
                 ]);
@@ -679,10 +776,11 @@ impl Provisioner for Sliplane {
             // D110: the instance's own AI key (secret) and plan, from the llmproxy.
             if let Some(ai) = &spec.ai {
                 for (k, v, secret) in ai.vars() {
-                    args.extend([
-                        if secret { "--secret-env" } else { "--env" }.to_string(),
-                        format!("{k}={v}"),
-                    ]);
+                    if secret {
+                        secrets.push((k, v));
+                    } else {
+                        args.extend(["--env".into(), format!("{k}={v}")]);
+                    }
                 }
             }
             for (k, v) in &spec.state_env {
@@ -691,7 +789,7 @@ impl Provisioner for Sliplane {
             // One process per instance, so it may run its own schema migrations when a new
             // version starts (docs/DEPLOY.md, "Upgrades"): an upgrade is then one redeploy.
             args.extend(["--env".into(), "OBOP_AUTO_MIGRATE=1".into()]);
-            let out = self.runner.run(&args)?;
+            let out = self.runner.run_with_secrets(&args, &secrets)?;
             let j: J = serde_json::from_str(&out)
                 .map_err(|e| format!("unexpected sliplane output: {e}"))?;
             let id = j["id"]
@@ -869,6 +967,15 @@ mod tests {
         )
         .unwrap_err();
         assert!(gone.contains("not_found"));
+        // A CLI that does not know the file of secrets says so in clap's words.
+        let old = Cli::outcome(
+            false,
+            b"",
+            b"error: unexpected argument '--secret-env-file' found\n\n  tip: a similar argument exists: '--secret-env'\n",
+        )
+        .unwrap_err();
+        assert_eq!(or_too_old(old), TOO_OLD);
+        assert_eq!(or_too_old(gone.clone()), gone);
     }
 
     #[test]
@@ -967,6 +1074,8 @@ mod tests {
     #[derive(Default)]
     struct FakeRunner {
         calls: Mutex<Vec<Vec<String>>>,
+        /// What was handed over beside the arguments, over all calls.
+        secrets: Mutex<Vec<Secret>>,
         reply: Mutex<Vec<Result<String, String>>>,
     }
     impl Runner for FakeRunner {
@@ -974,6 +1083,72 @@ mod tests {
             self.calls.lock().unwrap().push(args.to_vec());
             self.reply.lock().unwrap().remove(0)
         }
+        fn run_with_secrets(&self, args: &[String], secrets: &[Secret]) -> Result<String, String> {
+            self.secrets.lock().unwrap().extend_from_slice(secrets);
+            self.run(args)
+        }
+    }
+    impl FakeRunner {
+        /// The value of the secret `name`, which was given once; no command line held it.
+        fn secret(&self, name: &str) -> String {
+            let all = self.secrets.lock().unwrap();
+            let mut found = all.iter().filter(|(n, _)| *n == name).map(|(_, v)| v);
+            let value = found.next().unwrap_or_else(|| panic!("{name} was given"));
+            assert!(found.next().is_none(), "{name} was given once");
+            for call in self.calls.lock().unwrap().iter() {
+                let line = call.join(" ");
+                assert!(
+                    !line.contains(name) && !line.contains(value.as_str()),
+                    "{name} is on a command line"
+                );
+            }
+            value.clone()
+        }
+    }
+
+    /// Z35: the secrets reach the program in the file it is told to read, whole, and its command
+    /// line holds none of them. The program is this test executable, which prints what it was
+    /// given (`the_stand_in_for_the_cli`).
+    #[test]
+    fn the_secrets_of_an_instance_are_on_no_command_line() {
+        let secrets: Vec<Secret> = vec![
+            ("OBOP_DATABASE_URL", "postgres://u:p#w d@db:5432/x".into()),
+            ("OBOP_AI_KEY", "quo\"te \\ back\nline".into()),
+        ];
+        let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "sliplane::tests::the_stand_in_for_the_cli"])
+            .args(["--nocapture", "--"])
+            .env("OBOP_TEST_STAND_IN", "1");
+        let out = output_with_secrets(cmd, &secrets).unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        let args = said.split("ARGS<").nth(1).unwrap().split(">ARGS").next();
+        let file = said.split("FILE<").nth(1).unwrap().split(">FILE").next();
+        let args = args.unwrap();
+        assert!(args.contains(SECRET_FILE), "{args}");
+        assert!(
+            !args.contains("postgres") && !args.contains("quo"),
+            "{args}"
+        );
+        assert_eq!(
+            file.unwrap(),
+            "OBOP_DATABASE_URL=\"postgres://u:p#w d@db:5432/x\"\nOBOP_AI_KEY=\"quo\\\"te \\\\ back\\nline\"\n"
+        );
+        // Whatever was written for the call is gone after it.
+        let path = args.lines().last().unwrap();
+        assert!(path == "/dev/stdin" || !std::path::Path::new(path).exists());
+    }
+
+    /// Not a test of its own: the program that `the_secrets_of_an_instance_are_on_no_command_line`
+    /// starts. It prints its command line and the file it was told to read.
+    #[test]
+    fn the_stand_in_for_the_cli() {
+        if std::env::var_os("OBOP_TEST_STAND_IN").is_none() {
+            return;
+        }
+        let args: Vec<String> = std::env::args().collect();
+        let at = args.iter().position(|a| a == SECRET_FILE).unwrap();
+        let file = std::fs::read_to_string(&args[at + 1]).unwrap();
+        println!("ARGS<{}>ARGS FILE<{file}>FILE", args.join("\n"));
     }
 
     /// Writes down what it is asked. Whose a database is is decided in SQL, so the tests of that
@@ -1071,12 +1246,8 @@ mod tests {
         )
         .create(&sp, NOOP)
         .unwrap();
+        assert_eq!(runner.secret("OBOP_AI_KEY"), "sk-instance-key");
         let args = runner.calls.lock().unwrap()[0].join(" ");
-        assert!(
-            args.contains("--secret-env OBOP_AI_KEY=sk-instance-key"),
-            "{args}"
-        );
-        assert!(!args.contains("--env OBOP_AI_KEY"));
         for plain in [
             "--env OBOP_AI_BASE_URL=https://proxy.example.test",
             "--env OBOP_AI_MODEL=claude-haiku-5-5",
@@ -1206,14 +1377,15 @@ mod tests {
             "--server-id server_1",
             "--public",
             "--image ghcr.io/x/obop:1",
-            "--secret-env OBOP_DATABASE_URL=postgres://obop_acme:pw@db.internal:5432/obop_acme",
         ] {
             assert!(args.contains(want), "{want} missing from {args}");
         }
-        assert!(
-            !args.contains("--env OBOP_DATABASE_URL"),
-            "the database URL is a secret env, never a plain one"
+        assert_eq!(
+            runner.secret("OBOP_DATABASE_URL"),
+            "postgres://obop_acme:pw@db.internal:5432/obop_acme"
         );
+        assert_eq!(runner.secret("OBOP_UPDATE_TOKEN"), spec().update_token);
+        assert!(!args.contains("--secret-env"), "{args}");
     }
 
     /// The service is made, and then comes a wait of minutes for it to be live. Its id goes to the
@@ -1328,17 +1500,7 @@ mod tests {
             )
             .create(&spec(), NOOP)
             .unwrap();
-            let call = runner.calls.lock().unwrap()[0].clone();
-            assert!(
-                !call.join(" ").contains("--env OBOP_SECRET_KEY"),
-                "never a plain env"
-            );
-            let at = call
-                .iter()
-                .position(|a| a.starts_with("OBOP_SECRET_KEY="))
-                .expect("OBOP_SECRET_KEY passed");
-            assert_eq!(call[at - 1], "--secret-env");
-            call[at].trim_start_matches("OBOP_SECRET_KEY=").to_string()
+            runner.secret("OBOP_SECRET_KEY")
         };
         let (a, b) = (key_of(), key_of());
         assert_eq!(a.len(), 64);

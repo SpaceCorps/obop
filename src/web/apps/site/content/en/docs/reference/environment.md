@@ -94,13 +94,13 @@ Used by `obop platform serve`.
 
 `--provisioner sliplane` needs `OBOP_IMAGE` or `OBOP_REPO` (Control plane, above) and the variables below; `OBOP_CELL_INSTANCE_HOST` is optional (without it instances reach the server at the host and port of `OBOP_CELL_ADMIN_URL`).
 
-| Variable                                        | Meaning                                                                                                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SLIPLANE_ACCOUNT`                              | Account name the bundled Sliplane CLI is registered under.                                                                                        |
-| `SLIPLANE_API_KEY`                              | A Sliplane API key with write access. The container entrypoint registers it with the CLI and removes it from the environment. Set it as a secret. |
-| `OBOP_SLIPLANE_PROJECT`, `OBOP_SLIPLANE_SERVER` | Where instance services go.                                                                                                                       |
-| `OBOP_CELL_ADMIN_URL`                           | `postgres://` superuser URL of the shared PostgreSQL server, as the control plane reaches it.                                                     |
-| `OBOP_CELL_INSTANCE_HOST`                       | `host:port` that instances use to reach that server, for example `obop-postgres.internal:5432`.                                                   |
+| Variable                                        | Meaning                                                                                                                                                                            |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SLIPLANE_ACCOUNT`                              | Account name the bundled Sliplane CLI is registered under.                                                                                                                         |
+| `SLIPLANE_API_KEY`                              | A Sliplane API key with write access and the permission Secrets: Read. The container entrypoint registers it with the CLI and removes it from the environment. Set it as a secret. |
+| `OBOP_SLIPLANE_PROJECT`, `OBOP_SLIPLANE_SERVER` | Where instance services go.                                                                                                                                                        |
+| `OBOP_CELL_ADMIN_URL`                           | `postgres://` superuser URL of the shared PostgreSQL server, as the control plane reaches it.                                                                                      |
+| `OBOP_CELL_INSTANCE_HOST`                       | `host:port` that instances use to reach that server, for example `obop-postgres.internal:5432`.                                                                                    |
 
 ## Build time (the website)
 
