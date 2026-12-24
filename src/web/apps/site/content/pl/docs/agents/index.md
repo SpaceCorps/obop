@@ -35,6 +35,6 @@ Ta część dotyczy agentów, których łączysz z zewnątrz. obop ma też włas
 
 - Gotowe: tokeny o ograniczonym zakresie i ekran do ich tworzenia i odwoływania, maskowanie i przywracanie, plany zatwierdzania i skrzynka zatwierdzeń, MCP przez stdio i przez HTTP pod adresem `/mcp`, REST i CLI.
 - Gotowe, ale wypróbowane tylko z naszym własnym klientem testowym i testami automatycznymi, nie z Claude Desktop, claude.ai ani Claude Code: logowanie w przeglądarce (OAuth) dla klientów MCP.
-- Jeszcze niegotowe: tokeny agentów, które same wygasają, i sposób, w jaki administrator odwoła token innej osoby. Każdy odwołuje własne w _Dostosuj, Bezpieczeństwo, Tokeny agentów_; aplikacji połączonej przez logowanie w przeglądarce cofa się dostęp w _Dostosuj, Bezpieczeństwo, Połączone aplikacje_.
+- Jeszcze niegotowe: data wygaśnięcia, którą można ustawić dla tokenu agenta, i sposób, w jaki administrator odwoła token innej osoby. Każdy odwołuje własne w aplikacji _Dostosowanie_, w sekcji _Bezpieczeństwo, Tokeny agentów_; aplikacji połączonej przez logowanie w przeglądarce cofa się dostęp w aplikacji _Dostosowanie_, w sekcji _Bezpieczeństwo, Połączone aplikacje_.
 
 Gotowe prompty i przepływy znajdziesz w [Przykładowych przepływach pracy](/docs/agents/workflows/), a gdy coś nie działa, zajrzyj do [Rozwiązywania problemów](/docs/agents/troubleshooting/).

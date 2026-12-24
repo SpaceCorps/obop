@@ -5,7 +5,7 @@ lead: "Kysy omista tietueistasi tavallisin sanoin tai kerro, minkä pitää muut
 eyebrow: "Hallintanäkymässä"
 ---
 
-obopin hallintanäkymässä on tekoälyavustaja. Se kuuluu maksuttomaan Apache-2.0-versioon, kuten kaikki muukin obopissa. Se vastaa, kun instanssin ylläpitäjä on yhdistänyt siihen tekoälymallin: katso [Käytä omalla avaimellasi](#kayta-omalla-avaimellasi).
+obopin hallintanäkymässä on tekoälyavustaja. Se kuuluu maksuttomaan Apache-2.0-versioon, kuten kaikki muukin obopissa. Se vastaa, kun instanssin palvelinta hoitava henkilö on yhdistänyt siihen tekoälymallin: katso [Käytä omalla avaimellasi](#kayta-omalla-avaimellasi).
 
 ## Missä mennään nyt
 

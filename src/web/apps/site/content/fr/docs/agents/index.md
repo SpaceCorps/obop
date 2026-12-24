@@ -35,6 +35,6 @@ Un **agent** est tout ce qui agit sur obop avec un jeton d'agent : un client MCP
 
 - Réalisé : jetons à périmètre limité et l'écran pour les créer et les révoquer, masquage et restauration, plans d'approbation et boîte d'approbations, MCP via stdio et via HTTP à l'adresse `/mcp`, REST et la CLI.
 - Réalisé, mais essayé seulement avec notre propre client de test et des tests automatisés, pas avec Claude Desktop, claude.ai ni Claude Code : la connexion par le navigateur (OAuth) pour les clients MCP.
-- Pas encore réalisé : des jetons d'agent qui expirent d'eux-mêmes, et un moyen pour un administrateur de révoquer le jeton d'une autre personne. Chacun révoque les siens sous _Personnaliser, Sécurité, Jetons d'agent_ ; une application connectée par la connexion du navigateur se révoque sous _Personnaliser, Sécurité, Applications connectées_.
+- Pas encore réalisé : une date d'expiration que vous pouvez fixer pour un jeton d'agent, et un moyen pour un administrateur de révoquer le jeton d'une autre personne. Chacun révoque les siens sous _Personnaliser, Sécurité, Jetons d'agent_ ; une application connectée par la connexion du navigateur se révoque sous _Personnaliser, Sécurité, Applications connectées_.
 
 Consultez [Exemples de flux de travail](/docs/agents/workflows/) pour des requêtes et des enchaînements de départ, et [Dépannage](/docs/agents/troubleshooting/) quand quelque chose ne fonctionne pas.
