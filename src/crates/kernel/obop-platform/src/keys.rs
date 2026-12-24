@@ -27,16 +27,16 @@ pub(crate) const OLD_DEBT_SECS: u64 = 3600;
 /// Calls one pass makes for one instance before it leaves the rest to the reconciler.
 const ROUNDS: usize = 4;
 
-fn text<'a>(f: &'a Fields, k: &str) -> &'a str {
+pub(crate) fn text<'a>(f: &'a Fields, k: &str) -> &'a str {
     f.get(k).and_then(J::as_str).unwrap_or("")
 }
 
-fn number(f: &Fields, k: &str) -> u64 {
+pub(crate) fn number(f: &Fields, k: &str) -> u64 {
     f.get(k).and_then(J::as_u64).unwrap_or(0)
 }
 
 /// The value of a field as the record holds it, for a compare (a missing field is null).
-fn raw(f: &Fields, k: &str) -> J {
+pub(crate) fn raw(f: &Fields, k: &str) -> J {
     f.get(k).cloned().unwrap_or(J::Null)
 }
 
@@ -284,7 +284,15 @@ impl Platform {
     /// instance, what is owed and for how long, never the key.
     fn alert_if_old(&self, id: &str, f: &Fields) {
         let (op, since) = (text(f, "ai_sync"), number(f, "ai_sync_since"));
-        if op.is_empty() || since == 0 {
+        if op.is_empty() {
+            return;
+        }
+        if since == 0 {
+            // A debt from before the time was kept starts to count when it is first seen.
+            let mut p = Fields::new();
+            p.insert("ai_sync_since".into(), J::from(self.clock()));
+            let expect = ["ai_sync", "ai_sync_gen", "ai_sync_since"].map(|k| (k, raw(f, k)));
+            let _ = self.patch_if(id, &p, &expect);
             return;
         }
         let age = self.clock().saturating_sub(since);

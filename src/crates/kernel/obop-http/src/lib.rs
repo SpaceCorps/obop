@@ -1302,6 +1302,13 @@ pub trait PlatformApi: Send + Sync {
     fn billing_portal(&self, _token: &str, _id: &str) -> Result<J, String> {
         Err("billing is not set up".into())
     }
+    /// The instance, and in `pay_url` the page of Stripe's where what it waits for is paid now
+    /// (null when nothing is to be paid).
+    fn pay(&self, _token: &str, _id: &str) -> Result<J, String> {
+        Err("billing is not set up".into())
+    }
+    /// The instance after the change, and `pay_url` as in `pay` when the change waits for a
+    /// payment that needs the person.
     fn change_plan(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
         Err("plans are not set up".into())
     }
@@ -1432,6 +1439,10 @@ pub fn platform_router_with_metrics(
         .route(
             "/api/platform/instances/{id}/plan",
             post(platform_billing::p_change_plan),
+        )
+        .route(
+            "/api/platform/instances/{id}/pay",
+            post(platform_billing::p_pay),
         )
         .route(
             "/api/platform/instances/{id}/ai-usage",

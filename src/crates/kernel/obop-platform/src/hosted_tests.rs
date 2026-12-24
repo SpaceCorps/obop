@@ -315,9 +315,15 @@ fn a_failed_payment_a_cancelled_subscription_and_a_paid_invoice_move_the_instanc
         ("running", 1_900_000_000)
     );
 
+    // Stripe gave up on an invoice: the subscription is unpaid. (One that is cancelled is over
+    // for good: nothing brings that back.)
     deliver(
         &r.p,
-        &event("evt_d", "customer.subscription.deleted", json!({"id": sub})),
+        &event(
+            "evt_d",
+            "customer.subscription.updated",
+            json!({"id": sub, "status": "unpaid"}),
+        ),
     )
     .unwrap();
     assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "suspended");

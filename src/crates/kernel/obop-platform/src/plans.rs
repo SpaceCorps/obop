@@ -68,9 +68,17 @@ pub fn plan(id: &str) -> Option<&'static Plan> {
     PLANS.iter().find(|p| p.id == id)
 }
 
+/// The currency of every price of the table, as Stripe writes it.
+pub const CURRENCY: &str = "eur";
+
 impl Plan {
     pub fn default_model(&self) -> &'static str {
         self.models[0]
+    }
+
+    /// The price of a month in cents.
+    pub fn cents(&self) -> i64 {
+        i64::from(self.price_eur) * 100
     }
 
     pub fn to_json(&self) -> J {

@@ -110,7 +110,12 @@ fn pay(r: &Rig, name: &str) -> String {
     pay_as(r, &r.tok, name)
 }
 
-/// The same for the account that holds `tok`.
+/// The Checkout page made for an instance.
+fn page(r: &Rig, id: &str) -> String {
+    r.stripe.page_of(id).unwrap().id
+}
+
+/// The same as [`pay`] for the account that holds `tok`.
 fn pay_as(r: &Rig, tok: &str, name: &str) -> String {
     let (i, url) =
         r.p.create_instance_with(tok, name, "solo", 2, true)
@@ -120,7 +125,8 @@ fn pay_as(r: &Rig, tok: &str, name: &str) -> String {
         &r.p,
         name,
         &json!({"id": format!("evt_{name}"), "type": "checkout.session.completed",
-            "data": {"object": {"client_reference_id": i.id, "customer": format!("cus_{name}"),
+            "data": {"object": {"id": page(r, &i.id), "client_reference_id": i.id,
+                "customer": format!("cus_{name}"),
                 "subscription": format!("sub_{name}"), "mode": "subscription",
                 "payment_status": "paid"}}})
         .to_string(),
@@ -1327,7 +1333,8 @@ fn unpaid_checkout(r: &Rig, name: &str) -> String {
         &r.p,
         name,
         &json!({"id": format!("evt_{name}_checkout"), "type": "checkout.session.completed",
-            "data": {"object": {"client_reference_id": i.id, "customer": format!("cus_{name}"),
+            "data": {"object": {"id": page(r, &i.id), "client_reference_id": i.id,
+                "customer": format!("cus_{name}"),
                 "subscription": format!("sub_{name}"), "mode": "subscription",
                 "payment_status": "unpaid"}}})
         .to_string(),
@@ -1728,9 +1735,9 @@ fn an_event_never_overwrites_a_delete_that_started_after_it_was_read() {
             );
         }
     }
-    // The handlers read the record at least twice before they write (the copy that finds the
-    // instance, and the one the write rests on), so each case has two windows or more.
-    assert!(windows >= 8, "only {windows} windows were tried");
+    // The handler reads the record once before it writes (what Stripe says is written with one
+    // compare-and-set that rests on that copy), so each case has one window.
+    assert!(windows >= 4, "only {windows} windows were tried");
 }
 
 #[test]
@@ -1919,12 +1926,23 @@ fn stripe_says(p: &Arc<Platform>, tag: &str, ty: &str, object: J) {
     );
 }
 
+/// Stripe gave up on the invoices of the subscription: it is unpaid, and comes back when it is
+/// paid. (A cancelled one never does.)
 fn sub_ends(p: &Arc<Platform>, name: &str, tag: &str) {
     stripe_says(
         p,
         tag,
-        "customer.subscription.deleted",
-        json!({"id": format!("sub_{name}")}),
+        "customer.subscription.updated",
+        json!({"id": format!("sub_{name}"), "status": "unpaid"}),
+    );
+}
+
+fn sub_late(p: &Arc<Platform>, name: &str, tag: &str) {
+    stripe_says(
+        p,
+        tag,
+        "invoice.payment_failed",
+        json!({"subscription": format!("sub_{name}")}),
     );
 }
 
@@ -1937,12 +1955,14 @@ fn sub_paid(p: &Arc<Platform>, name: &str, tag: &str) {
     );
 }
 
+/// The subscription moved to another price, and the invoice for it was paid.
 fn sub_plan(p: &Arc<Platform>, name: &str, tag: &str, price: &str) {
     stripe_says(
         p,
         tag,
         "customer.subscription.updated",
-        json!({"id": format!("sub_{name}"), "items": {"data": [{"price": {"id": price}}]}}),
+        json!({"id": format!("sub_{name}"), "items": {"data": [{"price": {"id": price}}]}, "latest_invoice":
+            {"id": format!("in_{tag}"), "status": "paid", "lines": {"data": [{"amount": 100, "price": {"id": price}}]}}}),
     );
 }
 
@@ -2102,19 +2122,23 @@ fn a_plan_change_over_a_pending_delete_never_gives_up_the_delete() {
 #[test]
 fn two_writers_whose_calls_are_both_refused_leave_the_block_and_the_reconciler_pays_it() {
     each_backend(|name, r| {
-        // The block is on its way (and refused) when a plan change is written.
+        // The block is on its way (and refused) when a plan change is written: an instance that
+        // has not paid goes on and has its AI held back (at once here), and moves to a cheaper
+        // plan in that very moment.
         let hooked = Hooked::on(&r);
+        r.p.set_past_due_ai_days(0);
         let id = running_instance(&r);
+        sub_plan(&r.p, "acme-shop", "plan1", "price_business");
         refuse(&r, "block");
         refuse(&r, "update");
         let p = r.p.clone();
         hooked.before("block", move || {
-            sub_plan(&p, "acme-shop", "plan1", "price_business")
+            sub_plan(&p, "acme-shop", "plan2", "price_team")
         });
-        sub_ends(&r.p, "acme-shop", "end1");
+        sub_late(&r.p, "acme-shop", "late1");
         let f = rec(&r.p, &id);
-        assert_eq!(f["status"], "suspended", "{name}");
-        assert_eq!(f["plan"], "business", "{name}");
+        assert_eq!(f["status"], "past_due", "{name}");
+        assert_eq!(f["plan"], "team", "{name}");
         assert_eq!(
             owed(&r, &id),
             "block",
@@ -2123,7 +2147,7 @@ fn two_writers_whose_calls_are_both_refused_leave_the_block_and_the_reconciler_p
         recover_proxy(&r);
         assert_eq!(r.p.reconcile_keys(), 1, "{name}");
         // The key is blocked, and the update that would have opened nothing was never needed.
-        assert_eq!(key_calls(&r), ["block"], "{name}");
+        assert_eq!(key_calls(&r), ["update", "block"], "{name}");
         assert_eq!(owed(&r, &id), "", "{name}");
     });
 }
@@ -2387,9 +2411,8 @@ fn a_key_stored_while_the_end_of_the_subscription_is_applied_is_blocked_too() {
         );
         assert_eq!(owed(&r, &i.id), "", "key stored after read {after}");
     }
-    // The handler reads the record at least twice before it writes (the copy that finds the
-    // instance, and the one the write rests on).
-    assert!(windows >= 2, "only {windows} windows were tried");
+    // The handler reads the record once before it writes: the copy the write rests on.
+    assert!(windows >= 1, "no window was tried");
 }
 
 #[test]

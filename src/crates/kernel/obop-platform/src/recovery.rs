@@ -271,6 +271,23 @@ pub(crate) enum Next {
     Over,
 }
 
+/// When an instance that waits for its payment gives its name back: 48 hours after its payment
+/// page was made (Stripe's lives for 24), or, once a page was finished, 21 days after the instance
+/// was made. A person who asks for page after page has the 21 days in all. `None` for a record that does not say when it was made.
+fn unpaid_until(f: &Fields) -> Option<u64> {
+    let num = |k: &str| f.get(k).and_then(J::as_u64).unwrap_or(0);
+    let made = Some(num("created_at")).filter(|t| *t > 0)?;
+    let last = made + AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS;
+    let waits_for_money = f
+        .get("stripe_subscription")
+        .and_then(J::as_str)
+        .is_some_and(|s| !s.is_empty());
+    if waits_for_money {
+        return Some(last);
+    }
+    Some(last.min(made.max(num("checkout_at")) + AWAITING_PAYMENT_MAX_AGE_SECS))
+}
+
 impl Platform {
     /// Seconds since the epoch, by the clock the control plane works by: the real one, unless a
     /// test set another with `set_clock`. Every time on a record that recovery reads comes from
@@ -557,8 +574,10 @@ impl Platform {
             }
             return Next::Later;
         }
-        // The last attempt: end the subscription so nothing more is charged, and say so.
-        let cancelled = !paid || self.cancel_subscription(id);
+        // The last attempt. The end of the set-up, the refund and the debt of ending the
+        // subscription are written in one step, and the subscription is ended after it: Stripe
+        // reports that end within a second, and the report must find the set-up given up and not
+        // still under way.
         p.insert("status".into(), J::from("failed"));
         p.insert("phase".into(), J::from(""));
         p.insert("lease_until".into(), J::from(0u64));
@@ -566,16 +585,27 @@ impl Platform {
         p.insert("refund_due".into(), J::from(paid));
         // No attempt is left: the hash chosen for the instance's administrator is not needed.
         p.insert("admin_hash".into(), J::from(""));
-        let sentence = match (paid, cancelled) {
-            (false, _) => SETUP_FAILED,
-            (true, true) => SETUP_FAILED_REFUNDED,
-            (true, false) => SETUP_FAILED_CANCELLING,
-        };
-        p.insert("error".into(), J::from(sentence));
+        p.insert(
+            "error".into(),
+            J::from(if paid {
+                SETUP_FAILED_CANCELLING
+            } else {
+                SETUP_FAILED
+            }),
+        );
+        if paid {
+            let sub = f["stripe_subscription"].as_str().unwrap_or("");
+            p.insert("refund_for".into(), J::from(sub));
+            p.insert("refund_flagged_at".into(), J::from(at));
+            p.insert("billing_sync".into(), J::from("cancel"));
+            p.insert("billing_sync_since".into(), J::from(at));
+        }
         if !self.finish_record_if(id, &p, &still) {
             return self.left_alone(id, "no longer provisioning", &reason);
         }
         if paid {
+            // Its success puts "was cancelled" in the place of "is being cancelled".
+            let cancelled = self.cancel_subscription(id);
             self.alert(format!(
                 "paid instance {id} could not be set up; subscription {}; refund due",
                 if cancelled {
@@ -690,13 +720,12 @@ impl Platform {
                         ("status", J::from("deleting")),
                         ("ai_key_id", seen("ai_key_id")),
                         ("stripe_subscription", seen("stripe_subscription")),
+                        ("stripe_checkout", seen("stripe_checkout")),
                     ];
                     if held("ai_key_id") {
                         self.owe_key(&now, "delete", &mut p, &mut expect);
                     }
-                    if held("stripe_subscription") {
-                        p.insert("billing_sync".into(), J::from("cancel"));
-                    }
+                    self.owe_the_end(&now, &mut p);
                     if self.finish_record_if(id, &p, &expect) {
                         written = true;
                         break;
@@ -720,7 +749,26 @@ impl Platform {
         }
         if deleted {
             self.apply_key(id);
+            // The page first: a payment on it in the last moment brings a subscription along.
+            self.close_page(id);
             self.cancel_subscription(id);
+        }
+    }
+
+    /// What the end of the instance with the record `f` leaves to do at Stripe, written in the
+    /// step `p` that ends it: its subscription ends, and its payment page is closed.
+    fn owe_the_end(&self, f: &Fields, p: &mut Fields) {
+        let at = self.clock();
+        p.insert("deleted_at".into(), J::from(at));
+        for (holds, debt, op) in [
+            ("stripe_subscription", "billing_sync", "cancel"),
+            ("stripe_checkout", "checkout_sync", "expire"),
+        ] {
+            let held = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("");
+            if !held(holds).is_empty() && held(debt) != op {
+                p.insert(debt.into(), J::from(op));
+                p.insert(format!("{debt}_since"), J::from(at));
+            }
         }
     }
 
@@ -754,13 +802,9 @@ impl Platform {
                     started += 1;
                 }
                 "awaiting_payment" => {
-                    // The shorter limit is the first test only: whether the record is due is
-                    // decided again, on the record as it is under the lock, by `expire_unpaid`
-                    // (a checkout may have completed since this list was made).
-                    let made = num("created_at");
-                    if made > 0
-                        && at >= made + AWAITING_PAYMENT_MAX_AGE_SECS
-                        && self.expire_unpaid(&id, at)
+                    // The first test is on the list read here: `expire_unpaid` decides again, on
+                    // the record as it is then (a checkout may have completed meanwhile).
+                    if unpaid_until(&f).is_some_and(|end| at >= end) && self.expire_unpaid(&id, at)
                     {
                         started += 1;
                     }
@@ -779,53 +823,68 @@ impl Platform {
         started
     }
 
-    /// Give the name of an instance that was never paid for back. An instance that holds a Stripe
-    /// subscription (its checkout completed and the money has not been confirmed) waits for
-    /// [`AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS`] and not for the 48 hours of one that
-    /// has none, and its subscription is ended by the reconciler: the expiry writes the debt
-    /// (`billing_sync`) in the same step as the status, as a deletion does.
-    fn expire_unpaid(&self, id: &str, at: u64) -> bool {
+    /// Give the name of an instance that was never paid for back, when its time is up
+    /// ([`unpaid_until`]). Stripe is asked first, with no lock held: a payment whose event never
+    /// came starts the instance instead. While Stripe does not answer the instance waits for the
+    /// next pass, until the 21 days are up, which nothing outlives. The end writes down in the
+    /// same step what is left to do at Stripe (the subscription, the payment page), as a deletion
+    /// does.
+    fn expire_unpaid(self: &Arc<Self>, id: &str, at: u64) -> bool {
+        let due = |f: &Fields| {
+            status_of(f) == "awaiting_payment" && unpaid_until(f).is_some_and(|end| at >= end)
+        };
+        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            return false;
+        };
+        if !due(&f) {
+            return false;
+        }
+        if self.billing().is_some()
+            && let Err(e) = self.look(id)
+        {
+            eprintln!(
+                "platform: instance {id} was not paid for in time and Stripe cannot be asked: {}",
+                redact(&e)
+            );
+            let made = f.get("created_at").and_then(J::as_u64).unwrap_or(0);
+            if at < made + AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS {
+                return false;
+            }
+        }
+        // A delete, or the start of a set-up, reads and writes the status under this lock.
         let Ok(held) = self.backend.lock("platform.instances") else {
             return false;
         };
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
             return false;
         };
-        if f.get("status").and_then(J::as_str) != Some("awaiting_payment") {
-            return false;
-        }
-        let sub = f
-            .get("stripe_subscription")
-            .and_then(J::as_str)
-            .unwrap_or("")
-            .to_string();
-        let limit = if sub.is_empty() {
-            AWAITING_PAYMENT_MAX_AGE_SECS
-        } else {
-            AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS
-        };
-        let made = f.get("created_at").and_then(J::as_u64).unwrap_or(0);
-        if made == 0 || at < made + limit {
+        if !due(&f) {
             return false;
         }
         let mut p = Fields::new();
         p.insert("status".into(), J::from("deleted"));
         p.insert("phase".into(), J::from(""));
         p.insert("admin_hash".into(), J::from(""));
-        if !sub.is_empty() {
-            p.insert("billing_sync".into(), J::from("cancel"));
-        }
-        if self.backend.update(TABLE, id, &p).is_err() {
+        self.owe_the_end(&f, &mut p);
+        let seen = |k: &'static str| (k, f.get(k).cloned().unwrap_or(J::Null));
+        let expect = [
+            seen("status"),
+            seen("stripe_subscription"),
+            seen("stripe_checkout"),
+        ];
+        if !matches!(self.patch_if(id, &p, &expect), Ok(true)) {
             return false;
         }
         drop(held);
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("");
         if sub.is_empty() {
-            eprintln!(
-                "platform: instance {id} was not paid for in 48 hours; its name is free again"
-            );
+            eprintln!("platform: instance {id} was not paid for in time; its name is free again");
         } else {
-            // Nothing says whether money was taken: Stripe has the answer, and a payment whose
-            // event never came has to be found there by hand.
+            // The money did not come in all this time, or Stripe could not be asked: a payment
+            // that arrives later has to be found there by hand.
             self.alert(format!(
                 "unpaid instance {id} expired after {} days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund",
                 AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS / 86_400
@@ -834,16 +893,21 @@ impl Platform {
         true
     }
 
-    /// One pass of everything the timer does: the rows whose time is up, recovery, then the key
-    /// changes and subscription ends that were refused.
+    /// One pass of everything the timer does: the prices of the plans, the rows whose time is up,
+    /// recovery, the comparison with Stripe, then the payment pages, key changes and subscription
+    /// ends that were refused.
     pub fn reconcile(self: &Arc<Self>) -> usize {
+        self.check_prices();
         // The store hides a row that lives for minutes (a Google sign-in nobody finished, the
         // counter of a limit) when its time is up and leaves removing it to its host. An instance
         // does that as it serves; on a control plane nothing else does.
         if let Err(e) = self.backend.purge_expired() {
             eprintln!("platform: the rows whose time is up could not be removed: {e}");
         }
-        self.recover() + self.reconcile_keys()
+        let recovered = self.recover();
+        self.compare();
+        self.close_pages();
+        recovered + self.reconcile_keys()
     }
 }
 

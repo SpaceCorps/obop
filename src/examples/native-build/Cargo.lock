@@ -2090,6 +2090,7 @@ dependencies = [
  "obop-keys",
  "obop-pkg",
  "obop-storage",
+ "obop-stripe-read",
  "obop-update",
  "postgres",
  "serde_json",
@@ -2151,6 +2152,13 @@ dependencies = [
  "rusqlite",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-stripe-read"
+version = "0.2.4"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

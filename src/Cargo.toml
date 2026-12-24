@@ -70,6 +70,7 @@ obop-storage-modules = { path = "crates/kernel/obop-storage-modules" }
 obop-storage-pool = { path = "crates/kernel/obop-storage-pool" }
 obop-storage-query = { path = "crates/kernel/obop-storage-query" }
 obop-storage-records = { path = "crates/kernel/obop-storage-records" }
+obop-stripe-read = { path = "crates/kernel/obop-stripe-read" }
 obop-types = { path = "crates/kernel/obop-types" }
 obop-update = { path = "crates/kernel/obop-update" }
 obop-values = { path = "crates/kernel/obop-values" }

@@ -2127,6 +2127,7 @@ dependencies = [
  "obop-keys",
  "obop-pkg",
  "obop-storage",
+ "obop-stripe-read",
  "obop-update",
  "postgres",
  "serde_json",
@@ -2230,6 +2231,21 @@ dependencies = [
 name = "obop-storage-records"
 version = "0.2.4"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "obop-stripe-read"
+version = "0.2.4"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "obop-stripe-read-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-stripe-read",
  "serde_json",
 ]
 
