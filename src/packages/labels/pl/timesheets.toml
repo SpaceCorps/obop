@@ -29,7 +29,7 @@ description = "Poświęcony czas w minutach"
 
 [labels.pl.model.timesheets_entry.field.billable]
 label = "Do fakturowania"
-description = "Czy tym czasem można obciążyć klienta"
+description = "Czy ten czas można doliczyć klientowi do faktury"
 
 [labels.pl.model.timesheets_entry.field.description]
 label = "Opis"
