@@ -6,7 +6,7 @@ import Icon from "./Icon.vue";
 import Logo from "./Logo.vue";
 import Tile from "./Tile.vue";
 
-const { m, href } = useSite();
+const { m, href, locale } = useSite();
 
 /** A label the site already has (navigation or footer), found by its link target. */
 const label = (to: string) =>
@@ -17,6 +17,7 @@ const label = (to: string) =>
 const kick = computed(() => ({
   apps: label("/apps/"),
   platform: label("/platform/"),
+  assistant: label("/assistant/"),
   marketplace: label("/marketplace/"),
   steps: label("/docs/getting-started/"),
   open: m.value.home.heroPoints[0] ?? "",
@@ -166,6 +167,38 @@ const openCards = computed(() =>
               </ol>
             </div>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="assistant" class="section alt join">
+      <div class="wrap">
+        <div class="split">
+          <div>
+            <div class="sec-text">
+              <p class="eyebrow-text">{{ kick.assistant }}</p>
+              <h2>{{ m.home.assistantTitle }}</h2>
+              <p class="sub">{{ m.home.assistantBody }}</p>
+            </div>
+            <ul class="ticks">
+              <li v-for="t in m.home.assistantTicks" :key="t">
+                <Icon name="check-circle" :size="20" />{{ t }}
+              </li>
+            </ul>
+            <p class="more-left">
+              <a class="btn" :href="href('/assistant/')">{{ m.home.assistantCta }}</a>
+            </p>
+          </div>
+          <figure class="shot">
+            <img
+              :src="`/pictures/assistant/chat.${locale}.png`"
+              :alt="m.home.assistantAlt"
+              width="640"
+              height="760"
+              loading="lazy"
+            />
+            <figcaption>{{ m.home.assistantCaption }}</figcaption>
+          </figure>
         </div>
       </div>
     </section>

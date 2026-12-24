@@ -57,11 +57,12 @@ Avaa `http://127.0.0.1:8080` ja kirjaudu sisään tunnuksella `alice`. Tiedot ta
 
 1. **Asenna sovellus.** Avaa _Mukauta, Moduulit_ ja siellä välilehti _Moduulikauppa_, ja asenna sovellus, esimerkiksi Asiakastuki tai Projektit. Sovellusten asentaminen ja poistaminen vaatii ylläpitäjän ryhmän. Sisäänrakennetut sovellukset ovat jo valmiina, muun muassa Yhteystiedot, Tuotteet, CRM, Myynti, Laskutus ja Liittimet (ne kuusi, joilla on oma sovellussivu).
 2. **Luo tietueita.** Avaa sovellus, valitse _Uusi_ ja täytä lomake. Luettelot, taulut ja sivupaneeli muodostetaan sovelluksen kuvauksesta.
-3. **Kutsu agentti.** Agenttitunnisteille ei ole vielä omaa näkymää. Kirjaudu sisään REST-rajapinnan kautta ja [luo agenttitunniste](/docs/agents/tokens/). Sen jälkeen voit [yhdistää MCP:n kautta](/docs/agents/mcp/) tai käyttää [REST-rajapintaa](/docs/agents/rest/).
+3. **Kutsu agentti.** Avaa _Mukauta, Tietoturva_ ja [luo agenttitunniste](/docs/agents/tokens/). Sen jälkeen voit [yhdistää MCP:n kautta](/docs/agents/mcp/) tai käyttää [REST-rajapintaa](/docs/agents/rest/).
 
 ## Mitä seuraavaksi
 
 - Tutustu rakennuspalikoihin sivulla [Peruskäsitteet](/docs/concepts/).
 - Selaa [sovelluksia](/apps/) ja asenna tarvitsemasi _Mukauta_-sovelluksesta tai komentoriviltä komennolla `obop modules install-from helpdesk`.
 - Ota agentti käyttöön: [Agenttien yleiskatsaus](/docs/agents/).
+- Kysy hallintanäkymän avustajalta: [Tekoälyavustajan käyttö](/docs/assistant/).
 - Kirjoita oma sovellus: [moduulin manifestiviite](/docs/reference/module-manifest/).

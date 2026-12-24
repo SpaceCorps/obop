@@ -4,6 +4,8 @@ description: "Comment configurer des agents IA pour travailler avec obop : le m
 lead: "obop traite les agents IA comme des utilisateurs à part entière, volontairement limités. Cette page explique le modèle ; les suivantes montrent comment en configurer un."
 ---
 
+Cette section parle des agents que vous connectez de l’extérieur. obop a aussi son propre assistant dans le back-office, qui n’a pas besoin de jeton : voir [Utiliser l’assistant IA](/docs/assistant/).
+
 ## Le modèle d’agent
 
 Un **agent** est tout ce qui agit sur obop avec un jeton d’agent : un client MCP tel que Claude Desktop ou Cursor, un script qui appelle l’API REST, ou la ligne de commande. Les agents travaillent sur les mêmes enregistrements et avec les mêmes commandes que les personnes. Quatre règles rendent cela sûr.
@@ -31,7 +33,8 @@ Un **agent** est tout ce qui agit sur obop avec un jeton d’agent : un client 
 
 ## Ce qui existe aujourd’hui, et ce qui n’existe pas
 
-- Réalisé : jetons à périmètre limité, masquage et restauration, plans d’approbation, MCP via stdio et via HTTP à l’adresse `/mcp`, REST et la CLI.
-- Réalisé, mais essayé seulement avec notre propre client de test et des tests automatisés, pas avec Claude Desktop, claude.ai ni Claude Code : la connexion par le navigateur (OAuth) pour les clients MCP. Pas encore réalisé : un écran pour créer ou révoquer des jetons d’agent ; une liste des approbations en attente dans l’interface. Les jetons d’agent n’expirent pas et il n’existe pas encore de commande pour en révoquer un seul ; une application connectée par la connexion du navigateur peut être révoquée sous _Personnaliser, Sécurité, Applications connectées_. Ces points sont rappelés là où ils comptent.
+- Réalisé : jetons à périmètre limité et l’écran pour les créer et les révoquer, masquage et restauration, plans d’approbation et la page _Approbations_, MCP via stdio et via HTTP à l’adresse `/mcp`, REST et la CLI.
+- Réalisé, mais essayé seulement avec notre propre client de test et des tests automatisés, pas avec Claude Desktop, claude.ai ni Claude Code : la connexion par le navigateur (OAuth) pour les clients MCP.
+- Pas encore réalisé : des jetons d’agent qui expirent d’eux-mêmes, et un moyen pour un administrateur de révoquer le jeton d’une autre personne. Chacun révoque les siens sous _Personnaliser, Sécurité, Jetons d’agent_ ; une application connectée par la connexion du navigateur se révoque sous _Personnaliser, Sécurité, Applications connectées_.
 
 Consultez [Exemples de flux de travail](/docs/agents/workflows/) pour des exemples de consignes et d’enchaînements, et [Dépannage](/docs/agents/troubleshooting/) quand quelque chose ne fonctionne pas.

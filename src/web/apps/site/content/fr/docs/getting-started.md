@@ -57,11 +57,12 @@ Ouvrez `http://127.0.0.1:8080` et connectez-vous en tant que `alice`. Les donné
 
 1. **Installez une application.** Ouvrez _Personnaliser_, puis _Modules_, puis l’onglet _Place de marché_, et installez une application telle qu’Assistance ou Projets. Installer ou désinstaller une application nécessite le groupe administrateur. Les applications intégrées sont déjà là, parmi elles Contacts, Produits, CRM, Ventes, Facturation et Connecteurs (les six qui ont une page d’application).
 2. **Créez des enregistrements.** Ouvrez une application, choisissez _Nouveau_ et remplissez le formulaire. Les listes, les tableaux et le panneau latéral sont générés à partir de la description de l’application.
-3. **Invitez un agent.** Il n’existe pas encore d’écran pour les jetons d’agent. Connectez-vous via l’API REST et [créez un jeton d’agent](/docs/agents/tokens/), puis [connectez-vous via MCP](/docs/agents/mcp/) ou utilisez [REST](/docs/agents/rest/).
+3. **Invitez un agent.** Ouvrez _Personnaliser_, puis _Sécurité_, et [créez un jeton d’agent](/docs/agents/tokens/). Ensuite, [connectez-vous via MCP](/docs/agents/mcp/) ou utilisez [REST](/docs/agents/rest/).
 
 ## Et ensuite
 
 - Découvrez les briques de base dans [Concepts](/docs/concepts/).
 - Parcourez les [applications](/apps/) et installez celles dont vous avez besoin depuis _Personnaliser_, ou en ligne de commande avec `obop modules install-from helpdesk`.
-- Configurez un agent : [Présentation des agents](/docs/agents/).
-- Écrivez votre propre application : [référence du manifeste de module](/docs/reference/module-manifest/).
+- Configurez un agent : [Présentation des agents](/docs/agents/).
+- Posez vos questions à l’assistant du back-office : [Utiliser l’assistant IA](/docs/assistant/).
+- Écrivez votre propre application : [référence du manifeste de module](/docs/reference/module-manifest/).

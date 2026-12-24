@@ -119,6 +119,18 @@
   "equipment-register": {
    "date": "2026-12-23",
    "slug": "obop-equipment-register"
+  },
+  "google-sign-in": {
+   "date": "2026-12-24",
+   "slug": "google-sign-in-for-obop-hosted-accounts"
+  },
+  "e-invoice-validation": {
+   "date": "2026-12-24",
+   "slug": "e-invoice-validation-en-16931-obop"
+  },
+  "import-from-open-accounting-sweden": {
+   "date": "2026-12-24",
+   "slug": "import-open-accounting-sweden-into-obop"
   }
  }
 }
