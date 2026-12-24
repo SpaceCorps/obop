@@ -88,6 +88,6 @@ Pod tym adresem musi działać Messages API firmy Anthropic; może to być też 
 
 - Asystent jest nowy. Testowaliśmy go ze skryptem, który zastępuje model AI, a jeszcze nie z prawdziwym modelem.
 - W bezpłatnej wersji próbnej nie jest podłączony żaden model AI, więc asystent tam nie odpowiada.
-- Plany hostowane z limitem AI to propozycja. Nie są postanowione, nie są oferowane i nic nie kosztują; zobacz [Cennik](/pricing/).
+- Plany hostingu z limitem AI to propozycja. Nie są postanowione, nie są oferowane i nic nie kosztują; zobacz [Cennik](/pricing/).
 
 Wolisz użyć agenta, którego już masz? Daj mu własny token: zobacz [Agenci](/docs/agents/).

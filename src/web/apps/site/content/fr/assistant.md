@@ -88,6 +88,6 @@ L'adresse doit comprendre l'API Messages d'Anthropic ; ce peut aussi être un pr
 
 - L'assistant est nouveau. Nous l'avons testé avec un script qui remplace le modèle d'IA, pas encore avec un vrai modèle.
 - Aucun modèle d'IA n'est connecté dans l'essai gratuit : l'assistant n'y répond donc pas.
-- Les offres hébergées avec un quota d'IA sont une proposition. Elles ne sont ni décidées, ni proposées à la vente, ni facturées ; voir [Tarifs](/pricing/).
+- Les formules d'hébergement avec un quota d'IA sont une proposition. Elles ne sont ni décidées, ni proposées à la vente, ni facturées ; voir [Tarifs](/pricing/).
 
 Vous préférez utiliser un agent que vous avez déjà ? Donnez-lui son propre jeton : voir [Agents](/docs/agents/).

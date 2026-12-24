@@ -1711,6 +1711,20 @@ test.describe("website without JavaScript", () => {
       "Proposal only. Not decided, not offered, not charged",
     );
     await expect(page.getByText("Extra NVMe storage: €15 per 50 GB and month.")).toBeVisible();
+    // The words of the proposal are in the reader's language too, not English marked as English.
+    for (const locale of Object.keys(messages).filter((l) => l !== "en")) {
+      await page.goto(`${base()}/${locale}/pricing/`);
+      const proposal = page.locator(".ai-plans");
+      await expect(proposal.locator(".plans article")).toHaveCount(3);
+      await expect(proposal).not.toContainText(/proposal|allowance|every module|billed/i);
+      await expect(proposal.locator("[lang]")).toHaveCount(0);
+      // Three cards of one height that hold their text.
+      const over = await proposal
+        .locator(".plans article")
+        .evaluateAll((all) => all.filter((a) => a.scrollWidth > a.clientWidth + 1).length);
+      expect(over, locale).toBe(0);
+    }
+    await page.goto(`${base()}/pricing/`);
     // The old paid plans are gone.
     for (const old of ["€49", "€249", "€899"])
       await expect(page.locator(".page > .plans")).not.toContainText(old);

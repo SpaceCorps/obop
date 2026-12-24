@@ -1,6 +1,6 @@
 import { PLANS } from "../../data/plans.ts";
 import { PLAN_WORDS } from "../../i18n/plans-words.ts";
-import type { Messages } from "../../i18n/types.ts";
+import type { Locale, Messages } from "../../i18n/types.ts";
 import { appName, type App } from "./apps.ts";
 
 /** Plain Markdown equivalents of the pages that are drawn from data (home, apps index, pricing). */
@@ -68,8 +68,9 @@ export function appsIndexMirror(m: Messages, prefix: string, apps: App[], locale
   return out.join("\n");
 }
 
-export function pricingMirror(m: Messages): string {
+export function pricingMirror(m: Messages, locale: Locale): string {
   const p = m.pricing;
+  const w = PLAN_WORDS[locale];
   const out: string[] = [p.lead, "", `*${p.plannedBadge}*`, ""];
   for (const plan of p.plans) {
     out.push(`## ${plan.name}: ${plan.price}${plan.period}`, "", plan.blurb, "");
@@ -77,21 +78,16 @@ export function pricingMirror(m: Messages): string {
     out.push("");
   }
   out.push(p.note, "");
-  // The proposed hosted plans with AI (D110): the heading and the label in the page's language, the
-  // English words as the page shows them. A proposal, never an offer (audit SGN6).
-  out.push(`## ${p.proposedTitle}`, "", `*${p.proposedBadge}*`, "", PLAN_WORDS.lead, "");
+  // The proposed hosted plans with AI (D110): in the page's language, the heading and
+  // the label before the first price. A proposal, never an offer (audit SGN6).
+  out.push(`## ${p.proposedTitle}`, "", `*${p.proposedBadge}*`, "", w.lead, "");
   for (const plan of PLANS) {
-    out.push(
-      `### ${plan.name}: ${PLAN_WORDS.eur(plan.eur)}${PLAN_WORDS.period}`,
-      "",
-      PLAN_WORDS.blurb[plan.id]!,
-      "",
-    );
-    for (const f of PLAN_WORDS.features(plan)) out.push(`- ${f}`);
+    out.push(`### ${plan.name}: ${w.eur(plan.eur)}${w.period}`, "", w.blurb[plan.id]!, "");
+    for (const f of w.features(plan)) out.push(`- ${f}`);
     out.push("");
   }
   out.push(
-    PLAN_WORDS.note,
+    w.note,
     "",
     `## ${p.selfHostTitle}`,
     "",

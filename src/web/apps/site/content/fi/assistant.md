@@ -88,6 +88,6 @@ Osoitteen on ymmärrettävä Anthropicin Messages-rajapintaa; se voi olla myös 
 
 - Avustaja on uusi. Olemme testanneet sitä skriptillä, joka esittää tekoälymallia, mutta emme vielä oikealla mallilla.
 - Ilmaisessa kokeilussa ei ole yhdistettyä tekoälymallia, joten avustaja ei vastaa siellä.
-- Hotelloidut paketit, joihin kuuluu tekoälykiintiö, ovat ehdotus. Niistä ei ole päätetty, niitä ei tarjota eikä niistä veloiteta; katso [Hinnoittelu](/pricing/).
+- Hosting-paketit, joihin kuuluu tekoälykiintiö, ovat ehdotus. Niistä ei ole päätetty, niitä ei tarjota eikä niistä veloiteta; katso [Hinnoittelu](/pricing/).
 
 Käytätkö mieluummin agenttia, joka sinulla jo on? Anna sille oma tunniste: katso [Agentit](/docs/agents/).

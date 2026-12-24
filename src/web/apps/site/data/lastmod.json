@@ -280,7 +280,7 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "b49f6fe777e01628",
+    "hash": "3e0df9529f20b85c",
     "date": "2026-12-24"
   },
   "/contact/": {
@@ -448,8 +448,8 @@
     "date": "2026-12-22"
   },
   "/de/pricing/": {
-    "hash": "9059371e88ad3629",
-    "date": "2026-12-21"
+    "hash": "dfd11831c5f6d5e1",
+    "date": "2026-12-24"
   },
   "/de/search/": {
     "hash": "88f38b5a4c5629f3",
@@ -732,8 +732,8 @@
     "date": "2026-12-22"
   },
   "/es/pricing/": {
-    "hash": "ce2ba52c9718bd64",
-    "date": "2026-12-21"
+    "hash": "62f93525e82a801e",
+    "date": "2026-12-24"
   },
   "/es/search/": {
     "hash": "c7ecfd1936e8cdd1",
@@ -900,8 +900,8 @@
     "date": "2026-12-22"
   },
   "/fi/pricing/": {
-    "hash": "18bc7f0df471794d",
-    "date": "2026-12-21"
+    "hash": "e6dea24c761c05be",
+    "date": "2026-12-24"
   },
   "/fi/search/": {
     "hash": "114a37a321e7cbdd",
@@ -1068,8 +1068,8 @@
     "date": "2026-12-22"
   },
   "/fr/pricing/": {
-    "hash": "89abe4eef1300abe",
-    "date": "2026-12-21"
+    "hash": "e4da1d1bcb1c69e6",
+    "date": "2026-12-24"
   },
   "/fr/search/": {
     "hash": "9d73e2b2737fddf6",
@@ -1240,8 +1240,8 @@
     "date": "2026-12-22"
   },
   "/pl/pricing/": {
-    "hash": "caf1c7afd39c0a5f",
-    "date": "2026-12-21"
+    "hash": "b4272fa3ca85175b",
+    "date": "2026-12-24"
   },
   "/pl/search/": {
     "hash": "abf8dd68c6aead1b",
@@ -1432,8 +1432,8 @@
     "date": "2026-12-22"
   },
   "/sv/pricing/": {
-    "hash": "963b84e535aff36a",
-    "date": "2026-12-21"
+    "hash": "b1cbb4f8e9e90243",
+    "date": "2026-12-24"
   },
   "/sv/search/": {
     "hash": "1c306f165ecaedf0",

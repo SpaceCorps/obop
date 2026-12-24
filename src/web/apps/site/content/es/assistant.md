@@ -88,6 +88,6 @@ La dirección debe entender la API Messages de Anthropic; también puede ser un 
 
 - El asistente es nuevo. Lo hemos probado con un script que hace de modelo de IA, todavía no con un modelo real.
 - La prueba gratuita no tiene ningún modelo de IA conectado, así que allí el asistente no responde.
-- Los planes alojados con una cuota de IA son una propuesta. No están decididos, no se ofrecen y no se cobran; consulta [Precios](/pricing/).
+- Los planes de alojamiento con una cuota de IA son una propuesta. No están decididos, no se ofrecen y no se cobran; consulta [Precios](/pricing/).
 
 ¿Prefieres usar un agente que ya tienes? Dale su propio token: consulta [Agentes](/docs/agents/).

@@ -88,6 +88,6 @@ Die Adresse muss die Messages-API von Anthropic verstehen; es kann auch ein eige
 
 - Der Assistent ist neu. Wir haben ihn mit einem Skript getestet, das das KI-Modell ersetzt, noch nicht mit einem echten Modell.
 - In der kostenlosen Testphase ist kein KI-Modell verbunden, dort antwortet der Assistent also nicht.
-- Gehostete Tarife mit einem KI-Kontingent sind ein Vorschlag. Sie sind nicht beschlossen, werden nicht angeboten und kosten nichts; siehe [Preise](/pricing/).
+- Hosting-Tarife mit einem KI-Kontingent sind ein Vorschlag. Sie sind nicht beschlossen, werden nicht angeboten und kosten nichts; siehe [Preise](/pricing/).
 
 Möchten Sie lieber einen Agenten benutzen, den Sie schon haben? Geben Sie ihm ein eigenes Token: siehe [KI-Agenten](/docs/agents/).

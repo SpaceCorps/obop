@@ -88,6 +88,6 @@ Adressen måste förstå Anthropics Messages-API; det kan också vara en egen pr
 
 - Assistenten är ny. Vi har testat den med ett skript som ersätter AI-modellen, ännu inte med en riktig modell.
 - I den kostnadsfria provperioden är ingen AI-modell ansluten, så där svarar assistenten inte.
-- Hostade planer med en AI-kvot är ett förslag. De är inte beslutade, erbjuds inte och debiteras inte; se [Priser](/pricing/).
+- Hostingpaket med en AI-kvot är ett förslag. De är inte beslutade, erbjuds inte och debiteras inte; se [Priser](/pricing/).
 
 Vill du hellre använda en agent som du redan har? Ge den en egen token: se [AI-agenter](/docs/agents/).
