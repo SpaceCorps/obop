@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { startGoogle } from "./google.ts";
 import { startIdp } from "./idp.ts";
-import { startStripe } from "./stripe.ts";
+import { WRONG_BUSINESS_PRICE, startStripe } from "./stripe.ts";
 import {
   aiModel,
   aiModelUrl,
@@ -22,6 +22,8 @@ import {
   nextMinor,
   nextPatch,
   obopBinary,
+  payUrl,
+  plansStripeUrl,
   plansUrl,
   secretKey,
   shopOwner,
@@ -112,6 +114,27 @@ if (kind === "gidp") {
   await new Promise(() => {});
 }
 
+// A stand-in for Stripe on loopback for the payment specs of the control plane (D114). It sends its
+// signed events to the control plane that sells plans.
+if (kind === "stripe") {
+  const server = startStripe(
+    Number(process.env.OBOP_E2E_STRIPE_PORT),
+    `${payUrl()}/api/platform/stripe/webhook`,
+    WRONG_BUSINESS_PRICE,
+  );
+  const stop = () => {
+    server.close();
+    server.closeAllConnections();
+  };
+  const stopped = register(dir, kind, stop);
+  server.on("close", () => {
+    stopped();
+    process.exit(0);
+  });
+  for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, stop);
+  await new Promise(() => {});
+}
+
 function run(args: string[], input?: string, env?: Record<string, string>) {
   const r = spawnSync(bin, args, { input, encoding: "utf8", env: { ...process.env, ...env } });
   if (r.status !== 0) throw new Error(`obop ${args.join(" ")} failed:\n${r.stdout}\n${r.stderr}`);
@@ -150,7 +173,7 @@ async function startModel(port: string | undefined): Promise<ChildProcess> {
   return child;
 }
 
-// The stand-in for Stripe, run beside the `plans` control plane and stopped with it.
+// The stand-in for Stripe that runs beside the `plans` control plane and is stopped with it.
 let payments: ReturnType<typeof startStripe> | undefined;
 
 let args: string[];
@@ -430,18 +453,47 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
     "--static",
     siteDir,
   ];
+} else if (kind === "pay") {
+  // The control plane that sells plans (tests/pay.spec.ts, D114): billing is on, with the stand-in
+  // for Stripe (`stripe`) at its loopback address, a fake provisioner, no trial and no AI proxy.
+  const db = `sqlite://${join(dir, "pay.sqlite")}`;
+  extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
+  extraEnv.OBOP_CONTROL_URL = payUrl();
+  extraEnv.OBOP_PUBLIC_URL = payUrl();
+  extraEnv.OBOP_COMMUNITY = "0";
+  extraEnv.OBOP_STRIPE_SECRET_KEY = stripe.secretKey;
+  extraEnv.OBOP_STRIPE_WEBHOOK_SECRET = stripe.webhookSecret;
+  extraEnv.OBOP_STRIPE_PRICE_SOLO = stripe.prices.solo;
+  extraEnv.OBOP_STRIPE_PRICE_TEAM = stripe.prices.team;
+  extraEnv.OBOP_STRIPE_PRICE_BUSINESS = stripe.prices.business;
+  extraEnv.OBOP_STRIPE_API_BASE = stripeUrl();
+  args = [
+    "platform",
+    "serve",
+    "--provisioner",
+    "fake",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_PAY_PORT}`,
+    "--db",
+    db,
+    "--static",
+    siteDir,
+  ];
 } else if (kind === "plans") {
-  // A free trial beside plans that can be bought (tests/trial-plan.spec.ts): a control plane whose
-  // Stripe is the stand-in this launcher runs beside it, on loopback.
+  // A free trial beside plans that can be bought (tests/trial-plan.spec.ts, D115): a control plane
+  // whose Stripe is the stand-in this launcher runs beside it, on loopback.
   const db = `sqlite://${join(dir, "plans.sqlite")}`;
-  payments = startStripe(Number(process.env.OBOP_E2E_STRIPE_PORT), plansUrl());
+  payments = startStripe(
+    Number(process.env.OBOP_E2E_PLANS_STRIPE_PORT),
+    `${plansUrl()}/api/platform/stripe/webhook`,
+  );
   extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
   extraEnv.OBOP_CONTROL_URL = plansUrl();
   extraEnv.OBOP_PUBLIC_URL = plansUrl();
   extraEnv.OBOP_TRIAL_DAYS = "14";
   extraEnv.OBOP_TRIAL_MAX_INSTANCES = "50";
   extraEnv.OBOP_COMMUNITY = "0";
-  extraEnv.OBOP_STRIPE_API_BASE = stripeUrl();
+  extraEnv.OBOP_STRIPE_API_BASE = plansStripeUrl();
   extraEnv.OBOP_STRIPE_SECRET_KEY = stripe.secretKey;
   extraEnv.OBOP_STRIPE_WEBHOOK_SECRET = stripe.webhookSecret;
   extraEnv.OBOP_STRIPE_PRICE_SOLO = stripe.prices.solo;
@@ -461,7 +513,7 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   ];
 } else
   throw new Error(
-    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|shop|platform|trial|google|plans|market",
+    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|stripe|shop|platform|trial|google|pay|plans|market",
   );
 
 // Connectors: the specs run a receiver on loopback, which is refused unless the operator allows it.
@@ -490,6 +542,20 @@ const child = spawn(bin, args, {
           OBOP_TRIAL_PER_ACCOUNT_PER_DAY: "",
           OBOP_COMMUNITY: "",
         }),
+    // Only the `pay` and `plans` control planes sell plans; a value in the developer's shell must not
+    // turn billing on for the others, or point one of them at a real Stripe.
+    ...(kind === "pay" || kind === "plans"
+      ? {}
+      : {
+          OBOP_STRIPE_SECRET_KEY: "",
+          OBOP_STRIPE_WEBHOOK_SECRET: "",
+          OBOP_STRIPE_PRICE_SOLO: "",
+          OBOP_STRIPE_PRICE_TEAM: "",
+          OBOP_STRIPE_PRICE_BUSINESS: "",
+          OBOP_STRIPE_API_BASE: "",
+        }),
+    OBOP_LLMPROXY_URL: "",
+    OBOP_LLMPROXY_MASTER_KEY: "",
     // Only the `google` control plane has a Google client and a stand-in to ask; a value in the
     // developer's shell must not turn "Continue with Google" on for the others, or half-set it.
     ...(kind === "google"

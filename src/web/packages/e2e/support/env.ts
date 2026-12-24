@@ -259,19 +259,23 @@ export const google = {
 export const googleUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
 export const googleIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
 /**
- * The control plane that offers the free trial beside plans that can be bought
- * (tests/trial-plan.spec.ts), and the stand-in for Stripe it asks (`support/stripe.ts`). The values
- * are throwaways; the key is put together here so that no scanner takes it for a real one. The page
- * a person would pay on (`pages`) does not exist: the spec answers for it in the browser.
+ * The control plane that sells plans against a stand-in for Stripe (tests/pay.spec.ts, D114): the
+ * settings it is given and the two servers. The stand-in is `support/stripe.ts`; the values have the
+ * shape of Stripe's test mode and are throwaways.
  */
 export const stripe = {
-  secretKey: ["sk", "test", "e2e0001"].join("_"),
-  webhookSecret: ["whsec", "e2e0001"].join("_"),
+  secretKey: "sk_test_e2e",
+  webhookSecret: "whsec_e2e",
   prices: { solo: "price_e2e_solo", team: "price_e2e_team", business: "price_e2e_business" },
-  pages: "https://checkout.stripe.test",
 } as const;
-export const plansUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_PORT}`;
+export const payUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PAY_PORT}`;
 export const stripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
+/**
+ * The control plane that offers the free trial beside plans that can be bought
+ * (tests/trial-plan.spec.ts, D115), and the stand-in for Stripe of its own that it asks.
+ */
+export const plansUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_PORT}`;
+export const plansStripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_STRIPE_PORT}`;
 /** A small marketplace the specs fill (D63): packages the app instance can update to. */
 export const marketUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
 export const marketDir = () => join(process.env.OBOP_E2E_DIR ?? "", "market");

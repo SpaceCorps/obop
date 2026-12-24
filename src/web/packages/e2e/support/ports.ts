@@ -22,10 +22,13 @@ export const PORT_VARIABLES = [
   // (tests/google.spec.ts).
   "OBOP_E2E_GOOGLE_PORT",
   "OBOP_E2E_GIDP_PORT",
+  // The control plane that sells plans and the stand-in for Stripe it asks (tests/pay.spec.ts).
+  "OBOP_E2E_PAY_PORT",
+  "OBOP_E2E_STRIPE_PORT",
   // The control plane with the free trial beside plans that can be bought, and the stand-in for
   // Stripe it asks (tests/trial-plan.spec.ts).
   "OBOP_E2E_PLANS_PORT",
-  "OBOP_E2E_STRIPE_PORT",
+  "OBOP_E2E_PLANS_STRIPE_PORT",
 ] as const;
 
 /**

@@ -81,6 +81,15 @@ sentences keep clear of those words. Every other instance is started with the `O
 no model and its assistant says that AI is not set up. Without the build the instance is not started and the spec is
 skipped; CI builds the example, and a missing build fails the launcher there.
 
+## Paying for a hosted instance
+
+`tests/pay.spec.ts` (D114) buys an instance in the sign-up app on a control plane that sells plans: `serve.ts pay`,
+with a fake provisioner, a port and a database of its own. The Stripe it asks is `support/stripe.ts` (`serve.ts stripe`),
+a stand-in with a payment page and an invoice page that have buttons and ask for no card, and with signed events that a
+spec can hold back. The stand-in does what Stripe's public documentation says and proves nothing about Stripe. Its price
+of the Business plan is wrong on purpose, so that plan must not be offered. Every other server is started with the
+Stripe and llmproxy variables cleared, so a value in your shell cannot turn payments on for it.
+
 ## Languages
 
 The suite pins English: the `language` option (default `en`) stores `obop-lang` before any page script

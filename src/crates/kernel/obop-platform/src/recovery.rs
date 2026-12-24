@@ -805,8 +805,8 @@ impl Platform {
                 "awaiting_payment" => {
                     // The first test is on the list read here: `expire_unpaid` decides again, on
                     // the record as it is then (a checkout may have completed meanwhile).
-                    if unpaid_until(&f).is_some_and(|end| at >= end) && self.expire_unpaid(&id, at)
-                    {
+                    let over = unpaid_until(&f).is_some_and(|end| at >= end);
+                    if over && self.expire_unpaid(&id, at) {
                         started += 1;
                     }
                 }
