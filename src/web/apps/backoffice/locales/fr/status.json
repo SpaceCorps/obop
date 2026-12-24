@@ -3445,5 +3445,11 @@
   "Move older files here": "machine-drafted",
   "Moving files. Keep this page open.": "machine-drafted",
   "Moving files. Keep this page open. Still to move: {count}.": "machine-drafted",
-  "Not connected": "machine-drafted"
+  "Not connected": "machine-drafted",
+  "Not in a free trial": "machine-drafted",
+  "While it is a free trial, this instance sends no mail, calls no webhooks and connects to no other service. What you set up here is kept.": "machine-drafted",
+  "Switched off on this server": "machine-drafted",
+  "Whoever runs this server switched off mail, webhooks and connections to other services. What you set up here is kept.": "machine-drafted",
+  "Not in a free trial: mail, webhooks and connections to other services are switched off": "machine-drafted",
+  "Mail, webhooks and connections to other services are switched off on this server": "machine-drafted"
 }

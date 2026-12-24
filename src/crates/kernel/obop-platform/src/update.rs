@@ -522,7 +522,9 @@ impl Platform {
             let mut done = Fields::new();
             done.insert("phase".into(), J::from(""));
             done.insert("update_at".into(), J::from(now()));
-            match me.provisioner.upgrade(&slug, &ext, &image, &phase) {
+            let state = me.state_env_of(&id);
+            let upgrade = |to: &str| me.provisioner.upgrade_with(&slug, &ext, to, &state, &phase);
+            match upgrade(&image) {
                 Ok(()) => {
                     done.insert("image".into(), J::from(image.as_str()));
                     done.insert("update_state".into(), J::from("succeeded"));
@@ -530,8 +532,7 @@ impl Platform {
                 }
                 Err(e) => {
                     // The new version did not come up: put the old one back before saying so.
-                    let back = (!prev_image.is_empty())
-                        .then(|| me.provisioner.upgrade(&slug, &ext, &prev_image, &phase));
+                    let back = (!prev_image.is_empty()).then(|| upgrade(&prev_image));
                     match back {
                         Some(Ok(())) => {
                             done.insert("update_state".into(), J::from("rolled_back"));

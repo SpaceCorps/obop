@@ -36,7 +36,7 @@
 | `sync_run` | One run: direction, kind, times, status, record counts, error summary. No payload | owner; administrators |
 | `data_flow_log` | Append-only: time, direction, model, record count, field names sent and denied, treatments, SHA-256 of the payload, outcome, reason. No payload | owner; administrators |
 | `processing_register` | A generated read model over connections, providers and consents for the record of processing activities; exports as CSV | `connectors.admin` |
-| `egress_policy` | The singleton of instance switches: master switch, EU-only, agreement required, host allow-list, default retention; also `checklist` and `purge` | `connectors.admin` |
+| `egress_policy` | The singleton of instance switches: master switch, EU-only, agreement required, host allow-list, default retention, and whether the server lets this instance call out (`outbound`, read-only, D117); also `checklist` and `purge` | `connectors.admin` |
 | `privacy_preview` | Computed: one real record after the policy | `connectors.user` |
 
 Groups: `connectors.user` (connect your own accounts), `connectors.admin` (administer the catalogue policy, see every connection's metadata, the register, the checklist). `platform.admin` holds both. A person who administers connectors holds both groups.
@@ -61,6 +61,8 @@ Pseudonymised data is still personal data (GDPR Article 4(5)). That is why, by d
 Before any of this, the event itself is cut: the Dispatcher tells its observers (the event worker of the Connectors among them) about a command that succeeded with every `secret` field of the command's model removed from the input and from the answer (also from the rows of a `bulk_create`, whose CSV text is dropped whole when the model has such a field), and without the values a command shows once and never stores (the link of `sign_link.create`; the table is `SHOWN_ONCE` in `obop-commands/src/observe.rs`). The caller still gets the full answer (docs/ISSUES.md U46).
 
 ### 2.2 The gate, step by step
+
+Before all of it comes a switch that the instance itself cannot change: `OBOP_CONNECTORS_OUTBOUND` (D117, PROPOSED). A free trial (`trial`) and a server whose operator says `off` make no call to another service: the outbound client refuses every request before it looks up a name, and the commands that would lead to one refuse with the same sentence ("not in a free trial: ..."). Receiving webhooks and making a CSV file go on (docs/DEPLOY.md, "An instance that calls nobody").
 
 `Egress::prepare(connection, model, rows)` refuses, with a reason that is also written to the log, unless all hold:
 
@@ -238,6 +240,7 @@ Each finding names the test that holds it. "Fixed" means the control exists and 
 | `OBOP_SECRET_KEY` | Master secret (at least 32 characters) for sealing credentials, tokens and pseudonym keys |
 | `OBOP_PUBLIC_URL` | The instance's public address: webhook addresses and the OAuth redirect (`<url>/oauth/callback`) |
 | `OBOP_CONNECTORS_ALLOW_LOOPBACK=1` | Allow plain http to loopback targets; tests and local development only |
+| `OBOP_CONNECTORS_OUTBOUND` | `on` (the default), `trial` or `off`: whether this instance may send mail, call webhooks and connect to other services (D117). The control plane sets it for the instances it makes; the instance shows it as `egress_policy.outbound` and cannot change it |
 | `egress_policy` | `flows_enabled`, `eu_only`, `require_dpa`, `host_allowlist`, `default_retention_days` (admin) |
 | `provider_policy` | per provider: enabled, `users_may_use`, `allowed_group`, `legal_basis`, `legal_basis_text`, `dpa_recorded`, `dpa_reference`, `default_policy`, OAuth client |
 | CLI | `obop connectors purge`; every command is also `obop call <model> <command> k=v` |

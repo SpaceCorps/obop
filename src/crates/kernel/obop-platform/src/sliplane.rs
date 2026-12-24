@@ -685,6 +685,9 @@ impl Provisioner for Sliplane {
                     ]);
                 }
             }
+            for (k, v) in &spec.state_env {
+                args.extend(["--env".into(), format!("{k}={v}")]);
+            }
             // One process per instance, so it may run its own schema migrations when a new
             // version starts (docs/DEPLOY.md, "Upgrades"): an upgrade is then one redeploy.
             args.extend(["--env".into(), "OBOP_AUTO_MIGRATE=1".into()]);
@@ -740,6 +743,17 @@ impl Provisioner for Sliplane {
         image: &str,
         progress: Progress,
     ) -> Result<(), String> {
+        self.upgrade_with(slug, external_id, image, &[], progress)
+    }
+
+    fn upgrade_with(
+        &self,
+        slug: &str,
+        external_id: &str,
+        image: &str,
+        state_env: &[(&'static str, String)],
+        progress: Progress,
+    ) -> Result<(), String> {
         // Only ever touch a service that is ours.
         let mut get = self.base(&["services", "get"]);
         get.extend(["--service-id".into(), external_id.into()]);
@@ -768,6 +782,11 @@ impl Provisioner for Sliplane {
         // next upgrade (D73): merged in like the line above, so nothing else is replaced.
         if let Some(d) = &self.cfg.backup_dir {
             upd.extend(["--env".into(), format!("OBOP_BACKUP_DIR={d}")]);
+        }
+        // What follows from the instance's state now (D117): a trial that was paid for may call
+        // out from here on.
+        for (k, v) in state_env {
+            upd.extend(["--env".into(), format!("{k}={v}")]);
         }
         upd.push("--merge-env".into());
         if let Some(c) = &self.cfg.registry_credential {
@@ -1018,6 +1037,7 @@ mod tests {
             update_token: "obu_0123456789abcdef0123456789abcdef0123456789abcdef".into(),
             control_url: "https://control.example.test".into(),
             ai: None,
+            state_env: vec![],
         }
     }
 
@@ -1066,6 +1086,56 @@ mod tests {
         ] {
             assert!(args.contains(plain), "{plain} in {args}");
         }
+    }
+
+    /// D117: what follows from the state of the instance is a plain setting of the new service, and
+    /// is merged into the settings it has with each upgrade.
+    #[test]
+    fn the_settings_that_follow_from_the_state_are_given_at_the_creation_and_at_an_upgrade() {
+        let runner = Arc::new(FakeRunner::default());
+        runner
+            .reply
+            .lock()
+            .unwrap()
+            .extend([Ok(CREATED.into()), Ok(LIVE.into())]);
+        let mut sp = spec();
+        sp.state_env = vec![("OBOP_CONNECTORS_OUTBOUND", "trial".into())];
+        Sliplane::new(
+            cfg(Source::Image("ghcr.io/x/obop:1".into())),
+            runner.clone(),
+            Arc::new(FakeCell::default()),
+        )
+        .create(&sp, NOOP)
+        .unwrap();
+        let made = runner.calls.lock().unwrap()[0].join(" ");
+        assert!(
+            made.contains("--env OBOP_CONNECTORS_OUTBOUND=trial"),
+            "{made}"
+        );
+        let live = format!(r#"{{"status":"live","image":"{IMG}"}}"#);
+        let (s, runner, _) = upgrader(
+            vec![
+                Ok(CREATED.into()),
+                Ok("{}".into()),
+                Ok("{}".into()),
+                Ok(LIVE.into()),
+                Ok(live),
+            ],
+            Ok(()),
+        );
+        s.upgrade_with(
+            "acme",
+            "service_9",
+            IMG,
+            &[("OBOP_CONNECTORS_OUTBOUND", "on".into())],
+            NOOP,
+        )
+        .unwrap();
+        let update = runner.calls.lock().unwrap()[1].join(" ");
+        assert!(
+            update.contains("--env OBOP_CONNECTORS_OUTBOUND=on") && update.contains("--merge-env"),
+            "{update}"
+        );
     }
 
     #[test]

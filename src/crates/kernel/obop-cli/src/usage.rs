@@ -249,7 +249,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 OBOP_SECRET_KEY_PREVIOUS); safe while serving, resumable
   connectors purge                              remove flow logs and runs older than their retention (also done daily by serve)
                                                 OBOP_SECRET_KEY encrypts connection credentials; OBOP_PUBLIC_URL is the address webhooks and
-                                                OAuth redirects use; OBOP_CONNECTORS_ALLOW_LOOPBACK=1 allows loopback targets (tests only)
+                                                OAuth redirects use; OBOP_CONNECTORS_ALLOW_LOOPBACK=1 allows loopback targets (tests only);
+                                                OBOP_CONNECTORS_OUTBOUND=off stops mail, webhooks and connections of this server
   site seed                                     fill an empty instance with an invented demo shop and blog
   site set KEY VALUE | site show                set or list the site settings (title, accent, default_lang ...)
   mcp [--token TOKEN]                           MCP server on stdio (token or OBOP_TOKEN)

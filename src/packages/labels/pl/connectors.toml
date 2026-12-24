@@ -658,6 +658,15 @@ description = "Hosty, z którymi połączenia mogą się łączyć, oddzielone p
 label = "Domyślne dni przechowywania"
 description = "Przechowywanie dzienników połączeń, które już nie istnieją"
 
+[labels.pl.model.egress_policy.field.outbound]
+label = "Połączenia na zewnątrz"
+description = "Czy ta instancja może wysyłać pocztę, wywoływać webhooki i łączyć się z innymi usługami; ustala to operator serwera, a w bezpłatnej wersji próbnej jest to wyłączone"
+
+[labels.pl.model.egress_policy.field.outbound.options]
+on = "Dozwolone"
+trial = "Wyłączone: bezpłatna wersja próbna"
+off = "Wyłączone"
+
 [labels.pl.model.egress_policy.field.result]
 label = "Wynik"
 description = "Wynik ostatniego polecenia (lista kontrolna, czyszczenie); nigdy nie jest zapisywany"

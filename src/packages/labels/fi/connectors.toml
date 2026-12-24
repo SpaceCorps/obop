@@ -658,6 +658,15 @@ description = "Isännät, joihin yhteydet saavat ottaa yhteyden, pilkuilla erote
 label = "Oletussäilytyspäivät"
 description = "Lokien säilytys yhteyksille, joita ei enää ole"
 
+[labels.fi.model.egress_policy.field.outbound]
+label = "Yhteydet ulospäin"
+description = "Saako tämä instanssi lähettää sähköpostia, kutsua webhookeja ja yhdistää muihin palveluihin; asian päättää palvelimen ylläpitäjä, ja ilmaisessa kokeilussa se on pois päältä"
+
+[labels.fi.model.egress_policy.field.outbound.options]
+on = "Sallittu"
+trial = "Pois: ilmainen kokeilu"
+off = "Pois"
+
 [labels.fi.model.egress_policy.field.result]
 label = "Tulos"
 description = "Viimeisimmän komennon tulos (tarkistuslista, siivous); ei tallenneta koskaan"

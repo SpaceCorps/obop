@@ -658,6 +658,15 @@ description = "Värdar som anslutningar får nå, kommaseparerade; tomt betyder 
 label = "Standardlagringsdagar"
 description = "Lagringstid för loggar från anslutningar som inte längre finns"
 
+[labels.sv.model.egress_policy.field.outbound]
+label = "Anslutningar utåt"
+description = "Om den här instansen får skicka e-post, anropa webhooks och ansluta till andra tjänster; det bestämmer den som driver servern, och under en gratis provperiod är det av"
+
+[labels.sv.model.egress_policy.field.outbound.options]
+on = "Tillåtna"
+trial = "Av: gratis provperiod"
+off = "Av"
+
 [labels.sv.model.egress_policy.field.result]
 label = "Resultat"
 description = "Utdata från det senaste kommandot (checklista, rensning); sparas aldrig"

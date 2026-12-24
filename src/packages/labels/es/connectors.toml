@@ -658,6 +658,15 @@ description = "Hosts a los que pueden llegar las conexiones, separados por comas
 label = "Días de conservación predeterminados"
 description = "Conservación de los registros de conexiones que ya no existen"
 
+[labels.es.model.egress_policy.field.outbound]
+label = "Conexiones al exterior"
+description = "Si esta instancia puede enviar correo, llamar a webhooks y conectarse a otros servicios; lo decide quien opera el servidor, y en una prueba gratuita está desactivado"
+
+[labels.es.model.egress_policy.field.outbound.options]
+on = "Permitidas"
+trial = "Desactivadas: prueba gratuita"
+off = "Desactivadas"
+
 [labels.es.model.egress_policy.field.result]
 label = "Resultado"
 description = "Salida del último comando (lista de comprobación, depuración); nunca se guarda"

@@ -3445,5 +3445,11 @@
   "Move older files here": "Flytta äldre filer hit",
   "Moving files. Keep this page open.": "Flyttar filer. Håll sidan öppen.",
   "Moving files. Keep this page open. Still to move: {count}.": "Flyttar filer. Håll sidan öppen. Kvar att flytta: {count}.",
-  "Not connected": "Inte ansluten"
+  "Not connected": "Inte ansluten",
+  "Not in a free trial": "Inte under en gratis provperiod",
+  "While it is a free trial, this instance sends no mail, calls no webhooks and connects to no other service. What you set up here is kept.": "Under den gratis provperioden skickar den här instansen ingen e-post, anropar inga webhooks och ansluter inte till någon annan tjänst. Det du ställer in här sparas.",
+  "Switched off on this server": "Avstängt på den här servern",
+  "Whoever runs this server switched off mail, webhooks and connections to other services. What you set up here is kept.": "Den som driver servern har stängt av e-post, webhooks och anslutningar till andra tjänster. Det du ställer in här sparas.",
+  "Not in a free trial: mail, webhooks and connections to other services are switched off": "Inte under en gratis provperiod: e-post, webhooks och anslutningar till andra tjänster är avstängda",
+  "Mail, webhooks and connections to other services are switched off on this server": "E-post, webhooks och anslutningar till andra tjänster är avstängda på den här servern"
 }

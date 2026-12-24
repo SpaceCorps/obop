@@ -658,6 +658,15 @@ description = "Hosts, die Verbindungen erreichen dürfen, durch Komma getrennt; 
 label = "Standard-Aufbewahrungstage"
 description = "Aufbewahrung für Protokolle von Verbindungen, die es nicht mehr gibt"
 
+[labels.de.model.egress_policy.field.outbound]
+label = "Verbindungen nach außen"
+description = "Ob diese Instanz E-Mails senden, Webhooks aufrufen und sich mit anderen Diensten verbinden darf; das legt fest, wer den Server betreibt, und in einer kostenlosen Testphase ist es aus"
+
+[labels.de.model.egress_policy.field.outbound.options]
+on = "Erlaubt"
+trial = "Aus: kostenlose Testphase"
+off = "Aus"
+
 [labels.de.model.egress_policy.field.result]
 label = "Ergebnis"
 description = "Ausgabe des letzten Befehls (Checkliste, Bereinigung); wird nie gespeichert"

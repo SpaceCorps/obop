@@ -308,6 +308,13 @@ pub fn models() -> Vec<ModelDef> {
                 flag("require_dpa", "Personal data, even pseudonymised, only goes to providers whose agreement is recorded", ADMIN),
                 t("host_allowlist", "Hosts connections may reach, comma separated; empty means no extra restriction", ADMIN),
                 num("default_retention_days", "Retention for logs of connections that no longer exist", ADMIN),
+                sel(
+                    "outbound",
+                    "Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial",
+                    ADMIN,
+                    &["on", "trial", "off"],
+                )
+                .readonly(),
                 long("result", "Output of the last command (checklist, purge); never stored", ADMIN),
             ],
             commands: vec![

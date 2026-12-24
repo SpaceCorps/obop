@@ -3445,5 +3445,11 @@
   "Move older files here": "Przenieś tu starsze pliki",
   "Moving files. Keep this page open.": "Przenoszenie plików. Nie zamykaj tej strony.",
   "Moving files. Keep this page open. Still to move: {count}.": "Przenoszenie plików. Nie zamykaj tej strony. Pozostało: {count}.",
-  "Not connected": "Niepołączone"
+  "Not connected": "Niepołączone",
+  "Not in a free trial": "Nie w bezpłatnej wersji próbnej",
+  "While it is a free trial, this instance sends no mail, calls no webhooks and connects to no other service. What you set up here is kept.": "W bezpłatnej wersji próbnej ta instancja nie wysyła poczty, nie wywołuje webhooków i nie łączy się z żadną inną usługą. To, co tu skonfigurujesz, zostaje zapisane.",
+  "Switched off on this server": "Wyłączone na tym serwerze",
+  "Whoever runs this server switched off mail, webhooks and connections to other services. What you set up here is kept.": "Operator tego serwera wyłączył pocztę, webhooki i połączenia z innymi usługami. To, co tu skonfigurujesz, zostaje zapisane.",
+  "Not in a free trial: mail, webhooks and connections to other services are switched off": "Nie w bezpłatnej wersji próbnej: poczta, webhooki i połączenia z innymi usługami są wyłączone",
+  "Mail, webhooks and connections to other services are switched off on this server": "Poczta, webhooki i połączenia z innymi usługami są na tym serwerze wyłączone"
 }

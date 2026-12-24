@@ -824,6 +824,7 @@ impl Platform {
             update_token,
             control_url: self.public_url(),
             ai,
+            state_env: trial::state_env(&f),
         };
         let report = |ph: &str| self.set_phase(id, ph);
         // The provider's id of the service goes on the record the moment the service exists,
@@ -1492,7 +1493,10 @@ impl Platform {
                     self.set_phase(&id, ph);
                     progress(&format!("{}: {ph}", i.slug));
                 };
-                let result = self.provisioner.upgrade(&i.slug, &ext, image, &phase);
+                let state = self.state_env_of(&id);
+                let result = self
+                    .provisioner
+                    .upgrade_with(&i.slug, &ext, image, &state, &phase);
                 let mut patch = Fields::new();
                 patch.insert("phase".into(), J::from(""));
                 match result {

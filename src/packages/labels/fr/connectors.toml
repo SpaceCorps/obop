@@ -658,6 +658,15 @@ description = "Hôtes que les connexions peuvent joindre, séparés par des virg
 label = "Jours de conservation par défaut"
 description = "Conservation des journaux des connexions qui n’existent plus"
 
+[labels.fr.model.egress_policy.field.outbound]
+label = "Liaisons vers l’extérieur"
+description = "Indique si cette instance peut envoyer des e-mails, appeler des webhooks et se connecter à d’autres services ; c’est l’exploitant du serveur qui le décide, et c’est désactivé pendant un essai gratuit"
+
+[labels.fr.model.egress_policy.field.outbound.options]
+on = "Autorisées"
+trial = "Désactivées : essai gratuit"
+off = "Désactivées"
+
 [labels.fr.model.egress_policy.field.result]
 label = "Résultat"
 description = "Résultat de la dernière commande (liste de contrôle, purge) ; jamais stocké"

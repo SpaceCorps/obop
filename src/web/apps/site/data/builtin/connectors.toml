@@ -886,6 +886,13 @@ class = "none"
 kind = "number"
 
 [[model.field]]
+name = "outbound"
+description = "Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial"
+class = "none"
+kind = "select"
+options = ["on", "trial", "off"]
+
+[[model.field]]
 name = "result"
 description = "Output of the last command (checklist, purge); never stored"
 class = "none"

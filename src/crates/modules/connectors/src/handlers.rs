@@ -126,6 +126,8 @@ fn instance_fields(rt: &Runtime) -> Result<Fields, String> {
         "default_retention_days".into(),
         p.default_retention_days.into(),
     );
+    // Not a setting of the instance: the server was started with it (D117).
+    f.insert("outbound".into(), rt.egress.outbound().as_str().into());
     Ok(f)
 }
 
@@ -163,6 +165,7 @@ fn precheck_connect(rt: &Runtime, c: &Connection, p: &Provider) -> Result<(), St
     if p.engine == obop_connectors::Engine::None {
         return Err(format!("{} is a definition only; nothing runs yet", p.name));
     }
+    rt.egress.may_call(p).map_err(|r| r.to_string())?;
     let pp = provider_policy(&*rt.backend, p.id).filter(|x| x.enabled);
     let Some(pp) = pp else {
         return Err(format!(

@@ -17,6 +17,7 @@ import { call, search, type Row } from "../api.ts";
 import "./mail.css";
 import { href } from "../route.ts";
 import { optionLabel } from "../format.ts";
+import { OutboundNotice } from "../outbound.tsx";
 import { findField, serverMessage } from "../serverMessage.ts";
 import { mailRefusal } from "./refusal.ts";
 
@@ -760,7 +761,9 @@ function DeliveriesSection({
                   <td className="cell-wide" data-label={t("Subject")}>
                     {s(r.subject)}
                     {s(r.last_error) && st !== "sent" && (
-                      <span className="hint block mail-error">{s(r.last_error)}</span>
+                      <span className="hint block mail-error">
+                        {serverMessage(s(r.last_error))}
+                      </span>
                     )}
                   </td>
                   <td className="mail-status" data-label={t("Status")}>
@@ -812,6 +815,7 @@ export function MailTab({
   const [stamp, setStamp] = useState(0);
   return (
     <div className="stack mail-tab">
+      <OutboundNotice token={token} />
       <ServersSection
         token={token}
         notify={notify}

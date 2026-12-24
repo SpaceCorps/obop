@@ -3445,5 +3445,11 @@
   "Move older files here": "Siirrä vanhemmat tiedostot tänne",
   "Moving files. Keep this page open.": "Siirretään tiedostoja. Pidä tämä sivu auki.",
   "Moving files. Keep this page open. Still to move: {count}.": "Siirretään tiedostoja. Pidä tämä sivu auki. Siirtämättä: {count}.",
-  "Not connected": "Ei yhdistetty"
+  "Not connected": "Ei yhdistetty",
+  "Not in a free trial": "Ei ilmaisessa kokeilussa",
+  "While it is a free trial, this instance sends no mail, calls no webhooks and connects to no other service. What you set up here is kept.": "Ilmaisen kokeilun aikana tämä instanssi ei lähetä sähköpostia, ei kutsu webhookeja eikä yhdistä mihinkään muuhun palveluun. Tässä tekemäsi asetukset säilyvät.",
+  "Switched off on this server": "Pois käytöstä tällä palvelimella",
+  "Whoever runs this server switched off mail, webhooks and connections to other services. What you set up here is kept.": "Palvelimen ylläpitäjä on poistanut käytöstä sähköpostin, webhookit ja yhteydet muihin palveluihin. Tässä tekemäsi asetukset säilyvät.",
+  "Not in a free trial: mail, webhooks and connections to other services are switched off": "Ei ilmaisessa kokeilussa: sähköposti, webhookit ja yhteydet muihin palveluihin ovat pois käytöstä",
+  "Mail, webhooks and connections to other services are switched off on this server": "Sähköposti, webhookit ja yhteydet muihin palveluihin ovat pois käytöstä tällä palvelimella"
 }

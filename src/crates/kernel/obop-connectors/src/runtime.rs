@@ -17,7 +17,7 @@ use crate::catalog::{Engine, Provider, providers};
 use crate::egress::{Egress, Refusal};
 use crate::ingress::{Ingress, Item, Outcome};
 use crate::model::*;
-use crate::net::{Client, ClientConfig, NetError, Request};
+use crate::net::{Client, ClientConfig, NetError, OUTBOUND_ENV, Outbound, Request};
 use crate::oauth::{self, OAuthConfig, Tokens};
 use crate::queue::{Job, Queue, Requeued};
 use crate::secretbox::SecretBox;
@@ -32,6 +32,8 @@ pub struct Config {
     /// Allow plain http to a literal loopback host (`OBOP_CONNECTORS_ALLOW_LOOPBACK=1`): tests
     /// and local development only.
     pub allow_loopback: bool,
+    /// Whether the instance may call out (`OBOP_CONNECTORS_OUTBOUND`, D117): not in a free trial.
+    pub outbound: Outbound,
 }
 
 impl Config {
@@ -50,6 +52,7 @@ impl Config {
             allow_loopback: obop_types::loopback_allowed(
                 get(obop_types::ALLOW_LOOPBACK_ENV).as_deref(),
             ),
+            outbound: Outbound::parse(get(OUTBOUND_ENV).as_deref()),
         }
     }
 }
@@ -138,13 +141,9 @@ impl Runtime {
         providers: Vec<Provider>,
         client: Option<Client>,
     ) -> Arc<Self> {
-        let egress = Arc::new(Egress::new(
-            backend.clone(),
-            secrets.clone(),
-            Arc::new(crate::egress::WeakCatalog(Arc::downgrade(&dispatcher))),
-        ));
         let client = client.unwrap_or_else(|| {
             let client = Client::new(ClientConfig {
+                outbound: cfg.outbound,
                 allow_loopback: cfg.allow_loopback,
                 timeout: Duration::from_secs(20),
                 ..ClientConfig::default()
@@ -157,6 +156,15 @@ impl Runtime {
             }));
             client
         });
+        // The gate asks what the client was made with, so the two cannot disagree (D117).
+        let egress = Arc::new(
+            Egress::new(
+                backend.clone(),
+                secrets.clone(),
+                Arc::new(crate::egress::WeakCatalog(Arc::downgrade(&dispatcher))),
+            )
+            .with_outbound(client.config().outbound),
+        );
         let queue = Queue::new(backend.clone(), secrets.clone());
         Arc::new(Self {
             ingress: Ingress::new(backend.clone(), egress.clone(), Arc::downgrade(&dispatcher)),
@@ -1041,6 +1049,13 @@ impl Runtime {
                 (Ok(k), Ok(p)) => (k, p),
                 _ => continue,
             };
+            // An instance that may not call out sends no delivery that waited (D117): it ends here
+            // with the reason, and is not tried again and again until it is given up.
+            if let Err(why) = self.egress.may_call(&p) {
+                self.finish_run(&job.run, "dead_letter", 0, 0, 0, &why.to_string());
+                self.queue.complete(&job);
+                continue;
+            }
             let allowed =
                 c.is_connected() && consents.iter().any(|k| k.is_active()) && policy.flows_enabled;
             if !allowed {
@@ -1274,6 +1289,12 @@ impl Runtime {
         if p.engine != Engine::RestPull {
             return Err(format!("{} does not pull", p.name));
         }
+        // Before the token, which may be asked for over the network too.
+        if let Err(r) = self.egress.may_call(&p) {
+            let run = self.start_run(&c, "inbound", "pull");
+            self.finish_run(&run, "failed", 0, 0, 0, &r.to_string());
+            return Err(r.to_string());
+        }
         let creds = self.credentials(&c)?;
         let url = self.target_url(&c, &creds)?;
         let hosts = self.hosts_for(&c, &p, &url);
@@ -1378,6 +1399,8 @@ impl Runtime {
 
     pub fn oauth_begin(&self, connection: &str, actor: &str) -> Result<String, String> {
         let (c, p) = self.connection(connection)?;
+        // Nobody is sent to a provider whose answer this instance may not exchange (D117).
+        self.egress.may_call(&p).map_err(|r| r.to_string())?;
         let cfg = self.oauth_config(&c, &p)?;
         oauth::begin(&*self.backend, &self.secrets, &cfg, &c.id, actor)
     }
@@ -1525,6 +1548,7 @@ impl Runtime {
     /// Check a connection without sending personal data. Returns what was checked.
     pub fn test(&self, connection: &str) -> Result<J, String> {
         let (c, p) = self.connection(connection)?;
+        self.egress.may_call(&p).map_err(|r| r.to_string())?;
         let mut notes = Vec::new();
         let creds = self.credentials(&c)?;
         if let Some(label) = self.missing_setting(&c, &p)? {
@@ -2116,6 +2140,22 @@ mod config_tests {
         let c = with(&[("OBOP_PUBLIC_URL", "https://obop.example/"), ("X", "1")]);
         assert_eq!(c.public_url.as_deref(), Some("https://obop.example"));
         assert_eq!(with(&[("OBOP_PUBLIC_URL", "")]).public_url, None);
+    }
+
+    /// D117: what the provisioner gives a free trial is what the server reads, and nothing set is
+    /// what every other server had before.
+    #[test]
+    fn the_switch_for_calls_to_the_outside_is_read_from_its_setting() {
+        use crate::net::Outbound;
+        assert_eq!(with(&[]).outbound, Outbound::Open);
+        for (v, want) in [
+            ("on", Outbound::Open),
+            ("trial", Outbound::Trial),
+            ("off", Outbound::Off),
+            ("nonsense", Outbound::Off),
+        ] {
+            assert_eq!(with(&[("OBOP_CONNECTORS_OUTBOUND", v)]).outbound, want);
+        }
     }
 }
 

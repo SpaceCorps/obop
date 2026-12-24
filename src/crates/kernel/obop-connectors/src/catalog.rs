@@ -81,6 +81,12 @@ impl Engine {
         .into_iter()
         .find(|e| e.as_str() == s)
     }
+
+    /// Does this engine reach another service? What only answers one (a webhook receiver) or makes
+    /// a file here goes on where an instance may not call out (D117).
+    pub fn calls_out(self) -> bool {
+        !matches!(self, Self::WebhookIn | Self::CsvExport | Self::None)
+    }
 }
 
 #[derive(Debug, Clone)]
