@@ -1,9 +1,10 @@
 [labels.fi.module]
 name = "Yhteystiedot"
-summary = "Yhteystiedot ja yritykset: ihmiset ja organisaatiot, joiden kanssa liiketoimintaa tehdään."
+summary = "Yhteystiedot: ihmiset ja organisaatiot, joiden kanssa yritys asioi."
 
 [labels.fi.model.party]
-name = "Osapuoli"
+name = "Yhteystieto"
+plural = "Yhteystiedot"
 description = "Henkilö tai organisaatio, jonka kanssa yritys asioi"
 
 [labels.fi.model.party.field.name]
@@ -12,25 +13,25 @@ description = "Näyttönimi"
 
 [labels.fi.model.party.field.email]
 label = "Sähköposti"
-description = "Työsähköpostiosoite"
+description = "Sähköpostiosoite työssä"
 
 [labels.fi.model.party.field.tax_id]
-label = "Veronumero"
-description = "Luonnollisen henkilön veroteknillinen tunniste"
+label = "Verotunniste"
+description = "Luonnollisen henkilön verotunniste"
 
 [labels.fi.model.party.field.notes]
 label = "Muistiinpanot"
 description = "Vapaamuotoiset sisäiset muistiinpanot"
 
 [labels.fi.model.party.action.erase]
-label = "Poista tiedot"
-description = "Anonymisoi osapuoli paikallaan ja kirjaa poiston"
+label = "Poista henkilötiedot"
+description = "Anonymisoi yhteystieto poistamatta tietuetta ja merkitse poisto muistiin"
 confirm = "Poistetaanko tämän yhteystiedon henkilötiedot? Tätä ei voi perua."
 done = "Henkilötiedot poistettu"
 
 [labels.fi.model.party.field.photo]
 label = "Kuva"
-description = "Yhteystiedon kuva tai logo (PNG, JPEG, WebP tai GIF, enintään 2 MiB)"
+description = "Yhteystiedon valokuva tai logo (PNG, JPEG, WebP tai GIF, enintään 2 MiB)"
 
 [labels.fi.model.party.filter.not_erased]
-label = "Anonymisoimattomat"
+label = "Henkilötiedot tallella"
