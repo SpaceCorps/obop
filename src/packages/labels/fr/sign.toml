@@ -204,7 +204,7 @@ label = "En attente de signature"
 label = "Signées"
 
 [labels.fr.model.sign_request.filter.expiring_soon]
-label = "Bientôt expirées"
+label = "Expirent bientôt"
 
 [labels.fr.model.sign_copy_link]
 name = "Lien vers la copie signée"

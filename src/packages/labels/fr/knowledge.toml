@@ -39,7 +39,7 @@ description = "Nom de l’auteur"
 
 [labels.fr.model.knowledge_article.field.sequence]
 label = "Ordre"
-description = "Ordre parmi les articles de même niveau, du plus petit au plus grand"
+description = "Ordre parmi les articles de même niveau, la plus petite valeur d’abord"
 
 [labels.fr.model.knowledge_article.field.published_on]
 label = "Publié le"

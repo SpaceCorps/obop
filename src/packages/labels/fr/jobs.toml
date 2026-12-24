@@ -43,8 +43,8 @@ label = "Délai de grâce (secondes)"
 description = "Avec skip, le retard maximal de la dernière échéance pour qu’elle s’exécute encore (60 par défaut, 86 400 au plus)"
 
 [labels.fr.model.schedule.field.payload]
-label = "Charge utile"
-description = "La charge utile de chaque tâche en texte JSON (par défaut un objet vide) ; des identifiants et des curseurs, jamais de données personnelles"
+label = "Données"
+description = "Les données remises à chaque tâche, en texte JSON (par défaut un objet vide) ; des identifiants et des curseurs, jamais de données personnelles"
 
 [labels.fr.model.schedule.field.next_slot]
 label = "Prochaine échéance"
@@ -142,7 +142,7 @@ description = "Reprend la prise en charge des tâches d’une file en pause"
 [labels.fr.model.job]
 name = "Tâche"
 plural = "Tâches"
-description = "Une unité de travail de fond : une file, un type, une charge utile et un statut. Créée par du code et par des planifications, jamais à la main. L’identifiant d’un enregistrement est celui de la tâche"
+description = "Une unité de travail de fond : une file, un type, des données et un statut. Créée par du code et par des planifications, jamais à la main. L’identifiant d’un enregistrement est celui de la tâche"
 
 [labels.fr.model.job.field.queue]
 label = "File d’attente"
@@ -207,7 +207,7 @@ label = "Clé d’idempotence"
 description = "La clé d’idempotence, quand la tâche en a une"
 
 [labels.fr.model.job.field.payload]
-label = "Charge utile"
+label = "Données"
 description = "Les données d’entrée de la tâche, en texte JSON. Des identifiants et des curseurs, jamais de données personnelles ; visibles des seuls administrateurs des tâches"
 
 [labels.fr.model.job.field.recorded_at]
