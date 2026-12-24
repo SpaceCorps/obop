@@ -208,7 +208,7 @@ pub fn seed(store: &Store, d: &Dispatcher) -> Result<Summary, String> {
             &about,
             "fr",
             "À propos de Fernhill Goods",
-            "## Qui nous sommes\n\nFernhill Goods est une toute petite boutique avec une courte liste d'objets que nous utiliserions volontiers nous-mêmes.\n\n> Les belles choses prennent le temps qu'il leur faut.",
+            "## Qui nous sommes\n\nFernhill Goods est une toute petite boutique qui propose quelques objets que nous aimons utiliser nous-mêmes.\n\n> Les belles choses prennent le temps qu’il leur faut.",
         )?;
         out.push("3 page translations (de, fr)".into());
 

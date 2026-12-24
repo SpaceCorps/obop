@@ -84,7 +84,7 @@ pub fn refusal_text(lang: Option<&str>) -> &'static str {
             "Sie haben diese Abrechnung selbst eingereicht, daher muss sie jemand anderes genehmigen. Eine Administratorin oder ein Administrator kann die Selbstgenehmigung in den Spesen-Einstellungen erlauben."
         }
         Some("fr") => {
-            "Vous avez fait cette note de frais vous-même : quelqu'un d'autre doit l'approuver. Un administrateur peut autoriser l'auto-approbation dans les paramètres des notes de frais."
+            "Vous avez créé cette note de frais vous-même : quelqu’un d’autre doit donc l’approuver. Un administrateur peut permettre à chacun d’approuver ses propres notes dans les paramètres des notes de frais."
         }
         Some("pl") => {
             "To Ty złożyłeś ten wniosek, więc musi go zatwierdzić ktoś inny. Administrator może zezwolić na samodzielne zatwierdzanie w ustawieniach wydatków."
@@ -121,7 +121,7 @@ pub fn frozen_employee_text(lang: Option<&str>) -> &'static str {
             "Die Person einer eingereichten Abrechnung kann nicht mehr geändert werden. Lehnen Sie die Abrechnung ab und legen Sie eine neue an, wenn sie falsch ist."
         }
         Some("fr") => {
-            "La personne d'une note de frais soumise ne peut plus être modifiée. Refusez la note et créez-en une nouvelle si elle est erronée."
+            "L’employé d’une note de frais soumise ne peut plus être modifié. Refusez la note de frais et créez-en une nouvelle si elle est erronée."
         }
         Some("pl") => {
             "Osoby we wniosku, który został złożony, nie można już zmienić. Odrzuć wniosek i utwórz nowy, jeśli jest błędny."
