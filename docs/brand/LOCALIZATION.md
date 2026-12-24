@@ -205,7 +205,7 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 18 | stage | Phase | étape | etap | vaihe | fas | etapa |
 | 19 | approval | Genehmigung | approbation | zatwierdzenie | hyväksyntä | godkännande | aprobación |
 | 20 | draft | Entwurf | brouillon | wersja robocza | luonnos | utkast | borrador |
-| 21 | posted (accounting) | gebucht | comptabilisé | zaksięgowany | kirjattu | bokförd | contabilizado |
+| 21 | posted (accounting) | gebucht | validé (« comptabilisé » for booked to the ledger) | zaksięgowany | kirjattu | bokförd | contabilizado |
 | 22 | confirmed | bestätigt | confirmé | potwierdzony | vahvistettu | bekräftad | confirmado |
 | 23 | cancelled | storniert | annulé | anulowany | peruutettu | annullerad | cancelado |
 | 24 | won / lost | gewonnen / verloren | gagné / perdu | wygrany / przegrany | voitettu / hävitty | vunnen / förlorad | ganado / perdido |
@@ -242,10 +242,10 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 54 | task | Aufgabe | tâche | zadanie | tehtävä | uppgift | tarea |
 | 55 | time entry | Zeiteintrag | saisie de temps | wpis | tuntikirjaus | tidsregistrering | registro de horas |
 | 56 | manufacturing order | Fertigungsauftrag | ordre de fabrication | zlecenie produkcyjne | valmistustilaus | tillverkningsorder | orden de fabricación (labelled "Pedido" where the client table is shared) |
-| 57 | purchase order | Bestellung | commande | zamówienie zakupu | ostotilaus | inköpsorder | pedido |
+| 57 | purchase order | Bestellung | commande fournisseur | zamówienie zakupu | ostotilaus | inköpsorder | pedido |
 | 58 | subscription | Abonnement | abonnement | subskrypcja | kestotilaus | abonnemang | suscripción |
 | 59 | journal (accounting) | Journal | journal | dziennik | päiväkirja | verifikationsserie | diario |
-| 60 | expense | Ausgabe | dépense | wydatek | kulu | utlägg | gasto |
+| 60 | expense | Ausgabe | note de frais | wydatek | kulu | utlägg | gasto |
 | 61 | vehicle | Fahrzeug | véhicule | pojazd | ajoneuvo | fordon | vehículo |
 | 62 | signature request | Signaturanfrage | demande de signature | wniosek o podpis | allekirjoituspyyntö | signeringsbegäran | solicitud de firma |
 
@@ -351,8 +351,11 @@ Collected from the translators (term, file, doubt); all other texts are equally 
   "Operacja" (pl); the UI client table says otherwise in places ("Tapahtuma" in fi, "Transaktion" in sv).
 - **de.** "Auftrag" (ecommerce, pos) against "Bestellung" (purchase); "Shop-Eintrag" for Listing; "Autorenzeile".
 - **fr.** "CDI" and "CDD" for contract types are French terms; Belgium and Switzerland say "durée indéterminée /
-  déterminée". Tax id is "Taxe" (should read "Identifiant fiscal"). "Intervenant" for worker in timesheets.
-  Gender agreement of state options ("Planifiée", "Associée") follows each model.
+  déterminée". "Intervenant" for worker in timesheets. Gender agreement of state options ("Planifiée")
+  follows each model. On 2026-12-24 a language model read every French text against the English and corrected it,
+  one word per concept ("valider" for post, "comptabiliser" for book to the ledger, "extourner" for reverse,
+  "groupe de droits", "téléverser"); no native speaker has read them, and the accounting, invoicing and expenses
+  words still need an accountant.
 - **pl.** "Kontrahent" for party and partner; "Folder" against "Katalog"; "Lokalizacja" for stock location; the VAT
   example was localised to 23 % and Polish sample codes; "Pozycja w marketplace" and "Podpis autora" are coined.
 - **fi.** Coined compounds: "Kassamyynti", "Ostotilaus", "Valmistustilaus", "Vuoromalli", "Asiakirjamalli",

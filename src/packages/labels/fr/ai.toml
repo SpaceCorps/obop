@@ -8,7 +8,7 @@ summary = "Un assistant qui travaille avec vos propres droits : il lit, rédige
 [labels.fr.model.ai_session]
 name = "Conversation"
 plural = "Conversations"
-description = "Une conversation d’une personne avec l’agent. Seul son propriétaire la voit : personne d’autre ne la lit, ne la modifie ni ne la supprime, pas même un administrateur. La supprimer efface définitivement ses messages et la table scellée de ses jetons de masquage. list et search acceptent q : des mots du titre ou d’un message (tels qu’enregistrés : un nom lu par l’agent y est un jeton)"
+description = "Une conversation d’une personne avec l’agent. Seul son propriétaire la voit : personne d’autre ne la lit, ne la modifie ni ne la supprime, pas même un administrateur. La supprimer efface définitivement ses messages et la table chiffrée de ses jetons de masquage. list et search acceptent q : des mots du titre ou d’un message (tels qu’enregistrés : un nom lu par l’agent y est un jeton)"
 
 [labels.fr.model.ai_session.field.title]
 label = "Titre"

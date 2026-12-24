@@ -36,7 +36,7 @@ description = "Objet du message"
 
 [labels.fr.model.outbound_mail.field.body]
 label = "Texte"
-description = "Le texte, scellé ; effacé dès que le message est envoyé ou annulé"
+description = "Le texte, chiffré ; effacé dès que le message est envoyé ou annulé"
 
 [labels.fr.model.outbound_mail.field.template]
 label = "Modèle"

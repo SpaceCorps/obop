@@ -88,8 +88,8 @@ label = "Case"
 description = "Numéro de case tel qu’il figure sur le formulaire, par exemple 05 ; deux cases n’ont jamais le même numéro"
 
 [labels.fr.model.accounting_se_vat_box.field.label]
-label = "Intitulé"
-description = "Intitulé de la case en suédois tel qu’il figure sur le formulaire"
+label = "Libellé"
+description = "Libellé de la case en suédois tel qu’il figure sur le formulaire"
 
 [labels.fr.model.accounting_se_vat_box.field.kind]
 label = "Type"
