@@ -11,9 +11,11 @@
 use crate::chat;
 use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
-use crate::settings::{self, Config, LEVELS};
+use crate::places::Places;
+use crate::settings::{self, AiSettings, Config, LEVELS};
 use crate::turn::{self, Caps, NewMessage, RecordError, Status, TurnInput};
 use crate::vault::{self, Restorer};
+use crate::words;
 use obop_commands::{
     ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, Vault, audit,
 };
@@ -39,6 +41,8 @@ pub struct Agent {
     pub cfg: Config,
     llm: RwLock<Option<Arc<dyn Llm>>>,
     pub caps: Caps,
+    /// The turns the whole instance runs at once (D118).
+    pub places: Places,
 }
 
 impl Agent {
@@ -69,6 +73,7 @@ impl Agent {
             _ => None,
         };
         Arc::new(Agent {
+            places: Places::new(cfg.turns, caps.max_wait),
             cfg,
             llm: RwLock::new(llm),
             caps,
@@ -802,6 +807,9 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         d.person_only(id);
         d.around(id, person_only());
     }
+    // A send waits for its place and for the model, for seconds and up to minutes: it does not wait
+    // on the threads that everybody's ordinary requests are answered on (D118).
+    d.mark_waits_outside("ai.send");
 }
 
 fn level_json(level: u8) -> J {
@@ -905,6 +913,30 @@ fn note_row(outcome: &turn::Outcome) -> NewMessage {
     }
 }
 
+/// What a turn runs with: the settings and the model to ask.
+type Ready = (AiSettings, Arc<dyn Llm>);
+
+/// Whether a turn may run now, or the answer that says why not.
+fn ready(b: &dyn Backend, a: &Agent) -> Result<Result<Ready, Value>, String> {
+    let s = settings::read(b, &a.cfg)?;
+    let (ok, reason) = usable(a, &s);
+    let Some(llm) = a.llm().filter(|_| ok) else {
+        let status = if a.cfg.off || !s.enabled {
+            "disabled"
+        } else {
+            "not_configured"
+        };
+        return Ok(Err(notice_answer(status, reason)));
+    };
+    // The instance's data-flow policy is read before anything is created or sent, and again before
+    // each call of the turn (PRV1): a policy that is off, unreadable or does not name the model's
+    // host answers like a switched-off agent, with the reason.
+    Ok(match egress::check(b, llm.endpoint_host().as_deref()) {
+        Ok(()) => Ok((s, llm)),
+        Err(why) => Err(notice_answer("disabled", &why)),
+    })
+}
+
 fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Result<Value, String> {
     let who = Actor::from_input(input);
     if who.id.is_empty() {
@@ -915,29 +947,12 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
         return Err(format!("text has 1 to {MAX_TEXT_CHARS} characters"));
     }
-    let s = settings::read(b, &a.cfg)?;
-    let (ok, reason) = usable(a, &s);
-    let Some(llm) = a.llm().filter(|_| ok) else {
-        let status = if a.cfg.off || !s.enabled {
-            "disabled"
-        } else {
-            "not_configured"
-        };
-        return Ok(notice_answer(status, reason));
-    };
-    // The instance's data-flow policy is read before anything is created or sent, and again before
-    // each call of the turn (PRV1): a policy that is off, unreadable or does not name the model's
-    // host answers like a switched-off agent, with the reason.
-    let host = llm.endpoint_host();
-    let gate = || egress::check(b, host.as_deref());
-    if let Err(why) = gate() {
-        return Ok(notice_answer("disabled", &why));
+    if let Err(answer) = ready(b, a)? {
+        return Ok(answer);
     }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
     let ring =
         ring_of(d).ok_or("the instance has no key ring, so a chat cannot keep its mask tokens")?;
-    // The model is the instance's choice among the models its plan allows, never the message's.
-    let model = a.cfg.model_in_use(s.model.as_deref()).model;
     // The chat: the one named (it must be the caller's), or a new one titled from the text.
     let sid = txt(x, "session");
     let is_new = sid.is_empty();
@@ -961,6 +976,23 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         chat::Admit::Granted(l) => l,
         chat::Admit::ChatBusy => return Ok(notice_answer("busy", chat::BUSY_CHAT)),
         chat::Admit::TooMany => return Ok(notice_answer("busy", chat::BUSY_PERSON)),
+    };
+    // One of the instance's places (D118). Nothing was stored yet, so a send that gets none in time
+    // left nothing behind and the person sends it again.
+    let Some(place) = a.places.take(b, &who.id)? else {
+        return Ok(notice_answer("busy", words::BUSY_INSTANCE.now()));
+    };
+    // Read after the wait: what an administrator switched off or lowered meanwhile holds.
+    let (s, llm) = match ready(b, a)? {
+        Ok(x) => x,
+        Err(answer) => return Ok(answer),
+    };
+    // The model is the instance's choice among the models its plan allows, never the message's.
+    let model = a.cfg.model_in_use(s.model.as_deref()).model;
+    let host = llm.endpoint_host();
+    let gate = || {
+        place.renew();
+        egress::check(b, host.as_deref())
     };
     let (history, mut vault) = if is_new {
         let mut f = Fields::new();

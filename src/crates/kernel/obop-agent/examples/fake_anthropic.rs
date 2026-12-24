@@ -1,7 +1,8 @@
 //! A stand-in for the llmproxy, for trying the agent by hand: `cargo run -p obop-agent --example
 //! fake_anthropic -- 4010`, then start obop with `OBOP_AI_BASE_URL=http://127.0.0.1:4010`,
 //! `OBOP_AI_KEY=anything`, `OBOP_CONNECTORS_ALLOW_LOOPBACK=1`. It answers the Messages shape with
-//! a fixed script and calls no real model:
+//! a fixed script and calls no real model. A second number is how many milliseconds each answer takes
+//! (none by default), for a model that thinks; it answers many callers at once. The script:
 //!
 //! - a user text with "create" asks for `lead__create`, with "list" or "leads" for `lead__list`;
 //! - "budget" answers what the llmproxy answers for a key whose budget is spent: HTTP 422 (the
@@ -20,7 +21,8 @@
 
 use serde_json::{Value as J, json};
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
+use std::time::Duration;
 
 fn reply_for(body: &J) -> (u16, J) {
     let last = body["messages"]
@@ -130,63 +132,79 @@ fn reply_for(body: &J) -> (u16, J) {
     }
 }
 
-fn main() {
-    let port = std::env::args().nth(1).unwrap_or_else(|| "4010".into());
-    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind");
-    eprintln!("fake anthropic on http://127.0.0.1:{port}");
+/// Answer every caller of `listener`, each on a thread of its own, `delay` after its question was
+/// read. `said` is told what was asked and answered.
+pub fn serve(listener: TcpListener, delay: Duration, said: fn(&str)) {
     for stream in listener.incoming() {
-        let Ok(mut s) = stream else { continue };
-        let mut buf = Vec::new();
-        let mut chunk = [0u8; 8192];
-        loop {
-            let n = s.read(&mut chunk).unwrap_or(0);
-            if n == 0 {
+        let Ok(s) = stream else { continue };
+        std::thread::spawn(move || answer(s, delay, said));
+    }
+}
+
+fn answer(mut s: TcpStream, delay: Duration, said: fn(&str)) {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = s.read(&mut chunk).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        let text = String::from_utf8_lossy(&buf).to_string();
+        if let Some(h) = text.find("\r\n\r\n") {
+            let len = text[..h]
+                .lines()
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                })
+                .unwrap_or(0);
+            if buf.len() >= h + 4 + len {
                 break;
             }
-            buf.extend_from_slice(&chunk[..n]);
-            let text = String::from_utf8_lossy(&buf).to_string();
-            if let Some(h) = text.find("\r\n\r\n") {
-                let len = text[..h]
-                    .lines()
-                    .find_map(|l| {
-                        l.to_ascii_lowercase()
-                            .strip_prefix("content-length:")
-                            .map(|v| v.trim().parse::<usize>().unwrap_or(0))
-                    })
-                    .unwrap_or(0);
-                if buf.len() >= h + 4 + len {
-                    break;
-                }
-            }
         }
-        let text = String::from_utf8_lossy(&buf).to_string();
-        // The proxy's key information (LiteLLM `GET /key/info`, answered for the key in the
-        // Authorization header): what the real proxy sends for a key with a monthly budget.
-        let first = text.lines().next().unwrap_or("");
-        if first.starts_with("GET /key/info") {
-            let out = json!({"key": "sk-fake", "info": {"spend": 1.25, "max_budget": 4.0,
-                             "budget_reset_at": "2027-01-01T00:00:00Z"}})
-            .to_string();
-            eprintln!("request: key info");
-            let reply = format!(
-                "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}",
-                out.len()
-            );
-            let _ = s.write_all(reply.as_bytes());
-            continue;
-        }
-        let body: J = text
-            .split_once("\r\n\r\n")
-            .and_then(|(_, b)| serde_json::from_str(b).ok())
-            .unwrap_or(J::Null);
-        let tools = body["tools"].as_array().map_or(0, Vec::len);
-        let (status, out) = reply_for(&body);
-        eprintln!("request: {} tools offered, answering {status}", tools);
-        let out = out.to_string();
-        let reply = format!(
-            "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}",
-            out.len()
-        );
-        let _ = s.write_all(reply.as_bytes());
     }
+    let text = String::from_utf8_lossy(&buf).to_string();
+    // The proxy's key information (LiteLLM `GET /key/info`, answered for the key in the
+    // Authorization header): what the real proxy sends for a key with a monthly budget.
+    let first = text.lines().next().unwrap_or("");
+    if first.starts_with("GET /key/info") {
+        let out = json!({"key": "sk-fake", "info": {"spend": 1.25, "max_budget": 4.0,
+                         "budget_reset_at": "2027-01-01T00:00:00Z"}});
+        said("request: key info");
+        send(&mut s, 200, &out);
+        return;
+    }
+    let body: J = text
+        .split_once("\r\n\r\n")
+        .and_then(|(_, b)| serde_json::from_str(b).ok())
+        .unwrap_or(J::Null);
+    let tools = body["tools"].as_array().map_or(0, Vec::len);
+    let (status, out) = reply_for(&body);
+    std::thread::sleep(delay);
+    said(&format!(
+        "request: {tools} tools offered, answering {status}"
+    ));
+    send(&mut s, status, &out);
+}
+
+fn send(s: &mut TcpStream, status: u16, body: &J) {
+    let body = body.to_string();
+    let reply = format!(
+        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = s.write_all(reply.as_bytes());
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let port = args.next().unwrap_or_else(|| "4010".into());
+    let delay = args.next().and_then(|ms| ms.parse().ok()).unwrap_or(0);
+    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind");
+    eprintln!("fake anthropic on http://127.0.0.1:{port}");
+    serve(listener, Duration::from_millis(delay), |line| {
+        eprintln!("{line}");
+    });
 }

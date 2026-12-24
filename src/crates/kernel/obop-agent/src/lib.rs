@@ -13,20 +13,24 @@
 //! - [`chat`]: a chat's storage: keyed reads, the step written under the chat's lock, the lease of
 //!   a running turn, the history a retry replays, the delete.
 //! - [`egress`]: the instance's data-flow policy, read before every call to the model.
+//! - [`places`]: how many turns the whole instance runs at once, and who is next (D118).
 //! - [`turn`]: the loop with its caps.
 //! - [`vault`]: the mask vault of a chat, sealed, one per chat.
 //! - [`settings`]: `OBOP_AI*` and the `ai` settings (`enabled`, `autonomy`, `disabled_modules`).
 //! - [`module`]: the built-in module `ai` (sessions, messages, `ai.send`, `ai.status`, the
 //!   autonomy commands).
+//! - [`words`]: sentences for the person, in the seven languages.
 
 pub mod catalogue;
 pub mod chat;
 pub mod egress;
 pub mod llm;
 pub mod module;
+pub mod places;
 pub mod settings;
 pub mod turn;
 pub mod vault;
+pub mod words;
 
 pub use llm::{Allowance, AnthropicLlm, FakeLlm, Llm, LlmError, LlmReply, LlmRequest};
 pub use module::{Agent, module, register};

@@ -26,6 +26,9 @@ pub struct Caps {
     /// an edit, the rows of a bulk call). The call that would pass it is not run and the turn ends
     /// saying so (ABU11). A change that waits as a proposal is not counted: it changes nothing.
     pub max_writes: usize,
+    /// How long a send waits for one of the instance's places before the turn begins
+    /// (`crate::places`). Not part of the turn's own time.
+    pub max_wait: Duration,
 }
 
 impl Default for Caps {
@@ -37,6 +40,7 @@ impl Default for Caps {
             max_reply_tokens: 2_048,
             max_tool_calls: 8,
             max_writes: MAX_WRITES_PER_TURN,
+            max_wait: crate::places::MAX_WAIT,
         }
     }
 }

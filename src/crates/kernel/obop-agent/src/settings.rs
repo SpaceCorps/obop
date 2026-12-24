@@ -2,6 +2,7 @@
 //! and the instance settings (`ai.enabled`, `ai.autonomy`, `ai.disabled_modules`, kept in the
 //! `ai` object of the one settings record that Customize writes).
 
+use crate::places::{DEFAULT_TURNS, MAX_TURNS};
 use obop_storage::{Backend, Fields};
 use serde_json::{Value as J, json};
 
@@ -54,6 +55,8 @@ pub struct Config {
     pub default_level: u8,
     /// The plan of the instance (`OBOP_AI_PLAN`), shown by `ai.status`.
     pub plan: Option<String>,
+    /// `OBOP_AI_TURNS`: how many turns the whole instance runs at once (`crate::places`).
+    pub turns: usize,
 }
 
 impl std::fmt::Debug for Config {
@@ -78,6 +81,7 @@ impl Default for Config {
             models: vec![DEFAULT_MODEL.into()],
             default_level: DEFAULT_LEVEL,
             plan: None,
+            turns: DEFAULT_TURNS,
         }
     }
 }
@@ -129,6 +133,21 @@ pub fn models_from(single: Option<&str>, list: Option<&str>) -> (String, Vec<Str
     (default, models)
 }
 
+/// The places of the instance from `OBOP_AI_TURNS`: a whole number from 1 to [`MAX_TURNS`]. Anything
+/// else is left aside with a line in the log, and the default is used. Pure but for the line.
+pub fn turns_from(raw: Option<&str>) -> usize {
+    match raw.map(str::parse::<usize>) {
+        None => DEFAULT_TURNS,
+        Some(Ok(n)) if (1..=MAX_TURNS).contains(&n) => n,
+        Some(_) => {
+            eprintln!(
+                "ai: OBOP_AI_TURNS must be a whole number from 1 to {MAX_TURNS}; {DEFAULT_TURNS} is used"
+            );
+            DEFAULT_TURNS
+        }
+    }
+}
+
 impl Config {
     pub fn from_env() -> Self {
         let (model, models) = models_from(
@@ -147,6 +166,7 @@ impl Config {
                 .filter(|n| *n <= 3)
                 .unwrap_or(DEFAULT_LEVEL),
             plan: env("OBOP_AI_PLAN"),
+            turns: turns_from(env("OBOP_AI_TURNS").as_deref()),
         }
     }
 

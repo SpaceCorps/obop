@@ -3686,3 +3686,172 @@ async fn the_tools_offered_per_group_are_pinned() {
         offered_to(&w, &["base.user"])
     );
 }
+
+// ---- many people at once (D118, Z39) ------------------------------------------------------------
+
+/// A model that answers only when the test lets it, and counts who asked.
+#[derive(Default)]
+struct Holds {
+    open: std::sync::Mutex<bool>,
+    opened: std::sync::Condvar,
+    asked: std::sync::atomic::AtomicUsize,
+}
+
+impl Holds {
+    fn asked(&self) -> usize {
+        self.asked.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn open(&self) {
+        *self.open.lock().unwrap() = true;
+        self.opened.notify_all();
+    }
+}
+
+impl obop_agent::Llm for Holds {
+    fn complete(&self, _: &obop_agent::LlmRequest) -> Result<LlmReply, LlmError> {
+        self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut open = self.open.lock().unwrap();
+        while !*open {
+            open = self.opened.wait(open).unwrap();
+        }
+        Ok(LlmReply::text("Done."))
+    }
+}
+
+/// Z39: sends that wait for the model do not take the threads that ordinary requests are answered
+/// on. The server of this test has two of them, and four sends wait.
+#[test]
+fn ordinary_requests_are_answered_while_more_sends_wait_than_the_server_has_threads() {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .max_blocking_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let w = world();
+        w.level(0);
+        w.lead("l1", "A lead", "Erika Example");
+        let llm = Arc::new(Holds::default());
+        w.app.agent.set_llm(llm.clone());
+        let mut sends = Vec::new();
+        for who in ["ada", "ada", "bob", "bob"] {
+            let (r, t) = (w.r.clone(), token(&w.r, who).await);
+            sends.push(tokio::spawn(async move {
+                post(&r, Some(&t), "/api/ai/send", json!({"text": "hello"})).await
+            }));
+        }
+        let t = token(&w.r, "bob").await;
+        let limit = std::time::Duration::from_secs(20);
+        let all_ask = async {
+            while llm.asked() < 4 {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        };
+        let waiting = tokio::time::timeout(limit, all_ask).await.is_ok();
+        let ordinary = post(&w.r, Some(&t), "/api/lead/list", json!({}));
+        let answered = tokio::time::timeout(limit, ordinary).await;
+        // Let everybody go before anything is asserted, so that a failure does not hang.
+        llm.open();
+        for s in sends {
+            let (_, b) = s.await.unwrap();
+            assert_eq!(b["value"]["status"], "ok", "{b}");
+        }
+        assert!(waiting, "all four sends reached the model");
+        let (code, b) = answered.expect("an ordinary request is answered meanwhile");
+        assert_eq!(
+            (code, b["value"].as_array().unwrap().len()),
+            (200, 1),
+            "{b}"
+        );
+    });
+}
+
+/// Z39: the instance has a number of places. A send that gets none in time runs nothing, stores
+/// nothing, and says so in the person's language; the place is given back when a turn ends.
+#[tokio::test]
+async fn a_send_that_gets_no_place_of_the_instance_runs_and_stores_nothing() {
+    let w = world();
+    w.level(0);
+    let agent = obop_agent::Agent::with_caps(
+        obop_agent::Config {
+            turns: 1,
+            ..Default::default()
+        },
+        obop_agent::Caps {
+            max_wait: std::time::Duration::from_millis(50),
+            ..Default::default()
+        },
+    );
+    let llm = FakeLlm::replies(vec![LlmReply::text("First."), LlmReply::text("Second.")]);
+    agent.set_llm(llm.clone());
+    obop_agent::register(&w.app.dispatcher, &w.app.store, &agent);
+    let be = w.app.store.backend();
+    // A turn of another server process has the one place.
+    be.kv_put_new("ai:turn:place:0", "another process", Some(60_000))
+        .unwrap();
+    let t = token(&w.r, "ada").await;
+    let ask = |lang: &str| {
+        let path = format!("/api/ai/send?lang={lang}");
+        let (r, t) = (w.r.clone(), t.clone());
+        async move { post(&r, Some(&t), &path, json!({"text": "hello"})).await }
+    };
+    for lang in ["en", "sv", "fi"] {
+        let (code, b) = ask(lang).await;
+        assert_eq!((code, &b["value"]["status"]), (200, &json!("busy")), "{b}");
+        assert_eq!(
+            b["value"]["notice"],
+            obop_agent::words::BUSY_INSTANCE.of(lang),
+            "{b}"
+        );
+    }
+    assert!(llm.requests().is_empty(), "nothing was asked");
+    assert!(
+        be.list("ai_session").unwrap().is_empty(),
+        "and no chat made"
+    );
+    assert!(
+        be.kv_scan("ai:turn:").unwrap().len() == 1,
+        "the refused sends hold no lease of a chat or a person"
+    );
+    be.kv_delete("ai:turn:place:0").unwrap();
+    for _ in 0..2 {
+        let (_, b) = ask("en").await;
+        assert_eq!(b["value"]["status"], "ok", "{b}");
+    }
+    assert!(be.kv_scan("ai:turn:").unwrap().is_empty(), "all given back");
+}
+
+/// Z39: what was switched off while a send waited for its place holds for its turn.
+#[tokio::test]
+async fn a_send_that_waited_runs_under_the_settings_of_the_moment_it_begins() {
+    let w = world();
+    w.level(3);
+    let agent = obop_agent::Agent::new(obop_agent::Config {
+        turns: 1,
+        ..Default::default()
+    });
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__create", json!({"title": "Too much"}))]),
+        LlmReply::text("I may only read."),
+    ]);
+    agent.set_llm(llm.clone());
+    obop_agent::register(&w.app.dispatcher, &w.app.store, &agent);
+    let be = w.app.store.backend();
+    be.kv_put_new("ai:turn:place:0", "another process", Some(60_000))
+        .unwrap();
+    let t = token(&w.r, "ada").await;
+    let r = w.r.clone();
+    let send = tokio::spawn(async move {
+        post(&r, Some(&t), "/api/ai/send", json!({"text": "make a lead"})).await
+    });
+    while agent.places.counts().running == 0 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    // It waits; an administrator turns the assistant down to read only, then the place comes free.
+    w.level(0);
+    be.kv_delete("ai:turn:place:0").unwrap();
+    let (_, b) = send.await.unwrap();
+    assert_eq!(statuses(&b), ["refused"], "{b}");
+    assert_eq!(w.leads(), 0, "nothing was made");
+}

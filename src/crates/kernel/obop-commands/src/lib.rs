@@ -271,6 +271,9 @@ pub struct Dispatcher {
     /// Ids of commands that exist for a person only (see `person_only`); kept so a command
     /// registered again stays person-only.
     persons: std::sync::RwLock<std::collections::HashSet<String>>,
+    /// Ids of commands that spend their time waiting for something outside obop (see
+    /// `mark_waits_outside`).
+    outside: std::sync::RwLock<std::collections::HashSet<String>>,
     /// Wrappers around a command's handler, by command id (see `around`).
     around: std::sync::RwLock<HashMap<String, Arc<Around>>>,
     /// Checks of the person approving a plan, by command id (see `before_approve`).
@@ -1381,6 +1384,19 @@ impl Dispatcher {
             c.person_only
                 .store(true, std::sync::atomic::Ordering::Relaxed);
         }
+    }
+
+    /// Say that command `id` spends most of its time waiting for something outside obop, for
+    /// seconds or minutes (the assistant's model). A surface that serves many people at once runs
+    /// such a command on a thread of its own, so that the ones that wait never take the threads
+    /// that ordinary requests are answered on (D118).
+    pub fn mark_waits_outside(&self, id: &str) {
+        self.outside.write().unwrap().insert(id.to_string());
+    }
+
+    /// Whether [`Dispatcher::mark_waits_outside`] was said of command `id`.
+    pub fn waits_outside(&self, id: &str) -> bool {
+        self.outside.read().unwrap().contains(id)
     }
 
     fn around_inner(&self, id: &str, wrapper: Box<Around>) {

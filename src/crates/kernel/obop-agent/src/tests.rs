@@ -1515,3 +1515,68 @@ fn the_proxys_own_time_limit_is_said_as_a_time_limit() {
         );
     }
 }
+
+// ---- the places of the whole instance (D118, Z39) ----------------------------------------------
+
+use crate::places::{DEFAULT_TURNS, MAX_TURNS, Places};
+
+/// How long a test waits for a place that does not come.
+const SHORT: Duration = Duration::from_millis(30);
+
+#[test]
+fn the_places_of_the_instance_hold_across_server_processes() {
+    let b = obop_storage::open("memory:").unwrap();
+    // Two processes on one store, two places for the whole instance.
+    let (one, two) = (Places::new(2, SHORT), Places::new(2, SHORT));
+    let first = one.take(&*b, "ada").unwrap().expect("a place");
+    let second = one.take(&*b, "bob").unwrap().expect("a place");
+    assert_eq!(b.kv_scan("ai:turn:place:").unwrap().len(), 2);
+    assert!(
+        two.take(&*b, "eve").unwrap().is_none(),
+        "the other process has free places of its own, and the instance has none"
+    );
+    assert_eq!(two.counts().running, 0, "and it keeps none for eve");
+    drop(first);
+    let third = two.take(&*b, "eve").unwrap().expect("the one given back");
+    assert!(one.take(&*b, "ada").unwrap().is_none());
+    drop((second, third));
+    assert!(b.kv_scan("ai:turn:place:").unwrap().is_empty());
+}
+
+#[test]
+fn a_place_that_ran_out_is_not_taken_from_the_turn_that_has_it_now() {
+    let b = obop_storage::open("memory:").unwrap();
+    let places = Places::new(1, SHORT);
+    let slept = places.take(&*b, "ada").unwrap().expect("a place");
+    // The machine slept, the entry ran out, and a turn of another process has the place.
+    let key = "ai:turn:place:0";
+    b.kv_delete(key).unwrap();
+    b.kv_put_new(key, "another turn", Some(60_000)).unwrap();
+    slept.renew();
+    assert_eq!(b.kv_get(key).unwrap().as_deref(), Some("another turn"));
+    drop(slept);
+    assert_eq!(b.kv_get(key).unwrap().as_deref(), Some("another turn"));
+}
+
+#[test]
+fn the_setting_gives_one_to_sixty_four_places_and_anything_else_the_default() {
+    use crate::settings::turns_from;
+    assert_eq!(turns_from(None), DEFAULT_TURNS);
+    assert_eq!((turns_from(Some("1")), turns_from(Some("64"))), (1, 64));
+    for bad in ["0", "65", "-1", "many", "1.5"] {
+        assert_eq!(turns_from(Some(bad)), DEFAULT_TURNS, "{bad}");
+    }
+    // One process can hold every place and its queue on threads of their own.
+    const { assert!(MAX_TURNS + crate::places::WAITING_MAX < 256) };
+}
+
+#[test]
+fn a_sentence_for_the_person_exists_in_every_language() {
+    use obop_commands::locale;
+    let w = crate::words::BUSY_INSTANCE;
+    let all: std::collections::BTreeSet<&str> = locale::LANGUAGES.iter().map(|l| w.of(l)).collect();
+    assert_eq!(all.len(), 7, "seven sentences, none of them twice");
+    assert!(all.iter().all(|s| !s.trim().is_empty()));
+    let _request = locale::scope(Some("sv"));
+    assert_eq!(w.now(), w.of("sv"));
+}
