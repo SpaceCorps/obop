@@ -352,11 +352,12 @@
    ]
   },
   {
-   "id": "import-from-openapi",
+   "id": "import-from-open-accounting-sweden",
    "kind": "how-to",
-   "angle": "Importing work from another system's OpenAPI description with obop-import-oas",
+   "angle": "Importing books from open-accounting-sweden with obop import oas: what moves and what does not",
    "sources": [
-    "src/crates/modules/obop-import-oas"
+    "src/crates/modules/obop-import-oas",
+    "docs/spec/accounting-se.md"
    ]
   },
   {

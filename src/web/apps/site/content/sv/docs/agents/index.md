@@ -4,6 +4,8 @@ description: "Så ställer du in AI-agenter som arbetar med obop: agentmodellen,
 lead: "obop behandlar AI-agenter som förstklassiga användare, som medvetet är begränsade. Den här sidan förklarar modellen; nästa sidor visar hur du ställer in en agent."
 ---
 
+Det här avsnittet handlar om agenter som du ansluter utifrån. obop har också en egen assistent i back office, som inte behöver någon token: se [Använd AI-assistenten](/docs/assistant/).
+
 ## Agentmodellen
 
 En **agent** är allt som agerar i obop med en agenttoken: en MCP-klient som Claude Desktop eller Cursor, ett skript som anropar REST-API:et, eller kommandoraden. Agenter arbetar med samma poster och genom samma kommandon som människor. Fyra regler gör det säkert.
@@ -31,7 +33,8 @@ En **agent** är allt som agerar i obop med en agenttoken: en MCP-klient som Cla
 
 ## Vad som finns i dag, och vad som inte gör det
 
-- Byggt: token med begränsad behörighet, maskering och återställning, godkännandeplaner, MCP över stdio och över HTTP på `/mcp`, REST och CLI.
-- Byggt, men bara prövat mot vår egen testklient och automatiska tester, inte mot Claude Desktop, claude.ai eller Claude Code: inloggningen i webbläsaren (OAuth) för MCP-klienter. Inte byggt ännu: en skärmbild för att skapa eller återkalla agenttoken; en lista över väntande godkännanden i gränssnittet. Agenttoken upphör inte att gälla och det finns inget kommando för att återkalla en enskild ännu; en app som anslutits via inloggningen i webbläsaren kan återkallas under _Anpassa, Säkerhet, Anslutna appar_. Det här påpekas igen där det spelar roll.
+- Byggt: token med begränsad behörighet och skärmbilden för att skapa och återkalla dem, maskering och återställning, godkännandeplaner och godkännandeinkorgen, MCP över stdio och över HTTP på `/mcp`, REST och CLI.
+- Byggt, men bara prövat mot vår egen testklient och automatiska tester, inte mot Claude Desktop, claude.ai eller Claude Code: inloggningen i webbläsaren (OAuth) för MCP-klienter.
+- Inte byggt ännu: agenttoken som upphör att gälla av sig själva, och ett sätt för en administratör att återkalla någon annans token. Var och en återkallar sina egna under _Anpassa, Säkerhet, Agenttokens_; en app som anslutits via inloggningen i webbläsaren återkallas under _Anpassa, Säkerhet, Anslutna appar_.
 
 Se [Exempel på arbetsflöden](/docs/agents/workflows/) för uppmaningar och flöden att utgå från, och [Felsökning](/docs/agents/troubleshooting/) när något inte fungerar.

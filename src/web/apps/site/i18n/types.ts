@@ -87,6 +87,14 @@ export interface Messages {
     pillars: { icon: string; title: string; body: string; tag: string }[];
     flowLabel: string;
     flow: { title: string; body: string }[];
+    /** The assistant of the back office. Its picture is `public/pictures/assistant/chat.<language>.png`. */
+    assistantTitle: string;
+    assistantBody: string;
+    assistantTicks: string[];
+    assistantCta: string;
+    /** What the picture shows, for a reader who does not see it, and the line under it. */
+    assistantAlt: string;
+    assistantCaption: string;
     marketTitle: string;
     marketBody: string;
     marketTicks: string[];
