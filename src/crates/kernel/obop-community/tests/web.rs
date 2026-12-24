@@ -1937,3 +1937,34 @@ fn wrong_sign_ins_are_counted_by_the_clients_address() {
     assert_eq!(sign_in("192.0.2.7", "ada@example.test", PW), 429);
     assert_eq!(sign_in("192.0.2.8", "ada@example.test", PW), 303);
 }
+
+#[test]
+fn sign_ups_are_counted_by_the_clients_address() {
+    let a = app();
+    let page = get(&a, "/community/signup", "", NOW);
+    let anon = cookie_value(&page, "obop_csrf").unwrap();
+    let tok = csrf_in(&page.body_str());
+    let sign_up = |from: &str, email: &str| {
+        let mut r = Req::new("POST", "/community/signup")
+            .with_header("cookie", &format!("obop_csrf={anon}"))
+            .with_header("content-type", "application/x-www-form-urlencoded")
+            .with_header("host", "obop.example")
+            .with_body(&form(&[
+                ("csrf", &tok),
+                ("email", email),
+                ("display", ""),
+                ("password", PW),
+                ("website", ""),
+            ]));
+        r.source = from.to_string();
+        a.handle_at(&r, NOW).status
+    };
+    for i in 0..20 {
+        let email = format!("new{i}@example.test");
+        assert_eq!(sign_up("192.0.2.7", &email), 303, "sign-up {i}");
+    }
+    // Each sign-up costs a password hash: the address is out of tries, another one is not.
+    assert_eq!(sign_up("192.0.2.7", "one.more@example.test"), 429);
+    assert!(a.auth.password_hash("one.more@example.test").is_none());
+    assert_eq!(sign_up("192.0.2.8", "one.more@example.test"), 303);
+}

@@ -1,14 +1,15 @@
 //! What one network address may try at the sign-in routes. The lockout counts wrong passwords
 //! per account, so a client that tries name after name is never stopped by it, and each try costs
 //! a password hash (Argon2id, about 19 MiB of memory for a moment). So an address may make only so
-//! many wrong tries a minute, and only so many password checks run at once.
+//! many wrong tries a minute, and only so many password checks run at once. A sign-up anyone may
+//! send costs the same hash, so it takes a place and counts as a try.
 
 use crate::{Auth, token_hash};
 use obop_commands::LoginOutcome;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-/// Wrong tries one address may make in a window.
+/// Wrong sign-ins and sign-ups one address may make in a window.
 pub(crate) const MAX_FAILED_PER_SOURCE: u64 = 20;
 /// The window of that count.
 pub(crate) const SOURCE_WINDOW_MS: u64 = 60_000;
@@ -65,6 +66,32 @@ impl Drop for Slot<'_> {
 }
 
 impl Auth {
+    /// An account from a sign-up anyone may send (the forum's), for a client at `source`: no
+    /// groups. Each try costs a password hash, so it goes through the gate of the sign-in: it
+    /// holds a place while it runs, and it counts with the wrong sign-ins of the address. A call
+    /// with no address has no limit.
+    pub fn create_user_from(
+        &self,
+        source: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<(), String> {
+        if source.is_empty() {
+            return self.create_user(username, password, &[]);
+        }
+        let Some(_slot) = self.checks.enter(source) else {
+            return Err(TOO_MANY.into());
+        };
+        // Counted before the work, so tries at the same moment do not all pass. There is no
+        // account to lock, so a count the store will not give refuses the try.
+        let key = format!("auth.fail-from:{}", token_hash(source));
+        let tries = self.backend.counter_add(&key, SOURCE_WINDOW_MS, false);
+        if tries.unwrap_or(u64::MAX) > MAX_FAILED_PER_SOURCE {
+            return Err(TOO_MANY.into());
+        }
+        self.create_user(username, password, &[])
+    }
+
     /// The sign-in step of a client at `source`. A call with no address (not over a socket) has
     /// no limit of its own. Only wrong tries are counted, so an office behind one address can
     /// sign in as often as it likes.

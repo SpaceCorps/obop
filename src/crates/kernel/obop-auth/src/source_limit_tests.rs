@@ -56,3 +56,32 @@ fn only_so_many_password_checks_run_at_once() {
     drop(held.pop());
     assert!(gate.enter("192.0.2.200").is_some(), "a place is given back");
 }
+
+#[test]
+fn a_sign_up_anyone_may_send_goes_through_the_same_gate() {
+    let r = rig();
+    // Every try costs a password hash, so every try is counted, with the wrong sign-ins.
+    for i in 0..MAX_FAILED_PER_SOURCE {
+        r.a.create_user_from(HERE, &format!("new{i}@example.test"), PW)
+            .unwrap();
+    }
+    let e =
+        r.a.create_user_from(HERE, "last@example.test", PW)
+            .unwrap_err();
+    assert!(e.starts_with("too many attempts"), "{e}");
+    let e = r.a.login_step_from(HERE, "new0@example.test", PW);
+    assert!(e.is_err_and(|e| e.starts_with("too many attempts")));
+    r.a.create_user_from(THERE, "last@example.test", PW)
+        .unwrap();
+    // The hashes that run at once are counted with the password checks.
+    let held: Vec<_> = (0..MAX_CHECKS)
+        .map(|i| r.a.checks.enter(&format!("192.0.2.{i}")).expect("a place"))
+        .collect();
+    let e =
+        r.a.create_user_from(THERE, "full@example.test", PW)
+            .unwrap_err();
+    assert!(e.starts_with("too many attempts"), "{e}");
+    drop(held);
+    r.a.create_user_from(THERE, "full@example.test", PW)
+        .unwrap();
+}

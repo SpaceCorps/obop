@@ -1470,7 +1470,14 @@ impl Community {
                 return again(ctx, "err.name_taken");
             }
         }
-        if let Err(e) = self.auth.create_user(&email, &password, &[]) {
+        // Anyone may send this and it costs a password hash: it goes through the gate of sign-in.
+        if let Err(e) = self
+            .auth
+            .create_user_from(&ctx.req.source, &email, &password)
+        {
+            if e.starts_with("too many") {
+                return again(ctx, "err.too_many_logins").tap_status(429);
+            }
             let key = if e.contains("exists") {
                 "err.account_exists"
             } else if e.contains("12 characters") {

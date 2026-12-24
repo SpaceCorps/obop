@@ -33,7 +33,7 @@ TLS terminates at the proxy: send `X-Forwarded-Proto: https` so cookies get `Sec
 - Reading is public. Posting needs an account. Accounts are the control-plane accounts of `obop-auth` (Argon2id). `/community/signup` creates one (12+ character password), `/community/login` accepts any existing control-plane account that has a password (one that was made with Google has none and cannot sign in here, `docs/ISSUES.md` AA19).
 - A successful login sets the cookie `obop_session`: 256 random bits as hex, `HttpOnly`, `SameSite=Lax`, `Secure` when the request came over HTTPS, 30 days. Only its SHA-256 is stored (`community_session`); logout revokes it server-side. The JSON bearer tokens of `/api/platform/login` are separate and untouched.
 - **CSRF.** Every POST needs a `csrf` field. For logged-in users it is `SHA-256("obop-csrf-v1:" + session token)`, bound to the session; for the anonymous login and signup forms it is the value of the `obop_csrf` cookie (double submit). Comparison is constant time; a missing or wrong token, or a cross-origin `Origin`, gives `403`.
-- Login attempts use the lockout of `obop-auth` (5 failures, one minute, `429`).
+- Login attempts use the lockout of `obop-auth` (5 failures, one minute, `429`) and, with the sign-ups, the per-address gate of the platform's sign-in: after 20 wrong sign-ins or sign-ups in a minute from one client address (an IPv6 address by its /64) the next is refused with `429`, and no more than 8 password hashes of one address, 16 of the process, run at once. Every sign-up counts, since each one hashes a password.
 - Display names: 3 to 24 of `A-Za-z0-9_-`, unique (case-insensitive), no name containing `obop`, `admin`, `staff` or `moderator` unless the account is staff. If none is chosen it is derived from the email local part. Email addresses are never rendered.
 
 ### Pages
@@ -136,7 +136,7 @@ To add or change a string, edit the `CATALOGUE` table in `crates/kernel/obop-com
 ## Known limits
 
 - A post made on one control-plane process shows on the others within the version check (250 ms); the status checks run on one process per interval.
-- No per-IP rate limit on signup or login beyond the account lockout; put one in the proxy.
+- Signup and login have the per-address gate and the account lockout and nothing else per address (no captcha, no daily cap on new accounts); put more in the proxy.
 - DNS is resolved just before the instance check, not pinned to the connection.
 - Raw check results older than the ring (about 24 hours) exist only as daily counters.
 - Instance records are read straight from the `platform_instance` table; `obop-platform` has no listing API for all instances.
