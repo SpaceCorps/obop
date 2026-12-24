@@ -1,7 +1,7 @@
 {
   "{days, plural, one {Free for # day} other {Free for # days}}": "{days, plural, one {Gratis i # dag} other {Gratis i # dagar}}",
   "{days, plural, one {The instance and everything in it is deleted after # day} other {The instance and everything in it is deleted after # days}}": "{days, plural, one {Instansen och allt i den raderas efter # dag} other {Instansen och allt i den raderas efter # dagar}}",
-  "{days, plural, one {Try it free for # day. No card needed.} other {Try it free for # days. No card needed.}}": "{days, plural, one {Testa gratis i # dag. Inget kort behövs.} other {Testa gratis i # dagar. Inget kort behövs.}}",
+  "{days, plural, one {Try it free for # day. No card needed.} other {Try it free for # days. No card needed.}}": "{days, plural, one {Prova gratis i # dag. Inget kort behövs.} other {Prova gratis i # dagar. Inget kort behövs.}}",
   "{minutes}m {seconds}s": "{minutes} min {seconds} s",
   "{phase} · {elapsed} elapsed. A first build takes a few minutes.": "{phase} · {elapsed} har gått. Det första bygget tar några minuter.",
   "{price} a month": "{price} i månaden",
