@@ -1,30 +1,30 @@
 [labels.fi.module]
 name = "Tuntiseuranta"
-description = "Projektitehtäviin käytetty aika minuutteina, laskutettavuusmerkintä ja hyväksyntävaihe. Kirjauksen hyväksyminen ja hylkääminen vaativat ihmisen hyväksynnän; agentit voivat vain ehdottaa niitä. Vaatii Projektit-paketin. Tekijä näkee ja muokkaa vain omia kirjauksiaan; timesheets.manager näkee kaikki."
-summary = "Projektitehtäviin käytetty aika minuutteina, laskutettavuusmerkintä ja hyväksyntävaihe."
+description = "Projektien tehtäviin käytetty aika minuutteina, laskutettavuus ja hyväksyntä. Kirjauksen hyväksyminen ja hylkääminen vaativat ihmisen hyväksynnän; agentit voivat vain ehdottaa niitä. Vaatii Projektit-paketin. Tekijä näkee ja muokkaa vain omia kirjauksiaan; timesheets.manager näkee kaikki."
+summary = "Projektien tehtäviin käytetty aika, laskutettavuus ja hyväksyntä."
 
 [labels.fi.model.timesheets_entry]
 name = "Tuntikirjaus"
 plural = "Tuntikirjaukset"
-description = "Yhden henkilön yhdelle tehtävälle yhtenä päivänä käyttämä aika"
+description = "Aika, jonka yksi henkilö käytti yhteen tehtävään yhtenä päivänä"
 
 [labels.fi.model.timesheets_entry.guard]
-message = "Hyväksyttyä aikakirjausta ei voi muuttaa. Pyydä esihenkilöä kirjaamaan korjaava merkintä."
+message = "Hyväksyttyä tuntikirjausta ei voi muuttaa. Pyydä pääkäyttäjää tekemään korjaava kirjaus."
 
 [labels.fi.model.timesheets_entry.field.task_id]
 label = "Tehtävä"
-description = "Tehtävä, jota työstettiin"
+description = "Tehtävä, johon aika käytettiin"
 
 [labels.fi.model.timesheets_entry.field.worker]
 label = "Tekijä"
-description = "Työn tehneen henkilön käyttäjänimi; kirjauksen luova henkilö, ellei toisin määritetä"
+description = "Työn tehneen henkilön käyttäjätunnus; kirjauksen luonut henkilö, ellei toisin määritetä"
 
 [labels.fi.model.timesheets_entry.field.worked_on]
-label = "Työpäivä"
-description = "Päivä, jona työ tehtiin (YYYY-MM-DD)"
+label = "Päivä"
+description = "Päivä, jona työ tehtiin (VVVV-KK-PP)"
 
 [labels.fi.model.timesheets_entry.field.minutes]
-label = "Minuutit"
+label = "Aika"
 description = "Käytetty aika minuutteina"
 
 [labels.fi.model.timesheets_entry.field.billable]
@@ -37,7 +37,7 @@ description = "Mitä tehtiin"
 
 [labels.fi.model.timesheets_entry.field.cost_rate]
 label = "Tuntikustannus"
-description = "Tekijän sisäinen tuntikustannus kirjaushetkellä (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Tekijän sisäinen tuntikustannus kirjaushetkellä (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.timesheets_entry.field.state]
 label = "Tila"
@@ -55,13 +55,13 @@ done = "Lähetetty hyväksyttäväksi"
 
 [labels.fi.model.timesheets_entry.action.approve]
 label = "Hyväksy"
-description = "Hyväksy lähetetty tuntikirjaus (vain esihenkilö)"
-confirm = "Hyväksytäänkö tämä aikakirjaus? Sitä ei voi sen jälkeen muuttaa."
+description = "Hyväksy hyväksyttäväksi lähetetty tuntikirjaus (vain pääkäyttäjä)"
+confirm = "Hyväksytäänkö tämä tuntikirjaus? Sitä ei voi sen jälkeen muuttaa."
 done = "Hyväksytty"
 
 [labels.fi.model.timesheets_entry.action.reject]
 label = "Hylkää"
-description = "Palauta lähetetty tuntikirjaus luonnokseksi (vain esihenkilö)"
+description = "Palauta hyväksyttäväksi lähetetty tuntikirjaus luonnokseksi (vain pääkäyttäjä)"
 done = "Palautettu luonnokseksi"
 
 [labels.fi.model.timesheets_entry.filter.mine]

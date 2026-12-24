@@ -1,7 +1,7 @@
 [labels.fi.module]
 name = "Kenttähuolto"
-description = "Asiakkaiden luona tehtävät työtehtävät asentajan hoitamina: ajoitettu, matkalla, käynnissä, valmis tai peruutettu. Tehtävään kirjataan asiakas, kohde, asentaja, suunniteltu päivä ja alkuaika, käytetyt osat ja tarvitseeko asiakas kuitata työ. Kohteen osoite ja yhteystiedot ovat henkilötietoja. Vaatii Henkilöstö- ja Tuotteet-paketit."
-summary = "Asiakkaiden luona tehtävät työtehtävät asentajan hoitamina, käytetyt osat ja asiakkaan kuittausmerkintä."
+description = "Asiakkaan luona tehtävät työt, jotka asentaja hoitaa: ajoitettu, matkalla, käynnissä, valmis tai peruutettu. Tehtävään kirjataan asiakas, kohde, asentaja, suunniteltu päivä ja alkamisaika (minuutteina keskiyöstä), käytetyt varaosat ja se, pitääkö asiakkaan kuitata työ. Kohteen osoite ja yhteystiedot ovat henkilötietoja. Vaatii Henkilöstö- ja Tuotteet-paketit."
+summary = "Asiakkaan luona tehtävät asentajan työt, käytetyt varaosat ja asiakkaan kuittaus."
 
 [labels.fi.model.field_service_job]
 name = "Työtehtävä"
@@ -9,7 +9,7 @@ plural = "Työtehtävät"
 description = "Asiakkaan luona tehtävä työtehtävä"
 
 [labels.fi.model.field_service_job.guard]
-message = "Valmista tai peruttua työtä ei voi muuttaa. Ajoita sen sijaan jatkotyö."
+message = "Valmista tai peruutettua työtehtävää ei voi muuttaa. Tee sen sijaan uusi jatkotehtävä."
 
 [labels.fi.model.field_service_job.field.name]
 label = "Nimi"
@@ -28,28 +28,28 @@ label = "Kohteen osoite"
 description = "Katuosoite, jossa työ tehdään; usein yksityishenkilön koti"
 
 [labels.fi.model.field_service_job.field.site_city]
-label = "Kohteen kaupunki"
-description = "Kohteen kaupunki"
+label = "Kohteen paikkakunta"
+description = "Paikkakunta, jossa kohde on"
 
 [labels.fi.model.field_service_job.field.site_postcode]
 label = "Kohteen postinumero"
-description = "Kohteen postinumero"
+description = "Kohteen osoitteen postinumero"
 
 [labels.fi.model.field_service_job.field.site_country]
 label = "Kohteen maa"
-description = "Kohteen maa"
+description = "Maa, jossa kohde on"
 
 [labels.fi.model.field_service_job.field.site_contact_name]
-label = "Kohteen yhteyshenkilö"
+label = "Yhteyshenkilö kohteessa"
 description = "Kohteessa tavattavan henkilön nimi"
 
 [labels.fi.model.field_service_job.field.site_contact_phone]
-label = "Kohteen yhteyspuhelin"
+label = "Puhelin kohteessa"
 description = "Kohteessa tavattavan henkilön puhelinnumero"
 
 [labels.fi.model.field_service_job.field.technician_id]
 label = "Asentaja"
-description = "Työtehtävään määrätty asentaja"
+description = "Tehtävälle valittu asentaja"
 
 [labels.fi.model.field_service_job.field.priority]
 label = "Prioriteetti"
@@ -63,18 +63,18 @@ urgent = "Kiireellinen"
 
 [labels.fi.model.field_service_job.field.description]
 label = "Kuvaus"
-description = "Mitä on tehtävä ja mitä asiakas ilmoitti"
+description = "Mitä pitää tehdä ja mitä asiakas kertoi"
 
 [labels.fi.model.field_service_job.field.scheduled_on]
-label = "Ajoitettu päivä"
-description = "Käynnin suunniteltu päivä (YYYY-MM-DD)"
+label = "Päivä"
+description = "Käynnin suunniteltu päivä (VVVV-KK-PP)"
 
 [labels.fi.model.field_service_job.field.scheduled_start_minute]
-label = "Suunniteltu alkuminuutti"
+label = "Alkaa"
 description = "Suunniteltu alkamisaika minuutteina keskiyöstä (540 tarkoittaa kello 9.00)"
 
 [labels.fi.model.field_service_job.field.planned_minutes]
-label = "Suunnitellut minuutit"
+label = "Suunniteltu aika"
 description = "Suunniteltu kesto minuutteina"
 
 [labels.fi.model.field_service_job.field.signature_required]
@@ -82,16 +82,16 @@ label = "Allekirjoitus vaaditaan"
 description = "Pitääkö asiakkaan kuitata työ, ennen kuin se katsotaan valmiiksi"
 
 [labels.fi.model.field_service_job.field.signed_by]
-label = "Allekirjoittanut"
+label = "Allekirjoittaja"
 description = "Työn kuitanneen henkilön nimi"
 
 [labels.fi.model.field_service_job.field.signed_on]
-label = "Allekirjoitettu"
-description = "Päivä, jona asiakas kuittasi työn (YYYY-MM-DD)"
+label = "Allekirjoituspäivä"
+description = "Päivä, jona asiakas kuittasi työn (VVVV-KK-PP)"
 
 [labels.fi.model.field_service_job.field.work_report]
 label = "Työraportti"
-description = "Mitä tehtiin, asentajan kirjoittamana"
+description = "Mitä tehtiin; asentaja kirjoittaa tämän"
 
 [labels.fi.model.field_service_job.field.state]
 label = "Tila"
@@ -115,27 +115,27 @@ description = "Asentaja on saapunut ja aloittanut työn"
 done = "Työ aloitettu"
 
 [labels.fi.model.field_service_job.action.complete]
-label = "Merkitse työ valmiiksi"
-description = "Päätä työtehtävä; jos allekirjoitus vaaditaan, kirjaa ensin allekirjoittaja ja allekirjoituspäivä"
-confirm = "Merkitäänkö tämä työ valmiiksi? Valmista työtä ei voi enää muuttaa."
-done = "Työ valmis"
+label = "Merkitse valmiiksi"
+description = "Merkitse työtehtävä valmiiksi; jos allekirjoitus vaaditaan, kirjaa ensin allekirjoittaja ja allekirjoituspäivä"
+confirm = "Merkitäänkö tämä työtehtävä valmiiksi? Valmista tehtävää ei voi enää muuttaa."
+done = "Työtehtävä valmis"
 
 [labels.fi.model.field_service_job.action.cancel]
 label = "Peruuta"
 description = "Peruuta työtehtävä, jota ei ole aloitettu"
-confirm = "Perutaanko tämä työ? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä työtehtävä? Sitä ei voi sen jälkeen muuttaa."
 
 [labels.fi.model.field_service_part]
 name = "Varaosa"
 plural = "Varaosat"
-description = "Työtehtävässä käytetty osa tai tuote"
+description = "Työtehtävässä käytetty varaosa tai tuote"
 
 [labels.fi.model.field_service_part.guard]
-message = "Valmiin tai perutun työn osia ei voi muuttaa."
+message = "Valmiin tai peruutetun työtehtävän varaosia ei voi muuttaa."
 
 [labels.fi.model.field_service_part.field.job_id]
 label = "Työtehtävä"
-description = "Työtehtävä, jossa osaa käytettiin"
+description = "Työtehtävä, jossa varaosa käytettiin"
 
 [labels.fi.model.field_service_part.field.product_id]
 label = "Tuote"
@@ -143,21 +143,21 @@ description = "Käytetty tuote"
 
 [labels.fi.model.field_service_part.field.quantity]
 label = "Määrä"
-description = "Käytettyjen yksiköiden määrä"
+description = "Käytetty määrä"
 
 [labels.fi.model.field_service_part.field.unit_price]
 label = "Yksikköhinta"
-description = "Asiakkaalta veloitettava yksikköhinta (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Asiakkaalta veloitettava yksikköhinta (valuutan pienimmässä yksikössä, esimerkiksi sentteinä); tuotteen myyntihinta, ellei toista anneta"
 
 [labels.fi.model.field_service_part.field.note]
 label = "Huomautus"
-description = "Huomautus osasta, esimerkiksi sarjanumero"
+description = "Huomautus varaosasta, esimerkiksi sarjanumero"
 
 [labels.fi.model.field_service_job.action.complete.assert.signed]
-message = "Asiakkaan on ensin kuitattava tämä työtehtävä: täytä allekirjoittaja ja päivä"
+message = "Asiakkaan on ensin kuitattava tämä työtehtävä: täytä allekirjoittaja ja allekirjoituspäivä"
 
 [labels.fi.model.field_service_job.section.job]
-label = "Työ"
+label = "Työtehtävä"
 
 [labels.fi.model.field_service_job.section.customer_and_site]
 label = "Asiakas ja kohde"
@@ -169,7 +169,7 @@ label = "Aikataulu"
 label = "Kuittaus"
 
 [labels.fi.model.field_service_job.section.report]
-label = "Ilmoitus"
+label = "Raportti"
 
 [labels.fi.model.field_service_job.filter.today]
 label = "Tänään"
