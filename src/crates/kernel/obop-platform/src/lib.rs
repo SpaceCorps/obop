@@ -215,9 +215,6 @@ pub struct Platform {
     key_cap_usd: std::sync::Mutex<Option<f64>>,
     /// The `ALERT` lines printed so far (see `recovery`).
     alerts: std::sync::Mutex<Vec<String>>,
-    /// The instances whose key changes this process is applying right now, one thread each (see
-    /// `keys`).
-    key_guard: std::sync::Mutex<std::collections::HashSet<String>>,
     /// For each instance, the start of the debt of its key that has been alerted about (see
     /// `keys`).
     key_alerted: std::sync::Mutex<std::collections::HashMap<String, u64>>,
@@ -331,7 +328,6 @@ impl Platform {
             trial: std::sync::Mutex::new(None),
             key_cap_usd: std::sync::Mutex::new(None),
             alerts: std::sync::Mutex::default(),
-            key_guard: std::sync::Mutex::default(),
             key_alerted: std::sync::Mutex::default(),
             counts: watch::Counts::default(),
             alert_hook: std::sync::Mutex::default(),
@@ -831,6 +827,7 @@ impl Platform {
             // The new key supersedes whatever an old, refused deletion was still to remove.
             p.insert("ai_sync".into(), J::from(""));
             p.insert("ai_sync_since".into(), J::from(0u64));
+            p.insert("ai_blocked".into(), J::from(false));
             self.backend.update(TABLE, id, &p)?;
             // The subscription may have ended while the key was being made: its end asked for a
             // block when the record held no key, so the block found nothing to do. The record is
@@ -838,8 +835,18 @@ impl Platform {
             // up gets no service from this attempt: the key is blocked (the subscription ended),
             // or deleted (anything else), and the attempt stops.
             let now = self.backend.get(TABLE, id)?.ok_or("no such instance")?;
+            // The plan may have changed as well: an event that came while the key was being made
+            // found no key whose limits it could change. The key gets the limits of the plan the
+            // record has now, and the instance is started with that plan (Z46).
+            let mut plan = plan;
             match status_of(&now) {
-                "provisioning" => {}
+                "provisioning" => {
+                    let kept = now.get("plan").and_then(J::as_str).unwrap_or("");
+                    if let Some(newer) = plans::plan(kept).filter(|p| p.id != plan.id) {
+                        plan = newer;
+                        self.sync_key(id, "update");
+                    }
+                }
                 "suspended" => {
                     self.sync_key(id, "block");
                     return Err(NO_LONGER_SET_UP.into());
@@ -973,10 +980,28 @@ impl Platform {
             })
             .map(|(id, _)| id)
             .collect();
-        for id in &cancels {
+        keys + cancels.iter().filter(|id| self.settle_cancel(id)).count()
+    }
+
+    /// End the subscription the record still owes the end of. Decided and done under the lock of
+    /// the instance's events, on the record as it is then: a payment that arrives at this moment
+    /// either comes first, and nothing is owed any more (`begin_provisioning` clears it), or waits
+    /// for Stripe's answer, so a subscription that was just paid for is never ended (Z46). This
+    /// is the one call to Stripe that is made with that lock held. Only events of this instance
+    /// wait for it. True when the record still owed one.
+    fn settle_cancel(&self, id: &str) -> bool {
+        let Ok(_held) = self.event_lock(id) else {
+            return false;
+        };
+        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            return false;
+        };
+        let owed =
+            f.get("billing_sync").and_then(J::as_str) == Some("cancel") && !self.is_busy(id, &f);
+        if owed {
             self.cancel_subscription(id);
         }
-        keys + cancels.len()
+        owed
     }
 
     /// Run `reconcile` at once (what a restart left is taken up now) and then every `every`,

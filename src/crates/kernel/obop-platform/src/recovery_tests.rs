@@ -2415,3 +2415,280 @@ fn a_block_is_written_only_while_the_instance_is_still_suspended() {
         assert_eq!(owed(&r, &id), "", "{name}");
     });
 }
+
+// ---- Z46: two processes on one database ----------------------------------------------------------
+
+/// The last thing the proxy was told about whether the key is open.
+fn last_said(r: &Rig) -> &'static str {
+    key_calls(r)
+        .into_iter()
+        .rfind(|c| *c != "update")
+        .unwrap_or("nothing")
+}
+
+#[test]
+fn a_change_another_process_writes_during_a_call_reaches_the_proxy_after_that_call() {
+    each_backend(|name, r| {
+        let id = running_instance(&r);
+        sub_ends(&r.p, "acme-shop", "end1");
+        let hooked = Hooked::on(&r);
+        let other = restarted(&r);
+        // The customer pays again, and this process opens the key. While that call is on its way,
+        // the subscription ends for good, and Stripe tells the other process.
+        hooked.before("unblock", move || sub_ends(&other, "acme-shop", "end2"));
+        sub_paid(&r.p, "acme-shop", "paid1");
+        assert_eq!(
+            key_calls(&r),
+            ["block", "update", "unblock", "block"],
+            "{name}: a key that is not paid for must not stay open"
+        );
+        assert_eq!(status(&r.p, &id), "suspended", "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+        assert_eq!(num(&r.p, &id, "ai_lease_until"), 0, "{name}: let go of");
+    });
+}
+
+#[test]
+fn a_holder_that_was_held_up_for_longer_than_its_lease_has_the_right_state_said_again() {
+    each_backend(|name, r| {
+        r.p.set_clock(T0);
+        let id = running_instance(&r);
+        sub_ends(&r.p, "acme-shop", "end1");
+        let fence = num(&r.p, &id, "ai_fence");
+        let hooked = Hooked::on(&r);
+        let other = restarted(&r);
+        // This process is stopped in the middle of opening the key. Its lease runs out, and
+        // another one takes the key over and blocks it. Then this one goes on, and its old call
+        // arrives last.
+        let late = other.clone();
+        hooked.before("unblock", move || {
+            late.set_clock(T0 + keys::KEY_LEASE_SECS);
+            sub_ends(&late, "acme-shop", "end2");
+        });
+        sub_paid(&r.p, "acme-shop", "paid1");
+        assert_eq!(
+            key_calls(&r),
+            ["block", "update", "block", "unblock", "block"],
+            "{name}: the late call is not the last word"
+        );
+        assert_eq!(owed(&r, &id), "", "{name}");
+        // Three holds since: this one, the other process, and the one that said it again.
+        assert_eq!(num(&r.p, &id, "ai_fence"), fence + 3, "{name}");
+
+        // The other way round: a late block does not shut a key that was paid for.
+        let late = other.clone();
+        r.p.set_clock(T0 + 1000);
+        sub_paid(&r.p, "acme-shop", "paid2");
+        assert_eq!(last_said(&r), "unblock", "{name}");
+        hooked.before("block", move || {
+            late.set_clock(T0 + 1000 + keys::KEY_LEASE_SECS);
+            sub_paid(&late, "acme-shop", "paid3");
+        });
+        sub_ends(&r.p, "acme-shop", "end3");
+        assert_eq!(status(&r.p, &id), "running", "{name}");
+        assert_eq!(last_said(&r), "unblock", "{name}: {:?}", key_calls(&r));
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+#[test]
+fn a_holder_that_lost_its_lease_does_not_undo_a_change_that_is_still_waiting() {
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = running_instance(&r);
+    let hooked = Hooked::on(&r);
+    // The other process takes the key over and the proxy refuses its call: the block waits.
+    // What the late holder has said again is that block and not the state before it.
+    let (p, same) = (r.p.clone(), id.clone());
+    hooked.before("update", move || {
+        p.patch(
+            &same,
+            &[
+                ("status", J::from("suspended")),
+                ("ai_sync", J::from("block")),
+                ("ai_sync_gen", J::from(40u64)),
+                ("ai_sync_since", J::from(T0 - 9)),
+                ("ai_fence", J::from(90u64)),
+            ],
+        )
+        .unwrap();
+    });
+    sub_plan(&r.p, "acme-shop", "plan1", "price_team");
+    assert_eq!(key_calls(&r), ["update"], "the key is held by the other");
+    assert_eq!(owed(&r, &id), "block");
+    assert_eq!(num(&r.p, &id, "ai_sync_gen"), 41, "owed as a new change");
+    assert_eq!(num(&r.p, &id, "ai_sync_since"), T0 - 9, "since then");
+    // The other process died: the block is applied when its lease has run out.
+    r.p.set_clock(T0 + keys::KEY_LEASE_SECS - 1);
+    assert_eq!(r.p.reconcile_keys(), 0);
+    r.p.set_clock(T0 + keys::KEY_LEASE_SECS);
+    assert_eq!(r.p.reconcile_keys(), 1);
+    assert_eq!(key_calls(&r), ["update", "block"]);
+    assert_eq!(owed(&r, &id), "");
+    assert_eq!(num(&r.p, &id, "ai_fence"), 91);
+}
+
+#[test]
+fn the_one_that_comes_second_leaves_the_key_and_the_lease_to_the_first() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = running_instance(&r);
+    r.p.patch(
+        &id,
+        &[
+            ("ai_sync", J::from("block")),
+            ("ai_sync_gen", J::from(1u64)),
+        ],
+    )
+    .unwrap();
+    // Two processes find the key free at the same moment and want the same number. The other
+    // one's write comes first.
+    let (same, fence) = (id.clone(), num(&r.p, &id, "ai_fence") + 1);
+    let until = T0 + keys::KEY_LEASE_SECS;
+    flaky.before_the_next_apply(Box::new(move |inner| {
+        let mut f = Fields::new();
+        f.insert("ai_fence".into(), J::from(fence));
+        f.insert("ai_lease_until".into(), J::from(until));
+        inner.update(TABLE, &same, &f).unwrap();
+    }));
+    assert!(!r.p.apply_key(&id));
+    assert!(key_calls(&r).is_empty(), "{:?}", key_calls(&r));
+    assert_eq!(num(&r.p, &id, "ai_fence"), fence);
+    assert_eq!(num(&r.p, &id, "ai_lease_until"), until, "it still holds it");
+}
+
+#[test]
+fn a_plan_that_changes_while_the_key_is_being_made_is_the_plan_of_the_key() {
+    each_backend(|name, r| {
+        let hooked = Hooked::on(&r);
+        let p = r.p.clone();
+        // Stripe tells of the new plan while the key is being made with the old one: there is no
+        // key yet whose limits the event could change.
+        hooked.before("generate", move || {
+            sub_plan(&p, "acme-shop", "plan1", "price_team")
+        });
+        let id = running_instance(&r);
+        assert_eq!(rec(&r.p, &id)["plan"], "team", "{name}");
+        let team = plans::plan("team").unwrap();
+        let limits: Vec<llmproxy::KeyLimits> = r
+            .proxy
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                ProxyCall::Update(_, l) => Some(l),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(limits, [r.p.key_limits(team)], "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+        let made = r.fake.created.lock().unwrap();
+        let ai = made[0].ai.as_ref().unwrap();
+        assert_eq!(
+            (ai.plan.as_str(), ai.model.as_str()),
+            ("team", team.default_model()),
+            "{name}: the instance is started with the plan it has"
+        );
+    });
+}
+
+/// Stripe with a hand on each cancellation, which runs before it is carried out.
+struct AskedToCancel {
+    inner: Arc<FakeStripe>,
+    probe: Box<dyn Fn(&str) + Send + Sync>,
+}
+
+impl billing::Billing for AskedToCancel {
+    fn checkout(&self, r: &billing::CheckoutRequest) -> Result<billing::Checkout, String> {
+        self.inner.checkout(r)
+    }
+    fn portal(&self, customer: &str, return_url: &str) -> Result<String, String> {
+        self.inner.portal(customer, return_url)
+    }
+    fn change_plan(&self, subscription: &str, plan: &str) -> Result<(), String> {
+        self.inner.change_plan(subscription, plan)
+    }
+    fn cancel(&self, subscription: &str) -> Result<(), String> {
+        (self.probe)(subscription);
+        self.inner.cancel(subscription)
+    }
+    fn verify(
+        &self,
+        header: &dyn Fn(&str) -> Option<String>,
+        body: &[u8],
+        now: u64,
+    ) -> Result<billing::Event, obop_http::platform_billing::HookError> {
+        self.inner.verify(header, body, now)
+    }
+    fn public_url(&self) -> String {
+        self.inner.public_url()
+    }
+}
+
+#[test]
+fn a_subscription_that_is_paid_for_at_the_last_moment_is_not_cancelled() {
+    each_backend(|name, r| {
+        // Two instances whose delayed payment failed: both subscriptions are to be ended.
+        let waiting = |slug: &str| {
+            let (i, _) =
+                r.p.create_instance_with(&r.tok, slug, "business", 2, true)
+                    .unwrap();
+            let sub = json!(format!("sub_{slug}"));
+            r.p.patch(
+                &i.id,
+                &[
+                    ("stripe_subscription", sub),
+                    ("billing_sync", J::from("cancel")),
+                ],
+            )
+            .unwrap();
+            i.id
+        };
+        let ids = [
+            ("one-shop", waiting("one-shop")),
+            ("two-shop", waiting("two-shop")),
+        ];
+        // While Stripe is asked to end the first, no event of that instance can be applied, and
+        // the money for the other one arrives.
+        let paid = Arc::new(std::sync::Mutex::new(None::<&'static str>));
+        let (p, seen, both) = (r.p.clone(), paid.clone(), ids.clone());
+        r.p.set_billing(Some(Arc::new(AskedToCancel {
+            inner: r.stripe.clone(),
+            probe: Box::new(move |sub| {
+                let at = both.iter().position(|(n, _)| sub == format!("sub_{n}"));
+                let (mine, other) = (&both[at.unwrap()], &both[1 - at.unwrap()]);
+                let held =
+                    obop_storage::with_lock_wait(std::time::Duration::from_millis(50), || {
+                        p.event_lock(&mine.1).is_err()
+                    });
+                assert!(held, "an event could be applied during the cancellation");
+                if seen.lock().unwrap().is_none() {
+                    sub_paid(&p, other.0, "paid");
+                    *seen.lock().unwrap() = Some(other.0);
+                }
+            }),
+        })));
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}: one of the two");
+        let paid = paid.lock().unwrap().unwrap();
+        let ended: Vec<String> = r
+            .stripe
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                StripeCall::Cancel(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ended.len(), 1, "{name}: {ended:?}");
+        assert_ne!(ended[0], format!("sub_{paid}"), "{name}: it was just paid");
+        for (slug, id) in &ids {
+            if *slug == paid {
+                until("running", || status(&r.p, id) == "running");
+                idle(&r.p, id);
+            } else {
+                assert_eq!(status(&r.p, id), "awaiting_payment", "{name}");
+            }
+        }
+    });
+}
