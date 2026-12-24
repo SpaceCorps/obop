@@ -26,7 +26,7 @@ vi.mock("../data.tsx", () => ({
 
 const service = (id: string, engine: string) => ({
   id,
-  name: id === "ai_model" ? "AI assistant (model)" : "Webhook (send)",
+  name: id === "ai_model" ? "AI model service" : "Webhook (send)",
   category: "generic",
   maturity: "generic_adapter",
   engine,
@@ -64,7 +64,7 @@ beforeEach(async () => {
   provideCatalogue("en", {});
   await setLanguage("en", false);
   world.tables = {
-    connector_provider: [service("ai_model", "assistant"), service("webhook_out", "webhook_out")],
+    connector_provider: [service("ai_model", "ai_model"), service("webhook_out", "webhook_out")],
     egress_policy: [{ id: "instance", require_dpa: true }],
   };
   container = document.createElement("div");

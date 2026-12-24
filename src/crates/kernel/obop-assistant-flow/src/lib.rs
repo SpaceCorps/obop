@@ -24,7 +24,7 @@ use serde_json::{Map, Value as J, json};
 /// the administrator's word about it.
 pub const PROVIDER: &str = "ai_model";
 /// What the catalogue calls it.
-pub const NAME: &str = "AI assistant (model)";
+pub const NAME: &str = "AI model service";
 
 /// The model whose text goes to the service, in the log.
 const MESSAGE: &str = "ai_message";

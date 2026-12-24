@@ -45,7 +45,7 @@ browse = "Lecture à la demande"
 mail = "Envoi d’e-mails"
 native = "Natif (module du build)"
 storage = "Stockage de fichiers"
-assistant = "Assistant IA"
+ai_model = "Modèle d’IA"
 none = "Aucun"
 
 [labels.fr.model.connector_provider.field.auth_kind]
@@ -498,11 +498,11 @@ description = "Journal en ajout seul de chaque flux : quand, quoi, combien, quel
 
 [labels.fr.model.data_flow_log.field.connection]
 label = "Connexion"
-description = "La connexion à laquelle appartient le flux ; vide pour l’assistant IA, qui n’en a pas"
+description = "La connexion à laquelle appartient le flux ; vide pour une question au service de modèle d’IA, qui n’en a pas"
 
 [labels.fr.model.data_flow_log.field.owner_user]
 label = "Propriétaire"
-description = "Propriétaire de la connexion, ou la personne qui a interrogé l’assistant IA"
+description = "Propriétaire de la connexion, ou la personne dont la question est allée au service de modèle d’IA"
 
 [labels.fr.model.data_flow_log.field.at]
 label = "Date et heure"
@@ -735,6 +735,7 @@ github_webhook = "GitHub (webhook entrant)"
 google_drive = "Google Drive (parcourir et ajouter des documents)"
 s3_storage = "Stockage S3 (fichiers envoyés)"
 microsoft_files = "Stockage Microsoft 365 (fichiers envoyés)"
+ai_model = "Service de modèle d’IA"
 postmark = "Postmark (envoi d’e-mails)"
 sendgrid = "SendGrid (envoi d’e-mails)"
 mailgun = "Mailgun (envoi d’e-mails)"

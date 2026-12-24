@@ -45,7 +45,7 @@ browse = "Luku tarvittaessa"
 mail = "Sähköpostin lähetys"
 native = "Natiivi (koontiversion moduuli)"
 storage = "Tiedostojen tallennus"
-assistant = "Tekoälyavustaja"
+ai_model = "Tekoälymalli"
 none = "Ei mitään"
 
 [labels.fi.model.connector_provider.field.auth_kind]
@@ -498,11 +498,11 @@ description = "Vain lisättävä loki jokaisesta virtauksesta: milloin, mitä, k
 
 [labels.fi.model.data_flow_log.field.connection]
 label = "Yhteys"
-description = "Yhteys, jolle virtaus kuuluu; tyhjä tekoälyavustajalla, jolla ei ole yhteyttä"
+description = "Yhteys, jolle virtaus kuuluu; tyhjä, kun kysymys meni tekoälymallin palveluun, jolla ei ole yhteyttä"
 
 [labels.fi.model.data_flow_log.field.owner_user]
 label = "Omistaja"
-description = "Yhteyden omistaja tai henkilö, joka kysyi tekoälyavustajalta"
+description = "Yhteyden omistaja tai henkilö, jonka kysymys meni tekoälymallin palveluun"
 
 [labels.fi.model.data_flow_log.field.at]
 label = "Aika"
@@ -735,6 +735,7 @@ github_webhook = "GitHub (saapuva webhook)"
 google_drive = "Google Drive (selaa ja lisää asiakirjoja)"
 s3_storage = "S3-tallennus (ladatut tiedostot)"
 microsoft_files = "Microsoft 365 -tallennus (ladatut tiedostot)"
+ai_model = "Tekoälymallin palvelu"
 postmark = "Postmark (sähköpostin lähetys)"
 sendgrid = "SendGrid (sähköpostin lähetys)"
 mailgun = "Mailgun (sähköpostin lähetys)"

@@ -74,13 +74,13 @@ const SWITCHED_OFF: Words = [
 ];
 /// Said when the instance requires an agreement and the saved policy records none.
 const NO_AGREEMENT: Words = [
-    "Nothing was sent to the AI service: this instance requires an agreement with it, and none is recorded. An administrator records it in Connectors, under Services.",
-    "An den KI-Dienst wurde nichts gesendet: Diese Instanz verlangt eine Vereinbarung mit ihm, und es ist keine hinterlegt. Ein Administrator hinterlegt sie in Konnektoren unter Dienste.",
-    "Rien n’a été envoyé au service d’IA : cette instance exige un accord avec lui, et aucun n’est enregistré. Un administrateur l’enregistre dans Connecteurs, sous Services.",
-    "Nic nie wysłano do usługi AI: ta instancja wymaga umowy z tą usługą, a żadnej nie zapisano. Administrator zapisuje ją w aplikacji Konektory, w sekcji Usługi.",
-    "Tekoälypalveluun ei lähetetty mitään: tämä instanssi edellyttää sopimusta sen kanssa, eikä sellaista ole kirjattu. Ylläpitäjä kirjaa sen Liittimet-sovelluksen Palvelut-kohdassa.",
-    "Inget skickades till AI-tjänsten: den här instansen kräver ett avtal med den, och inget är registrerat. En administratör registrerar det i Kopplingar, under Tjänster.",
-    "No se ha enviado nada al servicio de IA: esta instancia exige un acuerdo con él y no hay ninguno registrado. Un administrador lo registra en Conectores, en Servicios.",
+    "Nothing was sent to the AI service: this instance requires an agreement with it, and none is recorded. An administrator records it in Connectors, under Catalog.",
+    "An den KI-Dienst wurde nichts gesendet: Diese Instanz verlangt eine Vereinbarung mit ihm, und es ist keine hinterlegt. Ein Administrator hinterlegt sie in Konnektoren unter Katalog.",
+    "Rien n’a été envoyé au service d’IA : cette instance exige un accord avec lui, et aucun n’est enregistré. Un administrateur l’enregistre dans Connecteurs, sous Catalogue.",
+    "Nic nie wysłano do usługi AI: ta instancja wymaga umowy z tą usługą, a żadnej nie zapisano. Administrator zapisuje ją w aplikacji Konektory, w sekcji Katalog.",
+    "Tekoälypalveluun ei lähetetty mitään: tämä instanssi edellyttää sopimusta sen kanssa, eikä sellaista ole kirjattu. Ylläpitäjä kirjaa sen Liittimet-sovelluksen Luettelo-kohdassa.",
+    "Inget skickades till AI-tjänsten: den här instansen kräver ett avtal med den, och inget är registrerat. En administratör registrerar det i Kopplingar, under Katalog.",
+    "No se ha enviado nada al servicio de IA: esta instancia exige un acuerdo con él y no hay ninguno registrado. Un administrador lo registra en Conectores, en Catálogo.",
 ];
 /// Said when the instance is EU only and nobody says that the service is in the EU.
 const NOT_IN_EU: Words = [

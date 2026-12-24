@@ -57,7 +57,7 @@ options = [
   "mail",
   "native",
   "storage",
-  "assistant",
+  "ai_model",
   "none",
 ]
 
@@ -675,14 +675,14 @@ write_group = "connectors.admin"
 
 [[model.field]]
 name = "connection"
-description = "The connection the flow belongs to; empty for the AI assistant, which has none"
+description = "The connection the flow belongs to; empty for a question to the AI model service, which has none"
 class = "none"
 kind = "ref"
 to = "connection"
 
 [[model.field]]
 name = "owner_user"
-description = "Owner of the connection, or the person who asked the AI assistant"
+description = "Owner of the connection, or the person whose question went to the AI model service"
 class = "internal"
 personal_data = true
 

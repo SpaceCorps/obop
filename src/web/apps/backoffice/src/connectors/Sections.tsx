@@ -190,7 +190,7 @@ export function PreviewPage() {
   const [model, setModel] = useState("");
   const list = (providers.rows as unknown as Provider[]).filter(
     (p) =>
-      p.maturity !== "definition_only" && p.direction !== "inbound" && p.engine !== "assistant",
+      p.maturity !== "definition_only" && p.direction !== "inbound" && p.engine !== "ai_model",
   );
   const chosen = list.find((p) => p.id === provider) ?? list[0];
   const models = useMemo(() => [...d.models.values()], [d.models]);

@@ -2553,7 +2553,7 @@ fn the_assistants_model_service_is_listed_with_the_other_recipients() {
     // The server is set to no model service: the entry is there, and nothing else says a word.
     assert_eq!(
         (&entry()["engine"], &entry()["enabled"]),
-        (&json!("assistant"), &json!(false))
+        (&json!("ai_model"), &json!(false))
     );
     assert_eq!(
         ok(&e, &admin(), "processing_register.list", json!({})),

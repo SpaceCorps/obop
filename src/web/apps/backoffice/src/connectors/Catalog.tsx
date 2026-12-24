@@ -63,7 +63,7 @@ function PolicyDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useWorded();
   // The assistant's service has no connections: nobody connects an account of their own to it.
-  const assistant = provider.engine === "assistant";
+  const assistant = provider.engine === "ai_model";
   const rules = useRows("egress_policy").rows[0] as { require_dpa?: boolean } | undefined;
   async function save() {
     setBusy(true);
@@ -252,7 +252,7 @@ export function Catalog({
             const usable = p.maturity !== "definition_only";
             // Google Drive has a page of its own, and the assistant's service is named by the
             // server's settings: neither is connected with the wizard.
-            const connects = p.engine !== "browse" && p.engine !== "assistant";
+            const connects = p.engine !== "browse" && p.engine !== "ai_model";
             return (
               <li key={p.id} className="cx-card" data-provider={p.id}>
                 <header>

@@ -46,7 +46,7 @@ fn ids(providers: &[obop_connectors::catalog::Provider]) -> Vec<&'static str> {
 fn connectable(providers: &[obop_connectors::catalog::Provider]) -> Vec<&'static str> {
     providers
         .iter()
-        .filter(|p| p.engine != obop_connectors::Engine::Assistant)
+        .filter(|p| p.engine != obop_connectors::Engine::AiModel)
         .map(|p| p.id)
         .collect()
 }
@@ -72,7 +72,7 @@ pub const ENGINES: [&str; 10] = [
     "mail",
     "native",
     "storage",
-    "assistant",
+    "ai_model",
     "none",
 ];
 pub const AUTH_KINDS: [&str; 8] = [
@@ -268,8 +268,8 @@ pub fn models() -> Vec<ModelDef> {
             write_group: ADMIN,
             access: None,
             fields: vec![
-                F::new("connection", "The connection the flow belongs to; empty for the AI assistant, which has none", NoClass, false, USER).reference("connection"),
-                person("owner_user", "Owner of the connection, or the person who asked the AI assistant", USER),
+                F::new("connection", "The connection the flow belongs to; empty for a question to the AI model service, which has none", NoClass, false, USER).reference("connection"),
+                person("owner_user", "Owner of the connection, or the person whose question went to the AI model service", USER),
                 t("at", "When it happened", USER),
                 sel("direction", "Whether data went out or came in", USER, &["outbound", "inbound"]),
                 t("model", "The model the records belong to", USER),

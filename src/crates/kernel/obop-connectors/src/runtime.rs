@@ -944,7 +944,7 @@ impl Runtime {
             | Engine::Mail
             | Engine::Native
             | Engine::Storage
-            | Engine::Assistant
+            | Engine::AiModel
             | Engine::None => {
                 return Err(format!("{} has nothing to send", p.name));
             }
@@ -1672,7 +1672,7 @@ impl Runtime {
                     p.sessions.len()
                 ));
             }
-            Engine::Assistant => return Err("the assistant has no connection to test".into()),
+            Engine::AiModel => return Err("the assistant has no connection to test".into()),
             Engine::None => return Err("this provider is a definition only; nothing runs".into()),
         }
         Ok(json!({"ok": true, "checks": notes}))

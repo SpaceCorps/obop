@@ -2,6 +2,10 @@
 .cx .content.pad {
   padding: var(--space-5);
 }
+/* The notice of an instance that calls nobody (outbound.tsx) stands above every page of the app. */
+.cx .content.pad > .notice:not(:last-child) {
+  margin-block-end: var(--space-5);
+}
 .cx-page {
   display: flex;
   flex-direction: column;

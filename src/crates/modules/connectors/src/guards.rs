@@ -410,7 +410,7 @@ fn normalise(
                 provider.name
             ));
         }
-        if provider.engine == obop_connectors::Engine::Assistant {
+        if provider.engine == obop_connectors::Engine::AiModel {
             return Err(format!(
                 "{} has nothing to connect: the server's settings name the service",
                 provider.name

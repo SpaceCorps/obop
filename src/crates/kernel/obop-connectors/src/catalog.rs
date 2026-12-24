@@ -47,9 +47,9 @@ pub enum Engine {
     /// A place for uploaded files (D113): the `files` module keeps them there when an administrator
     /// chooses it. No record is sent on events.
     Storage,
-    /// The in-app assistant asks it (D110, D117). The server's settings name the service, so there
-    /// is nothing to connect.
-    Assistant,
+    /// The model service that the in-app assistant asks (D110, D117). The server's settings name it,
+    /// so there is nothing to connect.
+    AiModel,
     /// Nothing runs.
     None,
 }
@@ -65,7 +65,7 @@ impl Engine {
             Self::Mail => "mail",
             Self::Native => "native",
             Self::Storage => "storage",
-            Self::Assistant => "assistant",
+            Self::AiModel => "ai_model",
             Self::None => "none",
         }
     }
@@ -80,7 +80,7 @@ impl Engine {
             Self::Mail,
             Self::Native,
             Self::Storage,
-            Self::Assistant,
+            Self::AiModel,
             Self::None,
         ]
         .into_iter()
@@ -93,7 +93,7 @@ impl Engine {
     pub fn calls_out(self) -> bool {
         !matches!(
             self,
-            Self::WebhookIn | Self::CsvExport | Self::Assistant | Self::None
+            Self::WebhookIn | Self::CsvExport | Self::AiModel | Self::None
         )
     }
 }
@@ -1063,7 +1063,7 @@ pub fn providers() -> Vec<Provider> {
             name: obop_assistant_flow::NAME,
             category: "generic",
             maturity: Maturity::GenericAdapter,
-            engine: Engine::Assistant,
+            engine: Engine::AiModel,
             auth_kind: "none",
             direction: "outbound",
             max_classes: vec![NoClass, PublicDirectory, Internal],
@@ -1578,7 +1578,7 @@ mod tests {
             Engine::Browse,
             Engine::Mail,
             Engine::Storage,
-            Engine::Assistant,
+            Engine::AiModel,
             Engine::None,
         ] {
             assert_eq!(Engine::parse(e.as_str()), Some(e));

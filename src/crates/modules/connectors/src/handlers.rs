@@ -77,7 +77,7 @@ fn provider_fields(rt: &Runtime, p: &Provider) -> Fields {
     let own = provider_policy(&*rt.backend, p.id);
     // The assistant asks its service until an administrator says otherwise (D117).
     let asked = own.is_none()
-        && p.engine == obop_connectors::Engine::Assistant
+        && p.engine == obop_connectors::Engine::AiModel
         && rt.assistant().is_some_and(|s| s.on);
     let pp = own.unwrap_or_default();
     let j = |v: J| v;

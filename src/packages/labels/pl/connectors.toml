@@ -45,7 +45,7 @@ browse = "Odczyt na żądanie"
 mail = "Wysyłka e-maili"
 native = "Natywny (moduł builda)"
 storage = "Magazyn plików"
-assistant = "Asystent AI"
+ai_model = "Model AI"
 none = "Brak"
 
 [labels.pl.model.connector_provider.field.auth_kind]
@@ -498,11 +498,11 @@ description = "Dziennik tylko do dopisywania każdego przepływu: kiedy, co, ile
 
 [labels.pl.model.data_flow_log.field.connection]
 label = "Połączenie"
-description = "Połączenie, do którego należy przepływ; puste dla asystenta AI, który go nie ma"
+description = "Połączenie, do którego należy przepływ; puste dla pytania do usługi modelu AI, która go nie ma"
 
 [labels.pl.model.data_flow_log.field.owner_user]
 label = "Właściciel"
-description = "Właściciel połączenia albo osoba, która zapytała asystenta AI"
+description = "Właściciel połączenia albo osoba, której pytanie trafiło do usługi modelu AI"
 
 [labels.pl.model.data_flow_log.field.at]
 label = "Czas"
@@ -735,6 +735,7 @@ github_webhook = "GitHub (webhook przychodzący)"
 google_drive = "Google Drive (przeglądanie i dodawanie dokumentów)"
 s3_storage = "Magazyn S3 (przesłane pliki)"
 microsoft_files = "Magazyn Microsoft 365 (przesłane pliki)"
+ai_model = "Usługa modelu AI"
 postmark = "Postmark (wysyłka poczty)"
 sendgrid = "SendGrid (wysyłka poczty)"
 mailgun = "Mailgun (wysyłka poczty)"

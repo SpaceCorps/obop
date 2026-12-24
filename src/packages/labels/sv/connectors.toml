@@ -45,7 +45,7 @@ browse = "Läsning vid behov"
 mail = "Skicka e-post"
 native = "Inbyggd (modul i bygget)"
 storage = "Fillagring"
-assistant = "AI-assistent"
+ai_model = "AI-modell"
 none = "Ingen"
 
 [labels.sv.model.connector_provider.field.auth_kind]
@@ -498,11 +498,11 @@ description = "Logg som bara kan utökas över varje flöde: när, vad, hur mån
 
 [labels.sv.model.data_flow_log.field.connection]
 label = "Anslutning"
-description = "Anslutningen som flödet tillhör; tomt för AI-assistenten, som inte har någon"
+description = "Anslutningen som flödet tillhör; tomt för en fråga till AI-modelltjänsten, som inte har någon"
 
 [labels.sv.model.data_flow_log.field.owner_user]
 label = "Ägare"
-description = "Anslutningens ägare, eller personen som frågade AI-assistenten"
+description = "Anslutningens ägare, eller personen vars fråga gick till AI-modelltjänsten"
 
 [labels.sv.model.data_flow_log.field.at]
 label = "Tidpunkt"
@@ -735,6 +735,7 @@ github_webhook = "GitHub (inkommande webhook)"
 google_drive = "Google Drive (bläddra och lägg till dokument)"
 s3_storage = "S3-lagring (uppladdade filer)"
 microsoft_files = "Microsoft 365-lagring (uppladdade filer)"
+ai_model = "AI-modelltjänst"
 postmark = "Postmark (skicka e-post)"
 sendgrid = "SendGrid (skicka e-post)"
 mailgun = "Mailgun (skicka e-post)"
