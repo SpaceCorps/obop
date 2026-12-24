@@ -159,7 +159,7 @@ label = "Kuvake"
 description = "Sisäänrakennetun kuvakkeen nimi"
 
 [labels.fi.model.module.field.maturity]
-label = "Kypsyys"
+label = "Valmiusaste"
 description = "stable, beta tai experimental"
 
 [labels.fi.model.module.field.requires_core]
@@ -255,7 +255,7 @@ label = "Kuvake"
 description = "Sisäänrakennetun kuvakkeen nimi"
 
 [labels.fi.model.marketplace_listing.field.maturity]
-label = "Kypsyys"
+label = "Valmiusaste"
 description = "stable, beta tai experimental"
 
 [labels.fi.model.marketplace_listing.field.requires_core]

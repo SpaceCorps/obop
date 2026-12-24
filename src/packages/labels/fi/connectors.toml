@@ -25,7 +25,7 @@ calendar_contacts = "Kalenteri ja yhteystiedot"
 automation = "Automaatio"
 
 [labels.fi.model.connector_provider.field.maturity]
-label = "Kypsyys"
+label = "Valmiusaste"
 description = "Kuinka valmis se on: toimii, yleissovitin tai vain määritelmä"
 
 [labels.fi.model.connector_provider.field.maturity.options]
