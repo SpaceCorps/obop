@@ -140,6 +140,43 @@ export function dependencyLine(
   return parts.join(" · ");
 }
 
+/**
+ * What a row is found by on this page: its id, but for a package whose id a built-in module has
+ * taken (D121). That id names the built-in module, so the package has a key of its own (no module
+ * id has a `.`) and both can be listed, opened and called by their own names.
+ */
+export function keyOf(r: Pick<Row, "id" | "taken">): string {
+  return r.taken ? `${r.id}.package` : r.id;
+}
+
+/**
+ * The installed rows as this page shows them. A new version can bring a built-in module with the id
+ * of an installed package: the server lists both and does not load the package, nor what needs it.
+ * Such a package is marked, and what needs it (a requirement that the built-in module does not
+ * meet) points at the package and not at the built-in module.
+ */
+export function markTaken(rows: Row[]): Row[] {
+  const builtin = new Set(rows.filter((r) => r.source === "builtin").map((r) => r.id));
+  const taken = new Map(
+    rows.filter((r) => r.source !== "builtin" && builtin.has(r.id)).map((r) => [r.id, r]),
+  );
+  if (taken.size === 0) return rows;
+  const marked = rows.map((r) => ({
+    ...r,
+    taken: taken.get(r.id) === r,
+    dependencies: r.dependencies.map((d): Dep => {
+      const pack = d.satisfied ? undefined : taken.get(d.id);
+      if (!pack) return d;
+      const id = keyOf({ id: d.id, taken: true });
+      return { ...d, id, name: pack.name, kind: "missing", installed_version: null };
+    }),
+  }));
+  return marked.map((r) => ({
+    ...r,
+    dependents: marked.filter((o) => o.dependencies.some((d) => d.id === keyOf(r))).map(keyOf),
+  }));
+}
+
 export type SortKey = "name" | "recent" | "needed";
 
 export function sortRows(rows: Row[], key: SortKey, nameOf: (r: Row) => string): Row[] {
@@ -273,12 +310,17 @@ export type GraphEdge = { from: string; to: string; requirement: string; satisfi
  * connects are left out to keep the picture about relationships.
  */
 export function graphOf(rows: Row[]): { nodes: GraphNode[]; edges: GraphEdge[]; layers: number } {
-  const byId = new Map(rows.map((r) => [r.id, r]));
+  const byId = new Map(rows.map((r) => [keyOf(r), r]));
   const edges: GraphEdge[] = [];
   for (const r of rows)
     for (const d of r.dependencies)
       if (byId.has(d.id))
-        edges.push({ from: r.id, to: d.id, requirement: d.requirement, satisfied: d.satisfied });
+        edges.push({
+          from: keyOf(r),
+          to: d.id,
+          requirement: d.requirement,
+          satisfied: d.satisfied,
+        });
   const linked = new Set(edges.flatMap((e) => [e.from, e.to]));
   const layerOf = new Map<string, number>();
   const layer = (id: string, seen: string[] = []): number => {
@@ -292,7 +334,7 @@ export function graphOf(rows: Row[]): { nodes: GraphNode[]; edges: GraphEdge[]; 
     return l;
   };
   const nodes: GraphNode[] = [];
-  const ids = rows.filter((r) => linked.has(r.id) || r.source !== "builtin").map((r) => r.id);
+  const ids = rows.map(keyOf).filter((k) => linked.has(k) || byId.get(k)!.source !== "builtin");
   const top = Math.max(0, ...ids.map((id) => layer(id)));
   // Within a column, sit each module near what it needs (the mean row of its dependencies in the
   // columns before), so lines cross less; the first column is alphabetical.

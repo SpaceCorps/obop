@@ -675,6 +675,49 @@ const IMPORT_RULES: Rule[] = [
   ],
 ];
 
+/** What a person can do about a package whose id or model name this version has taken (D121). */
+const takenRemedy = () =>
+  t(
+    "So the package is not loaded; what it stored is kept. If you do not need it, uninstall it. To go on using it, go back to the version you came from, install it there under another id, copy its records, delete the old ones and uninstall it, then update again. The steps are in docs/DEPLOY.md, “When a new version takes a name of yours”.",
+  );
+const idTaken = (id: string) => t("This version has a built-in module with the id {id}.", { id });
+const modelTaken = (model: string) =>
+  t("This version keeps the model name {model} for its own records.", { model });
+
+/**
+ * Why an installed package is not loaded (`module.not_loaded`), in English too: the server's words
+ * are the second half of a line in its log. Ids are shown as they are, because the title of such an
+ * id is the built-in module's now and not the package's.
+ */
+const NOT_LOADED_RULES: Rule[] = [
+  [
+    /^its id `(\w+)` is the id of a built-in module of this version of /,
+    (m) => `${idTaken(m[1]!)} ${takenRemedy()}`,
+  ],
+  [
+    /^it declares a model named `(\w+)`, which this version of \w+ keeps for /,
+    (m) => `${modelTaken(m[1]!)} ${takenRemedy()}`,
+  ],
+  [/^a built-in module of this version of \w+ has the id `(\w+)`$/, (m) => idTaken(m[1]!)],
+  [/^this version of \w+ has taken the name of its model `(\w+)`$/, (m) => modelTaken(m[1]!)],
+  [
+    /^it needs the package (\w+), which is not loaded: (.+)$/s,
+    (m) =>
+      t("It needs the package {package}, which is not loaded either. {reason}", {
+        package: m[1]!,
+        reason: serverMessage(m[2]!),
+      }),
+  ],
+  [
+    /^it needs the module (\w+), which is compiled in and switched off; /,
+    (m) =>
+      t(
+        "It needs the module {module}, which is switched off. Whoever runs the server can add {module} to the list of optional modules.",
+        { module: m[1]! },
+      ),
+  ],
+];
+
 /**
  * The refusal of an assertion without the engine's suffix: the server writes
  * `<message> (assertion <expression> failed)` (B12), or `<message> (rule <key> failed)` for a
@@ -725,7 +768,7 @@ export function serverMessage(raw: string | undefined | null): string {
   const rows = invalidRows(raw);
   if (rows) return rows;
   const text = withoutAssertion(raw);
-  for (const [re, fn] of [...FIELD_RULES, ...GUARD_RULES, ...IMPORT_RULES]) {
+  for (const [re, fn] of [...FIELD_RULES, ...GUARD_RULES, ...IMPORT_RULES, ...NOT_LOADED_RULES]) {
     const m = re.exec(text);
     if (m) return fn(m);
   }

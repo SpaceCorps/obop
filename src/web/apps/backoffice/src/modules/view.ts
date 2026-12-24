@@ -6,6 +6,7 @@ import { useModules, type Loaded } from "./data.ts";
 import type { CardActions } from "./ModuleCard.tsx";
 import type { PlanRequest } from "./PlanDialog.tsx";
 import { modulesHref } from "./route.ts";
+import { keyOf } from "./status.ts";
 import type { ModulesRoute, Row } from "./types.ts";
 
 export type Dialog =
@@ -56,7 +57,7 @@ export function useModulesView(opts: {
   const rowsById = useMemo(() => {
     const m = new Map<string, Row>();
     for (const r of data.market) m.set(r.id, r);
-    for (const r of data.installed) m.set(r.id, r);
+    for (const r of data.installed) m.set(keyOf(r), r);
     return m;
   }, [data.installed, data.market]);
   const nameOf = useCallback(
@@ -68,7 +69,7 @@ export function useModulesView(opts: {
   );
   const descriptionOf = useCallback(
     (r: Row) => {
-      const m = meta.find((x) => x.id === r.id);
+      const m = meta.find((x) => x.id === keyOf(r));
       return (m && describeFor(m)) || r.description;
     },
     [meta],
@@ -77,7 +78,7 @@ export function useModulesView(opts: {
   /** The card summary in the active language: the module's translation, else the English one. */
   const summaryOf = useCallback(
     (r: Row) => {
-      const m = meta.find((x) => x.id === r.id);
+      const m = meta.find((x) => x.id === keyOf(r));
       const hit = m?.summaries?.[getLang()] ?? m?.summaries?.[getLang().split("-")[0]!];
       return (typeof hit === "string" && hit.trim() ? hit : "") || r.summary;
     },
@@ -89,7 +90,7 @@ export function useModulesView(opts: {
   // who installed it) are added to its marketplace row so the panel shows everything known.
   const selected = useMemo(() => {
     if (!route.id) return null;
-    const inst = data.installed.find((r) => r.id === route.id);
+    const inst = data.installed.find((r) => keyOf(r) === route.id);
     const mkt = data.market.find((r) => r.id === route.id);
     if (route.tab === "marketplace" && mkt) {
       return {
