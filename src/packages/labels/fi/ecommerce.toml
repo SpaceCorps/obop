@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Verkkokauppa"
-description = "Verkkokauppa: tuoteryhmät, tuotesivut käännöksineen, toimitustavat, alennuskoodit ja verkkotilaukset. Kun julkinen sivusto on käytössä, asiakkaat tilaavat ilman tiliä. Palvelin laskee hinnat, alennukset ja verot ja vähentää varastosaldon. Maksu tilisiirrolla, kortilla (Stripe Checkout) tai esittelynä. Hyvityksen hyväksyy pääkäyttäjä. Asiakastiedot eivät ole koskaan julkisia. Vaatii Tuotteet-paketin."
+description = "Verkkokauppa: tuoteryhmät, tuotesivut käännöksineen, toimitustavat, alennuskoodit ja verkkotilaukset. Kun julkinen sivusto on käytössä, asiakkaat tilaavat ilman tiliä. Palvelin laskee hinnat, alennukset ja verot ja vähentää varastosaldon. Maksu tilisiirrolla, kortilla (Stripe Checkout) tai esittelynä. Hyvityksen hyväksyy pääkäyttäjä. Asiakastiedot eivät ole julkisia. Vaatii Tuotteet-paketin."
 
 summary = "Verkkokauppa: tuotesivut, toimitustavat, alennuskoodit ja verkkotilaukset sekä julkinen kauppa, kun sivusto on käytössä."
 
