@@ -399,12 +399,14 @@ export type Reply =
  * stays behind (D92, docs/SIGN.md). The button "Create signing link" on a sign request is the one
  * place that shows it. No registry flag says this yet, so the back office names the model.
  * `outbound_mail` is queued only by `outbound_mail.send` (docs/spec/mail.md); the server refuses
- * its generated create and import.
+ * its generated create and import. `equipment_assignment` is written by handing an item out
+ * (`equipment_item.assign`); the package refuses one made by hand.
  */
 export const ACTION_ONLY_MODELS: ReadonlySet<string> = new Set([
   "sign_link",
   "sign_copy_link",
   "outbound_mail",
+  "equipment_assignment",
 ]);
 
 /** Turn off the generic New and Import of the models in `ACTION_ONLY_MODELS`, and remember the right. */

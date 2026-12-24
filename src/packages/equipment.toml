@@ -2,7 +2,7 @@
 id = "equipment"
 version = "0.1.0"
 name = "Equipment"
-description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost. Needs the Human Resources package."
+description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Needs the Human Resources package."
 author = "SpaceCorps"
 summary = "Company devices, who holds them, and their categories."
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost; a history of every handover."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -130,6 +130,11 @@ write_group = "equipment.manager"
   label = "Holder"
   fields = ["holder_id"]
 
+  [[model.child]]
+  model = "equipment_assignment"
+  via = "item_id"
+  shape = "lines"
+
   [[model.ui.filter]]
   label = "In stock"
   where = "state = in_stock"
@@ -187,6 +192,51 @@ write_group = "equipment.manager"
   readonly = true
 
   [[model.field]]
+  name = "current_assignment_id"
+  description = "The handover the item is out on now; empty while nobody holds it"
+  class = "internal"
+  kind = "ref"
+  to = "equipment_assignment"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # The next three are asked for by an action, copied to the handover and then reset.
+  [[model.field]]
+  name = "hour"
+  description = "The hour of the handover or the return being recorded; 12:00 unless another is chosen"
+  class = "none"
+  kind = "select"
+  options = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+  default = "12:00"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "return_condition"
+  description = "The condition of the item being taken back when it is not good: worn or damaged"
+  class = "none"
+  kind = "select"
+  options = ["worn", "damaged"]
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "damage"
+  description = "What is worn or damaged on the item being taken back"
+  class = "internal"
+  kind = "longtext"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
   name = "notes"
   description = "Free notes about the item, for example its condition"
   class = "internal"
@@ -212,12 +262,22 @@ write_group = "equipment.manager"
 
     [model.action.ui]
     primary = true
-    needs = ["holder_id"]
+    needs = ["holder_id", "hour"]
     done = "The item is handed out"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_assignment"
+    as = "handover"
+    map = { item_id = "$self.id", employee_id = "$self.holder_id", handed_over_on = "$today", handed_over_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { current_assignment_id = "$created.handover", hour = "12:00" }
 
   [[model.action]]
   name = "take_back"
-  description = "Take an item back from its holder into stock"
+  description = "Take an item in good condition back from its holder into stock"
   field = "state"
   from = "assigned"
   to = "in_stock"
@@ -225,11 +285,40 @@ write_group = "equipment.manager"
 
     [model.action.ui]
     primary = true
+    needs = ["hour"]
     done = "The item is back in stock"
 
     [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour", return_condition = "good" }
+
+    [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+
+  [[model.action]]
+  name = "take_back_damaged"
+  description = "Take a worn or damaged item back from its holder into stock, with a description of the damage"
+  field = "state"
+  from = "assigned"
+  to = "in_stock"
+  group = "equipment.user"
+
+    [model.action.ui]
+    needs = ["hour", "return_condition", "damage"]
+    done = "The item is back in stock"
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour", return_condition = "$self.return_condition", damage = "$self.damage" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00", return_condition = "$null", damage = "$null" }
 
   [[model.action]]
   name = "send_to_repair"
@@ -275,11 +364,18 @@ write_group = "equipment.manager"
   group = "equipment.user"
 
     [model.action.ui]
+    needs = ["hour"]
     done = "The item is back in stock"
 
     [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour" }
+
+    [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
 
   [[model.action]]
   name = "retire"
@@ -318,8 +414,136 @@ write_group = "equipment.manager"
   group = "equipment.user"
 
     [model.action.ui]
+    needs = ["hour"]
     done = "The item is back in stock"
 
     [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour" }
+
+    [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+
+# Written by the actions of equipment_item. Those actions write as the person who runs them, so the
+# write group is the users' own; the readonly fields, the rule and the guard keep hands off.
+[[model]]
+name = "equipment_assignment"
+description = "One handover of an item to an employee: who had it, from when to when"
+read_group = "equipment.user"
+write_group = "equipment.user"
+
+  [model.ui]
+  title = "{item_id}"
+  subtitle = "{employee_id}"
+  list = ["item_id", "employee_id", "handed_over_on", "handed_over_hour", "returned_on", "returned_hour", "return_condition"]
+  order = "handed_over_on desc, handed_over_hour desc"
+  default_view = "list"
+  menu = "reporting"
+
+  [[model.ui.section]]
+  label = "Handover"
+  fields = ["item_id", "employee_id", "handed_over_on", "handed_over_hour", "returned_on", "returned_hour", "return_condition", "damage", "note"]
+
+  [[model.ui.filter]]
+  label = "Still out"
+  where = "returned_on = null"
+
+  [[model.ui.filter]]
+  label = "Returned"
+  where = "returned_on != null"
+
+  [model.guard]
+  mutable_fields = ["returned_on", "returned_hour", "return_condition", "damage", "note"]
+  message = "The history of an item is kept as it happened. Only the condition, the damage and the note can be changed."
+
+  [[model.rule]]
+  key = "recorded_by_assign"
+  expr = "is_set(item_id) && is_set(handed_over_on)"
+  message = "A handover is recorded by assigning an item, not by hand"
+
+  [[model.rule]]
+  key = "returned_after_handover"
+  expr = "!is_set(returned_on) || returned_on > handed_over_on || (returned_on == handed_over_on && returned_hour >= handed_over_hour)"
+  message = "An item cannot come back before it was handed over: choose a later hour"
+
+  [[model.rule]]
+  key = "damage_is_described"
+  expr = 'return_condition != "worn" && return_condition != "damaged" || is_set(damage)'
+  message = "Describe what is worn or damaged"
+
+  [[model.rule]]
+  key = "only_damage_is_described"
+  expr = 'return_condition == "worn" || return_condition == "damaged" || !is_set(damage)'
+  message = "Only a worn or damaged item has a description of the damage"
+
+  [[model.field]]
+  name = "item_id"
+  description = "The item that was handed out"
+  class = "none"
+  kind = "ref"
+  to = "equipment_item"
+  readonly = true
+
+  [[model.field]]
+  name = "employee_id"
+  description = "The employee who got the item"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  readonly = true
+
+  [[model.field]]
+  name = "handed_over_on"
+  description = "The day the employee got the item"
+  class = "none"
+  kind = "date"
+  readonly = true
+
+  [[model.field]]
+  name = "handed_over_hour"
+  description = "The hour the employee got the item"
+  class = "none"
+  kind = "select"
+  options = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+  readonly = true
+
+  [[model.field]]
+  name = "returned_on"
+  description = "The day the item came back; empty while the employee still has it"
+  class = "none"
+  kind = "date"
+  readonly = true
+
+  [[model.field]]
+  name = "returned_hour"
+  description = "The hour the item came back"
+  class = "none"
+  kind = "select"
+  options = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+  readonly = true
+
+  [[model.field]]
+  name = "return_condition"
+  description = "The condition of the item when it came back: good, worn or damaged"
+  class = "none"
+  kind = "select"
+  options = ["good", "worn", "damaged"]
+
+    [model.field.ui]
+    tones = { good = "ok", worn = "warn", damaged = "bad" }
+
+  [[model.field]]
+  name = "damage"
+  description = "What was worn or damaged when the item came back; required then, and empty for a good one"
+  class = "internal"
+  kind = "longtext"
+
+  [[model.field]]
+  name = "note"
+  description = "Anything worth keeping about the handover, for example what came with the item"
+  class = "internal"
+  kind = "longtext"
