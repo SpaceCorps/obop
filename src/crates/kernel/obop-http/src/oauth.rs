@@ -642,6 +642,8 @@ struct Step {
     csrf: String,
     binder: String,
     ip: String,
+    /// The address as sign-in attempts are counted for it: an IPv6 client by its /64.
+    source: String,
     lang: &'static str,
     /// What the request read at its start; every page of the request shows this one value.
     brand: Arc<Shown>,
@@ -682,6 +684,7 @@ fn step(s: &HttpState, parts: &Parts, body: &Bytes) -> Result<Step, Box<Response
     let flow = pair(&pairs, "flow").unwrap_or("").to_string();
     let csrf = pair(&pairs, "csrf").unwrap_or("").to_string();
     let binder = cookie_value(&parts.headers, &flow_cookie_name(&base, &flow)).unwrap_or_default();
+    let ip = client_ip(s, parts);
     Ok(Step {
         o,
         base,
@@ -689,7 +692,8 @@ fn step(s: &HttpState, parts: &Parts, body: &Bytes) -> Result<Step, Box<Response
         flow,
         csrf,
         binder,
-        ip: client_ip(s, parts),
+        source: super::sso::source_bucket(&ip),
+        ip,
         lang,
         brand,
     })
@@ -755,7 +759,7 @@ pub(crate) async fn login(State(s): Shared, parts: Parts, body: Bytes) -> Respon
             &st.flow,
             &st.binder,
             &st.csrf,
-            &st.ip,
+            &st.source,
             pair(&st.pairs, "username").unwrap_or(""),
             pair(&st.pairs, "password").unwrap_or(""),
         );
@@ -774,7 +778,7 @@ pub(crate) async fn mfa(State(s): Shared, parts: Parts, body: Bytes) -> Response
             &st.flow,
             &st.binder,
             &st.csrf,
-            &st.ip,
+            &st.source,
             pair(&st.pairs, "mfa_token").unwrap_or(""),
             pair(&st.pairs, "code").unwrap_or(""),
         );
@@ -1288,6 +1292,7 @@ mod tests {
             csrf: String::new(),
             binder: String::new(),
             ip: "198.51.100.7".into(),
+            source: "198.51.100.7".into(),
             lang: "en",
             brand: Arc::new(Shown::not_set(None)),
         };
@@ -1331,6 +1336,7 @@ mod tests {
             csrf: String::new(),
             binder: String::new(),
             ip: "198.51.100.7".into(),
+            source: "198.51.100.7".into(),
             lang: "en",
             brand: Arc::new(Shown::not_set(None)),
         };

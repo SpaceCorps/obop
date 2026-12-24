@@ -134,7 +134,7 @@ pub(super) fn platform_serve(
             ),
             std::time::Duration::from_secs(interval),
         );
-        obop_http::community::router(community)
+        obop_http::community::router(community, o.trust_proxy)
     } else {
         eprintln!("platform: the forum and the status page are off (OBOP_COMMUNITY=0)");
         obop_http::community::off()

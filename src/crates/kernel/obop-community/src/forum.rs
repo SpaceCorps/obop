@@ -8,7 +8,7 @@ use crate::layout::{Ctx, Page, Section, User, render, with_lang};
 use crate::md;
 use crate::store::{self, Data, FErr, ModAction, Thread, paginate};
 use crate::util::{self, esc, slugify, truncate_chars, urlenc};
-use obop_commands::Authenticator;
+use obop_commands::{Authenticator, LoginOutcome};
 use serde_json::{Value as J, json};
 use std::fmt::Write as _;
 
@@ -1415,10 +1415,14 @@ impl Community {
         if email.len() > NAME_MAX || form.get("password").len() > 200 {
             return self.login_get(ctx, Some(ctx.t("err.invalid_login")));
         }
-        match self.auth.login(&email, form.get("password")) {
-            Ok(tok) => {
+        // Counted and gated by the client's address, as the platform's sign-in is.
+        match self
+            .auth
+            .login_step_from(&ctx.req.source, &email, form.get("password"))
+        {
+            Ok(LoginOutcome::Session { token, .. }) => {
                 // `Auth` issues a bearer token; the forum keeps its own cookie session instead.
-                self.auth.revoke(&tok);
+                self.auth.revoke(&token);
                 if let Err(e) = self.forum.register(&email, None, ctx.now) {
                     return self.ferr_page(ctx, &e);
                 }
@@ -1430,7 +1434,8 @@ impl Community {
             Err(e) if e.contains("too many") => self
                 .login_get(ctx, Some(ctx.t("err.too_many_logins")))
                 .tap_status(429),
-            Err(_) => self
+            // A second factor has no page here.
+            Ok(LoginOutcome::MfaRequired { .. }) | Err(_) => self
                 .login_get(ctx, Some(ctx.t("err.invalid_login")))
                 .tap_status(401),
         }

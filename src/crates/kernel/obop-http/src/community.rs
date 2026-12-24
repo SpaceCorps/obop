@@ -6,7 +6,8 @@
 //! and the static fallback are unaffected:
 //!
 //! ```ignore
-//! let router = obop_http::platform_router(api, static_dir).merge(obop_http::community::router(app));
+//! let router = obop_http::platform_router(api, static_dir)
+//!     .merge(obop_http::community::router(app, trust_proxy));
 //! ```
 
 use super::blocking;
@@ -40,7 +41,9 @@ pub fn off() -> Router {
     Router::new()
 }
 
-pub fn router(app: Arc<Community>) -> Router {
+/// `trust_proxy`, as for the platform API: the client's address is the one the proxy in front
+/// wrote, and the forum's sign-in counts wrong tries for it.
+pub fn router(app: Arc<Community>, trust_proxy: bool) -> Router {
     Router::new()
         .route("/community", any(handle))
         .route("/community/", any(handle))
@@ -48,12 +51,15 @@ pub fn router(app: Arc<Community>) -> Router {
         .route("/status", any(handle))
         .route("/status/", any(handle))
         .route("/status/{*rest}", any(handle))
-        .with_state(app)
+        .with_state((app, trust_proxy))
         // A refused database call is a 503 with Retry-After here too (D74).
         .layer(axum::middleware::from_fn(crate::ops::storage_faults))
 }
 
-async fn handle(State(app): State<Arc<Community>>, req: Request) -> Response {
+async fn handle(
+    State((app, trust_proxy)): State<(Arc<Community>, bool)>,
+    req: Request,
+) -> Response {
     let (parts, body) = req.into_parts();
     let bytes = match to_bytes(body, MAX_BODY + 1).await {
         Ok(b) => b,
@@ -74,6 +80,11 @@ async fn handle(State(app): State<Arc<Community>>, req: Request) -> Response {
         }
     }
     r.body = bytes.to_vec();
+    r.source = crate::sso::source_bucket(&crate::addr::client_address(
+        trust_proxy,
+        &parts.headers,
+        &parts.extensions,
+    ));
     let resp = blocking(move || app.handle(&r)).await;
     let mut out = Response::builder()
         .status(StatusCode::from_u16(resp.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));

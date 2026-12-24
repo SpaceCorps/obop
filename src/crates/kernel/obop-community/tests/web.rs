@@ -1908,3 +1908,32 @@ fn css_is_served_with_long_caching_and_dark_mode_tokens() {
     let home = get(&a, "/community", "", NOW).body_str();
     assert!(home.contains("/community/assets/app.css?v="));
 }
+
+#[test]
+fn wrong_sign_ins_are_counted_by_the_clients_address() {
+    let a = app();
+    signup(&a, "ada@example.test", "Ada", NOW);
+    let page = get(&a, "/community/login", "", NOW);
+    let anon = cookie_value(&page, "obop_csrf").unwrap();
+    let tok = csrf_in(&page.body_str());
+    let sign_in = |from: &str, email: &str, password: &str| {
+        let mut r = Req::new("POST", "/community/login")
+            .with_header("cookie", &format!("obop_csrf={anon}"))
+            .with_header("content-type", "application/x-www-form-urlencoded")
+            .with_header("host", "obop.example")
+            .with_body(&form(&[
+                ("csrf", &tok),
+                ("email", email),
+                ("password", password),
+            ]));
+        r.source = from.to_string();
+        a.handle_at(&r, NOW).status
+    };
+    for i in 0..20 {
+        let email = format!("nobody{i}@example.test");
+        assert_eq!(sign_in("192.0.2.7", &email, "wrong wrong wrong"), 401);
+    }
+    // The address is out of tries; another one is not.
+    assert_eq!(sign_in("192.0.2.7", "ada@example.test", PW), 429);
+    assert_eq!(sign_in("192.0.2.8", "ada@example.test", PW), 303);
+}
