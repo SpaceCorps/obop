@@ -14,7 +14,6 @@
 //! twice changes nothing.
 
 use crate::alerts::told;
-use crate::pay::WAS_MADE;
 use crate::{Instance, Platform, TABLE, status_of, update};
 use obop_auth::{Auth, EVENT_TABLE};
 use obop_commands::{MfaError, audit};
@@ -24,6 +23,9 @@ use std::sync::Arc;
 
 /// The accounts that are being deleted, by name.
 pub(crate) const ENDING: &str = "platform_account_end";
+/// The field that stands for the address of an instance on a record that no longer has it, because
+/// the account it belonged to was deleted. It names nobody (`pay` reads it).
+pub(crate) const WAS_MADE: &str = "was_made";
 /// Held while the end of an account is finished. One for all, because the name of a lock is kept
 /// for a while and must not be somebody's address.
 const LOCK: &str = "platform.account_end";
@@ -303,6 +305,7 @@ impl Platform {
             return Ok(0);
         }
         for i in &standing {
+            self.stop_paying(&i.id);
             if !matches!(i.status.as_str(), "provisioning" | "deleting")
                 && let Err(e) = self.start_deletion(&i.id)
             {
@@ -313,6 +316,24 @@ impl Platform {
             }
         }
         Ok(standing.len().max(1))
+    }
+
+    /// End the subscription of an instance that was set up, of an account that is being deleted,
+    /// ahead of its teardown: the person cannot sign in any more to stop the payments, and a
+    /// teardown can fail for a long time. An instance that was never set up keeps it until what
+    /// becomes of it is decided: a set-up that is given up ends it itself and flags the money for a
+    /// refund, which it can only while the record holds it. An end that Stripe refuses is tried
+    /// again at every pass like any other.
+    fn stop_paying(&self, id: &str) {
+        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            return;
+        };
+        if !text(&f, "url").is_empty()
+            && !text(&f, "stripe_subscription").is_empty()
+            && text(&f, "billing_sync") != "cancel"
+        {
+            self.cancel_subscription(id);
+        }
     }
 
     /// An instance of `owner` is gone: go on with the account when it is being deleted.

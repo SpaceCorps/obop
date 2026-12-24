@@ -387,6 +387,63 @@ fn what_was_paid_for_a_used_instance_is_not_flagged_once_the_account_is_gone() {
     assert!(said.iter().all(|a| !a.contains("refund")), "{said:?}");
 }
 
+/// Nobody can sign in any more to stop the payments, so the subscription of an instance that runs
+/// does not wait for a teardown that fails.
+#[test]
+fn a_subscription_ends_although_its_instance_cannot_be_deleted_yet() {
+    let r = rig();
+    r.stripe.set_clock(T0);
+    let ada = r.p.signup(ADA, PW).unwrap();
+    let i = paid(&r, &ada, "Loom", "sub_ada");
+    *r.fake.delete_fail.lock().unwrap() = Some("the provider is away".into());
+    assert_eq!(r.p.delete_account(&ada, PW, None, None), Ok(1));
+    quiet(&r.p);
+    let f = r.b.get(TABLE, &i.id).unwrap().unwrap();
+    assert_eq!(f["status"], "failed");
+    assert_eq!(f["stripe_subscription"], "", "it takes nothing more");
+    assert_ne!(f.get("refund_due"), Some(&J::Bool(true)), "it was used");
+    let cancels = r
+        .stripe
+        .calls()
+        .into_iter()
+        .filter(|c| matches!(c, StripeCall::Cancel(s) if s == "sub_ada"));
+    assert_eq!(cancels.count(), 1);
+    *r.fake.delete_fail.lock().unwrap() = None;
+    r.p.reconcile();
+    gone(&r, ADA);
+}
+
+/// A set-up that runs is let finish, and keeps its subscription until then: one that is given up
+/// ends it itself and flags the money for a refund, which an end ahead of that would lose.
+#[test]
+fn a_paid_set_up_that_fails_while_the_account_goes_is_flagged_for_a_refund() {
+    let r = rig();
+    r.p.set_retry_policy(recovery::RetryPolicy {
+        quick: [0; 3],
+        slow: [300; 3],
+        lease: 300,
+    });
+    *r.fake.fail_with.lock().unwrap() = Some("no room".into());
+    let ada = r.p.signup(ADA, PW).unwrap();
+    let (i, _) =
+        r.p.create_instance_with(&ada, "Loom", "solo", 2, true)
+            .unwrap();
+    finished_page(&r, "evt_sub_ada", &i.id, "sub_ada");
+    quiet(&r.p);
+    assert_eq!(r.p.delete_account(&ada, PW, None, None), Ok(1));
+    let record = || r.b.get(TABLE, &i.id).unwrap().unwrap();
+    assert_eq!(record()["status"], "provisioning");
+    assert_eq!(record()["stripe_subscription"], "sub_ada", "not over yet");
+    for hour in 1..=5 {
+        r.p.set_clock(T0 + hour * 3600);
+        r.p.reconcile();
+        quiet(&r.p);
+    }
+    gone(&r, ADA);
+    assert_eq!(record()["refund_due"], true, "paid for and never made");
+    assert_eq!(record()["stripe_subscription"], "");
+}
+
 // ---- while it goes --------------------------------------------------------------------------------
 
 /// A request that passed its sign-in a moment before the account began to go makes nothing: the

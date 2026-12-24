@@ -18,6 +18,7 @@
 //! itself. A payment for an instance the person had, whose event comes late or twice, is not such
 //! a payment and changes nothing.
 
+use crate::account_end::WAS_MADE;
 use crate::alerts::told;
 use crate::billing::{Billing, CheckoutRequest};
 use crate::keys::{OLD_DEBT_SECS, number, raw, text};
@@ -55,10 +56,6 @@ fn has_id(list: &str, id: &str) -> bool {
 pub(crate) fn has_ended(f: &Fields, subscription: &str) -> bool {
     has_id(text(f, "ended_subscriptions"), subscription)
 }
-
-/// The field that stands for the address of an instance on a record that no longer has it: the
-/// account it belonged to was deleted (`account_end`). It names nobody.
-pub(crate) const WAS_MADE: &str = "was_made";
 
 /// Something that is paid for is running, or was: the service of the instance came up at least
 /// once (the record has its address, or the mark in its place), and not only as a free trial. Money

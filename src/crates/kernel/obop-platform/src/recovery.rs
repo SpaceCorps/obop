@@ -785,7 +785,7 @@ impl Platform {
                 // else tells that something was left standing.
                 self.alert(
                     told::DELETION_FAILED,
-                    format!("instance {id} could not be deleted: its service or its database may still be there, and a subscription behind it is not ended"),
+                    format!("instance {id} could not be deleted: its service or its database may still be there, and a subscription behind it may not be ended"),
                 );
             }
         }

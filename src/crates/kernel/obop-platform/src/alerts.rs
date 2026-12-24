@@ -17,7 +17,7 @@ pub(crate) mod told {
     pub(crate) const PAID_SETUP_FAILED: &str =
         "A customer paid for an instance that could not be set up. A refund is due.";
     pub(crate) const LATE_PAYMENT: &str = "A customer paid too late: the instance is deleted or its subscription has ended. A refund is due.";
-    pub(crate) const DELETION_FAILED: &str = "An instance could not be deleted. It still runs or still holds data, and a subscription behind it is still charged.";
+    pub(crate) const DELETION_FAILED: &str = "An instance could not be deleted. It still runs or still holds data, and a subscription behind it may still be charged.";
     pub(crate) const ACCOUNT_DELETION_WAITS: &str = "An account that was to be deleted more than a day ago is still there: one of its instances could not be taken down.";
     pub(crate) const DELAYED_PAYMENT_FAILED: &str =
         "A delayed payment failed. Nothing was set up, and the subscription is being cancelled.";
