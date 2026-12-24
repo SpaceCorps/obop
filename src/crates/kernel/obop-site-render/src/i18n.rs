@@ -189,7 +189,7 @@ pub const CATALOGUE: &[(&str, [&str; 7])] = &[
     ("co.address", ["Delivery address", "Lieferadresse", "Adresse de livraison", "Adres dostawy", "Toimitusosoite", "Leveransadress", "Dirección de entrega"]),
     ("co.shipping", ["Delivery method", "Liefermethode", "Mode de livraison", "Sposób dostawy", "Toimitustapa", "Leveranssätt", "Método de envío"]),
     ("co.honeypot", ["Leave this field empty", "Dieses Feld leer lassen", "Laissez ce champ vide", "Zostaw to pole puste", "Jätä tämä kenttä tyhjäksi", "Lämna det här fältet tomt", "Deje este campo vacío"]),
-    ("co.submit", ["Place order", "Bestellung aufgeben", "Passer la commande", "Złóż zamówienie", "Tee tilaus", "Lägg beställning", "Realizar pedido"]),
+    ("co.submit", ["Place order", "Bestellung aufgeben", "Passer la commande", "Zamawiam z obowiązkiem zapłaty", "Tee tilaus", "Lägg beställning", "Realizar pedido"]),
     ("co.required", ["required", "Pflichtfeld", "obligatoire", "wymagane", "pakollinen", "obligatoriskt", "obligatorio"]),
     ("co.errors", ["Please fix the following", "Bitte korrigieren Sie Folgendes", "Veuillez corriger ce qui suit", "Popraw następujące błędy", "Korjaa seuraavat kohdat", "Rätta till följande", "Corrija lo siguiente"]),
     ("err.email", ["Enter a valid email address.", "Geben Sie eine gültige E-Mail-Adresse ein.", "Saisissez une adresse e-mail valide.", "Podaj prawidłowy adres e-mail.", "Anna kelvollinen sähköpostiosoite.", "Ange en giltig e-postadress.", "Introduzca un correo electrónico válido."]),
