@@ -1,14 +1,14 @@
 [labels.sv.module]
 name = "Fakturering"
-summary = "Kundfakturor med livscykeln utkast, bokförd och makulerad."
+summary = "Kundfakturor med livscykeln utkast, utfärdad och makulerad."
 
 [labels.sv.model.invoice]
 name = "Kundfaktura"
 plural = "Kundfakturor"
-description = "En kundfaktura; ingen åtgärd återställer en bokförd faktura till utkast eller makulerar den"
+description = "En kundfaktura; ingen åtgärd återställer en utfärdad faktura till utkast eller makulerar den"
 
 [labels.sv.model.invoice.guard]
-message = "En bokförd faktura kan inte ändras."
+message = "En utfärdad faktura kan inte ändras."
 
 [labels.sv.model.invoice.field.sale_order_id]
 label = "Försäljningsorder"
@@ -16,11 +16,11 @@ description = "Id för försäljningsordern som fakturan kommer från"
 
 [labels.sv.model.invoice.field.state]
 label = "Status"
-description = "Livscykel: utkast, bokförd eller makulerad"
+description = "Livscykel: utkast, utfärdad eller makulerad"
 
 [labels.sv.model.invoice.field.state.options]
 draft = "Utkast"
-posted = "Bokförd"
+posted = "Utfärdad"
 cancelled = "Makulerad"
 
 [labels.sv.model.invoice.field.total_minor]
@@ -29,7 +29,7 @@ description = "Fakturans totalbelopp i valutans minsta enhet, summan av raderna"
 
 [labels.sv.model.invoice.field.number]
 label = "Nummer"
-description = "Nummer ur en obruten årlig nummerserie, till exempel INV-2026-00042; tilldelas vid bokföring"
+description = "Nummer ur en obruten årlig nummerserie, till exempel INV-2026-00042; tilldelas när fakturan utfärdas"
 
 [labels.sv.model.invoice.field.issue_date]
 label = "Fakturadatum"
@@ -48,10 +48,10 @@ label = "Er referens"
 description = "Kundens referens som skrivs på fakturan, i fritext"
 
 [labels.sv.model.invoice.action.post]
-label = "Bokför"
-description = "Bokför ett fakturautkast och ge fakturan nästa nummer i serien"
-confirm = "Bokföra den här fakturan? Den får sitt nummer och kan inte längre ändras."
-done = "Fakturan bokförd"
+label = "Utfärda"
+description = "Utfärda ett fakturautkast och ge fakturan nästa nummer i serien"
+confirm = "Utfärda den här fakturan? Den får sitt nummer och kan inte längre ändras."
+done = "Fakturan utfärdad"
 
 [labels.sv.model.invoice.action.cancel]
 label = "Makulera"

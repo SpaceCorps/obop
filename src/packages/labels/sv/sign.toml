@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Signering"
-description = "Dokumentmallar och signeringsbegäranden. En begäran kan peka på en PDF i Dokument: vid skickandet sparas en exakt kopia, och en chef skapar en engångslänk som den som ska signera öppnar utan konto för att läsa, skriva sitt namn och godkänna. Bara en enkel elektronisk signatur: länken är den enda kontrollen. Agenter skapar inga länkar."
+description = "Dokumentmallar och signeringsbegäranden. En begäran kan gälla en PDF i Dokument: när den skickas sparas en exakt kopia, och en ansvarig skapar en engångslänk som undertecknaren öppnar utan konto för att läsa, skriva sitt namn och godkänna. Det är bara en enkel elektronisk signatur: länken är den enda kontrollen. Agenter kan inte skapa länkar."
 summary = "Dokumentmallar och signeringsbegäranden; en PDF i Dokument kan signeras via en engångslänk. Enkel elektronisk signatur."
 
 [labels.sv.model.sign_template]
@@ -22,7 +22,7 @@ description = "Dokumenttexten, eller en hänvisning till var filen förvaras"
 
 [labels.sv.model.sign_template.field.signer_role]
 label = "Undertecknarens roll"
-description = "Rollen för personen som signerar, till exempel Kund"
+description = "Rollen för den som signerar, till exempel Kund"
 
 [labels.sv.model.sign_template.field.active]
 label = "Aktiv"
@@ -39,7 +39,7 @@ description = "Dokumentmallen som skickas; tom för en begäran om ett dokument 
 
 [labels.sv.model.sign_request.field.document_id]
 label = "Dokument"
-description = "PDF:en i Dokument som signeraren läser och signerar; när begäran skickas tas dess SHA-256 och en exakt kopia sparas"
+description = "PDF:en i Dokument som undertecknaren läser och signerar; när begäran skickas tas dess SHA-256 och en exakt kopia sparas"
 
 [labels.sv.model.sign_request.field.no_document]
 label = "Utan dokument"
@@ -59,7 +59,7 @@ description = "Namn på personen som ska signera"
 
 [labels.sv.model.sign_request.field.signer_email]
 label = "Undertecknarens e-post"
-description = "Signerarens e-postadress; valfri, inget e-postmeddelande skickas för en begäran om ett dokument"
+description = "Undertecknarens e-postadress; valfri, inget e-postmeddelande skickas för en begäran om ett dokument"
 
 [labels.sv.model.sign_request.field.sent_on]
 label = "Skickad den"
@@ -70,8 +70,8 @@ label = "Utgångsdatum"
 description = "Sista dagen begäran kan signeras (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.sign_request.field.show_history]
-label = "Visa tidigare signaturer för den som signerar"
-description = "Visar för den som signerar vilka som signerat samma fil (samma dokument och SHA-256) genom en begäran med ikryssad ruta: inskrivet namn och tid. Personen får veta innan hen signerar att också hens uppgifter visas. Bara för en fil som flera namngivna personer signerar tillsammans, aldrig för personer utan koppling. En begäran som signerades innan rutan kryssades visas aldrig. Tom betyder av"
+label = "Visa tidigare signaturer för undertecknaren"
+description = "Visar på undertecknarens sida vilka som signerat samma fil (samma dokument och SHA-256) via en begäran med rutan ikryssad: skrivet namn och tid. Undertecknaren får veta före signeringen att även de egna uppgifterna visas. Bara för en fil som flera namngivna personer signerar tillsammans, aldrig för personer utan koppling. En begäran som signerades före ikryssningen visas aldrig. Tomt betyder av"
 
 [labels.sv.model.sign_request.field.signed_on]
 label = "Signerad den"
@@ -87,7 +87,7 @@ description = "Webbläsare som signaturen gjordes med (bevis)"
 
 [labels.sv.model.sign_request.field.signature_reference]
 label = "Signaturreferens"
-description = "Var signaturen finns; typed:NAMN för ett namn som skrivits via en länk"
+description = "Var signaturen finns; typed:NAMN för ett namn som skrivits via en länk, alltså en personuppgift precis som namnet"
 
 [labels.sv.model.sign_request.field.document_hash]
 label = "Dokumentets hashvärde"
@@ -99,11 +99,11 @@ description = "Den exakta kopian av PDF:en som skickades för signering, sparad 
 
 [labels.sv.model.sign_request.field.signed_at]
 label = "Signeringstid"
-description = "När signeraren signerade via länken (UTC, serverns klocka)"
+description = "När undertecknaren signerade via länken (UTC, serverns klocka)"
 
 [labels.sv.model.sign_request.field.signed_name]
 label = "Skrivet namn"
-description = "Det fullständiga namn som signeraren skrev (bevis); signer_name förblir namnet som begärdes"
+description = "Det fullständiga namn som undertecknaren skrev (bevis); signer_name är fortfarande namnet som efterfrågades"
 
 [labels.sv.model.sign_request.field.consent_version]
 label = "Version av samtycket"
@@ -111,7 +111,7 @@ description = "Samtyckestextens id: dess version, språket för inskickningen (f
 
 [labels.sv.model.sign_request.field.evidence_check]
 label = "Kontroll av bevis"
-description = "Om bevisen för en begäran som signerats via länk fortfarande stämmer med säkerhetsloggens post från signeringen (från Sign 0.3.0 även rubrik, meddelande och begärt namn): stämmer, avviker (ändrad efter signeringen) eller ingen post. Tas fram bara vid get, tom i listor. Inte förfalskningssäkert: den som kan skriva i databasen kan ändra båda"
+description = "Om bevisen för en begäran som signerats via länk fortfarande stämmer med säkerhetsloggens post från signeringen (från Sign 0.3.0 även rubrik, meddelande och begärt namn): stämmer, avviker (ändrad efter signeringen) eller ingen post. Tas fram bara vid get, tom i listor. Inte manipulationssäkert: den som kan skriva i databasen kan ändra båda"
 
 [labels.sv.model.sign_request.field.evidence_check.options]
 matches = "Stämmer"
@@ -135,9 +135,9 @@ description = "Skicka begäran till undertecknaren"
 done = "Skickad till undertecknaren"
 
 [labels.sv.model.sign_request.action.sign]
-label = "Signera"
+label = "Markera som signerad"
 description = "Registrera för hand att undertecknaren har signerat; bara för en begäran utan dokument, eftersom en begäran om ett dokument signeras av undertecknaren via länken"
-confirm = "Registrera att undertecknaren har skrivit under? En begäran om ett dokument skrivs i stället under via sin signeringslänk."
+confirm = "Registrera att undertecknaren har signerat? En begäran om ett dokument signeras i stället via sin signeringslänk."
 done = "Markerad som signerad"
 
 [labels.sv.model.sign_request.action.sign.assert.document_request]
@@ -152,7 +152,7 @@ done = "Markerad som avböjd"
 [labels.sv.model.sign_request.action.expire]
 label = "Markera som utgången"
 description = "Registrera att begäran gick ut utan signatur"
-confirm = "Registrera att begäran gick ut utan underskrift?"
+confirm = "Registrera att begäran gick ut utan signatur?"
 done = "Markerad som utgången"
 
 [labels.sv.model.sign_request.action.send_document]
@@ -186,7 +186,7 @@ label = "Länkadress"
 description = "Själva länken: bara i svaret på create, visas en gång, sparas aldrig och returneras aldrig av get, list eller search"
 
 [labels.sv.model.sign_request.section.request]
-label = "Ärende"
+label = "Begäran"
 
 [labels.sv.model.sign_request.section.options]
 label = "Alternativ"
@@ -198,10 +198,10 @@ label = "Skickad fil"
 label = "Bevis"
 
 [labels.sv.model.sign_request.filter.waiting_for_signature]
-label = "Väntar på underskrift"
+label = "Väntar på signering"
 
 [labels.sv.model.sign_request.filter.signed]
-label = "Underskrivna"
+label = "Signerade"
 
 [labels.sv.model.sign_request.filter.expiring_soon]
 label = "Går snart ut"

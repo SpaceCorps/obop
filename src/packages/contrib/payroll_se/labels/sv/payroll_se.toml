@@ -1,22 +1,23 @@
 [labels.sv.module]
 name = "Lön Sverige"
-description = "Svenskt lönestöd efter open-accounting-sweden: lönedata per anställd, lönekörningar med brutto, preliminärskatt, arbetsgivaravgift och netto, en avgiftstabell i baspunkter med granskningsstatus och en AGI-post. Bara payroll.approver godkänner. OVERIFIERAT: inget är kontrollerat mot Skatteverket och inga satser eller tabeller ingår. AGI-XML genereras inte."
+description = "Svenskt lönestöd enligt open-accounting-sweden: lönedata per anställd, lönekörningar med brutto, preliminärskatt, arbetsgivaravgift och netto, en avgiftstabell i baspunkter med granskningsstatus och en AGI-post. Bara payroll.approver godkänner. OVERIFIERAT: inget är kontrollerat mot Skatteverket och inga satser eller tabeller ingår. AGI-XML genereras inte."
 
 [labels.sv.model.payroll_se_employee]
 name = "Anställd (lön)"
+plural = "Anställda (lön)"
 description = "Svensk lönedata för en anställd i modulen hr. Personuppgifter i känsliga klasser; se gallringsanteckningen i docs/spec/payroll-se.md. Alla skatteuppgifter skrivs in av användaren"
 
 [labels.sv.model.payroll_se_employee.field.employee_id]
 label = "Anställd"
-description = "Den anställde i modulen hr som lönedatan hör till; en post per anställd"
+description = "Den anställda i modulen hr som lönedatan hör till; en post per anställd"
 
 [labels.sv.model.payroll_se_employee.field.personnummer]
 label = "Personnummer"
-description = "Personnummer, tolv siffror som 19900101-1234. Personuppgift i klassen confidential_hr: maskas för den som inte har payroll.preparer och visas aldrig för agenter; paketet kontrollerar inte kontrollsiffran"
+description = "Personnummer, tolv siffror som 19900101-1234. Personuppgift i klassen confidential_hr: maskeras för den som inte har payroll.preparer och visas aldrig för agenter; paketet kontrollerar inte kontrollsiffran"
 
 [labels.sv.model.payroll_se_employee.field.age_class]
 label = "Åldersklass"
-description = "Åldersklass som väljer arbetsgivaravgiften: standard, senior, over_79, youth, other. Väljs av användaren; ingenting härleds ur personnumret och klassnamnen är OVERIFIERADE etiketter, inte Skatteverkets termer"
+description = "Åldersklassen som avgör arbetsgivaravgiften: standard, senior, över 79 år, ungdom, övrig. Väljs av användaren; ingenting härleds ur personnumret och klassnamnen är OVERIFIERADE etiketter, inte Skatteverkets termer"
 
 [labels.sv.model.payroll_se_employee.field.age_class.options]
 standard = "Standard"
@@ -26,8 +27,8 @@ youth = "Ungdom"
 other = "Övrig"
 
 [labels.sv.model.payroll_se_employee.field.tax_basis]
-label = "Skattegrund"
-description = "Hur preliminärskatten hittas: table (skattetabell och kolumn nedan), percent (fast procent nedan), adjustment (jämkningsbeslut nedan). Användaren bestämmer; inget slås upp"
+label = "Skatteavdrag enligt"
+description = "Hur preliminärskatten bestäms: tabell (skattetabell och kolumn nedan), procent (fast procent nedan) eller jämkning (jämkningsbeslut nedan). Användaren bestämmer; inget slås upp"
 
 [labels.sv.model.payroll_se_employee.field.tax_basis.options]
 table = "Tabell"
@@ -43,24 +44,24 @@ label = "Tabellkolumn"
 description = "Skattetabellens kolumn som användaren skrivit in. Kontrolleras inte"
 
 [labels.sv.model.payroll_se_employee.field.tax_percent_bp]
-label = "Skatteprocent (bp)"
-description = "Fast preliminärskatt i baspunkter när skattegrunden är percent: 3000 betyder 30,00 procent. Anges av användaren"
+label = "Skatteprocent"
+description = "Fast preliminärskatt i baspunkter när skatteavdraget görs enligt procent: 3000 betyder 30,00 %. Anges av användaren"
 
 [labels.sv.model.payroll_se_employee.field.adjustment_percent_bp]
-label = "Jämkningsprocent (bp)"
-description = "Skatteprocent i baspunkter enligt ett jämkningsbeslut när skattegrunden är adjustment. Anges av användaren från beslutet"
+label = "Jämkningsprocent"
+description = "Skatteprocent i baspunkter enligt ett jämkningsbeslut när skatteavdraget görs enligt jämkning. Anges av användaren från beslutet"
 
 [labels.sv.model.payroll_se_employee.field.adjustment_valid_from]
-label = "Jämkning gäller från"
+label = "Jämkningen gäller från"
 description = "Första dag jämkningsbeslutet gäller (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.payroll_se_employee.field.adjustment_valid_to]
-label = "Jämkning gäller till"
+label = "Jämkningen gäller till"
 description = "Sista dag jämkningsbeslutet gäller (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.payroll_se_employee.field.active]
 label = "Aktiv"
-description = "Om den anställde kan läggas på nya lönekörningar"
+description = "Om den anställda kan tas med i nya lönekörningar"
 
 [labels.sv.model.payroll_se_employee.field.note]
 label = "Anteckning"
@@ -68,6 +69,7 @@ description = "Handläggarens anmärkningar. Skriv inte personnummer eller häls
 
 [labels.sv.model.payroll_se_rate]
 name = "Avgiftssats"
+plural = "Avgiftssatser"
 description = "En arbetsgivaravgift för en åldersklass och en giltighetstid. OVERIFIERAD tills godkännaren har kontrollerat den mot Skatteverket"
 
 [labels.sv.model.payroll_se_rate.field.name]
@@ -76,7 +78,7 @@ description = "Radens korta namn, till exempel standard från 2026-01"
 
 [labels.sv.model.payroll_se_rate.field.age_class]
 label = "Åldersklass"
-description = "Åldersklassen satsen gäller: standard, senior, over_79, youth, other"
+description = "Åldersklassen som satsen gäller för: standard, senior, över 79 år, ungdom, övrig"
 
 [labels.sv.model.payroll_se_rate.field.age_class.options]
 standard = "Standard"
@@ -86,8 +88,8 @@ youth = "Ungdom"
 other = "Övrig"
 
 [labels.sv.model.payroll_se_rate.field.rate_bp]
-label = "Sats (bp)"
-description = "Arbetsgivaravgift i baspunkter: 3142 betyder 31,42 procent. Skrivs in av användaren; paketet levererar inget värde"
+label = "Sats"
+description = "Arbetsgivaravgift i baspunkter: 3142 betyder 31,42 %. Skrivs in av användaren; paketet levererar inget värde"
 
 [labels.sv.model.payroll_se_rate.field.valid_from]
 label = "Gäller från"
@@ -99,7 +101,7 @@ description = "Sista dag satsen gäller (ÅÅÅÅ-MM-DD); tomt betyder utan slut
 
 [labels.sv.model.payroll_se_rate.field.review]
 label = "Granskning"
-description = "Satsens granskningsstatus: unverified, verified. Börjar overifierad; bara godkännaren verifierar, efter kontroll mot Skatteverket"
+description = "Satsens granskningsstatus: overifierad eller verifierad. Börjar som overifierad; bara godkännaren verifierar, efter kontroll mot Skatteverket"
 
 [labels.sv.model.payroll_se_rate.field.review.options]
 unverified = "Overifierad"
@@ -107,11 +109,11 @@ verified = "Verifierad"
 
 [labels.sv.model.payroll_se_rate.field.verified]
 label = "Verifierad"
-description = "Om satsen har verifierats av ägaren; falskt tills dess"
+description = "Om satsen har verifierats av ägaren; nej tills dess"
 
 [labels.sv.model.payroll_se_rate.field.verified_by]
 label = "Verifierad av"
-description = "Inloggningsnamn för den som verifierade"
+description = "Användarnamn för den som verifierade"
 
 [labels.sv.model.payroll_se_rate.field.verified_on]
 label = "Verifierad den"
@@ -131,6 +133,7 @@ description = "Återkalla verifieringen av satsen (bara godkännaren)"
 
 [labels.sv.model.payroll_se_pay_run]
 name = "Lönekörning"
+plural = "Lönekörningar"
 description = "En lönekörning för en period: rader med brutto, preliminärskatt, arbetsgivaravgift och netto, föreslagen av en handläggare och godkänd av en person. OVERIFIERAD: paketet kontrollerar ingen sats eller regel"
 
 [labels.sv.model.payroll_se_pay_run.field.period]
@@ -139,7 +142,7 @@ description = "Löneperiod, till exempel 2026-10; en körning per period"
 
 [labels.sv.model.payroll_se_pay_run.field.pay_date]
 label = "Utbetalningsdatum"
-description = "Dag då lönerna betalas (ÅÅÅÅ-MM-DD)"
+description = "Dagen då lönerna betalas ut (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.payroll_se_pay_run.field.total_gross]
 label = "Summa brutto"
@@ -158,8 +161,8 @@ label = "Summa netto"
 description = "Samlad nettolön i öre: brutto minus preliminärskatt"
 
 [labels.sv.model.payroll_se_pay_run.field.rates_confirmed]
-label = "Satser bekräftade"
-description = "Godkännaren bekräftar att varje sats och skatteuppgift på raderna jämförts med Skatteverket och att de satsrader som använts är verifierade"
+label = "Satserna bekräftade"
+description = "Godkännaren bekräftar att alla satser och skatteuppgifter på raderna har jämförts med Skatteverket och att de satsrader som använts är verifierade"
 
 [labels.sv.model.payroll_se_pay_run.field.notes]
 label = "Anteckningar"
@@ -167,13 +170,13 @@ description = "Handläggarens eller godkännarens anmärkningar"
 
 [labels.sv.model.payroll_se_pay_run.field.state]
 label = "Status"
-description = "Körningens status: draft, proposed, approved, paid"
+description = "Körningens status: utkast, föreslagen, godkänd, utbetald"
 
 [labels.sv.model.payroll_se_pay_run.field.state.options]
 draft = "Utkast"
 proposed = "Föreslagen"
 approved = "Godkänd"
-paid = "Betald"
+paid = "Utbetald"
 
 [labels.sv.model.payroll_se_pay_run.action.propose]
 label = "Föreslå"
@@ -191,20 +194,21 @@ description = "Godkänn körningen (bara godkännaren; satserna måste vara bekr
 message = "Satserna är inte bekräftade som kontrollerade mot Skatteverket"
 
 [labels.sv.model.payroll_se_pay_run.action.record_paid]
-label = "Registrera betald"
-description = "Registrera att lönerna betalats utanför systemet (bara godkännaren)"
+label = "Registrera utbetalning"
+description = "Registrera att lönerna har betalats ut utanför systemet (bara godkännaren)"
 
 [labels.sv.model.payroll_se_pay_run_line]
 name = "Lönerad"
+plural = "Lönerader"
 description = "En anställd i en lönekörning; alla belopp skrivs in av handläggaren"
 
 [labels.sv.model.payroll_se_pay_run_line.field.run_id]
 label = "Lönekörning"
-description = "Lönekörningen raden tillhör"
+description = "Lönekörningen som raden tillhör"
 
 [labels.sv.model.payroll_se_pay_run_line.field.employee_id]
 label = "Anställd"
-description = "Den anställde som får lön"
+description = "Den anställda som får lön"
 
 [labels.sv.model.payroll_se_pay_run_line.field.gross]
 label = "Brutto"
@@ -226,12 +230,12 @@ youth = "Ungdom"
 other = "Övrig"
 
 [labels.sv.model.payroll_se_pay_run_line.field.rate_bp]
-label = "Sats (bp)"
+label = "Sats"
 description = "Arbetsgivaravgift i baspunkter som handläggaren använt, kopierad från en satsrad"
 
 [labels.sv.model.payroll_se_pay_run_line.field.rate_id]
 label = "Satsrad"
-description = "Satsraden procenten kommer från; godkännaren kontrollerar att den är verifierad"
+description = "Satsraden som procenten kommer från; godkännaren kontrollerar att den är verifierad"
 
 [labels.sv.model.payroll_se_pay_run_line.field.employer_contribution]
 label = "Arbetsgivaravgift"
@@ -247,15 +251,16 @@ description = "Varför beloppen är som de är, för godkännaren"
 
 [labels.sv.model.payroll_se_agi_submission]
 name = "AGI-inlämning"
-description = "En post för en arbetsgivardeklaration på individnivå (AGI) för en period. XML-filen genereras inte här och inget skickas; posten registrerar bara vad som förberetts och lämnats in utanför systemet. OVERIFIERAD"
+plural = "AGI-inlämningar"
+description = "En post för en arbetsgivardeklaration på individnivå (AGI) för en period. XML-filen genereras inte här och inget skickas; posten registrerar bara vad som har förberetts och lämnats in utanför systemet. OVERIFIERAD"
 
 [labels.sv.model.payroll_se_agi_submission.field.period]
 label = "Period"
-description = "Deklarationsperiod, till exempel 2026-10"
+description = "Redovisningsperiod, till exempel 2026-10"
 
 [labels.sv.model.payroll_se_agi_submission.field.run_id]
 label = "Lönekörning"
-description = "Lönekörningen deklarationen bygger på"
+description = "Lönekörningen som deklarationen bygger på"
 
 [labels.sv.model.payroll_se_agi_submission.field.file_reference]
 label = "Filreferens"
@@ -271,7 +276,7 @@ description = "Kvittens eller bekräftelse från Skatteverket, inskriven av anv�
 
 [labels.sv.model.payroll_se_agi_submission.field.state]
 label = "Status"
-description = "Status: draft, prepared, recorded_submitted"
+description = "Deklarationens status: utkast, förberedd, inlämnad (registrerad)"
 
 [labels.sv.model.payroll_se_agi_submission.field.state.options]
 draft = "Utkast"
@@ -279,9 +284,9 @@ prepared = "Förberedd"
 recorded_submitted = "Inlämnad (registrerad)"
 
 [labels.sv.model.payroll_se_agi_submission.action.mark_prepared]
-label = "Markera förberedd"
-description = "Registrera att en fil förberetts utanför systemet"
+label = "Markera som förberedd"
+description = "Registrera att en fil har förberetts utanför systemet"
 
 [labels.sv.model.payroll_se_agi_submission.action.record_submitted]
-label = "Registrera inlämnad"
-description = "Registrera att deklarationen lämnats in utanför systemet (bara godkännaren)"
+label = "Registrera inlämning"
+description = "Registrera att deklarationen har lämnats in utanför systemet (bara godkännaren)"

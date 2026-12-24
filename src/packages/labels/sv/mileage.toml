@@ -5,11 +5,12 @@ summary = "Registrerade resor som kontrolleras på servern och bekräftas av en 
 
 [labels.sv.model.mileage_trip]
 name = "Resa"
+plural = "Resor"
 description = "En resa som en förare registrerat: sträcka, status och granskning"
 
 [labels.sv.model.mileage_trip.field.client_trip_id]
 label = "Appens resa-id"
-description = "Id som appen skapar vid start (UUIDv7); unikt per förare, så att appen hittar sin resa igen"
+description = "Id som appen skapar när föraren trycker på Start (ett slumpmässigt UUID, version 4: inte version 7, som innehåller tiden); unikt per förare, och så hittar appen sin resa igen"
 
 [labels.sv.model.mileage_trip.field.driver]
 label = "Förare"
@@ -120,7 +121,7 @@ done = "Skickad för granskning"
 [labels.sv.model.mileage_trip.action.confirm]
 label = "Bekräfta"
 description = "Bekräfta en resa under granskning; från nu räknas den. En granskare kan inte bekräfta sin egen resa"
-confirm = "Bekräfta den här resan? Från nu räknas den, och ingen åtgärd tar tillbaka det."
+confirm = "Bekräfta den här resan? Från och med nu räknas den, och det går inte att ångra."
 done = "Resan bekräftad"
 
 [labels.sv.model.mileage_trip.action.reject]
@@ -138,13 +139,14 @@ description = "Kassera din egen pågående, avslutade eller avvisade resa; skriv
 done = "Resan kasserad"
 
 [labels.sv.model.mileage_trip.action.discard_stuck]
-label = "Kassera fastnad"
+label = "Kassera fastnad resa"
 description = "Kassera som administratör en resa som fastnat i pågår eller avslutad"
 confirm = "Kassera den här fastnade resan? Den räknas aldrig."
 done = "Resan kasserad"
 
 [labels.sv.model.mileage_point]
-name = "Punkt"
+name = "GPS-punkt"
+plural = "GPS-punkter"
 description = "En registrerad position för en resa; skrivs en gång och ändras aldrig"
 
 [labels.sv.model.mileage_point.field.trip]

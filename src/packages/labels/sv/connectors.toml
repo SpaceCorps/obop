@@ -4,7 +4,8 @@ description = "Anslut externa system och låt personer ansluta sina egna konton,
 summary = "Anslut andra system med registrerad rättslig grund, tillåtlistor för fält, signerade webhooks och OAuth."
 
 [labels.sv.model.connector_provider]
-name = "Kopplingsleverantör"
+name = "Koppling"
+plural = "Katalog"
 description = "En tjänst eller ett protokoll som en anslutning kan använda, ur katalogen som levereras med obop"
 
 [labels.sv.model.connector_provider.field.name]
@@ -71,7 +72,7 @@ outbound = "Utgående"
 both = "Båda"
 
 [labels.sv.model.connector_provider.field.max_classes]
-label = "Högsta klasser"
+label = "Tillåtna dataklasser"
 description = "Dataklasser som leverantören högst får ta emot, kommaseparerade"
 
 [labels.sv.model.connector_provider.field.purpose]
@@ -95,7 +96,7 @@ label = "URL till personuppgiftsbiträdesavtal"
 description = "Var leverantören publicerar sitt personuppgiftsbiträdesavtal"
 
 [labels.sv.model.connector_provider.field.eu_adequate]
-label = "EU-adekvat"
+label = "EU eller adekvat skyddsnivå"
 description = "Om överföringar grundas på behandling inom EU eller i ett land med adekvat skyddsnivå: ja, nej eller kontrollera med leverantören"
 
 [labels.sv.model.connector_provider.field.eu_adequate.options]
@@ -113,15 +114,15 @@ description = "Värdar som leverantören ansluter till, kommaseparerade; tomt be
 
 [labels.sv.model.connector_provider.field.config_fields]
 label = "Konfigurationsfält"
-description = "Inställningar och uppgifter som leverantören behöver, som JSON-lista"
+description = "Inställningar och inloggningsuppgifter som leverantören behöver, som JSON-lista"
 
 [labels.sv.model.connector_provider.field.setup]
 label = "Installation"
 description = "Installationsanvisningar"
 
 [labels.sv.model.connector_provider.field.webhook_scheme]
-label = "Webhook-schema"
-description = "Signaturschema för inkommande webhooks"
+label = "Signaturmetod för webhook"
+description = "Signaturmetod för inkommande webhooks"
 
 [labels.sv.model.connector_provider.field.webhook_scheme.options]
 standard = "Standard"
@@ -129,15 +130,15 @@ github = "GitHub"
 stripe = "Stripe"
 
 [labels.sv.model.connector_provider.field.oauth_scopes]
-label = "OAuth-omfång"
-description = "Begärda OAuth-omfång, för OAuth-leverantörer"
+label = "OAuth-behörigheter"
+description = "Behörigheter (scopes) som begärs hos OAuth-leverantörer"
 
 [labels.sv.model.connector_provider.field.enabled]
 label = "Aktiverad"
 description = "En administratör har aktiverat leverantören"
 
 [labels.sv.model.connector_provider.field.users_may_use]
-label = "Personer får använda"
+label = "Egna konton tillåtna"
 description = "Personer får ansluta sina egna konton med den"
 
 [labels.sv.model.connector_provider.field.dpa_recorded]
@@ -159,19 +160,20 @@ label = "Text om rättslig grund"
 description = "Text som visas för personer när de tillfrågas om samtycke"
 
 [labels.sv.model.provider_policy]
-name = "Leverantörspolicy"
+name = "Kopplingsinställning"
+plural = "Kopplingsinställningar"
 description = "Vad en administratör har beslutat om en leverantör: aktiverad, för vem, rättslig grund, avtal och OAuth-klient"
 
 [labels.sv.model.provider_policy.field.provider]
 label = "Leverantör"
-description = "Id för den leverantör som policyn gäller"
+description = "Id för leverantören som inställningen gäller"
 
 [labels.sv.model.provider_policy.field.enabled]
 label = "Aktiverad"
 description = "Leverantören får anslutas överhuvudtaget"
 
 [labels.sv.model.provider_policy.field.users_may_use]
-label = "Personer får använda"
+label = "Egna konton tillåtna"
 description = "Personer med connectors.user får ansluta sina egna konton"
 
 [labels.sv.model.provider_policy.field.allowed_group]
@@ -179,16 +181,16 @@ label = "Tillåten grupp"
 description = "Behörighetsgrupp som får använda den; tomt betyder connectors.user"
 
 [labels.sv.model.provider_policy.field.workspace_id]
-label = "Arbetsenhet"
+label = "Arbetsytans enhet"
 description = "Google Drive: den enhet instansen arbetar i (root är Min enhet, tomt betyder ingen)"
 
 [labels.sv.model.provider_policy.field.workspace_name]
-label = "Arbetsenhetens namn"
+label = "Namn på arbetsytans enhet"
 description = "Google Drive: namnet på den enheten, för visning"
 
 [labels.sv.model.provider_policy.field.write_group]
-label = "Skrivgrupp"
-description = "Google Drive: behörighetsgrupp som får skapa mappar, Docs och uppladdningar där; tomt betyder platform.admin"
+label = "Grupp som får skriva"
+description = "Google Drive: behörighetsgrupp som får skapa mappar och Google-dokument och ladda upp filer där; tomt betyder platform.admin"
 
 [labels.sv.model.provider_policy.field.legal_basis]
 label = "Rättslig grund"
@@ -217,7 +219,7 @@ label = "Standardpolicy"
 description = "Policy-JSON som nya anslutningar till den här leverantören startar med"
 
 [labels.sv.model.provider_policy.field.oauth_client_id]
-label = "OAuth-klient"
+label = "OAuth-klient-id"
 description = "OAuth-klient-id som ni registrerade hos leverantören"
 
 [labels.sv.model.provider_policy.field.oauth_client_secret]
@@ -226,7 +228,8 @@ description = "OAuth-klienthemlighet; endast för inmatning, lagras krypterad"
 
 [labels.sv.model.connection]
 name = "Anslutning"
-description = "En koppling till ett externt system, med dess uppgifter, tillåtna fält, policy och tillstånd"
+plural = "Anslutningar"
+description = "En anslutning till ett externt system, med inloggningsuppgifter, tillåtna fält, policy och status"
 
 [labels.sv.model.connection.field.name]
 label = "Namn"
@@ -237,7 +240,7 @@ label = "Leverantör"
 description = "Leverantörens id i katalogen"
 
 [labels.sv.model.connection.field.owner_scope]
-label = "Ägarens omfång"
+label = "Ägs av"
 description = "Om anslutningen tillhör instansen eller en person"
 
 [labels.sv.model.connection.field.owner_scope.options]
@@ -253,8 +256,8 @@ label = "Ägarens grupper"
 description = "Behörighetsgrupper som ägaren hade när anslutningen senast ändrades"
 
 [labels.sv.model.connection.field.state]
-label = "Tillstånd"
-description = "Var anslutningen befinner sig: utkast, ansluten, pausad, fel eller återkallad"
+label = "Status"
+description = "Anslutningens status: utkast, ansluten, pausad, fel eller återkallad"
 
 [labels.sv.model.connection.field.state.options]
 draft = "Utkast"
@@ -269,18 +272,18 @@ description = "Icke-hemliga inställningar som JSON-objekt"
 
 [labels.sv.model.connection.field.credentials]
 label = "Inloggningsuppgifter"
-description = "Uppgifter som JSON-objekt; endast för inmatning, lagras krypterade, returneras aldrig"
+description = "Inloggningsuppgifter som JSON-objekt; endast för inmatning, lagras krypterade, returneras aldrig"
 
 [labels.sv.model.connection.field.credentials_hint]
-label = "Ledtråd om uppgifter"
-description = "Om uppgifter är satta, med högst de fyra sista tecknen"
+label = "Sparade inloggningsuppgifter"
+description = "Om inloggningsuppgifter är sparade, med högst de fyra sista tecknen"
 
 [labels.sv.model.connection.field.oauth_tokens]
-label = "OAuth-token"
+label = "OAuth-tokens"
 description = "OAuth-token; endast för inmatning, lagras krypterade, returneras aldrig"
 
 [labels.sv.model.connection.field.field_allowlist]
-label = "Lista över tillåtna fält"
+label = "Tillåtna fält"
 description = "Fält som får lämna eller tas emot, som JSON-objekt med modell till fältnamn; tomt betyder inget"
 
 [labels.sv.model.connection.field.policy]
@@ -296,7 +299,7 @@ label = "Volymtak per dag"
 description = "Högsta antal poster per dag"
 
 [labels.sv.model.connection.field.retention_days]
-label = "Lagringsdagar"
+label = "Lagringstid (dagar)"
 description = "Antal dagar som flödesloggar och körningar sparas"
 
 [labels.sv.model.connection.field.last_sync_at]
@@ -329,7 +332,7 @@ description = "Starta flödena igen efter ett fel"
 
 [labels.sv.model.connection.action.revoke]
 label = "Återkalla"
-description = "Avsluta anslutningen för gott: åtkomsten upphör och uppgifter, token och pseudonymkartor rensas"
+description = "Avsluta anslutningen för gott: åtkomsten upphör och inloggningsuppgifter, tokens och pseudonymtabeller raderas"
 
 [labels.sv.model.connection.action.test]
 label = "Testa"
@@ -345,6 +348,7 @@ description = "Hämta länken där personen auktoriserar anslutningen hos levera
 
 [labels.sv.model.consent]
 name = "Samtycke"
+plural = "Samtycken"
 description = "Den rättsliga grund som registrerats för en anslutning: vem, varför, vilka dataklasser och om den har dragits tillbaka"
 
 [labels.sv.model.consent.field.connection]
@@ -356,7 +360,7 @@ label = "Ägare"
 description = "Anslutningens ägare"
 
 [labels.sv.model.consent.field.state]
-label = "Tillstånd"
+label = "Status"
 description = "aktiv, tillbakadragen eller ersatt av en nyare post"
 
 [labels.sv.model.consent.field.state.options]
@@ -365,7 +369,7 @@ withdrawn = "Tillbakadragen"
 superseded = "Ersatt"
 
 [labels.sv.model.consent.field.subject_kind]
-label = "Typ av avsedd"
+label = "Vem grunden gäller"
 description = "Vems grund det är: en persons, en kontakts eller instansens"
 
 [labels.sv.model.consent.field.subject_kind.options]
@@ -374,8 +378,8 @@ party = "Kontakt"
 instance = "Instans"
 
 [labels.sv.model.consent.field.subject]
-label = "Avsedd"
-description = "Kontaktens id när den avsedda är en kontakt"
+label = "Berörd kontakt"
+description = "Kontaktens id när grunden gäller en kontakt"
 
 [labels.sv.model.consent.field.given_by]
 label = "Registrerad av"
@@ -421,10 +425,11 @@ description = "Vem som drog tillbaka den"
 
 [labels.sv.model.consent.action.withdraw]
 label = "Dra tillbaka"
-description = "Dra tillbaka grunden: anslutningen återkallas och dess uppgifter och token rensas"
+description = "Dra tillbaka grunden: anslutningen återkallas och dess inloggningsuppgifter och tokens raderas"
 
 [labels.sv.model.sync_run]
-name = "Synkroniseringskörning"
+name = "Synkronisering"
+plural = "Synkroniseringar"
 description = "En körning av en anslutning: när, hur många poster och hur den slutade; aldrig data"
 
 [labels.sv.model.sync_run.field.connection]
@@ -452,7 +457,7 @@ manual = "Manuell"
 event = "Händelse"
 pull = "Hämtning"
 webhook = "Webhook"
-test = "Testa"
+test = "Test"
 session = "Anropssession"
 
 [labels.sv.model.sync_run.field.started_at]
@@ -473,7 +478,7 @@ succeeded = "Lyckades"
 partial = "Delvis"
 failed = "Misslyckades"
 retrying = "Försöker igen"
-dead_letter = "Död post"
+dead_letter = "Misslyckades för gott"
 
 [labels.sv.model.sync_run.field.records]
 label = "Poster"
@@ -492,8 +497,9 @@ label = "Felsammanfattning"
 description = "Varför den misslyckades, utan innehåll"
 
 [labels.sv.model.data_flow_log]
-name = "Dataflödeslogg"
-description = "Logg som bara kan utökas över varje flöde: när, vad, hur många, vilka fält, hur behandlade och en hash av innehållet; aldrig innehållet"
+name = "Dataflöde"
+plural = "Aktivitet"
+description = "Logg över varje flöde där poster bara kan läggas till: när, vad, hur många, vilka fält, hur de behandlades och en hash av innehållet; aldrig innehållet"
 
 [labels.sv.model.data_flow_log.field.connection]
 label = "Anslutning"
@@ -532,7 +538,7 @@ label = "Nekade fält"
 description = "Fält som policyn höll tillbaka, kommaseparerade"
 
 [labels.sv.model.data_flow_log.field.masking_mode]
-label = "Maskningsläge"
+label = "Maskeringsläge"
 description = "Tillämpade behandlingar, till exempel pseudonymise=2;allow=1"
 
 [labels.sv.model.data_flow_log.field.payload_hash]
@@ -541,13 +547,13 @@ description = "SHA-256 av innehållet efter behandling"
 
 [labels.sv.model.data_flow_log.field.outcome]
 label = "Utfall"
-description = "släppt, mottagen, nekad, avvisad eller raderad"
+description = "utlämnad, mottagen, nekad, avvisad eller raderad"
 
 [labels.sv.model.data_flow_log.field.outcome.options]
-released = "Släppt"
+released = "Utlämnad"
 received = "Mottagen"
 refused = "Nekad"
-rejected = "Avvisade"
+rejected = "Avvisad"
 erased = "Raderad"
 
 [labels.sv.model.data_flow_log.field.reason]
@@ -555,7 +561,8 @@ label = "Orsak"
 description = "Varför ett flöde nekades eller en post avvisades"
 
 [labels.sv.model.processing_register]
-name = "Förteckning över behandlingar"
+name = "Behandling"
+plural = "Förteckning över behandlingar"
 description = "Förteckningen över behandlingar (GDPR artikel 30) genererad från anslutningarna; kan exporteras som CSV"
 
 [labels.sv.model.processing_register.field.connection]
@@ -567,11 +574,11 @@ label = "Namn"
 description = "Anslutningens namn"
 
 [labels.sv.model.processing_register.field.state]
-label = "Tillstånd"
-description = "Anslutningens tillstånd"
+label = "Status"
+description = "Anslutningens status"
 
 [labels.sv.model.processing_register.field.owner_scope]
-label = "Ägarens omfång"
+label = "Ägs av"
 description = "Instans eller person"
 
 [labels.sv.model.processing_register.field.owner_user]
@@ -619,7 +626,7 @@ label = "Avtal registrerat"
 description = "Om avtalet med mottagaren är registrerat"
 
 [labels.sv.model.processing_register.field.retention_days]
-label = "Lagringsdagar"
+label = "Lagringstid (dagar)"
 description = "Loggarnas lagringstid i dagar"
 
 [labels.sv.model.processing_register.field.safeguards]
@@ -635,8 +642,9 @@ label = "Exportera CSV"
 description = "Exportera förteckningen som CSV"
 
 [labels.sv.model.egress_policy]
-name = "Policy för utgående data"
-description = "Instansomfattande brytare för dataflöden: huvudbrytaren, endast EU-leverantörer, avtalskravet och listan över tillåtna värdar"
+name = "Regel för utgående data"
+plural = "Regler för utgående data"
+description = "Inställningar för dataflöden i hela instansen: huvudbrytaren, endast EU-leverantörer, avtalskravet och listan över tillåtna värdar"
 
 [labels.sv.model.egress_policy.field.flows_enabled]
 label = "Flöden aktiverade"
@@ -655,7 +663,7 @@ label = "Lista över tillåtna värdar"
 description = "Värdar som anslutningar får nå, kommaseparerade; tomt betyder ingen extra begränsning"
 
 [labels.sv.model.egress_policy.field.default_retention_days]
-label = "Standardlagringsdagar"
+label = "Lagringstid som standard (dagar)"
 description = "Lagringstid för loggar från anslutningar som inte längre finns"
 
 [labels.sv.model.egress_policy.field.result]
@@ -671,32 +679,33 @@ label = "Rensa"
 description = "Ta bort flödesloggar och körningar som är äldre än sin lagringstid"
 
 [labels.sv.model.privacy_preview]
-name = "Integritetsförhandsgranskning"
+name = "Förhandsvisning av utgående data"
+plural = "Förhandsvisningar av utgående data"
 description = "Hur en exempelpost ser ut efter policyn: det exakta innehållet och behandlingen av varje fält"
 
 [labels.sv.model.privacy_preview.field.provider]
 label = "Leverantör"
-description = "Leverantör som förhandsgranskningen gäller"
+description = "Leverantören som förhandsvisningen gäller"
 
 [labels.sv.model.privacy_preview.field.connection]
 label = "Anslutning"
-description = "En befintlig anslutning att förhandsgranska i stället för en leverantör"
+description = "En befintlig anslutning att förhandsvisa i stället för en leverantör"
 
 [labels.sv.model.privacy_preview.field.target_model]
 label = "Målmodell"
-description = "Modellen som ska förhandsgranskas"
+description = "Modellen som ska förhandsvisas"
 
 [labels.sv.model.privacy_preview.field.record_id]
 label = "Post"
 description = "En post att använda som exempel; tomt betyder den första"
 
 [labels.sv.model.privacy_preview.field.field_allowlist]
-label = "Lista över tillåtna fält"
+label = "Tillåtna fält"
 description = "Fält som ska ingå, som JSON-objekt med modell till fältnamn"
 
 [labels.sv.model.privacy_preview.field.policy]
 label = "Policy"
-description = "Policy-JSON att förhandsgranska"
+description = "Policy som JSON att förhandsvisa"
 
 [labels.sv.model.privacy_preview.field.payload]
 label = "Innehåll"
@@ -707,8 +716,8 @@ label = "Behandlingar"
 description = "Varje fält med klass och behandling, som JSON; sparas aldrig"
 
 [labels.sv.model.privacy_preview.action.render]
-label = "Rendera"
-description = "Rendera en exempelpost efter maskering och pseudonymisering"
+label = "Visa"
+description = "Visa en exempelpost efter maskering och pseudonymisering"
 
 # The providers of the catalogue, offered where a setting or a connection picks one (GitHub issue 108).
 # Machine-drafted; the native-speaker review is the gate.

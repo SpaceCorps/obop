@@ -4,6 +4,7 @@ summary = "Anpassa instansen: tema, appar, moduler och marknadsplatsen."
 
 [labels.sv.model.module]
 name = "Modul"
+plural = "Moduler"
 description = "En installerad modul: inbyggd, uppladdad eller från marknadsplatsen"
 
 [labels.sv.model.module.field.name]
@@ -40,6 +41,7 @@ description = "Ta bort en modul; dess data finns kvar i databasen. Nekas så lä
 
 [labels.sv.model.marketplace_listing]
 name = "Modul på marknadsplatsen"
+plural = "Moduler på marknadsplatsen"
 description = "En modul som erbjuds på marknadsplatsen"
 
 [labels.sv.model.marketplace_listing.field.name]
@@ -76,6 +78,7 @@ description = "Installera en modul från marknadsplatsen med id, med de beroende
 
 [labels.sv.model.setting]
 name = "Inställning"
+plural = "Inställningar"
 description = "Inställningar för hela instansen som ett JSON-objekt: tema, appstartarens layout, säkerhetspolicyn och annat. Varje person läser dem, administratörer skriver dem; en mobilapps token kan inte läsa dem"
 
 [labels.sv.model.setting.field.value]
@@ -84,7 +87,8 @@ description = "Inställningarna som ett JSON-objekt"
 
 [labels.sv.model.security_event]
 name = "Säkerhetshändelse"
-description = "En säkerhetshändelse vid inloggning: aktivering av tvåfaktorsautentisering, användning av en återställningskod, återställning eller spärr. Endast tillägg."
+plural = "Säkerhetshändelser"
+description = "En säkerhetshändelse vid inloggning: aktivering av tvåfaktorsautentisering, passkeys, användning av en återställningskod, återställning eller spärr. Poster kan bara läggas till."
 
 [labels.sv.model.security_event.field.user]
 label = "Användare"
@@ -143,8 +147,8 @@ label = "Dokumentation"
 description = "Länk till dokumentationen"
 
 [labels.sv.model.module.field.support]
-label = "Stöd"
-description = "Länk till var stöd ges"
+label = "Support"
+description = "Länk till support"
 
 [labels.sv.model.module.field.keywords]
 label = "Nyckelord"
@@ -239,8 +243,8 @@ label = "Dokumentation"
 description = "Länk till dokumentationen"
 
 [labels.sv.model.marketplace_listing.field.support]
-label = "Stöd"
-description = "Länk till var stöd ges"
+label = "Support"
+description = "Länk till support"
 
 [labels.sv.model.marketplace_listing.field.keywords]
 label = "Nyckelord"
@@ -300,6 +304,7 @@ description = "Vad som hindrar installationen (en lista)"
 
 [labels.sv.model.module_plan]
 name = "Installationsplan"
+plural = "Installationsplaner"
 description = "Vad installationen av en modul skulle göra här: stegen i ordning, hinder och varningar"
 
 [labels.sv.model.module_plan.action.preview]
@@ -355,15 +360,15 @@ label = "Uppdaterad den"
 description = "När den senast uppdaterades (Unix-sekunder); tom om aldrig"
 
 [labels.sv.model.module.field.rollback_version]
-label = "Återgångsversion"
+label = "Version att återställa"
 description = "Versionen före den senaste uppdateringen, om den sparas"
 
 [labels.sv.model.module.field.rollback_available]
-label = "Återgång möjlig"
+label = "Kan återställas"
 description = "Om den senaste uppdateringen kan ångras nu"
 
 [labels.sv.model.module.field.rollback_blocker]
-label = "Hinder för återgång"
+label = "Hinder för återställning"
 description = "Varför den senaste uppdateringen inte kan ångras, om den inte kan det"
 
 [labels.sv.model.module.field.update_changelog]
@@ -403,11 +408,11 @@ label = "Inte inlästa"
 description = "Resultat av not_loaded: de installerade paket som den svarande processen inte har läst in, vart och ett med id, namn, version och orsak (en lista)"
 
 [labels.sv.model.module.action.upgrade]
-label = "Uppgradera"
+label = "Uppdatera"
 description = "Uppdatera en installerad modul till den nyare version som marknadsplatsen erbjuder, med de beroenden planen behöver, i en enda atomär åtgärd. Ange id"
 
 [labels.sv.model.module.action.upgrade_all]
-label = "Uppgradera alla"
+label = "Uppdatera alla"
 description = "Uppdatera varje modul som har en nyare version som den här instansen kan ta emot; en modul vars uppdatering är blockerad lämnas orörd och rapporteras"
 
 [labels.sv.model.module.action.stored_limits]
@@ -419,7 +424,7 @@ label = "Paket som inte lästs in"
 description = "Endast läsning: de installerade paket som den svarande processen inte har läst in, vart och ett med orsaken, till exempel en modul som behövs och är avstängd. En tom lista betyder att inget saknas. De öppna hälsoadresserna säger aldrig detta"
 
 [labels.sv.model.module.action.rollback]
-label = "Gå tillbaka"
+label = "Återställ version"
 description = "Sätt tillbaka en modul till versionen före dess senaste uppdatering, när datan tillåter det. Ange id"
 
 [labels.sv.model.marketplace_listing.field.changelog]
@@ -428,6 +433,7 @@ description = "Versionsanteckningar för den här versionen"
 
 [labels.sv.model.instance_update]
 name = "Instansuppdatering"
+plural = "Instansuppdateringar"
 description = "Uppdateringen av själva instansen: den körande och den senaste kärnversionen, om de installerade modulerna passar den, och begäran till kontrollplanet som kör uppgraderingen"
 
 [labels.sv.model.instance_update.field.version]
@@ -483,7 +489,7 @@ label = "Katalog för säkerhetskopior"
 description = "Var säkerhetskopian före en uppdatering skrivs, om den är konfigurerad"
 
 [labels.sv.model.instance_update.field.state]
-label = "Tillstånd"
+label = "Status"
 description = "idle, requested, running, succeeded, failed eller rolled_back"
 
 [labels.sv.model.instance_update.field.kind]
@@ -523,7 +529,7 @@ label = "Slutförd den"
 description = "När den var klar (Unix-sekunder)"
 
 [labels.sv.model.instance_update.field.can_rollback]
-label = "Kan gå tillbaka"
+label = "Kan återställas"
 description = "Om den senaste uppdateringen kan ångras via kontrollplanet"
 
 [labels.sv.model.instance_update.action.check]
@@ -539,13 +545,14 @@ label = "Starta"
 description = "Uppdatera instansen till en publicerad kärnversion: tar en säkerhetskopia och ber sedan kontrollplanet köra uppgraderingen. Ange version"
 
 [labels.sv.model.instance_update.action.rollback]
-label = "Gå tillbaka"
+label = "Återställ version"
 description = "Be kontrollplanet sätta tillbaka instansen på versionen före den senaste uppdateringen"
 
 
 [labels.sv.model.user_account]
 name = "Användarkonto"
-description = "En person som kan logga in på den här instansen, med de behörighetsgrupper hen har. Ändras bara av administratörer; en agent kan bara föreslå en ändring"
+plural = "Användarkonton"
+description = "En person som kan logga in på den här instansen, med kontots behörighetsgrupper. Ändras bara av administratörer; en agent kan bara föreslå en ändring"
 
 [labels.sv.model.user_account.field.groups]
 label = "Grupper"
@@ -557,7 +564,7 @@ description = "Resultat av set_groups: grupperna som kontot hade tidigare"
 
 [labels.sv.model.user_account.field.password]
 label = "Lösenord"
-description = "Indata till add: det första lösenordet (minst 12 tecken); personen väljer ett eget vid första inloggningen. Visas aldrig"
+description = "Indata till add: det första lösenordet (minst 12 tecken); personen måste välja ett eget vid första inloggningen. Visas aldrig"
 
 [labels.sv.model.user_account.field.must_change_password]
 label = "Måste byta lösenord"
@@ -581,11 +588,11 @@ description = "Om kontot är inaktiverat: det kan inte logga in och dess token f
 
 [labels.sv.model.user_account.field.offboarded]
 label = "Avslutad"
-description = "Om kontot har avslutats: inaktiverat, med alla sessioner, agent-token och anslutna appar återkallade för gott"
+description = "Om kontot har avslutats: inaktiverat, med alla sessioner, agenttokens och anslutna appar återkallade för gott"
 
 [labels.sv.model.user_account.field.mfa_enabled]
 label = "Tvåfaktor"
-description = "Om kontot har en andra inloggningsfaktor (en autentiseringsapp eller en nyckel)"
+description = "Om kontot har en andra inloggningsfaktor (en autentiseringsapp eller en passkey)"
 
 [labels.sv.model.user_account.field.sessions]
 label = "Sessioner"
@@ -601,7 +608,7 @@ description = "Ersätt ett kontos behörighetsgrupper. Ange id och groups (hela 
 
 [labels.sv.model.user_account.action.offboard]
 label = "Avsluta"
-description = "Inaktivera ett konto och avsluta för gott varje session, agent-token och ansluten app. Att aktivera det senare ger dem inte tillbaka. Ange id och eventuellt note"
+description = "Inaktivera ett konto och avsluta för gott alla sessioner, agenttokens och anslutna appar. Att aktivera det senare ger dem inte tillbaka. Ange id och eventuellt note"
 
 [labels.sv.model.user_account.action.disable]
 label = "Inaktivera"
@@ -613,6 +620,7 @@ description = "Aktivera ett inaktiverat konto igen. Åtkomster som återkallats 
 
 [labels.sv.model.device]
 name = "Enhet"
+plural = "Enheter"
 description = "En telefon eller surfplatta som en mobilapp är inloggad på: skapas när appen loggar in och avslutas genom återkallelse. En person ser, byter namn på och återkallar sina egna enheter; enhetsadministratörerna ser och återkallar alla."
 
 [labels.sv.model.device.field.user]
@@ -652,7 +660,7 @@ label = "Upphör"
 description = "När enhetens inloggning upphör om den inte förnyas"
 
 [labels.sv.model.device.field.state]
-label = "Läge"
+label = "Status"
 description = "active så länge enheten får logga in; revoked när den har avslutats"
 
 [labels.sv.model.device.field.state.options]
@@ -681,7 +689,7 @@ description = "Objekt-ID:t som kontot är knutet till för inloggning med Micros
 
 [labels.sv.model.user_account.field.sso_only]
 label = "Bara Microsoft"
-description = "Om kontot bara loggar in med Microsoft: det har ingen egen inloggning med lösenord eller nyckel. Indata till set_sso_only (true eller false)"
+description = "Om kontot bara loggar in med Microsoft: det har ingen egen inloggning med lösenord eller passkey. Indata till set_sso_only (true eller false)"
 
 [labels.sv.model.user_account.action.bind_sso]
 label = "Knyt till Microsoft"
@@ -692,8 +700,8 @@ label = "Lös från Microsoft"
 description = "Ta bort kontots koppling till en Microsoft-identitet. Nekas medan kontot bara loggar in med Microsoft. Ange id"
 
 [labels.sv.model.user_account.action.set_sso_only]
-label = "Sätt bara Microsoft"
-description = "Låt ett konto logga in bara med Microsoft (det nekar då enbart lösenord och enbart nyckel) eller slå av det igen. Ange id och sso_only (true eller false). Kontot måste vara knutet, och minst två andra administratörer måste fortfarande logga in lokalt med en andra faktor. Avslutar kontots sessioner"
+label = "Bara Microsoft-inloggning"
+description = "Låt ett konto logga in bara med Microsoft (lösenord eller passkey räcker då inte) eller slå av det igen. Ange id och sso_only (true eller false). Kontot måste vara knutet och ha loggat in en gång med knappen efter det, och minst två andra administratörer måste fortfarande logga in lokalt med en andra faktor. Avslutar kontots sessioner"
 
 [labels.sv.model.user_account.field.sso_email]
 label = "Microsoft-inloggningsadress"
@@ -745,11 +753,11 @@ description = "Om det finns tillräckligt många (minst två) för att ett konto
 
 [labels.sv.model.sso_provider.action.configure]
 label = "Konfigurera"
-description = "Ställ in den Microsoft Entra-klientorganisation som personer loggar in med. Ange tenant (klientorganisationens ID, ett GUID; common, organizations och consumers nekas), client_id (programmets ID för appregistreringen) och första gången client_secret; enabled är som standard true. Konton knyts med user_account.bind_sso. Nekas för agenter"
+description = "Ställ in den Microsoft Entra-klientorganisation som personer loggar in med. Ange tenant (klientorganisationens ID, ett GUID; common, organizations och consumers nekas), client_id (programmets ID för appregistreringen) och första gången client_secret; enabled behåller sitt sparade värde (en första konfiguration slås på). Konton knyts med user_account.bind_sso. Nekas för agenter"
 
 [labels.sv.model.sso_provider.action.clear]
 label = "Ta bort"
-description = "Ta bort konfigurationen för Microsoft-inloggning. Kopplingarna finns kvar. Konton som bara loggar in med Microsoft kommer då bara in via de administratörer som behåller lösenord och en andra faktor. Nekas för agenter"
+description = "Ta bort konfigurationen för Microsoft-inloggning. Kopplingarna finns kvar. Konton som bara loggar in med Microsoft kan då inte logga in alls förrän inloggningen konfigureras igen eller en administratör stänger av Bara Microsoft för dem. Nekas för agenter"
 
 [labels.sv.model.sso_provider.field.auto_create]
 label = "Skapa konton automatiskt"
@@ -936,7 +944,8 @@ label = "Ta bort"
 description = "Ta bort instansens varumärke: den enda posten raderas, så inget varumärke är angivet. dry_run (true eller false) kontrollerar bara och tar inte bort något. Svarar med cleared: true när ett varumärke togs bort (med dry_run: skulle tas bort), annars false, och då skrivs inget. Bara en person med platform.admin får köra det"
 
 [labels.sv.model.import_map]
-name = "Importkarta"
+name = "Importursprung"
+plural = "Importursprung"
 description = "Varifrån en importerad post kommer: nyckeln (källsystem, källtabell, käll-id) för raden den skapades av. Slå upp en nyckel med search, en post med get."
 
 [labels.sv.model.import_map.field.model]
@@ -969,7 +978,8 @@ description = "Vem som importerade den"
 
 [labels.sv.model.service_account]
 name = "Tjänstekonto"
-description = "En maskinell anropare med behörighetsgrupper och nycklar som upphör, utan lösenord och inloggning. Bara administratörer ändrar det; en agent kan bara föreslå en ändring"
+plural = "Tjänstekonton"
+description = "Ett konto för program som anropar obop, med behörighetsgrupper och nycklar som upphör, utan lösenord och inloggning. Bara administratörer ändrar det; en agent kan bara föreslå en ändring"
 
 [labels.sv.model.service_account.field.description]
 label = "Beskrivning"
@@ -985,7 +995,7 @@ description = "Hur många anrop per minut kontot får göra, 1 till 100000"
 
 [labels.sv.model.service_account.field.bulk_per_minute]
 label = "Massanrop per minut"
-description = "Hur många bulk_create-anrop per minut; 0 tillåter inga"
+description = "Hur många massanrop per minut (bulk_create, bulk_upsert och bulk_delete räknas ihop); 0 tillåter inga"
 
 [labels.sv.model.service_account.field.uploads_per_10_minutes]
 label = "Uppladdningar på tio minuter"
@@ -1004,15 +1014,15 @@ label = "Fungerande nycklar"
 description = "Hur många nycklar som fungerar nu, högst 2"
 
 [labels.sv.model.service_account.field.last_used_at]
-label = "Senast använd"
+label = "Senast använt"
 description = "När en nyckel senast användes, i sekunder sedan 1970"
 
 [labels.sv.model.service_account.field.made_at]
-label = "Skapad"
+label = "Skapat"
 description = "När det skapades, i sekunder sedan 1970"
 
 [labels.sv.model.service_account.field.made_by]
-label = "Skapad av"
+label = "Skapat av"
 description = "Vem som skapade det"
 
 [labels.sv.model.service_account.field.previous_groups]
@@ -1053,6 +1063,7 @@ description = "Inaktivera det för gott och återkalla varje nyckel. Ange: id oc
 
 [labels.sv.model.service_key]
 name = "Tjänstenyckel"
+plural = "Tjänstenycklar"
 description = "En nyckel till ett tjänstekonto: den upphör ett visst datum, högst två fungerar samtidigt och bara en hash sparas. Bara administratörer ändrar den; en agent kan bara föreslå en ändring"
 
 [labels.sv.model.service_key.field.account]
@@ -1109,11 +1120,11 @@ description = "När den senast användes, med fem minuters noggrannhet, i sekund
 
 [labels.sv.model.service_key.field.made_at]
 label = "Skapad"
-description = "När det skapades, i sekunder sedan 1970"
+description = "När den skapades, i sekunder sedan 1970"
 
 [labels.sv.model.service_key.field.made_by]
 label = "Skapad av"
-description = "Vem som skapade det"
+description = "Vem som skapade den"
 
 [labels.sv.model.service_key.action.issue]
 label = "Utfärda"
@@ -1129,7 +1140,8 @@ description = "Avsluta en nyckel för gott. Ange: account och id"
 
 [labels.sv.model.plan]
 name = "Begäran om godkännande"
-description = "En begäran som en agent gjort och som väntar på en person, eller som har avgjorts: vem som föreslog vilket kommando på vilken post, när, och vad som blev av det. En person ser de begäranden hen kan avgöra och de som hens egna agenter gjort; en agent ser bara sina egna, med get"
+plural = "Begäranden om godkännande"
+description = "En begäran från en agent som väntar på en person, eller som är avgjord: vem som föreslog vilket kommando på vilken post, när, och vad det blev av den. En person ser de begäranden som personen kan avgöra och de egna agenternas; en agent ser bara sina egna, med get"
 
 [labels.sv.model.plan.field.seen_version]
 label = "Visad version"
@@ -1141,7 +1153,7 @@ description = "Indata till reject: varför, med högst 300 tecken, för agenten 
 
 [labels.sv.model.plan.action.count]
 label = "Räkna"
-description = "Hur många begäranden som väntar på den som frågar (waiting), hur många av dem hens egna agenter gjort (mine_waiting) och om hen får avgöra några (can_decide). Endast en person"
+description = "Hur många begäranden som väntar på den som frågar (waiting), hur många av dem som kommer från de egna agenterna (mine_waiting) och om personen får avgöra några (can_decide). Endast en person"
 
 [labels.sv.model.plan.action.approve]
 label = "Godkänn"
@@ -1153,6 +1165,7 @@ description = "Avvisa en väntande begäran: ingenting körs och agenten får ve
 
 [labels.sv.model.route_owner]
 name = "Ruttägare"
+plural = "Ruttägare"
 description = "Vem som svarar på en rutt som en uppströmstjänst kan svara på: instansen (local) eller uppströmstjänsten. Ett byte gäller från nästa anrop. Bara operatörer som själva har routes.operator får byta en rutt, och bara en person"
 
 [labels.sv.model.route_owner.field.owner]
@@ -1164,7 +1177,7 @@ label = "Rutträd"
 description = "Prefixet för rutträdet som rutten tillhör"
 
 [labels.sv.model.route_owner.field.kind]
-label = "Slag"
+label = "Typ"
 description = "route, eller fallback för de sökvägar i trädet som ingen rutt äger"
 
 [labels.sv.model.route_owner.field.source]
@@ -1221,7 +1234,7 @@ description = "Resultat av status: ruttens metoder, åtskilda med kommatecken"
 
 [labels.sv.model.route_owner.field.access]
 label = "Åtkomst"
-description = "Resultat av status: key när rutten kräver en tjänstnyckel, open när den inte kräver någon"
+description = "Resultat av status: key när rutten kräver en tjänstenyckel, open när den inte kräver någon"
 
 [labels.sv.model.route_owner.field.group]
 label = "Grupp"
@@ -1253,12 +1266,12 @@ description = "Resultat av status: sant för en öppen rutt utan gräns per adre
 
 [labels.sv.model.route_owner.field.caller]
 label = "Anropare"
-description = "Indata till status: en anropare att räkna (id för ett tjänstkonto, eller unknown:XXXXXXXX för en okänd nyckel så som loggen visar den). Resultat: samma"
+description = "Indata till status: en anropare att räkna (id för ett tjänstekonto, eller unknown:XXXXXXXX för en okänd nyckel så som loggen visar den). Resultat: samma"
 
 [labels.sv.model.route_owner.field.caller_calls]
 label = "Anroparens anrop"
 description = "Resultat av status när caller anges: den anroparens anrop de senaste 28 dagarna"
 
 [labels.sv.model.route_owner.action.status]
-label = "Läge"
+label = "Status"
 description = "Bara läsning: varje rutt i modulernas rutträd med sin ägare, sina anrop de senaste 28 dagarna per ägare (instansen eller uppströmstjänsten) och om en öppen rutt saknar gräns per adress. Med id för en rutt, med caller för en anropares anrop. En rutt utan anrop på 28 dagar är idle"
