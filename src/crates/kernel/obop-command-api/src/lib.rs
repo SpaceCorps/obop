@@ -208,6 +208,17 @@ pub trait Authenticator: Send + Sync {
                 password_change_required: false,
             })
     }
+    /// [`Authenticator::login_step`] from the client at network address `source` (an IPv6 address
+    /// by its /64; empty when the call did not come over a socket). An authenticator that hashes
+    /// passwords limits what one address may try; the error then says "too many attempts".
+    fn login_step_from(
+        &self,
+        _source: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<LoginOutcome, String> {
+        self.login_step(username, password)
+    }
     /// Second sign-in step: a TOTP `code` or a `recovery_code` for the short-lived `mfa_token`.
     fn login_mfa(
         &self,

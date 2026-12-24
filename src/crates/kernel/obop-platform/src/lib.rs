@@ -1759,6 +1759,14 @@ impl obop_http::PlatformApi for Api {
     ) -> Result<obop_commands::LoginOutcome, String> {
         self.0.auth.login_step(email, password)
     }
+    fn login_step_from(
+        &self,
+        source: &str,
+        email: &str,
+        password: &str,
+    ) -> Result<obop_commands::LoginOutcome, String> {
+        self.0.auth.login_step_from(source, email, password)
+    }
     fn authenticator(&self) -> Option<Arc<dyn Authenticator>> {
         Some(self.0.authenticator())
     }

@@ -324,13 +324,14 @@ impl Auth {
     ) -> Result<(bool, Epoch), String> {
         use argon2::password_hash::{PasswordVerifier, phc::PasswordHash};
         let stored = self.backend.get("auth_user", name)?.map(J::Object);
-        let dummy = self
-            .hash_password("dummy-password-for-timing")
-            .unwrap_or_default();
+        let dummy = self.dummy_hash.get_or_init(|| {
+            self.hash_password("dummy-password-for-timing")
+                .unwrap_or_default()
+        });
         let hash = stored
             .as_ref()
             .and_then(|u| u["password_hash"].as_str().map(String::from))
-            .unwrap_or(dummy);
+            .unwrap_or_else(|| dummy.clone());
         let ok = hash
             .parse::<PasswordHash>()
             .is_ok_and(|h| self.hasher.verify_password(password.as_bytes(), &h).is_ok());

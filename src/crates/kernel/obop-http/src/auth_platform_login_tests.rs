@@ -117,3 +117,119 @@ async fn a_refused_sign_up_is_a_429_that_points_at_retry_after_and_not_at_a_minu
     assert!(hint.contains("Retry-After"), "{hint}");
     assert!(!hint.contains("minute"), "the limit counts an hour: {hint}");
 }
+
+/// Keeps the address each sign-in was given as its source, and refuses it.
+#[derive(Default)]
+struct Sources(std::sync::Mutex<Vec<String>>);
+
+struct Recording(Arc<Sources>);
+
+impl Recording {
+    fn refuse(&self, source: &str) -> Result<obop_commands::LoginOutcome, String> {
+        self.0.0.lock().unwrap().push(source.to_string());
+        Err("invalid username or password".into())
+    }
+}
+
+impl obop_commands::Authenticator for Recording {
+    fn resolve(&self, _: &str) -> Option<obop_commands::Principal> {
+        None
+    }
+    fn login(&self, _: &str, _: &str) -> Result<String, String> {
+        Err("not in this test".into())
+    }
+    fn login_step_from(
+        &self,
+        source: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<obop_commands::LoginOutcome, String> {
+        self.refuse(source)
+    }
+    fn issue_agent_token(
+        &self,
+        _: &obop_commands::Principal,
+        _: &[String],
+        _: &str,
+    ) -> Result<String, String> {
+        Err("not in this test".into())
+    }
+}
+
+impl PlatformApi for Recording {
+    fn signup(&self, _: &str, _: &str) -> Result<String, String> {
+        Err("no".into())
+    }
+    fn login(&self, _: &str, _: &str) -> Result<String, String> {
+        Err("not in this test".into())
+    }
+    fn login_step_from(
+        &self,
+        source: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<obop_commands::LoginOutcome, String> {
+        self.refuse(source)
+    }
+    fn me(&self, _: &str) -> Result<String, String> {
+        Err("no".into())
+    }
+    fn list(&self, _: &str) -> Result<Vec<J>, String> {
+        Ok(Vec::new())
+    }
+    fn create(&self, _: &str, _: &str) -> Result<J, String> {
+        Err("no".into())
+    }
+    fn delete(&self, _: &str, _: &str) -> Result<J, String> {
+        Err("no".into())
+    }
+}
+
+async fn sign_in_from(r: &Router, uri: &str, peer: &str) {
+    let mut req = HttpRequest::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header("x-forwarded-for", "192.0.2.1")
+        .body(Body::from(
+            r#"{"username":"a","email":"a@example.com","password":"x"}"#,
+        ))
+        .unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        peer.parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let resp = r.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn both_sign_in_routes_name_the_address_of_the_client() {
+    let seen = Arc::new(Sources::default());
+    let plane = platform_router(Arc::new(Recording(seen.clone())), None);
+    let state = HttpState::new(
+        Arc::new(obop_commands::Dispatcher::new()),
+        Arc::new(Recording(seen.clone())),
+    );
+    let instance = router(state.clone(), None);
+    for (r, uri) in [
+        (&plane, "/api/platform/login"),
+        (&instance, "/api/auth/login"),
+    ] {
+        // The peer of the socket, an IPv6 address by its /64; a header of the client is not read.
+        sign_in_from(r, uri, "203.0.113.9:4000").await;
+        sign_in_from(r, uri, "[2001:db8:1:2:aaaa::1]:4000").await;
+    }
+    // Behind a trusted proxy the address the proxy wrote counts.
+    state.set_trust_proxy(true);
+    sign_in_from(&instance, "/api/auth/login", "203.0.113.9:4000").await;
+    assert_eq!(
+        *seen.0.lock().unwrap(),
+        [
+            "203.0.113.9",
+            "2001:db8:1:2::/64",
+            "203.0.113.9",
+            "2001:db8:1:2::/64",
+            "192.0.2.1",
+        ]
+    );
+}
