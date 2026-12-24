@@ -96,7 +96,7 @@ pub fn refusal_text(lang: Option<&str>) -> &'static str {
             "Du har själv gjort det här utlägget, så någon annan måste godkänna det. En administratör kan tillåta självgodkännande i inställningarna för utlägg."
         }
         Some("es") => {
-            "Usted hizo esta solicitud de gastos, así que otra persona debe aprobarla. Un administrador puede permitir la autoaprobación en los ajustes de gastos."
+            "Este gasto lo hiciste tú, así que debe aprobarlo otra persona. Un administrador puede permitir en los ajustes de Gastos que cada persona apruebe los suyos."
         }
         _ => {
             "You made this expense claim, so someone else has to approve it. An administrator can allow self-approval in the Expenses settings."
@@ -133,7 +133,7 @@ pub fn frozen_employee_text(lang: Option<&str>) -> &'static str {
             "Personen på ett inskickat utlägg kan inte längre ändras. Avslå utlägget och gör ett nytt om det är fel."
         }
         Some("es") => {
-            "La persona de una solicitud de gastos enviada ya no se puede cambiar. Rechace la solicitud y cree una nueva si es incorrecta."
+            "El empleado de un gasto ya presentado no se puede cambiar. Si es incorrecto, rechaza el gasto y crea uno nuevo."
         }
         _ => {
             "The employee of a submitted claim can no longer be changed. Refuse the claim and make a new one if it is wrong."
