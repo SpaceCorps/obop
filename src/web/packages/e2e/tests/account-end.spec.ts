@@ -81,7 +81,9 @@ test("a person deletes the account with their password, and the instance goes wi
   await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 
   await isFree(request, trialUrl(), email);
-  // The new account of the same address has nothing of the old one.
+  // The new account of the same address has nothing of the old one. (`#sign-in` is read when the
+  // page loads, and going there from this page would not load it again.)
+  await page.goto("about:blank");
   await page.goto(`${trialUrl()}/app/#sign-in`);
   await page.getByLabel("Email").fill(email);
   await page.getByLabel(/^Password/).fill(PASSWORD);
