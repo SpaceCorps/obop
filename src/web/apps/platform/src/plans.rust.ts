@@ -19,6 +19,7 @@ export function plansOfServer(): Plan[] {
   return [...table.matchAll(/Plan \{([^}]*)\}/g)].map(([, body = ""]) => {
     const text = (field: string) => new RegExp(`\\b${field}: "([^"]*)"`).exec(body)![1]!;
     const number = (field: string) => Number(new RegExp(`\\b${field}: (\\d+)`).exec(body)![1]);
+    const list = /models: &\[([^\]]*)\]/.exec(body)![1]!;
     return {
       id: text("id") as Plan["id"],
       name: text("name"),
@@ -27,7 +28,7 @@ export function plansOfServer(): Plan[] {
       instances: number("instances"),
       ai_cap_usd: number("ai_cap_usd"),
       approx_tokens: number("approx_tokens_m") * 1_000_000,
-      models: [.../models: &\[([^\]]*)\]/.exec(body)![1]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!),
+      models: [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]!),
       rpm: number("rpm"),
     };
   });
