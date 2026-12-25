@@ -1993,7 +1993,7 @@ impl Dispatcher {
         let input = input.as_ref();
         // The fields an agent sent in clear although it is shown them masked count as changed in
         // this call, whatever their value (K63; `engine::frozen::sent_clear`).
-        let clear = self.sent_in_clear(&c, p, vault, input);
+        let clear = self.clear_fields(&c, p, vault, input);
         let _clear = engine::frozen::ClearScope::enter(clear.clone());
         if let Some(why) = self.refused_token(&c, p, vault, input) {
             return Err(refusal(why, input));
@@ -2385,9 +2385,12 @@ impl Dispatcher {
     }
 
     /// `model.field` for every field of the input of a writing command that the caller is shown
-    /// masked or not at all (D40) and sent as anything but a token of its vault: a value in clear,
-    /// which may be a guess of the stored one (K63). Empty for a person, who sees every value.
-    fn sent_in_clear(
+    /// masked or not at all (D40) and sent with a value it chose, which may be a guess of the
+    /// stored one (K63): anything but the token it was shown for that field, or an empty value
+    /// where it is shown a token (there an empty field reads as empty). A bulk write also gets
+    /// `model.field#row` for each row that sent one, as a row is judged by what it sent. Empty
+    /// for a person, who sees every value.
+    fn clear_fields(
         &self,
         c: &Registered,
         p: &Principal,
@@ -2401,35 +2404,53 @@ impl Dispatcher {
         let Some(meta) = models.get(c.model) else {
             return Vec::new();
         };
-        let hidden = |k: &str| {
-            meta.fields.iter().find(|f| f.name == k).is_some_and(|f| {
+        let mode = |k: &str| {
+            meta.fields.iter().find(|f| f.name == k).map(|f| {
                 let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                !p.allows(f.permission_group)
-                    || !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
+                match p.allows(f.permission_group) {
+                    true => mode_for(p.kind, class, f.personal_data),
+                    false => MaskMode::Deny,
+                }
             })
+        };
+        let hidden = |k: &str| !matches!(mode(k), None | Some(MaskMode::Allow));
+        // A token stands for the field only under the field's own name. An agent can have a token
+        // of any text, by writing the text into a masked field and reading it back, so any other
+        // token is a value it chose.
+        let as_shown = |k: &str, v: &Value| {
+            matches!(mode(k), Some(MaskMode::Mask))
+                && match v {
+                    Value::Null => true,
+                    Value::Text(t) if t.is_empty() => true,
+                    Value::Text(t) => {
+                        t.rsplit_once('_').is_some_and(|(l, _)| l == label(k))
+                            && vault.restore(t, |_| true).is_ok()
+                    }
+                    _ => false,
+                }
         };
         let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {
             row.iter()
-                .filter(|(k, v)| {
-                    let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
-                    hidden(k) && !token
-                })
+                .filter(|(k, v)| hidden(k) && !as_shown(k, v))
                 .map(|(k, _)| format!("{}.{k}", c.model))
                 .collect()
         };
         let mut out = scan(m);
-        let mut add = |k: String| {
+        let mut by_row = Vec::new();
+        // The rows of a bulk write are the records: a masked field sent in clear counts as
+        // changed in its row, so a right guess is not told from a wrong one (K63, D103), and in
+        // the call, for a check of the command as a whole.
+        let mut add = |row: usize, k: String| {
+            by_row.push(engine::frozen::row_key(&k, row));
             if !out.contains(&k) {
                 out.push(k);
             }
         };
-        // The rows of a bulk write are the records: a masked field sent in clear in any row counts
-        // as changed in the call, so a right guess is not told from a wrong one (K63, D103).
         if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") {
             if let Some(Value::List(rows)) = m.get("rows") {
-                for r in rows {
+                for (i, r) in rows.iter().enumerate() {
                     if let Value::Map(r) = r {
-                        scan(r).into_iter().for_each(&mut add);
+                        scan(r).into_iter().for_each(|k| add(i, k));
                     }
                 }
             }
@@ -2440,16 +2461,18 @@ impl Dispatcher {
                 && let Ok(table) = crate::csv::parse(t.as_bytes(), crate::csv::MAX_ROWS)
             {
                 for (i, h) in table.headers.iter().enumerate() {
-                    let filled = table
-                        .rows
-                        .iter()
-                        .any(|r| r.get(i).is_some_and(|v| !v.is_empty()));
-                    if filled && hidden(h) {
-                        add(format!("{}.{h}", c.model));
+                    if !hidden(h) {
+                        continue;
+                    }
+                    for (n, r) in table.rows.iter().enumerate() {
+                        if r.get(i).is_some_and(|v| !v.is_empty()) {
+                            add(n, format!("{}.{h}", c.model));
+                        }
                     }
                 }
             }
         }
+        out.extend(by_row);
         out
     }
 
@@ -2821,6 +2844,9 @@ pub mod store;
 pub use blobs::{BlobError, BlobService, Served, clean_filename, disposition};
 pub use brand::{DEFAULT_TITLE as DEFAULT_SITE_TITLE, FAVICON_KEY as SITE_FAVICON_KEY, SiteRead};
 pub use engine::bulk::has_stored_answer;
+/// For a module's own guard or wrapper of a write: whether the call sent `model.field` as a value
+/// its caller chose for a field it is not shown in clear (D40).
+pub use engine::frozen::sent_clear as sent_in_clear;
 
 /// Make the unique indexes (D57) that the models of `defs` declare, for a module that registers
 /// its own handlers (the generic command path does it for the others). A database that refuses one

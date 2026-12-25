@@ -782,7 +782,9 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     let mut errors: Vec<ListedError> = Vec::new();
     let mut failed = 0usize;
     let mut seen: HashMap<String, usize> = HashMap::new();
-    for r in &rows {
+    for (i, r) in rows.iter().enumerate() {
+        // What this row sent in clear is judged by itself (K63).
+        let _sent = super::frozen::RowScope::enter(i);
         let mark: Mark = unit.mark();
         let one: Result<Done, Coded> = match &r.fields {
             Err(e) => Err((None, e.clone())),

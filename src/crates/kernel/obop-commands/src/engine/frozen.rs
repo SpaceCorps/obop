@@ -28,6 +28,7 @@ use obop_registry::guard::{CLOSED_OPTION, MAX_GUARD_DEPTH, closed_field};
 use obop_registry::{Guard, LockDate, ModelDef, is_valid_date};
 use obop_storage::Fields;
 use serde_json::Value as J;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Why a record is frozen.
@@ -224,36 +225,85 @@ fn frozen_sentence(def: &ModelDef, id: &str, why: &Frozen) -> String {
 // ---- what the caller sent in clear (K63) ----------------------------------------------------
 
 thread_local! {
-    /// `model.field` of the fields the call in progress sent in clear although its caller is shown
-    /// them masked (or not at all): set by the dispatcher for the call (`ClearScope`).
-    static SENT_CLEAR: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// What the call in progress sent in clear although its caller is shown it masked (or not at
+    /// all): set by the dispatcher for the call (`ClearScope`).
+    static SENT_CLEAR: std::cell::RefCell<SentClear> = const {
+        std::cell::RefCell::new(SentClear { keys: BTreeSet::new(), rowed: false })
+    };
+    /// The row of a bulk write that is being written (`RowScope`).
+    static SENT_ROW: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+struct SentClear {
+    /// `model.field`, and for a bulk write also `model.field#row` for each row that sent one.
+    keys: BTreeSet<String>,
+    /// Whether any key names a row. A plan kept by an earlier version has none.
+    rowed: bool,
+}
+
+/// The entry of `key` (`model.field`) for the row `row` of a bulk write.
+pub(crate) fn row_key(key: &str, row: usize) -> String {
+    format!("{key}#{row}")
 }
 
 /// For the duration of a call: the fields its caller sent in clear although it is shown them
 /// masked. Such a value counts as a change whatever it is (K63), so that whether a guess equals
 /// the stored value is never told by the answer; only a token the vault restores stands for an
 /// unchanged value. Restores what was there before when dropped (calls nest).
-pub(crate) struct ClearScope(Vec<String>);
+pub(crate) struct ClearScope(SentClear, Option<usize>);
 
 impl ClearScope {
     pub(crate) fn enter(keys: Vec<String>) -> Self {
-        Self(SENT_CLEAR.with(|s| std::mem::replace(&mut *s.borrow_mut(), keys)))
+        let sent = SentClear {
+            rowed: keys.iter().any(|k| k.contains('#')),
+            keys: keys.into_iter().collect(),
+        };
+        let before = SENT_CLEAR.with(|s| std::mem::replace(&mut *s.borrow_mut(), sent));
+        Self(before, SENT_ROW.replace(None))
     }
 }
 
 impl Drop for ClearScope {
     fn drop(&mut self) {
-        let before = std::mem::take(&mut self.0);
+        let before = SentClear {
+            keys: std::mem::take(&mut self.0.keys),
+            rowed: self.0.rowed,
+        };
         SENT_CLEAR.with(|s| *s.borrow_mut() = before);
+        SENT_ROW.set(self.1);
     }
 }
 
-/// Whether the call in progress sent `model.field` in clear to a caller shown it masked.
-pub(crate) fn sent_clear(model: &str, field: &str) -> bool {
+/// For the duration of one row of a bulk write: what counts as sent in clear is what this row
+/// sent, not what another row of the call did.
+pub(crate) struct RowScope(Option<usize>);
+
+impl RowScope {
+    pub(crate) fn enter(row: usize) -> Self {
+        Self(SENT_ROW.replace(Some(row)))
+    }
+}
+
+impl Drop for RowScope {
+    fn drop(&mut self) {
+        SENT_ROW.set(self.0);
+    }
+}
+
+/// Whether the call in progress (the row in progress, in a bulk write) sent `model.field` to a
+/// caller that is not shown it in clear, as anything but the token it was shown for that field
+/// (D40, K63). Such a value counts as a change whatever it is: a guard or a wrapper of a write
+/// asks this before it compares a sent value with the stored one, or its answer would say whether
+/// a guess is right.
+pub fn sent_clear(model: &str, field: &str) -> bool {
+    let row = SENT_ROW.get();
     SENT_CLEAR.with(|s| {
-        s.borrow()
-            .iter()
-            .any(|k| k.split_once('.') == Some((model, field)))
+        let s = s.borrow();
+        let key = format!("{model}.{field}");
+        match row {
+            Some(row) if s.rowed => s.keys.contains(&row_key(&key, row)),
+            _ => s.keys.contains(&key),
+        }
     })
 }
 

@@ -246,7 +246,11 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                     .map_err(|e| e.to_string())?
             {
                 let field = |k: &str| cur.get(k).and_then(J::as_str).unwrap_or_default();
-                if field("state") != "draft" && norm(new) != norm(field("employee")) {
+                // An agent is shown the name masked: one it sends in clear counts as a change
+                // whatever it is (D40), or the answer says whether it guessed the employee.
+                let other = obop_commands::sent_in_clear("expenses_expense", "employee")
+                    || norm(new) != norm(field("employee"));
+                if field("state") != "draft" && other {
                     return Err(frozen_employee_text(obop_commands::locale::language()).into());
                 }
             }

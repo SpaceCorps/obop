@@ -214,6 +214,11 @@ fn update_trip(db: Db) -> Guard {
                 if k == "id" || k.starts_with('_') || policy::COMPUTED.contains(&k) {
                     return false;
                 }
+                // A value the caller chose for a field it is not shown in clear is never compared
+                // with the stored one (D40): it counts as a change, right or wrong.
+                if obop_commands::sent_in_clear(policy::TRIP, k) {
+                    return true;
+                }
                 let stored = trip.get(k).cloned().unwrap_or(J::Null);
                 let given = v.to_json();
                 stored != given && !(stored.is_null() && given == J::String(String::new()))
