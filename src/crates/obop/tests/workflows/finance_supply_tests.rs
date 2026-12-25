@@ -823,25 +823,14 @@ fn a_manufacturing_order_makes_one_run_and_a_done_order_is_frozen() {
         "manufacturing_order_line.create",
         json!({"order_id": mo, "component_id": product, "quantity": 1}),
     );
-    // Without a finished product, finishing would take the components out and put nothing in.
-    ok(
+    // The bill of materials is one of the order's product, so the product cannot be emptied
+    // under it: finishing always has a product to put into stock.
+    refused(
         &app,
         &lead,
         "manufacturing_order.update",
         json!({"id": mo, "product_id": null}),
-    );
-    refused(
-        &app,
-        &lead,
-        "manufacturing_order.confirm",
-        json!({ "id": mo }),
-        "Choose the finished product first",
-    );
-    ok(
-        &app,
-        &lead,
-        "manufacturing_order.update",
-        json!({"id": mo, "product_id": product}),
+        "ref_not_allowed",
     );
     for action in ["confirm", "start", "finish"] {
         ok(

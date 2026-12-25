@@ -38,3 +38,12 @@ label = "Start work"
 
 [labels.en.model.field_service_job.action.complete]
 label = "Complete job"
+
+[labels.en.model.field_service_job.action.sign]
+label = "Customer signs"
+
+[labels.en.model.field_service_job.action.close]
+label = "Complete job"
+
+[labels.en.model.field_service_job.action.take_back]
+label = "Change after signing"

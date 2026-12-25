@@ -10,7 +10,7 @@ import {
 import { getTime, type FieldMeta } from "./api.ts";
 import { formatDecimal } from "./decimals.ts";
 import { hostSavesFiles } from "./host/state.ts";
-import { formatInstant, instantShort as shortInstant } from "./instants.ts";
+import { dayInZone, formatInstant, instantShort as shortInstant } from "./instants.ts";
 import { shownOptionTarget } from "./shownOption.ts";
 
 /**
@@ -136,6 +136,16 @@ export function monthLabel(key: string): string {
 
 export const isoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/**
+ * The day it is for the company: in the instance's time zone when it names one, on this device
+ * otherwise. `/api/meta` says "UTC" for an instance that was given no zone, so UTC reads as not
+ * set and the device's day stays (docs/DECISIONS.md D124, PROPOSED).
+ */
+export function companyDay(now = new Date()): string {
+  const { zone } = getTime();
+  return zone === "UTC" ? isoDate(now) : dayInZone(now.toISOString(), zone);
+}
 
 export const isEmpty = (v: unknown) => v === null || v === undefined || v === "";
 

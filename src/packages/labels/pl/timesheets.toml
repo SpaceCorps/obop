@@ -1,6 +1,6 @@
 [labels.pl.module]
 name = "Ewidencja czasu pracy"
-description = "Czas poświęcony na zadania w projektach, wpisywany w minutach, z oznaczeniem, czy jest do fakturowania, i z zatwierdzaniem. Zatwierdzenie wpisu lub zwrócenie go do poprawy wymaga decyzji człowieka; agenci mogą to tylko zaproponować. Wymaga pakietu Projekty. Pracownik widzi i edytuje tylko własne wpisy; timesheets.manager widzi wszystkie."
+description = "Czas poświęcony na zadania w projektach, wpisywany w minutach, z oznaczeniem, czy jest do fakturowania, i z zatwierdzaniem. Zatwierdzenie, zwrot i ponowne otwarcie wpisu wymaga decyzji człowieka; agenci mogą to tylko zaproponować. Wymaga pakietu Projekty. Pracownik widzi i edytuje tylko własne wpisy; timesheets.manager widzi wszystkie."
 summary = "Czas poświęcony na zadania w projektach, w minutach, z oznaczeniem do fakturowania i zatwierdzaniem."
 
 [labels.pl.model.timesheets_entry]
@@ -9,7 +9,7 @@ plural = "Wpisy czasu pracy"
 description = "Czas, który jedna osoba poświęciła na jedno zadanie w jednym dniu"
 
 [labels.pl.model.timesheets_entry.guard]
-message = "Zatwierdzonego wpisu czasu pracy nie można zmienić. Poproś kierownika o wpisanie korekty."
+message = "Przesłanego ani zatwierdzonego wpisu czasu pracy nie można zmienić. Wycofaj przesłany wpis lub poproś kierownika o ponowne otwarcie zatwierdzonego."
 
 [labels.pl.model.timesheets_entry.field.task_id]
 label = "Zadanie"
@@ -56,13 +56,24 @@ done = "Przesłano do zatwierdzenia"
 [labels.pl.model.timesheets_entry.action.approve]
 label = "Zatwierdź"
 description = "Zatwierdza przesłany wpis (tylko kierownik)"
-confirm = "Zatwierdzić ten wpis czasu pracy? Potem nie będzie można go zmienić."
+confirm = "Zatwierdzić ten wpis czasu pracy? Potem będzie go można zmienić dopiero po ponownym otwarciu przez kierownika."
 done = "Zatwierdzono"
 
 [labels.pl.model.timesheets_entry.action.reject]
 label = "Zwróć do poprawy"
 description = "Zwraca przesłany wpis do wersji roboczej (tylko kierownik)"
 done = "Zwrócono do poprawy"
+
+[labels.pl.model.timesheets_entry.action.withdraw]
+label = "Wycofaj"
+description = "Cofa przesłany wpis do wersji roboczej, aby go poprawić przed zatwierdzeniem"
+done = "Cofnięto do wersji roboczej"
+
+[labels.pl.model.timesheets_entry.action.reopen]
+label = "Otwórz ponownie"
+description = "Cofa zatwierdzony wpis do wersji roboczej, aby go poprawić (tylko kierownik); faktura, która już go obejmuje, nie jest zmieniana"
+confirm = "Otworzyć ponownie ten zatwierdzony wpis, aby go poprawić? Faktura, która już go obejmuje, nie jest zmieniana: anuluj ją też lub wystaw korektę."
+done = "Otwarto ponownie jako wersję roboczą"
 
 [labels.pl.model.timesheets_entry.filter.mine]
 label = "Moje"

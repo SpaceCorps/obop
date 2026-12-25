@@ -1,6 +1,6 @@
 // What the Field Service screens know about a job: its model, the one next step of its state and
-// whether the customer still has to sign. The server holds the rules (the actions' `from` states
-// and the `complete` assertion); this only picks the button to draw.
+// whether the customer still has to sign. The server holds the rules (the actions' `from` states,
+// the `complete` assertion and the guard of a signed job); this only picks the button to draw.
 import { t } from "@obop/ui";
 import type { Row } from "../../api.ts";
 
@@ -22,6 +22,8 @@ export function nextStep(job: Row): Step | null {
       return { action: "start", label: t("Start work"), done: t("Work started") };
     case "in_progress":
       return { action: "complete", label: t("Complete job"), done: t("Job done") };
+    case "signed":
+      return { action: "close", label: t("Complete job"), done: t("Job done") };
     default:
       return null;
   }

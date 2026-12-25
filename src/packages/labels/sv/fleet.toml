@@ -32,8 +32,12 @@ electric = "El"
 other = "Övrigt"
 
 [labels.sv.model.fleet_vehicle.field.odometer_km]
+label = "Inmatad mätarställning (km)"
+description = "Mätarställning i kilometer som matats in på fordonet"
+
+[labels.sv.model.fleet_vehicle.field.odometer_now_km]
 label = "Mätarställning (km)"
-description = "Senast kända mätarställning i kilometer"
+description = "Senast kända mätarställning: den högsta av den som matats in på fordonet och de från avslutade jobb"
 
 [labels.sv.model.fleet_vehicle.field.acquired_on]
 label = "Anskaffningsdatum"

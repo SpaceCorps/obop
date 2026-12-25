@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Außendienst"
-description = "Einsätze vor Ort bei Kunden, ausgeführt von einem Techniker: geplant, unterwegs, in Bearbeitung, erledigt oder abgesagt. Ein Einsatz erfasst Kunde, Einsatzort, Techniker, geplanten Tag und Beginn (Minuten seit Mitternacht), verwendete Teile und ob der Kunde die Arbeit abnehmen muss. Einsatzadresse und Kontaktdaten sind personenbezogene Daten. Benötigt die Pakete Personal und Produkte."
+description = "Einsätze vor Ort bei Kunden, ausgeführt von einem Techniker: geplant, unterwegs, in Bearbeitung, unterschrieben, erledigt oder abgesagt. Ein Einsatz erfasst Kunde, Einsatzort, Techniker, geplanten Tag und Beginn (Minuten seit Mitternacht), verwendete Teile und ob der Kunde die Arbeit abnehmen muss. Einsatzadresse und Kontaktdaten sind personenbezogene Daten. Benötigt Personal und Produkte."
 summary = "Einsätze vor Ort bei Kunden durch einen Techniker, mit verwendeten Teilen und einem Kennzeichen für die Kundenabnahme."
 
 [labels.de.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Einsätze"
 description = "Ein Einsatz vor Ort bei einem Kunden"
 
 [labels.de.model.field_service_job.guard]
-message = "Ein erledigter oder abgesagter Einsatz kann nicht geändert werden. Planen Sie stattdessen einen Folgeeinsatz."
+message = "Ein unterschriebener, erledigter oder abgesagter Einsatz kann nicht geändert werden. „Nach Unterschrift ändern“ entfernt die Unterschrift eines unterschriebenen Einsatzes; für einen erledigten planen Sie einen Folgeeinsatz."
 
 [labels.de.model.field_service_job.field.name]
 label = "Name"
@@ -87,7 +87,7 @@ description = "Name der Person, die die Arbeit abgenommen hat"
 
 [labels.de.model.field_service_job.field.signed_on]
 label = "Unterschrieben am"
-description = "Tag, an dem der Kunde die Arbeit abgenommen hat (JJJJ-MM-TT)"
+description = "Tag, an dem der Kunde die Arbeit abgenommen hat (JJJJ-MM-TT), beim Unterschreiben gesetzt"
 
 [labels.de.model.field_service_job.field.work_report]
 label = "Arbeitsbericht"
@@ -95,12 +95,13 @@ description = "Was getan wurde, vom Techniker verfasst"
 
 [labels.de.model.field_service_job.field.state]
 label = "Status"
-description = "Einsatzstatus: geplant, unterwegs, in Bearbeitung, erledigt, abgesagt"
+description = "Einsatzstatus: geplant, unterwegs, in Bearbeitung, unterschrieben, erledigt, abgesagt"
 
 [labels.de.model.field_service_job.field.state.options]
 scheduled = "Geplant"
 en_route = "Unterwegs"
 in_progress = "In Bearbeitung"
+signed = "Unterschrieben"
 done = "Erledigt"
 cancelled = "Abgesagt"
 
@@ -116,9 +117,26 @@ done = "Arbeit begonnen"
 
 [labels.de.model.field_service_job.action.complete]
 label = "Einsatz abschließen"
-description = "Den Einsatz abschließen; ist eine Unterschrift erforderlich, zuerst „Unterschrieben von“ und „Unterschrieben am“ ausfüllen"
+description = "Den Einsatz abschließen; ist eine Unterschrift erforderlich, unterschreibt zuerst der Kunde"
 confirm = "Diesen Einsatz abschließen? Ein erledigter Einsatz kann nicht mehr geändert werden."
 done = "Einsatz erledigt"
+
+[labels.de.model.field_service_job.action.sign]
+label = "Kunde unterschreibt"
+description = "Der Kunde nimmt die Arbeit ab (signed_by angeben): Einsatz, Teile und Bericht bleiben danach unverändert; ein Agent schlägt es nur vor"
+done = "Unterschrieben"
+
+[labels.de.model.field_service_job.action.close]
+label = "Einsatz abschließen"
+description = "Einen vom Kunden unterschriebenen Einsatz abschließen"
+confirm = "Diesen Einsatz abschließen? Ein erledigter Einsatz kann nicht mehr geändert werden."
+done = "Einsatz erledigt"
+
+[labels.de.model.field_service_job.action.take_back]
+label = "Nach Unterschrift ändern"
+description = "Einen unterschriebenen Einsatz zum Ändern wieder in Bearbeitung nehmen; die Unterschrift wird entfernt und der Kunde unterschreibt erneut"
+confirm = "Diesen unterschriebenen Einsatz ändern? Die Unterschrift des Kunden wird entfernt, und er muss erneut unterschreiben."
+done = "Unterschrift entfernt"
 
 [labels.de.model.field_service_job.action.cancel]
 label = "Absagen"
@@ -131,7 +149,7 @@ plural = "Teile"
 description = "Ein bei einem Einsatz verwendetes Teil oder Produkt"
 
 [labels.de.model.field_service_part.guard]
-message = "Die Teile eines erledigten oder abgesagten Einsatzes können nicht geändert werden."
+message = "Die Teile eines unterschriebenen, erledigten oder abgesagten Einsatzes können nicht geändert werden."
 
 [labels.de.model.field_service_part.field.job_id]
 label = "Einsatz"
@@ -154,7 +172,7 @@ label = "Notiz"
 description = "Anmerkung zum Teil, zum Beispiel die Seriennummer"
 
 [labels.de.model.field_service_job.action.complete.assert.signed]
-message = "Der Kunde muss die Arbeit zuerst abnehmen: Tragen Sie ein, wer an welchem Tag unterschrieben hat"
+message = "Der Kunde muss die Arbeit zuerst abnehmen: „Kunde unterschreibt“ verwenden"
 
 [labels.de.model.field_service_job.section.job]
 label = "Einsatz"

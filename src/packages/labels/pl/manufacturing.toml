@@ -113,6 +113,15 @@ description = "Oznacza produkcję jako zakończoną: gdy podano lokalizację pro
 confirm = "Oznaczyć produkcję jako zakończoną? Ruchy magazynowe wydadzą komponenty i przyjmą wyrób gotowy w lokalizacji produkcji. Wykonanego zlecenia nie można już zmienić."
 done = "Zakończono produkcję"
 
+[labels.pl.model.manufacturing_order.action.finish.assert.has_product]
+message = "Najpierw wybierz wyrób gotowy: po zakończeniu zlecenia trafia on na stan w lokalizacji produkcji"
+
+[labels.pl.model.manufacturing_order.action.finish.assert.has_location]
+message = "Najpierw wybierz lokalizację produkcji: zakończenie zlecenia pobiera stamtąd komponenty i przyjmuje tam produkt"
+
+[labels.pl.model.manufacturing_order.action.finish.assert.has_components]
+message = "Najpierw dodaj komponenty: zakończenie zlecenia bez komponentów nie zmienia żadnych stanów"
+
 [labels.pl.model.manufacturing_order.action.cancel]
 label = "Anuluj"
 description = "Anuluje zlecenie, którego nie potwierdzono"

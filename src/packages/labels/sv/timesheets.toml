@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Tidrapporter"
-description = "Tid som lagts på projektuppgifter, angiven i minuter, med en markering för fakturerbar tid och ett godkännandesteg. Att godkänna eller avvisa en post kräver mänskligt godkännande; agenter får bara föreslå det. Kräver paketet Projekt. En medarbetare ser och ändrar bara sina egna poster; timesheets.manager ser alla."
+description = "Tid som lagts på projektuppgifter, angiven i minuter, med en markering för fakturerbar tid och ett godkännandesteg. Att godkänna, avvisa eller öppna en post igen kräver mänskligt godkännande; agenter får bara föreslå det. Kräver paketet Projekt. En medarbetare ser och ändrar bara sina egna poster; timesheets.manager ser alla."
 summary = "Tid som lagts på projektuppgifter, i minuter, med en markering för fakturerbar tid och ett godkännandesteg."
 
 [labels.sv.model.timesheets_entry]
@@ -9,7 +9,7 @@ plural = "Tidsregistreringar"
 description = "Tid som en person lagt på en uppgift en dag"
 
 [labels.sv.model.timesheets_entry.guard]
-message = "En godkänd tidsregistrering kan inte ändras. Be en ansvarig registrera en rättelse."
+message = "En inskickad eller godkänd tidsregistrering kan inte ändras. Ta tillbaka en inskickad registrering, eller be en ansvarig öppna en godkänd igen."
 
 [labels.sv.model.timesheets_entry.field.task_id]
 label = "Uppgift"
@@ -56,13 +56,24 @@ done = "Inskickad för godkännande"
 [labels.sv.model.timesheets_entry.action.approve]
 label = "Godkänn"
 description = "Godkänn en inskickad registrering (endast ansvarig)"
-confirm = "Godkänna den här tidsregistreringen? Den kan inte ändras efteråt."
+confirm = "Godkänna den här tidsregistreringen? Därefter kan den bara ändras sedan en ansvarig har öppnat den igen."
 done = "Godkänd"
 
 [labels.sv.model.timesheets_entry.action.reject]
 label = "Avvisa"
 description = "Skicka tillbaka en inskickad registrering till utkast (endast ansvarig)"
 done = "Skickad tillbaka till utkast"
+
+[labels.sv.model.timesheets_entry.action.withdraw]
+label = "Ta tillbaka"
+description = "Gör en inskickad registrering till utkast igen så att den kan rättas innan den godkänns"
+done = "Tillbaka till utkast"
+
+[labels.sv.model.timesheets_entry.action.reopen]
+label = "Öppna igen"
+description = "Gör en godkänd registrering till utkast igen så att den kan rättas (endast ansvarig); en faktura som redan tar upp den ändras inte"
+confirm = "Öppna den här godkända registreringen igen för att rätta den? En faktura som redan tar upp den ändras inte: makulera eller kreditera den fakturan också."
+done = "Öppnad igen som utkast"
 
 [labels.sv.model.timesheets_entry.filter.mine]
 label = "Mina"

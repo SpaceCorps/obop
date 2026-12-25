@@ -187,3 +187,9 @@ description = "Tag, an dem die Ware bewegt wurde (JJJJ-MM-TT): der Tag der Buchu
 
 [labels.de.model.inventory_move.action.validate.assert.not_future]
 message = "Der Tag, an dem die Ware bewegt wurde, darf nicht in der Zukunft liegen"
+
+[labels.de.model.inventory_move.action.validate.assert.has_place]
+message = "Wählen Sie zuerst, woher die Ware kommt oder wohin sie geht"
+
+[labels.de.model.inventory_move.action.validate.assert.not_negative]
+message = "Die Menge darf nicht unter null liegen: Stornieren Sie diese Bewegung und legen Sie eine in der Gegenrichtung an"

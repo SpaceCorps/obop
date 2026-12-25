@@ -173,13 +173,14 @@ description = "Numer lub opis zaświadczenia lekarskiego, jeśli istnieje"
 
 [labels.pl.model.hr_leave_request.field.state]
 label = "Status"
-description = "Status wniosku: wersja robocza, złożony, zatwierdzony, odrzucony"
+description = "Status wniosku: szkic, złożony, zatwierdzony, odrzucony, anulowany"
 
 [labels.pl.model.hr_leave_request.field.state.options]
 draft = "Wersja robocza"
 requested = "Złożony"
 approved = "Zatwierdzony"
 refused = "Odrzucony"
+cancelled = "Anulowany"
 
 [labels.pl.model.hr_leave_request.action.request]
 label = "Złóż wniosek"
@@ -196,6 +197,20 @@ label = "Odrzuć"
 description = "Odrzuca złożony wniosek urlopowy (tylko kierownik)"
 confirm = "Odrzucić ten wniosek urlopowy?"
 done = "Urlop odrzucony"
+
+[labels.pl.model.hr_leave_request.guard]
+message = "Wysłanego, zatwierdzonego ani odrzuconego wniosku nie można zmienić. Wycofaj wysłany; zatwierdzony urlop anuluje kierownik."
+
+[labels.pl.model.hr_leave_request.action.withdraw]
+label = "Wycofaj"
+description = "Cofnij wysłany wniosek do poprawy, zanim zapadnie decyzja"
+done = "Przywrócono szkic"
+
+[labels.pl.model.hr_leave_request.action.cancel]
+label = "Anuluj urlop"
+description = "Anuluj zatwierdzoną nieobecność, która nie zostanie wykorzystana (tylko kierownik)"
+confirm = "Anulować tę zatwierdzoną nieobecność?"
+done = "Nieobecność anulowana"
 
 [labels.pl.model.hr_employee.field.photo]
 label = "Zdjęcie"

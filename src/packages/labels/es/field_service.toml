@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Servicio de campo"
-description = "Trabajos in situ para clientes, hechos por un técnico: programado, en camino, en curso, terminado o cancelado. Un trabajo registra el cliente, el lugar, el técnico, el día y la hora de inicio previstos (minutos desde la medianoche), las piezas usadas y si el cliente debe dar su conformidad. La dirección del lugar y los datos de contacto son datos personales. Requiere Recursos humanos y Productos."
+description = "Trabajos in situ para clientes, hechos por un técnico: programado, en camino, en curso, firmado, terminado o cancelado. Un trabajo registra el cliente, el lugar, el técnico, el día y la hora de inicio previstos (minutos desde la medianoche), las piezas usadas y si el cliente debe firmar. La dirección del lugar y los datos de contacto son datos personales. Requiere Recursos humanos y Productos."
 summary = "Trabajos in situ para clientes, hechos por un técnico, con piezas usadas e indicador de conformidad del cliente."
 
 [labels.es.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Trabajos"
 description = "Un trabajo in situ para un cliente"
 
 [labels.es.model.field_service_job.guard]
-message = "Un trabajo terminado o cancelado no se puede modificar. Programa un trabajo de seguimiento."
+message = "Un trabajo firmado, terminado o cancelado no se puede modificar. «Cambiar tras la firma» retira la firma de un trabajo firmado; para uno terminado, programa un trabajo de seguimiento."
 
 [labels.es.model.field_service_job.field.name]
 label = "Nombre"
@@ -87,7 +87,7 @@ description = "Nombre de la persona que dio su conformidad al trabajo"
 
 [labels.es.model.field_service_job.field.signed_on]
 label = "Fecha de firma"
-description = "Día en que el cliente dio su conformidad (AAAA-MM-DD)"
+description = "Día en que el cliente dio su conformidad (AAAA-MM-DD), fijado al firmar"
 
 [labels.es.model.field_service_job.field.work_report]
 label = "Informe de trabajo"
@@ -95,12 +95,13 @@ description = "Qué se hizo, redactado por el técnico"
 
 [labels.es.model.field_service_job.field.state]
 label = "Estado"
-description = "Estado del trabajo: programado, en camino, en curso, terminado, cancelado"
+description = "Estado del trabajo: programado, en camino, en curso, firmado, terminado, cancelado"
 
 [labels.es.model.field_service_job.field.state.options]
 scheduled = "Programado"
 en_route = "En camino"
 in_progress = "En curso"
+signed = "Firmado"
 done = "Terminado"
 cancelled = "Cancelado"
 
@@ -116,9 +117,26 @@ done = "Trabajo iniciado"
 
 [labels.es.model.field_service_job.action.complete]
 label = "Terminar el trabajo"
-description = "Terminar el trabajo; si se requiere firma, registra antes quién firmó y cuándo"
+description = "Terminar el trabajo; si se requiere firma, el cliente firma antes"
 confirm = "¿Terminar este trabajo? Un trabajo terminado ya no se puede modificar."
 done = "Trabajo terminado"
+
+[labels.es.model.field_service_job.action.sign]
+label = "El cliente firma"
+description = "El cliente da su conformidad (indica signed_by): el trabajo, sus piezas y su informe no cambian después; un agente solo lo propone"
+done = "Firmado"
+
+[labels.es.model.field_service_job.action.close]
+label = "Terminar el trabajo"
+description = "Terminar un trabajo que el cliente ha firmado"
+confirm = "¿Terminar este trabajo? Un trabajo terminado ya no se puede modificar."
+done = "Trabajo terminado"
+
+[labels.es.model.field_service_job.action.take_back]
+label = "Cambiar tras la firma"
+description = "Devolver un trabajo firmado a en curso para cambiarlo; la firma se retira y el cliente vuelve a firmar"
+confirm = "¿Cambiar este trabajo firmado? La firma del cliente se retira y tiene que volver a firmar."
+done = "Firma retirada"
 
 [labels.es.model.field_service_job.action.cancel]
 label = "Cancelar"
@@ -131,7 +149,7 @@ plural = "Piezas"
 description = "Una pieza o producto usado en un trabajo"
 
 [labels.es.model.field_service_part.guard]
-message = "Las piezas de un trabajo terminado o cancelado no se pueden modificar."
+message = "Las piezas de un trabajo firmado, terminado o cancelado no se pueden modificar."
 
 [labels.es.model.field_service_part.field.job_id]
 label = "Trabajo"
@@ -154,7 +172,7 @@ label = "Nota"
 description = "Observación sobre la pieza, por ejemplo el número de serie"
 
 [labels.es.model.field_service_job.action.complete.assert.signed]
-message = "El cliente tiene que firmar primero este trabajo: indica quién firmó y en qué fecha"
+message = "El cliente tiene que firmar primero este trabajo: usa «El cliente firma»"
 
 [labels.es.model.field_service_job.section.job]
 label = "Trabajo"

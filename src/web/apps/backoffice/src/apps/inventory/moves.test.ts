@@ -1,7 +1,7 @@
 // Stock moves made from the supply screens: a refused move leaves no draft behind, and only the
 // moves a document made are validated for it, with the day the goods arrived written on them.
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { ModelMeta, Reply } from "../../api.ts";
+import { search, type ModelMeta, type Reply } from "../../api.ts";
 import { makeMove, settleMoves } from "./moves.ts";
 
 const found = vi.hoisted(() => ({ rows: [] as Record<string, unknown>[] }));
@@ -58,7 +58,7 @@ describe("the draft moves of a document", () => {
     ];
     const c = commands(ok({}));
     const out = await settleMoves(c.run, "t", meta, "PO-7", "receipt", "2026-12-20");
-    expect(out).toEqual({ done: 3, waiting: 0 });
+    expect(out).toEqual({ done: 3, waiting: 0, unread: false });
     expect(c.calls).toEqual([
       ["inventory_move.update", { id: "r1", done_on: "2026-12-20" }],
       ["inventory_move.validate", { id: "r1" }],
@@ -75,7 +75,15 @@ describe("the draft moves of a document", () => {
     ];
     const c = commands(ok({}));
     const out = await settleMoves(c.run, "t", meta, "MO-2", "production");
-    expect(out).toEqual({ done: 1, waiting: 0 });
+    expect(out).toEqual({ done: 1, waiting: 0, unread: false });
     expect(c.calls).toEqual([["inventory_move.validate", { id: "p1" }]]);
+  });
+
+  it("says when the moves of the document could not be read", async () => {
+    vi.mocked(search).mockResolvedValueOnce({ error: "offline", status: 0 });
+    const c = commands(ok({}));
+    const out = await settleMoves(c.run, "t", meta, "PO-7", "receipt");
+    expect(out).toEqual({ done: 0, waiting: 0, unread: true });
+    expect(c.calls).toEqual([]);
   });
 });

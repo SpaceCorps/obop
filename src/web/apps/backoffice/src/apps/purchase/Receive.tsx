@@ -16,7 +16,14 @@ import { todayIn } from "../../filters.ts";
 import { fieldTitle } from "../../labels.ts";
 import { serverMessage } from "../../serverMessage.ts";
 import { Button, Dialog, Icon } from "../../ui.tsx";
-import { firstLocation, LOCATION, mayValidate, MOVE, settleMoves } from "../inventory/moves.ts";
+import {
+  firstLocation,
+  LOCATION,
+  mayValidate,
+  MOVE,
+  movesLink,
+  settleMoves,
+} from "../inventory/moves.ts";
 import "../supply.css";
 
 export const ORDER = "purchase_order";
@@ -137,7 +144,7 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
       return;
     }
     // The moves the receipt made: validated now when the person may, else left for a manager.
-    const { waiting } = await settleMoves(
+    const { waiting, unread } = await settleMoves(
       d.run,
       d.token,
       move,
@@ -148,18 +155,28 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
     await d.changed(MOVE);
     setBusy(false);
     const number = String(order.number ?? "");
-    d.notify(
-      waiting === 0
-        ? t("{order} received: {count} units in stock", {
-            order: number,
-            count: fmt.integer(total),
-          })
-        : t("{order} received: {count} stock moves wait for a stock manager", {
-            order: number,
-            count: String(waiting),
-          }),
-      waiting === 0 ? "ok" : "info",
-    );
+    const href = movesLink(d.linkTo, number);
+    if (unread)
+      d.notify(
+        t("{order} received; its stock moves could not be read, open them to validate.", {
+          order: number,
+        }),
+        "error",
+        href ? { action: { label: t("Stock moves"), href } } : undefined,
+      );
+    else
+      d.notify(
+        waiting === 0
+          ? t("{order} received: {count} units in stock", {
+              order: number,
+              count: fmt.integer(total),
+            })
+          : t("{order} received: {count} stock moves wait for a stock manager", {
+              order: number,
+              count: String(waiting),
+            }),
+        waiting === 0 ? "ok" : "info",
+      );
     onClose();
   }
 

@@ -6,9 +6,8 @@ import { useEffect, useState } from "react";
 import { Badge, fmt, t } from "@obop/ui";
 import { search } from "../../api.ts";
 import { useData } from "../../data.tsx";
-import { encodeState } from "../../query.ts";
 import { Button, Icon } from "../../ui.tsx";
-import { mayValidate, MOVE, ofDocument, settleMoves, type SourceKind } from "./moves.ts";
+import { mayValidate, MOVE, movesLink, ofDocument, settleMoves, type SourceKind } from "./moves.ts";
 import "../supply.css";
 
 export function SourceMoves(p: {
@@ -44,14 +43,14 @@ export function SourceMoves(p: {
     };
   }, [d.token, p.origin, p.kind, d.mutations, move]);
   if (!counts || counts.done + counts.draft === 0) return null;
-  const st = encodeState({ facets: [{ op: "is", f: "origin", v: [p.origin] }], group: [] });
-  const href = d.linkTo(MOVE, { st });
+  const href = movesLink(d.linkTo, p.origin);
   async function validate() {
     setBusy(true);
-    const { waiting } = await settleMoves(d.run, d.token, move, p.origin, p.kind);
+    const { waiting, unread } = await settleMoves(d.run, d.token, move, p.origin, p.kind);
     await d.changed(MOVE);
     setBusy(false);
-    if (waiting === 0) d.notify(t("Stock updated"), "ok");
+    if (unread) d.notify(t("The stock moves could not be read; try again."), "error");
+    else if (waiting === 0) d.notify(t("Stock updated"), "ok");
   }
   return (
     <div className={`sup-receipts${counts.draft ? " sup-waiting" : ""}`} role="note">

@@ -187,3 +187,9 @@ description = "Dagen då varorna flyttades (ÅÅÅÅ-MM-DD): dagen då rörelsen
 
 [labels.sv.model.inventory_move.action.validate.assert.not_future]
 message = "Dagen då varorna flyttades kan inte ligga i framtiden"
+
+[labels.sv.model.inventory_move.action.validate.assert.has_place]
+message = "Välj först varifrån varorna kommer eller vart de ska"
+
+[labels.sv.model.inventory_move.action.validate.assert.not_negative]
+message = "Antalet får inte vara under noll: avbryt den här rörelsen och gör en åt andra hållet"

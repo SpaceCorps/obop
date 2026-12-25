@@ -361,7 +361,7 @@ fn leave_an_agent_files_for_a_linked_employee_is_the_employees() {
 }
 
 #[test]
-fn a_vehicle_goes_to_the_workshop_and_a_service_starts_from_its_odometer() {
+fn a_vehicle_goes_to_the_workshop_and_shows_its_last_known_reading() {
     let app = app();
     let m = Principal::user("m", &["fleet.user", "fleet.manager"]);
     let v = id(&ok(
@@ -379,7 +379,7 @@ fn a_vehicle_goes_to_the_workshop_and_a_service_starts_from_its_odometer() {
         ok(&app, &m, "fleet_vehicle.back_in_service", json!({"id": v}))["state"],
         "available"
     );
-    // The date is today and the reading the vehicle's, unless given.
+    // The date is today, and the reading is the service's own: not the vehicle's of today.
     let s = ok(
         &app,
         &m,
@@ -387,7 +387,7 @@ fn a_vehicle_goes_to_the_workshop_and_a_service_starts_from_its_odometer() {
         json!({"vehicle_id": v, "kind": "tyres"}),
     );
     assert_eq!(s["service_on"], TODAY);
-    assert_eq!(s["odometer_km"], 48_210);
+    assert!(s["odometer_km"].is_null(), "{s}");
     let s = ok(
         &app,
         &m,
@@ -396,6 +396,23 @@ fn a_vehicle_goes_to_the_workshop_and_a_service_starts_from_its_odometer() {
     );
     assert_eq!(s["service_on"], "2026-09-01");
     assert_eq!(s["odometer_km"], 47_000);
+
+    // A planned service with a higher reading is not known yet; a finished one is.
+    let later = id(&ok(
+        &app,
+        &m,
+        "fleet_vehicle_service.create",
+        json!({"vehicle_id": v, "kind": "inspection", "odometer_km": 62_000}),
+    ));
+    let shown = || ok(&app, &m, "fleet_vehicle.get", json!({"id": v}))["odometer_now_km"].clone();
+    assert_eq!(shown(), 48_210);
+    ok(
+        &app,
+        &m,
+        "fleet_vehicle_service.complete",
+        json!({"id": later}),
+    );
+    assert_eq!(shown(), 62_000);
 }
 
 #[test]

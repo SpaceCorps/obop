@@ -1,11 +1,11 @@
 [module]
 id = "timesheets"
-version = "0.4.4"
+version = "0.5.0"
 name = "Timesheets"
-description = "Time spent on project tasks, entered in minutes, with a billable flag and an approval step. Approving and rejecting an entry need a human approval; agents may only propose them. Needs the Projects package. A worker sees and edits only their own entries; timesheets.manager sees all."
+description = "Time spent on project tasks, entered in minutes, with a billable flag and an approval step. A submitted entry is fixed until it is withdrawn or rejected, and an approved one until a manager reopens it. Approving, rejecting and reopening an entry need a human approval; agents may only propose them. Needs the Projects package. A worker sees and edits only their own entries; timesheets.manager sees all."
 author = "SpaceCorps"
 summary = "Time spent on project tasks in minutes, with a billable flag and an approval step."
-changelog = "0.4.4: a new time entry is billable unless that is switched off, also when the hours are typed into the week grid, and the quick form asks. Entries made before are not changed. 0.4.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Time entries open on a week grid: one line per task, a column per day, hours typed straight into the cells, and Submit week sends the drafts of the week for approval."
+changelog = "0.5.0: a submitted time entry can no longer be changed or deleted, so what is approved is what was read; its worker takes it back with Withdraw, and a manager reopens an approved entry to correct it (an invoice that already bills it is not changed). 0.4.4: a new time entry is billable unless that is switched off, also when the hours are typed into the week grid, and the quick form asks. Entries made before are not changed. 0.4.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Time entries open on a week grid: one line per task, a column per day, hours typed straight into the cells, and Submit week sends the drafts of the week for approval."
 license = "Apache-2.0"
 homepage = "https://github.com/SpaceCorps/obop"
 repository = "https://github.com/SpaceCorps/obop"
@@ -47,8 +47,9 @@ write_group = "timesheets.user"
   where = "state = submitted"
 
   [model.guard]
-  immutable_when = ["approved"]
-  message = "An approved time entry cannot be changed. Ask a manager to record a correcting entry."
+  immutable_when = ["submitted", "approved"]
+  exit_to = ["approved", { to = "draft", action = "reject" }, { to = "draft", action = "withdraw" }, { to = "draft", action = "reopen" }]
+  message = "A submitted or approved time entry cannot be changed. Withdraw a submitted entry, or ask a manager to reopen an approved one."
 
   [model.access]
   own = "worker"
@@ -142,7 +143,7 @@ write_group = "timesheets.user"
   approval = true
   [model.action.ui]
   primary = true
-  confirm = "Approve this time entry? It can no longer be changed afterwards."
+  confirm = "Approve this time entry? It can then be changed only after a manager reopens it."
   done = "Approved"
 
   [[model.action]]
@@ -156,3 +157,25 @@ write_group = "timesheets.user"
   [model.action.ui]
   danger = true
   done = "Sent back to draft"
+
+  [[model.action]]
+  name = "withdraw"
+  description = "Take a submitted entry back to draft, to correct it before it is approved"
+  field = "state"
+  from = "submitted"
+  to = "draft"
+  [model.action.ui]
+  done = "Taken back to draft"
+
+  [[model.action]]
+  name = "reopen"
+  description = "Take an approved entry back to draft, to correct it (manager only); an invoice that already bills it is not changed"
+  field = "state"
+  from = "approved"
+  to = "draft"
+  group = "timesheets.manager"
+  approval = true
+  [model.action.ui]
+  danger = true
+  confirm = "Reopen this approved entry to correct it? An invoice that already bills it is not changed: cancel or credit that invoice too."
+  done = "Reopened as draft"

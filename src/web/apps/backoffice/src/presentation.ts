@@ -47,6 +47,7 @@ import type {
   ViewHint,
 } from "./api.ts";
 import {
+  companyDay,
   formatDate,
   instantShort,
   isEmpty,
@@ -1097,12 +1098,6 @@ export type NewCtx = {
   today?: string;
 };
 
-const localToday = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-
 function addDays(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -1117,7 +1112,7 @@ function addDays(day: string, n: number): string {
  * Governed, computed, numbered and read-only fields are never set.
  */
 export function newDefaults(model: ModelMeta, ctx: NewCtx = {}): Record<string, unknown> {
-  const today = ctx.today ?? localToday();
+  const today = ctx.today ?? companyDay();
   const out: Record<string, unknown> = {};
   const settable = (f: FieldMeta) =>
     !f.computed && !f.sequence && !f.readonly && !isGovernedField(model, f);

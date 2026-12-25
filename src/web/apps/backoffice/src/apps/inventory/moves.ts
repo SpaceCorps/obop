@@ -3,6 +3,7 @@
 // validate, so the stock changes at once; otherwise the move waits as a draft for a stock manager.
 import { t } from "@obop/ui";
 import { search, type ModelMeta, type Reply, type Row } from "../../api.ts";
+import { encodeState } from "../../query.ts";
 
 export const MOVE = "inventory_move";
 export const ITEM = "inventory_item";
@@ -74,10 +75,20 @@ export type SourceKind = "receipt" | "production";
 export const ofDocument = (m: Row, kind: SourceKind): boolean =>
   m.kind ? m.kind === kind : kind !== "receipt" || (!m.from_location_id && !!m.to_location_id);
 
+/** The list of the moves that quote a document's number. */
+export const movesLink = (
+  linkTo: (model: string, opts?: { st?: string }) => string | null,
+  origin: string,
+): string | null =>
+  linkTo(MOVE, {
+    st: encodeState({ facets: [{ op: "is", f: "origin", v: [origin] }], group: [] }),
+  });
+
 /**
  * Validate the draft moves of a document (found by its number as their source document), when the
  * person may; a move of 0 units (nothing arrived on that line) is cancelled instead. `arrived` is
- * written as the day the goods moved on the moves that have none.
+ * written as the day the goods moved on the moves that have none. `unread` says the moves could
+ * not be read, so nothing is known about them.
  */
 export async function settleMoves(
   run: Run,
@@ -86,7 +97,7 @@ export async function settleMoves(
   origin: string,
   kind: SourceKind,
   arrived?: string,
-): Promise<{ done: number; waiting: number }> {
+): Promise<{ done: number; waiting: number; unread: boolean }> {
   const made = await search(token, MOVE, {
     filter: [
       { field: "origin", op: "eq", value: origin },
@@ -96,7 +107,7 @@ export async function settleMoves(
   });
   let done = 0;
   let waiting = 0;
-  if ("error" in made) return { done, waiting };
+  if ("error" in made) return { done, waiting, unread: true };
   for (const m of made.rows.filter((r) => ofDocument(r, kind))) {
     if (Number(m.quantity ?? 0) === 0) {
       await run(`${MOVE}.cancel`, { id: m.id });
@@ -107,5 +118,5 @@ export async function settleMoves(
     if (out.kind === "done") done++;
     else waiting++;
   }
-  return { done, waiting };
+  return { done, waiting, unread: false };
 }

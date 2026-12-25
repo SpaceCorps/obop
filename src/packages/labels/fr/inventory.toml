@@ -187,3 +187,9 @@ description = "Jour où les marchandises ont bougé (AAAA-MM-JJ) : le jour de la
 
 [labels.fr.model.inventory_move.action.validate.assert.not_future]
 message = "Le jour où les marchandises ont bougé ne peut pas être dans le futur"
+
+[labels.fr.model.inventory_move.action.validate.assert.has_place]
+message = "Choisissez d’abord d’où vient la marchandise ou où elle va"
+
+[labels.fr.model.inventory_move.action.validate.assert.not_negative]
+message = "La quantité ne peut pas être inférieure à zéro : annulez ce mouvement et créez-en un dans l’autre sens"

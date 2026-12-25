@@ -3,8 +3,8 @@ import { expect, test, type Api } from "../support/fixtures.ts";
 // Field Service (wave 2, field): a technician's day on a phone from start to finish. The app opens
 // on My day with today's job, On my way, Start work, the customer signs on the job, Complete job,
 // and the printed job report carries the sign-off. Every step is a command: the job's actions
-// `depart`, `start` and `complete`, and `field_service_job.update` for the sign-off; the server
-// refuses `complete` while a required sign-off is missing.
+// `depart`, `start`, `sign` for the sign-off and `close`; the server refuses `complete` while a
+// required sign-off is missing.
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const today = () => {
@@ -138,7 +138,8 @@ test.describe("Field Service: a technician's day on a phone", () => {
         const done = await api.run("root", "field_service_job.get", { id: job.id });
         expect(done.state).toBe("done");
         expect(done.signed_by).toBe("Jens Moeller");
-        expect(done.signed_on).toBe(today());
+        // The server writes the day of the signature, in the instance's zone (UTC here).
+        expect(done.signed_on).toBe(new Date().toISOString().slice(0, 10));
       } finally {
         if (!linked.rows[0])
           await api.post(

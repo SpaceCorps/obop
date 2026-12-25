@@ -113,6 +113,15 @@ description = "Merkitse tuotanto valmiiksi. Jos tuotantopaikka on valittu, varas
 confirm = "Merkitäänkö tuotanto valmiiksi? Varastotapahtumat ottavat komponentit tuotantopaikasta ja vievät valmiin tuotteen sinne. Valmista tilausta ei voi enää muuttaa."
 done = "Tuotanto valmis"
 
+[labels.fi.model.manufacturing_order.action.finish.assert.has_product]
+message = "Valitse ensin valmis tuote: kun tilaus valmistuu, tuote viedään varastoon tuotantopaikkaan"
+
+[labels.fi.model.manufacturing_order.action.finish.assert.has_location]
+message = "Valitse ensin tuotantopaikka: kun tilaus valmistuu, komponentit otetaan sieltä ja tuote viedään sinne"
+
+[labels.fi.model.manufacturing_order.action.finish.assert.has_components]
+message = "Lisää ensin komponentit: ilman niitä tilauksen valmistuminen ei muuta varastosaldoja"
+
 [labels.fi.model.manufacturing_order.action.cancel]
 label = "Peruuta"
 description = "Peruuta tilaus, jota ei ole vahvistettu"

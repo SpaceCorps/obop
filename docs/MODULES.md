@@ -604,7 +604,7 @@ message = "Verifikationen balanserar inte"
 ```toml
 [[model.rule]]
 key = "ends_after_start"
-expr = "end_minute >= start_minute"
+expr = "end_minute > start_minute"
 message = "The appointment ends before it starts: set an end time after the start"
 ```
 
@@ -1237,7 +1237,7 @@ What the bundled modules do with sections 3.8 to 3.10 (each is exercised by a te
 | `hr` | Leave requests: employees see their own (`requested_by`), `hr.manager` sees all. `request` and `approve` are refused when the last day is before the first or no working days are given (keys `dates_in_order`, `days_given`); a new request is paid leave unless it says otherwise. Since hr 0.4.0 an employee may name their obop login (`hr_employee.user`, unique), and `requested_by` is filled from it when left out, on create and again when an update moves a request to another employee, so leave HR or an agent files for a linked employee is the employee's; requests filed before a login was set or changed keep their owner (docs/ISSUES.md R12). `hr_department.head_id` names the head as an employee. |
 | `documents` | Confidential and restricted documents are visible to their owner and `documents.manager`; the rest to every reader (`open_to_all` is computed from `confidentiality`). |
 | `knowledge` | `publish` stamps `published_on` with the day, once (a `set` effect, 3.10); the field is `readonly`. A new article is for the workspace and names its writer in `author_name`. |
-| `fleet` | `send_to_workshop` and `back_in_service` move a vehicle to and from `maintenance`; a new service is dated today and takes the vehicle's `odometer_km` (`fill_from`) when none is given. |
+| `fleet` | `send_to_workshop` and `back_in_service` move a vehicle to and from `maintenance`; a new service is dated today; its odometer reading is the one of the service, not copied from the vehicle, and the vehicle shows the higher of its own reading and those of its finished services (`odometer_now_km`, computed). |
 | `sign` | `send` (from a template) stamps `sent_on` and the hand-marked `sign` stamps `signed_on`, each only when empty; a new template is `active`. |
 | `timesheets` | Entries are private to their worker; `timesheets.manager` sees all. |
 | `projects` | `progress` (percent of non-cancelled tasks that are done) and `estimate_minutes` are computed. |

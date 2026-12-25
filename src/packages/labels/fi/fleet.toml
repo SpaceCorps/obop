@@ -32,8 +32,12 @@ electric = "Sähkö"
 other = "Muu"
 
 [labels.fi.model.fleet_vehicle.field.odometer_km]
+label = "Syötetty lukema (km)"
+description = "Ajoneuvolle syötetty mittarilukema kilometreinä"
+
+[labels.fi.model.fleet_vehicle.field.odometer_now_km]
 label = "Mittarilukema (km)"
-description = "Viimeisin tiedossa oleva mittarilukema kilometreinä"
+description = "Viimeisin tiedossa oleva lukema: suurin ajoneuvolle syötetyistä ja valmiiden huoltojen lukemista"
 
 [labels.fi.model.fleet_vehicle.field.acquired_on]
 label = "Hankittu"

@@ -187,3 +187,9 @@ description = "Dzień, w którym towar faktycznie przesunięto (RRRR-MM-DD): dzi
 
 [labels.pl.model.inventory_move.action.validate.assert.not_future]
 message = "Dzień przesunięcia towaru nie może być w przyszłości"
+
+[labels.pl.model.inventory_move.action.validate.assert.has_place]
+message = "Najpierw wybierz, skąd towar pochodzi lub dokąd trafia"
+
+[labels.pl.model.inventory_move.action.validate.assert.not_negative]
+message = "Ilość nie może być mniejsza od zera: anuluj ten ruch i utwórz ruch w przeciwnym kierunku"

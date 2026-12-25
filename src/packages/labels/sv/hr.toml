@@ -173,13 +173,14 @@ description = "Hänvisning till läkarintyget, om det finns"
 
 [labels.sv.model.hr_leave_request.field.state]
 label = "Status"
-description = "Ansökans status: utkast, inskickad, godkänd, avslagen"
+description = "Ansökans status: utkast, begärd, godkänd, avslagen, annullerad"
 
 [labels.sv.model.hr_leave_request.field.state.options]
 draft = "Utkast"
 requested = "Inskickad"
 approved = "Godkänd"
 refused = "Avslagen"
+cancelled = "Annullerad"
 
 [labels.sv.model.hr_leave_request.action.request]
 label = "Skicka in"
@@ -196,6 +197,20 @@ label = "Avslå"
 description = "Avslå en ledighetsansökan (endast HR-ansvarig)"
 confirm = "Avslå den här ledighetsansökan?"
 done = "Ledigheten avslagen"
+
+[labels.sv.model.hr_leave_request.guard]
+message = "En skickad, godkänd eller avslagen ansökan kan inte ändras. Ta tillbaka en skickad; godkänd ledighet annulleras av en ansvarig."
+
+[labels.sv.model.hr_leave_request.action.withdraw]
+label = "Ta tillbaka"
+description = "Ta tillbaka en skickad ansökan för att rätta den, före beslutet"
+done = "Åter ett utkast"
+
+[labels.sv.model.hr_leave_request.action.cancel]
+label = "Annullera ledigheten"
+description = "Annullera godkänd ledighet som inte tas ut (endast ansvarig)"
+confirm = "Annullera denna godkända ledighet?"
+done = "Ledigheten annullerad"
 
 [labels.sv.model.hr_employee.field.photo]
 label = "Foto"

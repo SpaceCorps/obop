@@ -282,6 +282,7 @@ Interpretations, all RATIFIED (I-1 by OR-14, I-2 and I-4 by OR-9, I-3 by OR-8):
 | D119 | A person can stop the assistant's turn: `ai.stop` | PROPOSED (2026-12-24, an engineering proposal written with the branch `feat/ai-panel-gaps`; no ruling recorded); two-way door | A turn is one request of up to two minutes. `ai.stop` marks the turn of a chat in the shared store; the process that runs it ends it before its next call of the model or within a quarter of a second while it waits for one. Tools that run are finished, and what was changed stays and is said |
 | D121 | A new version takes a name: the built-in module has it, and a package or a customer's module of that name is held back and says so | PROPOSED (2026-12-24, written with the branch `test/ai-upgrade`; no owner ruling); two-way door, nothing stored is changed | A package whose id or model name a new version took is not loaded, nor is what needs it; both say why and what to do, in the log and on Customize > Modules. A customer's own build with such a module is refused by every command before the database is opened. The assistant lists only rows it wrote |
 | D123 | Amounts are read in their own currency, and what was approved or received stays as it was | PROPOSED (2026-12-25, written with the branch `fix/money-operations` for faults found in a review; no owner ruling); two-way door, no stored record is rewritten | An amount in a form is read in the currency the form holds; no exchange rate is applied |
+| D124 | What was signed, confirmed or approved stays as it was until a named step takes it back, and totals count only what counts | PROPOSED (2026-12-25, written with the branch `fix/money-operations` for faults found in a review of main; no owner ruling) |
 
 Record D98 (2026-11-28) is the design record of customer native builds and the build of its first package, C1: the `obop` crate becomes a library with a one-line binary and nothing else changes. The owner ratified it as written the same day (OR-41, a choice in chat relayed by the session that started the work; not a quotation). It amends D11 by a dated note in that record and changes the X5 row of ARCHITECTURE.md 9.1. C2 (the trait and the builder) is built in pull request 172 and C3 (optional modules) in pull request 185; C4 (the test kit, the fixture and the guide) is built in pull request 198. It adds no owner question to section 8.
 
@@ -2456,6 +2457,33 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 *10. Lists of money open without what is not owed.* Expense claims open without the refused ones (`expenses` 0.6.0) and vehicle services without the cancelled ones (`fleet` 0.3.6), so their totals and reports leave them out. The person can take the filter off; a `list` or `search` call is not narrowed.
 
 **Tests.** `crates/obop/tests/workflows/expense_policy_tests.rs` (`claims_and_services_open_without_refused_and_cancelled_ones`).
+
+#### D124 What was signed, confirmed or approved stays as it was, and totals count only what counts
+**Status** PROPOSED (2026-12-25, written with the branch `fix/money-operations`; no owner ruling). **Reversibility** two-way door: no stored record is rewritten or converted.
+
+**Source.** A review of main on 2026-12-24 and 25 found records that changed after somebody had relied on them, and totals that counted the wrong things.
+
+**Decision.**
+
+*1. Time that was submitted or approved is fixed.* From `timesheets` 0.5.0 the person takes a submitted entry back (`withdraw`), and a manager reopens an approved one (`reopen`, an agent only proposes). The server does not refuse to reopen an entry that was billed already; the question the step asks says that the invoice stays as it is.
+
+*2. A signed job is what the customer signed for.* From `field_service` 0.4.0 the sign-off is the step `sign` to the status "signed": the job, its parts and its report are fixed from then on. `close` finishes it, and a field service manager can take it back before that.
+
+*3. Approved leave is cancelled, not rewritten.* From `hr` 0.6.0 a request that was asked for, approved, refused or cancelled keeps its days; the person withdraws an open one and an HR manager cancels an approved one into the new status "cancelled".
+
+*4. A confirmed shift is reopened before it changes.* From `planning` 0.4.0 (name, role and note stay open). A shift, an appointment and a booking must end after they start (`appointments` 0.3.5).
+
+*5. Production and stock check what they are given.* From `manufacturing` 0.4.0 an order takes a bill of materials of its own product, quantities are at least 1 and finishing checks again what confirming checked. From `inventory` 0.8.0 a move is validated only with a place to take from or to put to, and with no negative quantity. The back office says when the components differ from the bill for the number of units.
+
+*6. A vehicle's odometer follows its services.* From `fleet` 0.4.0 `odometer_now_km` is the larger of the reading entered on the vehicle and the readings of its done services; the reading that was entered stays as it is.
+
+*7. Kilometres count once a trip is confirmed, and from its own start.* A corrected start measures the trip again from the accepted points; a trip with no distance left cannot be submitted, and a trip cannot end before it starts. The back office adds distances only in a search that holds "state is confirmed", and reports them by the month of confirmation (`docs/spec/mobile.md` 5.5). The timeline import cuts days in the company's time zone.
+
+*8. The day of a new record is the company's.* Where the instance names a time zone (`OBOP_ZONE`), a new record, the sign-off and "my day" take the day in that zone. An instance left at UTC counts as having none, and the device's day is used.
+
+**Open.** Two requests for leave by one person can still overlap: a model rule may not read personal data (D88), and the dates of leave are personal data.
+
+**Tests.** `crates/obop/tests/workflows/records_hold_tests.rs` and `crates/obop/tests/identity/mileage_tests.rs`; `companyDay.test.ts` and `apps/mileage/trips.test.ts` in the back office.
 
 ## 3. Contradiction rulings
 

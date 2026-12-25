@@ -32,8 +32,12 @@ electric = "Eléctrico"
 other = "Otro"
 
 [labels.es.model.fleet_vehicle.field.odometer_km]
+label = "Lectura introducida (km)"
+description = "Lectura del cuentakilómetros introducida en el vehículo, en kilómetros"
+
+[labels.es.model.fleet_vehicle.field.odometer_now_km]
 label = "Cuentakilómetros (km)"
-description = "Última lectura conocida del cuentakilómetros, en kilómetros"
+description = "Última lectura conocida: la mayor entre la introducida en el vehículo y las de sus trabajos terminados"
 
 [labels.es.model.fleet_vehicle.field.acquired_on]
 label = "Fecha de adquisición"
