@@ -75,6 +75,14 @@ description = "Mihin kohta johtaa: vinoviivalla alkava sivun URL-tunnus tai täy
 label = "Ylempi kohta"
 description = "Valikkokohta, jonka alla tämä on; tyhjä, jos kohta on ylimmällä tasolla"
 
+[labels.fi.model.website_menu_item.field.placement]
+label = "Sijainti"
+description = "Missä linkki näkyy: jokaisen sivun yläosan valikossa vai alatunnisteessa; tyhjä tarkoittaa valikkoa"
+
+[labels.fi.model.website_menu_item.field.placement.options]
+menu = "Päävalikko"
+footer = "Alatunniste"
+
 [labels.fi.model.website_menu_item.field.sequence]
 label = "Järjestys"
 description = "Järjestys saman tason kohtien joukossa, pienin ensin"

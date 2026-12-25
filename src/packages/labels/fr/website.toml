@@ -75,6 +75,14 @@ description = "Où mène l’entrée : le slug d’une page précédé d’une 
 label = "Élément parent"
 description = "L’entrée sous laquelle celle-ci est placée ; vide pour une entrée de premier niveau"
 
+[labels.fr.model.website_menu_item.field.placement]
+label = "Emplacement"
+description = "Où l’entrée apparaît : dans le menu en haut de chaque page ou dans le pied de page ; vide signifie le menu"
+
+[labels.fr.model.website_menu_item.field.placement.options]
+menu = "Menu principal"
+footer = "Pied de page"
+
 [labels.fr.model.website_menu_item.field.sequence]
 label = "Ordre"
 description = "Ordre parmi les entrées de même niveau, la plus petite valeur d’abord"

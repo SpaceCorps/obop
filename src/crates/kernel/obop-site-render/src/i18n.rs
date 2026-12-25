@@ -126,6 +126,7 @@ pub const CATALOGUE: &[(&str, [&str; 7])] = &[
     ("nav.breadcrumb", ["Breadcrumb", "Navigationspfad", "Fil d’Ariane", "Ścieżka nawigacji", "Murupolku", "Länkstig", "Ruta de navegación"]),
     ("nav.social", ["Follow us", "Folgen Sie uns", "Suivez-nous", "Obserwuj nas", "Seuraa meitä", "Följ oss", "Síguenos"]),
     ("footer.md", ["Read this page as Markdown", "Diese Seite als Markdown lesen", "Lire cette page en Markdown", "Ta strona w formacie Markdown", "Lue tämä sivu Markdownina", "Läs sidan som Markdown", "Leer esta página en Markdown"]),
+    ("footer.links", ["Information", "Informationen", "Informations", "Informacje", "Tietoa", "Information", "Información"]),
     ("footer.feed", ["Blog feed", "Blog-Feed", "Flux du blog", "Kanał bloga", "Blogin syöte", "Bloggflöde", "Canal Atom del blog"]),
     ("footer.prices", ["Prices include tax.", "Preise inklusive Steuern.", "Prix TTC.", "Ceny zawierają podatek.", "Hinnat sisältävät veron.", "Priserna inkluderar moms.", "Los precios incluyen impuestos."]),
     ("home.browse", ["Browse the shop", "Zum Shop", "Voir la boutique", "Przejdź do sklepu", "Selaa kauppaa", "Utforska butiken", "Ver la tienda"]),
@@ -187,7 +188,12 @@ pub const CATALOGUE: &[(&str, [&str; 7])] = &[
     ("co.address", ["Delivery address", "Lieferadresse", "Adresse de livraison", "Adres dostawy", "Toimitusosoite", "Leveransadress", "Dirección de entrega"]),
     ("co.shipping", ["Delivery method", "Versandart", "Mode de livraison", "Sposób dostawy", "Toimitustapa", "Leveranssätt", "Método de envío"]),
     ("co.honeypot", ["Leave this field empty", "Dieses Feld leer lassen", "Laissez ce champ vide", "Zostaw to pole puste", "Jätä tämä kenttä tyhjäksi", "Lämna det här fältet tomt", "Deja este campo vacío"]),
-    ("co.submit", ["Place order", "Zahlungspflichtig bestellen", "Passer la commande", "Zamawiam z obowiązkiem zapłaty", "Tilaa ja maksa", "Slutför köp", "Realizar pedido"]),
+    // The button says that ordering obliges to pay (Directive 2011/83/EU, article 8(2)). The
+    // wording is a draft for counsel.
+    ("co.submit", ["Order with obligation to pay", "Zahlungspflichtig bestellen", "Commander avec obligation de paiement", "Zamawiam z obowiązkiem zapłaty", "Tilaa maksuvelvollisuudella", "Beställ med betalningsskyldighet", "Pedido con obligación de pago"]),
+    ("co.terms", ["Terms and conditions", "Allgemeine Geschäftsbedingungen", "Conditions générales de vente", "Regulamin", "Toimitusehdot", "Köpvillkor", "Condiciones de venta"]),
+    ("co.privacy", ["Privacy policy", "Datenschutzerklärung", "Politique de confidentialité", "Polityka prywatności", "Tietosuojaseloste", "Integritetspolicy", "Política de privacidad"]),
+    ("co.withdrawal", ["Right of withdrawal", "Widerrufsbelehrung", "Droit de rétractation", "Prawo odstąpienia od umowy", "Peruuttamisoikeus", "Ångerrätt", "Derecho de desistimiento"]),
     ("co.required", ["required", "Pflichtfeld", "obligatoire", "wymagane", "pakollinen", "obligatoriskt", "obligatorio"]),
     ("co.errors", ["Please fix the following", "Bitte korrigieren Sie Folgendes", "Veuillez corriger ce qui suit", "Popraw następujące błędy", "Korjaa seuraavat kohdat", "Rätta till följande", "Corrige lo siguiente"]),
     ("err.email", ["Enter a valid email address.", "Geben Sie eine gültige E-Mail-Adresse ein.", "Saisissez une adresse e-mail valide.", "Podaj prawidłowy adres e-mail.", "Anna kelvollinen sähköpostiosoite.", "Ange en giltig e-postadress.", "Introduce una dirección de correo electrónico válida."]),

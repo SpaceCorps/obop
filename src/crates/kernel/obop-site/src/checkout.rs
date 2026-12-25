@@ -140,6 +140,35 @@ fn minus(ctx: &Ctx, amount: i64, cur: &str) -> String {
     format!("\u{2212}{}", ctx.money(amount, cur))
 }
 
+/// The terms, the privacy policy and the right of withdrawal, as far as the shop names them: a
+/// line directly above the order button. They open in a new tab, so that the form stays.
+fn legal_links(ctx: &Ctx) -> String {
+    let links: Vec<String> = [
+        ("co.terms", &ctx.s.terms_url),
+        ("co.privacy", &ctx.s.privacy_url),
+        ("co.withdrawal", &ctx.s.withdrawal_url),
+    ]
+    .into_iter()
+    .filter_map(|(label, url)| {
+        let url = url.as_deref()?;
+        let href = if url.starts_with('/') {
+            ctx.lpath(url)
+        } else {
+            url.to_string()
+        };
+        Some(format!(
+            "<a href=\"{}\" target=\"_blank\" rel=\"noopener\">{}</a>",
+            esc(&href),
+            esc(ctx.t(label))
+        ))
+    })
+    .collect();
+    if links.is_empty() {
+        return String::new();
+    }
+    format!("<p class=\"legal\">{}</p>", links.join(" &middot; "))
+}
+
 impl Site {
     // ---- inputs the owner entered ---------------------------------------------------------
 
@@ -934,9 +963,13 @@ impl Site {
             String::new()
         };
         h.push_str(&format!(
-            "<p class=\"muted\">{}{}</p><button class=\"btn\" type=\"submit\"{}>{}</button></form></section></div>",
+            "<p class=\"muted\">{}{}</p>",
             esc(&note),
             if ctx.s.checkout_note.is_empty() { String::new() } else { format!(" {}", esc(&ctx.s.checkout_note)) },
+        ));
+        h.push_str(&legal_links(ctx));
+        h.push_str(&format!(
+            "<button class=\"btn\" type=\"submit\"{}>{}</button></form></section></div>",
             if unorderable { " disabled" } else { "" },
             esc(ctx.t("co.submit")),
         ));

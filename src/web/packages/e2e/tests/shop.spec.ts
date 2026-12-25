@@ -203,7 +203,7 @@ test("buying with a discount code and tax through the demo provider, end to end"
   await page.getByLabel("Email address").fill("ada@example.test");
   await page.getByLabel("Delivery address").fill("1 Example Street\n10115 Berlin");
   await page.getByLabel("Demo payment (no money moves)").check();
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Order with obligation to pay" }).click();
   await expect(page).toHaveURL(/\/shop\/fake-pay\/[0-9a-f]{64}$/);
   await expect(page.getByText("Demo mode: no real payment is made")).toBeVisible();
   await expect(page.getByText("€27.40")).toBeVisible();
@@ -252,7 +252,7 @@ test("a payment that fails gives the stock and the code back", async ({ page, re
   await page.getByLabel("Email address").fill("bo@example.test");
   await page.getByLabel("Delivery address").fill("2 Example Street\nBerlin");
   await page.getByLabel("Demo payment (no money moves)").check();
-  await page.getByRole("button", { name: "Place order" }).click();
+  await page.getByRole("button", { name: "Order with obligation to pay" }).click();
   await expect(page).toHaveURL(/\/shop\/fake-pay\//);
   expect((await listing(request, "stoneware-teapot")).stock_quantity).toBe(before - 1);
   await page.getByRole("button", { name: "Make the payment fail" }).click();

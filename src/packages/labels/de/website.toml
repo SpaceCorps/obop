@@ -75,6 +75,14 @@ description = "Wohin der Eintrag führt: ein Seitenpfad mit führendem Schrägst
 label = "Übergeordneter Eintrag"
 description = "Der Eintrag, unter dem dieser eingeordnet ist; leer bei einem Eintrag der obersten Ebene"
 
+[labels.de.model.website_menu_item.field.placement]
+label = "Platzierung"
+description = "Wo der Eintrag erscheint: im Menü oben auf jeder Seite oder in der Fußzeile; leer heißt im Menü"
+
+[labels.de.model.website_menu_item.field.placement.options]
+menu = "Hauptmenü"
+footer = "Fußzeile"
+
 [labels.de.model.website_menu_item.field.sequence]
 label = "Reihenfolge"
 description = "Reihenfolge unter gleichrangigen Einträgen, niedrigste zuerst"

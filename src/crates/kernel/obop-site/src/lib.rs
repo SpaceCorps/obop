@@ -196,6 +196,7 @@ impl Site {
                     label: label.to_string(),
                     url: url.to_string(),
                     new_window: r.flag("new_window"),
+                    footer: r.text("placement") == "footer",
                 })
             })
             .collect();

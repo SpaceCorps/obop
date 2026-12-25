@@ -241,6 +241,7 @@ fn respond(
 pub struct Env {
     pub store: Store,
     pub d: Arc<Dispatcher>,
+    pub inst: Arc<Installer>,
     pub site: Site,
     pub pay: Arc<Payments>,
     pub stand: Stand,
@@ -302,6 +303,7 @@ pub fn env(methods: &str) -> Env {
     Env {
         store,
         d,
+        inst,
         site,
         pay,
         stand,
@@ -535,4 +537,98 @@ fn a_form_sent_again_from_another_address_makes_no_second_order() {
     assert_eq!((second.status, to(&second)), (303, to(&first)));
     assert_eq!(e.orders().len(), 1);
     assert_eq!(e.stock("stoneware-teapot"), before - 1);
+}
+
+/// The checkout page as it comes back for a form without a name: the cart with its button.
+fn checkout_page(e: &Env, lang: &str) -> String {
+    let listing = e.listing("stoneware-teapot");
+    let r = e.post(
+        "/shop/checkout",
+        &[("lang", lang), ("id", &listing), ("qty", "1")],
+        "203.0.113.7",
+    );
+    let page = r.body_str().to_string();
+    assert!(page.contains("name=\"customer_name\""), "{page}");
+    page
+}
+
+#[test]
+fn the_order_button_says_it_obliges_to_pay_in_every_language() {
+    let e = env("manual");
+    for (lang, words) in [
+        ("en", "Order with obligation to pay"),
+        ("de", "Zahlungspflichtig bestellen"),
+        ("fr", "Commander avec obligation de paiement"),
+        ("pl", "Zamawiam z obowiązkiem zapłaty"),
+        ("fi", "Tilaa maksuvelvollisuudella"),
+        ("sv", "Beställ med betalningsskyldighet"),
+        ("es", "Pedido con obligación de pago"),
+    ] {
+        let page = checkout_page(&e, lang);
+        let button = page.split("type=\"submit\"").last().unwrap();
+        assert!(button.contains(&format!(">{words}</button>")), "{lang}: {button}");
+    }
+}
+
+#[test]
+fn the_terms_the_privacy_policy_and_the_withdrawal_are_linked_above_the_button() {
+    let e = env("manual");
+    assert!(!checkout_page(&e, "en").contains("class=\"legal\""));
+    e.inst
+        .set_settings(
+            &json!({"site": {"payment_methods": "manual", "terms_url": "/terms",
+                "privacy_url": "https://legal.example/privacy",
+                "withdrawal_url": "javascript:alert(1)"}})
+            .to_string(),
+        )
+        .unwrap();
+    let page = checkout_page(&e, "en");
+    let button = page.find(">Order with obligation to pay</button>").expect("the button");
+    let (_, legal) = page[..button]
+        .split_once("class=\"legal\"")
+        .expect("the links stand above the button");
+    for link in [
+        "href=\"/terms\" target=\"_blank\" rel=\"noopener\">Terms and conditions</a>",
+        "href=\"https://legal.example/privacy\" target=\"_blank\" rel=\"noopener\">Privacy policy</a>",
+    ] {
+        assert!(legal.contains(link), "{link}: {legal}");
+    }
+    assert!(!page.contains("javascript:alert"), "an unsafe address is left out");
+}
+
+#[test]
+fn a_menu_entry_can_stand_in_the_footer_instead_of_the_menu() {
+    let e = env("manual");
+    for (id, _) in e.list("website_menu_item") {
+        e.set("website_menu_item", &id, &[("visible", json!(false))]);
+    }
+    let manager = Principal::user("wim", &["website.user", "website.manager"]);
+    let entry = |label: &str, url: &str, placement: &str| {
+        e.command(
+            &manager,
+            "website_menu_item.create",
+            Value::map([
+                ("label", Value::text(label)),
+                ("url", Value::text(url)),
+                ("placement", Value::text(placement)),
+            ]),
+        )
+        .unwrap_or_else(|x| panic!("{label}: {x:?}"));
+    };
+    let parts = |e: &Env| {
+        let page = e.get("/shop").body_str().to_string();
+        let nav = page.split("<nav class=\"main\"").nth(1).unwrap();
+        let nav = nav.split("</nav>").next().unwrap().to_string();
+        let footer = page.split("<footer").nth(1).unwrap().to_string();
+        (nav, footer)
+    };
+    entry("Our terms", "/terms", "footer");
+    let (nav, footer) = parts(&e);
+    assert!(footer.contains(">Our terms</a>"), "{footer}");
+    assert!(!nav.contains("Our terms"), "{nav}");
+    assert!(nav.contains(">Shop</a>"), "the menu of a shop without entries stays: {nav}");
+    entry("Journal", "/blog", "menu");
+    let (nav, footer) = parts(&e);
+    assert!(nav.contains(">Journal</a>") && !footer.contains(">Journal</a>"));
+    assert!(footer.contains(">Our terms</a>") && !nav.contains("Our terms"));
 }

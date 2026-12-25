@@ -98,11 +98,18 @@ The owner's branding lives in the instance settings object (the same JSON the Cu
 | `site.security_contact` | none | email or https URL published in `/.well-known/security.txt` (404 without it) |
 | `site.shop_currency` | the one currency every published listing names, else the instance currency | used when a listing names no currency; delivery prices, free-delivery limits and the values and minimums of codes are in it |
 | `site.shop_page_size` | `12` | products per page, 4 to 48 |
-| `site.checkout_note` | empty | extra sentence under the checkout button |
+| `site.checkout_note` | empty | extra sentence above the checkout button |
+| `site.terms_url` | none | `https://...` or `/path` of the terms and conditions, linked directly above the order button |
+| `site.privacy_url` | none | the privacy policy, linked there |
+| `site.withdrawal_url` | none | the right of withdrawal, linked there |
 | `site.payment_methods` | `manual` | comma separated, in order: `manual` (bank transfer or invoice), `stripe` (card, Stripe Checkout; offered only when the instance has a connected `stripe` connection), `fake` (demo; offered only with `OBOP_DEMO_PAYMENTS=1`) |
 | `site.payment_instructions` | empty | shown to buyers who pay by transfer: account, reference, due date (1000 characters) |
 | `site.default_country` | empty | two-letter country preselected at checkout when tax rates differ by country |
 | `site.payment_hold_days` | `7` | days an unpaid transfer order holds its stock before it is cancelled (1 to 60); online payments hold it 45 minutes, a bank debit under way up to 30 days |
+
+The order button says that ordering obliges to pay, in all seven languages ("Order with obligation to pay", "Zahlungspflichtig bestellen" and so on). The wording is a draft for counsel; no lawyer has checked it, and the links above it are the owner's pages: obop writes none of the texts.
+
+The footer of every page also lists the menu entries (`website_menu_item`, package 0.6.0) whose `placement` is `footer`; they are left out of the menu at the top. An empty placement means the menu.
 
 ## Localisation
 
