@@ -1,5 +1,6 @@
 //! The money of the shop, the till and subscriptions, end to end over the real bundled packages.
 
+mod day;
 mod decimals;
 mod pos;
 mod shop;

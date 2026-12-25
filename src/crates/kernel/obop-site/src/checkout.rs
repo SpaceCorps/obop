@@ -11,7 +11,6 @@ use crate::Claim;
 use crate::content::{Field, error_summary};
 use crate::countries;
 use crate::http::Resp;
-use crate::i18n;
 use crate::layout::{self, Ctx, Page};
 use crate::pricing::{self, Discount, DiscountKind, LineIn, LineOut, Priced, Rate};
 use crate::shop::{
@@ -220,7 +219,7 @@ impl Site {
         let Some((id, f)) = found else {
             return CodeState::Rejected;
         };
-        let today = i18n::today();
+        let today = self.api.today();
         let (kind, value) = (text_of(&f, "kind"), int_of(&f, "value").unwrap_or(0));
         let ok = f.get("active").and_then(J::as_bool) == Some(true)
             && match kind {
@@ -1154,7 +1153,8 @@ impl Site {
         }
 
         let p = &q.priced;
-        let number = order_number();
+        let today = self.api.today();
+        let number = order_number(&today);
         let hold = if method == "manual" {
             u64::from(ctx.s.payment_hold_days) * 86_400
         } else {
@@ -1179,7 +1179,7 @@ impl Site {
         );
         let mut order_server = BTreeMap::from([
             ("number".to_string(), Value::text(&number)),
-            ("placed_on".to_string(), Value::text(&i18n::today())),
+            ("placed_on".to_string(), Value::text(&today)),
             ("currency".to_string(), Value::text(&q.cur)),
             ("subtotal".to_string(), Value::Int(p.subtotal)),
             ("shipping_total".to_string(), Value::Int(p.shipping)),

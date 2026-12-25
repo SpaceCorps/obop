@@ -19,6 +19,7 @@ obop-registry.workspace = true
 obop-site.workspace = true
 obop-site-render.workspace = true
 obop-storage = { workspace = true, features = ["test-support"] }
+obop-values.workspace = true
 serde_json = "1"
 url = "2.5.8"
 

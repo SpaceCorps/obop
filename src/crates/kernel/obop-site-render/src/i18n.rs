@@ -2,8 +2,6 @@
 //! Records carry their own translations (see the `*_translation` models); this table is only the
 //! text the site itself writes.
 
-use crate::util;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
     En,
@@ -535,11 +533,6 @@ pub fn fmt_money(lang: Lang, minor: i64, currency: &str) -> String {
     } else {
         format!("{sign}{num}\u{a0}{sym}")
     }
-}
-
-/// Today as `YYYY-MM-DD` (UTC).
-pub fn today() -> String {
-    util::iso_date(util::now())
 }
 
 #[cfg(test)]
