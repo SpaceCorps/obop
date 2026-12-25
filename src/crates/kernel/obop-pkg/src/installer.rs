@@ -4114,7 +4114,7 @@ mod tests {
                 .unwrap_err()
                 .contains("already installed")
         );
-        let newer = fleet.replace("version = \"0.3.5\"", "version = \"0.4.0\"");
+        let newer = fleet_at("0.4.0");
         assert_eq!(
             inst.install(&newer, "upload", "r").unwrap().version,
             "0.4.0"
@@ -5240,11 +5240,15 @@ name = "Autokanta"
 label = "Ota käyttöön"
 "#;
 
+    /// The bundled fleet package under another version, whatever its own is.
+    fn fleet_at(version: &str) -> String {
+        let fleet = include_str!("../../../../packages/fleet.toml");
+        let own = fleet.lines().find(|l| l.starts_with("version = ")).unwrap();
+        fleet.replacen(own, &format!("version = \"{version}\""), 1)
+    }
+
     fn fleet_with_labels(version: &str, labels: &str) -> String {
-        Manifest::combine(
-            &include_str!("../../../../packages/fleet.toml").replace("0.3.5", version),
-            labels,
-        )
+        Manifest::combine(&fleet_at(version), labels)
     }
 
     fn fleet_meta(d: &Dispatcher) -> obop_commands::ModuleInfo {
