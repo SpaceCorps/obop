@@ -298,7 +298,10 @@ fn an_order_whose_bank_debit_is_on_its_way_is_not_marked_paid_by_hand() {
     debit_started(&e, &sid);
     e.told("evt_done", "checkout.session.completed", &sid, "unpaid");
     let r = e.act(&e.manager(), "ecommerce_order.mark_paid", &oid);
-    assert!(format!("{r:?}").contains("bank payment is on its way"), "{r:?}");
+    assert!(
+        format!("{r:?}").contains("bank payment is on its way"),
+        "{r:?}"
+    );
     // In the language of the request.
     let _german = obop_commands::locale::scope(Some("de"));
     let r = e.act(&e.manager(), "ecommerce_order.mark_paid", &oid);

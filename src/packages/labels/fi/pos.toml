@@ -14,7 +14,7 @@ description = "Kassan tai myymälän nimi, esimerkiksi Pääkadun myymälä"
 
 [labels.fi.model.pos_config.field.currency]
 label = "Valuutta"
-description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR; instanssin valuutta, ellei toista anneta"
+description = "Kassan ISO 4217 -valuuttakoodi: järjestelmän valuutta, jossa tuotteiden hinnat ovat"
 
 [labels.fi.model.pos_config.field.receipt_header]
 label = "Kuitin ylätunniste"
@@ -47,6 +47,10 @@ message = "Suljettua kassavuoroa ei voi muuttaa; vain huomautuksella voi vielä 
 [labels.fi.model.pos_session.field.config_id]
 label = "Kassapiste"
 description = "Kassapiste, johon kassavuoro kuuluu"
+
+[labels.fi.model.pos_session.field.currency]
+label = "Valuutta"
+description = "Summien ISO 4217 -valuuttakoodi, otettu kassasta"
 
 [labels.fi.model.pos_session.field.cashier]
 label = "Kassanhoitaja"
@@ -108,6 +112,10 @@ message = "Maksettua, hyvitettyä tai peruutettua myyntiä ei voi muuttaa. Jos m
 [labels.fi.model.pos_order.field.session_id]
 label = "Kassavuoro"
 description = "Kassavuoro, jossa myynti tehtiin; ainoa avoin vuoro, ellei toista anneta"
+
+[labels.fi.model.pos_order.field.currency]
+label = "Valuutta"
+description = "Summien ISO 4217 -valuuttakoodi, otettu kassasta"
 
 [labels.fi.model.pos_order.field.receipt_number]
 label = "Kuitin numero"
@@ -207,6 +215,10 @@ message = "Maksetun, hyvitetyn tai peruutetun myynnin maksuja ei voi muuttaa."
 label = "Kassamyynti"
 description = "Myynti, jota maksu koskee"
 
+[labels.fi.model.pos_payment.field.currency]
+label = "Valuutta"
+description = "Summien ISO 4217 -valuuttakoodi, otettu kassasta"
+
 [labels.fi.model.pos_payment.field.method]
 label = "Maksutapa"
 description = "Miten asiakas maksoi: käteinen, kortti, tilisiirto, lahjakortti, muu"
@@ -236,6 +248,9 @@ description = "Mistä tavarat lähtevät varastosta; maksaminen luo varastotapah
 
 [labels.fi.model.pos_order.action.pay.assert.covered]
 message = "Maksut eivät kata myynnin loppusummaa: lisää maksu puuttuvasta osasta"
+
+[labels.fi.model.pos_order.action.pay.assert.not_negative]
+message = "Myynti ei voi maksaa rahaa ulos: hyvitä se myynti, jonka se peruu"
 
 [labels.fi.model.pos_config.field.stock_location_id]
 label = "Varastopaikka"

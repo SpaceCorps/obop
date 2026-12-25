@@ -14,7 +14,7 @@ description = "Nazwa kasy lub sklepu, na przykład Sklep na Głównej"
 
 [labels.pl.model.pos_config.field.currency]
 label = "Waluta"
-description = "Kod waluty ISO 4217, na przykład PLN; gdy go nie podasz, waluta instancji"
+description = "Kod waluty kasy według ISO 4217: waluta instancji, w której podane są ceny produktów"
 
 [labels.pl.model.pos_config.field.receipt_header]
 label = "Nagłówek paragonu"
@@ -47,6 +47,10 @@ message = "Zamkniętej sesji nie można zmienić; można tylko wyjaśnić w nota
 [labels.pl.model.pos_session.field.config_id]
 label = "Kasa"
 description = "Punkt sprzedaży, do którego należy sesja"
+
+[labels.pl.model.pos_session.field.currency]
+label = "Waluta"
+description = "Kod waluty kwot według ISO 4217, przejęty z kasy"
 
 [labels.pl.model.pos_session.field.cashier]
 label = "Kasjer"
@@ -108,6 +112,10 @@ message = "Opłaconej, zwróconej lub anulowanej sprzedaży nie można zmienić.
 [labels.pl.model.pos_order.field.session_id]
 label = "Sesja"
 description = "Sesja, w której dokonano sprzedaży; gdy jej nie podasz, jedyna otwarta sesja"
+
+[labels.pl.model.pos_order.field.currency]
+label = "Waluta"
+description = "Kod waluty kwot według ISO 4217, przejęty z kasy"
 
 [labels.pl.model.pos_order.field.receipt_number]
 label = "Numer paragonu"
@@ -207,6 +215,10 @@ message = "Płatności za opłaconą, zwróconą lub anulowaną sprzedaż nie mo
 label = "Sprzedaż"
 description = "Sprzedaż, której dotyczy płatność"
 
+[labels.pl.model.pos_payment.field.currency]
+label = "Waluta"
+description = "Kod waluty kwot według ISO 4217, przejęty z kasy"
+
 [labels.pl.model.pos_payment.field.method]
 label = "Sposób płatności"
 description = "Jak zapłacił klient: gotówka, karta, przelew, bon, inne"
@@ -236,6 +248,9 @@ description = "Skąd towary schodzą ze stanu; opłacenie sprzedaży tworzy ruch
 
 [labels.pl.model.pos_order.action.pay.assert.covered]
 message = "Płatności nie pokrywają sumy sprzedaży: dodaj płatność na pozostałą kwotę"
+
+[labels.pl.model.pos_order.action.pay.assert.not_negative]
+message = "Sprzedaż nie może wypłacać pieniędzy: zwróć sprzedaż, którą cofa"
 
 [labels.pl.model.pos_config.field.stock_location_id]
 label = "Lokalizacja magazynowa"

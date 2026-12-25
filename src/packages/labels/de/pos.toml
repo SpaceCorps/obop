@@ -14,7 +14,7 @@ description = "Name der Kasse oder des Ladens, zum Beispiel Laden Hauptstraße"
 
 [labels.de.model.pos_config.field.currency]
 label = "Währung"
-description = "Währungscode nach ISO 4217, zum Beispiel EUR; ohne Angabe die Währung der Instanz"
+description = "Währungscode nach ISO 4217 der Kasse: die Währung der Instanz, in der die Produktpreise gelten"
 
 [labels.de.model.pos_config.field.receipt_header]
 label = "Belegkopf"
@@ -47,6 +47,10 @@ message = "Eine abgeschlossene Sitzung kann nicht geändert werden; nur in ihrer
 [labels.de.model.pos_session.field.config_id]
 label = "Kasse"
 description = "Die Verkaufsstelle, zu der die Sitzung gehört"
+
+[labels.de.model.pos_session.field.currency]
+label = "Währung"
+description = "Währungscode nach ISO 4217 der Beträge, von der Kasse übernommen"
 
 [labels.de.model.pos_session.field.cashier]
 label = "Kassierer"
@@ -108,6 +112,10 @@ message = "Ein bezahlter, erstatteter oder stornierter Verkauf kann nicht geänd
 [labels.de.model.pos_order.field.session_id]
 label = "Sitzung"
 description = "Die Sitzung, in der der Verkauf erfolgte; ohne Angabe die eine offene Sitzung"
+
+[labels.de.model.pos_order.field.currency]
+label = "Währung"
+description = "Währungscode nach ISO 4217 der Beträge, von der Kasse übernommen"
 
 [labels.de.model.pos_order.field.receipt_number]
 label = "Belegnummer"
@@ -207,6 +215,10 @@ message = "Die Zahlungen eines bezahlten, erstatteten oder stornierten Verkaufs 
 label = "Verkauf"
 description = "Der Verkauf, für den die Zahlung erfolgt"
 
+[labels.de.model.pos_payment.field.currency]
+label = "Währung"
+description = "Währungscode nach ISO 4217 der Beträge, von der Kasse übernommen"
+
 [labels.de.model.pos_payment.field.method]
 label = "Zahlungsart"
 description = "Wie der Kunde bezahlt hat: bar, Karte, Überweisung, Gutschein, Sonstiges"
@@ -236,6 +248,9 @@ description = "Woher die Ware den Bestand verlässt; das Bezahlen erzeugt die La
 
 [labels.de.model.pos_order.action.pay.assert.covered]
 message = "Die Zahlungen decken die Summe des Verkaufs nicht: Erfassen Sie eine Zahlung für den Rest"
+
+[labels.de.model.pos_order.action.pay.assert.not_negative]
+message = "Ein Verkauf kann kein Geld auszahlen: Erstatten Sie den Verkauf, den er zurücknimmt"
 
 [labels.de.model.pos_config.field.stock_location_id]
 label = "Lagerort"

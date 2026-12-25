@@ -16,6 +16,7 @@ import {
   IconButton,
   Input,
   Notice,
+  getCurrency,
   Segmented,
   Skeleton,
   Textarea,
@@ -82,6 +83,26 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 /** The text of a reply that is not a success, for a toast. */
+/**
+ * The currency of a till that cannot sell: product prices are in the instance currency and nothing
+ * converts them. A new till always has that currency; an older one may have another.
+ */
+function foreignCurrency(config: Row | undefined): string | null {
+  const c = str(config?.currency);
+  return c && c !== getCurrency() ? c : null;
+}
+
+function ForeignTill(p: { till: string }) {
+  return (
+    <Notice tone="warning">
+      {t(
+        "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.",
+        { till: p.till, prices: getCurrency() },
+      )}
+    </Notice>
+  );
+}
+
 function failure(r: Reply): string {
   if (r.kind === "error") return serverMessage(r.message);
   return t("Sent for approval");
@@ -161,6 +182,7 @@ function OpenRegister(p: {
   const [till, setTill] = useState<string>(free[0]?.id ?? "");
   const chosen = tills.find((c) => c.id === till);
   const cur = str(chosen?.currency) || undefined;
+  const foreign = foreignCurrency(chosen);
   const [cash, setCash] = useState<string>("");
   const [busy, setBusy] = useState(false);
   // The server proposes what the drawer holds: what was counted when the till last closed, the
@@ -267,12 +289,13 @@ function OpenRegister(p: {
               error={cash && minor === null ? t("Enter an amount") : undefined}
               hint={t("Count the drawer before the first sale.")}
             />
+            {foreign && <ForeignTill till={foreign} />}
             <Button
               variant="primary"
               size="lg"
               className="pos-wide"
               loading={busy}
-              disabled={!chosen || minor === null}
+              disabled={!chosen || minor === null || foreign !== null}
               onClick={() => void openIt()}
             >
               {t("Open register")}
@@ -325,6 +348,7 @@ function Terminal(p: {
   const products = useRows(PRODUCT);
   const narrow = useMedia(NARROW);
   const cur = str(p.config?.currency) || undefined;
+  const foreign = foreignCurrency(p.config);
   const cartKey = CART + p.session.id;
   const [cart, setCartState] = useState<CartLine[]>(() => {
     try {
@@ -435,74 +459,78 @@ function Terminal(p: {
           </Button>
         </div>
       </header>
-      <div className="pos-main">
-        <section className="pos-catalog" aria-label={t("Products")}>
-          <div className="pos-search">
-            <Icon name="search" size={18} />
-            <input
-              ref={search}
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={onSearchKey}
-              placeholder={t("Search products or scan a code")}
-              aria-label={t("Search products or scan a code")}
-              enterKeyHint="go"
-              autoComplete="off"
-            />
-          </div>
-          {!products.loaded ? (
-            <Skeleton rows={4} cols={3} />
-          ) : products.error ? (
-            <Notice tone="danger">{serverMessage(products.error)}</Notice>
-          ) : shown.length === 0 ? (
-            <EmptyState
-              icon="search"
-              title={q ? t("No product matches") : t("No products yet")}
-              hint={q ? t("Try another word or code.") : undefined}
-            />
-          ) : (
-            <ul className="pos-grid">
-              {shown.map((x) => {
-                const inCart = cart
-                  .filter((l) => l.product === x.id)
-                  .reduce((s, l) => s + l.qty, 0);
-                return (
-                  <li key={x.id}>
-                    <button
-                      type="button"
-                      className="pos-tile"
-                      data-added={added === x.id || undefined}
-                      onClick={() => add(x)}
-                      aria-label={t("Add {product}, {price}", {
-                        product: x.name,
-                        price: money(x.price, cur),
-                      })}
-                    >
-                      <span className="pos-tile-img" aria-hidden="true">
-                        {x.image ? (
-                          <BlobThumb id={x.image} alt="" size={88} />
-                        ) : (
-                          <span className="pos-tile-ph">{x.name.slice(0, 2)}</span>
-                        )}
-                      </span>
-                      <span className="pos-tile-name">{x.name}</span>
-                      <span className="pos-tile-price">{money(x.price, cur)}</span>
-                      {inCart > 0 && (
-                        <span className="pos-tile-count" aria-hidden="true">
-                          {inCart}
+      {foreign ? (
+        <ForeignTill till={foreign} />
+      ) : (
+        <div className="pos-main">
+          <section className="pos-catalog" aria-label={t("Products")}>
+            <div className="pos-search">
+              <Icon name="search" size={18} />
+              <input
+                ref={search}
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={onSearchKey}
+                placeholder={t("Search products or scan a code")}
+                aria-label={t("Search products or scan a code")}
+                enterKeyHint="go"
+                autoComplete="off"
+              />
+            </div>
+            {!products.loaded ? (
+              <Skeleton rows={4} cols={3} />
+            ) : products.error ? (
+              <Notice tone="danger">{serverMessage(products.error)}</Notice>
+            ) : shown.length === 0 ? (
+              <EmptyState
+                icon="search"
+                title={q ? t("No product matches") : t("No products yet")}
+                hint={q ? t("Try another word or code.") : undefined}
+              />
+            ) : (
+              <ul className="pos-grid">
+                {shown.map((x) => {
+                  const inCart = cart
+                    .filter((l) => l.product === x.id)
+                    .reduce((s, l) => s + l.qty, 0);
+                  return (
+                    <li key={x.id}>
+                      <button
+                        type="button"
+                        className="pos-tile"
+                        data-added={added === x.id || undefined}
+                        onClick={() => add(x)}
+                        aria-label={t("Add {product}, {price}", {
+                          product: x.name,
+                          price: money(x.price, cur),
+                        })}
+                      >
+                        <span className="pos-tile-img" aria-hidden="true">
+                          {x.image ? (
+                            <BlobThumb id={x.image} alt="" size={88} />
+                          ) : (
+                            <span className="pos-tile-ph">{x.name.slice(0, 2)}</span>
+                          )}
                         </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-        {!narrow && <aside className="pos-cart">{cartPanel}</aside>}
-      </div>
-      {narrow && (
+                        <span className="pos-tile-name">{x.name}</span>
+                        <span className="pos-tile-price">{money(x.price, cur)}</span>
+                        {inCart > 0 && (
+                          <span className="pos-tile-count" aria-hidden="true">
+                            {inCart}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+          {!narrow && <aside className="pos-cart">{cartPanel}</aside>}
+        </div>
+      )}
+      {narrow && !foreign && (
         <div className="pos-dock">
           <button
             type="button"

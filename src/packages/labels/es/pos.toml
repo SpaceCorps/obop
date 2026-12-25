@@ -14,7 +14,7 @@ description = "Nombre de la caja o la tienda, por ejemplo Tienda de la calle May
 
 [labels.es.model.pos_config.field.currency]
 label = "Moneda"
-description = "Código de moneda ISO 4217, por ejemplo EUR; si no se indica otra, la moneda de la instancia"
+description = "Código de moneda ISO 4217 de la caja: la moneda de la instancia, en la que están los precios de los productos"
 
 [labels.es.model.pos_config.field.receipt_header]
 label = "Encabezado del tique"
@@ -47,6 +47,10 @@ message = "Una sesión cerrada no se puede modificar; solo su nota puede aún ex
 [labels.es.model.pos_session.field.config_id]
 label = "Caja"
 description = "El punto de venta al que pertenece la sesión"
+
+[labels.es.model.pos_session.field.currency]
+label = "Moneda"
+description = "Código de moneda ISO 4217 de los importes, tomado de la caja"
 
 [labels.es.model.pos_session.field.cashier]
 label = "Cajero"
@@ -108,6 +112,10 @@ message = "Una venta pagada, reembolsada o anulada no se puede modificar. Reemb�
 [labels.es.model.pos_order.field.session_id]
 label = "Sesión"
 description = "La sesión en la que se hizo la venta; si no se indica, la única sesión abierta"
+
+[labels.es.model.pos_order.field.currency]
+label = "Moneda"
+description = "Código de moneda ISO 4217 de los importes, tomado de la caja"
 
 [labels.es.model.pos_order.field.receipt_number]
 label = "Número de tique"
@@ -207,6 +215,10 @@ message = "Los pagos de una venta pagada, reembolsada o anulada no se pueden mod
 label = "Venta"
 description = "La venta a la que corresponde el pago"
 
+[labels.es.model.pos_payment.field.currency]
+label = "Moneda"
+description = "Código de moneda ISO 4217 de los importes, tomado de la caja"
+
 [labels.es.model.pos_payment.field.method]
 label = "Método de pago"
 description = "Cómo pagó el cliente: efectivo, tarjeta, transferencia bancaria, vale, otro"
@@ -236,6 +248,9 @@ description = "La ubicación de la que salen del stock los productos; al cobrar 
 
 [labels.es.model.pos_order.action.pay.assert.covered]
 message = "Los pagos no cubren el total de la venta: añade un pago por el resto"
+
+[labels.es.model.pos_order.action.pay.assert.not_negative]
+message = "Una venta no puede pagar dinero al cliente: reembolsa la venta que anula"
 
 [labels.es.model.pos_config.field.stock_location_id]
 label = "Ubicación de stock"

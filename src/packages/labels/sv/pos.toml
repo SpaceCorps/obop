@@ -14,7 +14,7 @@ description = "Kassans eller butikens namn, till exempel Butiken på Storgatan"
 
 [labels.sv.model.pos_config.field.currency]
 label = "Valuta"
-description = "Valutakod enligt ISO 4217, till exempel SEK; instansens valuta om inget anges"
+description = "Kassans valutakod enligt ISO 4217: instansens valuta, den som produktpriserna är i"
 
 [labels.sv.model.pos_config.field.receipt_header]
 label = "Kvittohuvud"
@@ -47,6 +47,10 @@ message = "Ett stängt pass kan inte ändras; bara dess anteckning kan fortfaran
 [labels.sv.model.pos_session.field.config_id]
 label = "Kassa"
 description = "Kassan som kassapasset tillhör"
+
+[labels.sv.model.pos_session.field.currency]
+label = "Valuta"
+description = "Beloppens valutakod enligt ISO 4217, hämtad från kassan"
 
 [labels.sv.model.pos_session.field.cashier]
 label = "Kassör"
@@ -108,6 +112,10 @@ message = "En betald, återbetald eller makulerad försäljning kan inte ändras
 [labels.sv.model.pos_order.field.session_id]
 label = "Kassapass"
 description = "Kassapasset som försäljningen gjordes i; det enda öppna passet om inget anges"
+
+[labels.sv.model.pos_order.field.currency]
+label = "Valuta"
+description = "Beloppens valutakod enligt ISO 4217, hämtad från kassan"
 
 [labels.sv.model.pos_order.field.receipt_number]
 label = "Kvittonummer"
@@ -207,6 +215,10 @@ message = "Betalningarna i en betald, återbetald eller makulerad försäljning 
 label = "Försäljning"
 description = "Försäljningen som betalningen avser"
 
+[labels.sv.model.pos_payment.field.currency]
+label = "Valuta"
+description = "Beloppens valutakod enligt ISO 4217, hämtad från kassan"
+
 [labels.sv.model.pos_payment.field.method]
 label = "Betalsätt"
 description = "Hur kunden betalade: kontanter, kort, banköverföring, presentkort, övrigt"
@@ -236,6 +248,9 @@ description = "Lagerplatsen som varorna lämnar; betalningen skapar lagerrörels
 
 [labels.sv.model.pos_order.action.pay.assert.covered]
 message = "Betalningarna täcker inte försäljningens totalbelopp: lägg till en betalning för resten"
+
+[labels.sv.model.pos_order.action.pay.assert.not_negative]
+message = "Ett köp kan inte betala ut pengar: återbetala det köp som det tar tillbaka"
 
 [labels.sv.model.pos_config.field.stock_location_id]
 label = "Lagerplats"

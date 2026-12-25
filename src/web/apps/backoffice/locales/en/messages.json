@@ -3248,6 +3248,7 @@
   "This summary would have more than {max} groups. Narrow the search or group by a coarser field.": "This summary would have more than {max} groups. Narrow the search or group by a coarser field.",
   "This switch cannot turn it on. An operator does that where the instance is set up.": "This switch cannot turn it on. An operator does that where the instance is set up.",
   "This tile is not set up correctly": "This tile is not set up correctly",
+  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.",
   "This trip has no route to check. Check the details, then confirm or reject it.": "This trip has no route to check. Check the details, then confirm or reject it.",
   "This trip was already reviewed.": "This trip was already reviewed.",
   "This update cannot be undone from here": "This update cannot be undone from here",

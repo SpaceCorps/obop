@@ -3522,5 +3522,6 @@
   "Mail, webhooks and connections to other services are switched off on this server": "Poczta, webhooki i połączenia z innymi usługami są na tym serwerze wyłączone",
   "The assistant may send data to this service": "Asystent może wysyłać dane do tej usługi",
   "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "Serwer nie odpowiada, więc nie wiadomo, czy sprzedaż została opłacona. Spróbuj ponownie: najpierw zostanie sprawdzona.",
-  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Ta instancja wymaga umowy z każdym odbiorcą danych osobowych. Po zapisaniu bez umowy asystent przestaje działać."
+  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Ta instancja wymaga umowy z każdym odbiorcą danych osobowych. Po zapisaniu bez umowy asystent przestaje działać.",
+  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "Ta kasa jest ustawiona na {till}, a ceny produktów są w {prices}, więc nie może sprzedawać. Kierownik może założyć nową kasę."
 }

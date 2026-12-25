@@ -22,7 +22,6 @@ async function withPos(api: Api, run: () => Promise<void>) {
 async function tillAndProduct(api: Api, uid: (p: string) => string) {
   const till = await api.create("root", "pos_config", {
     name: uid("Till"),
-    currency: "EUR",
     default_opening_cash: 15000,
   });
   // Only this till may be offered: retire the others an earlier test made.

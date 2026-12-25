@@ -1445,6 +1445,8 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Evidence.** D40, D46, D48, D52, D55, D56, D57, D58, D70, D77, D88 Decision 14, D90; docs/MODULES.md 3.10; docs/spec/ux.md 4.3; `crates/kernel/obop-registry/src/ui.rs`, `obop-commands/src/engine/hints.rs`, `obop-mcp/src/ui.rs`; the tests `obop-commands` `hints_tests`, `obop-pkg` `ui_tests`, `obop-mcp` `hint_tests`.
 
+*Amendment (2026-12-25, PROPOSED): what the point of sale accepts, and the currency of a till.* The `pos` package (0.8.0) declares D90 limits: a sale line has a quantity of at least 1, a unit price of at least 0 and a discount of 0 to 10000 basis points, a payment is at least 1, and `pos_order.pay` also refuses a total below zero (old drafts keep their values). Money goes out only through `pos_order.refund`, with its group and approval; a partial return or a deposit needs a design of its own. A till's `currency` is read-only and is the instance currency, the one product prices are in (nothing converts); sessions, sales and payments keep it, so their amounts are labelled. An existing till of another currency keeps it: the register refuses to sell on it; REST and agents are not yet refused (open).
+
 #### D96 The first administrator of a self-hosted instance is created in the browser with a one-time set-up code
 **Status** PROPOSED (written 2026-11-16 with the draft pull request that builds it; no owner ruling; the number is provisional and the lead confirms it at merge). **Reversibility** two-way door: two routes, one page and three kinds of the security log; turning the page off again removes nothing anyone stored. **Owner action** yes, Q85 (seven questions, each with a recommendation; item 7 is open and not built).
 

@@ -14,7 +14,7 @@ description = "Nom de la caisse ou du magasin, par exemple Boutique de la rue pr
 
 [labels.fr.model.pos_config.field.currency]
 label = "Devise"
-description = "Code de devise ISO 4217, par exemple EUR ; à défaut, la devise de l’instance"
+description = "Code de devise ISO 4217 de la caisse : la devise de l’instance, celle des prix des produits"
 
 [labels.fr.model.pos_config.field.receipt_header]
 label = "En-tête du ticket"
@@ -47,6 +47,10 @@ message = "Une session clôturée ne peut pas être modifiée ; seule sa note p
 [labels.fr.model.pos_session.field.config_id]
 label = "Caisse"
 description = "La caisse à laquelle appartient la session"
+
+[labels.fr.model.pos_session.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des montants, repris de la caisse"
 
 [labels.fr.model.pos_session.field.cashier]
 label = "Caissier"
@@ -108,6 +112,10 @@ message = "Une vente payée, remboursée ou annulée ne peut pas être modifiée
 [labels.fr.model.pos_order.field.session_id]
 label = "Session"
 description = "La session pendant laquelle la vente a été faite ; à défaut, la seule session ouverte"
+
+[labels.fr.model.pos_order.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des montants, repris de la caisse"
 
 [labels.fr.model.pos_order.field.receipt_number]
 label = "Numéro de ticket"
@@ -207,6 +215,10 @@ message = "Les paiements d’une vente payée, remboursée ou annulée ne peuven
 label = "Vente"
 description = "La vente concernée par le paiement"
 
+[labels.fr.model.pos_payment.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des montants, repris de la caisse"
+
 [labels.fr.model.pos_payment.field.method]
 label = "Mode de paiement"
 description = "Comment le client a payé : espèces, carte, virement bancaire, bon d’achat, autre"
@@ -236,6 +248,9 @@ description = "L’emplacement d’où sortent les marchandises ; le paiement c
 
 [labels.fr.model.pos_order.action.pay.assert.covered]
 message = "Les paiements ne couvrent pas le total de la vente : ajoutez un paiement pour le reste"
+
+[labels.fr.model.pos_order.action.pay.assert.not_negative]
+message = "Une vente ne peut pas verser d’argent : remboursez la vente qu’elle annule"
 
 [labels.fr.model.pos_config.field.stock_location_id]
 label = "Emplacement de stock"

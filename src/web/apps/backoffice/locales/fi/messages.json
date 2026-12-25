@@ -3522,5 +3522,6 @@
   "Mail, webhooks and connections to other services are switched off on this server": "Sähköposti, webhookit ja yhteydet muihin palveluihin ovat pois käytöstä tällä palvelimella",
   "The assistant may send data to this service": "Avustaja saa lähettää tietoja tähän palveluun",
   "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "Palvelin ei vastaa, joten ei tiedetä, maksettiinko myynti. Yritä uudelleen: se tarkistetaan ensin.",
-  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Tämä instanssi edellyttää sopimusta jokaisen henkilötietojen vastaanottajan kanssa. Jos tallennat ilman sitä, avustaja pysähtyy."
+  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Tämä instanssi edellyttää sopimusta jokaisen henkilötietojen vastaanottajan kanssa. Jos tallennat ilman sitä, avustaja pysähtyy.",
+  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "Tämän kassan valuutta on {till}, mutta tuotteiden hinnat ovat valuutassa {prices}, joten sillä ei voi myydä. Esimies voi luoda uuden kassan."
 }
