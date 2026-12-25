@@ -233,6 +233,7 @@ pub fn run(build: Build) -> ExitCode {
                 | "--disabled"
                 | "--enabled"
                 | "--post"
+                | "--drafts"
                 | "--allow-broken-chain"
                 | "--default-account-types"
                 | "--allow-straight-line"
@@ -412,13 +413,14 @@ pub fn run(build: Build) -> ExitCode {
                     documents: oas_documents,
                     dry_run: has("--dry-run"),
                     post: has("--post"),
+                    drafts: has("--drafts"),
                     allow_broken_chain: has("--allow-broken-chain"),
                     default_account_types: has("--default-account-types"),
                     account_types: oas_types,
                 },
             ),
             None => Err(fail(
-                "usage: obop import oas --from OAS.db [--documents DIR] [--dry-run] [--post]",
+                "usage: obop import oas --from OAS.db [--documents DIR] [--dry-run] [--post] [--drafts]",
             )),
         },
         ["import", "timeline", file] => import_timeline::run_cli(

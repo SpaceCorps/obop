@@ -8,6 +8,7 @@ pub struct Args<'a> {
     pub documents: Option<&'a str>,
     pub dry_run: bool,
     pub post: bool,
+    pub drafts: bool,
     pub allow_broken_chain: bool,
     pub default_account_types: bool,
     pub account_types: Option<&'a str>,
@@ -27,6 +28,7 @@ pub fn run_cli(o: &super::Opts, a: &Args) -> super::Exit {
     let opts = Options {
         dry_run: a.dry_run,
         post: a.post,
+        drafts: a.drafts,
         allow_broken_chain: a.allow_broken_chain,
         default_account_types: a.default_account_types,
         account_types,

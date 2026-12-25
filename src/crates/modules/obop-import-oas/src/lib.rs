@@ -5,8 +5,9 @@
 //!
 //! What it takes: company, accounts, voucher series (as journals), vouchers with their entries,
 //! customers, receipts (with the file and its SHA-256), projects, tracked time, issued invoices
-//! and credit notes (the last four in `work_import.rs`). Every other table is counted and
-//! listed as skipped with the reason; nothing is dropped silently.
+//! and credit notes (the last four in `work_import.rs`), and with `--drafts` the ledger drafts
+//! OAS has not approved (`drafts.rs`). Every other table is counted and listed as skipped with
+//! the reason; nothing is dropped silently.
 //!
 //! Posted history (the hard part, spec 5.2 items 1 and 2): obop starts a move as a draft and the
 //! `post` action needs the `accounting.approver` group and numbers the move `JE/{year}/{seq}`.
@@ -22,8 +23,8 @@
 //! `obop import-map search|get`). Every record the importer makes gets one entry: source system
 //! `oas:<16 hex of the company name and organisation number>`, source table = the OAS table
 //! (`company`, `account`, `journal`, `voucher`, `customer`, `document`, `project`, `activity`,
-//! `time_entry`, `invoice`), source id = the OAS id (a voucher's, an invoice's and a time entry's
-//! is `<id>#<hash>`, which is how a change in the file is noticed).
+//! `time_entry`, `invoice`, `draft`), source id = the OAS id (a voucher's, an invoice's, a time
+//! entry's and a draft's is `<id>#<hash>`, which is how a change in the file is noticed).
 //! Accounts, journals, parties, vouchers and the company go through `bulk_create` with a
 //! `source`, so the record and its entry are written in one transaction; a receipt has a file
 //! field, which `bulk_create` does not take, so its entry is written right after the record.
@@ -32,6 +33,7 @@
 //! file. The importer used to keep a private table `oas_import_map`; a run adopts its rows into
 //! the shared map ([`adopt_legacy`]) and removes them from the private table.
 
+mod drafts;
 mod source;
 mod work;
 mod work_import;
@@ -45,7 +47,7 @@ use obop_account_types as types;
 use obop_commands::{CallError, Dispatcher, Principal, Store, Surface, Value, Vault, import_map};
 use serde_json::{Value as J, json};
 use source::{Oas, Voucher};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -66,6 +68,8 @@ pub const RUN_MODEL: &str = "oas_import_run";
 pub struct Options {
     pub dry_run: bool,
     pub post: bool,
+    /// Carry the ledger drafts OAS has not approved as draft entries of their own journal.
+    pub drafts: bool,
     pub allow_broken_chain: bool,
     /// Accept the built-in account type table (spec 5.1: the user confirms the mapping).
     pub default_account_types: bool,
@@ -187,8 +191,11 @@ fn skip_reason(table: &str) -> &'static str {
         "bank_transaction" | "bank_booking" | "match_suggestion" | "draft_bank" => {
             "bank lines and matches: not in this importer yet"
         }
-        "draft" | "draft_line" | "draft_document" => {
-            "unapproved OAS drafts: working state, not books; not carried over"
+        "draft" | "draft_line" => {
+            "unapproved OAS drafts: working state, not books; not carried over (--drafts carries them as draft entries)"
+        }
+        "draft_document" => {
+            "receipts attached to unapproved drafts: the links are not carried over"
         }
         "app_user" | "session" | "api_token" => {
             "OAS accounts and tokens: credentials are never imported (use `obop admin create`)"
@@ -233,7 +240,7 @@ fn models_of(app: Destination<'_>, p: &Principal) -> HashSet<String> {
 type Ledger = HashMap<(String, String), (String, String)>;
 
 /// The tables whose source id carries a hash, which is how a later change in the file is noticed.
-const HASHED: &[&str] = &["voucher", "invoice", "time_entry"];
+const HASHED: &[&str] = &["voucher", "invoice", "time_entry", drafts::TABLE];
 
 /// The source id of one OAS row: the plain id, with the hash for the tables of [`HASHED`].
 fn skey(table: &str, oas_id: &str, hash: &str) -> String {
@@ -523,6 +530,84 @@ enum AccAction {
     NoType,
 }
 
+/// What the checks before the run decided.
+struct Prepared<'a> {
+    actions: Vec<(&'a source::Account, AccAction)>,
+    /// OAS customer id -> the existing party of exactly the same name.
+    parties: HashMap<i64, String>,
+    drafts: drafts::Plan<'a>,
+}
+
+/// Customers that are a party obop has already: exactly the same name, one such party and one
+/// such customer. A party another customer of this file was imported as is not taken.
+fn match_parties(cx: &Ctx<'_>, oas: &Oas, notes: &mut Vec<String>) -> HashMap<i64, String> {
+    let taken: HashSet<&str> = cx
+        .ledger
+        .iter()
+        .filter(|((table, _), _)| table == "customer")
+        .map(|(_, (party, _))| party.as_str())
+        .collect();
+    let mut parties: HashMap<String, Vec<String>> = HashMap::new();
+    for (id, f) in cx.app.store.backend().list("party").unwrap_or_default() {
+        if let Some(name) = f.get("name").and_then(J::as_str)
+            && !taken.contains(id.as_str())
+        {
+            parties.entry(name.to_string()).or_default().push(id);
+        }
+    }
+    let mut named: HashMap<&str, usize> = HashMap::new();
+    for c in &oas.customers {
+        *named.entry(&c.name).or_default() += 1;
+    }
+    let mut out = HashMap::new();
+    let mut matched = vec![];
+    let mut unsure = BTreeSet::new();
+    for c in &oas.customers {
+        if cx.done("customer", &c.id.to_string()).is_some() {
+            continue;
+        }
+        let Some(ids) = parties.get(&c.name) else {
+            continue;
+        };
+        if ids.len() == 1 && named[c.name.as_str()] == 1 {
+            out.insert(c.id, ids[0].clone());
+            matched.push(c.name.as_str());
+        } else {
+            unsure.insert(c.name.as_str());
+        }
+    }
+    if !matched.is_empty() {
+        notes.push(format!(
+            "customers matched to the existing party of the same name, which is not changed (check that it is the same company; org number, VAT number and address are not written to it): {}",
+            matched.join(", ")
+        ));
+    }
+    if !unsure.is_empty() {
+        notes.push(format!(
+            "more than one party or OAS customer has the same name, so none is matched and new parties are made: {}",
+            unsure.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    }
+    out
+}
+
+/// Say that amounts without a currency of their own show in the instance currency.
+fn currency_note(app: Destination<'_>, work: &work::Work, notes: &mut Vec<String>) {
+    let home = app.dispatcher.currency();
+    let other: BTreeSet<&str> = work
+        .invoices
+        .iter()
+        .map(|i| i.currency.as_str())
+        .filter(|c| *c != home)
+        .collect();
+    if !other.is_empty() {
+        notes.push(format!(
+            "the file has invoices in {}, but the currency of this instance is {home}. An invoice keeps its own currency; journal entries and project money have none and show in the instance currency, without conversion. OBOP_CURRENCY decides how amounts show: set it for the server and for this command",
+            other.into_iter().collect::<Vec<_>>().join(", ")
+        ));
+    }
+}
+
 /// Read the files of the receipts and check each hash and size against the file; the problems.
 fn check_documents(oas: &Oas, dir: Option<&str>, ledger: &Ledger) -> Vec<String> {
     let mut out = vec![];
@@ -652,7 +737,7 @@ pub fn import(
         se: models.contains("accounting_se_company"),
         documents: models.contains("documents_document"),
     };
-    let have_work = work_import::Have::of(&models);
+    let have_work = work_import::Have::of(&models, &app.dispatcher.meta(Surface::Cli, p));
     if !opts.dry_run {
         match adopt_legacy(app, &p.id, &source) {
             Ok(0) => {}
@@ -680,13 +765,22 @@ pub fn import(
     };
 
     // ---- inventory: what is skipped, what is dropped --------------------------------------
+    // The drafts are not skipped when this run or an earlier one carries every one of them.
+    let drafts_carried = !oas.drafts.is_empty()
+        && (opts.drafts
+            || oas
+                .drafts
+                .iter()
+                .all(|d| cx.done(drafts::TABLE, &d.id.to_string()).is_some()));
     for (t, n) in &oas.tables {
-        if IMPORTED_TABLES.contains(&t.as_str()) {
+        if IMPORTED_TABLES.contains(&t.as_str())
+            || (drafts_carried && (t == "draft" || t == "draft_line"))
+        {
             continue;
         }
         let mut why = skip_reason(t).to_string();
         if t == "draft" && *n > 0 {
-            why.push_str(" [unapproved drafts are lost unless approved in OAS first]");
+            why.push_str(" [they are not in obop unless approved in OAS or carried with --drafts]");
         }
         rep.skipped.push((t.clone(), *n, why));
     }
@@ -730,6 +824,7 @@ pub fn import(
             "customers: org number, VAT number, address and country go into party.notes (party has no fields for them)".into(),
         );
     }
+    currency_note(app, &work, &mut rep.notes);
 
     // ---- preflight ------------------------------------------------------------------------
     let mut problems: Vec<String> = vec![];
@@ -900,6 +995,19 @@ pub fn import(
             }
         }
     }
+    let prepared = Prepared {
+        actions,
+        parties: match_parties(&cx, &oas, &mut rep.notes),
+        drafts: drafts::plan(
+            &cx,
+            &oas,
+            &work,
+            opts,
+            &moves_now,
+            &mut problems,
+            &mut rep.notes,
+        ),
+    };
     let work_plan = work_import::plan(
         &cx,
         &oas,
@@ -912,13 +1020,13 @@ pub fn import(
     if !problems.is_empty() {
         rep.problems = problems;
         // The rows still tell what a run would do, but nothing is written.
-        fill_dry_rows(&oas, &cx, &actions, &have, opts, &mut rep);
+        fill_dry_rows(&oas, &cx, &prepared, &have, opts, &mut rep);
         work_import::dry_rows(&cx, &work, &work_plan, &have_work, opts, &mut rep);
         return Err(rep);
     }
 
     if opts.dry_run {
-        fill_dry_rows(&oas, &cx, &actions, &have, opts, &mut rep);
+        fill_dry_rows(&oas, &cx, &prepared, &have, opts, &mut rep);
         work_import::dry_rows(&cx, &work, &work_plan, &have_work, opts, &mut rep);
         return Ok(rep);
     }
@@ -928,7 +1036,7 @@ pub fn import(
     if let Err(e) = run(
         &mut cx,
         &oas,
-        &actions,
+        &prepared,
         &have,
         opts,
         &check,
@@ -943,10 +1051,17 @@ pub fn import(
     }
     // Verification against OAS.
     let verified = verify(&cx, &oas, &conn, opts.post).and_then(|books| {
-        Ok(match work_import::verify(&cx, &work_plan)? {
-            Some(w) => format!("{books}; {w}"),
-            None => books,
-        })
+        let mut all = books;
+        for more in [
+            work_import::verify(&cx, &work_plan)?,
+            drafts::verify(&cx, &oas, opts, &mut rep.notes)?,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            all = format!("{all}; {more}");
+        }
+        Ok(all)
     });
     match verified {
         Ok(s) => rep.verified = Some(s),
@@ -968,7 +1083,7 @@ pub fn import(
 fn fill_dry_rows(
     oas: &Oas,
     cx: &Ctx<'_>,
-    actions: &[(&source::Account, AccAction)],
+    prepared: &Prepared<'_>,
     have: &Have,
     opts: &Options,
     rep: &mut Report,
@@ -993,7 +1108,7 @@ fn fill_dry_rows(
         to: "accounting_account".into(),
         ..Row::default()
     };
-    for (_, a) in actions {
+    for (_, a) in &prepared.actions {
         match a {
             AccAction::Already => r.already += 1,
             AccAction::Matched(_) => r.matched += 1,
@@ -1039,11 +1154,14 @@ fn fill_dry_rows(
     for v in &oas.vouchers {
         if cx.done("voucher", &v.id.to_string()).is_some() {
             r.already += 1;
+        } else if prepared.drafts.adopt.contains_key(&v.id) {
+            r.matched += 1;
         } else {
             r.new += 1;
         }
     }
     rep.rows.push(r);
+    rep.rows.extend(drafts::row(cx, oas, &prepared.drafts));
     if !oas.customers.is_empty() {
         let mut r = Row {
             from: "customer".into(),
@@ -1053,6 +1171,8 @@ fn fill_dry_rows(
         for c in &oas.customers {
             if cx.done("customer", &c.id.to_string()).is_some() {
                 r.already += 1;
+            } else if prepared.parties.contains_key(&c.id) {
+                r.matched += 1;
             } else {
                 r.new += 1;
             }
@@ -1086,7 +1206,7 @@ fn fill_dry_rows(
 fn run(
     cx: &mut Ctx<'_>,
     oas: &Oas,
-    actions: &[(&source::Account, AccAction)],
+    prepared: &Prepared<'_>,
     have: &Have,
     opts: &Options,
     check: &source::Check,
@@ -1139,7 +1259,7 @@ fn run(
         ..Row::default()
     };
     let mut new_accounts: Vec<(i64, String, J)> = vec![];
-    for (a, act) in actions {
+    for (a, act) in &prepared.actions {
         let key = a.number.to_string();
         match act {
             AccAction::Already => {
@@ -1211,6 +1331,28 @@ fn run(
             r.new += 1;
         }
     }
+    // The drafts have a journal of their own, apart from the books.
+    let dp = &prepared.drafts;
+    if !dp.new.is_empty() {
+        if let Some((id, _)) = cx.done("journal", drafts::JOURNAL_KEY) {
+            journal.insert(drafts::JOURNAL_KEY.into(), id.clone());
+        } else if let Some(id) = existing_j.get(drafts::JOURNAL_CODE) {
+            let id = id.clone();
+            cx.remember(
+                "journal",
+                drafts::JOURNAL_KEY,
+                "accounting_journal",
+                &id,
+                "",
+            )?;
+            journal.insert(drafts::JOURNAL_KEY.into(), id);
+        } else {
+            new_journals.push((
+                drafts::JOURNAL_KEY.into(),
+                json!({"name": drafts::JOURNAL_NAME, "code": drafts::JOURNAL_CODE, "kind": "general", "active": true}),
+            ));
+        }
+    }
     let ids = cx.bulk(
         "accounting_journal",
         Some("journal"),
@@ -1234,6 +1376,11 @@ fn run(
         for c in &oas.customers {
             if cx.done("customer", &c.id.to_string()).is_some() {
                 r.already += 1;
+                continue;
+            }
+            if let Some(party) = prepared.parties.get(&c.id) {
+                cx.remember("customer", &c.id.to_string(), "party", party, "")?;
+                r.matched += 1;
                 continue;
             }
             let mut notes = String::new();
@@ -1352,11 +1499,24 @@ fn run(
         ..Row::default()
     };
     let mut lines_made = 0usize;
+    let draft_row = drafts::row(cx, oas, dp);
     // The moves, with their source keys, in one call per 1,000 vouchers.
     let mut new_moves: Vec<(String, String, J)> = vec![];
     for v in &oas.vouchers {
         if cx.done("voucher", &v.id.to_string()).is_some() {
             r.already += 1;
+            continue;
+        }
+        // A carried draft OAS has approved since: its entry becomes the voucher's.
+        if let Some(entry) = dp.adopt.get(&v.id) {
+            cx.remember(
+                "voucher",
+                &v.id.to_string(),
+                "accounting_move",
+                entry,
+                &v.hash,
+            )?;
+            r.matched += 1;
             continue;
         }
         let corrected = v
@@ -1372,6 +1532,28 @@ fn run(
         r.new += 1;
     }
     cx.bulk("accounting_move", Some("voucher"), new_moves)?;
+    let finished = take_over(cx, oas, &journal, &by_id)?;
+    if !dp.adopt.is_empty() {
+        rep.notes.push(format!(
+            "{} carried draft(s) were approved in OAS since: their entries became the entries of the vouchers, so nothing is booked twice",
+            dp.adopt.len()
+        ));
+    }
+    cx.bulk(
+        "accounting_move",
+        Some(drafts::TABLE),
+        dp.new
+            .iter()
+            .map(|d| {
+                (
+                    d.id.to_string(),
+                    d.hash.clone(),
+                    json!({"journal_id": journal[drafts::JOURNAL_KEY], "date": d.event_date,
+                           "reference": drafts::reference(d.id), "narration": dp.narration(d)}),
+                )
+            })
+            .collect(),
+    )?;
     // The lines of every move that has none (the new ones, and the ones of an interrupted run,
     // whose moves are in the import map but whose lines were not written).
     let mut have_lines: HashMap<String, usize> = HashMap::new();
@@ -1402,25 +1584,26 @@ fn run(
                 v.lines.len()
             ));
         }
-        for (acct, debit, credit, vat) in &v.lines {
-            let label = match vat {
-                Some(c) if !c.is_empty() => format!("{} [{c}]", v.description),
-                _ => v.description.clone(),
-            };
-            new_lines.push((
-                String::new(),
-                String::new(),
-                json!({"move_id": mid, "account_id": acc_id[acct], "label": label,
-                       "debit": debit, "credit": credit}),
-            ));
+        new_lines.extend(move_lines(&mid, &v.description, &v.lines, &acc_id));
+    }
+    // The voucher row counts the lines of the books only.
+    let voucher_lines = new_lines.len();
+    for d in &oas.drafts {
+        let Some((mid, _)) = cx.done(drafts::TABLE, &d.id.to_string()) else {
+            continue;
+        };
+        // Lines that differ are for the check after the run.
+        if !have_lines.contains_key(mid) && cx.text("accounting_move", mid, "state") == "draft" {
+            new_lines.extend(move_lines(mid, &d.description, &d.lines, &acc_id));
         }
     }
     lines_made += new_lines.len();
     cx.bulk("accounting_move_line", None, new_lines)?;
-    r.note = format!("{lines_made} line(s) created this run");
+    r.note = format!("{voucher_lines} line(s) created this run");
     rep.rows.push(r);
+    rep.rows.extend(draft_row);
 
-    // Posting, in OAS order.
+    // Posting, in OAS order. Drafts are never posted.
     let mut posted = 0usize;
     let mut drafts = 0usize;
     let backend = cx.app.store.backend();
@@ -1462,7 +1645,7 @@ fn run(
     }
     // The import record: where the origin can be shown from later. A run that changed nothing
     // leaves none.
-    if lines_made == 0 && posted == 0 {
+    if lines_made == 0 && posted == 0 && dp.adopt.is_empty() && finished == 0 {
         return Ok(());
     }
     let tips = serde_json::to_string(&check.tips).unwrap_or_default();
@@ -1483,6 +1666,70 @@ fn run(
         .collect(),
     )?;
     Ok(())
+}
+
+/// The lines of an entry, as rows for `bulk_create`.
+fn move_lines(
+    entry: &str,
+    description: &str,
+    lines: &[source::Line],
+    accounts: &HashMap<i64, String>,
+) -> Vec<(String, String, J)> {
+    lines
+        .iter()
+        .map(|(account, debit, credit, vat)| {
+            let label = match vat {
+                Some(c) if !c.is_empty() => format!("{description} [{c}]"),
+                _ => description.to_string(),
+            };
+            (
+                String::new(),
+                String::new(),
+                json!({"move_id": entry, "account_id": accounts[account], "label": label,
+                       "debit": debit, "credit": credit}),
+            )
+        })
+        .collect()
+}
+
+/// Give the entry of an approved draft the journal, date, reference and narration of its voucher.
+/// An entry somebody posted in obop is frozen and keeps its own. Also finishes what an
+/// interrupted run left. Returns how many entries were changed.
+fn take_over(
+    cx: &Ctx<'_>,
+    oas: &Oas,
+    journal: &HashMap<String, String>,
+    by_id: &HashMap<i64, &Voucher>,
+) -> Result<usize, String> {
+    let carried: HashSet<&str> = cx
+        .ledger
+        .iter()
+        .filter(|((table, _), _)| table == drafts::TABLE)
+        .map(|(_, (entry, _))| entry.as_str())
+        .collect();
+    let mut n = 0;
+    for v in &oas.vouchers {
+        let Some((mid, _)) = cx.done("voucher", &v.id.to_string()) else {
+            continue;
+        };
+        if !carried.contains(mid.as_str())
+            || !drafts::is_reference(&cx.text("accounting_move", mid, "reference"))
+            || cx.text("accounting_move", mid, "state") != "draft"
+        {
+            continue;
+        }
+        let corrected = v
+            .corrects
+            .and_then(|c| by_id.get(&c))
+            .map(|c| c.reference());
+        cx.call(
+            "accounting_move.update",
+            json!({"id": mid, "journal_id": journal[&v.series], "date": v.event_date,
+                   "reference": v.reference(), "narration": narration(v, corrected)}),
+        )?;
+        n += 1;
+    }
+    Ok(n)
 }
 
 /// The trial balance of the imported moves against the one OAS computes from the file. Any

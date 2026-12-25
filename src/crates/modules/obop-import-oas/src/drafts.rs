@@ -1,0 +1,350 @@
+//! Ledger drafts OAS has not approved. They are not books. With `--drafts` they are carried as
+//! draft entries in a journal of their own, which the importer never posts. When OAS approves one
+//! later, its voucher takes over the entry, so that nothing is booked twice. That part, and the
+//! checks, also run without `--drafts` for what an earlier run carried.
+
+use crate::source::{self, Draft, Line};
+use crate::work::Work;
+use crate::{Ctx, Oas, Options, Row, existing, work_import};
+use serde_json::Value as J;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt::Write as _;
+
+/// The OAS table, and the source table of a carried draft in the import map.
+pub(crate) const TABLE: &str = "draft";
+/// The source id of the drafts' journal in the import map (no voucher series is named so).
+pub(crate) const JOURNAL_KEY: &str = "drafts";
+pub(crate) const JOURNAL_CODE: &str = "OASDRAFT";
+pub(crate) const JOURNAL_NAME: &str = "OAS unapproved drafts";
+const REFERENCE: &str = "OAS-DRAFT-";
+
+pub(crate) fn reference(id: i64) -> String {
+    format!("{REFERENCE}{id}")
+}
+
+/// Whether an entry still has the reference the importer gave it as a draft.
+pub(crate) fn is_reference(text: &str) -> bool {
+    text.starts_with(REFERENCE)
+}
+
+/// What a run does about drafts.
+#[derive(Default)]
+pub(crate) struct Plan<'a> {
+    /// The drafts this run carries over (`--drafts` only).
+    pub new: Vec<&'a Draft>,
+    /// Voucher id -> the entry of the carried draft that OAS has approved as that voucher.
+    pub adopt: BTreeMap<i64, String>,
+    /// Draft id -> the number of the invoice its credit note reverses although nothing booked it.
+    unbooked: BTreeMap<i64, String>,
+}
+
+impl Plan<'_> {
+    pub fn narration(&self, d: &Draft) -> String {
+        let mut s = format!(
+            "UNAPPROVED OAS DRAFT, not in the OAS ledger\n{}",
+            d.description
+        );
+        if !d.counterparty.is_empty() {
+            let _ = write!(s, "\nCounterparty: {}", d.counterparty);
+        }
+        let _ = write!(
+            s,
+            "\nOAS draft {}, proposed by {} at {}",
+            d.id, d.created_by, d.created_at
+        );
+        if let Some(original) = self.unbooked.get(&d.id) {
+            let _ = write!(s, "\nWARNING: {}", unbooked_warning(original));
+        }
+        s
+    }
+}
+
+fn unbooked_warning(original: &str) -> String {
+    format!(
+        "it credits {original}, which was never booked (no voucher and no pending draft); posting this alone would leave negative revenue"
+    )
+}
+
+/// The lines of one entry: (debit, credit) by account code, and how many lines.
+#[derive(Debug, Default, PartialEq)]
+struct Sums(BTreeMap<String, (i64, i64)>, usize);
+
+impl Sums {
+    fn add(&mut self, account: String, debit: i64, credit: i64) {
+        let e = self.0.entry(account).or_default();
+        e.0 += debit;
+        e.1 += credit;
+        self.1 += 1;
+    }
+
+    fn of_file(lines: &[Line]) -> Self {
+        let mut s = Self::default();
+        for (account, debit, credit, _) in lines {
+            s.add(account.to_string(), *debit, *credit);
+        }
+        s
+    }
+}
+
+/// What obop holds, by entry.
+fn entry_sums(cx: &Ctx<'_>) -> Result<HashMap<String, Sums>, String> {
+    let backend = cx.app.store.backend();
+    let code_of: HashMap<String, String> = existing(cx.app, "accounting_account", "code")
+        .into_iter()
+        .map(|(code, id)| (id, code))
+        .collect();
+    let mut out: HashMap<String, Sums> = HashMap::new();
+    for (_, f) in backend
+        .list("accounting_move_line")
+        .map_err(|e| e.to_string())?
+    {
+        let text = |k: &str| f.get(k).and_then(J::as_str).unwrap_or_default();
+        let amount = |k: &str| f.get(k).and_then(J::as_i64).unwrap_or(0);
+        let account = code_of.get(text("account_id")).cloned().unwrap_or_default();
+        out.entry(text("move_id").to_string()).or_default().add(
+            account,
+            amount("debit"),
+            amount("credit"),
+        );
+    }
+    Ok(out)
+}
+
+fn state(cx: &Ctx<'_>, entry: &str) -> String {
+    cx.text("accounting_move", entry, "state")
+}
+
+/// `(OAS draft id, entry, content hash)` of every carried draft, by id.
+fn carried(cx: &Ctx<'_>) -> Vec<(i64, String, String)> {
+    let mut out: Vec<_> = cx
+        .ledger
+        .iter()
+        .filter(|((table, _), _)| table == TABLE)
+        .filter_map(|((_, id), (entry, hash))| {
+            Some((id.parse().ok()?, entry.clone(), hash.clone()))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Sort out the drafts before anything is written. `taken` are the `(journal, reference)` pairs of
+/// the entries obop has.
+pub(crate) fn plan<'a>(
+    cx: &Ctx<'_>,
+    oas: &'a Oas,
+    work: &Work,
+    opts: &Options,
+    taken: &HashSet<(String, String)>,
+    problems: &mut Vec<String>,
+    notes: &mut Vec<String>,
+) -> Plan<'a> {
+    let mut out = Plan::default();
+    let in_file: HashMap<i64, &Draft> = oas.drafts.iter().map(|d| (d.id, d)).collect();
+    let carried = carried(cx);
+    // The entries that are a voucher already, or become one in this run.
+    let mut vouched: HashSet<String> = cx
+        .ledger
+        .iter()
+        .filter(|((table, _), _)| table == "voucher")
+        .map(|(_, (entry, _))| entry.clone())
+        .collect();
+    if !carried.is_empty() {
+        let entries = match entry_sums(cx) {
+            Ok(e) => e,
+            Err(e) => {
+                problems.push(e);
+                return out;
+            }
+        };
+        for v in &oas.vouchers {
+            if cx.done("voucher", &v.id.to_string()).is_some() {
+                continue;
+            }
+            let hash =
+                source::content_hash(&v.event_date, &v.description, &v.counterparty, &v.lines);
+            // Only a draft that left the file can have been approved.
+            let Some((id, entry, _)) = carried.iter().find(|(id, entry, h)| {
+                *h == hash
+                    && !in_file.contains_key(id)
+                    && !vouched.contains(entry)
+                    && matches!(state(cx, entry).as_str(), "draft" | "posted")
+            }) else {
+                continue;
+            };
+            if entries
+                .get(entry)
+                .is_some_and(|s| *s != Sums::of_file(&v.lines))
+            {
+                problems.push(format!(
+                    "{} is the approval of the carried draft {}, but the lines of that entry were changed in obop: restore them, or cancel the entry (reverse it if it is posted), and run again",
+                    v.reference(),
+                    reference(*id)
+                ));
+            }
+            if state(cx, entry) == "posted" {
+                notes.push(format!(
+                    "{} is the approval of the carried draft {}, whose entry is posted in obop already: it stays as it is, with that reference",
+                    v.reference(),
+                    reference(*id)
+                ));
+            }
+            out.adopt.insert(v.id, entry.clone());
+            vouched.insert(entry.clone());
+        }
+    }
+    for (id, entry, hash) in &carried {
+        if let Some(d) = in_file.get(id) {
+            if *hash != d.hash {
+                notes.push(format!(
+                    "OAS draft {id} changed after it was carried over; the entry {} keeps the old values",
+                    reference(*id)
+                ));
+            }
+        } else if !vouched.contains(entry) {
+            match state(cx, entry).as_str() {
+                "draft" => notes.push(format!(
+                    "OAS draft {id} is no longer in the file and no voucher has its content (rejected in OAS?): cancel the entry {} yourself; the importer neither cancels nor deletes it",
+                    reference(*id)
+                )),
+                "posted" => notes.push(format!(
+                    "the entry {} is posted in obop, but the file has neither OAS draft {id} nor a voucher with its content: reverse it if OAS rejected it",
+                    reference(*id)
+                )),
+                _ => {}
+            }
+        }
+    }
+    if opts.drafts {
+        out.new = oas
+            .drafts
+            .iter()
+            .filter(|d| cx.done(TABLE, &d.id.to_string()).is_none())
+            .collect();
+    }
+    let known: HashSet<i64> = oas.accounts.iter().map(|a| a.number).collect();
+    let journal = cx
+        .done("journal", JOURNAL_KEY)
+        .map(|x| x.0.clone())
+        .or_else(|| {
+            existing(cx.app, "accounting_journal", "code")
+                .get(JOURNAL_CODE)
+                .cloned()
+        });
+    for d in &out.new {
+        if let Some(j) = &journal
+            && taken.contains(&(j.clone(), reference(d.id)))
+        {
+            problems.push(format!(
+                "a move with reference {} already exists in journal {JOURNAL_CODE} but is not in the import map (an interrupted run or a hand entry): delete or rename it, then run again",
+                reference(d.id)
+            ));
+        }
+    }
+    let credits = work_import::unbooked_credits(oas, work);
+    for d in &oas.drafts {
+        let is_new = out.new.iter().any(|n| n.id == d.id);
+        if !is_new && cx.done(TABLE, &d.id.to_string()).is_none() {
+            continue;
+        }
+        for (account, ..) in &d.lines {
+            if !known.contains(account) {
+                problems.push(format!(
+                    "OAS draft {}: account {account} is not in the account table",
+                    d.id
+                ));
+            }
+        }
+        if let Some(original) = credits.get(&d.id) {
+            notes.push(format!(
+                "WARNING: OAS draft {} ({}): {}",
+                d.id,
+                d.description,
+                unbooked_warning(original)
+            ));
+            out.unbooked.insert(d.id, original.clone());
+        }
+    }
+    if !out.new.is_empty() {
+        notes.push(format!(
+            "{} unapproved OAS draft(s) become draft entries in journal {JOURNAL_CODE}, never posted by the importer (not even with --post): they are not books until they are approved",
+            out.new.len()
+        ));
+    }
+    out
+}
+
+/// The report row, computed before the run writes anything.
+pub(crate) fn row(cx: &Ctx<'_>, oas: &Oas, pl: &Plan<'_>) -> Option<Row> {
+    let already = oas
+        .drafts
+        .iter()
+        .filter(|d| cx.done(TABLE, &d.id.to_string()).is_some())
+        .count();
+    if pl.new.is_empty() && already == 0 {
+        return None;
+    }
+    Some(Row {
+        from: "draft+draft_line".into(),
+        to: "accounting_move(+_line)".into(),
+        new: pl.new.len(),
+        already,
+        note: format!(
+            "{} line(s); unapproved, journal {JOURNAL_CODE}, never posted",
+            pl.new.iter().map(|d| d.lines.len()).sum::<usize>()
+        ),
+        ..Row::default()
+    })
+}
+
+/// Compare the carried drafts with the file. An entry somebody posted or cancelled in obop is a
+/// note; a draft entry whose amounts differ, or a draft without an entry under `--drafts`, fails
+/// the run.
+pub(crate) fn verify(
+    cx: &Ctx<'_>,
+    oas: &Oas,
+    opts: &Options,
+    notes: &mut Vec<String>,
+) -> Result<Option<String>, String> {
+    if oas.drafts.is_empty() {
+        return Ok(None);
+    }
+    let entries = entry_sums(cx)?;
+    let none = Sums::default();
+    let mut diffs = vec![];
+    let mut kept = 0;
+    for d in &oas.drafts {
+        let Some((entry, hash)) = cx.done(TABLE, &d.id.to_string()) else {
+            if opts.drafts {
+                diffs.push(format!("OAS draft {} has no entry", d.id));
+            }
+            continue;
+        };
+        let state = state(cx, entry);
+        if state != "draft" {
+            notes.push(format!(
+                "OAS draft {} is not approved in OAS, but its entry {} is {state} in obop",
+                d.id,
+                reference(d.id)
+            ));
+            continue;
+        }
+        kept += 1;
+        let got = entries.get(entry).unwrap_or(&none);
+        if *hash == d.hash && *got != Sums::of_file(&d.lines) {
+            diffs.push(format!(
+                "OAS draft {}: the entry {} has other lines",
+                d.id,
+                reference(d.id)
+            ));
+        }
+    }
+    if !diffs.is_empty() {
+        return Err(format!(
+            "DRAFT ENTRIES DIFFER from OAS ({} difference(s)); first: {}",
+            diffs.len(),
+            diffs.iter().take(5).cloned().collect::<Vec<_>>().join("; ")
+        ));
+    }
+    Ok((kept > 0).then(|| format!("{kept} unapproved draft(s) kept as draft entries, NOT books")))
+}

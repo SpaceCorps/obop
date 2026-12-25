@@ -78,6 +78,28 @@ pub struct Document {
     pub notes: String,
 }
 
+/// A ledger draft OAS has not approved: working state, not books.
+#[derive(Debug, Clone)]
+pub struct Draft {
+    pub id: i64,
+    pub event_date: String,
+    pub description: String,
+    pub counterparty: String,
+    pub created_by: String,
+    pub created_at: String,
+    /// In the order `approve` copies them to the voucher.
+    pub lines: Vec<Line>,
+    /// [`content_hash`] of the draft.
+    pub hash: String,
+}
+
+/// What `approve` copies from a draft to its voucher and the person approving cannot change, so
+/// that a voucher is recognised as the approval of a draft that was carried over earlier.
+pub fn content_hash(date: &str, description: &str, counterparty: &str, lines: &[Line]) -> String {
+    let text = serde_json::to_string(&(date, description, counterparty, lines)).unwrap_or_default();
+    sha256_hex(text.as_bytes())
+}
+
 /// Everything read from one OAS file.
 #[derive(Debug)]
 pub struct Oas {
@@ -86,6 +108,8 @@ pub struct Oas {
     pub vouchers: Vec<Voucher>,
     pub customers: Vec<Customer>,
     pub documents: Vec<Document>,
+    /// Empty when the file has no `draft_line` table.
+    pub drafts: Vec<Draft>,
     /// Every user table with its row count, in name order.
     pub tables: BTreeMap<String, i64>,
 }
@@ -308,14 +332,61 @@ pub fn read(conn: &Connection) -> Result<Oas, String> {
     } else {
         vec![]
     };
+    let drafts = drafts(conn)?;
     Ok(Oas {
         company,
         accounts,
         vouchers,
         customers,
         documents,
+        drafts,
         tables,
     })
+}
+
+fn drafts(conn: &Connection) -> Result<Vec<Draft>, String> {
+    if !(has_table(conn, "draft") && has_table(conn, "draft_line")) {
+        return Ok(vec![]);
+    }
+    let mut lines_of: BTreeMap<i64, Vec<Line>> = BTreeMap::new();
+    let mut s = conn
+        .prepare("SELECT draft_id, account, debit, credit, vat_code FROM draft_line ORDER BY draft_id, id")
+        .map_err(err("draft_line"))?;
+    let rows = s
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?),
+            ))
+        })
+        .map_err(err("draft_line"))?;
+    for row in rows {
+        let (d, l) = row.map_err(err("draft_line"))?;
+        lines_of.entry(d).or_default().push(l);
+    }
+    conn.prepare(
+        "SELECT id, event_date, description, counterparty, created_by, created_at FROM draft ORDER BY id",
+    )
+    .and_then(|mut s| {
+        s.query_map([], |r| {
+            let id: i64 = r.get(0)?;
+            let (event_date, description, counterparty): (String, String, String) =
+                (r.get(1)?, r.get(2)?, r.get(3)?);
+            let lines = lines_of.get(&id).cloned().unwrap_or_default();
+            Ok(Draft {
+                id,
+                hash: content_hash(&event_date, &description, &counterparty, &lines),
+                event_date,
+                description,
+                counterparty,
+                created_by: r.get(4)?,
+                created_at: r.get(5)?,
+                lines,
+            })
+        })?
+        .collect()
+    })
+    .map_err(err("draft"))
 }
 
 /// The hash input of OAS (`ledger.rs`, `canonical`), spelled out the same way so the chain can
