@@ -3853,7 +3853,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The opening cash a new session of the till (config) gets when none is given: the closing cash of its last closed session, else the till's default_opening_cash */
+        /** The opening cash a new session of the till (config) gets when none is given: the cash counted at its last close; when that close was not counted, or the till never closed, the till's default_opening_cash */
         post: operations["pos_opening.propose"];
         delete?: never;
         options?: never;
