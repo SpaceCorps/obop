@@ -87,6 +87,10 @@ const KNOWN: readonly [RegExp, (m: RegExpExecArray) => string][] = [
     () => t("The AI service's address is not on this instance's list of allowed hosts."),
   ],
   [
+    /^An administrator has not given your account access/,
+    () => t("An administrator has not given your account access to the AI assistant."),
+  ],
+  [
     /^The AI assistant is switched off/,
     () => t("The AI assistant is switched off on this instance."),
   ],
@@ -124,7 +128,7 @@ const KNOWN: readonly [RegExp, (m: RegExpExecArray) => string][] = [
     /^The model that was chosen for this instance is not one/,
     () =>
       t(
-        "The model that was chosen is not one this instance may use any more, so the default model is used. An administrator can choose another in Customize, AI.",
+        "The model that was chosen is not one this instance may use any more, so the default model is used. An administrator can choose another in Customize, AI agents.",
       ),
   ],
 ];

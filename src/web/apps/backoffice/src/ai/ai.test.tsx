@@ -1622,7 +1622,7 @@ describe("Customize, AI", () => {
   const notify = vi.fn();
   const screen = async () => {
     notify.mockClear();
-    await mount(<AiSettings token="tok" notify={notify} />);
+    await mount(<AiSettings token="tok" apps={[]} modules={[]} notify={notify} />);
     await settleAll();
   };
   const sw = () => q<HTMLInputElement>("input[role=switch]");
@@ -1734,7 +1734,7 @@ describe("Customize, AI", () => {
       models: ["model-a"],
     };
     await screen();
-    expect(q("select")).toBeNull();
+    expect(document.body.textContent).not.toContain("AI model");
   });
 
   it("shows the level the server has", async () => {
@@ -2152,9 +2152,9 @@ describe("what the panel knows of the server", () => {
       ...status,
       models: ["m", "n"],
       model_note:
-        "The model that was chosen for this instance is not one it may use any more, so the default model is used. An administrator can choose another in Customize, AI.",
+        "The model that was chosen for this instance is not one it may use any more, so the default model is used. An administrator can choose another in Customize, AI agents.",
     };
-    await mount(<AiSettings token="tok" notify={() => {}} />);
+    await mount(<AiSettings token="tok" apps={[]} modules={[]} notify={() => {}} />);
     await settleAll();
     expect(document.body.textContent).toContain("so the default model is used.");
   });
@@ -2210,5 +2210,113 @@ describe("the message field", () => {
     await settle();
     expect(note()).toBeNull();
     expect(box().value).toBe("Hello");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Customize, AI agents: who may use AI and what agents may do (D124).
+// ---------------------------------------------------------------------------------------------
+
+describe("Customize, AI agents", () => {
+  const changes = () => calls.filter((c) => c.command === "ai.configure").map((c) => c.body);
+  const all = { read: true, edit: true, act: true };
+  const screen = async (over: Record<string, unknown> = {}) => {
+    status = {
+      enabled: true,
+      configured: true,
+      autonomy: 2,
+      disabled_modules: [],
+      allowed_groups: null,
+      module_levels: {},
+      external_level: null,
+      ...over,
+    };
+    answerWith("ai.reach", () =>
+      json(200, {
+        value: {
+          apps: [
+            { id: "crm", assistant: all, agents: all },
+            { id: "hr", assistant: { read: false, edit: false, act: false }, agents: all },
+          ],
+        },
+      }),
+    );
+    answerWith("module.list", () =>
+      json(200, {
+        value: [
+          {
+            id: "crm",
+            name: "CRM",
+            contents: { models: [{ name: "lead", read_group: "crm.user" }] },
+          },
+        ],
+      }),
+    );
+    answerWith("auth.groups", () => json(200, { groups: ["crm.user", "base.user"] }));
+    const apps = [{ id: "crm", name: "CRM", module: { id: "crm", name: "crm", models: [] } }];
+    await mount(<AiSettings token="tok" apps={apps as never} modules={[]} notify={() => {}} />);
+    await settleAll();
+  };
+  const choose = async (label: string, value: string) => {
+    const pick = [...document.querySelectorAll<HTMLSelectElement>("select")].find((s) =>
+      document.querySelector(`label[for="${s.id}"]`)?.textContent?.includes(label),
+    )!;
+    await act(async () => {
+      pick.value = value;
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settleAll();
+  };
+  const tick = async (group: string) => {
+    const box = [...document.querySelectorAll<HTMLLabelElement>(".ai-groups label")].find(
+      (l) => l.querySelector("code")?.textContent === group,
+    )!;
+    await act(async () => box.querySelector("input")!.click());
+    await settleAll();
+  };
+  const press = async (name: string) => {
+    await act(async () => button(name)!.click());
+    await settleAll();
+  };
+
+  it("lets everyone use AI until a group is ticked, and saves only that", async () => {
+    await screen();
+    expect(q(".ai-groups")).toBeNull();
+    await press("Only selected groups");
+    expect(changes()).toEqual([]);
+    expect(document.body.textContent).toContain("Until then everyone can still use AI.");
+    await tick("crm.user");
+    expect(changes()).toEqual([{ allowed_groups: ["crm.user"] }]);
+    await tick("crm.user");
+    expect(changes().at(-1)).toEqual({ allowed_groups: [] });
+    expect(document.body.textContent).toContain("Only administrators can use AI now.");
+    await press("Everyone");
+    expect(changes().at(-1)).toEqual({ allowed_groups: null });
+    expect(q(".ai-groups")).toBeNull();
+  });
+
+  it("holds one app tighter, closes it, and sets what connected agents may do", async () => {
+    await screen({ module_levels: { crm: 1 }, disabled_modules: ["hr"] });
+    expect(document.body.textContent).toContain("Never open to the built-in assistant");
+    await choose("Access to CRM", "0");
+    expect(changes().at(-1)).toEqual({ disabled_modules: ["hr"], module_levels: { crm: 0 } });
+    await choose("Access to CRM", "off");
+    expect(changes().at(-1)).toEqual({ disabled_modules: ["hr", "crm"], module_levels: {} });
+    await choose("Access to CRM", "");
+    expect(changes().at(-1)).toEqual({ disabled_modules: ["hr"], module_levels: {} });
+    await choose("Most they can do", "off");
+    expect(changes().at(-1)).toEqual({ external_level: "off" });
+    await choose("Most they can do", "2");
+    expect(changes().at(-1)).toEqual({ external_level: 2 });
+    await choose("Most they can do", "token");
+    expect(changes().at(-1)).toEqual({ external_level: "token" });
+  });
+
+  it("says when a stored setting cannot be read, and offers the strictest", async () => {
+    await screen({ settings_error: "the stored setting allowed_groups cannot be read" });
+    await press("Start again with the strictest settings");
+    expect(changes()).toEqual([
+      { allowed_groups: [], module_levels: null, disabled_modules: [], external_level: "off" },
+    ]);
   });
 });

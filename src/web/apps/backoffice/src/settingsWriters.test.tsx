@@ -504,7 +504,7 @@ describe("the set-up card", () => {
 
 describe("Customize, AI", () => {
   it("saves the switch, the model and the level with the assistant's own commands and never touches the shared object", async () => {
-    await mount(<AiSettings token="tok" notify={none} />);
+    await mount(<AiSettings token="tok" apps={[]} modules={[]} notify={none} />);
     await click(toggle("Turn the AI assistant on"));
     const pick = document.querySelector<HTMLSelectElement>("select")!;
     await act(async () => {
@@ -513,11 +513,15 @@ describe("Customize, AI", () => {
     });
     await settled();
     await click(button("Save"));
-    expect(calls.filter((c) => c.command !== "ai.status").map((c) => [c.command, c.body])).toEqual([
-      ["ai.configure", { enabled: false }],
-      ["ai.configure", { model: "model-b" }],
-      ["ai.autonomy_set", { level: 0 }],
-    ]);
+    // What the page reads is left out: only what it writes is counted here.
+    const reads = ["ai.status", "ai.reach", "module.list", "auth.groups"];
+    expect(calls.filter((c) => !reads.includes(c.command)).map((c) => [c.command, c.body])).toEqual(
+      [
+        ["ai.configure", { enabled: false }],
+        ["ai.configure", { model: "model-b" }],
+        ["ai.autonomy_set", { level: 0 }],
+      ],
+    );
     expect(JSON.parse(stored)).toEqual(held());
   });
 });

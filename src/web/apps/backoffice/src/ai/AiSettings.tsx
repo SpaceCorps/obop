@@ -1,7 +1,8 @@
-// Customize, AI: switch the assistant on or off for everyone, choose the model when the instance
-// offers several, and set how much it does (D110, spec section 4). All three are kept in a row of
-// their own (D118) and read with `ai.status`; `ai.configure` changes the switch and the model,
-// `ai.autonomy_set` the level. Reached from the set-up card's step "Choose how much the agent does".
+// Customize, AI agents: switch the assistant on or off for everyone, choose the model when the
+// instance offers several, and set how much it does (D110, spec section 4); and who may use AI,
+// how much each app and agents from outside may do (D124, AgentAccess.tsx). Everything is kept in a
+// row of its own (D118) and read with `ai.status`; `ai.configure` changes it, `ai.autonomy_set` the
+// level. Reached from the set-up card's step "Choose how much the agent does".
 //
 // What the server says is shown as it is: an assistant that the instance's environment turns off
 // (`OBOP_AI=off`) is not switched on by this screen, so the switch says so and cannot be used; an
@@ -10,16 +11,24 @@
 // never a switch drawn "on" from defaults (audit SET leftovers).
 import { useEffect, useState } from "react";
 import { Button, Notice, Select, Spinner, Switch, t } from "@obop/ui";
-import { aiConfigure, aiStatus, type AiStatus } from "./aiApi.ts";
+import type { ModuleMeta } from "../api.ts";
+import type { App } from "../Chrome.tsx";
+import { AgentApps, ExternalAgents, NeverList, WhoCanUse } from "./AgentAccess.tsx";
+import { aiConfigure, aiStatus, type AiChange, type AiStatus } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
 import { noticeText } from "./problems.tsx";
 
 export function AiSettings({
   token,
+  apps,
+  modules,
   notify,
 }: {
   token: string;
+  /** The launcher apps and every module, for the names and groups of apps. */
+  apps: App[];
+  modules: ModuleMeta[];
   notify: (text: string, tone?: "ok" | "error" | "info") => void;
 }) {
   const [status, setStatus] = useState<AiStatus | "loading" | "failed" | "missing">("loading");
@@ -60,7 +69,7 @@ export function AiSettings({
   const models = status.models ?? [];
 
   /** One change, saved by itself; the answer is the status as it is now. */
-  async function save(change: { enabled?: boolean; model?: string }): Promise<boolean> {
+  async function save(change: AiChange): Promise<boolean> {
     setBusy(true);
     const r = await aiConfigure(token, change);
     setBusy(false);
@@ -73,9 +82,42 @@ export function AiSettings({
     return true;
   }
 
+  /** One change of who and what, said when it is kept. */
+  const keep = (change: AiChange) =>
+    save(change).then((ok) => {
+      if (ok) notify(t("Saved."), "ok");
+      return ok;
+    });
+
   return (
     <div className="ai-settings">
-      <h2>{t("AI assistant")}</h2>
+      <h2>{t("AI agents")}</h2>
+      <p className="hint">
+        {t("Who may use AI on this instance, and what agents may do with your data.")}
+      </p>
+      {status.settings_error && (
+        <Notice
+          tone="danger"
+          title={t("A stored AI setting cannot be read, so no agent can do anything.")}
+          action={
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() =>
+                void keep({
+                  allowed_groups: [],
+                  module_levels: null,
+                  disabled_modules: [],
+                  external_level: "off",
+                })
+              }
+            >
+              {t("Start again with the strictest settings")}
+            </Button>
+          }
+        />
+      )}
+      <h3>{t("Built-in assistant")}</h3>
       <p className="hint">
         {t(
           "The assistant works through the same commands as you, with your permissions. Changes it proposes wait for your approval.",
@@ -107,9 +149,7 @@ export function AiSettings({
           label={t("AI model")}
           value={status.model ?? ""}
           disabled={busy || envOff}
-          onChange={(e) =>
-            void save({ model: e.target.value }).then((ok) => ok && notify(t("Saved."), "ok"))
-          }
+          onChange={(e) => void keep({ model: e.target.value })}
         >
           {status.model && !models.includes(status.model) && (
             <option value={status.model}>{status.model}</option>
@@ -122,6 +162,13 @@ export function AiSettings({
         </Select>
       )}
       {status?.model_note && <Notice tone="info">{noticeText(status.model_note)}</Notice>}
+      <WhoCanUse
+        token={token}
+        apps={apps}
+        stored={status.allowed_groups ?? null}
+        busy={busy}
+        save={keep}
+      />
       <h3>{t("How much should your agents do for you?")}</h3>
       <AutonomyStep
         key={String(status.autonomy)}
@@ -133,6 +180,16 @@ export function AiSettings({
           notify(t("Saved."), "ok");
         }}
       />
+      <AgentApps
+        token={token}
+        apps={apps}
+        modules={modules}
+        status={status}
+        busy={busy}
+        save={keep}
+      />
+      <ExternalAgents status={status} busy={busy} save={keep} />
+      <NeverList />
     </div>
   );
 }
