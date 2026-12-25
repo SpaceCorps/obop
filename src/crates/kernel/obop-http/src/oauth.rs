@@ -187,6 +187,18 @@ fn cookie_name(flow: &str) -> String {
     format!("obop_oauth_{}", flow.get(..12).unwrap_or("x"))
 }
 
+/// The name of the flow cookie at the address `base`. Over https it has the `__Host-` prefix, which
+/// a browser accepts only from this very host, over https and with `Path=/`: a sibling sub-domain
+/// or a plain-http answer cannot put one there, so nobody else chooses the secret a sign-in is bound
+/// to. Over https only that name is read.
+fn flow_cookie_name(base: &str, flow: &str) -> String {
+    if base.starts_with("https://") {
+        format!("__Host-{}", cookie_name(flow))
+    } else {
+        cookie_name(flow)
+    }
+}
+
 pub(crate) fn cookie_value(h: &HeaderMap, name: &str) -> Option<String> {
     h.get(header::COOKIE)
         .and_then(|v| v.to_str().ok())?
@@ -541,14 +553,14 @@ fn authorize_blocking(s: &HttpState, parts: &Parts) -> Response {
             );
         }
     };
-    let secure = if base.starts_with("https://") {
-        "; Secure"
+    let (path, secure) = if base.starts_with("https://") {
+        ("/", "; Secure")
     } else {
-        ""
+        ("/oauth", "")
     };
     let cookie = format!(
-        "{}={binder}; Max-Age={}; Path=/oauth; HttpOnly; SameSite=Lax{secure}",
-        cookie_name(&id),
+        "{}={binder}; Max-Age={}; Path={path}; HttpOnly; SameSite=Lax{secure}",
+        flow_cookie_name(&base, &id),
         o.config().flow_ttl_secs
     );
     match flow_view(s, &o, &id, &binder, &brand) {
@@ -630,6 +642,8 @@ struct Step {
     csrf: String,
     binder: String,
     ip: String,
+    /// The address as sign-in attempts are counted for it: an IPv6 client by its /64.
+    source: String,
     lang: &'static str,
     /// What the request read at its start; every page of the request shows this one value.
     brand: Arc<Shown>,
@@ -669,7 +683,8 @@ fn step(s: &HttpState, parts: &Parts, body: &Bytes) -> Result<Step, Box<Response
     };
     let flow = pair(&pairs, "flow").unwrap_or("").to_string();
     let csrf = pair(&pairs, "csrf").unwrap_or("").to_string();
-    let binder = cookie_value(&parts.headers, &cookie_name(&flow)).unwrap_or_default();
+    let binder = cookie_value(&parts.headers, &flow_cookie_name(&base, &flow)).unwrap_or_default();
+    let ip = client_ip(s, parts);
     Ok(Step {
         o,
         base,
@@ -677,7 +692,8 @@ fn step(s: &HttpState, parts: &Parts, body: &Bytes) -> Result<Step, Box<Response
         flow,
         csrf,
         binder,
-        ip: client_ip(s, parts),
+        source: super::sso::source_bucket(&ip),
+        ip,
         lang,
         brand,
     })
@@ -743,7 +759,7 @@ pub(crate) async fn login(State(s): Shared, parts: Parts, body: Bytes) -> Respon
             &st.flow,
             &st.binder,
             &st.csrf,
-            &st.ip,
+            &st.source,
             pair(&st.pairs, "username").unwrap_or(""),
             pair(&st.pairs, "password").unwrap_or(""),
         );
@@ -762,7 +778,7 @@ pub(crate) async fn mfa(State(s): Shared, parts: Parts, body: Bytes) -> Response
             &st.flow,
             &st.binder,
             &st.csrf,
-            &st.ip,
+            &st.source,
             pair(&st.pairs, "mfa_token").unwrap_or(""),
             pair(&st.pairs, "code").unwrap_or(""),
         );
@@ -859,7 +875,8 @@ fn microsoft_blocking(s: &HttpState, parts: &Parts) -> Response {
     }
     let pairs = parts.uri.query().and_then(parse_pairs).unwrap_or_default();
     let flow = pair(&pairs, "flow").unwrap_or("");
-    let binder = cookie_value(&parts.headers, &cookie_name(flow)).unwrap_or_default();
+    let base = s.mcp.base_url(&parts.headers);
+    let binder = cookie_value(&parts.headers, &flow_cookie_name(&base, flow)).unwrap_or_default();
     let lang = match o.microsoft_start(flow, &binder) {
         Ok(l) => page::pick_lang(Some(&l), None),
         Err(e) => return flow_failure(e, lang, &brand),
@@ -894,7 +911,7 @@ fn microsoft_blocking(s: &HttpState, parts: &Parts) -> Response {
             return login_with_word(s, &o, flow, &binder, lang, &brand, word);
         }
     };
-    let redirect_uri = format!("{}/api/auth/oidc/callback", s.mcp.base_url(&parts.headers));
+    let redirect_uri = format!("{base}/api/auth/oidc/callback");
     let Some(begun) = super::sso::begin_flow(
         s,
         &leg,
@@ -930,7 +947,9 @@ pub(crate) async fn microsoft_return(State(s): Shared, parts: Parts) -> Response
         }
         let pairs = parts.uri.query().and_then(parse_pairs).unwrap_or_default();
         let flow = pair(&pairs, "flow").unwrap_or("");
-        let binder = cookie_value(&parts.headers, &cookie_name(flow)).unwrap_or_default();
+        let base = s.mcp.base_url(&parts.headers);
+        let binder =
+            cookie_value(&parts.headers, &flow_cookie_name(&base, flow)).unwrap_or_default();
         let out = o.microsoft_return(flow, &binder, &client_ip(&s, &parts));
         finish_login(&s, &o, flow, &binder, lang, &brand, out)
     })
@@ -1093,8 +1112,8 @@ mod tests {
         assert!(!same_origin(&h, "https://a.test"));
     }
 
-    /// An identity provider that issues nothing and answers no one, only enough for the OAuth
-    /// server to exist (it needs the provider's `oauth()` port).
+    /// An identity provider that issues no token and signs anyone in as `ada`, only enough for the
+    /// OAuth server to exist (it needs the provider's `oauth()` port) and for its pages.
     struct Idp;
 
     impl obop_commands::OAuthTokens for Idp {
@@ -1121,15 +1140,18 @@ mod tests {
         fn grant_of(&self, _: &str) -> Option<String> {
             None
         }
+        fn is_microsoft_only(&self, _: &str) -> Result<bool, String> {
+            Ok(false)
+        }
         fn audit(&self, _: &str, _: &str, _: &str, _: &str) {}
     }
 
     impl obop_commands::Authenticator for Idp {
-        fn resolve(&self, _: &str) -> Option<obop_commands::Principal> {
-            None
+        fn resolve(&self, token: &str) -> Option<obop_commands::Principal> {
+            (token == "session").then(|| obop_commands::Principal::user("ada", &[]))
         }
         fn login(&self, _: &str, _: &str) -> Result<String, String> {
-            Err("not in this test".into())
+            Ok("session".into())
         }
         fn issue_agent_token(
             &self,
@@ -1142,6 +1164,109 @@ mod tests {
         fn oauth(&self) -> Option<&dyn obop_commands::OAuthTokens> {
             Some(self)
         }
+    }
+
+    /// Status, the `Set-Cookie` header and the body of one request.
+    async fn send(
+        r: &axum::Router,
+        method: &str,
+        uri: &str,
+        headers: &[(&str, &str)],
+        body: String,
+    ) -> (StatusCode, String, String) {
+        use tower::ServiceExt as _;
+        let mut req = axum::http::Request::builder().method(method).uri(uri);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let resp = r
+            .clone()
+            .oneshot(req.body(axum::body::Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let status = resp.status();
+        let cookie = resp
+            .headers()
+            .get(header::SET_COOKIE)
+            .map(|v| v.to_str().unwrap().to_string())
+            .unwrap_or_default();
+        let bytes = axum::body::to_bytes(resp.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, cookie, String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn hidden_value(html: &str, name: &str) -> String {
+        let at = format!("name=\"{name}\" value=\"");
+        let rest = &html[html.find(&at).expect("the input") + at.len()..];
+        rest[..rest.find('"').unwrap()].to_string()
+    }
+
+    /// Over https the flow cookie is host-locked: the same secret under the name a sibling
+    /// sub-domain could set is not read, so nobody else chooses what a sign-in is bound to.
+    #[tokio::test]
+    async fn over_https_only_a_host_locked_flow_cookie_is_read() {
+        let state = crate::HttpState::with_mcp(
+            Arc::new(obop_commands::Dispatcher::new()),
+            Arc::new(Idp),
+            crate::mcp::McpConfig {
+                public_url: Some("https://inst.test".into()),
+                ..crate::mcp::McpConfig::default()
+            },
+        );
+        let r = crate::router(state, None);
+        let (status, _, body) = send(
+            &r,
+            "POST",
+            "/oauth/register",
+            &[("content-type", "application/json")],
+            r#"{"client_name":"Claude","redirect_uris":["https://claude.ai/cb"],"token_endpoint_auth_method":"none"}"#
+                .into(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let registered: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let url = format!(
+            "/oauth/authorize?response_type=code&client_id={}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fcb&code_challenge={}&code_challenge_method=S256&resource=https%3A%2F%2Finst.test%2Fmcp",
+            registered["client_id"].as_str().unwrap(),
+            obop_oauth::util::s256(&"v".repeat(43)),
+        );
+        let (status, cookie, page) = send(&r, "GET", &url, &[], String::new()).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert!(cookie.starts_with("__Host-obop_oauth_"), "{cookie}");
+        assert!(
+            cookie.contains("; Path=/;") && cookie.contains("; Secure"),
+            "{cookie}"
+        );
+        let pair = cookie.split(';').next().unwrap();
+        let planted = pair.strip_prefix("__Host-").unwrap();
+        let form = format!(
+            "flow={}&csrf={}&username=ada&password=x",
+            hidden_value(&page, "flow"),
+            hidden_value(&page, "csrf")
+        );
+        let sign_in = |sent: String| {
+            let (r, form) = (r.clone(), form.clone());
+            async move {
+                send(
+                    &r,
+                    "POST",
+                    "/oauth/authorize/login",
+                    &[
+                        ("content-type", "application/x-www-form-urlencoded"),
+                        ("origin", "https://inst.test"),
+                        ("cookie", &sent),
+                    ],
+                    form,
+                )
+                .await
+            }
+        };
+        let (status, _, body) = sign_in(planted.to_string()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        let (status, _, body) = sign_in(pair.to_string()).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("name=\"decision\""), "{body}");
     }
 
     /// The passkey steps of the OAuth pages build the ceremony site with the relying party name
@@ -1167,6 +1292,7 @@ mod tests {
             csrf: String::new(),
             binder: String::new(),
             ip: "198.51.100.7".into(),
+            source: "198.51.100.7".into(),
             lang: "en",
             brand: Arc::new(Shown::not_set(None)),
         };
@@ -1210,6 +1336,7 @@ mod tests {
             csrf: String::new(),
             binder: String::new(),
             ip: "198.51.100.7".into(),
+            source: "198.51.100.7".into(),
             lang: "en",
             brand: Arc::new(Shown::not_set(None)),
         };

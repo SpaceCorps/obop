@@ -1075,10 +1075,12 @@ async fn a_second_step_under_a_failing_first_read_spends_a_hit_and_a_wrong_code_
 
 /// A post of the passkey routes as a browser behind an https proxy makes it. `Browser::post` names
 /// the http origin of the other tests, and a passkey needs a secure one (`ceremony_site_ok`), so
-/// the windows of the passkey routes (`auth.pk:*`) are reached only through this.
+/// the windows of the passkey routes (`auth.pk:*`) are reached only through this. Over https the
+/// flow cookie carries the `__Host-` prefix.
 async fn passkey_post(b: &Browser, r: &axum::Router, path: &str, extra: &[(&str, &str)]) -> Resp {
     let mut pairs = vec![("flow", b.flow.as_str()), ("csrf", b.csrf.as_str())];
     pairs.extend_from_slice(extra);
+    let cookie = format!("__Host-{}", b.cookie);
     call(
         r,
         "POST",
@@ -1086,7 +1088,7 @@ async fn passkey_post(b: &Browser, r: &axum::Router, path: &str, extra: &[(&str,
         &[
             ("origin", "https://inst.test"),
             ("x-forwarded-proto", "https"),
-            ("cookie", &b.cookie),
+            ("cookie", &cookie),
             ("x-forwarded-for", &b.ip),
         ],
         Some(form(&pairs)),

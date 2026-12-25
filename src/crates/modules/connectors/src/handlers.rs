@@ -1,7 +1,7 @@
 //! Handlers: what each command does, over the shared runtime.
 
 use obop_commands::query::Query;
-use obop_commands::{Dispatcher, Store, Value};
+use obop_commands::{Dispatcher, PrincipalKind, Store, Value, mode_for};
 use obop_connectors::Runtime;
 use obop_connectors::catalog::Provider;
 use obop_connectors::model::*;
@@ -9,7 +9,7 @@ use obop_connectors::policy::{Policy, Why};
 use obop_connectors::util::{bool_of, iso, now, str_of};
 use obop_registry::Module;
 use obop_storage::Fields;
-use obop_types::DataClass;
+use obop_types::{DataClass, MaskMode};
 use serde_json::{Map, Value as J, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -526,10 +526,34 @@ fn render(rt: &Runtime, input: &Value) -> Result<Value, String> {
             .map_err(|_| format!("you may not read that {model} record"))?;
         r.value.to_json().as_object().cloned().into_iter().collect()
     };
-    let (plan, out) = rt
+    let (plan, mut out) = rt
         .egress
         .preview(&conn, &provider, model, &rows)
         .map_err(|r| r.to_string())?;
+    // The record was read as a person reads it, to show what would be sent, and the policy is the
+    // caller's or a connection's. An agent is shown no more here than of the record itself (D40):
+    // a field it is denied is left out, and one it is shown masked stands only as a treatment made
+    // it, never as it is.
+    if a.agent {
+        for row in &mut out {
+            for f in &plan.fields {
+                match mode_for(PrincipalKind::Agent, f.class, f.personal) {
+                    MaskMode::Allow => {}
+                    MaskMode::Deny => {
+                        row.remove(&f.name);
+                    }
+                    MaskMode::Mask | MaskMode::Redact => {
+                        if f.decision.treatment == obop_connectors::Treatment::Allow
+                            && let Some(v) = row.get_mut(&f.name)
+                            && !v.is_null()
+                        {
+                            *v = J::from("[masked]");
+                        }
+                    }
+                }
+            }
+        }
+    }
     let table: Vec<J> = plan
         .fields
         .iter()

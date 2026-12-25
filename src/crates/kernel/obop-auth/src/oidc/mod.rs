@@ -888,8 +888,13 @@ impl Auth {
             let mut p = Fields::new();
             p.insert("sso_only".into(), J::Bool(false));
             // A password that has been unused since the account was made Microsoft-only is not
-            // handed back as it was: the person has to choose a new one.
-            p.insert("must_change_password".into(), J::Bool(true));
+            // handed back as it was: the person has to choose a new one. An account without one
+            // (made by the open sign-in) has nothing to change, and a change it could not make
+            // would leave its sign-ins limited for good; an administrator may set it a password.
+            let has_password = u["password_hash"].is_string();
+            if has_password {
+                p.insert("must_change_password".into(), J::Bool(true));
+            }
             bump_epoch(&mut p, self.now());
             self.put(&user, &p)
                 .map_err(|e| unavailable(format!("{e:?}")))?;
@@ -897,7 +902,11 @@ impl Auth {
                 &user,
                 "oidc_sso_only",
                 actor,
-                "turned off: the account may use its password again (it must be changed at the next sign-in)",
+                if has_password {
+                    "turned off: the account may use its password again (it must be changed at the next sign-in)"
+                } else {
+                    "turned off: the account has no password; an administrator can set it a temporary one"
+                },
             );
             return Ok(json!({"user": user, "sso_only": false, "changed": true}));
         }

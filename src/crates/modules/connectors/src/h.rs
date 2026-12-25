@@ -1,6 +1,6 @@
 //! Small helpers shared by the guards and the handlers.
 
-use obop_commands::{Principal, Value};
+use obop_commands::{Principal, PrincipalKind, Value};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::collections::BTreeMap;
@@ -38,6 +38,8 @@ pub fn owner_id(p: &Principal) -> String {
 pub struct Actor {
     pub id: String,
     pub admin: bool,
+    /// Whether the caller is an agent, which is shown personal data as mask tokens (D40).
+    pub agent: bool,
     /// Groups the caller holds and may use.
     pub groups: Vec<String>,
 }
@@ -45,6 +47,8 @@ pub struct Actor {
 pub fn put_actor(p: &Principal, m: &mut M) {
     m.insert("_actor".into(), Value::text(&owner_id(p)));
     m.insert("_actor_admin".into(), Value::Bool(p.allows(ADMIN)));
+    let agent = p.kind == PrincipalKind::Agent;
+    m.insert("_actor_agent".into(), Value::Bool(agent));
     let mut groups: Vec<String> = p.groups.iter().filter(|g| p.allows(g)).cloned().collect();
     groups.sort();
     m.insert(
@@ -65,6 +69,8 @@ pub fn actor(m: &M) -> Result<Actor, String> {
     Ok(Actor {
         id: id.into(),
         admin: m.get("_actor_admin") == Some(&Value::Bool(true)),
+        // Without the mark the caller is taken for an agent, which is shown less.
+        agent: m.get("_actor_agent") != Some(&Value::Bool(false)),
         groups: match m.get("_actor_groups") {
             Some(Value::List(l)) => l
                 .iter()
