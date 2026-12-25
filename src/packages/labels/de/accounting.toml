@@ -147,7 +147,7 @@ closed = "Abgeschlossen"
 [labels.de.model.accounting_fiscal_year.action.close]
 label = "Abschließen"
 description = "Das Geschäftsjahr abschließen, sodass darin nichts mehr gebucht wird (nur Genehmiger)"
-confirm = "Dieses Geschäftsjahr abschließen? Es kann nicht mehr geändert werden, bis es wieder geöffnet wird."
+confirm = "Dieses Geschäftsjahr abschließen? Buchungen, deren Datum darin liegt, können nicht mehr gebucht oder geändert werden, bis es wieder geöffnet wird."
 done = "Geschäftsjahr abgeschlossen"
 
 [labels.de.model.accounting_fiscal_year.action.reopen]
@@ -362,7 +362,7 @@ done = "Abgeglichen"
 
 [labels.de.model.accounting_bank_statement_line.action.unmatch]
 label = "Zuordnung aufheben"
-description = "Eine falsche Zuordnung rückgängig machen; der ausgeglichene Posten ist wieder offen"
+description = "Eine von Hand gemachte Zuordnung rückgängig machen; eine gebuchte Transaktion wird mit „Buchung rückgängig machen“ zurückgenommen"
 confirm = "Diese Zuordnung aufheben?"
 done = "Zuordnung aufgehoben"
 

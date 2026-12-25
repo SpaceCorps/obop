@@ -5996,7 +5996,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft or when a code or box is missing. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft */
+        /** Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft, when its days are no period, or when an amount cannot be placed in a box. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft */
         post: operations["vat_computation.compute"];
         delete?: never;
         options?: never;

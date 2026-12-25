@@ -256,7 +256,20 @@ fn a_posted_entry_its_lines_and_a_closed_period_are_frozen() {
         json!({"id": draft, "date": "2026-03-15"}),
     );
 
-    // A bank transaction is matched to a journal item named in the same call.
+    // A bank transaction is matched to a journal item named in the same call: the bank side of an
+    // entry that stands, of the same amount.
+    ok(
+        &app,
+        &ann,
+        "accounting_move_line.create",
+        json!({"move_id": draft, "account_id": fees, "debit": 2380}),
+    );
+    let paid = id(&ok(
+        &app,
+        &ann,
+        "accounting_move_line.create",
+        json!({"move_id": draft, "account_id": bank, "credit": 2380}),
+    ));
     let bank_journal = id(&ok(
         &app,
         &ann,
@@ -283,11 +296,11 @@ fn a_posted_entry_its_lines_and_a_closed_period_are_frozen() {
         &app,
         &ann,
         "accounting_bank_statement_line.match",
-        json!({"id": tx, "move_line_id": debit}),
+        json!({"id": tx, "move_line_id": paid}),
     );
     let matched = get(&app, &ann, "accounting_bank_statement_line", &tx);
     assert_eq!(matched["state"], "matched");
-    assert_eq!(matched["move_line_id"], debit.as_str());
+    assert_eq!(matched["move_line_id"], paid.as_str());
 }
 
 #[test]

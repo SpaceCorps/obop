@@ -631,17 +631,22 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
     })
 }
 
+/// The periods of the books and the fiscal years: an entry dated in a closed one is locked.
+pub(crate) const PERIOD_MODEL: &str = "accounting_period";
+const YEAR_MODEL: &str = "accounting_fiscal_year";
+
 /// The name of the closed accounting period that holds `date`, if any.
 pub(crate) fn closed_period(b: &dyn Backend, date: &str) -> Option<String> {
-    let periods = b.list("accounting_period").ok()?;
-    periods
-        .iter()
-        .find(|(_, p)| {
-            text(p, "state") == "closed"
-                && text(p, "start_on").as_str() <= date
-                && date <= text(p, "end_on").as_str()
-        })
-        .map(|(_, p)| text(p, "name"))
+    [PERIOD_MODEL, YEAR_MODEL].into_iter().find_map(|model| {
+        let rows = b.list(model).ok()?;
+        rows.iter()
+            .find(|(_, p)| {
+                text(p, "state") == "closed"
+                    && text(p, "start_on").as_str() <= date
+                    && date <= text(p, "end_on").as_str()
+            })
+            .map(|(_, p)| text(p, "name"))
+    })
 }
 
 /// The cause of a refused booking in words for a person, when the create checks refused a

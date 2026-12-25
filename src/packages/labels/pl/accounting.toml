@@ -147,7 +147,7 @@ closed = "Zamknięty"
 [labels.pl.model.accounting_fiscal_year.action.close]
 label = "Zamknij"
 description = "Zamyka rok obrotowy, aby nic więcej nie było w nim księgowane (tylko osoba zatwierdzająca)"
-confirm = "Zamknąć ten rok obrotowy? Nie będzie można go zmienić, dopóki nie zostanie ponownie otwarty."
+confirm = "Zamknąć ten rok obrotowy? Zapisów z datą w tym roku nie będzie można księgować ani zmieniać, dopóki nie zostanie ponownie otwarty."
 done = "Rok obrotowy zamknięty"
 
 [labels.pl.model.accounting_fiscal_year.action.reopen]
@@ -362,7 +362,7 @@ done = "Uzgodniono"
 
 [labels.pl.model.accounting_bank_statement_line.action.unmatch]
 label = "Cofnij dopasowanie"
-description = "Cofa błędne dopasowanie; pozycja, którą rozliczała transakcja, jest znów otwarta"
+description = "Cofa dopasowanie zrobione ręcznie; zaksięgowaną transakcję wycofuje się przez „Cofnij księgowanie”"
 confirm = "Cofnąć to dopasowanie?"
 done = "Dopasowanie cofnięte"
 

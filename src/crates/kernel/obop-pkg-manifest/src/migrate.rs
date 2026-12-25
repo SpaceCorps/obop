@@ -1380,7 +1380,7 @@ mod tests {
             .find("[[migration]]")
             .map_or(new_text.len(), |i| step + 1 + i);
         let old_text = format!("{}{}", &new_text[..step], &new_text[end..])
-            .replacen("version = \"0.7.0\"", "version = \"0.6.2\"", 1)
+            .replacen("version = \"0.7.1\"", "version = \"0.6.2\"", 1)
             .replacen(
                 settled,
                 &format!(

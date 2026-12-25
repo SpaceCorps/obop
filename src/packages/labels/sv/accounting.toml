@@ -147,7 +147,7 @@ closed = "Stängt"
 [labels.sv.model.accounting_fiscal_year.action.close]
 label = "Stäng"
 description = "Stäng räkenskapsåret så att inget mer bokförs i det (endast godkännare)"
-confirm = "Stänga det här räkenskapsåret? Det kan inte ändras förrän det öppnas igen."
+confirm = "Stänga det här räkenskapsåret? Verifikationer daterade i det kan inte bokföras eller ändras förrän det öppnas igen."
 done = "Räkenskapsåret stängt"
 
 [labels.sv.model.accounting_fiscal_year.action.reopen]
@@ -362,7 +362,7 @@ done = "Avstämd"
 
 [labels.sv.model.accounting_bank_statement_line.action.unmatch]
 label = "Ångra matchning"
-description = "Ångra en matchning som blev fel; posten som transaktionen reglerade är öppen igen"
+description = "Ångra en matchning som gjorts för hand; en bokförd transaktion tas tillbaka med ”Ångra bokföringen”"
 confirm = "Ångra den här matchningen?"
 done = "Matchningen ångrad"
 

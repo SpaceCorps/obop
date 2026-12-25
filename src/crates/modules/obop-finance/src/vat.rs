@@ -50,6 +50,7 @@ const MODEL: &str = "vat_computation";
 const GROUP: &str = "accounting.user";
 const REPORT: &str = "accounting_se_vat_report";
 const LINE: &str = "accounting_se_vat_report_line";
+const BOX_MODEL: &str = "accounting_se_vat_box";
 /// The vouchers named in one refusal or note.
 const NAMED: usize = 10;
 
@@ -176,8 +177,7 @@ struct Chart {
 
 impl Chart {
     fn read(env: Env<'_>) -> Result<Chart, String> {
-        let boxes: HashMap<String, Fields> =
-            list(env, "accounting_se_vat_box")?.into_iter().collect();
+        let boxes: HashMap<String, Fields> = list(env, BOX_MODEL)?.into_iter().collect();
         let accounts: HashMap<String, (String, String)> = list(env, "accounting_account")?
             .into_iter()
             .map(|(id, f)| (id, (text(&f, "code"), text(&f, "account_type"))))
@@ -969,14 +969,22 @@ fn tie(d: &Arc<Dispatcher>, store: &Store) {
             Ok(None)
         }),
     );
-    // Posting as an edit of the state goes through the update.
+    // Posting, cancelling and reversing as an edit of the state go through the update; a command
+    // has one screen, so the bank's check of the last two is here too.
     let (st, dw) = (store.clone(), Arc::downgrade(d));
     d.screen(
         "accounting_move.update",
         Box::new(move |_, input| {
-            if argument(input, "state").as_deref() == Some("posted") {
-                let d = dw.upgrade().ok_or("the dispatcher is gone")?;
-                into_a_return(Env { d: &d, store: &st }, input)?;
+            let d = dw.upgrade().ok_or("the dispatcher is gone")?;
+            let env = Env { d: &d, store: &st };
+            match argument(input, "state").as_deref() {
+                Some("posted") => into_a_return(env, input)?,
+                Some(to @ ("cancelled" | "reversed")) => {
+                    if let Some(id) = argument(input, "id") {
+                        crate::bank_matching::named_by_the_bank(env, &id, to)?;
+                    }
+                }
+                _ => {}
             }
             Ok(None)
         }),

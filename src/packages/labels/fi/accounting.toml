@@ -147,7 +147,7 @@ closed = "Suljettu"
 [labels.fi.model.accounting_fiscal_year.action.close]
 label = "Sulje"
 description = "Sulje tilikausi, jotta siihen ei kirjata enää mitään (vain hyväksyjä)"
-confirm = "Suljetaanko tämä tilikausi? Sitä ei voi muuttaa ennen kuin se avataan uudelleen."
+confirm = "Suljetaanko tämä tilikausi? Sille päivättyjä tositteita ei voi kirjata eikä muuttaa ennen kuin se avataan uudelleen."
 done = "Tilikausi suljettu"
 
 [labels.fi.model.accounting_fiscal_year.action.reopen]
@@ -362,7 +362,7 @@ done = "Täsmäytetty"
 
 [labels.fi.model.accounting_bank_statement_line.action.unmatch]
 label = "Kumoa kohdistus"
-description = "Kumoa virheellinen kohdistus; tapahtuman kuittaama erä on taas avoin"
+description = "Kumoa käsin tehty kohdistus; kirjattu tapahtuma perutaan toiminnolla ”Kumoa kirjaus”"
 confirm = "Kumotaanko tämä kohdistus?"
 done = "Kohdistus kumottu"
 

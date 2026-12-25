@@ -1,5 +1,5 @@
-//! The words of the VAT return: refusals and notes in the languages of the back office. The
-//! order of every list is en, de, fr, pl, fi, sv, es.
+//! The words of the VAT return, and of closing periods: refusals and notes in the languages of
+//! the back office. The order of every list is en, de, fr, pl, fi, sv, es.
 
 use obop_commands::locale::language;
 
@@ -15,7 +15,7 @@ fn index(lang: Option<&str>) -> usize {
     }
 }
 
-fn say(texts: [&str; 7], values: &[(&str, &str)]) -> String {
+pub(crate) fn say(texts: [&str; 7], values: &[(&str, &str)]) -> String {
     let mut out = texts[index(language())].to_string();
     for (key, value) in values {
         out = out.replace(&format!("{{{key}}}"), value);

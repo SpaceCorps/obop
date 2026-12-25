@@ -29,8 +29,9 @@
 //! same way. A posted move is refused (reverse it first), and so is a reconciled bank line and a
 //! draft move dated in a closed period.
 
-use crate::invoice_posting::{entry_stands, foreign};
+use crate::invoice_posting::{closed_period, entry_stands, foreign};
 use crate::sie::{Env, call};
+use crate::vat_text::{amount, say};
 use obop_commands::{Actor, Dispatcher, Principal, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
 use obop_storage::Fields;
@@ -683,6 +684,13 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
             "this payment settles an item on account {code}, so it is booked to that account (nothing was written)"
         ));
     }
+    // An account closed to new postings takes only the payment of an item already on it.
+    let closed = |f: &Fields| f.get("deprecated") == Some(&J::Bool(true));
+    for (id, account) in [(&bank_id, &bank), (&ctr_id, &ctr)] {
+        if closed(account) && item_account.as_ref() != Some(id) {
+            return Err(closed_to_postings(&text(account, "code")));
+        }
+    }
     if unbooked {
         // No receivable was ever debited for an invoice that is not in the ledger: crediting one
         // with its payment would leave a credit that matches nothing, while the revenue and the
@@ -788,7 +796,7 @@ pub fn book(
                 "debit": l.debit, "credit": l.credit})
         })
         .collect();
-    if let Err(e) = crate::sie::bulk(env, p, "accounting_move_line", rows, None, false) {
+    if let Err(e) = write_lines(env, p, rows) {
         let _ = call(env, p, "accounting_move.cancel", json!({"id": mid}));
         undo(env);
         return Err(format!(
@@ -809,6 +817,54 @@ pub fn book(
         ));
     }
     Ok((pl, Some(mid)))
+}
+
+fn closed_to_postings(code: &str) -> String {
+    say(
+        [
+            "account {code} is closed to new postings; choose another account (nothing was written)",
+            "Das Konto {code} ist für neue Buchungen gesperrt; wählen Sie ein anderes Konto (nichts wurde gespeichert)",
+            "le compte {code} est fermé aux nouvelles écritures ; choisissez un autre compte (rien n'a été écrit)",
+            "konto {code} jest zamknięte dla nowych zapisów; wybierz inne konto (nic nie zapisano)",
+            "tili {code} on suljettu uusilta kirjauksilta; valitse toinen tili (mitään ei kirjattu)",
+            "kontot {code} är stängt för nya bokningar; välj ett annat konto (inget sparades)",
+            "la cuenta {code} está cerrada a nuevos asientos; elija otra cuenta (no se ha escrito nada)",
+        ],
+        &[("code", code)],
+    )
+}
+
+/// Write the lines of a booking. The side of the item being paid may stand on an account closed
+/// to new postings since (the item is already there); that reference is kept.
+fn write_lines(env: Env<'_>, p: &Principal, rows: Vec<J>) -> Result<(), String> {
+    let accounts = list(env, "accounting_account")?;
+    let closed: Vec<&str> = accounts
+        .iter()
+        .filter(|(id, f)| {
+            f.get("deprecated") == Some(&J::Bool(true))
+                && rows.iter().any(|r| r["account_id"] == id.as_str())
+        })
+        .map(|(id, _)| id.as_str())
+        .collect();
+    if closed.is_empty() {
+        return crate::sie::bulk(env, p, "accounting_move_line", rows, None, false).map(|_| ());
+    }
+    let records: Vec<(&str, String, Value)> = rows
+        .iter()
+        .map(|r| {
+            (
+                "accounting_move_line",
+                uuid::Uuid::now_v7().to_string(),
+                Value::from_json(r),
+            )
+        })
+        .collect();
+    let kept: Vec<(&str, &str)> = closed
+        .iter()
+        .map(|id| ("accounting_account", *id))
+        .collect();
+    env.d
+        .create_copy_checked(env.store, p, &records, Vec::new(), &kept)
 }
 
 /// The link row of a bank line.
@@ -868,12 +924,7 @@ pub fn unbook(
         );
     }
     let date = mv.as_ref().map(|f| text(f, "date")).unwrap_or_default();
-    if move_state == "draft"
-        && let Ok(periods) = b.list("accounting_period")
-        && periods.iter().any(|(_, f)| {
-            text(f, "state") == "closed" && text(f, "start_on") <= date && date <= text(f, "end_on")
-        })
-    {
+    if move_state == "draft" && closed_period(&*b, &date).is_some() {
         return Err(format!(
             "the entry is dated {date}, in a closed period, and cannot be cancelled (nothing was written)"
         ));
@@ -941,8 +992,360 @@ fn s(input: &Value, k: &str) -> String {
     }
 }
 
+// ---- what a matched or booked transaction keeps ------------------------------------------------
+
+const LINE_MODEL: &str = "accounting_bank_statement_line";
+
+fn row(env: Env<'_>, model: &str, id: &str) -> Result<Option<Fields>, String> {
+    env.store
+        .backend()
+        .get(model, id)
+        .map_err(|e| format!("cannot read {model}: {e}"))
+}
+
+/// The booking of a bank line while its entry stands.
+fn booking(env: Env<'_>, bank_line: &str) -> Result<Option<Fields>, String> {
+    let Some((_, link)) = link_of(env, bank_line)? else {
+        return Ok(None);
+    };
+    Ok(entry_stands(&*env.store.backend(), &text(&link, "move_id"))?.then_some(link))
+}
+
+fn argument(input: &Value, name: &str) -> Option<String> {
+    let v = s(input, name);
+    (!v.is_empty()).then_some(v)
+}
+
+/// Match and reconcile: the entry line is the bank's side of this transaction, of the same amount,
+/// that no other transaction names; reconciling wants its entry posted.
+fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
+    let Some(id) = argument(input, "id") else {
+        return Ok(());
+    };
+    let Some(bank) = row(env, LINE_MODEL, &id)? else {
+        return Ok(());
+    };
+    let item = argument(input, "move_line_id").unwrap_or_else(|| text(&bank, "move_line_id"));
+    let Some(line) = row(env, "accounting_move_line", &item)? else {
+        return Ok(());
+    };
+    let mid = text(&line, "move_id");
+    let Some(entry) = row(env, "accounting_move", &mid)? else {
+        return Ok(());
+    };
+    let state = text(&entry, "state");
+    if state == "cancelled" || state == "reversed" {
+        return Err(say(
+            [
+                "The entry of this journal item is cancelled or reversed: choose a line of an entry that stands.",
+                "Die Buchung dieser Zeile ist storniert oder verworfen: Wählen Sie eine Zeile einer gültigen Buchung.",
+                "L’écriture de cette ligne est annulée ou extournée : choisissez une ligne d’une écriture valable.",
+                "Zapis tego wiersza jest anulowany lub stornowany: wybierz wiersz obowiązującego zapisu.",
+                "Tämän rivin tosite on peruttu tai stornattu: valitse voimassa olevan tositteen rivi.",
+                "Verifikationen för raden är makulerad eller återförd: välj en rad i en gällande verifikation.",
+                "El asiento de esta línea está anulado o revertido: elija una línea de un asiento vigente.",
+            ],
+            &[],
+        ));
+    }
+    if reconcile && state != "posted" {
+        return Err(say(
+            [
+                "The entry of this journal item is not posted yet: post it before reconciling.",
+                "Die Buchung dieser Zeile ist noch nicht gebucht: Buchen Sie sie vor dem Abgleich.",
+                "L’écriture de cette ligne n’est pas encore comptabilisée : comptabilisez-la avant le pointage.",
+                "Zapis tego wiersza nie jest jeszcze zaksięgowany: zaksięguj go przed uzgodnieniem.",
+                "Tämän rivin tositetta ei ole vielä kirjattu: kirjaa se ennen täsmäytystä.",
+                "Verifikationen för raden är inte bokförd än: bokför den före avstämningen.",
+                "El asiento de esta línea aún no está contabilizado: contabilícelo antes de conciliar.",
+            ],
+            &[],
+        ));
+    }
+    let home = env.d.currency();
+    let currency = |journal: &str| -> Result<String, String> {
+        let c = row(env, "accounting_journal", journal)?.map(|j| text(&j, "currency"));
+        Ok(c.filter(|c| !c.is_empty()).unwrap_or_else(|| home.clone()))
+    };
+    let journal = text(&bank, "journal_id");
+    if currency(&journal)? != currency(&text(&entry, "journal_id"))? {
+        return Err(say(
+            [
+                "The transaction and the journal item are in different currencies, and amounts are not converted.",
+                "Die Transaktion und die Buchungszeile haben verschiedene Währungen, und Beträge werden nicht umgerechnet.",
+                "La transaction et la ligne d’écriture sont dans des devises différentes, et les montants ne sont pas convertis.",
+                "Transakcja i wiersz zapisu są w różnych walutach, a kwoty nie są przeliczane.",
+                "Tapahtuma ja tositerivi ovat eri valuutoissa, eikä summia muunneta.",
+                "Transaktionen och verifikationsraden har olika valutor, och belopp räknas inte om.",
+                "El movimiento y la línea del asiento están en monedas distintas y los importes no se convierten.",
+            ],
+            &[],
+        ));
+    }
+    let wanted = int(&bank, "amount");
+    let held = int(&line, "debit").saturating_sub(int(&line, "credit"));
+    if held != wanted {
+        return Err(say(
+            [
+                "The amounts differ: the transaction is {bank} and the journal item {item}. Only the same amount is matched.",
+                "Die Beträge weichen ab: Die Transaktion ist {bank} und die Buchungszeile {item}. Zugeordnet wird nur der gleiche Betrag.",
+                "Les montants diffèrent : la transaction vaut {bank} et la ligne d’écriture {item}. Seul un montant égal se rapproche.",
+                "Kwoty się różnią: transakcja to {bank}, a wiersz zapisu {item}. Dopasować można tylko równą kwotę.",
+                "Summat eroavat: tapahtuma on {bank} ja tositerivi {item}. Vain sama summa kohdistetaan.",
+                "Beloppen skiljer sig: transaktionen är {bank} och verifikationsraden {item}. Bara samma belopp matchas.",
+                "Los importes difieren: el movimiento es {bank} y la línea del asiento {item}. Solo se empareja el mismo importe.",
+            ],
+            &[("bank", &amount(wanted)), ("item", &amount(held))],
+        ));
+    }
+    match booking(env, &id)? {
+        // The booking decided which side is the bank's.
+        Some(link) if text(&link, "move_id") == mid => {}
+        Some(_) => {
+            return Err(say(
+                [
+                    "This transaction is booked as another entry: match it to the bank line of that entry, or undo the booking first.",
+                    "Diese Transaktion ist als andere Buchung erfasst: Ordnen Sie sie der Bankzeile jener Buchung zu oder machen Sie zuerst die Buchung rückgängig.",
+                    "Cette transaction est comptabilisée par une autre écriture : rapprochez-la de la ligne bancaire de cette écriture, ou annulez d’abord la comptabilisation.",
+                    "Ta transakcja jest zaksięgowana innym zapisem: dopasuj ją do wiersza bankowego tamtego zapisu albo najpierw cofnij księgowanie.",
+                    "Tämä tapahtuma on kirjattu toisella tositteella: kohdista se sen tositteen pankkiriviin tai kumoa kirjaus ensin.",
+                    "Transaktionen är bokförd som en annan verifikation: matcha den mot bankraden där eller ångra bokföringen först.",
+                    "Este movimiento está contabilizado en otro asiento: emparéjelo con la línea bancaria de ese asiento o deshaga primero el registro contable.",
+                ],
+                &[],
+            ));
+        }
+        None => {
+            let own = row(env, "accounting_journal", &journal)?
+                .map(|j| text(&j, "default_account_id"))
+                .unwrap_or_default();
+            let account = text(&line, "account_id");
+            let on_bank = if own.is_empty() {
+                row(env, "accounting_account", &account)?
+                    .is_some_and(|a| text(&a, "account_type") == "asset_cash")
+            } else {
+                account == own
+            };
+            if !on_bank {
+                return Err(say(
+                    [
+                        "Match the transaction to a line on its bank account. A payment of an open item is booked against it instead.",
+                        "Ordnen Sie die Transaktion einer Zeile auf ihrem Bankkonto zu. Die Zahlung eines offenen Postens wird stattdessen gegen ihn gebucht.",
+                        "Rapprochez la transaction d’une ligne de son compte bancaire. Le paiement d’un poste ouvert se comptabilise plutôt contre ce poste.",
+                        "Dopasuj transakcję do wiersza na jej koncie bankowym. Płatność otwartej pozycji księguje się natomiast na tę pozycję.",
+                        "Kohdista tapahtuma sen pankkitilin riviin. Avoimen erän maksu kirjataan sen sijaan erää vastaan.",
+                        "Matcha transaktionen mot en rad på dess bankkonto. Betalningen av en öppen post bokförs i stället mot posten.",
+                        "Empareje el movimiento con una línea de su cuenta bancaria. El pago de una partida abierta se contabiliza contra ella.",
+                    ],
+                    &[],
+                ));
+            }
+        }
+    }
+    let taken = env
+        .store
+        .backend()
+        .find(LINE_MODEL, "move_line_id", &J::from(item))
+        .map_err(|e| format!("cannot read {LINE_MODEL}: {e}"))?
+        .iter()
+        .any(|(other, f)| *other != id && text(f, "state") != "unmatched");
+    if taken {
+        return Err(say(
+            [
+                "Another bank transaction is already matched to this journal item.",
+                "Dieser Buchungszeile ist bereits eine andere Banktransaktion zugeordnet.",
+                "Une autre transaction bancaire est déjà rapprochée de cette ligne d’écriture.",
+                "Inna transakcja bankowa jest już dopasowana do tego wiersza zapisu.",
+                "Toinen pankkitapahtuma on jo kohdistettu tähän tositeriviin.",
+                "En annan banktransaktion är redan matchad mot den här verifikationsraden.",
+                "Otro movimiento bancario ya está emparejado con esta línea del asiento.",
+            ],
+            &[],
+        ));
+    }
+    Ok(())
+}
+
+fn take_back_first() -> String {
+    say(
+        [
+            "This transaction is booked: use Undo booking to take it back.",
+            "Diese Transaktion ist gebucht: Nehmen Sie sie mit „Buchung rückgängig machen“ zurück.",
+            "Cette transaction est comptabilisée : retirez-la avec « Annuler la comptabilisation ».",
+            "Ta transakcja jest zaksięgowana: wycofaj ją przez „Cofnij księgowanie”.",
+            "Tämä tapahtuma on kirjattu: peru se toiminnolla ”Kumoa kirjaus”.",
+            "Transaktionen är bokförd: ta tillbaka den med ”Ångra bokföringen”.",
+            "Este movimiento está contabilizado: retírelo con «Deshacer el registro contable».",
+        ],
+        &[],
+    )
+}
+
+/// What an edit of a transaction may not change: what was booked, and what was matched.
+fn may_change(env: Env<'_>, input: &Value) -> Result<(), String> {
+    let (Some(id), Value::Map(given)) = (argument(input, "id"), input) else {
+        return Ok(());
+    };
+    let Some(bank) = row(env, LINE_MODEL, &id)? else {
+        return Ok(());
+    };
+    let changes = |k: &&str| {
+        given
+            .get(*k)
+            .is_some_and(|v| v.to_json() != bank.get(*k).cloned().unwrap_or(J::Null))
+    };
+    if ["amount", "date", "journal_id", "settles_line_id"]
+        .iter()
+        .any(changes)
+        && booking(env, &id)?.is_some()
+    {
+        return Err(take_back_first());
+    }
+    if text(&bank, "state") == "matched"
+        && ["amount", "journal_id", "move_line_id"].iter().any(changes)
+    {
+        return Err(say(
+            [
+                "This transaction is matched: undo the match before changing its amount, journal or journal item.",
+                "Diese Transaktion ist zugeordnet: Heben Sie die Zuordnung auf, bevor Sie Betrag, Journal oder Buchungszeile ändern.",
+                "Cette transaction est rapprochée : annulez le rapprochement avant de changer son montant, son journal ou sa ligne.",
+                "Ta transakcja jest dopasowana: cofnij dopasowanie przed zmianą kwoty, dziennika lub wiersza zapisu.",
+                "Tämä tapahtuma on kohdistettu: kumoa kohdistus ennen kuin muutat summaa, päiväkirjaa tai tositeriviä.",
+                "Transaktionen är matchad: ångra matchningen innan du ändrar belopp, journal eller verifikationsrad.",
+                "Este movimiento está emparejado: deshaga el emparejamiento antes de cambiar su importe, diario o línea.",
+            ],
+            &[],
+        ));
+    }
+    Ok(())
+}
+
+/// An entry that a bank transaction names is not taken out of the books under it: not cancelled
+/// while matched or reconciled, not reversed while reconciled (`to` is the state it goes to).
+pub(crate) fn named_by_the_bank(env: Env<'_>, entry: &str, to: &str) -> Result<(), String> {
+    let b = env.store.backend();
+    let lines = b
+        .find("accounting_move_line", "move_id", &J::from(entry))
+        .map_err(|e| format!("cannot read accounting_move_line: {e}"))?;
+    for (line, _) in lines {
+        let named = b
+            .find(LINE_MODEL, "move_line_id", &J::from(line))
+            .map_err(|e| format!("cannot read {LINE_MODEL}: {e}"))?;
+        let held = named.iter().any(|(_, f)| match text(f, "state").as_str() {
+            "reconciled" => true,
+            "matched" => to == "cancelled",
+            _ => false,
+        });
+        if held && to == "cancelled" {
+            return Err(say(
+                [
+                    "A bank transaction is matched to a line of this entry: undo its booking or the match first.",
+                    "Eine Banktransaktion ist einer Zeile dieser Buchung zugeordnet: Machen Sie zuerst ihre Buchung oder die Zuordnung rückgängig.",
+                    "Une transaction bancaire est rapprochée d’une ligne de cette écriture : annulez d’abord sa comptabilisation ou le rapprochement.",
+                    "Transakcja bankowa jest dopasowana do wiersza tego zapisu: najpierw cofnij jej księgowanie lub dopasowanie.",
+                    "Pankkitapahtuma on kohdistettu tämän tositteen riviin: kumoa ensin sen kirjaus tai kohdistus.",
+                    "En banktransaktion är matchad mot en rad i verifikationen: ångra först dess bokföring eller matchningen.",
+                    "Un movimiento bancario está emparejado con una línea de este asiento: deshaga primero su registro contable o el emparejamiento.",
+                ],
+                &[],
+            ));
+        }
+        if held {
+            return Err(say(
+                [
+                    "A reconciled bank transaction names a line of this entry: undo the reconciliation first.",
+                    "Eine abgeglichene Banktransaktion nennt eine Zeile dieser Buchung: Heben Sie zuerst den Abgleich auf.",
+                    "Une transaction bancaire pointée cite une ligne de cette écriture : annulez d’abord le pointage.",
+                    "Uzgodniona transakcja bankowa wskazuje wiersz tego zapisu: najpierw cofnij uzgodnienie.",
+                    "Täsmäytetty pankkitapahtuma nimeää tämän tositteen rivin: kumoa ensin täsmäytys.",
+                    "En avstämd banktransaktion nämner en rad i verifikationen: ångra först avstämningen.",
+                    "Un movimiento bancario conciliado nombra una línea de este asiento: deshaga primero la conciliación.",
+                ],
+                &[],
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Keep the transaction, its booking and its match saying the same.
+fn tie(d: &Arc<Dispatcher>, store: &Store) {
+    for (command, reconcile) in [
+        ("accounting_bank_statement_line.match", false),
+        ("accounting_bank_statement_line.reconcile", true),
+    ] {
+        let (st, dw) = (store.clone(), Arc::downgrade(d));
+        d.around(
+            command,
+            Box::new(move |_, input, run| {
+                let d = dw.upgrade().ok_or("the dispatcher is gone")?;
+                d.serialized(|| {
+                    fits(Env { d: &d, store: &st }, input, reconcile)?;
+                    run(input)
+                })?
+            }),
+        );
+    }
+    let (st, dw) = (store.clone(), Arc::downgrade(d));
+    d.around(
+        "accounting_bank_statement_line.unmatch",
+        Box::new(move |_, input, run| {
+            let d = dw.upgrade().ok_or("the dispatcher is gone")?;
+            d.serialized(|| {
+                if let Some(id) = argument(input, "id")
+                    && booking(Env { d: &d, store: &st }, &id)?.is_some()
+                {
+                    return Err(take_back_first());
+                }
+                run(input)
+            })?
+        }),
+    );
+    // Screens: `accounting_move.cancel` and `.reverse` are wrapped by the credit of an invoice,
+    // and the edit of an entry's state is screened with its VAT (`vat::tie`).
+    for (command, to) in [
+        ("accounting_move.cancel", "cancelled"),
+        ("accounting_move.reverse", "reversed"),
+    ] {
+        let (st, dw) = (store.clone(), Arc::downgrade(d));
+        d.screen(
+            command,
+            Box::new(move |_, input| {
+                let d = dw.upgrade().ok_or("the dispatcher is gone")?;
+                if let Some(id) = argument(input, "id") {
+                    named_by_the_bank(Env { d: &d, store: &st }, &id, to)?;
+                }
+                Ok(None)
+            }),
+        );
+    }
+    let (st, dw) = (store.clone(), Arc::downgrade(d));
+    d.screen(
+        "accounting_bank_statement_line.update",
+        Box::new(move |_, input| {
+            let d = dw.upgrade().ok_or("the dispatcher is gone")?;
+            may_change(Env { d: &d, store: &st }, input)?;
+            Ok(None)
+        }),
+    );
+    let (st, dw) = (store.clone(), Arc::downgrade(d));
+    d.screen(
+        "accounting_bank_statement_line.delete",
+        Box::new(move |_, input| {
+            let d = dw.upgrade().ok_or("the dispatcher is gone")?;
+            if let Some(id) = argument(input, "id")
+                && booking(Env { d: &d, store: &st }, &id)?.is_some()
+            {
+                return Err(take_back_first());
+            }
+            Ok(None)
+        }),
+    );
+}
+
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
     let m = module();
+    tie(d, store);
     let (weak, st): (Weak<Dispatcher>, Store) = (Arc::downgrade(d), store.clone());
     let (weak2, st2) = (weak.clone(), st.clone());
     d.register_with_actor(

@@ -147,7 +147,7 @@ closed = "Clôturé"
 [labels.fr.model.accounting_fiscal_year.action.close]
 label = "Clôturer"
 description = "Clôture l’exercice : plus aucune écriture n’y sera validée (approbateur uniquement)"
-confirm = "Clôturer cet exercice ? Il ne pourra plus être modifié tant qu’il n’est pas rouvert."
+confirm = "Clôturer cet exercice ? Les écritures datées dans cet exercice ne pourront plus être comptabilisées ni modifiées tant qu’il n’est pas rouvert."
 done = "Exercice clôturé"
 
 [labels.fr.model.accounting_fiscal_year.action.reopen]
@@ -362,7 +362,7 @@ done = "Rapprochement validé"
 
 [labels.fr.model.accounting_bank_statement_line.action.unmatch]
 label = "Annuler le rapprochement"
-description = "Annule un rapprochement erroné ; le poste que la transaction réglait est de nouveau ouvert"
+description = "Annule un rapprochement fait à la main ; une transaction comptabilisée se retire avec « Annuler la comptabilisation »"
 confirm = "Annuler ce rapprochement ?"
 done = "Rapprochement annulé"
 

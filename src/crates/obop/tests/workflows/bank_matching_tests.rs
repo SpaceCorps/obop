@@ -277,7 +277,7 @@ fn it_refuses_in_words_and_posting_stays_governed() {
     f.book(json!({"bank_line": l3, "counter_account": "1510", "bank_account": "1930"}))
         .unwrap();
     // A line that is already matched is refused (a match names its journal item, accounting 0.3.1).
-    let done = f.line(7, "w");
+    let done = f.line(5, "w");
     let item = rows(&f.app, "accounting_move_line")[0].0.clone();
     call(
         &f.app,
@@ -445,7 +445,7 @@ fn an_item_paid_through_its_own_proposal_takes_its_invoice_out_of_the_proposals(
 }
 
 #[test]
-fn undoing_a_match_opens_the_item_again() {
+fn taking_back_a_booking_opens_the_item_again() {
     let f = fixture();
     let (_, number, item) = f.invoice_with_move(7_000);
     let l = f.line(7_000, &format!("Payment {number}"));
@@ -473,17 +473,25 @@ fn undoing_a_match_opens_the_item_again() {
     )
     .unwrap();
     assert_eq!(f.settles(&l), json!(item));
-    call(
+    // Unmatching would open the paid item while the payment stays booked.
+    let m = refusal(call(
         &f.app,
         &admin(),
         "accounting_bank_statement_line.unmatch",
         json!({"id": l}),
+    ));
+    assert!(m.contains("Undo booking"), "{m}");
+    call(
+        &f.app,
+        &admin(),
+        "bank_matching.unbook",
+        json!({"bank_line": l}),
     )
     .unwrap();
     assert_eq!(
         f.settles(&l),
         J::Null,
-        "the undone match no longer pays the item"
+        "the undone booking no longer pays the item"
     );
     // Another transaction may pay it now.
     let again = f.line(7_000, "The right payment");

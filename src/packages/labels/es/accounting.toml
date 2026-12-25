@@ -147,7 +147,7 @@ closed = "Cerrado"
 [labels.es.model.accounting_fiscal_year.action.close]
 label = "Cerrar"
 description = "Cerrar el ejercicio fiscal para que no se contabilice nada más en él (solo aprobadores)"
-confirm = "¿Cerrar este ejercicio? No se podrá modificar hasta que se reabra."
+confirm = "¿Cerrar este ejercicio? Los asientos con fecha en él no se podrán contabilizar ni modificar hasta que se reabra."
 done = "Ejercicio cerrado"
 
 [labels.es.model.accounting_fiscal_year.action.reopen]
@@ -362,7 +362,7 @@ done = "Movimiento conciliado"
 
 [labels.es.model.accounting_bank_statement_line.action.unmatch]
 label = "Deshacer emparejamiento"
-description = "Deshacer un emparejamiento erróneo; la partida que liquidaba el movimiento vuelve a quedar abierta"
+description = "Deshacer un emparejamiento hecho a mano; un movimiento contabilizado se retira con «Deshacer el registro contable»"
 confirm = "¿Deshacer este emparejamiento?"
 done = "Emparejamiento deshecho"
 
