@@ -1024,6 +1024,22 @@ fn act(
         if let Some(n) = hints::need_missing(cmd, &rec) {
             return Err(hints::need_message(def, cmd, n));
         }
+        // What the action needs must still be pickable, also when the call leaves it as it is:
+        // a repaired item is not given back to an employee who has left.
+        let needed: Fields = (cmd.ui.iter().flat_map(|u| &u.needs))
+            .map(|n| (n.clone(), serde_json::Value::Null))
+            .collect();
+        if !needed.is_empty() {
+            let today = hints::today(eng);
+            let cx = FillCtx {
+                eng,
+                reads: &*unit,
+                look: &look,
+                actor,
+                today: &today,
+            };
+            hints::check_ref_filters(&cx, def, &rec, Some(&needed))?;
+        }
     }
     let call_now = obop_command_api::input::now_of(input);
     let mut patch = run_action(eng, actor, unit, def, cmd, id, 0, call_now)?;
