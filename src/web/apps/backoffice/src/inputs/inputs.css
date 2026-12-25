@@ -526,8 +526,14 @@ li[data-current] .rp-title {
 .md a {
   color: var(--accent-ink);
 }
+.md-breaks :is(p, li) {
+  white-space: pre-line;
+}
 .md .md-table {
   overflow-x: auto;
+}
+.md .md-table:focus-visible {
+  outline: 2px solid var(--focus);
 }
 .md table {
   border-collapse: collapse;

@@ -1614,7 +1614,7 @@ async fn person_only_ai_commands_are_not_listed_to_an_agent_token() {
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect();
         // autonomy_set also needs platform.admin, which the dev tokens do not hold.
-        for n in ["ai__send", "ai__status", "ai__autonomy_get"] {
+        for n in ["ai__send", "ai__stop", "ai__status", "ai__autonomy_get"] {
             assert_eq!(names.iter().any(|x| x == n), listed, "{token}: {n}");
         }
         assert!(!names.iter().any(|x| x == "ai__autonomy_set"), "{token}");

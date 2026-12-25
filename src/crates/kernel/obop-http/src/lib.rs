@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 mod accounts;
 mod addr;
+pub mod apart;
 pub mod blobs;
 mod brand;
 pub mod community;
@@ -418,8 +419,26 @@ tokio::task_local! {
 /// it, are handed to the request here (and a fault of an earlier part is handed to this one, so
 /// that it, too, changes nothing). The layer `ops::storage_faults` decides the answer.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (out, outcome) = tokio::task::spawn_blocking(in_scope(f))
+        .await
+        .expect("handler panicked");
+    note_outcome(outcome);
+    out
+}
+
+/// As [`blocking`], for a command that spends its time waiting for something outside obop
+/// (`Dispatcher::waits_outside`): it gets a thread of its own ([`apart`]), so however many of them
+/// wait, the pool that answers the ordinary requests keeps its threads (D118).
+async fn blocking_apart<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (out, outcome) = apart::run(in_scope(f)).await;
+    note_outcome(outcome);
+    out
+}
+
+/// `f` as a request scope of `obop_storage::fault` on the thread that runs it.
+fn in_scope<T>(f: impl FnOnce() -> T) -> impl FnOnce() -> (T, obop_storage::fault::Outcome) {
     let earlier = FAULT.try_with(std::cell::Cell::get).unwrap_or_default();
-    let (out, outcome) = tokio::task::spawn_blocking(move || {
+    move || {
         /// Leaves the scope also when the handler panics: the thread goes back to the pool.
         struct Leave;
         impl Drop for Leave {
@@ -431,9 +450,11 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         obop_storage::fault::begin_request(earlier);
         let out = f();
         (out, obop_storage::fault::end_request())
-    })
-    .await
-    .expect("handler panicked");
+    }
+}
+
+/// Hand what a blocking part did to the store to the request it belongs to.
+fn note_outcome(outcome: obop_storage::fault::Outcome) {
     let _ = FAULT.try_with(|c| {
         let mut now = c.get();
         if now.fault.is_none() {
@@ -443,7 +464,6 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         now.partial |= outcome.partial;
         c.set(now);
     });
-    out
 }
 
 /// The REST routes under `/api`, without any static or public fallback. `not_found` is what the
@@ -885,6 +905,9 @@ async fn call(
     let lang = request_language(&uri, &h);
     if command == "search" && stream::wanted(&h) {
         return stream::search(s, h, lang, model, body).await;
+    }
+    if s.dispatcher.waits_outside(&format!("{model}.{command}")) {
+        return blocking_apart(move || call_blocking(s, h, lang, model, command, body)).await;
     }
     blocking(move || call_blocking(s, h, lang, model, command, body)).await
 }

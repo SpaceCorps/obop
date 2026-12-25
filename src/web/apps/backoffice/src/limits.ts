@@ -98,7 +98,7 @@ export function rangeError(
  * on every name would only be noise), else the characters used and the limit.
  */
 export function counterState(
-  f: FieldMeta,
+  f: Pick<FieldMeta, "max_length">,
   s: string,
 ): { used: number; max: number; over: boolean } | null {
   const max = f.max_length;

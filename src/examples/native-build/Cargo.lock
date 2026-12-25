@@ -1460,6 +1460,7 @@ version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-connectors",
+ "obop-fair-queue",
  "obop-keys",
  "obop-masking",
  "obop-mcp",
@@ -1769,6 +1770,10 @@ dependencies = [
  "url",
  "uuid",
 ]
+
+[[package]]
+name = "obop-fair-queue"
+version = "0.2.4"
 
 [[package]]
 name = "obop-files-module"

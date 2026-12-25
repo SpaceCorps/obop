@@ -351,9 +351,9 @@ fn as_it_was(s: &Server, facts: &J) {
     let (code, b) = s.call(&anna, "ai/autonomy_set", json!({"level": 3}));
     assert!((400..500).contains(&code), "{code} {b}");
     s.ok(&root, "ai/autonomy_set", json!({"level": 1}));
-    let mut with_level = facts["settings"].clone();
-    with_level["ai"] = json!({"autonomy": 1});
-    assert_eq!(settings(&root), with_level);
+    // The assistant's settings have a row of their own (D118): the instance settings are as before.
+    assert_eq!(s.ok(&root, "ai/status", json!({}))["level"], 1);
+    assert_eq!(settings(&root), facts["settings"]);
 }
 
 /// The update from 0.2.3 changes nothing that the old program would refuse: the schema version and

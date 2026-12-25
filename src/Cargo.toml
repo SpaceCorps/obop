@@ -39,6 +39,7 @@ obop-community-render = { path = "crates/kernel/obop-community-render" }
 obop-connector-core = { path = "crates/kernel/obop-connector-core" }
 obop-connectors = { path = "crates/kernel/obop-connectors" }
 obop-edi = { path = "crates/kernel/obop-edi" }
+obop-fair-queue = { path = "crates/kernel/obop-fair-queue" }
 obop-http = { path = "crates/kernel/obop-http" }
 obop-http-openapi = { path = "crates/kernel/obop-http-openapi" }
 obop-http-routes = { path = "crates/kernel/obop-http-routes" }

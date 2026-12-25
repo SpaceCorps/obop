@@ -482,7 +482,7 @@ impl Auth {
                 p.device = Some(device.to_string());
             }
             Some("agent") => {
-                p.id = format!("{owner}/agent");
+                p.id = format!("{owner}{}", obop_commands::AGENT_OF);
                 p.kind = PrincipalKind::Agent;
                 p.scopes = Some(str_list(&t["scopes"]).into_iter().collect());
             }

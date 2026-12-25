@@ -88,7 +88,7 @@ description = "Agent instancji: rozmawiaj z nim, pytaj, czy jest włączony, i s
 
 [labels.pl.model.ai.field.session]
 label = "Sesja"
-description = "send: czat do kontynuowania; pomiń, aby zacząć nowy. Odpowiedź podaje nazwę czatu"
+description = "send: czat do kontynuowania; pomiń, aby zacząć nowy. Odpowiedź podaje nazwę czatu. stop: czat, którego tura ma się zatrzymać"
 
 [labels.pl.model.ai.field.text]
 label = "Tekst"
@@ -96,7 +96,7 @@ description = "send: to, co mówi osoba (od 1 do 8000 znaków)"
 
 [labels.pl.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (miesięczny limit AI wyczerpany), unavailable, rejected, not_configured, disabled, capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura: nic nie uruchomiono), rate_limited (zbyt wiele wysłań), read_only (stary czat: czytany, nie kontynuowany) lub gone (czat usunięto w trakcie). Większość zostawia wiadomość asystenta"
+description = "send: ok, allowance_used (limit AI wyczerpany), unavailable, rejected, not_configured, disabled, capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura lub korzysta wiele osób), rate_limited (zbyt wiele wysłań), read_only (stary lub pełny czat), gone (czat usunięty) lub stopped (zatrzymano przez ai.stop). Większość zostawia wiadomość asystenta"
 
 [labels.pl.model.ai.field.notice]
 label = "Komunikat"
@@ -128,7 +128,11 @@ description = "send: tytuł czatu"
 
 [labels.pl.model.ai.field.enabled]
 label = "Włączony"
-description = "status: agent jest włączony (OBOP_AI nie jest off, a ai.enabled nie jest false)"
+description = "configure: true włącza agenta dla całej instancji, false go wyłącza; status: agent jest włączony (OBOP_AI nie jest off, a ai.enabled nie jest false)"
+
+[labels.pl.model.ai.field.switched_on]
+label = "Przełącznik"
+description = "status: własny przełącznik instancji (ai.configure). enabled ma wartość false także wtedy, gdy agenta wyłącza środowisko serwera; ten przełącznik nie może go wtedy włączyć"
 
 [labels.pl.model.ai.field.configured]
 label = "Skonfigurowany"
@@ -140,7 +144,7 @@ description = "status: dlaczego agent jest nieużyteczny, jeśli tak jest"
 
 [labels.pl.model.ai.field.model]
 label = "Model"
-description = "status: model, o który prosi: ten, który instancja wybrała spośród dozwolonych, w przeciwnym razie domyślny"
+description = "configure: model, który ma być używany, jeden z models, albo pusty tekst dla domyślnego; status: model, o który prosi: ten, który instancja wybrała spośród dozwolonych, w przeciwnym razie domyślny"
 
 [labels.pl.model.ai.field.plan]
 label = "Plan"
@@ -168,7 +172,7 @@ description = "Czy osoba ustawiła poziom (false: to wartość domyślna)"
 
 [labels.pl.model.ai.field.disabled_modules]
 label = "Wyłączone moduły"
-description = "Moduły, których agent nie rusza"
+description = "configure: identyfikatory modułów, których agent nie rusza, jako lista lub tekst z przecinkami, puste dla żadnego; status: moduły, których nie rusza"
 
 [labels.pl.model.ai.field.levels]
 label = "Poziomy"
@@ -190,6 +194,10 @@ description = "Poziom autonomii (0 Tylko odczyt, 1 Odczyt i szkice, 2 Asystent, 
 label = "Ustaw autonomię"
 description = "Ustaw poziom autonomii: podaj level, od 0 do 3. Wymaga platform.admin, tylko dla osób; agent nie może podnieść własnego poziomu"
 
+[labels.pl.model.ai.action.configure]
+label = "Skonfiguruj agenta"
+description = "Skonfiguruj agenta dla całej instancji: enabled (true lub false), model (jeden z modeli z ai.status, pusty dla domyślnego) i disabled_modules (moduły, których nie rusza). To, czego nie podano, zostaje bez zmian; poziom ustawia autonomy_set. Odpowiada tak jak status. Wymaga platform.admin, tylko dla osób"
+
 [labels.pl.model.ai_session.field.deleted_messages]
 label = "Usunięte wiadomości"
 description = "delete: ile wiadomości usunięto"
@@ -200,7 +208,7 @@ description = "delete: prawda, gdy tura czatu trwała; przestaje zapisywać, a j
 
 [labels.pl.model.ai_message.field.note]
 label = "Adnotacja"
-description = "Ustawiana w wierszu, który zapisuje serwer, by powiedzieć, jak zakończyła się tura (status: failed, capped, unavailable, rejected, allowance_used lub disabled); tekst mówi, co zmieniono. Nigdy nie pisze jej model"
+description = "Ustawiana w wierszu, który zapisuje serwer, by powiedzieć, jak zakończyła się tura (status: failed, capped, unavailable, rejected, allowance_used, disabled lub stopped); tekst mówi, co zmieniono. Nigdy nie pisze jej model"
 
 [labels.pl.model.ai.field.changed]
 label = "Zmieniono"
@@ -217,3 +225,11 @@ description = "status: dlaczego używany model nie jest tym, który wybrano, je�
 [labels.pl.model.ai.field.allowance]
 label = "Limit"
 description = "status: co usługa AI mówi o limicie tej instancji: spent_usd, limit_usd i resets_at, każde null, gdy nieznane; null, gdy usługa tego nie podaje"
+
+[labels.pl.model.ai.field.stopping]
+label = "Zatrzymywanie"
+description = "stop: prawda, gdy tura czatu trwała i ma się zatrzymać; fałsz, gdy żadna nie trwała"
+
+[labels.pl.model.ai.action.stop]
+label = "Zatrzymaj"
+description = "Zatrzymaj turę, która trwa w Twoim czacie: podaj session. Agent nie zaczyna nic więcej, trwające zapytanie do modelu nie jest oczekiwane, a czat mówi, że go zatrzymano i co zmieniono do tej chwili; zmiany pozostają. Zwraca session i stopping (fałsz, gdy żadna tura nie trwała). Tylko dla osób"

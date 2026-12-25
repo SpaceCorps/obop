@@ -20,6 +20,7 @@
   "Copied": "Kopierat",
   "Copied to the clipboard": "Kopierat till urklipp",
   "Copy": "Kopiera",
+  "Could not copy": "Det gick inte att kopiera",
   "Could not copy. Select the codes and copy them by hand.": "Det gick inte att kopiera. Markera koderna och kopiera dem för hand.",
   "Could not reach the server.": "Det gick inte att nå servern.",
   "Create new codes": "Skapa nya koder",

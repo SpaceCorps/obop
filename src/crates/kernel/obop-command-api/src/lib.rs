@@ -40,6 +40,25 @@ pub const ADMIN_GROUP: &str = "platform.admin";
 /// A command group that every authenticated principal satisfies.
 pub const ANY_GROUP: &str = "*";
 
+/// What follows the account's name in the principal of a person's agent tokens, all of them one
+/// principal (`ada/agent`), and in the principal of the assistant inside obop when it works for that
+/// person (`ada/assistant`, D110 and D118). Two principals: what is counted, kept or answered per
+/// principal (the requests that wait for a person, bulk calls, uploads) is apart for the two.
+pub const AGENT_OF: &str = "/agent";
+pub const ASSISTANT_OF: &str = "/assistant";
+
+/// The account behind the name of a principal: `ada` for `ada/agent` and for `ada/assistant`, and
+/// the name itself for anybody else. The name of an account has no `/`, so nothing else is cut.
+/// Everything that asks "whose agent is this" asks here: a place with a rule of its own would take
+/// one of the two for a stranger, or for a person.
+pub fn account_of(principal: &str) -> &str {
+    [AGENT_OF, ASSISTANT_OF]
+        .into_iter()
+        .find_map(|s| principal.strip_suffix(s))
+        .filter(|account| !account.is_empty())
+        .unwrap_or(principal)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
     pub id: String,
@@ -716,7 +735,7 @@ pub struct Actor {
     /// The groups held by name and usable, which the instance administrator group does not
     /// widen (`Principal::holds_directly`): what a read-only model asks for (D103, P2).
     pub direct: BTreeSet<String>,
-    /// The principal as the audit trail names it (`alice`, `alice/agent`).
+    /// The principal as the audit trail names it (`alice`, `alice/agent`, `alice/assistant`).
     pub caller: String,
     pub agent: bool,
     /// The bulk calls (`bulk_create`, `bulk_upsert` and `bulk_delete`, one shared count) a minute
@@ -739,7 +758,7 @@ const A_BULK_LIMIT: &str = "_actor_bulk_limit";
 impl Actor {
     pub fn of(p: &Principal) -> Self {
         Self {
-            id: p.id.strip_suffix("/agent").unwrap_or(&p.id).to_string(),
+            id: account_of(&p.id).to_string(),
             admin: p.allows(ADMIN_GROUP),
             // The groups `allows` grants: those held, and for a scoped principal the groups of its
             // scopes too, which an administrator holds through `platform.admin` without holding

@@ -88,7 +88,7 @@ description = "El agente de la instancia: hable con él, pregunte si está activ
 
 [labels.es.model.ai.field.session]
 label = "Sesión"
-description = "send: el chat que se continúa; omítalo para empezar uno nuevo. La respuesta nombra el chat"
+description = "send: el chat que se continúa; omítalo para empezar uno nuevo. La respuesta nombra el chat. stop: el chat cuyo turno debe detenerse"
 
 [labels.es.model.ai.field.text]
 label = "Texto"
@@ -96,7 +96,7 @@ description = "send: lo que dice la persona (de 1 a 8000 caracteres)"
 
 [labels.es.model.ai.field.status]
 label = "Estado"
-description = "send: ok, allowance_used (cuota de IA del mes agotada), unavailable, rejected, not_configured, disabled, capped (límite de pasos, tokens, tiempo o cambios), failed, busy (hay un turno en curso: no se ejecutó nada), rate_limited (demasiados envíos), read_only (chat antiguo: se lee, no se continúa) o gone (chat eliminado entre tanto). La mayoría deja un mensaje del asistente"
+description = "send: ok, allowance_used (cuota de IA agotada), unavailable, rejected, not_configured, disabled, capped (límite de pasos, tokens, tiempo o cambios), failed, busy (turno en curso o mucha gente usando el asistente), rate_limited (demasiados envíos), read_only (chat antiguo o lleno), gone (chat eliminado) o stopped (detenido con ai.stop). Casi siempre queda un mensaje del asistente"
 
 [labels.es.model.ai.field.notice]
 label = "Aviso"
@@ -128,7 +128,11 @@ description = "send: el título del chat"
 
 [labels.es.model.ai.field.enabled]
 label = "Activado"
-description = "status: el agente está activado (OBOP_AI no es off y ai.enabled no es false)"
+description = "configure: true activa el agente para toda la instancia, false lo desactiva; status: el agente está activado (OBOP_AI no es off y ai.enabled no es false)"
+
+[labels.es.model.ai.field.switched_on]
+label = "Interruptor"
+description = "status: el interruptor propio de la instancia (ai.configure). enabled también es false cuando el entorno del servidor desactiva el agente, y entonces este interruptor no puede activarlo"
 
 [labels.es.model.ai.field.configured]
 label = "Configurado"
@@ -140,7 +144,7 @@ description = "status: por qué el agente no se puede usar, cuando no se puede"
 
 [labels.es.model.ai.field.model]
 label = "Modelo"
-description = "status: el modelo que pide: el que la instancia eligió entre los permitidos, si no el predeterminado"
+description = "configure: el modelo que se pide, uno de models, o un texto vacío para el predeterminado; status: el modelo que pide: el que la instancia eligió entre los permitidos, si no el predeterminado"
 
 [labels.es.model.ai.field.plan]
 label = "Plan"
@@ -168,7 +172,7 @@ description = "Si una persona fijó el nivel (false: es el predeterminado)"
 
 [labels.es.model.ai.field.disabled_modules]
 label = "Módulos desactivados"
-description = "Módulos que el agente deja en paz"
+description = "configure: los identificadores de los módulos que el agente deja en paz, una lista o un texto con comas, vacío para ninguno; status: los módulos que deja en paz"
 
 [labels.es.model.ai.field.levels]
 label = "Niveles"
@@ -190,6 +194,10 @@ description = "El nivel de autonomía (0 Solo lectura, 1 Lectura y borrador, 2 A
 label = "Fijar autonomía"
 description = "Fijar el nivel de autonomía: indique level, de 0 a 3. Requiere platform.admin, solo para personas; el agente no puede subir su propio nivel"
 
+[labels.es.model.ai.action.configure]
+label = "Configurar el agente"
+description = "Configurar el agente para toda la instancia: enabled (true o false), model (uno de los modelos de ai.status, vacío para el predeterminado) y disabled_modules (los módulos que deja en paz). Lo que no se indica queda como está; el nivel se fija con autonomy_set. Responde como status. Requiere platform.admin, solo para personas"
+
 [labels.es.model.ai_session.field.deleted_messages]
 label = "Mensajes eliminados"
 description = "delete: cuántos mensajes eliminó el borrado"
@@ -200,7 +208,7 @@ description = "delete: verdadero si un turno del chat estaba en curso; deja de e
 
 [labels.es.model.ai_message.field.note]
 label = "Nota"
-description = "Se pone en una fila que escribe el servidor para decir cómo terminó un turno (el estado: failed, capped, unavailable, rejected, allowance_used o disabled); el texto dice qué se cambió. Nunca la escribe el modelo"
+description = "Se pone en una fila que escribe el servidor para decir cómo terminó un turno (el estado: failed, capped, unavailable, rejected, allowance_used, disabled o stopped); el texto dice qué se cambió. Nunca la escribe el modelo"
 
 [labels.es.model.ai.field.changed]
 label = "Cambiado"
@@ -217,3 +225,11 @@ description = "status: por qué el modelo en uso no es el elegido, cuando es as�
 [labels.es.model.ai.field.allowance]
 label = "Cupo"
 description = "status: lo que el servicio de IA dice del cupo de esta instancia: spent_usd, limit_usd y resets_at, cada uno null si se desconoce; null si el servicio no lo dice"
+
+[labels.es.model.ai.field.stopping]
+label = "Deteniendo"
+description = "stop: verdadero si había un turno del chat en curso y debe detenerse; falso si no había ninguno"
+
+[labels.es.model.ai.action.stop]
+label = "Detener"
+description = "Detener el turno en curso de un chat suyo: indique session. El agente no empieza nada más, no se espera a una llamada al modelo en curso, y el chat dice que usted lo detuvo y qué se había cambiado hasta entonces; lo cambiado sigue cambiado. Devuelve session y stopping (falso si no había ningún turno en curso). Solo para personas"

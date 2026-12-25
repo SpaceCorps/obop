@@ -1175,9 +1175,12 @@ button.avatar {
   place-items: stretch end;
   padding: var(--space-2);
 }
+/* As tall as the screen and never taller, whatever is in it: with the minimum a grid item has by
+   itself, a long content pushed the lower end of the sheet, and its buttons, off the screen. */
 .dialog.sheet {
   inline-size: min(28rem, 100%);
   max-block-size: none;
+  min-block-size: 0;
   block-size: 100%;
   animation: ui-slide var(--dur-3) var(--ease-out);
 }

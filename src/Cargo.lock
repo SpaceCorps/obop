@@ -1455,6 +1455,7 @@ version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-connectors",
+ "obop-fair-queue",
  "obop-keys",
  "obop-masking",
  "obop-mcp",
@@ -1801,6 +1802,17 @@ dependencies = [
  "roxmltree",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-fair-queue"
+version = "0.2.4"
+
+[[package]]
+name = "obop-fair-queue-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-fair-queue",
 ]
 
 [[package]]

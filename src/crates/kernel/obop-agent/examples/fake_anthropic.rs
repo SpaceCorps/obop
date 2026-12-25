@@ -1,7 +1,8 @@
 //! A stand-in for the llmproxy, for trying the agent by hand: `cargo run -p obop-agent --example
 //! fake_anthropic -- 4010`, then start obop with `OBOP_AI_BASE_URL=http://127.0.0.1:4010`,
 //! `OBOP_AI_KEY=anything`, `OBOP_CONNECTORS_ALLOW_LOOPBACK=1`. It answers the Messages shape with
-//! a fixed script and calls no real model:
+//! a fixed script and calls no real model. A second number is how many milliseconds each answer takes
+//! (none by default), for a model that thinks; it answers many callers at once. The script:
 //!
 //! - a user text with "create" asks for `lead__create`, with "list" or "leads" for `lead__list`;
 //! - "budget" answers what the llmproxy answers for a key whose budget is spent: HTTP 422 (the
@@ -11,6 +12,10 @@
 //!   `not_found_error` for the model the instance asked; "long answer" a reply that ran into the
 //!   length limit (`max_tokens`); "cut off call" one that ran into it inside a tool call, which the
 //!   agent must not run; "refuse" a refusal (`stop_reason` `refusal`);
+//! - "wait 3 seconds" takes that long for the first answer, "then wait 3 seconds" for the one after a
+//!   tool result, so that a person sees what a slow model looks like;
+//! - "create two" asks for two leads at once; "as a table" answers with a wide Markdown table, "very
+//!   long" with many paragraphs (each after the tool results, when the text asks for a tool too);
 //! - after a tool result it says what the tool answered;
 //! - anything else gets a greeting.
 //!
@@ -20,22 +25,101 @@
 
 use serde_json::{Value as J, json};
 use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
+use std::time::Duration;
+
+/// The words of one message. A text may come as a string or as the blocks it is short for.
+fn words_of(content: &J) -> Option<String> {
+    if let Some(text) = content.as_str() {
+        return Some(text.to_string());
+    }
+    let said: Vec<&str> = content
+        .as_array()?
+        .iter()
+        .filter(|b| b["type"] == "text")
+        .filter_map(|b| b["text"].as_str())
+        .collect();
+    (!said.is_empty()).then(|| said.join("\n"))
+}
+
+/// The words of the person's latest message, lower case. A message of tool results has none.
+fn asked(body: &J) -> String {
+    body["messages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .rev()
+        .filter(|m| m["role"] == "user")
+        .find_map(|m| words_of(&m["content"]))
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+/// How long this answer takes: "wait N seconds" for the first one, "then wait N seconds" for the
+/// one after a tool result.
+fn pause(body: &J) -> std::time::Duration {
+    let said = asked(body);
+    let after_tool = body["messages"]
+        .as_array()
+        .and_then(|m| m.last())
+        .and_then(|m| m["content"].as_array())
+        .is_some_and(|blocks| blocks.iter().any(|b| b["type"] == "tool_result"));
+    let secs = said
+        .match_indices("wait ")
+        .filter(|(at, _)| said[..*at].ends_with("then ") == after_tool)
+        .find_map(|(at, w)| {
+            let rest = &said[at + w.len()..];
+            let n: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            n.parse::<u64>().ok()
+        })
+        .unwrap_or(0);
+    std::time::Duration::from_secs(secs.min(60))
+}
+
+const TABLE: &str = "## Open leads\n\nYou have **three** open leads. The biggest is *Acme renewal*.\n\n| Lead | Contact | Stage | Expected value | Next step | Last activity |\n| --- | --- | --- | ---: | --- | --- |\n| Acme renewal | Erika Example | Qualified | 12,500.00 EUR | Send the quote | 21 December |\n| New office furniture | Jan Kowalski | New | 3,200.00 EUR | Call back after the holidays | 18 December |\n| Website relaunch | Maija Meikäläinen | Negotiation | 48,000.00 EUR | Agree the start date | 23 December |\n\nWhat I would do next:\n\n1. Send Acme the quote.\n2. Call Jan after the holidays.\n\n- `lead.list` found all of them\n- Nothing was changed";
+
+/// The answer the person asked for by its look, if they did.
+fn shaped(said: &str) -> Option<J> {
+    let text = if said.contains("as a table") {
+        TABLE.to_string()
+    } else if said.contains("very long") {
+        let mut text = String::from("This is the first line of a very long answer.");
+        for n in 1..=40 {
+            text.push_str(&format!(
+                "\n\nParagraph {n}. The invoices of this month were compared with the orders they came from, and each difference was written down with the reason for it."
+            ));
+        }
+        text
+    } else {
+        return None;
+    };
+    Some(json!({"content": [{"type": "text", "text": text}],
+                "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 400}}))
+}
 
 fn reply_for(body: &J) -> (u16, J) {
+    let person = asked(body);
     let last = body["messages"]
         .as_array()
         .and_then(|m| m.last())
         .cloned()
         .unwrap_or(J::Null);
-    // A tool result: summarise it.
-    if let Some(blocks) = last["content"].as_array() {
-        let said: String = blocks
+    // What the blocks of one kind say. A text may come as a string or as the blocks it is short for.
+    let blocks = last["content"].as_array().cloned().unwrap_or_default();
+    let of_kind = |kind: &str, field: &str| -> Vec<String> {
+        blocks
             .iter()
-            .filter(|b| b["type"] == "tool_result")
-            .filter_map(|b| b["content"].as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
+            .filter(|b| b["type"] == kind)
+            .filter_map(|b| b[field].as_str().map(String::from))
+            .collect()
+    };
+    // A tool result: summarise it.
+    let results = of_kind("tool_result", "content");
+    if !results.is_empty() {
+        if let Some(answer) = shaped(&person) {
+            return (200, answer);
+        }
+        let said = results.join(" ");
         let short: String = said.chars().take(160).collect();
         return (
             200,
@@ -43,7 +127,9 @@ fn reply_for(body: &J) -> (u16, J) {
                    "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 12}}),
         );
     }
-    let said = last["content"].as_str().unwrap_or("").to_lowercase();
+    let said = words_of(&last["content"])
+        .unwrap_or_default()
+        .to_lowercase();
     if said.contains("budget") {
         return (
             422,
@@ -94,6 +180,11 @@ fn reply_for(body: &J) -> (u16, J) {
                    "usage": {"input_tokens": 20, "output_tokens": 0}}),
         );
     }
+    let wants_a_tool = ["create", "list", "leads"].iter().any(|w| said.contains(w));
+    if !wants_a_tool && let Some(answer) = shaped(&said) {
+        return (200, answer);
+    }
+    let two = said.contains("create two");
     let tool = if said.contains("create") {
         Some((
             "lead__create",
@@ -117,6 +208,14 @@ fn reply_for(body: &J) -> (u16, J) {
         }
     });
     match tool {
+        Some((name, input)) if two => (
+            200,
+            json!({"content": [
+                       {"type": "text", "text": "I will create both leads."},
+                       {"type": "tool_use", "id": "toolu_fake_1", "name": name, "input": input},
+                       {"type": "tool_use", "id": "toolu_fake_2", "name": name, "input": input}],
+                   "stop_reason": "tool_use", "usage": {"input_tokens": 30, "output_tokens": 16}}),
+        ),
         Some((name, input)) => (
             200,
             json!({"content": [{"type": "tool_use", "id": "toolu_fake_1", "name": name, "input": input}],
@@ -130,63 +229,79 @@ fn reply_for(body: &J) -> (u16, J) {
     }
 }
 
-fn main() {
-    let port = std::env::args().nth(1).unwrap_or_else(|| "4010".into());
-    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind");
-    eprintln!("fake anthropic on http://127.0.0.1:{port}");
+/// Answer every caller of `listener`, each on a thread of its own, `delay` after its question was
+/// read. `said` is told what was asked and answered.
+pub fn serve(listener: TcpListener, delay: Duration, said: fn(&str)) {
     for stream in listener.incoming() {
-        let Ok(mut s) = stream else { continue };
-        let mut buf = Vec::new();
-        let mut chunk = [0u8; 8192];
-        loop {
-            let n = s.read(&mut chunk).unwrap_or(0);
-            if n == 0 {
+        let Ok(s) = stream else { continue };
+        std::thread::spawn(move || answer(s, delay, said));
+    }
+}
+
+fn answer(mut s: TcpStream, delay: Duration, said: fn(&str)) {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        let n = s.read(&mut chunk).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        let text = String::from_utf8_lossy(&buf).to_string();
+        if let Some(h) = text.find("\r\n\r\n") {
+            let len = text[..h]
+                .lines()
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                })
+                .unwrap_or(0);
+            if buf.len() >= h + 4 + len {
                 break;
             }
-            buf.extend_from_slice(&chunk[..n]);
-            let text = String::from_utf8_lossy(&buf).to_string();
-            if let Some(h) = text.find("\r\n\r\n") {
-                let len = text[..h]
-                    .lines()
-                    .find_map(|l| {
-                        l.to_ascii_lowercase()
-                            .strip_prefix("content-length:")
-                            .map(|v| v.trim().parse::<usize>().unwrap_or(0))
-                    })
-                    .unwrap_or(0);
-                if buf.len() >= h + 4 + len {
-                    break;
-                }
-            }
         }
-        let text = String::from_utf8_lossy(&buf).to_string();
-        // The proxy's key information (LiteLLM `GET /key/info`, answered for the key in the
-        // Authorization header): what the real proxy sends for a key with a monthly budget.
-        let first = text.lines().next().unwrap_or("");
-        if first.starts_with("GET /key/info") {
-            let out = json!({"key": "sk-fake", "info": {"spend": 1.25, "max_budget": 4.0,
-                             "budget_reset_at": "2027-01-01T00:00:00Z"}})
-            .to_string();
-            eprintln!("request: key info");
-            let reply = format!(
-                "HTTP/1.1 200 X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}",
-                out.len()
-            );
-            let _ = s.write_all(reply.as_bytes());
-            continue;
-        }
-        let body: J = text
-            .split_once("\r\n\r\n")
-            .and_then(|(_, b)| serde_json::from_str(b).ok())
-            .unwrap_or(J::Null);
-        let tools = body["tools"].as_array().map_or(0, Vec::len);
-        let (status, out) = reply_for(&body);
-        eprintln!("request: {} tools offered, answering {status}", tools);
-        let out = out.to_string();
-        let reply = format!(
-            "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{out}",
-            out.len()
-        );
-        let _ = s.write_all(reply.as_bytes());
     }
+    let text = String::from_utf8_lossy(&buf).to_string();
+    // The proxy's key information (LiteLLM `GET /key/info`, answered for the key in the
+    // Authorization header): what the real proxy sends for a key with a monthly budget.
+    let first = text.lines().next().unwrap_or("");
+    if first.starts_with("GET /key/info") {
+        let out = json!({"key": "sk-fake", "info": {"spend": 1.25, "max_budget": 4.0,
+                         "budget_reset_at": "2027-01-01T00:00:00Z"}});
+        said("request: key info");
+        send(&mut s, 200, &out);
+        return;
+    }
+    let body: J = text
+        .split_once("\r\n\r\n")
+        .and_then(|(_, b)| serde_json::from_str(b).ok())
+        .unwrap_or(J::Null);
+    let tools = body["tools"].as_array().map_or(0, Vec::len);
+    let (status, out) = reply_for(&body);
+    std::thread::sleep(delay + pause(&body));
+    said(&format!(
+        "request: {tools} tools offered, answering {status}"
+    ));
+    send(&mut s, status, &out);
+}
+
+fn send(s: &mut TcpStream, status: u16, body: &J) {
+    let body = body.to_string();
+    let reply = format!(
+        "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let _ = s.write_all(reply.as_bytes());
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let port = args.next().unwrap_or_else(|| "4010".into());
+    let delay = args.next().and_then(|ms| ms.parse().ok()).unwrap_or(0);
+    let listener = TcpListener::bind(format!("127.0.0.1:{port}")).expect("bind");
+    eprintln!("fake anthropic on http://127.0.0.1:{port}");
+    serve(listener, Duration::from_millis(delay), |line| {
+        eprintln!("{line}");
+    });
 }

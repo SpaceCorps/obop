@@ -7,6 +7,7 @@
 //! (audit AGT9, API3, ABU2). A step is written in one batch under the chat's lock, so a chat that
 //! is deleted while its turn runs is found gone and nothing is written to it (AGT5, ABU12).
 
+use crate::cut;
 use crate::module::{MESSAGE, SESSION};
 use crate::turn::{NewMessage, RecordError};
 use crate::vault;
@@ -24,7 +25,7 @@ pub const SENDS_PER_MINUTE: u64 = 20;
 pub const MAX_RUNNING_TURNS: usize = 3;
 /// How long a running turn holds its lease when nobody releases it (a process that was killed).
 /// It is longer than a turn can take: the cap of a turn is 120 seconds.
-const LEASE_TTL_MS: u64 = 5 * 60 * 1000;
+pub(crate) const LEASE_TTL_MS: u64 = 5 * 60 * 1000;
 
 /// What a person is told when the chat already has a turn running.
 pub const BUSY_CHAT: &str = "The assistant is still answering your last message in this chat. Wait for it to finish, then send this again.";
@@ -74,15 +75,35 @@ fn person_prefix(owner: &str) -> String {
 pub struct Lease<'a> {
     b: &'a dyn Backend,
     keys: Vec<String>,
+    /// The turn that holds it: what the chat's entry says, and what a stop names (`crate::stop`).
+    pub turn: String,
+}
+
+impl Lease<'_> {
+    /// Give the lease back, and answer a line for the log for each entry that could not be deleted.
+    /// A line does not name the entry: the key of one of them holds the account's name.
+    pub(crate) fn give_back(&mut self) -> Vec<String> {
+        let b = self.b;
+        obop_storage::fault::allow(|| {
+            self.keys
+                .drain(..)
+                .filter_map(|k| b.kv_delete(&k).err())
+                .map(|e| {
+                    format!(
+                        "ai: a turn ended and its lease could not be given back; until it expires, in {} minutes at most, the person may be told that the assistant is still answering: {e}",
+                        LEASE_TTL_MS / 60_000
+                    )
+                })
+                .collect()
+        })
+    }
 }
 
 impl Drop for Lease<'_> {
     fn drop(&mut self) {
-        obop_storage::fault::allow(|| {
-            for k in &self.keys {
-                let _ = self.b.kv_delete(k);
-            }
-        });
+        for line in self.give_back() {
+            eprintln!("{line}");
+        }
     }
 }
 
@@ -99,12 +120,14 @@ pub enum Admit<'a> {
 /// session for as long as it is held).
 pub fn admit<'a>(b: &'a dyn Backend, owner: &str, session: &str) -> Result<Admit<'a>, String> {
     let chat = chat_key(session);
-    if !b.kv_put_new(&chat, owner, Some(LEASE_TTL_MS))? {
+    let turn = uuid::Uuid::now_v7().to_string();
+    if !b.kv_put_new(&chat, &turn, Some(LEASE_TTL_MS))? {
         return Ok(Admit::ChatBusy);
     }
     let mut lease = Lease {
         b,
         keys: vec![chat],
+        turn,
     };
     let mine = format!("{}{session}", person_prefix(owner));
     b.kv_put_new(&mine, "1", Some(LEASE_TTL_MS))?;
@@ -115,9 +138,14 @@ pub fn admit<'a>(b: &'a dyn Backend, owner: &str, session: &str) -> Result<Admit
     Ok(Admit::Granted(lease))
 }
 
+/// The turn that runs in `session` now, if one does.
+pub fn running_turn(b: &dyn Backend, session: &str) -> Result<Option<String>, String> {
+    b.kv_get(&chat_key(session))
+}
+
 /// Whether a turn of `session` is running now.
 pub fn running(b: &dyn Backend, session: &str) -> bool {
-    b.kv_get(&chat_key(session)).ok().flatten().is_some()
+    running_turn(b, session).ok().flatten().is_some()
 }
 
 pub fn seq_of(f: &Fields) -> i64 {
@@ -272,13 +300,15 @@ pub fn record(
     })
 }
 
-/// What each call of a chat returned, by call id, as a short line.
+/// What the calls of one step returned, by call id, as a short line: `rows` is what the chat holds
+/// after the assistant's message that made them, and the step's answers are the tool rows right
+/// after it. A model may give two calls of a chat the same id, so an id means nothing further on.
 fn results_of(rows: &[(String, Fields)]) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    for (_, f) in rows {
-        if f.get("role").and_then(J::as_str) != Some("tool") {
-            continue;
-        }
+    for (_, f) in rows
+        .iter()
+        .take_while(|(_, f)| f.get("role").and_then(J::as_str) == Some("tool"))
+    {
         let id = f
             .get("tool_calls")
             .and_then(J::as_array)
@@ -288,20 +318,8 @@ fn results_of(rows: &[(String, Fields)]) -> BTreeMap<String, String> {
         if id.is_empty() {
             continue;
         }
-        let body: String = f
-            .get("content")
-            .and_then(J::as_str)
-            .unwrap_or("")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let short: String = body.chars().take(240).collect();
-        let cut = if body.chars().count() > 240 {
-            "..."
-        } else {
-            ""
-        };
-        out.insert(id.to_string(), format!("{short}{cut}"));
+        let kept = f.get("content").and_then(J::as_str).unwrap_or("");
+        out.insert(id.to_string(), cut::for_a_later_turn(kept));
     }
     out
 }
@@ -312,9 +330,8 @@ fn results_of(rows: &[(String, Fields)]) -> BTreeMap<String, String> {
 /// as data). A retry after a turn that stopped half way therefore sees what that turn already
 /// changed. Rows in the same role are joined.
 pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
-    let results = results_of(rows);
     let mut out: Vec<(String, String)> = Vec::new();
-    for (_, f) in rows {
+    for (at, (_, f)) in rows.iter().enumerate() {
         let role = f.get("role").and_then(J::as_str).unwrap_or("");
         if role != "user" && role != "assistant" {
             continue;
@@ -328,6 +345,7 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
         if role == "assistant"
             && let Some(calls) = f.get("tool_calls").and_then(J::as_array)
         {
+            let results = results_of(&rows[at + 1..]);
             for c in calls {
                 let name = crate::turn::tool_label(c["name"].as_str().unwrap_or(""));
                 let status = c["status"].as_str().unwrap_or("done");
@@ -361,6 +379,40 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// The proposals that the assistant made in a chat, by id.
+pub fn plans_of(rows: &[(String, Fields)]) -> Vec<String> {
+    rows.iter()
+        .filter_map(|(_, f)| f.get("plan_ids").and_then(J::as_array))
+        .flatten()
+        .filter_map(|id| id.as_str().map(String::from))
+        .collect()
+}
+
+/// The most of a chat's past that one call to the model sends again: messages and characters.
+const REPLAY_MESSAGES: usize = 30;
+const REPLAY_CHARS: usize = 24_000;
+
+/// The part of `history` (oldest first) that a turn sends again. A chat that is over one of the two
+/// bounds loses its oldest messages down to half of them, and then grows again: the messages that
+/// are sent therefore begin with the same ones for many turns, which is what the provider's cache of
+/// a prompt needs (D118). The latest message is always there. The choice depends on nothing but the
+/// messages before it, so every process makes the same one.
+pub(crate) fn replayed(history: &[(String, String)]) -> &[(String, String)] {
+    let (mut from, mut chars) = (0, 0);
+    let long = |n: usize| history[n].1.chars().count();
+    for n in 0..history.len() {
+        chars += long(n);
+        if n + 1 - from <= REPLAY_MESSAGES && chars <= REPLAY_CHARS {
+            continue;
+        }
+        while from < n && (n + 1 - from > REPLAY_MESSAGES / 2 || chars > REPLAY_CHARS / 2) {
+            chars -= long(from);
+            from += 1;
+        }
+    }
+    &history[from..]
 }
 
 /// What the delete of a chat removed.

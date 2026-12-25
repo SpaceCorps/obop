@@ -1,6 +1,6 @@
 // Every call of the AI assistant (D110, docs/spec/hosted-ai.md section 4), in one file so the real
-// shapes of the server (`ai.status`, `ai_session.*`, `ai_message.list`, `ai.send`, `ai.autonomy_get`
-// and `ai.autonomy_set`) are adjusted in one place. Like planApi.ts it keeps the whole refusal (the
+// shapes of the server (`ai.status`, `ai_session.*`, `ai_message.list`, `ai.send`, `ai.autonomy_get`,
+// `ai.autonomy_set` and `ai.configure`) are adjusted in one place. Like planApi.ts it keeps the whole refusal (the
 // status and the stable code), not only the sentence, because "this month's allowance is used" and
 // "AI is not set up" are told apart by their code, never by the server's English.
 //
@@ -23,6 +23,11 @@ export type Allowance = {
 /** `ai.status`: what the button and the panel need to know. */
 export type AiStatus = {
   enabled: boolean;
+  /**
+   * The instance's own switch, which `ai.configure` turns. `enabled` is also false when the server's
+   * environment turns the assistant off, and this switch cannot turn it on then.
+   */
+  switched_on?: boolean;
   configured: boolean;
   /** The model in use. */
   model?: string | null;
@@ -32,6 +37,10 @@ export type AiStatus = {
   allowance?: Allowance | null;
   /** Why the assistant is not usable, in the server's words. */
   reason?: string | null;
+  /** Why the model in use is not the one that was chosen, in the server's words. */
+  model_note?: string | null;
+  /** The modules the assistant leaves alone. */
+  disabled_modules?: string[] | null;
 };
 
 /** A row of `ai_session.list|search|get|create`. */
@@ -66,6 +75,8 @@ export type AiMessage = {
   created_at?: string;
   /** The place in the chat, from 1. */
   seq?: number;
+  /** Set on a row the server wrote to say how a turn ended: the status (`capped`, `stopped`, ...). */
+  note?: string | null;
 };
 
 /** What a refused call said: the status and the stable code (`network` when nothing answered). */
@@ -141,22 +152,16 @@ function rowsOf<T>(value: unknown): T[] {
  */
 export type Page<T> = { rows: T[]; next: number | null };
 
-/** The reasons a turn is refused that the panel words itself. */
-export type SendProblem = "allowance" | "not_configured" | "disabled" | "network" | "other";
-export function problemOf(f: AiFail): SendProblem {
-  if (f.status === 0) return "network";
-  if (f.code === "ai_allowance_used" || f.code === "allowance_used") return "allowance";
-  if (f.code === "ai_not_configured" || f.code === "not_configured") return "not_configured";
-  if (f.code === "ai_disabled" || f.code === "disabled") return "disabled";
-  return "other";
-}
-
+type RawStatus = AiStatus & { level?: number };
 /** `ai.status` as the panel reads it: the level under both names it has had, the rest as sent. */
-export const aiStatus = (token: string) =>
-  mapped(post<AiStatus & { level?: number }>(token, "ai.status"), (s) => ({
-    ...s,
-    autonomy: clampLevel(s.autonomy ?? s.level),
-  }));
+const toStatus = (s: RawStatus): AiStatus => ({
+  ...s,
+  autonomy: clampLevel(s.autonomy ?? s.level),
+});
+export const aiStatus = (token: string) => mapped(post<RawStatus>(token, "ai.status"), toStatus);
+/** `ai.configure` (administrators): what is left out stays as it is. Answers the new status. */
+export const aiConfigure = (token: string, change: { enabled?: boolean; model?: string }) =>
+  mapped(post<RawStatus>(token, "ai.configure", change), toStatus);
 
 const archivedIs = (archived: boolean) => [{ field: "archived", op: "eq", value: archived }];
 /** The most chats one page of the history holds; more are asked for with `offset`. */
@@ -209,10 +214,17 @@ function inOrder(rows: AiMessage[]): AiMessage[] {
  * A full page whose oldest message is not the first of the chat says there are older ones: `next`
  * is the `seq` to ask below.
  */
-export const messageList = (token: string, session: string, opts: { before?: number } = {}) =>
+export const messageList = (
+  token: string,
+  session: string,
+  opts: { before?: number; after?: number } = {},
+) =>
   mapped(
     post<unknown>(token, "ai_message.list", {
-      filter: [{ field: "session", op: "eq", value: session }],
+      filter: [
+        { field: "session", op: "eq", value: session },
+        ...(opts.after !== undefined ? [{ field: "seq", op: "gt", value: opts.after }] : []),
+      ],
       order: [{ field: "seq", dir: "desc" }],
       limit: MESSAGE_PAGE,
       ...(opts.before !== undefined ? { before: opts.before } : {}),
@@ -228,11 +240,14 @@ export const messageList = (token: string, session: string, opts: { before?: num
     },
   );
 
+/** The longest message `ai.send` takes, in characters (Unicode code points, as the server counts). */
+export const MESSAGE_MAX = 8000;
+
 /**
  * What `ai.send` answered, in full. It answers 200 for every outcome of a turn and says which in
  * `status`: `ok`, `capped`, `rejected`, `unavailable`, `allowance_used`, `failed`, `busy`,
- * `rate_limited`, `read_only`, `gone`, `not_configured`, `disabled`, and whatever the server adds
- * later. `notice` is a sentence for the person when the status is not `ok`. `messages` are the rows
+ * `rate_limited`, `read_only`, `gone`, `stopped`, `not_configured`, `disabled`, and whatever the
+ * server adds later. `notice` is a sentence for the person when the status is not `ok`. `messages` are the rows
  * the turn stored (the person's own first and, when the turn ended without an answer, the
  * assistant's note that says what happened); a reply with none stored nothing.
  */
@@ -266,6 +281,10 @@ export async function send(
     },
   };
 }
+
+/** Ask the server to stop the turn of a chat; `stopping` is false when it has none running (yet). */
+export const stop = (token: string, session: string) =>
+  mapped(post<{ stopping?: boolean }>(token, "ai.stop", { session }), (v) => v?.stopping === true);
 
 /** `ai.autonomy_get`: `stored` is false until a person has chosen once (then `level` is the default). */
 export type AutonomyState = { level: Autonomy; stored: boolean };

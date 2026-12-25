@@ -11,9 +11,12 @@
 use crate::chat;
 use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
-use crate::settings::{self, Config, LEVELS};
+use crate::places::Places;
+use crate::settings::{self, AiSettings, Config, LEVELS};
+use crate::stop::{self, Stoppable};
 use crate::turn::{self, Caps, NewMessage, RecordError, Status, TurnInput};
 use crate::vault::{self, Restorer};
+use crate::words;
 use obop_commands::{
     ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, Vault, audit,
 };
@@ -40,6 +43,8 @@ pub struct Agent {
     pub cfg: Config,
     llm: RwLock<Option<Arc<dyn Llm>>>,
     pub caps: Caps,
+    /// The turns the whole instance runs at once (D118).
+    pub places: Places,
 }
 
 impl Agent {
@@ -60,7 +65,7 @@ impl Agent {
                 let loopback =
                     std::env::var("OBOP_CONNECTORS_ALLOW_LOOPBACK").is_ok_and(|v| v == "1");
                 match AnthropicLlm::new(b, k, loopback) {
-                    Ok(c) => Some(Arc::new(c)),
+                    Ok(c) => Some(Arc::new(c.with_prompt_cache(cfg.prompt_cache))),
                     Err(e) => {
                         eprintln!("ai: {e}");
                         None
@@ -70,6 +75,7 @@ impl Agent {
             _ => None,
         };
         Arc::new(Agent {
+            places: Places::new(cfg.turns, caps.max_wait),
             cfg,
             llm: RwLock::new(llm),
             caps,
@@ -174,7 +180,7 @@ fn message_model() -> ModelDef {
             t("plan_ids", "The proposals this message made: ids of plans that wait in the approvals inbox").kind(FieldKind::Json).readonly(),
             t("usage", "Tokens the model used for this message").kind(FieldKind::Json).readonly(),
             t("recorded_at", "When it was written").datetime().readonly(),
-            t("note", "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used or disabled); the text says what was changed. Never written by the model").readonly(),
+            t("note", "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used, disabled or stopped); the text says what was changed. Never written by the model").readonly(),
         ],
         commands: vec![],
         ext: Default::default(),
@@ -189,9 +195,9 @@ fn ai_model() -> ModelDef {
         write_group: ANY_GROUP,
         access: None,
         fields: vec![
-            t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat"),
+            t("session", "send: the chat to continue; omit it to start a new one. The answer names the chat. stop: the chat whose turn is to stop"),
             p("text", "send: what the person says (1 to 8000 characters)").kind(FieldKind::LongText),
-            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token, time or change cap stopped the turn), failed (the model was cut off in the middle of a tool call: nothing was run; or the chat could not be saved), busy (a turn of this chat, or several of the person's chats, are running: nothing was run), rate_limited (too many sends in a minute: nothing was run), read_only (a chat from before chats kept their own placeholders is read, not continued) or gone (the chat was deleted while the turn ran). Every status but ok, busy, rate_limited, gone and the ones that stop before anything is stored also leaves an assistant message in the chat that says what happened and what was changed"),
+            t("status", "send: ok, allowance_used (this month's AI allowance is spent), unavailable, rejected, not_configured, disabled (the agent is switched off, or the instance's data-flow policy does not let a call go to the model), capped (a step, token, time or change cap stopped the turn), failed (the model was cut off in the middle of a tool call: nothing was run; or the chat could not be saved), busy (a turn of this chat, or several of the person's chats, are running, or many people are using the assistant at once: nothing was run), rate_limited (too many sends in a minute: nothing was run), read_only (a chat from before chats kept their own placeholders, or one that holds as much personal data as a chat can, is read and not continued), gone (the chat was deleted while the turn ran) or stopped (the person stopped the turn with ai.stop). Every status but ok, busy, rate_limited, gone and the ones that stop before anything is stored also leaves an assistant message in the chat that says what happened and what was changed"),
             t("notice", "send: a sentence to show the person when status is not ok"),
             p("display", "send: the agent's last text with the values behind mask tokens put back, for the person's own screen (the same text as the last answer in messages)").kind(FieldKind::LongText),
             p("messages", "send: the messages the turn added to the chat, in order (the person's, then the agent's steps and the tool results), with the values behind mask tokens put back for the person; the chat stores the tokens").kind(FieldKind::Json),
@@ -200,10 +206,12 @@ fn ai_model() -> ModelDef {
             t("changed", "send: the calls of the turn that changed data: name, status (ok: applied, proposed: waits for a person) and plan_id").kind(FieldKind::Json),
             t("usage", "send: tokens and steps of the turn").kind(FieldKind::Json),
             t("title", "send: the title of the chat"),
-            t("enabled", "status: the agent is on (OBOP_AI is not off and ai.enabled is not false)").kind(FieldKind::Bool),
+            t("stopping", "stop: true when a turn of the chat was running and has been told to stop; false when none was").kind(FieldKind::Bool).readonly(),
+            t("enabled", "configure: true switches the agent on for the whole instance, false switches it off; status: the agent is on (OBOP_AI is not off and ai.enabled is not false)").kind(FieldKind::Bool),
+            t("switched_on", "status: the instance's own switch (ai.configure). enabled is also false when the server's environment turns the agent off, and then this switch cannot turn it on").kind(FieldKind::Bool).readonly(),
             t("configured", "status: an endpoint and a key are set").kind(FieldKind::Bool),
             t("reason", "status: why the agent is not usable, when it is not"),
-            t("model", "status: the model it asks: the one the instance chose among the models it may use, else the default").readonly(),
+            t("model", "configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
             t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
             t("model_note", "status: why the model in use is not the one that was chosen, when that is so").readonly(),
             t("allowance", "status: what the AI service says of this instance's allowance: spent_usd, limit_usd and resets_at, each null when unknown; null when the service does not say").kind(FieldKind::Json).readonly(),
@@ -213,13 +221,19 @@ fn ai_model() -> ModelDef {
             t("label", "The name of the level: Read only, Read and draft, Assistant or Full").readonly(),
             t("description", "What the level lets the agent do").readonly(),
             t("stored", "Whether a person set the level (false: it is the default)").kind(FieldKind::Bool).readonly(),
-            t("disabled_modules", "Modules the agent leaves alone").kind(FieldKind::Json).readonly(),
+            t("disabled_modules", "configure: the ids of the modules the agent leaves alone, a list or a text with commas, empty for none; status: the modules it leaves alone").kind(FieldKind::Json),
             t("levels", "autonomy_get: the four levels with their labels and descriptions").kind(FieldKind::Json).readonly(),
         ],
         commands: vec![
             CommandDef::new(
                 "send",
                 "Say something to the agent and get its answer: give text and, to continue a chat, its session. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. Returns session, status, notice, display, messages, plan_ids, tool_calls and usage. A person only",
+                ANY_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "stop",
+                "Stop the turn that is running in a chat of yours: give session. The agent starts nothing more, a call to the model is not waited for, and the chat says that you stopped it and what had been changed by then; what was changed stays changed. Returns session and stopping (false when no turn was running). A person only",
                 ANY_GROUP,
             )
             .of_model(),
@@ -238,6 +252,12 @@ fn ai_model() -> ModelDef {
             CommandDef::new(
                 "autonomy_set",
                 "Set the autonomy level: give level, 0 to 3. Needs platform.admin, a person only; the agent cannot raise its own level",
+                ADMIN_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "configure",
+                "Set up the agent for the whole instance: enabled (true or false), model (one of the models of ai.status, or empty for the default) and disabled_modules (the modules it leaves alone). What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
                 ADMIN_GROUP,
             )
             .of_model(),
@@ -585,6 +605,11 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         Box::new(move |input| {
             let owner = caller_id(input)?;
             let x = map(input)?;
+            if !matches!(x.get("title"), None | Some(Value::Null | Value::Text(_))) {
+                return Err(format!(
+                    "ai_session.title is a text of at most {MAX_TITLE_CHARS} characters"
+                ));
+            }
             let title = txt(x, "title");
             if title.chars().count() > MAX_TITLE_CHARS {
                 return Err(format!(
@@ -628,8 +653,16 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                         }
                         patch.insert("title".into(), J::from(t));
                     }
+                    ("title", _) => {
+                        return Err(format!(
+                            "ai_session.title is a text of 1 to {MAX_TITLE_CHARS} characters"
+                        ));
+                    }
                     ("archived", Value::Bool(a)) => {
                         patch.insert("archived".into(), J::from(*a));
+                    }
+                    ("archived", _) => {
+                        return Err("ai_session.archived is true or false".into());
                     }
                     (k, _) => {
                         return Err(format!(
@@ -775,15 +808,15 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                 Some(Value::Int(n)) if (0..=3).contains(n) => *n as u8,
                 _ => return Err("level is a whole number from 0 (Read only) to 3 (Full)".into()),
             };
-            let before = settings::read(&*b, &a.cfg)?;
-            settings::write_level(&*b, level)?;
+            let patch = serde_json::Map::from_iter([("autonomy".to_string(), J::from(level))]);
+            let done = settings::update(&*b, &a.cfg, &patch)?;
             audit::record_event(
                 &*b,
                 now_secs(),
                 "(instance)",
                 "ai_autonomy_set",
                 &who.caller,
-                &format!("from {} to {level}", before.level),
+                &format!("from {} to {level}", done.before.level),
             );
             let mut v = level_json(level);
             v["stored"] = J::from(true);
@@ -794,10 +827,58 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
     d.register_with_actor(
         &m,
         AI,
+        "configure",
+        Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
+            let who = Actor::from_input(input);
+            let patch = asked_for(&d, &a.cfg, map(input)?)?;
+            let done = settings::update(&*b, &a.cfg, &patch)?;
+            let said = done.said();
+            if !said.is_empty() {
+                audit::record_event(
+                    &*b,
+                    now_secs(),
+                    "(instance)",
+                    "ai_configured",
+                    &who.caller,
+                    &said,
+                );
+            }
+            status(&*b, &a)
+        }),
+    );
+    let b = backend.clone();
+    d.around(
+        "setting.update",
+        Box::new(move |_, input, inner| {
+            keep_apart(&*b, input)?;
+            inner(input)
+        }),
+    );
+    let (b, a, w) = (backend.clone(), agent.clone(), Arc::downgrade(d));
+    d.register_with_actor(
+        &m,
+        AI,
         "send",
         Box::new(move |input| {
             let d = w.upgrade().ok_or("the dispatcher is gone")?;
             send(&d, &*b, &a, input)
+        }),
+    );
+    let b = backend.clone();
+    d.register_with_actor(
+        &m,
+        AI,
+        "stop",
+        Box::new(move |input| {
+            let owner = caller_id(input)?;
+            let id = txt(map(input)?, "session").to_string();
+            owned(&*b, SESSION, &id, &owner)?;
+            let stopping = stop::ask(&*b, &id)?;
+            Ok(Value::map([
+                ("session", Value::text(&id)),
+                ("stopping", Value::Bool(stopping)),
+            ]))
         }),
     );
 
@@ -814,10 +895,97 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "ai.status",
         "ai.autonomy_get",
         "ai.autonomy_set",
+        "ai.configure",
         "ai.send",
+        "ai.stop",
     ] {
         d.person_only(id);
         d.around(id, person_only());
+    }
+    // A send waits for its place and for the model, for seconds and up to minutes: it does not wait
+    // on the threads that everybody's ordinary requests are answered on (D118).
+    d.mark_waits_outside("ai.send");
+}
+
+/// What `ai.configure` was asked to change, as the settings store it.
+fn asked_for(d: &Dispatcher, cfg: &Config, x: &M) -> Result<serde_json::Map<String, J>, String> {
+    let mut patch = serde_json::Map::new();
+    for (k, v) in x.iter().filter(|(k, _)| !k.starts_with('_')) {
+        let to = match (k.as_str(), v) {
+            ("enabled", Value::Bool(on)) => J::from(*on),
+            ("enabled", _) => return Err("enabled is true or false".into()),
+            ("model", Value::Null) => J::Null,
+            ("model", Value::Text(m)) if m.trim().is_empty() => J::Null,
+            ("model", Value::Text(m)) if cfg.models.iter().any(|x| x == m.trim()) => {
+                J::from(m.trim())
+            }
+            ("model", _) => {
+                return Err(format!(
+                    "model is one of the models this instance may use: {}",
+                    cfg.models.join(", ")
+                ));
+            }
+            ("disabled_modules", v) => modules_named(d, v)?,
+            _ => {
+                return Err("ai.configure takes enabled, model and disabled_modules; the level is set with ai.autonomy_set".into());
+            }
+        };
+        patch.insert(k.clone(), to);
+    }
+    if patch.is_empty() {
+        return Err("say what to change: enabled, model or disabled_modules".into());
+    }
+    Ok(patch)
+}
+
+/// The ids of modules in a list or in a text with commas, each once. An id that no module of the
+/// instance has is refused: a slip would leave the module that was meant open to the agent.
+fn modules_named(d: &Dispatcher, v: &Value) -> Result<J, String> {
+    let not_ids = || "disabled_modules is a list of module ids".to_string();
+    let given: Vec<&str> = match v {
+        Value::Null => Vec::new(),
+        Value::Text(t) => t.split(',').collect(),
+        Value::List(l) => l
+            .iter()
+            .map(|x| match x {
+                Value::Text(t) => Ok(t.as_str()),
+                _ => Err(not_ids()),
+            })
+            .collect::<Result<_, _>>()?,
+        _ => return Err(not_ids()),
+    };
+    let there = d.module_ids();
+    let mut ids: Vec<&str> = Vec::new();
+    for id in given.into_iter().map(str::trim).filter(|s| !s.is_empty()) {
+        if !there.iter().any(|m| m == id) {
+            let short: String = id.chars().take(60).collect();
+            return Err(format!("this instance has no module {short:?}"));
+        }
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    Ok(if ids.is_empty() { J::Null } else { json!(ids) })
+}
+
+/// Said when the assistant's settings are changed where they used to be.
+const MOVED: &str = "the settings of the AI assistant are not part of the instance settings any more: change them with ai.configure and ai.autonomy_set, and send the ai key as it was or leave it out. Nothing was saved";
+
+/// `setting.update` saves the instance settings as one object, and the assistant's have a row of
+/// their own (D118). An `ai` key that would change is refused, because the change would do nothing
+/// and nobody would know; one that is left out goes, after what it says was kept.
+fn keep_apart(b: &dyn Backend, input: &Value) -> Result<(), String> {
+    let Value::Map(x) = input else {
+        return Ok(());
+    };
+    // What is no object is refused by the command itself.
+    let Ok(J::Object(new)) = serde_json::from_str::<J>(txt(x, "value")) else {
+        return Ok(());
+    };
+    match new.get("ai") {
+        None => settings::adopt(b),
+        Some(ai) if settings::in_the_shared_object(b)?.as_ref() == Some(ai) => Ok(()),
+        Some(_) => Err(MOVED.into()),
     }
 }
 
@@ -856,6 +1024,7 @@ fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
     let mut v = level_json(s.level);
     v["stored"] = J::from(s.level_stored);
     v["enabled"] = J::from(!a.cfg.off && s.enabled);
+    v["switched_on"] = J::from(s.enabled);
     v["configured"] = J::from(a.llm().is_some());
     v["reason"] = if ok { J::Null } else { J::from(reason) };
     v["model"] = J::from(choice.model.as_str());
@@ -922,6 +1091,31 @@ fn note_row(outcome: &turn::Outcome) -> NewMessage {
     }
 }
 
+/// What a turn runs with: the settings and the model to ask.
+type Ready = (AiSettings, Arc<dyn Llm>);
+
+/// Whether a turn may run now, or the answer that says why not.
+fn ready(b: &dyn Backend, a: &Agent, who: &str) -> Result<Result<Ready, Value>, String> {
+    let s = settings::read(b, &a.cfg)?;
+    let (ok, reason) = usable(a, &s);
+    let Some(llm) = a.llm().filter(|_| ok) else {
+        let status = if a.cfg.off || !s.enabled {
+            "disabled"
+        } else {
+            "not_configured"
+        };
+        return Ok(Err(notice_answer(status, reason)));
+    };
+    // The instance's data-flow policies are read before anything is created or sent, and again
+    // before each call of the turn (PRV1, D117): one that is unreadable or does not let the call go
+    // answers like a switched-off agent, with the reason.
+    let gate = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), who).gate();
+    Ok(match gate {
+        Ok(()) => Ok((s, llm)),
+        Err(why) => Err(notice_answer("disabled", &why)),
+    })
+}
+
 fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Result<Value, String> {
     let who = Actor::from_input(input);
     if who.id.is_empty() {
@@ -932,28 +1126,12 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
         return Err(format!("text has 1 to {MAX_TEXT_CHARS} characters"));
     }
-    let s = settings::read(b, &a.cfg)?;
-    let (ok, reason) = usable(a, &s);
-    let Some(llm) = a.llm().filter(|_| ok) else {
-        let status = if a.cfg.off || !s.enabled {
-            "disabled"
-        } else {
-            "not_configured"
-        };
-        return Ok(notice_answer(status, reason));
-    };
-    // The instance's data-flow policies are read before anything is created or sent, and again before
-    // each call of the turn (PRV1, D117): one that is unreadable or does not let the call go answers
-    // like a switched-off agent, with the reason. The flow keeps the turn's row in the log too.
-    let mut flow = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), &who.id);
-    if let Err(why) = flow.gate() {
-        return Ok(notice_answer("disabled", &why));
+    if let Err(answer) = ready(b, a, &who.id)? {
+        return Ok(answer);
     }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
     let ring =
         ring_of(d).ok_or("the instance has no key ring, so a chat cannot keep its mask tokens")?;
-    // The model is the instance's choice among the models its plan allows, never the message's.
-    let model = a.cfg.model_in_use(s.model.as_deref()).model;
     // The chat: the one named (it must be the caller's), or a new one titled from the text.
     let sid = txt(x, "session");
     let is_new = sid.is_empty();
@@ -963,8 +1141,14 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         owned(b, SESSION, sid, &who.id)?;
         sid.to_string()
     };
-    // At most so many sends a minute for a person, one turn at a time in a chat and a few chats at
-    // once for a person (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing.
+    // One turn at a time in a chat, a few chats at once for a person and at most so many sends a
+    // minute (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing, and one that is
+    // refused because another answer is still being written is not counted (Z50).
+    let lease = match chat::admit(b, &who.id, &session)? {
+        chat::Admit::Granted(l) => l,
+        chat::Admit::ChatBusy => return Ok(notice_answer("busy", chat::BUSY_CHAT)),
+        chat::Admit::TooMany => return Ok(notice_answer("busy", chat::BUSY_PERSON)),
+    };
     if let Err(wait) = obop_storage::limit::hit(
         b,
         &format!("ai_send:{}", who.id),
@@ -973,12 +1157,21 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     ) {
         return Ok(notice_answer("rate_limited", &chat::rate_notice(wait)));
     }
-    let _lease = match chat::admit(b, &who.id, &session)? {
-        chat::Admit::Granted(l) => l,
-        chat::Admit::ChatBusy => return Ok(notice_answer("busy", chat::BUSY_CHAT)),
-        chat::Admit::TooMany => return Ok(notice_answer("busy", chat::BUSY_PERSON)),
+    // One of the instance's places (D118). Nothing was stored yet, so a send that gets none in time
+    // left nothing behind and the person sends it again.
+    let Some(place) = a.places.take(b, &who.id)? else {
+        return Ok(notice_answer("busy", words::BUSY_INSTANCE.now()));
     };
-    let (history, mut vault) = if is_new {
+    // Read after the wait: what an administrator switched off or lowered meanwhile holds.
+    let (s, llm) = match ready(b, a, &who.id)? {
+        Ok(x) => x,
+        Err(answer) => return Ok(answer),
+    };
+    // The model is the instance's choice among the models its plan allows, never the message's.
+    let model = a.cfg.model_in_use(s.model.as_deref()).model;
+    // Every call of the turn passes the policies and keeps the turn's one row in the data flow log.
+    let mut flow = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), &who.id);
+    let (history, earlier_plans, mut vault) = if is_new {
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
         f.insert("owner".into(), J::from(who.id.as_str()));
@@ -987,7 +1180,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         f.insert("recorded_at".into(), J::from(stamp()));
         f.insert("modified_at".into(), J::from(stamp()));
         insert_session(b, &session, &mut f)?;
-        (Vec::new(), Vault::new())
+        (Vec::new(), Vec::new(), Vault::new())
     } else {
         // Before anything is written: a vault that cannot be opened ends the send, and the
         // person starts a new chat. It is never replaced by an empty one (the tokens would be
@@ -998,10 +1191,17 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         if !vault::exists(b, &session)? && chat::holds_orphan_tokens(&rows) {
             return Ok(notice_answer("read_only", chat::LEGACY_NOTICE));
         }
-        (chat::history_of(&rows), vault)
+        if vault::is_full(&vault) {
+            return Ok(notice_answer("read_only", words::CHAT_FULL.now()));
+        }
+        (chat::history_of(&rows), chat::plans_of(&rows), vault)
     };
     flow.history = !history.is_empty();
-    let gate = || flow.gate();
+    // Asked before each call: the place of the turn is renewed, and the policies are read again.
+    let gate = || {
+        place.renew();
+        flow.gate()
+    };
     let shown = chat::Shown::default();
     let now = stamp;
     let record = |rows: &[NewMessage], vault: &mut Vault| {
@@ -1021,8 +1221,10 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         Ok(()) => {}
         Err(RecordError::Gone) => return Ok(notice_answer("gone", turn::GONE_NOTICE)),
         Err(RecordError::Store(e)) => {
+            // Nothing stays of a chat that could not keep its first message: neither its row nor
+            // the record of its placeholders. The fault that stopped the write does not stop this.
             if is_new {
-                let _ = b.delete(SESSION, &session);
+                let _ = obop_storage::fault::allow(|| chat::delete_chat(b, &session));
             }
             return Err(e);
         }
@@ -1030,6 +1232,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
 
     let groups: Vec<&str> = who.groups.iter().map(String::as_str).collect();
     let person = Principal::user(&who.id, &groups);
+    let stopped = || stop::asked(b, &session, &lease.turn);
     let outcome = turn::run_turn(
         &TurnInput {
             dispatcher: d,
@@ -1037,8 +1240,12 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             level: s.level,
             disabled: &s.disabled_modules,
             history,
+            earlier_plans: &earlier_plans,
             user_text: text,
-            llm: &flow,
+            llm: &Stoppable {
+                model: &flow,
+                stopped: &stopped,
+            },
             model: &model,
             caps: a.caps,
             business: "this business",

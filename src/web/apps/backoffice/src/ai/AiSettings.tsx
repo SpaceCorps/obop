@@ -1,68 +1,45 @@
 // Customize, AI: switch the assistant on or off for everyone, choose the model when the instance
-// offers several, and set how much it does (D110, spec section 4: setting `ai.enabled`, `ai.model`,
-// `ai.autonomy_get|autonomy_set`). Reached from the set-up card's step "Choose how much the agent
-// does".
+// offers several, and set how much it does (D110, spec section 4). All three are kept in a row of
+// their own (D118) and read with `ai.status`; `ai.configure` changes the switch and the model,
+// `ai.autonomy_set` the level. Reached from the set-up card's step "Choose how much the agent does".
 //
 // What the server says is shown as it is: an assistant that the instance's environment turns off
 // (`OBOP_AI=off`) is not switched on by this screen, so the switch says so and cannot be used; an
 // instance with no model connected says that too, because the model, its endpoint and its key come
-// from the environment and not from here. A read of the settings that fails is an error with a retry,
+// from the environment and not from here. A status that cannot be read is an error with a retry,
 // never a switch drawn "on" from defaults (audit SET leftovers).
 import { useEffect, useState } from "react";
 import { Button, Notice, Select, Spinner, Switch, t } from "@obop/ui";
-import { readSettings, updateSettings, type Settings } from "../api.ts";
-import { aiStatus, autonomyGet, clampLevel, type AiStatus, type Autonomy } from "./aiApi.ts";
+import { aiConfigure, aiStatus, type AiStatus } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
-
-/** The `ai` key of the instance settings: the switch, the model, the level and the modules kept from it. */
-type WithAi = Settings & { ai?: { enabled?: boolean; model?: string } };
-
-type Loaded = {
-  /** The call of `ai.status` and `ai.autonomy_get` both failed: this server has no AI. */
-  available: boolean;
-  status: AiStatus | null;
-  /** The switch as the instance settings hold it. */
-  switchOn: boolean;
-  level: Autonomy;
-};
+import { noticeText } from "./problems.tsx";
 
 export function AiSettings({
   token,
   notify,
-  onSettings,
 }: {
   token: string;
   notify: (text: string, tone?: "ok" | "error" | "info") => void;
-  /** The settings as the server holds them after a change, for the page's copy. */
-  onSettings: (s: Settings) => void;
 }) {
-  const [loaded, setLoaded] = useState<Loaded | "loading" | "failed">("loading");
+  const [status, setStatus] = useState<AiStatus | "loading" | "failed" | "missing">("loading");
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    setLoaded("loading");
-    void Promise.all([aiStatus(token), autonomyGet(token), readSettings(token)]).then(
-      ([status, auto, settings]) => {
-        if (!live) return;
-        // The settings are where the switch lives: a read that failed is not "on".
-        if (settings.kind !== "ok") return setLoaded("failed");
-        setLoaded({
-          available: status.ok || auto.ok,
-          status: status.ok ? status.value : null,
-          switchOn: (settings.settings as WithAi).ai?.enabled !== false,
-          level: clampLevel(auto.ok ? auto.value?.level : undefined),
-        });
-      },
-    );
+    setStatus("loading");
+    void aiStatus(token).then((r) => {
+      if (!live) return;
+      // A server without the assistant does not know the command.
+      setStatus(r.ok ? r.value : r.status === 404 ? "missing" : "failed");
+    });
     return () => {
       live = false;
     };
   }, [token, attempt]);
 
-  if (loaded === "loading") return <Spinner label={t("Loading")} />;
-  if (loaded === "failed")
+  if (status === "loading") return <Spinner label={t("Loading")} />;
+  if (status === "failed")
     return (
       <Notice
         tone="danger"
@@ -74,52 +51,26 @@ export function AiSettings({
         }
       />
     );
-  if (!loaded.available)
+  if (status === "missing")
     return <Notice tone="info" title={t("AI is not available on this server.")} />;
-  const { status, switchOn, level } = loaded;
-  /** Only this server's environment can have turned it off: the switch of the settings is on. */
-  const envOff = status !== null && status.enabled === false && switchOn;
-  const notSet = status !== null && status.enabled !== false && status.configured === false;
-  const models = status?.models ?? [];
+  const switchOn = status.switched_on ?? status.enabled;
+  /** Only the server's environment can have turned it off: the instance's own switch is on. */
+  const envOff = !status.enabled && switchOn;
+  const notSet = status.enabled && status.configured === false;
+  const models = status.models ?? [];
 
-  const change = (patch: Partial<Loaded>) => setLoaded({ ...loaded, ...patch });
-
-  async function toggle(on: boolean) {
+  /** One change, saved by itself; the answer is the status as it is now. */
+  async function save(change: { enabled?: boolean; model?: string }): Promise<boolean> {
     setBusy(true);
-    // Only `ai.enabled` is written, into the `ai` key the server holds now: the level, the modules
-    // kept from the model and every other setting stay as they are. A read that fails saves nothing.
-    const r = await updateSettings(token, (fresh) => ({
-      ai: { ...(fresh as WithAi).ai, enabled: on },
-    }));
-    if (r.kind === "ok") {
-      onSettings(r.settings);
-      aiStatusChanged();
-      // What the server calls "enabled" is the switch and the environment together. The copy of the
-      // status that this screen holds was read before the switch moved, so it is read again: a stale
-      // "off" must not be taken for the environment's once the switch is on (and the switch, drawn
-      // from the old reading, must not jump back).
-      const fresh = await aiStatus(token);
-      setLoaded((now) =>
-        typeof now === "object"
-          ? { ...now, switchOn: on, status: fresh.ok ? fresh.value : null }
-          : now,
-      );
-    } else notify(t("The setting could not be saved. Try again."), "error");
+    const r = await aiConfigure(token, change);
     setBusy(false);
-  }
-
-  async function chooseModel(model: string) {
-    setBusy(true);
-    const r = await updateSettings(token, (fresh) => ({
-      ai: { ...(fresh as WithAi).ai, model },
-    }));
-    setBusy(false);
-    if (r.kind === "ok") {
-      change({ status: status ? { ...status, model } : status });
-      onSettings(r.settings);
-      aiStatusChanged();
-      notify(t("Saved."), "ok");
-    } else notify(t("The setting could not be saved. Try again."), "error");
+    if (!r.ok) {
+      notify(t("The setting could not be saved. Try again."), "error");
+      return false;
+    }
+    setStatus(r.value);
+    aiStatusChanged();
+    return true;
   }
 
   return (
@@ -149,16 +100,18 @@ export function AiSettings({
         label={t("Turn the AI assistant on")}
         checked={envOff ? false : switchOn}
         disabled={busy || envOff}
-        onChange={(e) => void toggle(e.target.checked)}
+        onChange={(e) => void save({ enabled: e.target.checked })}
       />
       {models.length > 1 && (
         <Select
           label={t("AI model")}
-          value={status?.model ?? ""}
+          value={status.model ?? ""}
           disabled={busy || envOff}
-          onChange={(e) => void chooseModel(e.target.value)}
+          onChange={(e) =>
+            void save({ model: e.target.value }).then((ok) => ok && notify(t("Saved."), "ok"))
+          }
         >
-          {status?.model && !models.includes(status.model) && (
+          {status.model && !models.includes(status.model) && (
             <option value={status.model}>{status.model}</option>
           )}
           {models.map((m) => (
@@ -168,14 +121,14 @@ export function AiSettings({
           ))}
         </Select>
       )}
+      {status?.model_note && <Notice tone="info">{noticeText(status.model_note)}</Notice>}
       <h3>{t("How much should your agents do for you?")}</h3>
       <AutonomyStep
-        key={String(level)}
+        key={String(status.autonomy)}
         token={token}
-        initial={level}
-        onSettings={onSettings}
+        initial={status.autonomy}
         onSaved={(n) => {
-          change({ level: n });
+          setStatus({ ...status, autonomy: n });
           aiStatusChanged();
           notify(t("Saved."), "ok");
         }}

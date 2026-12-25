@@ -20,6 +20,7 @@
   "Copied": "Kopioitu",
   "Copied to the clipboard": "Kopioitu leikepöydälle",
   "Copy": "Kopioi",
+  "Could not copy": "Kopiointi ei onnistunut",
   "Could not copy. Select the codes and copy them by hand.": "Kopiointi ei onnistunut. Valitse koodit ja kopioi ne käsin.",
   "Could not reach the server.": "Palvelimeen ei saatu yhteyttä.",
   "Create new codes": "Luo uudet koodit",

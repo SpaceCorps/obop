@@ -29,7 +29,7 @@ pub fn has(m: &M, k: &str) -> bool {
 
 /// The person behind a principal: an agent acts for its owner and sees what its owner owns.
 pub fn owner_id(p: &Principal) -> String {
-    p.id.strip_suffix("/agent").unwrap_or(&p.id).to_string()
+    obop_commands::account_of(&p.id).to_string()
 }
 
 /// Who is calling, as the guards place it in the input (`_actor*` keys, set on every call and

@@ -36,7 +36,8 @@
 use obop_connectors::net::{CallLimits, Client, ClientConfig, NetError, Request, Response};
 use serde_json::{Value as J, json};
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 /// One call to the model.
@@ -61,7 +62,11 @@ pub struct LlmReply {
     pub content: Vec<J>,
     /// Why the model stopped: `end_turn`, `tool_use`, `max_tokens` (cut off), `refusal` ...
     pub stop_reason: String,
+    /// Every token that was sent, the ones that were read from the provider's cache included.
+    /// 0 when the endpoint did not say.
     pub input_tokens: u64,
+    /// Those of `input_tokens` that the provider read from its cache.
+    pub cached_tokens: u64,
     pub output_tokens: u64,
 }
 
@@ -71,6 +76,7 @@ impl LlmReply {
             content: vec![json!({"type": "text", "text": s})],
             stop_reason: "end_turn".into(),
             input_tokens: 10,
+            cached_tokens: 0,
             output_tokens: 5,
         }
     }
@@ -86,6 +92,7 @@ impl LlmReply {
                 .collect(),
             stop_reason: "tool_use".into(),
             input_tokens: 10,
+            cached_tokens: 0,
             output_tokens: 5,
         }
     }
@@ -113,10 +120,30 @@ pub enum LlmError {
     Unavailable(String),
     /// The endpoint refused the key or the request: an operator problem, not the person's.
     Rejected(String),
+    /// The person stopped the turn: the answer, if one comes, is not waited for and not used.
+    Stopped,
 }
 
 pub trait Llm: Send + Sync {
     fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError>;
+
+    /// [`Llm::complete`], given up as soon as `stopped` says that the person stopped the turn: then
+    /// the error is [`LlmError::Stopped`] and an answer that still comes is not used. As it stands
+    /// it asks before and after the call; a model that takes long asks during it too.
+    fn complete_unless(
+        &self,
+        req: &LlmRequest,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<LlmReply, LlmError> {
+        if stopped() {
+            return Err(LlmError::Stopped);
+        }
+        let reply = self.complete(req);
+        if stopped() {
+            return Err(LlmError::Stopped);
+        }
+        reply
+    }
 
     /// The host this model's calls go to, when it sends them to one: the instance's egress policy
     /// is applied to it before every call (`crate::egress`). A model with no host that a policy
@@ -159,7 +186,8 @@ impl Allowance {
         })
     }
 
-    /// Read the answer of `/key/info`. `None` when the body holds no `info` object at all.
+    /// Read the answer of `/key/info`. `None` when the body holds no `info` object, or one that says
+    /// none of the three: an allowance of three unknowns is no reading (Z49).
     pub fn from_key_info(body: &J) -> Option<Self> {
         let info = body.get("info")?.as_object()?;
         let num = |k: &str| info.get(k).and_then(J::as_f64).filter(|n| n.is_finite());
@@ -169,11 +197,12 @@ impl Allowance {
             .map(str::trim)
             .filter(|s| !s.is_empty() && s.len() <= 64)
             .map(String::from);
-        Some(Self {
+        let read = Self {
             spent_usd: num("spend"),
             limit_usd: num("max_budget"),
             resets_at,
-        })
+        };
+        (read != Self::default()).then_some(read)
     }
 }
 
@@ -263,7 +292,9 @@ impl std::fmt::Debug for RetryPolicy {
     }
 }
 
-/// The Anthropic Messages client.
+/// The Anthropic Messages client. A clone shares the readings of the allowance and the count of
+/// the calls that were given up.
+#[derive(Clone)]
 pub struct AnthropicLlm {
     base: String,
     key: String,
@@ -271,13 +302,53 @@ pub struct AnthropicLlm {
     client: Client,
     timeout: Duration,
     retry: RetryPolicy,
-    /// The last reading of the key's allowance: when it was taken and what it said.
-    allowance: Mutex<Option<(Instant, Option<Allowance>)>>,
+    /// Mark what the provider may keep for the next call (see [`mark_for_the_cache`]).
+    prompt_cache: bool,
+    allowance: Arc<Readings>,
     allowance_timeout: Duration,
+    allowance_wait: Duration,
+    /// The calls to the model that have not returned yet, the ones that were given up included.
+    running: Arc<AtomicUsize>,
+}
+
+/// One call to the model on a thread of its own, counted until it returns.
+struct Running(Arc<AtomicUsize>);
+
+impl Running {
+    fn start(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// What is known of the key's allowance. One question at a time goes to the proxy, on a thread of its
+/// own, so that nobody who asks for the status waits for a slow proxy (Z51).
+#[derive(Default)]
+struct Readings {
+    state: Mutex<Reading>,
+    told: Condvar,
+}
+
+#[derive(Default)]
+struct Reading {
+    /// When the last question was answered, and what it said.
+    last: Option<(Instant, Option<Allowance>)>,
+    asking: bool,
 }
 
 /// How long a reading of the allowance is kept (a status poll must not ask the proxy each time).
 pub const ALLOWANCE_TTL: Duration = Duration::from_secs(60);
+/// How old a reading may be to be shown while a new one is asked for.
+pub const ALLOWANCE_SHOWN_FOR: Duration = Duration::from_secs(10 * 60);
+/// How long a status waits for the first reading (or one to replace an old one). With a reading to
+/// show it does not wait at all.
+pub const ALLOWANCE_WAIT: Duration = Duration::from_secs(1);
 /// How long a reading that failed is kept: a proxy that is down is not asked again at once.
 pub const ALLOWANCE_FAILED_TTL: Duration = Duration::from_secs(15);
 /// The whole time one question about the allowance may take, a connection included.
@@ -292,6 +363,12 @@ impl std::fmt::Debug for AnthropicLlm {
             .finish_non_exhaustive()
     }
 }
+
+/// How often a call that is running asks whether the person stopped the turn.
+const STOP_POLL: Duration = Duration::from_millis(250);
+/// A call that is given up still holds a thread and a connection until the proxy answers or its time
+/// is over. With more calls than this running, a stop waits for the answer instead of leaving one more.
+const MAX_CALLS_TO_LEAVE_ONE: usize = 32;
 
 /// The version header the Messages API wants.
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -342,18 +419,34 @@ impl AnthropicLlm {
             client: Client::new(cfg),
             timeout,
             retry: RetryPolicy::default(),
-            allowance: Mutex::new(None),
+            prompt_cache: true,
+            allowance: Arc::new(Readings::default()),
             allowance_timeout: ALLOWANCE_TIMEOUT,
+            allowance_wait: ALLOWANCE_WAIT,
+            running: Arc::new(AtomicUsize::new(0)),
         })
     }
 
-    /// The same client with its own retry policy (tests).
     /// A shorter (or longer) time for the one question about the allowance (tests).
     pub fn with_allowance_timeout(mut self, t: Duration) -> Self {
         self.allowance_timeout = t;
         self
     }
 
+    /// The same client with the marks for the provider's cache on (the default) or off
+    /// (`OBOP_AI_PROMPT_CACHE`).
+    pub fn with_prompt_cache(mut self, on: bool) -> Self {
+        self.prompt_cache = on;
+        self
+    }
+
+    /// Another time to wait for the first reading of the allowance (tests).
+    pub fn with_allowance_wait(mut self, t: Duration) -> Self {
+        self.allowance_wait = t;
+        self
+    }
+
+    /// The same client with its own retry policy (tests).
     pub fn with_retry(mut self, retry: RetryPolicy) -> Self {
         self.retry = retry;
         self
@@ -403,11 +496,18 @@ impl AnthropicLlm {
             error: LlmError::Unavailable(unavailable_notice()),
             retry_in: None,
         })?;
+        let used = |k: &str| v["usage"][k].as_u64().unwrap_or(0);
+        // With a cache, `input_tokens` is only what came after the last mark: what was read from the
+        // cache and what was written to it are counted apart, and all three were sent.
+        let cached_tokens = used("cache_read_input_tokens");
         Ok(LlmReply {
             content: v["content"].as_array().cloned().unwrap_or_default(),
             stop_reason: v["stop_reason"].as_str().unwrap_or("").to_string(),
-            input_tokens: v["usage"]["input_tokens"].as_u64().unwrap_or(0),
-            output_tokens: v["usage"]["output_tokens"].as_u64().unwrap_or(0),
+            input_tokens: used("input_tokens")
+                + used("cache_creation_input_tokens")
+                + cached_tokens,
+            cached_tokens,
+            output_tokens: used("output_tokens"),
         })
     }
 
@@ -481,6 +581,36 @@ impl AnthropicLlm {
     }
 }
 
+/// Mark what the provider may keep for the next call (its "prompt caching": `cache_control` on a
+/// content block, kept five minutes and again five after each use). A prompt is read in the order
+/// tools, system, messages, and what is kept is the part of it up to a mark. Two are set: at the end
+/// of the system prompt, which covers the tools and is the same for every chat of people with the same
+/// tools, and at the end of the last message, because the next call of the turn begins with all of this
+/// one. A part that is too short to be kept is not, and that is no error.
+fn mark_for_the_cache(body: &mut J) {
+    let mark = json!({"type": "ephemeral"});
+    // Only a block can carry a mark, so a text is written as the block it is short for: everywhere,
+    // because the last message of this call is in the middle of the next one, and what was kept is
+    // found again only when it is sent in the same form.
+    for m in body["messages"].as_array_mut().into_iter().flatten() {
+        if let Some(text) = m["content"].as_str().map(String::from) {
+            m["content"] = json!([{"type": "text", "text": text}]);
+        }
+    }
+    let last = body["messages"]
+        .as_array_mut()
+        .and_then(|m| m.last_mut())
+        .and_then(|m| m["content"].as_array_mut())
+        .and_then(|blocks| blocks.last_mut())
+        .and_then(J::as_object_mut);
+    if let Some(block) = last {
+        block.insert("cache_control".into(), mark.clone());
+    }
+    if let Some(text) = body["system"].as_str().map(String::from) {
+        body["system"] = json!([{"type": "text", "text": text, "cache_control": mark}]);
+    }
+}
+
 impl Llm for AnthropicLlm {
     fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError> {
         let mut body = json!({
@@ -491,6 +621,9 @@ impl Llm for AnthropicLlm {
         });
         if !req.tools.is_empty() {
             body["tools"] = J::from(req.tools.clone());
+        }
+        if self.prompt_cache {
+            mark_for_the_cache(&mut body);
         }
         let url = format!("{}/v1/messages", self.base);
         let bytes = body.to_string().into_bytes();
@@ -530,24 +663,96 @@ impl Llm for AnthropicLlm {
         Some(self.host.clone())
     }
 
+    /// What the proxy last said. A reading that is older than a minute is asked for again behind the
+    /// answer, not inside it; only a server that has nothing to show waits, for a moment.
     fn allowance(&self) -> Option<Allowance> {
         let now = (self.retry.now)();
-        {
-            let kept = self.allowance.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some((at, reading)) = kept.as_ref() {
-                let ttl = if reading.is_some() {
-                    ALLOWANCE_TTL
-                } else {
-                    ALLOWANCE_FAILED_TTL
-                };
-                if now.saturating_duration_since(*at) < ttl {
-                    return reading.clone();
-                }
+        let known = &*self.allowance;
+        let mut state = known.state.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, reading)) = &state.last {
+            let kept_for = if reading.is_some() {
+                ALLOWANCE_TTL
+            } else {
+                ALLOWANCE_FAILED_TTL
+            };
+            if now.saturating_duration_since(*at) < kept_for {
+                return reading.clone();
             }
         }
-        let reading = self.ask_allowance();
-        *self.allowance.lock().unwrap_or_else(|e| e.into_inner()) = Some((now, reading.clone()));
-        reading
+        if !state.asking {
+            state.asking = true;
+            let (client, readings) = (self.clone(), self.allowance.clone());
+            let asked = std::thread::Builder::new()
+                .name("ai-allowance".into())
+                .spawn(move || {
+                    let reading = client.ask_allowance();
+                    let mut state = readings.state.lock().unwrap_or_else(|e| e.into_inner());
+                    state.last = Some(((client.retry.now)(), reading));
+                    state.asking = false;
+                    readings.told.notify_all();
+                });
+            if asked.is_err() {
+                state.asking = false;
+                return None;
+            }
+        }
+        if let Some((at, reading)) = &state.last
+            && now.saturating_duration_since(*at) < ALLOWANCE_SHOWN_FOR
+        {
+            return reading.clone();
+        }
+        let (state, _) = known
+            .told
+            .wait_timeout_while(state, self.allowance_wait, |s| s.asking)
+            .unwrap_or_else(|e| e.into_inner());
+        if state.asking {
+            return None;
+        }
+        state.last.as_ref().and_then(|(_, a)| a.clone())
+    }
+
+    /// The call runs on a thread of its own, so that the turn can give it up: the answer is then
+    /// dropped when it comes (what it cost is spent either way).
+    fn complete_unless(
+        &self,
+        req: &LlmRequest,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<LlmReply, LlmError> {
+        if stopped() {
+            return Err(LlmError::Stopped);
+        }
+        let (tx, rx) = mpsc::sync_channel(1);
+        let (client, asked, counted) = (self.clone(), req.clone(), Running::start(&self.running));
+        let call = std::thread::Builder::new()
+            .name("ai-call".into())
+            .spawn(move || {
+                let _counted = counted;
+                let _ = tx.send(client.complete(&asked));
+            });
+        let Ok(call) = call else {
+            return self.complete(req);
+        };
+        loop {
+            match rx.recv_timeout(STOP_POLL) {
+                Ok(reply) => {
+                    return if stopped() {
+                        Err(LlmError::Stopped)
+                    } else {
+                        reply
+                    };
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if stopped() && self.running.load(Ordering::SeqCst) <= MAX_CALLS_TO_LEAVE_ONE {
+                        return Err(LlmError::Stopped);
+                    }
+                }
+                // The call ended with no answer: it panicked, and so does the turn, as before.
+                Err(mpsc::RecvTimeoutError::Disconnected) => match call.join() {
+                    Err(panic) => std::panic::resume_unwind(panic),
+                    Ok(()) => return Err(LlmError::Unavailable(unavailable_notice())),
+                },
+            }
+        }
     }
 }
 

@@ -1,16 +1,24 @@
 // @vitest-environment jsdom
 // The writers of the instance settings (D110, audit API1 and UI10). The settings are one object that
-// holds the theme, the apps, the language, the sign-in policy, the AI switches and more, and a save
-// replaces all of it. A writer that saved what its page loaded earlier undid what was changed since:
-// turn the assistant off or set Read only in Customize, AI, then set a theme for everyone, and the
-// whole `ai` key was gone. Every writer now reads the object afresh, changes only its own keys and
-// saves, and a read that fails stops it. The server here is a stub of `fetch` that holds the one
+// holds the theme, the apps, the language, the sign-in policy and more, and a save replaces all of
+// it. A writer that saved what its page loaded earlier undid what was changed since: a theme set for
+// everyone took the whole `ai` key away, when the assistant's switches were still kept in it. Every
+// writer now reads the object afresh, changes only its own keys and saves, and a read that fails
+// stops it. The assistant's settings have a row and commands of their own (D118), and its screen does
+// not write this object at all; an `ai` key that an instance still has goes back as it was, because
+// the server refuses to have it changed here. The server is a stub of `fetch` that holds the one
 // settings text; the pages are given an empty copy, as a page is that loaded before the change.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
-import { updateSettings, type ModuleMeta, type Settings } from "./api.ts";
+import {
+  resetDamagedSettings,
+  settingsLimit,
+  updateSettings,
+  type ModuleMeta,
+  type Settings,
+} from "./api.ts";
 import type { App } from "./Chrome.tsx";
 import { Customize } from "./Customize.tsx";
 import { AiSettings } from "./ai/AiSettings.tsx";
@@ -31,6 +39,14 @@ let readFails: number | null;
 let writeFails: number | null;
 /** The server takes a turn of the event loop to answer `setting.get`, so two readers can overlap. */
 let slowRead: boolean;
+/** So many calls are taken and never answered: only the caller can end them. */
+let hangs: number;
+
+/** What a server that hangs gives: nothing, until the caller gives up. */
+const never = (init?: RequestInit) =>
+  new Promise<Response>((_, reject) =>
+    init?.signal?.addEventListener("abort", () => reject(new Error("aborted"))),
+  );
 
 const json = (code: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -38,7 +54,7 @@ const json = (code: number, body: unknown) =>
     headers: { "content-type": "application/json" },
   });
 
-/** What an administrator left on the server: the AI switches are the ones that must survive. */
+/** What an administrator left on the server; `ai` is where the assistant's settings used to be. */
 const AI = { enabled: false, autonomy: 0, disabled_modules: ["hr"] };
 const held = () => ({
   ai: AI,
@@ -54,6 +70,7 @@ beforeEach(async () => {
   readFails = null;
   writeFails = null;
   slowRead = false;
+  hangs = 0;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -62,6 +79,10 @@ beforeEach(async () => {
       const command = `${m[1]}.${m[2]}`;
       const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
       calls.push({ command, body });
+      if (hangs > 0) {
+        hangs--;
+        return never(init);
+      }
       switch (command) {
         case "setting.get":
           if (slowRead) await new Promise((r) => setTimeout(r, 0));
@@ -75,9 +96,17 @@ beforeEach(async () => {
         case "user_account.list":
           return json(200, { value: [] });
         case "ai.status":
-          return json(200, { value: { enabled: true, configured: true, autonomy: 0 } });
-        case "ai.autonomy_get":
-          return json(200, { value: { level: 0, stored: true } });
+        case "ai.configure":
+          return json(200, {
+            value: {
+              enabled: true,
+              switched_on: true,
+              configured: true,
+              autonomy: 0,
+              model: "model-a",
+              models: ["model-a", "model-b"],
+            },
+          });
         case "ai.autonomy_set":
           return json(200, { value: {} });
         default:
@@ -170,6 +199,37 @@ describe("updateSettings", () => {
     }
   });
 
+  it("gives up on a call that is never answered, so the next save is not held back", async () => {
+    const usual = settingsLimit.ms;
+    settingsLimit.ms = 30;
+    try {
+      hangs = 1; // the read of the first
+      const first = updateSettings("tok", () => ({ language: "sv" }));
+      const second = updateSettings("tok", () => ({ language: "fi" }));
+      expect((await first).kind).toBe("error");
+      expect((await second).kind).toBe("ok");
+      expect(JSON.parse(stored).language).toBe("fi");
+      calls = [];
+      slowRead = false;
+      const third = updateSettings("tok", () => {
+        hangs = 1; // the save of the third
+        return { language: "es" };
+      });
+      const fourth = updateSettings("tok", () => ({ currency: "SEK" }));
+      expect((await third).kind).toBe("error");
+      expect((await fourth).kind).toBe("ok");
+      // It was asked once: a call that ran out of time is not repeated.
+      expect(calls.map((c) => c.command)).toEqual([
+        "setting.get",
+        "setting.update",
+        "setting.get",
+        "setting.update",
+      ]);
+    } finally {
+      settingsLimit.ms = usual;
+    }
+  });
+
   it("says so when the save is refused, and changes nothing it did not send", async () => {
     writeFails = 403;
     const r = await updateSettings("tok", () => ({ language: "sv" }));
@@ -202,6 +262,49 @@ describe("updateSettings", () => {
   });
 });
 
+describe("settings that cannot be read", () => {
+  it("are replaced by the defaults when an administrator asks for it", async () => {
+    for (const text of ["not json at all", "[]", "null", '"text"', ""]) {
+      stored = text;
+      const r = await resetDamagedSettings("tok");
+      expect(r, text).toEqual({ kind: "ok", settings: {} });
+      expect(stored, text).toBe("{}");
+    }
+    // Every writer works again.
+    expect((await updateSettings("tok", () => ({ language: "fi" }))).kind).toBe("ok");
+    expect(JSON.parse(stored)).toEqual({ language: "fi" });
+  });
+
+  it("are never emptied when they turn out to be readable, or when nobody knows", async () => {
+    expect(await resetDamagedSettings("tok")).toEqual({ kind: "ok", settings: held() });
+    readFails = 500;
+    expect((await resetDamagedSettings("tok")).kind).toBe("error");
+    readFails = null;
+    expect(updates()).toEqual([]);
+    expect(JSON.parse(stored)).toEqual(held());
+  });
+
+  it("are said in Customize, with the way out, and it asks first", async () => {
+    stored = "not json at all";
+    const onSettings = vi.fn();
+    await openCustomize("theme", { onSettings, damaged: true });
+    expect(document.body.textContent).toContain("The settings of this instance cannot be read");
+    await click(button("Start again from the defaults"));
+    expect(updates()).toEqual([]);
+    writeFails = 500;
+    await click(button("Start again"));
+    expect(document.querySelector("[role=alertdialog] [role=alert]")?.textContent).toBe(
+      "Could not save",
+    );
+    writeFails = null;
+    calls = [];
+    await click(button("Start again"));
+    expect(sent()).toEqual({});
+    expect(onSettings).toHaveBeenCalledWith({});
+    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+  });
+});
+
 const none = () => {};
 
 /** Customize on one tab, as an administrator, with a copy of the settings that knows nothing. */
@@ -209,6 +312,7 @@ async function openCustomize(
   tab: string,
   extra: {
     apps?: App[];
+    damaged?: boolean;
     onSettings?: (s: Settings) => void;
     notify?: (t: string, k?: string) => void;
   } = {},
@@ -222,6 +326,7 @@ async function openCustomize(
       apps={extra.apps ?? []}
       modules={[]}
       settings={{}}
+      settingsDamaged={extra.damaged}
       isAdmin
       me="ann@example.test"
       modulesRoute={{ tab: "installed", id: "", panel: "overview" }}
@@ -289,6 +394,25 @@ describe("Customize, with a page that loaded the settings before the AI was chan
       hidden: ["crm"],
     });
     expect(body.mystery).toEqual({ keep: ["me"] });
+  });
+
+  it("a colour is saved once, when the choice is made, and shown on the way", async () => {
+    await openCustomize("apps", { apps: [crm] });
+    const colour = document.querySelector<HTMLInputElement>('input[type="color"]')!;
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+    // A drag through the picker: the browser sends `input` for each step, and `change` at the end.
+    for (const step of ["#111111", "#222222", "#333333"]) {
+      await act(async () => {
+        setValue.set!.call(colour, step);
+        colour.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await settled();
+      expect(colour.value).toBe(step);
+    }
+    expect(updates()).toEqual([]);
+    await act(async () => void colour.dispatchEvent(new Event("change", { bubbles: true })));
+    await settled();
+    expect(sent()).toEqual({ ...held(), apps: { colors: { crm: "#333333" } } });
   });
 
   it("'Reset the launcher' empties the layout and nothing else", async () => {
@@ -379,73 +503,21 @@ describe("the set-up card", () => {
 });
 
 describe("Customize, AI", () => {
-  const screen = (onSettings: (s: Settings) => void, notify: (t: string, k?: string) => void) =>
-    mount(<AiSettings token="tok" notify={notify} onSettings={onSettings} />);
-
-  it("turns the assistant on without touching the level, the modules kept from it or any other setting", async () => {
-    const onSettings = vi.fn();
-    await screen(onSettings, none);
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(false);
+  it("saves the switch, the model and the level with the assistant's own commands and never touches the shared object", async () => {
+    await mount(<AiSettings token="tok" notify={none} />);
     await click(toggle("Turn the AI assistant on"));
-    const body = sent();
-    expect(body).toEqual({ ...held(), ai: { ...AI, enabled: true } });
-    expect(onSettings.mock.calls[0]![0]).toEqual(body);
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(true);
-  });
-
-  it("sends nothing, and says so, when the settings cannot be read when the switch is flipped", async () => {
-    const onSettings = vi.fn();
-    const notify = vi.fn();
-    await screen(onSettings, notify);
-    readFails = 500;
-    await click(toggle("Turn the AI assistant on"));
-    expect(updates()).toEqual([]);
-    expect(onSettings).not.toHaveBeenCalled();
-    expect(notify).toHaveBeenCalledWith("The setting could not be saved. Try again.", "error");
-    // Nothing was saved, so the switch still says what the server holds.
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(false);
-    expect(JSON.parse(stored)).toEqual(held());
-  });
-
-  it("shows an error with a retry instead of a switch drawn from defaults when the first read failed, and saves nothing", async () => {
-    readFails = 500;
-    const notify = vi.fn();
-    await screen(none, notify);
-    // No switch is drawn "on" from a read that failed: there is nothing to flip over the object.
-    expect(toggle("Turn the AI assistant on")).toBeUndefined();
-    expect(document.body.textContent).toContain("The AI settings could not be read.");
-    expect(updates()).toEqual([]);
-    readFails = null;
-    await click(button("Try again"));
-    // Read again, the screen shows what the server holds (off), and still nothing was written.
-    expect(toggle("Turn the AI assistant on")?.checked).toBe(false);
-    expect(updates()).toEqual([]);
-  });
-
-  it("hands the settings on after the level is saved, which lives in them", async () => {
-    const onSettings = vi.fn();
-    await screen(onSettings, none);
-    // The server stores the level in the `ai` key itself; the stub does as the server does.
-    const answer = vi.mocked(fetch).getMockImplementation()!;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (String(url).startsWith("/api/ai/autonomy_set")) {
-          const level = (JSON.parse(String(init?.body)) as { level: number }).level;
-          const now = JSON.parse(stored) as { ai: Record<string, unknown> };
-          stored = JSON.stringify({ ...now, ai: { ...now.ai, autonomy: level } });
-        }
-        return answer(url, init);
-      }),
-    );
-    const slider = document.querySelector<HTMLElement>("[role=slider]")!;
-    await act(async () =>
-      slider.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }),
-      ),
-    );
+    const pick = document.querySelector<HTMLSelectElement>("select")!;
+    await act(async () => {
+      pick.value = "model-b";
+      pick.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settled();
     await click(button("Save"));
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(onSettings.mock.calls[0]![0]).toEqual({ ...held(), ai: { ...AI, autonomy: 1 } });
+    expect(calls.filter((c) => c.command !== "ai.status").map((c) => [c.command, c.body])).toEqual([
+      ["ai.configure", { enabled: false }],
+      ["ai.configure", { model: "model-b" }],
+      ["ai.autonomy_set", { level: 0 }],
+    ]);
+    expect(JSON.parse(stored)).toEqual(held());
   });
 });

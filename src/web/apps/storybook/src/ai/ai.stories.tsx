@@ -14,6 +14,7 @@ import {
   Message,
   ProposalCard,
   SessionList,
+  Working,
 } from "../../../backoffice/src/ai/parts.tsx";
 
 const meta = { title: "Back office/AI assistant", parameters: { layout: "padded" } } satisfies Meta;
@@ -88,7 +89,59 @@ export const Conversation: Story = {
   render: () => (
     <div style={{ display: "grid", gap: "1rem", maxInlineSize: "40rem" }}>
       {CHAT.map((m) => (
-        <Message key={m.id} m={m} outputs={OUTPUTS} plans={{ "plan-1": "waiting" }} />
+        <Message
+          key={m.id}
+          m={m}
+          outputs={OUTPUTS}
+          plans={{ "plan-1": "waiting" }}
+          last={m.role === "assistant"}
+          records={
+            m.role === "assistant"
+              ? [{ href: "#/product/product", title: "Products", changed: false }]
+              : []
+          }
+        />
+      ))}
+    </div>
+  ),
+};
+
+/** A turn that is running: the steps it has done are open, and the line under them says that it works. */
+export const TurnRunning: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "1rem", maxInlineSize: "40rem" }}>
+      <Message m={CHAT[0]!} />
+      <Message m={{ ...CHAT[1]!, content: "", plan_ids: [] }} outputs={OUTPUTS} live />
+      <Working turn={{ since: Date.now() - 12_000, stopping: false, stopFailed: false }} />
+      <Working turn={{ since: Date.now() - 14_000, stopping: true, stopFailed: false }} />
+      <Working turn={{ since: Date.now() - 16_000, stopping: false, stopFailed: true }} />
+    </div>
+  ),
+};
+
+/** Turns that ended without an answer: what happened, what became of the records, and another try. */
+export const TurnWithoutAnswer: Story = {
+  render: () => (
+    <div style={{ display: "grid", gap: "1rem", maxInlineSize: "40rem" }}>
+      {(
+        [
+          ["stopped", "You stopped this answer. Nothing was changed."],
+          [
+            "failed",
+            "The AI service took too long to answer. Try again, or ask for something smaller. Changed before it stopped: product__update.",
+          ],
+          [
+            "capped",
+            "I stopped before finishing: this request took more steps than one answer may. Ask me again with a narrower request.",
+          ],
+        ] as const
+      ).map(([note, content]) => (
+        <Message
+          key={note}
+          m={{ id: note, role: "assistant", content, note }}
+          last
+          onRetry={() => {}}
+        />
       ))}
     </div>
   ),

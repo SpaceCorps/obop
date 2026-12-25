@@ -348,5 +348,9 @@ pub(super) fn serve(
             } => Ok(()),
         }
     });
+    // What is being answered finishes: the runtime waits for its own blocking threads when it
+    // ends, and this for the commands that have a thread of their own.
+    drop(rt);
+    obop_http::apart::wait_until_done();
     result.map_err(|e| fail(&format!("error: {e}")))
 }

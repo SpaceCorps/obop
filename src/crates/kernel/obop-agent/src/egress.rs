@@ -166,6 +166,23 @@ impl<'a> Flow<'a> {
         }
         Err(sentence(&why))
     }
+
+    /// Bring the turn's row up to date before a call leaves; a call whose row cannot be written is
+    /// not made (D74).
+    fn log(&self, req: &LlmRequest) -> Result<(), LlmError> {
+        let sent = sent_by(&req.messages, self.history);
+        let mut row = self.row.lock().unwrap_or_else(PoisonError::into_inner);
+        match leaves(self.b, self.who, row.as_deref(), &sent) {
+            Ok(id) => {
+                *row = Some(id);
+                Ok(())
+            }
+            Err(e) => {
+                eprintln!("ai: a data flow could not be logged, so it was not made: {e}");
+                Err(LlmError::Unavailable(said(&NOT_LOGGED)))
+            }
+        }
+    }
 }
 
 /// What a request sends, for the log: names and a hash, never the content. The messages of a later
@@ -209,18 +226,22 @@ fn sent_by(messages: &[J], history: bool) -> Sent {
 
 impl Llm for Flow<'_> {
     fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError> {
-        let sent = sent_by(&req.messages, self.history);
-        {
-            let mut row = self.row.lock().unwrap_or_else(PoisonError::into_inner);
-            match leaves(self.b, self.who, row.as_deref(), &sent) {
-                Ok(id) => *row = Some(id),
-                Err(e) => {
-                    eprintln!("ai: a data flow could not be logged, so it was not made: {e}");
-                    return Err(LlmError::Unavailable(said(&NOT_LOGGED)));
-                }
-            }
-        }
+        self.log(req)?;
         self.llm.complete(req)
+    }
+
+    /// The call can be given up like the model's own (D119). A turn that was stopped makes no
+    /// further call, so none is written down.
+    fn complete_unless(
+        &self,
+        req: &LlmRequest,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<LlmReply, LlmError> {
+        if stopped() {
+            return Err(LlmError::Stopped);
+        }
+        self.log(req)?;
+        self.llm.complete_unless(req, stopped)
     }
 
     fn endpoint_host(&self) -> Option<String> {
