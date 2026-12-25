@@ -13,7 +13,7 @@ mod session;
 pub use client::{Client, instance_url};
 pub use session::{Session, config_dir};
 
-use serde_json::{Map, Value as J, json};
+use serde_json::{Map, Value as J};
 use std::io::{BufRead, IsTerminal, Write};
 
 pub const USAGE: &str = "usage:
