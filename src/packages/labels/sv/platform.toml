@@ -779,6 +779,70 @@ description = "Om en Microsoft-inloggning räcker för en administratör som til
 label = "Ställ in öppen inloggning"
 description = "Ändra den öppna inloggningen: auto_create (kräver två administratörer som loggar in lokalt med en andra faktor), allowed_domains, default_groups och trust_idp_for_admins. Det som inte anges behåller sitt värde. Nekas för agenter"
 
+[labels.sv.model.user_account.field.email]
+label = "Google-adress"
+description = "Indata till bind_google: adressen till personens Google-konto"
+
+[labels.sv.model.user_account.field.google_email]
+label = "Anslutet Google-konto"
+description = "Google-adressen som kontot är anslutet till eller väntar på; tom om det inte finns någon"
+
+[labels.sv.model.user_account.field.google_state]
+label = "Google-anslutning"
+description = "Google-anslutningen: connected, waiting (väntar på första inloggningen), expired (väntade för länge) eller tom"
+
+[labels.sv.model.user_account.field.passwordless]
+label = "Utan lösenord"
+description = "Om kontot saknar eget lösenord: det loggar in via Google eller en annan leverantör tills en administratör ger det ett tillfälligt lösenord"
+
+[labels.sv.model.user_account.action.bind_google]
+label = "Anslut till Google"
+description = "Anslut ett befintligt konto till en persons Google-adress så att personen kan logga in med Google. Ange id och email. Den första inloggningen med den adressen inom 14 dagar slutför anslutningen; ett tillfälligt lösenord som aldrig ändrats tas då bort. Skapar inget konto och ger ingen behörighet"
+
+[labels.sv.model.user_account.action.unbind_google]
+label = "Koppla från Google"
+description = "Koppla från ett konto från Google och avsluta dess sessioner. Ett konto utan lösenord behöver då ett tillfälligt lösenord för att logga in. Ange id"
+
+[labels.sv.model.google_sign_in]
+name = "Google-inloggning"
+description = "Logga in med Google: OAuth-klienten som personer anslutna till ett Google-konto loggar in med. Bara administratörer ändrar den, aldrig en agent"
+
+[labels.sv.model.google_sign_in.field.client_id]
+label = "Klient-ID"
+description = "Klient-ID för Googles OAuth-klient"
+
+[labels.sv.model.google_sign_in.field.client_secret]
+label = "Klienthemlighet"
+description = "Indata till configure: hemligheten för Googles OAuth-klient, sparad förseglad med serverhemligheten. Visas aldrig"
+
+[labels.sv.model.google_sign_in.field.enabled]
+label = "Aktiverad"
+description = "Om inloggningssidan erbjuder Logga in med Google"
+
+[labels.sv.model.google_sign_in.field.secret_set]
+label = "Hemlighet sparad"
+description = "Om en klienthemlighet är sparad"
+
+[labels.sv.model.google_sign_in.field.allowed_domains]
+label = "Tillåtna domäner"
+description = "Google Workspace-domänerna som får logga in, åtskilda med kommatecken; tomt tillåter alla anslutna Google-konton"
+
+[labels.sv.model.google_sign_in.field.modified_at]
+label = "Ändrad"
+description = "När konfigurationen senast ändrades"
+
+[labels.sv.model.google_sign_in.field.last_editor]
+label = "Senast ändrad av"
+description = "Vem som senast ändrade den"
+
+[labels.sv.model.google_sign_in.action.configure]
+label = "Konfigurera"
+description = "Ange Google OAuth-klienten. Ange client_id (webbapplikation, slutar på .apps.googleusercontent.com) och första gången client_secret. Utan värde behålls enabled (på första gången) och allowed_domains (Workspace-domäner med kommatecken; tomt tillåter alla anslutna konton). Konton ansluts med user_account.bind_google. Nekas för agenter"
+
+[labels.sv.model.google_sign_in.action.clear]
+label = "Ta bort"
+description = "Ta bort konfigurationen för Google-inloggningen. Anslutningarna finns kvar. Konton utan eget lösenord kan då inte logga in förrän den är konfigurerad igen eller en administratör ger dem ett tillfälligt lösenord. Avvisas för agenter"
+
 [labels.sv.model.sso_grant]
 name = "Tilldelningslista för Microsoft-inloggning"
 description = "Grupperna som varje inloggningsadress i den öppna Microsoft-inloggningen får. Den bestämmer över de grupper den gav, genast och vid varje inloggning; grupper givna för hand rörs aldrig. Ändras bara av administratörer; en agent kan bara föreslå en ändring"

@@ -771,6 +771,70 @@ description = "Riittääkö Microsoft-kirjautuminen ylläpitäjälle, jonka oike
 label = "Aseta avoin kirjautuminen"
 description = "Muuta avointa kirjautumista: auto_create (ensimmäinen kirjautuminen luo tilin; vaatii kaksi paikallisesti ja kaksivaiheisesti kirjautuvaa ylläpitäjää), allowed_domains (hyväksytyt verkkotunnukset pilkuilla erotettuina; tyhjä: ei ketään), default_groups (kaikkien tilien ryhmät) ja trust_idp_for_admins (Microsoft riittää luettelon ylläpitäjälle). Muut säilyttävät arvonsa. Ei agenteille"
 
+[labels.fi.model.user_account.field.email]
+label = "Google-osoite"
+description = "bind_google-komennon syöte: henkilön Google-tilin osoite"
+
+[labels.fi.model.user_account.field.google_email]
+label = "Yhdistetty Google-tili"
+description = "Google-osoite, johon tili on yhdistetty tai jota se odottaa; tyhjä, jos sellaista ei ole"
+
+[labels.fi.model.user_account.field.google_state]
+label = "Google-yhteys"
+description = "Google-yhteys: connected, waiting (odottaa ensimmäistä kirjautumista), expired (odotti liian kauan) tai tyhjä"
+
+[labels.fi.model.user_account.field.passwordless]
+label = "Ei salasanaa"
+description = "Onko tili ilman omaa salasanaa: se kirjautuu Googlen tai muun palvelun kautta, kunnes järjestelmänvalvoja asettaa sille väliaikaisen salasanan"
+
+[labels.fi.model.user_account.action.bind_google]
+label = "Yhdistä Googleen"
+description = "Yhdistä olemassa oleva tili henkilön Google-osoitteeseen, jotta hän voi kirjautua Googlella. Anna id ja email. Ensimmäinen kirjautuminen tällä osoitteella 14 päivän kuluessa viimeistelee yhteyden; silloin väliaikainen salasana, jota ei ole koskaan vaihdettu, poistetaan. Ei luo tiliä eikä anna oikeuksia"
+
+[labels.fi.model.user_account.action.unbind_google]
+label = "Katkaise Google-yhteys"
+description = "Katkaise tilin Google-yhteys ja lopeta sen istunnot. Tili, jolla ei ole salasanaa, tarvitsee sen jälkeen väliaikaisen salasanan kirjautuakseen. Anna id"
+
+[labels.fi.model.google_sign_in]
+name = "Google-kirjautuminen"
+description = "Kirjaudu Googlella: OAuth-asiakas, jolla Google-tiliin yhdistetyt henkilöt kirjautuvat. Vain järjestelmänvalvojat muuttavat sitä, ei koskaan agentti"
+
+[labels.fi.model.google_sign_in.field.client_id]
+label = "Asiakastunnus"
+description = "Google OAuth -asiakkaan asiakastunnus"
+
+[labels.fi.model.google_sign_in.field.client_secret]
+label = "Asiakassalaisuus"
+description = "configure-komennon syöte: Google OAuth -asiakkaan salaisuus, joka säilytetään palvelimen salaisuudella sinetöitynä. Ei näytetä koskaan"
+
+[labels.fi.model.google_sign_in.field.enabled]
+label = "Käytössä"
+description = "Tarjoaako kirjautumissivu vaihtoehdon Kirjaudu Googlella"
+
+[labels.fi.model.google_sign_in.field.secret_set]
+label = "Salaisuus tallennettu"
+description = "Onko asiakassalaisuus tallennettu"
+
+[labels.fi.model.google_sign_in.field.allowed_domains]
+label = "Sallitut verkkotunnukset"
+description = "Google Workspace -verkkotunnukset, joista voi kirjautua, pilkuilla erotettuina; tyhjä sallii jokaisen yhdistetyn Google-tilin"
+
+[labels.fi.model.google_sign_in.field.modified_at]
+label = "Muutettu"
+description = "Milloin asetuksia muutettiin viimeksi"
+
+[labels.fi.model.google_sign_in.field.last_editor]
+label = "Viimeksi muuttanut"
+description = "Kuka muutti niitä viimeksi"
+
+[labels.fi.model.google_sign_in.action.configure]
+label = "Määritä"
+description = "Määritä Google OAuth -asiakas. Anna client_id (verkkosovellus, päättyy .apps.googleusercontent.com) ja ensimmäisellä kerralla client_secret. Ilman arvoa enabled (aluksi päällä) ja allowed_domains (Workspace-verkkotunnukset pilkuilla; tyhjä sallii jokaisen yhdistetyn tilin) säilyvät. Tilit yhdistetään komennolla user_account.bind_google. Hylätään agenteilta"
+
+[labels.fi.model.google_sign_in.action.clear]
+label = "Poista"
+description = "Poista Google-kirjautumisen asetukset. Yhteydet säilyvät. Tilit, joilla ei ole omaa salasanaa, eivät voi kirjautua ennen kuin asetukset tehdään uudelleen tai järjestelmänvalvoja asettaa niille väliaikaisen salasanan. Hylätään agenteilta"
+
 [labels.fi.model.sso_grant]
 name = "Kirjautumisosoitteen käyttöoikeudet"
 description = "Avoimen Microsoft-kirjautumisen käyttöoikeusluettelo: ryhmät, jotka kukin kirjautumisosoite saa. Luettelo päättää antamistaan ryhmistä heti ja jokaisessa kirjautumisessa; käsin annettuihin ryhmiin se ei koske. Vain ylläpitäjät voivat muuttaa sitä; agentti voi vain ehdottaa muutosta"

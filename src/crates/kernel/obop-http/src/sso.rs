@@ -1,4 +1,5 @@
-//! Sign-in with Microsoft Entra over HTTP (D91, ratified by OR-38): the browser round trip of the
+//! Sign-in with Microsoft Entra over HTTP (D91, ratified by OR-38), and with Google (D125, the
+//! same routes and callback; `?provider=google` on the start): the browser round trip of the
 //! authorization code flow and the two calls this server makes to the provider (its token
 //! endpoint, and the discovery document and key set it reads). Everything that decides who the
 //! person is lives behind `SsoApi` in `obop-auth`; this module carries requests, keeps the state
@@ -6,7 +7,8 @@
 //!
 //! The routes, all under `/api/auth` and none of them behind a bearer token:
 //!
-//! - `GET /sso`: `{"enabled": bool}`, whether the sign-in page shows the button.
+//! - `GET /sso`: `{"enabled": bool}`, whether the sign-in page shows the Microsoft button, and
+//!   `"google": true` when it shows the Google one.
 //! - `GET /oidc/start`: begins a flow and redirects the browser to the provider. The flow's state,
 //!   nonce and a hash of the PKCE verifier are kept in the shared store for ten minutes, under the
 //!   hash of the flow id (the `state` parameter). The verifier itself is the value of an HttpOnly
@@ -43,7 +45,9 @@ use axum::{
     http::{HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
-use obop_commands::{AnonLine, MfaError, SsoApi, SsoEndpoints, SsoError, SsoIdentity, SsoLeg};
+use obop_commands::{
+    AnonLine, GoogleSsoLeg, MfaError, SsoApi, SsoEndpoints, SsoError, SsoIdentity, SsoLeg,
+};
 use obop_connectors::net::Request;
 use obop_connectors::oauth::pkce_pair;
 use obop_keys::{hex, random};
@@ -137,10 +141,12 @@ impl HttpState {
     /// call), so that a slow stand-in does not make a test wait six seconds.
     #[doc(hidden)]
     pub fn set_sso_timeout_for_test(&self, limit: Duration) {
-        self.sso.timeout_ms.store(
-            limit.as_millis().max(1) as u64,
-            std::sync::atomic::Ordering::SeqCst,
-        );
+        for cache in [&self.sso, &self.google] {
+            cache.timeout_ms.store(
+                limit.as_millis().max(1) as u64,
+                std::sync::atomic::Ordering::SeqCst,
+            );
+        }
     }
 
     /// For tests: take the right to fetch the discovery document, as a fetch that is stuck in the
@@ -420,7 +426,7 @@ impl Cache {
             return Err("the key set was fetched too often; not fetched again".into());
         }
         let _permit = self.permit()?;
-        match fetch(rt, &ep.jwks, &host_of(&leg.authority), self.timeout()) {
+        match fetch(rt, &ep.jwks, &host_of(&ep.jwks), self.timeout()) {
             Ok(doc) => {
                 if let Ok(mut g) = self.jwks.lock() {
                     *g = Some((key, Instant::now(), doc.clone()));
@@ -567,8 +573,12 @@ pub(crate) async fn status(State(s): Shared, parts: Parts) -> Response {
                 "Wait a minute and reload the sign-in page.",
             );
         }
-        let enabled = s.connectors.get().is_some() && s.auth.sso().is_some_and(|a| a.offered());
-        let mut r = axum::Json(json!({"enabled": enabled})).into_response();
+        let api = s.connectors.get().and(s.auth.sso());
+        let mut body = json!({"enabled": api.is_some_and(|a| a.offered())});
+        if api.is_some_and(|a| a.google_offered()) {
+            body["google"] = J::Bool(true);
+        }
+        let mut r = axum::Json(body).into_response();
         r.headers_mut()
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         r
@@ -607,10 +617,18 @@ impl Refusal {
         api.audit_throttled(ip, self.kind, self.line, &self.text);
         self.word
     }
+
+    /// The same line about a sign-in with Google: the security log tells the two providers apart
+    /// by this prefix (D125).
+    fn of_google(mut self) -> Self {
+        self.text = format!("Google: {}", self.text);
+        self
+    }
 }
 
 /// The address of the provider's page that begins a sign-in. Fixed: `openid profile` and nothing
 /// else, the PKCE challenge, and no `prompt`, `max_age` or `login_hint` (D91).
+#[cfg(test)]
 pub(crate) fn authorization_url(
     authorization: &str,
     client_id: &str,
@@ -619,8 +637,31 @@ pub(crate) fn authorization_url(
     nonce: &str,
     challenge: &str,
 ) -> String {
+    authorization_url_asking(
+        authorization,
+        client_id,
+        redirect_uri,
+        flow,
+        nonce,
+        challenge,
+        "scope=openid%20profile",
+    )
+}
+
+/// What Google is asked for (D125): the identity and the address, and the account picker.
+const GOOGLE_ASKS: &str = "scope=openid%20email&prompt=select_account";
+
+fn authorization_url_asking(
+    authorization: &str,
+    client_id: &str,
+    redirect_uri: &str,
+    flow: &str,
+    nonce: &str,
+    challenge: &str,
+    asks: &str,
+) -> String {
     format!(
-        "{authorization}?client_id={}&response_type=code&redirect_uri={}&response_mode=query&scope=openid%20profile&state={flow}&nonce={nonce}&code_challenge={challenge}&code_challenge_method=S256",
+        "{authorization}?client_id={}&response_type=code&redirect_uri={}&response_mode=query&{asks}&state={flow}&nonce={nonce}&code_challenge={challenge}&code_challenge_method=S256",
         pct(client_id),
         pct(redirect_uri),
     )
@@ -643,6 +684,17 @@ pub(crate) fn begin_flow(
     redirect_uri: &str,
     extra: Option<J>,
 ) -> Option<Begun> {
+    begin_flow_asking(s, leg, ep, redirect_uri, extra, "scope=openid%20profile")
+}
+
+fn begin_flow_asking(
+    s: &HttpState,
+    leg: &SsoLeg,
+    ep: &SsoEndpoints,
+    redirect_uri: &str,
+    extra: Option<J>,
+    asks: &str,
+) -> Option<Begun> {
     let (verifier, challenge) = pkce_pair();
     let flow = hex(&random::<32>());
     let nonce = hex(&random::<24>());
@@ -664,13 +716,14 @@ pub(crate) fn begin_flow(
         .kv_put(&flow_key(&flow), &rec.to_string(), Some(FLOW_TTL_MS))
         .ok()?;
     Some(Begun {
-        url: authorization_url(
+        url: authorization_url_asking(
             &ep.authorization,
             &leg.client_id,
             redirect_uri,
             &flow,
             &nonce,
             &challenge,
+            asks,
         ),
         cookie: set_cookie(
             &flow_cookie(&flow),
@@ -809,7 +862,7 @@ pub(crate) fn redeem(
                     ("Accept".into(), "application/json".into()),
                 ],
                 body: Some(form.into_bytes()),
-                allowed_hosts: &[host_of(&leg.authority)],
+                allowed_hosts: &[host_of(&ep.token)],
             },
             s.sso.timeout(),
         )
@@ -829,16 +882,16 @@ pub(crate) fn redeem(
 /// key the cached one lacks (the provider rotated its keys). The three closures are what this
 /// needs of the world: `fetch(force)` gives the key set (`force`: not from the cache), `verify`
 /// checks a token against one, `forget` drops the cached one (it could not be used).
-pub(crate) fn verify_with_refetch(
+pub(crate) fn verify_with_refetch<T>(
     mut fetch: impl FnMut(bool) -> Result<Vec<u8>, String>,
-    verify: impl Fn(&[u8]) -> Result<SsoIdentity, SsoError>,
+    verify: impl Fn(&[u8]) -> Result<T, SsoError>,
     forget: impl Fn(),
-) -> Result<SsoIdentity, Refusal> {
+) -> Result<T, Refusal> {
     let key_set = |text: String| Refusal::new("unavailable", "oidc_error", AnonLine::KeySet, text);
     let mut jwks =
         fetch(false).map_err(|e| key_set(format!("the key set could not be fetched: {e}")))?;
     let mut verified = verify(&jwks);
-    if verified == Err(SsoError::UnknownKey) {
+    if matches!(verified, Err(SsoError::UnknownKey)) {
         // The provider rotated its keys: fetch the set again, once, and look again.
         jwks = fetch(true)
             .map_err(|e| key_set(format!("the key set could not be fetched again: {e}")))?;
@@ -904,6 +957,12 @@ fn start_blocking(s: &HttpState, parts: &Parts) -> Response {
     let (Some(api), Some(rt)) = (s.auth.sso(), s.connectors.get()) else {
         return back(s, "unavailable", &[]);
     };
+    let query = parts.uri.query().and_then(parse_pairs).unwrap_or_default();
+    match pair(&query, "provider") {
+        None | Some("microsoft") => {}
+        Some("google") => return google_start(s, api, &ip, parts),
+        Some(_) => return back(s, "unavailable", &[]),
+    }
     let leg = match api.leg() {
         Ok(Some(l)) => l,
         Ok(None) => return back(s, "unavailable", &[]),
@@ -933,6 +992,64 @@ fn start_blocking(s: &HttpState, parts: &Parts) -> Response {
         "a sign-in with Microsoft was begun",
     );
     with_cookies(see_other(&begun.url), &[begun.cookie])
+}
+
+/// The start of a sign-in with Google: fixed addresses (no discovery document), `openid email`
+/// and nothing else.
+fn google_start(s: &HttpState, api: &dyn SsoApi, ip: &str, parts: &Parts) -> Response {
+    let g = match api.google_leg() {
+        Ok(Some(g)) => g,
+        Ok(None) => return back(s, "unavailable", &[]),
+        Err(e) => {
+            api.audit_throttled(
+                ip,
+                "oidc_error",
+                AnonLine::Settings,
+                &format!("Google: start: {}", describe(&e)),
+            );
+            return back(s, "unavailable", &[]);
+        }
+    };
+    let redirect_uri = format!("{}/api/auth/oidc/callback", s.mcp.base_url(&parts.headers));
+    let extra = json!({"provider": "google"});
+    let Some(begun) = begin_flow_asking(
+        s,
+        &g.leg,
+        &g.endpoints,
+        &redirect_uri,
+        Some(extra),
+        GOOGLE_ASKS,
+    ) else {
+        return back(s, "unavailable", &[]);
+    };
+    api.audit_throttled(
+        ip,
+        "oidc_start",
+        AnonLine::Start,
+        "Google: a sign-in was begun",
+    );
+    with_cookies(see_other(&begun.url), &[begun.cookie])
+}
+
+/// The settings of Google for a callback: switched off meanwhile, or unreadable.
+fn google_callback_leg(
+    got: Result<Option<GoogleSsoLeg>, SsoError>,
+) -> Result<GoogleSsoLeg, Refusal> {
+    match got {
+        Ok(Some(l)) => Ok(l),
+        Ok(None) => Err(Refusal::new(
+            "failed",
+            "oidc_refused",
+            AnonLine::SwitchedOff,
+            "sign-in was switched off during the sign-in".into(),
+        )),
+        Err(e) => Err(Refusal::new(
+            "unavailable",
+            "oidc_error",
+            AnonLine::Settings,
+            format!("callback: {}", describe(&e)),
+        )),
+    }
 }
 
 // ---- GET /api/auth/oidc/callback ------------------------------------------------------------
@@ -1097,7 +1214,11 @@ fn callback_blocking(s: &HttpState, parts: &Parts) -> Response {
         return end.fail("failed", &[clear_flow]);
     }
     if let Some(err) = pair(&pairs, "error") {
-        return end.fail(provider_answer(err).log(api, &ip), &[clear_flow]);
+        let mut answer = provider_answer(err);
+        if flow["provider"].as_str() == Some("google") {
+            answer = answer.of_google();
+        }
+        return end.fail(answer.log(api, &ip), &[clear_flow]);
     }
     let Some(code) = pair(&pairs, "code").filter(|c| !c.is_empty() && c.len() <= 4096) else {
         api.audit_throttled(
@@ -1108,6 +1229,19 @@ fn callback_blocking(s: &HttpState, parts: &Parts) -> Response {
         );
         return end.fail("failed", &[clear_flow]);
     };
+    if flow["provider"].as_str() == Some("google") {
+        return google_ending(
+            s,
+            api,
+            rt,
+            &ip,
+            code,
+            &redirect_uri,
+            &verifier,
+            flow["nonce"].as_str().unwrap_or(""),
+            clear_flow,
+        );
+    }
     let identity = callback_leg(api.leg()).and_then(|leg| {
         let ep = discover(s, api, rt, &leg, "callback")?;
         identity_of(
@@ -1149,6 +1283,58 @@ fn callback_blocking(s: &HttpState, parts: &Parts) -> Response {
             );
             back(s, "unavailable", &[clear_flow])
         }
+        Err(_) => back(s, "failed", &[clear_flow]),
+    }
+}
+
+/// The end of a round trip to Google (the back office only): the token endpoint, the key set, the
+/// checks of the id token, and the one-time code of this browser.
+#[allow(clippy::too_many_arguments)]
+fn google_ending(
+    s: &HttpState,
+    api: &dyn SsoApi,
+    rt: &obop_connectors::Runtime,
+    ip: &str,
+    code: &str,
+    redirect_uri: &str,
+    verifier: &str,
+    nonce: &str,
+    clear_flow: String,
+) -> Response {
+    let identity = google_callback_leg(api.google_leg()).and_then(|g| {
+        let id_token = redeem(s, rt, &g.leg, &g.endpoints, code, redirect_uri, verifier)?;
+        verify_with_refetch(
+            |force| {
+                s.google
+                    .jwks(rt, &*s.shared.backend, &g.leg, &g.endpoints, force)
+            },
+            |jwks| api.google_verify(&id_token, jwks, nonce),
+            || s.google.forget_jwks(),
+        )
+    });
+    let identity = match identity {
+        Ok(i) => i,
+        Err(r) => return back(s, r.of_google().log(api, ip), &[clear_flow]),
+    };
+    let done = hex(&random::<32>());
+    match api.google_begin(&identity, &done) {
+        Ok(one_time) => with_cookies(
+            see_other(&format!("{}#oidc={one_time}", s.sso_return())),
+            &[
+                clear_flow,
+                set_cookie(DONE_COOKIE, &done, DONE_SECS, secure_of(redirect_uri)),
+            ],
+        ),
+        Err(SsoError::Unavailable(m)) => {
+            api.audit_throttled(
+                ip,
+                "oidc_error",
+                AnonLine::Begin,
+                &format!("Google: callback: {m}"),
+            );
+            back(s, "unavailable", &[clear_flow])
+        }
+        // The reason is in the log already.
         Err(_) => back(s, "failed", &[clear_flow]),
     }
 }
@@ -1200,7 +1386,7 @@ fn exchange_blocking(s: &HttpState, parts: &Parts, body: &[u8]) -> Response {
             StatusCode::TOO_MANY_REQUESTS,
             "too many attempts, try again in a minute",
             "rate_limited",
-            "Wait a minute and sign in with Microsoft again.",
+            "Wait a minute and sign in again.",
         )
     } else {
         exchange_inner(s, parts, body)
@@ -1215,7 +1401,7 @@ fn exchange_inner(s: &HttpState, parts: &Parts, body: &[u8]) -> Response {
     let failed = || {
         api_error(
             StatusCode::UNAUTHORIZED,
-            "the sign-in with Microsoft could not be completed",
+            "the sign-in could not be completed",
             "sso_failed",
             "Start the sign-in again.",
         )

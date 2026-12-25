@@ -61,6 +61,13 @@ pub const USAGE: &str = "usage: obop <command>
                                                 the grant list (D106): which groups the accounts of a sign-in address get. A change
                                                 applies at once and at every sign-in; it only takes groups the list gave. Import
                                                 replaces the list (columns email, groups; one bad row changes nothing)
+  admin sso google status | clear               Sign in with Google (D125): show the client and the connected accounts, or remove
+                                                the client
+  admin sso google configure --client-id ID [--secret-stdin] [--domains LIST] [--enabled|--disabled]
+                                                set the Google OAuth client (secret from stdin); LIST limits it to Google Workspace
+                                                domains, - allows every connected account
+  admin sso google bind USER EMAIL | unbind USER
+                                                connect an existing account to a person's Google address, or disconnect it
   admin brand status                            the instance branding (name, slug, logo, a title and a message per language, and the
                                                 title, logo address, accent and tab icon of the public shop): what is in force and
                                                 where each value comes from, the titles and messages that are stored, and any

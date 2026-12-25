@@ -240,6 +240,134 @@ pub fn sso_clear(o: &Opts) -> Exit {
     Ok(())
 }
 
+/// `obop admin sso google configure --client-id ID [--secret-stdin] [--domains a,b|-]
+/// [--enabled|--disabled]` (D125). The client secret is read from stdin, never from an argument.
+pub fn google_configure(
+    o: &Opts,
+    client_id: Option<&str>,
+    secret_stdin: bool,
+    domains: Option<&str>,
+    enabled: Option<bool>,
+) -> Exit {
+    let client_id = client_id
+        .ok_or_else(|| fail("give --client-id (the client id of the Google OAuth client)"))?;
+    let secret = if secret_stdin {
+        eprintln!("client secret of the Google OAuth client, then Enter:");
+        let mut line = String::new();
+        std::io::stdin()
+            .read_line(&mut line)
+            .map_err(|e| fail(&e.to_string()))?;
+        Some(line.trim_end_matches(['\r', '\n']).to_string())
+    } else {
+        None
+    };
+    let mut change = obop_commands::GoogleSsoChange::of(client_id);
+    change.client_secret = secret;
+    change.enabled = enabled;
+    // `-` is the empty list: every connected Google account.
+    change.allowed_domains = domains.map(|d| {
+        d.split([',', ';', '|', ' '])
+            .map(str::trim)
+            .filter(|x| !x.is_empty() && *x != "-")
+            .map(String::from)
+            .collect()
+    });
+    let (_, auth) = accounts_app(o)?;
+    let p = auth
+        .operator_google_configure(&change)
+        .map_err(|e| fail(&e))?;
+    println!(
+        "Google sign-in: client id {}, {}, allowed domains: {}; recorded in the security log",
+        p.client_id,
+        if p.enabled { "enabled" } else { "not enabled" },
+        if p.allowed_domains.is_empty() {
+            "any".to_string()
+        } else {
+            p.allowed_domains.join(", ")
+        }
+    );
+    Ok(())
+}
+
+/// `obop admin sso google status | clear | bind USER EMAIL | unbind USER` (D125).
+pub fn google(o: &Opts, words: &[&str]) -> Exit {
+    let usage = || {
+        fail(
+            "usage: obop admin sso google status | configure --client-id ID [--secret-stdin] [--domains LIST] [--enabled|--disabled] | clear | bind USER EMAIL | unbind USER",
+        )
+    };
+    match words {
+        ["status"] => {
+            let (_, auth) = accounts_app(o)?;
+            let s = auth.operator_google_status().map_err(|e| fail(&e))?;
+            match s["provider"].as_object() {
+                Some(p) => {
+                    let domains: Vec<&str> = p["allowed_domains"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|d| d.as_str())
+                        .collect();
+                    println!(
+                        "provider: Google, client id {}, {}, client secret {}, allowed domains: {}",
+                        p["client_id"].as_str().unwrap_or(""),
+                        if p["enabled"] == true {
+                            "enabled"
+                        } else {
+                            "not enabled"
+                        },
+                        if p["secret_set"] == true {
+                            "stored"
+                        } else {
+                            "not stored"
+                        },
+                        if domains.is_empty() {
+                            "any".to_string()
+                        } else {
+                            domains.join(", ")
+                        }
+                    );
+                }
+                None => println!("provider: Google is not configured"),
+            }
+            for a in s["accounts"].as_array().into_iter().flatten() {
+                println!(
+                    "{:<24} {:<10} {}{}",
+                    a["name"].as_str().unwrap_or(""),
+                    a["state"].as_str().unwrap_or(""),
+                    a["email"].as_str().unwrap_or(""),
+                    if a["passwordless"] == true {
+                        "  (no password of its own)"
+                    } else {
+                        ""
+                    }
+                );
+            }
+        }
+        ["clear"] => {
+            let (_, auth) = accounts_app(o)?;
+            auth.operator_google_clear().map_err(|e| fail(&e))?;
+            println!(
+                "Google sign-in configuration removed (connections stay); recorded in the security log"
+            );
+        }
+        ["bind", user, email] => {
+            let (_, auth) = accounts_app(o)?;
+            let done = auth
+                .operator_google_bind(user, email)
+                .map_err(|e| fail(&e))?;
+            println!("{done}");
+        }
+        ["unbind", user] => {
+            let (_, auth) = accounts_app(o)?;
+            let done = auth.operator_google_unbind(user).map_err(|e| fail(&e))?;
+            println!("{done}");
+        }
+        _ => return Err(usage()),
+    }
+    Ok(())
+}
+
 /// `obop admin sso bind USER OID | unbind USER | only USER on|off`
 pub fn sso_account(o: &Opts, verb: &str, user: &str, arg: Option<&str>) -> Exit {
     let (_, auth) = accounts_app(o)?;

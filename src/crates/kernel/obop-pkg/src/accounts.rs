@@ -48,6 +48,10 @@ pub fn user_account_model() -> ModelDef {
             f("sso_only", "Whether the account signs in with Microsoft only: it has no password or passkey sign-in of its own. Input of set_sso_only (true or false)").kind(FieldKind::Bool),
             FieldDef::new("sso_email", "The sign-in address Microsoft gave at the last open sign-in, which the grant list matches; empty when the open sign-in does not govern the account", DataClass::Internal, false, ADMIN_GROUP),
             FieldDef::new("sso_name", "The name Microsoft gave at the last open sign-in; empty when the open sign-in does not govern the account", DataClass::Internal, false, ADMIN_GROUP),
+            FieldDef::new("email", "Input of bind_google: the address of the person's Google account", DataClass::Internal, false, ADMIN_GROUP),
+            FieldDef::new("google_email", "The Google address the account is connected to or waits for; empty when there is none", DataClass::Internal, false, ADMIN_GROUP),
+            f("google_state", "The Google connection: connected, waiting (for the first sign-in), expired (it waited too long) or empty"),
+            f("passwordless", "Whether the account has no password of its own: it signs in through Google or another provider until an administrator sets it a temporary password").kind(FieldKind::Bool),
         ],
         commands: vec![
             CommandDef::new(
@@ -95,6 +99,18 @@ pub fn user_account_model() -> ModelDef {
             CommandDef::new(
                 "set_sso_only",
                 "Make an account sign in with Microsoft only (it then refuses its password and its passkey on their own), or turn that off again. Give id and sso_only (true or false). Needs the account bound, to have signed in once with the button after it was bound (that proves the object id; the log line oidc_login says whether Microsoft reported a second factor, which is not checked here), and at least two other administrators who still sign in locally with a second factor. Ends the account's sessions",
+                ADMIN_GROUP,
+            )
+            .approval(),
+            CommandDef::new(
+                "bind_google",
+                "Connect an existing account to a person's Google address so that they can sign in with Google. Give id and email. The first sign-in with that address within 14 days completes the connection; a temporary password the person never changed is then removed. Creates no account and gives no permission",
+                ADMIN_GROUP,
+            )
+            .approval(),
+            CommandDef::new(
+                "unbind_google",
+                "Disconnect an account from Google and end its sessions. An account without a password then needs a temporary one to sign in. Give id",
                 ADMIN_GROUP,
             )
             .approval(),
@@ -172,6 +188,9 @@ fn row(u: &serde_json::Value) -> Value {
         ("sso_oid", s(u["sso_oid"].as_str().unwrap_or(""))),
         ("sso_email", s(u["sso_email"].as_str().unwrap_or(""))),
         ("sso_name", s(u["sso_name"].as_str().unwrap_or(""))),
+        ("google_email", s(u["google_email"].as_str().unwrap_or(""))),
+        ("google_state", s(u["google_state"].as_str().unwrap_or(""))),
+        ("passwordless", b("passwordless")),
     ])
 }
 
@@ -375,6 +394,31 @@ pub fn register_accounts(d: &Arc<Dispatcher>, auth: Arc<dyn Authenticator>) {
             };
             crate::sso::api(auth)?
                 .set_sso_only(&admin, id, on)
+                .map_err(crate::sso::msg)?;
+            user_row(auth, &admin, id)
+        }),
+    );
+    reg(
+        "bind_google",
+        Box::new(|auth, _, v| {
+            let x = input(v)?;
+            let admin = acting(auth, x)?;
+            let id = text(x, "id").ok_or("missing id")?;
+            let email = text(x, "email").ok_or("missing email (the person's Google address)")?;
+            crate::sso::api(auth)?
+                .google_bind(&admin, id, email)
+                .map_err(crate::sso::msg)?;
+            user_row(auth, &admin, id)
+        }),
+    );
+    reg(
+        "unbind_google",
+        Box::new(|auth, _, v| {
+            let x = input(v)?;
+            let admin = acting(auth, x)?;
+            let id = text(x, "id").ok_or("missing id")?;
+            crate::sso::api(auth)?
+                .google_unbind(&admin, id)
                 .map_err(crate::sso::msg)?;
             user_row(auth, &admin, id)
         }),
