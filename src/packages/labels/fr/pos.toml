@@ -131,7 +131,7 @@ description = "Le client, s’il a été identifié"
 
 [labels.fr.model.pos_order.field.tax_total]
 label = "Total des taxes"
-description = "Taxes comprises dans le total (dans la plus petite unité de la devise)"
+description = "Taxes comprises dans le total, calculées à partir des lignes ; vide tant qu’une ligne n’a pas de taux, sauf pour les ventes antérieures, qui gardent le montant saisi à la main (dans la plus petite unité de la devise)"
 
 [labels.fr.model.pos_order.field.total]
 label = "Total"
@@ -163,7 +163,7 @@ confirm = "Annuler cette vente ? Elle garde son numéro de ticket et ne pourra 
 
 [labels.fr.model.pos_order.action.refund]
 label = "Rembourser"
-description = "Rembourse une vente payée au client (responsable uniquement)"
+description = "Rembourse une vente payée au client (responsable uniquement) ; crée par ligne un mouvement de stock de retour en brouillon, que l’entrepôt valide quand la marchandise est revenue ou annule sinon (nécessite le groupe inventory.user)"
 confirm = "Rembourser cette vente au client ?"
 done = "Vente remboursée"
 
@@ -281,3 +281,30 @@ label = "Comptage de caisse"
 
 [labels.fr.model.pos_session.filter.open]
 label = "Ouvertes"
+
+[labels.fr.model.pos_config.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe compris dans les prix de cette caisse, en points de base : 2500 signifie 25,00 pour cent ; les sessions ouvertes à partir de maintenant le reprennent, ainsi que chaque ligne qu’on y vend"
+
+[labels.fr.model.pos_order.field.entered_tax_total]
+label = "Taxe saisie à la main"
+description = "Taxe saisie à la main sur une vente faite avant que la taxe soit calculée à partir des lignes (dans la plus petite unité de la devise)"
+
+[labels.fr.model.pos_order_line.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe compris dans le prix, en points de base : 2500 signifie 25,00 pour cent ; sans indication, le taux de la session de la vente"
+
+[labels.fr.model.pos_order_line.field.tax]
+label = "Taxe"
+description = "Taxe comprise dans le total de la ligne à son taux (dans la plus petite unité de la devise) ; vide sans taux"
+
+[labels.fr.model.pos_session.action.close.assert.no_open_sales]
+message = "Des ventes de cette session ne sont pas terminées : terminez-les ou annulez-les avant de clôturer"
+
+[labels.fr.model.pos_session.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe compris dans les prix, en points de base, repris de la caisse à l’ouverture de la session ; les lignes vendues dans la session le reprennent"
+
+[labels.fr.model.pos_order.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe de la session, en points de base ; une ligne le reprend sauf si elle en indique un autre"

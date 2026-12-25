@@ -131,7 +131,7 @@ description = "Asiakas, jos hänet tunnistettiin"
 
 [labels.fi.model.pos_order.field.tax_total]
 label = "Verot yhteensä"
-description = "Loppusummaan sisältyvä vero (valuutan pienimmässä yksikössä)"
+description = "Loppusummaan sisältyvä vero, laskettu riveistä; tyhjä, kunnes jokaisella rivillä on verokanta, paitsi aiemmissa myynneissä, joihin jää käsin syötetty luku (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.pos_order.field.total]
 label = "Yhteensä"
@@ -163,7 +163,7 @@ confirm = "Peruutetaanko tämä myynti? Se säilyttää kuittinumeronsa, eikä s
 
 [labels.fi.model.pos_order.action.refund]
 label = "Hyvitä"
-description = "Hyvitä maksettu myynti asiakkaalle (vain pääkäyttäjä)"
+description = "Hyvitä maksettu myynti asiakkaalle (vain pääkäyttäjä); luo riviä kohden varastotapahtuman luonnoksen takaisin, jonka varasto vahvistaa, kun tavara on palannut, tai peruuttaa, kun ei (vaatii ryhmän inventory.user)"
 confirm = "Hyvitetäänkö tämä myynti asiakkaalle?"
 done = "Myynti hyvitetty"
 
@@ -281,3 +281,30 @@ label = "Kassan laskenta"
 
 [labels.fi.model.pos_session.filter.open]
 label = "Avoimet"
+
+[labels.fi.model.pos_config.field.tax_rate_bp]
+label = "Verokanta"
+description = "Tämän kassan hintoihin sisältyvä verokanta peruspisteinä: 2500 tarkoittaa 25,00 prosenttia; tästä lähtien avattavat kassavuorot ja jokainen niissä myyty rivi saavat sen"
+
+[labels.fi.model.pos_order.field.entered_tax_total]
+label = "Käsin syötetty vero"
+description = "Käsin syötetty vero myynnissä ajalta ennen kuin vero laskettiin riveistä (valuutan pienimmässä yksikössä)"
+
+[labels.fi.model.pos_order_line.field.tax_rate_bp]
+label = "Verokanta"
+description = "Hintaan sisältyvä verokanta peruspisteinä: 2500 tarkoittaa 25,00 prosenttia; ellei annettu, myynnin kassavuoron verokanta"
+
+[labels.fi.model.pos_order_line.field.tax]
+label = "Vero"
+description = "Rivin summaan sisältyvä vero rivin verokannalla (valuutan pienimmässä yksikössä); tyhjä ilman verokantaa"
+
+[labels.fi.model.pos_session.action.close.assert.no_open_sales]
+message = "Vuorossa on keskeneräisiä myyntejä: viimeistele tai peruuta ne ennen sulkemista"
+
+[labels.fi.model.pos_session.field.tax_rate_bp]
+label = "Verokanta"
+description = "Hintoihin sisältyvä verokanta peruspisteinä, otettu kassalta vuoron avautuessa; vuorossa myydyt rivit saavat sen"
+
+[labels.fi.model.pos_order.field.tax_rate_bp]
+label = "Verokanta"
+description = "Vuoron verokanta peruspisteinä; rivi saa sen, ellei sillä ole omaa"

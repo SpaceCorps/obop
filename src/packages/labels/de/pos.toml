@@ -131,7 +131,7 @@ description = "Der Kunde, falls er erfasst wurde"
 
 [labels.de.model.pos_order.field.tax_total]
 label = "Steuerbetrag"
-description = "In der Gesamtsumme enthaltene Steuer (kleinste Währungseinheit)"
+description = "In der Gesamtsumme enthaltene Steuer, aus den Positionen berechnet; leer, solange eine Position keinen Steuersatz hat, außer bei Verkäufen von vorher, die den von Hand erfassten Betrag behalten (kleinste Währungseinheit)"
 
 [labels.de.model.pos_order.field.total]
 label = "Gesamt"
@@ -163,7 +163,7 @@ confirm = "Diesen Verkauf stornieren? Er behält seine Belegnummer und kann dana
 
 [labels.de.model.pos_order.action.refund]
 label = "Erstatten"
-description = "Einen bezahlten Verkauf dem Kunden erstatten (nur Manager)"
+description = "Einen bezahlten Verkauf dem Kunden erstatten (nur Manager); erzeugt je Position eine Lagerbewegung zurück im Entwurf, die das Lager bucht, wenn die Ware zurück ist, oder storniert, wenn nicht (braucht die Gruppe inventory.user)"
 confirm = "Diesen Verkauf dem Kunden erstatten?"
 done = "Verkauf erstattet"
 
@@ -281,3 +281,30 @@ label = "Kassensturz"
 
 [labels.de.model.pos_session.filter.open]
 label = "Offen"
+
+[labels.de.model.pos_config.field.tax_rate_bp]
+label = "Steuersatz"
+description = "In den Preisen dieser Kasse enthaltener Steuersatz in Basispunkten: 2500 bedeutet 25,00 Prozent; ab jetzt eröffnete Sitzungen übernehmen ihn, und jede darin verkaufte Position"
+
+[labels.de.model.pos_order.field.entered_tax_total]
+label = "Von Hand erfasste Steuer"
+description = "Von Hand erfasste Steuer eines Verkaufs aus der Zeit, bevor die Steuer aus den Positionen berechnet wurde (kleinste Währungseinheit)"
+
+[labels.de.model.pos_order_line.field.tax_rate_bp]
+label = "Steuersatz"
+description = "Im Preis enthaltener Steuersatz in Basispunkten: 2500 bedeutet 25,00 Prozent; ohne Angabe der Steuersatz der Sitzung des Verkaufs"
+
+[labels.de.model.pos_order_line.field.tax]
+label = "Steuer"
+description = "In der Positionssumme enthaltene Steuer zum Steuersatz der Position (kleinste Währungseinheit); leer ohne Steuersatz"
+
+[labels.de.model.pos_session.action.close.assert.no_open_sales]
+message = "Diese Sitzung hat noch offene Verkäufe: Schließen Sie sie ab oder stornieren Sie sie, bevor Sie die Sitzung abschließen"
+
+[labels.de.model.pos_session.field.tax_rate_bp]
+label = "Steuersatz"
+description = "Im Preis enthaltener Steuersatz in Basispunkten, beim Eröffnen der Sitzung von der Kasse übernommen; die darin verkauften Positionen übernehmen ihn"
+
+[labels.de.model.pos_order.field.tax_rate_bp]
+label = "Steuersatz"
+description = "Steuersatz der Sitzung in Basispunkten; eine Position übernimmt ihn, sofern sie keinen eigenen angibt"

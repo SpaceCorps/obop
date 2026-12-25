@@ -13,6 +13,7 @@ base.workspace = true
 product.workspace = true
 obop-commands.workspace = true
 obop-connectors.workspace = true
+obop-finance.workspace = true
 obop-payments.workspace = true
 obop-pkg.workspace = true
 obop-registry.workspace = true

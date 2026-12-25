@@ -136,7 +136,7 @@ fn the_expected_cash_and_the_difference_are_computed_from_the_paid_sales() {
     f.sale(&s, 2, &[("cash", 3_000), ("card", 2_000)], true);
     f.sale(&s, 1, &[("cash", 2_500)], true);
     // Neither an unpaid sale nor a cancelled one counts.
-    f.sale(&s, 1, &[("cash", 2_500)], false);
+    let unpaid = f.sale(&s, 1, &[("cash", 2_500)], false);
     let cancelled = f.sale(&s, 1, &[("cash", 2_500)], false);
     ok(&f.a, "pos_order.cancel", json!({"id": cancelled}));
     let got = ok(&f.a, "pos_session.get", json!({"id": s}));
@@ -159,6 +159,10 @@ fn the_expected_cash_and_the_difference_are_computed_from_the_paid_sales() {
     );
     let got = ok(&f.a, "pos_session.get", json!({"id": s}));
     assert_eq!(got["cash_difference"], json!(-500));
+    // A session closes only when none of its sales is unfinished.
+    let e = run(&f.a, "pos_session.close", json!({"id": s})).unwrap_err();
+    assert!(e.contains("not finished"), "{e}");
+    ok(&f.a, "pos_order.cancel", json!({"id": unpaid}));
     let e = run(&f.a, "pos_session.close", json!({"id": s})).unwrap_err();
     assert!(e.contains("cash difference is not explained"), "{e}");
     ok(

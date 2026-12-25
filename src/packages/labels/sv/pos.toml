@@ -131,7 +131,7 @@ description = "Kunden, när den är känd"
 
 [labels.sv.model.pos_order.field.tax_total]
 label = "Moms"
-description = "Moms som ingår i totalbeloppet (valutans minsta enhet)"
+description = "Moms som ingår i totalbeloppet, uträknad från raderna; tom så länge en rad saknar momssats, utom för tidigare försäljningar, som behåller beloppet som fylldes i för hand (valutans minsta enhet)"
 
 [labels.sv.model.pos_order.field.total]
 label = "Totalt"
@@ -163,7 +163,7 @@ confirm = "Makulera den här försäljningen? Den behåller sitt kvittonummer oc
 
 [labels.sv.model.pos_order.action.refund]
 label = "Återbetala"
-description = "Återbetala en betald försäljning till kunden (endast ansvarig)"
+description = "Återbetala en betald försäljning till kunden (endast ansvarig); skapar för varje rad ett utkast till lagerrörelse tillbaka, som lagret bekräftar när varorna är tillbaka eller annullerar annars (kräver gruppen inventory.user)"
 confirm = "Återbetala den här försäljningen till kunden?"
 done = "Försäljningen återbetald"
 
@@ -281,3 +281,30 @@ label = "Kassaräkning"
 
 [labels.sv.model.pos_session.filter.open]
 label = "Öppna pass"
+
+[labels.sv.model.pos_config.field.tax_rate_bp]
+label = "Momssats"
+description = "Momssatsen som ingår i den här kassans priser, i baspunkter: 2500 betyder 25,00 procent; kassapass som öppnas från och med nu får den, liksom varje rad som säljs i dem"
+
+[labels.sv.model.pos_order.field.entered_tax_total]
+label = "Moms ifylld för hand"
+description = "Moms som fylldes i för hand på en försäljning från tiden innan momsen räknades ut från raderna (valutans minsta enhet)"
+
+[labels.sv.model.pos_order_line.field.tax_rate_bp]
+label = "Momssats"
+description = "Momssatsen som ingår i priset, i baspunkter: 2500 betyder 25,00 procent; försäljningens kassapass momssats om inget anges"
+
+[labels.sv.model.pos_order_line.field.tax]
+label = "Moms"
+description = "Moms som ingår i radens belopp enligt radens momssats (valutans minsta enhet); tom utan momssats"
+
+[labels.sv.model.pos_session.action.close.assert.no_open_sales]
+message = "Passet har oavslutade försäljningar: avsluta eller annullera dem innan du stänger"
+
+[labels.sv.model.pos_session.field.tax_rate_bp]
+label = "Momssats"
+description = "Momssatsen som ingår i priserna, i baspunkter, hämtad från kassan när passet öppnades; raderna som säljs i passet får den"
+
+[labels.sv.model.pos_order.field.tax_rate_bp]
+label = "Momssats"
+description = "Passets momssats i baspunkter; en rad får den om den inte anger en egen"

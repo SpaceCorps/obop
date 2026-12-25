@@ -131,7 +131,7 @@ description = "Klient, jeśli jest znany"
 
 [labels.pl.model.pos_order.field.tax_total]
 label = "Kwota podatku"
-description = "Podatek zawarty w sumie (w najmniejszych jednostkach waluty)"
+description = "Podatek zawarty w sumie, wyliczany z pozycji; pusty, dopóki pozycja nie ma stawki, z wyjątkiem wcześniejszych sprzedaży, które zachowują kwotę wpisaną ręcznie (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.pos_order.field.total]
 label = "Razem"
@@ -163,7 +163,7 @@ confirm = "Anulować tę sprzedaż? Zachowa numer paragonu i potem nie będzie m
 
 [labels.pl.model.pos_order.action.refund]
 label = "Zwróć środki"
-description = "Zwraca klientowi środki za opłaconą sprzedaż (tylko kierownik)"
+description = "Zwraca klientowi środki za opłaconą sprzedaż (tylko kierownik); dla każdej pozycji tworzy roboczy ruch magazynowy z powrotem, który magazyn realizuje, gdy towar wrócił, albo anuluje, gdy nie (wymaga grupy inventory.user)"
 confirm = "Zwrócić klientowi środki za tę sprzedaż?"
 done = "Zwrócono środki"
 
@@ -281,3 +281,30 @@ label = "Liczenie gotówki"
 
 [labels.pl.model.pos_session.filter.open]
 label = "Otwarte"
+
+[labels.pl.model.pos_config.field.tax_rate_bp]
+label = "Stawka podatku"
+description = "Stawka podatku zawarta w cenach tej kasy, w punktach bazowych: 2500 oznacza 25,00 procent; przejmują ją sesje otwierane od teraz oraz każda pozycja w nich sprzedana"
+
+[labels.pl.model.pos_order.field.entered_tax_total]
+label = "Podatek wpisany ręcznie"
+description = "Podatek wpisany ręcznie przy sprzedaży sprzed wyliczania podatku z pozycji (w najmniejszych jednostkach waluty)"
+
+[labels.pl.model.pos_order_line.field.tax_rate_bp]
+label = "Stawka podatku"
+description = "Stawka podatku zawarta w cenie, w punktach bazowych: 2500 oznacza 25,00 procent; bez podania obowiązuje stawka sesji sprzedaży"
+
+[labels.pl.model.pos_order_line.field.tax]
+label = "Podatek"
+description = "Podatek zawarty w sumie pozycji według jej stawki (w najmniejszych jednostkach waluty); pusty bez stawki"
+
+[labels.pl.model.pos_session.action.close.assert.no_open_sales]
+message = "Nie wszystkie sprzedaże tej sesji są zakończone: dokończ je lub anuluj przed zamknięciem"
+
+[labels.pl.model.pos_session.field.tax_rate_bp]
+label = "Stawka podatku"
+description = "Stawka podatku zawarta w cenach, w punktach bazowych, przejęta z kasy przy otwarciu sesji; przejmują ją pozycje sprzedane w sesji"
+
+[labels.pl.model.pos_order.field.tax_rate_bp]
+label = "Stawka podatku"
+description = "Stawka podatku sesji, w punktach bazowych; pozycja ją przejmuje, o ile nie podaje własnej"

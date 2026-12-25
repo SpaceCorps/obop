@@ -2,7 +2,7 @@
 id = "pos"
 version = "0.8.0"
 name = "Point of Sale"
-description = "Shop tills: a point-of-sale configuration, sessions that are opened and closed, orders with lines, and payment lines per method. A refund and the closing of a session need a human approval from a manager; agents may only propose them. Line subtotals and the order total are computed from the lines, receipts get a gapless yearly number, and paying is refused until the payments cover the total; change is still entered; the expected cash and the cash difference of a session are computed from its paid sales, and the cash control and refund settings of a point of sale are only recorded: nothing checks them. Paying also creates a draft stock move per line from the stock location of the till, for the warehouse to validate. A new session proposes the cash counted when the till last closed. Card numbers must never be stored; keep only the payment provider's reference. Needs the Products package."
+description = "Shop tills: a point-of-sale configuration, sessions that are opened and closed, orders with lines, and payment lines per method. A refund and the closing of a session need a human approval from a manager; agents may only propose them. Line subtotals and the order total are computed from the lines, receipts get a gapless yearly number, and paying is refused until the payments cover the total; change is still entered; the expected cash and the cash difference of a session are computed from its paid sales, and the cash control and refund settings of a point of sale are only recorded: nothing checks them. Paying also creates a draft stock move per line from the stock location of the till, for the warehouse to validate, and a refund a draft move back. A till has one open session at a time, and a session closes only when none of its sales is unfinished. A new session proposes the cash counted when the till last closed. Card numbers must never be stored; keep only the payment provider's reference. Needs the Products package."
 author = "SpaceCorps"
 summary = "Shop tills: sessions, orders with lines and payments. Refunds and closing need approval."
 license = "Apache-2.0"
@@ -12,13 +12,13 @@ keywords = ["pos", "retail", "till"]
 categories = ["sales"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.8.0: a sale only sells: a line has at least one unit, no price below zero and at most 100 percent off, a payment brings money in, and a sale with a total below zero is not paid (values already stored are kept). A till sells in the instance currency, the one product prices are in; sessions, sales and payments now keep their currency and their amounts are shown in it (filled in for existing sessions). 0.7.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.2: a refund writes the session whose drawer pays it out (Refunded in session) together with the refund, in one write, instead of just after it. 0.7.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.0: a cash sale refunded after its session closed is paid out of the session open at its till then, and that session expects that much less cash (Refunded in session); with no session open at the till such a refund is refused. 0.6.0: A till has a stock location, and its sessions and sales take it, so a paid sale moves stock. The expected cash of a session is computed on the server (opening cash plus the cash payments of its paid sales) and so is the cash difference once the closing cash is counted; closing keeps the expected cash, so refunding one of its sales later does not change a closed session (the expected cash entered by earlier versions is kept the same way). A new session opens with the cash counted when its till last closed (the till's usual opening cash when it never closed), and closing stamps the closing instant. The app opens on Sessions; a till is called a till and sits under Configuration. A new session starts today, for you, with the till's opening cash; a new sale goes to the one open session, dated today; a line takes the product's name and price. Closing a session stamps the closing day. A paid, refunded or cancelled sale, its lines and its payments can no longer be changed, and neither can a closed session except its note. A session whose counted cash differs from the expected cash closes only with a note that explains the difference."
+changelog = "0.8.0: a sale only sells: a line has at least one unit, no price below zero and at most 100 percent off, a payment brings money in, and a sale with a total below zero is not paid (values already stored are kept). A till sells in the instance currency, the one product prices are in; sessions, sales and payments now keep their currency and their amounts are shown in it (filled in for existing sessions). A till has one open session at a time; a session closes only when none of its sales is unfinished, and a sale of a closed session is no longer paid. A paid sale writes its stock moves as deliveries named after the receipt, and a refund writes the matching receipts back for the warehouse to validate or cancel (refunding now needs the inventory.user group). A till can hold the tax rate included in its prices; each line takes it and the tax of a sale is computed from its lines, so it is no longer typed by hand (the figure typed on earlier sales is kept). Needs Inventory 0.5 or later. 0.7.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.2: a refund writes the session whose drawer pays it out (Refunded in session) together with the refund, in one write, instead of just after it. 0.7.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.0: a cash sale refunded after its session closed is paid out of the session open at its till then, and that session expects that much less cash (Refunded in session); with no session open at the till such a refund is refused. 0.6.0: A till has a stock location, and its sessions and sales take it, so a paid sale moves stock. The expected cash of a session is computed on the server (opening cash plus the cash payments of its paid sales) and so is the cash difference once the closing cash is counted; closing keeps the expected cash, so refunding one of its sales later does not change a closed session (the expected cash entered by earlier versions is kept the same way). A new session opens with the cash counted when its till last closed (the till's usual opening cash when it never closed), and closing stamps the closing instant. The app opens on Sessions; a till is called a till and sits under Configuration. A new session starts today, for you, with the till's opening cash; a new sale goes to the one open session, dated today; a line takes the product's name and price. Closing a session stamps the closing day. A paid, refunded or cancelled sale, its lines and its payments can no longer be changed, and neither can a closed session except its note. A session whose counted cash differs from the expected cash closes only with a note that explains the difference."
 home = "pos_session"
 
 [module.dependencies]
 base = "^0.2"
 product = "^0.2"
-inventory = ">=0.3, <1"
+inventory = ">=0.5, <1"
 
 [[model]]
 name = "pos_config"
@@ -66,6 +66,17 @@ write_group = "pos.manager"
   [model.field.ui]
   aggregate = "none"
   currency_from = "currency"
+
+  [[model.field]]
+  name = "tax_rate_bp"
+  description = "Tax rate included in the prices of this till, in basis points: 2500 means 25.00 percent; sessions opened from now on take it, and so does every line sold in them"
+  class = "none"
+  kind = "number"
+  min = 0
+  max = 10000
+  [model.field.ui]
+  display = "percent_bp"
+  aggregate = "none"
 
   [[model.field]]
   name = "stock_location_id"
@@ -136,6 +147,17 @@ write_group = "pos.user"
   class = "none"
   readonly = true
   fill_from = "config_id.currency"
+
+  [[model.field]]
+  name = "tax_rate_bp"
+  description = "Tax rate included in the prices, in basis points, taken from the till when the session opened; the lines sold in the session take it"
+  class = "none"
+  kind = "number"
+  readonly = true
+  fill_from = "config_id.tax_rate_bp"
+  [model.field.ui]
+  display = "percent_bp"
+  aggregate = "none"
 
   [[model.field]]
   name = "cashier"
@@ -248,7 +270,7 @@ write_group = "pos.user"
   to = "closed"
   group = "pos.manager"
   approval = true
-  assert = [{ expr = "cash_difference == 0 || is_set(note)", message = "The cash difference is not explained: give the reason in the note before closing", key = "difference_explained" }]
+  assert = [{ expr = 'count(pos_order[session_id] where state == "draft") == 0', message = "Sales of this session are not finished: complete or cancel them before closing", key = "no_open_sales" }, { expr = "cash_difference == 0 || is_set(note)", message = "The cash difference is not explained: give the reason in the note before closing", key = "difference_explained" }]
   [model.action.ui]
   primary = true
   confirm = "Close this session? Count the cash in the drawer first; a closed session cannot be changed."
@@ -319,6 +341,17 @@ write_group = "pos.user"
   fill_from = "session_id.currency"
 
   [[model.field]]
+  name = "tax_rate_bp"
+  description = "Tax rate of the session, in basis points; a line takes it unless it gives its own"
+  class = "none"
+  kind = "number"
+  readonly = true
+  fill_from = "session_id.tax_rate_bp"
+  [model.field.ui]
+  display = "percent_bp"
+  aggregate = "none"
+
+  [[model.field]]
   name = "receipt_number"
   description = "Number printed on the receipt, such as R-2026-000042: a gapless series that starts again each year, assigned when the sale is created"
   class = "none"
@@ -350,10 +383,22 @@ write_group = "pos.user"
   to = "party"
 
   [[model.field]]
-  name = "tax_total"
-  description = "Tax included in the total (minor currency units)"
+  name = "entered_tax_total"
+  description = "Tax typed by hand on a sale made before tax was computed from the lines (minor currency units)"
   class = "none"
   kind = "money"
+  readonly = true
+  [model.field.ui]
+  currency_from = "currency"
+
+  [[model.field]]
+  name = "tax_total"
+  description = "Tax included in the total, computed from the lines; empty while a line has no tax rate, except for sales made before tax was computed, which keep the figure typed by hand (minor currency units)"
+  class = "none"
+  kind = "money"
+  computed = "if(count(lines where !is_set(tax_rate_bp)) > 0, entered_tax_total, sum(lines.tax))"
+  [model.field.ui]
+  currency_from = "currency"
 
   [[model.field]]
   name = "total"
@@ -413,7 +458,7 @@ write_group = "pos.user"
     model = "inventory_move"
     for_each = "lines"
     when = "is_set(stock_location_id)"
-    map = { product_id = "$line.product_id", from_location_id = "$self.stock_location_id", quantity = "$line.quantity", scheduled_on = "$self.ordered_on" }
+    map = { product_id = "$line.product_id", from_location_id = "$self.stock_location_id", quantity = "$line.quantity", scheduled_on = "$self.ordered_on", kind = "delivery", origin = "$self.receipt_number" }
 
   [[model.action]]
   name = "cancel"
@@ -427,7 +472,7 @@ write_group = "pos.user"
 
   [[model.action]]
   name = "refund"
-  description = "Refund a paid sale to the customer (manager only)"
+  description = "Refund a paid sale to the customer (manager only); creates a draft stock move back per line, for the warehouse to validate when the goods are back or cancel when they are not (needs the inventory.user group)"
   field = "state"
   from = "paid"
   to = "refunded"
@@ -438,6 +483,13 @@ write_group = "pos.user"
   confirm = "Refund this sale to the customer?"
   done = "Sale refunded"
 
+    [[model.action.effect]]
+    kind = "create"
+    model = "inventory_move"
+    for_each = "lines"
+    when = "is_set(stock_location_id)"
+    map = { product_id = "$line.product_id", to_location_id = "$self.stock_location_id", quantity = "$line.quantity", scheduled_on = "$today", kind = "receipt", origin = "$self.receipt_number" }
+
 [[model]]
 name = "pos_order_line"
 description = "One product line of a sale"
@@ -446,7 +498,7 @@ write_group = "pos.user"
 
   [model.ui]
   title = "{product_id} × {quantity}"
-  list = ["product_id", "description", "quantity", "unit_price", "discount_bp", "subtotal"]
+  list = ["product_id", "description", "quantity", "unit_price", "discount_bp", "tax_rate_bp", "subtotal"]
   quick_create = ["product_id", "quantity"]
   menu = "hidden"
 
@@ -508,11 +560,32 @@ write_group = "pos.user"
   aggregate = "none"
 
   [[model.field]]
+  name = "tax_rate_bp"
+  description = "Tax rate included in the price, in basis points: 2500 means 25.00 percent; the rate of the sale's session unless given"
+  class = "none"
+  kind = "number"
+  min = 0
+  max = 10000
+  fill_from = "order_id.tax_rate_bp"
+  [model.field.ui]
+  display = "percent_bp"
+  aggregate = "none"
+
+  [[model.field]]
   name = "subtotal"
   description = "Line total after discount: quantity times unit price, less the discount (minor currency units)"
   class = "none"
   kind = "money"
   computed = "quantity * unit_price * (10000 - discount_bp) / 10000"
+  [model.field.ui]
+  currency_from = "order_id.currency"
+
+  [[model.field]]
+  name = "tax"
+  description = "Tax included in the line total at its tax rate (minor currency units); empty without a rate"
+  class = "none"
+  kind = "money"
+  computed = "if(is_set(tax_rate_bp), subtotal * tax_rate_bp / (10000 + tax_rate_bp), tax_rate_bp)"
   [model.field.ui]
   currency_from = "order_id.currency"
 
@@ -577,6 +650,14 @@ write_group = "pos.user"
   description = "Reference from the card terminal or payment provider; never a card number"
   class = "financial"
   personal_data = true
+
+[[migration]]
+from = "<0.8.0"
+op = "rename_field"
+model = "pos_order"
+field = "tax_total"
+to = "entered_tax_total"
+description = "The tax typed by hand is kept on the sales it was typed on; the tax total is computed from the lines from now on"
 
 [[migration]]
 from = "<0.8.0"
