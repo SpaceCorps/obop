@@ -578,7 +578,7 @@ fn a_purchase_line_takes_the_cost_and_a_received_order_is_frozen() {
         &app,
         &buyer,
         "purchase_order.update",
-        json!({"id": po, "expected_on": "2026-10-01"}),
+        json!({"id": po, "currency": "SEK"}),
         "immutable_record",
     );
     ok(
@@ -594,6 +594,142 @@ fn a_purchase_line_takes_the_cost_and_a_received_order_is_frozen() {
         json!({"id": line, "quantity": 30}),
         "immutable_record",
     );
+}
+
+/// A confirmed order is what was approved: nothing that changes what is owed can be edited, and
+/// only a purchase manager cancels it (an agent proposes). The expected day, the receiving place
+/// and the units that arrived stay open.
+#[test]
+fn a_confirmed_purchase_order_is_fixed_and_an_order_can_be_cancelled_before_it_is_received() {
+    let app = app_with(&["inventory", "purchase"]);
+    let root = admin();
+    let product = id(&ok(
+        &app,
+        &root,
+        "product.create",
+        json!({"name": "Rope", "cost_minor": 100}),
+    ));
+    let party = id(&ok(
+        &app,
+        &root,
+        "party.create",
+        json!({"name": "Seil GmbH"}),
+    ));
+    let vendor = id(&ok(
+        &app,
+        &root,
+        "purchase_vendor.create",
+        json!({ "party_id": party }),
+    ));
+    // An order of 100 ropes, taken as far as the actions say.
+    let order = |actions: &[&str]| {
+        let po = id(&ok(
+            &app,
+            &root,
+            "purchase_order.create",
+            json!({ "vendor_id": vendor }),
+        ));
+        let line = id(&ok(
+            &app,
+            &root,
+            "purchase_order_line.create",
+            json!({"order_id": po, "product_id": product, "quantity": 100}),
+        ));
+        for action in actions {
+            ok(
+                &app,
+                &root,
+                &format!("purchase_order.{action}"),
+                json!({ "id": po }),
+            );
+        }
+        (po, line)
+    };
+
+    let (po, line) = order(&["send", "confirm"]);
+    for (cmd, input) in [
+        (
+            "purchase_order_line.update",
+            json!({"id": line, "quantity": 200}),
+        ),
+        (
+            "purchase_order_line.update",
+            json!({"id": line, "unit_price": 200}),
+        ),
+        (
+            "purchase_order_line.create",
+            json!({"order_id": po, "product_id": product, "quantity": 50}),
+        ),
+        ("purchase_order_line.delete", json!({ "id": line })),
+        (
+            "purchase_order.update",
+            json!({"id": po, "currency": "USD"}),
+        ),
+    ] {
+        refused(&app, &root, cmd, input, "immutable_record");
+    }
+    assert!(run(&app, &root, "purchase_order.delete", json!({ "id": po })).is_err());
+    let dock = location(&app, "receiving");
+    ok(
+        &app,
+        &root,
+        "purchase_order.update",
+        json!({"id": po, "expected_on": "2026-10-01", "receive_location_id": dock}),
+    );
+    ok(
+        &app,
+        &root,
+        "purchase_order_line.update",
+        json!({"id": line, "received_quantity": 90}),
+    );
+    assert_eq!(get(&app, &root, "purchase_order", &po)["total"], 10_000);
+
+    // Cancelling a confirmed order is a manager's step, and an agent only proposes it.
+    let groups: &[&str] = &["purchase.user", "purchase.manager"];
+    let bot = Principal::agent("bot", groups, groups);
+    refused(
+        &app,
+        &bot,
+        "purchase_order.cancel_confirmed",
+        json!({ "id": po }),
+        "ApprovalRequired",
+    );
+    let buyer = user("bea", &["purchase.user"]);
+    assert!(
+        run(
+            &app,
+            &buyer,
+            "purchase_order.cancel_confirmed",
+            json!({ "id": po })
+        )
+        .is_err()
+    );
+    let done = ok(
+        &app,
+        &root,
+        "purchase_order.cancel_confirmed",
+        json!({ "id": po }),
+    );
+    assert_eq!(done["state"], "cancelled");
+    assert_eq!(get(&app, &root, "purchase_order", &po)["received_total"], 0);
+
+    // A sent order is cancelled too, and an update of the state takes the action of its state.
+    let (sent, _) = order(&["send"]);
+    let done = ok(
+        &app,
+        &buyer,
+        "purchase_order.cancel_sent",
+        json!({ "id": sent }),
+    );
+    assert_eq!(done["state"], "cancelled");
+    let (confirmed, _) = order(&["send", "confirm"]);
+    let done = ok(
+        &app,
+        &root,
+        "purchase_order.update",
+        json!({"id": confirmed, "state": "cancelled"}),
+    );
+    assert_eq!(done["state"], "cancelled");
 }
 
 #[test]
@@ -973,7 +1109,12 @@ fn a_short_delivery_receives_what_arrived_and_the_moves_name_the_order() {
         json!({"id": short, "received_quantity": 7}),
     );
     assert_eq!(line["receipt_quantity"], 7);
+    assert_eq!(get(&app, &root, "purchase_order", &po)["received_total"], 0);
     ok(&app, &root, "purchase_order.receive", json!({ "id": po }));
+    // The order shows what was ordered and, beside it, what the goods that came are worth.
+    let received = get(&app, &root, "purchase_order", &po);
+    assert_eq!(received["total"], 6600);
+    assert_eq!(received["received_total"], 5700);
     let moves = ok(
         &app,
         &root,

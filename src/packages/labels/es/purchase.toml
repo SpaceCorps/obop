@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Compras"
-description = "Proveedores, pedidos de compra y líneas de pedido con un flujo de borrador, enviado, confirmado, recibido y cancelado. Un pedido tiene un número de una serie, su total es la suma de sus líneas, y al recibir la mercancía se crea un movimiento de stock en borrador por línea en la ubicación de recepción (el almacén los valida)."
+description = "Proveedores, pedidos de compra y líneas con un flujo de borrador, enviado, confirmado, recibido y cancelado. Un pedido tiene un número de una serie y su total es la suma de sus líneas. Un pedido confirmado queda fijo. Al recibir la mercancía se crea un movimiento de stock en borrador por línea (el almacén los valida) y el pedido recibido muestra el valor de lo que llegó."
 summary = "Proveedores, pedidos de compra y líneas de pedido con un flujo de borrador, enviado, confirmado y recibido."
 
 [labels.es.model.purchase_vendor]
@@ -38,7 +38,7 @@ plural = "Pedidos de compra"
 description = "Una solicitud a un proveedor para que suministre bienes o servicios"
 
 [labels.es.model.purchase_order.guard]
-message = "Un pedido recibido o cancelado no se puede modificar, salvo sus notas."
+message = "Un pedido confirmado, recibido o cancelado no se puede modificar, salvo sus notas, la fecha prevista y la ubicación de recepción."
 
 [labels.es.model.purchase_order.field.reference]
 label = "Referencia del proveedor"
@@ -61,7 +61,7 @@ label = "Moneda"
 description = "Código de moneda ISO 4217, por ejemplo EUR"
 
 [labels.es.model.purchase_order.field.total]
-label = "Total"
+label = "Total pedido"
 description = "Total del pedido: la suma de los importes de las líneas (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.purchase_order.field.notes]
@@ -87,7 +87,7 @@ done = "Marcado como enviado"
 [labels.es.model.purchase_order.action.confirm]
 label = "Confirmar"
 description = "Hacer el pedido en firme al proveedor (solo responsables)"
-confirm = "¿Confirmar este pedido con el proveedor?"
+confirm = "¿Confirmar este pedido con el proveedor? Después no se puede modificar; cancélalo para corregirlo."
 done = "Pedido confirmado"
 
 [labels.es.model.purchase_order.action.receive]
@@ -108,7 +108,7 @@ plural = "Líneas de pedido"
 description = "Un producto o servicio de un pedido de compra"
 
 [labels.es.model.purchase_order_line.guard]
-message = "Las líneas de un pedido recibido o cancelado no se pueden modificar."
+message = "Las líneas de un pedido confirmado, recibido o cancelado no se pueden modificar, salvo las unidades recibidas."
 
 [labels.es.model.purchase_order_line.field.order_id]
 label = "Pedido"
@@ -132,7 +132,7 @@ description = "Precio acordado por unidad (en la unidad mínima de la moneda, po
 
 [labels.es.model.purchase_order_line.field.received_quantity]
 label = "Cantidad recibida"
-description = "Unidades que llegaron, si son menos o más de las pedidas; si está vacío, llegó la cantidad pedida. Indícalas antes de recibir el pedido"
+description = "Unidades que llegaron, si son menos o más de las pedidas; si está vacío, llegó la cantidad pedida. Indícalas cuando llegue la mercancía"
 
 [labels.es.model.purchase_order.field.number]
 label = "Número"
@@ -158,3 +158,23 @@ label = "Por recibir"
 
 [labels.es.model.purchase_order.filter.late]
 label = "Retrasados"
+
+[labels.es.model.purchase_order.field.received_total]
+label = "Total recibido"
+description = "Valor de la mercancía que llegó: unidades recibidas por el precio acordado; 0 hasta que se recibe el pedido"
+
+[labels.es.model.purchase_order.action.cancel_sent]
+label = "Cancelar"
+description = "Cancelar un pedido enviado que no se ha confirmado"
+confirm = "¿Cancelar este pedido?"
+done = "Pedido cancelado"
+
+[labels.es.model.purchase_order.action.cancel_confirmed]
+label = "Cancelar"
+description = "Cancelar un pedido confirmado cuya mercancía no llegó (solo responsables)"
+confirm = "¿Cancelar este pedido confirmado? Avisa también al proveedor: desde aquí no se envía nada."
+done = "Pedido cancelado"
+
+[labels.es.model.purchase_order_line.field.received_amount]
+label = "Importe recibido"
+description = "Unidades recibidas por el precio unitario (en la unidad mínima de la moneda)"

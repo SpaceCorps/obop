@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Inköp"
-description = "Leverantörer, inköpsorder och orderrader med flödet utkast, skickad, bekräftad, mottagen och annullerad. En order har ett nummer ur en serie, dess totalbelopp är summan av raderna, och när varorna tas emot skapas ett lagerrörelseutkast per rad på mottagningsplatsen (lagret bekräftar dem)."
+description = "Leverantörer, inköpsorder och orderrader med flödet utkast, skickad, bekräftad, mottagen och annullerad. En order har ett nummer ur en serie och dess totalbelopp är summan av raderna. En bekräftad order ändras inte. Mottagningen skapar ett lagerrörelseutkast per rad (lagret bekräftar dem), och en mottagen order visar värdet av varorna som kom."
 summary = "Leverantörer, inköpsorder och orderrader med flödet utkast, skickad, bekräftad, mottagen."
 
 [labels.sv.model.purchase_vendor]
@@ -38,7 +38,7 @@ plural = "Inköpsorder"
 description = "En beställning hos en leverantör av varor eller tjänster"
 
 [labels.sv.model.purchase_order.guard]
-message = "En mottagen eller annullerad order kan inte ändras, bara dess anteckningar."
+message = "En bekräftad, mottagen eller annullerad order kan inte ändras, förutom anteckningar, förväntat datum och mottagningsplats."
 
 [labels.sv.model.purchase_order.field.reference]
 label = "Leverantörens offert/referens"
@@ -61,7 +61,7 @@ label = "Valuta"
 description = "Valutakod enligt ISO 4217, till exempel SEK"
 
 [labels.sv.model.purchase_order.field.total]
-label = "Totalt"
+label = "Beställt belopp"
 description = "Orderns totalbelopp: summan av radbeloppen (valutans minsta enhet, till exempel öre)"
 
 [labels.sv.model.purchase_order.field.notes]
@@ -87,7 +87,7 @@ done = "Markerad som skickad"
 [labels.sv.model.purchase_order.action.confirm]
 label = "Bekräfta"
 description = "Gör ordern bindande hos leverantören (endast ansvarig)"
-confirm = "Bekräfta den här ordern med leverantören?"
+confirm = "Bekräfta den här ordern med leverantören? Den kan sedan inte ändras; annullera den för att rätta."
 done = "Ordern bekräftad"
 
 [labels.sv.model.purchase_order.action.receive]
@@ -108,7 +108,7 @@ plural = "Inköpsorderrader"
 description = "En produkt eller tjänst på en inköpsorder"
 
 [labels.sv.model.purchase_order_line.guard]
-message = "Raderna i en mottagen eller annullerad order kan inte ändras."
+message = "Raderna i en bekräftad, mottagen eller annullerad order kan inte ändras, förutom mottaget antal."
 
 [labels.sv.model.purchase_order_line.field.order_id]
 label = "Inköpsorder"
@@ -132,7 +132,7 @@ description = "Överenskommet pris per enhet (valutans minsta enhet, till exempe
 
 [labels.sv.model.purchase_order_line.field.received_quantity]
 label = "Mottaget antal"
-description = "Antal enheter som faktiskt kom, om det skiljer sig från beställningen; tomt betyder att det beställda antalet kom. Ange det innan ordern tas emot"
+description = "Antal enheter som faktiskt kom, om det skiljer sig från beställningen; tomt betyder att det beställda antalet kom. Ange det när varorna kommer"
 
 [labels.sv.model.purchase_order.field.number]
 label = "Nummer"
@@ -158,3 +158,23 @@ label = "Att ta emot"
 
 [labels.sv.model.purchase_order.filter.late]
 label = "Försenade"
+
+[labels.sv.model.purchase_order.field.received_total]
+label = "Mottaget belopp"
+description = "Värdet av varorna som kom: mottaget antal gånger avtalat pris; 0 tills ordern är mottagen"
+
+[labels.sv.model.purchase_order.action.cancel_sent]
+label = "Annullera"
+description = "Annullera en skickad order som inte bekräftats"
+confirm = "Annullera den här ordern?"
+done = "Ordern annullerad"
+
+[labels.sv.model.purchase_order.action.cancel_confirmed]
+label = "Annullera"
+description = "Annullera en bekräftad order vars varor inte kom (endast ansvarig)"
+confirm = "Annullera den bekräftade ordern? Meddela även leverantören: inget skickas härifrån."
+done = "Ordern annullerad"
+
+[labels.sv.model.purchase_order_line.field.received_amount]
+label = "Mottaget radbelopp"
+description = "Mottaget antal gånger à-priset (valutans minsta enhet)"

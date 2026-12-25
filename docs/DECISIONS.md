@@ -2425,6 +2425,10 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `crates/obop/tests/workflows/expense_policy_tests.rs` (`a_submitted_claim_is_changed_only_after_it_is_withdrawn`).
 
+*3. A confirmed purchase order is what was approved.* From `purchase` 0.5.0 a confirmed order and its lines are frozen, except notes, expected day, receiving location and the units that arrived. A sent order can be cancelled, a confirmed one by a purchase manager (an agent only proposes). The ordered total stays the ordered value; a received order shows beside it the value of the units that arrived, and the report keeps the ordered total as its measure. A received order's expected day and receiving location can still be corrected; its stock moves keep where the goods went.
+
+**Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`a_confirmed_purchase_order_is_fixed_and_an_order_can_be_cancelled_before_it_is_received`, `a_short_delivery_receives_what_arrived_and_the_moves_name_the_order`).
+
 ## 3. Contradiction rulings
 
 | # | Topic | Ruling | Authority | Status |
