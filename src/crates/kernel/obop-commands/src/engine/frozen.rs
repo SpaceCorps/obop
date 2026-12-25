@@ -4,7 +4,8 @@
 //! `[model.guard]`, so the rule holds for the generated update and delete, `bulk_create`, the
 //! fields an action `needs`, every effect writer and an action started by an effect, on REST, MCP
 //! and the CLI alike. A refusal is 409 `immutable_record` with a sentence that names the model,
-//! the record, the rule and field names, never a value.
+//! the record, the rule and field names, never a value but the state it is in, and that one only
+//! to a caller who is shown the state field in clear (D40).
 //!
 //! - Whether a record is frozen is decided by the record **as it was when the unit began** (the
 //!   stored row; a record the unit inserted is never frozen). So one action may post a record and
@@ -22,6 +23,8 @@
 //! The pure decisions are `frozen_by`, `merge_refusal` and `delete_refusal`; the reads (the stored
 //! row, the parent, the lock date) are done by the small functions around them.
 
+use super::Actor;
+use super::hints::reads_clear;
 use super::unit::{R, Reads, Unit};
 use crate::errors::{self, code, coded};
 use obop_registry::guard::{CLOSED_OPTION, MAX_GUARD_DEPTH, closed_field};
@@ -63,10 +66,18 @@ fn text<'a>(f: &'a Fields, k: &str) -> Option<&'a str> {
     f.get(k).and_then(J::as_str).filter(|s| !s.is_empty())
 }
 
-/// A state as a refusal may name it: a string of at most 40 characters (D77 Decision 2).
-fn shown_state(v: Option<&J>) -> Option<String> {
-    v.and_then(J::as_str)
-        .filter(|s| s.chars().count() <= 40)
+/// The state `field` of `def` holds in `rec`, as a refusal may name it: a string of at most 40
+/// characters (D77 Decision 2), and only to a caller who is shown the field in clear (D40).
+fn shown_state(def: &ModelDef, field: &str, rec: &Fields) -> Option<String> {
+    let fd = def.fields.iter().find(|f| f.name == field);
+    // Outside a dispatched call there is no caller to keep it from.
+    let shown = SENT_CLEAR.with(|s| match &s.borrow().caller {
+        Some(actor) => fd.is_some_and(|f| reads_clear(actor, f)),
+        None => true,
+    });
+    rec.get(field)
+        .and_then(J::as_str)
+        .filter(|s| shown && s.chars().count() <= 40)
         .map(str::to_string)
 }
 
@@ -173,7 +184,7 @@ pub(crate) fn frozen_by(
             .and_then(J::as_str)
             .is_some_and(|v| s.values.contains(&v))
     {
-        return Ok(Some(Frozen::State(shown_state(rec.get(s.field)))));
+        return Ok(Some(Frozen::State(shown_state(def, s.field, rec))));
     }
     if fixed_once_created(g) {
         return Ok(Some(Frozen::Created));
@@ -228,7 +239,7 @@ thread_local! {
     /// What the call in progress sent in clear although its caller is shown it masked (or not at
     /// all): set by the dispatcher for the call (`ClearScope`).
     static SENT_CLEAR: std::cell::RefCell<SentClear> = const {
-        std::cell::RefCell::new(SentClear { keys: BTreeSet::new(), rowed: false })
+        std::cell::RefCell::new(SentClear { keys: BTreeSet::new(), rowed: false, caller: None })
     };
     /// The row of a bulk write that is being written (`RowScope`).
     static SENT_ROW: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
@@ -239,6 +250,8 @@ struct SentClear {
     keys: BTreeSet<String>,
     /// Whether any key names a row. A plan kept by an earlier version has none.
     rowed: bool,
+    /// Who the call runs as, for what a refusal of the guard may name.
+    caller: Option<Actor>,
 }
 
 /// The entry of `key` (`model.field`) for the row `row` of a bulk write.
@@ -246,17 +259,18 @@ pub(crate) fn row_key(key: &str, row: usize) -> String {
     format!("{key}#{row}")
 }
 
-/// For the duration of a call: the fields its caller sent in clear although it is shown them
-/// masked. Such a value counts as a change whatever it is (K63), so that whether a guess equals
-/// the stored value is never told by the answer; only a token the vault restores stands for an
-/// unchanged value. Restores what was there before when dropped (calls nest).
+/// For the duration of a call: its caller, and the fields the caller sent in clear although it is
+/// shown them masked. Such a value counts as a change whatever it is (K63), so that whether a
+/// guess equals the stored value is never told by the answer; only a token the vault restores
+/// stands for an unchanged value. Restores what was there before when dropped (calls nest).
 pub(crate) struct ClearScope(SentClear, Option<usize>);
 
 impl ClearScope {
-    pub(crate) fn enter(keys: Vec<String>) -> Self {
+    pub(crate) fn enter(keys: Vec<String>, caller: Actor) -> Self {
         let sent = SentClear {
             rowed: keys.iter().any(|k| k.contains('#')),
             keys: keys.into_iter().collect(),
+            caller: Some(caller),
         };
         let before = SENT_CLEAR.with(|s| std::mem::replace(&mut *s.borrow_mut(), sent));
         Self(before, SENT_ROW.replace(None))
@@ -268,6 +282,7 @@ impl Drop for ClearScope {
         let before = SentClear {
             keys: std::mem::take(&mut self.0.keys),
             rowed: self.0.rowed,
+            caller: self.0.caller.take(),
         };
         SENT_CLEAR.with(|s| *s.borrow_mut() = before);
         SENT_ROW.set(self.1);
@@ -402,7 +417,7 @@ pub(crate) fn delete_refusal(
         && let Some(v) = current.get(s.field).and_then(J::as_str)
         && s.values.contains(&v)
     {
-        let st = shown_state(current.get(s.field)).unwrap_or_else(|| "in this state".into());
+        let st = shown_state(def, s.field, current).unwrap_or_else(|| "in this state".into());
         return Some(format!("{} {id} is {st} and cannot be deleted", def.name));
     }
     None

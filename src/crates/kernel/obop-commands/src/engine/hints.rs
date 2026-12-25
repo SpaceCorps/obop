@@ -341,6 +341,30 @@ fn readonly_refusal(def: &ModelDef, field: &str) -> String {
     )
 }
 
+/// Whether what a write sends for the governed field `fd` (D48) is a value to compare with the
+/// stored one. A caller that does not read the field in clear is never compared, or the answer
+/// would say whether a guess is right (D40): `false` where what it sent stands for the field as
+/// it is (the agent's own token for it, or an empty value where it is shown the field masked),
+/// which the writer then leaves out of what it writes; any other value is refused, the same way
+/// whatever it is and whatever is stored. Such a caller moves the state by calling the action.
+pub(crate) fn compare_governed(actor: &Actor, def: &ModelDef, fd: &FieldDef) -> R<bool> {
+    if reads_clear(actor, fd) {
+        return Ok(true);
+    }
+    // What an agent holds the group of and did not send in clear is a token or an empty value.
+    if actor.agent
+        && actor.holds(fd.permission_group)
+        && !super::frozen::sent_clear(def.name, fd.name)
+    {
+        return Ok(false);
+    }
+    Err(format!(
+        "{}.{} is not shown to you in clear, so a write cannot set it: leave it out, or send it \
+         back as you were shown it; the model's actions change it",
+        def.name, fd.name
+    ))
+}
+
 /// Take out of `patch`, what an update or an upsert row sends, the computed, numbered and
 /// read-only fields that the caller does not read in clear, `keys` (the ones the record was found
 /// by) apart. Their values are never compared with what is stored: the answer would say whether a

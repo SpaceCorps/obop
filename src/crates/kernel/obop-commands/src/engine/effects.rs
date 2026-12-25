@@ -53,13 +53,21 @@ pub(crate) fn required_missing(def: &ModelDef, rec: &Fields) -> Option<&'static 
 
 /// The checks every action makes before it runs: the record is in the `from` state and every
 /// required field is set.
-pub(crate) fn precheck(def: &ModelDef, rec: &Fields, cmd: &CommandDef) -> R<()> {
+pub(crate) fn precheck(def: &ModelDef, rec: &Fields, cmd: &CommandDef, actor: &Actor) -> R<()> {
     let Some(t) = cmd.transition else {
         return Ok(());
     };
     if let Some(from) = t.from {
         let cur = rec.get(t.field).and_then(J::as_str);
         if cur != Some(from) {
+            // A state the caller is not shown in clear is not named, nor the one asked (D40).
+            let fd = def.fields.iter().find(|f| f.name == t.field);
+            if !fd.is_some_and(|f| reads_clear(actor, f)) {
+                return Err(format!(
+                    "{}.{} cannot run on this record: {} is not in a state it starts from",
+                    def.name, cmd.name, t.field
+                ));
+            }
             return Err(format!(
                 "{} must be {from} to do this, it is {}",
                 t.field,
@@ -257,7 +265,7 @@ impl Runner<'_> {
         // an implicit transition, for the update as a whole); actions started by effects make
         // them here.
         if depth > 0 {
-            precheck(def, &rec, cmd)?;
+            precheck(def, &rec, cmd, self.actor)?;
             if let Some(n) = super::hints::need_missing(cmd, &rec) {
                 return Err(super::hints::need_message(def, cmd, n));
             }

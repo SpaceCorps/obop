@@ -1994,7 +1994,7 @@ impl Dispatcher {
         // The fields an agent sent in clear although it is shown them masked count as changed in
         // this call, whatever their value (K63; `engine::frozen::sent_clear`).
         let clear = self.clear_fields(&c, p, vault, input);
-        let _clear = engine::frozen::ClearScope::enter(clear.clone());
+        let _clear = engine::frozen::ClearScope::enter(clear.clone(), Actor::of(p));
         if let Some(why) = self.refused_token(&c, p, vault, input) {
             return Err(refusal(why, input));
         }

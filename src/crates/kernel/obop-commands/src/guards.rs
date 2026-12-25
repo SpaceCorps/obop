@@ -4,7 +4,8 @@
 //! - `create` and `update` of a model with governed fields: a governed field (the target of a
 //!   declared transition) is set to its first option on create, and changed on update only as an
 //!   implicit run of a declared transition, with that transition's group and approval, and what
-//!   the actions it starts ask (`reached`).
+//!   the actions it starts ask (`reached`). A caller not shown the field in clear (D40) does not
+//!   move it through `update`: what it sends is never compared (`compare_governed`).
 //! - A transition action: its `from` state and the model's required fields are checked on the
 //!   record before it runs.
 //! - `list` and `search`: a filter or order on a field the caller cannot read in clear is refused.
@@ -13,7 +14,7 @@
 use crate::engine::access::Gate;
 use crate::engine::crud::check_fields_against;
 use crate::engine::effects::{lookup_fn, precheck, reachable, required_missing};
-use crate::engine::hints::reads_clear;
+use crate::engine::hints::{compare_governed, reads_clear};
 use crate::engine::unit::{Plain, Reads};
 use crate::engine::{Actor, Engine};
 use crate::query::{PathEnv, Query};
@@ -181,14 +182,10 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
         })
         .collect();
     Some(Box::new(move |p, input| {
-        let Value::Map(m) = input else {
+        let Value::Map(sent) = input else {
             return Ok(Verdict::default());
         };
-        let wanted: Vec<(&'static str, &Value)> = governed
-            .iter()
-            .filter_map(|g| m.get(*g).map(|v| (*g, v)))
-            .collect();
-        if wanted.is_empty() {
+        if !governed.iter().any(|g| sent.contains_key(*g)) {
             return Ok(Verdict::default());
         }
         let id = id_of(input)?;
@@ -197,6 +194,25 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
         let reads = Plain(eng.backend());
         let current = Gate::new(&reads, &look, &actor).load(&def, &id)?;
         let mut verdict = Verdict::default();
+        // A governed field the caller is not shown in clear is not compared (D40): refused, or
+        // taken out of the input so that nothing later compares or writes it.
+        let mut m = sent.clone();
+        for field in &governed {
+            let fd = def.fields.iter().find(|f| f.name == *field);
+            let fd = fd.expect("governed fields are declared");
+            if m.contains_key(*field) && !compare_governed(&actor, &def, fd)? {
+                m.remove(*field);
+            }
+        }
+        let kept = Value::Map(m.clone());
+        let input = &kept;
+        if m.len() != sent.len() {
+            verdict.input = Some(kept.clone());
+        }
+        let wanted: Vec<(&'static str, &Value)> = governed
+            .iter()
+            .filter_map(|g| m.get(*g).map(|v| (*g, v)))
+            .collect();
         let mut moved = Vec::new();
         for (field, new) in wanted {
             let cur = current
@@ -290,7 +306,7 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
         }
         if let Some((field, to)) = moved.first() {
             let mut merged = current.clone();
-            for (k, v) in m {
+            for (k, v) in &m {
                 if k != "id" {
                     merged.insert(k.clone(), v.to_json());
                 }
@@ -419,7 +435,7 @@ fn action_guard(def: &ModelDef, eng: &Engine, command: &'static str) -> Guard {
             .ok_or_else(|| format!("{}.{command} is not declared", def.name))?;
         // The fields the action needs may come with its input (D95): the checks see them.
         rec.extend(crate::engine::hints::needs_of(cmd, input));
-        precheck(&def, &rec, cmd)?;
+        precheck(&def, &rec, cmd, &actor)?;
         if let Some(n) = crate::engine::hints::need_missing(cmd, &rec) {
             return Err(crate::engine::hints::need_message(&def, cmd, n));
         }

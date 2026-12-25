@@ -426,6 +426,12 @@ fn update_row(
     let (eng, def, look, actor) = (cx.eng, cx.def, cx.look, cx.actor);
     let mut input = {
         let mut m = row.clone();
+        // A record found by a governed field holds what the row sends for it: no move.
+        for g in def.governed_fields() {
+            if keys.contains(&g) {
+                m.remove(g);
+            }
+        }
         m.insert("id".into(), Value::text(id));
         Value::Map(m)
     };
@@ -473,17 +479,21 @@ fn update_row(
     kinds::canonicalise(def, &mut patch, Path::Import)?;
     hints::refuse_readonly(def, &patch, Some(cur))?;
     // A governed field moves only through the model's actions: a row may repeat the state the
-    // record is in, and nothing else.
+    // record is in, and nothing else. One the caller is not shown in clear is not compared.
     for g in def.governed_fields() {
-        if let Some(v) = patch.get(g) {
-            if cur.get(g) == Some(v) || (v.is_null() && cur.get(g).is_none_or(J::is_null)) {
-                patch.remove(g);
-            } else {
-                return Err(format!(
-                    "{}.{g} moves through the model's actions; a row cannot change it",
-                    def.name
-                ));
-            }
+        let Some(v) = patch.get(g) else { continue };
+        let fd = def.fields.iter().find(|f| f.name == g);
+        let fd = fd.expect("governed fields are declared");
+        if !hints::compare_governed(actor, def, fd)?
+            || cur.get(g) == Some(v)
+            || (v.is_null() && cur.get(g).is_none_or(J::is_null))
+        {
+            patch.remove(g);
+        } else {
+            return Err(format!(
+                "{}.{g} moves through the model's actions; a row cannot change it",
+                def.name
+            ));
         }
     }
     check_fields_against(&*unit, look, actor, def, &patch, false, Some(cur))?;
@@ -494,7 +504,8 @@ fn update_row(
         .collect();
     // A caller that does not read a field in clear must not learn from the counts whether the
     // value it sent is the stored one (K63): such a row counts as updated whatever it holds.
-    let hide = patch.keys().any(|k| {
+    // Asked of the row as sent: a value that was not compared has left the patch by now.
+    let hide = row.keys().any(|k| {
         def.fields
             .iter()
             .any(|f| f.name == k.as_str() && !hints::reads_clear(actor, f))
