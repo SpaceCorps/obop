@@ -449,14 +449,16 @@ const PAGE_PINS: &[(&str, &str)] = &[
     ("err_busy/es", "be8ed1f02e258ca22af4d56faeb4bc0b47f46affa8a5e441eb0fee4ee711b9d9"),
 ];
 
-// Moved on purpose on 2026-12-24 with the German texts corrected that day: German cells among the 35
-// changed, no cell of another language did.
+// Moved on purpose on 2026-12-24 with the texts of the six languages other than English corrected that
+// day: cells of all six among the 35 changed, no English cell did. Printed once more when the six
+// corrections were put together.
 #[rustfmt::skip]
 const CATALOGUE_PINS: &[(&str, &str)] = &[
-    ("names_the_product_35_cells", "3441504a0b05eaed11507894504525bd1da1ebaa186bd596f5c731f085e454dc"),
+    ("names_the_product_35_cells", "be8028ea3685f658c2c3452831f4b8cbf6ec890bc7e3a5379823379260851fbf"),
 ];
 
-// Moved on purpose on 2026-12-24: three German texts were corrected.
+// Moved on purpose on 2026-12-24: three German texts were corrected, and the texts of other languages
+// (the dated notes above name them).
 #[rustfmt::skip]
 const TWIN_PINS: &[(&str, &str)] = &[
     ("login.lead.neutral/en", "5d1ce67c4c497a3f02d0fbd0a8b162bf9d9bacc8dbd7e26cf72ac9613e78ef8d"),
