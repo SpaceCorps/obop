@@ -1982,21 +1982,14 @@ impl Dispatcher {
         // this call, whatever their value (K63; `engine::frozen::sent_clear`).
         let clear = self.sent_in_clear(&c, p, vault, input);
         let _clear = engine::frozen::ClearScope::enter(clear.clone());
-        if let Some(field) = self.token_into_clear(&c, p, vault, input) {
-            return Err(refusal(
-                format!(
-                    "{field} is shown to agents in clear, so a mask token cannot be written into \
-                     it: send the value itself, or write the token into a field that is masked \
-                     for agents"
-                ),
-                input,
-            ));
+        if let Some(why) = self.refused_token(&c, p, vault, input) {
+            return Err(refusal(why, input));
         }
         // A token stands for its value only in a call that writes. Put back in a read, the value
         // would tell itself by the rows that come back.
         let as_sent = input;
         let mut input = match c.writes {
-            true => self.restore(p, vault, as_sent, restored)?,
+            true => self.restore_call(p, vault, as_sent, restored)?,
             false => as_sent.clone(),
         };
         if let Value::Map(m) = &mut input {
@@ -2004,7 +1997,11 @@ impl Dispatcher {
             m.remove("_caller");
             m.retain(|k, _| !k.starts_with(query::ACTOR_PREFIX));
             m.remove(remask::SENT);
+            m.remove(remask::PUT_BACK);
             if let (true, true, Value::Map(sent)) = (*restored, remask::bulk(id), as_sent) {
+                // Taken before a guard can rewrite the rows: a repeat is compared with this.
+                let put_back = Value::Text(remask::digest(m));
+                m.insert(remask::PUT_BACK.into(), put_back);
                 m.insert(remask::SENT.into(), Value::Map(sent.clone()));
             }
         }
@@ -2442,14 +2439,18 @@ impl Dispatcher {
         out
     }
 
-    /// O37: the first field of a writing command's input that an agent is shown in clear and that
-    /// it sent a mask token of its vault for, as `model.field`. Restoring that token would store the
-    /// value the token hides where the agent (and everyone who reads the field) reads it in clear,
-    /// so the call is refused instead. A token in a field the agent is shown masked or not at all
-    /// is restored as before (D40: an agent copies personal data without seeing it). Checked: the
-    /// top-level fields of the command's model, the fields of each row of `bulk_create` and
-    /// `bulk_upsert`, and the `source` of an import, which is stored and shown in clear.
-    fn token_into_clear(
+    /// Why a writing command of an agent is refused for a mask token it sends; `None` when each of
+    /// its tokens may be restored (D40: an agent copies personal data without seeing it).
+    /// - O37: a token in a field the agent is shown in clear. Restoring it would store the value it
+    ///   hides where the agent (and everyone who reads the field) reads it in clear.
+    /// - A token in a field that a check compares with other values ([`compared`]): what the check
+    ///   refuses says which value beside the token is the one it hides, and a dry run would try a
+    ///   thousand of them at a time and write nothing.
+    ///
+    /// Checked: the top-level fields of the command's model, the fields of each row of
+    /// `bulk_create` and `bulk_upsert`, and the `source` of an import, which is stored and shown
+    /// in clear.
+    fn refused_token(
         &self,
         c: &Registered,
         p: &Principal,
@@ -2468,12 +2469,37 @@ impl Dispatcher {
                 .any(|x| matches!(x, Value::Text(t) if vault.restore(t, |_| true).is_ok())),
             _ => false,
         };
+        // Anything but a plain "no" counts: a token can stand for true.
+        let dry_run = !matches!(
+            m.get("dry_run"),
+            None | Some(Value::Null | Value::Bool(false))
+        );
+        let in_clear = |field: &str| {
+            format!(
+                "{field} is shown to agents in clear, so a mask token cannot be written into it: \
+                 send the value itself, or write the token into a field that is masked for agents"
+            )
+        };
         let check = |row: &BTreeMap<String, Value>| {
-            row.iter().find_map(|(k, v)| {
+            row.iter().filter(|(_, v)| is_token(v)).find_map(|(k, _)| {
                 let f = meta.fields.iter().find(|f| f.name == k.as_str())?;
+                let field = format!("{}.{k}", c.model);
                 let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                let clear = matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
-                (clear && is_token(v)).then(|| format!("{}.{k}", c.model))
+                if matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow) {
+                    return Some(in_clear(&field));
+                }
+                match compared(&meta.def, f.name)? {
+                    Compared::Always => Some(format!(
+                        "{field} is compared with other values, so a mask token cannot be written \
+                         into it: a refusal would say which value it stands for. Leave the field \
+                         out (an update keeps what it holds), or ask a person to set it"
+                    )),
+                    Compared::InADryRun if dry_run => Some(format!(
+                        "{field} is compared with other records, so a dry run takes no mask token \
+                         for it: make the call without dry_run"
+                    )),
+                    Compared::InADryRun => None,
+                }
             })
         };
         if let Some(hit) = check(m) {
@@ -2483,7 +2509,7 @@ impl Dispatcher {
             && let Some(Value::Map(source)) = m.get("source")
             && source.values().any(is_token)
         {
-            return Some("source".into());
+            return Some(in_clear("source"));
         }
         match m.get("rows") {
             Some(Value::List(rows))
@@ -2496,6 +2522,28 @@ impl Dispatcher {
             }
             _ => None,
         }
+    }
+
+    /// [`Dispatcher::restore`] for the whole input of a call that writes. Its `idempotency_key`
+    /// stays as sent: a stored answer is found by it, so with the value in its place another call
+    /// could ask for that answer with a guess as its key and be told whether the guess is right.
+    fn restore_call(
+        &self,
+        p: &Principal,
+        vault: &Vault,
+        input: &Value,
+        restored: &mut bool,
+    ) -> Result<Value, CallError> {
+        let Value::Map(m) = input else {
+            return self.restore(p, vault, input, restored);
+        };
+        let mut rest = m.clone();
+        let key = rest.remove("idempotency_key");
+        let mut out = self.restore(p, vault, &Value::Map(rest), restored)?;
+        if let (Value::Map(out), Some(key)) = (&mut out, key) {
+            out.insert("idempotency_key".into(), key);
+        }
+        Ok(out)
     }
 
     /// Replace tokens in the input of a call that writes with the values they stand for, if the
@@ -2624,6 +2672,45 @@ impl Dispatcher {
             other => other,
         }
     }
+}
+
+/// When a mask token may not go into a field that a check compares with other values.
+enum Compared {
+    Always,
+    InADryRun,
+}
+
+/// Whether a check of a write compares the field `name` of `def` with other values: a unique rule
+/// (the field or one it is unique with), a reference filter that takes a value from the record
+/// (`$other`; the field it takes and the reference it is on) or the key of the no-overlap rule.
+/// A model rule reads no masked field: the install gate refuses that.
+fn compared(def: &obop_registry::ModelDef, name: &str) -> Option<Compared> {
+    let unique = engine::seq::unique_specs(def)
+        .iter()
+        .any(|(field, with)| *field == name || with.contains(&name));
+    let filtered = def.fields.iter().any(|f| {
+        let filter = f.hints.as_ref().and_then(|h| h.ref_filter.as_ref());
+        filter.is_some_and(|x| {
+            let taken = x.self_fields();
+            !taken.is_empty() && (f.name == name || taken.contains(&name))
+        })
+    });
+    if unique || filtered {
+        return Some(Compared::Always);
+    }
+    let keyed = def.ext.no_overlap.as_ref()?.key.contains(&name);
+    // A reference holds a record id, which names a thing and holds no value, and writing one by
+    // its token is how an agent books the same person again. A clash tells it something only
+    // beside records that it really wrote, so for a reference only the dry run is refused.
+    let reference = def
+        .fields
+        .iter()
+        .any(|f| f.name == name && f.kind.target().is_some());
+    keyed.then_some(if reference {
+        Compared::InADryRun
+    } else {
+        Compared::Always
+    })
 }
 
 /// Placeholder for record-level read checks until `obop-security` exists: any principal that

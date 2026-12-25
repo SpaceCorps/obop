@@ -409,8 +409,18 @@ pub fn has_stored_answer(
         return false;
     };
     stored.get("expires_at").and_then(J::as_u64).unwrap_or(0) > now
-        && stored.get("fingerprint").and_then(J::as_str)
-            == Some(fingerprint(model, mode, m).as_str())
+        && answers(
+            &stored,
+            &fingerprint(model, mode, m),
+            crate::remask::put_back(m),
+        )
+}
+
+/// Whether the stored answer `stored` is the answer of a call with the fingerprint `fp` (what was
+/// sent) whose tokens stood for `put_back`. A call that put nothing back is told by what it sent.
+pub(super) fn answers(stored: &Fields, fp: &str, put_back: Option<&str>) -> bool {
+    stored.get("fingerprint").and_then(J::as_str) == Some(fp)
+        && put_back.is_none_or(|d| stored.get("put_back").and_then(J::as_str) == Some(d))
 }
 
 pub(super) fn idempotency_id(model: &str, actor: &Actor, key: &str) -> String {
@@ -596,7 +606,7 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
         && let Some(stored) = eng.backend().get(IDEMPOTENCY_TABLE, id)?
         && stored.get("expires_at").and_then(J::as_u64).unwrap_or(0) > now_secs(eng)
     {
-        if stored.get("fingerprint").and_then(J::as_str) != Some(fp.as_str()) {
+        if !answers(&stored, &fp, crate::remask::put_back(m)) {
             return Err(
                 "this idempotency_key was already used for a different request; use a new key for different rows".into(),
             );
@@ -803,6 +813,9 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
         if let Some(id) = &idem {
             let mut rec = Fields::new();
             rec.insert("fingerprint".into(), J::from(fp));
+            if let Some(d) = crate::remask::put_back(m) {
+                rec.insert("put_back".into(), J::from(d));
+            }
             let kept = crate::remask::kept(m, &answer).to_json().to_string();
             rec.insert("result".into(), J::from(kept));
             rec.insert(

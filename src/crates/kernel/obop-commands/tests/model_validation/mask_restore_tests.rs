@@ -5,7 +5,10 @@
 //! O37: a token is not restored into a field the agent is shown in clear, where it would read the
 //! value the token hides (and so would everyone who reads that field).
 
-use obop_commands::{CallError, Dispatcher, Principal, Store, Surface, Value, Vault};
+use obop_commands::{
+    CallError, Dispatcher, Guard, Principal, Store, Surface, Value, Vault, Verdict,
+};
+use obop_registry::model_rules::no_overlap;
 use obop_registry::{FieldDef as F, FieldKind, ModelDef, Module};
 use obop_types::DataClass;
 
@@ -14,13 +17,19 @@ const U: &str = "mr.user";
 fn module() -> Module {
     let personal = |name: &'static str| F::new(name, "d", DataClass::Internal, true, U);
     let plain = |name: &'static str| F::new(name, "d", DataClass::None, false, U);
-    let card = ModelDef {
-        name: "mr_card",
+    let model = |name: &'static str, fields: Vec<F>| ModelDef {
+        name,
         description: "d",
         read_group: U,
         write_group: U,
         access: None,
-        fields: vec![
+        fields,
+        commands: vec![],
+        ext: Default::default(),
+    };
+    let card = model(
+        "mr_card",
+        vec![
             personal("holder"),
             personal("nickname"),
             personal("score").kind(FieldKind::Number),
@@ -29,13 +38,51 @@ fn module() -> Module {
             plain("title"),
             plain("rank").kind(FieldKind::Number),
         ],
-        commands: vec![],
-        ext: Default::default(),
+    );
+    // Rules that compare a masked field with other values: no-overlap rules keyed on a person, by
+    // a reference (the planning package's shifts) and by a text, and a reference filter.
+    let slot = |key: &'static str, who: F| {
+        model(
+            key,
+            vec![
+                who,
+                plain("day"),
+                plain("start").kind(FieldKind::Number),
+                plain("end").kind(FieldKind::Number),
+            ],
+        )
     };
+    let booked = |rule: &str, key: &str| {
+        no_overlap(
+            rule,
+            &[key.into(), "day".into()],
+            "start",
+            "end",
+            None,
+            &[],
+            "already booked",
+        )
+    };
+    let shift = slot("mr_shift", personal("worker").reference("mr_card"))
+        .with_no_overlap(booked("no_double_shift", "worker"));
+    let visit = slot("mr_visit", personal("guest")).with_no_overlap(booked("one_visit", "guest"));
+    let task = model(
+        "mr_task",
+        vec![
+            personal("lead"),
+            plain("card")
+                .reference("mr_card")
+                .ref_filter("title = $lead"),
+            personal("helper")
+                .reference("mr_card")
+                .ref_filter("title = $note"),
+            plain("note"),
+        ],
+    );
     Module {
         id: "mr".into(),
         name: "Restore".into(),
-        models: vec![card],
+        models: vec![card, shift, visit, task],
         ..Module::default()
     }
 }
@@ -160,6 +207,20 @@ fn an_agent_is_shown_null_as_null_and_a_number_as_a_token_of_that_number() {
     assert_eq!(field(&now, "vip"), Value::Null);
 }
 
+/// A guard of the module whose refusal repeats what the call holds, as the words of any may.
+fn refuse_nicknames(r: &Rig) {
+    for command in ["mr_card.create", "mr_card.update"] {
+        let guard: Guard = Box::new(|_, input| match input {
+            Value::Map(m) => match m.get("nickname") {
+                Some(Value::Text(n)) => Err(format!("the nickname {n} is taken")),
+                _ => Ok(Verdict::default()),
+            },
+            _ => Ok(Verdict::default()),
+        });
+        r.d.add_guard("mr", command, false, guard);
+    }
+}
+
 /// What a token hides is not read back out of a refusal: not by naming a record or a field with
 /// the token, which puts nothing back, and not through a refusal that quotes a value the token
 /// did put back, whose words are withheld.
@@ -169,13 +230,7 @@ fn a_refusal_does_not_say_what_a_token_hides() {
     let id = r.card();
     let mut vault = Vault::new();
     let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
-    r.call(
-        &r.person,
-        &mut Vault::new(),
-        "mr_card.create",
-        Value::map([("badge", Value::text("Ada Lovelace"))]),
-    )
-    .unwrap();
+    refuse_nicknames(&r);
     let condition = Value::map([
         ("field", token.clone()),
         ("op", Value::text("eq")),
@@ -196,7 +251,7 @@ fn a_refusal_does_not_say_what_a_token_hides() {
         ),
         (
             "mr_card.create",
-            Value::map([("badge", token.clone())]),
+            Value::map([("nickname", token.clone())]),
             true,
         ),
     ] {
@@ -215,7 +270,7 @@ fn a_refusal_does_not_say_what_a_token_hides() {
         );
     }
     // The rows a bulk write lists as refused, too.
-    let rows = Value::List(vec![Value::map([("badge", token.clone())])]);
+    let rows = Value::List(vec![Value::map([("nickname", token.clone())])]);
     let listed = r
         .call(
             &r.agent,
@@ -539,20 +594,14 @@ fn a_repeat_with_a_guess_in_place_of_a_token_is_another_request() {
 fn a_stored_answer_says_nothing_of_what_a_token_hides() {
     let r = Rig::new();
     let id = r.card();
-    r.call(
-        &r.person,
-        &mut Vault::new(),
-        "mr_card.create",
-        Value::map([("badge", Value::text("Ada Lovelace"))]),
-    )
-    .unwrap();
     let mut vault = Vault::new();
     let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    refuse_nicknames(&r);
     for (command, row) in [
-        ("mr_card.bulk_create", vec![("badge", token.clone())]),
+        ("mr_card.bulk_create", vec![("nickname", token.clone())]),
         (
             "mr_card.bulk_upsert",
-            vec![("id", Value::text(&id)), ("badge", token.clone())],
+            vec![("id", Value::text(&id)), ("nickname", token.clone())],
         ),
     ] {
         let row = Value::Map(row.into_iter().map(|(k, v)| (k.into(), v)).collect());
@@ -574,5 +623,289 @@ fn a_stored_answer_says_nothing_of_what_a_token_hides() {
                 "{command}: {said}"
             );
         }
+    }
+}
+
+fn make(r: &Rig, model: &str, fields: &[(&str, Value)]) -> String {
+    let input = Value::Map(
+        fields
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect(),
+    );
+    let made = r
+        .call(
+            &r.person,
+            &mut Vault::new(),
+            &format!("{model}.create"),
+            input,
+        )
+        .unwrap();
+    field(&made, "id").as_text().to_string()
+}
+
+fn count(r: &Rig, model: &str) -> usize {
+    match r.call(
+        &r.person,
+        &mut Vault::new(),
+        &format!("{model}.list"),
+        Value::map([]),
+    ) {
+        Ok(Value::List(rows)) => rows.len(),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn row(fields: &[(&str, &Value)]) -> Value {
+    Value::Map(
+        fields
+            .iter()
+            .map(|(k, v)| (k.to_string(), (*v).clone()))
+            .collect(),
+    )
+}
+
+/// A bulk call of `rows` that writes nothing.
+fn dry(rows: Vec<Value>) -> Value {
+    Value::map([
+        ("mode", Value::text("partial")),
+        ("dry_run", Value::Bool(true)),
+        ("rows", Value::List(rows)),
+    ])
+}
+
+fn refused_naming(out: Result<Value, CallError>, field: &str, at: &str) {
+    assert!(
+        matches!(&out, Err(CallError::Handler(m)) if m.contains(field)),
+        "{at}: {out:?}"
+    );
+}
+
+/// A check that compares values says which of them match, by the row it refuses or by refusing at
+/// all, so no token goes into a field of a unique rule: the rows of one call are compared with each
+/// other, and a dry run of 1000 rows would name the right guess and write nothing.
+#[test]
+fn a_token_is_not_sent_where_a_unique_rule_compares_it() {
+    let r = Rig::new();
+    let id = r.card();
+    let other = make(&r, "mr_card", &[("holder", Value::text("Grace Hopper"))]);
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    let guesses: Vec<Value> = [
+        "Grace Hopper",
+        "Alan Turing",
+        "Ada Lovelace",
+        "Edsger Dijkstra",
+    ]
+    .into_iter()
+    .map(Value::text)
+    .collect();
+    let mut rows = vec![row(&[("badge", &token)])];
+    rows.extend(guesses.iter().map(|g| row(&[("badge", g)])));
+    let (first, second) = (Value::text(&id), Value::text(&other));
+    let right = Value::text("Ada Lovelace");
+    let upsert = dry(vec![
+        row(&[("id", &first), ("badge", &token)]),
+        row(&[("id", &second), ("badge", &right)]),
+    ]);
+    for (command, input) in [
+        ("mr_card.bulk_create", dry(rows)),
+        ("mr_card.bulk_upsert", upsert),
+        ("mr_card.create", row(&[("badge", &token)])),
+        ("mr_card.update", row(&[("id", &first), ("badge", &token)])),
+    ] {
+        let out = r.call(&r.agent, &mut vault, command, input);
+        refused_naming(out, "mr_card.badge", command);
+    }
+    assert_eq!(count(&r, "mr_card"), 2, "nothing was written");
+    let now = r.get(&r.person, &mut Vault::new(), &id);
+    assert_eq!(field(&now, "badge"), Value::Null);
+}
+
+/// The other checks that compare a masked field: the key of a no-overlap rule (when it is not a
+/// reference) and the fields a reference filter takes from the record. A model rule reads no
+/// masked field (the install gate refuses it).
+#[test]
+fn a_token_is_not_sent_where_an_overlap_rule_or_a_reference_filter_compares_it() {
+    let r = Rig::new();
+    let id = r.card();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    let day = Value::text("mon");
+    let visit = row(&[
+        ("guest", &token),
+        ("day", &day),
+        ("start", &Value::Int(1)),
+        ("end", &Value::Int(2)),
+    ]);
+    let task = row(&[("lead", &token), ("card", &Value::text(&id))]);
+    for (model, at, one) in [
+        ("mr_visit", "mr_visit.guest", visit),
+        ("mr_task", "mr_task.lead", task),
+    ] {
+        for (command, input) in [
+            (format!("{model}.create"), one.clone()),
+            (format!("{model}.bulk_create"), dry(vec![one.clone()])),
+        ] {
+            let out = r.call(&r.agent, &mut vault, &command, input);
+            refused_naming(out, at, &command);
+        }
+    }
+    // The reference that carries the filter: a single `create` would answer a guess of the note,
+    // and write nothing for a wrong one.
+    let note = Value::text("Gold");
+    let holding = [("helper", Value::text(&id)), ("note", note.clone())];
+    let task = Value::text(&make(&r, "mr_task", &holding));
+    let seen = r
+        .call(
+            &r.agent,
+            &mut vault,
+            "mr_task.get",
+            Value::map([("id", task)]),
+        )
+        .unwrap();
+    let helper = field(&seen, "helper");
+    assert_ne!(helper, Value::text(&id), "the helper is masked");
+    let again = row(&[("helper", &helper), ("note", &note)]);
+    for (command, input) in [
+        ("mr_task.create", again.clone()),
+        ("mr_task.bulk_create", dry(vec![again])),
+    ] {
+        let out = r.call(&r.agent, &mut vault, command, input);
+        refused_naming(out, "mr_task.helper", command);
+    }
+}
+
+/// A reference holds only a record id, and writing one by its token is how an agent books the same
+/// worker again. Only a dry run, which compares many and writes nothing, does not take it.
+#[test]
+fn a_dry_run_does_not_say_which_record_a_reference_token_stands_for() {
+    let r = Rig::new();
+    let worker = Value::text(&r.card());
+    let other = Value::text(&make(&r, "mr_card", &[("holder", Value::text("Grace"))]));
+    let day = Value::text("mon");
+    let shift = |who: &Value, start: i64| {
+        let (start, end) = (Value::Int(start), Value::Int(start + 1));
+        row(&[
+            ("worker", who),
+            ("day", &day),
+            ("start", &start),
+            ("end", &end),
+        ])
+    };
+    let stored = make(
+        &r,
+        "mr_shift",
+        &[
+            ("worker", worker.clone()),
+            ("day", day.clone()),
+            ("start", Value::Int(1)),
+            ("end", Value::Int(2)),
+        ],
+    );
+    let mut vault = Vault::new();
+    let seen = r
+        .call(
+            &r.agent,
+            &mut vault,
+            "mr_shift.get",
+            Value::map([("id", Value::text(&stored))]),
+        )
+        .unwrap();
+    let token = field(&seen, "worker");
+    assert_ne!(token, worker, "the worker is masked");
+    // The row of the right guess would clash with the row of the token.
+    let probe = dry(vec![
+        shift(&token, 10),
+        shift(&other, 10),
+        shift(&worker, 10),
+    ]);
+    let out = r.call(&r.agent, &mut vault, "mr_shift.bulk_create", probe);
+    refused_naming(out, "mr_shift.worker", "dry run");
+    // A call that writes takes it, as before.
+    let booked = r.call(&r.agent, &mut vault, "mr_shift.create", shift(&token, 20));
+    assert!(booked.is_ok(), "{booked:?}");
+    assert_eq!(count(&r, "mr_shift"), 2);
+}
+
+/// An `idempotency_key` names the call and finds its stored answer, so no token in it is replaced
+/// by the value: the value would tell itself by a guess sent as the key of another call.
+#[test]
+fn an_idempotency_key_is_not_replaced_by_what_a_token_hides() {
+    let r = Rig::new();
+    let mut vault = Vault::new();
+    // A key is one for the model, not for the command: each command gets a value of its own.
+    for (command, held) in [
+        ("mr_card.bulk_create", "ada@example.test"),
+        ("mr_card.bulk_upsert", "eve@example.test"),
+    ] {
+        let id = make(&r, "mr_card", &[("holder", Value::text(held))]);
+        let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+        // Rows that fail, so nothing is written and the answer is still kept under the key.
+        let call = |rank: &str, key: &Value| {
+            Value::map([
+                ("mode", Value::text("partial")),
+                (
+                    "rows",
+                    Value::List(vec![row(&[("rank", &Value::text(rank))])]),
+                ),
+                ("idempotency_key", key.clone()),
+            ])
+        };
+        r.call(&r.agent, &mut vault, command, call("a", &token))
+            .unwrap();
+        let mut guess = |key: &str| {
+            let out = r.call(&r.agent, &mut vault, command, call("b", &Value::text(key)));
+            out.map(|v| field(&v, "replayed"))
+        };
+        let right = guess(held);
+        assert_eq!(right, guess(&format!("not-{held}")), "{command}");
+        assert_eq!(right, Ok(Value::Bool(false)), "{command}");
+    }
+}
+
+/// Token names start over in each session, so a textually identical call of another session can
+/// hold other values: it is not answered with the first one's stored answer.
+#[test]
+fn a_repeat_in_another_session_is_told_by_what_its_tokens_stand_for() {
+    let r = Rig::new();
+    let alice = r.card();
+    let bob = make(
+        &r,
+        "mr_card",
+        &[("holder", Value::text("Bob")), ("score", Value::Int(7))],
+    );
+    let target = Value::text(&make(&r, "mr_card", &[("title", Value::text("copy"))]));
+    for command in ["mr_card.bulk_create", "mr_card.bulk_upsert"] {
+        let call = |token: &Value| {
+            let row = match command.ends_with("upsert") {
+                true => row(&[("id", &target), ("nickname", token)]),
+                false => row(&[("nickname", token)]),
+            };
+            Value::map([
+                ("rows", Value::List(vec![row])),
+                ("idempotency_key", Value::text(&format!("copy-{command}"))),
+            ])
+        };
+        let (mut first, mut second) = (Vault::new(), Vault::new());
+        let of_alice = field(&r.get(&r.agent, &mut first, &alice), "holder");
+        let of_bob = field(&r.get(&r.agent, &mut second, &bob), "holder");
+        assert_eq!(of_alice, of_bob, "the two sessions name them alike");
+        r.call(&r.agent, &mut first, command, call(&of_alice))
+            .unwrap();
+        let before = count(&r, "mr_card");
+        let out = r.call(&r.agent, &mut second, command, call(&of_bob));
+        assert!(
+            matches!(out, Err(CallError::Handler(_))),
+            "{command}: {out:?}"
+        );
+        assert_eq!(count(&r, "mr_card"), before, "{command}");
+        // The session that sent it is still answered from storage.
+        let again = r.call(&r.agent, &mut first, command, call(&of_alice));
+        assert_eq!(
+            again.map(|v| field(&v, "replayed")),
+            Ok(Value::Bool(true)),
+            "{command}"
+        );
     }
 }

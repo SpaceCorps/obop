@@ -9,6 +9,7 @@
 //! at the front stays, and a fixed sentence follows.
 
 use crate::{CallError, Response, Value, errors};
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 /// What a refusal says instead of its words: the same for every call that put a value back.
@@ -77,6 +78,28 @@ pub(crate) fn sent(m: &BTreeMap<String, Value>) -> &BTreeMap<String, Value> {
     match m.get(SENT) {
         Some(Value::Map(as_sent)) => as_sent,
         _ => m,
+    }
+}
+
+/// Where the dispatcher keeps what the tokens of a bulk call stood for, as a digest.
+pub(crate) const PUT_BACK: &str = "_put_back";
+
+/// The digest of the bulk input `m` with the values put back.
+pub(crate) fn digest(m: &BTreeMap<String, Value>) -> String {
+    let text = Value::Map(m.clone()).to_json().to_string();
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// [`digest`] of the call that runs `m`, if a token of it was replaced. Token names start over in
+/// each session, so the same words can stand for other values: a stored answer is given to a call
+/// that sent tokens only when they stand for what they stood for when it was made.
+pub(crate) fn put_back(m: &BTreeMap<String, Value>) -> Option<&str> {
+    match m.get(PUT_BACK) {
+        Some(Value::Text(t)) => Some(t),
+        _ => None,
     }
 }
 

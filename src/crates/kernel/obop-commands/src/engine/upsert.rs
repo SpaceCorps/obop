@@ -637,6 +637,7 @@ fn start(
     actor: &Actor,
     model: &str,
     fp: &str,
+    put_back: Option<&str>,
     key: Option<&String>,
     dry_run: bool,
 ) -> R<Start> {
@@ -647,7 +648,7 @@ fn start(
         && let Some(stored) = eng.backend().get(bulk::IDEMPOTENCY_TABLE, id)?
         && stored.get("expires_at").and_then(J::as_u64).unwrap_or(0) > now_secs(eng)
     {
-        if stored.get("fingerprint").and_then(J::as_str) != Some(fp) {
+        if !bulk::answers(&stored, fp, put_back) {
             return Err(
                 "this idempotency_key was already used for a different request; use a new key for different rows".into(),
             );
@@ -763,7 +764,8 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     let replay = replay_of(def, cmd, &["create", "update"])?;
 
     let fp = fingerprint(cmd, def.name, mode, m);
-    let idem = match start(eng, &actor, def.name, &fp, key.as_ref(), dry_run)? {
+    let put_back = crate::remask::put_back(m);
+    let idem = match start(eng, &actor, def.name, &fp, put_back, key.as_ref(), dry_run)? {
         Start::Replayed(v) => return Ok(v),
         Start::Go(idem) => idem,
     };
@@ -894,7 +896,7 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
             unit.push_op(op);
         }
         let kept = crate::remask::kept(m, &answer);
-        store_answer(&mut unit, eng, idem.as_deref(), &fp, &kept);
+        store_answer(&mut unit, eng, idem.as_deref(), &fp, put_back, &kept);
         let touched = unit.touched();
         let _scope = write_scope(&actor, &format!("{}.{cmd}", def.name), &batch);
         unit.commit_checked()
@@ -904,10 +906,20 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     Ok(answer)
 }
 
-fn store_answer(unit: &mut Unit<'_>, eng: &Engine, idem: Option<&str>, fp: &str, answer: &Value) {
+fn store_answer(
+    unit: &mut Unit<'_>,
+    eng: &Engine,
+    idem: Option<&str>,
+    fp: &str,
+    put_back: Option<&str>,
+    answer: &Value,
+) {
     if let Some(id) = idem {
         let mut rec = Fields::new();
         rec.insert("fingerprint".into(), J::from(fp));
+        if let Some(d) = put_back {
+            rec.insert("put_back".into(), J::from(d));
+        }
         rec.insert("result".into(), J::from(answer.to_json().to_string()));
         rec.insert(
             "expires_at".into(),
@@ -981,7 +993,8 @@ pub(crate) fn bulk_delete(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     let replay = replay_of(def, cmd, &["delete"])?;
 
     let fp = fingerprint(cmd, def.name, mode, m);
-    let idem = match start(eng, &actor, def.name, &fp, key.as_ref(), dry_run)? {
+    let put_back = crate::remask::put_back(m);
+    let idem = match start(eng, &actor, def.name, &fp, put_back, key.as_ref(), dry_run)? {
         Start::Replayed(v) => return Ok(v),
         Start::Go(idem) => idem,
     };
@@ -1101,7 +1114,7 @@ pub(crate) fn bulk_delete(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
             }
         }
         let kept = crate::remask::kept(m, &answer);
-        store_answer(&mut unit, eng, idem.as_deref(), &fp, &kept);
+        store_answer(&mut unit, eng, idem.as_deref(), &fp, put_back, &kept);
         let touched = unit.touched();
         let _scope = write_scope(&actor, &format!("{}.{cmd}", def.name), &batch);
         unit.commit_checked()
