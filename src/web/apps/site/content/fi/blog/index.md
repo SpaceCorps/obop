@@ -1,10 +1,10 @@
 ---
 title: "Blogi"
-description: "Mitä rakennamme obopiin ja miksi: keskeneräinen työ, suunnitelmat ja niiden taustalla olevat päätökset, uusin ensin."
-lead: "Mitä rakennamme, kuinka pitkällä työ on ja mikä on vielä auki. Kirjoitukset kuvaavat keskeneräistä työtä; tiekartta kertoo, mikä on valmista."
-eyebrow: "Uutisia ja muistiinpanoja"
+description: "Mitä rakennamme obopiin ja miksi: keskeneräistä työtä, suunnitelmia ja niiden taustalla olevia päätöksiä, uusin ensin."
+lead: "Mitä rakennamme, miten pitkällä työ on ja mikä on vielä auki. Kirjoitukset kertovat keskeneräisestä työstä; tiekartta kertoo, mikä on valmista."
+eyebrow: "Uutisia ja kirjoituksia"
 ---
 
-Jokainen kirjoitus on päivätty ja kertoo, mikä piti paikkansa sinä päivänä. Mitä toimii tänään, kertoo [tiekartta](/roadmap/), ja jokaisen muutoksen [muutosloki](/changelog/).
+Jokaisessa kirjoituksessa on päiväys, ja se kertoo, mikä piti paikkansa sinä päivänä. [Tiekartta](/roadmap/) kertoo, mikä toimii tänään, ja [muutosloki](/changelog/) luettelee jokaisen muutoksen.
 
 %%blog%%

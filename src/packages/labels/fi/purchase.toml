@@ -1,7 +1,7 @@
 [labels.fi.module]
-name = "Osto"
-description = "Toimittajat, ostotilaukset ja tilausrivit luonnos-, lähetetty-, vahvistettu-, vastaanotettu- ja peruutettu-kulussa. Tilauksella on sarjasta numero, sen loppusumma on rivien summa, ja tavaroiden vastaanotto luo rivikohtaisen luonnossiirron vastaanottopaikkaan."
-summary = "Toimittajat, ostotilaukset ja tilausrivit luonnos-, lähetetty-, vahvistettu- ja vastaanotettu-kulussa."
+name = "Ostot"
+description = "Toimittajat, ostotilaukset ja tilausrivit luonnoksesta vastaanottoon tai peruutukseen. Tilaus saa numeron sarjasta, ja sen loppusumma on rivien summa. Tavaroiden vastaanotto luo jokaisesta rivistä luonnoksen varastotapahtumaksi vastaanottopaikkaan, ja varasto vahvistaa ne."
+summary = "Toimittajat, ostotilaukset ja tilausrivit luonnoksesta tavaroiden vastaanottoon."
 
 [labels.fi.model.purchase_vendor]
 name = "Toimittaja"
@@ -9,16 +9,16 @@ plural = "Toimittajat"
 description = "Ostoehdot yhteystiedolle, jolta ostat"
 
 [labels.fi.model.purchase_vendor.field.party_id]
-label = "Osapuoli"
-description = "Toimittajan yhteystietotietue"
+label = "Yhteystieto"
+description = "Toimittajan yhteystieto"
 
 [labels.fi.model.purchase_vendor.field.vendor_reference]
-label = "Toimittajan viite"
+label = "Asiakasnumeromme"
 description = "Asiakasnumerosi tällä toimittajalla"
 
 [labels.fi.model.purchase_vendor.field.payment_terms_days]
 label = "Maksuehto (pv)"
-description = "Päivät, jotka laskun maksamiseen on aikaa"
+description = "Laskun maksuaika päivinä"
 
 [labels.fi.model.purchase_vendor.field.lead_time_days]
 label = "Toimitusaika (pv)"
@@ -38,23 +38,23 @@ plural = "Ostotilaukset"
 description = "Pyyntö toimittajalle toimittaa tavaroita tai palveluja"
 
 [labels.fi.model.purchase_order.guard]
-message = "Vastaanotettua tai peruttua tilausta ei voi muuttaa, vain sen muistiinpanoja."
+message = "Vastaanotettua tai peruutettua tilausta ei voi muuttaa, vain sen muistiinpanoja."
 
 [labels.fi.model.purchase_order.field.reference]
-label = "Toimittajan viite"
-description = "Toimittajan tarjous- tai viitenumero tälle tilaukselle, jos sellainen on"
+label = "Toimittajan tarjous tai viite"
+description = "Toimittajan tarjouksen numero tai viite tälle tilaukselle, jos sellainen on"
 
 [labels.fi.model.purchase_order.field.vendor_id]
 label = "Toimittaja"
 description = "Toimittaja, jolta tilataan"
 
 [labels.fi.model.purchase_order.field.ordered_on]
-label = "Tilattu"
-description = "Päivä, jona tilaus tehtiin (YYYY-MM-DD)"
+label = "Tilauspäivä"
+description = "Päivä, jona tilaus tehtiin (VVVV-KK-PP)"
 
 [labels.fi.model.purchase_order.field.expected_on]
-label = "Odotettu päivä"
-description = "Päivä, jona tavaroiden odotetaan saapuvan (YYYY-MM-DD)"
+label = "Arvioitu saapumispäivä"
+description = "Päivä, jona tavaroiden odotetaan saapuvan (VVVV-KK-PP)"
 
 [labels.fi.model.purchase_order.field.currency]
 label = "Valuutta"
@@ -62,7 +62,7 @@ description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR"
 
 [labels.fi.model.purchase_order.field.total]
 label = "Yhteensä"
-description = "Tilauksen loppusumma: rivien summien summa (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Tilauksen loppusumma: rivien summa (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.purchase_order.field.notes]
 label = "Muistiinpanot"
@@ -81,34 +81,34 @@ cancelled = "Peruutettu"
 
 [labels.fi.model.purchase_order.action.send]
 label = "Lähetä"
-description = "Lähetä luonnostilaus toimittajalle tarjouspyyntönä"
+description = "Lähetä luonnos toimittajalle tarjouspyyntönä"
 done = "Merkitty lähetetyksi"
 
 [labels.fi.model.purchase_order.action.confirm]
 label = "Vahvista"
-description = "Sitoudu tilaukseen toimittajan kanssa (vain esihenkilö)"
+description = "Vahvista tilaus toimittajalle sitovasti (vain pääkäyttäjä)"
 confirm = "Vahvistetaanko tämä tilaus toimittajalle?"
 done = "Tilaus vahvistettu"
 
 [labels.fi.model.purchase_order.action.receive]
 label = "Vastaanota"
-description = "Kirjaa, että tavarat saapuivat: jokaisesta rivistä luodaan luonnossiirto varaston vahvistettavaksi (vaatii inventory.user-ryhmän)"
-confirm = "Vastaanotetaanko tavarat? Kun vastaanottopaikka on asetettu, jokaiselle riville tehdään varastosiirron luonnos varaston vahvistettavaksi, eikä tilausta voi enää muuttaa."
+description = "Merkitse tavarat saapuneiksi: jokaisesta rivistä luodaan vastaanottopaikkaan varastotapahtuman luonnos, jonka varasto vahvistaa. Määrä on rivin vastaanotettu määrä, jos se on annettu, muuten tilattu määrä, ja lähdeasiakirjaksi tulee tilausnumero (vaatii ryhmän inventory.user)"
+confirm = "Vastaanotetaanko tavarat? Jos vastaanottopaikka on valittu, jokaisesta rivistä tehdään varastotapahtuman luonnos varaston vahvistettavaksi. Tilausta ei voi sen jälkeen muuttaa."
 done = "Tilaus vastaanotettu"
 
 [labels.fi.model.purchase_order.action.cancel]
 label = "Peruuta"
 description = "Peruuta tilaus, jota ei ole vielä lähetetty"
-confirm = "Perutaanko tämä tilaus?"
-done = "Tilaus peruttu"
+confirm = "Peruutetaanko tämä tilaus?"
+done = "Tilaus peruutettu"
 
 [labels.fi.model.purchase_order_line]
-name = "Ostotilauksen rivi"
-plural = "Ostotilauksen rivit"
-description = "Ostotilauksen yksi tuote tai palvelu"
+name = "Ostotilausrivi"
+plural = "Ostotilausrivit"
+description = "Yksi ostotilauksen tuote tai palvelu"
 
 [labels.fi.model.purchase_order_line.guard]
-message = "Vastaanotetun tai perutun tilauksen rivejä ei voi muuttaa."
+message = "Vastaanotetun tai peruutetun tilauksen rivejä ei voi muuttaa."
 
 [labels.fi.model.purchase_order_line.field.order_id]
 label = "Ostotilaus"
@@ -120,35 +120,35 @@ description = "Tilattu tuote"
 
 [labels.fi.model.purchase_order_line.field.description]
 label = "Kuvaus"
-description = "Toimittajalle näytettävä sanamuoto, jos se poikkeaa tuotteen nimestä"
+description = "Toimittajalle näytettävä teksti, jos se poikkeaa tuotteen nimestä"
 
 [labels.fi.model.purchase_order_line.field.quantity]
-label = "Määrä"
-description = "Tilatut yksiköt"
+label = "Tilattu"
+description = "Tilattu määrä"
 
 [labels.fi.model.purchase_order_line.field.unit_price]
 label = "Yksikköhinta"
-description = "Sovittu yksikköhinta (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Sovittu yksikköhinta (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.purchase_order_line.field.received_quantity]
-label = "Vastaanotettu määrä"
-description = "Todellisuudessa saapuneet yksiköt, jos määrä poikkeaa tilatusta; tyhjä tarkoittaa, että tilattu määrä saapui. Aseta ennen tilauksen vastaanottoa"
+label = "Vastaanotettu"
+description = "Saapunut määrä, jos se on pienempi tai suurempi kuin tilattu; tyhjä tarkoittaa, että tilattu määrä saapui. Kirjoita se ennen tilauksen vastaanottoa"
 
 [labels.fi.model.purchase_order.field.number]
 label = "Numero"
-description = "Ostotilauksen numero, esimerkiksi PO-00042, annetaan tilausta luotaessa"
+description = "Ostotilauksen numero, esimerkiksi PO-00042; annetaan tilausta luotaessa"
 
 [labels.fi.model.purchase_order.field.receive_location_id]
 label = "Vastaanottopaikka"
-description = "Mihin tavarat vastaanotetaan; tilauksen vastaanotto luo varastosiirrot tähän paikkaan"
+description = "Mihin tavarat vastaanotetaan; tilauksen vastaanotto luo varastotapahtumat tähän varastopaikkaan"
 
 [labels.fi.model.purchase_order_line.field.amount]
 label = "Summa"
-description = "Rivin summa: määrä kertaa yksikköhinta (valuutan pienin yksikkö)"
+description = "Rivin summa: määrä kertaa yksikköhinta (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.purchase_order_line.field.receipt_quantity]
-label = "Vastaanotettava määrä"
-description = "Yksiköt, jotka vastaanotto vie varastoon: vastaanotettu määrä, jos se on annettu, muuten tilattu määrä"
+label = "Vastaanotettava"
+description = "Määrä, jonka vastaanotto vie varastoon: vastaanotettu määrä, jos se on annettu, muuten tilattu määrä"
 
 [labels.fi.model.purchase_order.filter.to_send]
 label = "Lähetettävät"

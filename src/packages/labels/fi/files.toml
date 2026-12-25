@@ -2,13 +2,13 @@
 
 [labels.fi.module]
 name = "Tiedostojen tallennus"
-description = "Missä ladatut kuvat ja tiedostot säilytetään: obopissa, yhdistetyssä Google Drivessa, Microsoft 365 -sivustossa vai S3-säilössä."
-summary = "Valitse, missä ladatut tiedostot säilytetään: obop, Google Drive, Microsoft 365 tai S3-säilö."
+description = "Missä palveluun ladatut kuvat ja tiedostot säilytetään: obopissa, yhdistetyssä Google Drivessa, Microsoft 365 -sivustossa vai S3-säilössä."
+summary = "Valitse, missä palveluun ladatut tiedostot säilytetään: obop, Google Drive, Microsoft 365 tai S3-säilö."
 
 [labels.fi.model.file_place]
 name = "Tallennuspaikka"
 plural = "Tallennuspaikat"
-description = "Paikka, jossa ladatut tiedostot voidaan säilyttää: obopin oma tallennus, yhdistetty Google Drive, Microsoft 365 -sivusto tai S3-säilö"
+description = "Paikka, jossa palveluun ladatut tiedostot voidaan säilyttää: obopin oma tallennustila, yhdistetty Google Drive, Microsoft 365 -sivusto tai S3-säilö"
 
 [labels.fi.model.file_place.field.name]
 label = "Nimi"
@@ -59,7 +59,7 @@ description = "Tallenna paikkaan pieni testitiedosto, lue se takaisin ja poista 
 
 [labels.fi.model.file_place.action.use]
 label = "Säilytä tiedostot täällä"
-description = "Säilytä uudet tiedostot tästä lähtien tässä paikassa tarkistuksen jälkeen. Vanhemmat tiedostot ovat luettavissa siellä, missä ne ovat"
+description = "Säilytä uudet tiedostot tästä lähtien tässä paikassa, kun se on tarkistettu. Vanhempia tiedostoja voi yhä lukea siellä, missä ne ovat"
 
 [labels.fi.model.file_place.action.move_files]
 label = "Siirrä vanhemmat tiedostot tänne"

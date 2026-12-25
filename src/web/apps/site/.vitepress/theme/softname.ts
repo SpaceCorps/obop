@@ -11,6 +11,7 @@ const SEAMS: Record<string, string[]> = {
   Rechnungsstellung: ["Rechnungs", "stellung"],
   Sähköpostimarkkinointi: ["Sähkö", "posti", "markkinointi"],
   Varastonhallinta: ["Varaston", "hallinta"],
+  Työvuorosuunnittelu: ["Työ", "vuoro", "suunnittelu"],
   Instrumentpaneler: ["Instrument", "paneler"],
   "E-postmarknadsföring": ["E-post", "marknads", "föring"],
 };

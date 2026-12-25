@@ -1,7 +1,7 @@
 [labels.fi.module]
 name = "Allekirjoitus"
-description = "Asiakirjapohjat ja allekirjoituspyynnöt. Pyyntö voi viitata Asiakirjat-sovelluksen PDF-tiedostoon: lähetys säilyttää siitä tarkan kopion, ja esimies luo kertakäyttöisen linkin, jonka allekirjoittaja avaa ilman tiliä lukeakseen, kirjoittaakseen nimensä ja hyväksyäkseen. Vain yksinkertainen sähköinen allekirjoitus: linkki on ainoa tarkistus. Agentit eivät luo linkkejä."
-summary = "Asiakirjapohjat ja allekirjoituspyynnöt; PDF allekirjoitetaan kertakäyttölinkillä. Yksinkertainen sähköinen allekirjoitus."
+description = "Asiakirjamallit ja allekirjoituspyynnöt. Pyyntö voi koskea Asiakirjat-sovelluksen PDF-tiedostoa: lähettäminen tallentaa siitä tarkan kopion, ja pääkäyttäjä luo kertakäyttöisen linkin, jolla allekirjoittaja lukee sen ilman tiliä, kirjoittaa nimensä ja hyväksyy. Vain yksinkertainen sähköinen allekirjoitus: kirjoitettu nimi ei todista, kuka sen kirjoitti. Agentit eivät voi luoda linkkejä."
+summary = "Asiakirjamallit ja allekirjoituspyynnöt; PDF allekirjoitetaan kertakäyttöisellä linkillä. Yksinkertainen sähköinen allekirjoitus."
 
 [labels.fi.model.sign_template]
 name = "Asiakirjamalli"
@@ -14,7 +14,7 @@ description = "Mallin nimi, esimerkiksi Työsopimus"
 
 [labels.fi.model.sign_template.field.description]
 label = "Kuvaus"
-description = "Mihin asiakirjaa käytetään ja kuka sen allekirjoittaa"
+description = "Mitä varten asiakirja on ja kuka sen allekirjoittaa"
 
 [labels.fi.model.sign_template.field.body]
 label = "Sisältö"
@@ -34,16 +34,16 @@ plural = "Allekirjoituspyynnöt"
 description = "Pyyntö, että yksi henkilö allekirjoittaa yhden asiakirjan"
 
 [labels.fi.model.sign_request.field.template_id]
-label = "Malli"
-description = "Lähetettävä asiakirjapohja; tyhjä pyynnössä, joka koskee Asiakirjat-sovelluksen asiakirjaa"
+label = "Asiakirjamalli"
+description = "Lähetettävä asiakirjamalli; tyhjä, jos pyyntö koskee Asiakirjat-sovelluksen asiakirjaa"
 
 [labels.fi.model.sign_request.field.document_id]
 label = "Asiakirja"
-description = "Asiakirjat-sovelluksen PDF, jonka allekirjoittaja lukee ja allekirjoittaa; pyynnön lähettäminen ottaa sen SHA-256:n ja säilyttää tarkan kopion"
+description = "Asiakirjat-sovelluksen PDF, jonka allekirjoittaja lukee ja allekirjoittaa; kun pyyntö lähetetään, PDF:stä lasketaan SHA-256-tiiviste ja tallennetaan tarkka kopio"
 
 [labels.fi.model.sign_request.field.no_document]
 label = "Ei asiakirjaa"
-description = "Onko pyyntö muu kuin Asiakirjat-sovelluksen asiakirjaa koskeva; sellaisen näkevät kaikki pyyntöjen lukijat, asiakirjaa koskevan vain ne, jotka näkevät kyseisen asiakirjan"
+description = "Onko pyyntö muu kuin Asiakirjat-sovelluksen asiakirjaa koskeva. Sellaisen näkevät kaikki pyyntöjen lukijat, asiakirjaa koskevan vain ne, jotka näkevät kyseisen asiakirjan"
 
 [labels.fi.model.sign_request.field.title]
 label = "Otsikko"
@@ -63,23 +63,23 @@ description = "Allekirjoittajan sähköpostiosoite; valinnainen, asiakirjaa kosk
 
 [labels.fi.model.sign_request.field.sent_on]
 label = "Lähetetty"
-description = "Päivä, jona pyyntö lähetettiin (YYYY-MM-DD)"
+description = "Päivä, jona pyyntö lähetettiin (VVVV-KK-PP)"
 
 [labels.fi.model.sign_request.field.expires_on]
 label = "Vanhenee"
-description = "Viimeinen päivä, jona pyynnön voi allekirjoittaa (YYYY-MM-DD)"
+description = "Viimeinen päivä, jona pyynnön voi allekirjoittaa (VVVV-KK-PP)"
 
 [labels.fi.model.sign_request.field.show_history]
 label = "Näytä allekirjoittajalle tähänastiset allekirjoitukset"
-description = "Näyttää allekirjoittajalle, ketkä ovat allekirjoittaneet saman tiedoston (sama asiakirja, SHA-256) pyynnöllä, jossa ruutu on valittu: nimi ja aika. Hänelle kerrotaan ennen allekirjoitusta, että hänen tietonsa näytetään myös. Vain tiedostolle, jonka useat nimetyt allekirjoittavat yhdessä, ei toisilleen vieraille. Ennen ruudun valintaa allekirjoitettua pyyntöä ei näytetä. Tyhjä tarkoittaa pois"
+description = "Näyttää allekirjoittajan sivulla, ketkä ovat allekirjoittaneet saman tiedoston (sama asiakirja, SHA-256) pyynnöllä, jossa tämä on valittu: nimi ja aika. Allekirjoittajalle kerrotaan etukäteen, että myös hänen tietonsa näytetään. Vain tiedostolle, jonka useat nimetyt henkilöt allekirjoittavat yhdessä, ei toisilleen vieraille. Ennen valintaa allekirjoitettuja ei näytetä. Tyhjä: ei käytössä"
 
 [labels.fi.model.sign_request.field.signed_on]
 label = "Allekirjoitettu"
-description = "Päivä, jona asiakirja allekirjoitettiin (YYYY-MM-DD)"
+description = "Päivä, jona asiakirja allekirjoitettiin (VVVV-KK-PP)"
 
 [labels.fi.model.sign_request.field.signer_ip]
 label = "Allekirjoittajan IP-osoite"
-description = "Osoite, josta allekirjoitus tuli, välityspalvelinketjun ilmoittamana (todiste)"
+description = "Osoite, josta allekirjoitus tuli, välityspalvelinten ilmoittamana (todiste)"
 
 [labels.fi.model.sign_request.field.signer_user_agent]
 label = "Allekirjoittajan selain"
@@ -87,15 +87,15 @@ description = "Selain, jolla allekirjoitus tehtiin (todiste)"
 
 [labels.fi.model.sign_request.field.signature_reference]
 label = "Allekirjoitusviite"
-description = "Missä allekirjoitus säilytetään; typed:NIMI linkin kautta kirjoitetulle nimelle"
+description = "Missä allekirjoitus säilytetään; typed:NIMI tarkoittaa linkin kautta kirjoitettua nimeä, joten se on henkilötieto kuten nimi itse"
 
 [labels.fi.model.sign_request.field.document_hash]
-label = "Asiakirjan tiiviste"
-description = "Allekirjoitettavaksi lähetetyn tiedoston SHA-256-tiiviste (hex); asetetaan, kun asiakirjaa koskeva pyyntö lähetetään. Tallennetta ei ole suojattu muutoksilta: ylläpitäjä tai kuka tahansa, joka voi kirjoittaa tietokantaan, voi muuttaa sen"
+label = "Asiakirjan tiiviste (SHA-256)"
+description = "Allekirjoitettavaksi lähetetyn tiedoston SHA-256-tiiviste (hex); asetetaan, kun asiakirjaa koskeva pyyntö lähetetään. Tietuetta ei ole suojattu muutoksilta: ylläpitäjä tai kuka tahansa, joka voi kirjoittaa tietokantaan, voi muuttaa sitä"
 
 [labels.fi.model.sign_request.field.document_file]
 label = "Säilytetty kopio"
-description = "Allekirjoitettavaksi lähetetyn PDF:n tarkka kopio, jotta tiedoston vaihtaminen Asiakirjat-sovelluksessa ei voi muuttaa sitä, mitä allekirjoitettiin; kukaan ei omista ryhmää, vain ylläpitäjä lukee sen"
+description = "Allekirjoitettavaksi lähetetyn PDF:n tarkka kopio. Se säilytetään, jotta tiedoston vaihtaminen Asiakirjat-sovelluksessa ei muuta sitä, mitä allekirjoitettiin; ryhmää ei ole annettu kenellekään, joten vain ylläpitäjä voi lukea kopion"
 
 [labels.fi.model.sign_request.field.signed_at]
 label = "Allekirjoitusaika"
@@ -103,15 +103,15 @@ description = "Milloin allekirjoittaja allekirjoitti linkin kautta (UTC, palveli
 
 [labels.fi.model.sign_request.field.signed_name]
 label = "Kirjoitettu nimi"
-description = "Koko nimi, jonka allekirjoittaja kirjoitti (todiste); signer_name pysyy pyydettynä nimenä"
+description = "Allekirjoittajan kirjoittama koko nimi (todiste); signer_name on edelleen se nimi, jota pyydettiin"
 
 [labels.fi.model.sign_request.field.consent_version]
 label = "Suostumuksen versio"
-description = "Suostumustekstin tunniste: sen versio, lähetyksen kieli (lomakkeen lang, jos se nimeää yhden seitsemästä; jos lomakkeessa ei ole lang-kenttää lainkaan, osoitteen; muuten selaimen, instanssin ja lopuksi englanti; ei todiste näytetystä sivusta) ja tämän kielen tekstien tiivisteen 8 ensimmäistä heksamerkkiä, esimerkiksi v1-draft/fi/a670b631"
+description = "Suostumustekstin tunnus: tekstin versio, lähetyksen kieli (lomakkeen lang, jos se on jokin seitsemästä; jos lomakkeessa ei ole lang-kenttää, osoitteen; muuten selaimen, instanssin ja lopuksi englanti; ei todista, mikä sivu näytettiin) ja tämän kielen tekstien tiivisteen 8 ensimmäistä heksamerkkiä, esimerkiksi v1-draft/fi/a670b631"
 
 [labels.fi.model.sign_request.field.evidence_check]
 label = "Todisteiden tarkistus"
-description = "Vastaavatko linkin kautta allekirjoitetun pyynnön todisteet yhä tietoturvalokin allekirjoitushetken merkintää (Sign 0.3.0:sta alkaen myös otsikko, viesti ja pyydetty nimi): täsmää, poikkeaa (muutettu allekirjoituksen jälkeen) tai ei merkintää. Selvitetään vain get-kutsussa, tyhjä luetteloissa. Ei väärennöksiltä suojattu: tietokantaan kirjoittava voi muuttaa molempia"
+description = "Vastaavatko linkin kautta allekirjoitetun pyynnön todisteet yhä sitä, mitä tietoturvaloki tallensi allekirjoitettaessa (Sign 0.3.0:sta alkaen myös otsikko, viesti ja pyydetty nimi): täsmää, poikkeaa (muutettu allekirjoituksen jälkeen) tai ei merkintää. Selvitetään vain get-kutsussa, luetteloissa tyhjä. Ei suojattu muutoksilta: tietokantaan kirjoittava voi muuttaa molempia"
 
 [labels.fi.model.sign_request.field.evidence_check.options]
 matches = "Täsmää"
@@ -120,13 +120,13 @@ no_entry = "Ei merkintää"
 
 [labels.fi.model.sign_request.field.state]
 label = "Tila"
-description = "Pyynnön tila: luonnos, lähetetty, allekirjoitettu, hylätty, vanhentunut"
+description = "Pyynnön tila: luonnos, lähetetty, allekirjoitettu, kieltäydytty, vanhentunut"
 
 [labels.fi.model.sign_request.field.state.options]
 draft = "Luonnos"
 sent = "Lähetetty"
 signed = "Allekirjoitettu"
-declined = "Hylätty"
+declined = "Kieltäydytty"
 expired = "Vanhentunut"
 
 [labels.fi.model.sign_request.action.send]
@@ -135,35 +135,35 @@ description = "Lähetä pyyntö allekirjoittajalle"
 done = "Lähetetty allekirjoittajalle"
 
 [labels.fi.model.sign_request.action.sign]
-label = "Allekirjoita"
-description = "Kirjaa käsin, että allekirjoittaja allekirjoitti; vain pyynnölle, joka ei koske asiakirjaa, sillä asiakirjaa koskevan pyynnön allekirjoittaja allekirjoittaa linkin kautta"
-confirm = "Kirjataanko, että allekirjoittaja allekirjoitti? Asiakirjaa koskeva pyyntö allekirjoitetaan sen sijaan allekirjoituslinkin kautta."
+label = "Merkitse allekirjoitetuksi"
+description = "Merkitse käsin, että allekirjoittaja on allekirjoittanut; vain pyynnölle, joka ei koske asiakirjaa, sillä asiakirjaa koskeva pyyntö allekirjoitetaan linkin kautta"
+confirm = "Merkitäänkö, että allekirjoittaja on allekirjoittanut? Asiakirjaa koskeva pyyntö allekirjoitetaan allekirjoituslinkin kautta."
 done = "Merkitty allekirjoitetuksi"
 
 [labels.fi.model.sign_request.action.sign.assert.document_request]
-message = "Asiakirjaa koskevan pyynnön allekirjoittaja allekirjoittaa linkin kautta; sitä ei voi merkitä käsin allekirjoitetuksi"
+message = "Asiakirjaa koskevan pyynnön allekirjoittaja allekirjoittaa allekirjoituslinkin kautta; sitä ei voi merkitä allekirjoitetuksi käsin"
 
 [labels.fi.model.sign_request.action.decline]
-label = "Kieltäydy"
-description = "Kirjaa, että allekirjoittaja kieltäytyi"
-confirm = "Kirjataanko, että allekirjoittaja kieltäytyi?"
-done = "Merkitty hylätyksi"
+label = "Merkitse kieltäydytyksi"
+description = "Merkitse, että allekirjoittaja kieltäytyi"
+confirm = "Merkitäänkö, että allekirjoittaja kieltäytyi?"
+done = "Merkitty kieltäydytyksi"
 
 [labels.fi.model.sign_request.action.expire]
 label = "Merkitse vanhentuneeksi"
-description = "Kirjaa, että pyyntö vanheni allekirjoittamatta"
-confirm = "Kirjataanko, että pyyntö vanheni allekirjoittamattomana?"
+description = "Merkitse, että pyyntö vanheni allekirjoittamatta"
+confirm = "Merkitäänkö, että pyyntö vanheni allekirjoittamatta?"
 done = "Merkitty vanhentuneeksi"
 
 [labels.fi.model.sign_request.action.send_document]
 label = "Lähetä asiakirja"
-description = "Lähetä pyyntö Asiakirjat-sovelluksen asiakirjasta: ottaa PDF:n SHA-256:n, säilyttää tarkan kopion ja siirtää pyynnön tilaan lähetetty; luo sen jälkeen allekirjoituslinkki"
+description = "Lähetä Asiakirjat-sovelluksen asiakirjaa koskeva pyyntö: laskee PDF:n SHA-256-tiivisteen, tallentaa tarkan kopion ja merkitsee pyynnön lähetetyksi; luo sen jälkeen allekirjoituslinkki"
 done = "Lähetetty. Luo seuraavaksi allekirjoituslinkki."
 
 [labels.fi.model.sign_link]
 name = "Allekirjoituslinkki"
 plural = "Allekirjoituslinkit"
-description = "Kertakäyttöinen linkki, jolla yksi henkilö voi allekirjoittaa yhden pyynnön; vain salaisuuden tiiviste säilytetään, joten linkki näytetään kerran, kun se luodaan"
+description = "Kertakäyttöinen linkki, jolla yksi henkilö voi allekirjoittaa yhden pyynnön; salaisuudesta säilytetään vain tiiviste, joten linkki näytetään kerran, kun se luodaan"
 
 [labels.fi.model.sign_link.field.request_id]
 label = "Pyyntö"
@@ -171,19 +171,19 @@ description = "Allekirjoituspyyntö, jonka tämä linkki avaa"
 
 [labels.fi.model.sign_link.field.expires_at]
 label = "Voimassa asti"
-description = "Milloin linkki lakkaa toimimasta (UTC); enintään 14 päivää luomisesta eikä koskaan pyynnön viimeisen päivän jälkeen"
+description = "Milloin linkki lakkaa toimimasta (UTC); enintään 14 päivää luomisen jälkeen eikä koskaan pyynnön viimeisen päivän jälkeen"
 
 [labels.fi.model.sign_link.field.used_at]
 label = "Käytetty"
 description = "Milloin linkkiä käytettiin allekirjoittamiseen (UTC); linkki toimii vain kerran"
 
 [labels.fi.model.sign_link.field.revoked_at]
-label = "Peruutettu"
-description = "Milloin linkki peruutettiin (UTC); aseta arvo peruuttaaksesi linkin"
+label = "Mitätöity"
+description = "Milloin linkki mitätöitiin (UTC); anna arvo, jos haluat mitätöidä linkin"
 
 [labels.fi.model.sign_link.field.link]
-label = "Linkkiosoite"
-description = "Itse linkki: vain create-vastauksessa, näytetään kerran, ei koskaan tallenneta eikä koskaan palauteta komennoilla get, list tai search"
+label = "Linkki"
+description = "Itse linkki: vain create-kutsun vastauksessa. Se näytetään kerran, sitä ei koskaan tallenneta, eivätkä get, list ja search palauta sitä"
 
 [labels.fi.model.sign_request.section.request]
 label = "Pyyntö"
@@ -204,29 +204,29 @@ label = "Odottaa allekirjoitusta"
 label = "Allekirjoitetut"
 
 [labels.fi.model.sign_request.filter.expiring_soon]
-label = "Vanhenee pian"
+label = "Pian vanhenevat"
 
 [labels.fi.model.sign_copy_link]
 name = "Linkki allekirjoitettuun kopioon"
 plural = "Linkit allekirjoitettuun kopioon"
-description = "Linkki asiakirjan allekirjoitettuun kopioon: allekirjoitettu PDF ja sen perään varmennesivu, jolla allekirjoitukset luetellaan; obop ei säilytä itse linkkiä, joten se näytetään kerran, kun se luodaan"
+description = "Linkki asiakirjan allekirjoitettuun kopioon: allekirjoitettu PDF ja todistussivu, joka luettelee allekirjoitukset; obop ei säilytä itse linkkiä, joten se näytetään kerran, kun se luodaan"
 
 [labels.fi.model.sign_copy_link.field.document_id]
 label = "Asiakirja"
 description = "Asiakirja, jonka allekirjoitetun kopion linkki avaa; jokaisen sitä koskevan pyynnön on oltava allekirjoitettu"
 
 [labels.fi.model.sign_copy_link.field.document_hash]
-label = "Tiedoston tiiviste (SHA-256)"
-description = "Kopion näyttämän allekirjoitetun tiedoston SHA-256; palvelin asettaa sen, kun linkki luodaan"
+label = "Asiakirjan tiiviste (SHA-256)"
+description = "Kopion näyttämän allekirjoitetun tiedoston SHA-256-tiiviste; palvelin asettaa sen, kun linkki luodaan"
 
 [labels.fi.model.sign_copy_link.field.expires_at]
 label = "Voimassa asti"
-description = "Milloin linkki lakkaa toimimasta (UTC); enintään 30 päivää luomisesta"
+description = "Milloin linkki lakkaa toimimasta (UTC); enintään 30 päivää luomisen jälkeen"
 
 [labels.fi.model.sign_copy_link.field.revoked_at]
-label = "Peruttu"
-description = "Milloin linkki peruttiin (UTC); aseta se peruaksesi linkin"
+label = "Mitätöity"
+description = "Milloin linkki mitätöitiin (UTC); anna arvo, jos haluat mitätöidä linkin"
 
 [labels.fi.model.sign_copy_link.field.link]
-label = "Linkin osoite"
-description = "Itse linkki: vain create-kutsun vastauksessa, näytetään kerran, ei koskaan tallenneta eikä palauteta get-, list- tai search-kutsulla"
+label = "Linkki"
+description = "Itse linkki: vain create-kutsun vastauksessa. Se näytetään kerran, sitä ei koskaan tallenneta, eivätkä get, list ja search palauta sitä"

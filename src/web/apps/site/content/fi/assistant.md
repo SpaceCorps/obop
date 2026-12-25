@@ -22,7 +22,7 @@ Avaa se yläpalkin painikkeesta _Tekoälyavustaja_ tai näppäimillä Ctrl+J (Ma
 <figcaption>Oikea hallintanäkymä esimerkkitiedoilla. Kuvan vastaukset tulevat skriptistä, eivät tekoälymallista.</figcaption>
 </figure>
 
-- **Se vastaa tietueidesi perusteella.** Kysy, mitkä liidit ovat vielä avoinna ja minkä arvoisia ne ovat yhteensä. Se näkee nimet ja sähköpostiosoitteet vain paikkamerkkeinä, joten se ei voi etsiä yhteystietoa nimellä: kysy liidin otsikolla tai tilauksen numerolla. Vastauksen yläpuolella on rivi, jonka voi avata: se näyttää, mitä työkaluja avustaja käytti.
+- **Se vastaa tietueidesi perusteella.** Kysy, mitkä liidit ovat vielä avoinna ja minkä arvoisia ne ovat yhteensä. Se näkee nimet ja sähköpostiosoitteet vain peitetunnisteina, joten se ei voi etsiä yhteystietoa nimellä: kysy liidin otsikolla tai tilauksen numerolla. Vastauksen yläpuolella on rivi, jonka voi avata: se näyttää, mitä työkaluja avustaja käytti.
 - **Se luo ja muuttaa tietueita.** Yhteystiedon, tehtävän, tarjouksen. Sinä päätät, kuinka paljon siitä tapahtuu kysymättä sinulta, katso alla.
 - **Se käyttää samoja komentoja kuin sinä.** Jokainen sovellus tuo komentonsa mukanaan, joten avustaja voi työskennellä myös uuden sovelluksen kanssa.
 - **Sillä on sinun käyttöoikeutesi eikä koskaan enempää.** Sovellus tai tietue, johon sinä et pääse, on suljettu myös avustajalta, kun se työskentelee puolestasi.
@@ -36,7 +36,7 @@ Ylläpitäjä valitsee yhden neljästä tasosta koko instanssille kohdassa _Muka
 | Taso               | Tapahtuu heti                              | Odottaa ihmistä                                                                                                                            |
 | ------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Vain luku          | Lukeminen ja vastaaminen                   | Ei mitään. Se ei voi muuttaa mitään.                                                                                                       |
-| Lue ja luonnostele | Lukeminen, tietueiden luominen ja muokkaus | Ei mitään. Se ei voi vahvistaa, lähettää, maksaa eikä poistaa eikä vaihtaa tilaa.                                                          |
+| Luku ja luonnokset | Lukeminen, tietueiden luominen ja muokkaus | Ei mitään. Se ei voi vahvistaa, lähettää, maksaa eikä poistaa eikä vaihtaa tilaa.                                                          |
 | Avustaja           | Lukeminen ja vastaaminen                   | Jokainen muutos                                                                                                                            |
 | Täysi              | Lukeminen, tietueiden luominen ja muokkaus | Jokainen muu vaihe, [johon se pääsee](#mihin-se-ei-paase), esimerkiksi tilauksen vahvistaminen, tilan vaihtaminen tai tietueen poistaminen |
 
@@ -49,10 +49,10 @@ Ylläpitäjä valitsee yhden neljästä tasosta koko instanssille kohdassa _Muka
 
 ## Se ei koskaan hyväksy omia muutoksiaan
 
-Odottava muutos on hyväksyntäpostilaatikossasi. Pyyntö näyttää, mikä muuttuisi, kuka pyysi ja milloin. Vain ihminen voi hyväksyä tai hylätä sen, ja vain sellainen, jolla on käyttöoikeus kyseiseen muutokseen. Avustaja ei voi hyväksyä mitään, eikä se voi vaihtaa omaa tasoaan.
+Odottava muutos on _Hyväksynnät_-sivulla. Pyyntö näyttää, mikä muuttuisi, kuka pyysi ja milloin. Vain ihminen voi hyväksyä tai hylätä sen, ja vain sellainen, jolla on käyttöoikeus kyseiseen muutokseen. Avustaja ei voi hyväksyä mitään, eikä se voi vaihtaa omaa tasoaan.
 
 <figure class="shot">
-<img src="/pictures/assistant/approval.fi.png" alt="Pyyntö hyväksyntäpostilaatikossa: agentti pyytää luomaan liidin, jonka odotettu tuotto on 4800.00, vaihe Uusi ja otsikko Café Nordlicht: uudet pöydät. Alla ovat painikkeet Hylkää ja Hyväksy ja luo." width="448" height="420" loading="lazy">
+<img src="/pictures/assistant/approval.fi.png" alt="Pyyntö Hyväksynnät-sivulla: agentti pyytää luomaan liidin, jonka odotettu tuotto on 4800.00, vaihe Uusi ja otsikko Café Nordlicht: uudet pöydät. Alla ovat painikkeet Hylkää ja Hyväksy ja luo." width="448" height="420" loading="lazy">
 <figcaption>Ensimmäisen kuvan muutos. Mitään ei luoda ennen kuin ihminen painaa painiketta.</figcaption>
 </figure>
 
@@ -74,7 +74,7 @@ Ne teet itse samassa hallintanäkymässä. Sovellukset Tuntiseuranta, Suunnittel
 obopin sisällä ei toimi tekoälymallia. Vastatakseen sinulle instanssisi lähettää tekstiä mallille, joka siihen on yhdistetty.
 
 - **Kirjoittamasi teksti lähetetään sanasta sanaan** yhdessä saman keskustelun enintään 30 aiemman viestin ja avustajan työkalujen kuvauksen kanssa.
-- **Myös työkalun palauttama tieto lähetetään, mutta henkilötiedot on korvattu.** Henkilötiedoksi merkitty kenttä lähtee paikkamerkkinä, kuten `CONTACT_NAME_1`. Arkaluonteisiksi merkityt kentät, kuten henkilöstö- ja terveystiedot, jätetään pois. Instanssisi palauttaa oikeat nimet, ennen kuin se näyttää sinulle vastauksen.
+- **Myös työkalun palauttama tieto lähetetään, mutta henkilötiedot on korvattu.** Henkilötiedoksi merkitty kenttä lähtee peitetunnisteena, kuten `CONTACT_NAME_1`. Arkaluonteisiksi merkityt kentät, kuten henkilöstö- ja terveystiedot, jätetään pois. Instanssisi palauttaa oikeat nimet, ennen kuin se näyttää sinulle vastauksen.
 - **Vapaa teksti lähetetään sellaisenaan.** Otsikkoa tai kuvausta ei ole merkitty henkilötiedoksi, joten nimeä, jonka joku on kirjoittanut siihen, ei korvata. Sama koskee omia viestejäsi: älä kirjoita niihin mitään, mitä malli ei saa nähdä.
 - **Omalla palvelimellasi sinä päätät, minne teksti menee.** Se menee siihen yhteen osoitteeseen, jonka annat, eikä mihinkään muualle. SpaceCorps ei ole sillä reitillä.
 

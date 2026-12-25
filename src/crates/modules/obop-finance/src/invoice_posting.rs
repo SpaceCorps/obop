@@ -604,7 +604,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         ("pl", "journal_id") => ("dziennik", "jest nieaktywny", "nie może być tu użyty"),
         ("fi", "tax_id") => ("vero", "ei ole käytössä", "ei kelpaa tähän"),
         ("fi", "account_id") => ("tili", "ei ole käytössä", "ei kelpaa tähän"),
-        ("fi", "partner_id") => ("kumppani", "ei ole käytössä", "ei kelpaa tähän"),
+        ("fi", "partner_id") => ("asiakas", "ei ole käytössä", "ei kelpaa tähän"),
         ("fi", "journal_id") => ("päiväkirja", "ei ole käytössä", "ei kelpaa tähän"),
         ("sv", "tax_id") => ("momssatsen", "är inte aktiv", "kan inte användas här"),
         ("sv", "account_id") => ("kontot", "är inte aktivt", "kan inte användas här"),
@@ -650,7 +650,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
                 "Faktura nie została zatwierdzona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia w otwartym okresie."
             ),
             Some("fi") => format!(
-                "Laskua ei kirjattu: sen päivä {date} on suljetulla kaudella {period}. Valitse laskun päiväksi avoimen kauden päivä."
+                "Laskua ei kirjattu: sen laskupäivä {date} kuuluu suljettuun kauteen {period}. Valitse laskupäivä avoimelta kaudelta."
             ),
             Some("sv") => format!(
                 "Fakturan utfärdades inte: fakturadatumet {date} ligger i den stängda perioden {period}. Välj ett fakturadatum i en öppen period."
@@ -674,7 +674,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
             "Faktura nie została zatwierdzona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."
         ),
         Some("fi") => format!(
-            "Laskua ei kirjattu, koska sen vientiä ei voi tehdä: {why}. Korjaa laskujen kirjausasetukset tai poista automaattinen kirjaus käytöstä."
+            "Laskua ei kirjattu, koska sen tositetta ei voi laatia: {why}. Korjaa laskujen kirjausasetukset tai poista automaattinen kirjaus käytöstä."
         ),
         Some("sv") => format!(
             "Fakturan utfärdades inte, eftersom dess verifikation inte kan bokföras: {why}. Rätta bokföringsinställningarna för fakturor eller stäng av den automatiska bokföringen."

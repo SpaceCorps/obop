@@ -107,10 +107,10 @@ export const PLAN_WORDS: Record<Locale, PlanWords> = {
     ],
   },
   fi: {
-    lead: "Tämä on ehdotus, ei tarjous. Jos se päätettäisiin toteuttaa, rekisteröityisit, valitsisit paketin, maksaisit ja saisit oman instanssin, jossa on kaikki moduulit ja agentti, joka työskentelee samoilla komennoilla kuin sinä. Valitsisit itse, kuinka paljon se tekee yksin, tasosta ”Vain luku” tasoon ”Täysi”, ja jokainen sen ehdottama muutos odottaisi hyväksyntäpostilaatikossasi, ellet määrää toisin.",
+    lead: "Tämä on ehdotus, ei tarjous. Jos se päätettäisiin toteuttaa, rekisteröityisit, valitsisit paketin, maksaisit ja saisit oman instanssin, jossa on kaikki moduulit ja agentti, joka työskentelee samoilla komennoilla kuin sinä. Valitsisit itse, kuinka paljon se tekee yksin, tasosta ”Vain luku” tasoon ”Täysi”, ja jokainen sen ehdottama muutos odottaisi Hyväksynnät-sivulla, ellet määrää toisin.",
     note: "Ehdotetut hinnat euroina kuukaudessa, ilman arvonlisäveroa. Tänään mitään ei ole päätetty, mitään ei tarjota eikä mitään laskuteta. Tekoälykiintiö on kuukauden yläraja Yhdysvaltain dollareina, ja se koskee yhden instanssin avainta SpaceCorpsin mallivälityspalvelimella. Se alkaa uudelleen jokaisen kuukauden ensimmäisenä päivänä. Se, montako tokenia kiintiöllä saa, riippuu mallista, ja tehokkaampi malli kuluttaa sitä nopeammin. Jokaisessa paketissa olisi kaikki moduulit. Yllä olevat omat palvelimet on suunniteltu tästä erillään, ja ne pysyvät ennallaan. Jos ajat obopia itse, voit käyttää omaa tekoälyavaintasi ilman mitään pakettia.",
     period: "/kk",
-    eur: (n) => `€${n}`,
+    eur: (n) => `${n}\u00a0€`,
     blurb: {
       solo: "Yhdelle pienelle yritykselle ja sen ensimmäiselle agentille.",
       team: "Enemmän tekoälyä ja tehokkaampi malli vaativampaan työhön.",

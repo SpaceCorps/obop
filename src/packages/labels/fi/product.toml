@@ -1,9 +1,10 @@
 [labels.fi.module]
 name = "Tuotteet"
-summary = "Tuotteet ja palvelut hintoineen ja kustannuksineen, jaettuna myynnin, laskutuksen ja varaston kesken."
+summary = "Tuotteet ja palvelut hintoineen ja kustannuksineen myynnin, laskutuksen ja varaston yhteiseen käyttöön."
 
 [labels.fi.model.product]
 name = "Tuote"
+plural = "Tuotteet"
 description = "Tavara tai palvelu, jota yritys myy"
 
 [labels.fi.model.product.field.name]
@@ -12,11 +13,11 @@ description = "Tuotteen nimi"
 
 [labels.fi.model.product.field.sku]
 label = "SKU"
-description = "Varastonimike (SKU); kahdella tuotteella ei voi olla samaa"
+description = "Tuotekoodi (SKU); kahdella tuotteella ei voi olla samaa koodia"
 
 [labels.fi.model.product.field.list_price_minor]
-label = "Listahinta"
-description = "Listahinta valuutan pienimmässä yksikössä"
+label = "Myyntihinta"
+description = "Myyntihinta valuutan pienimmässä yksikössä"
 
 [labels.fi.model.product.field.cost_minor]
 label = "Kustannus"

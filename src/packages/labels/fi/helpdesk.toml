@@ -1,20 +1,20 @@
 [labels.fi.module]
 name = "Asiakastuki"
-description = "Asiakastukitiketit prioriteetin, vakavuuden ja palvelutasotavoitteiden kanssa sekä avoin-, käynnissä-, ratkaistu- ja suljettu-kulussa. Tavoitteet kirjataan, mutta niitä ei valvota. Jokainen tiketti saa numeron sarjasta luotaessa."
-summary = "Asiakastukitiketit prioriteetin, vakavuuden ja palvelutasotavoitteiden kanssa sekä avoimesta suljettuun -kulku."
+description = "Tukitiketit, joilla on prioriteetti, vakavuus ja palvelutasotavoitteet, avoimesta käsittelyyn, ratkaistuun ja suljettuun. Tavoitteet vain kirjataan: järjestelmä ei valvo niitä eikä mittaa aikaa. Jokainen tiketti saa numeron sarjasta luotaessa."
+summary = "Tukitiketit, joilla on prioriteetti, vakavuus ja palvelutasotavoitteet, avoimesta käsittelyyn, ratkaistuun ja suljettuun."
 
 [labels.fi.model.helpdesk_sla]
-name = "SLA"
-plural = "SLA:t"
-description = "Palvelutasosopimus: kuinka nopeasti tietyn prioriteetin tiketteihin pitää vastata ja ne ratkaista"
+name = "Palvelutaso (SLA)"
+plural = "Palvelutasot (SLA)"
+description = "Palvelutaso: kuinka nopeasti tietyn prioriteetin tiketteihin pitää vastata ja ne ratkaista"
 
 [labels.fi.model.helpdesk_sla.field.name]
 label = "Nimi"
-description = "Sopimuksen nimi, esimerkiksi Kiireellinen 4 tunnissa"
+description = "Palvelutason nimi, esimerkiksi Kiireellinen 4 tunnissa"
 
 [labels.fi.model.helpdesk_sla.field.priority]
 label = "Prioriteetti"
-description = "Tiketin prioriteetti, jota sopimus koskee: matala, normaali, korkea, kiireellinen"
+description = "Tiketin prioriteetti, jota palvelutaso koskee: matala, normaali, korkea, kiireellinen"
 
 [labels.fi.model.helpdesk_sla.field.priority.options]
 low = "Matala"
@@ -23,16 +23,16 @@ high = "Korkea"
 urgent = "Kiireellinen"
 
 [labels.fi.model.helpdesk_sla.field.first_response_minutes]
-label = "Ensivastaus (min)"
+label = "Ensivastauksen tavoiteaika"
 description = "Tavoiteaika ensimmäiseen vastaukseen minuutteina"
 
 [labels.fi.model.helpdesk_sla.field.resolution_minutes]
-label = "Ratkaisuaika (min)"
+label = "Ratkaisun tavoiteaika"
 description = "Tavoiteaika tiketin ratkaisuun minuutteina"
 
 [labels.fi.model.helpdesk_sla.field.active]
 label = "Aktiivinen"
-description = "Voiko sopimuksen liittää uusiin tiketteihin"
+description = "Voiko palvelutason valita uusille tiketeille"
 
 [labels.fi.model.helpdesk_ticket]
 name = "Tiketti"
@@ -48,10 +48,10 @@ description = "Yhden rivin yhteenveto ongelmasta"
 
 [labels.fi.model.helpdesk_ticket.field.description]
 label = "Kuvaus"
-description = "Täysi kuvaus ongelmasta ja siitä, mitä asiakas yritti"
+description = "Ongelman tarkka kuvaus ja mitä asiakas on yrittänyt"
 
 [labels.fi.model.helpdesk_ticket.field.requester_name]
-label = "Pyytäjän nimi"
+label = "Pyytäjä"
 description = "Apua pyytävän henkilön nimi"
 
 [labels.fi.model.helpdesk_ticket.field.requester_email]
@@ -80,7 +80,7 @@ urgent = "Kiireellinen"
 
 [labels.fi.model.helpdesk_ticket.field.severity]
 label = "Vakavuus"
-description = "Kuinka pahasti asiakas kärsii: vähäinen, merkittävä, kriittinen"
+description = "Kuinka pahasti ongelma haittaa asiakasta: vähäinen, merkittävä, kriittinen"
 
 [labels.fi.model.helpdesk_ticket.field.severity.options]
 minor = "Vähäinen"
@@ -89,27 +89,27 @@ critical = "Kriittinen"
 
 [labels.fi.model.helpdesk_ticket.field.assignee]
 label = "Vastuuhenkilö"
-description = "Tikettiä hoitavan tukihenkilön nimi"
+description = "Tikettiä hoitavan tukihenkilön nimi; jos kenttä on tyhjä, tiketin käsittelyyn ottaneen nimi tulee siihen"
 
 [labels.fi.model.helpdesk_ticket.field.sla_id]
-label = "SLA"
-description = "Palvelutasosopimus, jota vasten tikettiä mitataan"
+label = "Palvelutaso (SLA)"
+description = "Palvelutaso, jota vasten tikettiä mitataan"
 
 [labels.fi.model.helpdesk_ticket.field.opened_on]
 label = "Avattu"
-description = "Päivä, jona tiketti vastaanotettiin (YYYY-MM-DD)"
+description = "Päivä, jona tiketti vastaanotettiin (VVVV-KK-PP)"
 
 [labels.fi.model.helpdesk_ticket.field.first_response_on]
-label = "Ensivastaus"
-description = "Ensimmäisen asiakkaalle annetun vastauksen päivä (YYYY-MM-DD)"
+label = "Ensivastauksen päivä"
+description = "Päivä, jona asiakkaalle vastattiin ensimmäisen kerran (VVVV-KK-PP)"
 
 [labels.fi.model.helpdesk_ticket.field.due_on]
-label = "Eräpäivä"
-description = "Päivä, johon mennessä tiketti pitäisi sopimuksen mukaan ratkaista (YYYY-MM-DD)"
+label = "Määräpäivä"
+description = "Päivä, johon mennessä tiketti pitäisi palvelutason mukaan ratkaista (VVVV-KK-PP)"
 
 [labels.fi.model.helpdesk_ticket.field.resolved_on]
 label = "Ratkaistu"
-description = "Päivä, jona ongelma ratkaistiin (YYYY-MM-DD)"
+description = "Päivä, jona ongelma ratkaistiin (VVVV-KK-PP); jos kenttä on tyhjä, ratkaistuksi merkitseminen asettaa siihen kuluvan päivän"
 
 [labels.fi.model.helpdesk_ticket.field.resolution]
 label = "Ratkaisu"
@@ -117,37 +117,37 @@ description = "Miten ongelma ratkaistiin"
 
 [labels.fi.model.helpdesk_ticket.field.state]
 label = "Tila"
-description = "Tiketin tila: avoin, käynnissä, ratkaistu, suljettu"
+description = "Tiketin tila: avoin, käsittelyssä, ratkaistu, suljettu"
 
 [labels.fi.model.helpdesk_ticket.field.state.options]
 open = "Avoin"
-in_progress = "Käynnissä"
+in_progress = "Käsittelyssä"
 resolved = "Ratkaistu"
 closed = "Suljettu"
 
 [labels.fi.model.helpdesk_ticket.action.take]
-label = "Ota itselle"
-description = "Ryhdy käsittelemään avointa tikettiä"
-done = "Tiketti otettu"
+label = "Ota käsittelyyn"
+description = "Aloita avoimen tiketin käsittely"
+done = "Tiketti otettu käsittelyyn"
 
 [labels.fi.model.helpdesk_ticket.action.resolve]
-label = "Ratkaise"
-description = "Merkitse käynnissä oleva tiketti ratkaistuksi"
+label = "Merkitse ratkaistuksi"
+description = "Merkitse käsittelyssä oleva tiketti ratkaistuksi"
 done = "Tiketti ratkaistu"
 
 [labels.fi.model.helpdesk_ticket.action.close]
-label = "Sulje"
-description = "Sulje ratkaistu tiketti lopullisesti (vain esihenkilö)"
+label = "Sulje tiketti"
+description = "Sulje ratkaistu tiketti lopullisesti (vain pääkäyttäjä)"
 confirm = "Suljetaanko tämä tiketti lopullisesti? Suljettua tikettiä ei voi enää muuttaa."
 done = "Tiketti suljettu"
 
 [labels.fi.model.helpdesk_ticket.action.reopen]
 label = "Avaa uudelleen"
-description = "Avaa ratkaistu tiketti uudelleen, kun ongelma palasi"
+description = "Avaa ratkaistu tiketti uudelleen, kun ongelma palaa"
 
 [labels.fi.model.helpdesk_ticket.field.number]
 label = "Numero"
-description = "Tiketin numero, esimerkiksi TCK-00042, annetaan tikettiä luotaessa"
+description = "Tiketin numero, esimerkiksi TCK-00042; annetaan tikettiä luotaessa"
 
 [labels.fi.model.helpdesk_ticket.section.request]
 label = "Pyyntö"
@@ -165,7 +165,7 @@ label = "Ratkaisu"
 label = "Sulkemattomat"
 
 [labels.fi.model.helpdesk_ticket.filter.unassigned]
-label = "Ei käsittelijää"
+label = "Ilman vastuuhenkilöä"
 
 [labels.fi.model.helpdesk_ticket.filter.mine]
 label = "Omat"

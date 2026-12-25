@@ -309,6 +309,9 @@ mod tests {
     /// of the German refusal is newer: its text was corrected on 2026-12-24.
     /// The Swedish form and refusal were taken again on 2026-12-24, when two of their texts were
     /// corrected (the title line and the sentence of a closed request); nothing else moved.
+    ///
+    /// Moved on purpose on 2026-12-24: the Finnish refusal, whose text was read against the English
+    /// and corrected. The form and the page after signing are what they were.
     const BEFORE_THE_HISTORY: [(&str, &str, &str, &str); 7] = [
         (
             "en",
@@ -338,7 +341,7 @@ mod tests {
             "fi",
             "3148cb8f06c2070f537619b392af000d0365eddac3f92473092c3c0ac8bc3a5d",
             "cddb81a95ce9401428fded6e9d8db9104d73811cca0faeef0932bbb9b80879f9",
-            "aa5471f0c91b1887cca657e115958611610af0e70cef2777c6360e8d54e60590",
+            "70acd1dcd64df021645fb3d667b81c15bb4f04371ed7a1e915d8b2097b0f9290",
         ),
         (
             "sv",
@@ -817,6 +820,9 @@ mod tests {
     // the id and the German form pages are the same. Five `/sv` pages moved the same day, when the
     // Swedish texts that carry no consent id were corrected; the consent wording and its ids did not
     // change.
+    //
+    // Moved on purpose on 2026-12-24: `closed/fi` and `msg_unavailable/fi`, whose texts were read
+    // against the English and corrected. No page of another language and no form changed.
     #[rustfmt::skip]
     const SIGNER_PINS: &[(&str, &str)] = &[
         ("form/en", "e89e15de9b98e8cc2a7b6a6d4fd918975c5b6570e6be21fad55b22db29cec575"),
@@ -873,7 +879,7 @@ mod tests {
         ("msg_forbidden/pl", "7bad13652deee7638ac920d946834f4e74c51f8d89af2a977601906fd7be5aee"),
         ("form/fi", "d3464370f559ee1fb0bb071948b30652993ee8a6ad25bf5bceebe96c75afd7ef"),
         ("done/fi", "f30440399c1f304bae115136b046278cef2e35a5f112f9cd49f8d90391bb6c60"),
-        ("closed/fi", "6db6dad0266304b454522927ed04fbb94b0c9367146ebfb65b4ee2ae69ec80e3"),
+        ("closed/fi", "b0ce98207ccc46faaf4507aac3c3897226b4ee6abe6a546e2f4038d13b9e4359"),
         ("form_history/fi", "a0042e2bd508e05bb24e7a7571b38dcd1365a000630dea097430ed26f9e6e4ec"),
         ("done_history/fi", "15d798f42a7eeb0cc110a20483cc0c3c4913928d10a8dc56fcca6f7e779d2838"),
         ("msg_unknown/fi", "329c82ce5cb53b205c9b5ff6f750b2decb559c62b91d1020f69afb8c9026dd3e"),
@@ -881,7 +887,7 @@ mod tests {
         ("msg_gone_revoked/fi", "32b5458fb64866b84b425e531474f6e84f77e8c0750a1b59e28c37fa4f167fa8"),
         ("msg_changed/fi", "cbc42c8b279cbfdeefef013a95ce0fef9da72730d44616b7367864a0193a0d91"),
         ("msg_busy/fi", "971432cbd5b7e474e3c647efffb3c9ba604320648bea67236ccda13c33318b6d"),
-        ("msg_unavailable/fi", "5947e830f0d0710810a943ae54fe40b725c6067fa45e306eb599341f0d1685e6"),
+        ("msg_unavailable/fi", "6aea7f3ab849c15d6390044dfe0e00dca63b015e7f14b7a30a8f383636aa7ff7"),
         ("msg_err_name/fi", "e291f3f4be3ec6d231a93a862fd205e381103454e886b7adc249f76f011312f3"),
         ("msg_forbidden/fi", "b9206e44ad7ef6974c8cc895052904fac270e05fa9c3041adf314323f79bb837"),
         ("form/sv", "0daf3d49879ba7c86f5bebfff7f6195fb4e2c4bb80dda5dfcc6fa2405e640c66"),
