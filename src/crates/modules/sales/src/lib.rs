@@ -1,6 +1,6 @@
 //! `sales`: quotations and orders.
 
-use obop_commands::{Dispatcher, Store, Value};
+use obop_commands::{Dispatcher, Store, Value, Verdict};
 use obop_registry::{
     CommandDef, Effect, FieldDef as F, FieldKind, Guard, ModelDef, ModelUi, Module, ModuleMeta,
     Reset,
@@ -192,6 +192,7 @@ pub fn module() -> Module {
                     .kind(FieldKind::Money)
                     .required()
                     .fill_from("product_id.list_price_minor")
+                    .currency_from("order_id.currency")
                     .aggregate("none"),
                     F::new(
                         "amount_minor",
@@ -201,7 +202,8 @@ pub fn module() -> Module {
                         "sales.user",
                     )
                     .kind(FieldKind::Money)
-                    .computed("quantity * unit_price_minor"),
+                    .computed("quantity * unit_price_minor")
+                    .currency_from("order_id.currency"),
                 ],
                 commands: vec![],
                 ext: Default::default(),
@@ -250,6 +252,49 @@ pub fn register(d: &Dispatcher, store: &Store) {
     for command in ["confirm", "cancel", "reset_to_draft"] {
         d.register_transition(&m, "sale_order", command, store);
     }
+    let st = store.clone();
+    d.add_guard(
+        &m.id,
+        "sale_order.update",
+        true,
+        Box::new(move |_, input| {
+            keep_currency(&st, input)?;
+            Ok(Verdict::default())
+        }),
+    );
+}
+
+/// The lines of an order are priced in its currency (D122): the currency of an order with lines
+/// is not changed. (A confirmed order is frozen anyway.)
+fn keep_currency(store: &Store, input: &Value) -> Result<(), String> {
+    let Value::Map(m) = input else { return Ok(()) };
+    let Some(Value::Text(id)) = m.get("id") else {
+        return Ok(());
+    };
+    let new = match m.get("currency") {
+        Some(Value::Text(t)) => t.as_str(),
+        Some(Value::Null) => "",
+        // Left out, or a value the write refuses anyway.
+        _ => return Ok(()),
+    };
+    let same = match store.field("sale_order", id, "currency") {
+        Some(Value::Text(old)) => old.is_empty() || old == new,
+        _ => true,
+    };
+    if same || store.field("sale_order", id, "state") == Some(Value::text("confirmed")) {
+        return Ok(());
+    }
+    let lines = store
+        .backend()
+        .find("sale_order_line", "order_id", &Value::text(id).to_json())
+        .map_err(|e| e.to_string())?;
+    if !lines.is_empty() {
+        return Err(
+            "the currency of an order with lines cannot be changed, since its prices are in it; delete the lines first (nothing was written)"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 /// A demo order for `party_id` with two lines. Written straight into the store, as seeds are,
@@ -387,9 +432,12 @@ mod tests {
         set("cancelled").unwrap();
         set("draft").unwrap();
         // Ordinary fields are never blocked by it; the total is computed, so it is read-only.
+        let other = s
+            .insert("party", [("name".to_string(), Value::text("Other"))].into())
+            .unwrap();
         call(
             "sale_order.update",
-            Value::map([("id", Value::text(&id)), ("currency", Value::text("USD"))]),
+            Value::map([("id", Value::text(&id)), ("party_id", Value::text(&other))]),
         )
         .unwrap();
         let e = msg(call(

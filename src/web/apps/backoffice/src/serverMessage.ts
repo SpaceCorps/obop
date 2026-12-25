@@ -436,6 +436,29 @@ const GUARD_RULES: Rule[] = [
         "The entry of this booking is reversed, but the opposite entry is not posted yet. Post it, then undo the booking.",
       ),
   ],
+  // A price is not carried into another currency, and priced lines keep their currency (D122).
+  [
+    /^\S+: the price to copy is in (\S+) and this record is in (\S+); give the price/,
+    (m) =>
+      t("The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.", {
+        from: m[1]!,
+        to: m[2]!,
+      }),
+  ],
+  [
+    /^the currency of an order with lines cannot be changed/,
+    () =>
+      t(
+        "The currency of an order with lines cannot be changed, since its prices are in it. Delete the lines first.",
+      ),
+  ],
+  [
+    /^the currency of an invoice with lines cannot be changed/,
+    () =>
+      t(
+        "The currency of an invoice with lines cannot be changed, since its prices are in it. Delete the lines first.",
+      ),
+  ],
   // Moving a task with approved time that is not billed (time_billing).
   [
     /^this task has (\S+) h of approved time that is not billed;/,

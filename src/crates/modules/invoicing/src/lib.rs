@@ -238,6 +238,7 @@ pub fn module() -> Module {
                     .kind(FieldKind::Money)
                     .required()
                     .fill_from("product_id.list_price_minor")
+                    .currency_from("invoice_id.currency")
                     .aggregate("none"),
                     F::new(
                         "amount_minor",
@@ -247,7 +248,8 @@ pub fn module() -> Module {
                         "invoicing.user",
                     )
                     .kind(FieldKind::Money)
-                    .computed("quantity * unit_price_minor"),
+                    .computed("quantity * unit_price_minor")
+                    .currency_from("invoice_id.currency"),
                 ],
                 commands: vec![],
                 ext: Default::default(),
@@ -296,6 +298,50 @@ pub fn register(d: &Dispatcher, store: &Store) {
         d.register_transition(&m, "invoice", command, store);
     }
     tie_orders(d, &m.id, store);
+    let st = store.clone();
+    d.add_guard(
+        &m.id,
+        "invoice.update",
+        true,
+        Box::new(move |_, input| {
+            keep_currency(&st, input)?;
+            Ok(Verdict::default())
+        }),
+    );
+}
+
+/// The lines of an invoice are priced in its currency (D122): the currency of a draft with
+/// lines is not changed. (A posted or cancelled invoice is frozen anyway.)
+fn keep_currency(store: &Store, input: &Value) -> Result<(), String> {
+    let Value::Map(m) = input else { return Ok(()) };
+    let Some(Value::Text(id)) = m.get("id") else {
+        return Ok(());
+    };
+    let new = match m.get("currency") {
+        Some(Value::Text(t)) => t.as_str(),
+        Some(Value::Null) => "",
+        // Left out, or a value the write refuses anyway.
+        _ => return Ok(()),
+    };
+    let Some(invoice) = row(store, "invoice", id)? else {
+        return Ok(());
+    };
+    let old = word(&invoice, "currency");
+    // A credit note keeps the currency of the invoice it credits: its own rule says so.
+    if word(&invoice, "state") != "draft"
+        || !word(&invoice, "credit_of").is_empty()
+        || old.is_empty()
+        || new == old
+    {
+        return Ok(());
+    }
+    if !rows_where(store, "invoice_line", "invoice_id", id)?.is_empty() {
+        return Err(
+            "the currency of an invoice with lines cannot be changed, since its prices are in it; delete the lines first (nothing was written)"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 /// A record of the store, its values as commands see them.

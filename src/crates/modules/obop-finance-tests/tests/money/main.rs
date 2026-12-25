@@ -5,5 +5,6 @@ mod booking;
 mod credit;
 mod currency;
 mod orders;
+mod prices;
 mod support;
 mod time;

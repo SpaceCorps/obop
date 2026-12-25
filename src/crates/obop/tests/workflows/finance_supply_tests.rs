@@ -865,6 +865,16 @@ fn cancelling_a_confirmed_order_takes_no_correction_in_the_same_update() {
         "sale_order.update",
         json!({"id": order, "state": "cancelled"}),
     );
+    // Its lines are priced in EUR, so its currency changes only once they are gone (D122).
+    let lines = ok(
+        &app,
+        &sam,
+        "sale_order_line.search",
+        json!({"filter": [{"field": "order_id", "op": "eq", "value": order}]}),
+    );
+    for l in lines["rows"].as_array().unwrap() {
+        ok(&app, &sam, "sale_order_line.delete", json!({"id": l["id"]}));
+    }
     ok(
         &app,
         &sam,
