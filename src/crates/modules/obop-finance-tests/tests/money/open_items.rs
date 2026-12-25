@@ -42,7 +42,6 @@ fn overdue(shop: &Shop) -> Vec<String> {
     )
 }
 
-
 /// The status each line of the entry carries.
 fn states(shop: &Shop, entry: &str) -> Vec<J> {
     shop.rows("accounting_move_line")
@@ -59,7 +58,7 @@ fn nothing_is_open_on_what_is_credited_reversed_cancelled_or_paid() {
     let (credited, sale) = due(&shop);
     shop.post(&sale);
     let receivable = shop.item(&sale, "1510");
-    assert_eq!(overdue(&shop), [receivable.clone()]);
+    assert_eq!(overdue(&shop), std::slice::from_ref(&receivable));
     let made = shop.ok("invoice_credit.create", json!({"invoice": credited}));
     let (note, back) = (
         made["credit_invoice_id"].as_str().unwrap().to_string(),
@@ -103,7 +102,7 @@ fn nothing_is_open_on_what_is_credited_reversed_cancelled_or_paid() {
     let (_, sale) = due(&shop);
     shop.post(&sale);
     let owed = shop.item(&sale, "1510");
-    assert_eq!(overdue(&shop), [owed.clone()]);
+    assert_eq!(overdue(&shop), std::slice::from_ref(&owed));
     assert_eq!(open(&shop, json!([])), [owed]);
 }
 
@@ -117,7 +116,7 @@ fn a_credit_or_a_payment_taken_back_opens_the_item_again() {
     let note = made["credit_invoice_id"].as_str().unwrap();
     assert_eq!(overdue(&shop), Vec::<String>::new());
     shop.ok("invoice.cancel", json!({"id": note}));
-    assert_eq!(overdue(&shop), [receivable.clone()]);
+    assert_eq!(overdue(&shop), std::slice::from_ref(&receivable));
 
     let line = shop.bank_line("BNK", 125_000);
     shop.ok(

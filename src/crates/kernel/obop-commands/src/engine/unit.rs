@@ -285,7 +285,9 @@ impl<'a> Unit<'a> {
                 _ => continue,
             };
             let value = match via.as_ref().and_then(J::as_str).filter(|v| !v.is_empty()) {
-                Some(id) => self.get(k.target, id)?.and_then(|r| r.get(k.source).cloned()),
+                Some(id) => self
+                    .get(k.target, id)?
+                    .and_then(|r| r.get(k.source).cloned()),
                 None => None,
             };
             match value {

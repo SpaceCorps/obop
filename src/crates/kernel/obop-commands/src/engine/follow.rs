@@ -26,10 +26,7 @@ pub(crate) struct Kept {
 }
 
 /// The copies `def` keeps.
-pub(crate) fn copies_of(
-    def: &ModelDef,
-    look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
-) -> Vec<Kept> {
+pub(crate) fn copies_of(def: &ModelDef, look: &dyn Fn(&str) -> Option<Arc<ModelDef>>) -> Vec<Kept> {
     def.fields
         .iter()
         .filter_map(|fd| {
