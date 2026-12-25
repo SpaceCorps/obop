@@ -154,12 +154,6 @@ impl Stand {
     pub fn refunded(&self) -> i64 {
         self.st.lock().unwrap().refunds.values().map(|r| r.1).sum()
     }
-
-    pub fn calls(&self, method: &str, path_prefix: &str) -> usize {
-        let start = format!("{method} {path_prefix}");
-        let g = self.st.lock().unwrap();
-        g.log.iter().filter(|l| l.starts_with(&start)).count()
-    }
 }
 
 fn respond(
@@ -458,6 +452,14 @@ impl Env {
             .map(|(_, p)| p)
             .find(|p| p["order_id"] == order)
             .expect("a payment")
+    }
+
+    pub fn payment_of_id(&self, order: &str) -> String {
+        self.list(PAYMENT)
+            .into_iter()
+            .find(|(_, p)| p["order_id"] == order)
+            .expect("a payment")
+            .0
     }
 
     pub fn token(&self, order: &str) -> String {

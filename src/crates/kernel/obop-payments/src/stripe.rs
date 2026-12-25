@@ -221,13 +221,14 @@ impl PaymentProvider for Stripe {
         let obj = &v["data"]["object"];
         let outcome = match kind {
             "checkout.session.completed" => match obj["payment_status"].as_str() {
-                Some("paid" | "no_payment_required") => Outcome::Paid,
+                Some("paid" | "no_payment_required") => Some(Outcome::Paid),
                 // An asynchronous method (a bank debit) completes later with its own event.
+                Some("unpaid") => None,
                 _ => return Ok(vec![]),
             },
-            "checkout.session.async_payment_succeeded" => Outcome::Paid,
-            "checkout.session.async_payment_failed" => Outcome::Failed,
-            "checkout.session.expired" => Outcome::Expired,
+            "checkout.session.async_payment_succeeded" => Some(Outcome::Paid),
+            "checkout.session.async_payment_failed" => Some(Outcome::Failed),
+            "checkout.session.expired" => Some(Outcome::Expired),
             _ => return Ok(vec![]),
         };
         let (Some(id), Some(ext)) = (id, obj["id"].as_str().filter(|s| session_id_ok(s))) else {
@@ -243,6 +244,10 @@ impl PaymentProvider for Stripe {
     }
 
     fn fetch_status(&self, external_id: &str) -> Result<Status, ProviderError> {
+        self.progress(external_id).map(|(status, _)| status)
+    }
+
+    fn progress(&self, external_id: &str) -> Result<(Status, bool), ProviderError> {
         if !session_id_ok(external_id) {
             return Err(ProviderError::Rejected("not a Checkout Session id".into()));
         }
@@ -252,11 +257,13 @@ impl PaymentProvider for Stripe {
             &[],
             None,
         )?;
-        Ok(Status {
+        let under_way = v["status"] == "complete" && v["payment_status"] == "unpaid";
+        let status = Status {
             outcome: Self::outcome_of(&v),
             amount: amount_of(&v),
             currency: v["currency"].as_str().map(str::to_uppercase),
-        })
+        };
+        Ok((status, under_way))
     }
 
     fn refund(

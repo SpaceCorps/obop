@@ -2,4 +2,5 @@
 
 mod decimals;
 mod shop;
+mod stripe_flows;
 mod stripe_units;
