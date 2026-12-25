@@ -69,6 +69,19 @@ description = "Päivä, jona seuraava lasku pitää tehdä (VVVV-KK-PP); kirjoit
 label = "Toistuva summa"
 description = "Kultakin laskutusväliltä alennusten jälkeen laskutettava summa (valuutan pienimmässä yksikössä, esimerkiksi sentteinä); paketin hinta, ellei toista anneta"
 
+[labels.fi.model.subscriptions_subscription.field.interval]
+label = "Laskutusväli"
+description = "Kuinka usein toistuva summa laskutetaan: kuukausittain, neljännesvuosittain, vuosittain; ellei anneta, tilausmallin mukaan"
+
+[labels.fi.model.subscriptions_subscription.field.interval.options]
+monthly = "Kuukausittain"
+quarterly = "Neljännesvuosittain"
+yearly = "Vuosittain"
+
+[labels.fi.model.subscriptions_subscription.field.monthly_amount]
+label = "Summa kuukaudessa"
+description = "Toistuva summa kuukautta kohti: neljännesvuoden summa jaettuna kolmella, vuoden summa kahdellatoista (valuutan pienin yksikkö)"
+
 [labels.fi.model.subscriptions_subscription.field.currency]
 label = "Valuutta"
 description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR; instanssin valuutta, ellei toista anneta"

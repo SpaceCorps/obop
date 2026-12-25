@@ -1,6 +1,6 @@
 [module]
 id = "subscriptions"
-version = "0.3.3"
+version = "0.4.0"
 name = "Subscriptions"
 description = "Recurring plans and customer subscriptions with a trial, active, past due and cancelled flow. It records the next invoice date; it does not create invoices on its own."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["subscriptions", "recurring", "plans"]
 categories = ["sales", "finance"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Subscriptions and names each one after its customer and plan. A new subscription starts today with one seat and takes the plan's price and the instance currency; the three cancel actions show as one Cancel subscription. A cancelled subscription can no longer be changed, except for the reason. Mark past due sits in the menu, so an active subscription has no dunning step as its main action."
+changelog = "0.4.0: a subscription keeps how often it is billed (from its plan) and the amount brought to one month, and the board and the reports add up monthly amounts instead of adding monthly, quarterly and yearly ones together. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Subscriptions and names each one after its customer and plan. A new subscription starts today with one seat and takes the plan's price and the instance currency; the three cancel actions show as one Cancel subscription. A cancelled subscription can no longer be changed, except for the reason. Mark past due sits in the menu, so an active subscription has no dunning step as its main action."
 home = "subscriptions_subscription"
 
 [module.dependencies]
@@ -85,19 +85,19 @@ write_group = "subscriptions.manager"
 
   [model.ui]
   title = "{customer_id} · {plan_id}"
-  list = ["customer_id", "plan_id", "started_on", "next_invoice_on", "seats", "recurring_amount", "state"]
-  card = ["customer_id", "plan_id", "recurring_amount", "next_invoice_on"]
-  card_sum = "recurring_amount"
+  list = ["customer_id", "plan_id", "interval", "started_on", "next_invoice_on", "seats", "recurring_amount", "state"]
+  card = ["customer_id", "plan_id", "interval", "recurring_amount", "next_invoice_on"]
+  card_sum = "monthly_amount"
   quick_create = ["customer_id", "plan_id"]
   default_view = "kanban"
   menu = "main"
   menu_order = 1
   calendar = { start = "next_invoice_on", color = "plan_id" }
-  report = { rows = "plan_id", cols = "state", measure = "recurring_amount" }
+  report = { rows = "plan_id", cols = "state", measure = "monthly_amount" }
 
   [[model.ui.section]]
   label = "Billing"
-  fields = ["recurring_amount", "currency", "seats", "next_invoice_on"]
+  fields = ["recurring_amount", "interval", "currency", "seats", "next_invoice_on"]
 
   [[model.ui.section]]
   label = "Cancellation"
@@ -163,6 +163,25 @@ write_group = "subscriptions.manager"
   kind = "money"
   required = true
   fill_from = "plan_id.price"
+  [model.field.ui]
+  aggregate = "none"
+
+  [[model.field]]
+  name = "interval"
+  description = "How often the recurring amount is billed: monthly, quarterly, yearly; the plan's unless given"
+  class = "none"
+  kind = "select"
+  options = ["monthly", "quarterly", "yearly"]
+  fill_from = "plan_id.interval"
+  [model.field.ui]
+  tones = { monthly = "neutral", quarterly = "neutral", yearly = "neutral" }
+
+  [[model.field]]
+  name = "monthly_amount"
+  description = "The recurring amount brought to one month: a quarter's divided by 3, a year's by 12 (minor currency units)"
+  class = "none"
+  kind = "money"
+  computed = 'if(interval == "yearly", recurring_amount / 12, if(interval == "quarterly", recurring_amount / 3, recurring_amount))'
 
   [[model.field]]
   name = "currency"
@@ -255,3 +274,11 @@ write_group = "subscriptions.manager"
   danger = true
   confirm = "Cancel this subscription? It cannot be changed afterwards."
   group = "cancel"
+
+[[migration]]
+from = "<0.4.0"
+op = "fill_from"
+model = "subscriptions_subscription"
+field = "interval"
+source = "plan_id.interval"
+description = "Subscriptions made before the interval was kept on them get their plan's"

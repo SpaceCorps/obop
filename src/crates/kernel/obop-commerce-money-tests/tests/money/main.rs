@@ -9,3 +9,4 @@ mod shop_currency;
 mod stock;
 mod stripe_flows;
 mod stripe_units;
+mod subscriptions;
