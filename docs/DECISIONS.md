@@ -2421,6 +2421,10 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `RecordPanel.currency.test.tsx`, `views/kanbanQuickCurrency.test.tsx`, `views/InlineEdit.test.tsx` and `presentation.test.ts` in the back office.
 
+*2. A submitted expense claim is what gets approved.* From `expenses` 0.6.0 a submitted claim is frozen, like an approved, paid or refused one, except its receipt and the payment details. The claimant or a manager takes it back with `expenses_expense.withdraw` (submitted to draft), corrects it and submits it again, so what the approver saw is what is approved.
+
+**Tests.** `crates/obop/tests/workflows/expense_policy_tests.rs` (`a_submitted_claim_is_changed_only_after_it_is_withdrawn`).
+
 ## 3. Contradiction rulings
 
 | # | Topic | Ruling | Authority | Status |

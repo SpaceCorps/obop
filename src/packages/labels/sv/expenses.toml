@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Utlägg"
-description = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt. Utbetalning är en separat behörighet. Att godkänna, avslå och betala ut kräver mänskligt godkännande; agenter får bara föreslå. Kvittot kan bifogas som foto eller skanning. Godkända, utbetalda och avslagna utlägg är låsta utom kvitto och betalningsuppgifter. En anställd ser bara sina egna utlägg, ansvariga och ekonomi ser alla."
+description = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt. Utbetalning är en separat behörighet. Att godkänna, avslå och betala ut kräver mänskligt godkännande; agenter får bara föreslå. Kvittot kan bifogas som foto eller skanning. Inskickade och avgjorda utlägg är låsta utom kvitto och betalningsuppgifter. En anställd ser bara sina egna utlägg, ansvariga och ekonomi ser alla."
 summary = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt."
 
 [labels.sv.model.expenses_expense]
@@ -9,7 +9,7 @@ plural = "Utlägg"
 description = "Ett belopp som en anställd lagt ut för företaget och vill få ersatt"
 
 [labels.sv.model.expenses_expense.guard]
-message = "Ett godkänt, utbetalt eller avslaget utlägg kan inte ändras, förutom kvittot och betalningsuppgifterna."
+message = "Ett inskickat, godkänt, utbetalt eller avslaget utlägg kan inte ändras, förutom kvittot och betalningsuppgifterna. Dra tillbaka ett inskickat utlägg för att rätta det."
 
 [labels.sv.model.expenses_expense.field.description]
 label = "Beskrivning"
@@ -74,6 +74,11 @@ refused = "Avslaget"
 label = "Skicka in"
 description = "Skicka in utlägget för godkännande"
 done = "Inskickat för godkännande"
+
+[labels.sv.model.expenses_expense.action.withdraw]
+label = "Dra tillbaka"
+description = "Gör ett inskickat utlägg till ett utkast igen så att det kan rättas"
+done = "Utlägget tillbakadraget"
 
 [labels.sv.model.expenses_expense.action.approve]
 label = "Godkänn"

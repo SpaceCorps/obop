@@ -119,8 +119,8 @@ fn another_spelling_of_the_maker_or_a_changed_employee_does_not_get_round_the_ru
         );
         assert_eq!(state(&a, &id), "submitted");
     }
-    // Once submitted, the employee stays: another name is refused, the same name in another
-    // spelling is no change.
+    // Once submitted, the claim stays as it was written: another name is refused, and so is the
+    // same one in another spelling.
     let id = claim(&a, "root");
     let e = refused(call(
         &a,
@@ -129,13 +129,13 @@ fn another_spelling_of_the_maker_or_a_changed_employee_does_not_get_round_the_ru
         json!({"id": id, "employee": "bob"}),
     ));
     assert!(e.contains("can no longer be changed"), "{e}");
-    call(
+    let e = refused(call(
         &a,
         &manager("root"),
         "expenses_expense.update",
         json!({"id": id, "employee": "Root"}),
-    )
-    .unwrap();
+    ));
+    assert!(e.contains("can no longer be changed"), "{e}");
     let e = refused(call(
         &a,
         &manager("root"),
@@ -419,4 +419,53 @@ fn the_refusal_is_worded_in_the_language_of_the_request() {
         json!({"id": id}),
     ));
     assert!(e.contains("jemand anderes"), "{e}");
+}
+
+/// Four eyes: what the approver saw is what is approved. A submitted claim is not changed, but for
+/// its receipt; to correct it, it is withdrawn to a draft and submitted again.
+#[test]
+fn a_submitted_claim_is_changed_only_after_it_is_withdrawn() {
+    let a = app();
+    let id = claim(&a, "ann");
+    let ann = Principal::user("ann", &["expenses.user"]);
+    let e = refused(call(
+        &a,
+        &ann,
+        "expenses_expense.update",
+        json!({"id": id, "amount": 500000}),
+    ));
+    assert!(
+        e.contains("can no longer be changed") && e.contains("amount is fixed"),
+        "{e}"
+    );
+    call(
+        &a,
+        &ann,
+        "expenses_expense.update",
+        json!({"id": id, "receipt_note": "In the travel folder"}),
+    )
+    .unwrap();
+    call(&a, &ann, "expenses_expense.withdraw", json!({"id": id})).unwrap();
+    assert_eq!(state(&a, &id), "draft");
+    call(
+        &a,
+        &ann,
+        "expenses_expense.update",
+        json!({"id": id, "amount": 4500}),
+    )
+    .unwrap();
+    call(&a, &ann, "expenses_expense.submit", json!({"id": id})).unwrap();
+    call(
+        &a,
+        &manager("mia"),
+        "expenses_expense.approve",
+        json!({"id": id}),
+    )
+    .unwrap();
+    assert_eq!(state(&a, &id), "approved");
+    let got = call(&a, &ann, "expenses_expense.get", json!({"id": id})).unwrap();
+    assert_eq!(got["amount"], 4500, "{got}");
+    // An approved claim cannot be withdrawn.
+    assert!(call(&a, &ann, "expenses_expense.withdraw", json!({"id": id})).is_err());
+    assert_eq!(state(&a, &id), "approved");
 }

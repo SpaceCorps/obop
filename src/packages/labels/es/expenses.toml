@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Gastos"
-description = "Gastos de empleados con un flujo de borrador, presentado, aprobado y pagado. Pagar es un permiso aparte. Aprobar, rechazar y pagar requieren la aprobación de una persona; los agentes solo lo proponen. Admite foto o escaneo del justificante. Aprobado, pagado o rechazado, un gasto queda bloqueado. El número es de una serie anual; cada empleado ve solo sus gastos; responsables y finanzas, todos."
+description = "Gastos de empleados con un flujo de borrador, presentado, aprobado y pagado. Pagar es un permiso aparte. Aprobar, rechazar y pagar requieren la aprobación de una persona; los agentes solo lo proponen. Admite foto o escaneo del justificante. Un gasto presentado o resuelto queda bloqueado. El número es de una serie anual; cada empleado ve solo sus gastos; responsables y finanzas, todos."
 summary = "Gastos de empleados con un flujo de borrador, presentado, aprobado y pagado."
 
 [labels.es.model.expenses_expense]
@@ -9,7 +9,7 @@ plural = "Gastos"
 description = "Un importe que un empleado gastó por la empresa y quiere que se le reembolse"
 
 [labels.es.model.expenses_expense.guard]
-message = "Un gasto aprobado, pagado o rechazado no se puede modificar, salvo su justificante y los datos del pago."
+message = "Un gasto presentado, aprobado, pagado o rechazado no se puede modificar, salvo su justificante y los datos del pago. Retira un gasto presentado para corregirlo."
 
 [labels.es.model.expenses_expense.field.description]
 label = "Descripción"
@@ -74,6 +74,11 @@ refused = "Rechazado"
 label = "Presentar"
 description = "Presentar el gasto para su aprobación"
 done = "Presentado para su aprobación"
+
+[labels.es.model.expenses_expense.action.withdraw]
+label = "Retirar"
+description = "Devuelve un gasto presentado a borrador para corregirlo"
+done = "Gasto retirado"
 
 [labels.es.model.expenses_expense.action.approve]
 label = "Aprobar"
