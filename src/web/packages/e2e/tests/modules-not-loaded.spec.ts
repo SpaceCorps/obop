@@ -179,7 +179,7 @@ test.describe("a package that needs a switched-off module", () => {
     await expect(entry).toHaveCount(1);
     await expect(entry).toContainText("Needs the probe");
     await expect(entry).toContainText("pkg_needs");
-    await expect(entry).toContainText("it needs the module probe, which is compiled in and");
+    await expect(entry).toContainText("It needs the module probe, which is switched off.");
     await expect(health(page)).not.toContainText(HEALTHY);
 
     for (const width of [390, 1280]) {

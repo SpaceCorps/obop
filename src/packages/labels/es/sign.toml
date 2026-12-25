@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Firma"
-description = "Plantillas de documentos y solicitudes de firma. Una solicitud puede apuntar a un PDF de Documentos: al enviarla se guarda una copia exacta, y un responsable crea un enlace de un solo uso que quien firma abre sin cuenta para leer, escribir su nombre y aceptar. Solo una firma electrónica simple: el enlace es la única comprobación. Los agentes no crean enlaces."
+description = "Plantillas de documentos y solicitudes de firma. Una solicitud puede apuntar a un PDF de Documentos: al enviarla se guarda una copia exacta, y un responsable crea un enlace de un solo uso que quien firma abre sin cuenta para leer, escribir su nombre y aceptar. Es solo una firma electrónica simple: el enlace es la única comprobación. Los agentes no crean enlaces."
 summary = "Plantillas de documentos y solicitudes de firma; un PDF de Documentos puede firmarse con un enlace de un solo uso. Firma electrónica simple."
 
 [labels.es.model.sign_template]
@@ -22,14 +22,14 @@ description = "El texto del documento, o una referencia a dónde se guarda el ar
 
 [labels.es.model.sign_template.field.signer_role]
 label = "Rol del firmante"
-description = "Función de la persona que firma, por ejemplo Cliente"
+description = "Rol de la persona que firma, por ejemplo Cliente"
 
 [labels.es.model.sign_template.field.active]
-label = "Activo"
-description = "Indica si las solicitudes nuevas pueden usar la plantilla"
+label = "Activa"
+description = "Indica si la plantilla se puede usar en solicitudes nuevas"
 
 [labels.es.model.sign_request]
-name = "Solicitud"
+name = "Solicitud de firma"
 plural = "Solicitudes de firma"
 description = "Una solicitud para que una persona firme un documento"
 
@@ -39,7 +39,7 @@ description = "La plantilla de documento que se envía; vacía en una solicitud 
 
 [labels.es.model.sign_request.field.document_id]
 label = "Documento"
-description = "El PDF de Documentos que quien firma lee y firma; al enviar la solicitud se toma su SHA-256 y se guarda una copia exacta"
+description = "El PDF de Documentos que el firmante lee y firma; al enviar la solicitud se toma su SHA-256 y se guarda una copia exacta"
 
 [labels.es.model.sign_request.field.no_document]
 label = "Sin documento"
@@ -63,47 +63,47 @@ description = "Correo electrónico de quien firma; opcional, no se envía correo
 
 [labels.es.model.sign_request.field.sent_on]
 label = "Fecha de envío"
-description = "Día en que se envió la solicitud (YYYY-MM-DD)"
+description = "Día en que se envió la solicitud (AAAA-MM-DD)"
 
 [labels.es.model.sign_request.field.expires_on]
 label = "Fecha de caducidad"
-description = "Último día en que se puede firmar la solicitud (YYYY-MM-DD)"
+description = "Último día en que se puede firmar la solicitud (AAAA-MM-DD)"
 
 [labels.es.model.sign_request.field.show_history]
 label = "Mostrar al firmante las firmas anteriores"
-description = "Muestra al firmante quién firmó este mismo archivo (mismo documento, SHA-256) con una solicitud de casilla marcada: nombre y hora. Se le avisa antes de firmar de que los suyos también se muestran. Solo para un archivo que varias personas nombradas firman juntas, nunca para personas sin relación. Una solicitud firmada antes de marcar la casilla no se muestra nunca. Vacía significa desactivada"
+description = "Muestra al firmante quién firmó este mismo archivo (mismo documento y SHA-256) mediante una solicitud con esta casilla marcada: nombre escrito y hora. Antes de firmar se le avisa de que los suyos también se muestran. Solo para un archivo que varias personas concretas firman juntas, nunca para personas sin relación. Lo firmado antes de marcarla no se muestra nunca. Si está vacía, desactivada"
 
 [labels.es.model.sign_request.field.signed_on]
 label = "Fecha de firma"
-description = "Día en que se firmó el documento (YYYY-MM-DD)"
+description = "Día en que se firmó el documento (AAAA-MM-DD)"
 
 [labels.es.model.sign_request.field.signer_ip]
 label = "IP del firmante"
 description = "Dirección desde la que llegó la firma, según la informa la cadena de proxies (prueba)"
 
 [labels.es.model.sign_request.field.signer_user_agent]
-label = "Agente de usuario del firmante"
+label = "Navegador del firmante"
 description = "Navegador con el que se hizo la firma (prueba)"
 
 [labels.es.model.sign_request.field.signature_reference]
 label = "Referencia de la firma"
-description = "Dónde se guarda la firma; typed:NOMBRE para un nombre escrito mediante un enlace"
+description = "Dónde se guarda la firma; typed:NOMBRE para un nombre escrito mediante un enlace, que es un dato personal como el propio nombre"
 
 [labels.es.model.sign_request.field.document_hash]
 label = "Hash del documento"
-description = "Hash SHA-256 (hex) del archivo enviado a firma; se establece al enviar una solicitud sobre un documento. El registro no es a prueba de manipulación: un administrador o quien pueda escribir en la base de datos puede cambiarlo"
+description = "Hash SHA-256 (hexadecimal) del archivo enviado a firma; se rellena al enviar una solicitud sobre un documento. El registro no es a prueba de manipulación: un administrador o quien pueda escribir en la base de datos puede cambiarlo"
 
 [labels.es.model.sign_request.field.document_file]
 label = "Copia guardada"
-description = "La copia exacta del PDF enviado a firma, guardada para que reemplazar el archivo en Documentos no pueda cambiar lo que se firmó; nadie tiene el grupo, solo un administrador la lee"
+description = "La copia exacta del PDF enviado a firma, guardada para que reemplazar el archivo en Documentos no pueda cambiar lo que se firmó; nadie tiene ese grupo, así que solo un administrador la lee"
 
 [labels.es.model.sign_request.field.signed_at]
-label = "Firmada a las"
-description = "Cuándo firmó quien firma mediante el enlace (UTC, reloj del servidor)"
+label = "Firmada el"
+description = "Cuándo firmó el firmante mediante el enlace (UTC, reloj del servidor)"
 
 [labels.es.model.sign_request.field.signed_name]
 label = "Nombre escrito"
-description = "El nombre completo que escribió quien firma (prueba); signer_name sigue siendo el nombre que se pidió"
+description = "El nombre completo que escribió el firmante (prueba); signer_name sigue siendo el nombre que se pidió"
 
 [labels.es.model.sign_request.field.consent_version]
 label = "Versión del consentimiento"
@@ -111,7 +111,7 @@ description = "Identificador del texto de consentimiento: su versión, el idioma
 
 [labels.es.model.sign_request.field.evidence_check]
 label = "Comprobación de las pruebas"
-description = "Si las pruebas de una solicitud firmada mediante enlace siguen coincidiendo con la entrada del registro de seguridad escrita al firmar (desde Sign 0.3.0 también el título, el mensaje y el nombre solicitado): coincide, difiere (cambiada tras la firma) o sin entrada. Solo se calcula en get, vacío en las listas. No es a prueba de manipulación: quien escribe en la base puede cambiar ambos"
+description = "Indica si las pruebas de una solicitud firmada mediante enlace siguen coincidiendo con la entrada del registro de seguridad escrita al firmar (desde Sign 0.3.0 también el título, el mensaje y el nombre solicitado): coincide, difiere (cambiada tras la firma) o sin entrada. Solo se calcula en get, vacío en las listas. No es a prueba de manipulación: quien escribe en la base puede cambiar ambos"
 
 [labels.es.model.sign_request.field.evidence_check.options]
 matches = "Coincide"
@@ -124,41 +124,41 @@ description = "Estado de la solicitud: borrador, enviada, firmada, rechazada, ca
 
 [labels.es.model.sign_request.field.state.options]
 draft = "Borrador"
-sent = "Enviado"
-signed = "Firmado"
-declined = "Rechazado"
-expired = "Caducado"
+sent = "Enviada"
+signed = "Firmada"
+declined = "Rechazada"
+expired = "Caducada"
 
 [labels.es.model.sign_request.action.send]
 label = "Enviar"
 description = "Enviar la solicitud al firmante"
-done = "Enviado al firmante"
+done = "Enviada al firmante"
 
 [labels.es.model.sign_request.action.sign]
 label = "Firmar"
-description = "Registra a mano que el firmante firmó; solo para una solicitud sin documento, porque una solicitud sobre un documento la firma el firmante mediante el enlace"
-confirm = "¿Registrar que el firmante firmó? Una solicitud sobre un documento se firma en cambio con su enlace de firma."
-done = "Marcado como firmado"
+description = "Registrar a mano que el firmante firmó; solo para una solicitud sin documento, porque una solicitud sobre un documento la firma el firmante mediante el enlace"
+confirm = "¿Registrar que el firmante firmó? Una solicitud sobre un documento se firma con su enlace de firma."
+done = "Marcada como firmada"
 
 [labels.es.model.sign_request.action.sign.assert.document_request]
 message = "Una solicitud sobre un documento la firma el firmante mediante el enlace; no se puede marcar como firmada a mano"
 
 [labels.es.model.sign_request.action.decline]
 label = "Rechazar"
-description = "Registrar que el firmante rechazó"
-confirm = "¿Registrar que el firmante lo rechazó?"
-done = "Marcado como rechazado"
+description = "Registrar que el firmante rechazó la solicitud"
+confirm = "¿Registrar que el firmante rechazó la solicitud?"
+done = "Marcada como rechazada"
 
 [labels.es.model.sign_request.action.expire]
-label = "Marcar como caducado"
-description = "Registrar que la solicitud caducó sin firma"
-confirm = "¿Registrar que la solicitud caducó sin firmar?"
-done = "Marcado como caducado"
+label = "Marcar como caducada"
+description = "Registrar que la solicitud caducó sin firmarse"
+confirm = "¿Registrar que la solicitud caducó sin firmarse?"
+done = "Marcada como caducada"
 
 [labels.es.model.sign_request.action.send_document]
 label = "Enviar documento"
-description = "Enviar una solicitud sobre un documento de Documentos: toma el SHA-256 del PDF, guarda una copia exacta y pasa la solicitud a enviada; después cree el enlace de firma"
-done = "Enviado. Cree ahora el enlace de firma."
+description = "Enviar una solicitud sobre un documento de Documentos: toma el SHA-256 del PDF, guarda una copia exacta y pasa la solicitud a enviada; después crea el enlace de firma"
+done = "Enviada. Crea ahora el enlace de firma."
 
 [labels.es.model.sign_link]
 name = "Enlace de firma"
@@ -174,12 +174,12 @@ label = "Válido hasta"
 description = "Cuándo deja de funcionar el enlace (UTC); como máximo 14 días después de crearlo y nunca después del último día de la solicitud"
 
 [labels.es.model.sign_link.field.used_at]
-label = "Usado"
+label = "Usado el"
 description = "Cuándo se usó el enlace para firmar (UTC); un enlace funciona una sola vez"
 
 [labels.es.model.sign_link.field.revoked_at]
-label = "Revocado"
-description = "Cuándo se revocó el enlace (UTC); establézcalo para revocar el enlace"
+label = "Revocado el"
+description = "Cuándo se revocó el enlace (UTC); rellénalo para revocar el enlace"
 
 [labels.es.model.sign_link.field.link]
 label = "Dirección del enlace"
@@ -213,7 +213,7 @@ description = "Un enlace a la copia firmada de un documento: el PDF que se firm�
 
 [labels.es.model.sign_copy_link.field.document_id]
 label = "Documento"
-description = "El documento cuya copia firmada abre el enlace; cada solicitud sobre él debe estar firmada"
+description = "El documento cuya copia firmada abre el enlace; todas las solicitudes sobre él deben estar firmadas"
 
 [labels.es.model.sign_copy_link.field.document_hash]
 label = "Hash del archivo (SHA-256)"
@@ -225,7 +225,7 @@ description = "Cuándo deja de funcionar el enlace (UTC); como máximo 30 días 
 
 [labels.es.model.sign_copy_link.field.revoked_at]
 label = "Revocado el"
-description = "Cuándo se revocó el enlace (UTC); indíquelo para revocar el enlace"
+description = "Cuándo se revocó el enlace (UTC); rellénalo para revocar el enlace"
 
 [labels.es.model.sign_copy_link.field.link]
 label = "Dirección del enlace"

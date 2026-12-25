@@ -33,12 +33,12 @@ En administratör väljer en av fyra nivåer för hela instansen under _Anpassa,
 
 <div class="levels">
 
-| Nivå            | Sker direkt                     | Väntar på en människa                                                                                                        |
-| --------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Endast läsa     | Läsa och svara                  | Ingenting. Den kan inte ändra något.                                                                                         |
-| Läsa och skissa | Läsa, skapa och redigera poster | Ingenting. Den kan inte bekräfta, skicka, betala eller ta bort, och den kan inte ändra en status.                            |
-| Assistent       | Läsa och svara                  | Varje ändring                                                                                                                |
-| Full            | Läsa, skapa och redigera poster | Varje annat steg [som den når](#vad-den-inte-nar), till exempel att bekräfta en order, ändra en status eller ta bort en post |
+| Nivå               | Sker direkt                     | Väntar på en människa                                                                                                        |
+| ------------------ | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Endast läsning     | Läsa och svara                  | Ingenting. Den kan inte ändra något.                                                                                         |
+| Läsning och utkast | Läsa, skapa och redigera poster | Ingenting. Den kan inte bekräfta, skicka, betala eller ta bort, och den kan inte ändra en status.                            |
+| Assistent          | Läsa och svara                  | Varje ändring                                                                                                                |
+| Fullständig        | Läsa, skapa och redigera poster | Varje annat steg [som den når](#vad-den-inte-nar), till exempel att bekräfta en order, ändra en status eller ta bort en post |
 
 </div>
 
@@ -49,10 +49,10 @@ En administratör väljer en av fyra nivåer för hela instansen under _Anpassa,
 
 ## Den godkänner aldrig sina egna ändringar
 
-En ändring som väntar ligger i din godkännandeinkorg. Begäran visar vad som skulle ändras, vem som bad om det och när. Bara en människa kan godkänna eller avvisa den, och bara någon som har behörighet till just den ändringen. Assistenten har inget sätt att godkänna något, och den kan inte ändra sin egen nivå.
+En ändring som väntar finns under _Godkännanden_. Begäran visar vad som skulle ändras, vem som bad om det och när. Bara en människa kan godkänna eller avvisa den, och bara någon som har behörighet till just den ändringen. Assistenten har inget sätt att godkänna något, och den kan inte ändra sin egen nivå.
 
 <figure class="shot">
-<img src="/pictures/assistant/approval.sv.png" alt="En begäran i godkännandeinkorgen: en agent ber om att skapa ett lead med den förväntade intäkten 4800.00, fasen Ny och titeln Café Nordlicht: nya bord. Under finns knapparna Avvisa och Godkänn och skapa." width="448" height="420" loading="lazy">
+<img src="/pictures/assistant/approval.sv.png" alt="En begäran under Godkännanden: en agent ber om att skapa ett lead med den förväntade intäkten 4800.00, fasen Ny och titeln Café Nordlicht: nya bord. Under finns knapparna Avvisa och Godkänn och skapa." width="448" height="420" loading="lazy">
 <figcaption>Ändringen från den första bilden. Ingenting skapas förrän en människa trycker på knappen.</figcaption>
 </figure>
 

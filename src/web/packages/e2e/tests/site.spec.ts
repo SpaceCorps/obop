@@ -3892,7 +3892,7 @@ test.describe("accessibility", () => {
       // the rest) are not on it: they have seams (softname.ts), a soft hyphen at the joints of the
       // compound, so a line that is too short for one breaks it there and the browser never cuts it
       // inside a word; they were on this list, three of them at 125 percent text on a 375 px phone.
-      // What remains is one Finnish tagline word.
+      // The last word on it was in a Finnish tagline, which was reworded on 2026-12-24.
       const indexes = Object.keys(messages).map((l) => (l === "en" ? "/apps/" : `/${l}/apps/`));
       const widest: Record<string, string[]> = {
         "640@200": [],
@@ -3900,7 +3900,7 @@ test.describe("accessibility", () => {
         "390@150": [],
         "390@200": [],
         "375@200": [],
-        "375@125": ["myyntimahdollisuuksia"],
+        "375@125": [],
         "360@175": [],
         "320@150": [],
         "320@200": [],
@@ -4518,40 +4518,62 @@ test.describe("accessibility", () => {
       page,
       request,
     }) => {
-      // The limit, stated: a word wider than its card (Swedish "Integritetsförhandsgranskning" in a
-      // card 15 rem wide) cannot be kept whole by any rule, so it breaks at the card's edge; the
-      // browser hyphenates it only where it has a dictionary (hyphens: auto), and it is switched off
-      // here so that the result is the same on every browser. Every other word stays whole, and no
-      // text leaves its card.
-      let wide = 0;
+      // The limit, stated: a word wider than its card cannot be kept whole by any rule, so it breaks
+      // at the card's edge; the browser hyphenates it only where it has a dictionary (hyphens: auto),
+      // and it is switched off here so that the result is the same on every browser. Every other word
+      // stays whole, and no text leaves its card. No label has such a word since the Swedish
+      // "Integritetsförhandsgranskning" was reworded (2026-12-24), so the test writes that word into
+      // the cards of one page itself and does not wait for a translation to hold one.
+      const tooWide = "Integritetsförhandsgranskning";
+      const widths = [320, 375, 768, 1024, 1280];
+      const open = async (url: string) => {
+        await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
+        await page.addStyleTag({ content: "* { hyphens: manual !important; }" });
+        await page.evaluate(() =>
+          document
+            .querySelectorAll("main details")
+            .forEach((d) => ((d as HTMLDetailsElement).open = true)),
+        );
+      };
+      const leaving = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".app-card")]
+            .filter((c) => c.scrollWidth > c.clientWidth + 1)
+            .map((c) => (c.querySelector("h3")?.textContent ?? "").trim().slice(0, 30)),
+        );
       let cards = 0;
       for (const locale of ["de", "sv", "fi", "pl"] as const) {
         const urls = (await pagesOf(request, locale)).filter((u) => /\/apps\/.+\/$/.test(u));
         for (const url of urls) {
-          await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
-          await page.addStyleTag({ content: "* { hyphens: manual !important; }" });
-          await page.evaluate(() =>
-            document
-              .querySelectorAll("main details")
-              .forEach((d) => ((d as HTMLDetailsElement).open = true)),
-          );
-          for (const width of [320, 375, 768, 1024, 1280]) {
+          await open(url);
+          for (const width of widths) {
             await page.setViewportSize({ width, height: 900 });
             const r = await brokenWords(page, ".app-card h3, .app-card-text", true);
             expect(r.cut, `${url} at ${width}px`).toEqual([]);
-            wide += r.wide;
-            const out = await page.evaluate(() =>
-              [...document.querySelectorAll(".app-card")]
-                .filter((c) => c.scrollWidth > c.clientWidth + 1)
-                .map((c) => (c.querySelector("h3")?.textContent ?? "").trim().slice(0, 30)),
-            );
-            expect(out, `${url} at ${width}px: text leaves its card`).toEqual([]);
+            expect(await leaving(), `${url} at ${width}px: text leaves its card`).toEqual([]);
             cards += await page.locator(".app-card").count();
           }
         }
       }
-      // Not vacuous: there are cards, and some word really is wider than its card.
+      // Not vacuous: there are cards, and the word that is too wide is seen to break in some of them
+      // and to leave none.
       expect(cards).toBeGreaterThan(1000);
+      await open("/sv/apps/connectors/");
+      await page.evaluate(
+        (word) =>
+          document.querySelectorAll(".app-card h3").forEach((h) => {
+            h.textContent = word;
+          }),
+        tooWide,
+      );
+      let wide = 0;
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        const r = await brokenWords(page, ".app-card h3", true);
+        expect(r.cut, `${tooWide} at ${width}px`).toEqual([]);
+        expect(await leaving(), `${tooWide} at ${width}px: leaves its card`).toEqual([]);
+        wide += r.wide;
+      }
       expect(wide, "words wider than their card, which the test allows to break").toBeGreaterThan(
         0,
       );

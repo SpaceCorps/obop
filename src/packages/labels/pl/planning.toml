@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Planowanie"
-description = "Zmiany dla pracowników, z rolami i szablonami zmian. Szablon zapisuje tylko nazwę, rolę i godziny: żadna akcja nie tworzy z niego zmiany. Zmiana ma dzień oraz początek i koniec w minutach od północy (0 do 1439; 540 to 09:00). Zmiana bez pracownika jest zmianą otwartą. Obieg: otwarte, opublikowane, potwierdzone przez pracownika. Wymaga pakietu Kadry."
-summary = "Zmiany pracowników z rolami i szablonami zmian; zmiany otwarte są publikowane i potwierdzane."
+description = "Zmiany pracowników, z rolami i szablonami zmian. Szablon zapisuje tylko nazwę, rolę i godziny: żadna akcja nie tworzy z niego zmiany. Zmiana ma dzień oraz początek i koniec w minutach od północy (0 do 1439; 540 to 09:00). Zmiana bez pracownika jest nieobsadzona. Obieg: nieopublikowana, opublikowana, potwierdzona przez pracownika. Wymaga pakietu Kadry."
+summary = "Zmiany pracowników z rolami i szablonami; zmiany są publikowane i potwierdzane."
 
 [labels.pl.model.planning_role]
 name = "Rola"
@@ -17,8 +17,8 @@ label = "Notatka"
 description = "Na czym polega rola"
 
 [labels.pl.model.planning_template]
-name = "Szablon"
-plural = "Szablony"
+name = "Szablon zmiany"
+plural = "Szablony zmian"
 description = "Nazwany wzorzec zmiany z rolą oraz godziną rozpoczęcia i zakończenia; żadna akcja nie tworzy z niego zmian"
 
 [labels.pl.model.planning_template.field.name]
@@ -30,11 +30,11 @@ label = "Rola"
 description = "Rola, dla której przeznaczony jest szablon"
 
 [labels.pl.model.planning_template.field.start_minute]
-label = "Początek (min)"
+label = "Początek"
 description = "Początek w minutach od północy (540 to 09:00)"
 
 [labels.pl.model.planning_template.field.end_minute]
-label = "Koniec (min)"
+label = "Koniec"
 description = "Koniec w minutach od północy (1020 to 17:00)"
 
 [labels.pl.model.planning_shift]
@@ -44,7 +44,7 @@ description = "Przedział pracy w jednym dniu dla jednej roli, opcjonalnie przyp
 
 [labels.pl.model.planning_shift.field.name]
 label = "Nazwa"
-description = "Krótki tytuł, na przykład Zmiana otwierająca"
+description = "Krótki tytuł, na przykład Zmiana na otwarcie"
 
 [labels.pl.model.planning_shift.field.role_id]
 label = "Rola"
@@ -52,18 +52,18 @@ description = "Wymagana rola"
 
 [labels.pl.model.planning_shift.field.employee_id]
 label = "Pracownik"
-description = "Pracownik, do którego przypisano zmianę; puste dla zmiany otwartej"
+description = "Pracownik, do którego przypisano zmianę; puste pole oznacza zmianę nieobsadzoną"
 
 [labels.pl.model.planning_shift.field.work_date]
-label = "Data pracy"
-description = "Dzień zmiany (YYYY-MM-DD)"
+label = "Dzień"
+description = "Dzień zmiany (RRRR-MM-DD)"
 
 [labels.pl.model.planning_shift.field.start_minute]
-label = "Początek (min)"
+label = "Początek"
 description = "Początek w minutach od północy, od 0 do 1439 (540 to 09:00)"
 
 [labels.pl.model.planning_shift.field.end_minute]
-label = "Koniec (min)"
+label = "Koniec"
 description = "Koniec w minutach od północy, od 0 do 1439 (1020 to 17:00)"
 
 [labels.pl.model.planning_shift.field.note]
@@ -72,21 +72,21 @@ description = "Wskazówki dla osoby pracującej na zmianie"
 
 [labels.pl.model.planning_shift.field.state]
 label = "Status"
-description = "Status zmiany: otwarte, opublikowane, potwierdzone"
+description = "Status zmiany: nieopublikowana, opublikowana, potwierdzona"
 
 [labels.pl.model.planning_shift.field.state.options]
 open = "Nieopublikowana"
-published = "Opublikowane"
-confirmed = "Potwierdzone"
+published = "Opublikowana"
+confirmed = "Potwierdzona"
 
 [labels.pl.model.planning_shift.action.publish]
 label = "Opublikuj"
-description = "Publikuje zmianę dla przypisanego pracownika lub dla wszystkich, gdy jest otwarta"
+description = "Publikuje zmianę dla przypisanego pracownika lub dla wszystkich, gdy jest nieobsadzona"
 done = "Opublikowano"
 
 [labels.pl.model.planning_shift.action.unpublish]
 label = "Cofnij publikację"
-description = "Przywraca opublikowaną zmianę do stanu otwartego"
+description = "Przywraca opublikowanej zmianie status „Nieopublikowana”"
 
 [labels.pl.model.planning_shift.action.confirm]
 label = "Potwierdź"
@@ -94,13 +94,13 @@ description = "Pracownik potwierdza, że przyjdzie na zmianę"
 done = "Potwierdzono"
 
 [labels.pl.model.planning_shift.rule.ends_after_start]
-message = "Zmiana kończy się, zanim się zacznie: ustaw godzinę zakończenia po rozpoczęciu"
+message = "Zmiana kończy się, zanim się zacznie: ustaw koniec po początku"
 
 [labels.pl.model.planning_shift.rule.no_double_shift]
 message = "Pracownik ma już zmianę w tym czasie: wybierz inną godzinę lub innego pracownika"
 
 [labels.pl.model.planning_shift.filter.open_shifts]
-label = "Wolne zmiany"
+label = "Nieobsadzone zmiany"
 
 [labels.pl.model.planning_shift.filter.not_published]
 label = "Nieopublikowane"

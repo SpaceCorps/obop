@@ -1,6 +1,7 @@
 //! The gate every outbound flow passes: `Egress::prepare`.
 //!
-//! It refuses unless the instance allows flows, the provider may send, the connection is
+//! It refuses unless the instance may call out (a free trial may not, D117) and allows flows, the
+//! provider may send, the connection is
 //! `connected`, a legal basis is recorded and not withdrawn and covers the classes that would
 //! leave, and (for personal data) the agreement with the provider is recorded. It then keeps only
 //! the fields on the connection's allowlist (minimisation: an empty allowlist sends nothing),
@@ -20,6 +21,7 @@ use std::sync::Arc;
 
 use crate::catalog::Provider;
 use crate::model::*;
+use crate::net::Outbound;
 use crate::policy::{Decision, FieldInfo, Treatment};
 use crate::secretbox::{SecretBox, hex};
 use crate::util::{iso, now, parse_iso, sha256_hex, str_of};
@@ -82,6 +84,8 @@ pub fn pseudonym(secrets: &SecretBox, connection: &str, value: &J) -> Result<Str
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
+    /// The instance may not call out (D117: a free trial); the text says why.
+    HeldBack(&'static str),
     FlowsDisabled,
     DirectionNotAllowed,
     NotConnected(String),
@@ -122,6 +126,7 @@ pub enum Refusal {
 impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::HeldBack(why) => f.write_str(why),
             Self::FlowsDisabled => write!(f, "flows are switched off for this instance"),
             Self::StoreBusy => f.write_str(
                 &obop_storage::fault::Fault::Busy.message("the database is busy, try again"),
@@ -256,6 +261,8 @@ pub struct Egress {
     backend: Arc<dyn Backend>,
     secrets: SecretBox,
     catalog: Arc<dyn Catalog>,
+    /// Whether this instance may call out at all (D117).
+    outbound: Outbound,
 }
 
 /// How a row is treated: for real (tokens are stored) or as a preview (nothing is stored).
@@ -271,6 +278,27 @@ impl Egress {
             backend,
             secrets,
             catalog,
+            outbound: Outbound::Open,
+        }
+    }
+
+    /// The gate of an instance that may not call out, or may (D117).
+    pub fn with_outbound(mut self, outbound: Outbound) -> Self {
+        self.outbound = outbound;
+        self
+    }
+
+    pub fn outbound(&self) -> Outbound {
+        self.outbound
+    }
+
+    /// May this instance call `provider` at all (D117)? The first question of every flow that
+    /// leaves and of every step that prepares one, so that a person is told at once and not by a
+    /// delivery that fails. The outbound client asks it again at every call.
+    pub fn may_call(&self, provider: &Provider) -> Result<(), Refusal> {
+        match self.outbound.refusal() {
+            Some(why) if provider.engine.calls_out() => Err(Refusal::HeldBack(why)),
+            _ => Ok(()),
         }
     }
 
@@ -328,6 +356,7 @@ impl Egress {
         provider: &Provider,
         model: &str,
     ) -> Result<Plan, Refusal> {
+        self.may_call(provider)?;
         let inst = InstancePolicy::try_load(&*self.backend).map_err(|_| Refusal::StoreBusy)?;
         if !inst.flows_enabled {
             return Err(Refusal::FlowsDisabled);
@@ -404,6 +433,7 @@ impl Egress {
         at: u64,
     ) -> Result<(), Refusal> {
         use crate::session::Flow;
+        self.may_call(provider)?;
         let inst = InstancePolicy::try_load(&*self.backend).map_err(|_| Refusal::StoreBusy)?;
         if !inst.flows_enabled {
             return Err(Refusal::FlowsDisabled);

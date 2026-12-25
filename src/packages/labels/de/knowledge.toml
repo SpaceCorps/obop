@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Wissen"
-description = "Ein Wiki: Artikel, über einen übergeordneten Artikel als Baum angeordnet, mit dem Ablauf Entwurf, veröffentlicht, archiviert, einer Sichtbarkeit und Schlagwörtern. Die Sichtbarkeit ist ein Hinweis für die Oberfläche und zur Beachtung durch Menschen; die Plattform kennt noch keine Berechtigungen pro Datensatz, daher kann jeder mit den Wissen-Gruppen jeden Artikel lesen."
+description = "Ein Wiki: Artikel, über einen übergeordneten Artikel als Baum angeordnet, mit dem Ablauf Entwurf, veröffentlicht, archiviert, einer Sichtbarkeit und Schlagwörtern. Die Sichtbarkeit ist nur ein Hinweis für die Oberfläche und die Leser; die Plattform kennt noch keine Berechtigungen je Datensatz, daher kann jeder mit den Gruppen von Wissen jeden Artikel lesen."
 summary = "Ein Wiki: Artikel in einem Baum mit dem Ablauf Entwurf, veröffentlicht, archiviert, mit Sichtbarkeit und Schlagwörtern."
 
 [labels.de.model.knowledge_article]
@@ -13,7 +13,7 @@ label = "Titel"
 description = "Titel des Artikels"
 
 [labels.de.model.knowledge_article.field.parent_id]
-label = "Übergeordnet"
+label = "Übergeordneter Artikel"
 description = "Der Artikel, unter dem dieser eingeordnet ist; leer bei einem Artikel der obersten Ebene"
 
 [labels.de.model.knowledge_article.field.body]
@@ -43,7 +43,7 @@ description = "Reihenfolge unter gleichrangigen Artikeln, niedrigste zuerst"
 
 [labels.de.model.knowledge_article.field.published_on]
 label = "Veröffentlicht am"
-description = "Tag, an dem der Artikel veröffentlicht wurde (YYYY-MM-DD)"
+description = "Tag, an dem der Artikel veröffentlicht wurde (JJJJ-MM-TT)"
 
 [labels.de.model.knowledge_article.field.state]
 label = "Status"
@@ -56,7 +56,7 @@ archived = "Archiviert"
 
 [labels.de.model.knowledge_article.action.publish]
 label = "Veröffentlichen"
-description = "Den Artikel veröffentlichen (nur Führungskräfte)"
+description = "Den Artikel veröffentlichen (nur Manager)"
 done = "Der Artikel ist veröffentlicht"
 
 [labels.de.model.knowledge_article.action.unpublish]
@@ -67,14 +67,14 @@ done = "Der Artikel ist wieder ein Entwurf"
 [labels.de.model.knowledge_article.action.archive]
 label = "Archivieren"
 description = "Einen veralteten Artikel archivieren"
-confirm = "Diesen Artikel archivieren? Kein Schritt holt ihn zurück."
+confirm = "Diesen Artikel archivieren? Er lässt sich danach nicht zurückholen."
 done = "Der Artikel ist archiviert"
 
 [labels.de.model.knowledge_article.section.article]
 label = "Artikel"
 
 [labels.de.model.knowledge_article.section.details]
-label = "Einzelheiten"
+label = "Details"
 
 [labels.de.model.knowledge_article.filter.published]
 label = "Veröffentlicht"

@@ -9,6 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-assistant-flow.workspace = true
 obop-connector-core.workspace = true
 obop-outbound.workspace = true
 obop-types.workspace = true

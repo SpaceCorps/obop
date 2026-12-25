@@ -13,7 +13,7 @@ const DU = /\b(du|dich|dir|dein|deine|deinen|deinem|deiner|deines)\b/i;
  * "Frage" alone) has no word after it.
  */
 const DU_IMPERATIVE =
-  /(^|[.!?:;]\s+)(Versuche|Prüfe|Wähle|Lege|Gib|Klicke|Öffne|Stelle|Gehe|Melde|Wende|Warte|Beachte|Verwende|Nutze|Verbinde|Aktiviere|Deaktiviere|Bestätige|Überprüfe|Schließe|Speichere|Lade)\s+\S/;
+  /(^|[.!?:;]\s+)(Versuche|Prüfe|Wähle|Lege|Gib|Klicke|Öffne|Stelle|Gehe|Melde|Wende|Warte|Beachte|Verwende|Nutze|Verbinde|Aktiviere|Deaktiviere|Bestätige|Überprüfe|Schließe|Speichere|Lade|Beschreibe|Trage|Füge|Erstelle|Ändere|Lösche|Starte|Bitte warte|Bitte versuche|Bitte prüfe)\s+\S/;
 
 const words = (text: string) => text.replace(/\{[^}]*\}/g, "");
 
@@ -34,7 +34,7 @@ describe("the German catalogue of the back office", () => {
 
   it("has the formal form in the strings of the assistant", () => {
     const at = (key: string) => (de as Record<string, string>)[key];
-    expect(at("Waiting for your approval")).toBe("Wartet auf Ihre Freigabe");
+    expect(at("Waiting for your approval")).toBe("Wartet auf Ihre Genehmigung");
     expect(at("You said:")).toBe("Sie sagten:");
     expect(at("How much should your agents do for you?")).toBe(
       "Wie viel sollen Ihre Agenten für Sie übernehmen?",

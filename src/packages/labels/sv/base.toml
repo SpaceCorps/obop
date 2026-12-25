@@ -3,7 +3,8 @@ name = "Kontakter"
 summary = "Kontakter och företag: de personer och organisationer verksamheten har att göra med."
 
 [labels.sv.model.party]
-name = "Part"
+name = "Kontakt"
+plural = "Kontakter"
 description = "En person eller organisation som företaget har affärer med"
 
 [labels.sv.model.party.field.name]
@@ -16,7 +17,7 @@ description = "E-postadress till arbetet"
 
 [labels.sv.model.party.field.tax_id]
 label = "Skatte-ID"
-description = "Skatteidentifierare för en fysisk person"
+description = "Skatteregistreringsnummer (TIN) för en fysisk person"
 
 [labels.sv.model.party.field.notes]
 label = "Anteckningar"
@@ -24,7 +25,7 @@ description = "Interna anteckningar i fritext"
 
 [labels.sv.model.party.action.erase]
 label = "Radera"
-description = "Anonymisera parten på plats och registrera raderingen"
+description = "Anonymisera kontakten (posten finns kvar) och registrera raderingen"
 confirm = "Radera kontaktens personuppgifter? Det går inte att ångra."
 done = "Personuppgifterna raderade"
 

@@ -74,15 +74,22 @@ async function timedOut(res: Response): Promise<boolean> {
   }
 }
 
+/**
+ * `within` is a time limit in milliseconds, for a call that others wait for: a server that took the
+ * call and never answers holds a `fetch` open for minutes. It covers the body too, so it is not
+ * taken back when the head of the answer is there. A call that ran out of time is not repeated.
+ */
 export async function request(
   input: string,
   init: RequestInit,
-  opts: { retry?: boolean } = {},
+  opts: { retry?: boolean; within?: number } = {},
 ): Promise<Response> {
   const delays = opts.retry ? backoff.delays : [];
+  const limit = opts.within ? new AbortController() : null;
+  if (limit) setTimeout(() => limit.abort(), opts.within);
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(input, init);
+      const res = await fetch(input, limit ? { ...init, signal: limit.signal } : init);
       if (GATEWAY.has(res.status) && attempt < delays.length && !(await timedOut(res))) {
         // Wait for what the server asked (`Retry-After` on a busy database), at least our own delay.
         await wait(Math.max(delays[attempt]!, retryAfterMs(res)));
@@ -91,7 +98,7 @@ export async function request(
       set({ unreachable: false });
       return res;
     } catch {
-      if (attempt < delays.length) {
+      if (attempt < delays.length && !limit?.signal.aborted) {
         await wait(delays[attempt]!);
         continue;
       }

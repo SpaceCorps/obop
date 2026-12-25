@@ -56,6 +56,9 @@ export type PlansState = {
   retry: () => void;
 };
 
+/** Whether a plan can be bought now (an older control plane does not say: it sells them all). */
+export const isOffered = (p: Plan) => p.offered !== false;
+
 /**
  * The plans, whether a new instance starts with a payment (`billing`) or at once, the free trial
  * if the server offers one, and whether the plans can be bought at all (`plansOpen`; a server
@@ -145,7 +148,9 @@ export function TrialCard({
       <span className="plan-price" id={`${id}-price`}>
         {t("{days, plural, one {Free for # day} other {Free for # days}}", { days: trial.days })}
       </span>
-      <span className="hint">{t("No payment details needed")}</span>
+      <span className="hint" id={`${id}-pay`}>
+        {t("No payment details needed")}
+      </span>
       {full && (
         <Notice tone="warning" title={t("Free trials are full right now. Try again later.")} />
       )}
@@ -168,7 +173,7 @@ export function TrialCard({
         disabled={full}
         onChange={onChoose}
         aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-price ${id}-details`}
+        aria-describedby={`${id}-price ${id}-pay ${id}-details`}
       />
       {body}
     </label>
@@ -192,7 +197,7 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
         checked={chosen}
         onChange={onChoose}
         aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-price ${id}-details`}
+        aria-describedby={`${id}-price ${id}-vat ${id}-details`}
       />
       <span className="plan-name" id={`${id}-name`}>
         {p.name}
@@ -203,7 +208,9 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
       <span className="plan-price" id={`${id}-price`}>
         {t("{price} a month", { price: money(p.price_eur, p.currency) })}
       </span>
-      <span className="hint">{t("excluding VAT")}</span>
+      <span className="hint" id={`${id}-vat`}>
+        {t("excluding VAT")}
+      </span>
       <ul id={`${id}-details`}>
         <li>
           {/* A plan's count is the most an account may hold, not what its price includes:
@@ -217,7 +224,7 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
               )
             : t("One instance")}
         </li>
-        <li>{t("AI allowance: {amount} per 30 days", { amount: usd(p.ai_cap_usd) })}</li>
+        <li>{t("AI allowance: {amount} a month", { amount: usd(p.ai_cap_usd) })}</li>
         <li>
           {t("Models: {models}", {
             models: p.models.map((m) => MODEL_NAMES[m] ?? m).join(", "),
@@ -230,8 +237,8 @@ function PlanCard({ p, chosen, onChoose }: { p: Plan; chosen: boolean; onChoose:
 }
 
 /**
- * The free trial, if there is one, and the three plans as cards to choose from (a radio group, so
- * the arrow keys move between them). Where the plans cannot be bought (`plansOpen` false) only the
+ * The free trial, if there is one, and the plans that are offered as cards to choose from (a radio
+ * group, so the arrow keys move between them). Where the plans cannot be bought (`plansOpen` false) only the
  * trial is said, and there is nothing to choose.
  */
 export function PlanPicker({
@@ -267,7 +274,8 @@ export function PlanPicker({
     );
   if (list === null) return <p className="hint">{t("Loading plans…")}</p>;
   if (!plansOpen && trial) return <TrialCard trial={trial} alone />;
-  if (list.length === 0 && !trial)
+  const offered = list.filter(isOffered);
+  if (offered.length === 0 && !trial)
     return <Notice tone="warning" title={t("Plans are not available.")} />;
   return (
     <fieldset className="plan-picker">
@@ -276,11 +284,12 @@ export function PlanPicker({
         {trial && (
           <TrialCard trial={trial} chosen={value === "trial"} onChoose={() => onChange("trial")} />
         )}
-        {list.map((p) => (
+        {offered.map((p) => (
           <PlanCard key={p.id} p={p} chosen={p.id === value} onChoose={() => onChange(p.id)} />
         ))}
       </div>
       <p className="hint">
+        {t("The AI allowance starts again on the first of each month.")}{" "}
         {t(
           "How many tokens the allowance buys depends on the model. A stronger model uses it faster.",
         )}

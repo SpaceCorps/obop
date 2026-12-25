@@ -1,13 +1,13 @@
 # Finnish names, plurals and display labels of venue_bookings (D52, D95).
 
 [labels.fi.module]
-name = "Lavabukaukset"
-description = "Lavat ja varaukset tapahtumapaikkaan: varaa esiintyjä lava-aikavälille statuskululla pyynnöstä soitettuun tai peruutettuun, ilman kaksoisvarauksia."
+name = "Lavavaraukset"
+description = "Tapahtumapaikan lavat ja varaukset: varaa esiintyjälle aika lavalta. Varaus etenee pyydetystä vahvistettuun ja toteutuneeseen tai peruutettuun, eikä samaa aikaa voi varata kahdesti."
 
 [labels.fi.model.venue_bookings_stage]
 name = "Lava"
 plural = "Lavat"
-description = "Lava tai tila tapahtumapaikassa, jonka voi varata."
+description = "Tapahtumapaikan lava tai tila, jonka voi varata."
 
 [labels.fi.model.venue_bookings_stage.field.name]
 label = "Nimi"
@@ -23,13 +23,13 @@ plural = "Varaukset"
 description = "Esiintyjän varaus lavalle tiettynä päivänä ja kellonaikana."
 
 [labels.fi.model.venue_bookings_booking.guard]
-message = "Soitettua tai peruutettua varausta ei voi muuttaa. Tee sen sijaan uusi varaus."
+message = "Toteutunutta tai peruutettua varausta ei voi muuttaa. Tee sen sijaan uusi varaus."
 
 [labels.fi.model.venue_bookings_booking.rule.ends_after_start]
-message = "Varaus päättyy ennen kuin se alkaa: aseta päättymisaika alkamisaikaan tai sen jälkeen"
+message = "Varaus päättyy ennen alkamistaan: aseta päättymisaika alkamisajan jälkeen"
 
 [labels.fi.model.venue_bookings_booking.rule.no_double_booking]
-message = "Lava on jo varattu tuohon aikaan: valitse toinen aika tai toinen lava"
+message = "Lava on jo varattu samaan aikaan: valitse toinen aika tai toinen lava"
 
 [labels.fi.model.venue_bookings_booking.section.booking]
 label = "Varaus"
@@ -41,14 +41,14 @@ label = "Lava ja aika"
 label = "Tänään"
 
 [labels.fi.model.venue_bookings_booking.filter.coming_up]
-label = "Tulossa"
+label = "Tulevat"
 
 [labels.fi.model.venue_bookings_booking.filter.requested]
 label = "Pyydetyt"
 
 [labels.fi.model.venue_bookings_booking.field.stage_id]
 label = "Lava"
-description = "Lava, jolle tämä varaus on tehty."
+description = "Lava, jota varaus koskee."
 
 [labels.fi.model.venue_bookings_booking.field.performer_name]
 label = "Esiintyjä"
@@ -64,14 +64,14 @@ description = "Esiintyjän puhelinnumero."
 
 [labels.fi.model.venue_bookings_booking.field.day]
 label = "Päivä"
-description = "Varauksen päivämäärä (YYYY-MM-DD)."
+description = "Varauksen päivä (VVVV-KK-PP)."
 
 [labels.fi.model.venue_bookings_booking.field.start_minute]
-label = "Alku"
+label = "Alkaa"
 description = "Alkamisaika minuutteina keskiyöstä."
 
 [labels.fi.model.venue_bookings_booking.field.end_minute]
-label = "Loppu"
+label = "Päättyy"
 description = "Päättymisaika minuutteina keskiyöstä."
 
 [labels.fi.model.venue_bookings_booking.field.notes]
@@ -85,31 +85,31 @@ description = "Varauksen tila."
 [labels.fi.model.venue_bookings_booking.field.state.options]
 requested = "Pyydetty"
 confirmed = "Vahvistettu"
-played = "Soitettu"
+played = "Toteutunut"
 cancelled = "Peruutettu"
 
 [labels.fi.model.venue_bookings_booking.action.confirm]
 label = "Vahvista"
-description = "Vahvista pyydetty varaus; sen ei pidä päättyä ennen alkamistaan"
+description = "Vahvista pyydetty varaus; se ei saa päättyä ennen alkamistaan"
 done = "Vahvistettu"
 
 [labels.fi.model.venue_bookings_booking.action.confirm.assert.ends_after_start]
-message = "Varaus päättyy ennen kuin se alkaa: aseta päättymisaika alkamisaikaan tai sen jälkeen"
+message = "Varaus päättyy ennen alkamistaan: aseta päättymisaika alkamisajan jälkeen"
 
 [labels.fi.model.venue_bookings_booking.action.mark_played]
-label = "Merkitse soitetuksi"
-description = "Merkitse vahvistettu varaus soitetuksi"
-confirm = "Merkitäänkö tämä varaus soitetuksi?"
-done = "Merkitty soitetuksi"
+label = "Merkitse toteutuneeksi"
+description = "Merkitse vahvistettu varaus toteutuneeksi"
+confirm = "Merkitäänkö tämä varaus toteutuneeksi?"
+done = "Merkitty toteutuneeksi"
 
 [labels.fi.model.venue_bookings_booking.action.cancel_requested]
 label = "Peruuta"
-description = "Peruuta pyydetty varaus"
-confirm = "Peruutetaanko tämä varaus? Sitä ei voi enää muuttaa jälkikäteen."
+description = "Peruuta varaus, jota ei ole vielä vahvistettu"
+confirm = "Peruutetaanko tämä varaus? Sitä ei voi sen jälkeen muuttaa."
 done = "Peruutettu"
 
 [labels.fi.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Peruuta"
-description = "Peruuta vahvistettu varaus"
-confirm = "Peruutetaanko tämä varaus? Sitä ei voi enää muuttaa jälkikäteen."
+description = "Peruuta jo vahvistettu varaus"
+confirm = "Peruutetaanko tämä varaus? Sitä ei voi sen jälkeen muuttaa."
 done = "Peruutettu"

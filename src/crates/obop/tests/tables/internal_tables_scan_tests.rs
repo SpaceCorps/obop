@@ -216,6 +216,17 @@ fn crate_of(path: &str) -> &str {
     path.split_once("/src/").map_or(path, |(c, _)| c)
 }
 
+/// Whether every Rust file of the crate `c` lies in its `tests` folder: a sibling that tests another
+/// crate through its public functions and holds no code of the program, so the scan has nothing to
+/// read there. A crate of which `files` has nothing at all is not one of these.
+fn holds_only_tests(files: &BTreeMap<String, String>, c: &str) -> bool {
+    let (own, tests) = (format!("{c}/"), format!("{c}/tests/"));
+    let mut files = files.keys().filter(|path| path.starts_with(&own));
+    files.next().is_some_and(|first| {
+        first.starts_with(&tests) && files.all(|path| path.starts_with(&tests))
+    })
+}
+
 /// The module a file is: `kernel/obop-x/src/model.rs` is `model`, `.../model/mod.rs` too.
 fn file_stem(path: &str) -> &str {
     let mut parts = path.rsplit('/');
@@ -1536,7 +1547,8 @@ fn the_calls_of_a_source_are_read_with_their_arguments() {
 
 /// The scan reads every crate: a crate that spells no listed name could drop out of the tree and
 /// nothing else would notice. (The tree is read from `crates/`; each crate is a directory with a
-/// `Cargo.toml`, and the files of its tests and of test modules are left out.)
+/// `Cargo.toml`, and the files of its tests and of test modules are left out, so a crate that holds
+/// nothing but tests has none to read.)
 #[test]
 fn the_scan_reads_at_least_one_file_of_every_crate() {
     let files = source_tree();
@@ -1563,6 +1575,7 @@ fn the_scan_reads_at_least_one_file_of_every_crate() {
     let unread: Vec<&String> = crates
         .iter()
         .filter(|c| !lexed.keys().any(|path| crate_of(path) == c.as_str()))
+        .filter(|c| !holds_only_tests(&files, c))
         .collect();
     assert!(
         unread.is_empty(),
@@ -1604,4 +1617,19 @@ fn a_table_on_no_list_is_reported_and_a_listed_one_is_not() {
     assert!(stale.contains(&"ecommerce_order".to_string()), "{stale:?}");
     assert!(!stale.contains(&"website_page".to_string()), "{stale:?}");
     assert!(stale.contains(&"show_history".to_string()), "{stale:?}");
+}
+
+#[test]
+fn a_crate_of_tests_alone_is_told_from_one_that_dropped_out_of_the_tree() {
+    let files = tree(&[
+        ("kernel/a/src/lib.rs", "fn f() {}"),
+        ("kernel/a/tests/a.rs", "fn f() {}"),
+        ("kernel/a-tests/tests/a.rs", "fn f() {}"),
+        ("kernel/b-tests/build.rs", "fn main() {}"),
+        ("kernel/b-tests/tests/b.rs", "fn f() {}"),
+    ]);
+    assert!(holds_only_tests(&files, "kernel/a-tests"));
+    for c in ["kernel/a", "kernel/b-tests", "kernel/gone"] {
+        assert!(!holds_only_tests(&files, c), "{c}");
+    }
 }

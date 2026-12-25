@@ -567,6 +567,7 @@ async fn world_full(
         ConnectorConfig {
             allow_loopback: true,
             public_url: None,
+            ..ConnectorConfig::default()
         },
     );
     let state = match mcp {

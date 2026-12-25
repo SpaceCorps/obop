@@ -81,6 +81,45 @@ sentences keep clear of those words. Every other instance is started with the `O
 no model and its assistant says that AI is not set up. Without the build the instance is not started and the spec is
 skipped; CI builds the example, and a missing build fails the launcher there.
 
+## Paying for a hosted instance
+
+`tests/pay.spec.ts` (D114) buys an instance in the sign-up app on a control plane that sells plans: `serve.ts pay`,
+with a fake provisioner, a port and a database of its own. The Stripe it asks is `support/stripe.ts` (`serve.ts stripe`),
+a stand-in with a payment page and an invoice page that have buttons and ask for no card, and with signed events that a
+spec can hold back. The stand-in does what Stripe's public documentation says and proves nothing about Stripe. Its price
+of the Business plan is wrong on purpose, so that plan must not be offered. Every other server is started with the
+Stripe and llmproxy variables cleared, so a value in your shell cannot turn payments on for it.
+
+## The paid way
+
+`tests/paid.spec.ts` (D110, proposed: nothing is offered or charged) signs a person up, chooses a plan, pays, sees the
+instance run, moves it to another plan, cancels in the portal and sees it end, on a control plane that has every Stripe
+setting and an llmproxy (`serve.ts paid`). The launcher starts two stand-ins before the server and stops them with it:
+
+- `support/paid-stripe.ts`: the API calls the control plane makes, the payment page, the customer portal and the signed
+  events. It refuses what Stripe's public documentation says Stripe refuses (another key, a parameter that is not
+  documented, a missing value, an idempotency key spent on another request) in Stripe's error shape, and signs events as
+  documented, the entries for debugging included. Its pages have the names `https://checkout.stripe.test` and
+  `https://billing.stripe.test`, because the control plane takes only https addresses from Stripe, and the spec routes
+  those names to it. Events go out at once; `GET /control?deliver=hold` holds them, and
+  `GET /control/send?event=<id>&signature=good|wrong|old|none` sends one, so a spec can have them late, twice, in the
+  wrong order or badly signed. `GET /control/state` says what was made and asked for.
+- `support/llmproxy.ts`: LiteLLM's key calls, one key for each alias, a budget that starts again on the first of the
+  month (UTC). `GET /control/keys` lists the keys without their secrets.
+
+Neither was ever compared with the real service (docs/ISSUES.md, Z17). Every other server of the suite is started with
+the Stripe and llmproxy variables cleared, so a real key in a shell reaches none of them.
+
+## The sign-up app with the keyboard only
+
+`tests/signup-steps.spec.ts` goes from the start page of the website to a running instance and to its end without a
+pointer, on a phone, a tablet, a laptop and a wide screen (375, 768, 1280 and 2560 px, light and dark), and through the
+stand-in's payment pages and back. After each step it checks where the focus is, that every stop draws a ring, what the
+page's live region said (each change once, by the name of the instance, and never the clocks that run on the page), and
+that every control has a name (`unnamedControls` with `strict`: a picture counts by its own name). A second test opens
+the form and the plans in all seven languages from 320 to 2560 px and looks for cut-off text and sideways scroll. No
+screen reader runs here: the tests hold what one is given to read.
+
 ## Languages
 
 The suite pins English: the `language` option (default `en`) stores `obop-lang` before any page script

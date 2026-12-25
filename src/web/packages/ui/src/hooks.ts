@@ -14,10 +14,12 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, cl
         close();
       }
     };
-    addEventListener("mousedown", down);
+    // On the way down, not up: a dialog stops a press inside it from going up to the page (it would
+    // close the dialog), and a menu or popover inside the dialog then never heard of it and stayed open.
+    addEventListener("mousedown", down, true);
     addEventListener("keydown", key, true);
     return () => {
-      removeEventListener("mousedown", down);
+      removeEventListener("mousedown", down, true);
       removeEventListener("keydown", key, true);
     };
   }, [ref, open, close]);

@@ -176,6 +176,44 @@ function indent(toks: Token[]): CSSProperties | undefined {
 }
 
 /**
+ * Copies `text` to the clipboard and says so for a moment. The words are its name, so it is found and
+ * read as "Copy" whatever stands beside it; a browser that refuses the clipboard is said too.
+ */
+export function CopyButton({ text, label }: { text: string; label?: string }) {
+  const [said, setSaid] = useState<"" | "copied" | "failed">("");
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  async function copy() {
+    let ok = true;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      ok = false;
+    }
+    setSaid(ok ? "copied" : "failed");
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setSaid(""), 1800);
+  }
+  return (
+    <>
+      <button type="button" className="copy-btn" data-said={said} onClick={() => void copy()}>
+        <Icon name={said === "copied" ? "check" : "copy"} size={14} />
+        <span>
+          {said === "copied"
+            ? t("Copied")
+            : said === "failed"
+              ? t("Could not copy")
+              : (label ?? t("Copy"))}
+        </span>
+      </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {said === "copied" ? t("Copied to the clipboard") : ""}
+      </span>
+    </>
+  );
+}
+
+/**
  * A block of code with a copy button. Highlighted from tokens (never from markup), so the text
  * is always rendered as text.
  */

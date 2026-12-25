@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 mod accounts;
 mod addr;
+pub mod apart;
 pub mod blobs;
 mod brand;
 pub mod community;
@@ -37,6 +38,7 @@ pub mod ops;
 pub(crate) mod passkeys;
 pub mod passthrough;
 pub mod payments;
+pub mod plane_counts;
 pub mod public;
 pub mod public_urls;
 pub mod routes;
@@ -56,6 +58,7 @@ mod auth_platform_login_tests;
 mod error_tests;
 #[cfg(test)]
 mod passthrough_tests;
+mod platform_account;
 pub mod platform_billing;
 pub mod platform_google;
 #[cfg(test)]
@@ -416,8 +419,26 @@ tokio::task_local! {
 /// it, are handed to the request here (and a fault of an earlier part is handed to this one, so
 /// that it, too, changes nothing). The layer `ops::storage_faults` decides the answer.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (out, outcome) = tokio::task::spawn_blocking(in_scope(f))
+        .await
+        .expect("handler panicked");
+    note_outcome(outcome);
+    out
+}
+
+/// As [`blocking`], for a command that spends its time waiting for something outside obop
+/// (`Dispatcher::waits_outside`): it gets a thread of its own ([`apart`]), so however many of them
+/// wait, the pool that answers the ordinary requests keeps its threads (D118).
+async fn blocking_apart<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (out, outcome) = apart::run(in_scope(f)).await;
+    note_outcome(outcome);
+    out
+}
+
+/// `f` as a request scope of `obop_storage::fault` on the thread that runs it.
+fn in_scope<T>(f: impl FnOnce() -> T) -> impl FnOnce() -> (T, obop_storage::fault::Outcome) {
     let earlier = FAULT.try_with(std::cell::Cell::get).unwrap_or_default();
-    let (out, outcome) = tokio::task::spawn_blocking(move || {
+    move || {
         /// Leaves the scope also when the handler panics: the thread goes back to the pool.
         struct Leave;
         impl Drop for Leave {
@@ -429,9 +450,11 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         obop_storage::fault::begin_request(earlier);
         let out = f();
         (out, obop_storage::fault::end_request())
-    })
-    .await
-    .expect("handler panicked");
+    }
+}
+
+/// Hand what a blocking part did to the store to the request it belongs to.
+fn note_outcome(outcome: obop_storage::fault::Outcome) {
     let _ = FAULT.try_with(|c| {
         let mut now = c.get();
         if now.fault.is_none() {
@@ -441,7 +464,6 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         now.partial |= outcome.partial;
         c.set(now);
     });
-    out
 }
 
 /// The REST routes under `/api`, without any static or public fallback. `not_found` is what the
@@ -889,6 +911,9 @@ async fn call(
     if command == "search" && stream::wanted(&h) {
         return stream::search(s, h, lang, model, body).await;
     }
+    if s.dispatcher.waits_outside(&format!("{model}.{command}")) {
+        return blocking_apart(move || call_blocking(s, h, lang, model, command, body)).await;
+    }
     blocking(move || call_blocking(s, h, lang, model, command, body)).await
 }
 
@@ -1298,6 +1323,40 @@ pub trait PlatformApi: Send + Sync {
     ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
         Err(obop_commands::MfaError::NotFound)
     }
+    /// Begin the round trip to Google that proves once more who a signed-in person is
+    /// (`platform_google::p_confirm`).
+    fn google_confirm_start(
+        &self,
+        _client: &str,
+    ) -> Result<platform_google::GoogleStart, platform_google::GoogleStartError> {
+        Err(platform_google::GoogleStartError::NotOffered)
+    }
+    // ---- the end of an account (`platform_account`) -------------------------------------------
+    /// Delete the account of the signed-in person with everything it has, for good: with its
+    /// password, and its second factor when it has one. The answer is how many of its instances
+    /// have to be taken down first (none: the account is gone).
+    fn delete_account(
+        &self,
+        _token: &str,
+        _password: &str,
+        _code: Option<&str>,
+        _recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        Err(obop_commands::MfaError::NotFound)
+    }
+    /// The same for an account with no password: `proof` is the code that a round trip begun with
+    /// `google_confirm_start` ended in, `binder` the cookie of the browser that made it.
+    fn delete_account_with_google(
+        &self,
+        _token: &str,
+        _client: &str,
+        _proof: &str,
+        _binder: &str,
+        _code: Option<&str>,
+        _recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        Err(obop_commands::MfaError::NotFound)
+    }
     /// The hosted plans (D110). Public.
     fn plans(&self) -> Result<J, String> {
         Err("this control plane has no plans".into())
@@ -1318,8 +1377,19 @@ pub trait PlatformApi: Send + Sync {
     fn billing_portal(&self, _token: &str, _id: &str) -> Result<J, String> {
         Err("billing is not set up".into())
     }
+    /// The instance, and in `pay_url` the page of Stripe's where what it waits for is paid now
+    /// (null when nothing is to be paid).
+    fn pay(&self, _token: &str, _id: &str) -> Result<J, String> {
+        Err("billing is not set up".into())
+    }
+    /// The instance after the change, and `pay_url` as in `pay` when the change waits for a
+    /// payment that needs the person.
     fn change_plan(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
         Err("plans are not set up".into())
+    }
+    /// A payment page that turns a free trial into the plan in place: `{checkout_url}`.
+    fn subscribe(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
+        Err("billing is not set up".into())
     }
     fn ai_usage(&self, _token: &str, _id: &str) -> Result<J, String> {
         Err("AI is not set up".into())
@@ -1349,6 +1419,14 @@ pub trait PlatformApi: Send + Sync {
     /// for the log only; the route answers with a fixed reason.
     fn ready(&self) -> Result<(), String> {
         Ok(())
+    }
+    /// What this process has counted about its own work, for `/metrics` (D116).
+    fn counts(&self) -> Option<plane_counts::PlaneCounts> {
+        None
+    }
+    /// What the records say now, for `/metrics` (D116); `None` when they cannot be read.
+    fn gauges(&self) -> Option<plane_counts::PlaneGauges> {
+        None
     }
 }
 
@@ -1419,8 +1497,6 @@ pub fn platform_router_with_metrics(
     extra: Router,
 ) -> Router {
     let plane = ops::PlaneOps::new(metrics);
-    let ready_api = api.clone();
-    let ready: ops::PlaneReady = Arc::new(move || ready_api.ready());
     let r = Router::new()
         .route("/api/platform/signup", post(p_signup))
         .route("/api/platform/login", post(p_login))
@@ -1438,6 +1514,18 @@ pub fn platform_router_with_metrics(
             post(platform_google::p_exchange),
         )
         .route(
+            "/api/platform/google/confirm",
+            get(platform_google::p_confirm),
+        )
+        .route(
+            "/api/platform/google/delete-account",
+            post(platform_account::p_delete_with_google),
+        )
+        .route(
+            "/api/platform/account/delete",
+            post(platform_account::p_delete),
+        )
+        .route(
             "/api/platform/stripe/webhook",
             post(platform_billing::p_stripe_webhook),
         )
@@ -1448,6 +1536,14 @@ pub fn platform_router_with_metrics(
         .route(
             "/api/platform/instances/{id}/plan",
             post(platform_billing::p_change_plan),
+        )
+        .route(
+            "/api/platform/instances/{id}/pay",
+            post(platform_billing::p_pay),
+        )
+        .route(
+            "/api/platform/instances/{id}/subscribe",
+            post(platform_billing::p_subscribe),
         )
         .route(
             "/api/platform/instances/{id}/ai-usage",
@@ -1464,7 +1560,7 @@ pub fn platform_router_with_metrics(
         .with_state(api.clone())
         .route(
             "/metrics",
-            get(ops::plane_metrics).with_state((plane.clone(), ready)),
+            get(ops::plane_metrics).with_state((plane.clone(), api.clone())),
         )
         .route("/openapi.json", get(platform_openapi))
         .route("/api/openapi.json", get(platform_openapi))

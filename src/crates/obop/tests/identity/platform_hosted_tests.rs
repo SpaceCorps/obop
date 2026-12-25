@@ -214,6 +214,84 @@ async fn plans_are_public_and_an_instance_is_created_after_a_signed_payment() {
 }
 
 #[tokio::test]
+async fn an_unpaid_instance_can_be_paid_again_over_http_and_a_plan_with_a_wrong_price_is_not_offered()
+ {
+    let (r, p, fake) = plane();
+    let stripe = Arc::new(FakeStripe::new());
+    p.set_billing(Some(stripe.clone()));
+    let tok = p
+        .signup("ada@example.test", "correct horse battery")
+        .unwrap();
+    let (_, made) = send(
+        &r,
+        "POST",
+        Some(&tok),
+        "/api/platform/instances",
+        json!({"name": "acme-shop", "plan": "team"}),
+    )
+    .await;
+    assert_eq!(made["payment"], "due");
+    let id = made["id"].as_str().unwrap().to_string();
+    let url = format!("/api/platform/instances/{id}/pay");
+    let pay = |who: Option<String>| {
+        let (r, url) = (r.clone(), url.clone());
+        async move { send(&r, "POST", who.as_deref(), &url, json!({})).await }
+    };
+    // The page that is still open is given again.
+    let (c, open) = pay(Some(tok.clone())).await;
+    assert_eq!((c, &open["pay_url"]), (200, &made["checkout_url"]));
+    // It is nobody else's to pay.
+    assert_eq!(pay(None).await.0, 401);
+    let other = p
+        .signup("bo@example.test", "another long password")
+        .unwrap();
+    assert_eq!(pay(Some(other)).await.0, 404);
+    // Paid, and the event is lost: asking again finds the money and starts the set-up.
+    let page = stripe.page_of(&id).unwrap().id;
+    assert!(stripe.finish(&page, "sub_1", true));
+    let (c, paid) = pay(Some(tok.clone())).await;
+    assert_eq!(
+        (c, paid["status"].as_str(), &paid["pay_url"]),
+        (200, Some("provisioning"), &J::Null),
+        "{paid}"
+    );
+    for _ in 0..300 {
+        if p.list(&tok).unwrap()[0].status == "running" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(fake.created.lock().unwrap().len(), 1);
+
+    // A plan whose price at Stripe is not the one of the table is not offered, and not sold.
+    let mut price = FakeStripe::right_price("business");
+    price.amount = Some(100);
+    stripe.set_price("business", Some(price));
+    p.reconcile();
+    let (_, plans) = send(&r, "GET", None, "/api/platform/plans", J::Null).await;
+    let offered: Vec<_> = plans["plans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["offered"].as_bool())
+        .collect();
+    assert_eq!(offered, [Some(true), Some(true), Some(false)]);
+    let (c, e) = send(
+        &r,
+        "POST",
+        Some(&tok),
+        &format!("/api/platform/instances/{id}/plan"),
+        json!({"plan": "business"}),
+    )
+    .await;
+    assert_eq!(c, 400);
+    assert_eq!(
+        e["error"],
+        "this plan cannot be bought right now, choose another or try again later"
+    );
+}
+
+#[tokio::test]
 async fn an_event_that_is_not_ours_is_answered_and_one_that_failed_is_applied_by_stripes_retry() {
     let (r, p, _fake) = plane();
     let stripe = Arc::new(FakeStripe::new());
@@ -282,6 +360,7 @@ async fn the_webhook_is_not_found_where_billing_is_not_set_up_and_the_plans_are_
         "/api/platform/stripe/webhook",
         "/api/platform/instances/{id}/billing-portal",
         "/api/platform/instances/{id}/plan",
+        "/api/platform/instances/{id}/pay",
         "/api/platform/instances/{id}/ai-usage",
     ] {
         assert!(doc["paths"][path].is_object(), "{path}");

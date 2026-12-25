@@ -28,6 +28,7 @@ import {
   GEN,
   GITHUB,
   REPO_ROOT,
+  SIGN_UP,
   SITE_ROOT,
   SITE_URL,
   SRC,
@@ -312,7 +313,7 @@ export function assemble(): PageRecord[] {
       layout: "home",
       section: "home",
       body: "",
-      mirror: homeMirror(m, prefix, apps),
+      mirror: homeMirror(m, prefix, apps, SIGN_UP),
       editPath: `web/apps/site/i18n/${locale}.ts`,
     });
     add(locale, "/apps/", {

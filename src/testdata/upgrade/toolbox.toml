@@ -1,0 +1,27 @@
+# A package a customer wrote and uploaded: an app of their own in the stored old instance.
+[module]
+id = "toolbox"
+version = "0.1.0"
+name = "Toolbox"
+description = "Which tool lies on which shelf"
+author = "Fixture Workshop"
+summary = "Which tool lies on which shelf"
+license = "MIT"
+requires_core = "^0.2"
+
+[[model]]
+name = "toolbox_tool"
+description = "A tool"
+read_group = "toolbox.user"
+write_group = "toolbox.user"
+
+  [[model.field]]
+  name = "name"
+  description = "What it is"
+  class = "none"
+  required = true
+
+  [[model.field]]
+  name = "shelf"
+  description = "Where it lies"
+  class = "none"

@@ -1,0 +1,143 @@
+# Alert rules for the control plane (`obop platform serve`), for Prometheus (D116).
+#
+# What each alert means and what to do about it: docs/DEPLOY.md, "Watching the control plane". A
+# test holds this file to the series the control plane serves and to that table
+# (crates/kernel/obop-platform/src/watch_tests.rs).
+#
+# Name it under `rule_files:` in prometheus.yml, and give the scrape job of the control plane the
+# name `obop-control-plane`: every rule looks for it by that name. Two control planes (one to try
+# things on, say) need a job name and a copy of this file each, or their numbers are added
+# together. Who is told, and how, is up to your Alertmanager. The numbers are a start for a small
+# control plane: change them to yours. The halves in them are there because `increase` estimates:
+# two events in an hour can come out as 2.02.
+groups:
+  - name: obop-control-plane
+    rules:
+      - alert: ObopPlatformDown
+        expr: up{job="obop-control-plane"} == 0 or absent(up{job="obop-control-plane"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The control plane does not answer.
+      - alert: ObopPlatformDatabaseDown
+        expr: obop_db_up{job="obop-control-plane"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The database of the control plane does not answer.
+      - alert: ObopPlatformErrors
+        expr: sum(increase(obop_http_requests_total{job="obop-control-plane",class="5xx"}[15m])) > 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The control plane answers with errors.
+      - alert: ObopPlatformWebhooksRefused
+        expr: >-
+          sum(increase(obop_platform_webhooks_total{job="obop-control-plane",result=~"bad_signature|malformed|wrong_mode"}[1h])) > 2.5
+          and sum(increase(obop_platform_webhooks_total{job="obop-control-plane",result=~"applied|ignored|repeated"}[1h])) == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The webhooks of Stripe are refused and none is accepted.
+      - alert: ObopPlatformWebhooksFailing
+        expr: sum(increase(obop_platform_webhooks_total{job="obop-control-plane",result=~"failed|unavailable"}[1h])) > 2.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Webhooks of Stripe arrive and cannot be applied.
+      - alert: ObopPlatformWebhooksNotSetUp
+        expr: sum(increase(obop_platform_webhooks_total{job="obop-control-plane",result="not_set_up"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Stripe sends webhooks to a control plane that has no Stripe settings.
+      - alert: ObopPlatformPaidSetupFailing
+        expr: sum(increase(obop_platform_setup_attempts_failed_total{job="obop-control-plane",paid="yes"}[1h])) > 1.5
+        labels:
+          severity: warning
+        annotations:
+          summary: Attempts to set up an instance that a customer paid for fail. There is about an hour to repair the cause.
+      - alert: ObopPlatformPaidSetupFailed
+        expr: sum(increase(obop_platform_setups_failed_total{job="obop-control-plane",paid="yes"}[1h])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A customer paid for an instance that could not be set up. A refund is due.
+      - alert: ObopPlatformFreeSetupFailed
+        expr: sum(increase(obop_platform_setups_failed_total{job="obop-control-plane",paid="no"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: A free trial could not be set up.
+      - alert: ObopPlatformPaymentNeedsALook
+        expr: sum(increase(obop_platform_alerts_total{job="obop-control-plane",about=~"late_payment|second_payment|paid_for_nothing|paid_at_another_price|unpaid_expired|delayed_payment_failed|trial_payment_failed"}[1h])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: A payment came too late, twice or at a wrong price, failed or was never confirmed. The log says which, and whether a refund is due.
+      - alert: ObopPlatformStripeNeedsALook
+        expr: sum(increase(obop_platform_alerts_total{job="obop-control-plane",about=~"price_differs|stripe_is_unclear|stripe_end_waits|plan_settings_wait"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Stripe and the control plane do not agree, or a plan that was paid for has not reached its instance. The log says which.
+      - alert: ObopPlatformSubscriptionNotEnded
+        expr: max(obop_platform_subscription_ends_waiting{job="obop-control-plane"}) > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Stripe has not taken the end of a subscription for an hour. The customer is still charged.
+      - alert: ObopPlatformDeletionFailed
+        expr: sum(increase(obop_platform_alerts_total{job="obop-control-plane",about=~"deletion_failed|account_deletion_waits"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: An instance could not be deleted, or an account waits for one of its instances to go.
+      - alert: ObopPlatformWorkStuck
+        expr: max by (status) (obop_platform_instances{job="obop-control-plane",status=~"provisioning|deleting"}) > 0
+        for: 2h
+        labels:
+          severity: warning
+        annotations:
+          summary: For two hours there has been an instance that is {{ $labels.status }}.
+      - alert: ObopPlatformKeyChangeWaiting
+        expr: max(obop_platform_key_change_oldest_age_seconds{job="obop-control-plane"}) > 3600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The AI key of an instance has waited for a change for more than an hour.
+      - alert: ObopPlatformTrialsNearlyFull
+        expr: >-
+          max(obop_platform_trial_places_used{job="obop-control-plane"}) >= 0.8 * max(obop_platform_trial_places{job="obop-control-plane"})
+          and max(obop_platform_trial_places{job="obop-control-plane"}) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: Four in five places of the free trial are taken.
+      - alert: ObopPlatformSignupsRefused
+        expr: sum(increase(obop_platform_signups_refused_total{job="obop-control-plane"}[1h])) > 20
+        labels:
+          severity: warning
+        annotations:
+          summary: The limit of the client address refuses many sign-ups.
+      - alert: ObopPlatformServiceWithoutInstance
+        expr: max(obop_platform_comparison_differences{job="obop-control-plane",what="services"}) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The provider runs a service that belongs to no instance.
+      - alert: ObopPlatformComparisonOld
+        expr: max by (what) (obop_platform_comparison_age_seconds{job="obop-control-plane"}) > 21600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: The comparison of the {{ $labels.what }} has not succeeded for six hours.

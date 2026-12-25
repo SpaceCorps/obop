@@ -181,6 +181,9 @@ type Ctx = {
 
 const DataCtx = createContext<Ctx | null>(null);
 
+/** The same, or null where there is no provider: for a part that is also drawn on its own. */
+export const useDataIfAny = (): Ctx | null => useContext(DataCtx);
+
 export function useData(): Ctx {
   const c = useContext(DataCtx);
   if (!c) throw new Error("DataProvider is missing");

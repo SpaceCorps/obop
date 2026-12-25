@@ -1,19 +1,19 @@
 [labels.pl.module]
 name = "Zakupy"
-description = "Dostawcy, zamówienia zakupu i ich pozycje z obiegiem wersja robocza, wysłane, potwierdzone, przyjęte i anulowane. Zamówienie ma numer z serii, jego suma to suma pozycji, a przyjęcie towaru tworzy roboczą operację magazynową na pozycję w lokalizacji przyjęcia."
-summary = "Dostawcy, zamówienia zakupu i ich pozycje z obiegiem wersja robocza, wysłane, potwierdzone, przyjęte."
+description = "Dostawcy, zamówienia zakupu i ich pozycje z obiegiem: wersja robocza, wysłane, potwierdzone, przyjęte, anulowane. Zamówienie ma numer z serii, jego suma to suma pozycji, a przyjęcie towaru tworzy dla każdej pozycji roboczy ruch magazynowy w lokalizacji przyjęcia (realizuje go magazyn)."
+summary = "Dostawcy, zamówienia zakupu i ich pozycje z obiegiem: wersja robocza, wysłane, potwierdzone, przyjęte."
 
 [labels.pl.model.purchase_vendor]
 name = "Dostawca"
 plural = "Dostawcy"
-description = "Warunki zakupu od kontaktu, u którego firma kupuje"
+description = "Warunki zakupu u kontrahenta, od którego firma kupuje"
 
 [labels.pl.model.purchase_vendor.field.party_id]
 label = "Kontrahent"
-description = "Rekord kontaktu dostawcy"
+description = "Rekord kontrahenta tego dostawcy"
 
 [labels.pl.model.purchase_vendor.field.vendor_reference]
-label = "Nr klienta u dostawcy"
+label = "Nasz numer klienta"
 description = "Numer klienta Twojej firmy u tego dostawcy"
 
 [labels.pl.model.purchase_vendor.field.payment_terms_days]
@@ -35,14 +35,14 @@ description = "Czy nadal kupujesz od tego dostawcy"
 [labels.pl.model.purchase_order]
 name = "Zamówienie zakupu"
 plural = "Zamówienia zakupu"
-description = "Zlecenie dla dostawcy na dostarczenie towarów lub usług"
+description = "Zamówienie u dostawcy na dostawę towarów lub usług"
 
 [labels.pl.model.purchase_order.guard]
 message = "Przyjętego lub anulowanego zamówienia nie można zmienić, z wyjątkiem jego notatek."
 
 [labels.pl.model.purchase_order.field.reference]
-label = "Referencja dostawcy"
-description = "Numer oferty lub referencja dostawcy dla tego zamówienia, jeśli jest"
+label = "Nr oferty dostawcy"
+description = "Numer oferty lub numer referencyjny dostawcy dla tego zamówienia, jeśli istnieje"
 
 [labels.pl.model.purchase_order.field.vendor_id]
 label = "Dostawca"
@@ -50,11 +50,11 @@ description = "Dostawca, u którego złożono zamówienie"
 
 [labels.pl.model.purchase_order.field.ordered_on]
 label = "Data zamówienia"
-description = "Data złożenia zamówienia (YYYY-MM-DD)"
+description = "Data złożenia zamówienia (RRRR-MM-DD)"
 
 [labels.pl.model.purchase_order.field.expected_on]
-label = "Oczekiwana data"
-description = "Data, w której oczekuje się dostawy towarów (YYYY-MM-DD)"
+label = "Oczekiwana dostawa"
+description = "Data, w której oczekuje się dostawy towaru (RRRR-MM-DD)"
 
 [labels.pl.model.purchase_order.field.currency]
 label = "Waluta"
@@ -62,7 +62,7 @@ description = "Kod waluty ISO 4217, na przykład PLN"
 
 [labels.pl.model.purchase_order.field.total]
 label = "Razem"
-description = "Suma zamówienia: suma kwot pozycji (w jednostkach podrzędnych waluty, np. groszach)"
+description = "Suma zamówienia: suma kwot pozycji (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.purchase_order.field.notes]
 label = "Notatki"
@@ -86,14 +86,14 @@ done = "Oznaczono jako wysłane"
 
 [labels.pl.model.purchase_order.action.confirm]
 label = "Potwierdź"
-description = "Zobowiązuje do zamówienia u dostawcy (tylko kierownik)"
+description = "Wiążąco potwierdza zamówienie u dostawcy (tylko kierownik)"
 confirm = "Potwierdzić to zamówienie u dostawcy?"
 done = "Zamówienie potwierdzone"
 
 [labels.pl.model.purchase_order.action.receive]
 label = "Przyjmij"
-description = "Rejestruje, że towar dotarł: tworzona jest robocza operacja magazynowa na pozycję do zatwierdzenia przez magazyn (wymaga grupy inventory.user)"
-confirm = "Przyjąć towar? Gdy ustawiono miejsce przyjęcia, dla każdej pozycji powstaje szkic ruchu magazynowego do zatwierdzenia przez magazyn, a zamówienia nie będzie można już zmienić."
+description = "Rejestruje, że towar dotarł: w lokalizacji przyjęcia powstaje dla każdej pozycji roboczy ruch magazynowy, który realizuje magazyn, na ilość przyjętą, jeśli ją podano, a w przeciwnym razie na zamówioną; numer zamówienia jest dokumentem źródłowym ruchów (wymaga grupy inventory.user)"
+confirm = "Przyjąć towar? Gdy ustawiono lokalizację przyjęcia, dla każdej pozycji powstaje roboczy ruch magazynowy, który zrealizuje magazyn, a zamówienia nie będzie można już zmienić."
 done = "Zamówienie przyjęte"
 
 [labels.pl.model.purchase_order.action.cancel]
@@ -105,7 +105,7 @@ done = "Zamówienie anulowane"
 [labels.pl.model.purchase_order_line]
 name = "Pozycja zamówienia"
 plural = "Pozycje zamówienia"
-description = "Jeden produkt lub usługa w zamówieniu zakupu"
+description = "Jeden produkt lub jedna usługa w zamówieniu zakupu"
 
 [labels.pl.model.purchase_order_line.guard]
 message = "Pozycji przyjętego lub anulowanego zamówienia nie można zmienić."
@@ -123,16 +123,16 @@ label = "Opis"
 description = "Sformułowanie dla dostawcy, jeśli różni się od nazwy produktu"
 
 [labels.pl.model.purchase_order_line.field.quantity]
-label = "Ilość"
+label = "Ilość zamówiona"
 description = "Liczba zamówionych sztuk"
 
 [labels.pl.model.purchase_order_line.field.unit_price]
 label = "Cena jednostkowa"
-description = "Uzgodniona cena za sztukę (w jednostkach podrzędnych waluty, np. groszach)"
+description = "Uzgodniona cena za sztukę (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.purchase_order_line.field.received_quantity]
 label = "Ilość przyjęta"
-description = "Liczba sztuk, które faktycznie dotarły, jeśli różni się od zamówionej; puste oznacza, że dotarła zamówiona ilość. Ustaw przed przyjęciem zamówienia"
+description = "Liczba sztuk, które dotarły, jeśli jest inna niż zamówiona; puste pole oznacza, że dotarła zamówiona ilość. Ustaw przed przyjęciem zamówienia"
 
 [labels.pl.model.purchase_order.field.number]
 label = "Numer"
@@ -140,15 +140,15 @@ description = "Numer zamówienia zakupu, np. PO-00042, nadawany przy utworzeniu 
 
 [labels.pl.model.purchase_order.field.receive_location_id]
 label = "Lokalizacja przyjęcia"
-description = "Gdzie towar ma zostać przyjęty; przyjęcie zamówienia tworzy operacje magazynowe do tej lokalizacji"
+description = "Gdzie towar ma zostać przyjęty; przyjęcie zamówienia tworzy ruchy magazynowe do tej lokalizacji"
 
 [labels.pl.model.purchase_order_line.field.amount]
 label = "Kwota"
-description = "Kwota pozycji: ilość razy cena jednostkowa (w jednostkach podrzędnych waluty)"
+description = "Kwota pozycji: ilość razy cena jednostkowa (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.purchase_order_line.field.receipt_quantity]
 label = "Ilość do przyjęcia"
-description = "Liczba sztuk, które przyjęcie wprowadza na stan: ilość przyjęta, jeśli podana, w przeciwnym razie ilość zamówiona"
+description = "Liczba sztuk, które przyjęcie wprowadza na stan: ilość przyjęta, jeśli ją podano, a w przeciwnym razie zamówiona"
 
 [labels.pl.model.purchase_order.filter.to_send]
 label = "Do wysłania"

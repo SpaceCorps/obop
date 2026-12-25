@@ -12,6 +12,7 @@ import {
   type InputHTMLAttributes,
   type ReactElement,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
@@ -296,7 +297,8 @@ export function Select({
   );
 }
 
-export type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps;
+export type TextareaProps = TextareaHTMLAttributes<HTMLTextAreaElement> &
+  FieldProps & { ref?: Ref<HTMLTextAreaElement> };
 
 export function Textarea({ label, hint, error, id, required, className, ...rest }: TextareaProps) {
   const { base, describedBy } = useFieldIds(id, hint, error);
@@ -762,7 +764,12 @@ export function Popover(props: {
     setOpen(false);
     btn.current?.focus();
   };
-  useDismiss(ref, open, () => setOpen(false));
+  // Escape, or a press elsewhere, takes away what held the focus: it goes to the button, so that a
+  // person at the keyboard goes on from there (a press elsewhere then moves it to where it landed).
+  useDismiss(ref, open, () => {
+    if (ref.current?.contains(document.activeElement)) btn.current?.focus();
+    setOpen(false);
+  });
   return (
     <div className="dropdown" ref={ref}>
       <button

@@ -1,7 +1,7 @@
 [labels.de.module]
 name = "Kassensystem"
-description = "Ladenkassen: Konfiguration, Sitzungen, Aufträge mit Positionen und Zahlungen. Erstattungen und Abschluss brauchen die Genehmigung einer Führungskraft. Summen berechnet, Belege lückenlos nummeriert, Bezahlen erzeugt Lagerbewegungen im Entwurf. „Kassenkontrolle“ und „Erstattungen erlauben“ sind nur gespeicherte Einstellungen; nichts prüft sie. Keine Kartennummern speichern. Benötigt Produkte."
-summary = "Ladenkassen: Sitzungen, Aufträge mit Positionen und Zahlungen. Erstattungen und Abschluss brauchen Genehmigung."
+description = "Ladenkassen: Konfiguration, Sitzungen, Verkäufe mit Positionen und Zahlungen. Erstattungen und das Abschließen einer Sitzung muss ein Manager genehmigen. Summen werden berechnet, Belege lückenlos nummeriert; Bezahlen erzeugt Lagerbewegungen im Entwurf. „Kassenkontrolle“ und „Erstattungen erlauben“ werden nur gespeichert, nichts prüft sie. Keine Kartennummern speichern. Benötigt Produkte."
+summary = "Ladenkassen: Sitzungen, Verkäufe mit Positionen und Zahlungen. Erstattungen und Abschluss brauchen eine Genehmigung."
 
 [labels.de.model.pos_config]
 name = "Kasse"
@@ -14,7 +14,7 @@ description = "Name der Kasse oder des Ladens, zum Beispiel Laden Hauptstraße"
 
 [labels.de.model.pos_config.field.currency]
 label = "Währung"
-description = "Währungscode nach ISO 4217, zum Beispiel EUR"
+description = "Währungscode nach ISO 4217, zum Beispiel EUR; ohne Angabe die Währung der Instanz"
 
 [labels.de.model.pos_config.field.receipt_header]
 label = "Belegkopf"
@@ -22,10 +22,10 @@ description = "Text am Anfang der Belege"
 
 [labels.de.model.pos_config.field.cash_control]
 label = "Kassenkontrolle"
-description = "Ob das Bargeld in der Kassenschublade beim Öffnen und Schließen gezählt werden soll; wird nur gespeichert, nichts prüft es"
+description = "Ob das Bargeld in der Kassenschublade beim Eröffnen und Abschließen gezählt werden soll; wird nur gespeichert, nichts prüft es"
 
 [labels.de.model.pos_config.field.default_opening_cash]
-label = "Standard-Anfangsbestand"
+label = "Üblicher Anfangsbestand"
 description = "Bargeld, das üblicherweise über Nacht in der Schublade bleibt (kleinste Währungseinheit)"
 
 [labels.de.model.pos_config.field.allow_refunds]
@@ -34,15 +34,15 @@ description = "Ob an dieser Verkaufsstelle Erstattungen erlaubt sein sollen; wir
 
 [labels.de.model.pos_config.field.active]
 label = "Aktiv"
-description = "Ob die Verkaufsstelle in Benutzung ist"
+description = "Ob die Verkaufsstelle in Verwendung ist"
 
 [labels.de.model.pos_session]
 name = "Sitzung"
 plural = "Sitzungen"
-description = "Eine Verkaufsschicht an einer Verkaufsstelle, vom Öffnen bis zum Schließen der Kassenschublade"
+description = "Eine Verkaufsschicht an einer Verkaufsstelle, vom Eröffnen bis zum Abschluss der Kasse"
 
 [labels.de.model.pos_session.guard]
-message = "Eine geschlossene Sitzung kann nicht geändert werden; nur ihre Notiz kann noch eine Kassendifferenz erklären."
+message = "Eine abgeschlossene Sitzung kann nicht geändert werden; nur in ihrer Notiz lässt sich eine Kassendifferenz noch erklären."
 
 [labels.de.model.pos_session.field.config_id]
 label = "Kasse"
@@ -50,27 +50,27 @@ description = "Die Verkaufsstelle, zu der die Sitzung gehört"
 
 [labels.de.model.pos_session.field.cashier]
 label = "Kassierer"
-description = "Name des Kassierers, der die Sitzung eröffnet hat"
+description = "Name des Kassierers, der die Sitzung eröffnet hat; ohne Angabe die Person, die sie eröffnet"
 
 [labels.de.model.pos_session.field.opened_on]
 label = "Eröffnet am"
-description = "Tag, an dem die Sitzung eröffnet wurde (YYYY-MM-DD)"
+description = "Tag, an dem die Sitzung eröffnet wurde (JJJJ-MM-TT)"
 
 [labels.de.model.pos_session.field.closed_on]
 label = "Abgeschlossen am"
-description = "Tag, an dem die Sitzung abgeschlossen wurde (YYYY-MM-DD)"
+description = "Tag, an dem die Sitzung abgeschlossen wurde (JJJJ-MM-TT)"
 
 [labels.de.model.pos_session.field.opening_cash]
 label = "Kassenanfangsbestand"
-description = "Beim Öffnen gezähltes Bargeld in der Schublade (kleinste Währungseinheit); ohne Angabe der beim letzten Schließen der Kasse gezählte Betrag, sonst der übliche Anfangsbestand der Kasse"
+description = "Beim Eröffnen gezähltes Bargeld in der Schublade (kleinste Währungseinheit); ohne Angabe der beim letzten Abschluss der Kasse gezählte Betrag, sonst der übliche Anfangsbestand der Kasse"
 
 [labels.de.model.pos_session.field.expected_cash]
 label = "Kassensollbestand"
-description = "Bargeld, das die Schublade beim Schließen enthalten sollte: Anfangsbestand plus die Barzahlungen der bezahlten Verkäufe der Sitzung, abzüglich des Bargelds von Verkäufen geschlossener Sitzungen, die in ihr erstattet wurden; nach dem Schließen der Betrag, mit dem sie geschlossen wurde"
+description = "Bargeld, das die Schublade beim Abschluss enthalten sollte: Anfangsbestand plus die Barzahlungen der bezahlten Verkäufe der Sitzung, abzüglich des Bargelds von Verkäufen abgeschlossener Sitzungen, die in ihr erstattet wurden; nach dem Abschluss der Betrag, mit dem sie abgeschlossen wurde, eine spätere Erstattung ändert ihn also nicht"
 
 [labels.de.model.pos_session.field.closing_cash]
 label = "Kassenendbestand"
-description = "Beim Schließen tatsächlich gezähltes Bargeld in der Schublade"
+description = "Beim Abschluss tatsächlich gezähltes Bargeld in der Schublade"
 
 [labels.de.model.pos_session.field.cash_difference]
 label = "Kassendifferenz"
@@ -89,13 +89,13 @@ open = "Offen"
 closed = "Abgeschlossen"
 
 [labels.de.model.pos_session.action.close]
-label = "Abschließen"
-description = "Die Sitzung abschließen, sobald die Schublade gezählt ist (nur Führungskräfte)"
-confirm = "Diese Kassensitzung schließen? Zählen Sie zuerst das Bargeld in der Schublade; eine geschlossene Sitzung kann nicht geändert werden."
-done = "Sitzung geschlossen"
+label = "Sitzung abschließen"
+description = "Die Sitzung abschließen, sobald die Schublade gezählt ist (nur Manager)"
+confirm = "Diese Sitzung abschließen? Zählen Sie zuerst das Bargeld in der Schublade; eine abgeschlossene Sitzung kann nicht geändert werden."
+done = "Sitzung abgeschlossen"
 
 [labels.de.model.pos_session.action.close.assert.difference_explained]
-message = "Die Kassendifferenz ist nicht erklärt: vor dem Abschließen im Notizfeld begründen"
+message = "Die Kassendifferenz ist nicht erklärt: Geben Sie den Grund vor dem Abschließen in der Notiz an"
 
 [labels.de.model.pos_order]
 name = "Verkauf"
@@ -107,15 +107,15 @@ message = "Ein bezahlter, erstatteter oder stornierter Verkauf kann nicht geänd
 
 [labels.de.model.pos_order.field.session_id]
 label = "Sitzung"
-description = "Die Sitzung, in der der Verkauf erfolgte"
+description = "Die Sitzung, in der der Verkauf erfolgte; ohne Angabe die eine offene Sitzung"
 
 [labels.de.model.pos_order.field.receipt_number]
 label = "Belegnummer"
-description = "Auf dem Beleg gedruckte Nummer wie R-2026-000042: eine lückenlose Serie, die jedes Jahr neu beginnt, wird beim Anlegen des Verkaufs vergeben"
+description = "Auf dem Beleg gedruckte Nummer wie R-2026-000042: ein lückenloser Nummernkreis, der jedes Jahr neu beginnt; wird beim Anlegen des Verkaufs vergeben"
 
 [labels.de.model.pos_order.field.ordered_on]
-label = "Bestellt am"
-description = "Tag des Verkaufs (YYYY-MM-DD)"
+label = "Verkauft am"
+description = "Tag des Verkaufs (JJJJ-MM-TT)"
 
 [labels.de.model.pos_order.field.customer_id]
 label = "Kunde"
@@ -145,17 +145,17 @@ cancelled = "Storniert"
 
 [labels.de.model.pos_order.action.pay]
 label = "Bezahlen"
-description = "Der Verkauf ist vollständig bezahlt: abgelehnt, bis die Zahlungen die Summe decken; erzeugt je Position eine Lagerbewegung als Entwurf (braucht die Gruppe inventory.user)"
+description = "Der Verkauf ist vollständig bezahlt: wird abgelehnt, bis die Zahlungen die Summe decken; erzeugt je Position eine Lagerbewegung im Entwurf (braucht die Gruppe inventory.user)"
 done = "Verkauf bezahlt"
 
 [labels.de.model.pos_order.action.cancel]
-label = "Stornieren"
+label = "Verkauf stornieren"
 description = "Einen Verkauf stornieren, der nie bezahlt wurde"
 confirm = "Diesen Verkauf stornieren? Er behält seine Belegnummer und kann danach nicht mehr geändert werden."
 
 [labels.de.model.pos_order.action.refund]
 label = "Erstatten"
-description = "Einen bezahlten Verkauf an den Kunden erstatten (nur Führungskräfte)"
+description = "Einen bezahlten Verkauf dem Kunden erstatten (nur Manager)"
 confirm = "Diesen Verkauf dem Kunden erstatten?"
 done = "Verkauf erstattet"
 
@@ -165,10 +165,10 @@ plural = "Verkaufspositionen"
 description = "Eine Produktposition eines Verkaufs"
 
 [labels.de.model.pos_order_line.guard]
-message = "Die Zeilen eines bezahlten, erstatteten oder stornierten Verkaufs können nicht geändert werden."
+message = "Die Positionen eines bezahlten, erstatteten oder stornierten Verkaufs können nicht geändert werden."
 
 [labels.de.model.pos_order_line.field.order_id]
-label = "Auftrag"
+label = "Verkauf"
 description = "Der Verkauf, zu dem die Position gehört"
 
 [labels.de.model.pos_order_line.field.product_id]
@@ -177,23 +177,23 @@ description = "Das verkaufte Produkt"
 
 [labels.de.model.pos_order_line.field.description]
 label = "Beschreibung"
-description = "Auf dem Beleg angezeigter Text"
+description = "Auf dem Beleg angezeigter Text; ohne Angabe der Name des Produkts"
 
 [labels.de.model.pos_order_line.field.quantity]
 label = "Menge"
 description = "Verkaufte Stückzahl"
 
 [labels.de.model.pos_order_line.field.unit_price]
-label = "Stückpreis"
-description = "Preis pro Stück inklusive Steuer (kleinste Währungseinheit)"
+label = "Einzelpreis"
+description = "Preis pro Stück inklusive Steuer (kleinste Währungseinheit); ohne Angabe der Listenpreis des Produkts"
 
 [labels.de.model.pos_order_line.field.discount_bp]
-label = "Rabatt (BP)"
+label = "Rabatt"
 description = "Rabatt in Basispunkten: 1000 bedeutet 10,00 Prozent"
 
 [labels.de.model.pos_order_line.field.subtotal]
 label = "Zwischensumme"
-description = "Positionssumme nach Rabatt: Menge mal Stückpreis abzüglich Rabatt (kleinste Währungseinheit)"
+description = "Positionssumme nach Rabatt: Menge mal Einzelpreis abzüglich Rabatt (kleinste Währungseinheit)"
 
 [labels.de.model.pos_payment]
 name = "Zahlung"
@@ -204,15 +204,15 @@ description = "Eine zu einem Verkauf erhaltene Zahlung; ein Verkauf kann mit meh
 message = "Die Zahlungen eines bezahlten, erstatteten oder stornierten Verkaufs können nicht geändert werden."
 
 [labels.de.model.pos_payment.field.order_id]
-label = "Auftrag"
+label = "Verkauf"
 description = "Der Verkauf, für den die Zahlung erfolgt"
 
 [labels.de.model.pos_payment.field.method]
 label = "Zahlungsart"
-description = "Wie der Kunde bezahlt hat: Bargeld, Karte, Überweisung, Gutschein, Sonstiges"
+description = "Wie der Kunde bezahlt hat: bar, Karte, Überweisung, Gutschein, Sonstiges"
 
 [labels.de.model.pos_payment.field.method.options]
-cash = "Bargeld"
+cash = "Bar"
 card = "Karte"
 bank_transfer = "Überweisung"
 voucher = "Gutschein"
@@ -224,10 +224,10 @@ description = "Mit dieser Zahlungsart gezahlter Betrag (kleinste Währungseinhei
 
 [labels.de.model.pos_payment.field.paid_on]
 label = "Bezahlt am"
-description = "Tag der Zahlung (YYYY-MM-DD)"
+description = "Tag der Zahlung (JJJJ-MM-TT)"
 
 [labels.de.model.pos_payment.field.provider_reference]
-label = "Anbieterreferenz"
+label = "Referenz des Anbieters"
 description = "Referenz des Kartenterminals oder Zahlungsanbieters; nie eine Kartennummer"
 
 [labels.de.model.pos_order.field.stock_location_id]
@@ -242,12 +242,12 @@ label = "Lagerort"
 description = "Woher die an dieser Kasse verkaufte Ware den Bestand verlässt; ihre Sitzungen und Verkäufe übernehmen ihn, und das Bezahlen erzeugt dann die Lagerbewegungen"
 
 [labels.de.model.pos_session.field.closed_expected_cash]
-label = "Kassensollbestand beim Schließen"
-description = "Der Kassensollbestand zum Zeitpunkt des Schließens, von der Aktion Schließen festgehalten; Sollbestand und Kassendifferenz einer geschlossenen Sitzung werden daraus gelesen"
+label = "Kassensollbestand beim Abschluss"
+description = "Der Kassensollbestand zum Zeitpunkt des Abschlusses, von der Aktion Sitzung abschließen festgehalten; Sollbestand und Kassendifferenz einer abgeschlossenen Sitzung werden daraus gelesen"
 
 [labels.de.model.pos_session.field.closed_at]
-label = "Geschlossen um"
-description = "Wann die Sitzung geschlossen wurde (UTC); die zuletzt geschlossene Sitzung einer Kasse schlägt den nächsten Anfangsbestand vor"
+label = "Abgeschlossen um"
+description = "Wann die Sitzung abgeschlossen wurde (UTC); die zuletzt abgeschlossene Sitzung einer Kasse schlägt den nächsten Anfangsbestand vor"
 
 [labels.de.model.pos_session.field.stock_location_id]
 label = "Lagerort"
@@ -259,10 +259,10 @@ description = "Der in bar bezahlte Teil der Zahlungen (kleinste Währungseinheit
 
 [labels.de.model.pos_order.field.refund_session_id]
 label = "Erstattet in Sitzung"
-description = "Die Sitzung, aus deren Schublade das Bargeld einer Erstattung ausgezahlt wurde, vom Server gesetzt, wenn ein Verkauf einer geschlossenen Sitzung erstattet wird: die dann an der Kasse des Verkaufs offene Sitzung; leer, wenn die eigene Sitzung des Verkaufs noch offen war"
+description = "Die Sitzung, aus deren Schublade das Bargeld einer Erstattung ausgezahlt wurde, vom Server gesetzt, wenn ein Verkauf einer abgeschlossenen Sitzung erstattet wird: die Sitzung, die dann an der Kasse des Verkaufs offen ist; leer, wenn die eigene Sitzung des Verkaufs noch offen war"
 
 [labels.de.model.pos_session.section.cash_count]
-label = "Kassenzählung"
+label = "Kassensturz"
 
 [labels.de.model.pos_session.filter.open]
 label = "Offen"

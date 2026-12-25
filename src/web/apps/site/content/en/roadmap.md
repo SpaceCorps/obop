@@ -31,7 +31,7 @@ obop is below version 1.0. This page separates what runs today from what the pla
 ## Not built yet
 
 - **Code tiers** for modules: CEL expressions, WebAssembly components, remote apps. Until then a package can use only the small built-in expression language for computed fields, checks on actions and conditions on effects; it runs no code of its own and cannot declare calls to other systems.
-- **Agent tokens that expire,** and a way for an administrator to revoke another person's token. Today an agent token never expires; its owner can revoke it under Customize, Security, Agent tokens, and it stops working when its owner is disabled or offboarded.
+- **An end date that you can set on an agent token,** and a way for an administrator to revoke another person's token. Today an agent token ends by itself only on an account linked to a Microsoft sign-in, after 90 days; its owner can revoke it under Customize, Security, Agent tokens, and it stops working when its owner is disabled or offboarded.
 - **An audit trail of changes to business records.** A security log of events such as account, sign-in, security-setting and module events exists; no change history is switched on for any model yet.
 - **Row rules in most apps.** A few apps have them; the others show every record to everyone who can read the model.
 - **Single sign-on** other than Microsoft Entra. Entra sign-in is built and has been tried only against a stand-in.

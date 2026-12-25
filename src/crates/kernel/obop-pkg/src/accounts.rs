@@ -182,7 +182,7 @@ pub(crate) fn acting(
     x: &BTreeMap<String, Value>,
 ) -> Result<Principal, String> {
     let caller = text(x, "_caller").unwrap_or("");
-    let user = caller.strip_suffix("/agent").unwrap_or(caller);
+    let user = obop_commands::account_of(caller);
     let mut admin = auth
         .accounts()
         .and_then(|a| a.administrator(user))

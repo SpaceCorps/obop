@@ -1,7 +1,7 @@
 ---
 title: "Der KI-Assistent"
 description: "Der KI-Assistent im Backoffice von obop: was er kann, in welchen vier Stufen Sie festlegen, was er allein tun darf, was er nicht erreicht, was Ihre Instanz verlässt und wie Sie ihn mit Ihrem eigenen Schlüssel betreiben."
-lead: "Fragen Sie in einfachen Worten nach Ihren eigenen Datensätzen, oder sagen Sie, was sich ändern soll. Sie bestimmen, wie viel er allein tun darf, und freigeben kann nur ein Mensch."
+lead: "Fragen Sie in einfachen Worten nach Ihren eigenen Datensätzen, oder sagen Sie, was sich ändern soll. Sie bestimmen, wie viel er allein tun darf, und genehmigen kann nur ein Mensch."
 eyebrow: "Im Backoffice"
 ---
 
@@ -18,7 +18,7 @@ Das Backoffice von obop hat einen KI-Assistenten. Er gehört wie alles andere in
 Öffnen Sie ihn mit der Schaltfläche _KI-Assistent_ in der oberen Leiste oder mit Strg+J (Cmd+J auf einem Mac), und schreiben Sie, was Sie wissen möchten oder was geschehen soll.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.de.png" alt="Der Assistent im Backoffice. Eine Person fragt, welche Leads noch offen sind, und bekommt eine Liste mit vier Leads und ihrer Summe. Dann bittet sie um einen neuen Lead für ein Café, und eine Karte sagt, dass diese Änderung auf Freigabe wartet." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.de.png" alt="Der Assistent im Backoffice. Eine Person fragt, welche Leads noch offen sind, und bekommt eine Liste mit vier Leads und ihrer Summe. Dann bittet sie um einen neuen Lead für ein Café, und eine Karte sagt, dass diese Änderung auf Genehmigung wartet." width="640" height="760" loading="lazy">
 <figcaption>Das echte Backoffice mit Beispieldaten. Die Antworten in diesem Bild stammen aus einem Skript, nicht von einem KI-Modell.</figcaption>
 </figure>
 
@@ -47,12 +47,12 @@ Ein Administrator wählt unter _Anpassen, KI_ eine von vier Stufen für die ganz
 <figcaption>Die vier Stufen unter Anpassen.</figcaption>
 </figure>
 
-## Er gibt seine eigenen Änderungen nie frei
+## Er genehmigt seine eigenen Änderungen nie
 
-Eine Änderung, die wartet, liegt in Ihrem Freigabe-Eingang. Die Anfrage zeigt, was sich ändern würde, wer gefragt hat und wann. Nur ein Mensch kann sie genehmigen oder ablehnen, und nur einer, der die Berechtigung für diese Änderung hat. Der Assistent hat keine Möglichkeit, etwas zu genehmigen, und er kann seine eigene Stufe nicht ändern.
+Eine Änderung, die wartet, liegt auf der Seite „Genehmigungen“. Die Anfrage zeigt, was sich ändern würde, wer gefragt hat und wann. Nur ein Mensch kann sie genehmigen oder ablehnen, und nur einer, der die Berechtigung für diese Änderung hat. Der Assistent hat keine Möglichkeit, etwas zu genehmigen, und er kann seine eigene Stufe nicht ändern.
 
 <figure class="shot">
-<img src="/pictures/assistant/approval.de.png" alt="Eine Anfrage im Freigabe-Eingang: Ein Agent möchte einen Lead anlegen, mit einem erwarteten Umsatz von 4800.00, der Phase Neu und dem Titel Café Nordlicht: neue Tische. Darunter stehen die Schaltflächen Ablehnen und Genehmigen und anlegen." width="448" height="420" loading="lazy">
+<img src="/pictures/assistant/approval.de.png" alt="Eine Anfrage auf der Seite „Genehmigungen“: Ein Agent möchte einen Lead anlegen, mit einem erwarteten Umsatz von 4800.00, der Phase Neu und dem Titel Café Nordlicht: neue Tische. Darunter stehen die Schaltflächen Ablehnen und Genehmigen und anlegen." width="448" height="420" loading="lazy">
 <figcaption>Die Änderung aus dem ersten Bild. Es wird nichts angelegt, bevor ein Mensch die Schaltfläche drückt.</figcaption>
 </figure>
 
@@ -65,7 +65,7 @@ Auf jeder Stufe, und wer auch immer fragt, gehört das nicht zu seinen Werkzeuge
 - Benutzer und ihre Berechtigungen, Passwörter, Schlüssel, Tokens, angemeldete Geräte und die Wege zur Anmeldung
 - das Sicherheitsprotokoll, die Verbindungen zu anderen Systemen und das Installieren oder Aktualisieren von Apps
 - die App Personal, und Lohnabrechnung oder Bonitätsbewertung, falls eine App sie je mitbringt
-- jeder Schritt, für den die Berechtigung eines Managers, eines Freigebenden oder eines Administrators nötig ist, zum Beispiel eine Rechnung buchen
+- jeder Schritt, für den die Berechtigung eines Managers, eines Genehmigers oder eines Administrators nötig ist, zum Beispiel eine Rechnung buchen
 
 Das erledigen Sie selbst, im selben Backoffice. Die Apps Zeiterfassung, Planung und Spesen stehen nicht auf dieser Liste: Dort arbeitet er mit Ihren Berechtigungen, wie überall sonst.
 

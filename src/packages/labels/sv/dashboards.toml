@@ -1,7 +1,7 @@
 [labels.sv.module]
 name = "Instrumentpaneler"
 description = "Instrumentpaneler och deras rutor lagrade som data för ett gränssnitt att visa. En panel är privat för ägaren (och dashboards.manager) om den inte delas. En ruta anger typ, modell, måttfält, beräkning (antal eller summa), gruppering, period, filter och placering. Paketet lagrar bara definitionen, kontrollerar inte att modell eller fält finns och beräknar ingenting."
-summary = "Instrumentpaneler och rutor lagrade som data, som backoffice visar som nyckeltal, diagram och tabeller."
+summary = "Instrumentpaneler och rutor lagrade som data, som back office visar som nyckeltal, diagram och tabeller."
 
 [labels.sv.model.dashboards_dashboard]
 name = "Instrumentpanel"
@@ -39,17 +39,17 @@ description = "Panelen som rutan ligger på"
 
 [labels.sv.model.dashboards_widget.field.title]
 label = "Titel"
-description = "Rutans titel, till exempel Betalda ordrar"
+description = "Rutans titel, till exempel Betalda order"
 
 [labels.sv.model.dashboards_widget.field.kind]
 label = "Typ"
-description = "Hur rutan ritas: nyckeltal, stapel, linje, cirkel, tabell"
+description = "Hur rutan visas: nyckeltal, stapeldiagram, linjediagram, cirkeldiagram, tabell"
 
 [labels.sv.model.dashboards_widget.field.kind.options]
 kpi = "Nyckeltal"
-bar = "Stapel"
-line = "Linje"
-pie = "Cirkel"
+bar = "Stapeldiagram"
+line = "Linjediagram"
+pie = "Cirkeldiagram"
 table = "Tabell"
 
 [labels.sv.model.dashboards_widget.field.model_name]
@@ -85,7 +85,7 @@ year = "År"
 
 [labels.sv.model.dashboards_widget.field.filter]
 label = "Filter"
-description = "Fältnamn med exakta värden som posterna måste ha, till exempel state = paid; tomt betyder alla poster"
+description = "JSON-objekt med fältnamn och de exakta värden som posterna måste ha, till exempel state = paid; tomt betyder alla poster"
 
 [labels.sv.model.dashboards_widget.field.position]
 label = "Placering"

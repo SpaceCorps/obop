@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "CRM"
-summary = "Oportunidades y clientes potenciales en un embudo, del primer contacto a ganada o perdida."
+summary = "Oportunidades y clientes potenciales en un embudo, desde el primer contacto hasta que se ganan o se pierden."
 
 [labels.es.model.lead]
 name = "Oportunidad"
@@ -20,11 +20,11 @@ description = "Correo electrónico de la persona de contacto"
 
 [labels.es.model.lead.field.expected_revenue_minor]
 label = "Ingresos previstos"
-description = "Ingresos esperados en unidades menores"
+description = "Ingresos previstos en la unidad mínima de la moneda"
 
 [labels.es.model.lead.field.party_id]
 label = "Cliente"
-description = "El cliente: el contacto para el que se crea un presupuesto a partir de la oportunidad"
+description = "El cliente: el contacto para el que se hace el presupuesto que se crea a partir de la oportunidad"
 
 [labels.es.model.lead.field.expected_close]
 label = "Cierre previsto"
@@ -39,7 +39,7 @@ label = "Etapa"
 description = "Etapa del embudo: nueva, cualificada, ganada o perdida"
 
 [labels.es.model.lead.field.stage.options]
-new = "Nuevo"
+new = "Nueva"
 qualified = "Cualificada"
 won = "Ganada"
 lost = "Perdida"
@@ -47,7 +47,7 @@ lost = "Perdida"
 [labels.es.model.lead.action.qualify]
 label = "Cualificar"
 description = "Pasar una oportunidad nueva a la etapa cualificada"
-done = "Oportunidad calificada"
+done = "Oportunidad cualificada"
 
 [labels.es.model.lead.action.mark_won]
 label = "Marcar como ganada"

@@ -47,6 +47,9 @@ pub enum Engine {
     /// A place for uploaded files (D113): the `files` module keeps them there when an administrator
     /// chooses it. No record is sent on events.
     Storage,
+    /// The model service that the in-app assistant asks (D110, D117). The server's settings name it,
+    /// so there is nothing to connect.
+    AiModel,
     /// Nothing runs.
     None,
 }
@@ -62,6 +65,7 @@ impl Engine {
             Self::Mail => "mail",
             Self::Native => "native",
             Self::Storage => "storage",
+            Self::AiModel => "ai_model",
             Self::None => "none",
         }
     }
@@ -76,10 +80,21 @@ impl Engine {
             Self::Mail,
             Self::Native,
             Self::Storage,
+            Self::AiModel,
             Self::None,
         ]
         .into_iter()
         .find(|e| e.as_str() == s)
+    }
+
+    /// Does this engine reach another service through the connectors? What only answers one (a
+    /// webhook receiver) or makes a file here goes on where an instance may not call out (D117),
+    /// and so does the assistant: a free trial may ask its model.
+    pub fn calls_out(self) -> bool {
+        !matches!(
+            self,
+            Self::WebhookIn | Self::CsvExport | Self::AiModel | Self::None
+        )
     }
 }
 
@@ -1044,6 +1059,23 @@ pub fn providers() -> Vec<Provider> {
             ..base()
         },
         Provider {
+            id: obop_assistant_flow::PROVIDER,
+            name: obop_assistant_flow::NAME,
+            category: "generic",
+            maturity: Maturity::GenericAdapter,
+            engine: Engine::AiModel,
+            auth_kind: "none",
+            direction: "outbound",
+            max_classes: vec![NoClass, PublicDirectory, Internal],
+            purpose: "Answer what people ask the assistant, and do for them what they may do themselves.",
+            description: "The model service that the assistant asks. Whoever runs the server sets its address and key, so there is nothing to connect here. What a person writes goes there as it is; personal fields of the records that the assistant reads are masked, and sensitive ones never go. Every turn is written to the data flow log without its content. Under Policy you record the agreement with the service, or switch it off. Tested against a scripted model on a local port, not against a real one.",
+            legal_name: "The company that runs the model service this server is set to (ask whoever runs the server)",
+            country: NOT_VERIFIED,
+            eu_adequate: "verify",
+            setup: "1. Whoever runs the server sets OBOP_AI_BASE_URL and OBOP_AI_KEY. 2. Record the agreement with the service under Policy. 3. If the service keeps the data in the EU, whoever runs the server says so with OBOP_AI_EU=1; an instance that sends personal data only inside the EU needs it.",
+            ..base()
+        },
+        Provider {
             id: "google_oauth",
             name: "Google (calendar and contacts, read)",
             category: "calendar_contacts",
@@ -1517,6 +1549,7 @@ mod tests {
             "gmail_send",
             "s3_storage",
             "microsoft_files",
+            "ai_model",
         ] {
             assert_eq!(by(id), Maturity::GenericAdapter, "{id}");
         }
@@ -1545,6 +1578,7 @@ mod tests {
             Engine::Browse,
             Engine::Mail,
             Engine::Storage,
+            Engine::AiModel,
             Engine::None,
         ] {
             assert_eq!(Engine::parse(e.as_str()), Some(e));

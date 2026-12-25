@@ -11,6 +11,7 @@ import {
   categoryLabel,
   dependencyStatus,
   flattenTree,
+  keyOf,
   prettyReq,
   sourceLabel,
 } from "./status.ts";
@@ -115,7 +116,11 @@ export function DetailPanel({
       <header>
         <div className="mod-panel-title">
           <AppIcon
-            app={{ id: row.id, name: row.name, color: appColor(row.id, undefined, row.name) }}
+            app={{
+              id: keyOf(row),
+              name: row.name,
+              color: appColor(keyOf(row), undefined, row.name),
+            }}
             size={40}
           />
           <div>
@@ -291,11 +296,8 @@ function Dependencies({
   index: Map<string, Row>;
   hrefFor: (id: string) => string | null;
 }) {
-  const tree = buildTree(
-    row.id,
-    index.has(row.id) ? index : new Map(index).set(row.id, row),
-    nameOf,
-  );
+  const key = keyOf(row);
+  const tree = buildTree(key, index.has(key) ? index : new Map(index).set(key, row), nameOf);
   const coming = flattenTree(tree).filter(
     (n) => n.status === "will_install" || n.status === "will_upgrade",
   );
@@ -418,7 +420,7 @@ function Dependencies({
         ) : (
           <ul className="plain dep-by">
             {row.dependents.map((id) => {
-              const need = index.get(id)?.dependencies.find((d) => d.id === row.id);
+              const need = index.get(id)?.dependencies.find((d) => d.id === key);
               const href = hrefFor(id);
               return (
                 <li key={id}>

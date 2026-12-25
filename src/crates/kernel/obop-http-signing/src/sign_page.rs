@@ -305,7 +305,16 @@ mod tests {
     /// The pages of a request that does not ask for the history, for the same input, as the code
     /// before the history rendered them (taken from `origin/main` at 0986150, before any change of
     /// this feature): the SHA-256 of the whole page, for the form, the page after signing and a
-    /// refusal. A change to the markup, the stylesheet or the texts of these pages fails it.
+    /// refusal. A change to the markup, the stylesheet or the texts of these pages fails it. The hash
+    /// of the German refusal is newer: its text was corrected on 2026-12-24.
+    /// The Swedish form and refusal were taken again on 2026-12-24, when two of their texts were
+    /// corrected (the title line and the sentence of a closed request); nothing else moved.
+    ///
+    /// Moved on purpose on 2026-12-24: the Finnish refusal, whose text was read against the English
+    /// and corrected. The form and the page after signing are what they were.
+    /// The French form and refusal were printed again on 2026-12-24, for a correction of the French
+    /// texts (the consent wording and its id did not change).
+    /// The hash of the Polish refusal is newer too: its text was corrected the same day.
     const BEFORE_THE_HISTORY: [(&str, &str, &str, &str); 7] = [
         (
             "en",
@@ -317,31 +326,31 @@ mod tests {
             "de",
             "6cc03defc51ddf23c8b7c3873a67d4d3fa7a1bb162742ae256031e892f68fcff",
             "9f923b401b135fc382a046fd277a2381e7186c260a06beaa089d75ce0fbe3dad",
-            "d76174b3d47b31039d055b962c3bcf251bf10116f43f02fd675983c4f4f686e5",
+            "4d4af28b869d11856eb8dfa0629561e7bf0d241ed319fd5aafdfa0e34b687840",
         ),
         (
             "fr",
-            "b4c3aeaf9fbb9f847707c1bbab7466bbe10ee4413c976239d718f6b869c4aeeb",
+            "0cebfdb9ab00e9aa429babff378fef758196f483e74382f63446df12e58ed033",
             "5d2289079d28fa8e573163bda368759d20fbd233e4d93522571a5e1aa05320cb",
-            "7dc5fa9345cc22488faec6b1ffedd3e89f311cdf1d3f3d48f6ab163ca4a702a5",
+            "d1c23f87de6379dbdaf05d7075238a08ed1dd4b1f0c6e32995fab50ebc769ce4",
         ),
         (
             "pl",
             "a0f2e158d6827802ddf37019ed9c2778f2d80db160fc182115be2a64014fc7dc",
             "02f1e59b6267abe7d667e7e57dd0a17f672c1e2b86b45884ce086b263fbd3dd5",
-            "1e5cab3926d75356d646ad4f4adbe29e9cd603ac5245cfa487ba6e74f9f0b387",
+            "42d7f186246c555aad7dffc2159ae5349074c50d20e5e0dd09ab6ecb7a6c4b88",
         ),
         (
             "fi",
             "3148cb8f06c2070f537619b392af000d0365eddac3f92473092c3c0ac8bc3a5d",
             "cddb81a95ce9401428fded6e9d8db9104d73811cca0faeef0932bbb9b80879f9",
-            "aa5471f0c91b1887cca657e115958611610af0e70cef2777c6360e8d54e60590",
+            "70acd1dcd64df021645fb3d667b81c15bb4f04371ed7a1e915d8b2097b0f9290",
         ),
         (
             "sv",
-            "1eb834f4e95498af9e15239d73c84131fdeaefeb9c84eebf8405b02a85f0e1cf",
+            "f063714f3857fc5dfbe9a0e8529cafc005936830c2d05b96ad115180c26bf316",
             "9549d7acf2ef94dd44dfaa9105ef7922760faca82124e07a2fc4cb2e46d1b0ef",
-            "4340a6f63b713a38b91c1a0d84d5caef884533ce35dd646d471fbabcf7809b21",
+            "1b7f5c83fe9285107a38c7781dcdf67e81e9d50605eea4649d8cf8c55ab8413b",
         ),
         (
             "es",
@@ -809,7 +818,20 @@ mod tests {
 
     // Printed by `OBOP_PRINT_PINS=1` on origin/main 12a59a79 and pasted here; the fourteen form
     // pages printed again for the hidden field `words` of `sign` 0.3.0 and again for `wid` of 0.3.1
-    // (docs/ISSUES.md O59).
+    // (docs/ISSUES.md O59). Moved on purpose on 2026-12-24: the German pages `closed`, `msg_changed`
+    // and `msg_forbidden`, whose texts were corrected. No text that the consent id covers changed, so
+    // the id and the German form pages are the same. Five `/sv` pages moved the same day, when the
+    // Swedish texts that carry no consent id were corrected; the consent wording and its ids did not
+    // change.
+    //
+    // Moved on purpose on 2026-12-24: `closed/fi` and `msg_unavailable/fi`, whose texts were read
+    // against the English and corrected. No page of another language and no form changed.
+    // Ten French pages (`/fr`) were printed again the same day, for a correction of the French texts;
+    // no pin of another language moved.
+    //
+    // Moved on purpose on 2026-12-24: the Polish pages `closed`, `msg_busy` and `msg_forbidden`,
+    // whose texts were corrected. No text that the consent id covers changed, so the id and the
+    // Polish form pages are the same.
     #[rustfmt::skip]
     const SIGNER_PINS: &[(&str, &str)] = &[
         ("form/en", "e89e15de9b98e8cc2a7b6a6d4fd918975c5b6570e6be21fad55b22db29cec575"),
@@ -827,46 +849,46 @@ mod tests {
         ("msg_forbidden/en", "4acf9e30d488b55ae0679dee0acc36dad17351badc291af1f366790f6dcf7800"),
         ("form/de", "b30cce4f4a5b5ea03103d514d05474e357404fa28eb38fb533c37c1662c249a7"),
         ("done/de", "0d0e8e6912f6b2382f94e90968e801cf76b83f77ec5f2101be622fbd67c22b7b"),
-        ("closed/de", "4e7747ae7b1553942944d25b041f8574ac877164fbc8626961e1b19a1f44aece"),
+        ("closed/de", "580b2b0bd4cded58d04e04b31fccc3a681161d94aa983ef3727ee4e896955d1d"),
         ("form_history/de", "05b2102c4f21357d5797a4cc1532dbb11644d5ee61e114961e5c60f247e6829f"),
         ("done_history/de", "81a9e006d182b432480d07c307a2201627d6f07a66b4ec91446db6c60b4bc11a"),
         ("msg_unknown/de", "4e6cec7497089d57caa24f49452144a8ae0d07704595c0ac7ef60f509e44087f"),
         ("msg_gone_expired/de", "9673c46a6725a080134491e304c2aacbabd8751a4cec10a2168d896eae178b66"),
         ("msg_gone_revoked/de", "0802e9a90bbba1ccd846af058ef8955de344021524e8d4fdb8a5b1d12b437adb"),
-        ("msg_changed/de", "0d408127537a9bf927811b0201e3c6d1f21a9e3b33d561c35c8984c3490b598e"),
+        ("msg_changed/de", "5079ef238d5945064e93b88f2874a82eb7dbc5e8195b57d48fa0d73c8617c2db"),
         ("msg_busy/de", "332acb81d528684f39d1156d502a9dc360df6a9d9de657b647cb7b0bda0b0b50"),
         ("msg_unavailable/de", "bf93933df3694c8ffb7d78b6c30781c16d857dd6920549febe84ff31e31bebaf"),
         ("msg_err_name/de", "82fd7834c8424122278a62fa75a474f228bb3b98aaf6abbfbc364f021f62e50b"),
-        ("msg_forbidden/de", "8dfb498d51829dec1ed614c1a4591cda2982343e0a16a1e0741f32a6240e3cac"),
-        ("form/fr", "1c6bb3bd820e48034420391d42429a51e694f5b6f7a8039fc78d9bb992a57fae"),
+        ("msg_forbidden/de", "ddc44876961d02ee1561f8471490d76ec602a68008fb81abd5bfac02b4b6a354"),
+        ("form/fr", "653457919482a29b9a1f433fb8cecee8996b8d5060a0a03b5853613f2b2f9f14"),
         ("done/fr", "6a2b5976597425eb122f01b9bd5b50873ac91899d7f7d6c34a96e61381832744"),
-        ("closed/fr", "3dc5230584f02df78441571d92f1a24fdffdef7404cbdc843a21c0a62525f856"),
-        ("form_history/fr", "4c9e7d19e3d83e9242a313a0cc610a464b8ad327332bd4dda9783bd0e1f8c18d"),
-        ("done_history/fr", "98c0eceb392bc7a53ec8121e6d31f8c94f30995daf794d57c08ba2a6251e6761"),
+        ("closed/fr", "516371777ba84371af65258c50824fac86fd61952c77ffd46aa28ec7993eea6c"),
+        ("form_history/fr", "e27f09dddb032319407a491f97cab516d3ef81ac30eac3544ee777c843bb5953"),
+        ("done_history/fr", "f17fe6165e35c0c32dd35b19c1e3a776ad63ec77e8b746e7aa63518d5800594d"),
         ("msg_unknown/fr", "344a9e58918d714e3b178f676ed8a2122e6c7f81227dfa051b765b8fecb21d6c"),
-        ("msg_gone_expired/fr", "14aca3df43cabb32a1020dba5e5a347c37efe0196b48bc1ded8942ce4f286514"),
-        ("msg_gone_revoked/fr", "fd1ce4b06078135255d513a9fee4e1b4986fe388c68dff68f5d1e9657f3b5564"),
-        ("msg_changed/fr", "ef8f28d800ff58eb217345c16c64ac61460c25ee5f61d5ff18b45d9ecd719b41"),
-        ("msg_busy/fr", "43c27984ae3a835474a8523e86ffb3d1bb482cc267d24769d9273c03722b6ed7"),
+        ("msg_gone_expired/fr", "e3f7080c44d8d3a6b3e894ccda232e9903d67849b5a4f9cf73a627b4ea41be6d"),
+        ("msg_gone_revoked/fr", "21a773c0311f77024ef0896cddc98892a75b5a479e7d56993ee2f9d1e11d6e34"),
+        ("msg_changed/fr", "6e2b31d98c84f66f80c40a9d9c3cd49f2872ba9395d864d43c295dc0e7ebacf8"),
+        ("msg_busy/fr", "6036d639ef0c92f371c6fe0298014e4d83e3f852d698146c12f694a99dd6d4b3"),
         ("msg_unavailable/fr", "14e1b4576516b5479cdd369ad27b238118c53fb05e17acea51ba54647c085ca3"),
-        ("msg_err_name/fr", "44b24198b9f85214f1a90d6c8b834e7d096cdc350b089341028b4f3d7360fae2"),
-        ("msg_forbidden/fr", "ae95927ee81afc5de863d3c08ca78f694eb4efd6de59b4d92b1771242d39d72a"),
+        ("msg_err_name/fr", "4ea0fe74cf21fe9bdad116e73baa630039908fe379ccfecc29679c2411de05aa"),
+        ("msg_forbidden/fr", "87de76db783b5acf07bd9e136ff1b09eed474f7dc3c51615ddc9d66c5c3f3c96"),
         ("form/pl", "bf552ae28666dbfdfe283d0056740e39022f588d0a5fefc2abcfa677ea32a4f2"),
         ("done/pl", "1094928de630d5257f8d3aaa3ad188aa074c9d30aff11e12f3561da1a446d0f1"),
-        ("closed/pl", "71c85b1a39f147daad6cef28d5501e246cfcd3041c1456a10a1c0ce425e11c65"),
+        ("closed/pl", "af1b0f95f0b70161ad8ec393a7c74cc552843266f24bc585b3f13a3d73b16c45"),
         ("form_history/pl", "367ced1a0579dbed9d3e6ee6ed9750b2c6f21201545c34af7de1dba3fba15b41"),
         ("done_history/pl", "c23e2da1c9da3ecf4bf9ef9480dbe04d934cba58561549b5867f8a6636cd74c1"),
         ("msg_unknown/pl", "83358ddaf731426628f2efa390824d8ff333e163d3359731eb140cd4718b2b6f"),
         ("msg_gone_expired/pl", "ec5a042e5fc9034037990974539dc1608ac0f85a157acf808810808196aa1554"),
         ("msg_gone_revoked/pl", "df8d2267865fc82a9ecffc5adbdf9c9a88d0f42cc9489fa044db2005eff5734e"),
         ("msg_changed/pl", "8cf8c9cebbc1fffa5a5989a2922568fc3b45a148d7cf651e6572a1ee107968b0"),
-        ("msg_busy/pl", "d72d609bb8c95a904185f2186a088e4f8388fc822666ff3ca96e14f4aeef2341"),
+        ("msg_busy/pl", "cf85dee5b4680a4db2df545061be6f9b272ee3a6c2bcc623b94799e430247a95"),
         ("msg_unavailable/pl", "679c00b82c2a7442554cfe5ba9834fa1871900570c836870c06f1f76d7a8157f"),
         ("msg_err_name/pl", "a89772c18ea8e0db5ec1bfa970524b7551e5a3c5de437496afd126b64d05ce1a"),
-        ("msg_forbidden/pl", "7bad13652deee7638ac920d946834f4e74c51f8d89af2a977601906fd7be5aee"),
+        ("msg_forbidden/pl", "6bd79eec13d1028024833a6a849f2829c298396438f5b1f80901b7e9670c7d53"),
         ("form/fi", "d3464370f559ee1fb0bb071948b30652993ee8a6ad25bf5bceebe96c75afd7ef"),
         ("done/fi", "f30440399c1f304bae115136b046278cef2e35a5f112f9cd49f8d90391bb6c60"),
-        ("closed/fi", "6db6dad0266304b454522927ed04fbb94b0c9367146ebfb65b4ee2ae69ec80e3"),
+        ("closed/fi", "b0ce98207ccc46faaf4507aac3c3897226b4ee6abe6a546e2f4038d13b9e4359"),
         ("form_history/fi", "a0042e2bd508e05bb24e7a7571b38dcd1365a000630dea097430ed26f9e6e4ec"),
         ("done_history/fi", "15d798f42a7eeb0cc110a20483cc0c3c4913928d10a8dc56fcca6f7e779d2838"),
         ("msg_unknown/fi", "329c82ce5cb53b205c9b5ff6f750b2decb559c62b91d1020f69afb8c9026dd3e"),
@@ -874,18 +896,18 @@ mod tests {
         ("msg_gone_revoked/fi", "32b5458fb64866b84b425e531474f6e84f77e8c0750a1b59e28c37fa4f167fa8"),
         ("msg_changed/fi", "cbc42c8b279cbfdeefef013a95ce0fef9da72730d44616b7367864a0193a0d91"),
         ("msg_busy/fi", "971432cbd5b7e474e3c647efffb3c9ba604320648bea67236ccda13c33318b6d"),
-        ("msg_unavailable/fi", "5947e830f0d0710810a943ae54fe40b725c6067fa45e306eb599341f0d1685e6"),
+        ("msg_unavailable/fi", "6aea7f3ab849c15d6390044dfe0e00dca63b015e7f14b7a30a8f383636aa7ff7"),
         ("msg_err_name/fi", "e291f3f4be3ec6d231a93a862fd205e381103454e886b7adc249f76f011312f3"),
         ("msg_forbidden/fi", "b9206e44ad7ef6974c8cc895052904fac270e05fa9c3041adf314323f79bb837"),
-        ("form/sv", "8ffcb29ef211d6c77202fea3d4d992f6ceb0cb5d0e91f58134b1f505b0429c51"),
+        ("form/sv", "0daf3d49879ba7c86f5bebfff7f6195fb4e2c4bb80dda5dfcc6fa2405e640c66"),
         ("done/sv", "eafb8f385ce59443e9f5117097d29f5a87d4b9f6f6c5a05a8ce61ba71ad98907"),
-        ("closed/sv", "66d6bea8f5acb0562716fa587332c61c3e7c3b32b5a176f2294fc0183d344bfb"),
-        ("form_history/sv", "4cc88969404d0811879d2987aa5f6f1931099ab2ba858b00d55a5150c7af9a7c"),
-        ("done_history/sv", "4189d23ac7654333a11db951d7a8f1f3ccfcef22bb93d675574f96bc34594087"),
+        ("closed/sv", "446e2d3fcb86c46e2f4a55ac41583cee407d9b8c43094790fbc481193b5abe97"),
+        ("form_history/sv", "6c0f419ebce8f606b40779c51e54ba90995baa56e4d3939042d2c3c04b722862"),
+        ("done_history/sv", "8e82b3af44e436ae7e69ade890f65e10e47622228f24d7a28428a020a479da3a"),
         ("msg_unknown/sv", "91fc264c52034cc9ea17d14332a507fa891795f56f128878a99a0659ac73a447"),
         ("msg_gone_expired/sv", "beb2c64e230c8e69f15a3a298a7351ccfbc987232247b61a1416cb045cadd87d"),
         ("msg_gone_revoked/sv", "bc92d71f6035a1c2a13d4f23d6be2d0e95d90c7745537b5b492ab02af404541e"),
-        ("msg_changed/sv", "0797098731124eb1d6113266fafc9a0c8c6ae78e77e46892b840779b73a8c487"),
+        ("msg_changed/sv", "832fbb64cc6113d04248ef299cb60a9e9ba5b6672df2d2e9c4ef44c079b12a6b"),
         ("msg_busy/sv", "942d350b625bdd242261e5ac916c00e993da3f794fab2d0e119fe8d73a261ae7"),
         ("msg_unavailable/sv", "47a596b9a16b8dedddc8df22847361f6c54c27f2ee521f016b6fd1696819e0e2"),
         ("msg_err_name/sv", "3795016c2ac9ea049d3cf1aefcd3877bb9a3fb877d409fdc72ca884c5186f9df"),

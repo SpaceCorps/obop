@@ -26,7 +26,7 @@ const FAILED_EVENT_EVERY: Duration = Duration::from_secs(10);
 /// Table of the append-only event log; the `security_event` model of the `platform` module
 /// reads it.
 pub const EVENT_TABLE: &str = obop_commands::audit::EVENT_TABLE;
-const MFA_TOKEN_TABLE: &str = "auth_mfa_token";
+pub(crate) const MFA_TOKEN_TABLE: &str = "auth_mfa_token";
 
 /// Why a sign-in that passed its checks got no session (see [`Auth::session_outcome`]).
 pub(crate) enum SessionError {

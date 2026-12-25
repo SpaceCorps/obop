@@ -1,7 +1,7 @@
 ---
 title: "Pierwsze kroki"
 description: "Uruchom pierwszą instancję obop: samodzielnie w Dockerze z PostgreSQL albo lokalnie z SQLite. Potem zainstaluj aplikację, utwórz rekordy i zaproś agenta."
-lead: "Dwa sposoby uruchomienia obop: w Dockerze z PostgreSQL albo z lokalnej kompilacji do pracy deweloperskiej. Aby najpierw się rozejrzeć, uruchom bezpłatną wersję próbną."
+lead: "Dwa sposoby uruchomienia obop: w Dockerze z PostgreSQL albo z lokalnej kompilacji, do pracy nad kodem. Aby najpierw się rozejrzeć, uruchom bezpłatną wersję próbną."
 ---
 
 Możesz uruchomić obop samodzielnie, jak opisano niżej, albo najpierw rozejrzeć się w bezpłatnej wersji próbnej na serwerze SpaceCorps: wybierz „Wypróbuj za darmo” u góry tej strony. Wersja próbna nie wymaga karty, służy do wypróbowania obop, a nie do prawdziwych danych, i jest usuwana po zakończeniu. Płatny hosting na serwerach dedykowanych jest planowany; nie jest jeszcze dostępny i nie obiecujemy żadnego terminu. Zobacz [Cennik](/pricing/) i [plan rozwoju](/roadmap/).
@@ -33,11 +33,11 @@ docker run -d --name obop -p 8080:8080 \
   obop
 ```
 
-Obraz domyślnie uruchamia jedną instancję. Jego polecenie to `obop serve --addr 0.0.0.0:8080 --static /srv/backoffice --public-site --trust-proxy`: publiczna strona jest pod `/`, a panel administracyjny pod `/admin/`. `--trust-proxy` odczytuje adres klienta z nagłówka `X-Forwarded-For`, więc uruchamiaj obraz za serwerem proxy, który sam kontrolujesz. Pierwszego administratora utworzysz poleceniem `docker exec -i obop obop admin create alice --all-groups`. Płaszczyznę sterowania, kopie zapasowe i to, czego jeszcze brakuje, opisuje strona [Własny hosting i eksploatacja](/docs/reference/self-hosting/).
+Obraz domyślnie uruchamia jedną instancję. Jego polecenie to `obop serve --addr 0.0.0.0:8080 --static /srv/backoffice --public-site --trust-proxy`: publiczna strona jest pod `/`, a panel administracyjny pod `/admin/`. `--trust-proxy` odczytuje adres klienta z nagłówka `X-Forwarded-For`, więc uruchamiaj obraz za serwerem proxy, nad którym masz kontrolę. Pierwszego administratora utworzysz poleceniem `docker exec -i obop obop admin create alice --all-groups`. Platformę zarządzającą, kopie zapasowe i to, czego jeszcze brakuje, opisuje strona [Własny hosting i eksploatacja](/docs/reference/self-hosting/).
 
 ## Opcja 2: praca lokalna z SQLite
 
-Potrzebujesz zestawu narzędzi Rust z pliku `src/rust-toolchain.toml`, pnpm oraz Vite+ (`vp`). Domyślnym magazynem jest SQLite, więc serwer bazy danych nie jest potrzebny.
+Potrzebujesz narzędzi Rust w wersji z pliku `src/rust-toolchain.toml`, pnpm oraz Vite+ (`vp`). Dane domyślnie trafiają do SQLite, więc serwer bazy danych nie jest potrzebny.
 
 ```bash
 git clone https://github.com/SpaceCorps/obop.git
@@ -49,17 +49,17 @@ echo "a password of 12+ characters" | cargo run -- admin create alice --all-grou
 cargo run -- serve --static web/apps/backoffice/dist
 ```
 
-Otwórz `http://127.0.0.1:8080` i zaloguj się jako `alice`. Dane znajdują się w pliku `obop.db` w bieżącym katalogu; aby użyć innego pliku, przekaż `--db sqlite:///path/to/file.db`. Baza SQLite, która nie ma jeszcze żadnych kontaktów, jest automatycznie wypełniana fikcyjnymi danymi demonstracyjnymi; w PostgreSQL to samo robi `--demo`.
+Otwórz `http://127.0.0.1:8080` i zaloguj się jako `alice`. Dane znajdują się w pliku `obop.db` w bieżącym katalogu; aby użyć innego pliku, przekaż `--db sqlite:///path/to/file.db`. Baza SQLite, w której nie ma jeszcze żadnych kontrahentów, jest automatycznie wypełniana fikcyjnymi danymi demonstracyjnymi; w PostgreSQL to samo robi `--demo`.
 
-`--dev-auth` zastępuje prawdziwe logowanie stałymi tokenami `dev-admin`, `dev-sales` i `dev-agent`. Odmawia działania na jakimkolwiek adresie poza localhost.
+`--dev-auth` zastępuje prawdziwe logowanie stałymi tokenami `dev-admin`, `dev-sales` i `dev-agent`. Działa tylko na localhost; pod innym adresem serwer się nie uruchomi.
 
 ## Po zalogowaniu
 
 Nazwy elementów interfejsu podajemy tak, jak wyświetla je aplikacja w języku polskim.
 
-1. **Zainstaluj aplikację.** Otwórz aplikację _Dostosowanie_, w niej _Moduły_ i kartę _Marketplace_, a potem zainstaluj aplikację, na przykład Helpdesk lub Projekty. Instalowanie i usuwanie aplikacji wymaga grupy administratora. Wbudowane aplikacje są już dostępne, a wśród nich Kontakty, Produkty, CRM, Sprzedaż, Fakturowanie i Konektory (sześć, które mają stronę aplikacji).
+1. **Zainstaluj aplikację.** Otwórz aplikację _Dostosowanie_, w niej _Moduły_ i kartę _Marketplace_, a potem zainstaluj aplikację, na przykład Helpdesk lub Projekty. Instalowanie i usuwanie aplikacji wymaga grupy administratora. Wbudowane aplikacje są już dostępne, a wśród nich Kontrahenci, Produkty, CRM, Sprzedaż, Fakturowanie i Konektory (te sześć ma swoją stronę).
 2. **Utwórz rekordy.** Otwórz aplikację, wybierz _Nowy_ i wypełnij formularz. Listy, tablice i panel boczny są generowane z opisu aplikacji.
-3. **Zaproś agenta.** Otwórz _Dostosuj, Bezpieczeństwo_ i [utwórz token agenta](/docs/agents/tokens/), a potem [połącz się przez MCP](/docs/agents/mcp/) lub użyj [REST](/docs/agents/rest/).
+3. **Zaproś agenta.** Otwórz aplikację _Dostosowanie_, a w niej sekcję _Bezpieczeństwo_, i [utwórz token agenta](/docs/agents/tokens/), a potem [połącz się przez MCP](/docs/agents/mcp/) lub użyj [REST](/docs/agents/rest/).
 
 ## Co dalej
 

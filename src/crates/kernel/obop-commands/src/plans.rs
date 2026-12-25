@@ -20,7 +20,8 @@
 //! **Who sees a plan.** A waiting plan is shown to a person who could decide it (they hold the
 //! command's group and can read the target record through the generated `get`, which applies
 //! the read group, the row rules and the masking; a command without a record is shown on the group
-//! alone) and to the owner of the proposing agent (`{owner}/agent`). A decided plan is shown to the
+//! alone) and to the owner of the proposing agent (`{owner}/agent` for the owner's agent tokens,
+//! `{owner}/assistant` for the built-in assistant, D118). A decided plan is shown to the
 //! owner, to the person who decided it and to the people who could have. To everybody else the
 //! plan does not exist: the answer is the not-found of an unknown plan, the same for hidden,
 //! unknown, decided long ago and not yours. The count is the length of the same list.
@@ -226,9 +227,9 @@ impl Receipt {
     }
 }
 
-/// The owner of an agent principal: `ada` for `ada/agent`.
+/// The owner of an agent principal: `ada` for `ada/agent` and for `ada/assistant`.
 fn owner_of(proposer: &str) -> Option<&str> {
-    proposer.strip_suffix("/agent").filter(|o| !o.is_empty())
+    Some(crate::account_of(proposer)).filter(|o| *o != proposer)
 }
 
 /// Who a person is now, by account name: their current principal, `None` when the account is
@@ -552,7 +553,8 @@ impl Dispatcher {
     }
 
     /// The principal an approved plan of `stored` runs as now. For an agent of a person
-    /// (`{owner}/agent`): the stored agent with the groups its owner's account holds now, so a
+    /// (`{owner}/agent`, `{owner}/assistant`): the stored agent with the groups its owner's account
+    /// holds now, so a
     /// group taken from the owner is gone from the agent too; `None` when the account is disabled
     /// or gone. Any other proposer (a connector), and every proposer without a source: the copy.
     pub(crate) fn proposer_now(&self, stored: &Principal) -> Option<Principal> {
@@ -1580,8 +1582,7 @@ impl Dispatcher {
         // agent that proposed it as the actor. The `plan_approved` / `plan_failed` line below is
         // written by the approver, so it names nobody twice.
         let mut ctx = obop_storage::ctx::current().unwrap_or_else(|| {
-            let owner = plan.principal.id.strip_suffix("/agent");
-            obop_storage::WriteCtx::new(owner.unwrap_or(&plan.principal.id), "", &plan.id)
+            obop_storage::WriteCtx::new(crate::account_of(&plan.principal.id), "", &plan.id)
         });
         ctx.via.approver = Some(approver.id.clone());
         ctx.via.agent = plan.principal.kind == crate::PrincipalKind::Agent;

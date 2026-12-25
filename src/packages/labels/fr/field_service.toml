@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Interventions"
-description = "Interventions sur site chez des clients, réalisées par un technicien : planifiée, en route, en cours, terminée ou annulée. Une intervention enregistre le client, le site, le technicien, le jour et l’heure de début, les pièces utilisées et la signature éventuelle du client. Données personnelles incluses. Nécessite les packages Ressources humaines et Produits."
-summary = "Interventions sur site chez des clients, réalisées par un technicien, avec les pièces utilisées et un indicateur de signature du client."
+description = "Interventions sur site chez des clients, réalisées par un technicien : planifiée, en route, en cours, terminée ou annulée. Une intervention enregistre le client, le site, le technicien, le jour et l’heure de début prévus, les pièces utilisées et si le client doit signer. L’adresse et le contact du site sont des données personnelles. Nécessite les paquets Ressources humaines et Produits."
+summary = "Interventions sur site chez des clients, réalisées par un technicien, avec les pièces utilisées et la signature du client."
 
 [labels.fr.model.field_service_job]
 name = "Intervention"
@@ -66,15 +66,15 @@ label = "Description"
 description = "Ce qu’il faut faire et ce que le client a signalé"
 
 [labels.fr.model.field_service_job.field.scheduled_on]
-label = "Planifié le"
-description = "Jour prévu de la visite (YYYY-MM-DD)"
+label = "Jour prévu"
+description = "Jour prévu de la visite (AAAA-MM-JJ)"
 
 [labels.fr.model.field_service_job.field.scheduled_start_minute]
-label = "Minute de début prévue"
+label = "Début prévu"
 description = "Début prévu en minutes depuis minuit (540 correspond à 09:00)"
 
 [labels.fr.model.field_service_job.field.planned_minutes]
-label = "Minutes prévues"
+label = "Durée prévue"
 description = "Durée prévue en minutes"
 
 [labels.fr.model.field_service_job.field.signature_required]
@@ -87,7 +87,7 @@ description = "Nom de la personne qui a validé les travaux"
 
 [labels.fr.model.field_service_job.field.signed_on]
 label = "Signé le"
-description = "Jour où le client a validé les travaux (YYYY-MM-DD)"
+description = "Jour où le client a validé les travaux (AAAA-MM-JJ)"
 
 [labels.fr.model.field_service_job.field.work_report]
 label = "Rapport d’intervention"
@@ -107,7 +107,7 @@ cancelled = "Annulée"
 [labels.fr.model.field_service_job.action.depart]
 label = "Je pars"
 description = "Le technicien est en chemin"
-done = "En chemin"
+done = "En route"
 
 [labels.fr.model.field_service_job.action.start]
 label = "Commencer le travail"
@@ -115,15 +115,15 @@ description = "Le technicien est arrivé et a commencé le travail"
 done = "Travail commencé"
 
 [labels.fr.model.field_service_job.action.complete]
-label = "Terminer l'intervention"
-description = "Termine l’intervention ; si une signature est requise, enregistrez d’abord signed_by et signed_on"
-confirm = "Terminer cette intervention ? Une intervention terminée ne peut plus être modifiée."
+label = "Terminer l’intervention"
+description = "Termine l’intervention ; si une signature est requise, indiquez d’abord qui a signé et à quelle date"
+confirm = "Terminer cette intervention ? Une intervention terminée ne peut plus être modifiée."
 done = "Intervention terminée"
 
 [labels.fr.model.field_service_job.action.cancel]
 label = "Annuler"
 description = "Annule une intervention qui n’a pas commencé"
-confirm = "Annuler cette intervention ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Annuler cette intervention ? Elle ne pourra plus être modifiée ensuite."
 
 [labels.fr.model.field_service_part]
 name = "Pièce"
@@ -147,14 +147,14 @@ description = "Nombre d’unités utilisées"
 
 [labels.fr.model.field_service_part.field.unit_price]
 label = "Prix unitaire"
-description = "Prix par unité facturé au client (plus petite unité monétaire, par exemple en centimes)"
+description = "Prix par unité facturé au client (dans la plus petite unité de la devise, par exemple en centimes) ; à défaut, le prix de vente du produit"
 
 [labels.fr.model.field_service_part.field.note]
 label = "Note"
 description = "Remarque sur la pièce, par exemple le numéro de série"
 
 [labels.fr.model.field_service_job.action.complete.assert.signed]
-message = "Le client doit d’abord valider cette intervention : indiquez qui a signé et à quelle date"
+message = "Le client doit d’abord valider cette intervention : indiquez qui a signé et à quelle date"
 
 [labels.fr.model.field_service_job.section.job]
 label = "Intervention"
@@ -163,16 +163,16 @@ label = "Intervention"
 label = "Client et site"
 
 [labels.fr.model.field_service_job.section.schedule]
-label = "Planning"
+label = "Date et horaire"
 
 [labels.fr.model.field_service_job.section.sign_off]
-label = "Validation client"
+label = "Validation du client"
 
 [labels.fr.model.field_service_job.section.report]
-label = "Déclaration"
+label = "Rapport"
 
 [labels.fr.model.field_service_job.filter.today]
-label = "Aujourd'hui"
+label = "Aujourd’hui"
 
 [labels.fr.model.field_service_job.filter.not_done]
 label = "Non terminées"

@@ -1,12 +1,14 @@
 //! The tools of one turn: the commands the signed-in person may call, narrowed by the autonomy
 //! level and the always-excluded models, in the shape the model API wants. They come from the same
 //! generator as the MCP server (`obop_mcp::schema::tools`), so every installed module is there,
-//! now and later, and a tool means exactly what it means over MCP.
+//! now and later, and a tool means exactly what it means over MCP. What the model reads of them is
+//! the short form of `crate::brief`, because the list goes out with every call to the model (D118).
 
+use crate::brief;
 use obop_commands::devices::never_for_mobile;
-use obop_commands::{Dispatcher, Principal, Surface};
+use obop_commands::{Dispatcher, ModelInfo, ModuleInfo, Principal, Surface};
 use serde_json::{Value as J, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The read-only tool that describes the instance (the same one MCP offers).
 pub const META: &str = obop_mcp::schema::META_TOOL;
@@ -16,6 +18,17 @@ pub const SEARCH: &str = "search_tools";
 pub const CALL: &str = "call_tool";
 /// More tools than this and the model is given `search_tools` and `call_tool` instead of the list.
 pub const TWO_STEP_ABOVE: usize = 48;
+/// The same when the definitions together are longer than this many characters, however few they
+/// are (D118): the list is sent with every call, and a model chooses worse from a long one.
+pub const TWO_STEP_ABOVE_CHARS: usize = 16_000;
+/// How many definitions `search_tools` answers at most, and how long they are together at most. The
+/// first is always there, and the names of the matches that were left out are.
+pub const FOUND_MAX: usize = 5;
+pub const FOUND_CHARS: usize = 8_000;
+/// How many further matches are named.
+const FOUND_NAMES: usize = 15;
+/// The longest answer of `obop__meta` for one module before its fields are left out.
+const MODULE_CHARS: usize = 12_000;
 
 /// What a command does to the business, as far as the autonomy levels care.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -149,15 +162,20 @@ pub struct Catalogue {
     pub agent: Principal,
     /// Tool name (`model__command`) to the command and its effect. `obop__meta` is not in it.
     pub offered: BTreeMap<String, Offered>,
-    /// The model API form of every offered tool, sorted by name.
+    /// The short definition (`crate::brief`) of every tool the model is shown, sorted by name. A
+    /// `list` whose model has a `search` is offered and not shown: `search` answers the same rows,
+    /// and how many there are.
     pub tools: Vec<J>,
     /// More tools than the model is given at once: it gets `search_tools` and `call_tool`.
     pub two_step: bool,
+    /// The modules and models the agent may read, for `obop__meta`.
+    modules: Vec<ModuleInfo>,
 }
 
 /// Build the catalogue of `person` at `level`.
 pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String]) -> Catalogue {
     let mut by_name: BTreeMap<String, Offered> = BTreeMap::new();
+    let mut said: BTreeMap<String, (&'static str, bool, bool)> = BTreeMap::new();
     let mut scopes: BTreeSet<String> = BTreeSet::new();
     for c in d.catalog(Surface::Mcp, person) {
         let Some((model, _)) = c.id.split_once('.') else {
@@ -186,6 +204,10 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
         } else {
             Vec::new()
         };
+        said.insert(
+            obop_commands::names::to_mcp(&c.id),
+            (c.description, c.needs_approval, c.whole_model),
+        );
         by_name.insert(
             obop_commands::names::to_mcp(&c.id),
             Offered {
@@ -197,96 +219,320 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
     }
     let groups: Vec<&str> = person.groups.iter().map(String::as_str).collect();
     let scope_list: Vec<&str> = scopes.iter().map(String::as_str).collect();
-    let agent = Principal::agent(&format!("{}/agent", person.id), &groups, &scope_list);
-    // The same generator as `tools/list`: schemas, descriptions, the approval notes.
+    // Its own principal, apart from the person's agent tokens (Z41, D118): what is counted or kept
+    // per principal is its own. Still an agent of that person, with no group they do not hold.
+    let agent = Principal::agent(
+        &format!("{}{}", person.id, obop_commands::ASSISTANT_OF),
+        &groups,
+        &scope_list,
+    );
+    // The same generator as `tools/list`, said in the short form.
+    let modules = d.meta(Surface::Mcp, &agent);
+    let models: HashMap<&str, &ModelInfo> = modules
+        .iter()
+        .flat_map(|m| m.models.iter())
+        .map(|m| (m.name.as_str(), m))
+        .collect();
     let mut tools = Vec::new();
     let mut offered = BTreeMap::new();
-    for t in obop_mcp::schema::tools(d, &agent) {
+    let full: Vec<J> = obop_mcp::schema::tools(d, &agent)
+        .into_iter()
+        .filter(|t| t["name"].as_str().is_some_and(|n| by_name.contains_key(n)))
+        .collect();
+    let there: BTreeSet<&str> = full.iter().filter_map(|t| t["name"].as_str()).collect();
+    for t in &full {
         let Some(name) = t["name"].as_str() else {
             continue;
         };
-        if let Some(o) = by_name.get(name) {
-            let mut schema = t["inputSchema"].clone();
-            // A level that offers no actions does not show a status as a field to set: the call
-            // would be refused (see `Offered::effect_of_call`).
-            if !offers(level, Effect::Commit)
-                && let Some(props) = schema["properties"].as_object_mut()
-            {
-                for g in &o.governed {
-                    props.remove(g.as_str());
-                }
-            }
-            tools.push(json!({
-                "name": name,
-                "description": t["description"],
-                "input_schema": schema,
-            }));
-            offered.insert(name.to_string(), o.clone());
+        let Some(o) = by_name.get(name) else { continue };
+        offered.insert(name.to_string(), o.clone());
+        let Some((model, command)) = o.id.split_once('.') else {
+            continue;
+        };
+        let with = |other: &str| there.contains(format!("{model}__{other}").as_str());
+        if command == "list" && with("search") {
+            continue;
         }
+        let (words, needs_approval, whole_model) = said.get(name).copied().unwrap_or_default();
+        let mut tool = brief::definition(
+            &brief::Command {
+                name,
+                model,
+                command,
+                words,
+                needs_approval,
+                whole_model,
+                full: t,
+            },
+            models.get(model).copied(),
+            &with,
+        );
+        // A level that offers no actions does not show a status as a field to set: the call
+        // would be refused (see `Offered::effect_of_call`).
+        if !offers(level, Effect::Commit)
+            && let Some(props) = tool["input_schema"]["properties"].as_object_mut()
+        {
+            for g in &o.governed {
+                props.remove(g.as_str());
+            }
+        }
+        tools.push(tool);
     }
-    let two_step = tools.len() > TWO_STEP_ABOVE;
+    let length: usize = tools.iter().map(length_of).sum();
+    let two_step = tools.len() > TWO_STEP_ABOVE || length > TWO_STEP_ABOVE_CHARS;
     Catalogue {
         agent,
         offered,
         tools,
         two_step,
+        modules,
     }
 }
 
+/// How long a value is as the model gets it.
+fn length_of(v: &J) -> usize {
+    v.to_string().chars().count()
+}
+
+/// Words for what a person wants done, and the command that does it.
+const MEANS: &[(&str, &str)] = &[
+    ("list", "search"),
+    ("find", "search"),
+    ("show", "search"),
+    ("count", "search"),
+    ("sum", "search"),
+    ("total", "search"),
+    ("many", "search"),
+    ("much", "search"),
+    ("report", "search"),
+    ("add", "create"),
+    ("new", "create"),
+    ("make", "create"),
+    ("change", "update"),
+    ("edit", "update"),
+    ("set", "update"),
+    ("remove", "delete"),
+];
+
+/// The words of a question to `search_tools`: lower case, each once, without the plural, and with
+/// the command that a word stands for.
+fn words_of(query: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for w in query
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() > 1)
+    {
+        if let Some((_, command)) = MEANS.iter().find(|(said, _)| *said == w) {
+            out.insert((*command).to_string());
+            continue;
+        }
+        let one = if let Some(stem) = w.strip_suffix("ies").filter(|s| s.len() > 2) {
+            format!("{stem}y")
+        } else {
+            w.strip_suffix('s')
+                .filter(|s| s.len() > 2 && !s.ends_with('s'))
+                .unwrap_or(w)
+                .to_string()
+        };
+        out.insert(one);
+    }
+    out
+}
+
 impl Catalogue {
+    /// The search of `model` that answers a page and how many there are in all, when it has one.
+    pub fn paged_search(&self, model: &str) -> Option<String> {
+        let search = format!("{model}__search");
+        self.offered.contains_key(&search).then_some(search)
+    }
+
     /// The tools handed to the model: all of them, or the two-step pair, and always `obop__meta`.
     pub fn for_model(&self) -> Vec<J> {
         let meta = json!({
             "name": META,
-            "description": "Describes this instance: modules, models, the fields you may read (with kind, required, select options and ref targets) and actions. Start here when you do not know the data.",
-            "input_schema": {"type": "object", "properties": {}},
+            "description": "What this instance holds. Without arguments: the modules and the names of their models. With model: that model's fields, what they mean, and its tools. With module: its models described.",
+            "input_schema": {"type": "object", "properties": {"model": {"type": "string"}, "module": {"type": "string"}}},
         });
         if !self.two_step {
             let mut v = vec![meta];
             v.extend(self.tools.iter().cloned());
             return v;
         }
+        let apps: Vec<&str> = self.known().map(|m| m.id.as_str()).collect();
         vec![
             meta,
             json!({
                 "name": SEARCH,
-                "description": format!("This instance has {} tools. Find the ones you need by words (a model or what you want to do, such as 'invoice create' or 'party search'). Returns up to 8 with their input schemas; call them with call_tool.", self.tools.len()),
+                "description": format!("Find the tools you need: this instance has {} of them, named <model>__<command> (lead__search, invoice__create), in the modules {}. Ask in English with the name of a record and what to do with it, such as 'invoice search' or 'party create'. Returns the best matches with their input schemas; call them with {CALL}.", self.tools.len(), apps.join(", ")),
                 "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
             }),
             json!({
                 "name": CALL,
-                "description": "Call a tool that search_tools returned: name and arguments (an object that fits that tool's input schema).",
+                "description": format!("Call a tool that {SEARCH} returned: its name, and arguments that fit its input schema."),
                 "input_schema": {"type": "object", "properties": {"name": {"type": "string"}, "arguments": {"type": "object"}}, "required": ["name"]},
             }),
         ]
     }
 
-    /// `search_tools`: the best matches for the words of `query`, at most 8.
+    /// `search_tools`: the best matches for the words of `query`, best first: at most
+    /// [`FOUND_MAX`] definitions of at most [`FOUND_CHARS`] characters together (the first is always
+    /// there), and the names of the next ones.
     pub fn search(&self, query: &str) -> J {
-        let words: Vec<String> = query
-            .to_lowercase()
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|w| !w.is_empty())
-            .map(String::from)
-            .collect();
+        let words = words_of(query);
         let mut scored: Vec<(usize, &J)> = self
             .tools
             .iter()
             .map(|t| {
                 let name = t["name"].as_str().unwrap_or("").to_lowercase();
-                let desc = t["description"].as_str().unwrap_or("").to_lowercase();
+                let about = t["description"].as_str().unwrap_or("").to_lowercase();
+                let parts: Vec<&str> = name.split('_').filter(|p| !p.is_empty()).collect();
                 let score: usize = words
                     .iter()
                     .map(|w| {
-                        3 * usize::from(name.contains(w.as_str()))
-                            + usize::from(desc.contains(w.as_str()))
+                        let w = w.as_str();
+                        if parts.contains(&w) {
+                            6
+                        } else if name.contains(w) {
+                            3
+                        } else {
+                            usize::from(about.contains(w))
+                        }
                     })
                     .sum();
                 (score, t)
             })
             .filter(|(s, _)| *s > 0)
             .collect();
-        scored.sort_by_key(|a| std::cmp::Reverse(a.0));
-        J::Array(scored.into_iter().take(8).map(|(_, t)| t.clone()).collect())
+        // Of two that fit as well, the plain command comes before the one for many records.
+        scored.sort_by_key(|(s, t)| {
+            let bulk = t["name"].as_str().is_some_and(|n| n.contains("__bulk_"));
+            (std::cmp::Reverse(*s), bulk)
+        });
+        let mut found: Vec<J> = Vec::new();
+        let mut more: Vec<&str> = Vec::new();
+        let mut used = 0;
+        for (_, t) in scored {
+            let n = length_of(t);
+            if found.is_empty() || (found.len() < FOUND_MAX && used + n <= FOUND_CHARS) {
+                used += n;
+                found.push(t.clone());
+            } else if more.len() < FOUND_NAMES {
+                more.extend(t["name"].as_str());
+            }
+        }
+        if found.is_empty() {
+            return json!({"tools": [], "say": format!("No tool has these words. Ask with the name of a record, in English; {META} names them all.")});
+        }
+        let mut out = json!({"tools": found});
+        if !more.is_empty() {
+            out["also"] = json!(more);
+        }
+        out
+    }
+
+    /// The modules that hold a model the agent has a tool for.
+    fn known(&self) -> impl Iterator<Item = &ModuleInfo> {
+        self.modules
+            .iter()
+            .filter(|m| m.models.iter().any(|x| self.has_tools(&x.name)))
+    }
+
+    fn has_tools(&self, model: &str) -> bool {
+        let prefix = format!("{model}__");
+        self.offered
+            .range(prefix.clone()..)
+            .next()
+            .is_some_and(|(n, _)| n.starts_with(&prefix))
+    }
+
+    /// `obop__meta`: what the instance holds, as far as the agent has tools for it. `ask` names a
+    /// `model`, a `module` or neither, and the answer is short enough for a turn in each case.
+    pub fn about(&self, ask: &J) -> Result<J, String> {
+        let named = |k: &str| {
+            ask[k]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_lowercase)
+        };
+        if let Some(model) = named("model") {
+            let Some((module, m)) = self
+                .known()
+                .flat_map(|x| x.models.iter().map(move |m| (x, m)))
+                .find(|(_, m)| m.name == model && self.has_tools(&m.name))
+            else {
+                return Err(format!(
+                    "there is no model {:?} for you; call {META} without arguments for their names",
+                    brief::short(&model, 60)
+                ));
+            };
+            let prefix = format!("{model}__");
+            let tools: Vec<&str> = self
+                .offered
+                .keys()
+                .filter(|n| n.starts_with(&prefix))
+                .map(String::as_str)
+                .collect();
+            let mut out = json!({
+                "model": m.name,
+                "module": module.id,
+                "description": m.description,
+                "fields": m.fields.iter().map(brief::field_in_full).collect::<Vec<_>>(),
+                "tools": tools,
+            });
+            let parts: Vec<String> = m
+                .children
+                .iter()
+                .filter(|c| self.has_tools(&c.model))
+                .map(|c| format!("{} (its {} is this record)", c.model, c.via))
+                .collect();
+            if !parts.is_empty() {
+                out["parts"] = json!(parts);
+            }
+            return Ok(out);
+        }
+        if let Some(module) = named("module") {
+            let Some(x) = self
+                .known()
+                .find(|x| x.id.to_lowercase() == module || x.name.to_lowercase() == module)
+            else {
+                return Err(format!(
+                    "there is no module {:?} for you; call {META} without arguments for their names",
+                    brief::short(&module, 60)
+                ));
+            };
+            let models = |with_fields: bool| -> Vec<J> {
+                x.models
+                    .iter()
+                    .filter(|m| self.has_tools(&m.name))
+                    .map(|m| {
+                        let mut o = json!({"model": m.name, "description": brief::short(m.description, 200)});
+                        if with_fields {
+                            o["fields"] = J::from(brief::fields_line(m));
+                        }
+                        o
+                    })
+                    .collect()
+            };
+            let mut out = json!({"module": x.id, "name": x.name, "description": brief::short(&x.description, 300), "models": models(true)});
+            if length_of(&out) > MODULE_CHARS {
+                out["models"] = J::Array(models(false));
+            }
+            return Ok(out);
+        }
+        let modules: Vec<J> = self
+            .known()
+            .map(|x| {
+                let models: Vec<&str> = x
+                    .models
+                    .iter()
+                    .filter(|m| self.has_tools(&m.name))
+                    .map(|m| m.name.as_str())
+                    .collect();
+                json!({"module": x.id, "name": x.name, "models": models})
+            })
+            .collect();
+        Ok(json!({"modules": modules}))
     }
 }

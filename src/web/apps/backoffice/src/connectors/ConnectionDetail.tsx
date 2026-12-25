@@ -134,7 +134,7 @@ export function ConnectionDetail({ id, onClose }: { id: string; onClose: () => v
         )}
         {c.last_error && (
           <Notice tone="warning" title={t("Last problem")}>
-            {c.last_error}
+            {serverMessage(c.last_error)}
           </Notice>
         )}
         <div className="actionrow">

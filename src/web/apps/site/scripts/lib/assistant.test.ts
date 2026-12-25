@@ -69,7 +69,7 @@ describe("the assistant has a page, a manual and a place in the menu in every la
       expect(m.nav.map((n) => n.href)).toContain("/assistant/");
       expect(JSON.stringify(m.footer)).toContain('"/assistant/"');
       // The start page says it too, and so does its Markdown copy.
-      const home = homeMirror(m, "", []);
+      const home = homeMirror(m, "", [], true);
       expect(home).toContain(m.home.assistantTitle);
       expect(home).toContain("(/assistant/)");
       if (locale === "en") return;
@@ -119,10 +119,37 @@ describe("the pages use the words of the back office", () => {
         "Save",
         "Turn the AI assistant on",
         "AI is not set up",
+        "Stop",
       ])
         expect(manual, `${locale}: ${word}`).toContain(shown(locale, word));
     });
   }
+});
+
+// Some answers the server words itself, in the language of the request (`words.rs` and
+// `egress.rs`, in the order of the languages here); the panel shows them as they come. The manual
+// lists them, so its rows are those words.
+describe("the manual has the server's own messages in the server's words", () => {
+  /** The seven sentences of a constant, written the way the site writes them: straight apostrophes. */
+  const sentences = (file: string, constant: RegExp) =>
+    [...(constant.exec(agent(file))?.[1] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) =>
+      m[1]!.replaceAll("’", "'"),
+    );
+  const busy = sentences("words.rs", /const BUSY_INSTANCE: Words = Words\(\[([\s\S]*?)\n\]\);/);
+  const flowsOff = sentences("egress.rs", /const FLOWS_OFF: Words = \[([\s\S]*?)\n\];/);
+  const host = sentences("egress.rs", /const HOST_NOT_ALLOWED: Words = \[([\s\S]*?)\n\];/);
+  test("one sentence for each language", () => {
+    for (const said of [busy, flowsOff, host]) expect(said).toHaveLength(LOCALES.length);
+  });
+  LOCALES.forEach((locale, n) => {
+    test(locale, () => {
+      const listed = rows(page(locale, "docs/assistant"), /./).map((r) => r[0]);
+      // The row of a full instance has its first sentence only.
+      expect(listed).toContain(/^.*?\./.exec(busy[n]!)![0]);
+      expect(listed).toContain(flowsOff[n]);
+      expect(listed).toContain(host[n]);
+    });
+  });
 });
 
 describe("the numbers and settings are those of the agent", () => {
@@ -164,11 +191,10 @@ describe("the numbers and settings are those of the agent", () => {
         rust("chat.rs", "SENDS_PER_MINUTE"),
         rust("chat.rs", "MAX_RUNNING_TURNS"),
       ]);
-      // How many earlier messages go to the model with a question, on both pages.
-      const kept = Number(
-        /inp\.history\.iter\(\)\.rev\(\)\.take\((\d+)\)/.exec(agent("turn.rs"))![1],
-      );
-      expect(numbers(limits[2]!), locale).toEqual([kept]);
+      // How many earlier messages go to the model with a question, on both pages; the manual has
+      // the bound on their characters too.
+      const kept = rust("chat.rs", "REPLAY_MESSAGES");
+      expect(numbers(limits[2]!), locale).toEqual([kept, rust("chat.rs", "REPLAY_CHARS")]);
       const sent = page(locale, "assistant")
         .split(/^## /m)
         .at(-2)!

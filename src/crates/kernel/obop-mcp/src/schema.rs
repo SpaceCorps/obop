@@ -576,7 +576,7 @@ pub fn plan_input_schema(cmd: &str) -> J {
 
 /// Whether an agent's token is denied a field of this class outright, and not given a mask token
 /// (D40: the sensitive classes and secrets).
-pub(crate) fn withheld_from_agents(class: &str) -> bool {
+pub fn withheld_from_agents(class: &str) -> bool {
     use obop_types::DataClass;
     DataClass::parse(class).is_some_and(|c| c.is_sensitive() || c == DataClass::Secret)
 }

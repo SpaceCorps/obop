@@ -18,7 +18,7 @@ description = "Referensen för signeringsbegäran som händelsen gäller, som ko
 
 [labels.sv.model.sign_docuseal_event.field.submission_id]
 label = "Submission-id"
-description = "DocuSeals id för submission, för att hitta den där"
+description = "DocuSeals id för utskicket (submission), för att hitta det i DocuSeal"
 
 [labels.sv.model.sign_docuseal_event.field.status]
 label = "Status"

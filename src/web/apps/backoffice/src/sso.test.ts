@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { forgetPlace, parseSsoReturn, rememberPlace, restorePlace } from "./api.ts";
 
 const CODE = "obopsso_" + "0123456789abcdef".repeat(4);

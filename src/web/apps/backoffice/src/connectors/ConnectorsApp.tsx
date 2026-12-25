@@ -4,6 +4,7 @@ import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
 import { modelTitle } from "../labels.ts";
 import { ModelPage } from "../ModelPage.tsx";
+import { OutboundNotice } from "../outbound.tsx";
 import { href, type Go, type Route } from "../route.ts";
 import { Button, Icon } from "../ui.tsx";
 import { Catalog } from "./Catalog.tsx";
@@ -89,6 +90,7 @@ export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
 }
 
 function Frame({ app, label, children }: { app: App; label: string; children: React.ReactNode }) {
+  const { token } = useData();
   return (
     <section className="main panel cx" aria-label={app.name}>
       <h1 className="sr-only">{label}</h1>
@@ -101,7 +103,10 @@ function Frame({ app, label, children }: { app: App; label: string; children: Re
           </div>
         </div>
       </div>
-      <div className="content pad">{children}</div>
+      <div className="content pad">
+        <OutboundNotice token={token} />
+        {children}
+      </div>
     </section>
   );
 }

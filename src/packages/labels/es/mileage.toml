@@ -8,12 +8,12 @@ name = "Viaje"
 description = "Un viaje registrado por un conductor: su distancia, su estado y su revisión"
 
 [labels.es.model.mileage_trip.field.client_trip_id]
-label = "ID de viaje de la app"
-description = "Identificador que crea la app al empezar (UUIDv7); único por conductor, con él la app encuentra su viaje"
+label = "ID de viaje de la aplicación"
+description = "Identificador que crea la aplicación cuando el conductor pulsa Iniciar (un UUID aleatorio, versión 4; no la versión 7, que incluye la hora); único por conductor, con él la aplicación vuelve a encontrar su viaje"
 
 [labels.es.model.mileage_trip.field.driver]
 label = "Conductor"
-description = "Usuario de quien registró el viaje; el servidor pone a quien llama"
+description = "Usuario de quien registró el viaje; lo rellena el servidor"
 
 [labels.es.model.mileage_trip.field.vehicle]
 label = "Vehículo"
@@ -29,16 +29,16 @@ private = "Privado"
 commute = "Trayecto al trabajo"
 
 [labels.es.model.mileage_trip.field.started_at]
-label = "Inicio"
+label = "Inicio del viaje"
 description = "Cuándo el conductor pulsó Iniciar, según el reloj del teléfono"
 
 [labels.es.model.mileage_trip.field.ended_at]
 label = "Fin del viaje"
-description = "Cuándo el conductor pulsó Parar; si la app no lo envió, el del último punto aceptado"
+description = "Cuándo el conductor pulsó Detener; si la aplicación no lo envió, la hora del último punto aceptado"
 
 [labels.es.model.mileage_trip.field.distance_m]
 label = "Distancia (m)"
-description = "Distancia en metros que calcula el servidor con los puntos aceptados al terminar; nunca la del cliente"
+description = "Distancia en metros que calcula el servidor con los puntos aceptados al terminar el viaje; nunca se toma de la aplicación"
 
 [labels.es.model.mileage_trip.field.expected_points]
 label = "Puntos esperados"
@@ -46,7 +46,7 @@ description = "Cuántos puntos envió el dispositivo para este viaje; el conduct
 
 [labels.es.model.mileage_trip.field.last_seq]
 label = "Último n.º de secuencia"
-description = "El número de secuencia del último punto que registró el dispositivo; se fija antes de terminar"
+description = "El número de secuencia del último punto que registró el dispositivo; el conductor lo indica antes de terminar el viaje"
 
 [labels.es.model.mileage_trip.field.point_count]
 label = "Número de puntos"
@@ -58,7 +58,7 @@ description = "El mayor número de secuencia entre los puntos guardados"
 
 [labels.es.model.mileage_trip.field.integrity]
 label = "Integridad"
-description = "Marcas que puso la validación al terminar: seq_gap, speed_jump, low_accuracy, before_start y reanchor con su número; vacío si el rastro era limpio"
+description = "Marcas que puso la validación al terminar el viaje: seq_gap, speed_jump, low_accuracy, before_start y reanchor con su número; vacío si el recorrido no tenía errores"
 
 [labels.es.model.mileage_trip.field.start_lat]
 label = "Inicio (latitud)"
@@ -69,11 +69,11 @@ label = "Inicio (longitud)"
 description = "Longitud del primer punto aceptado, fijada por el servidor"
 
 [labels.es.model.mileage_trip.field.end_lat]
-label = "Final (latitud)"
-description = "Latitud del último punto aceptado, fijada por el servidor; la app puede parar antes de la última subida, así que el final no es el que ella informó"
+label = "Fin (latitud)"
+description = "Latitud del último punto aceptado, fijada por el servidor; la aplicación puede detenerse antes de la última subida, así que el final no es el que indicó la aplicación"
 
 [labels.es.model.mileage_trip.field.end_lon]
-label = "Final (longitud)"
+label = "Fin (longitud)"
 description = "Longitud del último punto aceptado, fijada por el servidor"
 
 [labels.es.model.mileage_trip.field.discard_reason]
@@ -94,14 +94,14 @@ description = "Cuándo se confirmó el viaje, fijado por Confirmar; el mes de es
 
 [labels.es.model.mileage_trip.field.reviewable]
 label = "Revisable"
-description = "Verdadero mientras el viaje está en revisión, confirmado o rechazado y su motivo no es privado: los viajes que lee un revisor"
+description = "Verdadero mientras el viaje está en revisión, confirmado o rechazado y su finalidad no es privada: los viajes que puede leer un revisor"
 
 [labels.es.model.mileage_trip.field.state]
 label = "Estado"
-description = "Ciclo: grabando, finalizado, en revisión, confirmado, rechazado o descartado; solo cambia mediante las acciones"
+description = "Ciclo de vida: en curso, finalizado, en revisión, confirmado, rechazado o descartado; solo cambia mediante las acciones"
 
 [labels.es.model.mileage_trip.field.state.options]
-recording = "Grabando"
+recording = "En curso"
 ended = "Finalizado"
 in_review = "En revisión"
 confirmed = "Confirmado"
@@ -113,7 +113,7 @@ label = "Finalizar"
 description = "Finalizar un viaje en curso cuando han llegado todos los puntos: el servidor calcula la distancia con los puntos aceptados"
 
 [labels.es.model.mileage_trip.action.submit]
-label = "Enviar"
+label = "Enviar a revisión"
 description = "Enviar un viaje finalizado a revisión"
 done = "Enviado a revisión"
 
@@ -138,8 +138,8 @@ description = "Descartar tu propio viaje en curso, finalizado o rechazado; escri
 done = "Viaje descartado"
 
 [labels.es.model.mileage_trip.action.discard_stuck]
-label = "Descartar atascado"
-description = "Descartar, como administrador, un viaje atascado en grabando o finalizado"
+label = "Descartar viaje atascado"
+description = "Descartar, como administrador, un viaje que se ha quedado en curso o finalizado"
 confirm = "¿Descartar este viaje atascado? Nunca contará."
 done = "Viaje descartado"
 

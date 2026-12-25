@@ -11,6 +11,11 @@ export type Health =
   | { kind: "ok"; rows: NotLoadedPackage[] }
   | { kind: "error"; message: string };
 
+/** Whether the server that answered said that it has not loaded the package `id`. */
+export function isNotLoaded(health: Health, id: string): boolean {
+  return health.kind === "ok" && health.rows.some((r) => r.id === id);
+}
+
 /**
  * Customize > Modules, "Package health": whether every installed package is loaded, and for each
  * one that is not, why (a module it needs is switched off, say). "Nothing is missing" is said only

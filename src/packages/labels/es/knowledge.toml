@@ -13,7 +13,7 @@ label = "Título"
 description = "Título del artículo"
 
 [labels.es.model.knowledge_article.field.parent_id]
-label = "Padre"
+label = "Artículo superior"
 description = "El artículo bajo el que está anidado este; vacío para un artículo de primer nivel"
 
 [labels.es.model.knowledge_article.field.body]
@@ -38,12 +38,12 @@ label = "Nombre del autor"
 description = "Nombre del autor"
 
 [labels.es.model.knowledge_article.field.sequence]
-label = "Secuencia"
+label = "Orden"
 description = "Orden entre artículos del mismo nivel, de menor a mayor"
 
 [labels.es.model.knowledge_article.field.published_on]
 label = "Fecha de publicación"
-description = "Día en que se publicó el artículo (YYYY-MM-DD)"
+description = "Día en que se publicó el artículo (AAAA-MM-DD)"
 
 [labels.es.model.knowledge_article.field.state]
 label = "Estado"
@@ -57,18 +57,18 @@ archived = "Archivado"
 [labels.es.model.knowledge_article.action.publish]
 label = "Publicar"
 description = "Publicar el artículo (solo responsables)"
-done = "El artículo está publicado"
+done = "Artículo publicado"
 
 [labels.es.model.knowledge_article.action.unpublish]
 label = "Despublicar"
 description = "Devolver el artículo a borrador"
-done = "El artículo vuelve a ser un borrador"
+done = "Artículo de nuevo en borrador"
 
 [labels.es.model.knowledge_article.action.archive]
 label = "Archivar"
 description = "Archivar un artículo desfasado"
-confirm = "¿Archivar este artículo? Ningún paso lo recupera."
-done = "El artículo está archivado"
+confirm = "¿Archivar este artículo? No se puede deshacer."
+done = "Artículo archivado"
 
 [labels.es.model.knowledge_article.section.article]
 label = "Artículo"

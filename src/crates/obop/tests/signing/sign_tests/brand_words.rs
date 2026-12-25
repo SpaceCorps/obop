@@ -22,17 +22,17 @@ const WORDS: [(&str, &str, &str); 7] = [
     (
         "de",
         "E-Mail-Adresse der unterzeichnenden Person; optional, obop versendet bei einer Anfrage zu einem Dokument keine E-Mail",
-        "E-Mail-Adresse der unterzeichnenden Person; optional, bei einer Anfrage zu einem Dokument wird keine E-Mail versendet",
+        "E-Mail-Adresse des Unterzeichners; optional, bei einer Anfrage zu einem Dokument wird keine E-Mail versendet",
     ),
     (
         "fr",
         "Adresse e-mail du signataire ; facultative, obop n'envoie pas d'e-mail pour une demande portant sur un document",
-        "Adresse e-mail du signataire ; facultative, aucun e-mail n'est envoyé pour une demande portant sur un document",
+        "Adresse e-mail du signataire ; facultative, aucun e-mail n’est envoyé pour une demande portant sur un document",
     ),
     (
         "pl",
         "Adres e-mail osoby podpisującej; opcjonalny, obop nie wysyła e-maili przy prośbie o dokument",
-        "Adres e-mail osoby podpisującej; opcjonalny, przy prośbie o dokument nie jest wysyłany żaden e-mail",
+        "Adres e-mail podpisującego; opcjonalny, przy prośbie dotyczącej dokumentu nie jest wysyłany żaden e-mail",
     ),
     (
         "fi",
@@ -42,7 +42,7 @@ const WORDS: [(&str, &str, &str); 7] = [
     (
         "sv",
         "Signerarens e-postadress; valfri, obop skickar inget e-postmeddelande för en begäran om ett dokument",
-        "Signerarens e-postadress; valfri, inget e-postmeddelande skickas för en begäran om ett dokument",
+        "Undertecknarens e-postadress; valfri, inget e-postmeddelande skickas när begäran gäller ett dokument",
     ),
     (
         "es",

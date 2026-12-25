@@ -1,67 +1,67 @@
 [labels.fi.module]
 name = "Kulut"
-description = "Kulukorvaukset luonnos-, lähetetty-, hyväksytty- ja maksettu-kulussa. Maksaminen on oma käyttöoikeutensa. Hyväksyminen, hylkääminen ja maksaminen vaativat ihmisen hyväksynnän; agentit vain ehdottavat. Kuitti kuvana tai skannauksena; hyväksytyt, maksetut ja hylätyt korvaukset lukitaan. Vuosisarjan numero; työntekijä näkee vain omat korvauksensa, esihenkilöt ja talous kaikki."
-summary = "Työntekijöiden kulukorvaukset luonnos-, lähetetty-, hyväksytty- ja maksettu-kulussa."
+description = "Työntekijöiden kululaskut luonnoksesta hyväksyntään ja maksuun. Maksaminen on oma käyttöoikeutensa. Hyväksyminen, hylkääminen ja maksaminen vaativat ihmisen hyväksynnän; agentit voivat vain ehdottaa niitä. Kuitin voi liittää kuvana. Hyväksyttyä, maksettua tai hylättyä laskua ei voi muuttaa, paitsi kuittia ja maksutietoja. Työntekijä näkee vain omat laskunsa, pääkäyttäjät ja talous kaikki."
+summary = "Työntekijöiden kululaskut luonnoksesta hyväksyntään ja maksuun."
 
 [labels.fi.model.expenses_expense]
 name = "Kulu"
 plural = "Kulut"
-description = "Summa, jonka työntekijä on käyttänyt yrityksen lukuun ja jonka hän haluaa korvattavaksi"
+description = "Summa, jonka työntekijä on maksanut yrityksen puolesta ja haluaa takaisin"
 
 [labels.fi.model.expenses_expense.guard]
-message = "Hyväksyttyä, maksettua tai hylättyä kulukorvausta ei voi muuttaa, paitsi sen kuittia ja maksutietoja."
+message = "Hyväksyttyä, maksettua tai hylättyä kululaskua ei voi muuttaa, paitsi sen kuittia ja maksutietoja."
 
 [labels.fi.model.expenses_expense.field.description]
 label = "Kuvaus"
-description = "Mihin rahat käytettiin"
+description = "Mihin raha käytettiin"
 
 [labels.fi.model.expenses_expense.field.employee]
 label = "Työntekijä"
-description = "Kulun hakevan henkilön käyttäjänimi; korvauksen luova henkilö, ellei toisin määritetä"
+description = "Kululaskun tekijän käyttäjätunnus; laskun luonut henkilö, ellei toisin määritetä"
 
 [labels.fi.model.expenses_expense.field.submitted_by]
 label = "Lähettäjä"
-description = "Korvauksen lähettäneen henkilön käyttäjänimi, jonka Lähetä-toiminto tallentaa; hänkään ei voi hyväksyä sitä, ellei oma hyväksyntä ole sallittu"
+description = "Kululaskun hyväksyttäväksi lähettäneen henkilön käyttäjätunnus, jonka lähetystoiminto tallentaa; hänkään ei voi hyväksyä laskua, ellei omien laskujen hyväksyminen ole sallittu"
 
 [labels.fi.model.expenses_expense.field.spent_on]
 label = "Ostopäivä"
 description = "Oston päivämäärä (YYYY-MM-DD)"
 
 [labels.fi.model.expenses_expense.field.category]
-label = "Luokka"
-description = "Kululuokka: matkat, ateriat, majoitus, tarvikkeet, ohjelmisto, muu"
+label = "Kululaji"
+description = "Kululaji: matkat, ateriat, majoitus, tarvikkeet, ohjelmistot, muu"
 
 [labels.fi.model.expenses_expense.field.category.options]
 travel = "Matkat"
 meals = "Ateriat"
 lodging = "Majoitus"
 supplies = "Tarvikkeet"
-software = "Ohjelmisto"
+software = "Ohjelmistot"
 other = "Muu"
 
 [labels.fi.model.expenses_expense.field.amount]
 label = "Summa"
-description = "Työntekijälle maksettava summa (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Työntekijälle maksettava summa (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.expenses_expense.field.currency]
 label = "Valuutta"
 description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR"
 
 [labels.fi.model.expenses_expense.field.receipt_note]
-label = "Kuitin huomautus"
-description = "Missä kuitti säilytetään ja mitä se osoittaa"
+label = "Kuitin tiedot"
+description = "Missä kuittia säilytetään ja mitä siinä näkyy"
 
 [labels.fi.model.expenses_expense.field.paid_on]
-label = "Korvattu"
-description = "Päivä, jona työntekijälle korvattiin kulu (YYYY-MM-DD)"
+label = "Maksupäivä"
+description = "Päivä, jona kulu maksettiin työntekijälle (VVVV-KK-PP)"
 
 [labels.fi.model.expenses_expense.field.payment_reference]
 label = "Maksuviite"
-description = "Korvauksen tilisiirron viite"
+description = "Työntekijälle tehdyn tilisiirron viite"
 
 [labels.fi.model.expenses_expense.field.state]
 label = "Tila"
-description = "Korvauksen tila: luonnos, hyväksyttävänä, hyväksytty, maksettu, hylätty"
+description = "Kululaskun tila: luonnos, hyväksyttävänä, hyväksytty, maksettu, hylätty"
 
 [labels.fi.model.expenses_expense.field.state.options]
 draft = "Luonnos"
@@ -72,32 +72,32 @@ refused = "Hylätty"
 
 [labels.fi.model.expenses_expense.action.submit]
 label = "Lähetä hyväksyttäväksi"
-description = "Lähetä kulukorvaus hyväksyttäväksi"
+description = "Lähetä kululasku hyväksyttäväksi"
 done = "Lähetetty hyväksyttäväksi"
 
 [labels.fi.model.expenses_expense.action.approve]
 label = "Hyväksy"
-description = "Hyväksy lähetetty kulukorvaus (vain esihenkilö)"
-done = "Kulukorvaus hyväksytty"
+description = "Hyväksy hyväksyttäväksi lähetetty kululasku (vain pääkäyttäjä)"
+done = "Kululasku hyväksytty"
 
 [labels.fi.model.expenses_expense.action.pay]
 label = "Maksa"
-description = "Kirjaa korvaus maksetuksi (vain talous); maksupäivä on tänään, ellei sitä ole annettu"
-confirm = "Kirjataanko tämä kulukorvaus maksetuksi?"
-done = "Kulukorvaus merkitty maksetuksi"
+description = "Merkitse kululasku maksetuksi (vain talous); maksupäivä on tämä päivä, ellei sitä ole annettu"
+confirm = "Merkitäänkö tämä kululasku maksetuksi?"
+done = "Kululasku merkitty maksetuksi"
 
 [labels.fi.model.expenses_expense.action.refuse]
 label = "Hylkää"
-description = "Hylkää lähetetty kulukorvaus (vain esihenkilö)"
-confirm = "Hylätäänkö tämä kulukorvaus? Hylättyä kulukorvausta ei voi enää muuttaa."
-done = "Kulukorvaus hylätty"
+description = "Hylkää hyväksyttäväksi lähetetty kululasku (vain pääkäyttäjä)"
+confirm = "Hylätäänkö tämä kululasku? Hylättyä kululaskua ei voi enää muuttaa."
+done = "Kululasku hylätty"
 
 [labels.fi.model.expenses_expense.field.number]
 label = "Numero"
-description = "Korvauksen numero, esimerkiksi EXP-2026-0042, annetaan korvausta luotaessa; sarja alkaa alusta joka vuosi"
+description = "Kululaskun numero, esimerkiksi EXP-2026-0042; annetaan laskua luotaessa, ja sarja alkaa alusta joka vuosi"
 
 [labels.fi.model.expenses_expense.field.receipt]
-description = "Kuitin valokuva tai skannaus (PDF tai kuva); ladattavissa vain niille, jotka saavat lukea korvauksen"
+description = "Kuva tai skannaus kuitista (PDF tai kuva); sen voivat ladata vain henkilöt, joilla on oikeus nähdä kululasku"
 label = "Kuitti"
 
 [labels.fi.model.expenses_expense.section.expense]
@@ -107,13 +107,13 @@ label = "Kulu"
 label = "Muistiinpanot"
 
 [labels.fi.model.expenses_expense.section.claimed_by]
-label = "Hakija"
+label = "Laatija"
 
 [labels.fi.model.expenses_expense.section.payment]
 label = "Maksu"
 
 [labels.fi.model.expenses_expense.filter.my_claims]
-label = "Omat kulukorvaukset"
+label = "Omat kululaskut"
 
 [labels.fi.model.expenses_expense.filter.to_approve]
 label = "Hyväksyttävät"

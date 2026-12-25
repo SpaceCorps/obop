@@ -342,6 +342,43 @@ fn an_account_cannot_keep_the_provisioner_busy_by_making_and_deleting_trials() {
     start(&r, &bob, "bobs-shop");
 }
 
+/// D117: an instance that is a free trial may not send mail or call other services. The switch
+/// follows the state of the record, so the instance that was paid for gets it off with its next
+/// settings, and one that an operator registered keeps what the operator set.
+#[test]
+fn a_trial_may_not_call_out_and_a_paid_instance_may_from_its_next_settings_on() {
+    let r = rig(policy(14, 10, 5));
+    *r.fake.image.lock().unwrap() = Some("img:1".into());
+    let tok = account(&r, "ada@example.test");
+    let i = start(&r, &tok, "acme");
+    let switch = |v: &str| vec![("OBOP_CONNECTORS_OUTBOUND", v.to_string())];
+    assert_eq!(
+        r.fake.created.lock().unwrap()[0].state_env,
+        switch("trial"),
+        "from its first start"
+    );
+    let upgrade = |image: &str| {
+        r.p.upgrade_instances(image, None, false, &|_| {}).unwrap();
+        r.fake.upgrade_env.lock().unwrap().last().unwrap().clone()
+    };
+    assert_eq!(upgrade("img:2"), switch("trial"), "a trial stays one");
+    let plan = |p: &str| {
+        let mut f = Fields::new();
+        f.insert("plan".into(), J::from(p));
+        r.p.backend.update(TABLE, &i.id, &f).unwrap();
+    };
+    for paid in ["solo", "team", "business"] {
+        plan(paid);
+        assert_eq!(
+            upgrade(&format!("img:{paid}")),
+            switch("on"),
+            "{paid}: said, not left out, or the old value would stay"
+        );
+    }
+    plan("");
+    assert_eq!(upgrade("img:3"), vec![], "the operator's own settings");
+}
+
 #[test]
 fn a_trial_ends_when_its_time_is_up_and_not_before() {
     let r = rig(policy(14, 10, 5));

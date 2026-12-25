@@ -189,7 +189,7 @@ export function PreviewPage() {
   const [allow, setAllow] = useState<Record<string, string[]>>({});
   const [model, setModel] = useState("");
   const list = (providers.rows as unknown as Provider[]).filter(
-    (p) => p.maturity !== "definition_only" && p.direction !== "inbound",
+    (p) => p.maturity !== "definition_only" && p.direction !== "inbound" && p.engine !== "ai_model",
   );
   const chosen = list.find((p) => p.id === provider) ?? list[0];
   const models = useMemo(() => [...d.models.values()], [d.models]);
@@ -351,7 +351,7 @@ export function Overview(props: {
                     ? t("last ran {when}", { when: when(c.last_sync_at) })
                     : t("has not run yet")}
                 </p>
-                {c.last_error && <p className="cx-err">{c.last_error}</p>}
+                {c.last_error && <p className="cx-err">{serverMessage(c.last_error)}</p>}
                 <footer className="actionrow">
                   <Button size="sm" onClick={() => props.onOpen(c.id)}>
                     {t("Open")}

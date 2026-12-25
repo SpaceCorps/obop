@@ -81,22 +81,22 @@ fn row(b: &dyn obop_storage::Backend) -> Result<Value, String> {
 pub fn refusal_text(lang: Option<&str>) -> &'static str {
     match lang {
         Some("de") => {
-            "Sie haben diese Abrechnung selbst eingereicht, daher muss sie jemand anderes genehmigen. Eine Administratorin oder ein Administrator kann die Selbstgenehmigung in den Spesen-Einstellungen erlauben."
+            "Sie haben diese Spesenabrechnung selbst erstellt, daher muss jemand anderes sie genehmigen. Ein Administrator kann die Selbstgenehmigung in den Einstellungen für Spesen erlauben."
         }
         Some("fr") => {
-            "Vous avez fait cette note de frais vous-même : quelqu'un d'autre doit l'approuver. Un administrateur peut autoriser l'auto-approbation dans les paramètres des notes de frais."
+            "Vous avez créé cette note de frais vous-même : quelqu’un d’autre doit donc l’approuver. Un administrateur peut permettre à chacun d’approuver ses propres notes dans les paramètres des notes de frais."
         }
         Some("pl") => {
-            "To Ty złożyłeś ten wniosek, więc musi go zatwierdzić ktoś inny. Administrator może zezwolić na samodzielne zatwierdzanie w ustawieniach wydatków."
+            "Ten wniosek pochodzi od Ciebie, więc musi go zatwierdzić ktoś inny. Administrator może zezwolić na samodzielne zatwierdzanie w ustawieniach wydatków."
         }
         Some("fi") => {
-            "Teit tämän kulukorvauksen itse, joten jonkun toisen on hyväksyttävä se. Ylläpitäjä voi sallia oman hyväksynnän kulujen asetuksissa."
+            "Teit tämän kululaskun itse, joten jonkun muun on hyväksyttävä se. Ylläpitäjä voi sallia omien kululaskujen hyväksymisen kohdan Kulut asetuksissa."
         }
         Some("sv") => {
-            "Du har själv gjort det här utlägget, så någon annan måste godkänna det. En administratör kan tillåta självgodkännande i inställningarna för utlägg."
+            "Du har själv lagt in det här utlägget, så någon annan måste godkänna det. En administratör kan tillåta att man godkänner egna utlägg i inställningarna för utlägg."
         }
         Some("es") => {
-            "Usted hizo esta solicitud de gastos, así que otra persona debe aprobarla. Un administrador puede permitir la autoaprobación en los ajustes de gastos."
+            "Este gasto lo hiciste tú, así que debe aprobarlo otra persona. Un administrador puede permitir en los ajustes de Gastos que cada persona apruebe los suyos."
         }
         _ => {
             "You made this expense claim, so someone else has to approve it. An administrator can allow self-approval in the Expenses settings."
@@ -118,22 +118,22 @@ fn text_of(v: &Value, k: &str) -> String {
 pub fn frozen_employee_text(lang: Option<&str>) -> &'static str {
     match lang {
         Some("de") => {
-            "Die Person einer eingereichten Abrechnung kann nicht mehr geändert werden. Lehnen Sie die Abrechnung ab und legen Sie eine neue an, wenn sie falsch ist."
+            "Der Mitarbeiter einer eingereichten Spesenabrechnung kann nicht mehr geändert werden. Ist er falsch, lehnen Sie die Abrechnung ab und legen Sie eine neue an."
         }
         Some("fr") => {
-            "La personne d'une note de frais soumise ne peut plus être modifiée. Refusez la note et créez-en une nouvelle si elle est erronée."
+            "L’employé d’une note de frais soumise ne peut plus être modifié. Refusez la note de frais et créez-en une nouvelle si elle est erronée."
         }
         Some("pl") => {
-            "Osoby we wniosku, który został złożony, nie można już zmienić. Odrzuć wniosek i utwórz nowy, jeśli jest błędny."
+            "W przesłanym wniosku nie można już zmienić pracownika. Jeśli wniosek jest błędny, odrzuć go i utwórz nowy."
         }
         Some("fi") => {
-            "Lähetetyn kulukorvauksen henkilöä ei voi enää muuttaa. Hylkää korvaus ja tee uusi, jos se on väärin."
+            "Hyväksyttäväksi lähetetyn kululaskun työntekijää ei voi enää vaihtaa. Jos kululasku on väärin, hylkää se ja tee uusi."
         }
         Some("sv") => {
-            "Personen på ett inskickat utlägg kan inte längre ändras. Avslå utlägget och gör ett nytt om det är fel."
+            "Den anställda på ett inskickat utlägg kan inte längre ändras. Avslå utlägget och skapa ett nytt om det är fel."
         }
         Some("es") => {
-            "La persona de una solicitud de gastos enviada ya no se puede cambiar. Rechace la solicitud y cree una nueva si es incorrecta."
+            "El empleado de un gasto ya presentado no se puede cambiar. Si es incorrecto, rechaza el gasto y crea uno nuevo."
         }
         _ => {
             "The employee of a submitted claim can no longer be changed. Refuse the claim and make a new one if it is wrong."
@@ -157,7 +157,7 @@ fn approver(p: &Principal, input: &Value) -> String {
     } else {
         stamped
     };
-    id.strip_suffix("/agent").unwrap_or(&id).to_string()
+    obop_commands::account_of(&id).to_string()
 }
 
 /// Refuse the approval of the claim `input.id` by `who` when they are its employee or the person
@@ -170,13 +170,13 @@ fn refuse_own(b: &dyn obop_storage::Backend, input: &Value, who: &str) -> Result
     let Some(claim) = b.get("expenses_expense", &id).map_err(|e| e.to_string())? else {
         return Ok(());
     };
-    let who = norm(who.strip_suffix("/agent").unwrap_or(who));
-    // A name stored by an agent ("ann/agent") is the person behind it.
+    let who = norm(obop_commands::account_of(who));
+    // A name stored by an agent ("ann/agent", "ann/assistant") is the person behind it.
     let named = |k: &str| {
         claim
             .get(k)
             .and_then(J::as_str)
-            .map(|s| norm(s.strip_suffix("/agent").unwrap_or(s)))
+            .map(|s| norm(obop_commands::account_of(s)))
     };
     if !who.is_empty()
         && [named("employee"), named("submitted_by")]

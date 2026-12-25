@@ -56,6 +56,23 @@ pub fn signup_limit_from(env: &dyn Fn(&str) -> Option<String>) -> Result<Option<
     }
 }
 
+/// The most days `OBOP_PAST_DUE_AI_DAYS` may give an instance that has not paid.
+pub const MAX_PAST_DUE_AI_DAYS: u64 = 90;
+
+/// How many days an instance whose payment failed keeps its AI (`OBOP_PAST_DUE_AI_DAYS`, 0: not
+/// at all; `settle::PAST_DUE_AI_DAYS` when it is not set).
+pub fn past_due_ai_days_from(env: &dyn Fn(&str) -> Option<String>) -> Result<u64, String> {
+    let Some(v) = get(env, "OBOP_PAST_DUE_AI_DAYS") else {
+        return Ok(crate::settle::PAST_DUE_AI_DAYS);
+    };
+    match v.parse::<u64>() {
+        Ok(n) if n <= MAX_PAST_DUE_AI_DAYS => Ok(n),
+        _ => Err(format!(
+            "OBOP_PAST_DUE_AI_DAYS must be a whole number from 0 to {MAX_PAST_DUE_AI_DAYS}"
+        )),
+    }
+}
+
 /// Billing from the settings: `Ok(None)` when none of the Stripe variables is set, an error
 /// naming what is missing when only some are.
 pub fn billing_from(
@@ -111,12 +128,31 @@ pub fn llmproxy_from(
     ) {
         (None, None) => Ok(None),
         (Some(url), Some(key)) => {
-            llmproxy::LiteLlm::new(Client::new(ClientConfig::default()), &url, &key)
+            // A proxy on this machine (a trial run, the stand-in of the browser tests) is reached
+            // at its loopback address, as Stripe's stand-in is. At any other address the client
+            // keeps to public ones.
+            let client = Client::new(ClientConfig {
+                allow_loopback: crate::google::on_this_machine(&url),
+                ..ClientConfig::default()
+            });
+            llmproxy::LiteLlm::new(client, &url, &key)
                 .map(|l| Some(Arc::new(l) as Arc<dyn llmproxy::LlmProxy>))
         }
         (None, _) => Err("OBOP_LLMPROXY_URL is not set".into()),
         (_, None) => Err("OBOP_LLMPROXY_MASTER_KEY is not set".into()),
     }
+}
+
+/// The address that is told about the alerts (D116): `Ok(None)` when it is not set. The error
+/// names the setting and what is wrong with it, never its value: whoever has the address can
+/// write to it.
+pub fn alert_hook_from(
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<Arc<obop_alert_hook::Hook>>, String> {
+    get(env, "OBOP_PLATFORM_ALERT_URL")
+        .map(|url| obop_alert_hook::Hook::new(&url, "obop control plane").map(Arc::new))
+        .transpose()
+        .map_err(|e| format!("OBOP_PLATFORM_ALERT_URL: {e}"))
 }
 
 /// "Continue with Google" from the settings: `Ok(None)` when none of the Google variables is set,
@@ -184,6 +220,7 @@ impl Platform {
         every: std::time::Duration,
     ) -> Result<(), String> {
         self.configure_with(env, bind)?;
+        self.mention(crate::alerts::told::STARTED);
         self.spawn_reconciler(every);
         Ok(())
     }
@@ -198,6 +235,8 @@ impl Platform {
         let llm = llmproxy_from(env)?;
         let signups = signup_limit_from(env)?;
         let trial = crate::trial::policy_from(env)?;
+        let past_due_ai = past_due_ai_days_from(env)?;
+        let alert_hook = alert_hook_from(env)?;
         // One more way in, not something the site stands on: a Google setting that is wrong or
         // is missing its other half leaves the button off, and `announce` says so. It does not
         // stop the start, because a host restarts the control plane at every changed setting, so
@@ -222,6 +261,8 @@ impl Platform {
         self.set_llmproxy(llm);
         self.set_key_cap_usd(cap);
         self.set_trial(trial);
+        self.set_past_due_ai_days(past_due_ai);
+        self.set_alert_hook(alert_hook);
         self.set_google_from(google);
         if let Some(n) = signups {
             self.set_signup_limit(n);
@@ -324,6 +365,30 @@ mod tests {
             .unwrap_err();
         assert!(e.contains(KEY), "{e}");
         assert_eq!(p.signup_limit(), crate::SIGNUPS_PER_ADDRESS_PER_HOUR);
+    }
+
+    #[test]
+    fn how_long_an_unpaid_instance_keeps_its_ai_is_a_setting_with_a_default_and_a_bound() {
+        const KEY: &str = "OBOP_PAST_DUE_AI_DAYS";
+        for (set, want) in [
+            (None, 7),
+            (Some(" "), 7),
+            (Some("0"), 0),
+            (Some(" 90 "), 90),
+        ] {
+            let p = platform();
+            let pairs: Vec<(&str, String)> = set.iter().map(|v| (KEY, v.to_string())).collect();
+            p.configure_with(&lookup(&pairs), "127.0.0.1:8090").unwrap();
+            assert_eq!(p.past_due_ai_days(), want, "{set:?}");
+        }
+        // A bad number stops the start, names the setting and does not print what was typed.
+        for bad in ["91", "-1", "1.5", "a week", "99999999999999999999"] {
+            let p = platform();
+            let e = p
+                .configure_with(&lookup(&[(KEY, bad.into())]), "127.0.0.1:8090")
+                .unwrap_err();
+            assert!(e.contains(KEY) && !e.contains(bad), "{e}");
+        }
     }
 
     #[test]
@@ -507,6 +572,34 @@ mod tests {
             .unwrap();
         assert_eq!(p.key_limits(business).max_budget_usd, 35.0);
         assert!(!p.announce().iter().any(|l| l.contains("TEST mode")));
+    }
+
+    #[test]
+    fn a_proxy_on_this_machine_is_reached_and_a_name_that_only_looks_like_it_is_not() {
+        let (port, seen) = crate::testhttp::serve(|_| {
+            (
+                200,
+                r#"{"info":{"spend":1.0,"max_budget":4.0,"budget_reset_at":"2027-01-01T00:00:00Z"}}"#
+                    .to_string(),
+            )
+        });
+        let at = |url: &str| {
+            llmproxy_from(&env(&[
+                ("OBOP_LLMPROXY_URL", url),
+                ("OBOP_LLMPROXY_MASTER_KEY", "master-1"),
+            ]))
+            .unwrap()
+            .unwrap()
+        };
+        let info = at(&format!("http://127.0.0.1:{port}")).info("hash-1");
+        assert_eq!(info.unwrap().spend_usd, 1.0);
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        // The switch is for this machine only: a private address is refused as before, and a host
+        // whose name begins like the loopback address is not this machine.
+        assert!(at("http://10.0.0.5:1").info("hash-1").is_err());
+        assert!(!crate::google::on_this_machine(
+            "http://127.0.0.1.example.test:1"
+        ));
     }
 
     #[test]

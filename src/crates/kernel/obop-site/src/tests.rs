@@ -451,7 +451,7 @@ fn a_translation_is_used_when_present_and_hreflang_lists_only_existing_ones() {
     // Listings and posts too.
     let l = listing(&s, "sencha-green-tea");
     let sencha = text(&get(&s, &format!("{}?lang=de", product_path_of(&l))));
-    assert!(sencha.contains("Sencha Grüntee, 100 g"));
+    assert!(sencha.contains("Sencha-Grüntee, 100 g"));
     let blog = text(&get(&s, "/blog/how-we-pick-our-teas?lang=de"));
     assert!(blog.contains("Wie wir unsere Tees auswählen"));
 }
@@ -845,7 +845,7 @@ fn an_order_line_keeps_the_title_in_the_language_of_the_checkout() {
         .collect();
     got.sort();
     // The Sencha has a German translation, the teapot has none.
-    assert_eq!(got, ["Sencha Grüntee, 100 g", "Stoneware Teapot, 0.8 l"]);
+    assert_eq!(got, ["Sencha-Grüntee, 100 g", "Stoneware Teapot, 0.8 l"]);
 }
 
 #[test]

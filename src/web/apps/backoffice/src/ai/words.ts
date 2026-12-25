@@ -1,7 +1,11 @@
 // The words of the AI assistant that are built, not written in a component: the four stops of the
-// autonomy slider and the day headings of the history. Each is a function, so the text is read in
+// autonomy slider, the day headings of the history and what each step of a turn did. Each is a function, so the text is read in
 // the language at the time of drawing (a switch of the language words it again).
-import { fmt, t } from "@obop/ui";
+import { fmt, inSentence, t } from "@obop/ui";
+import { hasWord } from "../approvals/words.ts";
+import { modelLabel } from "../format.ts";
+import { actionTitle, modelPlural, modelTitle } from "../labels.ts";
+import { findModel } from "../serverMessage.ts";
 import type { Autonomy } from "./aiApi.ts";
 
 export type Stop = { level: Autonomy; label: string; sentence: string };
@@ -94,15 +98,71 @@ export function welcome(level: Autonomy): string {
   }
 }
 
-/** The command behind a tool call: the name of a wrapper (two-step mode) is not what was done. */
-function commandOf(c: { name?: string; input?: unknown }): string | undefined {
-  if (c.name === "call_tool") {
-    const inner = (c.input as { name?: unknown } | null | undefined)?.name;
-    if (typeof inner === "string" && inner) return inner;
-  }
-  return c.name;
+/** A command that a tool call ran: its model, its act and the input it was given. */
+export type Ran = { model: string; act: string; input: unknown };
+
+/** The command in a tool's name: `lead__create` is `create` of `lead`; null for a tool of its own. */
+function parsed(name: string, input: unknown): Ran | null {
+  const at = name.lastIndexOf("__");
+  if (at <= 0 || name.startsWith("obop__")) return null;
+  return { model: name.slice(0, at), act: name.slice(at + 2), input };
 }
 
-/** The text of a tool call's name: `lead__create` as "lead create", also behind `call_tool`. */
-export const stepName = (c: { name?: string; input?: unknown }): string =>
-  (commandOf(c) ?? "").replace(/__/g, " ").replace(/_/g, " ").trim() || t("Step");
+/**
+ * The command behind a tool call: in two-step mode (an instance with many tools) `call_tool` is only
+ * the door, and the command and its input are inside its own input. Null when the call ran none (it
+ * looked for the right command).
+ */
+export function commandOf(c: { name?: string; input?: unknown }): Ran | null {
+  if (c.name === "call_tool") {
+    const inner = c.input as { name?: unknown; arguments?: unknown } | null | undefined;
+    if (typeof inner?.name === "string") return parsed(inner.name, inner.arguments);
+  }
+  return parsed(c.name ?? "", c.input);
+}
+
+/** What a command does, in the names of the person's own menu: "Create lead", "Look up invoices". */
+function commandWords({ model, act }: Pick<Ran, "model" | "act">): string {
+  const info = findModel(model);
+  const one = info ? modelTitle(info.model, info.module.id) : modelLabel(model, "");
+  const name = inSentence(one);
+  switch (act) {
+    case "list":
+    case "search":
+    case "aggregate":
+    case "count":
+      return t("Look up {model}", {
+        model: inSentence(info ? modelPlural(info.model, info.module.id) : one),
+      });
+    case "get":
+      return t("Look up {model}", { model: name });
+    case "create":
+      return t("Create {model}", { model: name });
+    case "update":
+      return t("Change {model}", { model: name });
+    case "delete":
+      return t("Delete {model}", { model: name });
+    case "bulk_create":
+      return t("Create {model} records in bulk", { model: name });
+    default: {
+      const id = `${model}.${act}`;
+      const action = actionTitle(info?.model.actions.find((x) => x.id === id) ?? { id });
+      return hasWord(action, name) ? action : t("{action} {model}", { action, model: name });
+    }
+  }
+}
+
+/** The words of a tool's name alone (the server's lists in a note have nothing else). */
+export function commandName(tool: string): string {
+  const ran = parsed(tool.trim(), undefined);
+  return ran ? commandWords(ran) : tool.replace(/_+/g, " ").trim();
+}
+
+/** The text of a step. */
+export function stepName(c: { name?: string; input?: unknown }): string {
+  const ran = commandOf(c);
+  if (ran) return commandWords(ran);
+  const own = c.name === "call_tool" ? "" : (c.name ?? "");
+  if (own === "search_tools" || own.startsWith("obop__")) return t("Look for the right command");
+  return own.replace(/_+/g, " ").trim() || t("Step");
+}
