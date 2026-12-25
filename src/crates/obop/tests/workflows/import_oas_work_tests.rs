@@ -216,6 +216,14 @@ fn time_lands_on_its_local_day_and_billed_time_cannot_be_billed_again() {
         J::from(by(&party, "name", "Kund Tva").0.as_str())
     );
     assert_eq!(by(&projects, "name", "Old job").1["state"], "done");
+    let description = by(&projects, "name", "Old job").1["description"].clone();
+    assert!(
+        description
+            .as_str()
+            .unwrap()
+            .ends_with("Fixed price: 5000.00 SEK"),
+        "{description}"
+    );
     assert_eq!(recs(&f.app, "projects_task").len(), 4);
     let text = rep.to_string();
     for want in [

@@ -9,6 +9,7 @@ mod appointments_capacity_tests;
 mod events_tests;
 mod expense_policy_tests;
 mod finance_supply_tests;
+mod import_oas_draft_tests;
 mod import_oas_tests;
 mod import_oas_work_tests;
 mod invoice_credit_tests;
