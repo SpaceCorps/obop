@@ -376,3 +376,16 @@ label = "Niezweryfikowane"
 
 [labels.pl.model.accounting_se_vat_code.filter.unverified]
 label = "Niezweryfikowane"
+
+[labels.pl.model.accounting_se_vat_report.field.computed_on]
+label = "Obliczono dnia"
+description = "Dzień ostatniego obliczenia pozycji z księgi; taką deklarację proponuje się i zatwierdza tylko z liczbami, które księga nadal pokazuje"
+
+[labels.pl.model.accounting_se_vat_report.rule.ends_after_start]
+message = "Deklaracja kończy się przed rozpoczęciem: ostatni dzień nie może być wcześniejszy niż pierwszy"
+
+[labels.pl.model.accounting_se_vat_box.guard]
+message = "Zweryfikowanego pola VAT nie można zmieniać. Najpierw cofnij weryfikację, zmień je i sprawdź ponownie."
+
+[labels.pl.model.accounting_se_vat_code.guard]
+message = "Zweryfikowanego kodu VAT nie można zmieniać, można go tylko wyłączyć. Najpierw cofnij weryfikację, zmień go i sprawdź ponownie."

@@ -376,3 +376,16 @@ label = "Ungeprüft"
 
 [labels.de.model.accounting_se_vat_code.filter.unverified]
 label = "Ungeprüft"
+
+[labels.de.model.accounting_se_vat_report.field.computed_on]
+label = "Berechnet am"
+description = "Tag, an dem die Zeilen zuletzt aus dem Hauptbuch berechnet wurden; ein solcher Bericht wird nur mit den Zahlen vorgeschlagen und genehmigt, die das Hauptbuch noch zeigt"
+
+[labels.de.model.accounting_se_vat_report.rule.ends_after_start]
+message = "Der Bericht endet, bevor er beginnt: Der letzte Tag darf nicht vor dem ersten liegen"
+
+[labels.de.model.accounting_se_vat_box.guard]
+message = "Ein geprüftes Umsatzsteuerfeld kann nicht geändert werden. Nehmen Sie zuerst die Prüfung zurück, ändern Sie es und prüfen Sie es erneut."
+
+[labels.de.model.accounting_se_vat_code.guard]
+message = "Ein geprüfter Umsatzsteuercode kann nicht geändert, nur deaktiviert werden. Nehmen Sie zuerst die Prüfung zurück, ändern Sie ihn und prüfen Sie ihn erneut."

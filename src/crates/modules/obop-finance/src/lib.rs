@@ -12,6 +12,7 @@ pub mod sie;
 mod stock_count;
 mod time_billing;
 mod vat;
+mod vat_text;
 
 use obop_commands::{Dispatcher, Store};
 use std::sync::Arc;

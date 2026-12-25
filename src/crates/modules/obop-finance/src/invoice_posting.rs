@@ -103,7 +103,7 @@ pub fn module() -> Module {
                     ),
                     f(
                         "vat_account",
-                        "Input, optional: the id or code of the VAT account; default is the booking settings, else the tax's tax_account_id",
+                        "Input, optional: the id or code of the VAT account; default is the booking settings for their own tax, else the tax's tax_account_id",
                     ),
                     f(
                         "date",
@@ -862,9 +862,18 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         ));
     }
     let b = env.store.backend();
-    let mut i = i
-        .clone()
-        .with_defaults(&company_settings::section(&*b, SECTION)?);
+    let mut s = company_settings::section(&*b, SECTION)?;
+    // The VAT account of the settings goes with the settings' tax: another tax named by the
+    // caller books on its own account.
+    let own = s.get("tax").and_then(J::as_str).unwrap_or_default();
+    if !i.tax.is_empty() && i.vat_account.is_empty() && !own.is_empty() {
+        let taxes = list(&*b, "accounting_tax")?;
+        let id = |key: &str| pick(&taxes, "tax", key, &["name"]).ok().map(|(id, _)| id);
+        if id(&i.tax) != id(own) {
+            s.remove("vat_account");
+        }
+    }
+    let mut i = i.clone().with_defaults(&s);
     // No date given and none on the invoice: today in the platform zone, as booking on post does.
     if i.date.is_empty()
         && invoice_of(&*b, &i.invoice).is_ok_and(|(_, f)| text(&f, "issue_date").is_empty())

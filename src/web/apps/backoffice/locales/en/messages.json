@@ -1,7 +1,9 @@
 {
   " Show records.": " Show records.",
+  "Exact amount in the ledger: {amount}": "Exact amount in the ledger: {amount}",
   "“{label}” is still used by other records. Remove or change them first.": "“{label}” is still used by other records. Remove or change them first.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "“{name}” is an archived {model}. Restore it instead of making a second one?",
+  "Notes on this computation": "Notes on this computation",
   "“{part}” has no value": "“{part}” has no value",
   "“{part}” is not field operator value": "“{part}” is not field operator value",
   "“{part}” needs values after in": "“{part}” needs values after in",

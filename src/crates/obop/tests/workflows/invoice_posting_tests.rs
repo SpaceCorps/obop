@@ -320,7 +320,8 @@ fn a_posted_move_is_counted_by_the_vat_computation() {
         .iter()
         .find(|l| l["box"] == json!("05"))
         .unwrap();
-    assert_eq!(base["amount"], json!(12_001));
+    // The boxes of the return are whole kronor: 120.01 is 120.
+    assert_eq!(base["amount"], json!(12_000));
 }
 
 // Booking on post (owner ruling 2026-11-17): the company's booking settings.

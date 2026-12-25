@@ -1,7 +1,9 @@
 {
   " Show records.": " Visa poster.",
+  "Exact amount in the ledger: {amount}": "Exakt belopp i huvudboken: {amount}",
   "“{label}” is still used by other records. Remove or change them first.": "”{label}” används fortfarande av andra poster. Ta bort eller ändra dem först.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "”{name}” är arkiverad ({model}). Återställa den i stället för att skapa en till?",
+  "Notes on this computation": "Anmärkningar om beräkningen",
   "“{part}” has no value": "”{part}” saknar värde",
   "“{part}” is not field operator value": "”{part}” har inte formen fält operator värde",
   "“{part}” needs values after in": "”{part}” behöver värden efter in",

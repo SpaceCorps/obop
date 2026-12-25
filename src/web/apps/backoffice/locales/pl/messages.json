@@ -1,7 +1,9 @@
 {
   " Show records.": " Pokaż rekordy.",
+  "Exact amount in the ledger: {amount}": "Dokładna kwota w księdze: {amount}",
   "“{label}” is still used by other records. Remove or change them first.": "Rekord „{label}” jest nadal używany przez inne rekordy. Najpierw je usuń lub zmień.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "„{name}” ({model}) jest w archiwum. Przywrócić ten rekord zamiast tworzyć drugi?",
+  "Notes on this computation": "Uwagi do tego obliczenia",
   "“{part}” has no value": "„{part}” nie ma wartości",
   "“{part}” is not field operator value": "„{part}” nie ma postaci: pole operator wartość",
   "“{part}” needs values after in": "„{part}” wymaga wartości po in",

@@ -1,7 +1,9 @@
 {
   " Show records.": " Mostrar registros.",
+  "Exact amount in the ledger: {amount}": "Importe exacto en el mayor: {amount}",
   "“{label}” is still used by other records. Remove or change them first.": "«{label}» todavía se usa en otros registros. Elimínalos o modifícalos primero.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "«{name}» está archivado ({model}). ¿Restaurarlo en lugar de crear otro?",
+  "Notes on this computation": "Observaciones sobre este cálculo",
   "“{part}” has no value": "«{part}» no tiene valor",
   "“{part}” is not field operator value": "«{part}» no tiene la forma campo operador valor",
   "“{part}” needs values after in": "«{part}» necesita valores después de in",

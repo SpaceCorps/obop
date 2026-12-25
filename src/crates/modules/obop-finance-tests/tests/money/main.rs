@@ -8,3 +8,4 @@ mod orders;
 mod prices;
 mod support;
 mod time;
+mod vat;
