@@ -4,6 +4,7 @@ summary = "Produkter och tjänster med pris och kostnad, delade av försäljning
 
 [labels.sv.model.product]
 name = "Produkt"
+plural = "Produkter"
 description = "En vara eller tjänst som företaget säljer"
 
 [labels.sv.model.product.field.name]
@@ -15,8 +16,8 @@ label = "Artikelnummer (SKU)"
 description = "Artikelnummer för lagerhållning; inga två produkter har samma"
 
 [labels.sv.model.product.field.list_price_minor]
-label = "Listpris"
-description = "Listpris i valutans minsta enhet"
+label = "Försäljningspris"
+description = "Försäljningspris i valutans minsta enhet"
 
 [labels.sv.model.product.field.cost_minor]
 label = "Kostnad"

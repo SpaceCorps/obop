@@ -42,7 +42,7 @@ const WORDS: [(&str, &str, &str); 7] = [
     (
         "sv",
         "Signerarens e-postadress; valfri, obop skickar inget e-postmeddelande för en begäran om ett dokument",
-        "Signerarens e-postadress; valfri, inget e-postmeddelande skickas för en begäran om ett dokument",
+        "Undertecknarens e-postadress; valfri, inget e-postmeddelande skickas när begäran gäller ett dokument",
     ),
     (
         "es",

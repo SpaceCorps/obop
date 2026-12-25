@@ -127,10 +127,10 @@ export const PLAN_WORDS: Record<Locale, PlanWords> = {
     ],
   },
   sv: {
-    lead: "Det här är ett förslag, inte ett erbjudande. Om det beslutas skulle du registrera dig, välja ett paket, betala och få en egen instans med alla moduler och en agent som arbetar med samma kommandon som du. Du skulle välja hur mycket den gör på egen hand, från ”Endast läsa” till ”Full”, och varje ändring den föreslår skulle vänta i din godkännandeinkorg om du inte bestämmer något annat.",
+    lead: "Det här är ett förslag, inte ett erbjudande. Om det beslutas skulle du registrera dig, välja ett paket, betala och få en egen instans med alla moduler och en agent som arbetar med samma kommandon som du. Du skulle välja hur mycket den gör på egen hand, från ”Endast läsning” till ”Fullständig”, och varje ändring den föreslår skulle vänta under Godkännanden om du inte bestämmer något annat.",
     note: "Föreslagna priser i euro per månad, exklusive moms. I dag är inget beslutat, inget erbjuds och inget debiteras. AI-kvoten är ett tak i US-dollar i månaden, satt på en instans nyckel hos SpaceCorps modellproxy, och den börjar om den första i varje månad. Hur många tokens den räcker till beror på modellen, och en starkare modell förbrukar den snabbare. Varje paket skulle ha alla moduler. De dedikerade servrarna ovan planeras för sig och förblir som de är. Den som kör obop själv kan använda sin egen AI-nyckel helt utan paket.",
     period: "/månad",
-    eur: (n) => `€${n}`,
+    eur: (n) => `${n}\u00a0€`,
     blurb: {
       solo: "För ett litet företag och dess första agent.",
       team: "Mer AI och en starkare modell för svårare arbete.",

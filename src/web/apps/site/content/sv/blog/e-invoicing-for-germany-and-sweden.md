@@ -5,7 +5,7 @@ date: "2026-12-11"
 author: "Abhinav Singh"
 ---
 
-Från 2028-01-01 måste varje företag som är etablerat i Tyskland skicka sina fakturor till andra företag i Tyskland som strukturerade e-fakturor. En pdf räcker inte längre. Det är huvudskälet till att Tyskland är obops första land, och e-faktura är arbetet vi nu har börjat med. Sverige kräver samma europeiska standard för fakturor till upphandlande myndigheter. Det här inlägget berättar varför arbetet behövs, vad lagen kräver i Tyskland och Sverige, vad obop har i dag och vad du kan vänta dig av det, hur en e-faktura är uppbyggd, hur de två viktigaste skärmarna kommer att se ut, datumen och vad som kommer härnäst.
+Från 2028-01-01 måste varje företag som är etablerat i Tyskland skicka sina fakturor till andra företag i Tyskland som strukturerade e-fakturor. En pdf räcker inte längre. Det är huvudskälet till att Tyskland är obops första land, och e-faktura är arbetet vi nu har börjat med. Sverige kräver samma europeiska standard för fakturor till upphandlande myndigheter. Det här inlägget berättar varför arbetet behövs, vad lagen kräver i Tyskland och Sverige, vad obop har i dag och vad du kan vänta dig av det, hur en e-faktura är uppbyggd, hur de två viktigaste vyerna kommer att se ut, datumen och vad som kommer härnäst.
 
 ## Varför det behövs
 
@@ -13,7 +13,7 @@ En faktureringsapp som inte kan skriva en e-faktura går inte längre att använ
 
 I Sverige gäller samma europeiska standard för fakturor till upphandlande myndigheter. Ett svenskt företag som säljer till en kommun, en region eller en statlig myndighet behöver den redan i dag.
 
-Många företag är inte redo än. I en enkät av leverantören Quadient (april 2026, egna uppgifter) bland mer än 300 tyska B2B-företag var 89 procent säkra på att de skulle klara tidsfristerna, men bara 6 procent hade helt uppfyllt de operativa kraven.
+Många företag är inte redo ännu. I en enkät av leverantören Quadient (april 2026, egna uppgifter) bland mer än 300 tyska B2B-företag var 89 procent säkra på att de skulle klara tidsfristerna, men bara 6 procent hade helt uppfyllt de operativa kraven.
 
 ## Vad lagen kräver
 
@@ -33,17 +33,17 @@ I Sverige gäller kravet fakturor till den offentliga sektorn. [Lag (2018:1277) 
 
 ## Det här har obop i dag
 
-I dag håller obops app Fakturering kundfakturor och deras rader, räknar ihop totalen och ger varje bokförd faktura nästa nummer i en obruten årlig nummerserie. En människa bokför; en AI-agent får föreslå det. Det den får härnäst är e-faktura: att läsa, kontrollera och skriva filer enligt EN 16931, med en momsuppdelning per skattesats.
+I dag håller obops app Fakturering kundfakturor och deras rader, räknar ihop totalen och ger varje utfärdad faktura nästa nummer i en obruten årlig nummerserie. En person utfärdar fakturan; en AI-agent får föreslå det. Nästa steg är e-faktura: att läsa, kontrollera och skriva filer enligt EN 16931, med momsen uppdelad per momssats.
 
 ## Vad du kan vänta dig av obop
 
 Här är det som kommer, steg för steg.
 
-**Ta emot.** En människa, eller en AI-agent som arbetar för en människa, kommer att ge obop en e-fakturafil: en XML-fil, eller en ZUGFeRD-pdf med XML-filen inuti. obop kommer att läsa den och kontrollera den mot reglerna i EN 16931 och i dess format: att summorna går ihop och att de obligatoriska fälten finns. Den kommer också att kontrollera att leverantörsfakturan inte har bokförts tidigare, utifrån säljare, nummer, belopp och datum. Resultatet kommer att bli ett utkast till leverantörsfaktura. Själva filen kommer att sparas oförändrad, med sitt fingeravtryck (en SHA-256-hash).
+**Ta emot.** En person, eller en AI-agent som arbetar åt en person, kommer att ge obop en e-fakturafil: en XML-fil, eller en ZUGFeRD-pdf med XML-filen inuti. obop kommer att läsa den och kontrollera den mot reglerna i EN 16931 och i dess format: att summorna går ihop och att de obligatoriska fälten finns. Den kommer också att kontrollera att leverantörsfakturan inte har bokförts tidigare, utifrån säljare, nummer, belopp och datum. Resultatet kommer att bli ett utkast till leverantörsfaktura. Själva filen kommer att sparas oförändrad, tillsammans med sitt fingeravtryck (en SHA-256-hash).
 
-**Skicka.** När en människa bokför en faktura kommer obop först att kontrollera att dess summor stämmer, och först därefter ge den dess nummer. Utifrån den bokförda fakturan kommer den att skapa en XRechnung- eller ZUGFeRD-fil för tyska kunder, kontrollera filen mot reglerna, spara den oförändrad och skicka den med e-post eller spara den som fil. Att läsa fakturor enligt Peppol BIS Billing 3.0 ingår i det pågående arbetet; att skriva dem för svenska kunder är planerat till senare. En avvisad faktura kommer att behålla sitt nummer; rättelsen kommer att vara en kreditfaktura och en ny faktura. Att skicka via Peppol-nätverket kommer senare, i planens andra våg. Det kommer att ske via en certifierad accesspunkt som företaget själv väljer, med sina egna inloggningsuppgifter. SpaceCorps kommer inte att driva någon accesspunkt.
+**Skicka.** När en person utfärdar en faktura kommer obop först att kontrollera att summorna stämmer och först därefter ge den ett nummer. Utifrån den utfärdade fakturan kommer obop att skapa en XRechnung- eller ZUGFeRD-fil för tyska kunder, kontrollera filen mot reglerna, spara den oförändrad och skicka den med e-post eller spara den som fil. Att läsa fakturor enligt Peppol BIS Billing 3.0 ingår i det pågående arbetet; att skriva dem för svenska kunder är planerat till senare. En avvisad faktura kommer att behålla sitt nummer; rättelsen kommer att vara en kreditfaktura och en ny faktura. Att skicka via Peppol-nätverket kommer senare, i planens andra våg. Det kommer att ske via en certifierad accesspunkt som företaget själv väljer, med sina egna inloggningsuppgifter. SpaceCorps kommer inte att driva någon accesspunkt.
 
-**AI-agenter.** En AI-agent kommer att kunna läsa en e-faktura och resultatet av dess kontroller, och förbereda ett utkast till leverantörsfaktura utifrån den. Att bokföra en faktura eller en leverantörsfaktura kommer att ligga kvar hos människor: en agent kommer att föreslå det, och en människa kommer att bokföra. När en agent ber om att skicka en e-faktura kommer sändningen att vänta på att en människa bekräftar den. Som allt i obop kommer varje steg att vara ett kommando som fungerar likadant i CLI:t, REST-API:t och MCP, så att en AI-agent kan läsa en inkommande faktura eller förbereda en utgående lika lätt som en människa.
+**AI-agenter.** En AI-agent kommer att kunna läsa en e-faktura och resultatet av dess kontroller, och förbereda ett utkast till leverantörsfaktura utifrån den. Att utfärda en faktura eller bokföra en leverantörsfaktura kommer att ligga kvar hos människor: en agent kommer att föreslå det, och en person kommer att göra det. När en agent ber om att skicka en e-faktura kommer sändningen att vänta på att en person bekräftar den. Som allt i obop kommer varje steg att vara ett kommando som fungerar likadant i CLI, REST-API:et och MCP, så att en AI-agent kan läsa en inkommande faktura eller förbereda en utgående lika lätt som en människa.
 
 ## Hur en e-faktura är uppbyggd
 
@@ -52,34 +52,34 @@ Här är det som kommer, steg för steg.
 - **XRechnung och Peppol BIS Billing 3.0** lägger till ett lands eller ett nätverks regler ovanpå: vilka fält som är obligatoriska, vilka koder som är tillåtna. XRechnung är det tyska; Peppol BIS används i hela Europa och rekommenderas i Sverige.
 - **E-post, fil och Peppol** är sätt att transportera filen. E-post och fil kräver inget avtal med någon. Peppol är ett nätverk som man ansluter sig till via en accesspunkt.
 
-## Designförhandsvisningar
+## Designskisser
 
-Vi har formgett de två skärmar som människor kommer att använda.
+Vi har formgett de två vyer som människor kommer att använda.
 
 <figure class="mockup">
-<div class="mockup-label">Designförhandsvisning</div>
+<div class="mockup-label">Designskiss</div>
 <div class="mockup-card">
 <div class="mockup-head"><span class="mockup-title">Inkommande e-faktura · rechnung-4711.pdf</span><span class="mockup-tag">ZUGFeRD · EN 16931</span></div>
 <dl class="mockup-rows">
 <div><dt>Säljare</dt><dd>Müller Bürobedarf GmbH (TEST) · DE000000001</dd></div>
 <div><dt>Fakturanummer</dt><dd>RE-2026-4711</dd></div>
-<div><dt>Utfärdad · Förfallodag</dt><dd>2026-11-12 · 2026-12-12</dd></div>
+<div><dt>Fakturadatum · Förfallodatum</dt><dd>2026-11-12 · 2026-12-12</dd></div>
 <div><dt>Netto · Moms · Att betala</dt><dd>1 000,00 € · 190,00 € · 1 190,00 €</dd></div>
 </dl>
 <ul class="mockup-checks">
 <li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Godkänd: </span>Summorna går ihop</span></li>
 <li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Godkänd: </span>Inte bokförd tidigare</span></li>
-<li class="mockup-warn"><span class="mockup-icon" aria-hidden="true">!</span><span><span class="sr-only">Varning: </span>Säljaren är ännu ingen kontakt</span></li>
+<li class="mockup-warn"><span class="mockup-icon" aria-hidden="true">!</span><span><span class="sr-only">Varning: </span>Säljaren finns inte som kontakt ännu</span></li>
 </ul>
-<div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Skapa utkast till leverantörsfaktura</span><span class="mockup-btn">Kassera</span></div>
+<div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Skapa utkast till leverantörsfaktura</span><span class="mockup-btn">Förkasta</span></div>
 </div>
-<figcaption>Ta emot: en mottagen e-faktura efter att obop har läst och kontrollerat den, innan en människa skapar utkastet till leverantörsfaktura. Exempeldata.</figcaption>
+<figcaption>Ta emot: en mottagen e-faktura efter att obop har läst och kontrollerat den, innan en person skapar utkastet till leverantörsfaktura. Exempeldata.</figcaption>
 </figure>
 
 <figure class="mockup">
-<div class="mockup-label">Designförhandsvisning</div>
+<div class="mockup-label">Designskiss</div>
 <div class="mockup-card">
-<div class="mockup-head"><span class="mockup-title">INV-2026-00042 · Schmidt Logistik AG (TEST)</span><span class="mockup-tag">Bokförd</span></div>
+<div class="mockup-head"><span class="mockup-title">INV-2026-00042 · Schmidt Logistik AG (TEST)</span><span class="mockup-tag">Utfärdad</span></div>
 <dl class="mockup-rows">
 <div><dt>Totalt inkl. moms</dt><dd>2 380,00 €</dd></div>
 <div><dt>E-fakturaformat</dt><dd>XRechnung (CII) · ZUGFeRD PDF</dd></div>
@@ -87,12 +87,12 @@ Vi har formgett de två skärmar som människor kommer att använda.
 </dl>
 <ul class="mockup-checks">
 <li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Godkänd: </span>Reglerna i EN 16931 uppfylls</span></li>
-<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Godkänd: </span>Varje rad har en skatt och en momskategori</span></li>
+<li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Godkänd: </span>Varje rad har en momssats och en momskategori</span></li>
 <li class="mockup-warn"><span class="mockup-icon" aria-hidden="true">!</span><span><span class="sr-only">Varning: </span>Köparens momsregistreringsnummer saknas</span></li>
 </ul>
-<div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Ladda ner XRechnung</span><span class="mockup-btn">Ladda ner ZUGFeRD-PDF</span></div>
+<div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Ladda ned XRechnung</span><span class="mockup-btn">Ladda ned ZUGFeRD-PDF</span></div>
 </div>
-<figcaption>Skicka: en bokförd faktura med sina e-fakturafiler, kontrollerade mot reglerna innan någon laddar ner dem. Exempeldata.</figcaption>
+<figcaption>Skicka: en utfärdad faktura med sina e-fakturafiler, kontrollerade mot reglerna innan någon laddar ned dem. Exempeldata.</figcaption>
 </figure>
 
 ## Datumen
@@ -101,9 +101,9 @@ Det tyska paketet har 2027-09-30 som måldatum för sin stabila version, tre må
 
 ## Vad som kommer härnäst
 
-obop har nu ett bibliotek, `obop-edi`, som läser e-fakturor i båda syntaxerna, CII och UBL: XRechnung, Peppol BIS Billing 3.0 och ren EN 16931. Det läser nummer, datum, säljare och köpare, raderna, momsuppdelningen och summorna till en post, avvisar osäker XML och testas mot egna exempelfiler. Det är ännu inte kopplat till fakturaappen, så det går inte att ladda upp en e-faktura i dag. Kvar att göra: kontrollerna (att summorna stämmer, reglerna i EN 16931 och XRechnung och sökningen efter dubbletter), att läsa XML-filen i en ZUGFeRD-PDF och att koppla läsmodulen till fakturaappen.
+obop har nu ett bibliotek, `obop-edi`, som läser e-fakturor i båda syntaxerna, CII och UBL: XRechnung, Peppol BIS Billing 3.0 och ren EN 16931. Det läser nummer, datum, säljare och köpare, raderna, momsuppdelningen och summorna till en post, avvisar osäker XML och testas mot egna exempelfiler. Det är ännu inte kopplat till appen Fakturering, så det går inte att ladda upp en e-faktura i dag. Kvar att göra: kontrollerna (att summorna stämmer, reglerna i EN 16931 och XRechnung och sökningen efter dubbletter), att läsa XML-filen i en ZUGFeRD-PDF och att koppla läsmodulen till appen Fakturering.
 
-Du kan följa arbetet i [repot](https://github.com/SpaceCorps/obop), där [planen för det tyska paketet](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) och [besluten](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) bakom den är offentliga.
+Du kan följa arbetet i [kodarkivet](https://github.com/SpaceCorps/obop), där [planen för det tyska paketet](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) och [besluten](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) bakom den är offentliga.
 
 ## Källor
 

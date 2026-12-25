@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "E-postmarknadsföring"
-description = "Utskickslistor, kontakter med samtyckesstatus och datum samt kampanjer med flödet utkast, schemalagd, skickad. Ingen e-post skickas: att markera en kampanj som skickad registrerar bara det och kräver en chefs godkännande; agenter får bara föreslå det. Kampanjstatistik anges eller importeras. Kontakter är personuppgifter: håll samtycket korrekt och skicka aldrig till en kontakt som inte är anmäld."
+description = "Utskickslistor, kontakter med samtycke och datum samt kampanjer med flödet utkast, schemalagd och skickad. Ingen e-post skickas: att markera en kampanj som skickad registrerar bara det och kräver godkännande av en ansvarig; agenter får bara föreslå det. Statistiken skrivs in eller importeras. Kontakter är personuppgifter: håll samtycket aktuellt och skicka aldrig till den som inte har samtyckt."
 summary = "Utskickslistor, kontakter med samtycke och kampanjer. Ingen e-post skickas; att markera som skickad kräver godkännande."
 
 [labels.sv.model.email_marketing_list]
@@ -17,8 +17,8 @@ label = "Beskrivning"
 description = "Vad prenumeranterna får"
 
 [labels.sv.model.email_marketing_list.field.is_public]
-label = "Offentlig"
-description = "Om besökare kan prenumerera själva"
+label = "Öppen för anmälan"
+description = "Om besökare kan anmäla sig själva"
 
 [labels.sv.model.email_marketing_contact]
 name = "Kontakt"
@@ -38,13 +38,13 @@ label = "Namn"
 description = "Kontaktens namn"
 
 [labels.sv.model.email_marketing_contact.field.consent_status]
-label = "Samtyckesstatus"
-description = "Tillstånd att skicka e-post: väntande, anmäld, avanmäld, studsad"
+label = "Samtycke"
+description = "Tillstånd att skicka e-post: väntande, har samtyckt, avregistrerad, studsad; väntande om inget anges"
 
 [labels.sv.model.email_marketing_contact.field.consent_status.options]
 pending = "Väntande"
-opted_in = "Anmäld"
-opted_out = "Avanmäld"
+opted_in = "Har samtyckt"
+opted_out = "Avregistrerad"
 bounced = "Studsad"
 
 [labels.sv.model.email_marketing_contact.field.consent_date]
@@ -52,7 +52,7 @@ label = "Samtyckesdatum"
 description = "Dagen då kontakten gav eller drog tillbaka sitt samtycke (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.email_marketing_contact.field.consent_source]
-label = "Samtyckeskälla"
+label = "Samtyckets källa"
 description = "Var samtycket inhämtades, till exempel anmälningsformulär på webbplatsen"
 
 [labels.sv.model.email_marketing_campaign]
@@ -61,7 +61,7 @@ plural = "Kampanjer"
 description = "Ett utskick till en lista"
 
 [labels.sv.model.email_marketing_campaign.guard]
-message = "En skickad eller avbruten kampanj kan inte ändras; bara dess statistik kan fortfarande föras in."
+message = "En skickad eller annullerad kampanj kan inte ändras; bara dess statistik kan fortfarande fyllas i."
 
 [labels.sv.model.email_marketing_campaign.field.name]
 label = "Namn"
@@ -89,7 +89,7 @@ description = "Listan som kampanjen skickas till"
 
 [labels.sv.model.email_marketing_campaign.field.body]
 label = "Brödtext"
-description = "E-postens innehåll (HTML eller Markdown, som avsändaren förväntar sig)"
+description = "E-postmeddelandets innehåll (HTML eller Markdown, beroende på vad utskickstjänsten kräver)"
 
 [labels.sv.model.email_marketing_campaign.field.scheduled_for]
 label = "Schemalagd till"
@@ -97,30 +97,30 @@ description = "Dagen då kampanjen ska skickas (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.email_marketing_campaign.field.sent_on]
 label = "Skickad den"
-description = "Dagen då kampanjen skickades (ÅÅÅÅ-MM-DD)"
+description = "Dagen då kampanjen markerades som skickad (ÅÅÅÅ-MM-DD); sätts av åtgärden"
 
 [labels.sv.model.email_marketing_campaign.field.sent_count]
-label = "Antal skickade"
+label = "Skickade"
 description = "E-postmeddelanden som överlämnats till e-postservern"
 
 [labels.sv.model.email_marketing_campaign.field.delivered_count]
-label = "Antal levererade"
+label = "Levererade"
 description = "E-postmeddelanden som mottagarnas servrar tagit emot"
 
 [labels.sv.model.email_marketing_campaign.field.opened_count]
-label = "Antal öppnade"
+label = "Öppnade"
 description = "Mottagare som öppnade e-postmeddelandet"
 
 [labels.sv.model.email_marketing_campaign.field.clicked_count]
-label = "Antal klick"
+label = "Klickade"
 description = "Mottagare som klickade på en länk"
 
 [labels.sv.model.email_marketing_campaign.field.bounced_count]
-label = "Antal studsade"
+label = "Studsade"
 description = "E-postmeddelanden som studsade"
 
 [labels.sv.model.email_marketing_campaign.field.unsubscribed_count]
-label = "Antal avregistrerade"
+label = "Avregistrerade"
 description = "Mottagare som avregistrerade sig på grund av kampanjen"
 
 [labels.sv.model.email_marketing_campaign.field.state]
@@ -140,24 +140,24 @@ done = "Schemalagd"
 
 [labels.sv.model.email_marketing_campaign.action.send]
 label = "Markera som skickad"
-description = "Markera den schemalagda kampanjen som skickad; ingen e-post skickas (endast chef)"
-confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post än. Kampanjen kan inte ändras efteråt."
+description = "Markera den schemalagda kampanjen som skickad; ingen e-post skickas (endast ansvarig)"
+confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post ännu. Kampanjen kan inte ändras efteråt."
 done = "Markerad som skickad; inget e-postmeddelande skickades"
 
 [labels.sv.model.email_marketing_campaign.action.send_now]
 label = "Markera som skickad"
-description = "Markera en kampanj i utkast som skickad; ingen e-post skickas (endast chef)"
-confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post än. Kampanjen kan inte ändras efteråt."
+description = "Markera en kampanj i utkast som skickad; ingen e-post skickas (endast ansvarig)"
+confirm = "Markera den här kampanjen som skickad? Inget e-postmeddelande skickas: den här instansen skickar inte e-post ännu. Kampanjen kan inte ändras efteråt."
 done = "Markerad som skickad; inget e-postmeddelande skickades"
 
 [labels.sv.model.email_marketing_campaign.action.unschedule]
-label = "Avbryt schemaläggning"
-description = "Flytta en schemalagd kampanj tillbaka till utkast"
+label = "Avbryt schemaläggningen"
+description = "Gör en schemalagd kampanj till ett utkast igen"
 
 [labels.sv.model.email_marketing_campaign.action.cancel]
 label = "Annullera"
 description = "Annullera en schemalagd kampanj"
-confirm = "Avbryta den här kampanjen? Den kan inte ändras efteråt."
+confirm = "Annullera den här kampanjen? Den kan inte ändras efteråt."
 
 [labels.sv.model.email_marketing_campaign.section.message]
 label = "Meddelande"
@@ -166,10 +166,10 @@ label = "Meddelande"
 label = "Innehåll"
 
 [labels.sv.model.email_marketing_campaign.section.schedule]
-label = "Schema"
+label = "Schemaläggning"
 
 [labels.sv.model.email_marketing_campaign.section.results]
 label = "Resultat"
 
 [labels.sv.model.email_marketing_contact.filter.may_be_mailed]
-label = "Får e-post"
+label = "Får kontaktas via e-post"

@@ -40,9 +40,9 @@ export const NATIVE_TEXTS: Readonly<Record<NativeLanguage, NativeTexts>> = {
     // module on the server, as the name under the icon.
     appName: "obop Mileage",
     locationWhenInUse:
-      "obop Mileage registrerar rutten för en resa som du startar, för att mäta sträckan. Den fortsätter att registrera medan skärmen är släckt, tills du stoppar resan.",
+      "obop Mileage registrerar rutten för en resa som du startar, för att mäta sträckan. Appen fortsätter att registrera medan skärmen är släckt, tills du stoppar resan.",
     localNetwork:
-      "obop Mileage ansluter till den obop-server vars adress du anger. Om servern finns i ditt lokala nätverk ber iOS dig tillåta det.",
+      "obop Mileage ansluter till den obop-server vars adress du anger. Om servern finns i ditt lokala nätverk ber iOS dig att tillåta det.",
   },
 };
 
