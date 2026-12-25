@@ -50,6 +50,9 @@ export function FleetHome({ app }: { app: App }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const model = (name: string) => app.module.models.find((m) => m.name === name);
   const day = todayOf();
+  // "This year" is a whole calendar year: the sum on the tile and the list behind it end with it.
+  const first = `${day.slice(0, 4)}-01-01`;
+  const last = `${day.slice(0, 4)}-12-31`;
 
   useEffect(() => {
     let live = true;
@@ -69,7 +72,8 @@ export function FleetHome({ app }: { app: App }) {
         aggregate(d.token, SERVICE, {
           filter: [
             { field: "state", op: "eq", value: "done" },
-            { field: "service_on", op: "gte", value: `${day.slice(0, 4)}-01-01` },
+            { field: "service_on", op: "gte", value: first },
+            { field: "service_on", op: "lte", value: last },
           ],
           measures: [{ op: "sum", field: "cost" }],
         }),
@@ -88,7 +92,7 @@ export function FleetHome({ app }: { app: App }) {
     return () => {
       live = false;
     };
-  }, [d.token, d.mutations, day, app.module]);
+  }, [d.token, d.mutations, day, first, last, app.module]);
 
   const menu = useMemo(() => appMenu(app.module), [app.module]);
   const listOf = (name: string, facets: Cond[], view = "") =>
@@ -156,7 +160,14 @@ export function FleetHome({ app }: { app: App }) {
                   }
                   loading={state.kind === "loading"}
                   caption={t("Done services since 1 January")}
-                  href={listOf(SERVICE, [{ op: "is", f: "state", v: ["done"] }], "list")}
+                  href={listOf(
+                    SERVICE,
+                    [
+                      { op: "is", f: "state", v: ["done"] },
+                      { op: "range", f: "service_on", min: first, max: last },
+                    ],
+                    "list",
+                  )}
                 />
               </KpiStrip>
             </section>
