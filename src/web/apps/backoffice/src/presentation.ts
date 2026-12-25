@@ -622,7 +622,7 @@ export function toneClassOf(
 // ---- lists and cards ---------------------------------------------------------------------------
 
 /** Whether a field may be a list column or a card line at all (before any hint). */
-function showable(model: ModelMeta, f: FieldMeta): boolean {
+export function showable(model: ModelMeta, f: FieldMeta): boolean {
   if (f.ui?.hidden) return false;
   if (f.kind === "longtext" || f.kind === "image" || f.kind === "file") return false;
   if (f.name === "currency" || f.name === "slug" || HELPER.test(f.name)) return false;

@@ -6,6 +6,7 @@ import {
   Button,
   ConfirmDialog,
   Dialog,
+  getCurrency,
   IconButton,
   Input,
   Skeleton,
@@ -16,9 +17,11 @@ import {
   useI18n,
   type Wording,
 } from "@obop/ui";
+import type { Row } from "../api.ts";
 import { useData } from "../data.tsx";
-import { optionLabel } from "../format.ts";
+import { isMasked, money, optionLabel } from "../format.ts";
 import { PHONE_QUERY, SHEET_QUERY, useMedia, useScrollLock } from "../media.ts";
+import { currencyOf } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { copyText } from "../signLinks.ts";
 import {
@@ -31,6 +34,7 @@ import {
   type PlanDetail,
   type PlanFail,
 } from "./planApi.ts";
+import { SUMMARY_MAX, summaryFields } from "./summary.ts";
 import { plansChanged } from "./usePlanCount.ts";
 import {
   alreadyDecidedSentence,
@@ -356,6 +360,7 @@ export function PlanPanel({
                   <WhatChanges plan={plan} names={names} record={record} />
                 </section>
               )}
+              {plan.status === "waiting" && <RecordSummary plan={plan} names={names} />}
               <p className="appr-who">
                 {proposedBy(plan)}
                 {plan.status === "waiting" && plan.expires_at && (
@@ -652,6 +657,62 @@ function WhatChanges({ plan, names, record }: { plan: PlanDetail; names: Names; 
         })()}
       {changes.map(pair)}
     </dl>
+  );
+}
+
+/**
+ * The record the request is about, in a few lines (summary.ts picks them): the customer, the total,
+ * the order, the due date. Only what `plan.get` returned for this person; a masked value is "Set,
+ * not shown to you", a field the change shows or the heading already names is left out. Nothing
+ * when there is no record (a create, a bulk change, a record that is gone or not readable).
+ */
+function RecordSummary({ plan, names }: { plan: PlanDetail; names: Names }) {
+  const d = useData();
+  const model = d.models.get(plan.model)?.model;
+  const record = plan.record as Record<string, unknown> | null | undefined;
+  if (!model || !record || typeof record !== "object") return null;
+  const skip = new Set((plan.changes ?? []).map((c) => c.field));
+  if (plan.transition?.field) skip.add(plan.transition.field);
+  const ctx = {
+    rowOf: (m: string, id: string) => d.store.peek(m)?.find((r) => r.id === id),
+    modelOf: (m: string) => d.models.get(m)?.model,
+    instanceCurrency: getCurrency(),
+  };
+  const refText = (m: string, id: string) => refName(d, m, id);
+  const lines = summaryFields(model, record, skip)
+    .map((f) => {
+      const v = record[f.name];
+      const text = isMasked(v)
+        ? null
+        : f.kind === "money"
+          ? money(v, currencyOf(record as Row, model, ctx, f))
+          : valueText(v, f, refText);
+      return { f, text };
+    })
+    // The heading names the record already ("Post invoice “INV-0042”").
+    .filter((l) => !plan.record_title || l.text !== plan.record_title)
+    .slice(0, SUMMARY_MAX);
+  if (!lines.length) return null;
+  return (
+    <section className="appr-what appr-details" aria-labelledby={`appr-details-${plan.id}`}>
+      <h3 id={`appr-details-${plan.id}`} className="overline">
+        {t("Details")}
+      </h3>
+      <dl className="appr-changes">
+        {lines.map(({ f, text }) => (
+          <div key={f.name} className="appr-fact" data-field={f.name}>
+            <dt>{names.fieldOf(plan.model, f.name).title}</dt>
+            <dd>
+              {text === null ? (
+                <span className="appr-hidden">{t("Set, not shown to you")}</span>
+              ) : (
+                text
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { ModuleMeta } from "../api.ts";
 import { DataProvider } from "../data.tsx";
+import { formatDate, money } from "../format.ts";
 import { href, nav, parse, type Go, type Route } from "../route.ts";
 import { ApprovalsPage } from "./ApprovalsPage.tsx";
 import type { PlanDetail, PlanRow } from "./planApi.ts";
@@ -71,6 +72,47 @@ const modules: ModuleMeta[] = [
             personal_data: false,
             required: false,
           },
+          {
+            name: "total_minor",
+            kind: "money",
+            description: "",
+            class: "financial",
+            personal_data: false,
+            required: false,
+          },
+          {
+            name: "currency",
+            kind: "text",
+            description: "",
+            class: "none",
+            personal_data: false,
+            required: false,
+          },
+          {
+            name: "due_date",
+            kind: "date",
+            description: "",
+            class: "none",
+            personal_data: false,
+            required: false,
+          },
+          {
+            name: "bank_secret",
+            kind: "text",
+            description: "",
+            class: "secret",
+            personal_data: false,
+            required: false,
+          },
+          {
+            name: "internal_note",
+            kind: "text",
+            description: "",
+            class: "none",
+            personal_data: false,
+            required: false,
+            ui: { hidden: true },
+          },
         ],
         actions: [
           {
@@ -82,6 +124,24 @@ const modules: ModuleMeta[] = [
             to: "posted",
           },
         ],
+      },
+      {
+        name: "contact",
+        description: "",
+        can_create: true,
+        can_update: true,
+        can_delete: true,
+        fields: [
+          {
+            name: "name",
+            kind: "text",
+            description: "",
+            class: "none",
+            personal_data: false,
+            required: true,
+          },
+        ],
+        actions: [],
       },
     ],
   },
@@ -174,6 +234,8 @@ function fakeServer() {
       else if (command === "approve") a = server.approve(body);
       else if (command === "reject") a = server.reject(body);
       else if (command === "count") a = ok({ waiting: 1, mine_waiting: 0, can_decide: true });
+      else if (path === "/api/contact/search")
+        a = ok({ rows: [{ id: "c-1", name: "Lindqvist Bakery AB" }], total: 1 });
       else a = fail(404, { error: "not found", code: "not_found" });
       if (a.status === 0) throw new TypeError("Failed to fetch");
       return new Response(JSON.stringify(a.body), {
@@ -1315,5 +1377,107 @@ describe("after the review", () => {
     await act(async () => release());
     await settle();
     expect(sent("reject")).toHaveLength(1);
+  });
+});
+
+describe("the record the request is about", () => {
+  /** An agent asks to post an invoice; the server sends the record as the person reads it. */
+  const post = (over: Partial<PlanDetail> = {}) =>
+    detail({
+      ...row({ id: "p-update", command: "invoice.post", action: "post", kind: "action" }),
+      changes: [{ field: "state", from: "draft", to: "posted", hidden: false }],
+      transition: { field: "state", from: "draft", to: "posted" },
+      record: {
+        id: "inv-1",
+        client: "c-1",
+        total_minor: 68000,
+        currency: "SEK",
+        due_date: "2027-01-24",
+        state: "draft",
+      } as never,
+      ...over,
+    });
+  const facts = () => [...(panel()?.querySelectorAll(".appr-details .appr-fact") ?? [])].map(flat);
+
+  it("shows the customer, the total in the record's currency and the due date", async () => {
+    plans.set("p-update", post());
+    await mount("#/approvals?id=p-update");
+    await settle(10);
+    const details = panel()!.querySelector("section.appr-details");
+    expect(flat(details?.querySelector("h3"))).toBe("Details");
+    // In the list's order: the customer, the date, the money.
+    expect(facts()).toEqual([
+      "ClientLindqvist Bakery AB",
+      `Due date${formatDate("2027-01-24")}`,
+      `Total${money(68000, "SEK")}`.replace(/\s+/g, " "),
+    ]);
+    // The change stays first: the details come after it.
+    const what = panel()!.querySelector("section.appr-what:not(.appr-details)")!;
+    expect(what.compareDocumentPosition(details!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("never shows a secret, a hidden or a masked value, even when the record holds one", async () => {
+    plans.set(
+      "p-update",
+      post({
+        record: {
+          id: "inv-1",
+          client: "c-1",
+          bank_secret: SECRET,
+          internal_note: "kept-off-every-screen",
+          customer_note: "NAME_3",
+        } as never,
+      }),
+    );
+    await mount("#/approvals?id=p-update");
+    await settle(10);
+    expect(flat(panel()), "a secret value on screen").not.toContain(SECRET);
+    expect(flat(panel())).not.toContain("kept-off-every-screen");
+    expect(flat(panel())).not.toContain("NAME_3");
+    expect(facts()).toEqual(["ClientLindqvist Bakery AB", "Customer noteSet, not shown to you"]);
+  });
+
+  it("does not repeat a field the change shows, nor the record's own title", async () => {
+    plans.set(
+      "p-update",
+      post({
+        ...row({ id: "p-update" }),
+        changes: [{ field: "total_minor", from: 68000, to: 70000, hidden: false }],
+        transition: null,
+        record: {
+          id: "inv-1",
+          total_minor: 68000,
+          customer_note: "INV-0042",
+          due_date: "2027-01-24",
+        } as never,
+      }),
+    );
+    await mount("#/approvals?id=p-update");
+    await settle(10);
+    expect(facts()).toEqual([`Due date${formatDate("2027-01-24")}`]);
+  });
+
+  it("shows nothing when there is no record, or the request is decided", async () => {
+    plans.set(
+      "p-update",
+      post({
+        ...row({
+          id: "p-update",
+          command: "invoice.create",
+          action: "create",
+          kind: "create",
+          record_id: null,
+        }),
+        record: null,
+      }),
+    );
+    await mount("#/approvals?id=p-update");
+    await settle(10);
+    expect(panel()!.querySelector(".appr-details")).toBeNull();
+
+    plans.set("p-update", post({ status: "approved", decided_by: "bo", decided_at: iso(now) }));
+    await mount("#/approvals?id=p-update");
+    await settle(10);
+    expect(panel()!.querySelector(".appr-details")).toBeNull();
   });
 });
