@@ -723,8 +723,9 @@ pub use pay::{FakeView, HookReply, PaymentHooks, PaymentPort, PaymentView, Start
 pub use service::{NewKey, ServiceApi, ServiceError, ServiceUse};
 pub use setup::{SetupApi, SetupError, SetupRequest, SetupStatus};
 pub use sso::{
-    AnonGroup, AnonLine, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoGrantRow, SsoIdentity,
-    SsoLeg, SsoOpenChange, SsoProfile, SsoProvider,
+    AnonGroup, AnonLine, GoogleSsoChange, GoogleSsoIdentity, GoogleSsoLeg, GoogleSsoProvider,
+    SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoGrantRow, SsoIdentity, SsoLeg, SsoOpenChange,
+    SsoProfile, SsoProvider,
 };
 #[cfg(test)]
 mod document_tests;

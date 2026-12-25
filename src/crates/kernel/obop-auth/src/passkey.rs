@@ -306,6 +306,7 @@ impl Auth {
                 "too many attempts, try again in a minute".into(),
             ));
         }
+        self.refuse_without_password(name)?;
         if !self.password_ok(name, r.password)? {
             self.record_failure(name).map_err(MfaError::Unavailable)?;
             self.event(
