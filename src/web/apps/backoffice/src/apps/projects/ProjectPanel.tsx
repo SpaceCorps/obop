@@ -6,7 +6,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { fmt, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
-import { search, type Command, type FieldMeta, type ModelMeta, type Row } from "../../api.ts";
+import {
+  aggregate,
+  search,
+  type Command,
+  type FieldMeta,
+  type ModelMeta,
+  type Row,
+} from "../../api.ts";
 import type { RecordExtProps } from "../../extensions.ts";
 import { useData } from "../../data.tsx";
 import { getTime } from "../../api.ts";
@@ -23,7 +30,6 @@ export const TASK = "projects_task";
 export const MILESTONE = "projects_milestone";
 
 const OPEN_SHOWN = 8;
-const isOpenTask = (r: Row) => r.state !== "done" && r.state !== "cancelled";
 const shortDay = (day: unknown) =>
   typeof day === "string" && day
     ? fmt.dateOf(new Date(`${day.slice(0, 10)}T12:00:00Z`), {
@@ -38,24 +44,64 @@ export function doneActionOf(task: ModelMeta, from: string): Command | undefined
   return task.actions.find((a) => a.field === "state" && a.from === from && a.to === "done");
 }
 
+type TaskCounts = { all: number; done: number };
+
+/** How many tasks of the project are not cancelled, and how many of them are done. The server
+ *  counts them all, however many there are; asked again after every write. */
+function useTaskCounts(project: string, enabled: boolean): TaskCounts | null {
+  const d = useData();
+  const [counts, setCounts] = useState<TaskCounts | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void aggregate(d.token, TASK, {
+      filter: [{ field: "project_id", op: "eq", value: project }],
+      group_by: [{ field: "state" }],
+    }).then((r) => {
+      if (!live) return;
+      if ("error" in r) return setCounts(null);
+      const of = (s: string) => r.groups.find((g) => g.key.state === s)?.count ?? 0;
+      setCounts({ all: r.total - of("cancelled"), done: of("done") });
+    });
+    return () => {
+      live = false;
+    };
+  }, [d.token, d.mutations, project, enabled]);
+  return counts;
+}
+
 /** The records of `model` that belong to the project, asked again after every write. */
-function useOfProject(model: string, project: string, enabled: boolean) {
+function useOfProject(
+  model: string,
+  project: string,
+  enabled: boolean,
+  { open = false, limit = 500 } = {},
+) {
   const d = useData();
   const [rows, setRows] = useState<Row[] | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let live = true;
     void search(d.token, model, {
-      filter: [{ field: "project_id", op: "eq", value: project }],
+      filter: [
+        { field: "project_id", op: "eq", value: project },
+        ...(open
+          ? (["done", "cancelled"] as const).map((v) => ({
+              field: "state",
+              op: "ne" as const,
+              value: v,
+            }))
+          : []),
+      ],
       order: [{ field: "due_on", dir: "asc" }],
-      limit: 500,
+      limit,
     }).then((r) => {
       if (live) setRows("error" in r ? [] : r.rows);
     });
     return () => {
       live = false;
     };
-  }, [d.token, d.mutations, model, project, enabled]);
+  }, [d.token, d.mutations, model, project, enabled, open, limit]);
   return rows;
 }
 
@@ -63,19 +109,20 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
   const d = useData();
   const task = d.models.get(TASK)?.model;
   const milestone = d.models.get(MILESTONE)?.model;
-  const tasks = useOfProject(TASK, row.id, !!task);
+  const counts = useTaskCounts(row.id, !!task);
+  const tasks = useOfProject(TASK, row.id, !!task, { open: true, limit: OPEN_SHOWN });
   const milestones = useOfProject(MILESTONE, row.id, !!milestone);
   const [title, setTitle] = useState("");
   const [working, setWorking] = useState("");
   const today = todayIn(getTime().zone);
 
-  const all = (tasks ?? []).filter((r) => r.state !== "cancelled");
-  const done = all.filter((r) => r.state === "done").length;
-  const open = (tasks ?? []).filter(isOpenTask);
-  // The server's formula (done over not cancelled), from the tasks shown, so a tick moves it at
-  // once; the stored value until they have loaded.
-  const progress =
-    tasks && all.length ? Math.floor((done * 100) / all.length) : Number(row.progress ?? 0);
+  const all = counts?.all ?? 0;
+  const done = counts?.done ?? 0;
+  const openCount = all - done;
+  const open = tasks ?? [];
+  // The server's formula (done over not cancelled, rounded half up), counted anew after a write,
+  // so a tick moves it at once; the stored value until the counts have loaded.
+  const progress = counts ? (all ? Math.round((done * 100) / all) : 0) : Number(row.progress ?? 0);
   const estimate = Number(row.estimate_minutes ?? 0);
   const deadline = typeof row.deadline === "string" ? row.deadline : "";
   const late = !!deadline && deadline < today && row.state !== "done";
@@ -112,12 +159,14 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
         <div className="prj-progress-head">
           <span className="prj-pct num">{fmt.percent(progress / 100, 0)}</span>
           <span className="prj-progress-text">
-            {all.length
-              ? t("{done} of {count, plural, one {# task} other {# tasks}} done", {
-                  done: String(done),
-                  count: all.length,
-                })
-              : t("No tasks yet")}
+            {!counts
+              ? ""
+              : all
+                ? t("{done} of {count, plural, one {# task} other {# tasks}} done", {
+                    done: String(done),
+                    count: all,
+                  })
+                : t("No tasks yet")}
           </span>
         </div>
         <PercentBar share={Math.max(0, Math.min(1, progress / 100))} />
@@ -137,10 +186,10 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
               </dd>
             </div>
           )}
-          {open.length > 0 && (
+          {openCount > 0 && (
             <div>
               <dt>{t("Open tasks")}</dt>
-              <dd className="num">{fmt.integer(open.length)}</dd>
+              <dd className="num">{fmt.integer(openCount)}</dd>
             </div>
           )}
         </dl>
@@ -182,14 +231,14 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
               </a>
             )}
           </div>
-          {tasks && open.length === 0 && (
+          {counts && openCount === 0 && (
             <p className="hint prj-none">
-              {all.length ? t("Every task is done.") : t("Add the first task below.")}
+              {all ? t("Every task is done.") : t("Add the first task below.")}
             </p>
           )}
           {open.length > 0 && (
             <ul className="prj-tasks">
-              {open.slice(0, OPEN_SHOWN).map((r) => {
+              {open.map((r) => {
                 const a = doneActionOf(task, String(r.state ?? ""));
                 const name = String(r.title ?? "");
                 const due = typeof r.due_on === "string" ? r.due_on : "";
@@ -223,9 +272,9 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
                   </li>
                 );
               })}
-              {open.length > OPEN_SHOWN && (
+              {openCount > open.length && (
                 <li className="hint prj-more">
-                  {t("and {count} more", { count: String(open.length - OPEN_SHOWN) })}
+                  {t("and {count} more", { count: String(openCount - open.length) })}
                 </li>
               )}
             </ul>

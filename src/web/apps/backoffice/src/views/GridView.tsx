@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { fmt, t } from "@obop/ui";
 import { notifySent } from "../approvals/sent.ts";
-import { getTime, search, type Command, type Row, type ServerFilter } from "../api.ts";
+import { LOAD_LIMIT, getTime, search, type Command, type Row, type ServerFilter } from "../api.ts";
 import { useData } from "../data.tsx";
 import { todayIn, addDays } from "../filters.ts";
 import { durationClock, durationText } from "../inputs/display.ts";
@@ -84,6 +84,20 @@ function submitActionOf(actions: readonly Command[], spec: GridSpec): Command | 
   return from.find((a) => a.ui?.primary) ?? from[0];
 }
 
+/**
+ * Every entry of the week, read a page at a time. The grid adds them up, and a sum over the first
+ * page alone would be wrong without saying so, so nothing is shown before all of them are read.
+ */
+export async function weekRows(token: string, model: string, filter: ServerFilter[]) {
+  const rows: Row[] = [];
+  for (;;) {
+    const r = await search(token, model, { filter, limit: LOAD_LIMIT, offset: rows.length });
+    if ("error" in r) return r;
+    rows.push(...r.rows);
+    if (rows.length >= r.total || !r.rows.length) return { rows };
+  }
+}
+
 export function GridView(p: ViewProps) {
   const d = useData();
   const spec = useMemo(() => gridSpecOf(p.model, p.fields), [p.model, p.fields]);
@@ -125,7 +139,7 @@ export function GridView(p: ViewProps) {
   useEffect(() => {
     if (!filter) return;
     let live = true;
-    void search(d.token, p.model.name, { filter, limit: 1000 }).then((r) => {
+    void weekRows(d.token, p.model.name, filter).then((r) => {
       if (!live) return;
       if ("error" in r) d.notify(serverMessage(r.error), "error");
       else setLoaded({ key, rows: r.rows });
