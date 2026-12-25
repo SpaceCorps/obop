@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 /// The OAS table, and the source table of a carried draft in the import map.
 pub(crate) const TABLE: &str = "draft";
 /// The source id of the drafts' journal in the import map (no voucher series is named so).
-pub(crate) const JOURNAL_KEY: &str = "drafts";
+pub(crate) const JOURNAL_KEY: &str = TABLE;
 pub(crate) const JOURNAL_CODE: &str = "OASDRAFT";
 pub(crate) const JOURNAL_NAME: &str = "OAS unapproved drafts";
 const REFERENCE: &str = "OAS-DRAFT-";
