@@ -33,12 +33,12 @@ Administrator wybiera jeden z czterech poziomów dla całej instancji w aplikacj
 
 <div class="levels">
 
-| Poziom               | Dzieje się od razu                    | Czeka na człowieka                                                                                                                            |
-| -------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tylko odczyt         | Czytanie i odpowiadanie               | Nic. Niczego nie może zmienić.                                                                                                                |
-| Czytaj i przygotowuj | Czytanie, tworzenie i edycja rekordów | Nic. Nie może potwierdzać, wysyłać, płacić ani usuwać i nie może zmienić statusu.                                                             |
-| Asystent             | Czytanie i odpowiadanie               | Każda zmiana                                                                                                                                  |
-| Pełny                | Czytanie, tworzenie i edycja rekordów | Każdy inny krok, [do którego ma dostęp](#do-czego-nie-ma-dostepu), na przykład potwierdzenie zamówienia, zmiana statusu lub usunięcie rekordu |
+| Poziom                   | Dzieje się od razu                    | Czeka na człowieka                                                                                                                            |
+| ------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tylko odczyt             | Czytanie i odpowiadanie               | Nic. Niczego nie może zmienić.                                                                                                                |
+| Odczyt i przygotowywanie | Czytanie, tworzenie i edycja rekordów | Nic. Nie może potwierdzać, wysyłać, płacić ani usuwać i nie może zmienić statusu.                                                             |
+| Asystent                 | Czytanie i odpowiadanie               | Każda zmiana                                                                                                                                  |
+| Pełny                    | Czytanie, tworzenie i edycja rekordów | Każdy inny krok, [do którego ma dostęp](#do-czego-nie-ma-dostepu), na przykład potwierdzenie zamówienia, zmiana statusu lub usunięcie rekordu |
 
 </div>
 

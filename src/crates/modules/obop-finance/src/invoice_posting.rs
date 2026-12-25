@@ -617,7 +617,8 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         _ => return None,
     };
     let quoted = match lang {
-        Some("de") | Some("pl") => format!("„{name}“"),
+        Some("de") => format!("„{name}“"),
+        Some("pl") => format!("„{name}”"),
         Some("fr") => format!("« {name} »"),
         Some("fi") | Some("sv") => format!("”{name}”"),
         Some("es") => format!("«{name}»"),
@@ -643,7 +644,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
                 "La facture n’a pas été validée : sa date de facture, {date}, tombe dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
             ),
             Some("pl") => format!(
-                "Faktura nie została zatwierdzona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia w otwartym okresie."
+                "Faktura nie została wystawiona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia z otwartego okresu."
             ),
             Some("fi") => format!(
                 "Laskua ei kirjattu: sen laskupäivä {date} kuuluu suljettuun kauteen {period}. Valitse laskupäivä avoimelta kaudelta."
@@ -667,7 +668,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
             "La facture n’a pas été validée, car son écriture comptable ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."
         ),
         Some("pl") => format!(
-            "Faktura nie została zatwierdzona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."
+            "Faktura nie została wystawiona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."
         ),
         Some("fi") => format!(
             "Laskua ei kirjattu, koska sen tositetta ei voi laatia: {why}. Korjaa laskujen kirjausasetukset tai poista automaattinen kirjaus käytöstä."

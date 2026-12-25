@@ -87,7 +87,7 @@ pub fn refusal_text(lang: Option<&str>) -> &'static str {
             "Vous avez créé cette note de frais vous-même : quelqu’un d’autre doit donc l’approuver. Un administrateur peut permettre à chacun d’approuver ses propres notes dans les paramètres des notes de frais."
         }
         Some("pl") => {
-            "To Ty złożyłeś ten wniosek, więc musi go zatwierdzić ktoś inny. Administrator może zezwolić na samodzielne zatwierdzanie w ustawieniach wydatków."
+            "Ten wniosek pochodzi od Ciebie, więc musi go zatwierdzić ktoś inny. Administrator może zezwolić na samodzielne zatwierdzanie w ustawieniach wydatków."
         }
         Some("fi") => {
             "Teit tämän kululaskun itse, joten jonkun muun on hyväksyttävä se. Ylläpitäjä voi sallia omien kululaskujen hyväksymisen kohdan Kulut asetuksissa."
@@ -124,7 +124,7 @@ pub fn frozen_employee_text(lang: Option<&str>) -> &'static str {
             "L’employé d’une note de frais soumise ne peut plus être modifié. Refusez la note de frais et créez-en une nouvelle si elle est erronée."
         }
         Some("pl") => {
-            "Osoby we wniosku, który został złożony, nie można już zmienić. Odrzuć wniosek i utwórz nowy, jeśli jest błędny."
+            "W przesłanym wniosku nie można już zmienić pracownika. Jeśli wniosek jest błędny, odrzuć go i utwórz nowy."
         }
         Some("fi") => {
             "Hyväksyttäväksi lähetetyn kululaskun työntekijää ei voi enää vaihtaa. Jos kululasku on väärin, hylkää se ja tee uusi."

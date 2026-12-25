@@ -10,9 +10,9 @@ Ta część dotyczy agentów, których łączysz z zewnątrz. obop ma też włas
 
 **Agent** to wszystko, co działa w obop za pomocą tokenu agenta: klient MCP, taki jak Claude Desktop lub Cursor, skrypt wywołujący REST API albo wiersz poleceń. Agenci pracują na tych samych rekordach i za pomocą tych samych poleceń co ludzie. Bezpieczeństwo zapewniają cztery zasady.
 
-1. **Ograniczony zakres.** Token agenta zawiera listę grup uprawnień (jego _zakresy_). Może tylko zawęzić to, co wolno jego właścicielowi, nigdy tego nie poszerza. Prośba o grupę, której właściciel nie posiada, zostanie odrzucona.
-2. **Maskowanie.** Dane osobowe wracają jako tokeny zastępcze, takie jak `EMAIL_1`. Pola finansowe, kadrowe i należące do szczególnych kategorii danych są wstrzymane. Agent nadal może wnioskować o rekordach i przekazywać tokeny z powrotem, ale nigdy nie widzi prawdziwych wartości. Zobacz [Tokeny maskujące](/docs/agents/masking/).
-3. **Proponuj, nie zatwierdzaj.** Agent może uruchamiać zwykłe akcje w ramach swoich zakresów, ale w przypadku poleceń oznaczonych jako wymagające zatwierdzenia (na przykład księgowanie faktury, zwrot, publikacja i usunięcie rekordu) może jedynie _zaproponować_. Serwer zwraca identyfikator planu i niczego nie zmienia. Zatwierdza człowiek. Zobacz [Pętlę zatwierdzania](/docs/agents/approvals/).
+1. **Ograniczony zakres.** Token agenta zawiera listę grup uprawnień (jego _zakresy_). Może tylko zawęzić to, co wolno jego właścicielowi, nigdy tego nie poszerza. Prośba o grupę, której właściciel nie ma, zostanie odrzucona.
+2. **Maskowanie.** Dane osobowe wracają jako tokeny zastępcze, takie jak `EMAIL_1`. Pola z danymi finansowymi, kadrowymi i ze szczególnych kategorii są ukryte. Agent nadal może analizować rekordy i przekazywać tokeny z powrotem, ale nigdy nie widzi prawdziwych wartości. Zobacz [Tokeny maskujące](/docs/agents/masking/).
+3. **Proponuj, nie zatwierdzaj.** Agent może uruchamiać zwykłe akcje w ramach swoich zakresów, ale w przypadku poleceń oznaczonych jako wymagające zatwierdzenia (na przykład wystawienie faktury, zwrot pieniędzy, publikacja i usunięcie rekordu) może jedynie _zaproponować_. Serwer zwraca identyfikator planu i niczego nie zmienia. Zatwierdza człowiek. Zobacz [Pętlę zatwierdzania](/docs/agents/approvals/).
 4. **Jedne drzwi.** REST, MCP i CLI przechodzą przez jeden dyspozytor, więc agent ma dokładnie te same uprawnienia, maskowanie i zatwierdzanie niezależnie od sposobu połączenia.
 
 ## Trzy sposoby połączenia
@@ -33,8 +33,8 @@ Ta część dotyczy agentów, których łączysz z zewnątrz. obop ma też włas
 
 ## Co istnieje dziś, a czego jeszcze nie ma
 
-- Gotowe: tokeny o ograniczonym zakresie i ekran do ich tworzenia i odwoływania, maskowanie i przywracanie, plany zatwierdzania i skrzynka zatwierdzeń, MCP przez stdio i przez HTTP pod adresem `/mcp`, REST i CLI.
+- Gotowe: tokeny o ograniczonym zakresie i ekran do ich tworzenia i unieważniania, maskowanie i przywracanie, plany zatwierdzania i skrzynka zatwierdzeń, MCP przez stdio i przez HTTP pod adresem `/mcp`, REST i CLI.
 - Gotowe, ale wypróbowane tylko z naszym własnym klientem testowym i testami automatycznymi, nie z Claude Desktop, claude.ai ani Claude Code: logowanie w przeglądarce (OAuth) dla klientów MCP.
-- Jeszcze niegotowe: data wygaśnięcia, którą można ustawić dla tokenu agenta, i sposób, w jaki administrator odwoła token innej osoby. Każdy odwołuje własne w aplikacji _Dostosowanie_, w sekcji _Bezpieczeństwo, Tokeny agentów_; aplikacji połączonej przez logowanie w przeglądarce cofa się dostęp w aplikacji _Dostosowanie_, w sekcji _Bezpieczeństwo, Połączone aplikacje_.
+- Jeszcze niegotowe: data wygaśnięcia, którą można ustawić dla tokenu agenta, i sposób, w jaki administrator unieważni token innej osoby. Każdy unieważnia własne w aplikacji _Dostosowanie_, w sekcji _Bezpieczeństwo, Tokeny agentów_; dostęp aplikacji połączonej przez logowanie w przeglądarce można unieważnić w aplikacji _Dostosowanie_, w sekcji _Bezpieczeństwo, Połączone aplikacje_.
 
 Gotowe prompty i przepływy znajdziesz w [Przykładowych przepływach pracy](/docs/agents/workflows/), a gdy coś nie działa, zajrzyj do [Rozwiązywania problemów](/docs/agents/troubleshooting/).

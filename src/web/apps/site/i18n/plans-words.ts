@@ -90,7 +90,7 @@ export const PLAN_WORDS: Record<Locale, PlanWords> = {
     lead: "To propozycja, a nie oferta. Gdyby została przyjęta, można by się zarejestrować, wybrać plan, zapłacić i dostać własną instancję ze wszystkimi modułami oraz agentem, który pracuje tymi samymi poleceniami co Ty. Od Ciebie zależałoby, ile robi samodzielnie, od „Tylko odczyt” do „Pełny”, a każda proponowana przez niego zmiana czekałaby w Twojej skrzynce zatwierdzeń, chyba że ustawisz to inaczej.",
     note: "Proponowane ceny w euro za miesiąc, bez VAT. Dziś nic nie jest ustalone, oferowane ani naliczane. Limit AI to miesięczna górna granica w dolarach amerykańskich, ustawiona na kluczu instancji na serwerze pośredniczącym modeli prowadzonym przez SpaceCorps, i zaczyna się od nowa pierwszego dnia każdego miesiąca. Na ile tokenów wystarczy, zależy od modelu, a mocniejszy model zużywa go szybciej. Każdy plan miałby wszystkie moduły. Dedykowane serwery opisane wyżej są planowane niezależnie od tego i pozostają bez zmian. Kto hostuje obop samodzielnie, może używać własnego klucza AI bez żadnego planu.",
     period: "/miesiąc",
-    eur: (n) => `€${n}`,
+    eur: (n) => `${n}\u00a0€`,
     blurb: {
       solo: "Dla jednej małej firmy i jej pierwszego agenta.",
       team: "Więcej AI i mocniejszy model do trudniejszej pracy.",

@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Baza wiedzy"
-description = "Wiki: artykuły ułożone w drzewo przez artykuł nadrzędny, z obiegiem wersja robocza, opublikowane, zarchiwizowane, ustawieniem widoczności i tagami. Widoczność jest etykietą dla interfejsu i dla ludzi; platforma nie ma jeszcze uprawnień na poziomie wierszy, więc każdy z grupami Bazy wiedzy może czytać wszystkie artykuły."
-summary = "Wiki: artykuły w drzewie z obiegiem wersja robocza, opublikowany, zarchiwizowany, widocznością i tagami."
+description = "Wiki: artykuły ułożone w drzewo według artykułu nadrzędnego, w obiegu wersja robocza, opublikowany, zarchiwizowany, z ustawieniem widoczności i tagami. Widoczność to tylko oznaczenie dla interfejsu i użytkowników; platforma nie ma jeszcze uprawnień do pojedynczych rekordów, więc każdy z grupami Bazy wiedzy może czytać wszystkie artykuły."
+summary = "Wiki: drzewo artykułów w obiegu wersja robocza, opublikowany, zarchiwizowany, z widocznością i tagami."
 
 [labels.pl.model.knowledge_article]
 name = "Artykuł"
@@ -13,8 +13,8 @@ label = "Tytuł"
 description = "Tytuł artykułu"
 
 [labels.pl.model.knowledge_article.field.parent_id]
-label = "Element nadrzędny"
-description = "Artykuł, pod którym ten jest zagnieżdżony; puste dla artykułu najwyższego poziomu"
+label = "Artykuł nadrzędny"
+description = "Artykuł, pod którym znajduje się ten artykuł; puste dla artykułu na najwyższym poziomie"
 
 [labels.pl.model.knowledge_article.field.body]
 label = "Treść"
@@ -22,12 +22,12 @@ description = "Treść artykułu (Markdown)"
 
 [labels.pl.model.knowledge_article.field.visibility]
 label = "Widoczność"
-description = "Dla kogo przeznaczony jest artykuł: prywatne, przestrzeń robocza, publiczne"
+description = "Dla kogo jest artykuł: prywatny, dla przestrzeni roboczej, publiczny"
 
 [labels.pl.model.knowledge_article.field.visibility.options]
-private = "Prywatne"
-workspace = "Przestrzeń robocza"
-public = "Publiczne"
+private = "Prywatny"
+workspace = "Dla przestrzeni roboczej"
+public = "Publiczny"
 
 [labels.pl.model.knowledge_article.field.tags]
 label = "Tagi"
@@ -39,36 +39,36 @@ description = "Imię i nazwisko autora"
 
 [labels.pl.model.knowledge_article.field.sequence]
 label = "Kolejność"
-description = "Kolejność wśród artykułów tego samego poziomu, od najniższej"
+description = "Kolejność wśród artykułów tego samego poziomu, od najmniejszej liczby"
 
 [labels.pl.model.knowledge_article.field.published_on]
 label = "Data publikacji"
-description = "Dzień opublikowania artykułu (YYYY-MM-DD)"
+description = "Dzień opublikowania artykułu (RRRR-MM-DD)"
 
 [labels.pl.model.knowledge_article.field.state]
 label = "Status"
-description = "Status artykułu: wersja robocza, opublikowane, zarchiwizowane"
+description = "Status artykułu: wersja robocza, opublikowany, zarchiwizowany"
 
 [labels.pl.model.knowledge_article.field.state.options]
 draft = "Wersja robocza"
-published = "Opublikowane"
-archived = "Zarchiwizowane"
+published = "Opublikowany"
+archived = "Zarchiwizowany"
 
 [labels.pl.model.knowledge_article.action.publish]
 label = "Opublikuj"
 description = "Publikuje artykuł (tylko kierownik)"
-done = "Artykuł jest opublikowany"
+done = "Opublikowano artykuł"
 
 [labels.pl.model.knowledge_article.action.unpublish]
 label = "Cofnij publikację"
 description = "Przywraca artykuł do wersji roboczej"
-done = "Artykuł wrócił do szkicu"
+done = "Artykuł jest znów wersją roboczą"
 
 [labels.pl.model.knowledge_article.action.archive]
 label = "Archiwizuj"
 description = "Archiwizuje nieaktualny artykuł"
-confirm = "Zarchiwizować ten artykuł? Żaden krok go nie przywróci."
-done = "Artykuł jest zarchiwizowany"
+confirm = "Zarchiwizować ten artykuł? Nie będzie można go przywrócić."
+done = "Zarchiwizowano artykuł"
 
 [labels.pl.model.knowledge_article.section.article]
 label = "Artykuł"

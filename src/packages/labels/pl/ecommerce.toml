@@ -1,21 +1,21 @@
 [labels.pl.module]
 name = "Sklep internetowy"
-description = "Sklep internetowy: kategorie, oferty ze zdjęciami i tłumaczeniami, dostawa, kody rabatowe, stawki podatku i zamówienia. Serwer zdejmuje stan, stosuje rabaty i podatki i sam wycenia zamówienia. Płatność przelewem, kartą (Stripe Checkout) lub w trybie demo. Zwroty wymagają kierownika. Dane klientów nigdy nie są publiczne. Wymaga pakietu Produkty."
+description = "Sklep internetowy: kategorie, produkty ze zdjęciami i tłumaczeniami, dostawa, kody rabatowe, stawki podatku i zamówienia. Ceny, rabaty, podatki i stan magazynowy wylicza serwer. Płatność przelewem, kartą (Stripe Checkout) lub w trybie demo. Zwrot środków zatwierdza kierownik. Dane klientów nigdy nie są publiczne. Wymaga pakietu Produkty."
 
-summary = "Sklep internetowy: oferty, dostawa, kody rabatowe i zamówienia z witryny, z publiczną witryną sklepu przy włączonej stronie."
+summary = "Sklep internetowy: produkty, dostawa, kody rabatowe i zamówienia, z publiczną witryną sklepu po włączeniu strony publicznej."
 
 [labels.pl.model.ecommerce_category]
 name = "Kategoria"
 plural = "Kategorie"
-description = "Grupa pozycji wyświetlanych razem w sklepie"
+description = "Grupa produktów pokazywanych razem w sklepie"
 
 [labels.pl.model.ecommerce_category.field.name]
 label = "Nazwa"
 description = "Nazwa kategorii widoczna w sklepie"
 
 [labels.pl.model.ecommerce_category.field.slug]
-label = "Slug URL"
-description = "Część adresu URL kategorii, małe litery i myślniki"
+label = "Przyjazny adres URL"
+description = "Część adresu strony kategorii: małe litery i myślniki"
 
 [labels.pl.model.ecommerce_category.field.description]
 label = "Opis"
@@ -23,31 +23,31 @@ description = "Krótki tekst o kategorii"
 
 [labels.pl.model.ecommerce_category.field.sequence]
 label = "Kolejność"
-description = "Kolejność wśród kategorii, od najniższej"
+description = "Kolejność wśród kategorii, od najmniejszej liczby"
 
 [labels.pl.model.ecommerce_category.field.published]
-label = "Opublikowana"
+label = "Widoczna w sklepie"
 description = "Czy kategoria jest widoczna dla kupujących"
 
 [labels.pl.model.ecommerce_listing]
-name = "Pozycja w sklepie"
-plural = "Pozycje w sklepie"
-description = "Produkt w postaci, w jakiej pojawia się w sklepie internetowym"
+name = "Produkt w sklepie"
+plural = "Produkty w sklepie"
+description = "Produkt w takiej postaci, w jakiej widać go w sklepie internetowym"
 
 [labels.pl.model.ecommerce_listing.field.product_id]
 label = "Produkt"
-description = "Produkt sprzedawany online"
+description = "Produkt z kartoteki, który sprzedajesz w sklepie"
 
 [labels.pl.model.ecommerce_listing.field.title]
 label = "Tytuł"
-description = "Tytuł widoczny w sklepie"
+description = "Tytuł widoczny w sklepie; gdy go nie podasz, nazwa produktu"
 
 [labels.pl.model.ecommerce_listing.field.slug]
-label = "Slug URL"
-description = "Część adresu URL strony produktu, małe litery i myślniki"
+label = "Przyjazny adres URL"
+description = "Część adresu strony produktu: małe litery i myślniki"
 
 [labels.pl.model.ecommerce_listing.field.summary]
-label = "Podsumowanie"
+label = "Krótki opis"
 description = "Jedno lub dwa zdania widoczne na kartach produktów"
 
 [labels.pl.model.ecommerce_listing.field.description]
@@ -56,49 +56,49 @@ description = "Opis widoczny na stronie produktu, w formacie Markdown"
 
 [labels.pl.model.ecommerce_listing.field.category_id]
 label = "Kategoria"
-description = "Kategoria, w której wyświetlana jest pozycja"
+description = "Kategoria, w której widać produkt"
 
 [labels.pl.model.ecommerce_listing.field.price]
 label = "Cena"
-description = "Cena w sklepie z podatkiem (w jednostkach podrzędnych waluty, np. grosze)"
+description = "Cena w sklepie z podatkiem (w najmniejszych jednostkach waluty, np. groszach); gdy jej nie podasz, cena katalogowa produktu"
 
 [labels.pl.model.ecommerce_listing.field.compare_at_price]
 label = "Cena przed obniżką"
-description = "Poprzednia cena pokazywana jako przekreślona (w jednostkach podrzędnych waluty)"
+description = "Poprzednia cena, pokazywana jako przekreślona (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_listing.field.currency]
 label = "Waluta"
-description = "Kod waluty ISO 4217 cen, na przykład PLN; puste oznacza walutę sklepu z ustawień instancji"
+description = "Waluta cen jako kod ISO 4217, na przykład PLN; puste oznacza walutę sklepu z ustawień instancji"
 
 [labels.pl.model.ecommerce_listing.field.sku]
 label = "SKU"
-description = "Kod magazynowy (SKU) widoczny na stronie produktu"
+description = "Kod magazynowy (SKU) widoczny na stronie produktu; gdy go nie podasz, SKU produktu z kartoteki"
 
 [labels.pl.model.ecommerce_listing.field.stock_policy]
 label = "Gdy brak towaru"
-description = "Co dzieje się po wyczerpaniu zapasu: zawsze dostępne, blokuj przy braku, zezwalaj na zaległe zamówienia"
+description = "Co się dzieje, gdy towar się skończy: zawsze dostępny, wstrzymanie sprzedaży lub zamówienia mimo braku"
 
 [labels.pl.model.ecommerce_listing.field.stock_policy.options]
-always_available = "Zawsze dostępne"
-block_when_out = "Blokuj przy braku"
-allow_backorder = "Zezwalaj na zaległe zamówienia"
+always_available = "Zawsze dostępny"
+block_when_out = "Wstrzymaj sprzedaż"
+allow_backorder = "Przyjmuj zamówienia mimo braku"
 
 [labels.pl.model.ecommerce_listing.field.stock_quantity]
 label = "Stan magazynowy"
-description = "Liczba sztuk na stanie, razem z regułą magazynową. Każde zamówienie zdejmuje sztuki przy składaniu, a anulowane, wygasłe lub zwrócone je przywraca; popraw ręcznie po inwentaryzacji"
+description = "Liczba sztuk na stanie, używana razem z ustawieniem „Gdy brak towaru”. Każde zamówienie zdejmuje sztuki ze stanu przy składaniu, a anulowane, wygasłe lub zwrócone je przywraca; po inwentaryzacji popraw stan ręcznie"
 
 [labels.pl.model.ecommerce_listing.field.published]
-label = "Opublikowana"
-description = "Czy pozycja jest widoczna dla kupujących"
+label = "Widoczny w sklepie"
+description = "Czy produkt jest widoczny dla kupujących"
 
 [labels.pl.model.ecommerce_listing_translation]
-name = "Tłumaczenie pozycji"
-plural = "Tłumaczenia pozycji"
-description = "Pozycja przetłumaczona na inny język"
+name = "Tłumaczenie produktu"
+plural = "Tłumaczenia produktów"
+description = "Teksty produktu w sklepie przetłumaczone na inny język"
 
 [labels.pl.model.ecommerce_listing_translation.field.listing_id]
-label = "Pozycja w sklepie"
-description = "Pozycja, którą tłumaczy ten wpis"
+label = "Produkt w sklepie"
+description = "Produkt, którego dotyczy to tłumaczenie"
 
 [labels.pl.model.ecommerce_listing_translation.field.lang]
 label = "Język"
@@ -118,8 +118,8 @@ label = "Tytuł"
 description = "Przetłumaczony tytuł"
 
 [labels.pl.model.ecommerce_listing_translation.field.summary]
-label = "Podsumowanie"
-description = "Przetłumaczony tekst karty"
+label = "Krótki opis"
+description = "Przetłumaczony tekst na karcie produktu"
 
 [labels.pl.model.ecommerce_listing_translation.field.description]
 label = "Opis"
@@ -127,12 +127,12 @@ description = "Przetłumaczony opis w formacie Markdown"
 
 [labels.pl.model.ecommerce_listing_translation.field.published]
 label = "Opublikowane"
-description = "Czy tłumaczenie jest wyświetlane; jest dostępne tylko, gdy jego pozycja jest opublikowana"
+description = "Czy tłumaczenie jest pokazywane; można je otworzyć tylko wtedy, gdy produkt jest widoczny w sklepie"
 
 [labels.pl.model.ecommerce_shipping_method]
-name = "Metoda dostawy"
-plural = "Metody dostawy"
-description = "Sposób dostarczania zamówień wraz z ceną"
+name = "Sposób dostawy"
+plural = "Sposoby dostawy"
+description = "Sposób dostarczania zamówień i jego cena"
 
 [labels.pl.model.ecommerce_shipping_method.field.name]
 label = "Nazwa"
@@ -144,24 +144,24 @@ description = "Przewoźnik realizujący dostawę, na przykład DHL"
 
 [labels.pl.model.ecommerce_shipping_method.field.price]
 label = "Cena"
-description = "Cena dostawy (w jednostkach podrzędnych waluty)"
+description = "Cena dostawy (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_shipping_method.field.free_over]
 label = "Darmowa dostawa od"
-description = "Wartość zamówienia, powyżej której dostawa jest darmowa (w jednostkach podrzędnych waluty); puste oznacza nigdy"
+description = "Wartość zamówienia, powyżej której dostawa jest darmowa (w najmniejszych jednostkach waluty); puste oznacza, że nigdy"
 
 [labels.pl.model.ecommerce_shipping_method.field.delivery_days]
-label = "Dni dostawy"
-description = "Zwykła liczba dni do dostawy"
+label = "Czas dostawy (dni)"
+description = "Po ilu dniach zwykle dociera przesyłka"
 
 [labels.pl.model.ecommerce_shipping_method.field.active]
-label = "Aktywna"
-description = "Czy kupujący mogą ją wybrać"
+label = "Aktywny"
+description = "Czy kupujący mogą go wybrać"
 
 [labels.pl.model.ecommerce_discount_code]
 name = "Kod rabatowy"
 plural = "Kody rabatowe"
-description = "Kod wpisywany przez kupującego przy zamówieniu w celu uzyskania obniżki"
+description = "Kod, który kupujący wpisuje przy składaniu zamówienia, aby zapłacić mniej"
 
 [labels.pl.model.ecommerce_discount_code.field.code]
 label = "Kod"
@@ -169,172 +169,172 @@ description = "Kod wpisywany przez kupujących, na przykład WIOSNA10"
 
 [labels.pl.model.ecommerce_discount_code.field.kind]
 label = "Rodzaj"
-description = "Rodzaj obniżki: procentowy lub stała kwota"
+description = "Rodzaj obniżki: procentowa lub kwotowa"
 
 [labels.pl.model.ecommerce_discount_code.field.kind.options]
-percent = "Procentowy"
-fixed = "Stała kwota"
+percent = "Procentowa"
+fixed = "Kwotowa"
 
 [labels.pl.model.ecommerce_discount_code.field.value]
 label = "Wartość"
-description = "Obniżka: punkty bazowe dla procentowej (1000 to 10,00 procent), jednostki podrzędne waluty dla stałej kwoty"
+description = "Wysokość obniżki: procentowa w punktach bazowych (1000 to 10,00%), kwotowa w najmniejszych jednostkach waluty"
 
 [labels.pl.model.ecommerce_discount_code.field.starts_on]
-label = "Data rozpoczęcia"
-description = "Pierwszy dzień obowiązywania kodu (YYYY-MM-DD)"
+label = "Obowiązuje od"
+description = "Pierwszy dzień obowiązywania kodu (RRRR-MM-DD)"
 
 [labels.pl.model.ecommerce_discount_code.field.ends_on]
-label = "Data zakończenia"
-description = "Ostatni dzień obowiązywania kodu (YYYY-MM-DD)"
+label = "Obowiązuje do"
+description = "Ostatni dzień obowiązywania kodu (RRRR-MM-DD)"
 
 [labels.pl.model.ecommerce_discount_code.field.max_uses]
-label = "Maks. liczba użyć"
+label = "Limit użyć"
 description = "Ile razy łącznie można użyć kodu; puste oznacza bez limitu"
 
 [labels.pl.model.ecommerce_discount_code.field.used_count]
 label = "Liczba użyć"
-description = "Ile razy został użyty. Sklep zlicza użycie przy złożeniu zamówienia i oddaje je, gdy zamówienie zostanie anulowane lub nigdy nie opłacone"
+description = "Ile razy użyto kodu. Sklep zlicza użycie przy składaniu zamówienia i cofa je, gdy zamówienie zostanie anulowane lub nieopłacone"
 
 [labels.pl.model.ecommerce_discount_code.field.minimum_order]
-label = "Minimalne zamówienie"
-description = "Najniższa wartość zamówienia, do której stosuje się kod (w jednostkach podrzędnych waluty)"
+label = "Minimalna wartość zamówienia"
+description = "Najniższa wartość zamówienia, przy której kod działa (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_discount_code.field.active]
 label = "Aktywny"
-description = "Czy kod można użyć"
+description = "Czy kodu można używać"
 
 [labels.pl.model.ecommerce_order]
-name = "Zamówienie online"
-plural = "Zamówienia online"
-description = "Zamówienie złożone online"
+name = "Zamówienie internetowe"
+plural = "Zamówienia internetowe"
+description = "Zamówienie złożone w sklepie internetowym"
 
 [labels.pl.model.ecommerce_order.guard]
-message = "Dostarczonego, anulowanego lub zwróconego zamówienia nie można zmienić, z wyjątkiem kontaktu i numeru przesyłki."
+message = "Zamówienia dostarczonego, anulowanego lub ze zwrotem środków nie można zmienić; można zmienić tylko kontrahenta i numer przesyłki."
 
 [labels.pl.model.ecommerce_order.field.number]
 label = "Numer"
-description = "Numer zamówienia widoczny dla kupującego. Dowolny tekst: pakiety nie generują numeracji; publiczny proces zamówienia tworzy numer losowy"
+description = "Numer zamówienia widoczny dla kupującego. Dowolny tekst: pakiety nie nadają numerów kolejnych, a sklep publiczny losuje numer przy składaniu zamówienia"
 
 [labels.pl.model.ecommerce_order.field.customer_email]
 label = "E-mail klienta"
 description = "Adres e-mail kupującego"
 
 [labels.pl.model.ecommerce_order.field.customer_name]
-label = "Nazwa klienta"
+label = "Imię i nazwisko klienta"
 description = "Imię i nazwisko kupującego"
 
 [labels.pl.model.ecommerce_order.field.customer_id]
-label = "Klient"
-description = "Pasujący kontakt, gdy kupujący jest znany"
+label = "Kontrahent"
+description = "Odpowiadający kontrahent, gdy kupujący jest już znany"
 
 [labels.pl.model.ecommerce_order.field.shipping_address]
 label = "Adres dostawy"
-description = "Adres, pod który dostarczane jest zamówienie"
+description = "Adres, pod który trafi zamówienie"
 
 [labels.pl.model.ecommerce_order.field.billing_address]
 label = "Adres rozliczeniowy"
-description = "Adres rozliczeniowy, gdy różni się od adresu dostawy"
+description = "Adres rozliczeniowy, jeśli jest inny niż adres dostawy"
 
 [labels.pl.model.ecommerce_order.field.shipping_method_id]
-label = "Metoda dostawy"
+label = "Sposób dostawy"
 description = "Wybrany sposób dostawy"
 
 [labels.pl.model.ecommerce_order.field.discount_code_id]
 label = "Kod rabatowy"
-description = "Użyty kod rabatowy, jeśli jest"
+description = "Użyty kod rabatowy, jeśli jakiś podano"
 
 [labels.pl.model.ecommerce_order.field.placed_on]
 label = "Data złożenia"
-description = "Dzień złożenia zamówienia (YYYY-MM-DD)"
+description = "Dzień złożenia zamówienia (RRRR-MM-DD)"
 
 [labels.pl.model.ecommerce_order.field.currency]
 label = "Waluta"
 description = "Kod waluty ISO 4217, na przykład PLN"
 
 [labels.pl.model.ecommerce_order.field.subtotal]
-label = "Suma częściowa"
-description = "Suma pozycji po cenach ofert (najmniejsza jednostka waluty, wyliczana przez sklep przy zamówieniu)"
+label = "Wartość produktów"
+description = "Suma pozycji po cenach sklepowych (w najmniejszych jednostkach waluty, wylicza ją sklep przy składaniu zamówienia)"
 
 [labels.pl.model.ecommerce_order.field.discount_total]
-label = "Rabat razem"
-description = "Obniżka z kodu rabatowego (w jednostkach podrzędnych waluty)"
+label = "Łączny rabat"
+description = "Obniżka z kodu rabatowego (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_order.field.shipping_total]
 label = "Koszt dostawy"
-description = "Opłata za dostawę (w jednostkach podrzędnych waluty)"
+description = "Opłata za dostawę (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_order.field.tax_total]
 label = "Kwota podatku"
-description = "Cały podatek zamówienia: część zawarta w cenach i część doliczona (najmniejsza jednostka waluty)"
+description = "Cały podatek od zamówienia: część zawarta w cenach i część doliczona (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_order.field.total]
 label = "Razem"
-description = "Kwota płacona przez klienta: pozycje minus rabat plus dostawa plus doliczony podatek (najmniejsza jednostka waluty)"
+description = "Kwota, którą płaci kupujący: pozycje minus rabat plus dostawa plus doliczony podatek (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_order.field.payment_reference]
-label = "Referencja płatności"
-description = "Referencja od operatora płatności; nigdy numer karty"
+label = "Numer referencyjny płatności"
+description = "Numer nadany przez operatora płatności; nigdy numer karty"
 
 [labels.pl.model.ecommerce_order.field.tracking_reference]
 label = "Numer przesyłki"
-description = "Numer śledzenia przesyłki u przewoźnika"
+description = "Numer do śledzenia przesyłki u przewoźnika"
 
 [labels.pl.model.ecommerce_order.field.access_token]
 label = "Token dostępu"
-description = "Tajny token linku, dzięki któremu kupujący, który złożył zamówienie publicznie, widzi stronę potwierdzenia. Nie można go odczytać ponownie"
+description = "Tajny token w linku, dzięki któremu osoba, która złożyła zamówienie w sklepie publicznym, widzi stronę potwierdzenia. Nikt nie może go odczytać"
 
 [labels.pl.model.ecommerce_order.field.state]
 label = "Status"
-description = "Status realizacji: oczekujące, opłacone, nadane, dostarczone, anulowane, zwrócone"
+description = "Status realizacji: oczekujące, opłacone, wysłane, dostarczone, anulowane, zwrot środków"
 
 [labels.pl.model.ecommerce_order.field.state.options]
 pending = "Oczekujące"
 paid = "Opłacone"
-shipped = "Nadane"
+shipped = "Wysłane"
 delivered = "Dostarczone"
 cancelled = "Anulowane"
-refunded = "Zwrócone"
+refunded = "Zwrot środków"
 
 [labels.pl.model.ecommerce_order.action.mark_paid]
 label = "Oznacz jako opłacone"
-description = "Płatność wpłynęła"
-done = "Oznaczono jako zapłacone"
+description = "Odnotowuje, że płatność wpłynęła"
+done = "Oznaczono jako opłacone"
 
 [labels.pl.model.ecommerce_order.action.ship]
-label = "Nadaj"
-description = "Paczka została przekazana przewoźnikowi"
-confirm = "Oznaczyć to zamówienie jako wysłane? Najpierw dodaj numer przesyłki, jeśli jest."
-done = "Wysłano"
+label = "Oznacz jako wysłane"
+description = "Odnotowuje, że paczkę przekazano przewoźnikowi"
+confirm = "Oznaczyć to zamówienie jako wysłane? Jeśli jest numer przesyłki, dodaj go najpierw."
+done = "Oznaczono jako wysłane"
 
 [labels.pl.model.ecommerce_order.action.deliver]
-label = "Potwierdź doręczenie"
-description = "Paczka dotarła do kupującego"
-done = "Dostarczono"
+label = "Oznacz jako dostarczone"
+description = "Odnotowuje, że paczka dotarła do kupującego"
+done = "Oznaczono jako dostarczone"
 
 [labels.pl.model.ecommerce_order.action.cancel]
-label = "Anuluj"
-description = "Anuluje zamówienie, które nigdy nie zostało opłacone"
-confirm = "Anulować to zamówienie? Jego zapas wraca do ofert i nie będzie można go już zmienić."
+label = "Anuluj zamówienie"
+description = "Anuluje zamówienie, którego nie opłacono"
+confirm = "Anulować to zamówienie? Towar wróci na stan w sklepie, a zamówienia nie będzie można już zmienić."
 
 [labels.pl.model.ecommerce_order.action.refund]
 label = "Zwróć środki"
 description = "Zwraca pieniądze za opłacone, niedostarczone zamówienie (tylko kierownik)"
-confirm = "Zwrócić pieniądze za to zamówienie? Pieniądze wracają do kupującego, a zapas do ofert."
-done = "Zwrócono"
+confirm = "Zwrócić środki za to zamówienie? Pieniądze wrócą do kupującego, a towar na stan w sklepie."
+done = "Zwrócono środki"
 
 [labels.pl.model.ecommerce_order.action.refund_delivered]
-label = "Zwróć środki po dostawie"
+label = "Zwróć środki"
 description = "Zwraca pieniądze za dostarczone zamówienie, na przykład po zwrocie towaru (tylko kierownik)"
-confirm = "Zwrócić pieniądze za to dostarczone zamówienie? Pieniądze wracają do kupującego; towar nie wraca na półkę."
-done = "Zwrócono"
+confirm = "Zwrócić środki za to dostarczone zamówienie? Pieniądze wrócą do kupującego, ale towar nie wróci na stan."
+done = "Zwrócono środki"
 
 [labels.pl.model.ecommerce_order_line]
 name = "Pozycja zamówienia"
 plural = "Pozycje zamówienia"
-description = "Jedna pozycja produktowa zamówienia internetowego"
+description = "Jedna pozycja zamówienia internetowego"
 
 [labels.pl.model.ecommerce_order_line.guard]
-message = "Pozycji dostarczonego, anulowanego lub zwróconego zamówienia nie można zmienić."
+message = "Pozycji zamówienia dostarczonego, anulowanego lub ze zwrotem środków nie można zmienić."
 
 [labels.pl.model.ecommerce_order_line.field.order_id]
 label = "Zamówienie"
@@ -345,8 +345,8 @@ label = "Produkt"
 description = "Zamówiony produkt"
 
 [labels.pl.model.ecommerce_order_line.field.listing_id]
-label = "Pozycja w sklepie"
-description = "Pozycja sklepu, z której zamówiono"
+label = "Produkt w sklepie"
+description = "Produkt w sklepie, z którego strony złożono zamówienie"
 
 [labels.pl.model.ecommerce_order_line.field.description]
 label = "Opis"
@@ -358,40 +358,40 @@ description = "Zamówiona liczba sztuk"
 
 [labels.pl.model.ecommerce_order_line.field.unit_price]
 label = "Cena jednostkowa"
-description = "Cena za sztukę z podatkiem (w jednostkach podrzędnych waluty)"
+description = "Cena za sztukę z podatkiem (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_order_line.field.subtotal]
-label = "Suma częściowa"
-description = "Suma pozycji (w jednostkach podrzędnych waluty, wpisywana, nie obliczana)"
+label = "Wartość"
+description = "Wartość pozycji (w najmniejszych jednostkach waluty, wpisywana, nie obliczana)"
 
 [labels.pl.model.ecommerce_listing.field.image]
-label = "Obraz"
-description = "Główne zdjęcie produktu (PNG, JPEG, WebP lub GIF, do 5 MiB; przy wysyłaniu kodowane ponownie, bez metadanych)"
+label = "Zdjęcie"
+description = "Główne zdjęcie produktu (PNG, JPEG, WebP lub GIF, do 5 MiB; przy przesyłaniu jest kodowane ponownie, a metadane są usuwane)"
 
 [labels.pl.model.ecommerce_listing.field.image_alt]
-label = "Opis obrazu"
+label = "Opis zdjęcia"
 description = "Tekst opisujący główne zdjęcie dla osób, które go nie widzą"
 
 [labels.pl.model.ecommerce_listing_image]
-name = "Zdjęcie oferty"
-plural = "Zdjęcia oferty"
-description = "Dodatkowe zdjęcie oferty do galerii"
+name = "Zdjęcie produktu"
+plural = "Zdjęcia produktów"
+description = "Dodatkowe zdjęcie produktu do galerii"
 
 [labels.pl.model.ecommerce_listing_image.field.listing_id]
-label = "Oferta"
-description = "Oferta, do której należy zdjęcie; jest widoczne tylko, gdy oferta jest opublikowana"
+label = "Produkt w sklepie"
+description = "Produkt, do którego należy zdjęcie; widać je tylko wtedy, gdy produkt jest widoczny w sklepie"
 
 [labels.pl.model.ecommerce_listing_image.field.image]
-label = "Obraz"
+label = "Zdjęcie"
 description = "Zdjęcie (PNG, JPEG, WebP lub GIF, do 5 MiB)"
 
 [labels.pl.model.ecommerce_listing_image.field.alt]
-label = "Opis"
+label = "Opis zdjęcia"
 description = "Tekst opisujący zdjęcie dla osób, które go nie widzą"
 
 [labels.pl.model.ecommerce_listing_image.field.sequence]
 label = "Kolejność"
-description = "Kolejność w galerii, najmniejsza pierwsza"
+description = "Kolejność w galerii, od najmniejszej liczby"
 
 [labels.pl.model.ecommerce_listing_image.field.published]
 label = "Opublikowane"
@@ -403,49 +403,49 @@ description = "Ile razy jeden klient (według adresu e-mail) może użyć kodu; 
 
 [labels.pl.model.ecommerce_discount_code.field.category_id]
 label = "Kategoria"
-description = "Tylko oferty z tej kategorii dostają rabat; puste oznacza całe zamówienie"
+description = "Obniżka obejmuje tylko produkty z tej kategorii; puste oznacza całe zamówienie"
 
 [labels.pl.model.ecommerce_discount_use]
 name = "Użycie kodu"
-plural = "Użycia kodu"
-description = "Ile razy jeden klient użył jednego kodu rabatowego (klient jest zapisany jako skrót, nigdy jako adres e-mail)"
+plural = "Użycia kodów"
+description = "Ile razy jeden klient użył jednego kodu rabatowego (klienta zapisuje się jako skrót, nigdy jako adres e-mail)"
 
 [labels.pl.model.ecommerce_discount_use.field.code_id]
-label = "Kod"
-description = "Kod rabatowy"
+label = "Kod rabatowy"
+description = "Kod, którego dotyczy licznik"
 
 [labels.pl.model.ecommerce_discount_use.field.customer_hash]
 label = "Skrót klienta"
-description = "Skrót adresu e-mail klienta, aby sprawdzać limit na klienta bez przechowywania adresu"
+description = "Skrót adresu e-mail klienta; pozwala sprawdzać limit na klienta bez przechowywania adresu"
 
 [labels.pl.model.ecommerce_discount_use.field.count]
-label = "Użycia"
+label = "Liczba użyć"
 description = "Dotychczasowe użycia"
 
 [labels.pl.model.ecommerce_tax_rate]
 name = "Stawka podatku"
 plural = "Stawki podatku"
-description = "Stawka podatku stosowana przez sklep do ofert, liczona na serwerze"
+description = "Stawka podatku, którą sklep stosuje do produktów; wylicza ją serwer"
 
 [labels.pl.model.ecommerce_tax_rate.field.name]
 label = "Nazwa"
 description = "Nazwa widoczna na zamówieniu, na przykład VAT"
 
 [labels.pl.model.ecommerce_tax_rate.field.rate_bp]
-label = "Stawka (punkty bazowe)"
-description = "Stawka w punktach bazowych: 1900 to 19,00 procent"
+label = "Stawka"
+description = "Stawka w punktach bazowych: 1900 to 19,00%"
 
 [labels.pl.model.ecommerce_tax_rate.field.country]
 label = "Kraj"
-description = "Dwuliterowy kod kraju (np. DE) adresu dostawy, którego dotyczy stawka; puste oznacza każdy kraj bez własnej stawki"
+description = "Dwuliterowy kod kraju dostawy (np. DE), którego dotyczy stawka; puste oznacza każdy kraj bez własnej stawki"
 
 [labels.pl.model.ecommerce_tax_rate.field.category_id]
 label = "Kategoria"
-description = "Tylko oferty z tej kategorii; puste oznacza każdą ofertę (i dostawę)"
+description = "Tylko produkty z tej kategorii; puste oznacza wszystkie produkty (i dostawę)"
 
 [labels.pl.model.ecommerce_tax_rate.field.included]
 label = "Zawarty w cenach"
-description = "Czy ceny ofert zawierają już ten podatek (zwykłe w UE). Jeśli nie, podatek jest doliczany przy zamówieniu"
+description = "Czy ceny w sklepie zawierają już ten podatek (tak jest zwykle w UE). Jeśli nie, podatek jest doliczany przy składaniu zamówienia"
 
 [labels.pl.model.ecommerce_tax_rate.field.active]
 label = "Aktywna"
@@ -453,31 +453,31 @@ description = "Czy stawka jest stosowana"
 
 [labels.pl.model.ecommerce_order.field.discount_code]
 label = "Użyty kod rabatowy"
-description = "Kod wpisany przez klienta, tak jak widnieje na zamówieniu"
+description = "Kod wpisany przez kupującego, w takiej postaci, w jakiej widać go na zamówieniu"
 
 [labels.pl.model.ecommerce_order.field.discount_use_id]
-label = "Użycie na klienta"
-description = "Licznik użyć na klienta, który zużyło to zamówienie, aby móc go zwrócić"
+label = "Użycie kodu"
+description = "Licznik użyć kodu przez klienta, do którego doliczono to zamówienie, aby można było cofnąć użycie"
 
 [labels.pl.model.ecommerce_order.field.country]
 label = "Kraj"
 description = "Dwuliterowy kod kraju adresu dostawy, który decyduje o stawce podatku"
 
 [labels.pl.model.ecommerce_order.field.tax_summary]
-label = "Pozycje podatku"
-description = "Pozycje podatku zamówienia w JSON: nazwa, stawka w punktach bazowych, czy zawarta w cenach, kwota"
+label = "Zestawienie podatków"
+description = "Podatki na zamówieniu w formacie JSON: nazwa, stawka w punktach bazowych, czy zawarty w cenach, kwota"
 
 [labels.pl.model.ecommerce_order.field.stock_returned]
-label = "Stan zwrócony"
-description = "Ustawiane, gdy sztuki z anulowanego, wygasłego lub zwróconego zamówienia wróciły na oferty, aby stało się to tylko raz"
+label = "Towar wrócił na stan"
+description = "Zaznaczane, gdy sztuki z anulowanego, wygasłego lub zwróconego zamówienia wróciły na stan w sklepie, aby stało się to tylko raz"
 
 [labels.pl.model.ecommerce_order.field.reserved_until]
-label = "Stan zarezerwowany do"
-description = "Czas Unix, do którego nieopłacone zamówienie rezerwuje stan; potem jest anulowane, a stan wraca"
+label = "Rezerwacja towaru do"
+description = "Czas Unix, do którego nieopłacone zamówienie rezerwuje towar; potem zamówienie jest anulowane, a towar wraca na stan"
 
 [labels.pl.model.ecommerce_order.field.payment_method]
 label = "Sposób płatności"
-description = "Wybrany sposób płatności: manual (przelew lub faktura), stripe (karta) lub fake (demo)"
+description = "Wybrany sposób płatności: przelew lub faktura, karta (Stripe) lub tryb demo"
 
 [labels.pl.model.ecommerce_order.field.payment_method.options]
 manual = "Przelew lub faktura"
@@ -486,32 +486,32 @@ fake = "Demo (bez pieniędzy)"
 
 [labels.pl.model.ecommerce_order_line.field.discount_amount]
 label = "Rabat"
-description = "Część rabatu zamówienia przypadająca na tę pozycję (najmniejsza jednostka waluty)"
+description = "Część rabatu zamówienia przypadająca na tę pozycję (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_order_line.field.tax_name]
-label = "Podatek"
-description = "Nazwa podatku zastosowanego do tej pozycji"
+label = "Nazwa podatku"
+description = "Nazwa podatku naliczonego od tej pozycji"
 
 [labels.pl.model.ecommerce_order_line.field.tax_rate_bp]
-label = "Stawka podatku (pb)"
+label = "Stawka podatku"
 description = "Stawka podatku tej pozycji w punktach bazowych"
 
 [labels.pl.model.ecommerce_order_line.field.tax_amount]
 label = "Kwota podatku"
-description = "Podatek od tej pozycji, zawarty w cenach lub doliczony (najmniejsza jednostka waluty)"
+description = "Podatek od tej pozycji, zawarty w cenach lub doliczony (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_payment]
 name = "Płatność"
 plural = "Płatności"
-description = "Płatność za zamówienie internetowe: który operator, jego numer, kwota i co się z nią stało. Sklep nigdy nie widzi danych karty"
+description = "Płatność za zamówienie internetowe: operator, numer u operatora, kwota i wynik. Sklep nigdy nie widzi danych karty"
 
 [labels.pl.model.ecommerce_payment.field.order_id]
 label = "Zamówienie"
-description = "Opłacane zamówienie"
+description = "Zamówienie, za które jest płatność"
 
 [labels.pl.model.ecommerce_payment.field.provider]
 label = "Operator"
-description = "Kto przyjmuje płatność: manual (przelew lub faktura), stripe (Stripe Checkout) lub fake (lokalne demo)"
+description = "Kto przyjmuje płatność: przelew lub faktura, Stripe Checkout lub lokalne demo"
 
 [labels.pl.model.ecommerce_payment.field.provider.options]
 manual = "Przelew lub faktura"
@@ -519,16 +519,16 @@ stripe = "Karta (Stripe)"
 fake = "Demo (bez pieniędzy)"
 
 [labels.pl.model.ecommerce_payment.field.external_id]
-label = "Numer operatora"
-description = "Numer operatora dla tej płatności, na przykład identyfikator sesji Stripe Checkout. Nigdy numer karty"
+label = "Numer u operatora"
+description = "Numer nadany tej płatności przez operatora, na przykład identyfikator sesji Stripe Checkout. Nigdy numer karty"
 
 [labels.pl.model.ecommerce_payment.field.checkout_url]
 label = "Strona płatności"
-description = "Gdzie klient płaci; zapisane, aby strona płatności mogła tam odesłać, dopóki płatność jest otwarta"
+description = "Adres, pod którym płaci kupujący; zapisany, aby można było tam wrócić, dopóki płatność jest otwarta"
 
 [labels.pl.model.ecommerce_payment.field.state]
 label = "Status"
-description = "Status płatności: otwarta (czeka na klienta), udana, nieudana, wygasła, anulowana, zwrócona"
+description = "Status płatności: otwarta (czeka na kupującego), udana, nieudana, wygasła, anulowana, zwrócona"
 
 [labels.pl.model.ecommerce_payment.field.state.options]
 open = "Otwarta"
@@ -540,39 +540,39 @@ refunded = "Zwrócona"
 
 [labels.pl.model.ecommerce_payment.field.amount]
 label = "Kwota"
-description = "Kwota do zapłaty, ustalona przez serwer na podstawie zamówienia (najmniejsza jednostka waluty)"
+description = "Kwota do zapłaty, ustalona przez serwer na podstawie zamówienia (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_payment.field.currency]
 label = "Waluta"
-description = "Kod waluty ISO 4217 kwoty"
+description = "Waluta kwoty jako kod ISO 4217"
 
 [labels.pl.model.ecommerce_payment.field.refund_id]
 label = "Numer zwrotu"
-description = "Numer zwrotu u operatora, gdy płatność zostanie zwrócona"
+description = "Numer nadany zwrotowi środków przez operatora"
 
 [labels.pl.model.ecommerce_payment.field.refunded_amount]
 label = "Zwrócona kwota"
-description = "Kwota zwrócona klientowi (najmniejsza jednostka waluty)"
+description = "Kwota zwrócona kupującemu (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.ecommerce_payment.field.event_ids]
-label = "Zastosowane zdarzenia"
-description = "Identyfikatory zdarzeń operatora już zastosowanych, w JSON, aby powtórzone powiadomienie nic nie zmieniało"
+label = "Identyfikatory zdarzeń"
+description = "Identyfikatory już uwzględnionych zdarzeń operatora w formacie JSON, aby powtórzone powiadomienie niczego nie zmieniało"
 
 [labels.pl.model.ecommerce_payment.action.mark_failed]
 label = "Oznacz jako nieudaną"
-description = "Operator zgłasza, że płatność się nie powiodła"
+description = "Odnotowuje zgłoszenie operatora, że płatność się nie powiodła"
 confirm = "Oznaczyć tę płatność jako nieudaną?"
 
 [labels.pl.model.ecommerce_payment.action.cancel]
 label = "Anuluj"
-description = "Przestań czekać na tę płatność"
+description = "Kończy oczekiwanie na tę płatność"
 confirm = "Przestać czekać na tę płatność?"
 
 [labels.pl.model.ecommerce_listing.section.in_the_shop]
 label = "W sklepie"
 
 [labels.pl.model.ecommerce_listing.section.stock]
-label = "Zapas"
+label = "Stan magazynowy"
 
 [labels.pl.model.ecommerce_listing.section.product_page]
 label = "Strona produktu"
@@ -593,7 +593,7 @@ label = "Kwoty"
 label = "Płatność"
 
 [labels.pl.model.ecommerce_order.section.checkout_record]
-label = "Zapis transakcji"
+label = "Szczegóły transakcji"
 
 [labels.pl.model.ecommerce_listing.filter.in_the_shop]
 label = "W sklepie"

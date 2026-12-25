@@ -190,7 +190,7 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 3 | sale order | Verkaufsauftrag | commande client | zamówienie sprzedaży | myyntitilaus | försäljningsorder | pedido de venta |
 | 4 | invoice | Rechnung | facture | faktura | lasku | faktura | factura |
 | 5 | credit note | Gutschrift | avoir | faktura korygująca | hyvityslasku | kreditfaktura | nota de crédito |
-| 6 | contact | Kontakt | contact | kontakt | yhteystieto | kontakt | contacto |
+| 6 | contact | Kontakt | contact | kontrahent (kontakt: an address of an e-mail list) | yhteystieto | kontakt | contacto |
 | 7 | party (person or organisation) | Geschäftspartner | tiers | kontrahent | osapuoli | part | tercero |
 | 8 | customer | Kunde | client | klient | asiakas | kund | cliente |
 | 9 | vendor | Lieferant | fournisseur | dostawca | toimittaja | leverantör | proveedor |
@@ -229,7 +229,7 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 42 | filter | Filter | filtre | filtr | suodatin | filter | filtro |
 | 43 | favorite (saved search) | Favorit | favori | ulubione | suosikki | favorit | favorito |
 | 44 | group by | Gruppieren nach | regrouper par | grupuj według | ryhmittele | gruppera efter | agrupar por |
-| 45 | customize | Anpassen | personnaliser | dostosuj | mukauta | anpassa | personalizar |
+| 45 | customize | Anpassen | personnaliser | dostosuj; the app: Dostosowanie | mukauta | anpassa | personalizar |
 | 46 | theme | Erscheinungsbild | thème | motyw | teema | tema | tema |
 | 47 | sign in / sign out | anmelden / abmelden | se connecter / se déconnecter | zaloguj się / wyloguj się | kirjaudu sisään / kirjaudu ulos | logga in / logga ut | iniciar sesión / cerrar sesión |
 | 48 | account | Konto | compte | konto | tili | konto | cuenta |
@@ -247,7 +247,7 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 59 | journal (accounting) | Journal | journal | dziennik | päiväkirja | verifikationsserie | diario |
 | 60 | expense | Ausgabe | note de frais | wydatek | kulu | utlägg | gasto |
 | 61 | vehicle | Fahrzeug | véhicule | pojazd | ajoneuvo | fordon | vehículo |
-| 62 | signature request | Signaturanfrage | demande de signature | wniosek o podpis | allekirjoituspyyntö | signeringsbegäran | solicitud de firma |
+| 62 | signature request | Signaturanfrage | demande de signature | prośba o podpis | allekirjoituspyyntö | signeringsbegäran | solicitud de firma |
 
 Rows 51 to 62 are the concepts the bundled packages added (D52); the package files in `packages/labels` are the
 authority for every other model, field and option name.
@@ -256,7 +256,9 @@ Notes. German keeps "Lead" (CRM usage; "Verkaufschance" is the opportunity). Fre
 "opportunité" an opportunity. Finnish "liidi" is the common sales word; "tarjous" is both quote and offer.
 Swedish "offert" is a quote, "faktura" an invoice (not "räkning"). Spanish uses "factura", "presupuesto" for a
 quote, "pedido" for an order. Polish "faktura" is an invoice and "oferta" a quote; "kontrahent" is the legal
-word for a counterparty, "klient" and "dostawca" are used where the role is known.
+word for a counterparty, "klient" and "dostawca" are used where the role is known. A posted invoice is
+"wystawiona" (issued); "zaksięgowany" is only an entry in the books. "Wniosek" is a request that somebody approves,
+"prośba" one that somebody signs or answers.
 
 The model "Party" (a person or organisation the business deals with) is the *party*, not the *contact*.
 

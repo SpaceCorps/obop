@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Kadry"
-description = "Pracownicy, działy i wnioski urlopowe. Dane osobowe są ściśle klasyfikowane: wynagrodzenie, rachunek bankowy i numer identyfikacyjny widzą tylko kierownicy, a dane o zdrowiu i związkach zawodowych tylko specjalna grupa. Pracownik widzi i składa tylko własne wnioski urlopowe; hr.manager widzi wszystkie."
-summary = "Pracownicy, działy i wnioski urlopowe; dane o wynagrodzeniu i zdrowiu dostępne tylko dla odpowiednich grup."
+description = "Pracownicy, działy i wnioski urlopowe. Dane osobowe są ściśle klasyfikowane: wynagrodzenie, rachunek bankowy i krajowy numer identyfikacyjny widzą tylko kierownicy, a dane o zdrowiu i związkach zawodowych tylko specjalna grupa. Pracownik widzi i składa tylko własne wnioski urlopowe; hr.manager widzi wszystkie."
+summary = "Pracownicy, działy i wnioski urlopowe; dane o wynagrodzeniu i zdrowiu dostępne tylko dla uprawnionych grup."
 
 [labels.pl.model.hr_department]
 name = "Dział"
@@ -13,11 +13,11 @@ label = "Nazwa"
 description = "Nazwa działu"
 
 [labels.pl.model.hr_department.field.head]
-label = "Kierownik (nazwa jako tekst)"
-description = "Imię i nazwisko kierownika działu jako dowolny tekst, z czasów, gdy kierownik nie mógł być pracownikiem; zostaw puste, gdy Kierownik jest ustawiony"
+label = "Kierownik działu (jako tekst)"
+description = "Imię i nazwisko kierownika działu jako dowolny tekst, z czasów, gdy nie można było wskazać pracownika; zostaw puste, gdy ustawiono pole „Kierownik działu”"
 
 [labels.pl.model.hr_department.field.cost_centre]
-label = "Centrum kosztów"
+label = "Centrum kosztów (MPK)"
 description = "Kod centrum kosztów używany przez dział finansów"
 
 [labels.pl.model.hr_employee]
@@ -26,7 +26,7 @@ plural = "Pracownicy"
 description = "Osoba zatrudniona w firmie"
 
 [labels.pl.model.hr_employee.field.name]
-label = "Nazwa"
+label = "Imię i nazwisko"
 description = "Imię i nazwisko"
 
 [labels.pl.model.hr_employee.field.job_title]
@@ -43,7 +43,7 @@ description = "Służbowy numer telefonu"
 
 [labels.pl.model.hr_employee.field.department_id]
 label = "Dział"
-description = "Dział, do którego należy osoba"
+description = "Dział, w którym pracuje ta osoba"
 
 [labels.pl.model.hr_employee.field.reports_to_id]
 label = "Przełożony"
@@ -51,11 +51,11 @@ description = "Bezpośredni przełożony pracownika"
 
 [labels.pl.model.hr_employee.field.hired_on]
 label = "Data zatrudnienia"
-description = "Pierwszy dzień zatrudnienia (YYYY-MM-DD)"
+description = "Pierwszy dzień zatrudnienia (RRRR-MM-DD)"
 
 [labels.pl.model.hr_employee.field.contract_type]
 label = "Rodzaj umowy"
-description = "Rodzaj umowy o pracę: na czas nieokreślony, na czas określony, współpracownik, stażysta"
+description = "Rodzaj umowy: na czas nieokreślony, na czas określony, współpracownik, stażysta"
 
 [labels.pl.model.hr_employee.field.contract_type.options]
 permanent = "Na czas nieokreślony"
@@ -77,11 +77,11 @@ description = "Prywatny adres zamieszkania"
 
 [labels.pl.model.hr_employee.field.birth_date]
 label = "Data urodzenia"
-description = "Data urodzenia (YYYY-MM-DD)"
+description = "Data urodzenia (RRRR-MM-DD)"
 
 [labels.pl.model.hr_employee.field.national_id]
-label = "Nr identyfikacyjny"
-description = "Krajowy numer identyfikacyjny lub numer ubezpieczenia społecznego"
+label = "Krajowy nr identyfikacyjny"
+description = "Krajowy numer identyfikacyjny (np. PESEL) lub numer ubezpieczenia społecznego"
 
 [labels.pl.model.hr_employee.field.emergency_contact]
 label = "Kontakt w nagłych wypadkach"
@@ -89,7 +89,7 @@ description = "Imię, nazwisko i telefon osoby, do której dzwonić w nagłym wy
 
 [labels.pl.model.hr_employee.field.salary]
 label = "Wynagrodzenie"
-description = "Roczne wynagrodzenie brutto (w jednostkach podrzędnych waluty, np. grosze)"
+description = "Roczne wynagrodzenie brutto (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.hr_employee.field.bank_iban]
 label = "Rachunek bankowy (IBAN)"
@@ -97,15 +97,15 @@ description = "Rachunek bankowy, na który wypłacane jest wynagrodzenie"
 
 [labels.pl.model.hr_employee.field.union_member]
 label = "Członek związku zawodowego"
-description = "Czy osoba należy do związku zawodowego"
+description = "Czy ta osoba należy do związku zawodowego"
 
 [labels.pl.model.hr_employee.field.work_permit_expiry]
 label = "Ważność pozwolenia na pracę"
-description = "Data wygaśnięcia pozwolenia na pracę, dla cudzoziemców (YYYY-MM-DD)"
+description = "Data, do której ważne jest pozwolenie na pracę cudzoziemca (RRRR-MM-DD)"
 
 [labels.pl.model.hr_employee.field.health_note]
 label = "Informacje o zdrowiu"
-description = "Stan zdrowia lub niepełnosprawność istotne w miejscu pracy"
+description = "Stan zdrowia lub niepełnosprawność, które mają znaczenie w miejscu pracy"
 
 [labels.pl.model.hr_employee.field.state]
 label = "Status"
@@ -113,7 +113,7 @@ description = "Status zatrudnienia: wdrażanie, aktywny, zatrudnienie zakończon
 
 [labels.pl.model.hr_employee.field.state.options]
 onboarding = "Wdrażanie"
-active = "Aktywne"
+active = "Aktywny"
 offboarded = "Zatrudnienie zakończone"
 
 [labels.pl.model.hr_employee.action.activate]
@@ -123,9 +123,9 @@ done = "Pracownik jest teraz aktywny"
 
 [labels.pl.model.hr_employee.action.offboard]
 label = "Zakończ zatrudnienie"
-description = "Kończy kartotekę zatrudnienia; cofnąć można tylko decyzją działu kadr"
-confirm = "Zakończyć zatrudnienie tego pracownika? Rekord i jego dane zostają, a żaden krok tego nie cofa."
-done = "Zatrudnienie pracownika zakończone"
+description = "Kończy zatrudnienie w kartotece; cofnąć można to tylko decyzją działu kadr"
+confirm = "Zakończyć zatrudnienie tego pracownika? Rekord i jego dane zostają, a żadna akcja tego nie cofnie."
+done = "Zakończono zatrudnienie pracownika"
 
 [labels.pl.model.hr_leave_request]
 name = "Wniosek urlopowy"
@@ -148,20 +148,20 @@ study = "Szkoleniowy"
 other = "Inny"
 
 [labels.pl.model.hr_leave_request.field.start_on]
-label = "Data rozpoczęcia"
-description = "Pierwszy dzień nieobecności (YYYY-MM-DD)"
+label = "Pierwszy dzień"
+description = "Pierwszy dzień nieobecności (RRRR-MM-DD)"
 
 [labels.pl.model.hr_leave_request.field.end_on]
-label = "Data zakończenia"
-description = "Ostatni dzień nieobecności (YYYY-MM-DD)"
+label = "Ostatni dzień"
+description = "Ostatni dzień nieobecności (RRRR-MM-DD)"
 
 [labels.pl.model.hr_leave_request.field.days]
-label = "Dni"
-description = "Liczba wnioskowanych dni roboczych"
+label = "Dni robocze"
+description = "Liczba dni roboczych, których dotyczy wniosek"
 
 [labels.pl.model.hr_leave_request.field.reason]
 label = "Powód"
-description = "Powód wnioskowania o urlop"
+description = "Powód wniosku o urlop"
 
 [labels.pl.model.hr_leave_request.field.is_sick_leave]
 label = "Zwolnienie lekarskie"
@@ -169,17 +169,17 @@ description = "Czy nieobecność wynika z choroby"
 
 [labels.pl.model.hr_leave_request.field.medical_note]
 label = "Zaświadczenie lekarskie"
-description = "Odwołanie do zaświadczenia lekarskiego, jeśli istnieje"
+description = "Numer lub opis zaświadczenia lekarskiego, jeśli istnieje"
 
 [labels.pl.model.hr_leave_request.field.state]
 label = "Status"
-description = "Status wniosku: wersja robocza, złożone, zatwierdzone, odrzucone"
+description = "Status wniosku: wersja robocza, złożony, zatwierdzony, odrzucony"
 
 [labels.pl.model.hr_leave_request.field.state.options]
 draft = "Wersja robocza"
-requested = "Złożone"
-approved = "Zatwierdzone"
-refused = "Odrzucone"
+requested = "Złożony"
+approved = "Zatwierdzony"
+refused = "Odrzucony"
 
 [labels.pl.model.hr_leave_request.action.request]
 label = "Złóż wniosek"
@@ -199,11 +199,11 @@ done = "Urlop odrzucony"
 
 [labels.pl.model.hr_employee.field.photo]
 label = "Zdjęcie"
-description = "Zdjęcie osoby (PNG, JPEG, WebP lub GIF; metadane, takie jak lokalizacja, są usuwane przy wysyłaniu). Dane osobowe: nigdy publiczne"
+description = "Zdjęcie osoby (PNG, JPEG, WebP lub GIF; metadane, takie jak lokalizacja, są usuwane przy przesyłaniu). Dane osobowe: nigdy publiczne"
 
 [labels.pl.model.hr_leave_request.field.requested_by]
 label = "Wnioskujący"
-description = "Nazwa użytkownika, do którego należy wniosek, ustawiana wyłącznie przez serwer (wysłana wartość jest odrzucana): użytkownik obop pracownika, jeśli go ma, w przeciwnym razie osoba składająca wniosek, i ponownie, gdy zmiana przenosi wniosek na innego pracownika. Widzą go tylko ona i hr.manager"
+description = "Użytkownik, do którego należy wniosek; ustawia go wyłącznie serwer (przesłana wartość jest odrzucana): użytkownik obop pracownika, jeśli pracownik go ma, w przeciwnym razie osoba składająca wniosek, i ponownie, gdy zmiana przenosi wniosek na innego pracownika. Wniosek widzą tylko ten użytkownik i hr.manager"
 
 [labels.pl.model.hr_leave_request.action.request.assert.dates_in_order]
 message = "Ostatni dzień urlopu przypada przed jego pierwszym dniem"
@@ -218,12 +218,12 @@ message = "Ostatni dzień urlopu przypada przed jego pierwszym dniem"
 message = "Podaj liczbę dni roboczych urlopu"
 
 [labels.pl.model.hr_department.field.head_id]
-label = "Kierownik"
+label = "Kierownik działu"
 description = "Pracownik, który kieruje działem"
 
 [labels.pl.model.hr_employee.field.user]
 label = "Użytkownik obop"
-description = "Nazwa użytkownika obop (login) osoby, jeśli ją ma: urlop złożony dla tego pracownika należy do tego użytkownika, a nowy wniosek urlopowy tego użytkownika zaczyna się od tego pracownika"
+description = "Nazwa użytkownika obop (login) tej osoby, jeśli ją ma: urlop złożony dla tego pracownika należy do tego użytkownika, a nowy wniosek urlopowy tego użytkownika od razu wskazuje tego pracownika. Jeden login należy najwyżej do jednego pracownika"
 
 [labels.pl.model.hr_employee.filter.active]
 label = "Aktywni"
@@ -256,7 +256,7 @@ label = "Prywatne"
 label = "Wynagrodzenie"
 
 [labels.pl.model.hr_employee.section.sensitive]
-label = "Poufne"
+label = "Wrażliwe"
 
 [labels.pl.model.hr_leave_request.section.leave]
 label = "Urlop"

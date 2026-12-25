@@ -1,6 +1,6 @@
 [labels.pl.module]
 name = "Dokumenty"
-description = "Rejestr dokumentów firmowych: foldery oraz dokumenty z rodzajem, właścicielem, terminem ważności i poufnością, z obiegiem wersja robocza, opublikowany, zarchiwizowany. Przechowuje odwołania, nie pliki. Poufność jest egzekwowana: dokumenty poufne i zastrzeżone widzą tylko właściciel i documents.manager."
+description = "Rejestr dokumentów firmowych: foldery i dokumenty z rodzajem, właścicielem, terminem ważności i poufnością, w obiegu wersja robocza, opublikowany, zarchiwizowany. Przechowuje odwołania, a po przesłaniu także sam plik. Dokumenty poufne i zastrzeżone widzą tylko właściciel i documents.manager, a publiczne i wewnętrzne każdy z prawem odczytu dokumentów."
 summary = "Rejestr dokumentów firmowych z właścicielem, terminem ważności i poufnością oraz obiegiem wersja robocza, opublikowany, zarchiwizowany."
 
 [labels.pl.model.documents_folder]
@@ -13,12 +13,12 @@ label = "Nazwa"
 description = "Nazwa folderu"
 
 [labels.pl.model.documents_folder.field.parent_id]
-label = "Element nadrzędny"
+label = "Folder nadrzędny"
 description = "Folder, w którym znajduje się ten folder"
 
 [labels.pl.model.documents_folder.field.description]
 label = "Opis"
-description = "Co należy do folderu"
+description = "Co ma trafiać do tego folderu"
 
 [labels.pl.model.documents_document]
 name = "Dokument"
@@ -35,7 +35,7 @@ description = "Folder, w którym złożono dokument"
 
 [labels.pl.model.documents_document.field.kind]
 label = "Rodzaj"
-description = "Typ dokumentu: umowa, faktura, regulamin, raport, certyfikat, inne"
+description = "Rodzaj dokumentu: umowa, faktura, regulamin, raport, certyfikat, inne"
 
 [labels.pl.model.documents_document.field.kind.options]
 contract = "Umowa"
@@ -50,29 +50,29 @@ label = "Poufność"
 description = "Kto może go widzieć: dokumenty publiczne i wewnętrzne każdy z prawem odczytu dokumentów, poufne i zastrzeżone tylko właściciel i documents.manager"
 
 [labels.pl.model.documents_document.field.confidentiality.options]
-public = "Publiczne"
-internal = "Wewnętrzne"
-confidential = "Poufne"
-restricted = "Zastrzeżone"
+public = "Publiczny"
+internal = "Wewnętrzny"
+confidential = "Poufny"
+restricted = "Zastrzeżony"
 
 [labels.pl.model.documents_document.field.owner]
 label = "Właściciel"
-description = "Nazwa użytkownika osoby odpowiedzialnej za dokument; domyślnie osoba tworząca. Właściciele widzą swoje dokumenty poufne"
+description = "Nazwa użytkownika osoby odpowiedzialnej za dokument; domyślnie osoba, która go tworzy. Właściciele widzą swoje dokumenty poufne"
 
 [labels.pl.model.documents_document.field.reference]
-label = "Referencja"
-description = "Numer referencyjny, na przykład numer umowy"
+label = "Numer referencyjny"
+description = "Numer, pod którym dokument jest znany, na przykład numer umowy"
 
 [labels.pl.model.documents_document.field.location]
 label = "Lokalizacja"
-description = "Miejsce przechowywania pliku, np. link lub pudło archiwalne"
+description = "Gdzie przechowywany jest plik, na przykład link lub pudło archiwalne"
 
 [labels.pl.model.documents_document.field.expires_on]
-label = "Data wygaśnięcia"
-description = "Data, po której dokument przestaje być ważny (YYYY-MM-DD)"
+label = "Ważny do"
+description = "Data, po której dokument przestaje być ważny (RRRR-MM-DD)"
 
 [labels.pl.model.documents_document.field.summary]
-label = "Podsumowanie"
+label = "Streszczenie"
 description = "Treść dokumentu w kilku wierszach"
 
 [labels.pl.model.documents_document.field.state]
@@ -81,27 +81,27 @@ description = "Status dokumentu: wersja robocza, opublikowany, zarchiwizowany"
 
 [labels.pl.model.documents_document.field.state.options]
 draft = "Wersja robocza"
-published = "Opublikowane"
-archived = "Zarchiwizowane"
+published = "Opublikowany"
+archived = "Zarchiwizowany"
 
 [labels.pl.model.documents_document.action.publish]
 label = "Opublikuj"
-description = "Czyni dokument roboczy aktualną wersją"
-done = "Dokument jest opublikowany"
+description = "Publikuje wersję roboczą dokumentu jako aktualną"
+done = "Opublikowano dokument"
 
 [labels.pl.model.documents_document.action.archive]
 label = "Archiwizuj"
 description = "Archiwizuje opublikowany dokument (tylko kierownik)"
-confirm = "Zarchiwizować ten dokument? Żaden krok go nie przywróci."
-done = "Dokument jest zarchiwizowany"
+confirm = "Zarchiwizować ten dokument? Nie będzie można go przywrócić."
+done = "Zarchiwizowano dokument"
 
 [labels.pl.model.documents_document.field.attachment]
 label = "Plik"
-description = "Sam plik dokumentu (PDF, obraz, tekst, arkusz lub dokument biurowy, do 25 MiB); udostępniany wyłącznie do pobrania osobom, które mogą czytać rekord"
+description = "Sam plik dokumentu (PDF, obraz, tekst, arkusz lub dokument biurowy, do 25 MiB); można go tylko pobrać i tylko z prawem odczytu tego rekordu"
 
 [labels.pl.model.documents_document.field.open_to_all]
-label = "Otwarty dla wszystkich"
-description = "Czy każdy z prawem odczytu dokumentów może go zobaczyć: prawda dla dokumentów publicznych i wewnętrznych"
+label = "Dostępny dla wszystkich"
+description = "Czy dokument widzi każdy, kto ma prawo odczytu dokumentów; dotyczy to dokumentów publicznych i wewnętrznych"
 
 [labels.pl.model.documents_document.section.document]
 label = "Dokument"

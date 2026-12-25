@@ -6,7 +6,7 @@ summary = "Projekty, kamienie milowe i zadania z osobami przypisanymi, terminami
 [labels.pl.model.projects_project]
 name = "Projekt"
 plural = "Projekty"
-description = "Zbiór prac prowadzących do określonego celu"
+description = "Zbiór prac, które prowadzą do określonego celu"
 
 [labels.pl.model.projects_project.field.name]
 label = "Nazwa"
@@ -14,7 +14,7 @@ description = "Nazwa projektu"
 
 [labels.pl.model.projects_project.field.code]
 label = "Kod"
-description = "Krótka referencja używana w raportach, na przykład WEB-24"
+description = "Krótki kod używany w raportach, na przykład WEB-24"
 
 [labels.pl.model.projects_project.field.project_manager]
 label = "Kierownik projektu"
@@ -22,23 +22,23 @@ description = "Imię i nazwisko osoby odpowiedzialnej za projekt"
 
 [labels.pl.model.projects_project.field.start_on]
 label = "Data rozpoczęcia"
-description = "Planowana data rozpoczęcia (YYYY-MM-DD)"
+description = "Planowana data rozpoczęcia (RRRR-MM-DD)"
 
 [labels.pl.model.projects_project.field.deadline]
-label = "Ostateczny termin"
-description = "Data, do której projekt musi być zakończony (YYYY-MM-DD)"
+label = "Termin zakończenia"
+description = "Data, do której projekt musi się zakończyć (RRRR-MM-DD)"
 
 [labels.pl.model.projects_project.field.budget]
 label = "Budżet"
-description = "Uzgodniony budżet projektu (w jednostkach podrzędnych waluty, np. groszach)"
+description = "Uzgodniony budżet projektu (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.projects_project.field.customer_id]
 label = "Klient"
-description = "Klient, któremu fakturowany jest rozliczalny czas projektu"
+description = "Klient, któremu fakturuje się czas pracy nad projektem"
 
 [labels.pl.model.projects_project.field.hourly_rate]
 label = "Stawka godzinowa"
-description = "Cena jednej godziny rozliczalnego czasu przy fakturowaniu czasu projektu (najmniejsza jednostka waluty, np. grosze)"
+description = "Cena jednej godziny pracy przy fakturowaniu czasu projektu (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.projects_project.field.description]
 label = "Opis"
@@ -46,21 +46,21 @@ description = "Cel i zakres projektu"
 
 [labels.pl.model.projects_project.field.state]
 label = "Status"
-description = "Status projektu: zaplanowane, aktywne, wykonane"
+description = "Status projektu: zaplanowany, aktywny, zakończony"
 
 [labels.pl.model.projects_project.field.state.options]
-planned = "Zaplanowane"
-active = "Aktywne"
-done = "Wykonane"
+planned = "Zaplanowany"
+active = "Aktywny"
+done = "Zakończony"
 
 [labels.pl.model.projects_project.action.start]
 label = "Rozpocznij"
-description = "Przenosi zaplanowany projekt do statusu aktywnego"
+description = "Zmienia status zaplanowanego projektu na aktywny"
 
 [labels.pl.model.projects_project.action.finish]
 label = "Zakończ"
-description = "Oznacza aktywny projekt jako wykonany"
-done = "Projekt zakończony"
+description = "Oznacza aktywny projekt jako zakończony"
+done = "Zakończono projekt"
 
 [labels.pl.model.projects_project.action.reopen]
 label = "Otwórz ponownie"
@@ -77,38 +77,38 @@ description = "Projekt, do którego należy kamień milowy"
 
 [labels.pl.model.projects_milestone.field.name]
 label = "Nazwa"
-description = "Nazwa kamienia milowego, na przykład Projekt zatwierdzony"
+description = "Nazwa kamienia milowego, na przykład Projekt graficzny zatwierdzony"
 
 [labels.pl.model.projects_milestone.field.due_on]
 label = "Termin"
-description = "Data, do której należy osiągnąć kamień milowy (YYYY-MM-DD)"
+description = "Data, do której należy osiągnąć kamień milowy (RRRR-MM-DD)"
 
 [labels.pl.model.projects_milestone.field.description]
 label = "Opis"
-description = "Co musi być spełnione, aby uznać kamień milowy za osiągnięty"
+description = "Co musi być gotowe, aby uznać kamień milowy za osiągnięty"
 
 [labels.pl.model.projects_milestone.field.state]
 label = "Status"
-description = "Status kamienia milowego: oczekujące, osiągnięte, nieosiągnięte"
+description = "Status kamienia milowego: oczekujący, osiągnięty, nieosiągnięty"
 
 [labels.pl.model.projects_milestone.field.state.options]
-pending = "Oczekujące"
-reached = "Osiągnięte"
-missed = "Nieosiągnięte"
+pending = "Oczekujący"
+reached = "Osiągnięty"
+missed = "Nieosiągnięty"
 
 [labels.pl.model.projects_milestone.action.reach]
-label = "Oznacz jako osiągnięte"
+label = "Oznacz jako osiągnięty"
 description = "Oznacza oczekujący kamień milowy jako osiągnięty"
 
 [labels.pl.model.projects_milestone.action.miss]
-label = "Oznacz jako nieosiągnięte"
-description = "Rejestruje, że oczekujący kamień milowy nie został osiągnięty"
-confirm = "Zapisać ten kamień milowy jako nieosiągnięty?"
+label = "Oznacz jako nieosiągnięty"
+description = "Odnotowuje, że oczekującego kamienia milowego nie osiągnięto w terminie"
+confirm = "Oznaczyć ten kamień milowy jako nieosiągnięty?"
 
 [labels.pl.model.projects_task]
 name = "Zadanie"
 plural = "Zadania"
-description = "Jednostka pracy w projekcie"
+description = "Jedno zadanie w projekcie"
 
 [labels.pl.model.projects_task.field.title]
 label = "Tytuł"
@@ -120,11 +120,11 @@ description = "Projekt, do którego należy zadanie; puste dla zadania prywatneg
 
 [labels.pl.model.projects_task.field.milestone_id]
 label = "Kamień milowy"
-description = "Kamień milowy, do którego przyczynia się zadanie"
+description = "Kamień milowy, którego częścią jest zadanie"
 
 [labels.pl.model.projects_task.field.assignee]
 label = "Osoba przypisana"
-description = "Imię i nazwisko osoby odpowiedzialnej"
+description = "Imię i nazwisko osoby odpowiedzialnej za zadanie"
 
 [labels.pl.model.projects_task.field.priority]
 label = "Priorytet"
@@ -137,11 +137,11 @@ high = "Wysoki"
 
 [labels.pl.model.projects_task.field.due_on]
 label = "Termin"
-description = "Data, do której należy wykonać zadanie (YYYY-MM-DD)"
+description = "Data, do której należy wykonać zadanie (RRRR-MM-DD)"
 
 [labels.pl.model.projects_task.field.estimate_minutes]
-label = "Szacowany czas (min)"
-description = "Planowany nakład pracy w minutach"
+label = "Szacowany czas"
+description = "Planowany czas pracy w minutach"
 
 [labels.pl.model.projects_task.field.description]
 label = "Opis"
@@ -167,36 +167,36 @@ description = "Oznacza zadanie w toku jako wykonane"
 
 [labels.pl.model.projects_task.action.cancel]
 label = "Anuluj"
-description = "Odrzuca zadanie, którego nigdy nie rozpoczęto"
+description = "Anuluje zadanie, którego nie rozpoczęto"
 confirm = "Anulować to zadanie?"
 
 [labels.pl.model.projects_project.field.estimate_minutes]
-label = "Szacowany czas (min)"
-description = "Czas oszacowany na wszystkie niepodlegające anulowaniu zadania projektu, w minutach"
+label = "Szacowany czas"
+description = "Czas oszacowany na wszystkie zadania projektu oprócz anulowanych, w minutach"
 
 [labels.pl.model.projects_project.field.progress]
 label = "Postęp"
-description = "Odsetek zadań projektu, które są wykonane, w procentach; anulowane zadania nie są liczone"
+description = "Jaki procent zadań projektu wykonano; zadania anulowane się nie liczą"
 
 [labels.pl.model.projects_milestone.action.reset]
-label = "Przywróć"
-description = "Przywróć osiągnięty kamień milowy do stanu oczekującego, na przykład gdy oznaczono go przez pomyłkę"
+label = "Cofnij oznaczenie"
+description = "Przywraca osiągniętemu kamieniowi milowemu status oczekującego, na przykład gdy oznaczono go przez pomyłkę"
 
 [labels.pl.model.projects_milestone.action.reset_missed]
-label = "Przywróć"
-description = "Przywróć nieosiągnięty kamień milowy do stanu oczekującego, na przykład gdy zmienił się jego termin"
+label = "Cofnij oznaczenie"
+description = "Przywraca nieosiągniętemu kamieniowi milowemu status oczekującego, na przykład gdy przesunięto jego termin"
 
 [labels.pl.model.projects_task.action.complete_now]
 label = "Zakończ"
-description = "Oznacz zadanie do zrobienia jako zakończone bez wcześniejszego rozpoczęcia"
+description = "Oznacza zadanie do zrobienia jako wykonane, bez rozpoczynania go wcześniej"
 
 [labels.pl.model.projects_task.action.reopen]
 label = "Otwórz ponownie"
-description = "Otwórz ponownie zakończone zadanie, z powrotem do zrobienia"
+description = "Ponownie otwiera wykonane zadanie jako zadanie do zrobienia"
 
 [labels.pl.model.projects_task.action.reopen_cancelled]
 label = "Otwórz ponownie"
-description = "Otwórz ponownie anulowane zadanie, z powrotem do zrobienia"
+description = "Ponownie otwiera anulowane zadanie jako zadanie do zrobienia"
 
 [labels.pl.model.projects_task.filter.open]
 label = "Otwarte"

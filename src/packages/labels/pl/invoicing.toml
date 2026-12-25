@@ -1,14 +1,14 @@
 [labels.pl.module]
 name = "Fakturowanie"
-summary = "Faktury klientów z cyklem życia wersja robocza, zaksięgowana, anulowana."
+summary = "Faktury sprzedaży: wersja robocza, wystawiona, anulowana."
 
 [labels.pl.model.invoice]
 name = "Faktura"
 plural = "Faktury sprzedaży"
-description = "Faktura sprzedaży dla klienta; żadna akcja nie przywraca zaksięgowanej faktury do wersji roboczej ani jej nie anuluje"
+description = "Faktura sprzedaży dla klienta; żadna akcja nie cofa wystawionej faktury do wersji roboczej ani jej nie anuluje"
 
 [labels.pl.model.invoice.guard]
-message = "Zaksięgowanej faktury nie można zmienić."
+message = "Wystawionej faktury nie można zmienić."
 
 [labels.pl.model.invoice.field.sale_order_id]
 label = "Zamówienie sprzedaży"
@@ -16,28 +16,28 @@ description = "Identyfikator źródłowego zamówienia sprzedaży"
 
 [labels.pl.model.invoice.field.state]
 label = "Status"
-description = "Cykl życia: wersja robocza, zaksięgowana lub anulowana"
+description = "Cykl życia: wersja robocza, wystawiona lub anulowana"
 
 [labels.pl.model.invoice.field.state.options]
 draft = "Wersja robocza"
-posted = "Zaksięgowana"
+posted = "Wystawiona"
 cancelled = "Anulowana"
 
 [labels.pl.model.invoice.field.total_minor]
 label = "Razem"
-description = "Suma faktury w jednostkach podrzędnych waluty, czyli suma pozycji"
+description = "Suma faktury w najmniejszych jednostkach waluty, czyli suma pozycji"
 
 [labels.pl.model.invoice.field.number]
 label = "Numer"
-description = "Numer z ciągłej serii rocznej, np. INV-2026-00042, nadawany przy księgowaniu"
+description = "Numer z rocznej numeracji ciągłej, np. INV-2026-00042, nadawany przy wystawieniu"
 
 [labels.pl.model.invoice.field.issue_date]
 label = "Data wystawienia"
-description = "Data wystawienia faktury (YYYY-MM-DD)"
+description = "Data wystawienia faktury (RRRR-MM-DD)"
 
 [labels.pl.model.invoice.field.due_date]
 label = "Termin płatności"
-description = "Data, do której należy zapłacić (YYYY-MM-DD); nie wcześniej niż data wystawienia"
+description = "Data, do której należy zapłacić (RRRR-MM-DD); nie wcześniejsza niż data wystawienia"
 
 [labels.pl.model.invoice.field.our_reference]
 label = "Nasz znak"
@@ -48,20 +48,20 @@ label = "Wasz znak"
 description = "Znak klienta na fakturze, tekst dowolny"
 
 [labels.pl.model.invoice.action.post]
-label = "Zaksięguj"
-description = "Księguje fakturę roboczą i nadaje jej kolejny numer z serii"
-confirm = "Zaksięgować tę fakturę? Otrzyma numer i nie będzie można jej już zmienić."
-done = "Faktura zaksięgowana"
+label = "Wystaw"
+description = "Wystawia roboczą fakturę i nadaje jej kolejny numer z serii"
+confirm = "Wystawić tę fakturę? Otrzyma numer i nie będzie można jej już zmienić."
+done = "Faktura wystawiona"
 
 [labels.pl.model.invoice.action.cancel]
 label = "Anuluj"
-description = "Anuluje fakturę roboczą"
-confirm = "Anulować ten projekt faktury?"
+description = "Anuluje roboczą fakturę"
+confirm = "Anulować tę roboczą fakturę?"
 done = "Faktura anulowana"
 
 [labels.pl.model.invoice.field.party_id]
-label = "Kontrahent"
-description = "Identyfikator kontrahenta, czyli klienta"
+label = "Klient"
+description = "Identyfikator klienta (kontrahenta)"
 
 [labels.pl.model.invoice.field.currency]
 label = "Waluta"
@@ -90,11 +90,11 @@ description = "Zafakturowana ilość"
 
 [labels.pl.model.invoice_line.field.unit_price_minor]
 label = "Cena jednostkowa"
-description = "Cena jednej jednostki w jednostkach podrzędnych waluty"
+description = "Cena za jednostkę w najmniejszych jednostkach waluty"
 
 [labels.pl.model.invoice_line.field.amount_minor]
 label = "Kwota"
-description = "Kwota pozycji w jednostkach podrzędnych waluty: ilość razy cena jednostkowa"
+description = "Kwota pozycji w najmniejszych jednostkach waluty: ilość razy cena jednostkowa"
 
 [labels.pl.model.invoice.section.invoice]
 label = "Faktura"
