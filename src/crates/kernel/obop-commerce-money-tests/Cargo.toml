@@ -1,0 +1,26 @@
+[package]
+name = "obop-commerce-money-tests"
+description = "Tests of the money of the shop, the till and subscriptions, kept apart so that a test never rebuilds the code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+base.workspace = true
+product.workspace = true
+obop-commands.workspace = true
+obop-connectors.workspace = true
+obop-payments.workspace = true
+obop-pkg.workspace = true
+obop-registry.workspace = true
+obop-site.workspace = true
+obop-site-render.workspace = true
+obop-storage = { workspace = true, features = ["test-support"] }
+serde_json = "1"
+url = "2.5.8"
+
+[lints]
+workspace = true

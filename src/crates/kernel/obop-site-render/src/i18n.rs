@@ -455,11 +455,15 @@ fn decimal_sep(lang: Lang) -> &'static str {
     if lang == Lang::En { "." } else { "," }
 }
 
-/// Digits after the decimal point for a currency (ISO 4217 minor unit).
+/// Digits after the decimal point for a currency: its ISO 4217 minor unit (list one), which is what
+/// a stored amount of minor units means. The back office has the same table
+/// (`web/packages/ui/src/i18n/numbers.ts`); `currency-decimals.fixtures.json` beside it holds both.
 pub fn minor_digits(currency: &str) -> u32 {
     match currency {
-        "JPY" | "KRW" | "VND" | "CLP" | "ISK" | "UGX" | "XAF" | "XOF" | "PYG" | "RWF" => 0,
-        "BHD" | "KWD" | "OMR" | "JOD" | "TND" | "IQD" | "LYD" => 3,
+        "BIF" | "CLP" | "DJF" | "GNF" | "ISK" | "JPY" | "KMF" | "KRW" | "PYG" | "RWF" | "UGX"
+        | "UYI" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+        "BHD" | "IQD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+        "CLF" | "UYW" => 4,
         _ => 2,
     }
 }
