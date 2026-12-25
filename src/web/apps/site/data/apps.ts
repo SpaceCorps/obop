@@ -148,14 +148,15 @@ export const APP_COPY: AppCopy[] = [
     // What confirm and cancel do (crates/modules/sales/src/lib.rs): confirm asserts a customer and a line and
     // creates a draft invoice with its lines; a confirmed order and its lines are frozen by the D77 guard, with
     // cancel as the way out (`Guard::frozen_in("state", &["confirmed"]).exit("cancelled", "cancel", ..)`,
-    // `Guard::child_of("order_id")`); reset_to_draft leaves only "cancelled", and confirming again prepares
-    // another invoice.
+    // `Guard::child_of("order_id")`); reset_to_draft leaves only "cancelled". The invoicing module ties the
+    // two (D122): confirm and cancel are refused while a posted invoice still bills the order, confirm also
+    // while it has a draft invoice, and cancel cancels the draft.
     cards: {
       "sale_order.confirm": {
-        text: "Confirm a draft order and prepare its draft invoice. Refused without a customer or a line. A confirmed order and its lines can no longer be changed; cancel it to correct it. If a cancelled order is put back to draft and confirmed again, another draft invoice is prepared.",
+        text: "Confirm a draft order and prepare its draft invoice. Refused without a customer or a line, and while a draft or posted invoice still bills the order. A confirmed order and its lines can no longer be changed; cancel it to correct it.",
       },
       "sale_order.cancel": {
-        text: "Cancel an order. Its draft invoice, if it has one, is not cancelled.",
+        text: "Cancel an order. Its draft invoice, if it has one, is cancelled with it. An order billed by a posted invoice is credited first.",
       },
     },
   },
