@@ -6,6 +6,8 @@ import {
   cardLayout,
   childrenOf,
   currencyOf,
+  currencyUntold,
+  decidesCurrency,
   defaultOrder,
   defaultView,
   displayOf,
@@ -324,6 +326,27 @@ describe("summable and currency", () => {
     expect(currencyOf(row({ move_id: "m1" }), m, { rowOf, instanceCurrency: "EUR" })).toBe("EUR");
     expect(currencyOf(row({ currency: "USD" }), m)).toBe("USD");
     expect(currencyOf(row({ currency: "" }), m, { instanceCurrency: "EUR" })).toBe("EUR");
+  });
+  it("says when a currency is only a guess, and which fields decide it", () => {
+    const amount = f("amount", "money", { ui: { currency_from: "journal_id.currency" } });
+    const st = model("statement_line", [
+      f("journal_id", "ref", { to: "accounting_journal" }),
+      f("label", "text"),
+      amount,
+    ]);
+    const rowOf = (_: string, id: string) =>
+      id === "j1" ? ({ id: "j1", currency: "JPY" } as Row) : undefined;
+    expect(currencyUntold(row({ journal_id: "j1" }), st, { rowOf }, amount)).toBe(false);
+    expect(currencyUntold(row({ journal_id: "j2" }), st, { rowOf }, amount)).toBe(true);
+    expect(currencyUntold(row({ journal_id: null }), st, { rowOf }, amount)).toBe(false);
+    expect(currencyUntold(row({ journal_id: "j2", currency: "SEK" }), st, { rowOf }, amount)).toBe(
+      false,
+    );
+    expect(decidesCurrency(st, st.fields[0]!)).toBe(true);
+    expect(decidesCurrency(st, st.fields[1]!)).toBe(false);
+    const claim = model("claim", [f("currency", "text"), f("amount", "money")]);
+    expect(decidesCurrency(claim, claim.fields[0]!)).toBe(true);
+    expect(decidesCurrency(model("x", [f("currency", "text")]), f("currency", "text"))).toBe(false);
   });
 });
 

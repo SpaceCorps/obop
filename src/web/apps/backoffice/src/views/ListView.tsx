@@ -31,6 +31,8 @@ import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
 import {
   currencyOf,
+  currencyUntold,
+  decidesCurrency,
   displayOf,
   listColumns,
   stateFieldOf,
@@ -356,8 +358,15 @@ export function ListView(p: ViewProps) {
     );
   }
 
+  // What the list does not change in place opens the record: a currency or a journal (the amounts
+  // of the record would change their meaning unread), and an amount whose currency is not known here.
   const canEditCell = (row: Row, f: FieldMeta) =>
-    !phone && p.canUpdate && editableField(f) && !isMaskedValue(row[f.name]);
+    !phone &&
+    p.canUpdate &&
+    editableField(f) &&
+    !isMaskedValue(row[f.name]) &&
+    !decidesCurrency(model, f) &&
+    !(f.kind === "money" && currencyUntold(row, model, ctx, f));
   // The editable cells of a row in column order, for Tab and Shift+Tab while editing.
   const editableCols = (row: Row) => cols.filter((f, i) => i > 0 && canEditCell(row, f));
 
@@ -1040,6 +1049,7 @@ export function ListView(p: ViewProps) {
                             <InlineEdit
                               field={f}
                               row={it.row}
+                              currency={currencyOf(it.row, model, ctx, f)}
                               update={
                                 isGoverned(model, f)
                                   ? (id, patch) => p.moveState(id, f.name, String(patch[f.name]))

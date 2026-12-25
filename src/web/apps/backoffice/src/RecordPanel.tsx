@@ -9,7 +9,15 @@ import { notifySent } from "./approvals/sent.ts";
 import type { Command, FieldMeta, ModelMeta, Row } from "./api.ts";
 import { ActionDialog } from "./ActionDialog.tsx";
 import { useData } from "./data.tsx";
-import { fromEdit, relocaleNumber, sameAsStored, toEdit, validate, type Edit } from "./edit.ts";
+import {
+  amountAs,
+  fromEdit,
+  relocaleNumber,
+  sameAsStored,
+  toEdit,
+  validate,
+  type Edit,
+} from "./edit.ts";
 import { recordExtensionOf, withoutOverridden } from "./extensions.ts";
 import { FormBody, flushLines, linesDirty, newLinesRegistry } from "./FormBody.tsx";
 import { isMasked, isState, optionLabel, rowCurrency } from "./format.ts";
@@ -191,24 +199,41 @@ export function RecordPanel({
 
   // A governed field (D48) starts at its first option and then moves only through actions.
   const governed = (f: FieldMeta) => isGoverned(model, f);
-  // The record's own currency, else the one its journal or company is in (`ui.currency_from`).
-  const currency =
-    rowCurrency(row ?? defaults) ??
-    currencyOf({ id: row?.id ?? "", ...(row ?? defaults) } as Row, model, {
+  // A record's money is in its own currency, else the one its journal or company is in
+  // (`ui.currency_from`). The stored integers are in the currency of the stored record; the boxes
+  // are in the currency the form holds now, so a currency or a journal chosen and not saved yet
+  // decides how an amount is read.
+  const stored: Record<string, unknown> = row ?? defaults;
+  const currencyIn = (record: Record<string, unknown>) =>
+    rowCurrency(record) ??
+    currencyOf({ id: row?.id ?? "", ...record } as Row, model, {
       ...ctx,
       rowOf: (m, id) => d.store.peek(m)?.find((r) => r.id === id),
     });
+  const storedCurrency = currencyIn(stored);
+  const currency = currencyIn({ ...stored, ...draft });
   const baseline = (f: FieldMeta): Edit =>
-    creating && governed(f)
-      ? initialOption(f)
-      : toEdit(f, row ? row[f.name] : defaults[f.name], currency);
-  const value = (f: FieldMeta): Edit => (f.name in draft ? draft[f.name]! : baseline(f));
+    creating && governed(f) ? initialOption(f) : toEdit(f, stored[f.name], storedCurrency);
+  const value = (f: FieldMeta): Edit =>
+    f.name in draft
+      ? draft[f.name]!
+      : f.kind === "money"
+        ? amountAs(f, stored[f.name], storedCurrency, currency)
+        : baseline(f);
   const masked = (f: FieldMeta) => !!row && isMasked(row[f.name]) && !(f.name in draft);
+  // In another currency than the stored one the same text stands for another integer (50.00 kronor
+  // is 5000, 50 yen is 50), so an amount is compared by what would be stored, not by its text.
+  const amountMoved = (f: FieldMeta) => {
+    if (f.kind !== "money" || currency === storedCurrency) return false;
+    const r = fromEdit(f, value(f), currency, true);
+    return "error" in r || r.value !== (stored[f.name] ?? null);
+  };
   // An unset switch shows No: choosing No for it is a change that writes an explicit false.
   const changed = (f: FieldMeta) =>
-    f.name in draft &&
-    (draft[f.name] !== baseline(f) ||
-      (!!row && f.kind === "bool" && !sameAsStored(f, row[f.name], draft[f.name]!)));
+    amountMoved(f) ||
+    (f.name in draft &&
+      (draft[f.name] !== baseline(f) ||
+        (!!row && f.kind === "bool" && !sameAsStored(f, row[f.name], draft[f.name]!))));
   const dirty = fields.some(changed);
   // Unsaved line edits count as unsaved changes: leaving asks first, and Save saves them too.
   const lines = useRef(newLinesRegistry()).current;
@@ -584,7 +609,7 @@ export function RecordPanel({
           onClose={onClose}
           between={!creating && <RelatedChips model={model} id={row.id} />}
           figures={figures}
-          currency={currency}
+          currency={storedCurrency}
           chips={chips}
           avatar={avatarField(fields)}
           crumbs={shownCrumbs}

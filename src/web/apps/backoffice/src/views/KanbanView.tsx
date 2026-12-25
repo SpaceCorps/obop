@@ -522,12 +522,24 @@ export function KanbanView(p: ViewProps) {
       instanceCurrency: getCurrency(),
     });
   const planFor = (key: string) => quickPlan(model, fields, presetFor(key));
+  // The currency a quick form reads its amounts in: the one its values or the column give, else the
+  // one of the journal or company they name (`ui.currency_from`), else the instance's.
+  const quickCurrency = (values: Record<string, unknown>) =>
+    currencyOf({ id: "", ...values } as Row, model, {
+      ...ctx,
+      rowOf: (m, id) => d.store.peek(m)?.find((r) => r.id === id),
+    }) ?? getCurrency();
+  const quickCurrencyNow = (q: { key: string; values: Record<string, Edit> }) =>
+    quickCurrency({
+      ...presetFor(q.key),
+      ...Object.fromEntries(Object.entries(q.values).filter(([, v]) => v !== "")),
+    });
   const startQuick = (key: string) => {
     const plan = planFor(key);
     if (plan.full) return p.newWith(presetFor(key));
     const values: Record<string, Edit> = {};
     const preset = presetFor(key);
-    for (const f of plan.fields) values[f.name] = toEdit(f, preset[f.name]);
+    for (const f of plan.fields) values[f.name] = toEdit(f, preset[f.name], quickCurrency(preset));
     setQuick({ key, values, errors: {} });
   };
   const quickTitle = (key: string) => planFor(key).fields.find((f) => f.kind === "text");
@@ -542,8 +554,9 @@ export function KanbanView(p: ViewProps) {
       return setQuick(null);
     const body: Record<string, unknown> = { ...preset };
     const errors: Record<string, string> = {};
+    const currency = quickCurrencyNow(quick);
     for (const f of plan.fields) {
-      const r = fromEdit(f, quick.values[f.name] ?? "", getCurrency());
+      const r = fromEdit(f, quick.values[f.name] ?? "", currency);
       if ("error" in r) errors[f.name] = r.error;
       else if (r.value !== null) body[f.name] = r.value;
     }
@@ -560,7 +573,7 @@ export function KanbanView(p: ViewProps) {
       const values: Record<string, Edit> = {};
       for (const f of plan.fields)
         // Every field starts again from its default; only the column's own value stays (preset).
-        values[f.name] = f === title ? "" : toEdit(f, preset[f.name]);
+        values[f.name] = f === title ? "" : toEdit(f, preset[f.name], quickCurrency(preset));
       setQuick({ key: quick.key, values, errors: {} });
       return;
     }
@@ -797,7 +810,7 @@ export function KanbanView(p: ViewProps) {
                     value={quick.values[f.name] ?? toEdit(f, undefined)}
                     invalid={!!err}
                     describedBy={err ? errId : undefined}
-                    currency={getCurrency()}
+                    currency={quickCurrencyNow(quick)}
                     onChange={set}
                   />
                   {err && (
@@ -824,7 +837,7 @@ export function KanbanView(p: ViewProps) {
                   const preset = presetFor(key);
                   const typed: Record<string, unknown> = {};
                   for (const f of planFor(key).fields) {
-                    const r = fromEdit(f, quick.values[f.name] ?? "", getCurrency());
+                    const r = fromEdit(f, quick.values[f.name] ?? "", quickCurrencyNow(quick));
                     if ("value" in r && r.value !== null) typed[f.name] = r.value;
                   }
                   setQuick(null);
