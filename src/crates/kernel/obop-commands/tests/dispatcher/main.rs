@@ -1756,7 +1756,7 @@ fn filtering_and_sorting_on_fields_the_caller_cannot_read_is_refused_like_a_miss
             ),
             same("name")
         );
-        //    ...also through a masked token restored by the dispatcher.
+        //    ...also with a masked token as the value: a read puts nothing back for it.
         let mut vault = Vault::new();
         let token = {
             let Value::List(rows) =
@@ -1780,14 +1780,22 @@ fn filtering_and_sorting_on_fields_the_caller_cannot_read_is_refused_like_a_miss
             };
             tok.clone()
         };
-        let probe = r.d.call(
-            Surface::Mcp,
-            &agent,
-            &mut vault,
-            &r.cmd("party", "search"),
-            &filter(vec![cond("name", "eq", t(&token))]),
-        );
-        assert_eq!(probe, Err(CallError::Handler(same("name"))));
+        let mut probe = |field: &str| {
+            r.d.call(
+                Surface::Mcp,
+                &agent,
+                &mut vault,
+                &r.cmd("party", "search"),
+                &filter(vec![cond(field, "eq", t(&token))]),
+            )
+        };
+        for field in ["name", "nope"] {
+            assert_eq!(
+                probe(field),
+                Err(CallError::Handler(same(field))),
+                "{field}"
+            );
+        }
         //    ...and sensitive classes are denied to agents altogether.
         assert_eq!(
             search_err(

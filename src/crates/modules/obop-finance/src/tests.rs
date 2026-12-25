@@ -73,3 +73,95 @@ fn the_settings_say_the_receivable_is_the_total_plus_vat() {
     );
     assert!(page.contains("invoice total plus VAT"), "the hint");
 }
+
+/// The wrapper that keeps the employee of a submitted claim judges a name an agent sends in clear
+/// as a change, right or wrong: the agent is shown the name masked.
+#[test]
+fn a_submitted_claim_confirms_no_guess_of_its_employee() {
+    use obop_commands::{CallError, Dispatcher, Principal, Store, Surface, Value, Vault};
+    use obop_registry::{FieldDef as F, ModelDef, Module};
+    use obop_types::DataClass;
+    use std::sync::Arc;
+
+    const U: &str = "expenses.user";
+    let f =
+        |name: &'static str, personal: bool| F::new(name, "d", DataClass::Internal, personal, U);
+    let claim = Module {
+        id: "expenses_test".into(),
+        name: "Claims".into(),
+        models: vec![ModelDef {
+            name: "expenses_expense",
+            description: "d",
+            read_group: U,
+            write_group: U,
+            access: None,
+            fields: vec![
+                f("title", false),
+                f("employee", true),
+                f("state", false).select(&["draft", "submitted"]),
+            ],
+            commands: vec![],
+            ext: Default::default(),
+        }],
+        ..Module::default()
+    };
+    let store = Store::open("memory:").unwrap();
+    let d = Arc::new(Dispatcher::new());
+    d.register_crud(&claim, &store);
+    crate::register(&d, &store);
+    let person = Principal::user("ann", &[U]);
+    let agent = Principal::agent("ann/agent", &[U], &[U]);
+    let call = |who: &Principal, vault: &mut Vault, c: &str, input: Value| {
+        d.call(Surface::Rest, who, vault, c, &input)
+            .map(|r| r.value)
+    };
+    let row = |fields: &[(&str, &str)]| {
+        Value::Map(
+            fields
+                .iter()
+                .map(|(k, v)| (k.to_string(), Value::text(v)))
+                .collect(),
+        )
+    };
+    let text = |v: &Value, k: &str| match v {
+        Value::Map(m) => match &m[k] {
+            Value::Text(t) => t.clone(),
+            other => panic!("{k}: {other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    let made = call(
+        &person,
+        &mut Vault::new(),
+        "expenses_expense.create",
+        row(&[
+            ("title", "Taxi"),
+            ("employee", "bob"),
+            ("state", "submitted"),
+        ]),
+    )
+    .unwrap();
+    let id = text(&made, "id");
+    let mut vault = Vault::new();
+    let mut ask = |name: &str| {
+        let input = row(&[("id", &id), ("employee", name)]);
+        match call(&agent, &mut vault, "expenses_expense.update", input) {
+            Ok(_) => "ok".to_string(),
+            Err(CallError::Handler(m)) => m,
+            Err(other) => format!("{other:?}"),
+        }
+    };
+    let right = ask("bob");
+    assert_eq!(right, ask("carol"));
+    assert_ne!(right, "ok");
+    // The token the agent was shown still stands for the claim as it is.
+    let seen = call(
+        &agent,
+        &mut vault,
+        "expenses_expense.get",
+        row(&[("id", &id)]),
+    )
+    .unwrap();
+    let back = row(&[("id", &id), ("employee", &text(&seen, "employee"))]);
+    call(&agent, &mut vault, "expenses_expense.update", back).unwrap();
+}

@@ -449,6 +449,38 @@ async fn behind_a_trusted_proxy_the_limit_follows_the_address_the_proxy_wrote() 
     assert_eq!(code, 200);
 }
 
+/// A sign-up costs password hashes, so it takes a place of the gate of the sign-in and counts
+/// with the wrong sign-ins of its address, 20 a minute, whatever the hourly limit allows.
+#[tokio::test]
+async fn a_sign_up_goes_through_the_gate_of_the_sign_in() {
+    let backend = obop_storage::open("memory:").unwrap();
+    let auth = Arc::new(Auth::with_test_params(backend.clone()));
+    let p = Platform::new(auth.clone(), backend, Arc::new(Fake::default()));
+    let r = obop_http::platform_router(Arc::new(Api(p.clone())), None);
+    p.set_signup_limit(1000);
+    let peer = "203.0.113.9:51000";
+    for n in 0..20 {
+        let (code, _) = signup_from(&r, peer, None, &format!("user{n}@example.test")).await;
+        assert_eq!(code, 200, "sign-up {n}");
+    }
+    let (code, _) = signup_from(&r, peer, None, "user20@example.test").await;
+    assert_eq!(code, 429, "the address is out of tries");
+    // Another address is not held back, and the refused sign-up made no account.
+    let (code, _) = signup_from(&r, "203.0.113.10:51000", None, "user20@example.test").await;
+    assert_eq!(code, 200);
+    // Only so many password hashes run at once: with every place of the server taken, an address
+    // that has made no try is refused too.
+    let held: Vec<_> = (0..16)
+        .map(|n| auth.sign_up_place(&format!("192.0.2.{n}")))
+        .collect();
+    assert!(held.iter().all(|h| h.is_ok()));
+    let (code, _) = signup_from(&r, "203.0.113.11:51000", None, "user21@example.test").await;
+    assert_eq!(code, 429, "no place is free");
+    drop(held);
+    let (code, _) = signup_from(&r, "203.0.113.11:51000", None, "user21@example.test").await;
+    assert_eq!(code, 200);
+}
+
 #[tokio::test]
 async fn a_call_with_no_peer_is_not_limited_because_there_is_nothing_to_count_on() {
     let (r, _, _) = plane();

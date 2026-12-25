@@ -1518,7 +1518,11 @@ impl Dispatcher {
         let mut input = plan.input.clone();
         // What the agent sent in clear for a field it is shown masked counts as changed now too
         // (K63).
-        let _clear = crate::engine::frozen::ClearScope::enter(plan.clear.clone());
+        // The run is the agent's, and so is what a refusal of it may name.
+        let _clear = crate::engine::frozen::ClearScope::enter(
+            plan.clear.clone(),
+            crate::Actor::of(&proposer),
+        );
         // The guard sees who is approving, so that it can refuse before the plan is spent.
         crate::stamp_approver(&mut input, approver);
         // The instant of the approval, read once after the lock, over the instant of the

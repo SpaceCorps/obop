@@ -629,6 +629,14 @@ impl Platform {
             .map(|tag| format!("platform.signup:{tag}"))
     }
 
+    /// [`Platform::signup`] for a client at `source` (a network address, empty when the call did
+    /// not come over a socket). Both the account and its first sign-in cost a password hash, so
+    /// it holds a place of the sign-in gate for both (`Auth::sign_up_place`).
+    pub fn signup_from(&self, source: &str, email: &str, password: &str) -> Result<String, String> {
+        let _place = self.auth.sign_up_place(source)?;
+        self.signup(email, password)
+    }
+
     /// Create an account and sign it in.
     pub fn signup(&self, email: &str, password: &str) -> Result<String, String> {
         if !email.contains('@') || email.len() > 120 {
@@ -1517,6 +1525,9 @@ impl obop_http::PlatformApi for Api {
     fn signup(&self, email: &str, password: &str) -> Result<String, String> {
         Platform::signup(&self.0, email, password)
     }
+    fn signup_from(&self, source: &str, email: &str, password: &str) -> Result<String, String> {
+        Platform::signup_from(&self.0, source, email, password)
+    }
     fn trust_proxy(&self) -> bool {
         self.0.trust_proxy()
     }
@@ -1532,6 +1543,14 @@ impl obop_http::PlatformApi for Api {
         password: &str,
     ) -> Result<obop_commands::LoginOutcome, String> {
         self.0.auth.login_step(email, password)
+    }
+    fn login_step_from(
+        &self,
+        source: &str,
+        email: &str,
+        password: &str,
+    ) -> Result<obop_commands::LoginOutcome, String> {
+        self.0.auth.login_step_from(source, email, password)
     }
     fn authenticator(&self) -> Option<Arc<dyn Authenticator>> {
         Some(self.0.authenticator())

@@ -9,3 +9,4 @@ mod hints_tests;
 mod implied_tests;
 mod import_map_tests;
 mod indexes_tests;
+mod reached_approval_tests;

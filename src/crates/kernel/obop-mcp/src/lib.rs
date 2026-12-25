@@ -35,7 +35,7 @@ const INSTRUCTIONS_LEAD_BRANDED: &str = "This is the {name} system: business dat
 const INSTRUCTIONS_REST: &str = "Call obop__meta first to learn the models, fields and actions you may use. \
 Every tool is named <model>__<command>: list, search, get, create, update, delete and model-specific actions. Prefer search with a small limit, filter and order over list. \
 Money is an integer in minor units (cents); dates are YYYY-MM-DD; a ref field takes the id of the target record. \
-Personal data comes back as mask tokens such as NAME_1; send the token back unchanged where you need that person or value, it is the same token for the whole session. \
+Personal data comes back as mask tokens such as NAME_1; send the token back unchanged where you need that person or value in a call that changes records, it is the same token for the whole session. A list or search does not put the value back, so do not filter or search by a token. \
 A result may list denied fields: you are not allowed to read them. \
 Irreversible or money-moving steps, and every delete, do not run for an agent: the result has status approval_required and a plan_id. A person approves or rejects it in the back office, on the Approvals page: do not retry the call, and ask plan__get with that id what became of it. An agent can never approve its own plan.";
 

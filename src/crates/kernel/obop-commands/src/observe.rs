@@ -6,7 +6,9 @@
 //!   password of `user_account.add`, the credentials of a connection), also in the rows of a
 //!   `bulk_create`, whose CSV text is dropped whole when the model has such a field;
 //! - a field that a command shows once in its answer and never stores ([`SHOWN_ONCE`]): the link
-//!   of `sign_link.create`.
+//!   of `sign_link.create`;
+//! - what the dispatcher keeps of a bulk call for its repeat (D40): the input as sent, secret
+//!   fields included, and the digest of the values behind its tokens.
 //!
 //! The caller still gets the full answer; only the observers' copy is cut.
 
@@ -48,6 +50,7 @@ pub(crate) fn for_observers(
     let mut out = out.clone();
     if let Value::Map(m) = &mut input {
         strip_map(m, &secret);
+        strip_map(m, &[crate::remask::SENT, crate::remask::PUT_BACK]);
         if command.ends_with(".bulk_create") || command.ends_with(".bulk_upsert") {
             if let Some(Value::List(rows)) = m.get_mut("rows") {
                 for r in rows {

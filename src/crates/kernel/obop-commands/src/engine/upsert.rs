@@ -37,18 +37,16 @@ use super::bulk::{
 use super::computed::Computer;
 use super::crud::{check_fields_against, system_error, to_fields};
 use super::effects::lookup_fn;
-use super::hints::{self, FillCtx};
+use super::hints::{self, FillCtx, masked_for_agent};
 use super::replay::{self, Replay};
 use super::seq;
 use super::unit::{Mark, R, Reads, Unit};
 use super::{Actor, Engine};
 use crate::kinds::{self, Path};
 use crate::store::declared_fields;
-use crate::{PrincipalKind, Value, Verdict};
-use obop_masking::mode_for;
-use obop_registry::{FieldDef, FieldKind, MAX_BULK_ROWS, ModelDef};
+use crate::{Value, Verdict};
+use obop_registry::{FieldKind, MAX_BULK_ROWS, ModelDef};
 use obop_storage::{Fields, Op};
-use obop_types::MaskMode;
 use serde_json::Value as J;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -97,14 +95,6 @@ struct Cx<'a> {
     look: Lookup<'a>,
     actor: &'a Actor,
     replay: &'a Replay,
-}
-
-fn masked_for_agent(f: &FieldDef) -> bool {
-    let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-    !matches!(
-        mode_for(PrincipalKind::Agent, class, f.personal_data),
-        MaskMode::Allow
-    )
 }
 
 /// The unique rules of `def` that a caller can name as a key: the field with its scope fields,
@@ -176,10 +166,14 @@ fn parse_by(def: &ModelDef, actor: &Actor, m: &BTreeMap<String, Value>) -> R<By>
         && let Some(f) = rule
             .iter()
             .filter_map(|n| def.fields.iter().find(|f| f.name == *n))
-            .find(|f| masked_for_agent(f))
+            .find(|f| !hints::reads_clear(actor, f))
     {
+        let shown = match masked_for_agent(f) {
+            true => "is shown to agents masked",
+            false => "is not shown to this agent",
+        };
         return Err(format!(
-            "{}.{} is shown to agents masked, so it cannot be used as a key by an agent",
+            "{}.{} {shown}, so it cannot be used as a key by an agent",
             def.name, f.name
         ));
     }
@@ -233,6 +227,7 @@ fn check_inputs(m: &BTreeMap<String, Value>, cmd: &str, known: &[&str]) -> R<()>
 }
 
 fn fingerprint(cmd: &str, model: &str, mode: Mode, m: &BTreeMap<String, Value>) -> String {
+    let m = crate::remask::sent(m);
     let payload = match (m.get("rows"), m.get("csv"), m.get("ids")) {
         (Some(rows), ..) if !matches!(rows, Value::Null) => format!("rows\n{}", rows.to_json()),
         (_, Some(Value::Text(t)), _) => format!("csv\n{t}"),
@@ -268,13 +263,15 @@ fn replay_of(
 }
 
 /// What a guard said about a row of a bulk write: the input to run instead, or the refusal.
-fn verdict(v: Verdict, actor: &Actor, command: &str) -> R<Option<Value>> {
+pub(super) fn verdict(v: Verdict, actor: &Actor, command: &str) -> R<Option<Value>> {
     if !v.pre.is_empty() {
         return Err(format!(
             "this row moves a governed field, which only the model's actions do; use {command} and the action for that record"
         ));
     }
-    if v.approval && actor.agent {
+    // An agent proposes and a person decides; nobody can decide for a service account (D102
+    // Decision 9), the only principal with a bulk limit of its own. Neither writes it in bulk.
+    if v.approval && (actor.agent || actor.bulk_limit.is_some()) {
         return Err(format!(
             "this row needs a person's approval, which a bulk call cannot ask for; use {command} for this record"
         ));
@@ -348,7 +345,7 @@ fn upsert_row(
             let cur = Gate::new(&*unit, cx.look, cx.actor)
                 .load(def, &id)
                 .map_err(refuse)?;
-            update_row(cx, unit, &id, &cur, row).map_err(refuse)
+            update_row(cx, unit, &id, &cur, row, &[]).map_err(refuse)
         }
         By::Key(fields) => {
             if row.contains_key("id") {
@@ -404,7 +401,7 @@ fn upsert_row(
                             show_value(&values[0])
                         )));
                     }
-                    update_row(cx, unit, id, cur, row).map_err(refuse)
+                    update_row(cx, unit, id, cur, row, fields).map_err(refuse)
                 }
                 _ => Err(refuse(format!(
                     "more than one {} has the key ({}); the rule is broken in the stored records",
@@ -417,17 +414,24 @@ fn upsert_row(
 }
 
 /// The update of one record by one row, with the checks of the generated `update` that apply to
-/// plain edits, in `unit`.
+/// plain edits, in `unit`. `keys` are the fields the record was found by.
 fn update_row(
     cx: &Cx<'_>,
     unit: &mut Unit<'_>,
     id: &str,
     cur: &Fields,
     row: &BTreeMap<String, Value>,
+    keys: &[&str],
 ) -> R<Done> {
     let (eng, def, look, actor) = (cx.eng, cx.def, cx.look, cx.actor);
     let mut input = {
         let mut m = row.clone();
+        // A record found by a governed field holds what the row sends for it: no move.
+        for g in def.governed_fields() {
+            if keys.contains(&g) {
+                m.remove(g);
+            }
+        }
         m.insert("id".into(), Value::text(id));
         Value::Map(m)
     };
@@ -449,6 +453,7 @@ fn update_row(
     let given = declared_fields(def, &input)?;
     crate::blobs::check_write_groups(def, &mut given.keys(), actor)?;
     let mut patch = to_fields(&given);
+    hints::leave_unread(actor, def, &mut patch, keys)?;
     // A computed or numbered field may be sent back unchanged (a sheet that holds the whole
     // record); any other value is refused, as for `update`.
     let system: Vec<String> = patch
@@ -474,17 +479,21 @@ fn update_row(
     kinds::canonicalise(def, &mut patch, Path::Import)?;
     hints::refuse_readonly(def, &patch, Some(cur))?;
     // A governed field moves only through the model's actions: a row may repeat the state the
-    // record is in, and nothing else.
+    // record is in, and nothing else. One the caller is not shown in clear is not compared.
     for g in def.governed_fields() {
-        if let Some(v) = patch.get(g) {
-            if cur.get(g) == Some(v) || (v.is_null() && cur.get(g).is_none_or(J::is_null)) {
-                patch.remove(g);
-            } else {
-                return Err(format!(
-                    "{}.{g} moves through the model's actions; a row cannot change it",
-                    def.name
-                ));
-            }
+        let Some(v) = patch.get(g) else { continue };
+        let fd = def.fields.iter().find(|f| f.name == g);
+        let fd = fd.expect("governed fields are declared");
+        if !hints::compare_governed(actor, def, fd)?
+            || cur.get(g) == Some(v)
+            || (v.is_null() && cur.get(g).is_none_or(J::is_null))
+        {
+            patch.remove(g);
+        } else {
+            return Err(format!(
+                "{}.{g} moves through the model's actions; a row cannot change it",
+                def.name
+            ));
         }
     }
     check_fields_against(&*unit, look, actor, def, &patch, false, Some(cur))?;
@@ -493,15 +502,14 @@ fn update_row(
         .filter(|(k, v)| cur.get(*k) != Some(*v) || super::frozen::sent_clear(def.name, k))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    // An agent that is shown a field masked must not learn from the counts whether the value it
-    // sent is the stored one (K63): such a row counts as updated whatever it holds.
-    let hide = actor.agent
-        && patch.keys().any(|k| {
-            def.fields
-                .iter()
-                .find(|f| f.name == k.as_str())
-                .is_some_and(masked_for_agent)
-        });
+    // A caller that does not read a field in clear must not learn from the counts whether the
+    // value it sent is the stored one (K63): such a row counts as updated whatever it holds.
+    // Asked of the row as sent: a value that was not compared has left the patch by now.
+    let hide = row.keys().any(|k| {
+        def.fields
+            .iter()
+            .any(|f| f.name == k.as_str() && !hints::reads_clear(actor, f))
+    });
     if changed.is_empty() {
         return Ok(if hide {
             Done::Updated(id.to_string(), Vec::new())
@@ -549,7 +557,8 @@ fn update_row(
         f.insert(own.to_string(), value);
         unit.merge(model, &rid, f)?;
     }
-    seq::check_unique_keys(&*unit, look, &[(def.name.to_string(), id.to_string())])?;
+    let this = [(def.name.to_string(), id.to_string())];
+    seq::check_unique_keys(&*unit, look, actor, &this)?;
     Ok(Done::Updated(id.to_string(), names))
 }
 
@@ -634,6 +643,7 @@ fn start(
     actor: &Actor,
     model: &str,
     fp: &str,
+    put_back: Option<&str>,
     key: Option<&String>,
     dry_run: bool,
 ) -> R<Start> {
@@ -644,10 +654,8 @@ fn start(
         && let Some(stored) = eng.backend().get(bulk::IDEMPOTENCY_TABLE, id)?
         && stored.get("expires_at").and_then(J::as_u64).unwrap_or(0) > now_secs(eng)
     {
-        if stored.get("fingerprint").and_then(J::as_str) != Some(fp) {
-            return Err(
-                "this idempotency_key was already used for a different request; use a new key for different rows".into(),
-            );
+        if !bulk::answers(&stored, fp, put_back) {
+            return Err(crate::remask::KEY_USED.into());
         }
         let mut first: J = stored
             .get("result")
@@ -760,7 +768,8 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     let replay = replay_of(def, cmd, &["create", "update"])?;
 
     let fp = fingerprint(cmd, def.name, mode, m);
-    let idem = match start(eng, &actor, def.name, &fp, key.as_ref(), dry_run)? {
+    let put_back = crate::remask::put_back(m);
+    let idem = match start(eng, &actor, def.name, &fp, put_back, key.as_ref(), dry_run)? {
         Start::Replayed(v) => return Ok(v),
         Start::Go(idem) => idem,
     };
@@ -784,7 +793,9 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     let mut errors: Vec<ListedError> = Vec::new();
     let mut failed = 0usize;
     let mut seen: HashMap<String, usize> = HashMap::new();
-    for r in &rows {
+    for (i, r) in rows.iter().enumerate() {
+        // What this row sent in clear is judged by itself (K63).
+        let _sent = super::frozen::RowScope::enter(i);
         let mark: Mark = unit.mark();
         let one: Result<Done, Coded> = match &r.fields {
             Err(e) => Err((None, e.clone())),
@@ -890,7 +901,8 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
             };
             unit.push_op(op);
         }
-        store_answer(&mut unit, eng, idem.as_deref(), &fp, &answer);
+        let kept = crate::remask::kept(m, &answer);
+        store_answer(&mut unit, eng, idem.as_deref(), &fp, put_back, &kept);
         let touched = unit.touched();
         let _scope = write_scope(&actor, &format!("{}.{cmd}", def.name), &batch);
         unit.commit_checked()
@@ -900,10 +912,20 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     Ok(answer)
 }
 
-fn store_answer(unit: &mut Unit<'_>, eng: &Engine, idem: Option<&str>, fp: &str, answer: &Value) {
+fn store_answer(
+    unit: &mut Unit<'_>,
+    eng: &Engine,
+    idem: Option<&str>,
+    fp: &str,
+    put_back: Option<&str>,
+    answer: &Value,
+) {
     if let Some(id) = idem {
         let mut rec = Fields::new();
         rec.insert("fingerprint".into(), J::from(fp));
+        if let Some(d) = put_back {
+            rec.insert("put_back".into(), J::from(d));
+        }
         rec.insert("result".into(), J::from(answer.to_json().to_string()));
         rec.insert(
             "expires_at".into(),
@@ -977,7 +999,8 @@ pub(crate) fn bulk_delete(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
     let replay = replay_of(def, cmd, &["delete"])?;
 
     let fp = fingerprint(cmd, def.name, mode, m);
-    let idem = match start(eng, &actor, def.name, &fp, key.as_ref(), dry_run)? {
+    let put_back = crate::remask::put_back(m);
+    let idem = match start(eng, &actor, def.name, &fp, put_back, key.as_ref(), dry_run)? {
         Start::Replayed(v) => return Ok(v),
         Start::Go(idem) => idem,
     };
@@ -1096,7 +1119,8 @@ pub(crate) fn bulk_delete(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
                 ));
             }
         }
-        store_answer(&mut unit, eng, idem.as_deref(), &fp, &answer);
+        let kept = crate::remask::kept(m, &answer);
+        store_answer(&mut unit, eng, idem.as_deref(), &fp, put_back, &kept);
         let touched = unit.touched();
         let _scope = write_scope(&actor, &format!("{}.{cmd}", def.name), &batch);
         unit.commit_checked()
