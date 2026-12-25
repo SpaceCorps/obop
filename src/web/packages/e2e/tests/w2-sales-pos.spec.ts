@@ -11,6 +11,9 @@ async function withPos(api: Api, run: () => Promise<void>) {
   expect(r.status, JSON.stringify(r.json)).toBe(200);
   try {
     // A till left open by an earlier test would be offered for resuming; close every open one.
+    // A session closes only when none of its sales is unfinished.
+    for (const o of await api.list("root", "pos_order"))
+      if (o.state === "draft") await api.run("root", "pos_order.cancel", { id: o.id });
     for (const s of await api.list("root", "pos_session"))
       if (s.state === "open") await api.run("root", "pos_session.close", { id: s.id });
     await run();
