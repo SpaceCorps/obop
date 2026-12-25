@@ -121,3 +121,54 @@ test.describe("lines inside the form", () => {
     await expect(lines.locator(".lines-count")).toHaveText("1");
   });
 });
+
+// With the mouse there is no Enter: the line is saved when the focus leaves its row. Up to 64rem
+// wide the record panel is itself a dialog (a sheet), and leaving the row for another part of it
+// must save the line all the same; only a dialog opened from the row keeps it open.
+test.describe("lines picked with the mouse", () => {
+  for (const { width, height, role } of [
+    { width: 1440, height: 900, role: "complementary" },
+    { width: 1024, height: 768, role: "dialog" },
+  ] as const) {
+    test(`at ${width} px, a line picked with the mouse is saved when the focus leaves it`, async ({
+      page,
+      signIn,
+      api,
+      uid,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const customer = await api.create("root", "party", { name: uid("Mouse customer") });
+      const flour = uid("Mouse flour");
+      await api.create("root", "product", { name: flour, list_price_minor: 3450 });
+
+      // Opened as a page (what "New" does), where the lines are a table.
+      await signIn("root", "/sales/sale_order?id=new&full=1");
+      const panel = page.getByRole(role, { name: "Quotation / Order record" });
+      await panel.getByLabel("Customer").click();
+      await page.getByRole("option", { name: customer.name }).click();
+      const lines = linesOf(panel);
+      await lines.getByRole("button", { name: "Add a line" }).click();
+      await expect(lines.locator("table")).toBeVisible();
+      await page.getByRole("option", { name: flour }).click();
+      // An empty part of the form: the focus goes to the panel.
+      await lines.getByRole("heading", { name: "Order lines" }).click();
+
+      await expect(lines.locator(".lines-count")).toHaveText("1");
+      await expect(lines.locator("tfoot")).toContainText("€34.50");
+      const order = (await api.list("root", "sale_order")).find((o) => o.party_id === customer.id);
+      const saved = async () =>
+        (await api.list("root", "sale_order_line")).filter((l) => l.order_id === order.id);
+      expect((await saved()).map((l) => [l.description, l.quantity, l.unit_price_minor])).toEqual([
+        [flour, 1, 3450],
+      ]);
+
+      // A new line nobody typed in goes away when the focus leaves it, and nothing is sent.
+      await lines.getByRole("button", { name: "Add a line" }).click();
+      await expect(page.getByRole("option", { name: flour })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await lines.getByRole("heading", { name: "Order lines" }).click();
+      await expect(lines.locator("tbody tr")).toHaveCount(1);
+      expect(await saved()).toHaveLength(1);
+    });
+  }
+});
