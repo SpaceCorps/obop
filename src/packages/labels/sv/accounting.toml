@@ -300,6 +300,68 @@ description = "Momssatsen på raden, om den har någon"
 label = "Förfallodatum"
 description = "Förfallodatum för rader med kundfordringar och leverantörsskulder (ÅÅÅÅ-MM-DD)"
 
+[labels.sv.model.accounting_move_line.field.entry_state]
+label = "Verifikationens status"
+description = "Status för radens verifikation, hålls ihop med verifikationen: utkast, bokförd, makulerad, återförd"
+
+[labels.sv.model.accounting_move_line.field.entry_state.options]
+draft = "Utkast"
+posted = "Bokförd"
+cancelled = "Makulerad"
+reversed = "Återförd"
+
+[labels.sv.model.accounting_move_line.field.account_type]
+label = "Kontotyp"
+description = "Typ av radens konto, hålls ihop med kontot"
+
+[labels.sv.model.accounting_move_line.field.account_reconcile]
+label = "Konto som stäms av"
+description = "Om radens konto stäms av, hålls ihop med kontot"
+
+[labels.sv.model.accounting_move_line.field.settles_line_id]
+label = "Reglerar post"
+description = "Posten som raden betalar eller återtar: sätts på motraden till en bankbetalning, en kreditfaktura och en återföring"
+
+[labels.sv.model.accounting_move_line.field.ledger_debit]
+label = "Debet i huvudboken"
+description = "Debetbelopp när verifikationen är bokförd eller återförd och alltså finns i huvudboken; annars 0"
+
+[labels.sv.model.accounting_move_line.field.ledger_credit]
+label = "Kredit i huvudboken"
+description = "Kreditbelopp när verifikationen är bokförd eller återförd och alltså finns i huvudboken; annars 0"
+
+[labels.sv.model.accounting_move_line.field.credited_by_line_id]
+label = "Krediterad av"
+description = "Raden i en kreditfakturas verifikation som återtar den här raden"
+
+[labels.sv.model.accounting_move_line.field.credited_state]
+label = "Kreditens status"
+description = "Status för verifikationen som återtar raden, hålls ihop med den verifikationen: utkast, bokförd, makulerad, återförd"
+
+[labels.sv.model.accounting_move_line.field.credited_state.options]
+draft = "Utkast"
+posted = "Bokförd"
+cancelled = "Makulerad"
+reversed = "Återförd"
+
+[labels.sv.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Kundfordringar"
+asset_cash = "Kassa och bank"
+asset_current = "Omsättningstillgångar"
+asset_fixed = "Anläggningstillgångar"
+liability_payable = "Leverantörsskulder"
+liability_current = "Kortfristiga skulder"
+liability_non_current = "Långfristiga skulder"
+equity = "Eget kapital"
+income = "Intäkter"
+income_other = "Övriga intäkter"
+expense = "Kostnader"
+expense_direct_cost = "Direkta kostnader"
+
+[labels.sv.model.accounting_move_line.field.keeps_open_items]
+label = "För öppna poster"
+description = "Om radens konto för öppna poster: ett fordrings-, skuld- eller avstämningskonto"
+
 [labels.sv.model.accounting_bank_statement_line]
 name = "Banktransaktion"
 plural = "Banktransaktioner"
@@ -403,7 +465,7 @@ message = "En annan period täcker redan några av de här dagarna: låt den hä
 
 [labels.sv.model.accounting_move_line.field.settled]
 label = "Reglerad"
-description = "Om en banktransaktion reglerar den här kundfordran eller leverantörsskulden (dess settles_line_id anger den); beräknas, så även en bokförd rad visar det"
+description = "Om inget längre är öppet på raden: den är betald eller återtagen, betalar eller återtar själv en annan post, dess verifikation är makulerad eller återförd eller dess konto för inga öppna poster"
 
 [labels.sv.model.accounting_account.filter.reconcilable]
 label = "Avstämningsbara"

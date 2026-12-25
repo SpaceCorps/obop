@@ -300,6 +300,68 @@ description = "Rivin vero, jos sellainen on"
 label = "Eräpäivä"
 description = "Myyntisaamis- ja ostovelkarivien eräpäivä (VVVV-KK-PP)"
 
+[labels.fi.model.accounting_move_line.field.entry_state]
+label = "Tositteen tila"
+description = "Rivin tositteen tila, pidetään tositteen mukana: luonnos, kirjattu, peruutettu, vastakirjattu"
+
+[labels.fi.model.accounting_move_line.field.entry_state.options]
+draft = "Luonnos"
+posted = "Kirjattu"
+cancelled = "Peruutettu"
+reversed = "Vastakirjattu"
+
+[labels.fi.model.accounting_move_line.field.account_type]
+label = "Tilin tyyppi"
+description = "Rivin tilin tyyppi, pidetään tilin mukana"
+
+[labels.fi.model.accounting_move_line.field.account_reconcile]
+label = "Tili täsmäytetään"
+description = "Täsmäytetäänkö rivin tiliä, pidetään tilin mukana"
+
+[labels.fi.model.accounting_move_line.field.settles_line_id]
+label = "Kuittaa erän"
+description = "Erä, jonka tämä rivi maksaa tai kumoaa: asetetaan pankkimaksun, hyvityslaskun ja vastakirjauksen vastariville"
+
+[labels.fi.model.accounting_move_line.field.ledger_debit]
+label = "Debet pääkirjassa"
+description = "Debet-summa, kun tosite on kirjattu tai vastakirjattu eli pääkirjassa; muuten 0"
+
+[labels.fi.model.accounting_move_line.field.ledger_credit]
+label = "Kredit pääkirjassa"
+description = "Kredit-summa, kun tosite on kirjattu tai vastakirjattu eli pääkirjassa; muuten 0"
+
+[labels.fi.model.accounting_move_line.field.credited_by_line_id]
+label = "Hyvitetty rivillä"
+description = "Hyvityslaskun tositteen rivi, joka kumoaa tämän rivin"
+
+[labels.fi.model.accounting_move_line.field.credited_state]
+label = "Hyvityksen tila"
+description = "Tämän rivin kumoavan tositteen tila, pidetään kyseisen tositteen mukana: luonnos, kirjattu, peruutettu, vastakirjattu"
+
+[labels.fi.model.accounting_move_line.field.credited_state.options]
+draft = "Luonnos"
+posted = "Kirjattu"
+cancelled = "Peruutettu"
+reversed = "Vastakirjattu"
+
+[labels.fi.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Myyntisaamiset"
+asset_cash = "Kassa ja pankki"
+asset_current = "Vaihtuvat vastaavat"
+asset_fixed = "Pysyvät vastaavat"
+liability_payable = "Ostovelat"
+liability_current = "Lyhytaikainen vieras pääoma"
+liability_non_current = "Pitkäaikainen vieras pääoma"
+equity = "Oma pääoma"
+income = "Tuotot"
+income_other = "Muut tuotot"
+expense = "Kulut"
+expense_direct_cost = "Välittömät kulut"
+
+[labels.fi.model.accounting_move_line.field.keeps_open_items]
+label = "Pitää avoimet erät"
+description = "Pidetäänkö rivin tilillä avoimia eriä: saatava-, velka- tai täsmäytettävä tili"
+
 [labels.fi.model.accounting_bank_statement_line]
 name = "Pankkitapahtuma"
 plural = "Pankkitapahtumat"
@@ -403,7 +465,7 @@ message = "Toinen kausi kattaa jo osan näistä päivistä: aloita tämä vasta 
 
 [labels.fi.model.accounting_move_line.field.settled]
 label = "Maksettu"
-description = "Kuittaako jokin pankkitapahtuma tämän avoimen saatavan tai velan (tapahtuman settles_line_id viittaa tähän riviin); arvo lasketaan, joten se näkyy myös kirjatulla rivillä"
+description = "Onko rivillä enää mitään avoinna: se on maksettu tai kumottu, maksaa tai kumoaa itse toisen erän, sen tosite on peruutettu tai vastakirjattu tai sen tilillä ei pidetä avoimia eriä"
 
 [labels.fi.model.accounting_account.filter.reconcilable]
 label = "Täsmäytettävät"

@@ -7,6 +7,7 @@ mod credit;
 mod currency;
 mod dates;
 mod finance;
+mod open_items;
 mod orders;
 mod periods;
 mod prices;

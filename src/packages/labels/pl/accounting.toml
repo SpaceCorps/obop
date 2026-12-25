@@ -300,6 +300,68 @@ description = "Podatek przypisany do pozycji, jeśli jest"
 label = "Termin płatności"
 description = "Termin płatności pozycji należności i zobowiązań (RRRR-MM-DD)"
 
+[labels.pl.model.accounting_move_line.field.entry_state]
+label = "Status zapisu"
+description = "Status zapisu, do którego należy pozycja, prowadzony razem z zapisem: wersja robocza, zaksięgowany, anulowany, wystornowany"
+
+[labels.pl.model.accounting_move_line.field.entry_state.options]
+draft = "Wersja robocza"
+posted = "Zaksięgowany"
+cancelled = "Anulowany"
+reversed = "Wystornowany"
+
+[labels.pl.model.accounting_move_line.field.account_type]
+label = "Typ konta"
+description = "Typ konta pozycji, prowadzony razem z kontem"
+
+[labels.pl.model.accounting_move_line.field.account_reconcile]
+label = "Konto rozliczane"
+description = "Czy konto pozycji jest rozliczane, prowadzone razem z kontem"
+
+[labels.pl.model.accounting_move_line.field.settles_line_id]
+label = "Rozlicza pozycję"
+description = "Pozycja, którą ten wiersz płaci lub znosi: ustawiana na wierszu przeciwstawnym płatności bankowej, faktury korygującej i storna"
+
+[labels.pl.model.accounting_move_line.field.ledger_debit]
+label = "Wn w księdze"
+description = "Kwota Wn, gdy zapis jest zaksięgowany lub wystornowany, a więc w księdze; inaczej 0"
+
+[labels.pl.model.accounting_move_line.field.ledger_credit]
+label = "Ma w księdze"
+description = "Kwota Ma, gdy zapis jest zaksięgowany lub wystornowany, a więc w księdze; inaczej 0"
+
+[labels.pl.model.accounting_move_line.field.credited_by_line_id]
+label = "Skorygowane przez"
+description = "Wiersz zapisu faktury korygującej, który znosi tę pozycję"
+
+[labels.pl.model.accounting_move_line.field.credited_state]
+label = "Status korekty"
+description = "Status zapisu, który znosi tę pozycję, prowadzony razem z tamtym zapisem: wersja robocza, zaksięgowany, anulowany, wystornowany"
+
+[labels.pl.model.accounting_move_line.field.credited_state.options]
+draft = "Wersja robocza"
+posted = "Zaksięgowany"
+cancelled = "Anulowany"
+reversed = "Wystornowany"
+
+[labels.pl.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Należności"
+asset_cash = "Środki pieniężne"
+asset_current = "Aktywa obrotowe"
+asset_fixed = "Aktywa trwałe"
+liability_payable = "Zobowiązania handlowe"
+liability_current = "Zobowiązania krótkoterminowe"
+liability_non_current = "Zobowiązania długoterminowe"
+equity = "Kapitał własny"
+income = "Przychody"
+income_other = "Pozostałe przychody"
+expense = "Koszty"
+expense_direct_cost = "Koszt własny sprzedaży"
+
+[labels.pl.model.accounting_move_line.field.keeps_open_items]
+label = "Prowadzi pozycje otwarte"
+description = "Czy konto pozycji prowadzi pozycje otwarte: należności, zobowiązań lub rozliczane"
+
 [labels.pl.model.accounting_bank_statement_line]
 name = "Transakcja bankowa"
 plural = "Transakcje bankowe"
@@ -403,7 +465,7 @@ message = "Inny okres obejmuje już niektóre z tych dni: rozpocznij ten po jego
 
 [labels.pl.model.accounting_move_line.field.settled]
 label = "Rozliczona"
-description = "Czy transakcja bankowa rozlicza tę należność lub to zobowiązanie (wskazuje je w polu settles_line_id); wartość obliczana, więc widać ją także na zaksięgowanej pozycji"
+description = "Czy na pozycji nic nie jest już otwarte: jest zapłacona lub zniesiona, sama płaci lub znosi inną pozycję, jej zapis jest anulowany lub wystornowany albo jej konto nie prowadzi pozycji otwartych"
 
 [labels.pl.model.accounting_account.filter.reconcilable]
 label = "Do uzgadniania"

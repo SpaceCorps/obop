@@ -300,6 +300,68 @@ description = "Impuesto que lleva la línea, si lo hay"
 label = "Fecha de vencimiento"
 description = "Fecha de vencimiento de las líneas a cobrar y a pagar (AAAA-MM-DD)"
 
+[labels.es.model.accounting_move_line.field.entry_state]
+label = "Estado del asiento"
+description = "Estado del asiento de la línea, que se mantiene con el asiento: borrador, contabilizado, anulado, revertido"
+
+[labels.es.model.accounting_move_line.field.entry_state.options]
+draft = "Borrador"
+posted = "Contabilizado"
+cancelled = "Anulado"
+reversed = "Revertido"
+
+[labels.es.model.accounting_move_line.field.account_type]
+label = "Tipo de cuenta"
+description = "Tipo de la cuenta de la línea, que se mantiene con la cuenta"
+
+[labels.es.model.accounting_move_line.field.account_reconcile]
+label = "Cuenta conciliable"
+description = "Indica si la cuenta de la línea se concilia, y se mantiene con la cuenta"
+
+[labels.es.model.accounting_move_line.field.settles_line_id]
+label = "Salda la partida"
+description = "La partida que esta línea paga o anula: se indica en la contrapartida de un pago bancario, de una factura rectificativa y de una reversión"
+
+[labels.es.model.accounting_move_line.field.ledger_debit]
+label = "Debe en el mayor"
+description = "Importe en el debe cuando el asiento está contabilizado o revertido, es decir, en el mayor; si no, 0"
+
+[labels.es.model.accounting_move_line.field.ledger_credit]
+label = "Haber en el mayor"
+description = "Importe en el haber cuando el asiento está contabilizado o revertido, es decir, en el mayor; si no, 0"
+
+[labels.es.model.accounting_move_line.field.credited_by_line_id]
+label = "Anulada por"
+description = "La línea del asiento de una factura rectificativa que anula esta línea"
+
+[labels.es.model.accounting_move_line.field.credited_state]
+label = "Estado de la rectificación"
+description = "Estado del asiento que anula esta línea, que se mantiene con ese asiento: borrador, contabilizado, anulado, revertido"
+
+[labels.es.model.accounting_move_line.field.credited_state.options]
+draft = "Borrador"
+posted = "Contabilizado"
+cancelled = "Anulado"
+reversed = "Revertido"
+
+[labels.es.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Activo: cuentas a cobrar"
+asset_cash = "Activo: efectivo y bancos"
+asset_current = "Activo corriente"
+asset_fixed = "Activo fijo"
+liability_payable = "Pasivo: cuentas a pagar"
+liability_current = "Pasivo corriente"
+liability_non_current = "Pasivo no corriente"
+equity = "Patrimonio neto"
+income = "Ingresos"
+income_other = "Otros ingresos"
+expense = "Gastos"
+expense_direct_cost = "Costes directos"
+
+[labels.es.model.accounting_move_line.field.keeps_open_items]
+label = "Lleva partidas abiertas"
+description = "Indica si la cuenta de la línea lleva partidas abiertas: una cuenta a cobrar, a pagar o conciliada"
+
 [labels.es.model.accounting_bank_statement_line]
 name = "Línea de extracto bancario"
 plural = "Líneas de extracto bancario"
@@ -403,7 +465,7 @@ message = "Otro periodo ya cubre algunos de estos días: empieza este después d
 
 [labels.es.model.accounting_move_line.field.settled]
 label = "Liquidada"
-description = "Indica si un movimiento bancario liquida esta partida a cobrar o a pagar (su settles_line_id la señala); se calcula, así que también lo muestra una línea contabilizada"
+description = "Indica que ya no queda nada abierto en la línea: está pagada o anulada, ella misma paga o anula otra partida, su asiento está anulado o revertido, o su cuenta no lleva partidas abiertas"
 
 [labels.es.model.accounting_account.filter.reconcilable]
 label = "Conciliables"

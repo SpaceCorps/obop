@@ -99,6 +99,8 @@ pub struct Line {
     pub debit: i64,
     pub credit: i64,
     pub tax_id: Option<String>,
+    /// The line of the invoice's entry that this one takes back.
+    pub of_line: String,
 }
 
 pub struct CreditLine {
@@ -265,7 +267,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         ));
     }
     let mut lines = Vec::new();
-    for (_, f) in list("accounting_move_line")? {
+    for (of_line, f) in list("accounting_move_line")? {
         if text(&f, "move_id") != mid {
             continue;
         }
@@ -276,6 +278,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
             debit: int(&f, "credit"),
             credit: int(&f, "debit"),
             tax_id: (!tax.is_empty()).then_some(tax),
+            of_line,
         });
     }
     if lines.is_empty() {
@@ -408,13 +411,17 @@ fn write(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<Made, String> {
         mv["partner_id"] = json!(pl.party_id);
     }
     records.push(("accounting_move", mid.clone(), Value::from_json(&mv)));
+    // Each line of the invoice's entry and the credit's line that takes it back.
+    let mut taken_back = Vec::new();
     for l in &pl.lines {
         let mut f = json!({"move_id": mid, "account_id": l.account_id, "label": l.label,
             "debit": l.debit, "credit": l.credit});
         if let Some(t) = &l.tax_id {
             f["tax_id"] = json!(t);
         }
-        records.push(("accounting_move_line", new_id(), Value::from_json(&f)));
+        let id = new_id();
+        taken_back.push((l.of_line.clone(), id.clone()));
+        records.push(("accounting_move_line", id, Value::from_json(&f)));
     }
 
     let mut extra: Vec<Op> = pl
@@ -439,6 +446,20 @@ fn write(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<Made, String> {
         id: cid.clone(),
         patch: fields(json!({"credit_of": pl.original_id})),
     });
+    // The credit's lines and the lines they take back are no open items while it stands (D123):
+    // the status of the credit's entry is then kept on the line taken back.
+    for (original, credit) in taken_back {
+        extra.push(Op::Merge {
+            model: "accounting_move_line".into(),
+            id: credit.clone(),
+            patch: fields(json!({"settles_line_id": original})),
+        });
+        extra.push(Op::Merge {
+            model: "accounting_move_line".into(),
+            id: original,
+            patch: fields(json!({"credited_by_line_id": credit, "credited_state": "draft"})),
+        });
+    }
     extra.extend(pl.time_links.iter().map(|(id, _)| Op::Delete {
         model: "time_billing".into(),
         id: id.clone(),
@@ -784,6 +805,17 @@ fn credit_entry_posting(b: &dyn Backend, home: &str, mid: &str) -> Result<(), St
         }
     }
     Ok(())
+}
+
+/// Whether the credit of `link` (a row of this model) still takes its invoice back: its credit
+/// note stands, or its entry does.
+pub(crate) fn credit_stands(b: &dyn Backend, link: &Fields) -> Result<bool, String> {
+    let note = invoice_state(b, &text(link, "credit_invoice_id"))?;
+    if note.is_some_and(|s| s != "cancelled") {
+        return Ok(true);
+    }
+    let mid = text(link, "move_id");
+    Ok(!mid.is_empty() && entry_stands(b, &mid)?)
 }
 
 /// May the entry `mid` be reversed or cancelled: not while a credit takes it back.

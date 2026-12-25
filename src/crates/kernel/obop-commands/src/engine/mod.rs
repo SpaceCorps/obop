@@ -16,6 +16,7 @@ pub(crate) mod bulk;
 pub(crate) mod computed;
 pub(crate) mod crud;
 pub(crate) mod effects;
+pub(crate) mod follow;
 pub(crate) mod frozen;
 pub(crate) mod hints;
 pub(crate) mod implied;
@@ -143,7 +144,22 @@ impl Engine {
 
     /// What every unit of this engine knows: the guards of D77 and the platform zone of D72.
     fn ready<'a>(&'a self, unit: unit::Unit<'a>) -> unit::Unit<'a> {
-        unit.guarded(self.def_look()).in_zones(self.zones())
+        unit.guarded(self.def_look())
+            .following(self.kept_look())
+            .in_zones(self.zones())
+    }
+
+    /// The readonly copies that follow a field of the model asked about (D123).
+    fn kept_look(&self) -> unit::KeptLook<'_> {
+        Box::new(move |source: &str| {
+            let models = self.models.read().unwrap();
+            let look = |n: &str| models.get(n).map(|m| m.def.clone());
+            models
+                .values()
+                .flat_map(|m| follow::copies_of(&m.def, &look))
+                .filter(|k| k.target == source)
+                .collect()
+        })
     }
 
     fn def_look(&self) -> unit::DefLook<'_> {

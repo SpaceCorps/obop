@@ -29,6 +29,7 @@
 //! same way. A posted move is refused (reverse it first), and so is a reconciled bank line and a
 //! draft move dated in a closed period.
 
+use crate::invoice_credit::credit_stands;
 use crate::invoice_posting::{closed_period, entry_stands, foreign};
 use crate::sie::{Env, call};
 use crate::vat_text::{amount, say};
@@ -214,6 +215,41 @@ fn live_move(
     Ok(None)
 }
 
+/// The status of the entry the invoice is booked with (its `invoice_posting` row), or "".
+fn booked_entry_state(
+    env: Env<'_>,
+    posting: &[(String, Fields)],
+    invoice_id: &str,
+) -> Result<String, String> {
+    let b = env.store.backend();
+    for (_, l) in posting
+        .iter()
+        .filter(|(_, l)| text(l, "invoice_id") == invoice_id)
+    {
+        let mv = b
+            .get("accounting_move", &text(l, "move_id"))
+            .map_err(|e| e.to_string())?;
+        if let Some(mv) = mv {
+            return Ok(text(&mv, "state"));
+        }
+    }
+    Ok(String::new())
+}
+
+/// Whether a credit still takes the invoice back.
+fn credited(env: Env<'_>, credits: &[(String, Fields)], invoice_id: &str) -> Result<bool, String> {
+    let b = env.store.backend();
+    for (_, link) in credits
+        .iter()
+        .filter(|(_, l)| text(l, "original_id") == invoice_id)
+    {
+        if credit_stands(&*b, link)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The receivable item of an invoice: the one debit line of its ledger move `m`. None when the
 /// move has more than one debit line.
 fn receivable_item(mlines: &[(String, Fields)], m: &str) -> Option<String> {
@@ -336,6 +372,7 @@ pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
     let settled = settled_items(env)?;
     let mlines = list(env, "accounting_move_line")?;
     let posting = list(env, "invoice_posting").unwrap_or_default();
+    let credits = list(env, "invoice_credit").unwrap_or_default();
     let ilines = list(env, "invoice_line")?;
     let home = env.d.currency();
     let mut out = Vec::new();
@@ -345,11 +382,12 @@ pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
         {
             continue;
         }
-        let entry = live_move(env, &posting, &id)?;
-        // A reversed entry whose opposite is not posted yet takes no payment.
-        if entry.as_ref().is_some_and(|(_, state)| state == "reversed") {
+        // What is credited is owed no longer, and an invoice whose entry was reversed takes no
+        // payment until it is booked again.
+        if credited(env, &credits, &id)? || booked_entry_state(env, &posting, &id)? == "reversed" {
             continue;
         }
+        let entry = live_move(env, &posting, &id)?;
         let item = entry
             .as_ref()
             .and_then(|(m, _)| receivable_item(&mlines, m));
@@ -505,6 +543,9 @@ pub struct Planned {
     pub notes: Vec<String>,
     /// The invoice's receivable item that the bank line is to settle (empty: none known).
     pub settles_line_id: String,
+    /// The item the booked counter line pays: that one, or the one the bank line names already
+    /// (empty: none).
+    pub pays_line_id: String,
 }
 
 fn pick(rows: &[(String, Fields)], what: &str, key: &str) -> Result<(String, Fields), String> {
@@ -618,12 +659,41 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
             ));
         }
         let posting = list(env, "invoice_posting").unwrap_or_default();
+        let credits = list(env, "invoice_credit").unwrap_or_default();
+        if credited(env, &credits, &iid)? {
+            return Err(say(
+                [
+                    "the invoice was credited, so nothing is owed on it (nothing was written)",
+                    "Die Rechnung wurde gutgeschrieben, daher ist darauf nichts mehr offen (nichts wurde gespeichert)",
+                    "la facture a été créditée, plus rien n'est donc dû (rien n'a été écrit)",
+                    "fakturę skorygowano, więc nic nie pozostaje do zapłaty (nic nie zapisano)",
+                    "lasku on hyvitetty, joten siitä ei ole enää mitään maksettavaa (mitään ei kirjattu)",
+                    "fakturan är krediterad, så inget återstår att betala (inget sparades)",
+                    "la factura está abonada, así que no queda nada por pagar (no se ha escrito nada)",
+                ],
+                &[],
+            ));
+        }
         let entry = live_move(env, &posting, &iid)?;
         if entry.as_ref().is_some_and(|(_, state)| state == "reversed") {
             return Err(
                 "the invoice's entry was reversed and its opposite entry is not posted yet; post it before matching a payment (nothing was written)"
                     .into(),
             );
+        }
+        if booked_entry_state(env, &posting, &iid)? == "reversed" {
+            return Err(say(
+                [
+                    "the invoice's entry was reversed; book the invoice again before matching a payment (nothing was written)",
+                    "Die Buchung der Rechnung wurde storniert; buchen Sie die Rechnung erneut, bevor Sie eine Zahlung zuordnen (nichts wurde gespeichert)",
+                    "l'écriture de la facture a été extournée ; comptabilisez de nouveau la facture avant de rapprocher un paiement (rien n'a été écrit)",
+                    "zapis faktury wystornowano; zaksięguj fakturę ponownie, zanim dopasujesz płatność (nic nie zapisano)",
+                    "laskun tosite on vastakirjattu; kirjaa lasku uudelleen ennen maksun kohdistamista (mitään ei kirjattu)",
+                    "fakturans verifikation är återförd; bokför fakturan igen innan du matchar en betalning (inget sparades)",
+                    "el asiento de la factura está revertido; contabilice de nuevo la factura antes de conciliar un pago (no se ha escrito nada)",
+                ],
+                &[],
+            ));
         }
         let mlines = list(env, "accounting_move_line")?;
         let item = entry.and_then(|(m, _)| receivable_item(&mlines, &m));
@@ -754,6 +824,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         lines,
         notes,
         settles_line_id,
+        pays_line_id: target,
     })
 }
 
@@ -813,25 +884,38 @@ fn write_booking(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, St
         mv["partner_id"] = json!(pl.party_id);
     }
     let mut records = vec![("accounting_move", mid.clone(), Value::from_json(&mv))];
-    records.extend(pl.lines.iter().map(|l| {
+    let ids: Vec<String> = pl
+        .lines
+        .iter()
+        .map(|_| uuid::Uuid::now_v7().to_string())
+        .collect();
+    records.extend(pl.lines.iter().zip(&ids).map(|(l, id)| {
         let line = json!({"move_id": mid, "account_id": l.account_id, "label": l.label,
             "debit": l.debit, "credit": l.credit});
-        (
-            "accounting_move_line",
-            uuid::Uuid::now_v7().to_string(),
-            Value::from_json(&line),
-        )
+        ("accounting_move_line", id.clone(), Value::from_json(&line))
     }));
     // Keyed by the bank line: a line gets one move.
     let mut link = Fields::new();
     link.insert("bank_line_id".into(), J::from(pl.bank_line_id.as_str()));
     link.insert("invoice_id".into(), J::from(pl.invoice_id.as_str()));
     link.insert("move_id".into(), J::from(mid.as_str()));
-    let link = Op::Insert {
+    let mut extra = vec![Op::Insert {
         model: MODEL.into(),
         id: pl.bank_line_id.clone(),
         fields: link,
-    };
+    }];
+    // The other side of a payment pays the item: it is no open item of its own.
+    if !pl.pays_line_id.is_empty()
+        && let Some(counter) = ids.get(1)
+    {
+        let mut pays = Fields::new();
+        pays.insert("settles_line_id".into(), J::from(pl.pays_line_id.as_str()));
+        extra.push(Op::Merge {
+            model: "accounting_move_line".into(),
+            id: counter.clone(),
+            patch: pays,
+        });
+    }
     // The side of the item being paid may stand on an account closed to new postings since (the
     // item is already there); that reference is kept.
     let accounts = list(env, "accounting_account").inspect_err(|_| undo(env))?;
@@ -844,7 +928,7 @@ fn write_booking(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, St
         .map(|(id, _)| ("accounting_account", id.as_str()))
         .collect();
     env.d
-        .create_copy_checked(env.store, p, &records, vec![link], &kept)
+        .create_copy_checked(env.store, p, &records, extra, &kept)
         .inspect_err(|_| undo(env))?;
     Ok(mid)
 }
@@ -952,6 +1036,16 @@ pub fn unbook(
             id: mid.clone(),
             patch: f,
         });
+        // The lines keep the entry's status (D123); this batch writes past the engine.
+        for line in &move_lines {
+            let mut f = Fields::new();
+            f.insert("entry_state".into(), J::from("cancelled"));
+            ops.push(obop_storage::Op::Merge {
+                model: "accounting_move_line".into(),
+                id: line.clone(),
+                patch: f,
+            });
+        }
     }
     let mut patch = Fields::new();
     if !settled_item.is_empty() {
