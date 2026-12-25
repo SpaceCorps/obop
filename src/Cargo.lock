@@ -1467,6 +1467,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-alert-hook"
+version = "0.2.4"
+dependencies = [
+ "obop-outbound",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-alert-hook-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-alert-hook",
+ "obop-outbound",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-assistant-flow"
+version = "0.2.4"
+dependencies = [
+ "obop-connector-core",
+ "obop-outbound",
+ "obop-storage",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "obop-assistant-flow-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-assistant-flow",
+ "obop-connector-core",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-auth"
 version = "0.2.4"
 dependencies = [
@@ -1740,6 +1780,7 @@ version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "hmac",
+ "obop-assistant-flow",
  "obop-commands",
  "obop-connector-core",
  "obop-outbound",
@@ -2120,13 +2161,16 @@ name = "obop-platform"
 version = "0.2.4"
 dependencies = [
  "getrandom 0.4.3",
+ "obop-alert-hook",
  "obop-auth",
  "obop-commands",
  "obop-connectors",
  "obop-http",
  "obop-keys",
+ "obop-outbound",
  "obop-pkg",
  "obop-storage",
+ "obop-stripe-read",
  "obop-update",
  "postgres",
  "serde_json",
@@ -2230,6 +2274,21 @@ dependencies = [
 name = "obop-storage-records"
 version = "0.2.4"
 dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "obop-stripe-read"
+version = "0.2.4"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "obop-stripe-read-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-stripe-read",
  "serde_json",
 ]
 

@@ -4,8 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 // Nothing keeps or purges the data of a suspended instance for any period: no job deletes it, and
 // the service is not stopped when the subscription ends (docs/DEPLOY.md, "Hosted plans, Stripe and
 // the llmproxy"; D110, audit SGN10). So no text of the sign-up app, in any of its seven languages,
-// may promise a number of days of retention. The one number of days the app may state is the period
-// of the AI allowance (30 days), and only in a message about the allowance.
+// may promise a number of days of retention.
 const LANGS = ["en", "de", "fr", "pl", "fi", "sv", "es"];
 
 const catalogue = (lang: string): Record<string, string> =>
@@ -80,16 +79,14 @@ describe("no text of the sign-up app promises a number of days of retention", ()
   });
 
   for (const lang of LANGS) {
-    it(`${lang}: a number of days appears only in a message about the AI allowance`, () => {
-      for (const [id, text] of Object.entries(catalogue(lang))) {
+    it(`${lang}: no message names a number of days`, () => {
+      for (const [id, text] of Object.entries(catalogue(lang)))
         for (const s of [id, text])
-          if (SPAN.test(s))
-            expect(
-              id,
-              `${lang}: "${s}" names a number of days. Only the period of the AI allowance may; ` +
-                "nothing keeps or deletes a suspended instance's data for any period (audit SGN10)",
-            ).toMatch(/allowance/i);
-      }
+          expect(
+            SPAN.test(s),
+            `${lang}: "${s}" names a number of days; nothing keeps or deletes a suspended ` +
+              "instance's data for any period (audit SGN10)",
+          ).toBe(false);
     });
   }
 

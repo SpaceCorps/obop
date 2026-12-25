@@ -152,15 +152,17 @@ export function languageOptions(current: Lang): Lang[] {
 /** A compact language switcher for a header: a menu of the shipped languages, each in itself. */
 export function LanguageMenu({ align = "end" }: { align?: "start" | "end" }) {
   const i18n = useI18n();
+  const now = LANG_INFO[i18n.lang].native;
   return (
     <Menu
-      ariaLabel={t("Language")}
+      // The word that is on the button is part of its name: a person says it to press it (WCAG 2.5.3).
+      ariaLabel={`${t("Language")}: ${now}`}
       align={align}
       triggerClassName="btn ghost"
       trigger={
         <>
           <Icon name="website" size={16} />
-          <span>{LANG_INFO[i18n.lang].native}</span>
+          <span>{now}</span>
         </>
       }
       items={languageOptions(i18n.lang).map((l) => ({

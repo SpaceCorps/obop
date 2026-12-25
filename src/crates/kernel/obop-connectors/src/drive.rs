@@ -293,6 +293,11 @@ impl Runtime {
         if c.oauth_tokens.is_empty() || c.state == "error" {
             return Ok(None);
         }
+        // The Drive's own client makes the calls, not the one of the connectors: it gets no
+        // credentials where the instance may not call out (D117).
+        if let Some(p) = self.provider(PROVIDER) {
+            self.egress.may_call(&p).map_err(|r| r.to_string())?;
+        }
         let secret = self.secrets.open(PURPOSE_CLIENT, &pp.oauth_client_secret)?;
         let text = self.secrets.open(PURPOSE_OAUTH, &c.oauth_tokens)?;
         let tokens = Tokens::from_json(

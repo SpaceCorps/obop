@@ -20,6 +20,7 @@ function rustPlans() {
     ].map((x) => x[1]![0]!.toUpperCase() + x[1]!.slice(1));
     return {
       id: /id: "(\w+)"/.exec(body)![1],
+      name: /name: "([^"]+)"/.exec(body)![1],
       eur: num("price_eur"),
       instances: num("instances"),
       aiCapUsd: num("ai_cap_usd"),
@@ -34,7 +35,21 @@ describe("the plans of the pricing page", () => {
   test("are the plans of the control plane", () => {
     const want = rustPlans();
     expect(want).toHaveLength(3);
-    expect(PLANS.map(({ name: _name, ...p }) => p)).toEqual(want);
+    expect(PLANS).toEqual(want);
+  });
+
+  // The page writes its prices with a euro sign and says "in euro"; the control plane sends the
+  // currency with each plan, and Stripe takes the payment in it (audit SGN11).
+  test("are priced in the currency of the control plane", () => {
+    const currency = /"currency": "(\w+)"/.exec(rust)![1]!;
+    expect(currency).toBe("EUR");
+    const said = new Intl.NumberFormat("en", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    });
+    for (const p of PLANS) expect(PLAN_WORDS.en.eur(p.eur), p.id).toBe(said.format(p.eur));
+    expect(PLAN_WORDS.en.note).toContain("in euro per month");
   });
 });
 
@@ -51,6 +66,7 @@ describe("what the cards say about instances", () => {
     cap: (usd: number) => string;
     each: string;
     depends: string;
+    restarts: string;
   }
   const SAYS: Record<Locale, Says> = {
     en: {
@@ -58,63 +74,70 @@ describe("what the cards say about instances", () => {
       upTo: (n) => `Up to ${n} instances`,
       billedAlone: "billed on its own",
       ownAllowance: "its own AI allowance",
-      cap: (usd) => `AI allowance: US$${usd} per 30 days`,
+      cap: (usd) => `AI allowance: US$${usd} a month`,
       each: "for each instance",
       depends: "depends on the model",
+      restarts: "starts again on the first of each month",
     },
     de: {
       one: "1 Instanz",
       upTo: (n) => `Bis zu ${n} Instanzen`,
       billedAlone: "einzeln abgerechnet",
       ownAllowance: "ein eigenes KI-Kontingent",
-      cap: (usd) => `KI-Kontingent: ${usd} USD pro 30 Tage`,
+      cap: (usd) => `KI-Kontingent: ${usd} USD im Monat`,
       each: "für jede Instanz",
       depends: "hängt vom Modell ab",
+      restarts: "beginnt am Ersten jedes Monats neu",
     },
     fr: {
       one: "1 instance",
       upTo: (n) => `Jusqu'à ${n} instances`,
       billedAlone: "facturée séparément",
       ownAllowance: "son propre quota d'IA",
-      cap: (usd) => `Quota d'IA : ${usd} USD par période de 30 jours`,
+      cap: (usd) => `Quota d'IA : ${usd} USD par mois`,
       each: "pour chaque instance",
       depends: "dépend du modèle",
+      restarts: "recommence le premier de chaque mois",
     },
     pl: {
       one: "1 instancja",
       upTo: (n) => `Do ${n} instancji`,
       billedAlone: "rozliczana osobno",
       ownAllowance: "własny limit AI",
-      cap: (usd) => `Limit AI: ${usd} USD na 30 dni`,
+      cap: (usd) => `Limit AI: ${usd} USD miesięcznie`,
       each: "dla każdej instancji",
       depends: "zależy od modelu",
+      restarts: "zaczyna się od nowa pierwszego dnia każdego miesiąca",
     },
     fi: {
       one: "1 instanssi",
       upTo: (n) => `Enintään ${n} instanssia`,
       billedAlone: "laskutetaan erikseen",
       ownAllowance: "oma tekoälykiintiönsä",
-      cap: (usd) => `Tekoälykiintiö: ${usd} USD / 30 päivää`,
+      cap: (usd) => `Tekoälykiintiö: ${usd} USD kuukaudessa`,
       each: "jokaiselle instanssille",
       depends: "riippuu mallista",
+      restarts: "alkaa uudelleen jokaisen kuukauden ensimmäisenä päivänä",
     },
     sv: {
       one: "1 instans",
       upTo: (n) => `Upp till ${n} instanser`,
       billedAlone: "faktureras för sig",
       ownAllowance: "en egen AI-kvot",
-      cap: (usd) => `AI-kvot: ${usd} USD per 30 dagar`,
+      cap: (usd) => `AI-kvot: ${usd} USD i månaden`,
       each: "för varje instans",
       depends: "beror på modellen",
+      restarts: "börjar om den första i varje månad",
     },
     es: {
       one: "1 instancia",
       upTo: (n) => `Hasta ${n} instancias`,
       billedAlone: "se factura por separado",
       ownAllowance: "su propia cuota de IA",
-      cap: (usd) => `Cuota de IA: ${usd} USD cada 30 días`,
+      cap: (usd) => `Cuota de IA: ${usd} USD al mes`,
       each: "para cada instancia",
       depends: "depende del modelo",
+      restarts: "se renueva el primer día de cada mes",
     },
   };
 
@@ -134,7 +157,7 @@ describe("what the cards say about instances", () => {
       }
     });
 
-    test(`${locale}: the allowance is the dollar cap per 30 days, never a token count`, () => {
+    test(`${locale}: the allowance is the dollar cap a month, never a token count`, () => {
       for (const p of PLANS) {
         const line = w.features(p)[1]!;
         expect(line.startsWith(says.cap(p.aiCapUsd)), `${p.id}: ${line}`).toBe(true);
@@ -144,6 +167,7 @@ describe("what the cards say about instances", () => {
       for (const s of [w.lead, w.note, ...PLANS.flatMap((p) => w.features(p))])
         expect(s, s).not.toMatch(/\d[\d.,]*\s*(?:\p{L}+\s+){0,2}(?:token|jeton)/iu);
       expect(w.note).toContain(says.depends);
+      expect(w.note).toContain(says.restarts);
     });
 
     test(`${locale}: nothing on a card says the instances are included in the price`, () => {

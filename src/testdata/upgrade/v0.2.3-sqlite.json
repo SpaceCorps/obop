@@ -1,0 +1,63 @@
+{
+  "release": "obop 0.2.3 (d10b16df2322)",
+  "made": "2026-12-24T12:00:36Z",
+  "secret_key": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+  "password": "fixture password 01",
+  "root": {
+    "totp_secret": "65PWMBFCCY7XJNNJ4HDCZH6SRQY3UWHZ",
+    "recovery_codes": [
+      "QVHR-24P7-AATS-RWD7",
+      "K6CF-XMN4-TBEH-DEUC",
+      "XA6M-YLDC-4XOS-ZBJV",
+      "VTPW-WNC3-3MW4-5G5P",
+      "GUTS-CYIQ-7WVQ-4N2S",
+      "GTPY-X7HG-LWF3-T6MD",
+      "R3QQ-5YQX-MOJ6-NW7A",
+      "WNC6-RFDZ-XXWC-NWM4",
+      "NZIW-XWIC-MDYF-6H2E",
+      "NIPC-IMPA-TABS-WDBJ"
+    ]
+  },
+  "ids": {
+    "party": "01a2a7eb-b196-76fd-9eb6-94d7c011a271",
+    "customer": "01a2a7eb-b672-7493-8736-42ca11b952a0",
+    "lead": "01a2a7eb-cd8c-7793-89dc-c0f923f92735",
+    "product": "01a2a7eb-d714-75ae-b350-3a209e76e937",
+    "order": "01a2a7eb-dddb-7415-903d-53140ea86ece",
+    "invoice": "01a2a7eb-f779-73f2-b923-11aa216d803d",
+    "draft": "01a2a7ec-21a1-7671-b383-ebc312cf0805",
+    "blob": "8a32182e010891a9c68c624c0479367792760799a41343050edf7826d9f09531",
+    "document": "01a2a7ec-479a-7365-ae22-7975c5be7c94",
+    "project": "01a2a7ec-4feb-75a3-af13-d791f341affe",
+    "ticket": "01a2a7ec-5d60-734d-aebc-13c3882b5c43",
+    "employee": "01a2a7ec-6137-7226-bbdf-bd3581fff5e8",
+    "dashboard": "01a2a7ec-63f0-742b-a14a-ea439b015ce1",
+    "tool": "01a2a7ec-6503-75d2-98a8-535a109d4c45"
+  },
+  "settings": {
+    "theme": {
+      "accent": "#7a3cff",
+      "mode": "dark",
+      "radius": "round"
+    },
+    "language": "sv",
+    "app_order": [
+      "crm",
+      "projects",
+      "sales"
+    ],
+    "hidden_apps": [
+      "mileage"
+    ],
+    "instance_name": "Fixture Workshop"
+  },
+  "tokens": {
+    "anna_agent": "obop_4c820c4d0a9ba81c9e9cb0c8c48e7bab1b45aa5dab01f265c2f0b2ba5e420b2f",
+    "root_agent": "obop_054c7336a575a09b5e7e30f7d2df18c4d8e27777b79ba40163546c683386b437",
+    "service_key": "obop_svc_719adf4cc5e1aebaa7ee61741b8e665306342ebe883bbcf3c8dcaca5b06e86dc"
+  },
+  "plans": {
+    "post_invoice": "01a2a7ec-8872-714d-a897-38043017ab08",
+    "set_groups": "01a2a7ec-9c13-72c2-a483-90f67f5ace3f"
+  }
+}

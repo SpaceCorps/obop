@@ -84,6 +84,7 @@ async fn a_connection_subscribed_to_sign_link_create_never_sends_the_link() {
         Config {
             allow_loopback: true,
             public_url: None,
+            ..Config::default()
         },
         providers(),
         None,

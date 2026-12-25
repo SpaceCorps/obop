@@ -4,12 +4,12 @@ import type { Locale, Messages } from "../../i18n/types.ts";
 import { appName, type App } from "./apps.ts";
 
 /** Plain Markdown equivalents of the pages that are drawn from data (home, apps index, pricing). */
-export function homeMirror(m: Messages, prefix: string, apps: App[]): string {
+export function homeMirror(m: Messages, prefix: string, apps: App[], signUp: boolean): string {
   const h = m.home;
   const out: string[] = [];
   out.push(`**${h.titleA} ${h.titleB}**`, "", h.lead, "");
   out.push(
-    `- [${m.ui.tryFree}](/app/)`,
+    ...(signUp ? [`- [${m.ui.tryFree}](/app/)`] : []),
     `- [${h.ctaPrimary}](${prefix}/docs/getting-started/)`,
     `- [${h.ctaSecondary}](${prefix}/apps/)`,
     "",

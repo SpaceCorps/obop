@@ -21,12 +21,16 @@
 //! An account holds one live trial at a time. A set-up that failed holds no place: it was cleaned
 //! up before it was marked `failed` and never had an address, so nothing of it is left to take
 //! down, and a provider that is down cannot fill the places of the server with trials that never
-//! ran. A trial has no subscription, no AI key and no plan to
+//! ran. A trial has no AI key and no plan to
 //! change; its record says `plan = "trial"` and `trial_ends_at` (seconds since the epoch). The
 //! reconciler (`recover`) starts the deletion of a trial that has run out, with the same
-//! teardown as a deletion the person asked for.
+//! teardown as a deletion the person asked for. With Stripe set up a trial can become a paid plan
+//! in place (`subscribe`), and then it has no end any more.
 
-use crate::{Instance, Platform, TABLE, names, owner_ref, plans, status_of};
+use crate::alerts::told;
+use crate::provision::StateEnv;
+use crate::{Instance, Platform, TABLE, names, owner_ref, plans, recovery, status_of, subscribe};
+use obop_connectors::net::{OUTBOUND_ENV, Outbound};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -175,6 +179,7 @@ impl Platform {
         if trials.len() >= policy.max_instances {
             return Err(FULL.into());
         }
+        self.refuse_an_ending_account(&owner)?;
         self.refuse_a_held_name(&slug)?;
         // The day's count comes last: it is the only check that spends something, so a refusal
         // above leaves the person their tries.
@@ -204,21 +209,49 @@ impl Platform {
     /// Start the deletion of a trial whose time is up, with the teardown a deletion the person
     /// asked for has. Only a trial that is `running` or `failed` is taken (one that is being set up
     /// is let finish, and one that is being deleted is already on its way); what is read here is
-    /// read again under the lock, so a trial that was just deleted or upgraded is left alone.
+    /// read again under the lock, so a trial that was just deleted or paid for is left alone, and
+    /// so is one whose payment may still come (`subscribe::kept_until`). When somebody opened a
+    /// payment page for it, or a payment is on its way, Stripe is asked first, with no lock held: a
+    /// payment whose event never came makes it a plan instead. While Stripe does not answer such a
+    /// trial waits for the next pass, for as long as it would wait for a payment on its way.
     /// True when the deletion was started.
     pub(crate) fn expire_trial(self: &Arc<Self>, id: &str, at: u64) -> bool {
+        let due = |f: &Fields| {
+            let ends = subscribe::kept_until(f);
+            ends > 0 && at >= ends && matches!(status_of(f), "running" | "failed")
+        };
+        let text = |f: &Fields, k: &str| -> String {
+            f.get(k).and_then(J::as_str).unwrap_or("").to_string()
+        };
+        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            return false;
+        };
+        if !due(&f) {
+            return false;
+        }
+        let asked =
+            !text(&f, "stripe_subscription").is_empty() || !text(&f, "stripe_checkout").is_empty();
+        if asked
+            && self.billing().is_some()
+            && let Err(e) = self.look(id)
+        {
+            eprintln!(
+                "platform: the trial of instance {id} has ended and Stripe cannot be asked about its payment: {}",
+                recovery::redact(&e)
+            );
+            let ends = f.get("trial_ends_at").and_then(J::as_u64).unwrap_or(0);
+            if at < ends + subscribe::PAYMENT_ON_ITS_WAY_SECS {
+                return false;
+            }
+        }
+        // A trial becomes a plan, and a deletion begins, under this lock.
         let Ok(held) = self.backend.lock("platform.instances") else {
             return false;
         };
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
             return false;
         };
-        let ends = f.get("trial_ends_at").and_then(J::as_u64).unwrap_or(0);
-        if f.get("plan").and_then(J::as_str) != Some(plans::TRIAL)
-            || ends == 0
-            || at < ends
-            || !matches!(status_of(&f), "running" | "failed")
-        {
+        if !due(&f) {
             return false;
         }
         let mut p = Fields::new();
@@ -228,13 +261,66 @@ impl Platform {
         p.insert("phase".into(), J::from("Queued"));
         p.insert("delete_never_started".into(), J::from(false));
         p.insert("lease_until".into(), J::from(0u64));
-        if self.backend.update(TABLE, id, &p).is_err() {
+        // A page that was opened, or finished, since the record was read is written without the
+        // lock: it makes this lose, and the next pass decides with it in view.
+        let seen = |k: &'static str| (k, f.get(k).cloned().unwrap_or(J::Null));
+        let expect = [
+            seen("status"),
+            seen("plan"),
+            seen("stripe_subscription"),
+            seen("stripe_checkout"),
+        ];
+        if !matches!(self.patch_if(id, &p, &expect), Ok(true)) {
             return false;
         }
         drop(held);
         eprintln!("platform: the trial of instance {id} has ended; it is being deleted");
+        let sub = text(&f, "stripe_subscription");
+        if !sub.is_empty() {
+            // The money did not come in all this time, or Stripe could not be asked, or it was
+            // paid at a price that is none of ours: the end of the subscription looks once more,
+            // and a payment that arrives later has to be found there by hand.
+            self.alert(told::UNPAID_EXPIRED, format!(
+                "the trial of instance {id} ended while a payment for it was open; its subscription ({sub}) ends with it; check Stripe for a payment that needs a refund"
+            ));
+        }
         self.spawn_delete(id);
         true
+    }
+}
+
+/// Whether the instance of this record may send mail, call webhooks and connect to other services
+/// (D117): a free trial may not, because anybody can start one with a mail address. `None` for an
+/// instance with no plan: an operator registered it, and its settings are the operator's.
+fn outbound(f: &Fields) -> Option<Outbound> {
+    match f.get("plan").and_then(J::as_str).unwrap_or("") {
+        "" => None,
+        plans::TRIAL => Some(Outbound::Trial),
+        _ => Some(Outbound::Open),
+    }
+}
+
+/// The settings of an instance that follow from the state of its record. The one place that
+/// decides them: whatever gives an instance its settings (the set-up, an upgrade, a change of its
+/// plan) hands these over with them, and each is written out, "on" too, because a change of
+/// settings adds to the ones there are and takes none away.
+pub(crate) fn state_env(f: &Fields) -> StateEnv {
+    outbound(f)
+        .map(|o| (OUTBOUND_ENV, o.as_str().to_string()))
+        .into_iter()
+        .collect()
+}
+
+impl Platform {
+    /// [`state_env`] of the instance `id` as its record is now. None when the record cannot be
+    /// read: the settings the instance has stay as they are.
+    pub(crate) fn state_env_of(&self, id: &str) -> StateEnv {
+        self.backend
+            .get(TABLE, id)
+            .ok()
+            .flatten()
+            .map(|f| state_env(&f))
+            .unwrap_or_default()
     }
 }
 
@@ -243,7 +329,7 @@ impl Platform {
 /// (`url` is empty), so it holds no service and no database; the person is told to delete it, and
 /// until then it holds only its name. A trial whose deletion failed keeps its address and counts,
 /// and so does one that is being deleted: its service or its database may still be there.
-fn is_live_trial(f: &Fields) -> bool {
+pub(crate) fn is_live_trial(f: &Fields) -> bool {
     if f.get("plan").and_then(J::as_str) != Some(plans::TRIAL) {
         return false;
     }

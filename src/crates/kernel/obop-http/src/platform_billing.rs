@@ -1,6 +1,6 @@
-//! The hosted-plan routes of the control plane (D110): the plan table, Stripe's webhook, the
-//! billing portal, plan changes and the AI allowance. The handlers are thin: the platform
-//! decides, these map its answers to statuses.
+//! The hosted-plan routes of the control plane (D110, D114): the plan table, Stripe's webhook,
+//! paying for an instance, the billing portal, plan changes and the AI allowance. The handlers
+//! are thin: the platform decides, these map its answers to statuses.
 
 use super::{Api, bearer, blocking, err};
 use axum::Json;
@@ -89,6 +89,11 @@ pub(crate) async fn p_billing_portal(
     blocking(move || answer(api.billing_portal(bearer(&h), &id))).await
 }
 
+/// `POST /api/platform/instances/{id}/pay`: where the person can pay what the instance waits for.
+pub(crate) async fn p_pay(State(api): Api, h: HeaderMap, Path(id): Path<String>) -> Response {
+    blocking(move || answer(api.pay(bearer(&h), &id))).await
+}
+
 pub(crate) async fn p_change_plan(
     State(api): Api,
     h: HeaderMap,
@@ -97,6 +102,16 @@ pub(crate) async fn p_change_plan(
 ) -> Response {
     blocking(move || answer(api.change_plan(bearer(&h), &id, b["plan"].as_str().unwrap_or(""))))
         .await
+}
+
+/// `POST /api/platform/instances/{id}/subscribe`: a free trial gets a payment page.
+pub(crate) async fn p_subscribe(
+    State(api): Api,
+    h: HeaderMap,
+    Path(id): Path<String>,
+    Json(b): Json<J>,
+) -> Response {
+    blocking(move || answer(api.subscribe(bearer(&h), &id, b["plan"].as_str().unwrap_or("")))).await
 }
 
 pub(crate) async fn p_ai_usage(State(api): Api, h: HeaderMap, Path(id): Path<String>) -> Response {

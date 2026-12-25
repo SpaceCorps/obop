@@ -69,7 +69,7 @@ describe("the assistant has a page, a manual and a place in the menu in every la
       expect(m.nav.map((n) => n.href)).toContain("/assistant/");
       expect(JSON.stringify(m.footer)).toContain('"/assistant/"');
       // The start page says it too, and so does its Markdown copy.
-      const home = homeMirror(m, "", []);
+      const home = homeMirror(m, "", [], true);
       expect(home).toContain(m.home.assistantTitle);
       expect(home).toContain("(/assistant/)");
       if (locale === "en") return;

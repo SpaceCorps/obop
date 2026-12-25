@@ -706,7 +706,7 @@ pub const RESERVED_MODELS: [&str; 5] = [
 /// some of these tables. Neither sees a name built at run time, and N17 lists the other gaps.
 /// (`obop_record` and `obop_record_change` are the SQL tables of the SQLite and PostgreSQL stores:
 /// not models, listed because the name is the program's.)
-pub const INTERNAL_TABLES: [&str; 67] = [
+pub const INTERNAL_TABLES: [&str; 68] = [
     "auth_external",
     "auth_mfa_token",
     "auth_passkey",
@@ -760,6 +760,7 @@ pub const INTERNAL_TABLES: [&str; 67] = [
     "obop_setting",
     "obop_storage_attestation",
     "obop_update",
+    "platform_account_end",
     "platform_instance",
     "platform_meta",
     "platform_release",

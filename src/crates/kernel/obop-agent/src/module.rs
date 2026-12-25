@@ -17,6 +17,7 @@ use crate::vault::{self, Restorer};
 use obop_commands::{
     ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, Vault, audit,
 };
+use obop_connectors::assistant::{Service, authorise};
 use obop_masking::{restore_json, restore_text};
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module, ModuleMeta};
 use obop_storage::{Backend, Fields};
@@ -82,6 +83,21 @@ impl Agent {
 
     fn llm(&self) -> Option<Arc<dyn Llm>> {
         self.llm.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The model service of this server as a data flow of the instance, for the connectors'
+    /// catalogue, records of processing and checklist (D117); `None` while the server is set to none.
+    pub fn service(&self, b: &dyn Backend) -> Option<Service> {
+        let on = !self.cfg.off && settings::read(b, &self.cfg).is_ok_and(|s| s.enabled);
+        self.llm().map(|llm| self.service_of(&*llm, on))
+    }
+
+    fn service_of(&self, llm: &dyn Llm, on: bool) -> Service {
+        Service {
+            host: llm.endpoint_host(),
+            in_eu: self.cfg.in_eu,
+            on,
+        }
     }
 }
 
@@ -356,11 +372,11 @@ fn no_record(model: &str, id: &str) -> String {
     obop_commands::errors::no_record(model, id)
 }
 
-/// The record `id` of `model` if `owner` owns it. Somebody else's record is reported exactly like
-/// one that does not exist.
+/// The record `id` of `model` if `owner` owns it. Somebody else's record, and a row the assistant
+/// did not write (`chat::ours`), are reported exactly like one that does not exist.
 fn owned(b: &dyn Backend, model: &str, id: &str, owner: &str) -> Result<Fields, String> {
     match b.get(model, id)? {
-        Some(r) if r.get("owner").and_then(J::as_str) == Some(owner) => Ok(r),
+        Some(r) if chat::ours(&r) && r.get("owner").and_then(J::as_str) == Some(owner) => Ok(r),
         _ => Err(no_record(model, id)),
     }
 }
@@ -699,7 +715,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                     // A chat that is not the caller's, or does not exist, has no rows to them.
                     Some(sid) => match b.get(SESSION, &sid)? {
                         Some(row)
-                            if row.get("owner").and_then(J::as_str) == Some(owner.as_str()) =>
+                            if chat::ours(&row)
+                                && row.get("owner").and_then(J::as_str) == Some(owner.as_str()) =>
                         {
                             chat::messages_of(&*b, &sid)?
                         }
@@ -852,7 +869,7 @@ fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
     v["allowance"] = a
         .llm()
         .filter(|_| ok)
-        .filter(|l| egress::check(b, l.endpoint_host().as_deref()).is_ok())
+        .filter(|l| authorise(b, &a.service_of(&**l, true)).is_ok())
         .and_then(|l| l.allowance())
         .map_or(J::Null, |al| al.to_json());
     Ok(Value::from_json(&v))
@@ -925,12 +942,11 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         };
         return Ok(notice_answer(status, reason));
     };
-    // The instance's data-flow policy is read before anything is created or sent, and again before
-    // each call of the turn (PRV1): a policy that is off, unreadable or does not name the model's
-    // host answers like a switched-off agent, with the reason.
-    let host = llm.endpoint_host();
-    let gate = || egress::check(b, host.as_deref());
-    if let Err(why) = gate() {
+    // The instance's data-flow policies are read before anything is created or sent, and again before
+    // each call of the turn (PRV1, D117): one that is unreadable or does not let the call go answers
+    // like a switched-off agent, with the reason. The flow keeps the turn's row in the log too.
+    let mut flow = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), &who.id);
+    if let Err(why) = flow.gate() {
         return Ok(notice_answer("disabled", &why));
     }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
@@ -984,6 +1000,8 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         }
         (chat::history_of(&rows), vault)
     };
+    flow.history = !history.is_empty();
+    let gate = || flow.gate();
     let shown = chat::Shown::default();
     let now = stamp;
     let record = |rows: &[NewMessage], vault: &mut Vault| {
@@ -1020,7 +1038,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             disabled: &s.disabled_modules,
             history,
             user_text: text,
-            llm: &*llm,
+            llm: &flow,
             model: &model,
             caps: a.caps,
             business: "this business",
