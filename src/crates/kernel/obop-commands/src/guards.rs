@@ -3,7 +3,8 @@
 //!
 //! - `create` and `update` of a model with governed fields: a governed field (the target of a
 //!   declared transition) is set to its first option on create, and changed on update only as an
-//!   implicit run of a declared transition, with that transition's group and approval.
+//!   implicit run of a declared transition, with that transition's group and approval, and what
+//!   the actions it starts ask (`reached`).
 //! - A transition action: its `from` state and the model's required fields are checked on the
 //!   record before it runs.
 //! - `list` and `search`: a filter or order on a field the caller cannot read in clear is refused.
@@ -140,7 +141,7 @@ fn compares_hidden(eng: &Engine, p: &Principal, def: &Arc<ModelDef>, cmd: &Comma
         matched || hidden(&target, field) || source(by)
     };
     let mut all = vec![(def.clone(), cmd.clone())];
-    all.extend(reachable(eng, def, cmd));
+    all.extend(reachable(eng, cmd));
     all.iter().any(|(d, c)| {
         let conditions = c.effects.iter().filter_map(|e| e.when.as_deref());
         let mut conditions = c.asserts.iter().map(|a| &*a.expr).chain(conditions);
@@ -262,7 +263,10 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
             if let Some(d) = eng.def(def.name)
                 && let Some(cmd) = d.commands.iter().find(|c| c.name == chosen.command)
             {
-                verdict.approval |= compares_hidden(&eng, p, &d, cmd);
+                // The move asks for what a call of the action asks. What the caller lacks of
+                // the groups is left to the run, which refuses only what it does run, so a
+                // person's own update is not held to an effect whose condition is false.
+                reached(&eng, p, &d, cmd, &mut verdict);
             }
             // The fields the action needs (D95) that came with the update go to the action,
             // which writes them in its own unit: one call is enough for an agent.
@@ -311,6 +315,90 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
     }))
 }
 
+/// What the action `cmd` of `def` asks beyond its own group and approval, from its effects and
+/// from the actions they start at any depth (D56): the write groups of the records they write,
+/// the groups of those actions, and an approval when one of them needs it or compares a value an
+/// agent is not shown (D40). All of it is added to `verdict`, so that whoever approves an agent's
+/// call holds the groups too, whether the action is called by its name or implied by an `update`
+/// (D48). Answers the first of the groups that `p` lacks, in words.
+fn reached(
+    eng: &Engine,
+    p: &Principal,
+    def: &Arc<ModelDef>,
+    cmd: &CommandDef,
+    verdict: &mut Verdict,
+) -> Option<String> {
+    let mut lacks = None;
+    let mut all = vec![(def.clone(), cmd.clone())];
+    all.extend(reachable(eng, cmd));
+    for (d, c) in &all {
+        for e in &c.effects {
+            let Some(t) = eng.def(e.model()) else {
+                continue;
+            };
+            // A `set` on the record itself (D95) is part of the action: its own group
+            // authorises it, so the model's write group is not asked for.
+            let own = matches!(
+                e.kind,
+                EffectKind::Update {
+                    target: obop_registry::Target::This,
+                    ..
+                }
+            );
+            if !own
+                && matches!(
+                    e.kind,
+                    EffectKind::Create { .. }
+                        | EffectKind::Update { .. }
+                        | EffectKind::Adjust { .. }
+                )
+            {
+                if !p.allows(t.write_group) {
+                    lacks.get_or_insert_with(|| {
+                        format!(
+                            "{}.{} also changes {} records, which needs the {} group",
+                            d.name, c.name, t.name, t.write_group
+                        )
+                    });
+                }
+                verdict.requires.push(t.write_group);
+                // A read-only model (D103, P2) is written by a direct holder of its write
+                // group only: the administrator holds it through `platform.admin`, not by
+                // name. Asked here, so the action is refused before anything runs, and kept
+                // in the verdict, so the person who approves an agent's call is asked too.
+                if t.ext.read_only {
+                    if !p.holds_directly(t.write_group) {
+                        lacks.get_or_insert_with(|| {
+                            crate::errors::coded(
+                                crate::errors::code::DENIED,
+                                &format!(
+                                    "{}.{} also changes {} records, and {} is read-only: its records are written by the module that owns them, not by hand ({} is not held by name)",
+                                    d.name, c.name, t.name, t.name, t.write_group
+                                ),
+                            )
+                        });
+                    }
+                    verdict.requires_direct.push((t.name, t.write_group));
+                }
+            }
+        }
+    }
+    verdict.approval |= compares_hidden(eng, p, def, cmd);
+    for (d, c) in all.iter().skip(1) {
+        if !p.allows(c.permission_group) {
+            lacks.get_or_insert_with(|| {
+                format!(
+                    "{}.{} also runs {}.{}, which needs the {} group",
+                    def.name, cmd.name, d.name, c.name, c.permission_group
+                )
+            });
+        }
+        verdict.requires.push(c.permission_group);
+        verdict.approval |= c.needs_approval;
+    }
+    lacks
+}
+
 /// Checks before a transition action runs: the record exists (and is visible to the caller), it
 /// is in the `from` state, every required field is set, and the caller may do everything the
 /// action's effects do (D56): the groups of the records it writes and of the actions it starts.
@@ -340,66 +428,8 @@ fn action_guard(def: &ModelDef, eng: &Engine, command: &'static str) -> Guard {
         let def = eng
             .def(def.name)
             .ok_or_else(|| format!("no model {}", def.name))?;
-        let mut all = vec![(def.clone(), cmd.clone())];
-        all.extend(reachable(&eng, &def, cmd));
-        for (d, c) in &all {
-            for e in &c.effects {
-                let Some(t) = eng.def(e.model()) else {
-                    continue;
-                };
-                // A `set` on the record itself (D95) is part of the action: its own group
-                // authorises it, so the model's write group is not asked for.
-                let own = matches!(
-                    e.kind,
-                    EffectKind::Update {
-                        target: obop_registry::Target::This,
-                        ..
-                    }
-                );
-                if !own
-                    && matches!(
-                        e.kind,
-                        EffectKind::Create { .. }
-                            | EffectKind::Update { .. }
-                            | EffectKind::Adjust { .. }
-                    )
-                {
-                    if !p.allows(t.write_group) {
-                        return Err(format!(
-                            "{}.{} also changes {} records, which needs the {} group",
-                            d.name, c.name, t.name, t.write_group
-                        ));
-                    }
-                    verdict.requires.push(t.write_group);
-                    // A read-only model (D103, P2) is written by a direct holder of its write
-                    // group only: the administrator holds it through `platform.admin`, not by
-                    // name. Asked here, so the action is refused before anything runs, and kept
-                    // in the verdict, so the person who approves an agent's call is asked too.
-                    if t.ext.read_only {
-                        if !p.holds_directly(t.write_group) {
-                            return Err(crate::errors::coded(
-                                crate::errors::code::DENIED,
-                                &format!(
-                                    "{}.{} also changes {} records, and {} is read-only: its records are written by the module that owns them, not by hand ({} is not held by name)",
-                                    d.name, c.name, t.name, t.name, t.write_group
-                                ),
-                            ));
-                        }
-                        verdict.requires_direct.push((t.name, t.write_group));
-                    }
-                }
-            }
-        }
-        verdict.approval |= compares_hidden(&eng, p, &def, cmd);
-        for (d, c) in all.iter().skip(1) {
-            if !p.allows(c.permission_group) {
-                return Err(format!(
-                    "{}.{} also runs {}.{}, which needs the {} group",
-                    def.name, command, d.name, c.name, c.permission_group
-                ));
-            }
-            verdict.requires.push(c.permission_group);
-            verdict.approval |= c.needs_approval;
+        if let Some(why) = reached(&eng, p, &def, cmd, &mut verdict) {
+            return Err(why);
         }
         Ok(verdict)
     })

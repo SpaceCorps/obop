@@ -30,7 +30,7 @@ use obop_registry::{
 use obop_storage::Fields;
 use obop_values::Instant;
 use serde_json::Value as J;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 /// The first required field of `def` missing in `rec`. A JSON null counts as missing, except in
@@ -776,14 +776,13 @@ impl Runner<'_> {
 /// Everything an action may start, directly or through `set_state` effects: the model, the
 /// command, and what the caller needs. Used to decide, before anything runs, whether an agent
 /// must propose the whole operation and which groups the caller and the approver must hold.
-pub(crate) fn reachable(
-    eng: &Engine,
-    def: &Arc<ModelDef>,
-    cmd: &CommandDef,
-) -> Vec<(Arc<ModelDef>, CommandDef)> {
+pub(crate) fn reachable(eng: &Engine, cmd: &CommandDef) -> Vec<(Arc<ModelDef>, CommandDef)> {
     let mut out: Vec<(Arc<ModelDef>, CommandDef)> = Vec::new();
-    let mut todo = vec![(def.clone(), cmd.clone(), 0usize)];
-    while let Some((d, c, depth)) = todo.pop() {
+    // Breadth first: an action is met first at the least depth it is reached at, so the limit
+    // does not cut off what runs by a shorter way than another one. One met again is not walked
+    // again, which also ends a cycle.
+    let mut todo = VecDeque::from([(cmd.clone(), 0usize)]);
+    while let Some((c, depth)) = todo.pop_front() {
         if depth > MAX_EFFECT_DEPTH {
             continue;
         }
@@ -796,10 +795,9 @@ pub(crate) fn reachable(
                     .any(|(m, x)| m.name == t.name && x.name == next.name)
             {
                 out.push((t.clone(), next.clone()));
-                todo.push((t.clone(), next.clone(), depth + 1));
+                todo.push_back((next.clone(), depth + 1));
             }
         }
-        let _ = d;
     }
     out
 }
