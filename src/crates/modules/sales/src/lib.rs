@@ -104,10 +104,6 @@ pub fn module() -> Module {
                         )
                         .primary()
                         .done("Order confirmed; a draft invoice is ready")
-                        .effect(Effect::set_self(
-                            "sale_order",
-                            &[("confirmed_on", "$today")],
-                        ))
                         // A confirmed order has a draft invoice with the same lines, ready for
                         // accounting to post (D56). The caller needs `invoicing.user` for it.
                         .effect(
@@ -133,7 +129,11 @@ pub fn module() -> Module {
                                 ],
                             )
                             .for_each("lines"),
-                        ),
+                        )
+                        .effect(Effect::set_self(
+                            "sale_order",
+                            &[("confirmed_on", "$today")],
+                        )),
                     CommandDef::new("cancel", "Cancel an order", "sales.user")
                         .transition("state", None, "cancelled")
                         .danger()
