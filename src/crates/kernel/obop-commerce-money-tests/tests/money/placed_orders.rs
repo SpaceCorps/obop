@@ -1,7 +1,7 @@
 //! What a placed order and a payment are made of is not typed over (M169, M170).
 
 use crate::shop::*;
-use obop_commands::Value;
+use obop_commands::{Principal, Surface, Value, Vault};
 use std::collections::BTreeMap;
 
 const LINE: &str = "ecommerce_order_line";
@@ -145,6 +145,77 @@ fn a_payment_keeps_what_the_provider_was_asked() {
     let p = e.payment_of(&oid);
     assert_eq!(p["amount"], e.record(ORDER, &oid)["total"]);
     assert_eq!(p["provider"], "manual");
+}
+
+/// An agent is shown the buyer's country of an order as a token, and is not shown a payment's
+/// references at all. A value it chooses for one of them counts as a change whatever it is (D40),
+/// so the stored value and another one get the same answer.
+#[test]
+fn an_agent_gets_the_same_answer_for_a_right_and_a_wrong_value() {
+    let e = env("stripe");
+    let r = e.buy("stoneware-teapot", "1", "stripe", &[("country", "DE")]);
+    assert_eq!(r.status, 303, "{}", r.body_str());
+    let (oid, order) = e.last_order();
+    assert_eq!(order["country"], "DE");
+    let pid = e.payment_of_id(&oid);
+    let payment = e.record(PAYMENT, &pid);
+    let stored = |k: &str| {
+        let value = payment.get(k).and_then(|v| v.as_str());
+        value.unwrap_or("").to_string()
+    };
+    assert!(!stored("external_id").is_empty() && !stored("checkout_url").is_empty());
+    let groups = ["ecommerce.user", "ecommerce.manager"];
+    let agent = Principal::agent("mia/agent", &groups, &groups);
+    let mut vault = Vault::new();
+    let mut ask = |command: &str, what: Value| {
+        e.d.call(Surface::Mcp, &agent, &mut vault, command, &what)
+            .map(|r| r.value)
+    };
+
+    let placed = "placed in the shop";
+    let fixed = "cannot be changed";
+    let order_update = "ecommerce_order.update";
+    let payment_update = "ecommerce_payment.update";
+    let (session, url) = (stored("external_id"), stored("checkout_url"));
+    let refund = stored("refund_id");
+    let mut answers = Vec::new();
+    for (command, id, field, right, wrong, refusal) in [
+        (order_update, &oid, "country", "DE", "NO", placed),
+        (payment_update, &pid, "external_id", &session, "cs_x", fixed),
+        (payment_update, &pid, "checkout_url", &url, "x:", fixed),
+        (payment_update, &pid, "refund_id", &refund, "re_x", fixed),
+    ] {
+        let [right, wrong] = [right, wrong].map(|value| {
+            let what = input(&[("id", Value::text(id)), (field, Value::text(value))]);
+            match ask(command, what) {
+                Ok(_) => "ok".to_string(),
+                Err(e) => format!("{e:?}"),
+            }
+        });
+        answers.push((field, right, wrong, refusal));
+    }
+    for (field, right, wrong, refusal) in &answers {
+        assert!(
+            right == wrong && right.contains(refusal),
+            "{field}: {answers:#?}"
+        );
+    }
+
+    // The order sent back as the agent read it is accepted: its token stands for the country.
+    let get = input(&[("id", Value::text(&oid))]);
+    let Ok(Value::Map(seen)) = ask("ecommerce_order.get", get) else {
+        panic!("the agent cannot read the order");
+    };
+    assert!(
+        matches!(&seen["country"], Value::Text(t) if t != "DE"),
+        "{:?}",
+        seen["country"]
+    );
+    let back = ["country", "shipping_method_id", "total", "currency"];
+    let mut again = vec![("id", Value::text(&oid))];
+    again.extend(back.map(|k| (k, seen[k].clone())));
+    ask("ecommerce_order.update", input(&again)).unwrap();
+    assert_eq!(e.record(ORDER, &oid)["country"], "DE");
 }
 
 #[test]

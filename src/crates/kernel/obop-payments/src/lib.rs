@@ -235,9 +235,11 @@ fn input_text(input: &Value, field: &str) -> Option<String> {
     }
 }
 
-/// Whether the write gives one of `fields` another value than the record has. A field that is
-/// empty both ways (absent, null or "") is not changed.
-fn changes(input: &Value, stored: &Fields, fields: &[&str]) -> bool {
+/// Whether the write gives one of `fields` of `model` another value than the record has. A field
+/// that is empty both ways (absent, null or "") is not changed. A value an agent chose for a field
+/// it is not shown in clear is not compared with the stored one (D40): it counts as a change, or
+/// the answer would say whether it is the stored value.
+fn changes(model: &str, input: &Value, stored: &Fields, fields: &[&str]) -> bool {
     let Value::Map(m) = input else {
         return false;
     };
@@ -245,7 +247,7 @@ fn changes(input: &Value, stored: &Fields, fields: &[&str]) -> bool {
     fields.iter().any(|f| {
         m.get(*f).is_some_and(|v| {
             let (v, was) = (v.to_json(), stored.get(*f).cloned().unwrap_or(J::Null));
-            v != was && !(empty(&v) && empty(&was))
+            obop_commands::sent_in_clear(model, f) || (v != was && !(empty(&v) && empty(&was)))
         })
     })
 }
@@ -1052,6 +1054,7 @@ impl Payments {
         };
         if !text(&o, "placed_on").is_empty()
             && changes(
+                ORDER,
                 input,
                 &o,
                 &["shipping_method_id", "country", "total", "currency"],
@@ -1103,7 +1106,7 @@ impl Payments {
                 None => false,
             },
             _ => match &line {
-                Some(l) if changes(input, l, &MONEY) => {
+                Some(l) if changes(LINE, input, l, &MONEY) => {
                     self.placed(text(l, "order_id"))?
                         || match input_text(input, "order_id") {
                             Some(o) => self.placed(&o)?,
@@ -1143,8 +1146,9 @@ impl Payments {
         const RETURNED: [&str; 2] = ["refund_id", "refunded_amount"];
         match self.stored(PAYMENT, input)? {
             Some(p)
-                if changes(input, &p, &FIXED)
-                    || (text(&p, "provider") != "manual" && changes(input, &p, &RETURNED)) =>
+                if changes(PAYMENT, input, &p, &FIXED)
+                    || (text(&p, "provider") != "manual"
+                        && changes(PAYMENT, input, &p, &RETURNED)) =>
             {
                 Err(say([
                     "A payment's order, provider, reference, amounts and currency cannot be changed after it is created. Cancel it and record a new one.",
