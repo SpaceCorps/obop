@@ -37,18 +37,16 @@ use super::bulk::{
 use super::computed::Computer;
 use super::crud::{check_fields_against, system_error, to_fields};
 use super::effects::lookup_fn;
-use super::hints::{self, FillCtx};
+use super::hints::{self, FillCtx, masked_for_agent};
 use super::replay::{self, Replay};
 use super::seq;
 use super::unit::{Mark, R, Reads, Unit};
 use super::{Actor, Engine};
 use crate::kinds::{self, Path};
 use crate::store::declared_fields;
-use crate::{PrincipalKind, Value, Verdict};
-use obop_masking::mode_for;
-use obop_registry::{FieldDef, FieldKind, MAX_BULK_ROWS, ModelDef};
+use crate::{Value, Verdict};
+use obop_registry::{FieldKind, MAX_BULK_ROWS, ModelDef};
 use obop_storage::{Fields, Op};
-use obop_types::MaskMode;
 use serde_json::Value as J;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
@@ -97,14 +95,6 @@ struct Cx<'a> {
     look: Lookup<'a>,
     actor: &'a Actor,
     replay: &'a Replay,
-}
-
-fn masked_for_agent(f: &FieldDef) -> bool {
-    let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-    !matches!(
-        mode_for(PrincipalKind::Agent, class, f.personal_data),
-        MaskMode::Allow
-    )
 }
 
 /// The unique rules of `def` that a caller can name as a key: the field with its scope fields,
@@ -176,10 +166,14 @@ fn parse_by(def: &ModelDef, actor: &Actor, m: &BTreeMap<String, Value>) -> R<By>
         && let Some(f) = rule
             .iter()
             .filter_map(|n| def.fields.iter().find(|f| f.name == *n))
-            .find(|f| masked_for_agent(f))
+            .find(|f| !hints::reads_clear(actor, f))
     {
+        let shown = match masked_for_agent(f) {
+            true => "is shown to agents masked",
+            false => "is not shown to this agent",
+        };
         return Err(format!(
-            "{}.{} is shown to agents masked, so it cannot be used as a key by an agent",
+            "{}.{} {shown}, so it cannot be used as a key by an agent",
             def.name, f.name
         ));
     }
@@ -351,7 +345,7 @@ fn upsert_row(
             let cur = Gate::new(&*unit, cx.look, cx.actor)
                 .load(def, &id)
                 .map_err(refuse)?;
-            update_row(cx, unit, &id, &cur, row).map_err(refuse)
+            update_row(cx, unit, &id, &cur, row, &[]).map_err(refuse)
         }
         By::Key(fields) => {
             if row.contains_key("id") {
@@ -407,7 +401,7 @@ fn upsert_row(
                             show_value(&values[0])
                         )));
                     }
-                    update_row(cx, unit, id, cur, row).map_err(refuse)
+                    update_row(cx, unit, id, cur, row, fields).map_err(refuse)
                 }
                 _ => Err(refuse(format!(
                     "more than one {} has the key ({}); the rule is broken in the stored records",
@@ -420,13 +414,14 @@ fn upsert_row(
 }
 
 /// The update of one record by one row, with the checks of the generated `update` that apply to
-/// plain edits, in `unit`.
+/// plain edits, in `unit`. `keys` are the fields the record was found by.
 fn update_row(
     cx: &Cx<'_>,
     unit: &mut Unit<'_>,
     id: &str,
     cur: &Fields,
     row: &BTreeMap<String, Value>,
+    keys: &[&str],
 ) -> R<Done> {
     let (eng, def, look, actor) = (cx.eng, cx.def, cx.look, cx.actor);
     let mut input = {
@@ -452,6 +447,7 @@ fn update_row(
     let given = declared_fields(def, &input)?;
     crate::blobs::check_write_groups(def, &mut given.keys(), actor)?;
     let mut patch = to_fields(&given);
+    hints::leave_unread(actor, def, &mut patch, keys)?;
     // A computed or numbered field may be sent back unchanged (a sheet that holds the whole
     // record); any other value is refused, as for `update`.
     let system: Vec<String> = patch
@@ -496,15 +492,13 @@ fn update_row(
         .filter(|(k, v)| cur.get(*k) != Some(*v) || super::frozen::sent_clear(def.name, k))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
-    // An agent that is shown a field masked must not learn from the counts whether the value it
-    // sent is the stored one (K63): such a row counts as updated whatever it holds.
-    let hide = actor.agent
-        && patch.keys().any(|k| {
-            def.fields
-                .iter()
-                .find(|f| f.name == k.as_str())
-                .is_some_and(masked_for_agent)
-        });
+    // A caller that does not read a field in clear must not learn from the counts whether the
+    // value it sent is the stored one (K63): such a row counts as updated whatever it holds.
+    let hide = patch.keys().any(|k| {
+        def.fields
+            .iter()
+            .any(|f| f.name == k.as_str() && !hints::reads_clear(actor, f))
+    });
     if changed.is_empty() {
         return Ok(if hide {
             Done::Updated(id.to_string(), Vec::new())
@@ -552,7 +546,8 @@ fn update_row(
         f.insert(own.to_string(), value);
         unit.merge(model, &rid, f)?;
     }
-    seq::check_unique_keys(&*unit, look, &[(def.name.to_string(), id.to_string())])?;
+    let this = [(def.name.to_string(), id.to_string())];
+    seq::check_unique_keys(&*unit, look, actor, &this)?;
     Ok(Done::Updated(id.to_string(), names))
 }
 

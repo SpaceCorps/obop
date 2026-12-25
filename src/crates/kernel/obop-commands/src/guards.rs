@@ -19,8 +19,8 @@ use crate::query::{PathEnv, Query};
 use crate::store::{Store, declared_fields, id_of};
 use crate::{Dispatcher, Guard, Pre, Principal, PrincipalKind, Value, Verdict};
 use obop_masking::mode_for;
-use obop_registry::expr::resolve_child;
-use obop_registry::{CommandDef, EffectKind, ModelDef, Module, Transition};
+use obop_registry::expr::{Expr, resolve_child};
+use obop_registry::{CommandDef, Effect, EffectKind, Locator, ModelDef, Module, Src, Transition};
 use obop_types::{DataClass, MaskMode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -78,21 +78,66 @@ pub(crate) fn create_guard(def: &ModelDef) -> Option<Guard> {
     }))
 }
 
-/// Whether the action `cmd` of `def`, or one it starts, reads a value that the agent `p` is not
-/// shown in clear: in an assertion or in the condition of an effect, from the record or its
-/// children. Whether the action runs, and what it does, then says how that value compares with
-/// one the agent chose, as often as it asks, so the agent proposes the action and a person runs
-/// it (D40). `is_set` compares nothing: a null is shown as a null.
+/// Whether the action `cmd` of `def`, or one it starts, compares a value that the agent `p` is not
+/// shown in clear: in an assertion or the condition of an effect (from the record or its
+/// children), or by an `adjust` effect. Whether the action runs, and what it does, then says how
+/// that value compares with one the agent chose, as often as it asks, so the agent proposes the
+/// action and a person runs it (D40).
 fn compares_hidden(eng: &Engine, p: &Principal, def: &Arc<ModelDef>, cmd: &CommandDef) -> bool {
     if p.kind != PrincipalKind::Agent {
         return false;
     }
     let actor = Actor::of(p);
     let look = lookup_fn(eng);
-    let hidden = |m: &ModelDef, name: &str| {
-        m.fields
-            .iter()
-            .any(|f| f.name == name && !reads_clear(&actor, f))
+    let field = |m: &ModelDef, name: &str| m.fields.iter().find(|f| f.name == name).cloned();
+    // Shown masked or not at all.
+    let hidden =
+        |m: &ModelDef, name: &str| field(m, name).is_some_and(|f| !reads_clear(&actor, &f));
+    // Not shown at all, for its class or its group: not even whether it is set.
+    let left_out = |m: &ModelDef, name: &str| {
+        field(m, name).is_some_and(|f| {
+            let class = f.class.unwrap_or(DataClass::Secret);
+            !actor.holds(f.permission_group)
+                || mode_for(p.kind, class, f.personal_data) == MaskMode::Deny
+        })
+    };
+    // `is_set` of a masked field says no more than a read does: a null is shown as a null.
+    let tells = |m: &ModelDef, x: &Expr| {
+        x.values_read().iter().any(|f| hidden(m, f)) || x.fields().iter().any(|f| left_out(m, f))
+    };
+    // An `adjust` compares the value it changes (a floor, a limit, the overflow) with the amount,
+    // and a `match` the record it looks for.
+    let adjusts = |d: &ModelDef, e: &Effect| {
+        let EffectKind::Adjust {
+            model,
+            locator,
+            field,
+            by,
+            min,
+            ..
+        } = &e.kind
+        else {
+            return false;
+        };
+        let Some(target) = eng.def(model) else {
+            return false;
+        };
+        let line = e.for_each.as_deref().and_then(|child| {
+            resolve_child(d, child, e.for_each_via.as_deref(), &look)
+                .ok()
+                .map(|(m, _)| m)
+        });
+        let source = |s: &Src| match s {
+            Src::SelfField(f) => hidden(d, f),
+            Src::Line(f) => line.as_ref().is_some_and(|m| hidden(m, f)),
+            _ => false,
+        };
+        let matched = match locator {
+            Locator::Match(m) => m.iter().any(|(k, s)| hidden(&target, k) || source(s)),
+            // With a floor, whether it holds says which record the hidden reference names.
+            Locator::Ref(f) => min.is_some() && hidden(d, f),
+        };
+        matched || hidden(&target, field) || source(by)
     };
     let mut all = vec![(def.clone(), cmd.clone())];
     all.extend(reachable(eng, def, cmd));
@@ -100,15 +145,15 @@ fn compares_hidden(eng: &Engine, p: &Principal, def: &Arc<ModelDef>, cmd: &Comma
         let conditions = c.effects.iter().filter_map(|e| e.when.as_deref());
         let mut conditions = c.asserts.iter().map(|a| &*a.expr).chain(conditions);
         conditions.any(|x| {
-            x.values_read().iter().any(|f| hidden(d, f))
+            tells(d, x)
                 || x.aggregates().iter().any(|a| {
                     let child = resolve_child(d, a.child, a.via, &look);
                     child.is_ok_and(|(m, _)| {
-                        let filtered = a.filter.map(|w| w.values_read()).unwrap_or_default();
-                        a.field.into_iter().chain(filtered).any(|f| hidden(&m, f))
+                        a.field.is_some_and(|f| hidden(&m, f))
+                            || a.filter.is_some_and(|w| tells(&m, w))
                     })
                 })
-        })
+        }) || c.effects.iter().any(|e| adjusts(d, e))
     })
 }
 

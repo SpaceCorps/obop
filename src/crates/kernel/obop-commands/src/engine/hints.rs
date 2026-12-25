@@ -20,6 +20,7 @@
 
 use super::access::Gate;
 use super::computed::Computer;
+use super::crud::system_error;
 use super::unit::{R, Reads};
 use super::{Actor, Engine, civil};
 use crate::errors::{code, coded};
@@ -48,6 +49,12 @@ pub(crate) fn reads_clear(actor: &Actor, f: &FieldDef) -> bool {
     };
     actor.holds(f.permission_group)
         && mode_for(kind, f.class.unwrap_or(DataClass::Secret), f.personal_data) == MaskMode::Allow
+}
+
+/// Whether agents are shown `f` masked or not at all for its data class (D40).
+pub(crate) fn masked_for_agent(f: &FieldDef) -> bool {
+    let class = f.class.unwrap_or(DataClass::Secret);
+    mode_for(PrincipalKind::Agent, class, f.personal_data) != MaskMode::Allow
 }
 
 /// Today in the platform zone (D72), as `YYYY-MM-DD`.
@@ -318,13 +325,52 @@ pub(crate) fn refuse_readonly(def: &ModelDef, given: &Fields, stored: Option<&Fi
             Some(s) => s.get(fd.name) == Some(v) || (v.is_null() && is_unset(s.get(fd.name))),
         };
         if !same {
-            return Err(coded(
-                code::READONLY_FIELD,
-                &format!(
-                    "{}.{} is set by the server and cannot be written",
-                    def.name, fd.name
-                ),
-            ));
+            return Err(readonly_refusal(def, fd.name));
+        }
+    }
+    Ok(())
+}
+
+fn readonly_refusal(def: &ModelDef, field: &str) -> String {
+    coded(
+        code::READONLY_FIELD,
+        &format!(
+            "{}.{field} is set by the server and cannot be written",
+            def.name
+        ),
+    )
+}
+
+/// Take out of `patch`, what an update or an upsert row sends, the computed, numbered and
+/// read-only fields that the caller does not read in clear, `keys` (the ones the record was found
+/// by) apart. Their values are never compared with what is stored: the answer would say whether a
+/// guess is right (D40). A null or an empty text, and the token an agent was shown, stand for the
+/// field as it is (a record sent back whole); any other value is refused, whatever it is.
+pub(crate) fn leave_unread(
+    actor: &Actor,
+    def: &ModelDef,
+    patch: &mut Fields,
+    keys: &[&str],
+) -> R<()> {
+    for fd in &def.fields {
+        if !(def.is_system_field(fd.name) || fd.is_readonly())
+            || keys.contains(&fd.name)
+            || reads_clear(actor, fd)
+        {
+            continue;
+        }
+        let Some(v) = patch.remove(fd.name) else {
+            continue;
+        };
+        // What an agent holds the group of and did not send in clear is a token of its vault.
+        let token = actor.agent
+            && actor.holds(fd.permission_group)
+            && !super::frozen::sent_clear(def.name, fd.name);
+        if !token && !is_unset(Some(&v)) {
+            return Err(match fd.is_readonly() {
+                true => readonly_refusal(def, fd.name),
+                false => system_error(def, fd.name),
+            });
         }
     }
     Ok(())
@@ -371,13 +417,15 @@ fn equal(a: Option<&J>, b: &J, wide: bool) -> bool {
     }
 }
 
-/// Whether `filter`, on a ref field of `def` that names a record of `target`, reads a value the
-/// caller is not shown in clear: a field of the record named, or a `$field` of the record written.
-fn reads_hidden(actor: &Actor, def: &ModelDef, target: &ModelDef, filter: &Filter) -> bool {
+/// Whether `filter`, on a ref field of `def` that names a record of `target`, reads a value whose
+/// data class hides it from agents: a field of the record named, or a `$field` of the record
+/// written. A field of a group the agent lacks is not one: the filter holds such an agent as it
+/// holds a person without that group.
+fn reads_hidden(def: &ModelDef, target: &ModelDef, filter: &Filter) -> bool {
     let hidden = |m: &ModelDef, name: &str| {
         m.fields
             .iter()
-            .any(|f| f.name == name && !reads_clear(actor, f))
+            .any(|f| f.name == name && masked_for_agent(f))
     };
     filter.clauses.iter().any(|c| {
         hidden(target, &c.field) || matches!(&c.value, FilterValue::Field(own) if hidden(def, own))
@@ -387,7 +435,7 @@ fn reads_hidden(actor: &Actor, def: &ModelDef, target: &ModelDef, filter: &Filte
 /// Check the `ref_filter` of every ref field the write sets: on create every set ref, on update
 /// the refs that change or whose filter reads a field that changes. `after` is the record as it
 /// will be stored. An agent's write is refused, whatever the values, where the filter reads one
-/// the agent is not shown (D40): else whether it is refused would say how that value compares with
+/// whose class hides it (D40): else whether it is refused would say how that value compares with
 /// what the agent chose. A person who approves the agent's proposal decides it, so the run of an
 /// approved plan is checked as a person's write is.
 pub(crate) fn check_ref_filters(
@@ -417,14 +465,10 @@ pub(crate) fn check_ref_filters(
             continue;
         };
         let approved = || obop_storage::ctx::current().is_some_and(|c| c.via.approver.is_some());
-        if cx.actor.agent && reads_hidden(cx.actor, def, &target, rf) && !approved() {
+        if cx.actor.agent && reads_hidden(def, &target, rf) && !approved() {
             return Err(coded(
                 code::REF_NOT_ALLOWED,
-                &format!(
-                    "{}.{}: what may be picked here is checked against a value that agents are \
-                     not shown, so an agent cannot set it: ask a person",
-                    def.name, fd.name
-                ),
+                &format!("{}.{}: {}", def.name, fd.name, crate::remask::ASK_A_PERSON),
             ));
         }
         let Some(mut rec) = cx.reads.get(to, id)? else {

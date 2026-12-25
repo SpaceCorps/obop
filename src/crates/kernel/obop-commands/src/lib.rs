@@ -2404,7 +2404,8 @@ impl Dispatcher {
         let hidden = |k: &str| {
             meta.fields.iter().find(|f| f.name == k).is_some_and(|f| {
                 let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
+                !p.allows(f.permission_group)
+                    || !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
             })
         };
         let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {

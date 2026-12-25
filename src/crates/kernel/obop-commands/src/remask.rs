@@ -37,17 +37,38 @@ pub(crate) fn answer(
     }
 }
 
-/// The refusal of a repeat under an `idempotency_key` that a different request used.
+/// The refusal of a repeat under an `idempotency_key` that a different request used. A retry of a
+/// call that sent tokens, whose answer was kept before an upgrade, is refused with it too, so it
+/// says to look for the rows: with a new key they would be written twice.
 pub(crate) const KEY_USED: &str = "this idempotency_key was already used for a different request; \
-                                   use a new key for different rows";
+                                   use a new key for different rows, and if this repeats an \
+                                   earlier call, first check whether its rows were already written";
+
+/// What `engine::hints::check_ref_filters` says, behind `model.field`, of a write that a filter
+/// would check against a value whose class hides it from agents.
+pub(crate) const ASK_A_PERSON: &str = "what may be picked here is checked against a value that \
+                                       agents are not shown, so an agent cannot set it: ask a \
+                                       person";
+
+/// Whether `said` is [`ASK_A_PERSON`] behind the name of a model and a field, and nothing else.
+fn asks_a_person(said: &str) -> bool {
+    said.strip_suffix(ASK_A_PERSON)
+        .and_then(|s| s.strip_suffix(": "))
+        .is_some_and(|name| {
+            name.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.')
+        })
+}
 
 /// [`WITHHELD`], behind the code of `errors::TABLE` that `said` begins with, if it has one.
-/// [`KEY_USED`] is passed on: it is the same words for every call, and it says what to do.
+/// [`KEY_USED`] and [`ASK_A_PERSON`] are passed on: they are the same words for every call, and
+/// they say what to do.
 fn withheld(said: &str) -> String {
     if said == KEY_USED {
         return said.into();
     }
     match said.split_once(": ") {
+        Some((errors::code::REF_NOT_ALLOWED, rest)) if asks_a_person(rest) => said.into(),
         Some((head, _)) if errors::row(head).is_some() => format!("{head}: {WITHHELD}"),
         _ => WITHHELD.into(),
     }
@@ -62,6 +83,7 @@ fn rows(v: &mut Value) {
     for row in rows {
         if let Value::Map(r) = row
             && let Some(Value::Text(t)) = r.get_mut("error")
+            && !asks_a_person(t)
         {
             *t = WITHHELD.into();
         }

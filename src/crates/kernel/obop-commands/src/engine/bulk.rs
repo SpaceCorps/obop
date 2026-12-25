@@ -525,7 +525,7 @@ pub(super) fn create_row(
     }
     let id = unit.new_id(def)?;
     unit.insert(def.name, &id, f)?;
-    seq::check_unique_keys(unit, look, &[(def.name.to_string(), id.clone())])?;
+    seq::check_unique_keys(unit, look, actor, &[(def.name.to_string(), id.clone())])?;
     Ok(id)
 }
 

@@ -1,5 +1,6 @@
 //! Field kinds, typed limits, masking and storage agreement.
 
+mod hidden_compare_tests;
 mod kinds_tests;
 mod limits_tests;
 mod mask_restore_tests;
