@@ -579,3 +579,400 @@ fn an_agent_may_only_dry_run_the_import() {
         "a dry run writes nothing"
     );
 }
+
+// ---- the file and the books stay the same ------------------------------------------------------
+
+/// A file of rent vouchers in series B: `(number, month, day, minor units)`.
+fn rent(vouchers: &[(&str, u8, u8, i64)]) -> SieFile {
+    let mut f = sample(true);
+    f.vouchers = vouchers
+        .iter()
+        .map(|(number, month, day, amount)| Voucher {
+            series: "B".into(),
+            number: (*number).into(),
+            date: d(*month, *day),
+            text: "Rent".into(),
+            registered: None,
+            signed: None,
+            lines: vec![
+                Line::new(5010, *amount, None),
+                Line::new(1930, -*amount, None),
+            ],
+        })
+        .collect();
+    f
+}
+
+fn posted() -> Options {
+    Options {
+        post: true,
+        ..opts()
+    }
+}
+
+fn references(a: &App) -> Vec<String> {
+    let mut refs: Vec<String> = recs(a, "accounting_move")
+        .into_iter()
+        .map(|(_, m)| m["reference"].as_str().unwrap_or_default().to_string())
+        .collect();
+    refs.sort();
+    refs
+}
+
+fn move_of(a: &App, reference: &str) -> String {
+    recs(a, "accounting_move")
+        .into_iter()
+        .find(|(_, m)| m["reference"] == reference)
+        .unwrap()
+        .0
+}
+
+#[test]
+fn a_voucher_without_a_number_is_its_own_entry() {
+    let a = app();
+    let january = bytes_of(&rent(&[("", 1, 31, 3_000_000)]));
+    ok(import(env(&a), &admin(), &january, &posted()));
+    // The same text and amounts a month later is another voucher.
+    let february = bytes_of(&rent(&[("", 2, 28, 3_000_000)]));
+    let rep = ok(import(env(&a), &admin(), &february, &posted()));
+    assert_eq!(rep.counts.vouchers_new, 1, "{rep}");
+    assert_eq!(references(&a), ["B1", "B2"]);
+    assert_eq!(trial_balance(&a)["5010"], (6_000_000, 0));
+    // And read again it is the one already there.
+    let again = ok(import(env(&a), &admin(), &february, &posted()));
+    assert_eq!(again.counts.vouchers_new, 0, "{again}");
+    assert_eq!(references(&a), ["B1", "B2"]);
+    // Two alike in one file are two.
+    let twice = bytes_of(&rent(&[("", 3, 31, 100), ("", 3, 31, 100)]));
+    let rep = ok(import(env(&a), &admin(), &twice, &posted()));
+    assert_eq!(rep.counts.vouchers_new, 2, "{rep}");
+    assert_eq!(references(&a), ["B1", "B2", "B3", "B4"]);
+    // A later file that does number its vouchers is not held up by the numbers given here.
+    let numbered = bytes_of(&rent(&[("1", 4, 30, 700)]));
+    let rep = ok(import(env(&a), &admin(), &numbered, &posted()));
+    assert_eq!(rep.counts.vouchers_new, 1, "{rep}");
+}
+
+#[test]
+fn a_file_that_names_no_year_takes_the_year_from_the_voucher() {
+    let a = app();
+    let of = |year: u16| {
+        let mut f = rent(&[("1", 3, 1, 3_000_000)]);
+        f.vouchers[0].date = Date::new(year, 3, 1).unwrap();
+        f.years.clear();
+        bytes_of(&f)
+    };
+    ok(import(env(&a), &admin(), &of(2025), &posted()));
+    let rep = ok(import(env(&a), &admin(), &of(2026), &posted()));
+    assert_eq!(rep.counts.vouchers_new, 1, "{rep}");
+    assert_eq!(trial_balance(&a)["5010"], (6_000_000, 0));
+    let again = ok(import(env(&a), &admin(), &of(2026), &posted()));
+    assert_eq!(again.counts.vouchers_new, 0, "{again}");
+}
+
+#[test]
+fn a_voucher_that_changed_since_it_was_imported_is_refused() {
+    let a = app();
+    ok(import(
+        env(&a),
+        &admin(),
+        &bytes_of(&rent(&[("1", 1, 31, 10_000)])),
+        &opts(),
+    ));
+    // The same number with another day, then with another amount.
+    for changed in [rent(&[("1", 1, 30, 10_000)]), rent(&[("1", 1, 31, 20_000)])] {
+        let before = counts(&a);
+        let p = problems(import(env(&a), &admin(), &bytes_of(&changed), &opts()));
+        assert!(p.contains("differs from the file"), "{p}");
+        assert_eq!(counts(&a), before);
+    }
+}
+
+#[test]
+fn numbers_start_again_the_next_year() {
+    let a = app();
+    let of = |year: u16, amount: i64| {
+        let mut f = rent(&[("1", 1, 31, amount)]);
+        f.vouchers[0].date = Date::new(year, 1, 31).unwrap();
+        f.years = vec![obop_sie::FiscalYear {
+            index: 0,
+            start: Date::new(year, 1, 1).unwrap(),
+            end: Date::new(year, 12, 31).unwrap(),
+        }];
+        bytes_of(&f)
+    };
+    ok(import(env(&a), &admin(), &of(2025, 10_000), &posted()));
+    let rep = ok(import(env(&a), &admin(), &of(2026, 30_000), &posted()));
+    assert_eq!(rep.counts.vouchers_new, 1, "{rep}");
+    assert_eq!(trial_balance(&a)["5010"], (40_000, 0));
+}
+
+#[test]
+fn an_empty_and_a_reversed_voucher_do_not_stop_the_posting() {
+    let a = app();
+    let mut file = rent(&[("1", 1, 5, 10_000), ("2", 1, 6, 0), ("3", 1, 7, 25_000)]);
+    file.vouchers[1].lines.clear();
+    let first = bytes_of(&file);
+    let rep = ok(import(env(&a), &admin(), &first, &posted()));
+    assert!(
+        rep.verified.as_ref().unwrap().contains("all posted"),
+        "{rep}"
+    );
+    assert_eq!(rep.counts.posted, 2);
+    assert!(rep.to_string().contains("without an amount"), "{rep}");
+    let state = |a: &App, r: &str| {
+        let id = move_of(a, r);
+        recs(a, "accounting_move")
+            .into_iter()
+            .find(|(i, _)| *i == id)
+            .unwrap()
+            .1["state"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(
+        (state(&a, "B1"), state(&a, "B2"), state(&a, "B3")),
+        ("posted".into(), "cancelled".into(), "posted".into())
+    );
+    // Reversed here: the next file, which still holds it, is posted all the same.
+    let id = move_of(&a, "B1");
+    call(
+        &a,
+        &admin(),
+        "accounting_move.reverse",
+        Value::map([("id", Value::text(&id))]),
+    )
+    .unwrap();
+    let mut wider = rent(&[
+        ("1", 1, 5, 10_000),
+        ("3", 1, 7, 25_000),
+        ("4", 2, 1, 30_000),
+    ]);
+    wider.vouchers.sort_by_key(|v| v.date);
+    let rep = ok(import(env(&a), &admin(), &bytes_of(&wider), &posted()));
+    assert_eq!(rep.counts.posted, 1, "{rep}");
+    assert_eq!(state(&a, "B4"), "posted");
+}
+
+/// The sample books posted, with a second journal of its own.
+fn books_with_journal(code: &str) -> (App, String) {
+    let a = app();
+    ok(import(
+        env(&a),
+        &admin(),
+        &bytes_of(&sample(true)),
+        &posted(),
+    ));
+    let made = call(
+        &a,
+        &admin(),
+        "accounting_journal.create",
+        Value::map([
+            ("name", Value::text(code)),
+            ("code", Value::text(code)),
+            ("kind", Value::text("purchase")),
+        ]),
+    )
+    .unwrap();
+    let Value::Text(id) = get(&made, "id") else {
+        panic!("{made:?}")
+    };
+    (a, id.clone())
+}
+
+/// An entry of 500,00 between rent and the bank, posted.
+fn entry(a: &App, journal: &str, date: &str, reference: &str) -> String {
+    let id_of = |v: &Value| match get(v, "id") {
+        Value::Text(t) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    let input = Value::map([
+        ("journal_id", Value::text(journal)),
+        ("date", Value::text(date)),
+        ("reference", Value::text(reference)),
+    ]);
+    let entry = id_of(&call(a, &admin(), "accounting_move.create", input).unwrap());
+    let account = |code: &str| {
+        recs(a, "accounting_account")
+            .into_iter()
+            .find(|(_, f)| f["code"] == code)
+            .unwrap()
+            .0
+    };
+    for (code, side) in [("5010", "debit"), ("1930", "credit")] {
+        call(
+            a,
+            &admin(),
+            "accounting_move_line.create",
+            Value::map([
+                ("move_id", Value::text(&entry)),
+                ("account_id", Value::text(&account(code))),
+                (side, Value::Int(50_000)),
+            ]),
+        )
+        .unwrap();
+    }
+    call(
+        a,
+        &admin(),
+        "accounting_move.post",
+        Value::map([("id", Value::text(&entry))]),
+    )
+    .unwrap();
+    entry
+}
+
+fn voucher_names(bytes: &[u8]) -> Vec<String> {
+    let mut names: Vec<String> = obop_sie::parse(bytes)
+        .unwrap()
+        .vouchers
+        .iter()
+        .map(|v| format!("{} {}", v.series, v.number))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_suppliers_invoice_number_is_not_the_voucher_number() {
+    let (a, bill) = books_with_journal("BILL");
+    entry(&a, &bill, "2026-05-02", "F1187");
+    entry(&a, &bill, "2026-05-03", "BILL77");
+    let out = export(env(&a), &admin(), 2026).unwrap();
+    assert_eq!(
+        voucher_names(&out.bytes),
+        ["A 1", "A 2", "B 1", "BILL 4", "BILL 77"]
+    );
+}
+
+#[test]
+fn an_entry_posted_in_a_later_year_keeps_a_number_that_says_so() {
+    let (a, bill) = books_with_journal("BILL");
+    entry(&a, &bill, "2026-12-01", "");
+    // Posted in January for a day in December: the sequence has started again.
+    a.dispatcher
+        .set_clock(std::sync::Arc::new(|| 1_800_000_000));
+    entry(&a, &bill, "2026-12-31", "");
+    let out = export(env(&a), &admin(), 2026).unwrap();
+    assert_eq!(
+        voucher_names(&out.bytes),
+        ["A 1", "A 2", "B 1", "BILL 4", "BILL2027 1"],
+        "{:?}",
+        out.notes
+    );
+}
+
+#[test]
+fn each_of_two_fiscal_years_that_start_in_one_year_can_be_exported() {
+    let (a, bill) = books_with_journal("BILL");
+    for (name, start, end) in [
+        ("H1", "2026-01-01", "2026-06-30"),
+        ("2026/27", "2026-07-01", "2027-06-30"),
+    ] {
+        call(
+            &a,
+            &admin(),
+            "accounting_fiscal_year.create",
+            Value::map([
+                ("name", Value::text(name)),
+                ("start_on", Value::text(start)),
+                ("end_on", Value::text(end)),
+            ]),
+        )
+        .unwrap();
+    }
+    entry(&a, &bill, "2026-08-15", "");
+    let e = export(env(&a), &admin(), 2026).err().unwrap();
+    assert!(
+        e.contains("2026-01-01 - 2026-06-30, 2026-07-01 - 2027-06-30"),
+        "{e}"
+    );
+    let r = call(
+        &a,
+        &admin(),
+        "sie_exchange.export",
+        Value::map([
+            ("year", Value::Int(2026)),
+            ("start_on", Value::text("2026-07-01")),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(get(&r, "from"), &Value::text("2026-07-01"));
+    assert_eq!(get(&r, "vouchers"), &Value::Int(1));
+    let first = call(
+        &a,
+        &admin(),
+        "sie_exchange.export",
+        Value::map([
+            ("year", Value::Int(2026)),
+            ("start_on", Value::text("2026-01-01")),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(get(&first, "vouchers"), &Value::Int(3));
+}
+
+#[test]
+fn the_export_has_the_previous_year_and_loses_no_balance() {
+    let (a, bill) = books_with_journal("BILL");
+    a.dispatcher
+        .set_clock(std::sync::Arc::new(|| 1_750_000_000));
+    entry(&a, &bill, "2025-06-10", "");
+    let out = export(env(&a), &admin(), 2026).unwrap();
+    let file = obop_sie::parse(&out.bytes).unwrap();
+    let years: Vec<(i32, u16)> = file.years.iter().map(|y| (y.index, y.start.year)).collect();
+    assert_eq!(years, [(0, 2026), (-1, 2025)]);
+    let value = |rows: &[obop_sie::Balance], year: i32, account: u32| {
+        rows.iter()
+            .find(|b| b.year_index == year && b.account == account)
+            .map_or(0, |b| b.amount_minor)
+    };
+    assert_eq!(value(&file.opening, 0, 1930), -50_000);
+    assert_eq!(value(&file.closing, -1, 1930), -50_000);
+    assert_eq!(value(&file.results, -1, 5010), 50_000);
+    assert_eq!(value(&file.opening, -1, 1930), 0);
+    // This year's records are still there: 1930 ends at the opening balance and the year's lines.
+    assert_eq!(value(&file.closing, 0, 1930), -50_000 + 1_000_000 - 40_000);
+    assert_eq!(value(&file.results, 0, 5010), 40_000);
+
+    // An account whose code is not a number holds a balance from before the year.
+    let odd = call(
+        &a,
+        &admin(),
+        "accounting_account.create",
+        Value::map([
+            ("code", Value::text("1930A")),
+            ("name", Value::text("Second bank")),
+            ("account_type", Value::text("asset_cash")),
+        ]),
+    )
+    .unwrap();
+    let Value::Text(odd) = get(&odd, "id") else {
+        panic!()
+    };
+    for (_, line) in recs(&a, "accounting_move_line") {
+        let of_2025 = recs(&a, "accounting_move").iter().any(|(id, m)| {
+            Some(id.as_str()) == line["move_id"].as_str() && m["date"] == "2025-06-10"
+        });
+        if of_2025 && line["credit"] == 50_000 {
+            // The books are moved by hand, as only a test may: the line is of the other account.
+            a.store
+                .backend()
+                .update(
+                    "accounting_move_line",
+                    &recs(&a, "accounting_move_line")
+                        .into_iter()
+                        .find(|(_, f)| *f == line)
+                        .unwrap()
+                        .0,
+                    &[("account_id".to_string(), serde_json::json!(odd))]
+                        .into_iter()
+                        .collect(),
+                )
+                .unwrap();
+        }
+    }
+    let e = export(env(&a), &admin(), 2026).err().unwrap();
+    assert!(e.contains("1930A"), "{e}");
+}

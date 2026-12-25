@@ -5399,7 +5399,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Build a SIE 4 file of the posted moves of one year (give year). Returns content_base64 (CP437 bytes), filename, sha256 and counts */
+        /** Build a SIE 4 file of the posted moves of one fiscal year (give year, and start_on when several years start in it). Returns content_base64 (CP437 bytes), filename, sha256 and counts */
         post: operations["sie_exchange.export"];
         delete?: never;
         options?: never;
