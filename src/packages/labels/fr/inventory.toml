@@ -180,3 +180,10 @@ label = "Mises au rebut"
 
 [labels.fr.model.inventory_move.filter.late]
 label = "En retard"
+
+[labels.fr.model.inventory_move.field.done_on]
+label = "Déplacé le"
+description = "Jour où les marchandises ont bougé (AAAA-MM-JJ) : le jour de la validation, sauf si un autre jour est indiqué avant"
+
+[labels.fr.model.inventory_move.action.validate.assert.not_future]
+message = "Le jour où les marchandises ont bougé ne peut pas être dans le futur"

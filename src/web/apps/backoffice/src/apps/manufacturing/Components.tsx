@@ -241,6 +241,7 @@ export function FinishAction({ model, row, busy }: RecordExtProps) {
       d.token,
       d.models.get(MOVE)?.model,
       String(row.number ?? ""),
+      "production",
     );
     await d.changed(MOVE);
     setRunning(false);

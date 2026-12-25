@@ -21,7 +21,10 @@ export type MoveOutcome =
   | { kind: "draft"; id: string; why: string }
   | { kind: "error"; message: string };
 
-/** Create a move and validate it when the person may; the move's id and how far it got. */
+/**
+ * Create a move and validate it when the person may; the move's id and how far it got. A move whose
+ * validation is refused is cancelled: left as a draft, the next try would book the same goods again.
+ */
 export async function makeMove(
   run: Run,
   move: ModelMeta | undefined,
@@ -32,7 +35,9 @@ export async function makeMove(
   if (made.kind === "approval")
     return { kind: "error", message: t("The move was proposed and waits for approval.") };
   const id = String((made.value as Row).id);
-  return validateMove(run, move, id);
+  const out = await validateMove(run, move, id);
+  if (out.kind === "error") await run(`${MOVE}.cancel`, { id });
+  return out;
 }
 
 /** Validate a draft move; a person who may not leaves it as a draft for a stock manager. */
@@ -58,15 +63,29 @@ export function firstLocation(rows: readonly Row[], kind: string): string {
   return of[0]?.id ?? "";
 }
 
+/** The moves a document makes: a purchase order's receipts, a manufacturing order's production. */
+export type SourceKind = "receipt" | "production";
+
 /**
- * Validate the draft moves a document made (found by its number as their source document), when
- * the person may; a move of 0 units (nothing arrived on that line) is cancelled instead.
+ * Whether a move that quotes a document's number is one of the document's: of its kind, or made
+ * before moves had a kind (then a receipt leaves no place). Another move that only quotes the
+ * number, a write-off say, is not.
+ */
+export const ofDocument = (m: Row, kind: SourceKind): boolean =>
+  m.kind ? m.kind === kind : kind !== "receipt" || (!m.from_location_id && !!m.to_location_id);
+
+/**
+ * Validate the draft moves of a document (found by its number as their source document), when the
+ * person may; a move of 0 units (nothing arrived on that line) is cancelled instead. `arrived` is
+ * written as the day the goods moved on the moves that have none.
  */
 export async function settleMoves(
   run: Run,
   token: string,
   move: ModelMeta | undefined,
   origin: string,
+  kind: SourceKind,
+  arrived?: string,
 ): Promise<{ done: number; waiting: number }> {
   const made = await search(token, MOVE, {
     filter: [
@@ -78,11 +97,12 @@ export async function settleMoves(
   let done = 0;
   let waiting = 0;
   if ("error" in made) return { done, waiting };
-  for (const m of made.rows) {
+  for (const m of made.rows.filter((r) => ofDocument(r, kind))) {
     if (Number(m.quantity ?? 0) === 0) {
       await run(`${MOVE}.cancel`, { id: m.id });
       continue;
     }
+    if (arrived && !m.done_on) await run(`${MOVE}.update`, { id: m.id, done_on: arrived });
     const out = await validateMove(run, move, m.id);
     if (out.kind === "done") done++;
     else waiting++;

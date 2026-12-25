@@ -180,3 +180,10 @@ label = "Ausschuss"
 
 [labels.de.model.inventory_move.filter.late]
 label = "Verspätet"
+
+[labels.de.model.inventory_move.field.done_on]
+label = "Bewegt am"
+description = "Tag, an dem die Ware bewegt wurde (JJJJ-MM-TT): der Tag der Buchung, wenn vorher kein anderer angegeben ist"
+
+[labels.de.model.inventory_move.action.validate.assert.not_future]
+message = "Der Tag, an dem die Ware bewegt wurde, darf nicht in der Zukunft liegen"

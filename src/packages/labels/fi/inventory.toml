@@ -180,3 +180,10 @@ label = "Hävikki"
 
 [labels.fi.model.inventory_move.filter.late]
 label = "Myöhässä"
+
+[labels.fi.model.inventory_move.field.done_on]
+label = "Siirretty"
+description = "Päivä, jona tavarat siirtyivät (VVVV-KK-PP): vahvistuspäivä, ellei sitä ennen ole annettu muuta"
+
+[labels.fi.model.inventory_move.action.validate.assert.not_future]
+message = "Päivä, jona tavarat siirtyivät, ei voi olla tulevaisuudessa"

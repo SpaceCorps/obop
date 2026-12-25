@@ -180,3 +180,10 @@ label = "Kassationer"
 
 [labels.sv.model.inventory_move.filter.late]
 label = "Försenade"
+
+[labels.sv.model.inventory_move.field.done_on]
+label = "Flyttat den"
+description = "Dagen då varorna flyttades (ÅÅÅÅ-MM-DD): dagen då rörelsen bekräftas, om ingen annan dag angetts före"
+
+[labels.sv.model.inventory_move.action.validate.assert.not_future]
+message = "Dagen då varorna flyttades kan inte ligga i framtiden"

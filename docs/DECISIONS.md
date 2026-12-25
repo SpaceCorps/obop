@@ -2433,6 +2433,18 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`receiving_books_only_what_no_receipt_of_the_order_books_yet`, `a_warehouse_correction_of_a_receipt_is_written_to_the_order_lines`).
 
+*5. A move without a lot touches only stock without a lot.* From `inventory` 0.7.0 such a move changes the stock item without a lot, creating it where there is none, also where the product lies in lots there (the item without a lot can then go below zero). It never takes a lot's units or adds new goods to an old lot. The back office offers the lot where goods leave a place that holds lots, and a count of the item without a lot is possible beside lots. Records made before are not touched.
+
+**Tests.** `crates/obop/tests/workflows/stock_count_tests.rs` (`a_move_without_a_lot_leaves_every_lot_alone`), `MoveDialog.test.tsx` in the back office.
+
+*6. A done move says when the goods moved.* From `inventory` 0.7.0 a move has `done_on`: the day it is validated, unless another day is given before (never a day to come). The planned day `scheduled_on` stays the plan. Receiving a purchase order asks for the day the goods arrived and writes it on the order's receipts. Moves done before are not given a day. A move made from a screen whose validation is refused is cancelled, and a screen validates only the document's own moves (a receipt for an order, production moves for a manufacturing order). `done_on <= now()` needs a server that has `now()`; the bundled packages ship with it.
+
+**Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`a_done_move_says_the_day_the_goods_moved`), `moves.test.ts` in the back office.
+
+*7. Open and overdue on an app's overview and sidebar.* A status is open when an action moves the record forward from it; a step that starts from any status ("Mark won") does not make a bad end such as a lost lead open. "Overdue" goes by a due date, never by the last day of a period; an expiry date says "Expired"; where draft is the only open status there is no "Overdue" (posting an invoice does not pay it; overdue receivables are in Accounting).
+
+**Tests.** `quickFilters.test.ts` in the back office.
+
 ## 3. Contradiction rulings
 
 | # | Topic | Ruling | Authority | Status |

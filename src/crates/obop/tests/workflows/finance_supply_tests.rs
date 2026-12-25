@@ -1344,6 +1344,42 @@ fn a_warehouse_correction_of_a_receipt_is_written_to_the_order_lines() {
     );
 }
 
+/// A done move says on which day the goods moved: the day it was validated unless another day was
+/// given before, never a day to come. The planned day stays the plan.
+#[test]
+fn a_done_move_says_the_day_the_goods_moved() {
+    let s = supply();
+    let mv = |done_on: Option<&str>| {
+        let mut body = json!({"product_id": s.product, "quantity": 10, "kind": "receipt",
+            "to_location_id": s.dock, "scheduled_on": "2026-12-01"});
+        if let Some(day) = done_on {
+            body["done_on"] = json!(day);
+        }
+        id(&s.ok("inventory_move.create", body))
+    };
+    let done_on = |id: &str| {
+        let m = get(&s.app, &admin(), "inventory_move", id);
+        assert_eq!(m["scheduled_on"], "2026-12-01");
+        m["done_on"].clone()
+    };
+    let stamped = mv(None);
+    s.ok("inventory_move.validate", json!({ "id": stamped }));
+    assert_eq!(done_on(&stamped), json!(TODAY));
+    let given = mv(Some("2026-09-10"));
+    s.ok("inventory_move.validate", json!({ "id": given }));
+    assert_eq!(done_on(&given), json!("2026-09-10"));
+    let ahead = mv(Some("2026-09-15"));
+    let e = run(
+        &s.app,
+        &admin(),
+        "inventory_move.validate",
+        json!({ "id": ahead }),
+    )
+    .unwrap_err();
+    assert!(e.contains("cannot be in the future"), "{e}");
+    assert_eq!(s.on_hand(), 20);
+}
+
 #[test]
 fn finishing_a_manufacturing_order_uses_its_components_and_adds_the_product() {
     let app = app_with(&["inventory", "manufacturing"]);

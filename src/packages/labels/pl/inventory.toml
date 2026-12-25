@@ -180,3 +180,10 @@ label = "Straty"
 
 [labels.pl.model.inventory_move.filter.late]
 label = "Opóźnione"
+
+[labels.pl.model.inventory_move.field.done_on]
+label = "Data przesunięcia"
+description = "Dzień, w którym towar faktycznie przesunięto (RRRR-MM-DD): dzień zatwierdzenia, chyba że wcześniej podano inny"
+
+[labels.pl.model.inventory_move.action.validate.assert.not_future]
+message = "Dzień przesunięcia towaru nie może być w przyszłości"
