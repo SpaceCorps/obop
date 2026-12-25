@@ -42,7 +42,7 @@ done = "Pedido confirmado; ya hay un borrador de factura"
 [labels.es.model.sale_order.action.cancel]
 label = "Cancelar"
 description = "Cancelar un pedido"
-confirm = "¿Cancelar este pedido?"
+confirm = "¿Cancelar este pedido? Su factura en borrador se anula con él."
 done = "Pedido cancelado"
 
 [labels.es.model.sale_order.action.reset_to_draft]

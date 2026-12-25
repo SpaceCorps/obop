@@ -43,7 +43,7 @@ done = "Tilaus vahvistettu; laskuluonnos on valmis"
 [labels.fi.model.sale_order.action.cancel]
 label = "Peruuta"
 description = "Peruuta tilaus"
-confirm = "Peruutetaanko tämä tilaus?"
+confirm = "Peruutetaanko tämä tilaus? Sen laskuluonnos peruutetaan samalla."
 done = "Tilaus peruutettu"
 
 [labels.fi.model.sale_order.action.reset_to_draft]

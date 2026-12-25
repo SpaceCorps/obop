@@ -436,6 +436,35 @@ const GUARD_RULES: Rule[] = [
         "The entry of this booking is reversed, but the opposite entry is not posted yet. Post it, then undo the booking.",
       ),
   ],
+  // An order is billed once (invoicing).
+  [
+    /^the order is still billed by invoice (.+?); credit it before cancelling the order/,
+    (m) =>
+      t("The order is still billed by invoice {numbers}. Credit it before cancelling the order.", {
+        numbers: m[1]!,
+      }),
+  ],
+  [
+    /^the order is still billed by invoice (.+?); credit it before confirming the order again/,
+    (m) =>
+      t(
+        "The order is still billed by invoice {numbers}. Credit it before confirming the order again.",
+        { numbers: m[1]! },
+      ),
+  ],
+  [
+    /^the order still has a draft invoice/,
+    () => t("The order still has a draft invoice. Cancel it before confirming the order again."),
+  ],
+  [
+    /^the order of this invoice is cancelled/,
+    () => t("The order of this invoice is cancelled, so it is not posted. Cancel the invoice."),
+  ],
+  [
+    /^cancelling this order cancels its draft invoice/,
+    () =>
+      t("Cancelling this order cancels its draft invoice too, so it needs access to Invoicing."),
+  ],
   // Credit notes, their entries and the entries they take back (invoice_credit).
   [
     /^the lines of a credit note follow the invoice it credits/,

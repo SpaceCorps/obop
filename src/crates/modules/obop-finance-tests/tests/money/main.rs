@@ -4,4 +4,5 @@
 mod booking;
 mod credit;
 mod currency;
+mod orders;
 mod support;

@@ -43,7 +43,7 @@ done = "Ordern bekräftad; ett fakturautkast är klart"
 [labels.sv.model.sale_order.action.cancel]
 label = "Annullera"
 description = "Annullera en order"
-confirm = "Annullera den här ordern?"
+confirm = "Annullera den här ordern? Dess fakturautkast makuleras samtidigt."
 done = "Ordern annullerad"
 
 [labels.sv.model.sale_order.action.reset_to_draft]

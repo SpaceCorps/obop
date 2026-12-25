@@ -1,13 +1,16 @@
 //! `invoicing`: customer invoices. Posting is irreversible, so agents may only propose it.
 //!
 //! An invoice has lines; its total is their sum. Posting needs a positive total and gives the
-//! invoice the next number of a gapless yearly series (D56, D57).
+//! invoice the next number of a gapless yearly series (D56, D57). A sale order is billed once
+//! (D122): the rules that hold an order to that are here, since this module depends on sales.
 
-use obop_commands::{Dispatcher, Store, Value};
+use obop_commands::{Dispatcher, Principal, Store, Value, Verdict};
 use obop_registry::{
     CommandDef, FieldDef as F, FieldKind, Guard, ModelDef, ModelUi, Module, ModuleMeta, Reset,
 };
 use obop_types::DataClass::None as NoClass;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::{Arc, Mutex};
 
 pub fn module() -> Module {
     let m = Module {
@@ -292,6 +295,317 @@ pub fn register(d: &Dispatcher, store: &Store) {
     for command in ["post", "cancel"] {
         d.register_transition(&m, "invoice", command, store);
     }
+    tie_orders(d, &m.id, store);
+}
+
+/// A record of the store, its values as commands see them.
+type Row = BTreeMap<String, Value>;
+
+fn row(store: &Store, model: &str, id: &str) -> Result<Option<Row>, String> {
+    let found = store.backend().get(model, id).map_err(|e| e.to_string())?;
+    Ok(found.map(|f| {
+        f.iter()
+            .map(|(k, v)| (k.clone(), Value::from_json(v)))
+            .collect()
+    }))
+}
+
+/// The records of `model` whose `field` is `value`.
+fn rows_where(
+    store: &Store,
+    model: &str,
+    field: &str,
+    value: &str,
+) -> Result<Vec<(String, Row)>, String> {
+    let found = store
+        .backend()
+        .find(model, field, &Value::text(value).to_json())
+        .map_err(|e| e.to_string())?;
+    Ok(found
+        .into_iter()
+        .map(|(id, f)| {
+            let row = f.iter().map(|(k, v)| (k.clone(), Value::from_json(v)));
+            (id, row.collect())
+        })
+        .collect())
+}
+
+fn word<'a>(row: &'a Row, field: &str) -> &'a str {
+    match row.get(field) {
+        Some(Value::Text(t)) => t,
+        _ => "",
+    }
+}
+
+fn amount(row: &Row, field: &str) -> i64 {
+    match row.get(field) {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    }
+}
+
+/// The sum of the lines of the invoice `id`.
+fn total(store: &Store, id: &str) -> Result<i64, String> {
+    rows_where(store, "invoice_line", "invoice_id", id)?
+        .iter()
+        .try_fold(0i64, |sum, (_, l)| {
+            amount(l, "quantity")
+                .checked_mul(amount(l, "unit_price_minor"))
+                .and_then(|a| sum.checked_add(a))
+        })
+        .ok_or_else(|| "the invoice total overflows".into())
+}
+
+/// What the invoices of a sale order bill.
+struct OrderInvoices {
+    /// Draft invoices of the order, credit notes left out.
+    drafts: Vec<String>,
+    /// The numbers of the posted invoices that are still billed; empty when the posted invoices
+    /// and credit notes add up to nothing in every currency.
+    billed: Vec<String>,
+}
+
+/// The invoices that name the order, and the credit notes of those that were made before a
+/// credit note kept the order (found by the credit link).
+fn order_invoices(store: &Store, order: &str) -> Result<OrderInvoices, String> {
+    let mut all = rows_where(store, "invoice", "sale_order_id", order)?;
+    let mut credited = BTreeSet::new();
+    let mut unnamed = Vec::new();
+    for (id, _) in &all {
+        for (_, link) in rows_where(store, "invoice_credit", "original_id", id)? {
+            let note = word(&link, "credit_invoice_id");
+            let Some(n) = row(store, "invoice", note)? else {
+                continue;
+            };
+            if word(&n, "state") == "posted" {
+                credited.insert(id.clone());
+            }
+            if word(&n, "sale_order_id").is_empty() {
+                unnamed.push((note.to_string(), n));
+            }
+        }
+    }
+    all.extend(unnamed);
+    let mut drafts = Vec::new();
+    let mut sums: BTreeMap<String, i64> = BTreeMap::new();
+    let mut open = Vec::new();
+    let mut posted = Vec::new();
+    for (id, f) in &all {
+        match word(f, "state") {
+            "draft"
+                if word(f, "credit_of").is_empty()
+                    && rows_where(store, "invoice_credit", "credit_invoice_id", id)?.is_empty() =>
+            {
+                drafts.push(id.clone())
+            }
+            "posted" => {
+                let sum = total(store, id)?;
+                let of = sums.entry(word(f, "currency").to_string()).or_default();
+                *of = of.checked_add(sum).ok_or("the order total overflows")?;
+                let number = match word(f, "number") {
+                    "" => id.clone(),
+                    n => n.to_string(),
+                };
+                if sum > 0 && !credited.contains(id) {
+                    open.push(number.clone());
+                }
+                posted.push(number);
+            }
+            _ => {}
+        }
+    }
+    let billed = match sums.values().all(|s| *s == 0) {
+        true => Vec::new(),
+        false if open.is_empty() => posted,
+        false => open,
+    };
+    Ok(OrderInvoices { drafts, billed })
+}
+
+/// Why an order is not confirmed (again): it is billed already, or a draft invoice waits.
+fn confirmable(store: &Store, order: &str) -> Result<(), String> {
+    let found = order_invoices(store, order)?;
+    if !found.billed.is_empty() {
+        return Err(format!(
+            "the order is still billed by invoice {}; credit it before confirming the order again (nothing was written)",
+            found.billed.join(", ")
+        ));
+    }
+    if !found.drafts.is_empty() {
+        return Err(
+            "the order still has a draft invoice; cancel it before confirming the order again (nothing was written)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Why an order is not cancelled, else what cancelling it also needs: its drafts go with it.
+fn cancellable(store: &Store, p: &Principal, order: &str) -> Result<Verdict, String> {
+    let found = order_invoices(store, order)?;
+    if !found.billed.is_empty() {
+        return Err(format!(
+            "the order is still billed by invoice {}; credit it before cancelling the order (nothing was written)",
+            found.billed.join(", ")
+        ));
+    }
+    let mut verdict = Verdict::default();
+    if !found.drafts.is_empty() {
+        if !p.allows("invoicing.user") {
+            return Err(
+                "cancelling this order cancels its draft invoice, which needs the invoicing.user group (nothing was written)"
+                    .into(),
+            );
+        }
+        verdict.requires.push("invoicing.user");
+    }
+    Ok(verdict)
+}
+
+/// Why the invoice a call posts is not posted: its sale order is cancelled.
+fn postable(store: &Store, input: &Value) -> Result<(), String> {
+    let Value::Map(m) = input else { return Ok(()) };
+    let Some(Value::Text(id)) = m.get("id") else {
+        return Ok(());
+    };
+    let Some(invoice) = row(store, "invoice", id)? else {
+        return Ok(());
+    };
+    if word(&invoice, "state") != "draft" {
+        return Ok(());
+    }
+    let order = match m.get("sale_order_id") {
+        Some(Value::Text(t)) => t.as_str(),
+        Some(_) => "",
+        None => word(&invoice, "sale_order_id"),
+    };
+    let Some(order) = row(store, "sale_order", order)? else {
+        return Ok(());
+    };
+    if word(&order, "state") == "cancelled" && total(store, id)? > 0 {
+        return Err(
+            "the order of this invoice is cancelled, so it is not posted; cancel the invoice (nothing was written)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// The id a call names when it moves the record's state to `to`: the action, or an `update`
+/// that sets the state on a record that is not there yet.
+fn moves_to<'a>(
+    store: &Store,
+    model: &str,
+    update: bool,
+    to: &str,
+    input: &'a Value,
+) -> Result<Option<&'a str>, String> {
+    let Value::Map(m) = input else {
+        return Ok(None);
+    };
+    let Some(Value::Text(id)) = m.get("id") else {
+        return Ok(None);
+    };
+    if update {
+        if !matches!(m.get("state"), Some(Value::Text(s)) if s == to) {
+            return Ok(None);
+        }
+        if row(store, model, id)?.is_some_and(|r| word(&r, "state") == to) {
+            return Ok(None);
+        }
+    }
+    Ok(Some(id))
+}
+
+/// An order is billed once (D122): it is not confirmed again or cancelled while it is billed,
+/// cancelling it cancels its draft invoices, and a draft of a cancelled order is not posted.
+fn tie_orders(d: &Dispatcher, module: &str, store: &Store) {
+    // The orders a call is about to cancel, for the observer that cancels their drafts.
+    let cancels: Arc<Mutex<HashSet<String>>> = Arc::default();
+    for (command, update) in [("sale_order.confirm", false), ("sale_order.update", true)] {
+        let st = store.clone();
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |_, input| {
+                if let Some(order) = moves_to(&st, "sale_order", update, "confirmed", input)? {
+                    confirmable(&st, order)?;
+                }
+                Ok(Verdict::default())
+            }),
+        );
+    }
+    for (command, update) in [("sale_order.cancel", false), ("sale_order.update", true)] {
+        let (st, marks) = (store.clone(), cancels.clone());
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |p, input| {
+                let Some(order) = moves_to(&st, "sale_order", update, "cancelled", input)? else {
+                    return Ok(Verdict::default());
+                };
+                let verdict = cancellable(&st, p, order)?;
+                marks
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(order.to_string());
+                Ok(verdict)
+            }),
+        );
+    }
+    for (command, update) in [("invoice.post", false), ("invoice.update", true)] {
+        let st = store.clone();
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |_, input| {
+                if moves_to(&st, "invoice", update, "posted", input)?.is_some() {
+                    postable(&st, input)?;
+                }
+                Ok(Verdict::default())
+            }),
+        );
+    }
+    let st = store.clone();
+    d.observe(
+        module,
+        Box::new(move |id, _, input, _| {
+            if id != "sale_order.cancel" && id != "sale_order.update" {
+                return;
+            }
+            let Value::Map(m) = input else { return };
+            let Some(Value::Text(order)) = m.get("id") else {
+                return;
+            };
+            if !cancels
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(order)
+            {
+                return;
+            }
+            if let Err(e) = cancel_drafts(&st, order) {
+                eprintln!(
+                    "the order was cancelled but its draft invoice could not be: {e}; cancel the draft invoice"
+                );
+            }
+        }),
+    );
+}
+
+/// The draft invoices of a cancelled order go with it.
+fn cancel_drafts(store: &Store, order: &str) -> Result<(), String> {
+    if !row(store, "sale_order", order)?.is_some_and(|o| word(&o, "state") == "cancelled") {
+        return Ok(());
+    }
+    for id in order_invoices(store, order)?.drafts {
+        let cancelled = BTreeMap::from([("state".to_string(), Value::text("cancelled"))]);
+        store.update("invoice", &id, cancelled)?;
+    }
+    Ok(())
 }
 
 /// A demo draft invoice for `order_id` with one line. Written straight into the store, as

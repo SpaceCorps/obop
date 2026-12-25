@@ -42,7 +42,7 @@ done = "Auftrag bestätigt; ein Rechnungsentwurf liegt bereit"
 [labels.de.model.sale_order.action.cancel]
 label = "Stornieren"
 description = "Einen Auftrag stornieren"
-confirm = "Diesen Auftrag stornieren?"
+confirm = "Diesen Auftrag stornieren? Sein Rechnungsentwurf wird mit verworfen."
 done = "Auftrag storniert"
 
 [labels.de.model.sale_order.action.reset_to_draft]

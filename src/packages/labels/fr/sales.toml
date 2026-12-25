@@ -43,7 +43,7 @@ done = "Commande confirmée ; un brouillon de facture est prêt"
 [labels.fr.model.sale_order.action.cancel]
 label = "Annuler"
 description = "Annule une commande"
-confirm = "Annuler cette commande ?"
+confirm = "Annuler cette commande ? Sa facture en brouillon est annulée avec elle."
 done = "Commande annulée"
 
 [labels.fr.model.sale_order.action.reset_to_draft]

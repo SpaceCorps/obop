@@ -113,7 +113,7 @@ pub fn module() -> Module {
                     CommandDef::new("cancel", "Cancel an order", "sales.user")
                         .transition("state", None, "cancelled")
                         .danger()
-                        .confirm("Cancel this order?")
+                        .confirm("Cancel this order? Its draft invoice is cancelled with it.")
                         .done("Order cancelled"),
                     CommandDef::new(
                         "reset_to_draft",

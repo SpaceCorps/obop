@@ -43,7 +43,7 @@ done = "Zamówienie potwierdzone; wersja robocza faktury jest gotowa"
 [labels.pl.model.sale_order.action.cancel]
 label = "Anuluj"
 description = "Anuluje zamówienie"
-confirm = "Anulować to zamówienie?"
+confirm = "Anulować to zamówienie? Jego robocza faktura zostanie anulowana razem z nim."
 done = "Zamówienie anulowane"
 
 [labels.pl.model.sale_order.action.reset_to_draft]

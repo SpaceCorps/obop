@@ -1,5 +1,5 @@
 // Sales additions to a quotation or order (UI plan 3.3): a Print button with a printable quotation,
-// and on a confirmed order the invoice that confirming made, with a link to it. Both only read
+// and the order's invoices and credit notes, each with a link to it. Both only read
 // (`sale_order_line.search`, `invoice.search`); the CLI, REST and MCP read the same records.
 import { useEffect, useState } from "react";
 import { Button, Notice, t } from "@obop/ui";
@@ -104,32 +104,47 @@ export function QuoteDocument({ row }: RecordExtProps) {
   );
 }
 
-/** A confirmed order: the invoice it made, ready for accounting, one tap away. */
+/** The order's invoices, credit notes included, each one tap away. */
 export function OrderInvoice({ row }: RecordExtProps) {
   const d = useData();
-  const confirmed = row.state === "confirmed";
-  const invoices = useChildren("invoice", "sale_order_id", row.id, confirmed);
-  if (!confirmed || !invoices?.length) return null;
-  const inv = invoices[0]!;
-  const to = d.linkTo("invoice", { id: inv.id });
-  const draft = inv.state === "draft";
+  const invoices = useChildren("invoice", "sale_order_id", row.id);
+  const shown = invoices?.filter((i) => i.state !== "cancelled") ?? [];
+  if (!shown.length) return null;
   return (
-    <div className="so-invoice">
-      <Notice
-        tone="success"
-        title={draft ? t("A draft invoice is ready") : t("Invoiced")}
-        action={
-          to ? (
-            <Button size="sm" iconEnd="arrow-right" onClick={() => (location.hash = to)}>
-              {t("Open invoice")}
-            </Button>
-          ) : undefined
-        }
-      >
-        {draft
-          ? t("Accounting posts it to send it to the customer.")
-          : t("Invoice {number}", { number: str(inv.number) || "—" })}
-      </Notice>
+    <div className="so-invoice stack">
+      {shown.map((inv) => {
+        const to = d.linkTo("invoice", { id: inv.id });
+        const draft = inv.state === "draft";
+        const credit = str(inv.credit_of) !== "";
+        const number = str(inv.number) || "—";
+        const title = draft
+          ? credit
+            ? t("A draft credit note is ready")
+            : t("A draft invoice is ready")
+          : credit
+            ? t("Credited")
+            : t("Invoiced");
+        return (
+          <Notice
+            key={inv.id}
+            tone="success"
+            title={title}
+            action={
+              to ? (
+                <Button size="sm" iconEnd="arrow-right" onClick={() => (location.hash = to)}>
+                  {t("Open invoice")}
+                </Button>
+              ) : undefined
+            }
+          >
+            {draft
+              ? t("Accounting posts it to send it to the customer.")
+              : credit
+                ? t("Credit note {number}", { number })
+                : t("Invoice {number}", { number })}
+          </Notice>
+        );
+      })}
     </div>
   );
 }
