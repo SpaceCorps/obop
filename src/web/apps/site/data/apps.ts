@@ -897,19 +897,21 @@ export const APP_COPY: AppCopy[] = [
     // Post, reverse, close and reopen are for accounting.approver (packages/accounting.toml:195, :204, :255, :264, :344, :361).
     // The balance and an amount are asserted when post runs (has_amount, balanced); a posted, cancelled or
     // reversed entry and its lines are frozen by the D77 guard, and so is an entry dated in a closed period
-    // (lock_date closed_by accounting_period); closed periods and fiscal years are frozen until reopened. Nothing in
-    // crates/ or web/apps/backoffice/src reads reconcile, due_on, price_included, tax_account_id or
-    // default_account_id (the importers only write reconcile: crates/modules/obop-import-oas/src/lib.rs,
-    // crates/modules/obop-finance/src/sie/import.rs:507), and a journal's currency is a text field with no check (:99-101).
+    // (lock_date closed_by accounting_period); closed periods and fiscal years are frozen until reopened. Bank
+    // matching reads reconcile (the open items a payment may settle) and refuses a journal in another currency
+    // than the books (crates/modules/obop-finance/src/bank_matching.rs, D122). Nothing in crates/ or
+    // web/apps/backoffice/src reads due_on, price_included, tax_account_id or default_account_id.
     // deprecated is read by nothing; active on journals and taxes is a D95 ref_filter (active = true), so the
     // server refuses an inactive journal or tax on a new entry or line.
     fieldText: {
-      "accounting_account.reconcile": "A label only; nothing uses it.",
+      "accounting_account.reconcile":
+        "Entry lines on this account can be paid as open items when matching bank transactions, as those on receivable and payable accounts can.",
       "accounting_move_line.due_on": "A date you enter; nothing uses it.",
       "accounting_tax.price_included": "A label only; nothing uses it.",
       "accounting_tax.tax_account_id": "A label only; nothing uses it.",
       "accounting_journal.default_account_id": "A label only; nothing uses it.",
-      "accounting_journal.currency": "A currency code such as EUR; not checked.",
+      "accounting_journal.currency":
+        "A currency code such as EUR. Booking and bank matching refuse another currency than the books' own: nothing is converted.",
       "accounting_bank_statement_line.move_line_id":
         "The entry line this statement line was matched to, if you set it. Optional: matching does not require it.",
       "accounting_account.deprecated":
