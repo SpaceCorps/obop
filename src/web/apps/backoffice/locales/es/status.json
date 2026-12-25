@@ -1,7 +1,9 @@
 {
   " Show records.": "machine-drafted",
+  "Exact amount in the ledger: {amount}": "machine-drafted",
   "“{label}” is still used by other records. Remove or change them first.": "machine-drafted",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "machine-drafted",
+  "Notes on this computation": "machine-drafted",
   "“{part}” has no value": "machine-drafted",
   "“{part}” is not field operator value": "machine-drafted",
   "“{part}” needs values after in": "machine-drafted",
