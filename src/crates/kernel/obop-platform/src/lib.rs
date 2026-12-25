@@ -629,6 +629,14 @@ impl Platform {
             .map(|tag| format!("platform.signup:{tag}"))
     }
 
+    /// [`Platform::signup`] for a client at `source` (a network address, empty when the call did
+    /// not come over a socket). Both the account and its first sign-in cost a password hash, so
+    /// it holds a place of the sign-in gate for both (`Auth::sign_up_place`).
+    pub fn signup_from(&self, source: &str, email: &str, password: &str) -> Result<String, String> {
+        let _place = self.auth.sign_up_place(source)?;
+        self.signup(email, password)
+    }
+
     /// Create an account and sign it in.
     pub fn signup(&self, email: &str, password: &str) -> Result<String, String> {
         if !email.contains('@') || email.len() > 120 {
@@ -1516,6 +1524,9 @@ pub struct Api(pub Arc<Platform>);
 impl obop_http::PlatformApi for Api {
     fn signup(&self, email: &str, password: &str) -> Result<String, String> {
         Platform::signup(&self.0, email, password)
+    }
+    fn signup_from(&self, source: &str, email: &str, password: &str) -> Result<String, String> {
+        Platform::signup_from(&self.0, source, email, password)
     }
     fn trust_proxy(&self) -> bool {
         self.0.trust_proxy()

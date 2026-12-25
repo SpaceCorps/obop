@@ -27,7 +27,7 @@ pub(crate) struct Gate {
 }
 
 /// One running check; its place is given back when it is dropped.
-pub(crate) struct Slot<'a> {
+pub struct Slot<'a> {
     gate: &'a Gate,
     source: String,
 }
@@ -66,20 +66,15 @@ impl Drop for Slot<'_> {
 }
 
 impl Auth {
-    /// An account from a sign-up anyone may send (the forum's), for a client at `source`: no
-    /// groups. Each try costs a password hash, so it goes through the gate of the sign-in: it
-    /// holds a place while it runs, and it counts with the wrong sign-ins of the address. A call
-    /// with no address has no limit.
-    pub fn create_user_from(
-        &self,
-        source: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<(), String> {
+    /// A place at the gate of the sign-in for the password hashes of a sign-up anyone may send,
+    /// for a client at `source`: the try counts with the wrong sign-ins of the address, and the
+    /// place is held until the value is dropped. A call with no address has no limit and takes
+    /// none.
+    pub fn sign_up_place(&self, source: &str) -> Result<Option<Slot<'_>>, String> {
         if source.is_empty() {
-            return self.create_user(username, password, &[]);
+            return Ok(None);
         }
-        let Some(_slot) = self.checks.enter(source) else {
+        let Some(slot) = self.checks.enter(source) else {
             return Err(TOO_MANY.into());
         };
         // Counted before the work, so tries at the same moment do not all pass. There is no
@@ -89,6 +84,18 @@ impl Auth {
         if tries.unwrap_or(u64::MAX) > MAX_FAILED_PER_SOURCE {
             return Err(TOO_MANY.into());
         }
+        Ok(Some(slot))
+    }
+
+    /// An account from a sign-up anyone may send (the forum's), for a client at `source`: no
+    /// groups. It costs a password hash, so it takes its place with [`Auth::sign_up_place`].
+    pub fn create_user_from(
+        &self,
+        source: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<(), String> {
+        let _place = self.sign_up_place(source)?;
         self.create_user(username, password, &[])
     }
 
