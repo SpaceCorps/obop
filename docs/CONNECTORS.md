@@ -78,7 +78,7 @@ It then keeps only the allowlisted fields, treats each, replaces the record id b
 
 ### 2.3 Privacy preview
 
-`privacy_preview.render` runs the same plan on a real record without a gate, a log row, a token or a pseudonym map, so looking stores nothing. The wizard shows each field's class and treatment ("Sent as a pseudonym", "Never sent") while you pick fields, and the exact payload for a sample record.
+`privacy_preview.render` runs the same plan on a real record without a gate, a log row, a token or a pseudonym map, so looking stores nothing. The wizard shows each field's class and treatment ("Sent as a pseudonym", "Never sent") while you pick fields, and the exact payload for a sample record. An agent sees there no more than it sees of the record itself (D40): a field of a sensitive class is not in the payload, and a value it is shown masked stands there only as a treatment made it, so a policy that would send it as it is shows it `[masked]`.
 
 ### 2.4 Inbound
 

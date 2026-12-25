@@ -17,7 +17,10 @@ pub use obop_command_api::{
     Started, Surface, Value, Vault, WebauthnCtx, account_of, accounts, audit, csv, devices,
     document, json, names, pay, service, setup, shapes, sso,
 };
-use obop_masking::{Restored, mode_for};
+use obop_masking::Restored;
+/// What a principal of a kind is shown of a field (D40): the one rule, for a module that shows a
+/// record's values in an answer of its own.
+pub use obop_masking::mode_for;
 pub use obop_registry::Bound;
 use obop_registry::labels::Texts;
 use obop_registry::{FieldDef, Module, Transition, Translations};

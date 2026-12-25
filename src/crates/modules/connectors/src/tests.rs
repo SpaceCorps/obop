@@ -860,6 +860,57 @@ fn the_privacy_preview_shows_the_real_payload_and_each_treatment() {
     assert!(err(&e, &nobody, "privacy_preview.render", json!({"provider": "webhook_out", "target_model": "party", "field_allowlist": json!({"party": ["name"]}).to_string()})).contains("may not read"));
 }
 
+/// The preview reads the record as a person does, so that it shows what would be sent, and takes
+/// its policy from the caller or from a connection. Neither may make it show an agent a value that
+/// the agent is not shown anywhere else (D40).
+#[test]
+fn the_privacy_preview_shows_an_agent_no_more_than_the_record_does() {
+    let e = env();
+    let party = seed_party(&e);
+    enable(&e, "webhook_out", true);
+    // What the agent is shown of the record: a token for the name and no tax identifier at all.
+    let shown = ok(&e, &sam_agent(), "party.get", json!({"id": party}));
+    assert_ne!(shown["name"], json!("Ada Example"));
+    assert!(shown.get("tax_id").is_none(), "{shown}");
+    let secrets = [
+        "Ada Example",
+        "ada@example.test",
+        "DE000000000",
+        "Prefers invoices",
+    ];
+    let fields = json!({"party": ["name", "email", "tax_id", "notes"]}).to_string();
+    let allow = json!({
+        "fields": {"party.name": "allow", "party.email": "allow", "party.tax_id": "allow",
+                   "party.notes": "allow"},
+    });
+    // A policy of the caller's own that sends everything as it is, with the acknowledgement the
+    // sensitive class needs; for the record that is named and for the first one.
+    let mut with_ack = allow.clone();
+    with_ack["acks"] = json!([{"class": "financial", "text": "assessed for this test, thirty characters or more"}]);
+    let named = json!({"provider": "webhook_out", "target_model": "party", "record_id": party,
+                       "field_allowlist": fields, "policy": with_ack.to_string()});
+    let mut first = named.clone();
+    first.as_object_mut().unwrap().remove("record_id");
+    // The policy that a person saved on a connection of theirs, previewed by that person's agent.
+    let conn = ok(
+        &e,
+        &sam(),
+        "connection.create",
+        json!({"name": "Hook", "provider": "webhook_out",
+               "config": json!({"url": "https://hooks.example.com/in"}).to_string(),
+               "field_allowlist": fields, "policy": allow.to_string()}),
+    );
+    let saved = json!({"connection": conn["id"], "target_model": "party", "record_id": party});
+    for input in [named, first, saved] {
+        let person = ok(&e, &sam(), "privacy_preview.render", input.clone()).to_string();
+        assert!(person.contains("Ada Example"), "{person}");
+        let agent = ok(&e, &sam_agent(), "privacy_preview.render", input).to_string();
+        for s in secrets {
+            assert!(!agent.contains(s), "{s}: {agent}");
+        }
+    }
+}
+
 #[test]
 fn connectors_cannot_touch_their_own_records_or_the_platforms_and_secrets_cannot_be_allowlisted() {
     let e = env();
