@@ -37,7 +37,7 @@ _Historique des conversations_ liste vos conversations. Vous pouvez y chercher, 
 
 ## Choisir ce qu'il peut faire seul
 
-Il vous faut les droits d'un administrateur (`platform.admin`). Ouvrez _Personnaliser, IA_, déplacez le curseur et choisissez _Enregistrer_. Le bouton à côté du champ de message ouvre le même curseur ; là, un choix ne compte qu'avec _Définir pour tout le monde_. Le niveau _Complète_ demande d'abord une confirmation aux deux endroits.
+Il vous faut les droits d'un administrateur (`platform.admin`). Ouvrez _Personnaliser, Agents d'IA_, déplacez le curseur et choisissez _Enregistrer_. Le bouton à côté du champ de message ouvre le même curseur ; là, un choix ne compte qu'avec _Définir pour tout le monde_. Le niveau _Complète_ demande d'abord une confirmation aux deux endroits.
 
 Il y a un seul niveau pour toute l'instance : il vaut donc pour tout le monde. Un changement fait avec le curseur est inscrit au journal de sécurité.
 
@@ -56,7 +56,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_KEY`          | La clé pour cette adresse. obop ne l'affiche jamais et ne l'écrit dans aucun journal.                                                                                                                                                                                                      | L'assistant affiche _L'IA n'est pas configurée_.          |
 | `OBOP_AI_EU`           | `1` indique que le service du modèle, et tout ce qui se trouve derrière lui, garde les données dans l'UE. obop ne peut pas le vérifier : c'est votre propre déclaration. Cela ne compte que si _UE uniquement_ est activé dans l'application _Connecteurs_.                                | Avec _UE uniquement_, l'assistant n'envoie rien.          |
 | `OBOP_AI_MODEL`        | Le nom du modèle.                                                                                                                                                                                                                                                                          | Le premier de `OBOP_AI_MODELS`, sinon `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`       | Une liste de noms de modèles séparés par des virgules, 16 au plus. Un administrateur peut alors choisir l'un d'eux sous _Personnaliser, IA_.                                                                                                                                               | Seulement ce modèle                                       |
+| `OBOP_AI_MODELS`       | Une liste de noms de modèles séparés par des virgules, 16 au plus. Un administrateur peut alors choisir l'un d'eux sous _Personnaliser, Agents d'IA_.                                                                                                                                      | Seulement ce modèle                                       |
 | `OBOP_AI_AUTONOMY`     | Le niveau tant qu'aucun administrateur n'en a choisi un : `0` Lecture seule, `1` Lecture et propositions, `2` Assistant, `3` Complète.                                                                                                                                                     | `2`                                                       |
 | `OBOP_AI`              | `off` retire l'assistant de l'instance. Aucun écran ne peut le remettre en marche.                                                                                                                                                                                                         | L'assistant est là.                                       |
 | `OBOP_AI_TURNS`        | Sur combien de réponses toute l'instance travaille en même temps, de 1 à 64. Une question sans place libre en attend une pendant 30 secondes au maximum.                                                                                                                                   | `32`                                                      |
@@ -67,7 +67,7 @@ OBOP_AI_KEY=your-key
 
 ## Le désactiver
 
-Un administrateur le désactive pour tout le monde sous _Personnaliser, IA_ avec _Activer l'assistant IA_. Le bouton de la barre du haut disparaît alors. Sur le serveur, `OBOP_AI=off` a le même effet.
+Un administrateur le désactive pour tout le monde sous _Personnaliser, Agents d'IA_ avec _Activer l'assistant IA_. Le bouton de la barre du haut disparaît alors. Sur le serveur, `OBOP_AI=off` a le même effet.
 
 ## Limites
 
