@@ -2,13 +2,13 @@
 
 [labels.es.module]
 name = "Colas de trabajo"
-description = "Trabajo en cola y programado: programaciones en una zona horaria que ponen una tarea en una cola en cada momento previsto, exactamente una vez, sin importar cuántos procesos ejecuten un planificador."
-summary = "Programaciones del trabajo en segundo plano: cron o cada N minutos, en una zona horaria, con regla para ejecuciones perdidas."
+description = "Trabajos en cola y programados: programaciones, en una zona horaria, que ponen un trabajo en una cola en cada momento previsto, una sola vez aunque varios procesos ejecuten un planificador."
+summary = "Programaciones del trabajo en segundo plano: cron o cada N minutos, en una zona horaria, con una regla para las ejecuciones perdidas."
 
 [labels.es.model.schedule]
 name = "Programación"
 plural = "Programaciones"
-description = "Una programación que pone una tarea en una cola en cada momento previsto: cinco campos cron o @every, leídos en una zona horaria con nombre. El id de un registro es su nombre"
+description = "Una programación que pone un trabajo en una cola en cada momento previsto: cinco campos cron o @every, leídos en una zona horaria con nombre. El id de un registro es su nombre"
 
 [labels.es.model.schedule.field.name]
 label = "Nombre"
@@ -16,11 +16,11 @@ description = "El nombre de la programación: de 1 a 64 caracteres de a-z 0-9 _ 
 
 [labels.es.model.schedule.field.queue]
 label = "Cola"
-description = "La cola a la que van las tareas"
+description = "La cola a la que van los trabajos"
 
 [labels.es.model.schedule.field.kind]
-label = "Clase"
-description = "La clase de las tareas"
+label = "Tipo"
+description = "El tipo de los trabajos"
 
 [labels.es.model.schedule.field.timetable]
 label = "Calendario"
@@ -28,11 +28,11 @@ description = "Cinco campos cron (minuto hora día mes día de la semana), un at
 
 [labels.es.model.schedule.field.zone]
 label = "Zona horaria"
-description = "La zona IANA en la que se lee un calendario cron, por ejemplo Europe/Stockholm; la de la instancia si no se indica"
+description = "La zona horaria IANA en la que se lee un calendario cron, por ejemplo Europe/Stockholm; si no se indica, la de la instancia"
 
 [labels.es.model.schedule.field.missed]
 label = "Ejecuciones perdidas"
-description = "Qué pasa con los momentos que vencieron cuando nada se ejecutaba: skip los descarta (el último se ejecuta si se retrasó como mucho el plazo de gracia), catch_up se ejecuta una vez para el último"
+description = "Qué se hace con las ejecuciones que tocaban cuando no había nada en marcha: skip las descarta (la última aún se ejecuta si su retraso no supera el plazo de gracia), catch_up ejecuta una sola vez la última"
 
 [labels.es.model.schedule.field.missed.options]
 skip = "Descartar"
@@ -40,19 +40,19 @@ catch_up = "Recuperar una vez"
 
 [labels.es.model.schedule.field.grace_seconds]
 label = "Plazo de gracia"
-description = "Con skip, cuánto puede retrasarse el último momento vencido y ejecutarse aún, en segundos (60 por defecto, 86400 como máximo)"
+description = "Con skip, cuánto retraso puede tener como máximo la última ejecución pendiente para que aún se haga, en segundos (60 si no se indica, 86400 como máximo)"
 
 [labels.es.model.schedule.field.payload]
 label = "Contenido"
-description = "El contenido de cada tarea como texto JSON (por defecto un objeto vacío); ids y cursores, nunca datos personales"
+description = "El contenido de cada trabajo como texto JSON (si no se indica, un objeto vacío); identificadores y cursores, nunca datos personales"
 
 [labels.es.model.schedule.field.next_slot]
-label = "Próximo momento"
-description = "El próximo momento que aún no se ha tratado"
+label = "Próxima ejecución"
+description = "La próxima ejecución prevista que aún no se ha tratado"
 
 [labels.es.model.schedule.field.last_slot]
-label = "Último momento"
-description = "El último momento que se trató"
+label = "Última ejecución"
+description = "La última ejecución prevista que se trató"
 
 [labels.es.model.schedule.field.paused]
 label = "En pausa"
@@ -72,28 +72,28 @@ description = "Entrada de pause: por qué se pausa la programación; se guarda c
 
 [labels.es.model.schedule.field.declared]
 label = "Declarada en el código"
-description = "Creada por código que declara sus programaciones, no por un comando; un borrado dura solo hasta que el código la declare de nuevo"
+description = "Creada por código que declara sus programaciones, no por un comando; si se elimina, vuelve en cuanto el código la declare de nuevo"
 
 [labels.es.model.schedule.field.recorded_at]
-label = "Creada"
+label = "Creada el"
 description = "Cuándo se creó"
 
 [labels.es.model.schedule.field.modified_at]
-label = "Modificada"
+label = "Modificada el"
 description = "Cuándo cambió por última vez"
 
 [labels.es.model.schedule.action.pause]
 label = "Pausar"
-description = "Detener una programación; se guarda el motivo. Los momentos que pasen mientras tanto no se recuperan"
+description = "Detener una programación; se guarda el motivo. Las ejecuciones previstas mientras tanto no se recuperan"
 
 [labels.es.model.schedule.action.resume]
 label = "Reanudar"
-description = "Volver a ejecutar una programación en pausa desde su próximo momento después de ahora"
+description = "Volver a poner en marcha una programación en pausa, a partir de su próxima ejecución prevista"
 
 [labels.es.model.queue]
 name = "Cola"
 plural = "Colas"
-description = "Una cola de trabajos en segundo plano: cuántos esperan, se ejecutan, están hechos y muertos, y si la toma está en pausa. Una cola existe cuando un trabajo la nombra; el id de un registro es su nombre"
+description = "Una cola de trabajos en segundo plano: cuántos esperan, están en curso, están hechos o han fallado definitivamente, y si está en pausa. Una cola existe cuando un trabajo la nombra; el id de un registro es su nombre"
 
 [labels.es.model.queue.field.name]
 label = "Nombre"
@@ -101,7 +101,7 @@ description = "El nombre de la cola"
 
 [labels.es.model.queue.field.paused]
 label = "En pausa"
-description = "De una cola en pausa no se toma nada: sus trabajos esperan, los nuevos se siguen aceptando y los que se ejecutan terminan"
+description = "De una cola en pausa no se toma ningún trabajo: los que hay esperan, los nuevos se siguen aceptando y los que están en curso terminan"
 
 [labels.es.model.queue.field.paused_reason]
 label = "Motivo de la pausa"
@@ -109,40 +109,40 @@ description = "Por qué se puso en pausa"
 
 [labels.es.model.queue.field.reason]
 label = "Motivo"
-description = "Entrada de pausar: por qué la cola está en pausa; se guarda como motivo de la pausa"
+description = "Entrada de pause: por qué se pone la cola en pausa; se guarda como motivo de la pausa"
 
 [labels.es.model.queue.field.queued]
 label = "En espera"
-description = "Trabajos que esperan a ejecutarse"
+description = "Trabajos que esperan su turno"
 
 [labels.es.model.queue.field.running]
 label = "En curso"
-description = "Trabajos que un trabajador tiene ahora"
+description = "Trabajos que un proceso está ejecutando ahora"
 
 [labels.es.model.queue.field.done]
 label = "Hechos"
 description = "Trabajos que terminaron"
 
 [labels.es.model.queue.field.dead]
-label = "Muertos"
-description = "Cartas muertas: trabajos cuyos reintentos se agotaron o que fallaron para siempre. Reviva uno desde el trabajo"
+label = "Fallidos"
+description = "Trabajos que agotaron los reintentos o fallaron definitivamente. Se reintentan desde el propio trabajo"
 
 [labels.es.model.queue.field.oldest_queued]
 label = "Más antiguo en espera"
-description = "Cuándo vence el trabajo en espera más antiguo; una fecha lejana significa que la cola va retrasada"
+description = "Cuándo debía ejecutarse el trabajo que lleva más tiempo en espera; si la fecha queda lejos, la cola va retrasada"
 
 [labels.es.model.queue.action.pause]
 label = "Pausar"
-description = "Detener la toma de una cola; el motivo se guarda. Los trabajos siguen llegando y los que se ejecutan terminan"
+description = "Dejar de tomar trabajos de una cola; se guarda el motivo. Siguen llegando trabajos y los que están en curso terminan"
 
 [labels.es.model.queue.action.resume]
 label = "Reanudar"
-description = "Dejar que se vuelva a tomar de una cola en pausa"
+description = "Volver a tomar trabajos de una cola en pausa"
 
 [labels.es.model.job]
 name = "Trabajo"
 plural = "Trabajos"
-description = "Una unidad de trabajo en segundo plano: una cola, un tipo, una carga y un estado. Lo crean el código y las programaciones, nunca a mano. El id de un registro es el id del trabajo"
+description = "Una unidad de trabajo en segundo plano: una cola, un tipo, un contenido y un estado. La crean el código y las programaciones, nunca se crea a mano. El id de un registro es el id del trabajo"
 
 [labels.es.model.job.field.queue]
 label = "Cola"
@@ -154,21 +154,21 @@ description = "Lo que hace el trabajo: el tipo para el que hay un manejador regi
 
 [labels.es.model.job.field.state]
 label = "Estado"
-description = "queued espera su hora, running lo tiene un trabajador, done terminó, dead falló para siempre o agotó los reintentos"
+description = "queued espera su turno, running lo está ejecutando un proceso, done terminó, dead falló definitivamente o agotó los reintentos"
 
 [labels.es.model.job.field.state.options]
 queued = "En espera"
 running = "En curso"
 done = "Hecho"
-dead = "Muerto"
+dead = "Fallido"
 
 [labels.es.model.job.field.priority]
 label = "Prioridad"
-description = "Los valores más altos van primero"
+description = "Los valores más altos se ejecutan antes"
 
 [labels.es.model.job.field.run_at]
-label = "Vence"
-description = "Cuándo vence el trabajo"
+label = "Previsto para"
+description = "Cuándo debe ejecutarse el trabajo"
 
 [labels.es.model.job.field.attempts]
 label = "Intentos"
@@ -176,52 +176,52 @@ description = "Intentos iniciados hasta ahora"
 
 [labels.es.model.job.field.failures]
 label = "Fallos"
-description = "Intentos fallidos desde el último avance o reanimación"
+description = "Intentos fallidos desde el último avance o desde que se reintentó a mano"
 
 [labels.es.model.job.field.max_attempts]
 label = "Máximo de intentos"
-description = "Cuántos intentos fallidos acaban en una carta muerta"
+description = "Cuántos intentos fallidos hacen que el trabajo falle definitivamente"
 
 [labels.es.model.job.field.fence]
-label = "Valla"
-description = "Cuenta las tomas del trabajo; las escrituras de un titular nombran la valla que recibió"
+label = "Contador de tomas"
+description = "Cuenta las veces que un proceso ha tomado el trabajo; quien lo tiene indica en sus escrituras el número que recibió"
 
 [labels.es.model.job.field.lease_owner]
-label = "Lo tiene"
-description = "El trabajador que tiene el trabajo"
+label = "Reservado por"
+description = "El proceso que tiene el trabajo"
 
 [labels.es.model.job.field.lease_until]
-label = "Fin del arrendamiento"
-description = "Cuándo caduca el arrendamiento del titular si no se renueva"
+label = "Reservado hasta"
+description = "Cuándo caduca la reserva de ese proceso si no se renueva"
 
 [labels.es.model.job.field.last_error]
 label = "Último error"
 description = "Por qué falló el último intento fallido"
 
 [labels.es.model.job.field.dead_reason]
-label = "Motivo de la muerte"
-description = "Por qué el trabajo está muerto"
+label = "Motivo del fallo definitivo"
+description = "Por qué el trabajo falló definitivamente"
 
 [labels.es.model.job.field.key]
 label = "Clave de idempotencia"
 description = "La clave de idempotencia, cuando el trabajo la tiene"
 
 [labels.es.model.job.field.payload]
-label = "Carga"
-description = "La entrada del trabajo, como texto JSON. Ids y cursores, nunca datos personales; solo la ven los administradores de trabajos"
+label = "Contenido"
+description = "La entrada del trabajo, como texto JSON. Identificadores y cursores, nunca datos personales; solo la ven los administradores de trabajos"
 
 [labels.es.model.job.field.recorded_at]
-label = "Creado"
+label = "Creado el"
 description = "Cuándo se creó el trabajo"
 
 [labels.es.model.job.field.modified_at]
-label = "Modificado"
+label = "Modificado el"
 description = "Cuándo cambió el trabajo por última vez"
 
 [labels.es.model.job.field.finished_at]
-label = "Terminado"
-description = "Cuándo el trabajo pasó a hecho o muerto"
+label = "Terminado el"
+description = "Cuándo terminó el trabajo o falló definitivamente"
 
 [labels.es.model.job.action.revive]
-label = "Revivir"
-description = "Devolver un trabajo muerto a su cola, vencido ya, con un presupuesto de fallos nuevo"
+label = "Reintentar"
+description = "Devolver un trabajo fallido a su cola para que se ejecute ya, con el contador de fallos a cero"

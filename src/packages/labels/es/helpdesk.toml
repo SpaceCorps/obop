@@ -23,11 +23,11 @@ high = "Alta"
 urgent = "Urgente"
 
 [labels.es.model.helpdesk_sla.field.first_response_minutes]
-label = "Minutos hasta la primera respuesta"
+label = "Plazo de primera respuesta"
 description = "Tiempo objetivo hasta la primera respuesta, en minutos"
 
 [labels.es.model.helpdesk_sla.field.resolution_minutes]
-label = "Minutos hasta la resolución"
+label = "Plazo de resolución"
 description = "Tiempo objetivo para resolver el ticket, en minutos"
 
 [labels.es.model.helpdesk_sla.field.active]
@@ -40,7 +40,7 @@ plural = "Tickets"
 description = "Una solicitud de atención al cliente"
 
 [labels.es.model.helpdesk_ticket.guard]
-message = "Un ticket cerrado no se puede modificar. Abra un ticket nuevo si el problema vuelve."
+message = "Un ticket cerrado no se puede modificar. Abre un ticket nuevo si el problema vuelve."
 
 [labels.es.model.helpdesk_ticket.field.subject]
 label = "Asunto"
@@ -63,7 +63,7 @@ label = "Categoría"
 description = "Tipo de solicitud: consulta, incidencia, problema, solicitud de mejora"
 
 [labels.es.model.helpdesk_ticket.field.category.options]
-question = "Pregunta"
+question = "Consulta"
 incident = "Incidencia"
 problem = "Problema"
 feature_request = "Solicitud de mejora"
@@ -80,7 +80,7 @@ urgent = "Urgente"
 
 [labels.es.model.helpdesk_ticket.field.severity]
 label = "Gravedad"
-description = "Cuánto afecta al cliente: leve, importante, crítica"
+description = "Cuánto afecta al cliente: leve, grave, crítica"
 
 [labels.es.model.helpdesk_ticket.field.severity.options]
 minor = "Leve"
@@ -89,7 +89,7 @@ critical = "Crítica"
 
 [labels.es.model.helpdesk_ticket.field.assignee]
 label = "Asignado a"
-description = "Nombre del agente que trabaja en el ticket"
+description = "Nombre del agente que trabaja en el ticket; si está vacío, se rellena con quien se lo asigna"
 
 [labels.es.model.helpdesk_ticket.field.sla_id]
 label = "SLA"
@@ -97,19 +97,19 @@ description = "Política de nivel de servicio con la que se mide el ticket"
 
 [labels.es.model.helpdesk_ticket.field.opened_on]
 label = "Fecha de apertura"
-description = "Fecha en que se recibió el ticket (YYYY-MM-DD)"
+description = "Fecha en que se recibió el ticket (AAAA-MM-DD)"
 
 [labels.es.model.helpdesk_ticket.field.first_response_on]
 label = "Fecha de la primera respuesta"
-description = "Fecha de la primera respuesta al cliente (YYYY-MM-DD)"
+description = "Fecha de la primera respuesta al cliente (AAAA-MM-DD)"
 
 [labels.es.model.helpdesk_ticket.field.due_on]
-label = "Fecha de vencimiento"
-description = "Fecha límite para resolverlo según la política (YYYY-MM-DD)"
+label = "Fecha límite"
+description = "Fecha límite para resolverlo según la política (AAAA-MM-DD)"
 
 [labels.es.model.helpdesk_ticket.field.resolved_on]
 label = "Fecha de resolución"
-description = "Fecha en que se resolvió el problema (YYYY-MM-DD)"
+description = "Fecha en que se resolvió el problema (AAAA-MM-DD); si está vacía, al resolverlo se pone la de hoy"
 
 [labels.es.model.helpdesk_ticket.field.resolution]
 label = "Resolución"
@@ -128,7 +128,7 @@ closed = "Cerrado"
 [labels.es.model.helpdesk_ticket.action.take]
 label = "Asignármelo"
 description = "Empezar a trabajar en un ticket abierto"
-done = "Ticket asumido"
+done = "Ticket asignado"
 
 [labels.es.model.helpdesk_ticket.action.resolve]
 label = "Resolver"
@@ -147,7 +147,7 @@ description = "Reabrir un ticket resuelto cuando el problema ha vuelto"
 
 [labels.es.model.helpdesk_ticket.field.number]
 label = "Número"
-description = "Número de ticket como TCK-00042, asignado al crear el ticket"
+description = "Número de ticket, como TCK-00042; se asigna al crear el ticket"
 
 [labels.es.model.helpdesk_ticket.section.request]
 label = "Solicitud"
@@ -171,4 +171,4 @@ label = "Sin asignar"
 label = "Míos"
 
 [labels.es.model.helpdesk_ticket.filter.overdue]
-label = "Vencidos"
+label = "Fuera de plazo"

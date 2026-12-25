@@ -612,7 +612,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         ("sv", "journal_id") => ("journalen", "är inte aktiv", "kan inte användas här"),
         ("es", "tax_id") => ("el impuesto", "está inactivo", "no se puede usar aquí"),
         ("es", "account_id") => ("la cuenta", "está inactiva", "no se puede usar aquí"),
-        ("es", "partner_id") => ("el contacto", "está inactivo", "no se puede usar aquí"),
+        ("es", "partner_id") => ("el cliente", "está inactivo", "no se puede usar aquí"),
         ("es", "journal_id") => ("el diario", "está inactivo", "no se puede usar aquí"),
         (_, "tax_id") => ("the booking tax", "is inactive", "cannot be used here"),
         (_, "account_id") => ("the account", "is inactive", "cannot be used here"),
@@ -656,7 +656,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
                 "Fakturan bokfördes inte: dess fakturadatum {date} ligger i den stängda perioden {period}. Välj ett fakturadatum i en öppen period."
             ),
             Some("es") => format!(
-                "La factura no se ha contabilizado: su fecha {date} está en el período cerrado {period}. Elija una fecha de factura en un período abierto."
+                "La factura no se ha contabilizado: su fecha {date} está en el periodo cerrado {period}. Elige una fecha de factura en un periodo abierto."
             ),
             _ => format!(
                 "The invoice was not posted: its issue date {date} is in the closed period {period}. Choose an issue date in an open period."
@@ -680,7 +680,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
             "Fakturan bokfördes inte, eftersom dess verifikation inte kan skapas: {why}. Rätta bokföringsinställningarna för fakturor eller stäng av den automatiska bokföringen."
         ),
         Some("es") => format!(
-            "La factura no se ha contabilizado porque no se puede crear su asiento: {why}. Corrija los ajustes de contabilización de facturas o desactive la contabilización automática."
+            "La factura no se ha contabilizado porque no se puede crear su asiento: {why}. Corrige los ajustes del registro contable de las facturas o desactiva el registro automático."
         ),
         _ => format!(
             "The invoice was not posted, because its journal entry cannot be booked: {why}. Fix the booking settings of invoices or turn automatic booking off."

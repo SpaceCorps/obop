@@ -33,12 +33,12 @@ Un administrador elige uno de cuatro niveles para toda la instancia, en _Persona
 
 <div class="levels">
 
-| Nivel           | Ocurre al momento              | Espera a una persona                                                                                                    |
-| --------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Solo lectura    | Leer y responder               | Nada. No puede cambiar nada.                                                                                            |
-| Leer y preparar | Leer, crear y editar registros | Nada. No puede confirmar, enviar, pagar ni eliminar, y no puede cambiar un estado.                                      |
-| Asistente       | Leer y responder               | Cada cambio                                                                                                             |
-| Total           | Leer, crear y editar registros | Cualquier otro paso [a su alcance](#a-que-no-llega), como confirmar un pedido, cambiar un estado o eliminar un registro |
+| Nivel                | Ocurre al momento              | Espera a una persona                                                                                                    |
+| -------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Solo lectura         | Leer y responder               | Nada. No puede cambiar nada.                                                                                            |
+| Lectura y borradores | Leer, crear y editar registros | Nada. No puede confirmar, enviar, pagar ni eliminar, y no puede cambiar un estado.                                      |
+| Asistente            | Leer y responder               | Cada cambio                                                                                                             |
+| Total                | Leer, crear y editar registros | Cualquier otro paso [a su alcance](#a-que-no-llega), como confirmar un pedido, cambiar un estado o eliminar un registro |
 
 </div>
 

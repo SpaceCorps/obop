@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Servicio de campo"
-description = "Trabajos in situ para clientes, hechos por un técnico: programado, en camino, en curso, hecho o cancelado. Un trabajo registra el cliente, el lugar, el técnico, el día y la hora de inicio previstos (minutos desde la medianoche), las piezas usadas y si el cliente debe dar su conformidad. La dirección del lugar y los datos de contacto son datos personales. Requiere Recursos humanos y Productos."
+description = "Trabajos in situ para clientes, hechos por un técnico: programado, en camino, en curso, terminado o cancelado. Un trabajo registra el cliente, el lugar, el técnico, el día y la hora de inicio previstos (minutos desde la medianoche), las piezas usadas y si el cliente debe dar su conformidad. La dirección del lugar y los datos de contacto son datos personales. Requiere Recursos humanos y Productos."
 summary = "Trabajos in situ para clientes, hechos por un técnico, con piezas usadas e indicador de conformidad del cliente."
 
 [labels.es.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Trabajos"
 description = "Un trabajo in situ para un cliente"
 
 [labels.es.model.field_service_job.guard]
-message = "Un trabajo terminado o cancelado no se puede modificar. Programe un trabajo de seguimiento en su lugar."
+message = "Un trabajo terminado o cancelado no se puede modificar. Programa un trabajo de seguimiento."
 
 [labels.es.model.field_service_job.field.name]
 label = "Nombre"
@@ -20,32 +20,32 @@ label = "Cliente"
 description = "El cliente para el que es el trabajo"
 
 [labels.es.model.field_service_job.field.site_name]
-label = "Nombre del emplazamiento"
+label = "Nombre del lugar"
 description = "Nombre del lugar, por ejemplo Almacén principal"
 
 [labels.es.model.field_service_job.field.site_address]
-label = "Dirección del emplazamiento"
+label = "Dirección del lugar"
 description = "Dirección donde se hace el trabajo; a menudo el domicilio de una persona"
 
 [labels.es.model.field_service_job.field.site_city]
-label = "Ciudad del emplazamiento"
+label = "Ciudad del lugar"
 description = "Ciudad del lugar"
 
 [labels.es.model.field_service_job.field.site_postcode]
-label = "Código postal del emplazamiento"
+label = "Código postal del lugar"
 description = "Código postal del lugar"
 
 [labels.es.model.field_service_job.field.site_country]
-label = "País del emplazamiento"
+label = "País del lugar"
 description = "País del lugar"
 
 [labels.es.model.field_service_job.field.site_contact_name]
-label = "Nombre del contacto en el emplazamiento"
-description = "Nombre de la persona con quien reunirse en el lugar"
+label = "Contacto en el lugar"
+description = "Nombre de la persona a la que ver en el lugar"
 
 [labels.es.model.field_service_job.field.site_contact_phone]
-label = "Teléfono del contacto en el emplazamiento"
-description = "Teléfono de la persona con quien reunirse en el lugar"
+label = "Teléfono del contacto en el lugar"
+description = "Teléfono de la persona a la que ver en el lugar"
 
 [labels.es.model.field_service_job.field.technician_id]
 label = "Técnico"
@@ -67,19 +67,19 @@ description = "Qué hay que hacer y qué comunicó el cliente"
 
 [labels.es.model.field_service_job.field.scheduled_on]
 label = "Fecha programada"
-description = "Día previsto de la visita (YYYY-MM-DD)"
+description = "Día previsto de la visita (AAAA-MM-DD)"
 
 [labels.es.model.field_service_job.field.scheduled_start_minute]
-label = "Minuto de inicio programado"
+label = "Hora de inicio prevista"
 description = "Inicio previsto en minutos desde la medianoche (540 son las 09:00)"
 
 [labels.es.model.field_service_job.field.planned_minutes]
-label = "Minutos planificados"
+label = "Duración prevista"
 description = "Duración prevista en minutos"
 
 [labels.es.model.field_service_job.field.signature_required]
 label = "Firma obligatoria"
-description = "Indica si el cliente debe dar su conformidad al trabajo antes de que se considere hecho"
+description = "Indica si el cliente debe dar su conformidad al trabajo antes de que se considere terminado"
 
 [labels.es.model.field_service_job.field.signed_by]
 label = "Firmado por"
@@ -87,7 +87,7 @@ description = "Nombre de la persona que dio su conformidad al trabajo"
 
 [labels.es.model.field_service_job.field.signed_on]
 label = "Fecha de firma"
-description = "Día en que el cliente dio su conformidad (YYYY-MM-DD)"
+description = "Día en que el cliente dio su conformidad (AAAA-MM-DD)"
 
 [labels.es.model.field_service_job.field.work_report]
 label = "Informe de trabajo"
@@ -95,18 +95,18 @@ description = "Qué se hizo, redactado por el técnico"
 
 [labels.es.model.field_service_job.field.state]
 label = "Estado"
-description = "Estado del trabajo: programado, en camino, en curso, hecho, cancelado"
+description = "Estado del trabajo: programado, en camino, en curso, terminado, cancelado"
 
 [labels.es.model.field_service_job.field.state.options]
 scheduled = "Programado"
 en_route = "En camino"
 in_progress = "En curso"
-done = "Hecho"
+done = "Terminado"
 cancelled = "Cancelado"
 
 [labels.es.model.field_service_job.action.depart]
-label = "Voy de camino"
-description = "El técnico está de camino"
+label = "Ponerse en camino"
+description = "El técnico está en camino"
 done = "En camino"
 
 [labels.es.model.field_service_job.action.start]
@@ -115,10 +115,10 @@ description = "El técnico ha llegado y ha empezado el trabajo"
 done = "Trabajo iniciado"
 
 [labels.es.model.field_service_job.action.complete]
-label = "Completar el trabajo"
+label = "Terminar el trabajo"
 description = "Terminar el trabajo; si se requiere firma, registra antes quién firmó y cuándo"
-confirm = "¿Completar este trabajo? Un trabajo terminado ya no se puede modificar."
-done = "Trabajo hecho"
+confirm = "¿Terminar este trabajo? Un trabajo terminado ya no se puede modificar."
+done = "Trabajo terminado"
 
 [labels.es.model.field_service_job.action.cancel]
 label = "Cancelar"
@@ -147,14 +147,14 @@ description = "Cuántas unidades se usaron"
 
 [labels.es.model.field_service_part.field.unit_price]
 label = "Precio unitario"
-description = "Precio por unidad cobrado al cliente (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Precio por unidad cobrado al cliente (en la unidad mínima de la moneda, por ejemplo céntimos); si no se indica otro, el precio de tarifa del producto"
 
 [labels.es.model.field_service_part.field.note]
 label = "Nota"
 description = "Observación sobre la pieza, por ejemplo el número de serie"
 
 [labels.es.model.field_service_job.action.complete.assert.signed]
-message = "El cliente tiene que firmar primero este trabajo: indique quién firmó y en qué fecha"
+message = "El cliente tiene que firmar primero este trabajo: indica quién firmó y en qué fecha"
 
 [labels.es.model.field_service_job.section.job]
 label = "Trabajo"
@@ -163,13 +163,13 @@ label = "Trabajo"
 label = "Cliente y lugar"
 
 [labels.es.model.field_service_job.section.schedule]
-label = "Calendario"
+label = "Programación"
 
 [labels.es.model.field_service_job.section.sign_off]
 label = "Conformidad"
 
 [labels.es.model.field_service_job.section.report]
-label = "Declaración"
+label = "Informe"
 
 [labels.es.model.field_service_job.filter.today]
 label = "Hoy"

@@ -506,7 +506,7 @@ pub const CATALOGUE: &[Row] = &[
             "Pokaż i opowiedz",
             "Esittele",
             "Visa upp",
-            "Muestra y cuenta",
+            "Proyectos y experiencias",
         ],
     ),
     (
@@ -518,7 +518,7 @@ pub const CATALOGUE: &[Row] = &[
             "Podziel się tym, co zbudowałeś lub jak prowadzisz firmę z obop.",
             "Jaa, mitä olet rakentanut tai miten pyörität yritystäsi obopilla.",
             "Dela vad du har byggt eller hur du driver ditt företag med obop.",
-            "Comparte lo que has creado o cómo diriges tu negocio con obop.",
+            "Comparte lo que has creado o cómo gestionas tu negocio con obop.",
         ],
     ),
     (
@@ -536,7 +536,7 @@ pub const CATALOGUE: &[Row] = &[
             "Dyskusje o modułach, pakietach i marketplace.",
             "Keskustele moduuleista, paketeista ja markkinapaikasta.",
             "Diskutera moduler, paket och marknadsplatsen.",
-            "Habla sobre módulos, paquetes y el marketplace.",
+            "Habla sobre los módulos, los paquetes y el mercado.",
         ],
     ),
     (
@@ -608,7 +608,7 @@ pub const CATALOGUE: &[Row] = &[
             "Zgłaszaj i omawiaj, co obop powinien robić dalej.",
             "Ehdota ja keskustele, mitä obopin pitäisi tehdä seuraavaksi.",
             "Föreslå och diskutera vad obop ska göra härnäst.",
-            "Sugiere y debate qué debería hacer obop a continuación.",
+            "Propón y comenta qué debería hacer obop a continuación.",
         ],
     ),
     (
@@ -657,7 +657,7 @@ pub const CATALOGUE: &[Row] = &[
             "Pytania, pomysły i prezentacje od osób prowadzących firmę z obop.",
             "Kysymyksiä, ideoita ja esittelyjä ihmisiltä, jotka pyörittävät yritystään obopilla.",
             "Frågor, idéer och inspel från människor som driver sitt företag med obop.",
-            "Preguntas, ideas y experiencias de personas que dirigen su negocio con obop.",
+            "Preguntas, ideas y experiencias de personas que gestionan su negocio con obop.",
         ],
     ),
     (
@@ -843,7 +843,7 @@ pub const CATALOGUE: &[Row] = &[
             "Obsługiwany jest Markdown. Surowy HTML jest wyświetlany jako tekst, a obrazy stają się linkami.",
             "Markdown on tuettu. HTML näytetään tekstinä ja kuvista tulee linkkejä.",
             "Markdown stöds. Rå HTML visas som text och bilder blir länkar.",
-            "Se admite Markdown. El HTML sin procesar se muestra como texto y las imágenes se convierten en enlaces.",
+            "Se admite Markdown. El código HTML se muestra como texto y las imágenes se convierten en enlaces.",
         ],
     ),
     (
@@ -1258,7 +1258,7 @@ pub const CATALOGUE: &[Row] = &[
             "Od 3 do 24 liter, cyfr, myślników lub podkreśleń. Twój adres e-mail nigdy nie jest wyświetlany.",
             "3–24 kirjainta, numeroa, tavuviivaa tai alaviivaa. Sähköpostiosoitettasi ei koskaan näytetä.",
             "3 till 24 bokstäver, siffror, bindestreck eller understreck. Din e-postadress visas aldrig.",
-            "De 3 a 24 letras, números, guiones o guiones bajos. Tu correo electrónico nunca se muestra.",
+            "De 3 a 24 letras, dígitos, guiones o guiones bajos. Tu dirección de correo electrónico no se muestra nunca.",
         ],
     ),
     (
@@ -1294,7 +1294,7 @@ pub const CATALOGUE: &[Row] = &[
             "Jesteś tu nowy?",
             "Oletko uusi täällä?",
             "Ny här?",
-            "¿Eres nuevo?",
+            "¿Es tu primera vez aquí?",
         ],
     ),
     (
@@ -1454,7 +1454,7 @@ pub const CATALOGUE: &[Row] = &[
     ),
     (
         "mod.target",
-        ["Target", "Ziel", "Cible", "Cel", "Kohde", "Mål", "Destino"],
+        ["Target", "Ziel", "Cible", "Cel", "Kohde", "Mål", "Elemento"],
     ),
     (
         "mod.empty_log",
@@ -1574,7 +1574,7 @@ pub const CATALOGUE: &[Row] = &[
             "Sprawdź wprowadzone dane",
             "Tarkista syötteesi",
             "Kontrollera din inmatning",
-            "Revisa lo que has escrito",
+            "Revisa lo que has introducido",
         ],
     ),
     (
@@ -1622,7 +1622,7 @@ pub const CATALOGUE: &[Row] = &[
             "Nieprawidłowy adres e-mail lub hasło.",
             "Virheellinen sähköpostiosoite tai salasana.",
             "Ogiltig e-postadress eller lösenord.",
-            "Correo electrónico o contraseña no válidos.",
+            "Correo electrónico o contraseña incorrectos.",
         ],
     ),
     (
@@ -1646,7 +1646,7 @@ pub const CATALOGUE: &[Row] = &[
             "Podaj prawidłowy adres e-mail.",
             "Anna kelvollinen sähköpostiosoite.",
             "Ange en giltig e-postadress.",
-            "Introduce un correo electrónico válido.",
+            "Introduce una dirección de correo electrónico válida.",
         ],
     ),
     (
@@ -1670,7 +1670,7 @@ pub const CATALOGUE: &[Row] = &[
             "Konto z tym adresem e-mail już istnieje. Zaloguj się.",
             "Tällä sähköpostiosoitteella on jo tili. Kirjaudu sisään.",
             "Det finns redan ett konto med den här e-postadressen. Logga in i stället.",
-            "Ya existe una cuenta con este correo. Inicia sesión.",
+            "Ya existe una cuenta con esta dirección de correo electrónico. Inicia sesión con ella.",
         ],
     ),
     (
@@ -1682,7 +1682,7 @@ pub const CATALOGUE: &[Row] = &[
             "Nazwa wyświetlana musi mieć od 3 do 24 liter, cyfr, myślników lub podkreśleń i nie może podszywać się pod zespół.",
             "Näyttönimen on oltava 3–24 kirjainta, numeroa, tavuviivaa tai alaviivaa, eikä se saa esiintyä tiiminä.",
             "Visningsnamnet måste vara 3 till 24 bokstäver, siffror, bindestreck eller understreck och får inte efterlikna teamet.",
-            "El nombre visible debe tener de 3 a 24 letras, números, guiones o guiones bajos y no puede suplantar al equipo.",
+            "El nombre visible debe tener de 3 a 24 letras, dígitos, guiones o guiones bajos y no puede hacerse pasar por el equipo.",
         ],
     ),
     (
@@ -1742,7 +1742,7 @@ pub const CATALOGUE: &[Row] = &[
             "Wiadomość może mieć najwyżej 20000 znaków.",
             "Viesti saa olla enintään 20000 merkkiä.",
             "Meddelandet får vara högst 20000 tecken.",
-            "El mensaje puede tener como máximo 20000 caracteres.",
+            "El mensaje puede tener como máximo 20.000 caracteres.",
         ],
     ),
     (
@@ -1802,7 +1802,7 @@ pub const CATALOGUE: &[Row] = &[
             "Twoje zgłoszenie zostało odrzucone.",
             "Lähetyksesi hylättiin.",
             "Din inskickning avvisades.",
-            "Tu envío fue rechazado.",
+            "Se rechazó tu envío.",
         ],
     ),
     (
@@ -1851,7 +1851,7 @@ pub const CATALOGUE: &[Row] = &[
             "Wszystkie systemy działają",
             "Kaikki järjestelmät toimivat",
             "Alla system fungerar",
-            "Todos los sistemas operativos",
+            "Todos los sistemas funcionan con normalidad",
         ],
     ),
     (
@@ -1863,7 +1863,7 @@ pub const CATALOGUE: &[Row] = &[
             "Niektóre systemy działają ze spadkiem wydajności",
             "Joidenkin järjestelmien toiminta on heikentynyt",
             "Vissa system är försämrade",
-            "Algunos sistemas están degradados",
+            "Algunos sistemas tienen un rendimiento degradado",
         ],
     ),
     (
@@ -2223,7 +2223,7 @@ pub const CATALOGUE: &[Row] = &[
             "Brak zaplanowanej konserwacji.",
             "Ei ajastettua huoltoa.",
             "Inget planerat underhåll.",
-            "Sin mantenimiento programado.",
+            "No hay mantenimiento programado.",
         ],
     ),
     (
@@ -2235,7 +2235,7 @@ pub const CATALOGUE: &[Row] = &[
             "Ostatnio sprawdzono {date}",
             "Viimeksi tarkistettu {date}",
             "Senast kontrollerad {date}",
-            "Última comprobación {date}",
+            "Última comprobación: {date}",
         ],
     ),
     (
@@ -2331,7 +2331,7 @@ pub const CATALOGUE: &[Row] = &[
             "Wróć do statusu",
             "Takaisin tilaan",
             "Tillbaka till status",
-            "Volver al estado",
+            "Volver a la página de estado",
         ],
     ),
     (
@@ -2379,7 +2379,7 @@ pub const CATALOGUE: &[Row] = &[
             "Poważny",
             "Merkittävä",
             "Stor",
-            "Mayor",
+            "Grave",
         ],
     ),
     (
@@ -2463,7 +2463,7 @@ pub const CATALOGUE: &[Row] = &[
             "Początek {date}",
             "Alkoi {date}",
             "Började {date}",
-            "Inicio {date}",
+            "Empezó el {date}",
         ],
     ),
     (
