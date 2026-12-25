@@ -4,7 +4,7 @@
 // the call an agent makes, and every link opens the list or screen behind the figure.
 import { useEffect, useMemo, useState } from "react";
 import { Button, Icon, fmt, getCurrency, t } from "@obop/ui";
-import { LOAD_LIMIT, aggregate, search, type ModelMeta } from "../../api.ts";
+import { aggregate, search, type ModelMeta } from "../../api.ts";
 import { AppIcon, appBlurb, type App } from "../../Chrome.tsx";
 import { useData } from "../../data.tsx";
 import { optionLabel } from "../../format.ts";
@@ -31,30 +31,24 @@ type State =
 const money = (minor: number, currency: string) =>
   fmt.money(minor, currency).replace(/^-/, "−").replace(/\s/g, " ");
 
-/** The ledger balance of the bank and cash accounts: posted and reversed entries only. */
-async function bankLedger(token: string, accounts: string[]): Promise<Map<string, number>> {
+/**
+ * The ledger balance of the bank and cash accounts (posted and reversed entries only), or null
+ * when it could not be read: a figure that is not known is not shown as 0.00.
+ */
+async function bankLedger(token: string, accounts: string[]): Promise<Map<string, number> | null> {
   if (!accounts.length) return new Map();
   const g = await aggregate(token, LINE, {
-    filter: [{ field: "account_id", op: "in", value: accounts }],
-    group_by: [{ field: "account_id" }, { field: "move_id" }],
+    filter: [
+      { field: "account_id", op: "in", value: accounts },
+      { field: "entry_state", op: "in", value: ["posted", "reversed"] },
+    ],
+    group_by: [{ field: "account_id" }],
     measures: [
       { op: "sum", field: "debit" },
       { op: "sum", field: "credit" },
     ],
   });
-  if ("error" in g) return new Map();
-  const ids = [...new Set(g.groups.map((x) => String(x.key.move_id ?? "")))].filter(Boolean);
-  const posted = ids.length
-    ? await search(token, MOVE, {
-        filter: [
-          { field: "id", op: "in", value: ids },
-          { field: "state", op: "in", value: ["posted", "reversed"] },
-        ],
-        limit: LOAD_LIMIT,
-      })
-    : { rows: [] };
-  if ("error" in posted) return new Map();
-  return ledgerBalances(g.groups, new Set(posted.rows.map((r) => r.id)));
+  return "error" in g ? null : ledgerBalances(g.groups);
 }
 
 export function AccountingOverview({ app }: { app: App }) {
@@ -78,7 +72,7 @@ export function AccountingOverview({ app }: { app: App }) {
         }),
         aggregate(d.token, LINE, {
           filter: [
-            // An item a bank transaction pays is not overdue (accounting 0.5.0, computed).
+            // Nothing is open on what is paid, credited, reversed or cancelled (computed).
             { field: "settled", op: "eq", value: false },
             { field: "due_on", op: "lt", value: today() },
           ],
@@ -186,7 +180,7 @@ export function AccountingOverview({ app }: { app: App }) {
                     ])}
                     postedHref={listOf(MOVE, [
                       { op: "is", f: "journal_id", v: [c.id] },
-                      { op: "is", f: "state", v: ["posted"] },
+                      { op: "is", f: "state", v: ["posted", "reversed"] },
                     ])}
                     statementsHref={listOf(BANK, [{ op: "is", f: "journal_id", v: [c.id] }])}
                     reconcileHref={reconcileHref(app.id, c.id)}
@@ -275,7 +269,9 @@ function JournalCardView(p: {
       {bank ? (
         <div className="acc-figure">
           <span className="hint">{t("Balance in the ledger")}</span>
-          <strong className="tabular">{money(c.ledgerBalance, c.currency)}</strong>
+          <strong className="tabular">
+            {c.ledgerBalance === null ? t("Not available") : money(c.ledgerBalance, c.currency)}
+          </strong>
         </div>
       ) : (
         <div className="acc-figure">

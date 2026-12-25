@@ -2,7 +2,8 @@
 // the bank transactions still to match on the left, what they can be matched to on the right, and
 // one click to match. Everything it does is a command an agent can call as well (OR-4):
 // - candidates: `accounting_move_line.search` (open items of the same amount on receivable,
-//   payable and reconciled accounts and on the journal's bank account) and `bank_matching.suggest`
+//   payable and reconciled accounts, and the entry lines on the journal's bank account, which are no
+//   open items but are what a transaction is matched to) and `bank_matching.suggest`
 //   (posted invoices of the same amount). A bank account in another currency than the books
 //   offers none: amounts are not converted;
 // - Match: `accounting_bank_statement_line.update` (the journal item) then `.match`, two calls so
@@ -16,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, Select, fmt, getCurrency, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
-import { call, search, type Row } from "../../api.ts";
+import { aggregate, call, search, type Row, type ServerFilter } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { ModelPageProps } from "../../extensions.ts";
 import { formatDate } from "../../format.ts";
@@ -72,12 +73,13 @@ async function openItems(
   side: "debit" | "credit",
   amount: number,
   accounts: string[],
+  only: ServerFilter,
 ): Promise<Row[] | { error: string }> {
   const open: Row[] = [];
   for (let offset = 0; accounts.length && open.length < ITEMS; offset += 50) {
     const page = await search(token, ITEM, {
       filter: [
-        { field: "settled", op: "eq", value: false },
+        only,
         { field: side, op: "eq", value: amount },
         { field: "account_id", op: "in", value: accounts },
       ],
@@ -120,6 +122,8 @@ export function ReconcileView(p: ModelPageProps) {
   );
   const [accounts, setAccounts] = useState<Row[]>([]);
   const [lines, setLines] = useState<Loaded<Row[]>>({ state: "loading" });
+  /** All that is left to match, of which `lines` holds the first 500. */
+  const [all, setAll] = useState<{ count: number; sum: number | null }>({ count: 0, sum: null });
   const [selected, setSelected] = useState("");
   /** On a phone the list and the detail are two screens: whether the detail is open. */
   const [detail, setDetail] = useState(false);
@@ -152,15 +156,24 @@ export function ReconcileView(p: ModelPageProps) {
     let live = true;
     setLines({ state: "loading" });
     void (async () => {
-      const r = await search(d.token, BANK_LINE, {
-        filter: [
-          { field: "state", op: "eq", value: "unmatched" },
-          ...(journalId ? [{ field: "journal_id", op: "eq" as const, value: journalId }] : []),
-        ],
-        order: [{ field: "date", dir: "asc" }],
-        limit: 500,
-      });
+      const filter: ServerFilter[] = [
+        { field: "state", op: "eq", value: "unmatched" },
+        ...(journalId ? [{ field: "journal_id", op: "eq" as const, value: journalId }] : []),
+      ];
+      const [r, sum] = await Promise.all([
+        search(d.token, BANK_LINE, {
+          filter,
+          order: [{ field: "date", dir: "asc" }],
+          limit: 500,
+        }),
+        aggregate(d.token, BANK_LINE, { filter, measures: [{ op: "sum", field: "amount" }] }),
+      ]);
       if (!live) return;
+      if (!("error" in r))
+        setAll({
+          count: r.total,
+          sum: "error" in sum ? null : Number(sum.groups[0]?.measures["sum:amount"] ?? 0),
+        });
       setLines(
         "error" in r ? { state: "error", message: r.error } : { state: "ok", value: r.rows },
       );
@@ -184,7 +197,11 @@ export function ReconcileView(p: ModelPageProps) {
   };
   const line = rows.find((r) => r.id === selected);
   const index = rows.findIndex((r) => r.id === selected);
-  const total = rows.reduce((n, r) => n + (Number(r.amount) || 0), 0);
+  // One currency to add up: the journal's, or one that every bank journal shares.
+  const oneCurrency =
+    !!journalOf(journalId) ||
+    new Set((all.count > rows.length ? (journals ?? []) : rows).map((r) => currencyOf(r))).size ===
+      1;
   const journal = journalOf(journalId);
 
   const runRef = useRef<() => void>(() => {});
@@ -354,11 +371,16 @@ export function ReconcileView(p: ModelPageProps) {
             {showList && (
               <div className="acc-rec-side">
                 <p className="acc-rec-sum hint">
-                  {t("{count} to match", { count: fmt.integer(rows.length) })}
-                  {(journal || new Set(rows.map((r) => currencyOf(r))).size === 1) && (
-                    <span className="tabular"> · {money(total, currencyOf(rows[0]))}</span>
+                  {t("{count} to match", { count: fmt.integer(all.count) })}
+                  {oneCurrency && all.sum !== null && (
+                    <span className="tabular"> · {money(all.sum, currencyOf(rows[0]))}</span>
                   )}
                 </p>
+                {all.count > rows.length && (
+                  <p className="hint">
+                    {t("The first {count} are shown.", { count: fmt.integer(rows.length) })}
+                  </p>
+                )}
                 <ul className="acc-rec-list" aria-label={t("Transactions to match")}>
                   {rows.map((r) => (
                     <li key={r.id}>
@@ -410,7 +432,7 @@ export function ReconcileView(p: ModelPageProps) {
                 runRef={runRef}
                 position={t("{n} of {count}", {
                   n: fmt.integer(index + 1),
-                  count: fmt.integer(rows.length),
+                  count: fmt.integer(all.count),
                 })}
               />
             )}
@@ -459,16 +481,28 @@ function LineDetail(p: {
       const bankAccount = p.journal?.default_account_id;
       const offered = p.accounts
         .filter((a) => OPEN.includes(String(a.account_type)) || a.reconcile === true)
-        .map((a) => a.id);
-      if (bankAccount) offered.push(String(bankAccount));
-      const [open, sug] = await Promise.all([
-        openItems(d.token, side, Math.abs(amount), [...new Set(offered)]),
+        .map((a) => a.id)
+        .filter((id) => id !== bankAccount);
+      const [onItems, onBankAccount, sug] = await Promise.all([
+        openItems(d.token, side, Math.abs(amount), offered, {
+          field: "settled",
+          op: "eq",
+          value: false,
+        }),
+        openItems(d.token, side, Math.abs(amount), bankAccount ? [String(bankAccount)] : [], {
+          field: "entry_state",
+          op: "in",
+          value: ["draft", "posted"],
+        }),
         amount > 0
           ? call(d.token, "bank_matching.suggest", { bank_line: line.id })
           : Promise.resolve(null),
       ]);
       if (!live) return;
-      if ("error" in open) return setProposals({ state: "error", message: open.error });
+      if ("error" in onItems) return setProposals({ state: "error", message: onItems.error });
+      if ("error" in onBankAccount)
+        return setProposals({ state: "error", message: onBankAccount.error });
+      const open = [...onBankAccount, ...onItems];
       const moves = open.length
         ? await search(d.token, MOVE, {
             filter: [{ field: "id", op: "in", value: open.map((i) => i.move_id) }],
