@@ -686,6 +686,18 @@ impl Expr {
         v
     }
 
+    /// The fields of [`Expr::fields`] whose value the expression reads: not one that it only asks
+    /// about with `is_set`, which says no more than that there is a value.
+    pub fn values_read(&self) -> Vec<&str> {
+        let mut v = Vec::new();
+        self.walk(&mut |e| {
+            if let Expr::Field(f) = e {
+                v.push(f.as_str());
+            }
+        });
+        v
+    }
+
     /// Whether the expression reads the clock (`now()`) outside an aggregate's `where`.
     pub fn reads_now(&self) -> bool {
         let mut seen = false;

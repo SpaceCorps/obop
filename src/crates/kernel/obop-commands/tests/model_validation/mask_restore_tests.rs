@@ -9,7 +9,7 @@ use obop_commands::{
     CallError, Dispatcher, Guard, Principal, Store, Surface, Value, Vault, Verdict,
 };
 use obop_registry::model_rules::no_overlap;
-use obop_registry::{FieldDef as F, FieldKind, ModelDef, Module};
+use obop_registry::{Assertion, CommandDef, FieldDef as F, FieldKind, ModelDef, Module};
 use obop_types::DataClass;
 
 const U: &str = "mr.user";
@@ -37,6 +37,9 @@ fn module() -> Module {
             personal("badge").unique(),
             plain("title"),
             plain("rank").kind(FieldKind::Number),
+            // Json values, one shown to agents in clear and one masked.
+            plain("extra").kind(FieldKind::Json),
+            personal("stash").kind(FieldKind::Json),
         ],
     );
     // Rules that compare a masked field with other values: no-overlap rules keyed on a person, by
@@ -79,10 +82,38 @@ fn module() -> Module {
             plain("note"),
         ],
     );
+    // A filter that reads a masked field of the record it names.
+    let pick = model(
+        "mr_pick",
+        vec![
+            plain("who"),
+            plain("card")
+                .reference("mr_card")
+                .ref_filter("holder = $who"),
+        ],
+    );
+    // An action that compares two masked fields, and one that only asks whether one is set.
+    let action = |name: &'static str, to: &str, assert: &str| {
+        let mut c = CommandDef::new(name, "d", U).transition("state", Some("draft"), to);
+        c.asserts = vec![Assertion::parse(assert, None).unwrap()];
+        c
+    };
+    let mut leave = model(
+        "mr_leave",
+        vec![
+            plain("state").select(&["draft", "sent", "filed"]),
+            personal("kept"),
+            personal("tried"),
+        ],
+    );
+    leave.commands = vec![
+        action("send", "sent", "kept == tried"),
+        action("file", "filed", "is_set(kept)"),
+    ];
     Module {
         id: "mr".into(),
         name: "Restore".into(),
-        models: vec![card, shift, visit, task],
+        models: vec![card, shift, visit, task, pick, leave],
         ..Module::default()
     }
 }
@@ -102,6 +133,9 @@ impl Rig {
         let store = Store::open("memory:").unwrap();
         let d = Dispatcher::new();
         d.register_crud(&module, &store);
+        for action in ["send", "file"] {
+            d.register_transition(&module, "mr_leave", action, &store);
+        }
         Self {
             d,
             store,
@@ -895,8 +929,9 @@ fn a_repeat_in_another_session_is_told_by_what_its_tokens_stand_for() {
             .unwrap();
         let before = count(&r, "mr_card");
         let out = r.call(&r.agent, &mut second, command, call(&of_bob));
+        // The words say what to do; they hold no value, so they are not withheld.
         assert!(
-            matches!(out, Err(CallError::Handler(_))),
+            matches!(&out, Err(CallError::Handler(m)) if m.contains("use a new key")),
             "{command}: {out:?}"
         );
         assert_eq!(count(&r, "mr_card"), before, "{command}");
@@ -907,5 +942,325 @@ fn a_repeat_in_another_session_is_told_by_what_its_tokens_stand_for() {
             Ok(Value::Bool(true)),
             "{command}"
         );
+    }
+}
+
+/// An input that the fingerprint of an `idempotency_key` does not read is no part of what a repeat
+/// is compared with: a guess behind `_x` was answered from storage only when it was the value
+/// behind the token of the first call, one guess a call, writing nothing and never counted.
+#[test]
+fn an_input_the_fingerprint_ignores_tells_nothing_of_a_token() {
+    let r = Rig::new();
+    let id = r.card();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    for command in ["mr_card.bulk_create", "mr_card.bulk_upsert"] {
+        // A row that fails, so nothing is written and the answer is still kept under the key.
+        let call = |x: &Value| {
+            Value::map([
+                ("mode", Value::text("partial")),
+                (
+                    "rows",
+                    Value::List(vec![row(&[("rank", &Value::text("no number"))])]),
+                ),
+                ("idempotency_key", Value::text(command)),
+                ("_x", x.clone()),
+                ("_y", token.clone()),
+            ])
+        };
+        r.call(&r.agent, &mut vault, command, call(&token)).unwrap();
+        let mut guess = |g: &str| r.call(&r.agent, &mut vault, command, call(&Value::text(g)));
+        let right = guess("Ada Lovelace");
+        assert_eq!(right, guess("Alan Turing"), "{command}");
+    }
+}
+
+/// A repeat that only spells out a default is the same request, with tokens as without them.
+#[test]
+fn a_repeat_that_spells_out_a_default_is_answered_from_storage_with_tokens_too() {
+    let r = Rig::new();
+    let id = r.card();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    for command in ["mr_card.bulk_create", "mr_card.bulk_upsert"] {
+        let named = match command.ends_with("upsert") {
+            true => ("id", Value::text(&id)),
+            false => ("title", Value::text("Gold")),
+        };
+        let rows = Value::List(vec![row(&[(named.0, &named.1), ("nickname", &token)])]);
+        let first = [
+            ("rows", rows.clone()),
+            ("idempotency_key", Value::text(command)),
+        ];
+        r.call(&r.agent, &mut vault, command, Value::map(first.clone()))
+            .unwrap();
+        let [rows, key] = first;
+        let again = Value::map([
+            rows,
+            key,
+            ("dry_run", Value::Bool(false)),
+            ("mode", Value::text("all_or_nothing")),
+        ]);
+        let out = r.call(&r.agent, &mut vault, command, again);
+        assert_eq!(
+            out.map(|v| field(&v, "replayed")),
+            Ok(Value::Bool(true)),
+            "{command}"
+        );
+    }
+}
+
+/// A token is put back wherever it stands, so it is looked for there: inside a json value, as the
+/// rows of a bulk call or one of them, as its file or source, as the whole body.
+#[test]
+fn a_token_is_looked_for_wherever_its_value_would_be_put_back() {
+    let r = Rig::new();
+    let id = r.card();
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    // Tokens that stand for an object and for a list: a person kept them in the masked field.
+    let mut stashed = |v: Value| {
+        let card = make(&r, "mr_card", &[("stash", v)]);
+        field(&r.get(&r.agent, &mut vault, &card), "stash")
+    };
+    let title = |t: &str| Value::map([("title", Value::text(t))]);
+    let object = stashed(title("Ada Hidden"));
+    let list = stashed(Value::List(vec![title("Ada Listed")]));
+    let body = stashed(Value::map([("rows", Value::List(vec![title("Ada Body")]))]));
+    for t in [&object, &list, &body] {
+        assert!(t.as_text().starts_with("STASH_"), "{t:?}");
+    }
+    let inside = Value::map([("x", token.clone())]);
+    let deeper = Value::List(vec![Value::List(vec![token.clone()])]);
+    let rows = |v: Value| Value::map([("rows", v)]);
+    let one = |v: Value| rows(Value::List(vec![v]));
+    let cases = [
+        // In a json field read in clear.
+        (
+            "mr_card.create",
+            row(&[("extra", &inside)]),
+            "mr_card.extra",
+        ),
+        (
+            "mr_card.update",
+            row(&[("id", &Value::text(&id)), ("extra", &deeper)]),
+            "mr_card.extra",
+        ),
+        (
+            "mr_card.bulk_create",
+            one(row(&[("extra", &inside)])),
+            "mr_card.extra",
+        ),
+        // As a row, as the rows, as the body.
+        ("mr_card.bulk_create", one(object.clone()), "rows"),
+        ("mr_card.bulk_create", rows(list.clone()), "rows"),
+        ("mr_card.bulk_upsert", rows(list.clone()), "rows"),
+        ("mr_card.bulk_delete", one(object.clone()), "rows"),
+        ("mr_card.bulk_create", body.clone(), "object"),
+        // As the file, the source, the mode of an import.
+        (
+            "mr_card.bulk_create",
+            Value::map([("csv", token.clone())]),
+            "csv",
+        ),
+        (
+            "mr_card.bulk_create",
+            Value::map([
+                ("rows", Value::List(vec![title("x")])),
+                ("source", object.clone()),
+            ]),
+            "source",
+        ),
+        // A list or an object in a masked field that holds neither.
+        (
+            "mr_card.update",
+            row(&[("id", &Value::text(&id)), ("holder", &list)]),
+            "mr_card.holder",
+        ),
+    ];
+    let before = count(&r, "mr_card");
+    for (command, input, naming) in cases {
+        let out = r.call(&r.agent, &mut vault, command, input.clone());
+        refused_naming(out, naming, &format!("{command} {input:?}"));
+    }
+    assert_eq!(count(&r, "mr_card"), before, "nothing was written");
+    let now = r.get(&r.person, &mut Vault::new(), &id);
+    assert_eq!(field(&now, "extra"), Value::Null);
+    assert_eq!(field(&now, "holder"), Value::text("Ada Lovelace"));
+    // A masked json value copied whole into a masked json field, as before.
+    r.call(
+        &r.agent,
+        &mut vault,
+        "mr_card.update",
+        row(&[("id", &Value::text(&id)), ("stash", &object)]),
+    )
+    .unwrap();
+    let now = r.get(&r.person, &mut Vault::new(), &id);
+    assert_eq!(field(&now, "stash"), title("Ada Hidden"));
+}
+
+/// A reference filter compares a field of the record named with one of the record written. Where
+/// either is masked for agents, whether the write is refused says how it compares with what the
+/// agent chose, so no write of an agent is checked against it.
+#[test]
+fn a_reference_filter_does_not_compare_a_masked_value_with_what_an_agent_chose() {
+    let r = Rig::new();
+    let id = r.card();
+    let card = Value::text(&id);
+    let mut vault = Vault::new();
+    let (right, wrong) = (Value::text("Ada Lovelace"), Value::text("Alan Turing"));
+    // The record named holds the masked field.
+    for command in ["mr_pick.create", "mr_pick.bulk_create"] {
+        let mut say = |who: &Value| {
+            let one = row(&[("card", &card), ("who", who)]);
+            let input = match command.ends_with("bulk_create") {
+                true => dry(vec![one]),
+                false => one,
+            };
+            r.call(&r.agent, &mut vault, command, input)
+        };
+        assert_eq!(
+            say(&right),
+            say(&wrong),
+            "{command}: a right guess reads differently"
+        );
+    }
+    assert_eq!(count(&r, "mr_pick"), 0);
+    // The record written holds it: the agent chooses what it is compared with.
+    let task = Value::text(&make(
+        &r,
+        "mr_task",
+        &[("lead", Value::text("Gold")), ("card", card.clone())],
+    ));
+    let mut titled = |t: &str| {
+        let made = r.call(
+            &r.agent,
+            &mut vault,
+            "mr_card.create",
+            Value::map([("title", Value::text(t))]),
+        );
+        let other = field(&made.unwrap(), "id");
+        let input = row(&[("id", &task), ("card", &other)]);
+        r.call(&r.agent, &mut vault, "mr_task.update", input)
+    };
+    let said = titled("Silver");
+    assert!(said.is_err(), "{said:?}");
+    assert_eq!(titled("Gold"), said, "a right guess reads differently");
+    // A person who approves an agent's proposal decides it, and the filter is checked then.
+    let plan = |who: &Value| {
+        let input = row(&[("card", &card), ("who", who)]);
+        let asked = r.d.call_proposing(
+            Surface::Mcp,
+            &r.agent,
+            &mut Vault::new(),
+            "mr_pick.create",
+            &input,
+        );
+        match asked {
+            Err(CallError::ApprovalRequired { plan_id }) => plan_id,
+            other => panic!("{other:?}"),
+        }
+    };
+    let approve = |plan: String| r.d.approve(&r.person, &mut Vault::new(), &plan);
+    let out = approve(plan(&wrong));
+    assert!(matches!(out, Err(CallError::Handler(_))), "{out:?}");
+    approve(plan(&right)).unwrap();
+    // A person is held to the filter as before.
+    make(&r, "mr_pick", &[("card", card.clone()), ("who", right)]);
+    let refused = r.call(
+        &r.person,
+        &mut Vault::new(),
+        "mr_pick.create",
+        row(&[("card", &card), ("who", &wrong)]),
+    );
+    assert!(matches!(refused, Err(CallError::Handler(_))), "{refused:?}");
+}
+
+/// An action whose assertion compares a masked value says, by running or not, how a value the
+/// agent wrote compares with the one it is not shown, as often as it asks: an agent proposes it
+/// and a person runs it.
+#[test]
+fn an_action_that_compares_a_masked_value_is_proposed_for_an_agent() {
+    let r = Rig::new();
+    let mut vault = Vault::new();
+    let leave = |tried: &str| {
+        let fields = [("kept", Value::text("Ada")), ("tried", Value::text(tried))];
+        Value::text(&make(&r, "mr_leave", &fields))
+    };
+    let proposed = |out: Result<Value, CallError>, at: &str| {
+        assert!(
+            matches!(out, Err(CallError::ApprovalRequired { .. })),
+            "{at}: {out:?}"
+        );
+    };
+    for tried in ["Ada", "Alan"] {
+        let id = leave(tried);
+        let out = r.call(&r.agent, &mut vault, "mr_leave.send", row(&[("id", &id)]));
+        proposed(out, tried);
+        // And the update that runs the action.
+        let id = leave("nobody");
+        let input = row(&[
+            ("id", &id),
+            ("state", &Value::text("sent")),
+            ("tried", &Value::text(tried)),
+        ]);
+        proposed(
+            r.call(&r.agent, &mut vault, "mr_leave.update", input),
+            tried,
+        );
+    }
+    let states = r.call(
+        &r.person,
+        &mut Vault::new(),
+        "mr_leave.list",
+        Value::map([]),
+    );
+    let Ok(Value::List(rows)) = states else {
+        panic!("{states:?}")
+    };
+    assert!(
+        rows.iter()
+            .all(|x| field(x, "state") == Value::text("draft"))
+    );
+    // `is_set` compares nothing: the agent runs that action itself.
+    let id = leave("Alan");
+    r.call(&r.agent, &mut vault, "mr_leave.file", row(&[("id", &id)]))
+        .unwrap();
+    // A person is answered as before.
+    let id = leave("Ada");
+    r.call(
+        &r.person,
+        &mut Vault::new(),
+        "mr_leave.send",
+        row(&[("id", &id)]),
+    )
+    .unwrap();
+}
+
+/// What the dispatcher keeps of a bulk call for its repeat is no observer's: what was sent,
+/// secret fields included, and a digest of the values behind the tokens.
+#[test]
+fn an_observer_is_not_shown_what_is_kept_for_a_repeat() {
+    let r = Rig::new();
+    let id = r.card();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let log = seen.clone();
+    r.d.observe(
+        "mr",
+        Box::new(move |_, _, input, _| log.lock().unwrap().push(input.clone())),
+    );
+    let mut vault = Vault::new();
+    let token = field(&r.get(&r.agent, &mut vault, &id), "holder");
+    seen.lock().unwrap().clear();
+    let input = Value::map([("rows", Value::List(vec![row(&[("nickname", &token)])]))]);
+    r.call(&r.agent, &mut vault, "mr_card.bulk_create", input)
+        .unwrap();
+    let seen = seen.lock().unwrap();
+    let [Value::Map(input)] = seen.as_slice() else {
+        panic!("{seen:?}")
+    };
+    assert!(input.contains_key("rows"), "{input:?}");
+    for kept in ["_sent", "_put_back"] {
+        assert!(!input.contains_key(kept), "{kept}: {input:?}");
     }
 }

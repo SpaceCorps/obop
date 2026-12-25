@@ -12,13 +12,15 @@
 use crate::engine::access::Gate;
 use crate::engine::crud::check_fields_against;
 use crate::engine::effects::{lookup_fn, precheck, reachable, required_missing};
+use crate::engine::hints::reads_clear;
 use crate::engine::unit::{Plain, Reads};
 use crate::engine::{Actor, Engine};
 use crate::query::{PathEnv, Query};
 use crate::store::{Store, declared_fields, id_of};
-use crate::{Dispatcher, Guard, Pre, Value, Verdict};
+use crate::{Dispatcher, Guard, Pre, Principal, PrincipalKind, Value, Verdict};
 use obop_masking::mode_for;
-use obop_registry::{EffectKind, ModelDef, Module, Transition};
+use obop_registry::expr::resolve_child;
+use obop_registry::{CommandDef, EffectKind, ModelDef, Module, Transition};
 use obop_types::{DataClass, MaskMode};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -74,6 +76,40 @@ pub(crate) fn create_guard(def: &ModelDef) -> Option<Guard> {
             ..Verdict::default()
         })
     }))
+}
+
+/// Whether the action `cmd` of `def`, or one it starts, reads a value that the agent `p` is not
+/// shown in clear: in an assertion or in the condition of an effect, from the record or its
+/// children. Whether the action runs, and what it does, then says how that value compares with
+/// one the agent chose, as often as it asks, so the agent proposes the action and a person runs
+/// it (D40). `is_set` compares nothing: a null is shown as a null.
+fn compares_hidden(eng: &Engine, p: &Principal, def: &Arc<ModelDef>, cmd: &CommandDef) -> bool {
+    if p.kind != PrincipalKind::Agent {
+        return false;
+    }
+    let actor = Actor::of(p);
+    let look = lookup_fn(eng);
+    let hidden = |m: &ModelDef, name: &str| {
+        m.fields
+            .iter()
+            .any(|f| f.name == name && !reads_clear(&actor, f))
+    };
+    let mut all = vec![(def.clone(), cmd.clone())];
+    all.extend(reachable(eng, def, cmd));
+    all.iter().any(|(d, c)| {
+        let conditions = c.effects.iter().filter_map(|e| e.when.as_deref());
+        let mut conditions = c.asserts.iter().map(|a| &*a.expr).chain(conditions);
+        conditions.any(|x| {
+            x.values_read().iter().any(|f| hidden(d, f))
+                || x.aggregates().iter().any(|a| {
+                    let child = resolve_child(d, a.child, a.via, &look);
+                    child.is_ok_and(|(m, _)| {
+                        let filtered = a.filter.map(|w| w.values_read()).unwrap_or_default();
+                        a.field.into_iter().chain(filtered).any(|f| hidden(&m, f))
+                    })
+                })
+        })
+    })
 }
 
 struct T {
@@ -178,6 +214,11 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
             };
             verdict.requires.push(chosen.group);
             verdict.approval |= chosen.approval;
+            if let Some(d) = eng.def(def.name)
+                && let Some(cmd) = d.commands.iter().find(|c| c.name == chosen.command)
+            {
+                verdict.approval |= compares_hidden(&eng, p, &d, cmd);
+            }
             // The fields the action needs (D95) that came with the update go to the action,
             // which writes them in its own unit: one call is enough for an agent.
             let mut step = std::collections::BTreeMap::new();
@@ -304,6 +345,7 @@ fn action_guard(def: &ModelDef, eng: &Engine, command: &'static str) -> Guard {
                 }
             }
         }
+        verdict.approval |= compares_hidden(&eng, p, &def, cmd);
         for (d, c) in all.iter().skip(1) {
             if !p.allows(c.permission_group) {
                 return Err(format!(

@@ -37,8 +37,16 @@ pub(crate) fn answer(
     }
 }
 
+/// The refusal of a repeat under an `idempotency_key` that a different request used.
+pub(crate) const KEY_USED: &str = "this idempotency_key was already used for a different request; \
+                                   use a new key for different rows";
+
 /// [`WITHHELD`], behind the code of `errors::TABLE` that `said` begins with, if it has one.
+/// [`KEY_USED`] is passed on: it is the same words for every call, and it says what to do.
 fn withheld(said: &str) -> String {
+    if said == KEY_USED {
+        return said.into();
+    }
     match said.split_once(": ") {
         Some((head, _)) if errors::row(head).is_some() => format!("{head}: {WITHHELD}"),
         _ => WITHHELD.into(),
@@ -84,9 +92,23 @@ pub(crate) fn sent(m: &BTreeMap<String, Value>) -> &BTreeMap<String, Value> {
 /// Where the dispatcher keeps what the tokens of a bulk call stood for, as a digest.
 pub(crate) const PUT_BACK: &str = "_put_back";
 
-/// The digest of the bulk input `m` with the values put back.
+/// The digest of the bulk input `m` with the values put back. It is taken of the inputs that the
+/// fingerprints of `bulk_create`, `bulk_upsert` and `bulk_delete` are taken of and of no other:
+/// one that the fingerprint does not read would be a guess that a repeat tries against the value
+/// behind a token of the first call. A default spelt out reads as the input left out.
 pub(crate) fn digest(m: &BTreeMap<String, Value>) -> String {
-    let text = Value::Map(m.clone()).to_json().to_string();
+    let part = |k: &str| m.get(k).filter(|v| !matches!(v, Value::Null)).cloned();
+    let asked = Value::List(vec![
+        part("mode").unwrap_or_else(|| Value::text("all_or_nothing")),
+        part("rows")
+            .or_else(|| part("csv"))
+            .or_else(|| part("ids"))
+            .unwrap_or(Value::Null),
+        part("key").unwrap_or(Value::Null),
+        part("source").unwrap_or(Value::Null),
+        part("on_existing").unwrap_or(Value::Null),
+    ]);
+    let text = asked.to_json().to_string();
     Sha256::digest(text.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))

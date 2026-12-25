@@ -607,9 +607,7 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
         && stored.get("expires_at").and_then(J::as_u64).unwrap_or(0) > now_secs(eng)
     {
         if !answers(&stored, &fp, crate::remask::put_back(m)) {
-            return Err(
-                "this idempotency_key was already used for a different request; use a new key for different rows".into(),
-            );
+            return Err(crate::remask::KEY_USED.into());
         }
         let mut first: J = stored
             .get("result")

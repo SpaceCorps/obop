@@ -24,7 +24,7 @@ use super::unit::{R, Reads};
 use super::{Actor, Engine, civil};
 use crate::errors::{code, coded};
 use obop_masking::{PrincipalKind, mode_for};
-use obop_registry::ui::{CmpOp, DefaultLit, DefaultSpec, FilterValue, open_state_field};
+use obop_registry::ui::{CmpOp, DefaultLit, DefaultSpec, Filter, FilterValue, open_state_field};
 use obop_registry::{CommandDef, FieldDef, ModelDef};
 use obop_storage::Fields;
 use obop_types::{DataClass, MaskMode};
@@ -371,9 +371,25 @@ fn equal(a: Option<&J>, b: &J, wide: bool) -> bool {
     }
 }
 
+/// Whether `filter`, on a ref field of `def` that names a record of `target`, reads a value the
+/// caller is not shown in clear: a field of the record named, or a `$field` of the record written.
+fn reads_hidden(actor: &Actor, def: &ModelDef, target: &ModelDef, filter: &Filter) -> bool {
+    let hidden = |m: &ModelDef, name: &str| {
+        m.fields
+            .iter()
+            .any(|f| f.name == name && !reads_clear(actor, f))
+    };
+    filter.clauses.iter().any(|c| {
+        hidden(target, &c.field) || matches!(&c.value, FilterValue::Field(own) if hidden(def, own))
+    })
+}
+
 /// Check the `ref_filter` of every ref field the write sets: on create every set ref, on update
 /// the refs that change or whose filter reads a field that changes. `after` is the record as it
-/// will be stored.
+/// will be stored. An agent's write is refused, whatever the values, where the filter reads one
+/// the agent is not shown (D40): else whether it is refused would say how that value compares with
+/// what the agent chose. A person who approves the agent's proposal decides it, so the run of an
+/// approved plan is checked as a person's write is.
 pub(crate) fn check_ref_filters(
     cx: &FillCtx<'_>,
     def: &ModelDef,
@@ -400,6 +416,17 @@ pub(crate) fn check_ref_filters(
         let Some(target) = (cx.look)(to) else {
             continue;
         };
+        let approved = || obop_storage::ctx::current().is_some_and(|c| c.via.approver.is_some());
+        if cx.actor.agent && reads_hidden(cx.actor, def, &target, rf) && !approved() {
+            return Err(coded(
+                code::REF_NOT_ALLOWED,
+                &format!(
+                    "{}.{}: what may be picked here is checked against a value that agents are \
+                     not shown, so an agent cannot set it: ask a person",
+                    def.name, fd.name
+                ),
+            ));
+        }
         let Some(mut rec) = cx.reads.get(to, id)? else {
             // The ref check of the write reports a record that is not there.
             continue;
