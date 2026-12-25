@@ -996,6 +996,8 @@ function Receipt(p: {
 function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string }) {
   const { order, lines, tenders, change } = p.done;
   const header = str(p.config?.receipt_header);
+  // The change is given back from the last cash payment; the others were kept whole.
+  const changeAt = tenders.map((x) => x.method).lastIndexOf("cash");
   return (
     <>
       {header && <pre className="pos-receipt-head">{header}</pre>}
@@ -1028,7 +1030,7 @@ function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string
             <tr key={`t${i}`}>
               <th scope="row">{METHODS.find((m) => m.value === x.method)?.label() ?? x.method}</th>
               <td className="tabular">
-                {money(x.amount + (x.method === "cash" ? change : 0), p.currency)}
+                {money(x.amount + (i === changeAt ? change : 0), p.currency)}
               </td>
             </tr>
           ))}
@@ -1044,7 +1046,7 @@ function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string
   );
 }
 
-/** Count the drawer and close the session: the count first, then the close action on its own. */
+/** Count the drawer and close the session, once none of its sales is unfinished. */
 function CloseDialog(p: {
   session: Row;
   currency?: string;
@@ -1060,31 +1062,52 @@ function CloseDialog(p: {
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // Sales that were never finished: the session closes only without them.
+  const [unfinished, setUnfinished] = useState<Row[]>([]);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let live = true;
+    const sales = (state: string, limit: number) =>
+      call(d.token, "pos_order.search", {
+        filter: [
+          { field: "session_id", op: "eq", value: p.session.id },
+          { field: "state", op: "eq", value: state },
+        ],
+        limit,
+      });
     void (async () => {
-      const [s, orders] = await Promise.all([
+      const [s, paid, drafts] = await Promise.all([
         call(d.token, `${SESSION}.get`, { id: p.session.id }),
-        call(d.token, "pos_order.search", {
-          filter: [
-            { field: "session_id", op: "eq", value: p.session.id },
-            { field: "state", op: "eq", value: "paid" },
-          ],
-          limit: 1,
-        }),
+        sales("paid", 1),
+        sales("draft", 100),
       ]);
       if (!live || s.kind !== "ok") return;
       const row = s.value as Row;
-      const exp = num(row.expected_cash);
       setOpening(num(row.opening_cash));
-      setExpected(exp);
-      setCounted(majorString(exp, p.currency));
-      setCount(orders.kind === "ok" ? num((orders.value as { total?: number }).total) : 0);
+      setExpected(num(row.expected_cash));
+      setCount(paid.kind === "ok" ? num((paid.value as { total?: number }).total) : 0);
+      setUnfinished(drafts.kind === "ok" ? ((drafts.value as { rows?: Row[] }).rows ?? []) : []);
     })();
     return () => {
       live = false;
     };
-  }, [d.token, p.session.id, p.currency]);
+  }, [d.token, p.session.id, reload]);
+
+  const cancelUnfinished = async () => {
+    setBusy(true);
+    try {
+      for (const o of unfinished) {
+        const r = await d.run("pos_order.cancel", { id: o.id });
+        if (r.kind !== "ok") {
+          d.notify(failure(r), "error");
+          break;
+        }
+      }
+    } finally {
+      setBusy(false);
+      setReload((n) => n + 1);
+    }
+  };
   const cashSales = expected === null ? null : expected - opening;
   const closing = parseMoney(counted, p.currency);
   const diff = closing === null || expected === null ? null : closing - expected;
@@ -1097,17 +1120,20 @@ function CloseDialog(p: {
     if (noteMissing) return setTried(true);
     setBusy(true);
     try {
-      // The count is an update of its own; the state moves only through the close action.
-      const body: Record<string, unknown> = { id: p.session.id, closing_cash: closing };
+      // One write: the count is kept only when the session closes, and moving the state runs
+      // the close action with its group and its approval.
+      const body: Record<string, unknown> = {
+        id: p.session.id,
+        closing_cash: closing,
+        state: "closed",
+      };
       if (note.trim()) body.note = note.trim();
-      const u = await d.run(`${SESSION}.update`, body);
-      if (u.kind !== "ok") return d.notify(failure(u), "error");
-      const c = await d.run(`${SESSION}.close`, { id: p.session.id });
-      if (c.kind === "approval") {
-        d.notify(t("The count is saved. A manager approves the closing."), "info");
+      const r = await d.run(`${SESSION}.update`, body);
+      if (r.kind === "approval") {
+        d.notify(t("A manager approves the closing."), "info");
         return p.onClose();
       }
-      if (c.kind !== "ok") return d.notify(failure(c), "error");
+      if (r.kind !== "ok") return d.notify(failure(r), "error");
       d.notify(t("Register closed"), "ok");
       p.onClosed();
     } finally {
@@ -1128,7 +1154,7 @@ function CloseDialog(p: {
           <Button
             variant="primary"
             loading={busy}
-            disabled={closing === null || cashSales === null}
+            disabled={closing === null || cashSales === null || unfinished.length > 0}
             onClick={() => void closeIt()}
           >
             {t("Close register")}
@@ -1158,8 +1184,24 @@ function CloseDialog(p: {
               <dd className="tabular">{money(expected ?? 0, p.currency)}</dd>
             </div>
           </dl>
+          {unfinished.length > 0 && (
+            <Notice
+              tone="warning"
+              title={t("Finish or cancel these sales before closing")}
+              action={
+                <Button size="sm" loading={busy} onClick={() => void cancelUnfinished()}>
+                  {t("Cancel unfinished sales")}
+                </Button>
+              }
+            >
+              {unfinished
+                .map((o) => `${str(o.receipt_number)} (${money(num(o.total), p.currency)})`)
+                .join(", ")}
+            </Notice>
+          )}
           <Input
             label={t("Cash counted")}
+            hint={t("Count the drawer and type the amount.")}
             inputMode="decimal"
             value={counted}
             onChange={(e) => setCounted(e.target.value)}

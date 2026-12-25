@@ -25,6 +25,10 @@ let listPrice: number;
 let lose: (command: string) => boolean;
 /** The call never reaches the server. */
 let cut: (command: string) => boolean;
+/** The writes of the close dialog, in order. */
+let writes: [string, Record<string, unknown>][];
+/** The server refuses to close the session. */
+let refuseClose: boolean;
 
 const MODELS = [
   "pos_session",
@@ -87,8 +91,23 @@ function serve(command: string, body: Record<string, unknown>): Response {
       return answer({});
     case "pos_order.cancel":
       if (sale!.state !== "draft") return answer("a paid sale cannot be cancelled", 409);
+      writes.push([command, body]);
       sale!.state = "cancelled";
       return answer({});
+    case "pos_session.get":
+      return answer({ id: "s1", opening_cash: 10000, expected_cash: 12500 });
+    case "pos_order.search": {
+      const state = (body.filter as { field: string; value: string }[]).find(
+        (f) => f.field === "state",
+      )!.value;
+      return page(
+        sales.filter((s) => s.state === state).map((s) => ({ ...s, receipt_number: `R-${s.id}` })),
+      );
+    }
+    case "pos_session.update":
+    case "pos_session.close":
+      writes.push([command, body]);
+      return refuseClose ? answer("closing needs the pos.manager group", 409) : answer({});
     default:
       return answer("not found", 404);
   }
@@ -100,6 +119,8 @@ beforeEach(async () => {
   sessionStorage.clear();
   said = [];
   sales = [];
+  writes = [];
+  refuseClose = false;
   listPrice = 2500;
   lose = () => false;
   cut = () => false;
@@ -175,6 +196,77 @@ describe("the register books what it shows", () => {
     await pay();
     await until("the receipt", () => receipt());
     expect(paid().map((s) => [s.total, s.lines[0]!.unit_price])).toEqual([[2500, 2500]]);
+  });
+});
+
+async function fill(label: RegExp, value: string) {
+  const input = await until(`the field ${label}`, () =>
+    [...document.querySelectorAll<HTMLInputElement>("input")].find((i) =>
+      [...(i.labels ?? [])].some((l) => label.test(l.textContent ?? "")),
+    ),
+  );
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await tick(20);
+  return input;
+}
+
+describe("the receipt and the drawer", () => {
+  it("gives the change back from the last cash payment only", async () => {
+    await open();
+    await press(/^Pay /);
+    await fill(/^Cash received/, "10");
+    await press(/by cash$/);
+    await fill(/^Cash received/, "20");
+    await press(/^Complete sale$/);
+    await until("the receipt", () => receipt());
+    const rows = [...document.querySelectorAll('article[aria-label="Receipt"] tfoot tr')].map(
+      (r) => r.textContent,
+    );
+    expect(rows.slice(0, 4)).toEqual(["Total€25.00", "Cash€10.00", "Cash€20.00", "Change€5.00"]);
+  });
+
+  async function countedDrawer() {
+    await open();
+    await press(/^Close register$/);
+    const input = await until("the count field", () =>
+      [...document.querySelectorAll("input")].find((i) =>
+        [...(i.labels ?? [])].some((l) => l.textContent?.startsWith("Cash counted")),
+      ),
+    );
+    return input;
+  }
+
+  it("asks for the count without filling it in", async () => {
+    const input = await countedDrawer();
+    expect(input.value).toBe("");
+    expect(document.body.textContent).toContain("Count the drawer and type the amount.");
+  });
+
+  it("closes with the count in one write, and leaves nothing behind when refused", async () => {
+    await countedDrawer();
+    await fill(/^Cash counted/, "125");
+    refuseClose = true;
+    await press(/^Close register$/);
+    await until("the refusal", () => said.length);
+    expect(writes).toEqual([
+      ["pos_session.update", { id: "s1", closing_cash: 12500, state: "closed" }],
+    ]);
+  });
+
+  it("names the unfinished sales and cancels them before closing", async () => {
+    sales.push({ id: "o0", state: "draft", total: 700, lines: [] });
+    await countedDrawer();
+    await fill(/^Cash counted/, "125");
+    await until("the sale", () => document.body.textContent?.includes("R-o0 (€7.00)"));
+    expect(button(/^Close register$/)?.disabled).toBe(true);
+    await press(/^Cancel unfinished sales$/);
+    await press(/^Close register$/);
+    await until("the close", () => writes.length > 1);
+    expect(writes.map((w) => w[0])).toEqual(["pos_order.cancel", "pos_session.update"]);
   });
 });
 

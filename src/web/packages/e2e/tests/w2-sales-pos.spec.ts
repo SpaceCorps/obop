@@ -97,7 +97,8 @@ test.describe("point of sale register", () => {
       await receipt.getByRole("button", { name: "New sale" }).click();
       await page.getByRole("button", { name: "Close register" }).click();
       const close = page.getByRole("dialog", { name: "Close the register" });
-      await expect(close.getByLabel("Cash counted")).toHaveValue("150.00");
+      // The count is typed, never filled in.
+      await expect(close.getByLabel("Cash counted")).toHaveValue("");
       // A difference closes only with a note that explains it.
       await close.getByLabel("Cash counted").fill("140.00");
       await expect(close).toContainText("€10.00 is missing from the drawer.");
