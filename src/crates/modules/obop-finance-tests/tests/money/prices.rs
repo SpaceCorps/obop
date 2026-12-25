@@ -115,3 +115,18 @@ fn a_cost_price_is_not_filled_into_an_order_of_another_currency() {
     );
     assert_eq!(shop.row("purchase_order_line", &made)["unit_price"], 80_000);
 }
+
+/// A till session names no currency of its own (it is its point of sale's), so the opening cash
+/// is still copied from a point of sale in another currency than the instance's.
+#[test]
+fn a_record_without_a_currency_of_its_own_is_filled_as_before() {
+    let shop = Shop::bare();
+    shop.install("inventory");
+    shop.install("pos");
+    let till = shop.create(
+        "pos_config",
+        json!({"name": "Malmo", "currency": "SEK", "default_opening_cash": 50_000}),
+    );
+    let made = shop.create("pos_session", json!({"config_id": till}));
+    assert_eq!(shop.row("pos_session", &made)["opening_cash"], 50_000);
+}

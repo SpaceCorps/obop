@@ -6,7 +6,7 @@
 //! - A default or a `fill_from` applies only to a field the write leaves out (a value the caller
 //!   sends, `null` included, is the caller's).
 //! - A price is not copied as the same number into a record of another currency (D122): the
-//!   caller gives it.
+//!   caller gives it. The record says its currency by `currency_from` or a `currency` field.
 //! - `fill_from` copies a value only when the caller could read it in clear: the field's group,
 //!   the record's visibility and the masking of its data class (D40). Otherwise the field stays
 //!   empty, exactly as if the source were empty, so the answer is no oracle for what it holds.
@@ -338,7 +338,15 @@ fn copied(
             .for_reader(cx.eng, cx.actor)
             .fill(&target, id, &mut rec);
     }
-    if let Some(into) = into.filter(|x| x.kind == FieldKind::Money)
+    // A record that says nothing of a currency of its own (a till session takes the currency of
+    // its point of sale) is filled as before: there is nothing to compare with.
+    let says_currency = |x: &FieldDef| {
+        x.hints
+            .as_ref()
+            .is_some_and(|h| h.ui.currency_from.is_some())
+            || def.fields.iter().any(|c| c.name == "currency")
+    };
+    if let Some(into) = into.filter(|x| x.kind == FieldKind::Money && says_currency(x))
         && src.kind == FieldKind::Money
         && rec.get(field).is_some_and(|v| !v.is_null())
     {
