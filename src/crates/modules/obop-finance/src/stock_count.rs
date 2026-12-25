@@ -12,6 +12,9 @@
 //! another call comes between them. The call still reads the item again afterwards and says when
 //! the stock is not the counted figure, which only a write that bypasses the commands can cause.
 
+// Receipts of purchase orders, registered with the stock rules.
+mod receipts;
+
 use crate::sie::Env;
 use obop_commands::{Actor, CallError, Dispatcher, Principal, Store, Surface, Value, Vault};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
@@ -226,6 +229,7 @@ pub fn apply(
 }
 
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
+    receipts::register(d, store);
     let m = module();
     let (weak, st): (Weak<Dispatcher>, Store) = (Arc::downgrade(d), store.clone());
     d.register_with_actor(

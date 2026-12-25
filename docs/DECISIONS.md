@@ -2429,6 +2429,10 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`a_confirmed_purchase_order_is_fixed_and_an_order_can_be_cancelled_before_it_is_received`, `a_short_delivery_receives_what_arrived_and_the_moves_name_the_order`).
 
+*4. One delivery is booked once.* A stock move of kind receipt whose source document is an order's number belongs to that order. Receiving the order books only what no such receipt books yet (the earlier units come off the new drafts), and is refused while drafts wait to book more of a product than arrived. Once no receipt of a product still waits, the units booked in are written to the order's lines (several lines of one product are filled in their order, the last takes what is left), so a correction by the warehouse is what the order says. Both rules are server rules (`obop-finance`), so they hold for the back office, the CLI, REST and MCP alike; the unit counts on the stock side are never changed.
+
+**Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`receiving_books_only_what_no_receipt_of_the_order_books_yet`, `a_warehouse_correction_of_a_receipt_is_written_to_the_order_lines`).
+
 ## 3. Contradiction rulings
 
 | # | Topic | Ruling | Authority | Status |
