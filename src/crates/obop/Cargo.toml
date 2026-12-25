@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 obop-cli.workspace = true
+obop-remote.workspace = true
 obop-types.workspace = true
 obop-brand.workspace = true
 obop-registry.workspace = true
