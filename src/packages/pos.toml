@@ -12,7 +12,7 @@ keywords = ["pos", "retail", "till"]
 categories = ["sales"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.8.0: a sale only sells: a line has at least one unit, no price below zero and at most 100 percent off, a payment brings money in, and a sale with a total below zero is not paid (values already stored are kept). A till sells in the instance currency, the one product prices are in; sessions, sales and payments now keep their currency and their amounts are shown in it (filled in for existing sessions). A till has one open session at a time; a session closes only when none of its sales is unfinished, and a sale of a closed session is no longer paid. A paid sale writes its stock moves as deliveries named after the receipt, and a refund writes the matching receipts back for the warehouse to validate or cancel (refunding now needs the inventory.user group). A till can hold the tax rate included in its prices; each line takes it and the tax of a sale is computed from its lines, so it is no longer typed by hand (the figure typed on earlier sales is kept). Needs Inventory 0.5 or later. 0.7.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.2: a refund writes the session whose drawer pays it out (Refunded in session) together with the refund, in one write, instead of just after it. 0.7.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.0: a cash sale refunded after its session closed is paid out of the session open at its till then, and that session expects that much less cash (Refunded in session); with no session open at the till such a refund is refused. 0.6.0: A till has a stock location, and its sessions and sales take it, so a paid sale moves stock. The expected cash of a session is computed on the server (opening cash plus the cash payments of its paid sales) and so is the cash difference once the closing cash is counted; closing keeps the expected cash, so refunding one of its sales later does not change a closed session (the expected cash entered by earlier versions is kept the same way). A new session opens with the cash counted when its till last closed (the till's usual opening cash when it never closed), and closing stamps the closing instant. The app opens on Sessions; a till is called a till and sits under Configuration. A new session starts today, for you, with the till's opening cash; a new sale goes to the one open session, dated today; a line takes the product's name and price. Closing a session stamps the closing day. A paid, refunded or cancelled sale, its lines and its payments can no longer be changed, and neither can a closed session except its note. A session whose counted cash differs from the expected cash closes only with a note that explains the difference."
+changelog = "0.8.0: a sale only sells: a line has at least one unit, no price below zero and at most 100 percent off, a payment brings money in, and a sale with a total below zero is not paid (values already stored are kept). A till sells in the instance currency, the one product prices are in; sessions, sales and payments made from now on keep the currency of their till and their amounts are shown in it (earlier ones get none and are shown as before). A till has one open session at a time; a session closes only when none of its sales is unfinished, and a sale of a closed session is no longer paid. A paid sale writes its stock moves as deliveries named after the receipt, and a refund writes the matching receipts back for the warehouse to validate or cancel (refunding now needs the inventory.user group). A till can hold the tax rate included in its prices; each line takes it and the tax of a sale is computed from its lines, so it is no longer typed by hand (the figure typed on earlier sales is kept). Needs Inventory 0.5 or later. 0.7.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.2: a refund writes the session whose drawer pays it out (Refunded in session) together with the refund, in one write, instead of just after it. 0.7.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.7.0: a cash sale refunded after its session closed is paid out of the session open at its till then, and that session expects that much less cash (Refunded in session); with no session open at the till such a refund is refused. 0.6.0: A till has a stock location, and its sessions and sales take it, so a paid sale moves stock. The expected cash of a session is computed on the server (opening cash plus the cash payments of its paid sales) and so is the cash difference once the closing cash is counted; closing keeps the expected cash, so refunding one of its sales later does not change a closed session (the expected cash entered by earlier versions is kept the same way). A new session opens with the cash counted when its till last closed (the till's usual opening cash when it never closed), and closing stamps the closing instant. The app opens on Sessions; a till is called a till and sits under Configuration. A new session starts today, for you, with the till's opening cash; a new sale goes to the one open session, dated today; a line takes the product's name and price. Closing a session stamps the closing day. A paid, refunded or cancelled sale, its lines and its payments can no longer be changed, and neither can a closed session except its note. A session whose counted cash differs from the expected cash closes only with a note that explains the difference."
 home = "pos_session"
 
 [module.dependencies]
@@ -658,27 +658,6 @@ model = "pos_order"
 field = "tax_total"
 to = "entered_tax_total"
 description = "The tax typed by hand is kept on the sales it was typed on; the tax total is computed from the lines from now on"
-
-[[migration]]
-from = "<0.8.0"
-op = "fill_from"
-model = "pos_session"
-field = "currency"
-source = "config_id.currency"
-
-[[migration]]
-from = "<0.8.0"
-op = "fill_from"
-model = "pos_order"
-field = "currency"
-source = "session_id.currency"
-
-[[migration]]
-from = "<0.8.0"
-op = "fill_from"
-model = "pos_payment"
-field = "currency"
-source = "order_id.currency"
 
 [[migration]]
 from = "<0.6.0"

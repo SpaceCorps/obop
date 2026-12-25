@@ -5,9 +5,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { provideCatalogue, setLanguage } from "@obop/ui";
+import { provideCatalogue, setInstanceDefaults, setLanguage } from "@obop/ui";
 import type { App } from "../../Chrome.tsx";
-import type { ModuleMeta } from "../../api.ts";
+import { meta, type ModuleMeta } from "../../api.ts";
 import { DataProvider } from "../../data.tsx";
 import { PosRegister } from "./PosTerminal.tsx";
 
@@ -29,6 +29,12 @@ let cut: (command: string) => boolean;
 let writes: [string, Record<string, unknown>][];
 /** The server refuses to close the session. */
 let refuseClose: boolean;
+/** The currency stored on the till. */
+let tillCurrency: string;
+/** The currency of `/api/meta`: the one the server gives a new till, and prices are in. */
+let serverCurrency: string;
+/** No session is open yet: the register asks for one to be opened. */
+let noSession: boolean;
 
 const MODELS = [
   "pos_session",
@@ -64,10 +70,15 @@ const page = (rows: Row[]) => answer({ rows, total: rows.length });
 function serve(command: string, body: Record<string, unknown>): Response {
   const sale = sales.find((s) => s.id === body.id || s.id === body.order_id);
   switch (command) {
+    case "meta":
+      return new Response(JSON.stringify({ modules: [], currency: serverCurrency }), {
+        headers: { "content-type": "application/json" },
+      });
     case "pos_session.search":
+      if (noSession) return page([]);
       return page([{ id: "s1", state: "open", config_id: "c1", cashier: "Ada", opened_on: "" }]);
     case "pos_config.search":
-      return page([{ id: "c1", name: "Counter", currency: "EUR" }]);
+      return page([{ id: "c1", name: "Counter", currency: tillCurrency }]);
     case "product.search":
       return page([{ id: "p1", name: "Hammer", list_price_minor: listPrice }]);
     case "pos_order.create": {
@@ -113,6 +124,16 @@ function serve(command: string, body: Record<string, unknown>): Response {
   }
 }
 
+/**
+ * The currency the server works in, and the one the screens show: the choice under Customize,
+ * euros when there is none.
+ */
+async function currencies(server: string, screen?: string) {
+  serverCurrency = server;
+  await meta("t");
+  await setInstanceDefaults({ currency: screen });
+}
+
 beforeEach(async () => {
   provideCatalogue("en", {});
   await setLanguage("en", false);
@@ -121,6 +142,8 @@ beforeEach(async () => {
   sales = [];
   writes = [];
   refuseClose = false;
+  noSession = false;
+  tillCurrency = "EUR";
   listPrice = 2500;
   lose = () => false;
   cut = () => false;
@@ -134,6 +157,7 @@ beforeEach(async () => {
       return reply;
     }),
   );
+  await currencies("EUR");
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -167,7 +191,7 @@ async function press(label: RegExp) {
 const paid = () => sales.filter((s) => s.state === "paid");
 const receipt = () => document.querySelector('article[aria-label="Receipt"]')?.textContent ?? "";
 
-async function open() {
+async function render() {
   await act(async () => {
     root.render(
       <DataProvider
@@ -182,6 +206,9 @@ async function open() {
       </DataProvider>,
     );
   });
+}
+async function open() {
+  await render();
   await press(/^Add Hammer/);
 }
 async function pay() {
@@ -309,5 +336,54 @@ describe("a sale whose answer was lost", () => {
     await press(/^Complete sale$/);
     await until("the receipt", () => receipt());
     expect(sales.map((s) => s.state)).toEqual(["cancelled", "paid"]);
+  });
+});
+
+describe("the currency of a till", () => {
+  const shows = (text: string) =>
+    until(text, () => document.body.textContent?.includes(text) && document.body.textContent);
+
+  it("sells in the server currency whatever the screens show", async () => {
+    await currencies("EUR", "SEK");
+    await open();
+    await pay();
+    await until("the receipt", () => receipt());
+    expect(receipt()).toContain("\u20ac25.00");
+    expect(paid()).toHaveLength(1);
+  });
+
+  it("sells when the server is set to a currency and Customize says nothing", async () => {
+    tillCurrency = "SEK";
+    await currencies("SEK");
+    await open();
+    await pay();
+    await until("the receipt", () => receipt());
+    expect(paid()).toHaveLength(1);
+  });
+
+  it("refuses a till of another currency than the server, and names that one", async () => {
+    await currencies("SEK");
+    await render();
+    await shows("This till is set to EUR, but product prices are in SEK, so it cannot sell.");
+    expect(button(/^Add Hammer/)).toBeUndefined();
+  });
+
+  it("opens a session on a till in the server currency whatever the screens show", async () => {
+    noSession = true;
+    await currencies("EUR", "SEK");
+    await render();
+    await until("the button", () => {
+      const b = button(/^Open register$/);
+      return b && !b.disabled;
+    });
+    expect(document.body.textContent).not.toContain("cannot sell");
+  });
+
+  it("does not open a session on a till in another currency than the server", async () => {
+    noSession = true;
+    await currencies("SEK");
+    await render();
+    await shows("This till is set to EUR, but product prices are in SEK, so it cannot sell.");
+    expect(button(/^Open register$/)?.disabled).toBe(true);
   });
 });

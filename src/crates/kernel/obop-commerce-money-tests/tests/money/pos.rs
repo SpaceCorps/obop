@@ -176,6 +176,38 @@ fn an_upgraded_till_keeps_the_tax_typed_on_its_old_sales() {
     );
 }
 
+/// The upgrade writes no currency into sales made before. A till of then may hold euros that only
+/// the server gave it, while its prices were typed and shown in the currency chosen under
+/// Customize, and nobody can correct the field on a sale. A session opened afterwards takes the
+/// currency of its till.
+#[test]
+fn an_upgrade_writes_no_currency_into_sales_made_before() {
+    let (t, inst) = till_of(include_str!("fixtures/pos-0.7.3.toml"), "upload");
+    let order = t.sale();
+    t.line(&order, json!({"quantity": 1})).unwrap();
+    let payment = t.make(
+        &cashier(),
+        "pos_payment",
+        json!({"order_id": order, "method": "cash", "amount": 2500}),
+    );
+    t.call(&cashier(), "pos_order.pay", json!({"id": order}))
+        .unwrap();
+    assert_eq!(t.record("pos_config", &t.config)["currency"], "EUR");
+    inst.update_outcome("pos", "test")
+        .unwrap_or_else(|e| panic!("upgrade: {e}"));
+    for (model, id) in [
+        ("pos_session", t.session.as_str()),
+        ("pos_order", order.as_str()),
+        ("pos_payment", payment.as_str()),
+    ] {
+        assert_eq!(t.record(model, id).get("currency"), None, "{model}");
+    }
+    t.close(&t.session)
+        .unwrap_or_else(|e| panic!("close: {e}"));
+    let next = t.open(&t.config).unwrap_or_else(|e| panic!("open: {e}"));
+    assert_eq!(next["currency"], "EUR");
+}
+
 #[test]
 fn a_cashier_cannot_pay_money_out_as_a_sale_backwards() {
     let t = till();

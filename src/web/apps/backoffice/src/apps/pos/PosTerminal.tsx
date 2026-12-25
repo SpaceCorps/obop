@@ -23,7 +23,7 @@ import {
   compareText,
   t,
 } from "@obop/ui";
-import { call, type Reply, type Row } from "../../api.ts";
+import { call, getInstanceCurrency, type Reply, type Row } from "../../api.ts";
 import { BlobThumb } from "../../BlobFields.tsx";
 import type { App } from "../../Chrome.tsx";
 import { useData, useRows } from "../../data.tsx";
@@ -82,14 +82,20 @@ function writeStore(key: string, value: string | null) {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-/** The text of a reply that is not a success, for a toast. */
 /**
- * The currency of a till that cannot sell: product prices are in the instance currency and nothing
- * converts them. A new till always has that currency; an older one may have another.
+ * The currency product prices are in: the one the server works in (`currency` of `/api/meta`, D95),
+ * which a new till takes. The screens may show another one, the choice under Customize; that one is
+ * used only while the server has not said.
+ */
+const priceCurrency = () => getInstanceCurrency() || getCurrency();
+
+/**
+ * The currency of a till that cannot sell: nothing converts product prices into it. A new till
+ * always has the price currency; an older one may have another.
  */
 function foreignCurrency(config: Row | undefined): string | null {
   const c = str(config?.currency);
-  return c && c !== getCurrency() ? c : null;
+  return c && c !== priceCurrency() ? c : null;
 }
 
 function ForeignTill(p: { till: string }) {
@@ -97,12 +103,13 @@ function ForeignTill(p: { till: string }) {
     <Notice tone="warning">
       {t(
         "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.",
-        { till: p.till, prices: getCurrency() },
+        { till: p.till, prices: priceCurrency() },
       )}
     </Notice>
   );
 }
 
+/** The text of a reply that is not a success, for a toast. */
 function failure(r: Reply): string {
   if (r.kind === "error") return serverMessage(r.message);
   return t("Sent for approval");
