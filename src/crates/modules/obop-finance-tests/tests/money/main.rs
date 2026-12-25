@@ -1,0 +1,5 @@
+//! Money booked or billed wrongly, checked through the command layer of a whole app: invoices,
+//! credit notes, orders, bank matching and time billing. One binary, so that it links once.
+
+mod currency;
+mod support;

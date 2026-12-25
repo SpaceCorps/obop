@@ -229,7 +229,7 @@ fn default_value(cx: &FillCtx<'_>, fd: &FieldDef, d: &DefaultSpec) -> R<Option<J
         DefaultSpec::Literal(DefaultLit::Bool(b)) => Some(J::from(*b)),
         DefaultSpec::Today(n) => Some(J::from(add_days(cx.today, *n))),
         DefaultSpec::User => (!cx.actor.id.is_empty()).then(|| J::from(cx.actor.id.clone())),
-        DefaultSpec::InstanceCurrency => Some(J::from(cx.eng.currency())),
+        DefaultSpec::InstanceCurrency => Some(J::from(cx.eng.currency_in(cx.reads))),
         DefaultSpec::Open(m) => {
             let Some(target) = (cx.look)(m) else {
                 return Ok(None);

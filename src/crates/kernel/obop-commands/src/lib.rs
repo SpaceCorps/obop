@@ -1536,8 +1536,9 @@ impl Dispatcher {
         self.zones.read().unwrap().clone()
     }
 
-    /// Set the instance currency (D95): a code of the ISO 4217 list, the one a field that holds a
-    /// currency checks too (U5). The server sets it from `OBOP_CURRENCY` at start.
+    /// Fix the instance currency (D95): a code of the ISO 4217 list, the one a field that holds a
+    /// currency checks too (U5). The server sets it from `OBOP_CURRENCY` at start; it then wins
+    /// over the currency chosen in the instance settings.
     pub fn set_currency(&self, code: &str) -> Result<(), String> {
         if !obop_registry::limits::is_currency_code(code) {
             return Err(format!(
@@ -1548,14 +1549,15 @@ impl Dispatcher {
         Ok(())
     }
 
-    /// The instance currency (D95): what `set_currency` set, else [`DEFAULT_CURRENCY`].
+    /// The one instance currency (D95): what `set_currency` set (`OBOP_CURRENCY`), else the
+    /// `currency` of the instance settings (`setting/instance`, chosen in Customize), else
+    /// [`DEFAULT_CURRENCY`]. The settings are read from the shared store, so that several
+    /// server processes give the same answer.
     pub fn currency(&self) -> String {
-        let c = self.currency.read().unwrap();
-        if c.is_empty() {
-            DEFAULT_CURRENCY.to_string()
-        } else {
-            c.clone()
-        }
+        engine::currency_of(&self.currency.read().unwrap(), || {
+            let s = self.shared.get()?;
+            s.backend.get("obop_setting", "instance").ok().flatten()
+        })
     }
 
     /// Refuse the command `id` of `module` for every caller with `reason` (a trip is never

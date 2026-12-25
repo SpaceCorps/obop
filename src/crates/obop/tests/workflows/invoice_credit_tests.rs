@@ -55,6 +55,8 @@ struct Fx {
 
 fn fixture() -> Fx {
     let app = App::new();
+    // Books kept in kronor: nothing is converted, so the invoices below are in the same.
+    app.dispatcher.set_currency("SEK").unwrap();
     app.dispatcher
         .set_clock(std::sync::Arc::new(|| SEPTEMBER_2026));
     for p in ["accounting", "accounting_se", "projects", "timesheets"] {

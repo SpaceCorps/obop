@@ -1852,6 +1852,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-finance-tests"
+version = "0.2.4"
+dependencies = [
+ "obop",
+ "obop-commands",
+ "obop-pkg",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-http"
 version = "0.2.4"
 dependencies = [

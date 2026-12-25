@@ -326,9 +326,18 @@ fn link_of(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, Strin
         .find(|(_, f)| text(f, "invoice_id") == iid))
 }
 
+/// The currency of an invoice or a journal when it is not the one of the books. The ledger is
+/// kept in the one instance currency (D95, `home`) and nothing is converted, so an amount in
+/// another currency would be booked, reported and paid as if it were in it. `None` for a record
+/// without a currency of its own.
+pub(crate) fn foreign(record: &Fields, home: &str) -> Option<String> {
+    let c = text(record, "currency");
+    (!c.is_empty() && c != home).then_some(c)
+}
+
 /// Build the plan. Reads only; every refusal is in words. `posted` is the state the invoice must
-/// be in (`draft` while the post that books it is being planned).
-fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, String> {
+/// be in (`draft` while the post that books it is being planned); `home` is the instance currency.
+fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result<Planned, String> {
     let (iid, inv) = invoice_of(b, &i.invoice)?;
     let state = text(&inv, "state");
     if state != state_needed {
@@ -360,6 +369,17 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
     if journal.get("active") == Some(&J::Bool(false)) {
         return Err(format!(
             "the journal {} is inactive; choose an active journal",
+            text(&journal, "code")
+        ));
+    }
+    if let Some(c) = foreign(&inv, home) {
+        return Err(format!(
+            "the invoice is in {c} and the books are kept in {home}; amounts are not converted, so book it by hand in {home}"
+        ));
+    }
+    if let Some(c) = foreign(&journal, home) {
+        return Err(format!(
+            "the journal {} is in {c} and the books are kept in {home}; choose a journal without a currency",
             text(&journal, "code")
         ));
     }
@@ -500,12 +520,6 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
         });
     }
     let mut notes = vec!["UNVERIFIED: nothing is checked against Swedish invoice rules or the VAT act; the move is a draft and posting needs accounting.approver".into()];
-    let cur = text(&inv, "currency");
-    if !cur.is_empty() {
-        notes.push(format!(
-            "the invoice currency {cur} is not converted or compared with the ledger currency"
-        ));
-    }
     let coded = b
         .list("accounting_se_vat_code")
         .map(|v| v.iter().any(|(_, f)| text(f, "tax_id") == tax_id))
@@ -685,6 +699,71 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
     }
 }
 
+/// Which currency refuses the booking: the invoice's (`None`) or the booking journal's (with
+/// its code), and that currency.
+fn currency_cause(b: &dyn Backend, i: &Input, home: &str) -> Option<(Option<String>, String)> {
+    let (_, inv) = invoice_of(b, &i.invoice).ok()?;
+    if let Some(c) = foreign(&inv, home) {
+        return Some((None, c));
+    }
+    let journals = list(b, "accounting_journal").ok()?;
+    let (_, journal) = pick(&journals, "journal", &i.journal, &["code", "name"]).ok()?;
+    foreign(&journal, home).map(|c| (Some(text(&journal, "code")), c))
+}
+
+/// Why a post was refused for the currency of the invoice or of the booking journal (`journal`
+/// is its code), in the person's language (machine-drafted).
+pub fn currency_refusal(lang: Option<&str>, journal: Option<&str>, c: &str, home: &str) -> String {
+    let Some(code) = journal else {
+        return match lang {
+            Some("de") => format!(
+                "Die Rechnung wurde nicht gebucht: Sie lautet auf {c}, die Bücher werden aber in {home} geführt, und Beträge werden nicht umgerechnet. Schalten Sie die automatische Übernahme der Rechnungen aus und buchen Sie den Betrag in {home} von Hand."
+            ),
+            Some("fr") => format!(
+                "La facture n’a pas été validée : elle est en {c} alors que la comptabilité est tenue en {home}, et les montants ne sont pas convertis. Désactivez la comptabilisation automatique des factures et passez le montant en {home} à la main."
+            ),
+            Some("pl") => format!(
+                "Faktura nie została wystawiona: jest w {c}, a księgi są prowadzone w {home}, i kwoty nie są przeliczane. Wyłącz automatyczne księgowanie faktur i zaksięguj kwotę w {home} ręcznie."
+            ),
+            Some("fi") => format!(
+                "Laskua ei kirjattu: se on valuutassa {c}, mutta kirjanpitoa pidetään valuutassa {home}, eikä summia muunneta. Poista laskujen automaattinen kirjaus käytöstä ja kirjaa summa valuutassa {home} käsin."
+            ),
+            Some("sv") => format!(
+                "Fakturan utfärdades inte: den är i {c} men bokföringen förs i {home}, och belopp räknas inte om. Stäng av den automatiska bokföringen av fakturor och bokför beloppet i {home} för hand."
+            ),
+            Some("es") => format!(
+                "La factura no se ha contabilizado: está en {c} y la contabilidad se lleva en {home}, y los importes no se convierten. Desactiva el registro automático de facturas y contabiliza el importe en {home} a mano."
+            ),
+            _ => format!(
+                "The invoice was not posted: it is in {c} and the books are kept in {home}, and amounts are not converted. Turn off automatic booking of invoices and book the amount in {home} by hand."
+            ),
+        };
+    };
+    match lang {
+        Some("de") => format!(
+            "Die Rechnung wurde nicht gebucht: Das Buchungsjournal {code} ist in {c}, die Bücher werden aber in {home} geführt. Wählen Sie in den Einstellungen der Rechnungsübernahme ein Journal ohne Währung."
+        ),
+        Some("fr") => format!(
+            "La facture n’a pas été validée : le journal {code} est en {c} alors que la comptabilité est tenue en {home}. Choisissez un journal sans devise dans les paramètres de comptabilisation des factures."
+        ),
+        Some("pl") => format!(
+            "Faktura nie została wystawiona: dziennik {code} jest w {c}, a księgi są prowadzone w {home}. Wybierz w ustawieniach księgowania faktur dziennik bez waluty."
+        ),
+        Some("fi") => format!(
+            "Laskua ei kirjattu: päiväkirja {code} on valuutassa {c}, mutta kirjanpitoa pidetään valuutassa {home}. Valitse laskujen kirjausasetuksissa päiväkirja ilman valuuttaa."
+        ),
+        Some("sv") => format!(
+            "Fakturan utfärdades inte: journalen {code} är i {c} men bokföringen förs i {home}. Välj en journal utan valuta i bokföringsinställningarna för fakturor."
+        ),
+        Some("es") => format!(
+            "La factura no se ha contabilizado: el diario {code} está en {c} y la contabilidad se lleva en {home}. Elige un diario sin moneda en los ajustes del registro contable de las facturas."
+        ),
+        _ => format!(
+            "The invoice was not posted: the booking journal {code} is in {c} and the books are kept in {home}. Choose a journal without a currency in the booking settings of invoices."
+        ),
+    }
+}
+
 /// The plan of `create_move` for a caller: needs the group; defaults from the booking settings.
 pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     if !p.allows(GROUP) {
@@ -702,7 +781,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     {
         i.date = today(env.d);
     }
-    plan_in(&*b, &i, "posted")
+    plan_in(&*b, &i, "posted", &env.d.currency())
 }
 
 /// Write the move, its lines and the link in one batch. The move and its lines are made through
@@ -1052,10 +1131,14 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
         {
             // The plan, then every check of the create the booking will run (references and
             // their filters, such as an inactive tax, required fields, limits), writing nothing.
-            plan_in(&*b, &i, "draft")
+            let home = d.currency();
+            plan_in(&*b, &i, "draft", &home)
                 .and_then(|pl| d.check_created(&st, &booker(who), &entries(&pl).1))
                 .map_err(|e| {
                     let lang = obop_commands::locale::language();
+                    if let Some((what, c)) = currency_cause(&*b, &i, &home) {
+                        return currency_refusal(lang, what.as_deref(), &c, &home);
+                    }
                     match closed_period(&*b, &i.date) {
                         Some(name) => post_refusal(lang, Some((&i.date, &name)), &e),
                         None => {
@@ -1187,5 +1270,5 @@ fn book_after_post(env: Env<'_>, who: &Principal, input: &Value) -> Result<(), S
     if !posted || link_of(b, &i.invoice)?.is_some() {
         return Ok(());
     }
-    write(env, &booker(who), &plan_in(b, &i, "posted")?).map(|_| ())
+    write(env, &booker(who), &plan_in(b, &i, "posted", &d.currency())?).map(|_| ())
 }

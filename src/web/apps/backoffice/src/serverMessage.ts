@@ -336,6 +336,23 @@ const GUARD_RULES: Rule[] = [
         { account: m[1]! },
       ),
   ],
+  // An invoice or a booking journal in another currency than the books (invoice_posting).
+  [
+    /^the invoice is in ([A-Z]{3}) and the books are kept in ([A-Z]{3}); amounts are not converted/,
+    (m) =>
+      t(
+        "The invoice is in {currency} and the books are kept in {home}. Amounts are not converted: book it by hand in {home}.",
+        { currency: m[1]!, home: m[2]! },
+      ),
+  ],
+  [
+    /^the journal (.+) is in ([A-Z]{3}) and the books are kept in ([A-Z]{3}); choose a journal/,
+    (m) =>
+      t(
+        "The journal {journal} is in {currency} and the books are kept in {home}. Choose a journal without a currency.",
+        { journal: m[1]!, currency: m[2]!, home: m[3]! },
+      ),
+  ],
   // Bill time (time_billing.create_invoice) by a person without its groups: words, not group ids.
   [
     /^billing time needs the \S+ and \S+ groups/,

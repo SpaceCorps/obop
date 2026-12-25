@@ -52,6 +52,8 @@ struct Fx {
 
 fn fixture() -> Fx {
     let app = App::new();
+    // Books kept in kronor: nothing is converted, so the invoices below are in the same.
+    app.dispatcher.set_currency("SEK").unwrap();
     for p in ["accounting", "accounting_se"] {
         app.installer
             .install(&Bundled.fetch(p).unwrap(), "marketplace", "test")

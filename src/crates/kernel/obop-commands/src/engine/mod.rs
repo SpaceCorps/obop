@@ -29,7 +29,9 @@ pub(crate) mod upsert;
 use crate::{ModelMeta, Store};
 pub use obop_command_api::Actor;
 use obop_registry::ModelDef;
+use obop_storage::Fields;
 use obop_values::Zones;
+use serde_json::Value as J;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -106,14 +108,13 @@ impl Engine {
         self.zones.read().unwrap().clone()
     }
 
-    /// The instance currency (D95 `$instance.currency`).
-    pub fn currency(&self) -> String {
-        let c = self.currency.read().unwrap();
-        if c.is_empty() {
-            crate::DEFAULT_CURRENCY.to_string()
-        } else {
-            c.clone()
-        }
+    /// The instance currency (D95 `$instance.currency`): what the operator set
+    /// (`OBOP_CURRENCY`), else the `currency` of the instance settings, else EUR. The settings
+    /// are read through the unit of work of the caller.
+    pub(crate) fn currency_in(&self, reads: &dyn unit::Reads) -> String {
+        currency_of(&self.currency.read().unwrap(), || {
+            reads.get("obop_setting", "instance").ok().flatten()
+        })
     }
 
     pub fn backend(&self) -> &dyn obop_storage::Backend {
@@ -357,4 +358,20 @@ mod tests {
             );
         }
     }
+}
+
+/// The one instance currency (D95): `set` (the operator's variable, empty when unset), else the
+/// `currency` of the instance settings when it is a code obop accepts, else
+/// [`crate::DEFAULT_CURRENCY`]. The setting is what an administrator chooses in Customize.
+pub(crate) fn currency_of(set: &str, setting: impl FnOnce() -> Option<Fields>) -> String {
+    if !set.is_empty() {
+        return set.to_string();
+    }
+    let chosen = || {
+        let row = setting()?;
+        let doc: J = serde_json::from_str(row.get("value")?.as_str()?).ok()?;
+        let code = doc.get("currency")?.as_str()?;
+        obop_registry::limits::is_currency_code(code).then(|| code.to_string())
+    };
+    chosen().unwrap_or_else(|| crate::DEFAULT_CURRENCY.to_string())
 }
