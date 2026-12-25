@@ -206,7 +206,11 @@ fn tills_of_rows(input: &Value) -> Vec<String> {
             let Some(at) = table.headers.iter().position(|h| h == "config_id") else {
                 return Vec::new();
             };
-            table.rows.iter().filter_map(|r| r.get(at).cloned()).collect()
+            table
+                .rows
+                .iter()
+                .filter_map(|r| r.get(at).cloned())
+                .collect()
         }
         _ => Vec::new(),
     }

@@ -566,7 +566,10 @@ fn the_order_button_says_it_obliges_to_pay_in_every_language() {
     ] {
         let page = checkout_page(&e, lang);
         let button = page.split("type=\"submit\"").last().unwrap();
-        assert!(button.contains(&format!(">{words}</button>")), "{lang}: {button}");
+        assert!(
+            button.contains(&format!(">{words}</button>")),
+            "{lang}: {button}"
+        );
     }
 }
 
@@ -583,7 +586,9 @@ fn the_terms_the_privacy_policy_and_the_withdrawal_are_linked_above_the_button()
         )
         .unwrap();
     let page = checkout_page(&e, "en");
-    let button = page.find(">Order with obligation to pay</button>").expect("the button");
+    let button = page
+        .find(">Order with obligation to pay</button>")
+        .expect("the button");
     let (_, legal) = page[..button]
         .split_once("class=\"legal\"")
         .expect("the links stand above the button");
@@ -593,7 +598,10 @@ fn the_terms_the_privacy_policy_and_the_withdrawal_are_linked_above_the_button()
     ] {
         assert!(legal.contains(link), "{link}: {legal}");
     }
-    assert!(!page.contains("javascript:alert"), "an unsafe address is left out");
+    assert!(
+        !page.contains("javascript:alert"),
+        "an unsafe address is left out"
+    );
 }
 
 #[test]
@@ -626,7 +634,10 @@ fn a_menu_entry_can_stand_in_the_footer_instead_of_the_menu() {
     let (nav, footer) = parts(&e);
     assert!(footer.contains(">Our terms</a>"), "{footer}");
     assert!(!nav.contains("Our terms"), "{nav}");
-    assert!(nav.contains(">Shop</a>"), "the menu of a shop without entries stays: {nav}");
+    assert!(
+        nav.contains(">Shop</a>"),
+        "the menu of a shop without entries stays: {nav}"
+    );
     entry("Journal", "/blog", "menu");
     let (nav, footer) = parts(&e);
     assert!(nav.contains(">Journal</a>") && !footer.contains(">Journal</a>"));

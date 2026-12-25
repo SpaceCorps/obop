@@ -70,7 +70,11 @@ impl Till {
     }
 
     fn open(&self, config: &str) -> Result<J, String> {
-        self.call(&cashier(), "pos_session.create", json!({"config_id": config}))
+        self.call(
+            &cashier(),
+            "pos_session.create",
+            json!({"config_id": config}),
+        )
     }
 
     /// Close `session` with the drawer counted as expected, so no note is needed.
@@ -255,7 +259,9 @@ fn a_till_has_one_open_session_at_a_time() {
     let t = till();
     let refused = t.open(&t.config);
     assert!(
-        refused.as_ref().is_err_and(|e| e.contains("already has an open session")),
+        refused
+            .as_ref()
+            .is_err_and(|e| e.contains("already has an open session")),
         "{refused:?}"
     );
     let other = t.make(
@@ -273,7 +279,9 @@ fn a_till_has_one_open_session_at_a_time() {
     ] {
         let refused = t.call(&cashier(), "pos_session.bulk_create", rows);
         assert!(
-            refused.as_ref().is_err_and(|e| e.contains("already has an open session")),
+            refused
+                .as_ref()
+                .is_err_and(|e| e.contains("already has an open session")),
             "{refused:?}"
         );
     }
@@ -296,9 +304,7 @@ fn a_till_has_one_open_session_at_a_time() {
     let first = t
         .call(&cashier(), "pos_session.bulk_create", once.clone())
         .unwrap();
-    let again = t
-        .call(&cashier(), "pos_session.bulk_create", once)
-        .unwrap();
+    let again = t.call(&cashier(), "pos_session.bulk_create", once).unwrap();
     assert_eq!(first["ids"], again["ids"]);
 
     // Once it is closed the till opens again.
@@ -315,7 +321,10 @@ fn the_opening_cash_is_never_taken_from_an_older_count() {
     assert_eq!(t.proposal()["source"], "last_close");
 
     // The next shift closes without a count: the drawer is not known to hold 150.00 any more.
-    let second = t.open(&t.config).unwrap()["id"].as_str().unwrap().to_string();
+    let second = t.open(&t.config).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     t.call(&manager(), "pos_session.close", json!({"id": second}))
         .unwrap();
     let proposal = t.proposal();
@@ -353,14 +362,21 @@ fn a_sale_of_a_closed_session_is_not_paid() {
         json!({"order_id": order, "method": "cash", "amount": 2500}),
     );
     let closed = Fields::from_iter(json!({"state": "closed"}).as_object().unwrap().clone());
-    assert!(t.store.backend().update("pos_session", &t.session, &closed).unwrap());
+    assert!(
+        t.store
+            .backend()
+            .update("pos_session", &t.session, &closed)
+            .unwrap()
+    );
     for (command, input) in [
         ("pos_order.pay", json!({"id": order})),
         ("pos_order.update", json!({"id": order, "state": "paid"})),
     ] {
         let refused = t.call(&cashier(), command, input);
         assert!(
-            refused.as_ref().is_err_and(|e| e.contains("session of this sale is closed")),
+            refused
+                .as_ref()
+                .is_err_and(|e| e.contains("session of this sale is closed")),
             "{command}: {refused:?}"
         );
     }
@@ -386,11 +402,17 @@ fn the_tax_of_a_sale_follows_its_lines() {
     )
     .unwrap();
     t.close(&t.session).unwrap();
-    let session = t.open(&t.config).unwrap()["id"].as_str().unwrap().to_string();
+    let session = t.open(&t.config).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let order = t.make(&cashier(), "pos_order", json!({"session_id": session}));
     let line = t.line(&order, json!({"quantity": 1})).unwrap();
     let line = t.read("pos_order_line", line["id"].as_str().unwrap());
-    assert_eq!((&line["tax_rate_bp"], &line["tax"]), (&json!(2500), &json!(500)));
+    assert_eq!(
+        (&line["tax_rate_bp"], &line["tax"]),
+        (&json!(2500), &json!(500))
+    );
     assert_eq!(t.read("pos_order", &order)["tax_total"], 500);
     // Another line at its own rate; the total follows.
     t.line(&order, json!({"quantity": 2, "tax_rate_bp": 600}))
@@ -426,7 +448,10 @@ fn a_refunded_sale_brings_its_goods_back() {
     )
     .unwrap();
     t.close(&t.session).unwrap();
-    let session = t.open(&t.config).unwrap()["id"].as_str().unwrap().to_string();
+    let session = t.open(&t.config).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
     let order = t.make(&cashier(), "pos_order", json!({"session_id": session}));
     t.line(&order, json!({"quantity": 3})).unwrap();
     t.make(

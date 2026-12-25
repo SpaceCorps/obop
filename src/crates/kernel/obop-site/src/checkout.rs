@@ -965,7 +965,11 @@ impl Site {
         h.push_str(&format!(
             "<p class=\"muted\">{}{}</p>",
             esc(&note),
-            if ctx.s.checkout_note.is_empty() { String::new() } else { format!(" {}", esc(&ctx.s.checkout_note)) },
+            if ctx.s.checkout_note.is_empty() {
+                String::new()
+            } else {
+                format!(" {}", esc(&ctx.s.checkout_note))
+            },
         ));
         h.push_str(&legal_links(ctx));
         h.push_str(&format!(
