@@ -193,3 +193,6 @@ label = "Registrado por la aplicación"
 
 [labels.es.model.mileage_trip.filter.to_review]
 label = "Por revisar"
+
+[labels.es.model.mileage_trip.filter.confirmed]
+label = "Confirmados"

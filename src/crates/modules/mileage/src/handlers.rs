@@ -12,7 +12,7 @@ use crate::Clock;
 use crate::policy::{self, Fields, Who};
 use crate::track::{self, Fix, Options};
 use obop_commands::errors::{self, code};
-use obop_commands::{Dispatcher, Value};
+use obop_commands::{Dispatcher, Guard, Value, Verdict};
 use obop_registry::Module;
 use obop_storage::{ApplyError, Backend, Op};
 use obop_values::Instant;
@@ -150,18 +150,12 @@ fn end(db: &Db, id: &str, trip: &Fields, input: &Value) -> Result<Fields, String
             "the trip holds {have} points and the highest seq is {highest}, which no point that arrives can make the {expected} points and last seq {last_seq} of the call; the counts are wrong. Call end again with expected_points {have} and last_seq {highest}"
         ));
     }
-    let fixes: Vec<Fix> = points.iter().map(|p| p.fix).collect();
-    // A position from before the trip (a cached fix) is not part of it (5.4, `before_start`).
-    let options = Options {
-        started_at_ms: micros(policy::text(trip, "started_at")).map(|us| us as f64 / 1000.0),
-        ..Options::default()
-    };
-    let a = track::analyse(&fixes, &options);
-    let distance = a.distance_text();
-    if a.first.is_none() || distance == "0.00" {
+    let m = measure(&points, policy::text(trip, "started_at"));
+    let distance = m.analysis.distance_text();
+    if m.analysis.first.is_none() || distance == "0.00" {
         return Err(format!(
             "the trip has no distance ({} of {have} points counted, {distance} m): discard it instead",
-            a.accepted
+            m.analysis.accepted
         ));
     }
     if !fits_distance(&distance) {
@@ -169,25 +163,105 @@ fn end(db: &Db, id: &str, trip: &Fields, input: &Value) -> Result<Fields, String
             "the computed distance of {distance} m is more than the field holds ({MAX_DISTANCE} m): the track is not a real drive; discard the trip instead"
         ));
     }
-    let by_seq = |seq: i64| points.iter().find(|p| p.seq == seq);
-    let (first, last) = (
-        by_seq(a.first.map_or(-1, |f| f.seq)).expect("an accepted fix is a stored point"),
-        by_seq(a.last.map_or(-1, |f| f.seq)).expect("an accepted fix is a stored point"),
-    );
-    let mut patch = Fields::new();
+    let mut patch = m.patch();
     patch.insert("state".into(), J::from(policy::ENDED));
     patch.insert("expected_points".into(), J::from(expected));
     patch.insert("last_seq".into(), J::from(last_seq));
-    patch.insert("distance_m".into(), J::from(distance));
-    patch.insert("integrity".into(), J::from(a.integrity()));
-    patch.insert("start_lat".into(), J::from(first.lat.clone()));
-    patch.insert("start_lon".into(), J::from(first.lon.clone()));
-    patch.insert("end_lat".into(), J::from(last.lat.clone()));
-    patch.insert("end_lon".into(), J::from(last.lon.clone()));
-    if policy::text(trip, "ended_at").is_empty() {
+    if let (true, Some(last)) = (policy::text(trip, "ended_at").is_empty(), m.last) {
         patch.insert("ended_at".into(), J::from(last.recorded_at.clone()));
     }
     Ok(patch)
+}
+
+/// What the stored points of a trip give for one start of it.
+struct Measured<'a> {
+    analysis: track::Analysis,
+    /// The first and the last point that count.
+    first: Option<&'a Stored>,
+    last: Option<&'a Stored>,
+}
+
+impl Measured<'_> {
+    /// The distance, the checks and the start and end positions; the positions are empty when no
+    /// point counts.
+    fn patch(&self) -> Fields {
+        let mut patch = Fields::new();
+        patch.insert("distance_m".into(), J::from(self.analysis.distance_text()));
+        patch.insert("integrity".into(), J::from(self.analysis.integrity()));
+        let ends = [
+            ("start_lat", "start_lon", self.first),
+            ("end_lat", "end_lon", self.last),
+        ];
+        for (lat, lon, point) in ends {
+            patch.insert(
+                lat.into(),
+                point.map_or(J::Null, |p| J::from(p.lat.clone())),
+            );
+            patch.insert(
+                lon.into(),
+                point.map_or(J::Null, |p| J::from(p.lon.clone())),
+            );
+        }
+        patch
+    }
+}
+
+fn measure<'a>(points: &'a [Stored], started_at: &str) -> Measured<'a> {
+    let fixes: Vec<Fix> = points.iter().map(|p| p.fix).collect();
+    // A position from before the trip (a cached fix) is not part of it (5.4, `before_start`).
+    let options = Options {
+        started_at_ms: micros(started_at).map(|us| us as f64 / 1000.0),
+        ..Options::default()
+    };
+    let analysis = track::analyse(&fixes, &options);
+    let by_seq = |seq: Option<i64>| seq.and_then(|seq| points.iter().find(|p| p.seq == seq));
+    Measured {
+        first: by_seq(analysis.first.map(|f| f.seq)),
+        last: by_seq(analysis.last.map(|f| f.seq)),
+        analysis,
+    }
+}
+
+/// A trip that has ended and whose start was written again: the distance, the checks and the
+/// positions are those of its points from that start on, as `end` counts them. A trip with no
+/// stored points (its route was removed) keeps what it has. The answer is what changed.
+fn remeasure(db: &Db, id: &str, trip: &Fields) -> Result<Option<Fields>, String> {
+    let st = policy::state(trip);
+    if !matches!(st, policy::ENDED | policy::REJECTED) {
+        return Ok(None);
+    }
+    let points = stored_points(db, id)?;
+    if points.is_empty() {
+        return Ok(None);
+    }
+    let started_at = policy::text(trip, "started_at");
+    let mut patch = measure(&points, started_at).patch();
+    patch.retain(|k, v| trip.get(k).unwrap_or(&J::Null) != v);
+    if patch.is_empty()
+        || !patch
+            .get("distance_m")
+            .and_then(J::as_str)
+            .is_none_or(fits_distance)
+    {
+        return Ok(None);
+    }
+    db.apply_checked(&[Op::Patch {
+        model: policy::TRIP.into(),
+        id: id.to_string(),
+        patch: patch.clone(),
+        expect: vec![
+            ("state".into(), J::from(st)),
+            ("started_at".into(), J::from(started_at)),
+        ],
+    }])
+    .map_err(|e| match e {
+        ApplyError::Conflict { .. } => errors::coded(
+            code::STATE_CONFLICT,
+            "the trip changed while its distance was counted again; send the update again",
+        ),
+        ApplyError::Storage(e) => e,
+    })?;
+    Ok(Some(patch))
 }
 
 pub(crate) fn run(
@@ -365,15 +439,30 @@ fn clear_route(db: &Db, id: &str, trip: &Fields) -> Result<Option<Fields>, Strin
     Ok(Some(patch))
 }
 
-/// After an `update`: a trip that is private and no longer recording holds no route. This is where
-/// a driver who marks an ended or rejected trip private loses its route, in the call that marks it
-/// (under the dispatcher's lock, as the update itself); a later update finds nothing left to drop.
-/// The answer is the trip without the positions, with no points.
+/// After an `update`: a trip whose start was written is measured again (`remeasure`), and a trip
+/// that is private and no longer recording holds no route. This is where a driver who marks an
+/// ended or rejected trip private loses its route, in the call that marks it (under the
+/// dispatcher's lock, as the update itself); a later update finds nothing left to drop. The answer
+/// is then the trip without the positions, with no points.
 pub(crate) fn after_update(db: &Db, input: &Value, mut out: Value) -> Result<Value, String> {
     let id = text(input, "id");
-    let Some(trip) = db.get(policy::TRIP, &id)? else {
+    let Some(mut trip) = db.get(policy::TRIP, &id)? else {
         return Ok(out);
     };
+    if matches!(input, Value::Map(m) if m.contains_key("started_at"))
+        && let Some(patch) = remeasure(db, &id, &trip)?
+    {
+        if let Value::Map(m) = &mut out {
+            // Only where the answer shows the stored value: a masked one stays masked.
+            for (k, v) in &patch {
+                let was = Value::from_json(trip.get(k).unwrap_or(&J::Null));
+                if m.get(k) == Some(&was) {
+                    m.insert(k.clone(), Value::from_json(v));
+                }
+            }
+        }
+        trip.extend(patch);
+    }
     if policy::text(&trip, "purpose") != policy::PRIVATE
         || policy::state(&trip) == policy::RECORDING
     {
@@ -455,7 +544,39 @@ fn answer(db: &Db, who: &Who, id: &str, mut trip: Fields) -> Result<Value, Strin
 
 /// Bind the seven actions. The guards of the registry (the `from` state, visibility) and of
 /// `guards.rs` run before these.
+/// A trip ends after it starts (docs/spec/mobile.md 5.4): an `update` that writes either of the two
+/// times is refused when they would be the other way round. A model rule cannot say it, because the
+/// times are personal data, which a rule may not read.
+fn times_in_order(db: Db) -> Guard {
+    Box::new(move |_, input| {
+        let (start, end) = (text(input, "started_at"), text(input, "ended_at"));
+        if start.is_empty() && end.is_empty() {
+            return Ok(Verdict::default());
+        }
+        let Some(trip) = db.get(policy::TRIP, &text(input, "id"))? else {
+            return Ok(Verdict::default());
+        };
+        let or_stored = |given: String, k: &str| {
+            if given.is_empty() {
+                micros(policy::text(&trip, k))
+            } else {
+                micros(&given)
+            }
+        };
+        match (or_stored(start, "started_at"), or_stored(end, "ended_at")) {
+            (Some(start), Some(end)) if end < start => Err(errors::coded(
+                code::ASSERTION_FAILED,
+                "a trip ends after it starts: ended_at cannot be before started_at",
+            )),
+            _ => Ok(Verdict::default()),
+        }
+    })
+}
+
 pub fn install(d: &Dispatcher, module: &Module, db: Db, clock: Clock) {
+    // Runs after the guard of `guards.rs`, which has shown that the caller may change the trip.
+    let update = format!("{}.update", policy::TRIP);
+    d.add_guard(&module.id, &update, true, times_in_order(db.clone()));
     for action in policy::ACTIONS {
         let (db, clock) = (db.clone(), clock.clone());
         d.register_with_actor(

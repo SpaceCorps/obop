@@ -10,7 +10,9 @@
 //! commute), then `submit` the trip or `discard` it. The importer never sets `purpose`.
 //!
 //! Running it again on the same file creates nothing twice: the trip's `client_trip_id` is made
-//! from the drive's own start, end and first position.
+//! from the drive's own start, end and first position, and a drive whose trip a cut-off run left
+//! in state `recording` gets the points it lacks and is ended. The limit of bulk calls a minute is
+//! waited out. `--since` and the listed dates are days of the platform time zone (`OBOP_ZONE`, D72).
 
 mod parse;
 #[cfg(test)]
@@ -18,12 +20,15 @@ mod tests;
 
 use super::{Exit, Opts, call_failure, fail, open_app, principal, refused_answer};
 use obop_commands::{CallError, Principal, Surface, Value, Vault, errors};
-use obop_values::Instant;
+use obop_values::{Instant, Zone, Zones};
 use parse::Trip;
 use sha2::{Digest, Sha256};
 
 /// Points per `bulk_create` call; the command takes at most 1,000 rows.
 const CHUNK: usize = 500;
+
+/// What the refusal of the limit of bulk calls a minute says (`bulk_create`, D70).
+const RATE_LIMIT_TEXT: &str = "too many bulk imports";
 
 pub struct Args<'a> {
     pub file: &'a str,
@@ -81,9 +86,10 @@ pub(crate) fn client_trip_id(t: &Trip) -> String {
     )
 }
 
-fn date_of(us: i64) -> String {
+/// The day of the platform time zone an instant falls on (D72).
+fn date_of(zone: &Zone, us: i64) -> String {
     Instant::from_micros(us)
-        .map(|i| i.canonical()[..10].to_string())
+        .map(|i| zone.date_text(i))
         .unwrap_or_default()
 }
 
@@ -122,7 +128,94 @@ fn step(
     }
 }
 
-/// Create one trip with its points and end it. `Ok(false)` when the trip was already imported.
+/// A bulk call, made again after a minute while the limit of bulk calls a minute refuses it. A
+/// drive costs two calls or more, so a long file meets the limit again and again.
+fn bulk_step(
+    app: &crate::app::App,
+    p: &Principal,
+    id: &str,
+    input: Value,
+) -> Result<Value, std::process::ExitCode> {
+    for _ in 0..30 {
+        let (result, seen) = errors::requested(|| {
+            app.dispatcher
+                .call(Surface::Cli, p, &mut Vault::new(), id, &input)
+        });
+        match result {
+            Err(CallError::Handler(m)) if m.contains(RATE_LIMIT_TEXT) => {
+                eprintln!(
+                    "bulk import rate limit reached; waiting 61 seconds (OBOP_BULK_PER_MINUTE)"
+                );
+                std::thread::sleep(std::time::Duration::from_secs(61));
+            }
+            Ok(r) if refused_answer(&seen).is_none() => return Ok(r.value),
+            // Any other refusal is reported as `step` reports it, by asking once more.
+            _ => break,
+        }
+    }
+    step(app, p, id, input)
+}
+
+/// The caller's trip of this drive as an earlier run left it: its id, its state and the highest
+/// seq of its points.
+fn found(
+    app: &crate::app::App,
+    p: &Principal,
+    cid: &str,
+) -> Result<Option<(String, String, i64)>, std::process::ExitCode> {
+    let eq = |field: &str, value: &str| {
+        Value::map([
+            ("field", Value::text(field)),
+            ("op", Value::text("eq")),
+            ("value", Value::text(value)),
+        ])
+    };
+    let driver = obop_commands::account_of(&p.id);
+    let filter = Value::List(vec![eq("client_trip_id", cid), eq("driver", driver)]);
+    let rows = step(
+        app,
+        p,
+        "mileage_trip.search",
+        Value::map([("filter", filter)]),
+    )?;
+    let Value::Map(rows) = rows else {
+        return Ok(None);
+    };
+    let id = match rows.get("rows") {
+        Some(Value::List(l)) => l.iter().find_map(|r| match r {
+            Value::Map(r) => match r.get("id") {
+                Some(Value::Text(id)) => Some(id.clone()),
+                _ => None,
+            },
+            _ => None,
+        }),
+        _ => None,
+    };
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let trip = step(
+        app,
+        p,
+        "mileage_trip.get",
+        Value::map([("id", Value::text(&id))]),
+    )?;
+    let Value::Map(trip) = trip else {
+        return Ok(None);
+    };
+    let state = match trip.get("state") {
+        Some(Value::Text(s)) => s.clone(),
+        _ => String::new(),
+    };
+    let max_seq = match trip.get("max_seq") {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    };
+    Ok(Some((id, state, max_seq)))
+}
+
+/// Create one trip with its points and end it, or finish the one a cut-off run left. `Ok(false)`
+/// when the drive was imported before.
 fn import_one(
     app: &crate::app::App,
     p: &Principal,
@@ -130,51 +223,19 @@ fn import_one(
     vehicle: Option<&str>,
 ) -> Result<bool, std::process::ExitCode> {
     let cid = client_trip_id(t);
-    let mut row = vec![
-        ("client_trip_id", Value::text(&cid)),
-        (
-            "started_at",
-            Value::Text(canonical(t.started_us).map_err(|m| fail(&format!("error: {m}")))?),
-        ),
-        (
-            "ended_at",
-            Value::Text(canonical(t.ended_us).map_err(|m| fail(&format!("error: {m}")))?),
-        ),
-    ];
-    if let Some(v) = vehicle {
-        row.push(("vehicle", Value::text(v)));
-    }
-    let row = Value::Map(row.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
-    let made = step(
-        app,
-        p,
-        "mileage_trip.bulk_create",
-        Value::map([
-            ("rows", Value::List(vec![row])),
-            ("mode", Value::text("partial")),
-            ("idempotency_key", Value::text(&format!("timeline:{cid}"))),
-        ]),
-    )?;
-    let id = match &made {
-        Value::Map(m) => match m.get("ids") {
-            Some(Value::List(l)) => l.iter().find_map(|v| match v {
-                Value::Text(s) => Some(s.clone()),
-                _ => None,
-            }),
-            _ => None,
+    let (id, stored) = match found(app, p, &cid)? {
+        Some((id, state, max_seq)) if state == "recording" => (id, max_seq),
+        Some(_) => return Ok(false),
+        None => match create_trip(app, p, t, vehicle, &cid)? {
+            Some(id) => (id, 0),
+            None => return Ok(false),
         },
-        _ => None,
-    };
-    // The drive is there already, from an earlier run: either the call is answered from the stored
-    // answer of the same key (`replayed`), or the module's own uniqueness rule on `client_trip_id`
-    // refused the row and no id came back. A run that was cut off between creating a trip and
-    // ending it leaves that trip in state `recording`; an administrator discards it
-    // (`mileage_trip.discard_stuck`) and the next run imports the drive again.
-    let replayed = matches!(&made, Value::Map(m) if m.get("replayed") == Some(&Value::Bool(true)));
-    let Some(id) = id.filter(|_| !replayed) else {
-        return Ok(false);
     };
     for (n, chunk) in t.fixes.chunks(CHUNK).enumerate() {
+        // A chunk is stored whole or not at all, so the highest seq says which ones are there.
+        if (n * CHUNK + chunk.len()) as i64 <= stored {
+            continue;
+        }
         let rows: Vec<Value> = chunk
             .iter()
             .enumerate()
@@ -189,7 +250,7 @@ fn import_one(
             })
             .collect::<Result<_, String>>()
             .map_err(|m| fail(&format!("error: {m}")))?;
-        step(
+        bulk_step(
             app,
             p,
             "mileage_point.bulk_create",
@@ -216,15 +277,62 @@ fn import_one(
     Ok(true)
 }
 
+/// The trip of one drive, in state `recording`; `None` when the module's uniqueness rule on
+/// `client_trip_id` says it is there already.
+fn create_trip(
+    app: &crate::app::App,
+    p: &Principal,
+    t: &Trip,
+    vehicle: Option<&str>,
+    cid: &str,
+) -> Result<Option<String>, std::process::ExitCode> {
+    let mut row = vec![
+        ("client_trip_id", Value::text(cid)),
+        (
+            "started_at",
+            Value::Text(canonical(t.started_us).map_err(|m| fail(&format!("error: {m}")))?),
+        ),
+        (
+            "ended_at",
+            Value::Text(canonical(t.ended_us).map_err(|m| fail(&format!("error: {m}")))?),
+        ),
+    ];
+    if let Some(v) = vehicle {
+        row.push(("vehicle", Value::text(v)));
+    }
+    let row = Value::Map(row.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    let made = bulk_step(
+        app,
+        p,
+        "mileage_trip.bulk_create",
+        Value::map([
+            ("rows", Value::List(vec![row])),
+            ("mode", Value::text("partial")),
+            ("idempotency_key", Value::text(&format!("timeline:{cid}"))),
+        ]),
+    )?;
+    Ok(match &made {
+        Value::Map(m) => match m.get("ids") {
+            Some(Value::List(l)) => l.iter().find_map(|v| match v {
+                Value::Text(s) => Some(s.clone()),
+                _ => None,
+            }),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
 pub fn run_cli(o: &Opts, a: &Args) -> Exit {
     let text = std::fs::read_to_string(a.file)
         .map_err(|e| fail(&format!("cannot read {}: {e}", a.file)))?;
     let mut trips = parse::parse(&text).map_err(|e| fail(&format!("error: {}: {e}", a.file)))?;
+    let zones = Zones::from_env().map_err(|e| fail(&format!("error: {e}")))?;
+    let zone = zones.platform();
     if let Some(since) = a.since {
-        let from = Instant::parse(&format!("{since}T00:00:00Z"))
-            .map_err(|_| fail("error: --since needs a date like 2026-10-21"))?
-            .micros();
-        trips.retain(|t| t.started_us >= from);
+        Instant::parse(&format!("{since}T00:00:00Z"))
+            .map_err(|_| fail("error: --since needs a date like 2026-10-21"))?;
+        trips.retain(|t| date_of(zone, t.started_us).as_str() >= since);
     }
     if trips.is_empty() {
         println!("no drives found in {}", a.file);
@@ -254,7 +362,7 @@ pub fn run_cli(o: &Opts, a: &Args) -> Exit {
         println!(
             "  {:>3}  {}  {} km  ({} points{}{})",
             i + 1,
-            date_of(t.started_us),
+            date_of(zone, t.started_us),
             km(*d),
             t.fixes.len(),
             google,
