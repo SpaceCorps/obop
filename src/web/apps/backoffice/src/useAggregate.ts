@@ -142,6 +142,15 @@ export async function fetchReport(
     if ("error" in r) return r;
     return { groups: r.groups, total: r.total, splitValues: [], unsplit: false };
   }
+  if (by.some((g) => g.field === split && !g.bucket)) {
+    // The split field is a dimension already (the server refuses it twice): each group says its
+    // value in its key.
+    const r = await aggregate(token, q.model, { filter, group_by: by, measures });
+    if ("error" in r) return r;
+    const groups = r.groups.map((g) => ({ ...g, split: g.key[split] ?? null }));
+    const splitValues = [...new Set(groups.map((g) => g.split))];
+    return { groups, total: r.total, splitValues, unsplit: false };
+  }
   if (by.length < 2) {
     const r = await aggregate(token, q.model, {
       filter,
