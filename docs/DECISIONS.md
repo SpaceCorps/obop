@@ -2449,6 +2449,14 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `views/ListView.test.tsx`, `views/kanbanQuickCurrency.test.tsx` and `views/PivotView.test.tsx` in the back office.
 
+*9. A new time entry is billable unless it is switched off.* From `timesheets` 0.4.4 `billable` has the default true, on every surface, the week grid included, and the quick form asks. Entries made before keep what they say; an approved one that is not marked billable stays unbilled.
+
+**Tests.** `crates/obop/tests/workflows/time_billing_tests.rs` (`a_new_entry_is_billable_unless_it_says_otherwise`).
+
+*10. Lists of money open without what is not owed.* Expense claims open without the refused ones (`expenses` 0.6.0) and vehicle services without the cancelled ones (`fleet` 0.3.6), so their totals and reports leave them out. The person can take the filter off; a `list` or `search` call is not narrowed.
+
+**Tests.** `crates/obop/tests/workflows/expense_policy_tests.rs` (`claims_and_services_open_without_refused_and_cancelled_ones`).
+
 ## 3. Contradiction rulings
 
 | # | Topic | Ruling | Authority | Status |
