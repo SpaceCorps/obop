@@ -225,6 +225,51 @@ enum ByHand {
     Elsewhere,
 }
 
+fn input_text(input: &Value, field: &str) -> Option<String> {
+    match input {
+        Value::Map(m) => match m.get(field) {
+            Some(Value::Text(t)) => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the write gives one of `fields` another value than the record has. A field that is
+/// empty both ways (absent, null or "") is not changed.
+fn changes(input: &Value, stored: &Fields, fields: &[&str]) -> bool {
+    let Value::Map(m) = input else {
+        return false;
+    };
+    let empty = |v: &J| v.is_null() || v.as_str() == Some("");
+    fields.iter().any(|f| {
+        m.get(*f).is_some_and(|v| {
+            let (v, was) = (v.to_json(), stored.get(*f).cloned().unwrap_or(J::Null));
+            v != was && !(empty(&v) && empty(&was))
+        })
+    })
+}
+
+/// The orders the rows of a `bulk_create` of lines name (`rows` or `csv`).
+fn orders_named(input: &Value) -> Vec<String> {
+    let Value::Map(m) = input else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
+    if let Some(Value::List(rows)) = m.get("rows") {
+        ids.extend(rows.iter().filter_map(|r| input_text(r, "order_id")));
+    }
+    if let Some(Value::Text(text)) = m.get("csv")
+        && let Ok(table) = obop_commands::csv::parse(text.as_bytes(), obop_commands::csv::MAX_ROWS)
+        && let Some(at) = table.headers.iter().position(|h| h == "order_id")
+    {
+        ids.extend(table.rows.iter().filter_map(|r| r.get(at).cloned()));
+    }
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
 /// A refusal in the language of the request (D52), for the texts staff see.
 fn say(texts: [&str; 7]) -> String {
     let lang = obop_commands::locale::language().unwrap_or("en");
@@ -668,20 +713,23 @@ impl Payments {
             if text(&l, "order_id") != order_id {
                 continue;
             }
-            let (listing, qty) = (
-                text(&l, "listing_id").to_string(),
-                l.get("quantity").and_then(J::as_i64).unwrap_or(0),
-            );
+            let listing = text(&l, "listing_id").to_string();
+            // What the checkout took is written on the line; a line from before that is read as it
+            // is now, with the listing's present policy.
+            let taken = l.get("reserved_quantity").and_then(J::as_i64);
+            let qty = taken.unwrap_or_else(|| l.get("quantity").and_then(J::as_i64).unwrap_or(0));
             if listing.is_empty() || qty <= 0 {
                 continue;
             }
             let Some(rec) = self.backend.get(LISTING, &listing)? else {
                 continue;
             };
-            if matches!(
-                text(&rec, "stock_policy"),
-                "block_when_out" | "allow_backorder"
-            ) {
+            if taken.is_some()
+                || matches!(
+                    text(&rec, "stock_policy"),
+                    "block_when_out" | "allow_backorder"
+                )
+            {
                 ops.push(Op::add(LISTING, &listing, "stock_quantity", qty));
             }
         }
@@ -981,6 +1029,137 @@ impl Payments {
 
     /// Wrap the order actions that touch money or stock. Call once after the dispatcher exists;
     /// the wrappers stay in place when the ecommerce package is installed, removed or updated.
+    /// Whether the shop placed this order: the checkout writes `placed_on`, which nobody types.
+    fn placed(&self, order_id: &str) -> Result<bool, String> {
+        Ok(self
+            .order(order_id)?
+            .is_some_and(|o| !text(&o, "placed_on").is_empty()))
+    }
+
+    /// The stored record a write of `model` names by id, if there is one.
+    fn stored(&self, model: &str, input: &Value) -> Result<Option<Fields>, String> {
+        match input_text(input, "id") {
+            Some(id) => Ok(self.backend.get(model, &id)?),
+            None => Ok(None),
+        }
+    }
+
+    /// The totals of an order the shop placed were computed once and are what the buyer pays: what
+    /// they are made of is not typed over afterwards (D61).
+    fn check_placed_order(&self, input: &Value) -> Result<(), String> {
+        let Some(o) = self.stored(ORDER, input)? else {
+            return Ok(());
+        };
+        if !text(&o, "placed_on").is_empty()
+            && changes(
+                input,
+                &o,
+                &["shipping_method_id", "country", "total", "currency"],
+            )
+        {
+            return Err(say([
+                "This order was placed in the shop: its delivery, country, total and currency cannot be changed. Cancel or refund it and place a new one.",
+                "Diese Bestellung wurde im Shop aufgegeben: Versandart, Land, Summe und Währung lassen sich nicht ändern. Stornieren oder erstatten Sie sie und legen Sie eine neue an.",
+                "Cette commande a été passée dans la boutique : livraison, pays, total et devise ne peuvent pas être modifiés. Annulez-la ou remboursez-la et passez-en une nouvelle.",
+                "To zamówienie złożono w sklepie: nie można zmienić dostawy, kraju, kwoty ani waluty. Anuluj je lub zwróć pieniądze i złóż nowe.",
+                "Tämä tilaus tehtiin verkkokaupassa: toimitusta, maata, summaa ja valuuttaa ei voi muuttaa. Peruuta tai hyvitä se ja tee uusi.",
+                "Ordern lades i butiken: leveranssätt, land, summa och valuta kan inte ändras. Avbryt eller återbetala den och lägg en ny.",
+                "Este pedido se hizo en la tienda: no se pueden cambiar el envío, el país, el total ni la moneda. Anúlalo o reembólsalo y haz uno nuevo.",
+            ]));
+        }
+        Ok(())
+    }
+
+    /// The lines of an order the shop placed stay as they were ordered.
+    fn check_placed_lines(&self, command: &str, input: &Value) -> Result<(), String> {
+        const MONEY: [&str; 11] = [
+            "order_id",
+            "listing_id",
+            "product_id",
+            "quantity",
+            "unit_price",
+            "subtotal",
+            "discount_amount",
+            "tax_name",
+            "tax_rate_bp",
+            "tax_amount",
+            "reserved_quantity",
+        ];
+        let line = self.stored(LINE, input)?;
+        let refused = match command {
+            "create" => match input_text(input, "order_id") {
+                Some(o) => self.placed(&o)?,
+                None => false,
+            },
+            "bulk_create" => {
+                let mut any = false;
+                for o in orders_named(input) {
+                    any |= self.placed(&o)?;
+                }
+                any
+            }
+            "delete" => match &line {
+                Some(l) => self.placed(text(l, "order_id"))?,
+                None => false,
+            },
+            _ => match &line {
+                Some(l) if changes(input, l, &MONEY) => {
+                    self.placed(text(l, "order_id"))?
+                        || match input_text(input, "order_id") {
+                            Some(o) => self.placed(&o)?,
+                            None => false,
+                        }
+                }
+                _ => false,
+            },
+        };
+        if refused {
+            return Err(say([
+                "This order was placed in the shop: its lines cannot be changed. Cancel or refund it and place a new one.",
+                "Diese Bestellung wurde im Shop aufgegeben: Ihre Positionen lassen sich nicht ändern. Stornieren oder erstatten Sie sie und legen Sie eine neue an.",
+                "Cette commande a été passée dans la boutique : ses lignes ne peuvent pas être modifiées. Annulez-la ou remboursez-la et passez-en une nouvelle.",
+                "To zamówienie złożono w sklepie: nie można zmieniać jego pozycji. Anuluj je lub zwróć pieniądze i złóż nowe.",
+                "Tämä tilaus tehtiin verkkokaupassa: sen rivejä ei voi muuttaa. Peruuta tai hyvitä se ja tee uusi.",
+                "Ordern lades i butiken: raderna kan inte ändras. Avbryt eller återbetala den och lägg en ny.",
+                "Este pedido se hizo en la tienda: no se pueden cambiar sus líneas. Anúlalo o reembólsalo y haz uno nuevo.",
+            ]));
+        }
+        Ok(())
+    }
+
+    /// What a payment says it is for, and how much, is what the provider was asked: it is written
+    /// once. What was returned is written by the server too, except on a payment taken by hand,
+    /// where staff write down a refund made at the bank.
+    fn check_payment_edit(&self, input: &Value) -> Result<(), String> {
+        const FIXED: [&str; 7] = [
+            "order_id",
+            "provider",
+            "external_id",
+            "checkout_url",
+            "amount",
+            "currency",
+            "event_ids",
+        ];
+        const RETURNED: [&str; 2] = ["refund_id", "refunded_amount"];
+        match self.stored(PAYMENT, input)? {
+            Some(p)
+                if changes(input, &p, &FIXED)
+                    || (text(&p, "provider") != "manual" && changes(input, &p, &RETURNED)) =>
+            {
+                Err(say([
+                    "A payment's order, provider, reference, amounts and currency cannot be changed after it is created. Cancel it and record a new one.",
+                    "Bestellung, Anbieter, Referenz, Beträge und Währung einer Zahlung lassen sich nach dem Anlegen nicht ändern. Brechen Sie sie ab und erfassen Sie eine neue.",
+                    "La commande, le prestataire, la référence, les montants et la devise d’un paiement ne peuvent pas être modifiés après sa création. Annulez-le et enregistrez-en un nouveau.",
+                    "Zamówienia, dostawcy, numeru, kwot ani waluty płatności nie można zmienić po jej utworzeniu. Anuluj ją i zapisz nową.",
+                    "Maksun tilausta, palveluntarjoajaa, viitettä, summia ja valuuttaa ei voi muuttaa luomisen jälkeen. Peruuta se ja kirjaa uusi.",
+                    "En betalnings order, leverantör, referens, belopp och valuta kan inte ändras efter att den skapats. Avbryt den och registrera en ny.",
+                    "El pedido, el proveedor, la referencia, los importes y la moneda de un pago no se pueden cambiar después de crearlo. Anúlalo y registra uno nuevo.",
+                ]))
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn install(self: &Arc<Self>) {
         let order_id = |i: &Value| match i {
             Value::Map(m) => match m.get("id") {
@@ -1038,6 +1217,25 @@ impl Payments {
         );
         // Marked paid by hand (a bank transfer arrived): Stripe is asked first whether the buyer
         // paid there, then the payment record follows.
+        // What a placed order and a payment are made of is not typed over. Screens stay when the
+        // package is installed again, and they refuse the bulk writes that would skip them.
+        let me = self.clone();
+        d.screen(
+            "ecommerce_order.update",
+            Box::new(move |_, input| me.check_placed_order(input).map(|()| None)),
+        );
+        for command in ["create", "bulk_create", "update", "delete"] {
+            let me = self.clone();
+            d.screen(
+                &format!("ecommerce_order_line.{command}"),
+                Box::new(move |_, input| me.check_placed_lines(command, input).map(|()| None)),
+            );
+        }
+        let me = self.clone();
+        d.screen(
+            "ecommerce_payment.update",
+            Box::new(move |_, input| me.check_payment_edit(input).map(|()| None)),
+        );
         let me = self.clone();
         d.around(
             "ecommerce_order.mark_paid",

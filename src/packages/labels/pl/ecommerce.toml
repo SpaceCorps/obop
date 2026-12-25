@@ -488,6 +488,10 @@ fake = "Demo (bez pieniędzy)"
 label = "Rabat"
 description = "Część rabatu zamówienia przypadająca na tę pozycję (w najmniejszych jednostkach waluty)"
 
+[labels.pl.model.ecommerce_order_line.field.reserved_quantity]
+label = "Pobrane z magazynu"
+description = "Jednostki pobrane przez sklep z magazynu dla tej pozycji w chwili złożenia zamówienia; anulowane lub nieopłacone zamówienie oddaje dokładnie te"
+
 [labels.pl.model.ecommerce_order_line.field.tax_name]
 label = "Nazwa podatku"
 description = "Nazwa podatku naliczonego od tej pozycji"

@@ -488,6 +488,10 @@ fake = "Demostración (sin dinero)"
 label = "Descuento"
 description = "Parte del descuento del pedido que corresponde a esta línea (en la unidad mínima de la moneda)"
 
+[labels.es.model.ecommerce_order_line.field.reserved_quantity]
+label = "Retirado del stock"
+description = "Unidades que la tienda retiró del stock para esta línea al hacer el pedido; un pedido anulado o no pagado devuelve exactamente estas"
+
 [labels.es.model.ecommerce_order_line.field.tax_name]
 label = "Impuesto"
 description = "Nombre del impuesto aplicado a esta línea"

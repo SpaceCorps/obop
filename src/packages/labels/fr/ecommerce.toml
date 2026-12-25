@@ -488,6 +488,10 @@ fake = "Démo (aucun argent)"
 label = "Réduction"
 description = "Part de la réduction de la commande qui revient à cette ligne (dans la plus petite unité de la devise)"
 
+[labels.fr.model.ecommerce_order_line.field.reserved_quantity]
+label = "Retiré du stock"
+description = "Unités que la boutique a retirées du stock pour cette ligne au moment de la commande ; une commande annulée ou impayée rend exactement celles-ci"
+
 [labels.fr.model.ecommerce_order_line.field.tax_name]
 label = "Taxe"
 description = "Nom de la taxe appliquée à cette ligne"

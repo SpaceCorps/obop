@@ -1247,6 +1247,11 @@ impl Site {
                 ("discount_amount".to_string(), Value::Int(l.out.discount)),
                 ("tax_amount".to_string(), Value::Int(l.out.tax)),
                 ("tax_rate_bp".to_string(), Value::Int(l.out.tax_bp)),
+                // What this order takes from stock, so that exactly that goes back.
+                (
+                    "reserved_quantity".to_string(),
+                    Value::Int(if l.tracked == Tracked::No { 0 } else { l.qty }),
+                ),
             ]);
             if !l.out.tax_name.is_empty() {
                 server.insert("tax_name".into(), Value::text(&l.out.tax_name));

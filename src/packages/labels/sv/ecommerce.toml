@@ -488,6 +488,10 @@ fake = "Demo (inga pengar)"
 label = "Rabatt"
 description = "Den del av orderns rabatt som faller på den här raden (valutans minsta enhet)"
 
+[labels.sv.model.ecommerce_order_line.field.reserved_quantity]
+label = "Tagna ur lagret"
+description = "Enheter som butiken tog ur lagret för den här raden när ordern lades; en avbruten eller obetald order lämnar tillbaka just dessa"
+
 [labels.sv.model.ecommerce_order_line.field.tax_name]
 label = "Momsens namn"
 description = "Namnet på momsen som tillämpas på den här raden"

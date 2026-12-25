@@ -488,6 +488,10 @@ fake = "Esittely (ei rahaa)"
 label = "Alennus"
 description = "Tämän rivin osuus tilauksen alennuksesta (valuutan pienimmässä yksikössä)"
 
+[labels.fi.model.ecommerce_order_line.field.reserved_quantity]
+label = "Varastosta otettu"
+description = "Yksiköt, jotka kauppa otti varastosta tälle riville tilausta tehtäessä; peruttu tai maksamaton tilaus palauttaa juuri nämä"
+
 [labels.fi.model.ecommerce_order_line.field.tax_name]
 label = "Veron nimi"
 description = "Tälle riville sovelletun veron nimi"

@@ -12,7 +12,7 @@ keywords = ["shop", "orders", "storefront"]
 categories = ["sales"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "0.7.0: delivery prices, free-delivery limits and the values and minimums of discount codes are amounts of the shop's currency and are never applied to a cart in another one; order lines are shown in their order's currency. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact."
+changelog = "0.7.0: delivery prices, free-delivery limits and the values and minimums of discount codes are amounts of the shop's currency and are never applied to a cart in another one; order lines are shown in their order's currency and record the units taken from stock, so that a cancelled order gives back exactly those; the lines, delivery method, country, total and currency of a placed order and the figures of a payment are no longer typed over. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact."
 home = "ecommerce_order"
 
 [module.dependencies]
@@ -994,6 +994,15 @@ write_group = "ecommerce.user"
   kind = "money"
   [model.field.ui]
   currency_from = "order_id.currency"
+
+  [[model.field]]
+  name = "reserved_quantity"
+  description = "Units the shop took from stock for this line when the order was placed; a cancelled or unpaid order gives back exactly these"
+  class = "none"
+  kind = "number"
+  readonly = true
+  [model.field.ui]
+  aggregate = "none"
 
   [[model.field]]
   name = "tax_name"
