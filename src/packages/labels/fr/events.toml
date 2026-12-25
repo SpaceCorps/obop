@@ -217,3 +217,13 @@ label = "Annuler"
 description = "Annule l’inscription d’un participant attendu"
 confirm = "Annuler cette inscription ?"
 done = "Inscription annulée"
+
+[labels.fr.model.events_programme_item.field.event_state]
+label = "Statut de l’événement"
+description = "Statut de l’événement auquel appartient l’élément ; les éléments d’un événement annulé n’occupent plus aucun espace"
+
+[labels.fr.model.events_programme_item.field.event_state.options]
+draft = "Brouillon"
+announced = "Annoncé"
+done = "Terminé"
+cancelled = "Annulé"
