@@ -5,6 +5,7 @@ mod bank;
 mod booking;
 mod credit;
 mod currency;
+mod dates;
 mod orders;
 mod periods;
 mod prices;

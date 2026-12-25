@@ -37,7 +37,7 @@ description = "Numéro d’une série annuelle sans rupture, par exemple INV-202
 
 [labels.fr.model.invoice.field.issue_date]
 label = "Date d’émission"
-description = "Date d’émission de la facture (AAAA-MM-JJ)"
+description = "Date d’émission de la facture (AAAA-MM-JJ) ; si elle est vide, la validation met la date du jour"
 
 [labels.fr.model.invoice.field.due_date]
 label = "Date d’échéance"

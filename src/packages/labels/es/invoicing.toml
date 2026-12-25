@@ -37,7 +37,7 @@ description = "Número de una serie anual correlativa, como INV-2026-00042; se a
 
 [labels.es.model.invoice.field.issue_date]
 label = "Fecha de emisión"
-description = "Fecha en que se emite la factura (AAAA-MM-DD)"
+description = "Fecha en que se emite la factura (AAAA-MM-DD); si está vacía, al contabilizarla se pone la de hoy"
 
 [labels.es.model.invoice.field.due_date]
 label = "Fecha de vencimiento"

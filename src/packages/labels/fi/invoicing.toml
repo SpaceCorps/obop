@@ -37,7 +37,7 @@ description = "Laskun numero vuosittaisesta aukottomasta sarjasta, esimerkiksi I
 
 [labels.fi.model.invoice.field.issue_date]
 label = "Laskun päivä"
-description = "Laskun antamispäivä (VVVV-KK-PP)"
+description = "Laskun antamispäivä (VVVV-KK-PP); jos se on tyhjä, kirjaaminen asettaa kuluvan päivän"
 
 [labels.fi.model.invoice.field.due_date]
 label = "Eräpäivä"

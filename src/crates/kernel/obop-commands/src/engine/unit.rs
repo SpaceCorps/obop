@@ -10,6 +10,7 @@
 use obop_registry::ModelDef;
 use obop_registry::rules::MAX_EFFECT_RECORDS;
 use obop_storage::{Backend, Fields, Op, unique_matches};
+use obop_values::Zones;
 use serde_json::Value as J;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -185,6 +186,9 @@ pub(crate) struct Unit<'a> {
     /// The definitions of the models, when the unit checks the immutability guards (D77): every
     /// unit the engine starts does (`Engine::unit`).
     guards: Option<DefLook<'a>>,
+    /// The time zones of the instance (D72), for the calendar of a sequence number: every unit
+    /// the engine starts has them (`Engine::unit`).
+    zones: Option<Arc<Zones>>,
     /// The actions the unit runs, as (model, id, action): the tickets that let a frozen record
     /// leave along an `exit_to` edge (D77 Decision 3).
     tickets: Vec<(String, String, &'static str)>,
@@ -208,6 +212,7 @@ impl<'a> Unit<'a> {
             keyed: RefCell::new(HashMap::new()),
             prefetched: RefCell::new(HashMap::new()),
             guards: None,
+            zones: None,
             tickets: Vec::new(),
             #[cfg(test)]
             examined: std::cell::Cell::new(0),
@@ -246,6 +251,17 @@ impl<'a> Unit<'a> {
     pub fn guarded(mut self, look: DefLook<'a>) -> Self {
         self.guards = Some(look);
         self
+    }
+
+    /// This unit, numbering by the calendar of the platform zone of `zones`.
+    pub fn in_zones(mut self, zones: Arc<Zones>) -> Self {
+        self.zones = Some(zones);
+        self
+    }
+
+    /// The zones the unit was started with.
+    pub fn zones(&self) -> Option<&Zones> {
+        self.zones.as_deref()
     }
 
     /// Stop here without committing: everything the unit has done so far, for another handler to

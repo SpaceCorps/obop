@@ -128,17 +128,22 @@ impl Engine {
     /// added in this one place later and no handler changes (K18).
     /// It checks the immutability guards of D77 before every write.
     pub fn unit(&self) -> unit::Unit<'_> {
-        unit::Unit::new(self.backend()).guarded(self.def_look())
+        self.ready(unit::Unit::new(self.backend()))
     }
 
     /// As `unit`, with another cap on the records the unit may touch (bulk work).
     pub fn unit_with_cap(&self, cap: usize) -> unit::Unit<'_> {
-        unit::Unit::with_cap(self.backend(), cap).guarded(self.def_look())
+        self.ready(unit::Unit::with_cap(self.backend(), cap))
     }
 
     /// As `unit`, with no cap (sequence and counter work that is bounded by its own rules).
     pub fn unit_unbounded(&self) -> unit::Unit<'_> {
-        unit::Unit::unbounded(self.backend()).guarded(self.def_look())
+        self.ready(unit::Unit::unbounded(self.backend()))
+    }
+
+    /// What every unit of this engine knows: the guards of D77 and the platform zone of D72.
+    fn ready<'a>(&'a self, unit: unit::Unit<'a>) -> unit::Unit<'a> {
+        unit.guarded(self.def_look()).in_zones(self.zones())
     }
 
     fn def_look(&self) -> unit::DefLook<'_> {

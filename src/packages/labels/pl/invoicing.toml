@@ -37,7 +37,7 @@ description = "Numer z rocznej numeracji ciągłej, np. INV-2026-00042, nadawany
 
 [labels.pl.model.invoice.field.issue_date]
 label = "Data wystawienia"
-description = "Data wystawienia faktury (RRRR-MM-DD)"
+description = "Data wystawienia faktury (RRRR-MM-DD); pustą przy wystawianiu zastępuje dzisiejsza data"
 
 [labels.pl.model.invoice.field.due_date]
 label = "Termin płatności"

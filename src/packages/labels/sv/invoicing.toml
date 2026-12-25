@@ -37,7 +37,7 @@ description = "Nummer ur en obruten årlig nummerserie, till exempel INV-2026-00
 
 [labels.sv.model.invoice.field.issue_date]
 label = "Fakturadatum"
-description = "Datum då fakturan utfärdas (ÅÅÅÅ-MM-DD)"
+description = "Datum då fakturan utfärdas (ÅÅÅÅ-MM-DD); är fältet tomt sätts dagens datum när fakturan utfärdas"
 
 [labels.sv.model.invoice.field.due_date]
 label = "Förfallodatum"

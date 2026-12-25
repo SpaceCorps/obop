@@ -1091,7 +1091,7 @@
             "type": "string"
           },
           "issue_date": {
-            "description": "Date the invoice is issued (YYYY-MM-DD)",
+            "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
             "format": "date",
             "type": "string"
           },
@@ -17458,7 +17458,7 @@
                           "type": "string"
                         },
                         "issue_date": {
-                          "description": "Date the invoice is issued (YYYY-MM-DD)",
+                          "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                           "format": "date",
                           "type": "string"
                         },
@@ -17950,7 +17950,7 @@
                           "type": "string"
                         },
                         "issue_date": {
-                          "description": "Date the invoice is issued (YYYY-MM-DD)",
+                          "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                           "format": "date",
                           "type": "string"
                         },
@@ -18321,7 +18321,7 @@
                     "type": "string"
                   },
                   "issue_date": {
-                    "description": "Date the invoice is issued (YYYY-MM-DD)",
+                    "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                     "format": "date",
                     "type": "string"
                   },
@@ -19304,7 +19304,7 @@
                     "type": "string"
                   },
                   "issue_date": {
-                    "description": "Date the invoice is issued (YYYY-MM-DD)",
+                    "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                     "format": "date",
                     "type": "string"
                   },

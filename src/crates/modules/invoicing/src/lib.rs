@@ -6,7 +6,8 @@
 
 use obop_commands::{Dispatcher, Principal, Store, Value, Verdict};
 use obop_registry::{
-    CommandDef, FieldDef as F, FieldKind, Guard, ModelDef, ModelUi, Module, ModuleMeta, Reset,
+    CommandDef, Effect, FieldDef as F, FieldKind, Guard, ModelDef, ModelUi, Module, ModuleMeta,
+    Reset,
 };
 use obop_types::DataClass::None as NoClass;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -86,7 +87,7 @@ pub fn module() -> Module {
                     .assign_on("post"),
                     F::new(
                         "issue_date",
-                        "Date the invoice is issued (YYYY-MM-DD)",
+                        "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                         NoClass,
                         false,
                         "invoicing.user",
@@ -126,9 +127,17 @@ pub fn module() -> Module {
                         "total_minor != 0",
                         "Add at least one line with an amount before posting the invoice (a credit invoice has a negative total).",
                     )
+                    // An invoice without an issue date gets the day it is posted (below), so a
+                    // due date is not before that day either.
                     .assertion_msg(
-                        "!is_set(due_date) || !is_set(issue_date) || due_date >= issue_date",
+                        "!is_set(due_date) || if(is_set(issue_date), due_date >= issue_date, due_date >= now())",
                         "Set a due date on or after the issue date before posting the invoice.",
+                    )
+                    // The date of issue is part of an invoice, and a posted one is frozen: it is
+                    // set now or never.
+                    .effect(
+                        Effect::set_self("invoice", &[("issue_date", "$today")])
+                            .when("!is_set(issue_date)"),
                     )
                     .approval()
                     .primary()

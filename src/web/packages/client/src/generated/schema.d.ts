@@ -6525,7 +6525,7 @@ export interface components {
             due_date?: string;
             /**
              * Format: date
-             * @description Date the invoice is issued (YYYY-MM-DD)
+             * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
              */
             issue_date?: string;
             /** @description Number from a gapless yearly series, such as INV-2026-00042, assigned when posted (a number the system assigns; read-only) */
@@ -15725,7 +15725,7 @@ export interface operations {
                         due_date?: string;
                         /**
                          * Format: date
-                         * @description Date the invoice is issued (YYYY-MM-DD)
+                         * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                          */
                         issue_date?: string;
                         /** @description Our reference printed on the invoice (Var referens), free text */
@@ -15962,7 +15962,7 @@ export interface operations {
                         id?: string;
                         /**
                          * Format: date
-                         * @description Date the invoice is issued (YYYY-MM-DD)
+                         * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                          */
                         issue_date?: string;
                         /** @description Our reference printed on the invoice (Var referens), free text */
@@ -16170,7 +16170,7 @@ export interface operations {
                     due_date?: string;
                     /**
                      * Format: date
-                     * @description Date the invoice is issued (YYYY-MM-DD)
+                     * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                      */
                     issue_date?: string;
                     /** @description Our reference printed on the invoice (Var referens), free text */
@@ -16725,7 +16725,7 @@ export interface operations {
                     id: string;
                     /**
                      * Format: date
-                     * @description Date the invoice is issued (YYYY-MM-DD)
+                     * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                      */
                     issue_date?: string;
                     /** @description Our reference printed on the invoice (Var referens), free text */

@@ -37,7 +37,7 @@ description = "Nummer aus einem lückenlosen jährlichen Nummernkreis, zum Beisp
 
 [labels.de.model.invoice.field.issue_date]
 label = "Rechnungsdatum"
-description = "Datum, an dem die Rechnung ausgestellt wird (JJJJ-MM-TT)"
+description = "Datum, an dem die Rechnung ausgestellt wird (JJJJ-MM-TT); ist es leer, setzt das Buchen den heutigen Tag"
 
 [labels.de.model.invoice.field.due_date]
 label = "Fällig am"
