@@ -270,11 +270,11 @@ describe("server messages use the package's own option labels", () => {
     await swedish();
     registerMeta(desk(model("desk_ticket", [status(), owner])));
     const out = serverMessage('status must be new to do this, it is "under_review"');
-    expect(out).toBe("Läge måste vara Öppnad för att göra detta, det är Granskas");
+    expect(out).toBe("Läge måste vara Öppnad för att det här ska gå, men är Granskas");
     packageWordsOnly(out, ["Öppnad", "Granskas"]);
     // The server writes an unset value as the bare word, not as a quoted option.
     expect(serverMessage("status must be new to do this, it is empty")).toBe(
-      "Läge måste vara Öppnad för att göra detta, det är tom",
+      "Läge måste vara Öppnad för att det här ska gå, men är tom",
     );
   });
 
@@ -284,7 +284,7 @@ describe("server messages use the package's own option labels", () => {
       desk(model("desk_ticket", [status(), owner]), model("desk_task", [status(), owner])),
     );
     expect(serverMessage('status must be new to do this, it is "closed"')).toBe(
-      "Läge måste vara Öppnad för att göra detta, det är Avslutad",
+      "Läge måste vara Öppnad för att det här ska gå, men är Avslutad",
     );
   });
 
@@ -299,7 +299,7 @@ describe("server messages use the package's own option labels", () => {
       ),
     );
     const out = serverMessage('status must be new to do this, it is "closed"');
-    expect(out).toBe("Status måste vara Öppnad för att göra detta, det är Avslutad");
+    expect(out).toBe("Status måste vara Öppnad för att det här ska gå, men är Avslutad");
     expect(out).not.toMatch(/Läge|Fas/);
     // Either order of the models gives the same answer.
     registerMeta(
@@ -317,7 +317,7 @@ describe("server messages use the package's own option labels", () => {
       ),
     );
     expect(serverMessage('status must be new to do this, it is "closed"')).toBe(
-      "Läge måste vara Öppnad för att göra detta, det är Avslutad",
+      "Läge måste vara Öppnad för att det här ska gå, men är Avslutad",
     );
     // Titles that differ only in another language do not matter in this one.
     registerMeta(
@@ -355,7 +355,7 @@ describe("server messages use the package's own option labels", () => {
       ),
     );
     expect(serverMessage('status must be new to do this, it is "closed"')).toBe(
-      "Läge måste vara Ny för att göra detta, det är Stängd",
+      "Läge måste vara Ny för att det här ska gå, men är Stängd",
     );
   });
 

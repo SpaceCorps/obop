@@ -11,12 +11,12 @@ label = "Titel"
 description = "Kurzbeschreibung der Verkaufschance"
 
 [labels.de.model.lead.field.contact_name]
-label = "Kontaktname"
-description = "Name der Kontaktperson"
+label = "Ansprechpartner"
+description = "Name des Ansprechpartners"
 
 [labels.de.model.lead.field.contact_email]
-label = "Kontakt-E-Mail"
-description = "E-Mail-Adresse der Kontaktperson"
+label = "E-Mail des Ansprechpartners"
+description = "E-Mail-Adresse des Ansprechpartners"
 
 [labels.de.model.lead.field.expected_revenue_minor]
 label = "Erwarteter Umsatz"

@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Kalusto"
-description = "Pienen kaluston ajoneuvot, kuljettajat ja huoltohistoria. Seuraa tilaa ja huoltotietoja; se ei laske käyttökustannuksia tai polttoaineen kulutusta. Kuljettajan tila ja ajokortin voimassaolo vain kirjataan: mikään ei tarkista niitä, ei myöskään kuljettajaa ajoneuvoon liitettäessä."
+description = "Pienen kaluston ajoneuvot, kuljettajat ja huoltohistoria. Seuraa ajoneuvojen tilaa ja huoltoja, mutta ei laske käyttökustannuksia eikä polttoaineen kulutusta. Kuljettajan tila ja ajokortin voimassaolo vain kirjataan: mikään ei tarkista niitä, ei edes silloin, kun kuljettaja merkitään ajoneuvolle."
 summary = "Pienen kaluston ajoneuvot, kuljettajat ja huoltohistoria."
 
 [labels.fi.model.fleet_vehicle]
@@ -10,15 +10,15 @@ description = "Yrityksen käyttämä ajoneuvo"
 
 [labels.fi.model.fleet_vehicle.field.plate]
 label = "Rekisterinumero"
-description = "Rekisterikilpi"
+description = "Ajoneuvon rekisteritunnus"
 
 [labels.fi.model.fleet_vehicle.field.model]
-label = "Malli"
+label = "Merkki ja malli"
 description = "Merkki ja malli, esimerkiksi Renault Master"
 
 [labels.fi.model.fleet_vehicle.field.vin]
-label = "VIN"
-description = "Ajoneuvon valmistenumero (alustanumero)"
+label = "Valmistenumero (VIN)"
+description = "Ajoneuvon valmistenumero eli alustanumero"
 
 [labels.fi.model.fleet_vehicle.field.fuel]
 label = "Käyttövoima"
@@ -37,46 +37,46 @@ description = "Viimeisin tiedossa oleva mittarilukema kilometreinä"
 
 [labels.fi.model.fleet_vehicle.field.acquired_on]
 label = "Hankittu"
-description = "Päivä, jona ajoneuvo tuli kalustoon (YYYY-MM-DD)"
+description = "Päivä, jona ajoneuvo tuli kalustoon (VVVV-KK-PP)"
 
 [labels.fi.model.fleet_vehicle.field.driver]
-label = "Kuljettaja"
-description = "Ajoneuvoa parhaillaan käyttävän kuljettajan nimi vapaana tekstinä"
+label = "Kuljettajan nimi (vapaa teksti)"
+description = "Ajoneuvoa nyt käyttävän kuljettajan nimi vapaana tekstinä"
 
 [labels.fi.model.fleet_vehicle.field.driver_id]
 label = "Kuljettaja"
-description = "Ajoneuvolle parhaillaan määrätty kuljettaja"
+description = "Kuljettaja, jolle ajoneuvo on nyt annettu"
 
 [labels.fi.model.fleet_vehicle.field.state]
 label = "Tila"
-description = "Saatavuus: vapaana, käytössä, huolto, poistettu käytöstä"
+description = "Saatavuus: vapaana, käytössä, huollossa, poistettu käytöstä"
 
 [labels.fi.model.fleet_vehicle.field.state.options]
 available = "Vapaana"
 in_service = "Käytössä"
-maintenance = "Huolto"
+maintenance = "Huollossa"
 retired = "Poistettu käytöstä"
 
 [labels.fi.model.fleet_vehicle.action.dispatch]
-label = "Ota ajoon"
+label = "Ota käyttöön"
 description = "Ota vapaana oleva ajoneuvo käyttöön"
 done = "Ajoneuvo on käytössä"
 
 [labels.fi.model.fleet_vehicle.action.return_to_pool]
 label = "Palauta vapaaksi"
-description = "Palauta käytössä oleva ajoneuvo vapaiden joukkoon"
-done = "Ajoneuvo on taas käytettävissä"
+description = "Palauta käytössä oleva ajoneuvo vapaaksi"
+done = "Ajoneuvo on taas vapaana"
 
 [labels.fi.model.fleet_vehicle.action.retire]
 label = "Poista käytöstä"
 description = "Poista vapaana oleva ajoneuvo kalustosta pysyvästi (vaatii hyväksyjän)"
-confirm = "Poistetaanko tämä ajoneuvo käytöstä lopullisesti? Mikään vaihe ei palauta sitä."
+confirm = "Poistetaanko tämä ajoneuvo käytöstä lopullisesti? Mikään toiminto ei palauta sitä."
 done = "Ajoneuvo on poistettu käytöstä"
 
 [labels.fi.model.fleet_vehicle_driver]
 name = "Kuljettaja"
 plural = "Kuljettajat"
-description = "Kirjattu kuljettaja, jolla on ajokorttitiedot ja tila aktiivinen tai keskeytetty"
+description = "Kuljettaja ja hänen ajokorttitietonsa; tila on aktiivinen tai poissa ajosta"
 
 [labels.fi.model.fleet_vehicle_driver.field.name]
 label = "Nimi"
@@ -91,26 +91,26 @@ label = "Ajokortin numero"
 description = "Ajokortin numero"
 
 [labels.fi.model.fleet_vehicle_driver.field.licence_expiry]
-label = "Ajokortti voimassa"
-description = "Päivä, jona ajokortti vanhenee (YYYY-MM-DD)"
+label = "Ajokortti vanhenee"
+description = "Päivä, jona ajokortti vanhenee (VVVV-KK-PP)"
 
 [labels.fi.model.fleet_vehicle_driver.field.state]
 label = "Tila"
-description = "Kuljettajan tila: aktiivinen, keskeytetty"
+description = "Kuljettajan tila: aktiivinen, poissa ajosta"
 
 [labels.fi.model.fleet_vehicle_driver.field.state.options]
 active = "Aktiivinen"
-suspended = "Keskeytetty"
+suspended = "Poissa ajosta"
 
 [labels.fi.model.fleet_vehicle_driver.action.suspend]
-label = "Keskeytä"
-description = "Merkitse kuljettaja keskeytetyksi, esimerkiksi ajokortin vanhennuttua"
-confirm = "Asetetaanko tämä kuljettaja tauolle?"
-done = "Kuljettaja on tauolla"
+label = "Siirrä pois ajosta"
+description = "Merkitse, että kuljettaja on poissa ajosta, esimerkiksi ajokortin vanhennuttua"
+confirm = "Siirretäänkö tämä kuljettaja pois ajosta?"
+done = "Kuljettaja on poissa ajosta"
 
 [labels.fi.model.fleet_vehicle_driver.action.reactivate]
-label = "Aktivoi uudelleen"
-description = "Palauta keskeytetty kuljettaja aktiiviseksi"
+label = "Palauta ajoon"
+description = "Palauta ajosta poissa oleva kuljettaja aktiiviseksi"
 done = "Kuljettaja on taas aktiivinen"
 
 [labels.fi.model.fleet_vehicle_service]
@@ -135,7 +135,7 @@ other = "Muu"
 
 [labels.fi.model.fleet_vehicle_service.field.service_on]
 label = "Huoltopäivä"
-description = "Työn päivä (YYYY-MM-DD)"
+description = "Päivä, jona huolto tehtiin (VVVV-KK-PP)"
 
 [labels.fi.model.fleet_vehicle_service.field.odometer_km]
 label = "Mittarilukema (km)"
@@ -143,7 +143,7 @@ description = "Mittarilukema kilometreinä huollon aikaan"
 
 [labels.fi.model.fleet_vehicle_service.field.cost]
 label = "Kustannus"
-description = "Korjaamon laskuttama kokonaissumma (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Korjaamon laskuttama loppusumma (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.fleet_vehicle_service.field.workshop]
 label = "Korjaamo"
@@ -155,7 +155,7 @@ description = "Mitä tehtiin tai havaittiin"
 
 [labels.fi.model.fleet_vehicle_service.field.state]
 label = "Tila"
-description = "Työn tila: suunniteltu, valmis, peruutettu"
+description = "Huollon tila: suunniteltu, valmis, peruutettu"
 
 [labels.fi.model.fleet_vehicle_service.field.state.options]
 planned = "Suunniteltu"
@@ -164,24 +164,24 @@ cancelled = "Peruutettu"
 
 [labels.fi.model.fleet_vehicle_service.action.complete]
 label = "Merkitse valmiiksi"
-description = "Merkitse suunniteltu työ valmiiksi"
+description = "Merkitse suunniteltu huolto valmiiksi"
 done = "Huolto on tehty"
 
 [labels.fi.model.fleet_vehicle_service.action.cancel]
 label = "Peruuta"
-description = "Peruuta suunniteltu työ"
-confirm = "Perutaanko tämä huolto?"
-done = "Huolto on peruttu"
+description = "Peruuta suunniteltu huolto"
+confirm = "Peruutetaanko tämä huolto?"
+done = "Huolto peruutettu"
 
 [labels.fi.model.fleet_vehicle.action.send_to_workshop]
-label = "Korjaamolle"
-description = "Lähettää vapaana oleva ajoneuvo korjaamolle huoltoon tai korjattavaksi"
+label = "Lähetä korjaamolle"
+description = "Lähetä vapaana oleva ajoneuvo korjaamolle huoltoon tai korjattavaksi"
 done = "Ajoneuvo on korjaamolla"
 
 [labels.fi.model.fleet_vehicle.action.back_in_service]
 label = "Takaisin korjaamolta"
-description = "Palauttaa ajoneuvo korjaamolta vapaiden ajoneuvojen joukkoon"
-done = "Ajoneuvo on taas käytettävissä"
+description = "Palauta ajoneuvo korjaamolta vapaaksi"
+done = "Ajoneuvo on taas vapaana"
 
 [labels.fi.model.fleet_vehicle.filter.available]
 label = "Vapaana"
@@ -193,7 +193,7 @@ label = "Korjaamolla"
 label = "Ajokortti vanhenemassa"
 
 [labels.fi.model.fleet_vehicle_driver.filter.suspended]
-label = "Ajokiellossa"
+label = "Poissa ajosta"
 
 [labels.fi.model.fleet_vehicle_service.filter.planned]
 label = "Suunnitellut"

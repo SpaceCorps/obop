@@ -1,9 +1,10 @@
 [labels.pl.module]
-name = "Kontakty"
-summary = "Kontakty i firmy: osoby i organizacje, z którymi współpracuje przedsiębiorstwo."
+name = "Kontrahenci"
+summary = "Osoby i firmy, z którymi współpracuje Twoja firma."
 
 [labels.pl.model.party]
 name = "Kontrahent"
+plural = "Kontrahenci"
 description = "Osoba lub organizacja, z którą firma prowadzi interesy"
 
 [labels.pl.model.party.field.name]
@@ -23,14 +24,14 @@ label = "Notatki"
 description = "Wewnętrzne notatki w dowolnej formie"
 
 [labels.pl.model.party.action.erase]
-label = "Wymaż"
-description = "Anonimizuje kontrahenta w miejscu i zapisuje informację o wymazaniu"
-confirm = "Usunąć dane osobowe tego kontaktu? Tego nie można cofnąć."
+label = "Usuń dane osobowe"
+description = "Anonimizuje kontrahenta w miejscu i zapisuje informację o usunięciu danych"
+confirm = "Usunąć dane osobowe tego kontrahenta? Tej operacji nie można cofnąć."
 done = "Dane osobowe usunięte"
 
 [labels.pl.model.party.field.photo]
 label = "Zdjęcie"
-description = "Zdjęcie lub logo kontaktu (PNG, JPEG, WebP lub GIF, do 2 MiB)"
+description = "Zdjęcie lub logo kontrahenta (PNG, JPEG, WebP lub GIF, do 2 MiB)"
 
 [labels.pl.model.party.filter.not_erased]
-label = "Nieanonimizowane"
+label = "Niezanonimizowani"

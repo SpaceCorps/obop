@@ -1,7 +1,7 @@
 [labels.es.module]
 name = "Punto de venta"
-description = "Cajas de tienda: sesiones, pedidos con líneas y pagos. Un reembolso y el cierre de sesión requieren aprobación de un responsable. Los totales se calculan, los tiques tienen un número anual, pagar se rechaza hasta cubrir el total y crea movimientos de stock en borrador. Los ajustes de efectivo y de reembolsos solo se registran; nada los comprueba. No guarde números de tarjeta. Requiere Productos."
-summary = "Cajas de tienda: sesiones, pedidos con líneas y pagos. Reembolsos y cierre requieren aprobación."
+description = "Cajas de tienda: sesiones, ventas con líneas y pagos. Los reembolsos y el cierre requieren la aprobación de un responsable. Los totales se calculan, los tiques llevan un número anual y no se puede cobrar hasta que los pagos cubren el total; al cobrar se crean movimientos de stock en borrador. Los ajustes de efectivo y reembolsos solo se registran. No guardes números de tarjeta. Requiere Productos."
+summary = "Cajas de tienda: sesiones, ventas con líneas y pagos. Los reembolsos y el cierre requieren aprobación."
 
 [labels.es.model.pos_config]
 name = "Caja"
@@ -14,23 +14,23 @@ description = "Nombre de la caja o la tienda, por ejemplo Tienda de la calle May
 
 [labels.es.model.pos_config.field.currency]
 label = "Moneda"
-description = "Código de moneda ISO 4217, por ejemplo EUR"
+description = "Código de moneda ISO 4217, por ejemplo EUR; si no se indica otra, la moneda de la instancia"
 
 [labels.es.model.pos_config.field.receipt_header]
 label = "Encabezado del tique"
-description = "Texto impreso en la parte superior de los tickets"
+description = "Texto impreso en la parte superior de los tiques"
 
 [labels.es.model.pos_config.field.cash_control]
 label = "Control de efectivo"
-description = "Indica si el efectivo del cajón debe contarse al abrir y al cerrar; solo se registra, nada lo comprueba"
+description = "Indica si está previsto contar el efectivo del cajón al abrir y al cerrar; solo se registra, nada lo comprueba"
 
 [labels.es.model.pos_config.field.default_opening_cash]
-label = "Efectivo de apertura predeterminado"
-description = "Efectivo que normalmente se deja en el cajón por la noche (unidad menor de la moneda)"
+label = "Fondo de caja predeterminado"
+description = "Efectivo que normalmente se deja en el cajón por la noche (en la unidad mínima de la moneda)"
 
 [labels.es.model.pos_config.field.allow_refunds]
 label = "Permitir reembolsos"
-description = "Indica si los reembolsos deben estar permitidos en este punto de venta; solo se registra, nada lo comprueba"
+description = "Indica si está previsto permitir reembolsos en este punto de venta; solo se registra, nada lo comprueba"
 
 [labels.es.model.pos_config.field.active]
 label = "Activo"
@@ -39,42 +39,42 @@ description = "Indica si el punto de venta está en uso"
 [labels.es.model.pos_session]
 name = "Sesión"
 plural = "Sesiones"
-description = "Un turno de ventas en un punto de venta, desde la apertura hasta el cierre del cajón de caja"
+description = "Un turno de ventas en un punto de venta, desde la apertura hasta el cierre del cajón"
 
 [labels.es.model.pos_session.guard]
 message = "Una sesión cerrada no se puede modificar; solo su nota puede aún explicar una diferencia de caja."
 
 [labels.es.model.pos_session.field.config_id]
-label = "Configuración"
+label = "Caja"
 description = "El punto de venta al que pertenece la sesión"
 
 [labels.es.model.pos_session.field.cashier]
 label = "Cajero"
-description = "Nombre del cajero que abrió la sesión"
+description = "Nombre del cajero que abrió la sesión; si no se indica otro, quien la abre"
 
 [labels.es.model.pos_session.field.opened_on]
 label = "Fecha de apertura"
-description = "Día en que se abrió la sesión (YYYY-MM-DD)"
+description = "Día en que se abrió la sesión (AAAA-MM-DD)"
 
 [labels.es.model.pos_session.field.closed_on]
 label = "Fecha de cierre"
-description = "Día en que se cerró la sesión (YYYY-MM-DD)"
+description = "Día en que se cerró la sesión (AAAA-MM-DD)"
 
 [labels.es.model.pos_session.field.opening_cash]
-label = "Efectivo de apertura"
-description = "Efectivo contado en el cajón al abrir (unidad monetaria mínima); si no se indica, el importe contado cuando la caja se cerró por última vez, y si no, el fondo de apertura habitual de la caja"
+label = "Fondo de caja"
+description = "Efectivo contado en el cajón al abrir (en la unidad mínima de la moneda); si no se indica, el importe contado cuando la caja se cerró por última vez y, si no lo hay, el fondo de caja habitual"
 
 [labels.es.model.pos_session.field.expected_cash]
 label = "Efectivo previsto"
-description = "Efectivo que debe haber en el cajón al cerrar: el fondo inicial más los pagos en efectivo de las ventas pagadas de la sesión, menos el efectivo de ventas de sesiones cerradas reembolsadas en ella; una vez cerrada, el importe con el que se cerró"
+description = "Efectivo que debe haber en el cajón al cerrar: el fondo de caja más los pagos en efectivo de las ventas pagadas de la sesión, menos el efectivo de ventas de sesiones cerradas reembolsadas en ella; una vez cerrada, el importe con el que se cerró, así que un reembolso posterior no lo cambia"
 
 [labels.es.model.pos_session.field.closing_cash]
 label = "Efectivo de cierre"
 description = "Efectivo realmente contado en el cajón al cerrar"
 
 [labels.es.model.pos_session.field.cash_difference]
-label = "Diferencia de efectivo"
-description = "Efectivo de cierre menos efectivo esperado, una vez contado el efectivo de cierre; negativo significa que falta dinero"
+label = "Diferencia de caja"
+description = "Efectivo de cierre menos efectivo previsto, una vez contado el efectivo de cierre; si es negativa, falta dinero"
 
 [labels.es.model.pos_session.field.note]
 label = "Nota"
@@ -85,13 +85,13 @@ label = "Estado"
 description = "Estado de la sesión: abierta, cerrada"
 
 [labels.es.model.pos_session.field.state.options]
-open = "Abierto"
-closed = "Cerrado"
+open = "Abierta"
+closed = "Cerrada"
 
 [labels.es.model.pos_session.action.close]
 label = "Cerrar"
 description = "Cerrar la sesión una vez contado el cajón (solo responsables)"
-confirm = "¿Cerrar esta sesión? Cuente primero el efectivo del cajón; una sesión cerrada no se puede modificar."
+confirm = "¿Cerrar esta sesión? Cuenta primero el efectivo del cajón; una sesión cerrada no se puede modificar."
 done = "Sesión cerrada"
 
 [labels.es.model.pos_session.action.close.assert.difference_explained]
@@ -103,31 +103,31 @@ plural = "Ventas"
 description = "Una venta registrada en un punto de venta"
 
 [labels.es.model.pos_order.guard]
-message = "Una venta pagada, reembolsada o cancelada no se puede modificar. Reembólsela para revertirla."
+message = "Una venta pagada, reembolsada o anulada no se puede modificar. Reembólsala para revertirla."
 
 [labels.es.model.pos_order.field.session_id]
 label = "Sesión"
-description = "La sesión en la que se hizo la venta"
+description = "La sesión en la que se hizo la venta; si no se indica, la única sesión abierta"
 
 [labels.es.model.pos_order.field.receipt_number]
 label = "Número de tique"
-description = "Número impreso en el tique, como R-2026-000042: una serie sin huecos que empieza de nuevo cada año, asignada al crear la venta"
+description = "Número impreso en el tique, como R-2026-000042: una serie correlativa que empieza de nuevo cada año; se asigna al crear la venta"
 
 [labels.es.model.pos_order.field.ordered_on]
-label = "Fecha del pedido"
-description = "Día de la venta (YYYY-MM-DD)"
+label = "Fecha de la venta"
+description = "Día de la venta (AAAA-MM-DD)"
 
 [labels.es.model.pos_order.field.customer_id]
 label = "Cliente"
-description = "El cliente, cuando se identificó a uno"
+description = "El cliente, si se identificó"
 
 [labels.es.model.pos_order.field.tax_total]
 label = "Total de impuestos"
-description = "Impuestos incluidos en el total (unidad menor de la moneda)"
+description = "Impuestos incluidos en el total (en la unidad mínima de la moneda)"
 
 [labels.es.model.pos_order.field.total]
 label = "Total"
-description = "Total pagado por el cliente con impuestos incluidos: la suma de los subtotales de las líneas (unidad menor de la moneda)"
+description = "Total pagado por el cliente con impuestos incluidos: la suma de los subtotales de las líneas (en la unidad mínima de la moneda)"
 
 [labels.es.model.pos_order.field.note]
 label = "Nota"
@@ -135,23 +135,23 @@ description = "Observación sobre la venta"
 
 [labels.es.model.pos_order.field.state]
 label = "Estado"
-description = "Estado de la venta: borrador, pagada, reembolsada, cancelada"
+description = "Estado de la venta: borrador, pagada, reembolsada, anulada"
 
 [labels.es.model.pos_order.field.state.options]
 draft = "Borrador"
-paid = "Pagado"
-refunded = "Reembolsado"
-cancelled = "Cancelado"
+paid = "Pagada"
+refunded = "Reembolsada"
+cancelled = "Anulada"
 
 [labels.es.model.pos_order.action.pay]
-label = "Pagar"
+label = "Cobrar"
 description = "La venta está pagada por completo: se rechaza hasta que los pagos cubran el total; crea un movimiento de stock en borrador por línea (requiere el grupo inventory.user)"
-done = "Venta pagada"
+done = "Venta cobrada"
 
 [labels.es.model.pos_order.action.cancel]
-label = "Cancelar"
-description = "Cancelar una venta que nunca se pagó"
-confirm = "¿Cancelar esta venta? Conserva su número de ticket y después ya no se podrá modificar."
+label = "Anular"
+description = "Anular una venta que nunca se pagó"
+confirm = "¿Anular esta venta? Conserva su número de tique y después ya no se podrá modificar."
 
 [labels.es.model.pos_order.action.refund]
 label = "Reembolsar"
@@ -165,10 +165,10 @@ plural = "Líneas de venta"
 description = "Una línea de producto de una venta"
 
 [labels.es.model.pos_order_line.guard]
-message = "Las líneas de una venta pagada, reembolsada o cancelada no se pueden modificar."
+message = "Las líneas de una venta pagada, reembolsada o anulada no se pueden modificar."
 
 [labels.es.model.pos_order_line.field.order_id]
-label = "Pedido"
+label = "Venta"
 description = "La venta a la que pertenece la línea"
 
 [labels.es.model.pos_order_line.field.product_id]
@@ -177,7 +177,7 @@ description = "El producto vendido"
 
 [labels.es.model.pos_order_line.field.description]
 label = "Descripción"
-description = "Texto que se muestra en el ticket"
+description = "Texto que se muestra en el tique; si no se indica otro, el nombre del producto"
 
 [labels.es.model.pos_order_line.field.quantity]
 label = "Cantidad"
@@ -185,15 +185,15 @@ description = "Unidades vendidas"
 
 [labels.es.model.pos_order_line.field.unit_price]
 label = "Precio unitario"
-description = "Precio por unidad con impuestos incluidos (unidad menor de la moneda)"
+description = "Precio por unidad con impuestos incluidos (en la unidad mínima de la moneda); si no se indica otro, el precio de tarifa del producto"
 
 [labels.es.model.pos_order_line.field.discount_bp]
-label = "Descuento (pb)"
-description = "Descuento en puntos básicos: 1000 significa 10,00 %"
+label = "Descuento (puntos básicos)"
+description = "Descuento en puntos básicos: 1000 es 10,00 %"
 
 [labels.es.model.pos_order_line.field.subtotal]
 label = "Subtotal"
-description = "Total de la línea tras el descuento: cantidad por precio unitario, menos el descuento (unidad menor de la moneda)"
+description = "Total de la línea tras el descuento: cantidad por precio unitario, menos el descuento (en la unidad mínima de la moneda)"
 
 [labels.es.model.pos_payment]
 name = "Pago"
@@ -201,14 +201,14 @@ plural = "Pagos"
 description = "Un pago recibido por una venta; una venta puede pagarse con varios métodos"
 
 [labels.es.model.pos_payment.guard]
-message = "Los pagos de una venta pagada, reembolsada o cancelada no se pueden modificar."
+message = "Los pagos de una venta pagada, reembolsada o anulada no se pueden modificar."
 
 [labels.es.model.pos_payment.field.order_id]
-label = "Pedido"
+label = "Venta"
 description = "La venta a la que corresponde el pago"
 
 [labels.es.model.pos_payment.field.method]
-label = "Método"
+label = "Método de pago"
 description = "Cómo pagó el cliente: efectivo, tarjeta, transferencia bancaria, vale, otro"
 
 [labels.es.model.pos_payment.field.method.options]
@@ -220,11 +220,11 @@ other = "Otro"
 
 [labels.es.model.pos_payment.field.amount]
 label = "Importe"
-description = "Importe pagado con este método (unidad menor de la moneda)"
+description = "Importe pagado con este método (en la unidad mínima de la moneda)"
 
 [labels.es.model.pos_payment.field.paid_on]
 label = "Fecha de pago"
-description = "Día del pago (YYYY-MM-DD)"
+description = "Día del pago (AAAA-MM-DD)"
 
 [labels.es.model.pos_payment.field.provider_reference]
 label = "Referencia del proveedor de pago"
@@ -232,14 +232,14 @@ description = "Referencia del terminal de tarjetas o de la pasarela de pago; nun
 
 [labels.es.model.pos_order.field.stock_location_id]
 label = "Ubicación de stock"
-description = "De dónde salen los productos del stock; el pago crea los movimientos de stock desde esta ubicación; si no se indica, la ubicación de la sesión"
+description = "La ubicación de la que salen del stock los productos; al cobrar se crean los movimientos de stock desde ella; si no se indica, la de la sesión"
 
 [labels.es.model.pos_order.action.pay.assert.covered]
-message = "Los pagos no cubren el total de la venta: añada un pago por el resto"
+message = "Los pagos no cubren el total de la venta: añade un pago por el resto"
 
 [labels.es.model.pos_config.field.stock_location_id]
 label = "Ubicación de stock"
-description = "De dónde salen del stock los productos vendidos en esta caja; sus sesiones y ventas la toman, y al pagar una venta se crean entonces los movimientos de stock"
+description = "La ubicación de la que salen del stock los productos vendidos en esta caja; sus sesiones y ventas la toman, y al cobrar una venta se crean los movimientos de stock"
 
 [labels.es.model.pos_session.field.closed_expected_cash]
 label = "Efectivo previsto al cerrar"
@@ -247,15 +247,15 @@ description = "El efectivo previsto en el momento del cierre, guardado por la ac
 
 [labels.es.model.pos_session.field.closed_at]
 label = "Cerrada el"
-description = "Cuándo se cerró la sesión (UTC); la última sesión cerrada de una caja propone el siguiente fondo de apertura"
+description = "Cuándo se cerró la sesión (UTC); la última sesión cerrada de una caja propone el siguiente fondo de caja"
 
 [labels.es.model.pos_session.field.stock_location_id]
 label = "Ubicación de stock"
-description = "De dónde salen del stock los productos vendidos en esta sesión; si no se indica, la ubicación de la caja"
+description = "La ubicación de la que salen del stock los productos vendidos en esta sesión; si no se indica, la de la caja"
 
 [labels.es.model.pos_order.field.cash_paid]
 label = "Pagado en efectivo"
-description = "La parte de los pagos hecha en efectivo (unidad monetaria mínima)"
+description = "La parte de los pagos hecha en efectivo (en la unidad mínima de la moneda)"
 
 [labels.es.model.pos_order.field.refund_session_id]
 label = "Reembolsada en la sesión"

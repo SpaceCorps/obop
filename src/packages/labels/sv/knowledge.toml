@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Kunskapsbas"
-description = "En wiki: artiklar ordnade i ett träd via en överordnad artikel, med flödet utkast, publicerad, arkiverad, en synlighetsinställning och taggar. Synlighet är en etikett för gränssnittet och för människor att följa; plattformen har ännu inga behörigheter per post, så alla med kunskapsbasens grupper kan läsa alla artiklar."
+description = "En wiki: artiklar ordnade i ett träd under överordnade artiklar, med flödet utkast, publicerad och arkiverad, en synlighetsinställning och taggar. Synligheten är en märkning för gränssnittet och för människor att rätta sig efter; plattformen har ännu inga behörigheter per post, så alla i kunskapsbasens grupper kan läsa alla artiklar."
 summary = "En wiki: artiklar i ett träd med flödet utkast, publicerad, arkiverad samt synlighet och taggar."
 
 [labels.sv.model.knowledge_article]
@@ -13,7 +13,7 @@ label = "Titel"
 description = "Artikelns titel"
 
 [labels.sv.model.knowledge_article.field.parent_id]
-label = "Överordnad"
+label = "Överordnad artikel"
 description = "Artikeln som den här ligger under; tomt för en artikel på översta nivån"
 
 [labels.sv.model.knowledge_article.field.body]
@@ -34,7 +34,7 @@ label = "Taggar"
 description = "Kommaseparerade taggar, till exempel introduktion,hr"
 
 [labels.sv.model.knowledge_article.field.author_name]
-label = "Författarens namn"
+label = "Författare"
 description = "Författarens namn"
 
 [labels.sv.model.knowledge_article.field.sequence]
@@ -56,18 +56,18 @@ archived = "Arkiverad"
 
 [labels.sv.model.knowledge_article.action.publish]
 label = "Publicera"
-description = "Publicera artikeln (endast chef)"
+description = "Publicera artikeln (endast ansvarig)"
 done = "Artikeln är publicerad"
 
 [labels.sv.model.knowledge_article.action.unpublish]
 label = "Avpublicera"
-description = "Flytta artikeln tillbaka till utkast"
+description = "Gör artikeln till ett utkast igen"
 done = "Artikeln är ett utkast igen"
 
 [labels.sv.model.knowledge_article.action.archive]
 label = "Arkivera"
 description = "Arkivera en artikel som är inaktuell"
-confirm = "Arkivera den här artikeln? Inget steg tar tillbaka den."
+confirm = "Arkivera den här artikeln? Det går inte att ångra."
 done = "Artikeln är arkiverad"
 
 [labels.sv.model.knowledge_article.section.article]

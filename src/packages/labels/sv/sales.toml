@@ -3,11 +3,12 @@ name = "Försäljning"
 summary = "Offerter och försäljningsorder för dina kunder."
 
 [labels.sv.model.sale_order]
-name = "Försäljningsorder"
+name = "Offert/order"
+plural = "Offerter och order"
 description = "En offert eller bekräftad order till en kund"
 
 [labels.sv.model.sale_order.guard]
-message = "En bekräftad order kan inte ändras. Avbryt den för att rätta den."
+message = "En bekräftad order kan inte ändras. Annullera den för att rätta den."
 
 [labels.sv.model.sale_order.field.party_id]
 label = "Kund"
@@ -22,8 +23,8 @@ label = "Status"
 description = "Livscykel: utkast, bekräftad eller annullerad"
 
 [labels.sv.model.sale_order.field.state.options]
-draft = "Utkast"
-confirmed = "Bekräftad"
+draft = "Offert"
+confirmed = "Försäljningsorder"
 cancelled = "Annullerad"
 
 [labels.sv.model.sale_order.field.total_minor]
@@ -42,19 +43,20 @@ done = "Ordern bekräftad; ett fakturautkast är klart"
 [labels.sv.model.sale_order.action.cancel]
 label = "Annullera"
 description = "Annullera en order"
-confirm = "Avbryta den här ordern?"
-done = "Ordern avbruten"
+confirm = "Annullera den här ordern?"
+done = "Ordern annullerad"
 
 [labels.sv.model.sale_order.action.reset_to_draft]
 label = "Återställ till utkast"
-description = "Sätt en annullerad order tillbaka till utkast"
+description = "Återställ en annullerad order till utkast"
 
 [labels.sv.model.sale_order.field.number]
 label = "Nummer"
-description = "Ordernummer som SO-00042, tilldelas när ordern skapas"
+description = "Ordernummer, till exempel SO-00042; tilldelas när ordern skapas"
 
 [labels.sv.model.sale_order_line]
-name = "Försäljningsorderrad"
+name = "Orderrad"
+plural = "Orderrader"
 description = "En produkt eller tjänst på en försäljningsorder"
 
 [labels.sv.model.sale_order_line.field.order_id]
@@ -71,12 +73,12 @@ description = "Det som säljs, så som det står på fakturan"
 
 [labels.sv.model.sale_order_line.field.quantity]
 label = "Antal"
-description = "Såld mängd"
+description = "Sålt antal"
 
 [labels.sv.model.sale_order_line.field.unit_price_minor]
-label = "Enhetspris"
+label = "À-pris"
 description = "Pris för en enhet i valutans minsta enhet"
 
 [labels.sv.model.sale_order_line.field.amount_minor]
 label = "Belopp"
-description = "Radbelopp i minsta enhet: antal gånger enhetspris"
+description = "Radbelopp i valutans minsta enhet: antal gånger à-pris"

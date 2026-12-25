@@ -2,10 +2,11 @@
 
 [labels.pl.module]
 name = "Wydarzenia"
-description = "Wydarzenia dowolnego rodzaju z programem i listą uczestników: utwórz wydarzenie, zbuduj jego program z punktami, prelegentami i salami, prowadź listę uczestników i rejestruj przybycia przy wejściu. Kategorie i sale dodaje menedżer."
+description = "Wydarzenia dowolnego rodzaju z programem i listą uczestników: utwórz wydarzenie, ułóż jego program z prowadzącymi i salami, prowadź listę uczestników i potwierdzaj ich przybycie przy wejściu. Kategorie i sale dodaje kierownik."
 
 [labels.pl.model.events_category]
 name = "Kategoria"
+plural = "Kategorie"
 description = "Rodzaj wydarzenia, na przykład Koncert, Wykład lub Konferencja."
 
 [labels.pl.model.events_category.field.name]
@@ -18,29 +19,31 @@ description = "Do czego służy ta kategoria"
 
 [labels.pl.model.events_category.field.active]
 label = "Aktywna"
-description = "Czy nowe wydarzenia mogą używać tej kategorii"
+description = "Czy tej kategorii można używać w nowych wydarzeniach"
 
 [labels.pl.model.events_space]
 name = "Sala"
-description = "Sala, w której odbywają się punkty programu, na przykład Sala A lub Scena główna."
+plural = "Sale"
+description = "Sala lub scena, gdzie odbywają się punkty programu, na przykład Sala A lub Scena główna."
 
 [labels.pl.model.events_space.field.name]
 label = "Nazwa"
-description = "Nazwa sali"
+description = "Nazwa sali lub sceny"
 
 [labels.pl.model.events_space.field.active]
 label = "Aktywna"
-description = "Czy nowe punkty programu mogą używać tej sali"
+description = "Czy tej sali można używać w nowych punktach programu"
 
 [labels.pl.model.events_event]
 name = "Wydarzenie"
+plural = "Wydarzenia"
 description = "Wydarzenie: koncert, wykład, konferencja lub inne spotkanie z nazwą, terminem, programem i listą uczestników."
 
 [labels.pl.model.events_event.guard]
 message = "Zakończonego lub anulowanego wydarzenia nie można zmienić."
 
 [labels.pl.model.events_event.rule.ends_after_start]
-message = "Wydarzenie kończy się przed rozpoczęciem"
+message = "Wydarzenie kończy się, zanim się zacznie"
 
 [labels.pl.model.events_event.section.event]
 label = "Wydarzenie"
@@ -49,7 +52,7 @@ label = "Wydarzenie"
 label = "Przybycia"
 
 [labels.pl.model.events_event.filter.draft]
-label = "Szkic"
+label = "Wersje robocze"
 
 [labels.pl.model.events_event.filter.announced]
 label = "Ogłoszone"
@@ -64,7 +67,7 @@ description = "Rodzaj wydarzenia"
 
 [labels.pl.model.events_event.field.starts_at]
 label = "Początek"
-description = "Kiedy wydarzenie się rozpoczyna"
+description = "Kiedy wydarzenie się zaczyna"
 
 [labels.pl.model.events_event.field.ends_at]
 label = "Koniec"
@@ -72,55 +75,56 @@ description = "Kiedy wydarzenie się kończy"
 
 [labels.pl.model.events_event.field.notes]
 label = "Notatki"
-description = "Notatki dotyczące wydarzenia"
+description = "Notatki o wydarzeniu"
 
 [labels.pl.model.events_event.field.state]
 label = "Status"
 description = "Status wydarzenia"
 
 [labels.pl.model.events_event.field.state.options]
-draft = "Szkic"
+draft = "Wersja robocza"
 announced = "Ogłoszone"
 done = "Zakończone"
 cancelled = "Anulowane"
 
 [labels.pl.model.events_event.field.expected_people]
-label = "Oczekiwane osoby"
-description = "Łączna liczba oczekiwanych osób (suma wielkości grup nieanulowanych uczestników)"
+label = "Oczekiwana liczba osób"
+description = "Ile osób łącznie ma przyjść (suma liczby osób ze zgłoszeń, bez anulowanych)"
 
 [labels.pl.model.events_event.field.arrived_people]
-label = "Przybyłe osoby"
-description = "Łączna liczba osób, które przybyły (suma wielkości grup zameldowanych uczestników)"
+label = "Liczba przybyłych osób"
+description = "Ile osób łącznie już przyszło (suma liczby osób ze zgłoszeń z potwierdzonym przybyciem)"
 
 [labels.pl.model.events_event.action.announce]
 label = "Ogłoś"
-description = "Ogłoś wydarzenie będące w fazie szkicu"
-done = "Ogłoszone"
+description = "Ogłasza wydarzenie z wersji roboczej"
+done = "Ogłoszono"
 
 [labels.pl.model.events_event.action.mark_done]
 label = "Oznacz jako zakończone"
-description = "Oznacz ogłoszone wydarzenie jako zakończone"
+description = "Oznacza ogłoszone wydarzenie jako zakończone"
 confirm = "Oznaczyć to wydarzenie jako zakończone?"
-done = "Zakończone"
+done = "Oznaczono jako zakończone"
 
 [labels.pl.model.events_event.action.cancel_draft]
-label = "Anuluj szkic"
-description = "Anuluj wydarzenie będące w fazie szkicu"
+label = "Anuluj wersję roboczą"
+description = "Anuluje wydarzenie, które jest jeszcze wersją roboczą"
 confirm = "Anulować to wydarzenie? Potem nie będzie można go zmienić."
-done = "Anulowane"
+done = "Anulowano"
 
 [labels.pl.model.events_event.action.cancel_announced]
-label = "Anuluj ogłoszone"
-description = "Anuluj wydarzenie, które zostało już ogłoszone"
+label = "Anuluj wydarzenie"
+description = "Anuluje wydarzenie, które już ogłoszono"
 confirm = "Anulować to wydarzenie? Potem nie będzie można go zmienić."
-done = "Anulowane"
+done = "Anulowano"
 
 [labels.pl.model.events_programme_item]
 name = "Punkt programu"
-description = "Punkt w programie: prelekcja, występ lub sesja z prelegentem, salą, początkiem i końcem."
+plural = "Program"
+description = "Punkt programu: prelekcja, występ lub sesja, z prowadzącym, salą, początkiem i końcem."
 
 [labels.pl.model.events_programme_item.rule.ends_after_start]
-message = "Punkt programu kończy się przed rozpoczęciem"
+message = "Punkt programu kończy się, zanim się zacznie"
 
 [labels.pl.model.events_programme_item.rule.no_double_booking]
 message = "Sala jest już zajęta w tym czasie"
@@ -134,8 +138,8 @@ label = "Tytuł"
 description = "Tytuł punktu programu"
 
 [labels.pl.model.events_programme_item.field.presenter_name]
-label = "Prelegent"
-description = "Imię i nazwisko prelegenta, mówcy lub wykonawcy"
+label = "Prowadzący"
+description = "Imię i nazwisko prelegenta, prowadzącego lub wykonawcy"
 
 [labels.pl.model.events_programme_item.field.space_id]
 label = "Sala"
@@ -143,7 +147,7 @@ description = "Sala, w której odbywa się ten punkt"
 
 [labels.pl.model.events_programme_item.field.starts_at]
 label = "Początek"
-description = "Kiedy ten punkt się rozpoczyna"
+description = "Kiedy ten punkt się zaczyna"
 
 [labels.pl.model.events_programme_item.field.ends_at]
 label = "Koniec"
@@ -151,11 +155,12 @@ description = "Kiedy ten punkt się kończy"
 
 [labels.pl.model.events_programme_item.field.notes]
 label = "Notatki"
-description = "Notatki dotyczące tego punktu programu"
+description = "Notatki o tym punkcie programu"
 
 [labels.pl.model.events_attendee]
 name = "Uczestnik"
-description = "Osoba na liście uczestników wydarzenia wraz z liczbą osób, które obejmuje zgłoszenie."
+plural = "Uczestnicy"
+description = "Osoba na liście uczestników wydarzenia i liczba osób, które obejmuje jej zgłoszenie."
 
 [labels.pl.model.events_attendee.rule.party_size_positive]
 message = "Liczba osób musi wynosić co najmniej 1"
@@ -174,7 +179,7 @@ label = "Wydarzenie"
 description = "Wydarzenie, do którego należy ten uczestnik"
 
 [labels.pl.model.events_attendee.field.name]
-label = "Nazwa"
+label = "Imię i nazwisko"
 description = "Imię i nazwisko uczestnika"
 
 [labels.pl.model.events_attendee.field.email]
@@ -191,7 +196,7 @@ description = "Ile osób obejmuje to zgłoszenie"
 
 [labels.pl.model.events_attendee.field.note]
 label = "Notatka"
-description = "Notatka dotycząca tego uczestnika"
+description = "Notatka o tym uczestniku"
 
 [labels.pl.model.events_attendee.field.state]
 label = "Status"
@@ -199,16 +204,16 @@ description = "Status uczestnika"
 
 [labels.pl.model.events_attendee.field.state.options]
 expected = "Oczekiwany"
-checked_in = "Zameldowany"
+checked_in = "Obecny"
 cancelled = "Anulowany"
 
 [labels.pl.model.events_attendee.action.check_in]
-label = "Zamelduj"
-description = "Zamelduj oczekiwanego uczestnika przy wejściu"
-done = "Zameldowany"
+label = "Potwierdź przybycie"
+description = "Potwierdza przy wejściu przybycie oczekiwanego uczestnika"
+done = "Potwierdzono przybycie"
 
 [labels.pl.model.events_attendee.action.cancel]
 label = "Anuluj"
-description = "Anuluj wpis oczekiwanego uczestnika"
-confirm = "Anulować wpis tego uczestnika?"
-done = "Anulowany"
+description = "Anuluje zgłoszenie oczekiwanego uczestnika"
+confirm = "Anulować zgłoszenie tego uczestnika?"
+done = "Anulowano"

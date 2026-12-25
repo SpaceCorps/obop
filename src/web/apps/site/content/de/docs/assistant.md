@@ -22,10 +22,10 @@ _Als ganze Seite öffnen_ zeigt denselben Chat auf einer eigenen Seite, mit Ihre
 
 Auf der Stufe _Assistent_ wird jede Änderung zu einer Anfrage.
 
-1. Im Chat steht eine Karte mit _Wartet auf Ihre Freigabe_. Wählen Sie _Prüfen_.
+1. Im Chat steht eine Karte mit _Wartet auf Ihre Genehmigung_. Wählen Sie _Prüfen_.
 2. Die Anfrage zeigt, was sich ändern würde. _Genehmigen und anlegen_ (oder _Genehmigen und speichern_, _Genehmigen und löschen_) führt es aus. _Ablehnen_ verwirft es, mit einer Begründung, wenn Sie eine geben möchten; der Assistent kann die Begründung lesen.
 
-Dieselben Anfragen finden Sie auf der Seite _Genehmigungen_, hinter der Schaltfläche mit dem Häkchen in der oberen Leiste. Die Zahl daran sagt, wie viele Anfragen auf Sie warten. Siehe [Der Freigabeablauf](/docs/agents/approvals/).
+Dieselben Anfragen finden Sie auf der Seite _Genehmigungen_, hinter der Schaltfläche mit dem Häkchen in der oberen Leiste. Die Zahl daran sagt, wie viele Anfragen auf Sie warten. Siehe [Der Genehmigungsablauf](/docs/agents/approvals/).
 
 ## Ihre Chats
 

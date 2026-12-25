@@ -1,9 +1,10 @@
 [labels.fr.module]
 name = "CRM"
-summary = "Pistes et opportunités dans un pipeline, du premier contact au gagné ou perdu."
+summary = "Pistes et opportunités dans un pipeline, du premier contact à l’affaire gagnée ou perdue."
 
 [labels.fr.model.lead]
 name = "Piste"
+plural = "Pistes"
 description = "Une affaire potentielle avec un contact"
 
 [labels.fr.model.lead.field.title]
@@ -12,19 +13,19 @@ description = "Brève description de l’opportunité"
 
 [labels.fr.model.lead.field.contact_name]
 label = "Nom du contact"
-description = "Nom de la personne à contacter"
+description = "Nom de la personne de contact"
 
 [labels.fr.model.lead.field.contact_email]
 label = "E-mail du contact"
-description = "Adresse e-mail de la personne à contacter"
+description = "Adresse e-mail de la personne de contact"
 
 [labels.fr.model.lead.field.expected_revenue_minor]
-label = "Revenu attendu"
-description = "Revenu attendu en plus petite unité monétaire"
+label = "Montant attendu"
+description = "Montant attendu dans la plus petite unité de la devise"
 
 [labels.fr.model.lead.field.party_id]
 label = "Client"
-description = "Le client : le contact pour lequel un devis est créé à partir de la piste"
+description = "Le client : le contact auquel est destiné un devis créé à partir de la piste"
 
 [labels.fr.model.lead.field.expected_close]
 label = "Clôture prévue"
@@ -36,7 +37,7 @@ description = "Pourquoi l’opportunité a été perdue"
 
 [labels.fr.model.lead.field.stage]
 label = "Étape"
-description = "Étape du pipeline : nouveau, qualifié, gagné ou perdu"
+description = "Étape du pipeline : « Nouveau », « Qualifié », « Gagné » ou « Perdu »"
 
 [labels.fr.model.lead.field.stage.options]
 new = "Nouveau"
@@ -46,23 +47,23 @@ lost = "Perdu"
 
 [labels.fr.model.lead.action.qualify]
 label = "Qualifier"
-description = "Fait passer une nouvelle piste à l’étape qualifié"
+description = "Fait passer une nouvelle piste à l’étape « Qualifié »"
 done = "Piste qualifiée"
 
 [labels.fr.model.lead.action.mark_won]
-label = "Marquer gagné"
-description = "Fait passer la piste à l’étape gagné"
+label = "Marquer comme gagnée"
+description = "Fait passer la piste à l’étape « Gagné »"
 done = "Marquée comme gagnée"
 
 [labels.fr.model.lead.action.mark_lost]
-label = "Marquer perdu"
-description = "Fait passer la piste à l’étape perdu"
-confirm = "Marquer cette piste comme perdue ?"
+label = "Marquer comme perdue"
+description = "Fait passer la piste à l’étape « Perdu »"
+confirm = "Marquer cette piste comme perdue ?"
 done = "Marquée comme perdue"
 
 [labels.fr.model.lead.action.reopen]
 label = "Rouvrir"
-description = "Remet la piste à l’étape nouveau"
+description = "Remet la piste à l’étape « Nouveau »"
 
 [labels.fr.model.lead.section.why_it_was_lost]
 label = "Pourquoi elle a été perdue"

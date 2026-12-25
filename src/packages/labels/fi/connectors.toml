@@ -1,15 +1,16 @@
 [labels.fi.module]
 name = "Liittimet"
-description = "Yhdistä ulkoisia järjestelmiä ja anna ihmisten yhdistää omia tilejään. Mukana GDPR:ää tukevat kontrollit: kirjattu oikeusperuste, peruutettava suostumus, tietojen minimointi, pseudonymisointi tietoluokan mukaan, sisällötön loki ja käsittelytoimien seloste. Teknisiä kontrolleja, ei oikeudellista neuvontaa eikä sertifiointi."
-summary = "Yhdistä muita järjestelmiä kirjatulla oikeusperusteella, kenttälistoilla, allekirjoitetuilla webhookeilla ja OAuthilla."
+description = "Yhdistä ulkoisia järjestelmiä ja anna käyttäjien yhdistää omia tilejään. Mukana on GDPR:n noudattamista tukevia keinoja: kirjattu oikeusperuste, peruutettavissa oleva suostumus, tietojen minimointi, pseudonymisointi tietoluokan mukaan, loki ilman sisältöä ja käsittelytoimien seloste. Teknisiä keinoja, ei oikeudellista neuvontaa eikä sertifikaatti."
+summary = "Yhdistä muita järjestelmiä: kirjattu oikeusperuste, sallitut kentät, allekirjoitetut webhookit ja OAuth."
 
 [labels.fi.model.connector_provider]
-name = "Liittimen tarjoaja"
-description = "Palvelu tai protokolla, jota yhteys voi käyttää, obopin mukana toimitetusta luettelosta"
+name = "Liitin"
+plural = "Liitinluettelo"
+description = "Palvelu tai protokolla, jota yhteys voi käyttää; obopin mukana toimitetusta luettelosta"
 
 [labels.fi.model.connector_provider.field.name]
 label = "Nimi"
-description = "Tarjoajan nimi"
+description = "Palveluntarjoajan nimi"
 
 [labels.fi.model.connector_provider.field.category]
 label = "Luokka"
@@ -24,26 +25,26 @@ calendar_contacts = "Kalenteri ja yhteystiedot"
 automation = "Automaatio"
 
 [labels.fi.model.connector_provider.field.maturity]
-label = "Kypsyys"
-description = "Kuinka paljon on olemassa: toimii, yleisadapteri tai vain määritelmä"
+label = "Valmiusaste"
+description = "Kuinka valmis se on: toimii, yleissovitin tai vain määritelmä"
 
 [labels.fi.model.connector_provider.field.maturity.options]
 working = "Toimii"
-generic_adapter = "Yleisadapteri"
+generic_adapter = "Yleissovitin"
 definition_only = "Vain määritelmä"
 
 [labels.fi.model.connector_provider.field.engine]
 label = "Moottori"
-description = "Yleinen moottori, joka ajaa sen"
+description = "Yleinen moottori, joka suorittaa sen"
 
 [labels.fi.model.connector_provider.field.engine.options]
 webhook_out = "Lähtevä webhook"
 webhook_in = "Saapuva webhook"
 rest_pull = "REST-haku"
 csv_export = "CSV-vienti"
-browse = "Luku tarvittaessa"
+browse = "Selaus"
 mail = "Sähköpostin lähetys"
-native = "Natiivi (koontiversion moduuli)"
+native = "Natiivi"
 storage = "Tiedostojen tallennus"
 ai_model = "Tekoälymalli"
 none = "Ei mitään"
@@ -54,8 +55,8 @@ description = "Miten yhteys todennetaan"
 
 [labels.fi.model.connector_provider.field.auth_kind.options]
 api_key = "API-avain"
-bearer_token = "Bearer-token"
-basic = "Perus"
+bearer_token = "Bearer-tunniste"
+basic = "Perustodennus (Basic)"
 oauth2 = "OAuth 2"
 oauth2_app = "OAuth 2 (vain sovellus)"
 webhook_in = "Saapuva webhook"
@@ -64,7 +65,7 @@ none = "Ei mitään"
 
 [labels.fi.model.connector_provider.field.direction]
 label = "Suunta"
-description = "Virtaako tieto sisään, ulos vai molempiin suuntiin"
+description = "Siirtyykö tieto sisään, ulos vai molempiin suuntiin"
 
 [labels.fi.model.connector_provider.field.direction.options]
 inbound = "Saapuva"
@@ -72,12 +73,12 @@ outbound = "Lähtevä"
 both = "Molemmat"
 
 [labels.fi.model.connector_provider.field.max_classes]
-label = "Enimmäisluokat"
-description = "Tietoluokat, jotka tarjoaja saa enintään vastaanottaa, pilkuilla erotettuina"
+label = "Sallitut tietoluokat"
+description = "Tietoluokat, jotka palveluntarjoaja saa enintään vastaanottaa, pilkuilla erotettuina"
 
 [labels.fi.model.connector_provider.field.purpose]
 label = "Käyttötarkoitus"
-description = "Mihin tarjoajaa käytetään"
+description = "Mihin palveluntarjoajaa käytetään"
 
 [labels.fi.model.connector_provider.field.description]
 label = "Kuvaus"
@@ -92,11 +93,11 @@ label = "Maa"
 description = "Vastaanottajan maa"
 
 [labels.fi.model.connector_provider.field.dpa_url]
-label = "Sopimuksen URL"
-description = "Missä tarjoaja julkaisee henkilötietojen käsittelysopimuksensa"
+label = "Käsittelysopimuksen osoite"
+description = "Missä palveluntarjoaja julkaisee henkilötietojen käsittelysopimuksensa"
 
 [labels.fi.model.connector_provider.field.eu_adequate]
-label = "EU:n riittävä tietosuoja"
+label = "Riittävä tietosuoja (EU)"
 description = "Perustuvatko siirrot käsittelyyn EU:ssa tai riittävän tietosuojan maassa: kyllä, ei tai tarkista palveluntarjoajalta"
 
 [labels.fi.model.connector_provider.field.eu_adequate.options]
@@ -106,23 +107,23 @@ verify = "Tarkista"
 
 [labels.fi.model.connector_provider.field.verify_note]
 label = "Tarkistusohje"
-description = "Mitä tulee vahvistaa palveluntarjoajalta ennen kuin luotat näihin tietoihin"
+description = "Mitä palveluntarjoajalta pitää varmistaa, ennen kuin näihin tietoihin luotetaan"
 
 [labels.fi.model.connector_provider.field.allowed_hosts]
-label = "Sallitut isännät"
-description = "Isännät, joihin tarjoaja ottaa yhteyden, pilkuilla erotettuina; tyhjä tarkoittaa, että yhteys nimeää omansa"
+label = "Sallitut palvelimet"
+description = "Palvelimet, joihin palveluntarjoaja ottaa yhteyden, pilkuilla erotettuina; tyhjä tarkoittaa, että palvelin määritetään yhteydessä"
 
 [labels.fi.model.connector_provider.field.config_fields]
 label = "Asetuskentät"
-description = "Asetukset ja tunnistetiedot, joita tarjoaja tarvitsee, JSON-listana"
+description = "Palveluntarjoajan tarvitsemat asetukset ja tunnistetiedot JSON-luettelona"
 
 [labels.fi.model.connector_provider.field.setup]
-label = "Asennus"
-description = "Asennusohjeet"
+label = "Käyttöönotto"
+description = "Käyttöönotto-ohjeet"
 
 [labels.fi.model.connector_provider.field.webhook_scheme]
-label = "Webhook-malli"
-description = "Saapuvien webhookien allekirjoitusmalli"
+label = "Webhookin allekirjoitustapa"
+description = "Saapuvien webhookien allekirjoitustapa"
 
 [labels.fi.model.connector_provider.field.webhook_scheme.options]
 standard = "Vakio"
@@ -131,15 +132,15 @@ stripe = "Stripe"
 
 [labels.fi.model.connector_provider.field.oauth_scopes]
 label = "OAuth-oikeudet"
-description = "Pyydetyt OAuth-oikeudet OAuth-tarjoajille"
+description = "Pyydetyt OAuth-oikeudet OAuth-palveluntarjoajille"
 
 [labels.fi.model.connector_provider.field.enabled]
 label = "Käytössä"
-description = "Ylläpitäjä otti tarjoajan käyttöön"
+description = "Ylläpitäjä on ottanut palveluntarjoajan käyttöön"
 
 [labels.fi.model.connector_provider.field.users_may_use]
-label = "Ihmiset saavat käyttää"
-description = "Ihmiset saavat yhdistää sillä omia tilejään"
+label = "Käyttäjät saavat käyttää"
+description = "Käyttäjät saavat yhdistää omia tilejään sen avulla"
 
 [labels.fi.model.connector_provider.field.dpa_recorded]
 label = "Sopimus kirjattu"
@@ -147,7 +148,7 @@ description = "Sopimus palveluntarjoajan kanssa on kirjattu"
 
 [labels.fi.model.connector_provider.field.legal_basis]
 label = "Oikeusperuste"
-description = "Oikeusperuste, jonka ylläpitäjä asetti tälle tarjoajalle"
+description = "Oikeusperuste, jonka ylläpitäjä on asettanut tälle palveluntarjoajalle"
 
 [labels.fi.model.connector_provider.field.legal_basis.options]
 consent = "Suostumus"
@@ -156,44 +157,45 @@ legitimate_interest = "Oikeutettu etu"
 legal_obligation = "Lakisääteinen velvoite"
 
 [labels.fi.model.connector_provider.field.legal_basis_text]
-label = "Oikeusperustan teksti"
-description = "Teksti, joka näytetään ihmisille suostumusta kysyttäessä"
+label = "Oikeusperusteen teksti"
+description = "Teksti, joka näytetään, kun käyttäjältä pyydetään suostumusta"
 
 [labels.fi.model.provider_policy]
-name = "Tarjoajan käytäntö"
-description = "Mitä ylläpitäjä päätti yhdestä tarjoajasta: käyttöönotto, kenelle, oikeusperuste, sopimus ja OAuth-asiakas"
+name = "Liittimen asetus"
+plural = "Liitinasetukset"
+description = "Mitä ylläpitäjä on päättänyt yhdestä palveluntarjoajasta: käyttöönotto, kenelle, oikeusperuste, sopimus ja OAuth-asiakas"
 
 [labels.fi.model.provider_policy.field.provider]
-label = "Tarjoaja"
-description = "Sen tarjoajan tunnus, jota tämä käytäntö koskee"
+label = "Palveluntarjoaja"
+description = "Sen palveluntarjoajan tunnus, jota tämä asetus koskee"
 
 [labels.fi.model.provider_policy.field.enabled]
 label = "Käytössä"
-description = "Tarjoajan saa yhdistää lainkaan"
+description = "Saako palveluntarjoajan yhdistää ylipäätään"
 
 [labels.fi.model.provider_policy.field.users_may_use]
-label = "Ihmiset saavat käyttää"
-description = "Henkilöt, joilla on connectors.user, saavat yhdistää omia tilejään"
+label = "Käyttäjät saavat käyttää"
+description = "Käyttäjät, joilla on connectors.user, saavat yhdistää omia tilejään"
 
 [labels.fi.model.provider_policy.field.allowed_group]
 label = "Sallittu ryhmä"
 description = "Käyttöoikeusryhmä, joka saa käyttää sitä; tyhjä tarkoittaa connectors.user"
 
 [labels.fi.model.provider_policy.field.workspace_id]
-label = "Työskentelyasema"
-description = "Google Drive: asema, jossa instanssi työskentelee (root on Oma asema, tyhjä tarkoittaa ei mitään)"
+label = "Työtilan Drive"
+description = "Google Drive: Drive, jossa instanssi toimii (root on Oma Drive, tyhjä tarkoittaa, ettei sellaista ole)"
 
 [labels.fi.model.provider_policy.field.workspace_name]
-label = "Työskentelyaseman nimi"
-description = "Google Drive: tämän aseman nimi näyttöä varten"
+label = "Työtilan Driven nimi"
+description = "Google Drive: kyseisen Driven nimi näyttöä varten"
 
 [labels.fi.model.provider_policy.field.write_group]
 label = "Kirjoitusryhmä"
-description = "Google Drive: käyttöoikeusryhmä, joka saa luoda siellä kansioita, Docs-tiedostoja ja latauksia; tyhjä tarkoittaa platform.admin"
+description = "Google Drive: käyttöoikeusryhmä, joka saa luoda sinne kansioita ja Docs-tiedostoja ja ladata sinne tiedostoja; tyhjä tarkoittaa platform.admin"
 
 [labels.fi.model.provider_policy.field.legal_basis]
 label = "Oikeusperuste"
-description = "Tämän tarjoajan yhteyksille kirjattu oikeusperuste"
+description = "Tämän palveluntarjoajan yhteyksille kirjattu oikeusperuste"
 
 [labels.fi.model.provider_policy.field.legal_basis.options]
 consent = "Suostumus"
@@ -202,8 +204,8 @@ legitimate_interest = "Oikeutettu etu"
 legal_obligation = "Lakisääteinen velvoite"
 
 [labels.fi.model.provider_policy.field.legal_basis_text]
-label = "Oikeusperustan teksti"
-description = "Teksti, joka näytetään ihmisille suostumusta kysyttäessä"
+label = "Oikeusperusteen teksti"
+description = "Teksti, joka näytetään, kun käyttäjältä pyydetään suostumusta"
 
 [labels.fi.model.provider_policy.field.dpa_recorded]
 label = "Sopimus kirjattu"
@@ -215,30 +217,31 @@ description = "Missä sopimusta säilytetään tai sen viite"
 
 [labels.fi.model.provider_policy.field.default_policy]
 label = "Oletuskäytäntö"
-description = "Käytäntö-JSON, jolla tämän tarjoajan uudet yhteydet alkavat"
+description = "Käytäntö JSON-muodossa, jolla tämän palveluntarjoajan uudet yhteydet aloittavat"
 
 [labels.fi.model.provider_policy.field.oauth_client_id]
-label = "OAuth-asiakas"
+label = "OAuth-asiakastunnus"
 description = "OAuth-asiakastunnus, jonka rekisteröit palveluntarjoajalla"
 
 [labels.fi.model.provider_policy.field.oauth_client_secret]
-label = "OAuth-asiakkaan salaisuus"
-description = "OAuth-asiakkaan salaisuus; vain kirjoitettava, tallennetaan salattuna"
+label = "OAuth-asiakassalaisuus"
+description = "OAuth-asiakassalaisuus; voidaan vain kirjoittaa, tallennetaan salattuna"
 
 [labels.fi.model.connection]
 name = "Yhteys"
-description = "Yhteys yhteen ulkoiseen järjestelmään tunnistetietoineen, sallittujen kenttien listoineen, käytäntöineen ja tiloineen"
+plural = "Yhteydet"
+description = "Yhteys yhteen ulkoiseen järjestelmään: tunnistetiedot, sallitut kentät, käytäntö ja tila"
 
 [labels.fi.model.connection.field.name]
 label = "Nimi"
 description = "Nimi, josta näkee, mihin yhteyttä käytetään"
 
 [labels.fi.model.connection.field.provider]
-label = "Tarjoaja"
-description = "Tarjoajan tunnus luettelosta"
+label = "Palveluntarjoaja"
+description = "Palveluntarjoajan tunnus luettelossa"
 
 [labels.fi.model.connection.field.owner_scope]
-label = "Omistajan piiri"
+label = "Omistajuus"
 description = "Kuuluuko yhteys instanssille vai yhdelle henkilölle"
 
 [labels.fi.model.connection.field.owner_scope.options]
@@ -247,7 +250,7 @@ user = "Käyttäjä"
 
 [labels.fi.model.connection.field.owner_user]
 label = "Omistaja"
-description = "Henkilö, joka omistaa yhteyden"
+description = "Yhteyden omistava henkilö"
 
 [labels.fi.model.connection.field.owner_groups]
 label = "Omistajan ryhmät"
@@ -255,58 +258,58 @@ description = "Omistajan käyttöoikeusryhmät yhteyden viimeisen muutoksen aika
 
 [labels.fi.model.connection.field.state]
 label = "Tila"
-description = "Missä yhteys on: luonnos, yhdistetty, tauotettu, virhe tai peruttu"
+description = "Yhteyden tila: luonnos, yhdistetty, keskeytetty, virhe tai mitätöity"
 
 [labels.fi.model.connection.field.state.options]
 draft = "Luonnos"
 connected = "Yhdistetty"
-paused = "Tauotettu"
+paused = "Keskeytetty"
 error = "Virhe"
-revoked = "Peruttu"
+revoked = "Mitätöity"
 
 [labels.fi.model.connection.field.config]
 label = "Asetukset"
-description = "Ei-salaiset asetukset JSON-objektina"
+description = "Ei-salaiset asetukset JSON-oliona"
 
 [labels.fi.model.connection.field.credentials]
 label = "Tunnistetiedot"
-description = "Tunnistetiedot JSON-objektina; vain kirjoitettava, tallennetaan salattuna, ei palauteta koskaan"
+description = "Tunnistetiedot JSON-oliona; voidaan vain kirjoittaa, tallennetaan salattuina, ei palauteta koskaan"
 
 [labels.fi.model.connection.field.credentials_hint]
 label = "Tunnistetietojen vihje"
-description = "Onko tunnistetiedot asetettu, enintään neljä viimeistä merkkiä näytetään"
+description = "Onko tunnistetiedot annettu; näkyvissä enintään neljä viimeistä merkkiä"
 
 [labels.fi.model.connection.field.oauth_tokens]
-label = "OAuth-tokenit"
-description = "OAuth-tokenit; vain kirjoitettavat, tallennetaan salattuina, ei palauteta koskaan"
+label = "OAuth-tunnisteet"
+description = "OAuth-tunnisteet; voidaan vain kirjoittaa, tallennetaan salattuina, ei palauteta koskaan"
 
 [labels.fi.model.connection.field.field_allowlist]
-label = "Sallittujen kenttien lista"
-description = "Kentät, jotka saavat lähteä tai joita saa vastaanottaa, JSON-objektina malli–kenttien nimet; tyhjä tarkoittaa ei mitään"
+label = "Sallitut kentät"
+description = "Kentät, jotka saavat lähteä tai joita saa ottaa vastaan, JSON-oliona (tietuetyyppi ja sen kenttien nimet); tyhjä tarkoittaa, ettei mitään"
 
 [labels.fi.model.connection.field.policy]
 label = "Käytäntö"
-description = "Käsittelyn ohitukset luokan tai kentän mukaan ja vaikutustenarviointien vahvistukset JSON-muodossa"
+description = "Luokka- tai kenttäkohtaiset poikkeukset käsittelytapaan ja vaikutustenarviointien kuittaukset JSON-muodossa"
 
 [labels.fi.model.connection.field.rate_limit_per_hour]
-label = "Tuntikohtainen enimmäismäärä"
-description = "Enimmäismäärä virtauksia tunnissa"
+label = "Siirtoja tunnissa enintään"
+description = "Siirtojen enimmäismäärä tunnissa"
 
 [labels.fi.model.connection.field.volume_cap_per_day]
-label = "Päivittäinen määräraja"
-description = "Enimmäismäärä tietueita päivässä"
+label = "Tietueita päivässä enintään"
+description = "Tietueiden enimmäismäärä päivässä"
 
 [labels.fi.model.connection.field.retention_days]
-label = "Säilytyspäivät"
-description = "Päivät, joina tietovirtalokit ja ajot säilytetään"
+label = "Säilytysaika (päivää)"
+description = "Montako päivää siirtolokit ja ajot säilytetään"
 
 [labels.fi.model.connection.field.last_sync_at]
-label = "Viimeksi ajettu"
-description = "Milloin yhteys viimeksi ajettiin"
+label = "Viimeksi synkronoitu"
+description = "Milloin yhteys viimeksi synkronoitiin"
 
 [labels.fi.model.connection.field.last_error]
 label = "Viimeisin virhe"
-description = "Yhteenveto viimeisimmästä virheestä ilman sisältöä"
+description = "Yhteenveto viimeisimmästä virheestä ilman siirrettyä sisältöä"
 
 [labels.fi.model.connection.field.result]
 label = "Tulos"
@@ -314,23 +317,23 @@ description = "Viimeisimmän komennon tulos (testi, ajo, valtuutuslinkki); ei ta
 
 [labels.fi.model.connection.action.connect]
 label = "Yhdistä"
-description = "Käynnistä virtaukset: vaatii kirjatun oikeusperusteen ja täydelliset asetukset"
+description = "Käynnistä tiedonsiirto: vaatii kirjatun oikeusperusteen ja täydelliset asetukset"
 
 [labels.fi.model.connection.action.pause]
-label = "Tauota"
-description = "Pysäytä virtaukset menettämättä asetuksia"
+label = "Keskeytä"
+description = "Pysäytä tiedonsiirto menettämättä asetuksia"
 
 [labels.fi.model.connection.action.resume]
 label = "Jatka"
-description = "Käynnistä virtaukset uudelleen tauon jälkeen"
+description = "Käynnistä tiedonsiirto uudelleen keskeytyksen jälkeen"
 
 [labels.fi.model.connection.action.retry]
 label = "Yritä uudelleen"
-description = "Käynnistä virtaukset uudelleen virheen jälkeen"
+description = "Käynnistä tiedonsiirto uudelleen virheen jälkeen"
 
 [labels.fi.model.connection.action.revoke]
-label = "Peruuta"
-description = "Lopeta yhteys lopullisesti: pääsy päättyy ja tunnistetiedot, tokenit ja pseudonyymikartat poistetaan"
+label = "Mitätöi"
+description = "Lopeta yhteys pysyvästi: pääsy päättyy ja tunnistetiedot, tunnisteet ja pseudonyymien vastaavuudet poistetaan"
 
 [labels.fi.model.connection.action.test]
 label = "Testaa"
@@ -338,14 +341,15 @@ description = "Tarkista asetukset ja osoite lähettämättä henkilötietoja"
 
 [labels.fi.model.connection.action.sync]
 label = "Synkronoi"
-description = "Aja yhteys nyt: lähetä, hae tai tuota tiedosto"
+description = "Synkronoi yhteys nyt: lähetä, hae tai muodosta tiedosto"
 
 [labels.fi.model.connection.action.oauth_start]
 label = "Aloita OAuth"
-description = "Hae linkki, jossa henkilö valtuuttaa yhteyden palveluntarjoajalla"
+description = "Hae linkki, jonka kautta henkilö valtuuttaa yhteyden palveluntarjoajalla"
 
 [labels.fi.model.consent]
 name = "Suostumus"
+plural = "Suostumukset"
 description = "Yhteydelle kirjattu oikeusperuste: kuka, miksi, mitkä tietoluokat ja onko se peruutettu"
 
 [labels.fi.model.consent.field.connection]
@@ -358,7 +362,7 @@ description = "Yhteyden omistaja"
 
 [labels.fi.model.consent.field.state]
 label = "Tila"
-description = "voimassa, peruutettu tai korvattu uudemmalla tiedolla"
+description = "voimassa, peruutettu tai uudemman kirjauksen korvaama"
 
 [labels.fi.model.consent.field.state.options]
 active = "Voimassa"
@@ -379,8 +383,8 @@ label = "Kohde"
 description = "Yhteystiedon tunnus, kun kohde on yhteystieto"
 
 [labels.fi.model.consent.field.given_by]
-label = "Kirjaaja"
-description = "Kuka kirjasi sen"
+label = "Kirjannut"
+description = "Kuka sen kirjasi"
 
 [labels.fi.model.consent.field.purpose]
 label = "Käyttötarkoitus"
@@ -398,15 +402,15 @@ legal_obligation = "Lakisääteinen velvoite"
 
 [labels.fi.model.consent.field.note]
 label = "Huomautus"
-description = "Selitys; oikeutetun edun kohdalla intressivertailu"
+description = "Selitys; oikeutetun edun kohdalla tasapainotesti"
 
 [labels.fi.model.consent.field.classes]
 label = "Luokat"
-description = "Tietoluokat, jotka saavat siirtyä tämän tiedon perusteella, laskettu yhteydestä"
+description = "Tietoluokat, jotka saavat siirtyä tämän kirjauksen perusteella; päätellään yhteydestä"
 
 [labels.fi.model.consent.field.fields_summary]
 label = "Kenttäyhteenveto"
-description = "Mallit ja kentät, jotka saavat siirtyä, laskettu yhteydestä"
+description = "Tietuetyypit ja kentät, jotka saavat siirtyä; päätellään yhteydestä"
 
 [labels.fi.model.consent.field.recorded_at]
 label = "Kirjattu"
@@ -414,23 +418,24 @@ description = "Milloin se kirjattiin"
 
 [labels.fi.model.consent.field.withdrawn_at]
 label = "Peruutettu"
-description = "Milloin se peruutettiin, jos peruutettiin"
+description = "Milloin se peruutettiin, jos se on peruutettu"
 
 [labels.fi.model.consent.field.withdrawn_by]
 label = "Peruuttaja"
-description = "Kuka perui sen"
+description = "Kuka sen peruutti"
 
 [labels.fi.model.consent.action.withdraw]
 label = "Peruuta"
-description = "Peruuta peruste: yhteys perutaan ja sen tunnistetiedot ja tokenit poistetaan"
+description = "Peruuta oikeusperuste: yhteys mitätöidään ja sen tunnistetiedot ja tunnisteet poistetaan"
 
 [labels.fi.model.sync_run]
 name = "Synkronointiajo"
-description = "Yhteyden yksi ajo: milloin, kuinka monta tietuetta ja miten se päättyi; ei koskaan tietoja"
+plural = "Synkronointiajot"
+description = "Yksi yhteyden ajo: milloin, kuinka monta tietuetta ja miten se päättyi; ei koskaan itse tietoja"
 
 [labels.fi.model.sync_run.field.connection]
 label = "Yhteys"
-description = "Yhteys, joka ajettiin"
+description = "Yhteys, jota ajo koskee"
 
 [labels.fi.model.sync_run.field.owner_user]
 label = "Omistaja"
@@ -449,11 +454,11 @@ label = "Laji"
 description = "Mikä sen käynnisti"
 
 [labels.fi.model.sync_run.field.kind.options]
-manual = "Manuaalinen"
+manual = "Käsin"
 event = "Tapahtuma"
 pull = "Haku"
 webhook = "Webhook"
-test = "Testaa"
+test = "Testi"
 session = "Istunto"
 
 [labels.fi.model.sync_run.field.started_at]
@@ -471,14 +476,14 @@ description = "Miten se päättyi"
 [labels.fi.model.sync_run.field.status.options]
 running = "Käynnissä"
 succeeded = "Onnistui"
-partial = "Osittainen"
+partial = "Onnistui osittain"
 failed = "Epäonnistui"
 retrying = "Yritetään uudelleen"
-dead_letter = "Menetetty"
+dead_letter = "Epäonnistui lopullisesti"
 
 [labels.fi.model.sync_run.field.records]
 label = "Tietueet"
-description = "Lähetetyt tai hyväksytyt tietueet"
+description = "Lähetetyt tai vastaanotetut tietueet"
 
 [labels.fi.model.sync_run.field.rejected]
 label = "Hylätyt"
@@ -493,12 +498,13 @@ label = "Virheen yhteenveto"
 description = "Miksi se epäonnistui ilman sisältöä"
 
 [labels.fi.model.data_flow_log]
-name = "Tietovirtausloki"
-description = "Vain lisättävä loki jokaisesta virtauksesta: milloin, mitä, kuinka monta, mitkä kentät, miten käsitelty ja sisällön tiiviste; ei koskaan sisältöä"
+name = "Tiedonsiirto"
+plural = "Tiedonsiirrot"
+description = "Loki jokaisesta tiedonsiirrosta: milloin, mitä, kuinka monta, mitkä kentät, miten käsitelty ja sisällön tiiviste; ei koskaan itse sisältöä. Lokiin voi vain lisätä"
 
 [labels.fi.model.data_flow_log.field.connection]
 label = "Yhteys"
-description = "Yhteys, jolle virtaus kuuluu; tyhjä, kun kysymys meni tekoälymallin palveluun, jolla ei ole yhteyttä"
+description = "Yhteys, johon siirto kuuluu; tyhjä, kun kysymys meni tekoälymallin palveluun, jolla ei ole yhteyttä"
 
 [labels.fi.model.data_flow_log.field.owner_user]
 label = "Omistaja"
@@ -517,8 +523,8 @@ outbound = "Lähtevä"
 inbound = "Saapuva"
 
 [labels.fi.model.data_flow_log.field.model]
-label = "Malli"
-description = "Malli, johon tietueet kuuluvat"
+label = "Tietuetyyppi"
+description = "Tietuetyyppi, johon tietueet kuuluvat"
 
 [labels.fi.model.data_flow_log.field.record_count]
 label = "Tietueiden määrä"
@@ -530,11 +536,11 @@ description = "Kentät, jotka lähtivät tai hyväksyttiin, pilkuilla erotettuin
 
 [labels.fi.model.data_flow_log.field.fields_denied]
 label = "Estetyt kentät"
-description = "Kentät, jotka käytäntö pidätti, pilkuilla erotettuina"
+description = "Kentät, joita käytäntö ei päästänyt läpi, pilkuilla erotettuina"
 
 [labels.fi.model.data_flow_log.field.masking_mode]
-label = "Maskaustila"
-description = "Sovelletut käsittelyt, esimerkiksi pseudonymise=2;allow=1"
+label = "Käsittelytapa"
+description = "Käytetyt käsittelytavat, esimerkiksi pseudonymise=2;allow=1"
 
 [labels.fi.model.data_flow_log.field.payload_hash]
 label = "Sisällön tiiviste"
@@ -542,22 +548,23 @@ description = "Sisällön SHA-256 käsittelyn jälkeen"
 
 [labels.fi.model.data_flow_log.field.outcome]
 label = "Tulos"
-description = "vapautettu, vastaanotettu, evätty, hylätty tai poistettu"
+description = "luovutettu, vastaanotettu, estetty, hylätty tai poistettu"
 
 [labels.fi.model.data_flow_log.field.outcome.options]
-released = "Vapautettu"
+released = "Luovutettu"
 received = "Vastaanotettu"
-refused = "Evätty"
-rejected = "Hylätyt"
+refused = "Estetty"
+rejected = "Hylätty"
 erased = "Poistettu"
 
 [labels.fi.model.data_flow_log.field.reason]
 label = "Syy"
-description = "Miksi virtaus evättiin tai tietue hylättiin"
+description = "Miksi siirto estettiin tai tietue hylättiin"
 
 [labels.fi.model.processing_register]
-name = "Käsittelytoimien seloste"
-description = "Käsittelytoimien seloste (GDPR 30 artikla) muodostettuna yhteyksistä; viedään CSV-tiedostona"
+name = "Käsittelytoimi"
+plural = "Käsittelytoimien seloste"
+description = "Seloste käsittelytoimista (GDPR:n 30 artikla), joka muodostetaan yhteyksistä; voidaan viedä CSV-tiedostona"
 
 [labels.fi.model.processing_register.field.connection]
 label = "Yhteys"
@@ -572,7 +579,7 @@ label = "Tila"
 description = "Yhteyden tila"
 
 [labels.fi.model.processing_register.field.owner_scope]
-label = "Omistajan piiri"
+label = "Omistajuus"
 description = "Instanssi tai käyttäjä"
 
 [labels.fi.model.processing_register.field.owner_user]
@@ -580,8 +587,8 @@ label = "Omistaja"
 description = "Yhteyden omistaja"
 
 [labels.fi.model.processing_register.field.provider]
-label = "Tarjoaja"
-description = "Tarjoajan tunnus"
+label = "Palveluntarjoaja"
+description = "Palveluntarjoajan tunnus"
 
 [labels.fi.model.processing_register.field.recipient]
 label = "Vastaanottaja"
@@ -609,19 +616,19 @@ description = "Rekisteröityjen ryhmät"
 
 [labels.fi.model.processing_register.field.personal_data_categories]
 label = "Henkilötietoryhmät"
-description = "Henkilötietojen ryhmät luokan ja käsittelyn kanssa"
+description = "Henkilötietojen ryhmät, niiden tietoluokka ja käsittelytapa"
 
 [labels.fi.model.processing_register.field.transfer_basis]
 label = "Siirron peruste"
-description = "Siirtojen peruste kolmansiin maihin"
+description = "Peruste siirroille kolmansiin maihin"
 
 [labels.fi.model.processing_register.field.agreement_recorded]
 label = "Sopimus kirjattu"
 description = "Onko sopimus vastaanottajan kanssa kirjattu"
 
 [labels.fi.model.processing_register.field.retention_days]
-label = "Säilytyspäivät"
-description = "Lokien säilytys päivinä"
+label = "Säilytysaika (päivää)"
+description = "Lokien säilytysaika päivinä"
 
 [labels.fi.model.processing_register.field.safeguards]
 label = "Suojatoimet"
@@ -636,28 +643,29 @@ label = "Vie CSV"
 description = "Vie seloste CSV-tiedostona"
 
 [labels.fi.model.egress_policy]
-name = "Lähtevän tiedon käytäntö"
-description = "Koko instanssin kytkimet tietovirroille: pääkytkin, vain EU-tarjoajat, sopimusvaatimus ja sallittujen isäntien lista"
+name = "Lähtevän tiedon sääntö"
+plural = "Lähtevän tiedon säännöt"
+description = "Koko instanssin kytkimet tiedonsiirroille: pääkytkin, vain EU-palveluntarjoajat, sopimusvaatimus ja sallitut palvelimet"
 
 [labels.fi.model.egress_policy.field.flows_enabled]
-label = "Virtaukset käytössä"
-description = "Pääkytkin: kun pois päältä, mikään ei lähde eikä mitään hyväksytä"
+label = "Tiedonsiirto käytössä"
+description = "Pääkytkin: kun se ei ole päällä, mitään ei lähetetä eikä oteta vastaan"
 
 [labels.fi.model.egress_policy.field.eu_only]
 label = "Vain EU"
-description = "Henkilötiedot menevät vain tarjoajille, joilla on EU- tai riittävän tietosuojan peruste"
+description = "Henkilötietoja siirretään vain palveluntarjoajille, joiden peruste on EU tai tietosuojan riittävyys"
 
 [labels.fi.model.egress_policy.field.require_dpa]
 label = "Vaadi sopimus"
-description = "Henkilötiedot, myös pseudonymisoidut, menevät vain tarjoajille, joiden sopimus on kirjattu"
+description = "Henkilötietoja, myös pseudonymisoituja, siirretään vain palveluntarjoajille, joiden sopimus on kirjattu"
 
 [labels.fi.model.egress_policy.field.host_allowlist]
-label = "Sallittujen isäntien lista"
-description = "Isännät, joihin yhteydet saavat ottaa yhteyden, pilkuilla erotettuina; tyhjä tarkoittaa ei lisärajoitusta"
+label = "Sallitut palvelimet"
+description = "Palvelimet, joihin yhteydet saavat ottaa yhteyden, pilkuilla erotettuina; tyhjä tarkoittaa, ettei lisärajoitusta ole"
 
 [labels.fi.model.egress_policy.field.default_retention_days]
-label = "Oletussäilytyspäivät"
-description = "Lokien säilytys yhteyksille, joita ei enää ole"
+label = "Oletussäilytysaika (päivää)"
+description = "Lokien säilytysaika yhteyksille, joita ei enää ole"
 
 [labels.fi.model.egress_policy.field.outbound]
 label = "Yhteydet ulospäin"
@@ -670,55 +678,56 @@ off = "Pois"
 
 [labels.fi.model.egress_policy.field.result]
 label = "Tulos"
-description = "Viimeisimmän komennon tulos (tarkistuslista, siivous); ei tallenneta koskaan"
+description = "Viimeisimmän komennon tulos (tarkistuslista, vanhentuneiden poisto); ei tallenneta koskaan"
 
 [labels.fi.model.egress_policy.action.checklist]
 label = "Tarkistuslista"
-description = "Tarkista, mitä on asetettu: sopimukset, säilytys, oikeusperusteet, vahvistukset"
+description = "Tarkista, mitä on määritetty: sopimukset, säilytysajat, oikeusperusteet ja kuittaukset"
 
 [labels.fi.model.egress_policy.action.purge]
-label = "Siivoa"
-description = "Poista tietovirtalokit ja ajot, jotka ovat säilytysaikaansa vanhempia"
+label = "Poista vanhentuneet"
+description = "Poista siirtolokit ja ajot, joiden säilytysaika on päättynyt"
 
 [labels.fi.model.privacy_preview]
 name = "Tietosuojan esikatselu"
-description = "Miltä esimerkkitietue näyttää käytännön jälkeen: tarkka sisältö ja jokaisen kentän käsittely"
+plural = "Tietosuojan esikatselut"
+description = "Miltä lähtevä esimerkkitietue näyttää, kun käytäntöä on sovellettu: tarkka sisältö ja jokaisen kentän käsittelytapa"
 
 [labels.fi.model.privacy_preview.field.provider]
-label = "Tarjoaja"
-description = "Tarjoaja, jota esikatselu koskee"
+label = "Palveluntarjoaja"
+description = "Palveluntarjoaja, jota esikatselu koskee"
 
 [labels.fi.model.privacy_preview.field.connection]
 label = "Yhteys"
-description = "Olemassa oleva yhteys esikatseltavaksi tarjoajan sijaan"
+description = "Olemassa oleva yhteys, jota esikatsellaan palveluntarjoajan sijaan"
 
 [labels.fi.model.privacy_preview.field.target_model]
-label = "Kohdemalli"
-description = "Esikatseltava malli"
+label = "Tietuetyyppi"
+description = "Esikatseltava tietuetyyppi"
 
 [labels.fi.model.privacy_preview.field.record_id]
 label = "Tietue"
 description = "Esimerkkinä käytettävä tietue; tyhjä tarkoittaa ensimmäistä"
 
 [labels.fi.model.privacy_preview.field.field_allowlist]
-label = "Sallittujen kenttien lista"
-description = "Mukaan otettavat kentät JSON-objektina malli–kenttien nimet"
+label = "Sallitut kentät"
+description = "Mukaan otettavat kentät JSON-oliona (tietuetyyppi ja sen kenttien nimet)"
 
 [labels.fi.model.privacy_preview.field.policy]
 label = "Käytäntö"
-description = "Esikatseltava käytäntö-JSON"
+description = "Esikatseltava käytäntö JSON-muodossa"
 
 [labels.fi.model.privacy_preview.field.payload]
 label = "Sisältö"
 description = "Sisältö käsittelyn jälkeen JSON-muodossa; ei tallenneta koskaan"
 
 [labels.fi.model.privacy_preview.field.treatments]
-label = "Käsittelyt"
-description = "Jokainen kenttä luokkineen ja käsittelyineen JSON-muodossa; ei tallenneta koskaan"
+label = "Käsittelytavat"
+description = "Jokainen kenttä, sen luokka ja käsittelytapa JSON-muodossa; ei tallenneta koskaan"
 
 [labels.fi.model.privacy_preview.action.render]
 label = "Muodosta"
-description = "Muodosta esimerkkitietue maskauksen ja pseudonymisoinnin jälkeen"
+description = "Muodosta esimerkkitietue peittämisen ja pseudonymisoinnin jälkeen"
 
 # The providers of the catalogue, offered where a setting or a connection picks one (GitHub issue 108).
 # Machine-drafted; the native-speaker review is the gate.

@@ -1,12 +1,12 @@
 [labels.pl.module]
 name = "Helpdesk"
-description = "Zgłoszenia pomocy technicznej z priorytetem, istotnością, celami poziomu usług oraz obiegiem otwarte, w toku, rozwiązane i zamknięte. Cele są rejestrowane, a nie egzekwowane. Każde zgłoszenie dostaje numer z serii przy utworzeniu."
-summary = "Zgłoszenia pomocy technicznej z priorytetem, istotnością, celami poziomu usług i obiegiem od otwartego do zamkniętego."
+description = "Zgłoszenia pomocy technicznej z priorytetem, istotnością, celami SLA oraz obiegiem otwarte, w toku, rozwiązane i zamknięte. Cele są tylko zapisywane: nic ich nie pilnuje ani nie mierzy czasu automatycznie. Każde zgłoszenie dostaje przy utworzeniu kolejny numer."
+summary = "Zgłoszenia pomocy technicznej z priorytetem, istotnością, celami SLA i obiegiem od otwartego do zamkniętego."
 
 [labels.pl.model.helpdesk_sla]
-name = "SLA"
-plural = "SLA"
-description = "Zasada poziomu usług: jak szybko zgłoszenia o danym priorytecie powinny zostać obsłużone i rozwiązane"
+name = "Zasada SLA"
+plural = "Zasady SLA"
+description = "Poziom usług: jak szybko trzeba odpowiadać na zgłoszenia o danym priorytecie i je rozwiązywać"
 
 [labels.pl.model.helpdesk_sla.field.name]
 label = "Nazwa"
@@ -14,7 +14,7 @@ description = "Nazwa zasady, na przykład Pilne w 4 godziny"
 
 [labels.pl.model.helpdesk_sla.field.priority]
 label = "Priorytet"
-description = "Priorytet zgłoszeń, do których stosuje się zasada: niski, normalny, wysoki, pilny"
+description = "Priorytet zgłoszeń, których dotyczy zasada: niski, normalny, wysoki, pilny"
 
 [labels.pl.model.helpdesk_sla.field.priority.options]
 low = "Niski"
@@ -23,15 +23,15 @@ high = "Wysoki"
 urgent = "Pilny"
 
 [labels.pl.model.helpdesk_sla.field.first_response_minutes]
-label = "Czas pierwszej odpowiedzi (min)"
+label = "Pierwsza odpowiedź w ciągu"
 description = "Docelowy czas do pierwszej odpowiedzi, w minutach"
 
 [labels.pl.model.helpdesk_sla.field.resolution_minutes]
-label = "Czas rozwiązania (min)"
+label = "Rozwiązanie w ciągu"
 description = "Docelowy czas rozwiązania zgłoszenia, w minutach"
 
 [labels.pl.model.helpdesk_sla.field.active]
-label = "Aktywny"
+label = "Aktywna"
 description = "Czy zasadę można przypisać do nowych zgłoszeń"
 
 [labels.pl.model.helpdesk_ticket]
@@ -44,19 +44,19 @@ message = "Zamkniętego zgłoszenia nie można zmienić. Otwórz nowe zgłoszeni
 
 [labels.pl.model.helpdesk_ticket.field.subject]
 label = "Temat"
-description = "Jednowierszowe podsumowanie problemu"
+description = "Problem w jednym zdaniu"
 
 [labels.pl.model.helpdesk_ticket.field.description]
 label = "Opis"
-description = "Pełny opis problemu i tego, co próbował klient"
+description = "Pełny opis problemu i tego, czego klient już próbował"
 
 [labels.pl.model.helpdesk_ticket.field.requester_name]
 label = "Zgłaszający"
-description = "Imię i nazwisko osoby proszącej o pomoc"
+description = "Imię i nazwisko osoby, która prosi o pomoc"
 
 [labels.pl.model.helpdesk_ticket.field.requester_email]
 label = "E-mail zgłaszającego"
-description = "Adres e-mail osoby proszącej o pomoc"
+description = "Adres e-mail osoby, która prosi o pomoc"
 
 [labels.pl.model.helpdesk_ticket.field.category]
 label = "Kategoria"
@@ -70,7 +70,7 @@ feature_request = "Propozycja funkcji"
 
 [labels.pl.model.helpdesk_ticket.field.priority]
 label = "Priorytet"
-description = "Jak szybko należy je obsłużyć: niski, normalny, wysoki, pilny"
+description = "Jak szybko trzeba się tym zająć: niski, normalny, wysoki, pilny"
 
 [labels.pl.model.helpdesk_ticket.field.priority.options]
 low = "Niski"
@@ -80,7 +80,7 @@ urgent = "Pilny"
 
 [labels.pl.model.helpdesk_ticket.field.severity]
 label = "Istotność"
-description = "Jak poważnie dotknięty jest klient: drobne, poważne, krytyczne"
+description = "Jak bardzo problem dotyka klienta: drobne, poważne, krytyczne"
 
 [labels.pl.model.helpdesk_ticket.field.severity.options]
 minor = "Drobne"
@@ -89,31 +89,31 @@ critical = "Krytyczne"
 
 [labels.pl.model.helpdesk_ticket.field.assignee]
 label = "Osoba przypisana"
-description = "Imię i nazwisko agenta pracującego nad zgłoszeniem"
+description = "Imię i nazwisko osoby, która obsługuje zgłoszenie; gdy pole jest puste, przejęcie zgłoszenia wpisuje osobę, która je przejęła"
 
 [labels.pl.model.helpdesk_ticket.field.sla_id]
-label = "SLA"
-description = "Zasada poziomu usług, względem której mierzone jest zgłoszenie"
+label = "Zasada SLA"
+description = "Zasada SLA, według której ocenia się obsługę zgłoszenia"
 
 [labels.pl.model.helpdesk_ticket.field.opened_on]
 label = "Data otwarcia"
-description = "Data otrzymania zgłoszenia (YYYY-MM-DD)"
+description = "Data otrzymania zgłoszenia (RRRR-MM-DD)"
 
 [labels.pl.model.helpdesk_ticket.field.first_response_on]
 label = "Data pierwszej odpowiedzi"
-description = "Data pierwszej odpowiedzi dla klienta (YYYY-MM-DD)"
+description = "Data pierwszej odpowiedzi do klienta (RRRR-MM-DD)"
 
 [labels.pl.model.helpdesk_ticket.field.due_on]
-label = "Termin"
-description = "Data, do której zgodnie z zasadą należy je rozwiązać (YYYY-MM-DD)"
+label = "Termin rozwiązania"
+description = "Data, do której według zasady SLA trzeba rozwiązać problem (RRRR-MM-DD)"
 
 [labels.pl.model.helpdesk_ticket.field.resolved_on]
 label = "Data rozwiązania"
-description = "Data rozwiązania problemu (YYYY-MM-DD)"
+description = "Data rozwiązania problemu (RRRR-MM-DD); gdy pole jest puste, rozwiązanie zgłoszenia wpisuje dzisiejszą datę"
 
 [labels.pl.model.helpdesk_ticket.field.resolution]
 label = "Rozwiązanie"
-description = "Jak problem został rozwiązany"
+description = "Jak rozwiązano problem"
 
 [labels.pl.model.helpdesk_ticket.field.state]
 label = "Status"
@@ -128,18 +128,18 @@ closed = "Zamknięte"
 [labels.pl.model.helpdesk_ticket.action.take]
 label = "Przejmij"
 description = "Rozpoczyna pracę nad otwartym zgłoszeniem"
-done = "Zgłoszenie przejęte"
+done = "Przejęto zgłoszenie"
 
 [labels.pl.model.helpdesk_ticket.action.resolve]
 label = "Rozwiąż"
 description = "Oznacza zgłoszenie w toku jako rozwiązane"
-done = "Zgłoszenie rozwiązane"
+done = "Rozwiązano zgłoszenie"
 
 [labels.pl.model.helpdesk_ticket.action.close]
-label = "Zamknij"
+label = "Zamknij zgłoszenie"
 description = "Zamyka rozwiązane zgłoszenie na stałe (tylko kierownik)"
 confirm = "Zamknąć to zgłoszenie na stałe? Zamkniętego zgłoszenia nie można już zmienić."
-done = "Zgłoszenie zamknięte"
+done = "Zamknięto zgłoszenie"
 
 [labels.pl.model.helpdesk_ticket.action.reopen]
 label = "Otwórz ponownie"

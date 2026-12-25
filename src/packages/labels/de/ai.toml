@@ -2,12 +2,12 @@
 
 [labels.de.module]
 name = "KI-Assistent"
-description = "Der Agent in der App: Chat-Sitzungen mit Verlauf und die Autonomiestufe, die festlegt, wie viel der Agent für Sie tun darf. Er nutzt dieselben Befehle wie Sie, mit denselben Berechtigungen, derselben Maskierung und denselben Freigaben."
-summary = "Ein Assistent, der mit Ihren eigenen Berechtigungen arbeitet: Er liest, entwirft und schlägt vor, und eine Person gibt frei."
+description = "Der Agent in der App: Chat-Sitzungen mit Verlauf und die Autonomiestufe, die festlegt, wie viel der Agent für Sie tun darf. Er nutzt dieselben Befehle wie Sie, mit denselben Berechtigungen, derselben Maskierung und denselben Genehmigungen."
+summary = "Ein Assistent, der mit Ihren eigenen Berechtigungen arbeitet: Er liest, entwirft und schlägt vor, und eine Person genehmigt."
 
 [labels.de.model.ai_session]
 name = "Sitzung"
-description = "Ein Chat einer Person mit dem Agenten. Nur der Eigentümer sieht ihn: niemand sonst liest, ändert oder löscht ihn, auch kein Administrator. Beim Löschen werden die Nachrichten endgültig gelöscht. list und search nehmen q: Wörter, die der Titel oder eine Nachricht enthalten"
+description = "Ein Chat einer Person mit dem Agenten. Nur der Eigentümer sieht ihn: Niemand sonst liest, ändert oder löscht ihn, auch kein Administrator. Beim Löschen werden die Nachrichten und die versiegelte Tabelle seiner Maskierungs-Tokens endgültig gelöscht. list und search nehmen q: Wörter, die der Titel oder eine Nachricht enthält, so wie sie gespeichert sind (der Name einer Person ist dort ein Token)"
 
 [labels.de.model.ai_session.field.title]
 label = "Titel"
@@ -19,11 +19,11 @@ description = "Das Konto, dem der Chat gehört"
 
 [labels.de.model.ai_session.field.archived]
 label = "Archiviert"
-description = "Bei „wahr“ in der Standardliste ausgeblendet"
+description = "Wenn ja, in der Standardliste ausgeblendet"
 
 [labels.de.model.ai_session.field.preview]
 label = "Vorschau"
-description = "Der Anfang der letzten Nachricht"
+description = "Der Anfang der letzten Nachricht (Maskierungs-Tokens für den Eigentümer wieder durch die Werte ersetzt)"
 
 [labels.de.model.ai_session.field.message_count]
 label = "Anzahl Nachrichten"
@@ -39,7 +39,7 @@ description = "Wann die letzte Nachricht kam"
 
 [labels.de.model.ai_message]
 name = "Nachricht"
-description = "Eine Nachricht eines Chats: was die Person getippt hat, was der Agent antwortete oder was ein Werkzeug zurückgab. Persönliche Daten bleiben Maskierungs-Tokens und werden für den Eigentümer aus dem eigenen Tresor des Chats zurückgesetzt. Nur der Eigentümer liest sie. Nach Sitzung filtern, nach seq sortieren; die neuesten zuerst: seq absteigend mit Limit, zurückblättern mit before"
+description = "Eine Nachricht eines Chats: was die Person getippt hat, was der Agent antwortete oder was ein Werkzeug zurückgab. Personenbezogene Daten bleiben als Maskierungs-Tokens gespeichert und werden für den Eigentümer aus dem eigenen Tresor des Chats wieder eingesetzt. Nur der Eigentümer liest sie. Nach Sitzung filtern, nach seq sortieren; die neuesten zuerst: seq absteigend mit Limit, zurück mit before"
 
 [labels.de.model.ai_message.field.session]
 label = "Sitzung"
@@ -64,7 +64,7 @@ tool = "Werkzeug"
 
 [labels.de.model.ai_message.field.content]
 label = "Inhalt"
-description = "Der Text"
+description = "Der Text. Maskierungs-Tokens personenbezogener Daten werden für den Eigentümer wieder durch die Werte ersetzt; gespeichert und an das Modell gegeben wird das Token"
 
 [labels.de.model.ai_message.field.tool_calls]
 label = "Werkzeugaufrufe"
@@ -72,7 +72,7 @@ description = "Die Werkzeugaufrufe einer Assistentennachricht oder der Aufruf, d
 
 [labels.de.model.ai_message.field.plan_ids]
 label = "Plan-IDs"
-description = "Die Vorschläge dieser Nachricht: IDs von Plänen, die im Freigabeeingang warten"
+description = "Die Vorschläge dieser Nachricht: IDs von Plänen, die unter „Genehmigungen“ warten"
 
 [labels.de.model.ai_message.field.usage]
 label = "Verbrauch"
@@ -84,7 +84,7 @@ description = "Wann sie geschrieben wurde"
 
 [labels.de.model.ai]
 name = "Agent"
-description = "Der Agent der Instanz: mit ihm sprechen, fragen, ob er aktiv ist, und sehen oder festlegen, wie viel er darf (die Autonomiestufe, 0 bis 3). Er nutzt dieselben Befehle wie die Person, nicht mehr"
+description = "Der Agent der Instanz: mit ihm sprechen, fragen, ob er aktiv ist, und sehen oder festlegen, wie viel er darf (die Autonomiestufe, 0 bis 3). Er nutzt dieselben Befehle wie die Person, mehr nicht"
 
 [labels.de.model.ai.field.session]
 label = "Sitzung"
@@ -96,7 +96,7 @@ description = "send: was die Person sagt (1 bis 8000 Zeichen)"
 
 [labels.de.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (KI-Kontingent aufgebraucht), unavailable, rejected, not_configured, disabled, capped (Schritt-, Token-, Zeit- oder Änderungsgrenze), failed, busy (Durchgang läuft oder viele nutzen den Assistenten), rate_limited (zu viele Sendungen), read_only (alter oder voller Chat), gone (Chat gelöscht) oder stopped (mit ai.stop angehalten). Meist bleibt eine Assistentennachricht"
+description = "send: ok, allowance_used (KI-Kontingent aufgebraucht), unavailable, rejected, not_configured, disabled, capped (Schritt-, Token-, Zeit- oder Änderungsgrenze), failed, busy (Durchlauf läuft oder viele nutzen den Assistenten), rate_limited (zu viele Nachrichten), read_only (alter oder voller Chat), gone (Chat gelöscht) oder stopped (mit ai.stop angehalten). Meist bleibt eine Assistentennachricht"
 
 [labels.de.model.ai.field.notice]
 label = "Hinweis"
@@ -104,23 +104,23 @@ description = "send: ein Satz, der der Person gezeigt wird, wenn der Status nich
 
 [labels.de.model.ai.field.display]
 label = "Anzeige"
-description = "send: der letzte Text des Agenten mit den Werten hinter den Maskierungs-Tokens, für den eigenen Bildschirm der Person (nicht gespeichert)"
+description = "send: der letzte Text des Agenten mit den Werten hinter den Maskierungs-Tokens, für den eigenen Bildschirm der Person (derselbe Text wie die letzte Antwort in messages)"
 
 [labels.de.model.ai.field.messages]
 label = "Nachrichten"
-description = "send: die Nachrichten, die der Durchgang dem Chat hinzugefügt hat, der Reihe nach (die der Person, dann die Schritte des Agenten und die Werkzeugergebnisse)"
+description = "send: die Nachrichten, die der Durchlauf dem Chat hinzugefügt hat, der Reihe nach (die der Person, dann die Schritte des Agenten und die Werkzeugergebnisse), für die Person mit den Werten hinter den Maskierungs-Tokens; der Chat speichert die Tokens"
 
 [labels.de.model.ai.field.plan_ids]
 label = "Plan-IDs"
-description = "send: IDs der gemachten Vorschläge; jeder wartet im Freigabeeingang auf eine Person"
+description = "send: IDs der gemachten Vorschläge; jeder wartet unter „Genehmigungen“ auf eine Person"
 
 [labels.de.model.ai.field.tool_calls]
 label = "Werkzeugaufrufe"
-description = "send: die Werkzeugaufrufe des Durchgangs mit ihrem Status"
+description = "send: die Werkzeugaufrufe des Durchlaufs mit ihrem Status"
 
 [labels.de.model.ai.field.usage]
 label = "Verbrauch"
-description = "send: Tokens und Schritte des Durchgangs"
+description = "send: Tokens und Schritte des Durchlaufs"
 
 [labels.de.model.ai.field.title]
 label = "Titel"
@@ -172,7 +172,7 @@ description = "Ob eine Person die Stufe gesetzt hat (false: es ist der Standard)
 
 [labels.de.model.ai.field.disabled_modules]
 label = "Deaktivierte Module"
-description = "configure: die IDs der Module, die der Agent in Ruhe lässt, als Liste oder als Text mit Kommas, leer für keine; status: die Module, die er in Ruhe lässt"
+description = "configure: die IDs der Module, die der Agent nicht verwendet, als Liste oder als Text mit Kommas, leer für keine; status: die Module, die er nicht verwendet"
 
 [labels.de.model.ai.field.levels]
 label = "Stufen"
@@ -180,7 +180,7 @@ description = "autonomy_get: die vier Stufen mit Bezeichnungen und Beschreibunge
 
 [labels.de.model.ai.action.send]
 label = "Senden"
-description = "Dem Agenten etwas sagen und seine Antwort erhalten: Text angeben und, um einen Chat fortzusetzen, dessen Sitzung. Der Agent liest und schlägt, soweit die Autonomiestufe es erlaubt, über dieselben Befehle Änderungen vor oder führt sie aus; jeder Vorschlag wartet im Freigabeeingang auf eine Person. Liefert session, status, notice, display, messages, plan_ids, tool_calls und usage. Nur für Personen"
+description = "Dem Agenten etwas sagen und seine Antwort erhalten: Text angeben und, um einen Chat fortzusetzen, dessen Sitzung. Der Agent liest und schlägt, soweit die Autonomiestufe es erlaubt, über dieselben Befehle Änderungen vor oder führt sie aus; jeder Vorschlag wartet unter „Genehmigungen“. Liefert session, status, notice, display, messages, plan_ids, tool_calls und usage. Nur für Personen"
 
 [labels.de.model.ai.action.status]
 label = "Status"
@@ -192,11 +192,11 @@ description = "Die Autonomiestufe (0 Nur lesen, 1 Lesen und entwerfen, 2 Assiste
 
 [labels.de.model.ai.action.autonomy_set]
 label = "Autonomie festlegen"
-description = "Die Autonomiestufe setzen: level angeben, 0 bis 3. Erfordert platform.admin, nur für Personen; der Agent kann seine eigene Stufe nicht erhöhen"
+description = "Die Autonomiestufe festlegen: level angeben, 0 bis 3. Erfordert platform.admin, nur für Personen; der Agent kann seine eigene Stufe nicht erhöhen"
 
 [labels.de.model.ai.action.configure]
 label = "Agenten einrichten"
-description = "Den Agenten für die ganze Instanz einrichten: enabled (true oder false), model (eines der Modelle aus ai.status, leer für den Standard) und disabled_modules (Module, die er in Ruhe lässt). Was fehlt, bleibt, wie es ist; die Stufe setzt autonomy_set. Antwortet wie status. Erfordert platform.admin, nur für Personen"
+description = "Den Agenten für die ganze Instanz einrichten: enabled (true oder false), model (eines der Modelle aus ai.status, leer für den Standard) und disabled_modules (Module, die er nicht verwendet). Was fehlt, bleibt, wie es ist; die Stufe setzt autonomy_set. Antwortet wie status. Erfordert platform.admin, nur für Personen"
 
 [labels.de.model.ai_session.field.deleted_messages]
 label = "Gelöschte Nachrichten"
@@ -204,7 +204,7 @@ description = "delete: wie viele Nachrichten das Löschen entfernt hat"
 
 [labels.de.model.ai_session.field.turn_stopped]
 label = "Durchlauf gestoppt"
-description = "delete: wahr, wenn ein Durchlauf des Chats lief; er schreibt nichts mehr und seine Antwort sagt, dass der Chat gelöscht ist"
+description = "delete: true, wenn ein Durchlauf des Chats lief; er schreibt nichts mehr, und seine Antwort sagt, dass der Chat gelöscht ist"
 
 [labels.de.model.ai_message.field.note]
 label = "Vermerk"

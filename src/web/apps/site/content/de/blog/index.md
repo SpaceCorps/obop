@@ -5,6 +5,6 @@ lead: "Woran wir bauen, wie weit es ist und was noch offen ist. Beiträge beschr
 eyebrow: "Neuigkeiten und Notizen"
 ---
 
-Jeder Beitrag ist datiert und sagt, was an diesem Tag zutraf. Was heute läuft, steht in der [Roadmap](/roadmap/), jede Änderung im [Änderungsprotokoll](/changelog/).
+Jeder Beitrag trägt ein Datum und gibt den Stand dieses Tages wieder. Was heute schon funktioniert, steht in der [Roadmap](/roadmap/), jede Änderung im [Änderungsprotokoll](/changelog/).
 
 %%blog%%

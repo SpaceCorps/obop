@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Signature"
-description = "Modèles de documents et demandes de signature. Une demande peut pointer vers un PDF de Documents : l'envoi en garde une copie exacte, et un responsable crée un lien à usage unique que le signataire ouvre sans compte pour lire, saisir son nom complet et approuver. Simple signature électronique : le lien est la seule vérification. Les agents ne créent pas de liens."
-summary = "Modèles de documents et demandes de signature ; un PDF de Documents se signe via un lien à usage unique. Signature électronique simple."
+description = "Modèles de documents et demandes de signature. Une demande peut porter sur un PDF de Documents : l’envoi en garde une copie exacte, et un responsable crée un lien à usage unique que le signataire ouvre sans compte pour lire, saisir son nom complet et donner son accord. Simple signature électronique : le lien est la seule vérification. Les agents ne peuvent pas créer de liens."
+summary = "Modèles de documents et demandes de signature ; un PDF de Documents se signe via un lien à usage unique. Signature électronique simple."
 
 [labels.fr.model.sign_template]
 name = "Modèle"
@@ -29,21 +29,21 @@ label = "Actif"
 description = "Indique si de nouvelles demandes peuvent utiliser le modèle"
 
 [labels.fr.model.sign_request]
-name = "Demande"
+name = "Demande de signature"
 plural = "Demandes de signature"
 description = "Une demande faite à une personne de signer un document"
 
 [labels.fr.model.sign_request.field.template_id]
 label = "Modèle"
-description = "Le modèle de document à envoyer ; vide pour une demande portant sur un document de Documents"
+description = "Le modèle de document à envoyer ; vide pour une demande portant sur un document de Documents"
 
 [labels.fr.model.sign_request.field.document_id]
 label = "Document à signer"
-description = "Le PDF de Documents que le signataire lit et signe ; l'envoi de la demande en prend l'empreinte SHA-256 et en garde une copie exacte"
+description = "Le PDF de Documents que le signataire lit et signe ; l’envoi de la demande en prend l’empreinte SHA-256 et en garde une copie exacte"
 
 [labels.fr.model.sign_request.field.no_document]
 label = "Sans document"
-description = "Indique si la demande ne porte pas sur un document de Documents ; une telle demande est visible par toute personne qui lit les demandes, et une demande portant sur un document seulement par celles qui peuvent voir ce document"
+description = "Indique si la demande ne porte pas sur un document de Documents ; une telle demande est visible par toute personne qui lit les demandes, et une demande portant sur un document seulement par celles qui peuvent voir ce document"
 
 [labels.fr.model.sign_request.field.title]
 label = "Titre"
@@ -59,43 +59,43 @@ description = "Nom de la personne qui doit signer"
 
 [labels.fr.model.sign_request.field.signer_email]
 label = "E-mail du signataire"
-description = "Adresse e-mail du signataire ; facultative, aucun e-mail n'est envoyé pour une demande portant sur un document"
+description = "Adresse e-mail du signataire ; facultative, aucun e-mail n’est envoyé pour une demande portant sur un document"
 
 [labels.fr.model.sign_request.field.sent_on]
-label = "Envoyé le"
-description = "Jour d’envoi de la demande (YYYY-MM-DD)"
+label = "Envoyée le"
+description = "Jour d’envoi de la demande (AAAA-MM-JJ)"
 
 [labels.fr.model.sign_request.field.expires_on]
 label = "Expire le"
-description = "Dernier jour où la demande peut être signée (YYYY-MM-DD)"
+description = "Dernier jour où la demande peut être signée (AAAA-MM-JJ)"
 
 [labels.fr.model.sign_request.field.show_history]
 label = "Montrer au signataire les signatures déjà apposées"
-description = "Montre au signataire qui a signé ce même fichier (même document et SHA-256) par une demande à case cochée : nom saisi et heure. Il est averti avant de signer que les siens sont montrés aussi. Seulement pour un fichier que plusieurs personnes nommées signent ensemble, jamais pour des personnes sans lien. Une demande signée avant que la case soit cochée n'est jamais montrée. Vide signifie désactivé"
+description = "Montre au signataire qui a signé ce même fichier (même document et SHA-256) par une demande où cette case est cochée : nom saisi et heure. Avant de signer, il est averti que les siens le seront aussi. Réservé à un fichier que plusieurs personnes nommées signent ensemble, jamais à des personnes sans lien. Une demande signée avant que la case soit cochée n’apparaît jamais. Désactivé si vide"
 
 [labels.fr.model.sign_request.field.signed_on]
-label = "Signé le"
-description = "Jour où le document a été signé (YYYY-MM-DD)"
+label = "Signée le"
+description = "Jour où le document a été signé (AAAA-MM-JJ)"
 
 [labels.fr.model.sign_request.field.signer_ip]
-label = "IP du signataire"
-description = "Adresse d'où venait la signature, telle que la chaîne de proxys la rapporte (preuve)"
+label = "Adresse IP du signataire"
+description = "Adresse d’où venait la signature, telle que la chaîne de proxys la rapporte (preuve)"
 
 [labels.fr.model.sign_request.field.signer_user_agent]
-label = "Agent utilisateur du signataire"
+label = "Navigateur du signataire"
 description = "Navigateur avec lequel la signature a été faite (preuve)"
 
 [labels.fr.model.sign_request.field.signature_reference]
 label = "Référence de signature"
-description = "Où la signature est conservée ; typed:NOM pour un nom saisi via un lien"
+description = "Où la signature est conservée ; typed:NOM pour un nom saisi via un lien, donc une donnée personnelle comme le nom lui-même"
 
 [labels.fr.model.sign_request.field.document_hash]
-label = "Empreinte du document"
-description = "Empreinte SHA-256 (hex) du fichier envoyé pour signature ; définie à l'envoi d'une demande portant sur un document. L'enregistrement n'est pas inviolable : un administrateur ou quiconque peut écrire dans la base peut la modifier"
+label = "Empreinte du document (SHA-256)"
+description = "Empreinte SHA-256 (hexadécimale) du fichier envoyé pour signature ; renseignée à l’envoi d’une demande portant sur un document. L’enregistrement n’est pas infalsifiable : un administrateur, ou quiconque peut écrire dans la base, peut le modifier"
 
 [labels.fr.model.sign_request.field.document_file]
 label = "Copie conservée"
-description = "La copie exacte du PDF envoyé pour signature, conservée pour que le remplacement du fichier dans Documents ne puisse pas changer ce qui a été signé ; personne ne détient le groupe, seul un administrateur la lit"
+description = "La copie exacte du PDF envoyé pour signature, conservée pour que le remplacement du fichier dans Documents ne puisse pas changer ce qui a été signé ; personne ne détient ce groupe, seul un administrateur peut donc la lire"
 
 [labels.fr.model.sign_request.field.signed_at]
 label = "Date et heure de signature"
@@ -103,15 +103,15 @@ description = "Quand le signataire a signé via le lien (UTC, horloge du serveur
 
 [labels.fr.model.sign_request.field.signed_name]
 label = "Nom saisi"
-description = "Le nom complet saisi par le signataire (preuve) ; signer_name reste le nom demandé"
+description = "Le nom complet saisi par le signataire (preuve) ; signer_name reste le nom demandé"
 
 [labels.fr.model.sign_request.field.consent_version]
 label = "Version du consentement"
-description = "Identifiant du texte de consentement : sa version, la langue de l'envoi (le lang du formulaire s'il désigne l'une des sept ; si le formulaire n'a aucun champ lang, celle de l'adresse ; sinon celle du navigateur, de l'instance, puis l'anglais ; pas une preuve de la page affichée) et les 8 premiers caractères hexadécimaux d'une empreinte des textes de la langue, par exemple v1-draft/fr/31aa87b0"
+description = "Identifiant du texte de consentement : sa version, la langue de l’envoi (le lang du formulaire s’il désigne l’une des sept ; si le formulaire n’a aucun champ lang, celle de l’adresse ; sinon celle du navigateur, de l’instance, puis l’anglais ; pas une preuve de la page affichée) et les 8 premiers caractères hexadécimaux d’une empreinte des textes de la langue, par exemple v1-draft/fr/31aa87b0"
 
 [labels.fr.model.sign_request.field.evidence_check]
 label = "Contrôle des preuves"
-description = "Indique si les preuves d'une demande signée par lien correspondent encore à l'entrée du journal de sécurité écrite à la signature (depuis Sign 0.3.0, aussi le titre, le message et le nom demandé) : conforme, différent (modifié après la signature) ou aucune entrée. Calculé par get seulement, vide dans les listes. Pas infalsifiable : qui écrit dans la base peut changer les deux"
+description = "Indique si les preuves d’une demande signée par lien correspondent encore à l’entrée du journal de sécurité écrite à la signature (depuis Sign 0.3.0, aussi le titre, le message et le nom demandé) : conforme, différent (modifié après la signature) ou aucune entrée. Calculé par get seulement, vide dans les listes. Pas infalsifiable : quiconque peut écrire dans la base peut changer les deux"
 
 [labels.fr.model.sign_request.field.evidence_check.options]
 matches = "Conforme"
@@ -120,13 +120,13 @@ no_entry = "Aucune entrée"
 
 [labels.fr.model.sign_request.field.state]
 label = "Statut"
-description = "Statut de la demande : brouillon, envoyée, signée, déclinée, expirée"
+description = "Statut de la demande : brouillon, envoyée, signée, refusée, expirée"
 
 [labels.fr.model.sign_request.field.state.options]
 draft = "Brouillon"
 sent = "Envoyée"
 signed = "Signée"
-declined = "Déclinée"
+declined = "Refusée"
 expired = "Expirée"
 
 [labels.fr.model.sign_request.action.send]
@@ -135,61 +135,61 @@ description = "Envoie la demande au signataire"
 done = "Envoyée au signataire"
 
 [labels.fr.model.sign_request.action.sign]
-label = "Signer"
-description = "Enregistre à la main que le signataire a signé ; seulement pour une demande sans document, car une demande portant sur un document est signée par le signataire au moyen du lien"
-confirm = "Enregistrer que le signataire a signé ? Une demande portant sur un document se signe plutôt par son lien de signature."
+label = "Marquer comme signée"
+description = "Enregistre à la main que le signataire a signé ; seulement pour une demande sans document, car une demande portant sur un document est signée par le signataire au moyen du lien"
+confirm = "Enregistrer que le signataire a signé ? Une demande portant sur un document se signe plutôt par son lien de signature."
 done = "Marquée comme signée"
 
 [labels.fr.model.sign_request.action.sign.assert.document_request]
-message = "Une demande portant sur un document est signée par le signataire au moyen du lien ; elle ne peut pas être marquée signée à la main"
+message = "Une demande portant sur un document est signée par le signataire au moyen du lien ; elle ne peut pas être marquée signée à la main"
 
 [labels.fr.model.sign_request.action.decline]
-label = "Décliner"
-description = "Enregistre que le signataire a décliné"
-confirm = "Enregistrer que le signataire a refusé ?"
+label = "Marquer comme refusée"
+description = "Enregistre que le signataire a refusé de signer"
+confirm = "Enregistrer que le signataire a refusé de signer ?"
 done = "Marquée comme refusée"
 
 [labels.fr.model.sign_request.action.expire]
-label = "Marquer expiré"
-description = "Enregistre que la demande est arrivée à échéance sans signature"
-confirm = "Enregistrer que la demande a expiré sans signature ?"
+label = "Marquer comme expirée"
+description = "Enregistre que la demande a expiré sans être signée"
+confirm = "Enregistrer que la demande a expiré sans être signée ?"
 done = "Marquée comme expirée"
 
 [labels.fr.model.sign_request.action.send_document]
 label = "Envoyer le document"
-description = "Envoyer une demande portant sur un document de Documents : prend l'empreinte SHA-256 du PDF, en garde une copie exacte et passe la demande à envoyée ; créez ensuite le lien de signature"
+description = "Envoie une demande portant sur un document de Documents : prend l’empreinte SHA-256 du PDF, en garde une copie exacte et passe la demande au statut Envoyée ; créez ensuite le lien de signature"
 done = "Envoyée. Créez ensuite le lien de signature."
 
 [labels.fr.model.sign_link]
 name = "Lien de signature"
 plural = "Liens de signature"
-description = "Un lien à usage unique qui permet à une personne de signer une demande ; seule une empreinte du secret est conservée, le lien n'est donc affiché qu'une fois à sa création"
+description = "Un lien à usage unique qui permet à une personne de signer une demande ; seule une empreinte du secret est conservée, le lien n’est donc affiché qu’une fois à sa création"
 
 [labels.fr.model.sign_link.field.request_id]
 label = "Demande"
 description = "La demande de signature que ce lien ouvre"
 
 [labels.fr.model.sign_link.field.expires_at]
-label = "Valable jusqu'au"
-description = "Quand le lien cesse de fonctionner (UTC) ; au plus 14 jours après sa création et jamais après le dernier jour de la demande"
+label = "Expire le"
+description = "Quand le lien cesse de fonctionner (UTC) ; au plus tard 14 jours après sa création, et jamais après le dernier jour de la demande"
 
 [labels.fr.model.sign_link.field.used_at]
 label = "Utilisé le"
-description = "Quand le lien a servi à signer (UTC) ; un lien ne fonctionne qu'une fois"
+description = "Quand le lien a servi à signer (UTC) ; un lien ne fonctionne qu’une fois"
 
 [labels.fr.model.sign_link.field.revoked_at]
 label = "Révoqué le"
-description = "Quand le lien a été révoqué (UTC) ; renseignez-le pour révoquer le lien"
+description = "Quand le lien a été révoqué (UTC) ; renseignez-le pour révoquer le lien"
 
 [labels.fr.model.sign_link.field.link]
 label = "Lien"
-description = "Le lien lui-même : uniquement dans la réponse de create, affiché une fois, jamais conservé et jamais renvoyé par get, list ou search"
+description = "Le lien lui-même : uniquement dans la réponse de create, affiché une fois, jamais conservé et jamais renvoyé par get, list ou search"
 
 [labels.fr.model.sign_request.section.request]
 label = "Demande"
 
 [labels.fr.model.sign_request.section.options]
-label = "Réglages"
+label = "Options"
 
 [labels.fr.model.sign_request.section.sent_file]
 label = "Fichier envoyé"
@@ -204,29 +204,29 @@ label = "En attente de signature"
 label = "Signées"
 
 [labels.fr.model.sign_request.filter.expiring_soon]
-label = "Expire bientôt"
+label = "Expirent bientôt"
 
 [labels.fr.model.sign_copy_link]
 name = "Lien vers la copie signée"
 plural = "Liens vers la copie signée"
-description = "Un lien vers la copie signée d'un document : le PDF qui a été signé, avec une page de certificat qui liste les signatures ; obop ne garde pas le lien lui-même, il n'est donc affiché qu'une fois, à sa création"
+description = "Un lien vers la copie signée d’un document : le PDF que les signataires ont signé, avec une page de certificat qui liste les signatures ; obop ne conserve pas le lien lui-même, il n’est donc affiché qu’une fois, à sa création"
 
 [labels.fr.model.sign_copy_link.field.document_id]
 label = "Document"
-description = "Le document dont le lien ouvre la copie signée ; chaque demande qui le concerne doit être signée"
+description = "Le document dont le lien ouvre la copie signée ; chaque demande qui le concerne doit être signée"
 
 [labels.fr.model.sign_copy_link.field.document_hash]
-label = "Hachage du fichier (SHA-256)"
-description = "Le SHA-256 du fichier signé que montre la copie ; fixé par le serveur à la création du lien"
+label = "Empreinte du document (SHA-256)"
+description = "L’empreinte SHA-256 du fichier signé que montre la copie ; renseignée par le serveur à la création du lien"
 
 [labels.fr.model.sign_copy_link.field.expires_at]
 label = "Expire le"
-description = "Quand le lien cesse de fonctionner (UTC) ; au plus 30 jours après sa création"
+description = "Quand le lien cesse de fonctionner (UTC) ; au plus tard 30 jours après sa création"
 
 [labels.fr.model.sign_copy_link.field.revoked_at]
 label = "Révoqué le"
-description = "Quand le lien a été révoqué (UTC) ; renseignez-le pour révoquer le lien"
+description = "Quand le lien a été révoqué (UTC) ; renseignez-le pour révoquer le lien"
 
 [labels.fr.model.sign_copy_link.field.link]
-label = "Adresse du lien"
-description = "Le lien lui-même : uniquement dans la réponse de create, affiché une fois, jamais conservé et jamais renvoyé par get, list ou search"
+label = "Lien"
+description = "Le lien lui-même : uniquement dans la réponse de create, affiché une fois, jamais conservé et jamais renvoyé par get, list ou search"

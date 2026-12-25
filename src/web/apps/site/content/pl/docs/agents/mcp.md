@@ -1,6 +1,6 @@
 ---
 title: "Połączenie przez MCP"
-description: "Połącz Claude Code, Cursor, VS Code, Windsurf, Codex lub Gemini CLI z instancją obop przez adres URL za pomocą zdalnego serwera MCP (Streamable HTTP, token okaziciela) albo uruchom obop mcp przez stdio. Dokładna konfiguracja dla każdego klienta."
+description: "Połącz Claude Code, Cursor, VS Code, Windsurf, Codex lub Gemini CLI z instancją obop przez adres URL za pomocą zdalnego serwera MCP (Streamable HTTP, token Bearer) albo uruchom obop mcp przez stdio. Dokładna konfiguracja dla każdego klienta."
 lead: "Każda instancja obop ma serwer MCP pod adresem /mcp. Skieruj klienta na ten adres z tokenem agenta, a każde polecenie dostępne dla tokenu stanie się narzędziem MCP: lokalny plik wykonywalny nie jest potrzebny."
 ---
 
@@ -8,30 +8,31 @@ lead: "Każda instancja obop ma serwer MCP pod adresem /mcp. Skieruj klienta na 
 
 Instancja udostępnia [Model Context Protocol](https://modelcontextprotocol.io/) przez **Streamable HTTP** pod adresem `https://YOUR-INSTANCE/mcp`. Mają go zarówno instancja na serwerze (na przykład w Sliplane), jak i lokalne `obop serve`; niczego nie trzeba włączać.
 
-- **Uwierzytelnianie:** logowanie w przeglądarce (OAuth, zobacz niżej; jeszcze niewypróbowane z prawdziwymi aplikacjami Claude) dla Claude Desktop, claude.ai i Claude Code albo nagłówek `Authorization: Bearer <token>` w każdym żądaniu z tokenem agenta. W obu przypadkach token jest sprawdzany jak w REST. Brak tokenu daje `401` z `WWW-Authenticate: Bearer resource_metadata="https://YOUR-INSTANCE/.well-known/oauth-protected-resource/mcp"`, a zły token ten sam nagłówek z dodanymi `error="invalid_token"` i `error_description`, jak wymaga specyfikacja autoryzacji MCP; ten dokument wskazuje serwer autoryzacji instancji (`/.well-known/oauth-authorization-server`). Token wydany przez logowanie działa tylko dla `/mcp`, nie dla `/api`.
+- **Uwierzytelnianie:** logowanie w przeglądarce (OAuth, zobacz niżej; jeszcze niewypróbowane z prawdziwymi aplikacjami Claude) dla Claude Desktop, claude.ai i Claude Code albo nagłówek `Authorization: Bearer <token>` w każdym żądaniu z tokenem agenta. W obu przypadkach token jest sprawdzany jak w REST. Brak tokenu daje `401` z `WWW-Authenticate: Bearer resource_metadata="https://YOUR-INSTANCE/.well-known/oauth-protected-resource/mcp"`, a zły token ten sam nagłówek z dodanymi `error="invalid_token"` i `error_description`, jak tego wymaga specyfikacja autoryzacji MCP; ten dokument wskazuje serwer autoryzacji instancji (`/.well-known/oauth-authorization-server`). Token wydany przez logowanie działa tylko dla `/mcp`, nie dla `/api`.
 - **Wersje protokołu:** `2025-11-25`, `2025-06-18` i `2025-03-26`, uzgadniane w `initialize`. Najnowsza wersja, `2026-07-28`, jest bezstanowa i działa inaczej; obop jeszcze jej nie implementuje. Klient obsługujący obie wersje wraca do `initialize`, gdy zobaczy zwykłe `400`, które obop wysyła dla nieobsługiwanego nagłówka wersji.
-- **Sesje:** `initialize` zwraca `Mcp-Session-Id`; wysyłaj go w każdym kolejnym żądaniu. Sesja przechowuje skarbiec maskowania, więc token maski taki jak `NAME_1` oznacza to samo w każdym wywołaniu sesji i możesz go odesłać. Inna sesja zaczyna nowy skarbiec. `DELETE /mcp` kończy sesję; nieznana lub wygasła sesja dostaje odpowiedź `404`, a klient zaczyna od nowa od `initialize`. Sesja należy do tokenu, który ją otworzył, i wygasa po dwóch godzinach bez żądania.
-- **Odpowiedzi to zwykły JSON.** Nie ma strumienia SSE od serwera do klienta (`GET /mcp` odpowiada `405`), a paczki JSON-RPC są przyjmowane tylko w wersji `2025-03-26`, jedynej, która je ma.
+- **Sesje:** `initialize` zwraca `Mcp-Session-Id`; wysyłaj go w każdym kolejnym żądaniu. Sesja przechowuje sejf maskowania, więc token maskujący taki jak `NAME_1` oznacza to samo w każdym wywołaniu tej sesji i możesz go odesłać. Inna sesja zaczyna nowy sejf. `DELETE /mcp` kończy sesję; nieznana lub wygasła sesja dostaje odpowiedź `404`, a klient zaczyna od nowa od `initialize`. Sesja należy do tokenu, który ją otworzył, i wygasa po dwóch godzinach bez żądania.
+- **Odpowiedzi to zwykły JSON.** Nie ma strumienia SSE od serwera do klienta (`GET /mcp` odpowiada `405`), a żądania wsadowe JSON-RPC (batch) są przyjmowane tylko w wersji `2025-03-26`, jedynej, która je ma.
 - **Limity:** treść żądania do 1 MiB (`413`), 600 żądań na minutę na token (`429` z `Retry-After`, do ustawienia przez `OBOP_MCP_RATE_PER_MINUTE`), 25 otwartych sesji na token (otwarcie 26. kończy sesję najdłużej nieużywaną, która potem odpowiada `404`).
-- **Przeglądarki:** żądanie z nagłówkiem `Origin` jest odrzucane z kodem `403`, chyba że to jest własny publiczny adres instancji (`OBOP_PUBLIC_URL`), ten sam origin na hoście pętli zwrotnej albo origin z listy w `OBOP_ALLOWED_ORIGINS` (rozdzielonej przecinkami). To chroni instancje lokalne przed DNS rebinding. Klienci niebędący przeglądarkami nie wysyłają `Origin`. Za serwerem proxy ustaw `OBOP_PUBLIC_URL` (na przykład `https://acme.example.com`), aby dokumenty wykrywania podawały adres publiczny.
+- **Gdy baza danych jest zajęta:** jeśli baza odmówi wykonania `tools/call`, odpowiedzią jest HTTP `503` z `Retry-After` i błędem JSON-RPC `-32000`, w którym `data.applied` mówi, co stało się z wywołaniem (`none`: nic nie zostało zmienione, powtórz je; `unknown`: po `storage_unavailable` odczytaj dane, zanim powtórzysz zapis; `partial`: część wywołania została wykonana, a potrzebny krok został odrzucony, więc nie powtarzaj go w ciemno, tylko odczytaj rekordy, których dotyczyło). Nigdy nie jest to błąd narzędzia z HTTP 200, więc klient, który ponawia tylko odpowiedzi 503, ponawia to, co trzeba. Lokalny serwer stdio (`obop mcp`) nie ma statusu HTTP: na tę samą odmowę odpowiada błędem narzędzia, którego `structuredContent` zawiera `code` (`storage_busy`, `storage_unavailable` lub `storage_timeout`), `applied` (`none`, `unknown` lub `partial`, w tym samym znaczeniu), `hint` i `retry_after` (w sekundach).
+- **Przeglądarki:** żądanie z nagłówkiem `Origin` jest odrzucane z kodem `403`, chyba że jest to publiczny adres samej instancji (`OBOP_PUBLIC_URL`), ten sam origin na hoście pętli zwrotnej albo origin z listy w `OBOP_ALLOWED_ORIGINS` (rozdzielonej przecinkami). Chroni to instancje lokalne przed atakiem DNS rebinding. Klienci niebędący przeglądarkami nie wysyłają `Origin`. Za serwerem proxy ustaw `OBOP_PUBLIC_URL` (na przykład `https://acme.example.com`), aby dokumenty wykrywania podawały adres publiczny.
 
 ### Połączenie przez logowanie w przeglądarce (OAuth)
 
-Claude Desktop, claude.ai i Claude Code mają łączyć się z instancją bez wklejanego tokenu; z prawdziwymi aplikacjami jeszcze tego nie wypróbowaliśmy. W aplikacji dodaj własny łącznik (custom connector) z adresem `https://YOUR-INSTANCE/mcp` (Claude Code: `claude mcp add --transport http obop https://YOUR-INSTANCE/mcp`, potem `/mcp` i wybór uwierzytelnienia). Aplikacja powinna sama znaleźć logowanie i otworzyć w przeglądarce stronę **Twojej instancji**. Tam:
+Claude Desktop, claude.ai i Claude Code mają łączyć się z instancją bez wklejanego tokenu; z prawdziwymi aplikacjami jeszcze tego nie wypróbowaliśmy. W aplikacji dodaj własny konektor (custom connector) z adresem `https://YOUR-INSTANCE/mcp` (Claude Code: `claude mcp add --transport http obop https://YOUR-INSTANCE/mcp`, potem `/mcp` i wybór uwierzytelnienia). Aplikacja powinna sama znaleźć logowanie i otworzyć w przeglądarce stronę **Twojej instancji**. Tam:
 
-1. logujesz się kontem obop i wpisujesz kod dwuskładnikowy, jeśli konto go ma (klucz dostępu też działa, jako drugi składnik lub samodzielnie, jeśli zezwolisz na to w Bezpieczeństwie);
+1. logujesz się na swoje konto obop i wpisujesz kod weryfikacyjny, jeśli konto ma uwierzytelnianie dwuskładnikowe (klucz dostępu też działa: jako drugi składnik albo samodzielnie, jeśli zezwolisz na to w sekcji Bezpieczeństwo);
 2. widzisz, która aplikacja prosi o dostęp i pod jaki adres wróci przeglądarka;
 3. zaznaczasz grupy uprawnień do przekazania, wybierasz czas trwania dostępu (1, 7, 30 lub 90 dni) i naciskasz **Zezwól**.
 
 Co to oznacza:
 
-- **Aplikacja może Cię tylko ograniczać.** Oferowane są grupy, które sam posiadasz; aplikacja działa jako Ty z tymi, które zaznaczysz, nigdy z większymi ([tokeny agenta](/docs/agents/tokens/) działają tak samo). Jej działania są zapisywane jako działania Twojego agenta.
+- **Aplikacja nigdy nie może więcej niż Ty.** Do wyboru są grupy, które masz, a aplikacja działa w Twoim imieniu z tymi, które zaznaczysz, nigdy z innymi ([tokeny agentów](/docs/agents/tokens/) działają tak samo). Jej działania są zapisywane jako działania Twojego agenta.
 - **Zatwierdzenia nadal wymagają człowieka.** Krok wymagający zatwierdzenia czeka w obop na człowieka; aplikacja nie może zatwierdzać własnych propozycji.
-- **Krótko żyjące tokeny.** Aplikacja dostaje token dostępu ważny godzinę i token odświeżania, który jest używany raz i za każdym razem wymieniany. Jeśli token odświeżania zostanie użyty dwa razy, całe połączenie się kończy. Token dostępu z tego logowania działa tylko dla `/mcp`.
-- **Zachowujesz kontrolę.** W _Dostosuj, Bezpieczeństwo, Połączone aplikacje_ widać każde połączenie z jego grupami i datą końca; **Cofnij** kończy je natychmiast. Połączenie, odmowa, cofnięcie i ponownie użyty token trafiają do dziennika bezpieczeństwa.
-- **Nic nie jest zaufane z góry.** Każda aplikacja może się sama zarejestrować, więc strona pokazuje wybraną przez nią nazwę i adres powrotu oraz mówi, że obop nie może sprawdzić, kto ją prowadzi. Adresy powrotu muszą być `https` (lub `http` na `localhost`, `127.0.0.1` albo `[::1]`), rejestracje są ograniczone, a nieużywane wygasają.
+- **Krótkotrwałe tokeny.** Aplikacja dostaje token dostępu ważny godzinę i token odświeżania, który działa tylko raz i za każdym razem jest wymieniany na nowy. Jeśli token odświeżania zostanie użyty dwa razy, całe połączenie się kończy. Token dostępu z tego logowania działa tylko dla `/mcp`.
+- **Zachowujesz kontrolę.** W _Dostosowanie, Bezpieczeństwo, Połączone aplikacje_ widać każde połączenie z jego grupami i datą końca; **Unieważnij** kończy je natychmiast. Połączenie, odmowa, unieważnienie i ponowne użycie tokenu trafiają do dziennika bezpieczeństwa.
+- **Niczemu nie ufamy z góry.** Każda aplikacja może się sama zarejestrować, więc strona pokazuje wybraną przez nią nazwę i adres powrotny oraz mówi, że obop nie może sprawdzić, kto ją prowadzi. Adresy powrotne muszą być `https` (lub `http` na `localhost`, `127.0.0.1` albo `[::1]`), rejestracje są ograniczone, a nieużywane wygasają.
 
-Protokół, dla autorów klientów: metadane RFC 9728 i RFC 8414, dynamiczna rejestracja klientów (RFC 7591, klienci publiczni), kod autoryzacji z PKCE **S256** (obowiązkowo), parametr `resource` (RFC 8707, musi być adresem `/mcp` instancji), rotacja tokenów odświeżania z wykrywaniem ponownego użycia, cofanie (RFC 7009) i parametr `iss` w przekierowaniu (RFC 9207). Punkty końcowe: `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`. Przekierowanie na loopback (`http://127.0.0.1:PORT/...`) może używać dowolnego portu (RFC 8252); każde inne musi pasować dokładnie. Instancja za proxy potrzebuje `OBOP_PUBLIC_URL`, aby adresy w tych dokumentach były publiczne. Zbudowaliśmy to według specyfikacji i przetestowaliśmy z własnym klientem w testach automatycznych; **jeszcze nie połączyliśmy** z tym prawdziwych aplikacji Claude.
+Protokół, dla autorów klientów: metadane RFC 9728 i RFC 8414, dynamiczna rejestracja klientów (RFC 7591, klienci publiczni), kod autoryzacji z PKCE **S256** (obowiązkowo), parametr `resource` (RFC 8707, musi być adresem `/mcp` instancji), rotacja tokenów odświeżania z wykrywaniem ponownego użycia, unieważnianie (RFC 7009) i parametr `iss` w przekierowaniu (RFC 9207). Punkty końcowe: `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`. Przekierowanie na loopback (`http://127.0.0.1:PORT/...`) może używać dowolnego portu (RFC 8252); każde inne musi pasować dokładnie. Instancja za proxy potrzebuje `OBOP_PUBLIC_URL`, aby adresy w tych dokumentach były publiczne. Zbudowaliśmy to według specyfikacji i przetestowaliśmy z własnym klientem w testach automatycznych; **jeszcze nie połączyliśmy** z tym prawdziwych aplikacji Claude.
 
 ### Narzędzia
 
@@ -43,7 +44,7 @@ Wyniki zawierają `structuredContent` oraz ten sam JSON jako tekst:
 { "status": "ok", "value": [{ "id": "...", "name": "NAME_1" }], "denied": ["party.tax_id"] }
 ```
 
-- Krok wymagający człowieka (każde usunięcie, zaksięgowanie faktury) nie jest wykonywany dla agenta. Wynik jest zwykły, z `"status": "approval_required"`, `plan_id` i instrukcją, by poprosić człowieka, który zatwierdza go w back office lub przez `POST /api/approve/<plan_id>`. Zobacz [Pętlę zatwierdzania](/docs/agents/approvals/).
+- Krok wymagający człowieka (każde usunięcie, wystawienie faktury) nie jest wykonywany dla agenta. Wynik jest zwykłą odpowiedzią z `"status": "approval_required"`, `plan_id` i instrukcją, by poprosić człowieka, który zatwierdza krok w panelu administracyjnym lub przez `POST /api/approve/<plan_id>`. Zobacz [Pętlę zatwierdzania](/docs/agents/approvals/).
 - Odrzucone dane wejściowe (zła wartość, brakujące pole) to błąd narzędzia: `isError: true` oraz komunikat serwera w `structuredContent.error`.
 - `initialize` zwraca także `instructions`, krótki tekst, który mówi modelowi, jak korzystać z instancji.
 
@@ -87,11 +88,11 @@ Dodaj `--scope project`, aby zapisać współdzielony plik `.mcp.json`, albo `--
 }
 ```
 
-Jeśli serwer odrzuci nagłówek, Claude Code zgłasza nieudane połączenie zamiast uruchamiać OAuth. Sprawdź to poleceniem `/mcp`.
+Jeśli serwer odrzuci nagłówek, Claude Code zgłasza nieudane połączenie zamiast uruchamiać OAuth. Sprawdź to poleceniem `/mcp`. Bez nagłówka `/mcp` proponuje opisane wyżej logowanie w przeglądarce.
 
 #### Claude Desktop i claude.ai
 
-Aplikacje dodają zdalne serwery jako _custom connectors_ (Settings, Connectors, Add custom connector) i uwierzytelniają je przez OAuth. Wpisz `https://YOUR-INSTANCE/mcp` i przejdź logowanie w przeglądarce opisane wyżej; żaden token nie jest wklejany. Dla claude.ai instancja musi być osiągalna z internetu przez `https`, bo żądania wysyłają serwery Anthropic. Konfiguracja stdio [niżej](#claude-desktop-stdio) działa w Claude Desktop z lokalnym plikiem binarnym. Most taki jak pakiet społeczności `mcp-remote` może dodać nagłówek do zdalnego serwera dla klientów, które mówią tylko stdio; nie testowaliśmy go z obop.
+Aplikacje dodają zdalne serwery jako _custom connectors_ (Settings, Connectors, Add custom connector) i uwierzytelniają je przez OAuth. Wpisz `https://YOUR-INSTANCE/mcp` i przejdź logowanie w przeglądarce opisane wyżej; żaden token nie jest wklejany. Dla claude.ai instancja musi być osiągalna z internetu przez `https`, bo żądania wysyłają serwery Anthropic. Konfiguracja stdio [niżej](#claude-desktop-stdio) działa w Claude Desktop z lokalnym plikiem wykonywalnym. Pośrednik, na przykład tworzony przez społeczność pakiet `mcp-remote`, może dodawać nagłówek dla zdalnego serwera w imieniu klientów, które obsługują tylko stdio; nie testowaliśmy go z obop.
 
 #### Cursor
 
@@ -151,7 +152,7 @@ Dokumentacja Windsurf znajduje się teraz na stronie Devin Desktop. Podaje ona `
 
 #### Codex CLI
 
-W `~/.codex/config.toml`. `bearer_token_env_var` wskazuje zmienną środowiskową z tokenem; Codex wysyła go jako token okaziciela w nagłówku `Authorization`:
+W `~/.codex/config.toml`. `bearer_token_env_var` wskazuje zmienną środowiskową z tokenem; Codex wysyła go jako token Bearer w nagłówku `Authorization`:
 
 ```toml
 [mcp_servers.obop]
@@ -159,7 +160,7 @@ url = "https://YOUR-INSTANCE/mcp"
 bearer_token_env_var = "OBOP_TOKEN"
 ```
 
-`codex mcp add` w dokumentacji ma `--url` tylko z opcjami OAuth, więc dla tokenu okaziciela użyj pliku.
+`codex mcp add` w dokumentacji ma `--url` tylko z opcjami OAuth, więc dla tokenu Bearer użyj pliku.
 
 #### Gemini CLI
 
@@ -203,7 +204,7 @@ Użyj tego, gdy klient potrafi uruchomić tylko program lokalny albo gdy obop dz
 - sam otwiera bazę danych instancji, więc musi działać na maszynie, która ma do niej dostęp (plik SQLite lub adres URL PostgreSQL);
 - identyfikuje agenta po tokenie agenta;
 - wymienia te same narzędzia, z tymi samymi schematami, co serwer zdalny (oba transporty używają jednej ścieżki kodu): jedno narzędzie na każde polecenie, którego może użyć token, o nazwie `<model>__<command>`. Podwójny podkreślnik zastępuje ukośnik ze ścieżki REST;
-- obsługuje `tools/call` przez ten sam dyspozytor co REST, więc obowiązuje maskowanie i zatwierdzanie. Tokeny masek są stałe, dopóki proces działa.
+- obsługuje `tools/call` przez ten sam dyspozytor co REST, więc obowiązuje maskowanie i zatwierdzanie. Tokeny maskujące są stałe, dopóki proces działa.
 
 ### Zanim zaczniesz
 
@@ -305,7 +306,7 @@ Utwórz `.cursor/mcp.json` w projekcie albo `~/.cursor/mcp.json` dla wszystkich 
 }
 ```
 
-Własne przykłady Cursora pomijają `type` dla serwerów stdio; tabela pól go wymienia. `${env:NAME}` odczytuje wartość ze środowiska, w którym uruchomiono Cursora.
+Przykłady w dokumentacji Cursora pomijają `type` dla serwerów stdio; tabela pól go wymienia. `${env:NAME}` odczytuje wartość ze środowiska, w którym uruchomiono Cursora.
 
 ### VS Code (stdio)
 
@@ -335,11 +336,11 @@ Utwórz `.vscode/mcp.json`. Klucz najwyższego poziomu w VS Code to `servers`, a
 }
 ```
 
-Prowadzone polecenie VS Code _MCP: Add Server_ może zamiast tego zaproponować przenośny plik `.mcp.json` w formacie `mcpServers`; według dokumentacji oba formaty są akceptowane.
+Polecenie VS Code _MCP: Add Server_, które prowadzi krok po kroku, może zamiast tego zaproponować przenośny plik `.mcp.json` w formacie `mcpServers`; według dokumentacji oba formaty są akceptowane.
 
 ### Windsurf (stdio)
 
-Dokumentacja Windsurf przeniosła się na stronę Devin Desktop i opisuje plik jako `mcp_config.json`. Nie udało nam się potwierdzić aktualnej lokalizacji pliku dla samego Windsurf. Windsurf historycznie używał `~/.codeium/windsurf/mcp_config.json`; strona Devin Desktop podaje `~/.config/devin/mcp_config.json` (macOS i Linux) oraz `%APPDATA%\devin\mcp_config.json` (Windows). Sprawdź lokalizację w ustawieniach swojej wersji. Format jest ten sam, w postaci `mcpServers`:
+Dokumentacja Windsurf przeniosła się na stronę Devin Desktop i opisuje plik jako `mcp_config.json`. Nie udało nam się potwierdzić aktualnej lokalizacji pliku dla samego Windsurf. Dawniej Windsurf używał `~/.codeium/windsurf/mcp_config.json`; strona Devin Desktop podaje `~/.config/devin/mcp_config.json` (macOS i Linux) oraz `%APPDATA%\devin\mcp_config.json` (Windows). Sprawdź lokalizację w ustawieniach swojej wersji. Format jest ten sam, w postaci `mcpServers`:
 
 ```json
 {
@@ -403,13 +404,13 @@ Po połączeniu poproś agenta o wypisanie jego narzędzi. Powinny być widoczne
 
 Jeśli klient nie pokazuje narzędzi albo zgłasza błąd, przejdź do [Rozwiązywania problemów](/docs/agents/troubleshooting/).
 
-Każdy model, który agent może tworzyć, ma też narzędzie `<model>__bulk_create`: do 1000 wierszy w jednym wywołaniu (`rows` albo tekst `csv`), domyślnie wszystko albo nic, `mode: "partial"` zachowuje poprawne wiersze i wypisuje błędne, `dry_run: true` sprawdza najpierw, a `idempotency_key` czyni ponowienie bezpiecznym. Maskowanie, zakres i zatwierdzanie są takie same jak przy `create`.
+Każdy model, w którym agent może tworzyć rekordy, ma też narzędzie `<model>__bulk_create`: do 1000 wierszy w jednym wywołaniu (`rows` albo tekst `csv`), domyślnie wszystko albo nic; `mode: "partial"` zachowuje poprawne wiersze i wypisuje błędne, `dry_run: true` najpierw tylko sprawdza, a dzięki `idempotency_key` wywołanie można bezpiecznie ponowić. Maskowanie, zakres i zatwierdzanie są takie same jak przy `create`. `<model>__bulk_upsert` tworzy lub aktualizuje do 1000 rekordów w jednym wywołaniu, według `id` albo reguły unikalności modelu, a `<model>__bulk_delete` usuwa do 1000 rekordów; `bulk_delete`, tak jak `delete`, agent może tylko zaproponować. Budowę żądania opisuje dokumentacja REST w części „Update or delete many records” (po angielsku).
 
-Agent, którego właścicielem jest administrator, widzi też narzędzia `user_account` (`user_account__list`, `__get`, `__add`, `__set_groups`, `__offboard`, `__disable`, `__enable`, `__bind_sso`, `__unbind_sso`, `__set_sso_only`). Te, które zmieniają konto, zawsze zwracają `approval_required`: administrator zatwierdza plan, który działa jako właściciel agenta, a jego uprawnienia administratora są w tym momencie sprawdzane ponownie. `__add` wymaga hasła wybranego przez człowieka; serwer nigdy nie przekazuje agentowi wygenerowanego hasła.
+Agent, którego właścicielem jest administrator, widzi też narzędzia `user_account` (`user_account__list`, `__get`, `__add`, `__set_groups`, `__offboard`, `__disable`, `__enable`, `__bind_sso`, `__unbind_sso`, `__set_sso_only`). Te, które zmieniają konto, zawsze zwracają `approval_required`: administrator zatwierdza plan, który jest wykonywany w imieniu właściciela agenta, a uprawnienia administratora tego właściciela są w tym momencie sprawdzane ponownie. `__add` wymaga hasła wybranego przez człowieka; serwer nigdy nie przekazuje agentowi wygenerowanego hasła.
 
 ## Co sprawdzono, a czego nie
 
-| Element                                                                                                        | Stan                                                                                 |
+| Element                                                                                                        | Status                                                                               |
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | Uzgodnienie połączenia `obop mcp`, `tools/list`, `tools/call`, wynik zatwierdzania                             | Uruchomione na prawdziwej lokalnej instancji.                                        |
 | Zdalny `/mcp`: uzgodnienie, narzędzia, maskowanie, pętla zatwierdzania, sesje, 401, sprawdzanie origin, limity | Testy automatyczne (Rust przez HTTP, Playwright) na prawdziwej instancji.            |
@@ -418,5 +419,5 @@ Agent, którego właścicielem jest administrator, widzi też narzędzia `user_a
 | Zdalna konfiguracja Claude Code, Cursor, VS Code, Windsurf, Codex CLI, Gemini CLI                              | Przepisana z dokumentacji każdego klienta; klientów nie uruchamialiśmy.              |
 | Formaty konfiguracji stdio                                                                                     | Przepisane z dokumentacji każdego klienta. Nie uruchamialiśmy każdego z klientów.    |
 | Lokalizacja pliku Windsurf                                                                                     | Niepotwierdzona, zobacz wyżej.                                                       |
-| Logowanie w przeglądarce (OAuth): rejestracja, PKCE, zgoda, tokeny, ponowne użycie, cofanie                    | Testy automatyczne (Rust i Playwright w prawdziwej przeglądarce) z własnym klientem. |
+| Logowanie w przeglądarce (OAuth): rejestracja, PKCE, zgoda, tokeny, ponowne użycie, unieważnianie              | Testy automatyczne (Rust i Playwright w prawdziwej przeglądarce) z własnym klientem. |
 | Konektory Claude Desktop i claude.ai, logowanie w Claude Code                                                  | **Nie wypróbowano** z prawdziwymi aplikacjami; zbudowano według specyfikacji.        |

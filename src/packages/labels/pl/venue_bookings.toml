@@ -2,12 +2,12 @@
 
 [labels.pl.module]
 name = "Rezerwacje scen"
-description = "Sceny i rezerwacje dla miejsca wydarzeń: zarezerwuj artystę na slot sceniczny z obiegiem statusów od złożonego wniosku do wykonania lub anulowania, bez podwójnych rezerwacji."
+description = "Sceny i ich rezerwacje: zarezerwuj scenę dla artysty na wybrany termin, w obiegu od zgłoszenia do występu lub anulowania, bez podwójnych rezerwacji."
 
 [labels.pl.model.venue_bookings_stage]
 name = "Scena"
 plural = "Sceny"
-description = "Scena lub sala w miejscu wydarzeń, która może być rezerwowana."
+description = "Scena lub sala, którą można rezerwować."
 
 [labels.pl.model.venue_bookings_stage.field.name]
 label = "Nazwa"
@@ -20,16 +20,16 @@ description = "Czy scenę można rezerwować"
 [labels.pl.model.venue_bookings_booking]
 name = "Rezerwacja"
 plural = "Rezerwacje"
-description = "Rezerwacja artysty na scenie w danym dniu i godzinie."
+description = "Rezerwacja sceny dla artysty na wybrany dzień i godzinę."
 
 [labels.pl.model.venue_bookings_booking.guard]
-message = "Wykonanej lub anulowanej rezerwacji nie można zmienić. Utwórz zamiast tego nową."
+message = "Odbytej lub anulowanej rezerwacji nie można zmienić. Zamiast tego utwórz nową."
 
 [labels.pl.model.venue_bookings_booking.rule.ends_after_start]
-message = "Rezerwacja kończy się przed rozpoczęciem: ustaw godzinę zakończenia równą lub późniejszą niż start"
+message = "Rezerwacja kończy się, zanim się zacznie: ustaw godzinę zakończenia późniejszą niż godzina rozpoczęcia"
 
 [labels.pl.model.venue_bookings_booking.rule.no_double_booking]
-message = "Scena jest już zarezerwowana w tym czasie: wybierz inną godzinę lub inną scenę"
+message = "Scena jest już zarezerwowana w tym czasie: wybierz inny termin lub inną scenę"
 
 [labels.pl.model.venue_bookings_booking.section.booking]
 label = "Rezerwacja"
@@ -44,7 +44,7 @@ label = "Dzisiaj"
 label = "Nadchodzące"
 
 [labels.pl.model.venue_bookings_booking.filter.requested]
-label = "Złożone"
+label = "Zgłoszone"
 
 [labels.pl.model.venue_bookings_booking.field.stage_id]
 label = "Scena"
@@ -52,7 +52,7 @@ description = "Scena, której dotyczy ta rezerwacja."
 
 [labels.pl.model.venue_bookings_booking.field.performer_name]
 label = "Artysta"
-description = "Imię i nazwisko artysty."
+description = "Imię i nazwisko artysty lub nazwa zespołu."
 
 [labels.pl.model.venue_bookings_booking.field.performer_email]
 label = "E-mail artysty"
@@ -64,7 +64,7 @@ description = "Numer telefonu artysty."
 
 [labels.pl.model.venue_bookings_booking.field.day]
 label = "Dzień"
-description = "Data rezerwacji (YYYY-MM-DD)."
+description = "Data rezerwacji (RRRR-MM-DD)."
 
 [labels.pl.model.venue_bookings_booking.field.start_minute]
 label = "Początek"
@@ -76,40 +76,40 @@ description = "Godzina zakończenia jako liczba minut od północy."
 
 [labels.pl.model.venue_bookings_booking.field.notes]
 label = "Notatki"
-description = "Notatki dotyczące rezerwacji."
+description = "Notatki o rezerwacji."
 
 [labels.pl.model.venue_bookings_booking.field.state]
 label = "Status"
 description = "Status rezerwacji."
 
 [labels.pl.model.venue_bookings_booking.field.state.options]
-requested = "Złożona"
+requested = "Zgłoszona"
 confirmed = "Potwierdzona"
-played = "Wykonana"
+played = "Odbyta"
 cancelled = "Anulowana"
 
 [labels.pl.model.venue_bookings_booking.action.confirm]
 label = "Potwierdź"
-description = "Potwierdź złożoną rezerwację; nie może kończyć się przed rozpoczęciem"
-done = "Potwierdzona"
+description = "Potwierdza zgłoszoną rezerwację; nie może się ona kończyć, zanim się zacznie"
+done = "Potwierdzono"
 
 [labels.pl.model.venue_bookings_booking.action.confirm.assert.ends_after_start]
-message = "Rezerwacja kończy się przed rozpoczęciem: ustaw godzinę zakończenia równą lub późniejszą niż start"
+message = "Rezerwacja kończy się, zanim się zacznie: ustaw godzinę zakończenia późniejszą niż godzina rozpoczęcia"
 
 [labels.pl.model.venue_bookings_booking.action.mark_played]
-label = "Oznacz jako wykonaną"
-description = "Oznacz potwierdzoną rezerwację jako wykonaną"
-confirm = "Oznacz tę rezerwację jako wykonaną?"
-done = "Oznaczono jako wykonaną"
+label = "Oznacz jako odbytą"
+description = "Oznacza potwierdzoną rezerwację jako odbytą"
+confirm = "Oznaczyć tę rezerwację jako odbytą?"
+done = "Oznaczono jako odbytą"
 
 [labels.pl.model.venue_bookings_booking.action.cancel_requested]
 label = "Anuluj"
-description = "Anuluj złożoną rezerwację"
+description = "Anuluje rezerwację, której jeszcze nie potwierdzono"
 confirm = "Anulować tę rezerwację? Potem nie będzie można jej zmienić."
-done = "Anulowana"
+done = "Anulowano"
 
 [labels.pl.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Anuluj"
-description = "Anuluj potwierdzoną rezerwację"
+description = "Anuluje rezerwację, którą już potwierdzono"
 confirm = "Anulować tę rezerwację? Potem nie będzie można jej zmienić."
-done = "Anulowana"
+done = "Anulowano"

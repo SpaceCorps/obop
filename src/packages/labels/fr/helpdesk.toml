@@ -1,12 +1,12 @@
 [labels.fr.module]
 name = "Assistance"
-description = "Tickets d’assistance avec priorité, gravité, objectifs de niveau de service et un flux ouvert, en cours, résolu et clôturé. Les objectifs sont enregistrés, ni appliqués ni chronométrés automatiquement. Chaque ticket reçoit un numéro d’une série à sa création."
-summary = "Tickets d’assistance avec priorité, gravité, objectifs de niveau de service et un flux de l’ouverture à la clôture."
+description = "Tickets d’assistance avec priorité, gravité, objectifs de niveau de service et les statuts ouvert, en cours, résolu et clôturé. Les objectifs sont seulement enregistrés : ils ne sont ni imposés ni chronométrés automatiquement. Chaque ticket reçoit à sa création un numéro tiré d’une série."
+summary = "Tickets d’assistance avec priorité, gravité et objectifs de niveau de service, suivis de l’ouverture à la clôture."
 
 [labels.fr.model.helpdesk_sla]
-name = "SLA"
-plural = "SLA"
-description = "Une politique de niveau de service : à quelle vitesse les tickets d’une priorité doivent recevoir une réponse et être résolus"
+name = "Politique SLA"
+plural = "Politiques SLA"
+description = "Une politique de niveau de service : le délai dans lequel les tickets d’une priorité doivent recevoir une réponse et être résolus"
 
 [labels.fr.model.helpdesk_sla.field.name]
 label = "Nom"
@@ -23,11 +23,11 @@ high = "Haute"
 urgent = "Urgente"
 
 [labels.fr.model.helpdesk_sla.field.first_response_minutes]
-label = "Première réponse (minutes)"
+label = "Première réponse sous"
 description = "Délai cible avant la première réponse, en minutes"
 
 [labels.fr.model.helpdesk_sla.field.resolution_minutes]
-label = "Résolution (minutes)"
+label = "Résolution sous"
 description = "Délai cible de résolution du ticket, en minutes"
 
 [labels.fr.model.helpdesk_sla.field.active]
@@ -40,7 +40,7 @@ plural = "Tickets"
 description = "Une demande d’assistance d’un client"
 
 [labels.fr.model.helpdesk_ticket.guard]
-message = "Un ticket fermé ne peut pas être modifié. Ouvrez un nouveau ticket si le problème revient."
+message = "Un ticket clôturé ne peut pas être modifié. Ouvrez un nouveau ticket si le problème revient."
 
 [labels.fr.model.helpdesk_ticket.field.subject]
 label = "Objet"
@@ -51,7 +51,7 @@ label = "Description"
 description = "Description complète du problème et de ce que le client a essayé"
 
 [labels.fr.model.helpdesk_ticket.field.requester_name]
-label = "Nom du demandeur"
+label = "Demandeur"
 description = "Nom de la personne qui demande de l’aide"
 
 [labels.fr.model.helpdesk_ticket.field.requester_email]
@@ -89,27 +89,27 @@ critical = "Critique"
 
 [labels.fr.model.helpdesk_ticket.field.assignee]
 label = "Assigné à"
-description = "Nom de l’agent qui traite le ticket"
+description = "Nom de l’agent qui traite le ticket ; s’il est vide, la prise en charge y inscrit la personne qui prend le ticket"
 
 [labels.fr.model.helpdesk_ticket.field.sla_id]
-label = "SLA"
-description = "Politique de niveau de service par rapport à laquelle le ticket est mesuré"
+label = "Politique SLA"
+description = "Politique de niveau de service appliquée au ticket"
 
 [labels.fr.model.helpdesk_ticket.field.opened_on]
 label = "Ouvert le"
-description = "Date de réception du ticket (YYYY-MM-DD)"
+description = "Date de réception du ticket (AAAA-MM-JJ)"
 
 [labels.fr.model.helpdesk_ticket.field.first_response_on]
 label = "Première réponse le"
-description = "Date de la première réponse au client (YYYY-MM-DD)"
+description = "Date de la première réponse au client (AAAA-MM-JJ)"
 
 [labels.fr.model.helpdesk_ticket.field.due_on]
 label = "Date d’échéance"
-description = "Date à laquelle il devrait être résolu selon la politique (YYYY-MM-DD)"
+description = "Date à laquelle il devrait être résolu selon la politique (AAAA-MM-JJ)"
 
 [labels.fr.model.helpdesk_ticket.field.resolved_on]
 label = "Résolu le"
-description = "Date de résolution du problème (YYYY-MM-DD)"
+description = "Date de résolution du problème (AAAA-MM-JJ) ; si elle est vide, la résolution y inscrit la date du jour"
 
 [labels.fr.model.helpdesk_ticket.field.resolution]
 label = "Résolution"
@@ -138,8 +138,8 @@ done = "Ticket résolu"
 [labels.fr.model.helpdesk_ticket.action.close]
 label = "Clôturer"
 description = "Clôture définitivement un ticket résolu (responsable uniquement)"
-confirm = "Fermer ce ticket pour de bon ? Un ticket fermé ne peut plus être modifié."
-done = "Ticket fermé"
+confirm = "Clôturer ce ticket définitivement ? Un ticket clôturé ne peut plus être modifié."
+done = "Ticket clôturé"
 
 [labels.fr.model.helpdesk_ticket.action.reopen]
 label = "Rouvrir"
@@ -162,7 +162,7 @@ label = "Traitement"
 label = "Résolution"
 
 [labels.fr.model.helpdesk_ticket.filter.not_closed]
-label = "Non clos"
+label = "Non clôturés"
 
 [labels.fr.model.helpdesk_ticket.filter.unassigned]
 label = "Non assignés"

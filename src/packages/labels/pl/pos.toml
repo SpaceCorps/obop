@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Punkt sprzedaży"
-description = "Kasy sklepowe: punkt sprzedaży, sesje, zamówienia z pozycjami i płatności według metody. Zwrot i zamknięcie sesji zatwierdza kierownik. Sumy są wyliczane, paragony mają ciągły numer roczny, a płatność tworzy roboczą operację magazynową na pozycję. Ustawienia kontroli gotówki i zwrotów są tylko zapisywane; nic ich nie sprawdza. Nie przechowuj numerów kart. Wymaga pakietu Produkty."
-summary = "Kasy sklepowe: sesje, zamówienia z pozycjami i płatnościami. Zwroty i zamknięcie wymagają zatwierdzenia."
+description = "Kasy sklepowe: punkty sprzedaży, sesje, sprzedaże z pozycjami i różne sposoby płatności. Zwrot środków i zamknięcie sesji zatwierdza kierownik. Sumy i różnica kasowa są wyliczane, paragony mają ciągłą numerację w roku, a opłacenie sprzedaży tworzy robocze ruchy magazynowe. Kontrola gotówki i zwrotów jest tylko zapisywana. Nie przechowuj numerów kart. Wymaga pakietu Produkty."
+summary = "Kasy sklepowe: sesje, sprzedaże z pozycjami i płatnościami. Zwrot środków i zamknięcie sesji wymagają zatwierdzenia."
 
 [labels.pl.model.pos_config]
 name = "Kasa"
@@ -14,23 +14,23 @@ description = "Nazwa kasy lub sklepu, na przykład Sklep na Głównej"
 
 [labels.pl.model.pos_config.field.currency]
 label = "Waluta"
-description = "Kod waluty ISO 4217, na przykład PLN"
+description = "Kod waluty ISO 4217, na przykład PLN; gdy go nie podasz, waluta instancji"
 
 [labels.pl.model.pos_config.field.receipt_header]
 label = "Nagłówek paragonu"
-description = "Tekst drukowany na górze paragonów"
+description = "Tekst drukowany na górze paragonu"
 
 [labels.pl.model.pos_config.field.cash_control]
 label = "Kontrola gotówki"
-description = "Czy gotówka w szufladzie ma być liczona przy otwarciu i zamknięciu; tylko zapisywane, nic tego nie sprawdza"
+description = "Czy gotówka w szufladzie ma być liczona przy otwarciu i zamknięciu; to tylko informacja, nic tego nie sprawdza"
 
 [labels.pl.model.pos_config.field.default_opening_cash]
 label = "Domyślna gotówka początkowa"
-description = "Gotówka zwykle zostawiana w szufladzie na noc (w jednostkach podrzędnych waluty)"
+description = "Gotówka zwykle zostawiana w szufladzie na noc (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.pos_config.field.allow_refunds]
 label = "Zezwalaj na zwroty"
-description = "Czy w tym punkcie sprzedaży mają być dozwolone zwroty; tylko zapisywane, nic tego nie sprawdza"
+description = "Czy w tym punkcie sprzedaży zwroty mają być dozwolone; to tylko informacja, nic tego nie sprawdza"
 
 [labels.pl.model.pos_config.field.active]
 label = "Aktywny"
@@ -39,10 +39,10 @@ description = "Czy punkt sprzedaży jest w użyciu"
 [labels.pl.model.pos_session]
 name = "Sesja"
 plural = "Sesje"
-description = "Jedna zmiana sprzedaży w punkcie sprzedaży, od otwarcia do zamknięcia szuflady kasowej"
+description = "Jedna zmiana w punkcie sprzedaży, od otwarcia do zamknięcia szuflady kasowej"
 
 [labels.pl.model.pos_session.guard]
-message = "Zamkniętej sesji nie można zmienić; tylko jej notatka może jeszcze wyjaśnić różnicę w kasie."
+message = "Zamkniętej sesji nie można zmienić; można tylko wyjaśnić w notatce różnicę kasową."
 
 [labels.pl.model.pos_session.field.config_id]
 label = "Kasa"
@@ -50,23 +50,23 @@ description = "Punkt sprzedaży, do którego należy sesja"
 
 [labels.pl.model.pos_session.field.cashier]
 label = "Kasjer"
-description = "Imię i nazwisko kasjera, który otworzył sesję"
+description = "Imię i nazwisko osoby, która otworzyła sesję; gdy go nie podasz, osoba otwierająca sesję"
 
 [labels.pl.model.pos_session.field.opened_on]
 label = "Data otwarcia"
-description = "Dzień otwarcia sesji (YYYY-MM-DD)"
+description = "Dzień otwarcia sesji (RRRR-MM-DD)"
 
 [labels.pl.model.pos_session.field.closed_on]
 label = "Data zamknięcia"
-description = "Dzień zamknięcia sesji (YYYY-MM-DD)"
+description = "Dzień zamknięcia sesji (RRRR-MM-DD)"
 
 [labels.pl.model.pos_session.field.opening_cash]
 label = "Gotówka początkowa"
-description = "Gotówka policzona w szufladzie przy otwarciu (najmniejsza jednostka waluty); jeśli nie podano, kwota policzona przy ostatnim zamknięciu kasy, a w przeciwnym razie zwykły stan początkowy kasy"
+description = "Gotówka policzona w szufladzie przy otwarciu (w najmniejszych jednostkach waluty); gdy jej nie podasz, kwota policzona przy ostatnim zamknięciu tej kasy, a jeśli jej nie ma, domyślna gotówka początkowa"
 
 [labels.pl.model.pos_session.field.expected_cash]
 label = "Oczekiwana gotówka"
-description = "Gotówka, którą szuflada powinna mieć przy zamknięciu: kwota otwarcia plus płatności gotówką opłaconych sprzedaży sesji, minus gotówka sprzedaży zamkniętych sesji zwróconych w niej; po zamknięciu sesji kwota, z którą została zamknięta"
+description = "Ile gotówki powinno być w szufladzie przy zamknięciu: gotówka początkowa plus wpłaty gotówką z opłaconych sprzedaży tej sesji, minus gotówka zwrócona w niej za sprzedaże z zamkniętych sesji; po zamknięciu sesji kwota z chwili zamknięcia, której późniejszy zwrot już nie zmienia"
 
 [labels.pl.model.pos_session.field.closing_cash]
 label = "Gotówka przy zamknięciu"
@@ -74,7 +74,7 @@ description = "Gotówka faktycznie policzona w szufladzie przy zamknięciu"
 
 [labels.pl.model.pos_session.field.cash_difference]
 label = "Różnica kasowa"
-description = "Gotówka przy zamknięciu minus gotówka oczekiwana, po policzeniu gotówki przy zamknięciu; wartość ujemna oznacza brak pieniędzy"
+description = "Gotówka przy zamknięciu minus oczekiwana gotówka, gdy gotówkę już policzono; wartość ujemna oznacza, że brakuje pieniędzy"
 
 [labels.pl.model.pos_session.field.note]
 label = "Notatka"
@@ -82,20 +82,20 @@ description = "Wyjaśnienie ewentualnej różnicy kasowej"
 
 [labels.pl.model.pos_session.field.state]
 label = "Status"
-description = "Status sesji: otwarte, zamknięte"
+description = "Status sesji: otwarta, zamknięta"
 
 [labels.pl.model.pos_session.field.state.options]
-open = "Otwarte"
-closed = "Zamknięte"
+open = "Otwarta"
+closed = "Zamknięta"
 
 [labels.pl.model.pos_session.action.close]
-label = "Zamknij"
+label = "Zamknij sesję"
 description = "Zamyka sesję po przeliczeniu szuflady (tylko kierownik)"
 confirm = "Zamknąć tę sesję? Najpierw policz gotówkę w szufladzie; zamkniętej sesji nie można zmienić."
-done = "Sesja zamknięta"
+done = "Zamknięto sesję"
 
 [labels.pl.model.pos_session.action.close.assert.difference_explained]
-message = "Różnica w kasie nie jest wyjaśniona: przed zamknięciem podaj przyczynę w notatce"
+message = "Różnica kasowa nie jest wyjaśniona: przed zamknięciem podaj przyczynę w notatce"
 
 [labels.pl.model.pos_order]
 name = "Sprzedaż"
@@ -103,72 +103,72 @@ plural = "Sprzedaże"
 description = "Sprzedaż zarejestrowana w punkcie sprzedaży"
 
 [labels.pl.model.pos_order.guard]
-message = "Opłaconej, zwróconej lub anulowanej sprzedaży nie można zmienić. Zwróć ją, aby ją cofnąć."
+message = "Opłaconej, zwróconej lub anulowanej sprzedaży nie można zmienić. Aby ją cofnąć, zwróć środki."
 
 [labels.pl.model.pos_order.field.session_id]
 label = "Sesja"
-description = "Sesja, w której dokonano sprzedaży"
+description = "Sesja, w której dokonano sprzedaży; gdy jej nie podasz, jedyna otwarta sesja"
 
 [labels.pl.model.pos_order.field.receipt_number]
 label = "Numer paragonu"
-description = "Numer na paragonie, np. R-2026-000042: ciągła seria zaczynająca się od nowa każdego roku, nadawana przy utworzeniu sprzedaży"
+description = "Numer na paragonie, np. R-2026-000042: ciągła numeracja, co roku od nowa, nadawana przy tworzeniu sprzedaży"
 
 [labels.pl.model.pos_order.field.ordered_on]
-label = "Data zamówienia"
-description = "Dzień sprzedaży (YYYY-MM-DD)"
+label = "Data sprzedaży"
+description = "Dzień sprzedaży (RRRR-MM-DD)"
 
 [labels.pl.model.pos_order.field.customer_id]
 label = "Klient"
-description = "Klient, jeśli został zidentyfikowany"
+description = "Klient, jeśli jest znany"
 
 [labels.pl.model.pos_order.field.tax_total]
 label = "Kwota podatku"
-description = "Podatek zawarty w sumie (w jednostkach podrzędnych waluty)"
+description = "Podatek zawarty w sumie (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.pos_order.field.total]
 label = "Razem"
-description = "Suma zapłacona przez klienta z podatkiem: suma wartości pozycji (w jednostkach podrzędnych waluty)"
+description = "Kwota, którą płaci klient, z podatkiem: suma wartości pozycji (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.pos_order.field.note]
 label = "Notatka"
-description = "Uwaga dotycząca sprzedaży"
+description = "Uwaga do sprzedaży"
 
 [labels.pl.model.pos_order.field.state]
 label = "Status"
-description = "Status sprzedaży: wersja robocza, opłacone, zwrócone, anulowane"
+description = "Status sprzedaży: wersja robocza, opłacona, zwrócona, anulowana"
 
 [labels.pl.model.pos_order.field.state.options]
 draft = "Wersja robocza"
-paid = "Opłacone"
-refunded = "Zwrócone"
-cancelled = "Anulowane"
+paid = "Opłacona"
+refunded = "Zwrócona"
+cancelled = "Anulowana"
 
 [labels.pl.model.pos_order.action.pay]
 label = "Zapłać"
-description = "Sprzedaż jest w pełni opłacona: odrzucane, dopóki płatności nie pokrywają sumy; tworzy roboczą operację magazynową na pozycję (wymaga grupy inventory.user)"
-done = "Sprzedaż opłacona"
+description = "Oznacza sprzedaż jako w pełni opłaconą: odmawia, dopóki płatności nie pokrywają sumy; tworzy po jednym roboczym ruchu magazynowym na pozycję (wymaga grupy inventory.user)"
+done = "Opłacono sprzedaż"
 
 [labels.pl.model.pos_order.action.cancel]
-label = "Anuluj"
-description = "Anuluje sprzedaż, która nigdy nie została opłacona"
+label = "Anuluj sprzedaż"
+description = "Anuluje sprzedaż, której nie opłacono"
 confirm = "Anulować tę sprzedaż? Zachowa numer paragonu i potem nie będzie można jej zmienić."
 
 [labels.pl.model.pos_order.action.refund]
 label = "Zwróć środki"
 description = "Zwraca klientowi środki za opłaconą sprzedaż (tylko kierownik)"
-confirm = "Zwrócić klientowi pieniądze za tę sprzedaż?"
-done = "Zwrócono pieniądze za sprzedaż"
+confirm = "Zwrócić klientowi środki za tę sprzedaż?"
+done = "Zwrócono środki"
 
 [labels.pl.model.pos_order_line]
 name = "Pozycja sprzedaży"
 plural = "Pozycje sprzedaży"
-description = "Jedna pozycja produktowa sprzedaży"
+description = "Jedna pozycja sprzedaży"
 
 [labels.pl.model.pos_order_line.guard]
 message = "Pozycji opłaconej, zwróconej lub anulowanej sprzedaży nie można zmienić."
 
 [labels.pl.model.pos_order_line.field.order_id]
-label = "Zamówienie"
+label = "Sprzedaż"
 description = "Sprzedaż, do której należy pozycja"
 
 [labels.pl.model.pos_order_line.field.product_id]
@@ -177,7 +177,7 @@ description = "Sprzedany produkt"
 
 [labels.pl.model.pos_order_line.field.description]
 label = "Opis"
-description = "Tekst widoczny na paragonie"
+description = "Tekst widoczny na paragonie; gdy go nie podasz, nazwa produktu"
 
 [labels.pl.model.pos_order_line.field.quantity]
 label = "Ilość"
@@ -185,81 +185,81 @@ description = "Liczba sprzedanych sztuk"
 
 [labels.pl.model.pos_order_line.field.unit_price]
 label = "Cena jednostkowa"
-description = "Cena za sztukę z podatkiem (w jednostkach podrzędnych waluty)"
+description = "Cena za sztukę z podatkiem (w najmniejszych jednostkach waluty); gdy jej nie podasz, cena katalogowa produktu"
 
 [labels.pl.model.pos_order_line.field.discount_bp]
-label = "Rabat (pb)"
-description = "Rabat w punktach bazowych: 1000 oznacza 10,00 procent"
+label = "Rabat"
+description = "Rabat w punktach bazowych: 1000 oznacza 10,00%"
 
 [labels.pl.model.pos_order_line.field.subtotal]
-label = "Suma częściowa"
-description = "Wartość pozycji po rabacie: ilość razy cena jednostkowa, pomniejszona o rabat (w jednostkach podrzędnych waluty)"
+label = "Wartość"
+description = "Wartość pozycji po rabacie: ilość razy cena jednostkowa minus rabat (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.pos_payment]
 name = "Płatność"
 plural = "Płatności"
-description = "Płatność przyjęta za sprzedaż; sprzedaż może być opłacona kilkoma metodami"
+description = "Płatność przyjęta za sprzedaż; za jedną sprzedaż można zapłacić na kilka sposobów"
 
 [labels.pl.model.pos_payment.guard]
-message = "Płatności opłaconej, zwróconej lub anulowanej sprzedaży nie można zmienić."
+message = "Płatności za opłaconą, zwróconą lub anulowaną sprzedaż nie można zmienić."
 
 [labels.pl.model.pos_payment.field.order_id]
-label = "Zamówienie"
+label = "Sprzedaż"
 description = "Sprzedaż, której dotyczy płatność"
 
 [labels.pl.model.pos_payment.field.method]
-label = "Metoda"
-description = "Sposób zapłaty klienta: gotówka, karta, przelew bankowy, bon, inne"
+label = "Sposób płatności"
+description = "Jak zapłacił klient: gotówka, karta, przelew, bon, inne"
 
 [labels.pl.model.pos_payment.field.method.options]
 cash = "Gotówka"
 card = "Karta"
-bank_transfer = "Przelew bankowy"
+bank_transfer = "Przelew"
 voucher = "Bon"
 other = "Inne"
 
 [labels.pl.model.pos_payment.field.amount]
 label = "Kwota"
-description = "Kwota zapłacona tą metodą (w jednostkach podrzędnych waluty)"
+description = "Kwota zapłacona w ten sposób (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.pos_payment.field.paid_on]
 label = "Data płatności"
-description = "Dzień płatności (YYYY-MM-DD)"
+description = "Dzień płatności (RRRR-MM-DD)"
 
 [labels.pl.model.pos_payment.field.provider_reference]
-label = "Referencja operatora"
-description = "Referencja z terminala płatniczego lub operatora płatności; nigdy numer karty"
+label = "Numer u operatora"
+description = "Numer z terminala płatniczego lub od operatora płatności; nigdy numer karty"
 
 [labels.pl.model.pos_order.field.stock_location_id]
 label = "Lokalizacja magazynowa"
-description = "Skąd towary schodzą ze stanu; opłacenie tworzy ruchy magazynowe z tej lokalizacji; jeśli nie podano, lokalizacja sesji"
+description = "Skąd towary schodzą ze stanu; opłacenie sprzedaży tworzy ruchy magazynowe z tej lokalizacji; gdy jej nie podasz, lokalizacja sesji"
 
 [labels.pl.model.pos_order.action.pay.assert.covered]
 message = "Płatności nie pokrywają sumy sprzedaży: dodaj płatność na pozostałą kwotę"
 
 [labels.pl.model.pos_config.field.stock_location_id]
 label = "Lokalizacja magazynowa"
-description = "Skąd towary sprzedane przy tej kasie schodzą ze stanu; przejmują ją jej sesje i sprzedaże, a opłacenie sprzedaży tworzy wtedy ruchy magazynowe"
+description = "Skąd schodzą ze stanu towary sprzedane przy tej kasie; przejmują ją sesje i sprzedaże tej kasy, a opłacenie sprzedaży tworzy wtedy ruchy magazynowe"
 
 [labels.pl.model.pos_session.field.closed_expected_cash]
 label = "Oczekiwana gotówka przy zamknięciu"
-description = "Oczekiwana gotówka z chwili zamknięcia sesji, zapisana przez akcję zamknięcia; z niej odczytuje się oczekiwaną gotówkę i różnicę kasową zamkniętej sesji"
+description = "Oczekiwana gotówka z chwili zamknięcia sesji, zapisana przy zamykaniu; z niej pochodzą oczekiwana gotówka i różnica kasowa zamkniętej sesji"
 
 [labels.pl.model.pos_session.field.closed_at]
-label = "Zamknięta o"
-description = "Kiedy sesja została zamknięta (UTC); ostatnio zamknięta sesja kasy proponuje następny stan początkowy"
+label = "Czas zamknięcia"
+description = "Kiedy zamknięto sesję (UTC); ostatnio zamknięta sesja kasy podpowiada następną gotówkę początkową"
 
 [labels.pl.model.pos_session.field.stock_location_id]
 label = "Lokalizacja magazynowa"
-description = "Skąd towary sprzedane w tej sesji schodzą ze stanu; jeśli nie podano, lokalizacja kasy"
+description = "Skąd schodzą ze stanu towary sprzedane w tej sesji; gdy jej nie podasz, lokalizacja magazynowa kasy"
 
 [labels.pl.model.pos_order.field.cash_paid]
 label = "Zapłacono gotówką"
-description = "Część płatności dokonana gotówką (najmniejsza jednostka waluty)"
+description = "Część płatności dokonana gotówką (w najmniejszych jednostkach waluty)"
 
 [labels.pl.model.pos_order.field.refund_session_id]
-label = "Zwrócono w sesji"
-description = "Sesja, z której szuflady wypłacono gotówkę zwrotu, ustawiana przez serwer, gdy zwracana jest sprzedaż zamkniętej sesji: sesja otwarta wtedy na kasie tej sprzedaży; pusta, gdy własna sesja sprzedaży była jeszcze otwarta"
+label = "Zwrot w sesji"
+description = "Sesja, z której szuflady wypłacono gotówkę przy zwrocie; ustawia ją serwer, gdy zwracana jest sprzedaż z zamkniętej sesji: to sesja otwarta wtedy przy tej kasie; puste, gdy sesja tej sprzedaży była jeszcze otwarta"
 
 [labels.pl.model.pos_session.section.cash_count]
 label = "Liczenie gotówki"

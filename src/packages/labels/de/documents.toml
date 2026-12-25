@@ -1,7 +1,7 @@
 [labels.de.module]
 name = "Dokumente"
-description = "Ein Verzeichnis von Geschäftsdokumenten: Ordner, Dokumente mit Art, Eigentümer, Ablaufdatum und Vertraulichkeit sowie ein Ablauf aus Entwurf, veröffentlicht und archiviert. Es speichert Verweise, keine Dateiinhalte. Vertrauliche und eingeschränkte Dokumente sehen nur Eigentümer und documents.manager, öffentliche und interne alle Leseberechtigten."
-summary = "Ein Verzeichnis von Geschäftsdokumenten mit Eigentümer, Ablauf und Vertraulichkeit sowie Ablauf aus Entwurf, veröffentlicht, archiviert."
+description = "Ein Verzeichnis von Geschäftsdokumenten: Ordner, Dokumente mit Art, Eigentümer, Ablaufdatum und Vertraulichkeit sowie ein Ablauf aus Entwurf, veröffentlicht und archiviert. Es speichert Verweise und, wenn Sie sie hochladen, auch die Dateien. Vertrauliche und eingeschränkte Dokumente sehen nur Eigentümer und documents.manager, öffentliche und interne alle Leseberechtigten."
+summary = "Ein Verzeichnis von Geschäftsdokumenten mit Eigentümer, Ablaufdatum und Vertraulichkeit, vom Entwurf über veröffentlicht bis archiviert."
 
 [labels.de.model.documents_folder]
 name = "Ordner"
@@ -13,7 +13,7 @@ label = "Name"
 description = "Name des Ordners"
 
 [labels.de.model.documents_folder.field.parent_id]
-label = "Übergeordnet"
+label = "Übergeordneter Ordner"
 description = "Der Ordner, in dem dieser liegt"
 
 [labels.de.model.documents_folder.field.description]
@@ -64,12 +64,12 @@ label = "Referenz"
 description = "Referenznummer, zum Beispiel eine Vertragsnummer"
 
 [labels.de.model.documents_document.field.location]
-label = "Ort"
+label = "Ablageort"
 description = "Wo die Datei liegt, etwa ein Link oder ein Archivkarton"
 
 [labels.de.model.documents_document.field.expires_on]
 label = "Läuft ab am"
-description = "Datum, nach dem das Dokument nicht mehr gültig ist (YYYY-MM-DD)"
+description = "Datum, nach dem das Dokument nicht mehr gültig ist (JJJJ-MM-TT)"
 
 [labels.de.model.documents_document.field.summary]
 label = "Zusammenfassung"
@@ -91,8 +91,8 @@ done = "Das Dokument ist veröffentlicht"
 
 [labels.de.model.documents_document.action.archive]
 label = "Archivieren"
-description = "Ein veröffentlichtes Dokument archivieren (nur Führungskräfte)"
-confirm = "Dieses Dokument archivieren? Kein Schritt holt es zurück."
+description = "Ein veröffentlichtes Dokument archivieren (nur Manager)"
+confirm = "Dieses Dokument archivieren? Es lässt sich danach nicht zurückholen."
 done = "Das Dokument ist archiviert"
 
 [labels.de.model.documents_document.field.attachment]
@@ -101,7 +101,7 @@ description = "Die Dokumentdatei selbst (PDF, Bild, Text, Tabelle oder Office-Do
 
 [labels.de.model.documents_document.field.open_to_all]
 label = "Für alle sichtbar"
-description = "Ob alle, die Dokumente lesen dürfen, dieses Dokument sehen können: wahr bei öffentlichen und internen Dokumenten"
+description = "Ob alle, die Dokumente lesen dürfen, dieses Dokument sehen können: ja bei öffentlichen und internen Dokumenten"
 
 [labels.de.model.documents_document.section.document]
 label = "Dokument"

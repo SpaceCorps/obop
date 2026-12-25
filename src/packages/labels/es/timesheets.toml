@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Partes de horas"
-description = "Tiempo dedicado a tareas de proyecto, introducido en minutos, con un indicador de facturable y un paso de aprobación. Aprobar o rechazar un registro requiere aprobación humana; los agentes solo pueden proponerlo. Requiere el paquete Proyectos. Cada trabajador ve y edita solo sus propios registros; timesheets.manager ve todos."
+description = "Tiempo dedicado a tareas de proyecto, introducido en minutos, con un indicador de facturable y un paso de aprobación. Aprobar o rechazar un registro requiere la aprobación de una persona; los agentes solo pueden proponerlo. Requiere el paquete Proyectos. Cada trabajador ve y edita solo sus propios registros; timesheets.manager los ve todos."
 summary = "Tiempo dedicado a tareas de proyecto, en minutos, con un indicador de facturable y un paso de aprobación."
 
 [labels.es.model.timesheets_entry]
@@ -9,7 +9,7 @@ plural = "Registros de horas"
 description = "Tiempo que una persona dedicó a una tarea en un día"
 
 [labels.es.model.timesheets_entry.guard]
-message = "Un registro de tiempo aprobado no se puede modificar. Pida a un responsable que registre una corrección."
+message = "Un registro de horas aprobado no se puede modificar. Pide a un responsable que registre una corrección."
 
 [labels.es.model.timesheets_entry.field.task_id]
 label = "Tarea"
@@ -20,11 +20,11 @@ label = "Trabajador"
 description = "Nombre de usuario de la persona que hizo el trabajo; quien crea el registro, salvo que se indique otra"
 
 [labels.es.model.timesheets_entry.field.worked_on]
-label = "Fecha trabajada"
-description = "Día en que se hizo el trabajo (YYYY-MM-DD)"
+label = "Fecha del trabajo"
+description = "Día en que se hizo el trabajo (AAAA-MM-DD)"
 
 [labels.es.model.timesheets_entry.field.minutes]
-label = "Minutos"
+label = "Duración"
 description = "Tiempo dedicado, en minutos"
 
 [labels.es.model.timesheets_entry.field.billable]
@@ -37,11 +37,11 @@ description = "Lo que se hizo"
 
 [labels.es.model.timesheets_entry.field.cost_rate]
 label = "Coste por hora"
-description = "Coste interno por hora de la persona en el momento del registro (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Coste interno por hora del trabajador en el momento del registro (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.timesheets_entry.field.state]
 label = "Estado"
-description = "Estado del registro: borrador, enviado, aprobado"
+description = "Estado del registro: borrador, presentado, aprobado"
 
 [labels.es.model.timesheets_entry.field.state.options]
 draft = "Borrador"
@@ -50,18 +50,18 @@ approved = "Aprobado"
 
 [labels.es.model.timesheets_entry.action.submit]
 label = "Presentar"
-description = "Enviar el registro para su aprobación"
-done = "Presentado para aprobación"
+description = "Presentar el registro para su aprobación"
+done = "Presentado para su aprobación"
 
 [labels.es.model.timesheets_entry.action.approve]
 label = "Aprobar"
-description = "Aprobar un registro enviado (solo responsables)"
-confirm = "¿Aprobar este registro de tiempo? Después ya no se podrá modificar."
+description = "Aprobar un registro presentado (solo responsables)"
+confirm = "¿Aprobar este registro de horas? Después ya no se podrá modificar."
 done = "Aprobado"
 
 [labels.es.model.timesheets_entry.action.reject]
 label = "Rechazar"
-description = "Devolver a borrador un registro enviado (solo responsables)"
+description = "Devolver a borrador un registro presentado (solo responsables)"
 done = "Devuelto a borrador"
 
 [labels.es.model.timesheets_entry.filter.mine]

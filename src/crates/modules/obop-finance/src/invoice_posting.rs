@@ -571,7 +571,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
     // (the noun with its article, "is inactive", "cannot be used here"), machine-drafted.
     let (noun, off, not_here) = match (lang.unwrap_or("en"), field) {
         ("de", "tax_id") => (
-            "der Steuersatz",
+            "die Steuer",
             "ist nicht aktiv",
             "kann hier nicht verwendet werden",
         ),
@@ -581,7 +581,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
             "kann hier nicht verwendet werden",
         ),
         ("de", "partner_id") => (
-            "der Partner",
+            "der Kunde",
             "ist nicht aktiv",
             "kann hier nicht verwendet werden",
         ),
@@ -592,11 +592,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         ),
         ("fr", "tax_id") => ("la taxe", "est inactive", "ne peut pas être utilisée ici"),
         ("fr", "account_id") => ("le compte", "est inactif", "ne peut pas être utilisé ici"),
-        ("fr", "partner_id") => (
-            "le partenaire",
-            "est inactif",
-            "ne peut pas être utilisé ici",
-        ),
+        ("fr", "partner_id") => ("le client", "est inactif", "ne peut pas être utilisé ici"),
         ("fr", "journal_id") => ("le journal", "est inactif", "ne peut pas être utilisé ici"),
         ("pl", "tax_id") => ("stawka podatku", "jest nieaktywna", "nie może być tu użyta"),
         ("pl", "account_id") => ("konto", "jest nieaktywne", "nie może być tu użyte"),
@@ -604,15 +600,15 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         ("pl", "journal_id") => ("dziennik", "jest nieaktywny", "nie może być tu użyty"),
         ("fi", "tax_id") => ("vero", "ei ole käytössä", "ei kelpaa tähän"),
         ("fi", "account_id") => ("tili", "ei ole käytössä", "ei kelpaa tähän"),
-        ("fi", "partner_id") => ("kumppani", "ei ole käytössä", "ei kelpaa tähän"),
+        ("fi", "partner_id") => ("asiakas", "ei ole käytössä", "ei kelpaa tähän"),
         ("fi", "journal_id") => ("päiväkirja", "ei ole käytössä", "ei kelpaa tähän"),
-        ("sv", "tax_id") => ("skattesatsen", "är inte aktiv", "kan inte användas här"),
+        ("sv", "tax_id") => ("momssatsen", "är inte aktiv", "kan inte användas här"),
         ("sv", "account_id") => ("kontot", "är inte aktivt", "kan inte användas här"),
-        ("sv", "partner_id") => ("partnern", "är inte aktiv", "kan inte användas här"),
+        ("sv", "partner_id") => ("kunden", "är inte aktiv", "kan inte användas här"),
         ("sv", "journal_id") => ("journalen", "är inte aktiv", "kan inte användas här"),
         ("es", "tax_id") => ("el impuesto", "está inactivo", "no se puede usar aquí"),
         ("es", "account_id") => ("la cuenta", "está inactiva", "no se puede usar aquí"),
-        ("es", "partner_id") => ("el contacto", "está inactivo", "no se puede usar aquí"),
+        ("es", "partner_id") => ("el cliente", "está inactivo", "no se puede usar aquí"),
         ("es", "journal_id") => ("el diario", "está inactivo", "no se puede usar aquí"),
         (_, "tax_id") => ("the booking tax", "is inactive", "cannot be used here"),
         (_, "account_id") => ("the account", "is inactive", "cannot be used here"),
@@ -621,8 +617,9 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         _ => return None,
     };
     let quoted = match lang {
-        Some("de") | Some("pl") => format!("„{name}“"),
-        Some("fr") => format!("« {name} »"),
+        Some("de") => format!("„{name}“"),
+        Some("pl") => format!("„{name}”"),
+        Some("fr") => format!("« {name} »"),
         Some("fi") | Some("sv") => format!("”{name}”"),
         Some("es") => format!("«{name}»"),
         _ => format!("“{name}”"),
@@ -641,22 +638,22 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
     if let Some((date, period)) = closed {
         return match lang {
             Some("de") => format!(
-                "Die Rechnung wurde nicht gebucht: ihr Rechnungsdatum {date} liegt in der abgeschlossenen Periode {period}. Wählen Sie ein Rechnungsdatum in einer offenen Periode."
+                "Die Rechnung wurde nicht gebucht: Das Rechnungsdatum {date} liegt in der abgeschlossenen Periode {period}. Wählen Sie ein Rechnungsdatum in einer offenen Periode."
             ),
             Some("fr") => format!(
-                "La facture n'a pas été validée : sa date {date} se trouve dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
+                "La facture n’a pas été validée : sa date de facture, {date}, tombe dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
             ),
             Some("pl") => format!(
-                "Faktura nie została zatwierdzona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia w otwartym okresie."
+                "Faktura nie została wystawiona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia z otwartego okresu."
             ),
             Some("fi") => format!(
-                "Laskua ei kirjattu: sen päivä {date} on suljetulla kaudella {period}. Valitse laskun päiväksi avoimen kauden päivä."
+                "Laskua ei kirjattu: sen laskupäivä {date} kuuluu suljettuun kauteen {period}. Valitse laskupäivä avoimelta kaudelta."
             ),
             Some("sv") => format!(
-                "Fakturan bokfördes inte: dess fakturadatum {date} ligger i den stängda perioden {period}. Välj ett fakturadatum i en öppen period."
+                "Fakturan utfärdades inte: fakturadatumet {date} ligger i den stängda perioden {period}. Välj ett fakturadatum i en öppen period."
             ),
             Some("es") => format!(
-                "La factura no se ha contabilizado: su fecha {date} está en el período cerrado {period}. Elija una fecha de factura en un período abierto."
+                "La factura no se ha contabilizado: su fecha {date} está en el periodo cerrado {period}. Elige una fecha de factura en un periodo abierto."
             ),
             _ => format!(
                 "The invoice was not posted: its issue date {date} is in the closed period {period}. Choose an issue date in an open period."
@@ -665,22 +662,22 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
     }
     match lang {
         Some("de") => format!(
-            "Die Rechnung wurde nicht gebucht, weil ihr Buchungssatz nicht erstellt werden kann: {why}. Korrigieren Sie die Buchungseinstellungen der Rechnungen oder schalten Sie die automatische Buchung aus."
+            "Die Rechnung wurde nicht gebucht, weil die zugehörige Buchung im Hauptbuch nicht erstellt werden kann: {why}. Korrigieren Sie die Einstellungen der Rechnungsübernahme oder schalten Sie die automatische Übernahme aus."
         ),
         Some("fr") => format!(
-            "La facture n'a pas été validée, car son écriture ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."
+            "La facture n’a pas été validée, car son écriture comptable ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."
         ),
         Some("pl") => format!(
-            "Faktura nie została zatwierdzona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."
+            "Faktura nie została wystawiona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."
         ),
         Some("fi") => format!(
-            "Laskua ei kirjattu, koska sen vientiä ei voi tehdä: {why}. Korjaa laskujen kirjausasetukset tai poista automaattinen kirjaus käytöstä."
+            "Laskua ei kirjattu, koska sen tositetta ei voi laatia: {why}. Korjaa laskujen kirjausasetukset tai poista automaattinen kirjaus käytöstä."
         ),
         Some("sv") => format!(
-            "Fakturan bokfördes inte, eftersom dess verifikation inte kan skapas: {why}. Rätta bokföringsinställningarna för fakturor eller stäng av den automatiska bokföringen."
+            "Fakturan utfärdades inte, eftersom dess verifikation inte kan bokföras: {why}. Rätta bokföringsinställningarna för fakturor eller stäng av den automatiska bokföringen."
         ),
         Some("es") => format!(
-            "La factura no se ha contabilizado porque no se puede crear su asiento: {why}. Corrija los ajustes de contabilización de facturas o desactive la contabilización automática."
+            "La factura no se ha contabilizado porque no se puede crear su asiento: {why}. Corrige los ajustes del registro contable de las facturas o desactiva el registro automático."
         ),
         _ => format!(
             "The invoice was not posted, because its journal entry cannot be booked: {why}. Fix the booking settings of invoices or turn automatic booking off."

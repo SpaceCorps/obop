@@ -1,9 +1,10 @@
 [labels.fr.module]
 name = "Ventes"
-summary = "Devis et commandes client pour vos clients."
+summary = "Devis et commandes pour vos clients."
 
 [labels.fr.model.sale_order]
-name = "Commande client"
+name = "Devis / Commande"
+plural = "Devis et commandes"
 description = "Un devis ou une commande confirmée pour un client"
 
 [labels.fr.model.sale_order.guard]
@@ -11,24 +12,24 @@ message = "Une commande confirmée ne peut pas être modifiée. Annulez-la pour 
 
 [labels.fr.model.sale_order.field.party_id]
 label = "Client"
-description = "Le client du devis ou de la commande"
+description = "Le client auquel le devis ou la commande est destiné"
 
 [labels.fr.model.sale_order.field.lead_id]
 label = "Piste"
-description = "La piste CRM pour laquelle le devis a été créé ; son client si aucun n’est indiqué"
+description = "La piste CRM pour laquelle le devis a été créé ; son client est repris si aucun n’est indiqué"
 
 [labels.fr.model.sale_order.field.state]
 label = "Statut"
-description = "Cycle de vie : brouillon, confirmée ou annulée"
+description = "Cycle de vie : devis, commande client ou annulé"
 
 [labels.fr.model.sale_order.field.state.options]
-draft = "Brouillon"
-confirmed = "Confirmée"
-cancelled = "Annulée"
+draft = "Devis"
+confirmed = "Commande client"
+cancelled = "Annulé"
 
 [labels.fr.model.sale_order.field.total_minor]
 label = "Total"
-description = "Total de la commande en plus petite unité monétaire, somme des lignes"
+description = "Total de la commande dans la plus petite unité de la devise, somme des lignes"
 
 [labels.fr.model.sale_order.field.currency]
 label = "Devise"
@@ -36,13 +37,13 @@ description = "Code de devise ISO 4217"
 
 [labels.fr.model.sale_order.action.confirm]
 label = "Confirmer"
-description = "Confirme une commande en brouillon"
-done = "Commande confirmée ; un brouillon de facture est prêt"
+description = "Confirme un devis, qui devient une commande client"
+done = "Commande confirmée ; un brouillon de facture est prêt"
 
 [labels.fr.model.sale_order.action.cancel]
 label = "Annuler"
 description = "Annule une commande"
-confirm = "Annuler cette commande ?"
+confirm = "Annuler cette commande ?"
 done = "Commande annulée"
 
 [labels.fr.model.sale_order.action.reset_to_draft]
@@ -54,8 +55,9 @@ label = "Numéro"
 description = "Numéro de commande tel que SO-00042, attribué à la création de la commande"
 
 [labels.fr.model.sale_order_line]
-name = "Ligne de commande client"
-description = "Un produit ou un service d’une commande client"
+name = "Ligne de commande"
+plural = "Lignes de commande"
+description = "Un produit ou un service d’un devis ou d’une commande client"
 
 [labels.fr.model.sale_order_line.field.order_id]
 label = "Commande"
@@ -75,8 +77,8 @@ description = "Quantité vendue"
 
 [labels.fr.model.sale_order_line.field.unit_price_minor]
 label = "Prix unitaire"
-description = "Prix d’une unité en plus petite unité monétaire"
+description = "Prix d’une unité dans la plus petite unité de la devise"
 
 [labels.fr.model.sale_order_line.field.amount_minor]
 label = "Montant"
-description = "Montant de la ligne en plus petite unité monétaire : quantité multipliée par le prix unitaire"
+description = "Montant de la ligne dans la plus petite unité de la devise : quantité multipliée par le prix unitaire"

@@ -3,11 +3,12 @@ name = "Myynti"
 summary = "Tarjoukset ja myyntitilaukset asiakkaillesi."
 
 [labels.fi.model.sale_order]
-name = "Myyntitilaus"
+name = "Tarjous / tilaus"
+plural = "Tarjoukset ja tilaukset"
 description = "Asiakkaalle tehty tarjous tai vahvistettu tilaus"
 
 [labels.fi.model.sale_order.guard]
-message = "Vahvistettua tilausta ei voi muuttaa. Peru se korjataksesi sen."
+message = "Vahvistettua tilausta ei voi muuttaa. Korjaa se peruuttamalla tilaus."
 
 [labels.fi.model.sale_order.field.party_id]
 label = "Asiakas"
@@ -15,20 +16,20 @@ description = "Tarjouksen tai tilauksen asiakas"
 
 [labels.fi.model.sale_order.field.lead_id]
 label = "Liidi"
-description = "CRM:n liidi, jolle tarjous tehtiin; sen asiakas, ellei toista anneta"
+description = "CRM-liidi, josta tarjous tehtiin; asiakas on liidin asiakas, ellei toista anneta"
 
 [labels.fi.model.sale_order.field.state]
 label = "Tila"
-description = "Elinkaari: luonnos, vahvistettu tai peruutettu"
+description = "Elinkaari: tarjous, myyntitilaus tai peruutettu"
 
 [labels.fi.model.sale_order.field.state.options]
-draft = "Luonnos"
-confirmed = "Vahvistettu"
+draft = "Tarjous"
+confirmed = "Myyntitilaus"
 cancelled = "Peruutettu"
 
 [labels.fi.model.sale_order.field.total_minor]
 label = "Yhteensä"
-description = "Tilauksen loppusumma valuutan pienimmässä yksikössä, rivien summa"
+description = "Tilauksen loppusumma valuutan pienimmässä yksikössä; rivien summa"
 
 [labels.fi.model.sale_order.field.currency]
 label = "Valuutta"
@@ -36,14 +37,14 @@ description = "ISO 4217 -valuuttakoodi"
 
 [labels.fi.model.sale_order.action.confirm]
 label = "Vahvista"
-description = "Vahvista luonnostilaus"
+description = "Vahvista tarjous tilaukseksi"
 done = "Tilaus vahvistettu; laskuluonnos on valmis"
 
 [labels.fi.model.sale_order.action.cancel]
 label = "Peruuta"
 description = "Peruuta tilaus"
-confirm = "Perutaanko tämä tilaus?"
-done = "Tilaus peruttu"
+confirm = "Peruutetaanko tämä tilaus?"
+done = "Tilaus peruutettu"
 
 [labels.fi.model.sale_order.action.reset_to_draft]
 label = "Palauta luonnokseksi"
@@ -51,10 +52,11 @@ description = "Palauta peruutettu tilaus luonnokseksi"
 
 [labels.fi.model.sale_order.field.number]
 label = "Numero"
-description = "Tilausnumero, esimerkiksi SO-00042, annetaan tilausta luotaessa"
+description = "Tilausnumero, esimerkiksi SO-00042; annetaan tilausta luotaessa"
 
 [labels.fi.model.sale_order_line]
-name = "Myyntitilauksen rivi"
+name = "Tilausrivi"
+plural = "Tilausrivit"
 description = "Yksi tuote tai palvelu myyntitilauksella"
 
 [labels.fi.model.sale_order_line.field.order_id]
@@ -67,7 +69,7 @@ description = "Myyty tuote"
 
 [labels.fi.model.sale_order_line.field.description]
 label = "Kuvaus"
-description = "Mitä myydään, sellaisena kuin se näkyy laskulla"
+description = "Mitä myydään; teksti näkyy tällaisena laskulla"
 
 [labels.fi.model.sale_order_line.field.quantity]
 label = "Määrä"

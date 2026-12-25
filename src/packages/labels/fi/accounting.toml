@@ -1,7 +1,7 @@
 [labels.fi.module]
 name = "Kirjanpito"
-description = "Tilikartta, päiväkirjat, verokannat, kirjaukset debet- ja kredit-riveineen, tilikaudet, jaksot ja tiliotteen rivit. Kirjaus näyttää debet- ja kredit-summansa, ja kirjaaminen evätään, ellei ne ole yhtä suuret; numero annetaan katkeamattomasta vuosisarjasta. Kirjaaminen sekä jakson tai tilikauden sulkeminen vaativat ihmisen hyväksynnän; agentit voivat vain ehdottaa niitä."
-summary = "Tilikartta, päiväkirjat, verokannat, tilikaudet ja kirjaukset. Kirjaaminen ja sulkeminen vaativat ihmisen hyväksynnän."
+description = "Tilikartta, päiväkirjat, verokannat, tositteet debet- ja kreditriveineen, tilikaudet kausineen sekä pankkitapahtumat. Tosite näyttää debet- ja kreditsummansa, ja kirjaaminen estetään, elleivät ne ole yhtä suuret; kirjattu tosite saa numeron aukottomasta vuosisarjasta. Kirjaaminen sekä kauden tai tilikauden sulkeminen vaativat ihmisen hyväksynnän; agentit voivat vain ehdottaa niitä."
+summary = "Tilikartta, päiväkirjat, verokannat, tilikaudet ja tositteet. Kirjaaminen ja sulkeminen vaativat ihmisen hyväksynnän."
 
 [labels.fi.model.accounting_account]
 name = "Tili"
@@ -9,8 +9,8 @@ plural = "Tilikartta"
 description = "Tilikartan tili"
 
 [labels.fi.model.accounting_account.field.code]
-label = "Koodi"
-description = "Tilin koodi tilikartassa, esimerkiksi 400000; kahdella tilillä ei ole samaa koodia"
+label = "Tilinumero"
+description = "Tilin numero tilikartassa, esimerkiksi 400000; kahdella tilillä ei voi olla samaa numeroa"
 
 [labels.fi.model.accounting_account.field.name]
 label = "Nimi"
@@ -18,12 +18,12 @@ description = "Tilin nimi, esimerkiksi Myyntisaamiset"
 
 [labels.fi.model.accounting_account.field.account_type]
 label = "Tilityyppi"
-description = "Tilin tyyppi: myyntisaamiset, kassa ja pankki, lyhytaikaiset vastaavat, pysyvät vastaavat, ostovelat, lyhyt- tai pitkäaikainen vieras pääoma, oma pääoma, tuotot, kulut"
+description = "Tilin tyyppi: myyntisaamiset, kassa ja pankki, vaihtuvat vastaavat, pysyvät vastaavat, ostovelat, lyhyt- tai pitkäaikainen vieras pääoma, oma pääoma, tuotot, muut tuotot, kulut, välittömät kulut"
 
 [labels.fi.model.accounting_account.field.account_type.options]
 asset_receivable = "Myyntisaamiset"
 asset_cash = "Kassa ja pankki"
-asset_current = "Lyhytaikaiset vastaavat"
+asset_current = "Vaihtuvat vastaavat"
 asset_fixed = "Pysyvät vastaavat"
 liability_payable = "Ostovelat"
 liability_current = "Lyhytaikainen vieras pääoma"
@@ -36,10 +36,10 @@ expense_direct_cost = "Välittömät kulut"
 
 [labels.fi.model.accounting_account.field.reconcile]
 label = "Täsmäytettävä"
-description = "Voidaanko tämän tilin avoimet erät täsmäyttää (myyntisaamiset, ostovelat, pankin välitili)"
+description = "Voiko tämän tilin avoimet erät täsmäyttää (myyntisaamiset, ostovelat, pankin selvittelytili)"
 
 [labels.fi.model.accounting_account.field.deprecated]
-label = "Vanhentunut"
+label = "Poistettu käytöstä"
 description = "Onko tili suljettu uusilta kirjauksilta"
 
 [labels.fi.model.accounting_account.field.note]
@@ -49,7 +49,7 @@ description = "Sisäisiä huomioita tilin käytöstä"
 [labels.fi.model.accounting_journal]
 name = "Päiväkirja"
 plural = "Päiväkirjat"
-description = "Päiväkirja, johon ryhmitellään yhden lajin kirjaukset (myynti, osto, pankki, kassa, muut)"
+description = "Päiväkirja, joka kokoaa yhden lajin tositteet (myynti, ostot, pankki, kassa, muut)"
 
 [labels.fi.model.accounting_journal.field.name]
 label = "Nimi"
@@ -57,22 +57,22 @@ description = "Päiväkirjan nimi, esimerkiksi Myyntilaskut"
 
 [labels.fi.model.accounting_journal.field.code]
 label = "Koodi"
-description = "Päiväkirjan lyhyt koodi, esimerkiksi INV; kahdella päiväkirjalla ei ole samaa koodia"
+description = "Päiväkirjan lyhyt koodi, esimerkiksi INV; kahdella päiväkirjalla ei voi olla samaa koodia"
 
 [labels.fi.model.accounting_journal.field.kind]
 label = "Laji"
-description = "Mitä päiväkirja kirjaa: myynti, osto, kassa, pankki, yleinen"
+description = "Mitä päiväkirjaan kirjataan: myynti, ostot, kassa, pankki, muut"
 
 [labels.fi.model.accounting_journal.field.kind.options]
 sale = "Myynti"
-purchase = "Osto"
-cash = "Käteinen"
+purchase = "Ostot"
+cash = "Kassa"
 bank = "Pankki"
-general = "Yleinen"
+general = "Muut"
 
 [labels.fi.model.accounting_journal.field.default_account_id]
 label = "Oletustili"
-description = "Päiväkirjan kirjausten oletustili (pankkipäiväkirjassa pankkitili)"
+description = "Päiväkirjan tositteiden oletustili (pankkipäiväkirjassa pankkitili)"
 
 [labels.fi.model.accounting_journal.field.currency]
 label = "Valuutta"
@@ -85,31 +85,31 @@ description = "Voiko päiväkirjaan vielä tehdä kirjauksia"
 [labels.fi.model.accounting_tax]
 name = "Vero"
 plural = "Verot"
-description = "Verokanta, johon kirjausrivit voivat viitata"
+description = "Verokanta, johon tositerivit voivat viitata"
 
 [labels.fi.model.accounting_tax.field.name]
 label = "Nimi"
-description = "Veron nimi, esimerkiksi ALV 24 % myynti"
+description = "Veron nimi, esimerkiksi Myynti, alv 25,5 %"
 
 [labels.fi.model.accounting_tax.field.rate_bp]
-label = "Verokanta (bp)"
+label = "Verokanta"
 description = "Verokanta peruspisteinä: 2000 tarkoittaa 20,00 prosenttia, 550 tarkoittaa 5,50 prosenttia"
 
 [labels.fi.model.accounting_tax.field.scope]
-label = "Soveltamisala"
-description = "Mihin veroa sovelletaan: myynti, osto, ei mihinkään"
+label = "Veron soveltamisala"
+description = "Mihin veroa sovelletaan: myyntiin, ostoihin vai ei kumpaankaan"
 
 [labels.fi.model.accounting_tax.field.scope.options]
-sales = "Myynnit"
+sales = "Myynti"
 purchases = "Ostot"
-none = "Ei mikään"
+none = "Ei kumpikaan"
 
 [labels.fi.model.accounting_tax.field.price_included]
 label = "Sisältyy hintaan"
 description = "Sisältävätkö hinnat jo tämän veron"
 
 [labels.fi.model.accounting_tax.field.tax_account_id]
-label = "Verotili"
+label = "Veron kirjaustili"
 description = "Tili, jolle veron määrä kirjataan"
 
 [labels.fi.model.accounting_tax.field.active]
@@ -122,19 +122,19 @@ plural = "Tilikaudet"
 description = "Tilikausi, joka avataan ja suljetaan kokonaisuutena"
 
 [labels.fi.model.accounting_fiscal_year.guard]
-message = "Suljettua tilikautta ei voi muuttaa. Avaa se uudelleen korjataksesi sen."
+message = "Suljettua tilikautta ei voi muuttaa. Jos haluat korjata sitä, avaa se ensin uudelleen."
 
 [labels.fi.model.accounting_fiscal_year.field.name]
 label = "Nimi"
-description = "Tilikauden nimi, esimerkiksi TK2026"
+description = "Tilikauden nimi, esimerkiksi Tilikausi 2026"
 
 [labels.fi.model.accounting_fiscal_year.field.start_on]
 label = "Alkaa"
-description = "Tilikauden ensimmäinen päivä (YYYY-MM-DD)"
+description = "Tilikauden ensimmäinen päivä (VVVV-KK-PP)"
 
 [labels.fi.model.accounting_fiscal_year.field.end_on]
 label = "Päättyy"
-description = "Tilikauden viimeinen päivä (YYYY-MM-DD)"
+description = "Tilikauden viimeinen päivä (VVVV-KK-PP)"
 
 [labels.fi.model.accounting_fiscal_year.field.state]
 label = "Tila"
@@ -157,32 +157,32 @@ confirm = "Avataanko tämä suljettu tilikausi uudelleen?"
 done = "Tilikausi avattu uudelleen"
 
 [labels.fi.model.accounting_period]
-name = "Jakso"
-plural = "Jaksot"
-description = "Kirjanpitojakso (yleensä kuukausi) tilikauden sisällä"
+name = "Kausi"
+plural = "Kaudet"
+description = "Kirjanpidon kausi (yleensä kuukausi) tilikauden sisällä"
 
 [labels.fi.model.accounting_period.guard]
-message = "Suljettua jaksoa ei voi muuttaa. Avaa se uudelleen korjataksesi sen."
+message = "Suljettua kautta ei voi muuttaa. Jos haluat korjata sitä, avaa se ensin uudelleen."
 
 [labels.fi.model.accounting_period.field.fiscal_year_id]
 label = "Tilikausi"
-description = "Tilikausi, johon jakso kuuluu"
+description = "Tilikausi, johon kausi kuuluu"
 
 [labels.fi.model.accounting_period.field.name]
 label = "Nimi"
-description = "Jakson nimi, esimerkiksi 2026-03"
+description = "Kauden nimi, esimerkiksi 2026-03"
 
 [labels.fi.model.accounting_period.field.start_on]
 label = "Alkaa"
-description = "Jakson ensimmäinen päivä (YYYY-MM-DD)"
+description = "Kauden ensimmäinen päivä (VVVV-KK-PP)"
 
 [labels.fi.model.accounting_period.field.end_on]
 label = "Päättyy"
-description = "Jakson viimeinen päivä (YYYY-MM-DD)"
+description = "Kauden viimeinen päivä (VVVV-KK-PP)"
 
 [labels.fi.model.accounting_period.field.state]
 label = "Tila"
-description = "Jakson tila: avoin, suljettu"
+description = "Kauden tila: avoin, suljettu"
 
 [labels.fi.model.accounting_period.field.state.options]
 open = "Avoin"
@@ -190,51 +190,51 @@ closed = "Suljettu"
 
 [labels.fi.model.accounting_period.action.close]
 label = "Sulje"
-description = "Sulje jakso, jotta siihen ei kirjata enää (vain hyväksyjä)"
-confirm = "Suljetaanko tämä jakso? Siihen päivättyjä vientejä ei voi enää kirjata tai muuttaa."
-done = "Jakso suljettu"
+description = "Sulje kausi, jotta siihen ei kirjata enää mitään (vain hyväksyjä)"
+confirm = "Suljetaanko tämä kausi? Kaudelle päivättyjä tositteita ei voi sen jälkeen kirjata eikä muuttaa."
+done = "Kausi suljettu"
 
 [labels.fi.model.accounting_period.action.reopen]
 label = "Avaa uudelleen"
-description = "Avaa suljettu jakso uudelleen (vain hyväksyjä)"
-confirm = "Avataanko tämä jakso uudelleen? Siihen päivättyjä luonnosvientejä voi taas muuttaa ja kirjata."
-done = "Jakso avattu uudelleen"
+description = "Avaa suljettu kausi uudelleen (vain hyväksyjä)"
+confirm = "Avataanko tämä kausi uudelleen? Kaudelle päivättyjä luonnostositteita voi taas muuttaa ja kirjata."
+done = "Kausi avattu uudelleen"
 
 [labels.fi.model.accounting_move]
-name = "Kirjaus"
-plural = "Kirjaukset"
-description = "Päiväkirjan kirjaus: päivätty joukko debet- ja kredit-rivejä yhdessä päiväkirjassa"
+name = "Tosite"
+plural = "Tositteet"
+description = "Kirjanpidon tosite: yhteen päiväkirjaan samalle päivälle tehdyt debet- ja kreditrivit"
 
 [labels.fi.model.accounting_move.guard]
-message = "Kirjattuja, peruttuja ja käännettyjä vientejä sekä suljetulle jaksolle päivättyjä vientejä ei voi muuttaa. Käännä kirjattu vienti korjataksesi sen."
+message = "Kirjattuja, peruutettuja ja vastakirjattuja tositteita sekä suljetulle kaudelle päivättyjä tositteita ei voi muuttaa. Korjaa kirjattu tosite vastakirjauksella."
 
 [labels.fi.model.accounting_move.field.journal_id]
 label = "Päiväkirja"
-description = "Päiväkirja, johon kirjaus kuuluu"
+description = "Päiväkirja, johon tosite kuuluu"
 
 [labels.fi.model.accounting_move.field.date]
 label = "Päivämäärä"
-description = "Kirjauksen kirjanpitopäivä (YYYY-MM-DD)"
+description = "Tositteen kirjanpitopäivä (VVVV-KK-PP)"
 
 [labels.fi.model.accounting_move.field.number]
 label = "Numero"
-description = "Kirjausnumero, esimerkiksi JE/2026/00042, annetaan kirjattaessa katkeamattomasta sarjasta, joka alkaa alusta joka vuosi"
+description = "Tositenumero, esimerkiksi JE/2026/00042; annetaan kirjattaessa aukottomasta sarjasta, joka alkaa alusta joka vuosi"
 
 [labels.fi.model.accounting_move.field.reference]
 label = "Viite"
 description = "Ulkoinen viite, esimerkiksi toimittajan laskunumero"
 
 [labels.fi.model.accounting_move.field.partner_id]
-label = "Kumppani"
-description = "Yhteystieto, jota kirjaus koskee"
+label = "Yhteystieto"
+description = "Yhteystieto, jota tosite koskee"
 
 [labels.fi.model.accounting_move.field.narration]
 label = "Selite"
-description = "Vapaamuotoinen huomautus kirjauksesta"
+description = "Vapaamuotoinen selite tositteelle"
 
 [labels.fi.model.accounting_move.field.state]
 label = "Tila"
-description = "Kirjauksen tila: luonnos, kirjattu, peruutettu, vastakirjattu"
+description = "Tositteen tila: luonnos, kirjattu, peruutettu, vastakirjattu"
 
 [labels.fi.model.accounting_move.field.state.options]
 draft = "Luonnos"
@@ -244,53 +244,53 @@ reversed = "Vastakirjattu"
 
 [labels.fi.model.accounting_move.action.post]
 label = "Kirjaa"
-description = "Kirjaa luonnoksen pääkirjaan ja numeroi sen (vain hyväksyjä; evätään ilman summaa tai ellei debet ole yhtä suuri kuin kredit)"
-confirm = "Kirjataanko tämä vienti? Se saa numeronsa eikä sitä voi enää muuttaa."
-done = "Vienti kirjattu"
+description = "Kirjaa luonnostosite kirjanpitoon ja anna sille numero (vain hyväksyjä; estetään, jos tositteella ei ole summaa tai debet ja kredit eivät ole yhtä suuret)"
+confirm = "Kirjataanko tämä tosite? Se saa numeronsa, eikä sitä voi enää muuttaa."
+done = "Tosite kirjattu"
 
 [labels.fi.model.accounting_move.action.cancel]
 label = "Peruuta"
-description = "Peruuta luonnos, jota ei ole koskaan kirjattu"
-confirm = "Perutaanko tämä luonnosvienti?"
-done = "Vienti peruttu"
+description = "Peruuta luonnostosite, jota ei ole kirjattu"
+confirm = "Peruutetaanko tämä luonnostosite?"
+done = "Tosite peruutettu"
 
 [labels.fi.model.accounting_move.action.reverse]
 label = "Vastakirjaa"
-description = "Merkitse kirjattu kirjaus vastakirjatuksi ja luo vastakirjaus luonnoksena, jonka hyväksyjä kirjaa (vain hyväksyjä)"
-confirm = "Vastakirjataanko tämä vienti? Vastakkaisilla riveillä luodaan luonnos, jonka hyväksyjä kirjaa."
-done = "Vienti vastakirjattu; vastakkainen vienti on luonnos"
+description = "Merkitse kirjattu tosite vastakirjatuksi ja luo sille luonnos vastakkaisin rivein hyväksyjän kirjattavaksi (vain hyväksyjä)"
+confirm = "Vastakirjataanko tämä tosite? Siitä luodaan vastakkaisin rivein luonnos, jonka hyväksyjä kirjaa."
+done = "Tosite vastakirjattu; vastakkainen tosite on luonnoksena"
 
 [labels.fi.model.accounting_move_line]
-name = "Kirjausrivi"
-plural = "Kirjausrivit"
-description = "Kirjauksen yksi debet- tai kredit-rivi"
+name = "Tositerivi"
+plural = "Tositerivit"
+description = "Tositteen yksi debet- tai kreditrivi"
 
 [labels.fi.model.accounting_move_line.guard]
-message = "Kirjatun, perutun tai käännetyn viennin tai suljetulle jaksolle päivätyn viennin rivejä ei voi muuttaa."
+message = "Kirjatun, peruutetun tai vastakirjatun tositteen tai suljetulle kaudelle päivätyn tositteen rivejä ei voi muuttaa."
 
 [labels.fi.model.accounting_move_line.field.move_id]
-label = "Kirjaus"
-description = "Kirjaus, johon rivi kuuluu"
+label = "Tosite"
+description = "Tosite, johon rivi kuuluu"
 
 [labels.fi.model.accounting_move_line.field.account_id]
 label = "Tili"
 description = "Tili, jolle rivi kirjataan"
 
 [labels.fi.model.accounting_move_line.field.partner_id]
-label = "Kumppani"
+label = "Yhteystieto"
 description = "Yhteystieto, jota rivi koskee"
 
 [labels.fi.model.accounting_move_line.field.label]
-label = "Nimike"
-description = "Rivin kuvaus"
+label = "Selite"
+description = "Rivin selite"
 
 [labels.fi.model.accounting_move_line.field.debit]
 label = "Debet"
-description = "Debet-summa valuutan pienimmässä yksikössä; 0, kun rivi on kredit"
+description = "Debetsumma valuutan pienimmässä yksikössä; 0, kun rivi on kreditrivi"
 
 [labels.fi.model.accounting_move_line.field.credit]
 label = "Kredit"
-description = "Kredit-summa valuutan pienimmässä yksikössä; 0, kun rivi on debet"
+description = "Kreditsumma valuutan pienimmässä yksikössä; 0, kun rivi on debetrivi"
 
 [labels.fi.model.accounting_move_line.field.tax_id]
 label = "Vero"
@@ -298,34 +298,34 @@ description = "Rivin vero, jos sellainen on"
 
 [labels.fi.model.accounting_move_line.field.due_on]
 label = "Eräpäivä"
-description = "Myyntisaamis- ja ostovelkarivien eräpäivä (YYYY-MM-DD)"
+description = "Myyntisaamis- ja ostovelkarivien eräpäivä (VVVV-KK-PP)"
 
 [labels.fi.model.accounting_bank_statement_line]
-name = "Tiliotteen rivi"
-plural = "Tiliotteen rivit"
-description = "Tiliotteen rivi, joka odottaa kohdistamista kirjauksiin"
+name = "Pankkitapahtuma"
+plural = "Pankkitapahtumat"
+description = "Tiliotteen tapahtuma, joka odottaa kohdistamista tositteille"
 
 [labels.fi.model.accounting_bank_statement_line.guard]
-message = "Täsmäytettyä pankkitapahtumaa ei voi muuttaa. Esihenkilö voi ensin perua täsmäytyksen."
+message = "Täsmäytettyä pankkitapahtumaa ei voi muuttaa. Pääkäyttäjä voi ensin kumota täsmäytyksen."
 
 [labels.fi.model.accounting_bank_statement_line.field.journal_id]
-label = "Päiväkirja"
+label = "Pankkipäiväkirja"
 description = "Pankkipäiväkirja, johon tiliote kuuluu"
 
 [labels.fi.model.accounting_bank_statement_line.field.date]
 label = "Päivämäärä"
-description = "Pankin kirjauspäivä (YYYY-MM-DD)"
+description = "Kirjauspäivä pankissa (VVVV-KK-PP)"
 
 [labels.fi.model.accounting_bank_statement_line.field.label]
-label = "Nimike"
-description = "Maksuviite tai kuvaus sellaisena kuin pankki sen ilmoittaa"
+label = "Maksuviite"
+description = "Maksun viite tai kuvaus sellaisena kuin pankki sen ilmoittaa"
 
 [labels.fi.model.accounting_bank_statement_line.field.amount]
 label = "Summa"
-description = "Summa valuutan pienimmässä yksikössä; positiivinen tulevalle ja negatiivinen lähtevälle rahalle"
+description = "Summa valuutan pienimmässä yksikössä; tilillepano on positiivinen ja tililtäotto negatiivinen"
 
 [labels.fi.model.accounting_bank_statement_line.field.counterparty_name]
-label = "Vastapuolen nimi"
+label = "Vastapuoli"
 description = "Maksajan tai saajan nimi sellaisena kuin pankki sen ilmoittaa"
 
 [labels.fi.model.accounting_bank_statement_line.field.counterparty_iban]
@@ -333,77 +333,77 @@ label = "Vastapuolen IBAN"
 description = "Maksajan tai saajan IBAN"
 
 [labels.fi.model.accounting_bank_statement_line.field.move_line_id]
-label = "Kirjausrivi"
-description = "Kirjausrivi, johon tämä tiliotteen rivi kohdistettiin"
+label = "Kohdistettu tositerivi"
+description = "Tositerivi, jolle tämä pankkitapahtuma on kohdistettu"
 
 [labels.fi.model.accounting_bank_statement_line.field.settles_line_id]
 label = "Maksettu avoin erä"
-description = "Avoin myynti- tai ostoreskontran erä, jonka tämä maksu suorittaa; kaksi pankkitapahtumaa ei voi suorittaa samaa erää"
+description = "Avoin saatava tai velka, jonka tämä maksu kuittaa; kaksi pankkitapahtumaa ei voi kuitata samaa erää"
 
 [labels.fi.model.accounting_bank_statement_line.field.state]
 label = "Tila"
-description = "Kohdistuksen tila: kohdistamaton, kohdistettu, täsmäytetty"
+description = "Kohdistuksen tila: kohdistettavana, kohdistettu, täsmäytetty"
 
 [labels.fi.model.accounting_bank_statement_line.field.state.options]
-unmatched = "Kohdistamaton"
+unmatched = "Kohdistettavana"
 matched = "Kohdistettu"
 reconciled = "Täsmäytetty"
 
 [labels.fi.model.accounting_bank_statement_line.action.match]
 label = "Kohdista"
-description = "Merkitse, että rivi vastaa kentässä move_line_id annettua kirjausriviä"
+description = "Merkitse, että pankkitapahtuma vastaa kentässä move_line_id annettua tositeriviä"
 done = "Kohdistettu"
 
 [labels.fi.model.accounting_bank_statement_line.action.reconcile]
 label = "Täsmäytä"
-description = "Täsmäytä kohdistettu rivi (vain esihenkilö)"
-confirm = "Täsmäytetäänkö tämä pankkitapahtuma? Sitä ei voi muuttaa ennen kuin esihenkilö peruu täsmäytyksen."
+description = "Täsmäytä kohdistettu pankkitapahtuma (vain pääkäyttäjä)"
+confirm = "Täsmäytetäänkö tämä pankkitapahtuma? Sitä ei voi muuttaa, ennen kuin pääkäyttäjä kumoaa täsmäytyksen."
 done = "Täsmäytetty"
 
 [labels.fi.model.accounting_bank_statement_line.action.unmatch]
-label = "Poista kohdistus"
-description = "Peruuta virheellinen kohdistus"
-confirm = "Perutaanko tämä kohdistus?"
-done = "Kohdistus peruttu"
+label = "Kumoa kohdistus"
+description = "Kumoa virheellinen kohdistus; tapahtuman kuittaama erä on taas avoin"
+confirm = "Kumotaanko tämä kohdistus?"
+done = "Kohdistus kumottu"
 
 [labels.fi.model.accounting_bank_statement_line.action.unreconcile]
-label = "Peru täsmäytys"
-description = "Peruu virheellisen täsmäytyksen; rivi palaa kohdistetuksi ja sitä voi taas muuttaa (vain esihenkilöt)"
-confirm = "Perutaanko tämän pankkitapahtuman täsmäytys? Se palaa kohdistetuksi ja sitä voi taas muuttaa."
-done = "Täsmäytys peruttu"
+label = "Kumoa täsmäytys"
+description = "Kumoa virheellinen täsmäytys; tapahtuma palaa kohdistetuksi ja sitä voi taas muuttaa (vain pääkäyttäjä)"
+confirm = "Kumotaanko tämän pankkitapahtuman täsmäytys? Se palaa kohdistetuksi, ja sitä voi taas muuttaa."
+done = "Täsmäytys kumottu"
 
 [labels.fi.model.accounting_move.field.total_debit]
 label = "Debet yhteensä"
-description = "Kirjauksen rivien debet-summien summa (valuutan pienin yksikkö)"
+description = "Tositteen rivien debetsummat yhteensä (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.accounting_move.field.total_credit]
 label = "Kredit yhteensä"
-description = "Kirjauksen rivien kredit-summien summa (valuutan pienin yksikkö)"
+description = "Tositteen rivien kreditsummat yhteensä (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.accounting_move.action.post.assert.has_amount]
-message = "Kirjauksella ei ole summaa: lisää debet- ja kredit-rivit ennen kirjaamista"
+message = "Tositteella ei ole summaa: lisää debet- ja kreditrivit ennen kirjaamista"
 
 [labels.fi.model.accounting_move.action.post.assert.balanced]
-message = "Kirjaus ei täsmää: debetin ja kreditin summien on oltava yhtä suuret"
+message = "Tosite ei täsmää: debetin ja kreditin on oltava yhtä suuret"
 
 [labels.fi.model.accounting_bank_statement_line.action.match.assert.has_line]
-message = "Valitse kirjausrivi, johon tämä pankkitapahtuma kuuluu"
+message = "Valitse tositerivi, johon tämä pankkitapahtuma kuuluu"
 
 [labels.fi.model.accounting_fiscal_year.rule.ends_after_start]
-message = "Tilikausi päättyy ennen kuin se alkaa: aseta viimeinen päivä samaksi tai myöhemmäksi kuin ensimmäinen päivä"
+message = "Tilikausi päättyy ennen alkamistaan: viimeisen päivän on oltava sama tai myöhempi kuin ensimmäinen päivä"
 
 [labels.fi.model.accounting_period.rule.ends_after_start]
-message = "Kausi päättyy ennen kuin se alkaa: aseta viimeinen päivä samaksi tai myöhemmäksi kuin ensimmäinen päivä"
+message = "Kausi päättyy ennen alkamistaan: viimeisen päivän on oltava sama tai myöhempi kuin ensimmäinen päivä"
 
 [labels.fi.model.accounting_fiscal_year.rule.no_overlapping_years]
-message = "Toinen tilikausi kattaa jo osan näistä päivistä: aloita tämä sen viimeisen päivän jälkeen"
+message = "Toinen tilikausi kattaa jo osan näistä päivistä: aloita tämä vasta sen viimeisen päivän jälkeen"
 
 [labels.fi.model.accounting_period.rule.no_overlapping_periods]
-message = "Toinen kausi kattaa jo osan näistä päivistä: aloita tämä sen viimeisen päivän jälkeen"
+message = "Toinen kausi kattaa jo osan näistä päivistä: aloita tämä vasta sen viimeisen päivän jälkeen"
 
 [labels.fi.model.accounting_move_line.field.settled]
-label = "Suoritettu"
-description = "Kuittaako jokin pankkitapahtuma tämän saatava- tai velkaerän (sen settles_line_id nimeää sen); laskettu, joten myös kirjattu rivi näyttää sen"
+label = "Maksettu"
+description = "Kuittaako jokin pankkitapahtuma tämän avoimen saatavan tai velan (tapahtuman settles_line_id viittaa tähän riviin); arvo lasketaan, joten se näkyy myös kirjatulla rivillä"
 
 [labels.fi.model.accounting_account.filter.reconcilable]
 label = "Täsmäytettävät"
@@ -424,10 +424,10 @@ label = "Kirjatut"
 label = "Avoimet erät"
 
 [labels.fi.model.accounting_move_line.filter.overdue]
-label = "Myöhässä"
+label = "Erääntyneet"
 
 [labels.fi.model.accounting_move_line.filter.due_in_30_days]
-label = "Erääntyy 30 päivässä"
+label = "Erääntyy 30 päivän sisällä"
 
 [labels.fi.model.accounting_bank_statement_line.filter.to_match]
 label = "Kohdistettavat"
