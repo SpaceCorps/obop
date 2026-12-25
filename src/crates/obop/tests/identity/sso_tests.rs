@@ -37,6 +37,7 @@ const CALLBACK_MAIN: &str = "https://app.test/api/auth/oidc/callback";
 const CALLBACK_EXTRA: &str = "https://admin.test/api/auth/oidc/callback";
 
 mod addresses;
+mod google;
 mod open;
 mod phone;
 mod sites;
