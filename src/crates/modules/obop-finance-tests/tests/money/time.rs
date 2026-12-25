@@ -197,3 +197,43 @@ fn only_a_time_manager_moves_unbilled_time_to_another_project() {
         )
         .unwrap();
 }
+
+#[test]
+fn billing_is_not_counted_as_a_bulk_import_and_says_what_helps() {
+    let t = time();
+    let open = t.shop.create(
+        "timesheets_entry",
+        json!({"task_id": t.task, "worker": "ann", "worked_on": "2026-09-30",
+               "minutes": 30, "billable": true, "state": "draft"}),
+    );
+    // Rejecting an entry makes it a billable draft again, so the advice is what does work.
+    let m = t.shop.refusal("time_billing.create_invoice", t.input());
+    assert!(m.contains("take Billable off them"), "{m}");
+    t.shop.ok(
+        "timesheets_entry.update",
+        json!({"id": open, "billable": false}),
+    );
+    // The default is twelve bulk imports a minute, and the clock of the tests stands still.
+    for day in 1..=13 {
+        let date = format!("2026-09-{day:02}");
+        let id = t.shop.create(
+            "timesheets_entry",
+            json!({"task_id": t.task, "worker": "ann", "worked_on": date, "minutes": 60,
+                   "billable": true, "state": "draft"}),
+        );
+        t.shop.ok("timesheets_entry.submit", json!({"id": id}));
+        t.shop.ok("timesheets_entry.approve", json!({"id": id}));
+        t.shop.ok(
+            "time_billing.create_invoice",
+            json!({"project": "WEB", "from": date, "to": date}),
+        );
+    }
+    assert_eq!(t.shop.rows("invoice").len(), 13);
+    assert_eq!(t.shop.rows("invoice_line").len(), 13);
+    assert!(
+        t.shop
+            .rows("invoice")
+            .iter()
+            .all(|(_, i)| i["state"] == "draft")
+    );
+}

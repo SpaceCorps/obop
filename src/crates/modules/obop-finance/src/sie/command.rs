@@ -85,8 +85,8 @@ fn field<'a>(input: &'a Value, k: &str) -> Option<&'a Value> {
     }
 }
 
-fn flag(input: &Value, k: &str) -> bool {
-    matches!(field(input, k), Some(Value::Bool(true)))
+fn flag(input: &Value, k: &str) -> Result<bool, String> {
+    super::yes_no(field(input, k), k)
 }
 
 fn texts(v: &[String]) -> Value {
@@ -139,13 +139,14 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             let bytes = STANDARD
                 .decode(b64.trim())
                 .map_err(|e| format!("content_base64 is not base64: {e}"))?;
-            if Actor::from_input(input).agent && !flag(input, "dry_run") {
+            let dry_run = flag(input, "dry_run")?;
+            if Actor::from_input(input).agent && !dry_run {
                 return Err("an agent may only run the SIE import as a dry run (dry_run=true); ask the person to run it, or to run `obop sie import`".into());
             }
             let opts = import::Options {
-                dry_run: flag(input, "dry_run"),
+                dry_run,
                 post: false,
-                default_account_types: flag(input, "default_account_types"),
+                default_account_types: flag(input, "default_account_types")?,
                 account_types: match field(input, "account_types") {
                     Some(Value::Text(t)) => Some(t.clone()),
                     _ => None,

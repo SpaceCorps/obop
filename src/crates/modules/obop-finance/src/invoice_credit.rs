@@ -921,7 +921,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 Some(Value::Text(t)) => t.clone(),
                 _ => String::new(),
             };
-            let dry = matches!(map.get("dry_run"), Some(Value::Bool(true)));
+            let dry = crate::sie::yes_no(map.get("dry_run"), "dry_run")?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err(

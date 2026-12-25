@@ -1006,7 +1006,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             let Some(Value::Text(report)) = map.get("report") else {
                 return Err("report is required: the id or the name of the VAT report".into());
             };
-            let dry = matches!(map.get("dry_run"), Some(Value::Bool(true)));
+            let dry = crate::sie::yes_no(map.get("dry_run"), "dry_run")?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err("an agent may only dry-run the VAT computation (dry_run=true); ask the person to run it".into());

@@ -34,7 +34,7 @@ use crate::sie::{Env, call};
 use crate::vat_text::{amount, say};
 use obop_commands::{Actor, Dispatcher, Principal, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
-use obop_storage::Fields;
+use obop_storage::{Fields, Op};
 use obop_types::DataClass;
 use serde_json::{Value as J, json};
 use std::sync::{Arc, Weak};
@@ -300,6 +300,19 @@ fn open_item_account(
         }
     }
     Ok(account)
+}
+
+/// The contact of the journal item `item`: its own, else its entry's; empty when it has none.
+fn contact_of(env: Env<'_>, item: &str) -> Result<String, String> {
+    let b = env.store.backend();
+    let get = |m: &str, id: &str| b.get(m, id).map_err(|e| e.to_string());
+    let line = get("accounting_move_line", item)?.unwrap_or_default();
+    let own = text(&line, "partner_id");
+    if !own.is_empty() {
+        return Ok(own);
+    }
+    let mv = get("accounting_move", &text(&line, "move_id"))?.unwrap_or_default();
+    Ok(text(&mv, "partner_id"))
 }
 
 /// The items bank transactions already settle (`accounting_bank_statement_line.settles_line_id`),
@@ -666,6 +679,10 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
             !settles_line_id.is_empty(),
         )?),
     };
+    // The contact of a payment of an open item is the item's, when no invoice names one.
+    if party_id.is_empty() && !target.is_empty() {
+        party_id = contact_of(env, &target)?;
+    }
     let ctr_key = match &item_account {
         Some(a) if i.counter_account.is_empty() => a.clone(),
         _ => i.counter_account.clone(),
@@ -740,17 +757,28 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     })
 }
 
-/// Plan, and unless `dry_run` create the draft move, its lines and the link as the caller.
+/// Plan, and unless `dry_run` write the draft move, its lines and the link as the caller.
 pub fn book(
     env: Env<'_>,
     p: &Principal,
     i: &Input,
     dry_run: bool,
 ) -> Result<(Planned, Option<String>), String> {
-    let pl = plan(env, p, i)?;
     if dry_run {
-        return Ok((pl, None));
+        return Ok((plan(env, p, i)?, None));
     }
+    // Under the write lock, so that nothing comes between the checks and the write.
+    env.d.serialized(|| {
+        let pl = plan(env, p, i)?;
+        let mid = write_booking(env, p, &pl)?;
+        Ok((pl, Some(mid)))
+    })?
+}
+
+/// Write the draft move, its lines and the link of a plan in one transaction, with every check of
+/// a create: a refusal leaves nothing behind, and no bulk limit is counted for the program's own
+/// lines (they are not an import of the person's).
+fn write_booking(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, String> {
     // The invoice's receivable item is recorded on the bank line first, so that the item's own
     // proposal can no longer pay it a second time. The field is unique: a race is refused here,
     // before anything else is written.
@@ -778,45 +806,47 @@ pub fn book(
             );
         }
     };
+    let mid = uuid::Uuid::now_v7().to_string();
     let mut mv = json!({"journal_id": pl.journal_id, "date": pl.date, "reference": pl.reference,
         "narration": "Bank statement line"});
     if !pl.party_id.is_empty() {
         mv["partner_id"] = json!(pl.party_id);
     }
-    let made = call(env, p, "accounting_move.create", mv).inspect_err(|_| undo(env))?;
-    let mid = made["id"]
-        .as_str()
-        .ok_or("accounting_move.create gave no id")?
-        .to_string();
-    let rows: Vec<J> = pl
-        .lines
-        .iter()
-        .map(|l| {
-            json!({"move_id": mid, "account_id": l.account_id, "label": l.label,
-                "debit": l.debit, "credit": l.credit})
-        })
-        .collect();
-    if let Err(e) = write_lines(env, p, rows) {
-        let _ = call(env, p, "accounting_move.cancel", json!({"id": mid}));
-        undo(env);
-        return Err(format!(
-            "the move lines were refused, the draft move {mid} was cancelled: {e}"
-        ));
-    }
-    // Keyed by the bank line: a second booking of the line (a race) is refused by the store, and
-    // what this run made is taken back.
+    let mut records = vec![("accounting_move", mid.clone(), Value::from_json(&mv))];
+    records.extend(pl.lines.iter().map(|l| {
+        let line = json!({"move_id": mid, "account_id": l.account_id, "label": l.label,
+            "debit": l.debit, "credit": l.credit});
+        (
+            "accounting_move_line",
+            uuid::Uuid::now_v7().to_string(),
+            Value::from_json(&line),
+        )
+    }));
+    // Keyed by the bank line: a line gets one move.
     let mut link = Fields::new();
     link.insert("bank_line_id".into(), J::from(pl.bank_line_id.as_str()));
     link.insert("invoice_id".into(), J::from(pl.invoice_id.as_str()));
     link.insert("move_id".into(), J::from(mid.as_str()));
-    if let Err(e) = env.store.backend().insert(MODEL, &pl.bank_line_id, &link) {
-        let _ = call(env, p, "accounting_move.cancel", json!({"id": mid}));
-        undo(env);
-        return Err(format!(
-            "this bank line already has a move; one line gets one (the draft move {mid} was cancelled): {e}"
-        ));
-    }
-    Ok((pl, Some(mid)))
+    let link = Op::Insert {
+        model: MODEL.into(),
+        id: pl.bank_line_id.clone(),
+        fields: link,
+    };
+    // The side of the item being paid may stand on an account closed to new postings since (the
+    // item is already there); that reference is kept.
+    let accounts = list(env, "accounting_account").inspect_err(|_| undo(env))?;
+    let kept: Vec<(&str, &str)> = accounts
+        .iter()
+        .filter(|(id, f)| {
+            f.get("deprecated") == Some(&J::Bool(true))
+                && pl.lines.iter().any(|l| l.account_id == *id)
+        })
+        .map(|(id, _)| ("accounting_account", id.as_str()))
+        .collect();
+    env.d
+        .create_copy_checked(env.store, p, &records, vec![link], &kept)
+        .inspect_err(|_| undo(env))?;
+    Ok(mid)
 }
 
 fn closed_to_postings(code: &str) -> String {
@@ -832,39 +862,6 @@ fn closed_to_postings(code: &str) -> String {
         ],
         &[("code", code)],
     )
-}
-
-/// Write the lines of a booking. The side of the item being paid may stand on an account closed
-/// to new postings since (the item is already there); that reference is kept.
-fn write_lines(env: Env<'_>, p: &Principal, rows: Vec<J>) -> Result<(), String> {
-    let accounts = list(env, "accounting_account")?;
-    let closed: Vec<&str> = accounts
-        .iter()
-        .filter(|(id, f)| {
-            f.get("deprecated") == Some(&J::Bool(true))
-                && rows.iter().any(|r| r["account_id"] == id.as_str())
-        })
-        .map(|(id, _)| id.as_str())
-        .collect();
-    if closed.is_empty() {
-        return crate::sie::bulk(env, p, "accounting_move_line", rows, None, false).map(|_| ());
-    }
-    let records: Vec<(&str, String, Value)> = rows
-        .iter()
-        .map(|r| {
-            (
-                "accounting_move_line",
-                uuid::Uuid::now_v7().to_string(),
-                Value::from_json(r),
-            )
-        })
-        .collect();
-    let kept: Vec<(&str, &str)> = closed
-        .iter()
-        .map(|id| ("accounting_account", *id))
-        .collect();
-    env.d
-        .create_copy_checked(env.store, p, &records, Vec::new(), &kept)
 }
 
 /// The link row of a bank line.
@@ -1268,6 +1265,15 @@ pub(crate) fn named_by_the_bank(env: Env<'_>, entry: &str, to: &str) -> Result<(
     Ok(())
 }
 
+/// The `dry_run` of a call, read as [`crate::sie::yes_no`] reads it.
+fn dry_run(input: &Value) -> Result<bool, String> {
+    let given = match input {
+        Value::Map(m) => m.get("dry_run"),
+        _ => None,
+    };
+    crate::sie::yes_no(given, "dry_run")
+}
+
 /// Keep the transaction, its booking and its match saying the same.
 fn tie(d: &Arc<Dispatcher>, store: &Store) {
     for (command, reconcile) in [
@@ -1431,7 +1437,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
         MODEL,
         "unbook",
         Box::new(move |input| {
-            let dry = matches!(input, Value::Map(m) if matches!(m.get("dry_run"), Some(Value::Bool(true))));
+            let dry = dry_run(input)?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err("an agent may only dry-run taking back a bank booking (dry_run=true); ask the person to run it".into());
@@ -1455,7 +1461,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
         MODEL,
         "book",
         Box::new(move |input| {
-            let dry = matches!(input, Value::Map(m) if matches!(m.get("dry_run"), Some(Value::Bool(true))));
+            let dry = dry_run(input)?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err("an agent may only dry-run the bank booking (dry_run=true); ask the person to run it".into());

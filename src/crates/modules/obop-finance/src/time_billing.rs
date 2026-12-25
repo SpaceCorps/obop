@@ -18,7 +18,7 @@
 //! Amounts are integer minor units: `minutes * rate / 60`, rounded half up per entry. Hours are
 //! shown as an `obop_values::Decimal` of two places. No float is used.
 
-use crate::sie::{Env, call};
+use crate::sie::Env;
 use obop_commands::{Actor, Dispatcher, Principal, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
 use obop_storage::{Backend, Fields, Op};
@@ -330,7 +330,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         .count();
     if open > 0 {
         return Err(format!(
-            "{open} billable time entries of this project in the period are not approved; approve or reject them first (nothing was written)"
+            "{open} billable time entries of this project in the period are not approved; approve them or take Billable off them (nothing was written)"
         ));
     }
     // An entry of 0 minutes bills nothing; it must not hold up the rest.
@@ -350,7 +350,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         let minutes = minutes_of(&f);
         if minutes < 0 {
             return Err(format!(
-                "time entry {id} has no positive minutes; fix or reject it first"
+                "time entry {id} has no positive minutes; correct the time or take Billable off it first"
             ));
         }
         let task = text(&f, "task_id");
@@ -468,45 +468,44 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     })
 }
 
-/// Plan, and unless `dry_run` create the draft invoice, its lines and the links as the caller.
+/// Plan, and unless `dry_run` write the draft invoice, its lines and the links as the caller.
 pub fn create_invoice(
     env: Env<'_>,
     p: &Principal,
     i: &Input,
     dry_run: bool,
 ) -> Result<(Planned, Option<String>), String> {
-    let pl = plan(env, p, i)?;
     if dry_run {
-        return Ok((pl, None));
+        return Ok((plan(env, p, i)?, None));
     }
-    let made = call(
-        env,
-        p,
-        "invoice.create",
-        json!({"party_id": pl.party_id, "currency": pl.currency}),
-    )?;
-    let iid = made["id"]
-        .as_str()
-        .ok_or("invoice.create gave no id")?
-        .to_string();
-    let rows: Vec<J> = pl
-        .lines
-        .iter()
-        .map(|l| {
-            json!({"invoice_id": iid, "description": l.description, "quantity": l.quantity,
-                "unit_price_minor": l.unit_price})
-        })
-        .collect();
-    if let Err(e) = crate::sie::bulk(env, p, "invoice_line", rows, None, false) {
-        let _ = call(env, p, "invoice.cancel", json!({"id": iid}));
-        return Err(format!(
-            "the invoice lines were refused, the draft invoice {iid} was cancelled: {e}"
-        ));
-    }
-    // One link per entry, keyed by the entry and written in one batch: an entry that another run
-    // billed in the meantime refuses the whole batch, and this run's draft invoice is cancelled.
-    // The row of an invoice that does not stand is taken over only while it still names it.
-    let ops: Vec<Op> = pl
+    // Under the write lock, so that no other run bills the same entries in between.
+    env.d.serialized(|| {
+        let pl = plan(env, p, i)?;
+        let iid = write_invoice(env, p, &pl)?;
+        Ok((pl, Some(iid)))
+    })?
+}
+
+/// Write the draft invoice, its lines and the links of a plan in one transaction, with every check
+/// of a create: a refusal leaves nothing behind, and no bulk limit is counted for the program's
+/// own lines (they are not an import of the person's).
+fn write_invoice(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, String> {
+    let iid = uuid::Uuid::now_v7().to_string();
+    let invoice = json!({"party_id": pl.party_id, "currency": pl.currency});
+    let mut records = vec![("invoice", iid.clone(), Value::from_json(&invoice))];
+    records.extend(pl.lines.iter().map(|l| {
+        let line = json!({"invoice_id": iid, "description": l.description,
+            "quantity": l.quantity, "unit_price_minor": l.unit_price});
+        (
+            "invoice_line",
+            uuid::Uuid::now_v7().to_string(),
+            Value::from_json(&line),
+        )
+    }));
+    // One link per entry, keyed by the entry: it is written with the invoice, so an entry is never
+    // billed twice, and no link ever names an invoice that was not made. The row of an invoice
+    // that does not stand is taken over only while it still names it.
+    let links: Vec<Op> = pl
         .lines
         .iter()
         .flat_map(|l| &l.entry_ids)
@@ -529,13 +528,8 @@ pub fn create_invoice(
             }
         })
         .collect();
-    if let Err(e) = env.store.backend().apply_checked(&ops) {
-        let _ = call(env, p, "invoice.cancel", json!({"id": iid}));
-        return Err(format!(
-            "an entry was billed by another run meanwhile, so the draft invoice {iid} was cancelled and nothing is billed twice: {e}"
-        ));
-    }
-    Ok((pl, Some(iid)))
+    env.d.create_checked(env.store, p, &records, links)?;
+    Ok(iid)
 }
 
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
@@ -587,13 +581,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 None | Some(Value::Null) => Ok(String::new()),
                 Some(_) => Err(format!("{k} must be text; nothing was billed")),
             };
-            let dry = match map.get("dry_run") {
-                None | Some(Value::Null) => false,
-                Some(Value::Bool(b)) => *b,
-                Some(Value::Text(t)) if t == "true" => true,
-                Some(Value::Text(t)) if t == "false" || t.is_empty() => false,
-                Some(_) => return Err("dry_run must be true or false; nothing was billed".into()),
-            };
+            let dry = crate::sie::yes_no(map.get("dry_run"), "dry_run")?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err("an agent may only dry-run the time billing (dry_run=true); ask the person to run it".into());

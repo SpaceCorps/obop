@@ -295,26 +295,24 @@ pub fn vat_within(gross: i64, rate_bp: i64) -> Result<i64, String> {
 }
 
 /// The revenue credit of each line: its amount, or with a price-included tax its part of `net`
-/// in proportion to its amount (the last line with an amount takes the rounding).
+/// in proportion to its amount. Each part is rounded down, and the minor units that are left go
+/// one each to the lines with the largest remainders (the earlier line first among equals), so
+/// that no line is off by a whole minor unit and the parts add up to `net`. `total` is positive.
 fn share(lines: &[(String, i64)], total: i64, net: i64) -> Vec<i64> {
     if net == total {
         return lines.iter().map(|(_, v)| *v).collect();
     }
-    let last = lines.iter().rposition(|(_, v)| *v != 0);
-    let mut left = net;
-    lines
-        .iter()
-        .enumerate()
-        .map(|(n, (_, v))| {
-            let part = if Some(n) == last {
-                left
-            } else {
-                (*v as i128 * net as i128 / total as i128) as i64
-            };
-            left -= part;
-            part
-        })
-        .collect()
+    let total = i128::from(total);
+    let exact = lines.iter().map(|(_, v)| i128::from(*v) * i128::from(net));
+    let mut parts: Vec<i64> = exact.clone().map(|x| x.div_euclid(total) as i64).collect();
+    let mut order: Vec<(i128, usize)> = exact.map(|x| x.rem_euclid(total)).zip(0..).collect();
+    order.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    // The parts rounded down miss `net` by less than one unit a line.
+    let left = net - parts.iter().sum::<i64>();
+    for (_, n) in order.into_iter().take(usize::try_from(left).unwrap_or(0)) {
+        parts[n] += 1;
+    }
+    parts
 }
 
 fn list(b: &dyn Backend, m: &str) -> Result<Vec<(String, Fields)>, String> {
@@ -1107,7 +1105,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 Some(Value::Text(t)) => t.clone(),
                 _ => String::new(),
             };
-            let dry = matches!(map.get("dry_run"), Some(Value::Bool(true)));
+            let dry = crate::sie::yes_no(map.get("dry_run"), "dry_run")?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err("an agent may only dry-run the invoice booking (dry_run=true); ask the person to run it".into());

@@ -716,3 +716,22 @@ fn very_many_vouchers_keep_the_figures() {
             .any(|l| l["vouchers"].as_str().unwrap().contains("+"))
     );
 }
+
+#[test]
+fn a_dry_run_sent_as_text_writes_no_report_lines() {
+    let shop = books();
+    sale(&shop, "2026-07-15", 1_000_000, 250_000, "Test tax", "2611");
+    let r = month(&shop, "July", "2026-07-01", "2026-07-31");
+    let v = shop.ok(
+        "vat_computation.compute",
+        json!({"report": r, "dry_run": "True"}),
+    );
+    assert_eq!(v["written"], json!(false));
+    assert!(shop.rows("accounting_se_vat_report_line").is_empty());
+    let m = shop.refusal(
+        "vat_computation.compute",
+        json!({"report": r, "dry_run": "ja"}),
+    );
+    assert!(m.contains("true or false"), "{m}");
+    assert!(shop.rows("accounting_se_vat_report_line").is_empty());
+}

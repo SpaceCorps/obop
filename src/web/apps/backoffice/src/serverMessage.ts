@@ -612,6 +612,21 @@ const GUARD_RULES: Rule[] = [
     /^no approved, billable, unbilled time entries of this project in the period$/,
     () => t("There is no approved, billable time to bill in this period."),
   ],
+  [
+    /^(\d+) billable time entries of this project in the period are not approved;/,
+    (m) =>
+      t(
+        "{count, plural, one {# billable time entry in this period is not approved. Approve it or take Billable off it.} other {# billable time entries in this period are not approved. Approve them or take Billable off them.}}",
+        { count: Number(m[1]) },
+      ),
+  ],
+  [
+    /^time entry \S+ has no positive minutes;/,
+    () =>
+      t(
+        "A time entry in this period has less than no time. Correct it or take Billable off it first.",
+      ),
+  ],
 ];
 
 const RULES: Rule[] = [
