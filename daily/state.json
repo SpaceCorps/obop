@@ -131,6 +131,18 @@
   "import-from-open-accounting-sweden": {
    "date": "2026-12-24",
    "slug": "import-open-accounting-sweden-into-obop"
+  },
+  "inventory-and-stock": {
+   "date": "2026-12-25",
+   "slug": "inventory-and-stock-moves-in-obop"
+  },
+  "purchase-orders": {
+   "date": "2026-12-25",
+   "slug": "purchase-orders-in-obop"
+  },
+  "projects-and-timesheets": {
+   "date": "2026-12-25",
+   "slug": "projects-and-timesheets-in-obop"
   }
  }
 }
