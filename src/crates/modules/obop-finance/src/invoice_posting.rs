@@ -592,11 +592,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         ),
         ("fr", "tax_id") => ("la taxe", "est inactive", "ne peut pas être utilisée ici"),
         ("fr", "account_id") => ("le compte", "est inactif", "ne peut pas être utilisé ici"),
-        ("fr", "partner_id") => (
-            "le partenaire",
-            "est inactif",
-            "ne peut pas être utilisé ici",
-        ),
+        ("fr", "partner_id") => ("le client", "est inactif", "ne peut pas être utilisé ici"),
         ("fr", "journal_id") => ("le journal", "est inactif", "ne peut pas être utilisé ici"),
         ("pl", "tax_id") => ("stawka podatku", "jest nieaktywna", "nie może być tu użyta"),
         ("pl", "account_id") => ("konto", "jest nieaktywne", "nie może być tu użyte"),
@@ -622,7 +618,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
     };
     let quoted = match lang {
         Some("de") | Some("pl") => format!("„{name}“"),
-        Some("fr") => format!("« {name} »"),
+        Some("fr") => format!("« {name} »"),
         Some("fi") | Some("sv") => format!("”{name}”"),
         Some("es") => format!("«{name}»"),
         _ => format!("“{name}”"),
@@ -644,7 +640,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
                 "Die Rechnung wurde nicht gebucht: Das Rechnungsdatum {date} liegt in der abgeschlossenen Periode {period}. Wählen Sie ein Rechnungsdatum in einer offenen Periode."
             ),
             Some("fr") => format!(
-                "La facture n'a pas été validée : sa date {date} se trouve dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
+                "La facture n’a pas été validée : sa date de facture, {date}, tombe dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
             ),
             Some("pl") => format!(
                 "Faktura nie została zatwierdzona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia w otwartym okresie."
@@ -668,7 +664,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
             "Die Rechnung wurde nicht gebucht, weil die zugehörige Buchung im Hauptbuch nicht erstellt werden kann: {why}. Korrigieren Sie die Einstellungen der Rechnungsübernahme oder schalten Sie die automatische Übernahme aus."
         ),
         Some("fr") => format!(
-            "La facture n'a pas été validée, car son écriture ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."
+            "La facture n’a pas été validée, car son écriture comptable ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."
         ),
         Some("pl") => format!(
             "Faktura nie została zatwierdzona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."

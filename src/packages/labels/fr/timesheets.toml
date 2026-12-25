@@ -1,6 +1,6 @@
 [labels.fr.module]
 name = "Feuilles de temps"
-description = "Temps passé sur les tâches de projet, saisi en minutes, avec un indicateur facturable et une étape d’approbation. Approuver ou rejeter une saisie exige une approbation humaine ; les agents peuvent seulement le proposer. Nécessite le package Projets. Chaque personne ne voit et ne modifie que ses propres saisies ; timesheets.manager les voit toutes."
+description = "Temps passé sur les tâches de projet, saisi en minutes, avec un indicateur facturable et une étape d’approbation. L’approbation et le rejet d’une saisie exigent l’accord d’une personne ; les agents peuvent seulement les proposer. Nécessite le paquet Projets. Chaque personne ne voit et ne modifie que ses propres saisies ; timesheets.manager les voit toutes."
 summary = "Temps passé sur les tâches de projet, en minutes, avec un indicateur facturable et une étape d’approbation."
 
 [labels.fr.model.timesheets_entry]
@@ -13,18 +13,18 @@ message = "Une saisie de temps approuvée ne peut pas être modifiée. Demandez 
 
 [labels.fr.model.timesheets_entry.field.task_id]
 label = "Tâche"
-description = "La tâche sur laquelle on a travaillé"
+description = "La tâche sur laquelle la personne a travaillé"
 
 [labels.fr.model.timesheets_entry.field.worker]
 label = "Intervenant"
-description = "Nom d’utilisateur de la personne qui a fait le travail ; par défaut la personne qui crée la saisie"
+description = "Nom d’utilisateur de la personne qui a fait le travail ; par défaut la personne qui crée la saisie"
 
 [labels.fr.model.timesheets_entry.field.worked_on]
-label = "Date travaillée"
-description = "Jour où le travail a été fait (YYYY-MM-DD)"
+label = "Jour"
+description = "Jour où le travail a été fait (AAAA-MM-JJ)"
 
 [labels.fr.model.timesheets_entry.field.minutes]
-label = "Minutes"
+label = "Temps passé"
 description = "Temps passé, en minutes"
 
 [labels.fr.model.timesheets_entry.field.billable]
@@ -37,7 +37,7 @@ description = "Ce qui a été fait"
 
 [labels.fr.model.timesheets_entry.field.cost_rate]
 label = "Coût horaire"
-description = "Coût horaire interne de l’intervenant au moment de la saisie (plus petite unité monétaire, par exemple en centimes)"
+description = "Coût horaire interne de l’intervenant au moment de la saisie (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.timesheets_entry.field.state]
 label = "Statut"
@@ -51,21 +51,21 @@ approved = "Approuvée"
 [labels.fr.model.timesheets_entry.action.submit]
 label = "Soumettre"
 description = "Soumet la saisie pour approbation"
-done = "Soumis pour approbation"
+done = "Soumise pour approbation"
 
 [labels.fr.model.timesheets_entry.action.approve]
 label = "Approuver"
 description = "Approuve une saisie soumise (responsable uniquement)"
-confirm = "Approuver cette saisie de temps ? Elle ne pourra plus être modifiée ensuite."
-done = "Approuvé"
+confirm = "Approuver cette saisie de temps ? Elle ne pourra plus être modifiée ensuite."
+done = "Approuvée"
 
 [labels.fr.model.timesheets_entry.action.reject]
 label = "Rejeter"
 description = "Renvoie une saisie soumise en brouillon (responsable uniquement)"
-done = "Renvoyé en brouillon"
+done = "Renvoyée en brouillon"
 
 [labels.fr.model.timesheets_entry.filter.mine]
-label = "Les miens"
+label = "Les miennes"
 
 [labels.fr.model.timesheets_entry.filter.to_approve]
 label = "À approuver"

@@ -305,7 +305,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Status",
             "Status",
-            "État",
+            "État du service",
             "Status",
             "Palvelun tila",
             "Status",
@@ -508,7 +508,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Show and tell",
             "Projekte vorstellen",
-            "Présentations",
+            "Vos réalisations",
             "Pokaż i opowiedz",
             "Esittele",
             "Visa upp",
@@ -562,7 +562,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "AI agents, tokens, the CLI and the MCP server.",
             "KI-Agenten, Tokens, die CLI und der MCP-Server.",
-            "Agents IA, jetons, CLI et serveur MCP.",
+            "Les agents IA, les jetons, la CLI et le serveur MCP.",
             "Agenci AI, tokeny, CLI i serwer MCP.",
             "Tekoälyagentit, tunnisteet, komentorivi ja MCP-palvelin.",
             "AI-agenter, tokens, kommandoraden och MCP-servern.",
@@ -610,7 +610,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Suggest and discuss what obop should do next.",
             "Vorschläge und Diskussionen dazu, was obop als Nächstes können soll.",
-            "Proposez et discutez de ce qu’obop devrait faire ensuite.",
+            "Proposez ce qu’obop devrait faire ensuite et discutez-en.",
             "Zgłaszaj i omawiaj, co obop powinien robić dalej.",
             "Ehdota, mitä obopin pitäisi tehdä seuraavaksi, ja keskustele siitä.",
             "Föreslå och diskutera vad obop ska göra härnäst.",
@@ -634,7 +634,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "News and releases from the obop team. Only staff can post here.",
             "Neuigkeiten und neue Versionen vom obop-Team. Nur das Team kann hier schreiben.",
-            "Nouvelles et versions de l’équipe obop. Seule l’équipe peut publier ici.",
+            "Actualités et nouvelles versions, par l’équipe obop. Seule l’équipe peut publier ici.",
             "Wiadomości i wydania od zespołu obop. Publikować może tylko zespół.",
             "Uutisia ja julkaisuja obop-tiimiltä. Vain tiimi voi kirjoittaa tänne.",
             "Nyheter och nya versioner från obop-teamet. Bara teamet kan skriva här.",
@@ -707,7 +707,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Threads: {n}",
             "Themen: {n}",
-            "Discussions : {n}",
+            "Discussions : {n}",
             "Wątki: {n}",
             "Ketjuja: {n}",
             "Trådar: {n}",
@@ -719,7 +719,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Posts: {n}",
             "Beiträge: {n}",
-            "Messages : {n}",
+            "Messages : {n}",
             "Wpisy: {n}",
             "Viestejä: {n}",
             "Inlägg: {n}",
@@ -731,7 +731,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Replies: {n}",
             "Antworten: {n}",
-            "Réponses : {n}",
+            "Réponses : {n}",
             "Odpowiedzi: {n}",
             "Vastauksia: {n}",
             "Svar: {n}",
@@ -743,7 +743,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Latest activity {date}",
             "Letzte Aktivität am {date}",
-            "Dernière activité {date}",
+            "Dernière activité : {date}",
             "Ostatnia aktywność {date}",
             "Viimeisin toiminta {date}",
             "Senaste aktivitet {date}",
@@ -767,7 +767,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "No threads yet. Start the first one!",
             "Noch keine Themen. Starten Sie das erste!",
-            "Aucune discussion pour l’instant. Lancez la première !",
+            "Aucune discussion pour l’instant. Lancez la première !",
             "Brak wątków. Rozpocznij pierwszy!",
             "Ei vielä ketjuja. Aloita ensimmäinen!",
             "Inga trådar ännu. Starta den första!",
@@ -845,7 +845,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Markdown is supported. Raw HTML is shown as text and images become links.",
             "Markdown wird unterstützt. HTML-Code wird als Text angezeigt, Bilder werden zu Links.",
-            "Markdown est pris en charge. Le HTML brut est affiché comme du texte et les images deviennent des liens.",
+            "Markdown est pris en charge. Le HTML brut s’affiche comme du texte et les images deviennent des liens.",
             "Obsługiwany jest Markdown. Surowy HTML jest wyświetlany jako tekst, a obrazy stają się linkami.",
             "Voit käyttää Markdownia. HTML-koodi näytetään tekstinä, ja kuvista tulee linkkejä.",
             "Du kan använda Markdown. HTML-kod visas som text och bilder blir länkar.",
@@ -1103,7 +1103,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Search results for “{q}”",
             "Suchergebnisse für „{q}“",
-            "Résultats pour « {q} »",
+            "Résultats pour « {q} »",
             "Wyniki wyszukiwania dla „{q}”",
             "Hakutulokset haulle ”{q}”",
             "Sökresultat för ”{q}”",
@@ -1139,7 +1139,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Results: {n}",
             "Ergebnisse: {n}",
-            "Résultats : {n}",
+            "Résultats : {n}",
             "Wyniki: {n}",
             "Tuloksia: {n}",
             "Träffar: {n}",
@@ -1284,7 +1284,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Already have an account?",
             "Sie haben schon ein Konto?",
-            "Vous avez déjà un compte ?",
+            "Vous avez déjà un compte ?",
             "Masz już konto?",
             "Onko sinulla jo tili?",
             "Har du redan ett konto?",
@@ -1296,7 +1296,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "New here?",
             "Neu hier?",
-            "Nouveau ici ?",
+            "Pas encore de compte ?",
             "Jesteś tu nowy?",
             "Oletko uusi täällä?",
             "Ny här?",
@@ -1308,7 +1308,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Your obop control-plane account works here as well.",
             "Ihr obop-Konto funktioniert auch hier.",
-            "Votre compte obop fonctionne aussi ici.",
+            "Votre compte obop, celui du plan de contrôle, fonctionne aussi ici.",
             "Twoje konto obop działa również tutaj.",
             "obop-tilisi toimii myös täällä.",
             "Ditt obop-konto fungerar också här.",
@@ -1438,7 +1438,7 @@ pub const CATALOGUE: &[Row] = &[
     ),
     (
         "mod.when",
-        ["When", "Wann", "Quand", "Kiedy", "Milloin", "När", "Cuándo"],
+        ["When", "Wann", "Date", "Kiedy", "Milloin", "När", "Cuándo"],
     ),
     (
         "mod.who",
@@ -1528,7 +1528,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "You are not allowed to do that, or the form has expired. Reload the page and try again.",
             "Das ist nicht erlaubt oder das Formular ist abgelaufen. Laden Sie die Seite neu und versuchen Sie es erneut.",
-            "Vous n’y êtes pas autorisé ou le formulaire a expiré. Rechargez la page et réessayez.",
+            "Vous n’avez pas le droit d’effectuer cette action, ou le formulaire a expiré. Rechargez la page et réessayez.",
             "Nie masz uprawnień do tej akcji lub formularz wygasł. Odśwież stronę i spróbuj ponownie.",
             "Sinulla ei ole oikeutta tähän, tai lomake on vanhentunut. Lataa sivu uudelleen ja yritä uudelleen.",
             "Du har inte behörighet till det här, eller så har formuläret gått ut. Ladda om sidan och försök igen.",
@@ -1564,7 +1564,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "You are going too fast. Please wait a while and try again.",
             "Sie sind zu schnell. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
-            "Vous allez trop vite. Patientez un moment puis réessayez.",
+            "Vous allez trop vite. Attendez un moment et réessayez.",
             "Działasz zbyt szybko. Poczekaj chwilę i spróbuj ponownie.",
             "Etenet liian nopeasti. Odota hetki ja yritä uudelleen.",
             "Du går för fort fram. Vänta en stund och försök igen.",
@@ -1624,7 +1624,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Invalid email address or password.",
             "E-Mail-Adresse oder Passwort ist nicht richtig.",
-            "Adresse e-mail ou mot de passe invalide.",
+            "Adresse e-mail ou mot de passe incorrect.",
             "Nieprawidłowy adres e-mail lub hasło.",
             "Väärä sähköpostiosoite tai salasana.",
             "Fel e-postadress eller lösenord.",
@@ -1684,7 +1684,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "The display name must be 3 to 24 letters, digits, hyphens or underscores and must not imitate staff.",
             "Der Anzeigename muss aus 3 bis 24 Buchstaben, Ziffern, Bindestrichen oder Unterstrichen bestehen und darf nicht den Eindruck erwecken, dass Sie zum Team gehören.",
-            "Le nom affiché doit comporter de 3 à 24 lettres, chiffres, tirets ou tirets bas et ne doit pas imiter l’équipe.",
+            "Le nom affiché doit comporter de 3 à 24 lettres, chiffres, tirets ou tirets bas et ne doit pas laisser croire que vous faites partie de l’équipe.",
             "Nazwa wyświetlana musi mieć od 3 do 24 liter, cyfr, myślników lub podkreśleń i nie może podszywać się pod zespół.",
             "Näyttönimessä on oltava 3–24 kirjainta, numeroa, yhdysmerkkiä tai alaviivaa, eikä se saa antaa kuvaa, että kuulut tiimiin.",
             "Visningsnamnet måste vara 3 till 24 bokstäver, siffror, bindestreck eller understreck och får inte efterlikna teamet.",
@@ -1744,7 +1744,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "The message can be at most 20000 characters.",
             "Die Nachricht darf höchstens 20.000 Zeichen lang sein.",
-            "Le message ne peut pas dépasser 20000 caractères.",
+            "Le message ne peut pas dépasser 20 000 caractères.",
             "Wiadomość może mieć najwyżej 20000 znaków.",
             "Viestissä saa olla enintään 20\u{a0}000 merkkiä.",
             "Meddelandet får vara högst 20 000 tecken.",
@@ -1804,7 +1804,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Your submission was rejected.",
             "Ihre Eingabe wurde abgelehnt.",
-            "Votre envoi a été rejeté.",
+            "Votre envoi a été refusé.",
             "Twoje zgłoszenie zostało odrzucone.",
             "Lähetyksesi hylättiin.",
             "Det du skickade avvisades.",
@@ -1829,7 +1829,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "obop status",
             "obop-Status",
-            "État d’obop",
+            "État du service obop",
             "Status obop",
             "obop-palvelun tila",
             "obop-status",
@@ -1841,7 +1841,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Live availability of the obop website, control plane, community and customer instances.",
             "Aktuelle Verfügbarkeit der obop-Website, der Steuerungsebene, der Community und der Kundeninstanzen.",
-            "Disponibilité en direct du site obop, du plan de contrôle, de la communauté et des instances clientes.",
+            "Disponibilité en direct du site obop, du plan de contrôle, de la communauté et des instances des clients.",
             "Aktualna dostępność strony obop, panelu sterowania, społeczności i instancji klientów.",
             "obopin verkkosivuston, hallintapalvelun, yhteisön ja asiakasinstanssien reaaliaikainen saatavuus.",
             "Aktuell tillgänglighet för obops webbplats, kontrollplan, community och kundinstanser.",
@@ -1961,7 +1961,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Provisioning",
             "Bereitstellung",
-            "Provisionnement",
+            "Création des instances",
             "Provisioning",
             "Instanssien käyttöönotto",
             "Skapande av instanser",
@@ -1985,7 +1985,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Customer instances",
             "Kundeninstanzen",
-            "Instances clientes",
+            "Instances des clients",
             "Instancje klientów",
             "Asiakasinstanssit",
             "Kundinstanser",
@@ -2129,7 +2129,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "{date}: {state}, {pct} available",
             "{date}: {state}, {pct} verfügbar",
-            "{date} : {state}, {pct} disponible",
+            "{date} : {state}, disponibilité de {pct}",
             "{date}: {state}, dostępność {pct}",
             "{date}: {state}, saatavuus {pct}",
             "{date}: {state}, {pct} tillgänglighet",
@@ -2237,7 +2237,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Last checked {date}",
             "Zuletzt geprüft am {date}",
-            "Dernière vérification {date}",
+            "Dernière vérification : {date}",
             "Ostatnio sprawdzono {date}",
             "Viimeksi tarkistettu {date}",
             "Senast kontrollerad {date}",
@@ -2333,7 +2333,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Back to status",
             "Zurück zum Status",
-            "Retour à l’état",
+            "Retour à l’état du service",
             "Wróć do statusu",
             "Takaisin palvelun tilaan",
             "Tillbaka till status",
@@ -2453,7 +2453,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Affected components: {names}",
             "Betroffene Komponenten: {names}",
-            "Composants concernés : {names}",
+            "Composants concernés : {names}",
             "Dotknięte komponenty: {names}",
             "Vaikuttaa komponentteihin: {names}",
             "Påverkade komponenter: {names}",
@@ -2465,7 +2465,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Started {date}",
             "Begonnen am {date}",
-            "Début {date}",
+            "Début : {date}",
             "Początek {date}",
             "Alkoi {date}",
             "Började {date}",
@@ -2501,7 +2501,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Degraded instances: {names}",
             "Beeinträchtigte Instanzen: {names}",
-            "Instances dégradées : {names}",
+            "Instances dégradées : {names}",
             "Instancje ze spadkiem wydajności: {names}",
             "Instanssit, joiden toiminta on heikentynyt: {names}",
             "Instanser med problem: {names}",
@@ -2573,7 +2573,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Status administration",
             "Statusverwaltung",
-            "Administration de l’état",
+            "Administration de l’état du service",
             "Administracja statusu",
             "Palvelun tilan hallinta",
             "Statusadministration",
@@ -2687,7 +2687,7 @@ pub const CATALOGUE: &[Row] = &[
         [
             "Check the fields: title, times and components are required.",
             "Prüfen Sie die Felder: Titel, Zeiten und Komponenten sind erforderlich.",
-            "Vérifiez les champs : titre, horaires et composants sont obligatoires.",
+            "Vérifiez les champs : le titre, les horaires et les composants sont obligatoires.",
             "Sprawdź pola: tytuł, czasy i komponenty są wymagane.",
             "Tarkista kentät: otsikko, ajat ja komponentit ovat pakollisia.",
             "Kontrollera fälten: rubrik, tider och komponenter krävs.",

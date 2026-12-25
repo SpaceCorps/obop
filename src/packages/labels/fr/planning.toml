@@ -1,7 +1,7 @@
 [labels.fr.module]
-name = "Planification"
-description = "Créneaux de travail des employés, avec rôles et modèles de créneau. Un modèle n’enregistre qu’un nom, un rôle et des horaires : aucune action n’en crée de créneau. Un créneau a un jour, un début et une fin en minutes depuis minuit (0 à 1439 ; 540 correspond à 09:00). Un créneau sans employé est ouvert. Flux : ouvert, publié, confirmé par l’employé. Nécessite le package Ressources humaines."
-summary = "Créneaux des employés avec rôles et modèles de créneau ; les créneaux ouverts sont publiés puis confirmés."
+name = "Planning"
+description = "Créneaux de travail des employés, avec rôles et modèles de créneau. Un modèle n’enregistre qu’un nom, un rôle et des horaires : aucune action ne crée de créneau à partir d’un modèle. Un créneau a un jour, un début et une fin en minutes depuis minuit (0 à 1439 ; 540 = 09:00). Sans employé, il est à pourvoir. Statuts : non publié, publié, confirmé. Nécessite le paquet Ressources humaines."
+summary = "Créneaux des employés avec rôles et modèles ; les créneaux à pourvoir sont publiés, puis confirmés."
 
 [labels.fr.model.planning_role]
 name = "Rôle"
@@ -17,9 +17,9 @@ label = "Note"
 description = "Ce que le rôle implique"
 
 [labels.fr.model.planning_template]
-name = "Modèle"
-plural = "Modèles"
-description = "Un schéma de créneau nommé, avec un rôle et des heures de début et de fin ; aucune action ne crée de créneaux à partir de lui"
+name = "Modèle de créneau"
+plural = "Modèles de créneau"
+description = "Un modèle de créneau nommé, avec un rôle et des heures de début et de fin ; aucune action ne crée de créneau à partir de lui"
 
 [labels.fr.model.planning_template.field.name]
 label = "Nom"
@@ -30,11 +30,11 @@ label = "Rôle"
 description = "Le rôle auquel le modèle est destiné"
 
 [labels.fr.model.planning_template.field.start_minute]
-label = "Minute de début"
+label = "Début"
 description = "Début en minutes depuis minuit (540 correspond à 09:00)"
 
 [labels.fr.model.planning_template.field.end_minute]
-label = "Minute de fin"
+label = "Fin"
 description = "Fin en minutes depuis minuit (1020 correspond à 17:00)"
 
 [labels.fr.model.planning_shift]
@@ -44,26 +44,26 @@ description = "Une plage de travail sur un jour pour un rôle, éventuellement a
 
 [labels.fr.model.planning_shift.field.name]
 label = "Nom"
-description = "Titre court, par exemple Ouverture"
+description = "Titre court, par exemple Ouverture du magasin"
 
 [labels.fr.model.planning_shift.field.role_id]
 label = "Rôle"
-description = "Le rôle requis"
+description = "Le rôle demandé"
 
 [labels.fr.model.planning_shift.field.employee_id]
 label = "Employé"
-description = "Employé auquel le créneau est affecté ; vide pour un créneau ouvert"
+description = "Employé auquel le créneau est affecté ; vide pour un créneau à pourvoir"
 
 [labels.fr.model.planning_shift.field.work_date]
-label = "Date de travail"
-description = "Jour du créneau (YYYY-MM-DD)"
+label = "Jour"
+description = "Jour du créneau (AAAA-MM-JJ)"
 
 [labels.fr.model.planning_shift.field.start_minute]
-label = "Minute de début"
+label = "Début"
 description = "Début en minutes depuis minuit, de 0 à 1439 (540 correspond à 09:00)"
 
 [labels.fr.model.planning_shift.field.end_minute]
-label = "Minute de fin"
+label = "Fin"
 description = "Fin en minutes depuis minuit, de 0 à 1439 (1020 correspond à 17:00)"
 
 [labels.fr.model.planning_shift.field.note]
@@ -72,7 +72,7 @@ description = "Consignes pour la personne qui assure le créneau"
 
 [labels.fr.model.planning_shift.field.state]
 label = "Statut"
-description = "Statut du créneau : ouvert, publié, confirmé"
+description = "Statut du créneau : non publié, publié, confirmé"
 
 [labels.fr.model.planning_shift.field.state.options]
 open = "Non publié"
@@ -81,12 +81,12 @@ confirmed = "Confirmé"
 
 [labels.fr.model.planning_shift.action.publish]
 label = "Publier"
-description = "Publie le créneau auprès de l’employé affecté, ou de tout le monde s’il est ouvert"
+description = "Publie le créneau auprès de l’employé affecté, ou de tout le monde s’il est à pourvoir"
 done = "Publié"
 
 [labels.fr.model.planning_shift.action.unpublish]
 label = "Dépublier"
-description = "Remet un créneau publié à l’état ouvert"
+description = "Remet un créneau publié à l’état « Non publié »"
 
 [labels.fr.model.planning_shift.action.confirm]
 label = "Confirmer"
@@ -94,13 +94,13 @@ description = "L’employé confirme qu’il assurera le créneau"
 done = "Confirmé"
 
 [labels.fr.model.planning_shift.rule.ends_after_start]
-message = "Le créneau se termine avant de commencer : choisissez une heure de fin après le début"
+message = "Le créneau se termine avant de commencer : choisissez une heure de fin postérieure à l’heure de début"
 
 [labels.fr.model.planning_shift.rule.no_double_shift]
-message = "L'employé a déjà un créneau à ce moment : choisissez une autre heure ou un autre employé"
+message = "L’employé a déjà un créneau à ce moment : choisissez une autre heure ou un autre employé"
 
 [labels.fr.model.planning_shift.filter.open_shifts]
-label = "Créneaux ouverts"
+label = "Créneaux à pourvoir"
 
 [labels.fr.model.planning_shift.filter.not_published]
 label = "Non publiés"

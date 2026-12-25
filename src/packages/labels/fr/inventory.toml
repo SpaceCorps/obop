@@ -1,7 +1,7 @@
 [labels.fr.module]
-name = "Inventaire"
-description = "Entrepôts, emplacements, niveaux et mouvements de stock. Valider un mouvement retire la quantité de l’article source et l’ajoute à la destination en une étape ; un article manquant est créé. Un article par produit, emplacement et lot ; les quantités négatives sont admises. La quantité ne change que par des mouvements ; un mouvement fait ou annulé est figé. Produit et emplacement restent fixes."
-summary = "Entrepôts, emplacements de stock, niveaux de stock et mouvements de stock."
+name = "Stock"
+description = "Entrepôts, emplacements, niveaux et mouvements de stock. Valider un mouvement retire la quantité de l’article source et l’ajoute à celui de destination, créé au besoin. Il y a un article par produit, emplacement et lot, qui restent fixes ; sa quantité ne change que par des mouvements. Une quantité négative est admise et compte comme stock faible. Un mouvement terminé ou annulé est figé."
+summary = "Entrepôts, emplacements, niveaux et mouvements de stock."
 
 [labels.fr.model.inventory_warehouse]
 name = "Entrepôt"
@@ -53,24 +53,24 @@ label = "Actif"
 description = "Indique si l’emplacement est utilisé"
 
 [labels.fr.model.inventory_item]
-name = "Stock"
-plural = "Stock"
+name = "Article en stock"
+plural = "Articles en stock"
 description = "La quantité d’un produit conservée à un emplacement"
 
 [labels.fr.model.inventory_item.guard]
-message = "Un article de stock garde son produit, son emplacement et son lot. Déplacez le stock pour changer son emplacement."
+message = "Un article en stock garde son produit, son emplacement et son lot. Pour changer son emplacement, créez un mouvement de stock."
 
 [labels.fr.model.inventory_item.field.product_id]
 label = "Produit"
-description = "Le produit détenu ; il y a un article par produit, emplacement et lot"
+description = "Le produit stocké ; il y a un article par produit, emplacement et lot"
 
 [labels.fr.model.inventory_item.field.location_id]
 label = "Emplacement"
-description = "Où il est conservé"
+description = "Où il est stocké"
 
 [labels.fr.model.inventory_item.field.quantity]
-label = "Quantité"
-description = "Unités en stock ; modifiées uniquement par des mouvements validés"
+label = "Quantité en stock"
+description = "Unités en stock ; modifiées uniquement par des mouvements validés"
 
 [labels.fr.model.inventory_item.field.reorder_level]
 label = "Seuil de réapprovisionnement"
@@ -81,12 +81,12 @@ label = "Lot"
 description = "Numéro de lot, s’il est suivi"
 
 [labels.fr.model.inventory_move]
-name = "Mouvement"
+name = "Mouvement de stock"
 plural = "Mouvements de stock"
-description = "Un déplacement de produit entre emplacements, ou vers l’entreprise ou hors de celle-ci"
+description = "Un déplacement de produit entre emplacements, ou une entrée ou une sortie de stock"
 
 [labels.fr.model.inventory_move.guard]
-message = "Un mouvement effectué ou annulé ne peut pas être modifié. Créez un nouveau mouvement pour corriger le stock."
+message = "Un mouvement terminé ou annulé ne peut pas être modifié. Créez un nouveau mouvement pour corriger le stock."
 
 [labels.fr.model.inventory_move.field.reference]
 label = "Référence"
@@ -102,15 +102,15 @@ description = "D’où il part ; vide pour une réception d’un fournisseur"
 
 [labels.fr.model.inventory_move.field.to_location_id]
 label = "Emplacement de destination"
-description = "Où il arrive ; vide pour une livraison à un client ou une mise au rebut"
+description = "Où il arrive ; vide pour une livraison à un client ou une mise au rebut"
 
 [labels.fr.model.inventory_move.field.quantity]
 label = "Quantité"
 description = "Unités déplacées"
 
 [labels.fr.model.inventory_move.field.scheduled_on]
-label = "Planifié le"
-description = "Date prévue pour le mouvement (YYYY-MM-DD)"
+label = "Date prévue"
+description = "Date prévue pour le mouvement (AAAA-MM-JJ)"
 
 [labels.fr.model.inventory_move.field.state]
 label = "Statut"
@@ -123,42 +123,42 @@ cancelled = "Annulé"
 
 [labels.fr.model.inventory_move.action.validate]
 label = "Valider"
-description = "Confirme que les marchandises ont réellement bougé : la quantité quitte l’article source et arrive à l’article de destination (gestionnaires de stock uniquement) ; un mouvement terminé ne peut pas être annulé"
-confirm = "Valider ce mouvement ? Le stock change tout de suite et un mouvement terminé ne peut pas être annulé."
+description = "Confirme que les marchandises ont réellement bougé : la quantité quitte l’article source et arrive à l’article de destination (responsables du stock uniquement) ; un mouvement terminé ne peut pas être annulé"
+confirm = "Valider ce mouvement ? Le stock change tout de suite et un mouvement terminé ne peut pas être annulé."
 done = "Stock mis à jour"
 
 [labels.fr.model.inventory_move.action.cancel]
 label = "Annuler"
 description = "Annule un mouvement en brouillon"
-confirm = "Annuler ce mouvement ?"
+confirm = "Annuler ce mouvement ?"
 done = "Mouvement annulé"
 
 [labels.fr.model.inventory_item.field.below_reorder]
-description = "Indique si l’article demande attention : la quantité est négative, ou au niveau de réapprovisionnement ou en dessous"
-label = "Stock bas"
+description = "Indique si l’article demande attention : la quantité est négative, ou inférieure ou égale au seuil de réapprovisionnement"
+label = "Stock faible"
 
 [labels.fr.model.inventory_move.field.kind]
 label = "Type"
-description = "Nature du mouvement : réception d’un fournisseur, livraison à un client, transfert interne, rebut, ajustement après un inventaire ou production (composants consommés et produits fabriqués)"
+description = "Nature du mouvement : réception d’un fournisseur, livraison à un client, transfert interne, mise au rebut, inventaire ou production (composants consommés et produits fabriqués)"
 
 [labels.fr.model.inventory_move.field.kind.options]
 receipt = "Réception"
 delivery = "Livraison"
-internal = "Interne"
-scrap = "Rebut"
-adjustment = "Ajustement d’inventaire"
+internal = "Transfert interne"
+scrap = "Mise au rebut"
+adjustment = "Inventaire"
 production = "Fabrication"
 
 [labels.fr.model.inventory_move.field.origin]
-label = "Origine"
+label = "Document d’origine"
 description = "Le document d’origine du mouvement, par exemple un numéro de commande fournisseur comme PO-00042 ou un ordre de fabrication"
 
 [labels.fr.model.inventory_move.field.lot]
 label = "Lot"
-description = "Le lot déplacé, quand le produit est suivi par lots ; la validation modifie l'article de stock de ce lot (créé s'il manque)"
+description = "Le lot déplacé, quand le produit est suivi par lots ; la validation modifie l’article en stock de ce lot (créé s’il manque)"
 
 [labels.fr.model.inventory_item.filter.low_stock]
-label = "Stock bas"
+label = "Stock faible"
 
 [labels.fr.model.inventory_item.filter.in_stock]
 label = "En stock"
@@ -176,7 +176,7 @@ label = "Livraisons"
 label = "Inventaires"
 
 [labels.fr.model.inventory_move.filter.scrap]
-label = "Rebuts"
+label = "Mises au rebut"
 
 [labels.fr.model.inventory_move.filter.late]
 label = "En retard"

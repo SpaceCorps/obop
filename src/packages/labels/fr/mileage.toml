@@ -1,27 +1,28 @@
 [labels.fr.module]
 name = "Kilométrage"
-description = "Trajets enregistrés par l'application Mileage, vérifiés et confirmés dans le back-office. Le serveur calcule la distance ; seuls les trajets confirmés comptent."
+description = "Trajets enregistrés par l’application Mileage, vérifiés et confirmés dans le back-office. Le serveur calcule la distance ; seuls les trajets confirmés comptent."
 summary = "Trajets enregistrés, contrôlés sur le serveur et confirmés par un vérificateur."
 
 [labels.fr.model.mileage_trip]
 name = "Trajet"
-description = "Un trajet enregistré par un conducteur : sa distance, son état et sa vérification"
+plural = "Trajets"
+description = "Un trajet enregistré par un conducteur : sa distance, son statut et sa vérification"
 
 [labels.fr.model.mileage_trip.field.client_trip_id]
-label = "ID de trajet de l'app"
-description = "Identifiant créé par l'app au départ (UUIDv7) ; unique par conducteur, il permet à l'app de retrouver son trajet"
+label = "ID du trajet dans l’app"
+description = "Identifiant créé par l’app quand le conducteur a appuyé sur Démarrer (un UUID aléatoire, version 4 : pas la version 7, qui contient l’heure) ; unique par conducteur, il permet à l’app de retrouver son trajet"
 
 [labels.fr.model.mileage_trip.field.driver]
 label = "Conducteur"
-description = "Identifiant de la personne qui a enregistré le trajet ; le serveur y met l'appelant"
+description = "Identifiant de la personne qui a enregistré le trajet ; renseigné par le serveur avec l’auteur de l’appel"
 
 [labels.fr.model.mileage_trip.field.vehicle]
 label = "Véhicule"
-description = "Le véhicule du trajet, tel que le conducteur le nomme (plaque ou nom)"
+description = "Le véhicule utilisé pour le trajet, tel que le conducteur le désigne (plaque ou nom)"
 
 [labels.fr.model.mileage_trip.field.purpose]
 label = "Motif"
-description = "L'objet du trajet : professionnel, privé ou domicile-travail"
+description = "L’objet du trajet : professionnel, privé ou domicile-travail"
 
 [labels.fr.model.mileage_trip.field.purpose.options]
 business = "Professionnel"
@@ -30,27 +31,27 @@ commute = "Domicile-travail"
 
 [labels.fr.model.mileage_trip.field.started_at]
 label = "Début"
-description = "Quand le conducteur a appuyé sur Démarrer, selon l'horloge du téléphone"
+description = "Quand le conducteur a appuyé sur Démarrer, selon l’horloge du téléphone"
 
 [labels.fr.model.mileage_trip.field.ended_at]
 label = "Fin"
-description = "Quand le conducteur a appuyé sur Arrêter ; à défaut, celui du dernier point accepté"
+description = "Quand le conducteur a appuyé sur Arrêter ; si l’app n’a rien envoyé, l’heure du dernier point accepté"
 
 [labels.fr.model.mileage_trip.field.distance_m]
-label = "Distance (m)"
-description = "Distance en mètres, calculée par le serveur à partir des points acceptés à la fin du trajet ; jamais reprise du client"
+label = "Distance"
+description = "Distance en mètres, calculée par le serveur à partir des points acceptés à la fin du trajet ; jamais reprise de l’app"
 
 [labels.fr.model.mileage_trip.field.expected_points]
 label = "Points attendus"
-description = "Combien de points l'appareil a envoyés pour ce trajet ; le conducteur le renseigne avant de terminer"
+description = "Nombre de points que l’appareil a envoyés pour ce trajet ; renseigné par le conducteur avant de terminer le trajet"
 
 [labels.fr.model.mileage_trip.field.last_seq]
 label = "Dernier n° de séquence"
-description = "Le numéro de séquence du dernier point enregistré par l'appareil ; renseigné avant de terminer"
+description = "Le numéro de séquence du dernier point enregistré par l’appareil ; renseigné par le conducteur avant de terminer le trajet"
 
 [labels.fr.model.mileage_trip.field.point_count]
 label = "Nombre de points"
-description = "Combien de points sont enregistrés pour ce trajet"
+description = "Nombre de points enregistrés pour ce trajet"
 
 [labels.fr.model.mileage_trip.field.max_seq]
 label = "N° de séquence max."
@@ -58,47 +59,47 @@ description = "Le plus grand numéro de séquence parmi les points enregistrés"
 
 [labels.fr.model.mileage_trip.field.integrity]
 label = "Intégrité"
-description = "Indicateurs posés à la fin : seq_gap, speed_jump, low_accuracy, before_start et reanchor avec leur nombre ; vide si la trace est propre"
+description = "Indicateurs posés par le contrôle à la fin du trajet : seq_gap, speed_jump, low_accuracy, before_start et reanchor, avec leur nombre ; vide si la trace est sans défaut"
 
 [labels.fr.model.mileage_trip.field.start_lat]
 label = "Départ (latitude)"
-description = "Latitude du premier point accepté, fixée par le serveur"
+description = "Latitude du premier point accepté, renseignée par le serveur"
 
 [labels.fr.model.mileage_trip.field.start_lon]
 label = "Départ (longitude)"
-description = "Longitude du premier point accepté, fixée par le serveur"
+description = "Longitude du premier point accepté, renseignée par le serveur"
 
 [labels.fr.model.mileage_trip.field.end_lat]
 label = "Arrivée (latitude)"
-description = "Latitude du dernier point accepté, fixée par le serveur ; l'app peut s'arrêter avant le dernier envoi, la fin ne vient donc pas d'elle"
+description = "Latitude du dernier point accepté, renseignée par le serveur ; l’app peut s’arrêter avant le dernier envoi, l’arrivée n’est donc pas celle qu’elle indique"
 
 [labels.fr.model.mileage_trip.field.end_lon]
 label = "Arrivée (longitude)"
-description = "Longitude du dernier point accepté, fixée par le serveur"
+description = "Longitude du dernier point accepté, renseignée par le serveur"
 
 [labels.fr.model.mileage_trip.field.discard_reason]
-label = "Motif d'abandon"
-description = "Pourquoi le conducteur abandonne le trajet ; écrit avant l'abandon"
+label = "Motif d’abandon"
+description = "Pourquoi le conducteur abandonne le trajet ; à écrire avant l’abandon"
 
 [labels.fr.model.mileage_trip.field.reject_reason]
 label = "Motif de rejet"
-description = "Pourquoi le vérificateur rejette le trajet ; écrit pendant la vérification, effacé quand le conducteur soumet de nouveau"
+description = "Pourquoi le vérificateur rejette le trajet ; à écrire pendant la vérification, avant le rejet ; effacé quand le conducteur soumet de nouveau le trajet"
 
 [labels.fr.model.mileage_trip.field.reviewed_by]
 label = "Vérifié par"
-description = "Identifiant du vérificateur qui a confirmé ou rejeté le trajet, ou de la personne qui a approuvé la proposition d'un agent"
+description = "Identifiant du vérificateur qui a confirmé ou rejeté le trajet, ou de la personne qui a approuvé la proposition d’un agent"
 
 [labels.fr.model.mileage_trip.field.confirmed_at]
 label = "Confirmé le"
-description = "Quand le trajet a été confirmé, fixé par Confirmer ; le mois de cet instant dans le fuseau de la plateforme est celui où le trajet compte"
+description = "Quand le trajet a été confirmé, renseigné par l’action Confirmer ; le mois de cet instant, dans le fuseau de la plateforme, est celui où le trajet compte"
 
 [labels.fr.model.mileage_trip.field.reviewable]
 label = "Vérifiable"
-description = "Vrai tant que le trajet est en vérification, confirmé ou rejeté et que son motif n'est pas privé : les trajets qu'un vérificateur lit"
+description = "Indique si un vérificateur peut lire le trajet : il est en vérification, confirmé ou rejeté, et son motif n’est pas privé"
 
 [labels.fr.model.mileage_trip.field.state]
-label = "État"
-description = "Cycle : en cours, terminé, en vérification, confirmé, rejeté ou abandonné ; ne change que par les actions"
+label = "Statut"
+description = "Cycle de vie : en cours, terminé, en vérification, confirmé, rejeté ou abandonné ; ne change que par les actions"
 
 [labels.fr.model.mileage_trip.field.state.options]
 recording = "En cours"
@@ -110,50 +111,51 @@ discarded = "Abandonné"
 
 [labels.fr.model.mileage_trip.action.end]
 label = "Terminer"
-description = "Terminer un trajet en cours dès que tous les points sont arrivés : le serveur calcule la distance à partir des points acceptés"
+description = "Termine un trajet en cours une fois tous les points arrivés : le serveur calcule la distance à partir des points acceptés"
 
 [labels.fr.model.mileage_trip.action.submit]
 label = "Soumettre"
-description = "Envoyer un trajet terminé en vérification"
-done = "Envoyé pour vérification"
+description = "Envoie un trajet terminé en vérification"
+done = "Envoyé en vérification"
 
 [labels.fr.model.mileage_trip.action.confirm]
 label = "Confirmer"
-description = "Confirmer un trajet en vérification ; il compte dès lors. Un vérificateur ne peut pas confirmer son propre trajet"
-confirm = "Confirmer ce trajet ? Il compte dès lors, et aucune action ne revient en arrière."
+description = "Confirme un trajet en vérification ; dès lors, il compte. Un vérificateur ne peut pas confirmer son propre trajet"
+confirm = "Confirmer ce trajet ? Dès lors, il compte, et cette action est irréversible."
 done = "Trajet confirmé"
 
 [labels.fr.model.mileage_trip.action.reject]
 label = "Rejeter"
-description = "Rejeter un trajet en vérification ; écrire d'abord le motif de rejet. Un vérificateur ne peut pas rejeter son propre trajet"
-done = "Trajet refusé"
+description = "Rejette un trajet en vérification ; indiquez d’abord le motif de rejet. Un vérificateur ne peut pas rejeter son propre trajet"
+done = "Trajet rejeté"
 
 [labels.fr.model.mileage_trip.action.reopen]
 label = "Rouvrir"
-description = "Remettre un trajet rejeté à terminé pour que le conducteur le corrige et le soumette de nouveau"
+description = "Remet un trajet rejeté au statut Terminé pour que le conducteur puisse le corriger et le soumettre de nouveau"
 
 [labels.fr.model.mileage_trip.action.discard]
 label = "Abandonner"
-description = "Abandonner son propre trajet en cours, terminé ou rejeté ; écrire d'abord le motif. Un trajet abandonné ne compte jamais"
+description = "Abandonne votre propre trajet en cours, terminé ou rejeté ; indiquez d’abord le motif d’abandon. Un trajet abandonné ne compte jamais"
 done = "Trajet abandonné"
 
 [labels.fr.model.mileage_trip.action.discard_stuck]
-label = "Abandonner un bloqué"
-description = "Abandonner, en administrateur, un trajet bloqué en cours ou terminé"
-confirm = "Abandonner ce trajet bloqué ? Il ne comptera jamais."
+label = "Abandonner le trajet bloqué"
+description = "Abandonne, en tant qu’administrateur, un trajet resté bloqué en cours ou terminé"
+confirm = "Abandonner ce trajet bloqué ? Il ne comptera jamais."
 done = "Trajet abandonné"
 
 [labels.fr.model.mileage_point]
 name = "Point GPS"
-description = "Une position enregistrée d'un trajet ; écrite une fois, jamais modifiée"
+plural = "Points GPS"
+description = "Une position enregistrée d’un trajet ; écrite une fois, jamais modifiée"
 
 [labels.fr.model.mileage_point.field.trip]
 label = "Trajet"
-description = "Le trajet auquel le point appartient (son identifiant serveur)"
+description = "Le trajet auquel le point appartient (son identifiant sur le serveur)"
 
 [labels.fr.model.mileage_point.field.seq]
 label = "N° de séquence"
-description = "Rang du point dans le trajet, compté par l'appareil ; unique dans le trajet"
+description = "Rang du point dans le trajet, compté par l’appareil ; unique dans le trajet"
 
 [labels.fr.model.mileage_point.field.recorded_at]
 label = "Enregistré le"
@@ -169,15 +171,15 @@ description = "Longitude en degrés (WGS84), 7 décimales au plus"
 
 [labels.fr.model.mileage_point.field.accuracy_m]
 label = "Précision (m)"
-description = "Rayon de la précision horizontale en mètres, quand le téléphone l'a indiqué"
+description = "Rayon de la précision horizontale en mètres, quand le téléphone l’a indiqué"
 
 [labels.fr.model.mileage_point.field.speed_mps]
 label = "Vitesse (m/s)"
-description = "Vitesse sol en mètres par seconde, quand le téléphone l'a indiquée"
+description = "Vitesse au sol en mètres par seconde, quand le téléphone l’a indiquée"
 
 [labels.fr.model.mileage_point.field.driver]
 label = "Conducteur"
-description = "Identifiant du conducteur du trajet ; fixé par le serveur d'après le trajet"
+description = "Identifiant du conducteur du trajet ; renseigné par le serveur d’après le trajet"
 
 [labels.fr.model.mileage_trip.section.trip]
 label = "Trajet"
@@ -189,7 +191,7 @@ label = "Vérification"
 label = "Abandon"
 
 [labels.fr.model.mileage_trip.section.recorded_by_the_app]
-label = "Enregistré par l'application"
+label = "Enregistré par l’application"
 
 [labels.fr.model.mileage_trip.filter.to_review]
 label = "À vérifier"

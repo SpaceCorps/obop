@@ -25,7 +25,7 @@ Ouvrez-le avec le bouton _Assistant IA_ de la barre du haut, ou avec Ctrl+J (Cmd
 - **Il répond à partir de vos enregistrements.** Demandez quelles pistes sont encore ouvertes et ce qu'elles valent ensemble. Il ne voit les noms et les adresses e-mail que sous la forme de jetons de substitution : il ne peut donc pas chercher un contact par son nom. Demandez par le titre d'une piste ou le numéro d'une commande. Une ligne au-dessus de la réponse s'ouvre et montre les outils qu'il a utilisés.
 - **Il crée et modifie des enregistrements.** Un contact, une tâche, un devis. C'est vous qui décidez de ce qui se fait sans vous demander, voir plus bas.
 - **Il utilise les mêmes commandes que vous.** Chaque application apporte ses commandes : l'assistant peut donc aussi travailler avec une nouvelle application.
-- **Il a vos permissions, et jamais plus.** Une application ou un enregistrement qui vous est fermé l'est aussi pour l'assistant quand il travaille pour vous.
+- **Il a vos droits, et jamais plus.** Une application ou un enregistrement qui vous est fermé l'est aussi pour l'assistant quand il travaille pour vous.
 
 ## Ce qu'il peut faire seul
 
@@ -33,12 +33,12 @@ Un administrateur choisit l'un des quatre niveaux pour toute l'instance, sous _P
 
 <div class="levels">
 
-| Niveau           | Se fait tout de suite                       | Attend une personne                                                                                                                                    |
-| ---------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Lecture seule    | Lire et répondre                            | Rien. Il ne peut rien modifier.                                                                                                                        |
-| Lire et préparer | Lire, créer et modifier des enregistrements | Rien. Il ne peut ni confirmer, ni envoyer, ni payer, ni supprimer, et il ne peut pas changer un statut.                                                |
-| Assistant        | Lire et répondre                            | Chaque modification                                                                                                                                    |
-| Total            | Lire, créer et modifier des enregistrements | Toute autre étape [à sa portée](#ce-qu-il-ne-peut-pas-atteindre), par exemple confirmer une commande, changer un statut ou supprimer un enregistrement |
+| Niveau                  | Se fait tout de suite                       | Attend une personne                                                                                                                                    |
+| ----------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Lecture seule           | Lire et répondre                            | Rien. Il ne peut rien modifier.                                                                                                                        |
+| Lecture et propositions | Lire, créer et modifier des enregistrements | Rien. Il ne peut ni confirmer, ni envoyer, ni payer, ni supprimer, et il ne peut pas changer un statut.                                                |
+| Assistant               | Lire et répondre                            | Chaque modification                                                                                                                                    |
+| Complète                | Lire, créer et modifier des enregistrements | Toute autre étape [à sa portée](#ce-qu-il-ne-peut-pas-atteindre), par exemple confirmer une commande, changer un statut ou supprimer un enregistrement |
 
 </div>
 
@@ -49,10 +49,10 @@ Un administrateur choisit l'un des quatre niveaux pour toute l'instance, sous _P
 
 ## Il n'approuve jamais ses propres modifications
 
-Une modification en attente se trouve dans votre boîte d'approbations. La demande montre ce qui changerait, qui l'a faite et quand. Seule une personne peut l'approuver ou la rejeter, et seulement une personne qui a la permission pour cette modification. L'assistant n'a aucun moyen d'approuver quoi que ce soit, et il ne peut pas changer son propre niveau.
+Une modification en attente se trouve dans vos approbations. La demande montre ce qui changerait, qui l'a faite et quand. Seule une personne peut l'approuver ou la rejeter, et seulement une personne qui a le droit de faire cette modification. L'assistant n'a aucun moyen d'approuver quoi que ce soit, et il ne peut pas changer son propre niveau.
 
 <figure class="shot">
-<img src="/pictures/assistant/approval.fr.png" alt="Une demande dans la boîte d'approbations : un agent demande à créer une piste, avec un revenu attendu de 4800.00, l'étape Nouveau et le titre Café Nordlicht : nouvelles tables. En dessous se trouvent les boutons Rejeter et Approuver et créer." width="448" height="420" loading="lazy">
+<img src="/pictures/assistant/approval.fr.png" alt="Une demande dans les approbations : un agent demande à créer une piste, avec un revenu attendu de 4800.00, l'étape Nouveau et le titre Café Nordlicht : nouvelles tables. En dessous se trouvent les boutons Rejeter et Approuver et créer." width="448" height="420" loading="lazy">
 <figcaption>La modification de la première image. Rien n'est créé avant qu'une personne n'appuie sur le bouton.</figcaption>
 </figure>
 
@@ -62,23 +62,23 @@ Une demande que personne ne traite prend fin après 7 jours, et rien ne s'est pa
 
 À tous les niveaux, et quelle que soit la personne qui demande, ceci ne fait pas partie de ses outils :
 
-- les utilisateurs et leurs permissions, les mots de passe, les clés, les jetons, les appareils connectés et les moyens de se connecter
+- les utilisateurs et leurs droits, les mots de passe, les clés, les jetons, les appareils connectés et les moyens de se connecter
 - le journal de sécurité, les connexions à d'autres systèmes, et l'installation ou la mise à jour d'applications
 - l'application Ressources humaines, ainsi que la paie ou l'évaluation de crédit si une application les apporte un jour
-- toute étape qui demande la permission d'un responsable, d'un approbateur ou d'un administrateur, par exemple valider une facture
+- toute étape qui demande les droits d'un responsable, d'un approbateur ou d'un administrateur, par exemple valider une facture
 
-Vous faites cela vous-même, dans le même back-office. Les applications Feuilles de temps, Planification et Notes de frais ne sont pas sur cette liste : l'assistant y travaille avec vos permissions, comme partout ailleurs.
+Vous faites cela vous-même, dans le même back-office. Les applications Feuilles de temps, Planification et Notes de frais ne sont pas sur cette liste : l'assistant y travaille avec vos droits, comme partout ailleurs.
 
 ## Ce qui quitte votre instance, et où cela va
 
 Aucun modèle d'IA ne tourne à l'intérieur d'obop. Pour vous répondre, votre instance envoie du texte au modèle qui lui a été connecté.
 
-- **Ce que vous écrivez est envoyé mot pour mot**, avec jusqu'à 30 messages précédents du même chat et une description de ses outils.
+- **Ce que vous écrivez est envoyé mot pour mot**, avec jusqu'à 30 messages précédents de la même conversation et une description de ses outils.
 - **Ce que renvoie un outil est envoyé aussi, mais les données personnelles sont remplacées.** Un champ marqué comme donnée personnelle arrive sous la forme d'un jeton de substitution comme `CONTACT_NAME_1`. Les champs marqués comme sensibles, par exemple les RH et la santé, ne sont pas envoyés. Votre instance remet les vrais noms avant de vous montrer la réponse.
 - **Le texte libre est envoyé tel quel.** Un titre ou une description n'est pas marqué comme donnée personnelle : un nom que quelqu'un y a écrit n'est donc pas remplacé. Il en va de même pour vos propres messages : n'y écrivez pas ce que le modèle ne doit pas voir.
 - **Sur votre propre serveur, c'est vous qui choisissez où le texte va.** Il va à la seule adresse que vous indiquez, et à aucune autre. SpaceCorps n'est pas sur ce chemin.
 
-obop garde vos chats dans la base de données de votre instance. Les conditions du fournisseur fixent combien de temps il garde ce qu'il a reçu. Dans obop, vous seul pouvez ouvrir vos chats, même un administrateur ne le peut pas ; une personne qui exploite la base de données elle-même peut les lire. Un administrateur voit dans le journal de sécurité quand et combien de fois vous avez utilisé l'assistant, mais pas ce que vous avez écrit. Vous pouvez supprimer un chat à tout moment. obop ne supprime pas encore de lui-même les anciens chats.
+obop garde vos conversations dans la base de données de votre instance. Les conditions du fournisseur fixent combien de temps il garde ce qu'il a reçu. Dans obop, vous seul pouvez ouvrir vos conversations, même un administrateur ne le peut pas ; une personne qui exploite la base de données elle-même peut les lire. Un administrateur voit dans le journal de sécurité quand et combien de fois vous avez utilisé l'assistant, mais pas ce que vous avez écrit. Vous pouvez supprimer une conversation à tout moment. obop ne supprime pas encore de lui-même les anciennes conversations.
 
 ## L'utiliser avec votre propre clé
 

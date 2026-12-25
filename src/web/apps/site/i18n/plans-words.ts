@@ -67,10 +67,10 @@ export const PLAN_WORDS: Record<Locale, PlanWords> = {
     ],
   },
   fr: {
-    lead: "C'est une proposition, pas une offre. Si elle était adoptée, vous pourriez vous inscrire, choisir une formule, payer et obtenir votre propre instance, avec tous les modules et un agent qui travaille avec les mêmes commandes que vous. Vous choisiriez ce qu'il fait seul, de « Lecture seule » à « Total », et chaque modification qu'il propose attendrait dans votre boîte d'approbations, sauf si vous en décidiez autrement.",
+    lead: "C'est une proposition, pas une offre. Si elle était adoptée, vous pourriez vous inscrire, choisir une formule, payer et obtenir votre propre instance, avec tous les modules et un agent qui travaille avec les mêmes commandes que vous. Vous choisiriez ce qu'il fait seul, de « Lecture seule » à « Complète », et chaque modification qu'il propose attendrait dans vos approbations, sauf si vous en décidiez autrement.",
     note: "Prix proposés en euros par mois, hors TVA. Aujourd'hui, rien n'est décidé, rien n'est proposé à la vente et rien n'est facturé. Le quota d'IA est un plafond en dollars américains par mois, sur la clé d'une instance auprès du proxy de modèles de SpaceCorps, et il recommence le premier de chaque mois. Le nombre de tokens qu'il permet dépend du modèle, et un modèle plus puissant l'épuise plus vite. Chaque formule aurait tous les modules. Les serveurs dédiés ci-dessus sont prévus séparément et restent tels quels. Si vous hébergez obop vous-même, vous pouvez utiliser votre propre clé d'IA, sans aucune formule.",
     period: "/mois",
-    eur: (n) => `${n} €`,
+    eur: (n) => `${n}\u00a0€`,
     blurb: {
       solo: "Pour une petite entreprise et son premier agent.",
       team: "Plus d'IA, et un modèle plus puissant pour les tâches plus difficiles.",

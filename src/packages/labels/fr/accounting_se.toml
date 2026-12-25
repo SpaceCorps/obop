@@ -1,36 +1,36 @@
 [labels.fr.module]
 name = "Comptabilité Suède"
-description = "Localisation suédoise de la comptabilité : données de l'entreprise, séries de pièces, codes et cases de TVA, et un rapport de TVA par période que le groupe accounting.approver approuve. NON VÉRIFIÉ : rien n'a été contrôlé auprès de Skatteverket (SKV 4700) ni de SIE. Aucun plan comptable BAS inclus ; l'utilisateur choisit les comptes. Montants en öre, taux en points de base."
-summary = "Données de l'entreprise suédoise, séries de pièces, codes, cases et rapport de TVA. Toutes les correspondances de TVA NON VÉRIFIÉES."
+description = "Localisation suédoise de la comptabilité : données de l’entreprise, séries de pièces, codes et cases de TVA, et un rapport de TVA par période que le groupe accounting.approver approuve. NON VÉRIFIÉ : rien n’a été comparé au formulaire SKV 4700 de Skatteverket ni à la spécification SIE. Plan comptable BAS non inclus : l’utilisateur choisit les comptes. Rien n’est transmis à Skatteverket."
+summary = "Données de l’entreprise suédoise, séries de pièces, codes, cases et rapport de TVA. Toutes les correspondances de TVA NON VÉRIFIÉES."
 
 [labels.fr.model.accounting_se_company]
 name = "Entreprise"
 plural = "Entreprise"
-description = "L'entreprise suédoise à laquelle appartiennent les livres ; normalement un enregistrement"
+description = "L’entreprise suédoise à laquelle appartient la comptabilité ; normalement un seul enregistrement"
 
 [labels.fr.model.accounting_se_company.field.name]
 label = "Nom"
-description = "Dénomination légale de l'entreprise"
+description = "Dénomination légale de l’entreprise"
 
 [labels.fr.model.accounting_se_company.field.org_number]
-label = "Numéro d'organisation"
-description = "Numéro d'organisation, dix chiffres comme 556000-0000 ; pour un entrepreneur individuel, c'est un numéro personnel et donc une donnée personnelle"
+label = "Numéro d’organisation"
+description = "Numéro d’organisation, dix chiffres comme 556000-0000 ; pour un entrepreneur individuel, c’est un numéro personnel et donc une donnée personnelle"
 
 [labels.fr.model.accounting_se_company.field.vat_number]
 label = "Numéro de TVA"
-description = "Numéro de TVA comme SE556000000001 ; vide si l'entreprise n'est pas immatriculée à la TVA"
+description = "Numéro de TVA comme SE556000000001 ; vide si l’entreprise n’est pas immatriculée à la TVA"
 
 [labels.fr.model.accounting_se_company.field.f_skatt]
-label = "F-skatt"
-description = "Si l'entreprise est agréée pour le régime F-skatt (F-tax)"
+label = "Agréée F-skatt"
+description = "Indique si l’entreprise est agréée pour le régime F-skatt"
 
 [labels.fr.model.accounting_se_company.field.fiscal_year_start_month]
-label = "Mois de début de l'exercice"
-description = "Mois où l'exercice commence, de 1 à 12 ; 1 signifie année civile"
+label = "Mois de début de l’exercice"
+description = "Mois où l’exercice commence, de 1 à 12 ; 1 signifie l’année civile"
 
 [labels.fr.model.accounting_se_company.field.vat_period]
 label = "Période de TVA"
-description = "Fréquence de la déclaration de TVA : monthly, quarterly, yearly"
+description = "Fréquence de la déclaration de TVA : mensuelle, trimestrielle, annuelle"
 
 [labels.fr.model.accounting_se_company.field.vat_period.options]
 monthly = "Mensuelle"
@@ -39,11 +39,11 @@ yearly = "Annuelle"
 
 [labels.fr.model.accounting_se_company.field.currency]
 label = "Devise"
-description = "Code de devise ISO 4217 des livres, normalement SEK"
+description = "Code de devise ISO 4217 de la comptabilité, normalement SEK"
 
 [labels.fr.model.accounting_se_company.field.address]
 label = "Adresse"
-description = "Adresse enregistrée"
+description = "Adresse du siège"
 
 [labels.fr.model.accounting_se_company.field.contact_email]
 label = "E-mail de contact"
@@ -52,11 +52,11 @@ description = "E-mail de contact pour la comptabilité"
 [labels.fr.model.accounting_se_voucher_series]
 name = "Série de pièces"
 plural = "Séries de pièces"
-description = "Une série de pièces, une lettre comme A qui regroupe les pièces d'un même type"
+description = "Une série de pièces, une lettre comme A qui regroupe les pièces d’un même type"
 
 [labels.fr.model.accounting_se_voucher_series.field.code]
 label = "Code"
-description = "Code de la série, une à trois lettres, par exemple A ; deux séries n'ont jamais le même code"
+description = "Code de la série, une à trois lettres, par exemple A ; deux séries n’ont jamais le même code"
 
 [labels.fr.model.accounting_se_voucher_series.field.name]
 label = "Nom"
@@ -64,50 +64,50 @@ description = "Ce que contient la série, par exemple Pièces manuelles"
 
 [labels.fr.model.accounting_se_voucher_series.field.journal_id]
 label = "Journal"
-description = "Le journal comptable dont les pièces appartiennent à la série"
+description = "Le journal comptable dont les écritures appartiennent à cette série"
 
 [labels.fr.model.accounting_se_voucher_series.field.is_default]
-label = "Par défaut"
-description = "Si la série est utilisée quand aucune n'est indiquée"
+label = "Série par défaut"
+description = "Indique si cette série est utilisée quand aucune n’est précisée"
 
 [labels.fr.model.accounting_se_voucher_series.field.active]
 label = "Active"
-description = "Si la série peut encore être utilisée"
+description = "Indique si la série peut encore être utilisée"
 
 [labels.fr.model.accounting_se_voucher_series.field.note]
-label = "Remarque"
-description = "Remarques sur l'utilisation de la série"
+label = "Note"
+description = "Remarques sur l’utilisation de la série"
 
 [labels.fr.model.accounting_se_vat_box]
 name = "Case de TVA"
 plural = "Cases de TVA"
-description = "Une case de la déclaration de TVA suédoise. NON VÉRIFIÉE tant qu'elle n'a pas été contrôlée avec SKV 4700"
+description = "Une case de la déclaration de TVA suédoise. NON VÉRIFIÉE tant qu’elle n’a pas été comparée à SKV 4700"
 
 [labels.fr.model.accounting_se_vat_box.field.box]
 label = "Case"
-description = "Numéro de case tel qu'il figure sur le formulaire, par exemple 05 ; deux cases n'ont jamais le même numéro"
+description = "Numéro de case tel qu’il figure sur le formulaire, par exemple 05 ; deux cases n’ont jamais le même numéro"
 
 [labels.fr.model.accounting_se_vat_box.field.label]
-label = "Intitulé"
-description = "Intitulé de la case en suédois tel qu'il figure sur le formulaire"
+label = "Libellé"
+description = "Libellé de la case en suédois tel qu’il figure sur le formulaire"
 
 [labels.fr.model.accounting_se_vat_box.field.kind]
 label = "Type"
-description = "Ce que contient la case : base (base imposable), output (TVA collectée), input (TVA déductible), result (TVA à payer ou à récupérer)"
+description = "Ce que contient la case : base imposable, TVA collectée, TVA déductible, ou TVA à payer ou à récupérer"
 
 [labels.fr.model.accounting_se_vat_box.field.kind.options]
 base = "Base imposable"
 output = "TVA collectée"
 input = "TVA déductible"
-result = "Résultat"
+result = "TVA à payer ou à récupérer"
 
 [labels.fr.model.accounting_se_vat_box.field.not_used]
 label = "Inutilisée"
-description = "Si l'entreprise n'utilise pas la case ; un montant qui tombe dans une case inutilisée est une erreur"
+description = "Indique si l’entreprise n’utilise pas cette case ; un montant qui tombe dans une case inutilisée est une erreur"
 
 [labels.fr.model.accounting_se_vat_box.field.review]
 label = "Vérification"
-description = "État de vérification de la case : unverified, verified. Commence non vérifiée ; seul l'approbateur vérifie, après contrôle avec SKV 4700"
+description = "État de vérification de la case : non vérifiée, vérifiée. Elle est d’abord non vérifiée ; seul l’approbateur la vérifie, après l’avoir comparée à SKV 4700"
 
 [labels.fr.model.accounting_se_vat_box.field.review.options]
 unverified = "Non vérifiée"
@@ -115,71 +115,71 @@ verified = "Vérifiée"
 
 [labels.fr.model.accounting_se_vat_box.field.verified]
 label = "Vérifiée"
-description = "Si la case a été vérifiée par le propriétaire ; faux jusque-là"
+description = "Indique si la case a été vérifiée par le propriétaire ; faux jusque-là"
 
 [labels.fr.model.accounting_se_vat_box.field.verified_by]
 label = "Vérifiée par"
-description = "Identifiant de la personne qui a vérifié ; enregistré par l’action Vérifier"
+description = "Identifiant de la personne qui l’a vérifiée ; enregistré par l’action Vérifier"
 
 [labels.fr.model.accounting_se_vat_box.field.verified_on]
 label = "Vérifiée le"
-description = "Date de la vérification (AAAA-MM-JJ) ; enregistrée par l’action Vérifier"
+description = "Date de la vérification (AAAA-MM-JJ) ; enregistrée par l’action Vérifier"
 
 [labels.fr.model.accounting_se_vat_box.field.source]
 label = "Source"
-description = "D'où vient la case et ce qui a été contrôlé, par exemple l'édition de SKV 4700 ; vide signifie qu'aucune source n'a été contrôlée"
+description = "D’où vient la case et ce qui a été contrôlé, par exemple l’édition de SKV 4700 ; si le champ est vide, aucune source n’a été contrôlée"
 
 [labels.fr.model.accounting_se_vat_box.action.verify]
 label = "Vérifier"
-description = "Marquer la case comme contrôlée avec SKV 4700 (approbateur uniquement) ; enregistre qui a vérifié et quand"
-confirm = "Marquer cette case comme vérifiée par rapport au formulaire SKV 4700 ?"
+description = "Marque la case comme vérifiée par rapport à SKV 4700 (approbateur uniquement) ; enregistre qui l’a vérifiée et quand"
+confirm = "Marquer cette case comme vérifiée par rapport au formulaire SKV 4700 ?"
 done = "Case vérifiée"
 
 [labels.fr.model.accounting_se_vat_box.action.unverify]
 label = "Annuler la vérification"
-description = "Retirer la vérification de la case (approbateur uniquement)"
-confirm = "Retirer la vérification de cette case ?"
+description = "Retire la vérification de la case (approbateur uniquement)"
+confirm = "Retirer la vérification de cette case ?"
 done = "Vérification retirée"
 
 [labels.fr.model.accounting_se_vat_code]
 name = "Code de TVA"
 plural = "Codes de TVA"
-description = "Un code de TVA qu'une ligne du grand livre peut porter, relié à une case de base, une case de TVA et des comptes. NON VÉRIFIÉ tant qu'il n'a pas été contrôlé avec SKV 4700"
+description = "Un code de TVA qu’une ligne d’écriture peut porter, relié à une case de base, à une case de TVA et à des comptes. NON VÉRIFIÉ tant qu’il n’a pas été comparé à SKV 4700"
 
 [labels.fr.model.accounting_se_vat_code.field.code]
 label = "Code"
-description = "Code court comme S25 (vente à 25 pour cent) ; deux codes n'ont jamais la même valeur"
+description = "Code court comme S25 (vente à 25 %) ; deux codes n’ont jamais la même valeur"
 
 [labels.fr.model.accounting_se_vat_code.field.label]
 label = "Libellé"
-description = "Ce que le code signifie en mots"
+description = "Ce que le code signifie, en toutes lettres"
 
 [labels.fr.model.accounting_se_vat_code.field.treatment]
 label = "Traitement"
-description = "Type d'opération : sale_domestic, purchase_domestic, reverse_charge_eu, reverse_charge_non_eu, sale_eu_goods, sale_eu_services, export, exempt, none"
+description = "Type d’opération : vente en Suède, achat en Suède, autoliquidation UE ou hors UE, vente de biens ou de services vers l’UE, vente à l’exportation, exonéré, sans TVA"
 
 [labels.fr.model.accounting_se_vat_code.field.treatment.options]
 sale_domestic = "Vente en Suède"
 purchase_domestic = "Achat en Suède"
 reverse_charge_eu = "Autoliquidation, UE"
 reverse_charge_non_eu = "Autoliquidation, hors UE"
-sale_eu_goods = "Vente de biens vers l'UE"
-sale_eu_services = "Vente de services vers l'UE"
-export = "Vente à l'exportation"
+sale_eu_goods = "Vente de biens vers l’UE"
+sale_eu_services = "Vente de services vers l’UE"
+export = "Vente à l’exportation"
 exempt = "Exonéré"
 none = "Sans TVA"
 
 [labels.fr.model.accounting_se_vat_code.field.rate_bp]
-label = "Taux de TVA (points de base)"
-description = "Taux de TVA en points de base : 2500 signifie 25,00 pour cent, 1200 12,00, 600 6,00, 0 aucun"
+label = "Taux"
+description = "Taux de TVA en points de base : 2500 correspond à 25,00 %, 1200 à 12,00 %, 600 à 6,00 %, 0 à aucune TVA"
 
 [labels.fr.model.accounting_se_vat_code.field.base_box_id]
 label = "Case de base"
-description = "Case qui reçoit le montant net des lignes portant ce code ; vide si aucune"
+description = "Case qui reçoit le montant net des lignes portant ce code ; vide s’il n’y en a pas"
 
 [labels.fr.model.accounting_se_vat_code.field.base_side]
-label = "Côté de la base"
-description = "Quel côté de la ligne compte comme base : credit ou debit"
+label = "Sens de la base"
+description = "Sens de la ligne qui compte comme base : crédit ou débit"
 
 [labels.fr.model.accounting_se_vat_code.field.base_side.options]
 credit = "Crédit"
@@ -187,15 +187,15 @@ debit = "Débit"
 
 [labels.fr.model.accounting_se_vat_code.field.vat_box_id]
 label = "Case de TVA"
-description = "Case qui reçoit le montant de TVA comptabilisé sur le compte de TVA ; vide si aucune"
+description = "Case qui reçoit le montant de TVA comptabilisé sur le compte de TVA ; vide s’il n’y en a pas"
 
 [labels.fr.model.accounting_se_vat_code.field.vat_account_id]
 label = "Compte de TVA"
-description = "Le compte sur lequel le montant de TVA est comptabilisé. Choisi par l'utilisateur dans son propre plan comptable ; le paquet n'en fournit aucun"
+description = "Compte sur lequel le montant de la TVA est comptabilisé. Choisi par l’utilisateur dans son propre plan comptable ; le paquet n’en fournit aucun"
 
 [labels.fr.model.accounting_se_vat_code.field.vat_side]
-label = "Côté du compte de TVA"
-description = "Quel côté du compte de TVA compte comme TVA pour la case : credit ou debit"
+label = "Sens de la TVA"
+description = "Sens du compte de TVA qui compte comme TVA pour la case : crédit ou débit"
 
 [labels.fr.model.accounting_se_vat_code.field.vat_side.options]
 credit = "Crédit"
@@ -203,15 +203,15 @@ debit = "Débit"
 
 [labels.fr.model.accounting_se_vat_code.field.tax_id]
 label = "Taxe"
-description = "Le taux de taxe comptable auquel correspond le code, s'il en existe un"
+description = "Le taux de taxe comptable auquel correspond le code, s’il en existe un"
 
 [labels.fr.model.accounting_se_vat_code.field.active]
 label = "Actif"
-description = "Si le code peut encore être mis sur de nouvelles lignes"
+description = "Indique si le code peut encore être mis sur de nouvelles lignes"
 
 [labels.fr.model.accounting_se_vat_code.field.review]
 label = "Vérification"
-description = "État de vérification du code : unverified, verified. Commence non vérifié ; seul l'approbateur vérifie, après contrôle avec SKV 4700"
+description = "État de vérification du code : non vérifié, vérifié. Il est d’abord non vérifié ; seul l’approbateur le vérifie, après l’avoir comparé à SKV 4700"
 
 [labels.fr.model.accounting_se_vat_code.field.review.options]
 unverified = "Non vérifié"
@@ -219,47 +219,47 @@ verified = "Vérifié"
 
 [labels.fr.model.accounting_se_vat_code.field.verified]
 label = "Vérifié"
-description = "Si le code a été vérifié par le propriétaire ; faux jusque-là"
+description = "Indique si le code a été vérifié par le propriétaire ; faux jusque-là"
 
 [labels.fr.model.accounting_se_vat_code.field.verified_by]
 label = "Vérifié par"
-description = "Identifiant de la personne qui a vérifié ; enregistré par l’action Vérifier"
+description = "Identifiant de la personne qui l’a vérifié ; enregistré par l’action Vérifier"
 
 [labels.fr.model.accounting_se_vat_code.field.verified_on]
 label = "Vérifié le"
-description = "Date de la vérification (AAAA-MM-JJ) ; enregistrée par l’action Vérifier"
+description = "Date de la vérification (AAAA-MM-JJ) ; enregistrée par l’action Vérifier"
 
 [labels.fr.model.accounting_se_vat_code.field.source]
 label = "Source"
-description = "D'où vient le code et ce qui a été contrôlé, par exemple l'édition de SKV 4700 ; vide signifie qu'aucune source n'a été contrôlée"
+description = "D’où vient le code et ce qui a été contrôlé, par exemple l’édition de SKV 4700 ; si le champ est vide, aucune source n’a été contrôlée"
 
 [labels.fr.model.accounting_se_vat_code.action.verify]
 label = "Vérifier"
-description = "Marquer le code comme contrôlé avec SKV 4700 (approbateur uniquement) ; enregistre qui a vérifié et quand"
-confirm = "Marquer ce code de TVA comme vérifié par rapport au formulaire SKV 4700 ?"
+description = "Marque le code comme vérifié par rapport à SKV 4700 (approbateur uniquement) ; enregistre qui l’a vérifié et quand"
+confirm = "Marquer ce code de TVA comme vérifié par rapport au formulaire SKV 4700 ?"
 done = "Code de TVA vérifié"
 
 [labels.fr.model.accounting_se_vat_code.action.unverify]
 label = "Annuler la vérification"
-description = "Retirer la vérification du code (approbateur uniquement)"
-confirm = "Retirer la vérification de ce code de TVA ?"
+description = "Retire la vérification du code (approbateur uniquement)"
+confirm = "Retirer la vérification de ce code de TVA ?"
 done = "Vérification retirée"
 
 [labels.fr.model.accounting_se_vat_report]
 name = "Rapport de TVA"
 plural = "Rapports de TVA"
-description = "Un rapport de TVA pour une période, établi à partir du grand livre et approuvé par une personne avant usage. NON VÉRIFIÉ : non comparé à SKV 4700 par ce paquet"
+description = "Un rapport de TVA pour une période, établi à partir du grand livre et approuvé par une personne avant usage. NON VÉRIFIÉ : non comparé à SKV 4700 par ce paquet"
 
 [labels.fr.model.accounting_se_vat_report.guard]
-message = "Une déclaration de TVA approuvée ou déposée ne peut pas être modifiée, sauf ses notes."
+message = "Un rapport de TVA approuvé ou déposé ne peut pas être modifié, sauf ses notes."
 
 [labels.fr.model.accounting_se_vat_report.field.name]
-label = "Nom"
+label = "Période"
 description = "Nom de la période, par exemple 2026-Q3"
 
 [labels.fr.model.accounting_se_vat_report.field.period_kind]
 label = "Durée de la période"
-description = "Durée de la période : month, quarter, year"
+description = "Durée de la période : mois, trimestre, année"
 
 [labels.fr.model.accounting_se_vat_report.field.period_kind.options]
 month = "Mois"
@@ -267,44 +267,44 @@ quarter = "Trimestre"
 year = "Année"
 
 [labels.fr.model.accounting_se_vat_report.field.start_on]
-label = "Premier jour"
+label = "Date de début"
 description = "Premier jour de la période (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_se_vat_report.field.end_on]
-label = "Dernier jour"
+label = "Date de fin"
 description = "Dernier jour de la période (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_se_vat_report.field.due_on]
-label = "Date d'échéance"
-description = "Jour où la déclaration doit être reçue ; indiqué par le préparateur, le paquet ne le calcule pas"
+label = "Date d’échéance"
+description = "Jour où la déclaration doit être déposée ; saisi par la personne qui la prépare, le paquet ne le calcule pas"
 
 [labels.fr.model.accounting_se_vat_report.field.company_id]
 label = "Entreprise"
-description = "L'entreprise concernée par le rapport"
+description = "L’entreprise concernée par le rapport"
 
 [labels.fr.model.accounting_se_vat_report.field.output_vat]
 label = "TVA collectée"
-description = "TVA collectée de la période en öre, somme des lignes de TVA collectée"
+description = "Total de la TVA collectée de la période en öre, somme des lignes de TVA collectée"
 
 [labels.fr.model.accounting_se_vat_report.field.input_vat]
 label = "TVA déductible"
-description = "TVA déductible de la période en öre, somme des lignes de TVA déductible"
+description = "Total de la TVA déductible de la période en öre, somme des lignes de TVA déductible"
 
 [labels.fr.model.accounting_se_vat_report.field.vat_to_pay]
 label = "TVA à payer ou à récupérer"
-description = "TVA collectée moins TVA déductible en öre ; négatif signifie remboursement (case 49)"
+description = "TVA collectée moins TVA déductible en öre ; un montant négatif signifie un remboursement (case 49)"
 
 [labels.fr.model.accounting_se_vat_report.field.boxes_confirmed]
-label = "Cases confirmées"
-description = "L'approbateur confirme que chaque case du rapport a été comparée au formulaire SKV 4700 et que les correspondances utilisées sont vérifiées"
+label = "Cases vérifiées par rapport à SKV 4700"
+description = "L’approbateur confirme que chaque case du rapport a été comparée au formulaire SKV 4700 et que les correspondances utilisées sont vérifiées"
 
 [labels.fr.model.accounting_se_vat_report.field.notes]
-label = "Remarques"
-description = "Remarques du préparateur ou de l'approbateur"
+label = "Notes"
+description = "Remarques de la personne qui prépare le rapport ou de l’approbateur"
 
 [labels.fr.model.accounting_se_vat_report.field.state]
 label = "Statut"
-description = "Statut du rapport : draft, proposed, approved, filed"
+description = "Statut du rapport : brouillon, proposé, approuvé, déposé"
 
 [labels.fr.model.accounting_se_vat_report.field.state.options]
 draft = "Brouillon"
@@ -314,39 +314,39 @@ filed = "Déposé"
 
 [labels.fr.model.accounting_se_vat_report.action.propose]
 label = "Proposer"
-description = "Proposer le rapport à l'approbation ; les agents peuvent le faire"
+description = "Propose le rapport à l’approbation ; les agents peuvent le faire"
 done = "Proposé pour approbation"
 
 [labels.fr.model.accounting_se_vat_report.action.withdraw]
 label = "Retirer"
-description = "Renvoyer un rapport proposé à l'état de brouillon"
-done = "Revenu au brouillon"
+description = "Remet un rapport proposé en brouillon"
+done = "Remis en brouillon"
 
 [labels.fr.model.accounting_se_vat_report.action.approve]
 label = "Approuver"
-description = "Approuver le rapport (approbateur uniquement ; les cases doivent être confirmées comme contrôlées avec SKV 4700)"
-confirm = "Approuver cette déclaration de TVA ? Elle ne pourra plus être modifiée."
-done = "Déclaration de TVA approuvée"
+description = "Approuve le rapport (approbateur uniquement ; les cases doivent être confirmées comme vérifiées par rapport à SKV 4700)"
+confirm = "Approuver ce rapport de TVA ? Il ne pourra plus être modifié."
+done = "Rapport de TVA approuvé"
 
 [labels.fr.model.accounting_se_vat_report.action.approve.assert.boxes_checked]
-message = "Les cases n'ont pas été confirmées comme contrôlées avec SKV 4700"
+message = "Les cases n’ont pas été confirmées comme vérifiées par rapport à SKV 4700"
 
 [labels.fr.model.accounting_se_vat_report.action.record_filed]
 label = "Enregistrer le dépôt"
-description = "Enregistrer que la déclaration a été déposée auprès de Skatteverket en dehors de ce système (approbateur uniquement)"
-confirm = "Enregistrer que cette déclaration a été déposée auprès du Skatteverket ?"
-done = "Enregistrée comme déposée"
+description = "Enregistre que la déclaration a été déposée auprès de Skatteverket en dehors de ce système (approbateur uniquement)"
+confirm = "Enregistrer que cette déclaration a été déposée auprès de Skatteverket ?"
+done = "Dépôt enregistré"
 
 [labels.fr.model.accounting_se_vat_report_line]
 name = "Ligne de rapport de TVA"
 plural = "Lignes de rapport de TVA"
-description = "Une case d'un rapport de TVA avec son montant"
+description = "Une case d’un rapport de TVA avec son montant"
 
 [labels.fr.model.accounting_se_vat_report_line.guard]
-message = "Les lignes d’une déclaration de TVA approuvée ou déposée ne peuvent pas être modifiées."
+message = "Les lignes d’un rapport de TVA approuvé ou déposé ne peuvent pas être modifiées."
 
 [labels.fr.model.accounting_se_vat_report_line.field.report_id]
-label = "Rapport"
+label = "Rapport de TVA"
 description = "Le rapport auquel appartient la ligne"
 
 [labels.fr.model.accounting_se_vat_report_line.field.box_id]
@@ -355,13 +355,13 @@ description = "La case de TVA"
 
 [labels.fr.model.accounting_se_vat_report_line.field.kind]
 label = "Type"
-description = "Type de la case, copié par le préparateur : base, output, input, result"
+description = "Type de la case, copié par la personne qui prépare le rapport : base imposable, TVA collectée, TVA déductible, ou TVA à payer ou à récupérer"
 
 [labels.fr.model.accounting_se_vat_report_line.field.kind.options]
 base = "Base imposable"
 output = "TVA collectée"
 input = "TVA déductible"
-result = "Résultat"
+result = "TVA à payer ou à récupérer"
 
 [labels.fr.model.accounting_se_vat_report_line.field.amount]
 label = "Montant"
@@ -369,7 +369,7 @@ description = "Montant de la case en öre"
 
 [labels.fr.model.accounting_se_vat_report_line.field.vouchers]
 label = "Pièces"
-description = "Références aux pièces qui composent le montant, une par ligne, pour qu'un contrôleur puisse les suivre"
+description = "Références des pièces qui composent le montant, une par ligne, pour qu’un vérificateur puisse les retrouver"
 
 [labels.fr.model.accounting_se_vat_box.filter.unverified]
 label = "Non vérifiées"

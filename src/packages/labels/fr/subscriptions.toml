@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Abonnements"
-description = "Formules récurrentes et abonnements clients avec un flux essai, actif, en retard et annulé. Il enregistre la date de la prochaine facture ; il ne crée pas de factures de lui-même."
-summary = "Formules récurrentes et abonnements clients avec un flux essai, actif, en retard et annulé."
+description = "Formules récurrentes et abonnements clients, avec les statuts essai, actif, en retard de paiement et résilié. La date de la prochaine facture est enregistrée ; aucune facture n’est créée automatiquement."
+summary = "Formules récurrentes et abonnements clients, de l’essai à la résiliation, avec suivi des retards de paiement."
 
 [labels.fr.model.subscriptions_plan]
 name = "Formule"
@@ -21,13 +21,13 @@ label = "Périodicité"
 description = "Fréquence de facturation du client : mensuelle, trimestrielle, annuelle"
 
 [labels.fr.model.subscriptions_plan.field.interval.options]
-monthly = "Mensuel"
-quarterly = "Trimestriel"
-yearly = "Annuel"
+monthly = "Mensuelle"
+quarterly = "Trimestrielle"
+yearly = "Annuelle"
 
 [labels.fr.model.subscriptions_plan.field.price]
 label = "Prix"
-description = "Prix standard par période de facturation (plus petite unité monétaire, par exemple en centimes)"
+description = "Prix standard par période de facturation (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.subscriptions_plan.field.trial_days]
 label = "Jours d’essai"
@@ -54,78 +54,78 @@ label = "Formule"
 description = "La formule souscrite"
 
 [labels.fr.model.subscriptions_subscription.field.started_on]
-label = "Commencé le"
-description = "Date de début de l’abonnement (YYYY-MM-DD)"
+label = "Date de début"
+description = "Date de début de l’abonnement (AAAA-MM-JJ)"
 
 [labels.fr.model.subscriptions_subscription.field.trial_ends_on]
-label = "Fin de l’essai le"
-description = "Date de fin de l’essai gratuit (YYYY-MM-DD)"
+label = "Fin de l’essai"
+description = "Date de fin de l’essai gratuit (AAAA-MM-JJ)"
 
 [labels.fr.model.subscriptions_subscription.field.next_invoice_on]
 label = "Prochaine facture le"
-description = "Date d’échéance de la prochaine facture (YYYY-MM-DD), saisie à la main : aucune facture n’est encore créée depuis un abonnement, créez-la dans Facturation"
+description = "Date de la prochaine facture (AAAA-MM-JJ), saisie à la main : aucune facture n’est encore créée à partir d’un abonnement, créez-la dans Facturation"
 
 [labels.fr.model.subscriptions_subscription.field.recurring_amount]
 label = "Montant récurrent"
-description = "Montant facturé à chaque période après remises (plus petite unité monétaire, par exemple en centimes)"
+description = "Montant facturé à chaque période après remises (dans la plus petite unité de la devise, par exemple en centimes) ; à défaut, le prix de la formule"
 
 [labels.fr.model.subscriptions_subscription.field.currency]
 label = "Devise"
-description = "Code de devise ISO 4217, par exemple EUR"
+description = "Code de devise ISO 4217, par exemple EUR ; à défaut, la devise de l’instance"
 
 [labels.fr.model.subscriptions_subscription.field.seats]
 label = "Licences"
 description = "Nombre de licences ou d’utilisateurs couverts"
 
 [labels.fr.model.subscriptions_subscription.field.cancel_reason]
-label = "Motif d’annulation"
+label = "Motif de résiliation"
 description = "Raison pour laquelle le client a résilié"
 
 [labels.fr.model.subscriptions_subscription.field.state]
 label = "Statut"
-description = "Statut de l’abonnement : essai, actif, en retard, annulé"
+description = "Statut de l’abonnement : essai, actif, en retard de paiement, résilié"
 
 [labels.fr.model.subscriptions_subscription.field.state.options]
 trial = "Essai"
 active = "Actif"
-past_due = "En retard"
-cancelled = "Annulé"
+past_due = "En retard de paiement"
+cancelled = "Résilié"
 
 [labels.fr.model.subscriptions_subscription.action.activate]
 label = "Activer"
 description = "Démarre la facturation à la fin de l’essai"
 
 [labels.fr.model.subscriptions_subscription.action.mark_past_due]
-label = "Marquer en retard"
+label = "Marquer en retard de paiement"
 description = "Signale un abonnement actif dont le paiement a échoué"
 
 [labels.fr.model.subscriptions_subscription.action.recover]
 label = "Régulariser"
-description = "Remet un abonnement en retard à l’état actif après paiement"
+description = "Remet à l’état actif, après paiement, un abonnement en retard"
 
 [labels.fr.model.subscriptions_subscription.action.cancel_trial]
-label = "Annuler l’essai"
-description = "Annule un abonnement pendant son essai"
-confirm = "Résilier cet abonnement ? Il ne pourra plus être modifié ensuite."
+label = "Résilier l’abonnement"
+description = "Résilie un abonnement pendant son essai"
+confirm = "Résilier cet abonnement ? Il ne pourra plus être modifié ensuite."
 
 [labels.fr.model.subscriptions_subscription.action.cancel]
-label = "Annuler"
-description = "Annule un abonnement actif"
-confirm = "Résilier cet abonnement ? Il ne pourra plus être modifié ensuite."
+label = "Résilier l’abonnement"
+description = "Résilie un abonnement actif"
+confirm = "Résilier cet abonnement ? Il ne pourra plus être modifié ensuite."
 
 [labels.fr.model.subscriptions_subscription.action.cancel_overdue]
-label = "Annuler (en retard)"
-description = "Annule un abonnement en retard"
-confirm = "Résilier cet abonnement ? Il ne pourra plus être modifié ensuite."
+label = "Résilier l’abonnement"
+description = "Résilie un abonnement en retard de paiement"
+confirm = "Résilier cet abonnement ? Il ne pourra plus être modifié ensuite."
 
 [labels.fr.model.subscriptions_subscription.section.billing]
 label = "Facturation"
 
 [labels.fr.model.subscriptions_subscription.section.cancellation]
-label = "Annulation"
+label = "Résiliation"
 
 [labels.fr.model.subscriptions_subscription.filter.trial_ends_this_week]
-label = "Essai finissant cette semaine"
+label = "Essai se terminant cette semaine"
 
 [labels.fr.model.subscriptions_subscription.filter.invoice_due]
 label = "Facture à émettre"

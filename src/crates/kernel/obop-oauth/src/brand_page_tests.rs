@@ -569,7 +569,7 @@ fn the_new_texts_keep_the_claims_of_the_texts_they_stand_for() {
             [
                 "still wait for a person to approve them in the back office",
                 "warten weiterhin auf eine Person, die sie im Backoffice genehmigt",
-                "attendent toujours qu'une personne les approuve",
+                "attendent toujours qu’une personne les approuve",
                 "nadal czekają, aż człowiek zatwierdzi je",
                 "odottavat edelleen, että ihminen hyväksyy ne",
                 "väntar fortfarande på att en person godkänner dem",
@@ -582,7 +582,7 @@ fn the_new_texts_keep_the_claims_of_the_texts_they_stand_for() {
             [
                 "The application cannot approve its own proposals.",
                 "Die Anwendung kann ihre eigenen Vorschläge nicht genehmigen.",
-                "L'application ne peut pas approuver ses propres propositions.",
+                "L’application ne peut pas approuver ses propres propositions.",
                 "Aplikacja nie może zatwierdzać własnych propozycji.",
                 "Sovellus ei voi hyväksyä omia ehdotuksiaan.",
                 "Appen kan inte godkänna sina egna förslag.",
@@ -608,7 +608,7 @@ fn the_new_texts_keep_the_claims_of_the_texts_they_stand_for() {
             [
                 "does not mean that the application belongs to this instance",
                 "bedeutet nicht, dass die Anwendung zu dieser Instanz gehört",
-                "ne signifie pas que l'application appartient à cette instance",
+                "ne signifie pas que l’application appartient à cette instance",
                 "Nie oznacza to, że aplikacja należy do tej instancji",
                 "ei tarkoita, että sovellus kuuluu tälle instanssille",
                 "betyder inte att appen tillhör den här instansen",

@@ -12,32 +12,32 @@ Ce que l'assistant sait faire, ce qu'il ne peut pas atteindre et ce qui quitte v
 2. Écrivez une question ou une consigne et appuyez sur Entrée. Maj+Entrée commence une nouvelle ligne.
 3. Lisez la réponse. La ligne _1 outil utilisé_ s'ouvre et montre quelle commande a été exécutée, ce qu'elle a reçu et ce qu'elle a renvoyé.
 
-Tant que l'assistant travaille, le bouton d'envoi affiche _Arrêter_. Utilisez-le pour arrêter la réponse : l'assistant ne commence plus rien. Ce qu'il a déjà modifié reste modifié, et la discussion dit que vous l'avez arrêté et ce qui avait été fait jusque-là.
+Tant que l'assistant travaille, le bouton d'envoi affiche _Arrêter_. Utilisez-le pour arrêter la réponse : l'assistant ne commence plus rien. Ce qu'il a déjà modifié reste modifié, et la conversation dit que vous l'avez arrêté et ce qui avait été fait jusque-là.
 
 Dans ce qu'il lit de vos enregistrements, l'assistant ne voit les noms, les adresses e-mail et les autres champs marqués comme données personnelles que sous la forme de jetons de substitution. Il ne peut donc pas chercher un contact par son nom : donnez-lui un autre repère, par exemple le titre d'une piste ou le numéro d'une commande. Dans la réponse, vous voyez de nouveau les vrais noms. Ce que vous écrivez, et le texte libre comme les titres et les descriptions, il le voit tel quel : voir [Ce qui quitte votre instance](/assistant/#ce-qui-quitte-votre-instance-et-ou-cela-va).
 
-_Ouvrir en pleine page_ montre le même chat sur une page à lui, avec vos chats précédents à côté.
+_Ouvrir en pleine page_ montre la même conversation sur une page à part, avec vos conversations précédentes à côté.
 
 ## Décider de ce qu'il propose
 
 Au niveau _Assistant_, chaque modification devient une demande.
 
-1. Dans le chat, une carte indique _En attente de votre approbation_. Choisissez _Vérifier_.
+1. Dans la conversation, une carte indique _En attente de votre approbation_. Choisissez _Vérifier_.
 2. La demande montre ce qui changerait. _Approuver et créer_ (ou _Approuver et enregistrer_, _Approuver et supprimer_) l'exécute. _Rejeter_ l'abandonne, avec un motif si vous voulez en donner un ; l'assistant peut lire ce motif.
 
 Les mêmes demandes se trouvent sur la page _Approbations_, derrière le bouton avec la coche dans la barre du haut. Le nombre affiché est celui des demandes qui vous attendent. Voir [La boucle d'approbation](/docs/agents/approvals/).
 
-## Vos chats
+## Vos conversations
 
-_Historique des chats_ liste vos chats. Vous pouvez y chercher, les renommer, les archiver et les supprimer.
+_Historique des conversations_ liste vos conversations. Vous pouvez y chercher, les renommer, les archiver et les supprimer.
 
-- Dans obop, vous seul pouvez ouvrir vos chats.
-- _Supprimer_ retire définitivement un chat et ses messages de la base de données. Une sauvegarde faite auparavant les contient encore.
-- obop ne supprime pas les chats de lui-même. Il n'a pas encore de durée de conservation pour eux.
+- Dans obop, vous seul pouvez ouvrir vos conversations.
+- _Supprimer_ retire définitivement une conversation et ses messages de la base de données. Une sauvegarde faite auparavant les contient encore.
+- obop ne supprime pas les conversations de lui-même. Il n'a pas encore de durée de conservation pour elles.
 
 ## Choisir ce qu'il peut faire seul
 
-Il vous faut la permission d'un administrateur (`platform.admin`). Ouvrez _Personnaliser, IA_, déplacez le curseur et choisissez _Enregistrer_. Le bouton à côté du champ de message ouvre le même curseur ; là, un choix ne compte qu'avec _Définir pour tout le monde_. Le niveau _Total_ demande d'abord une confirmation aux deux endroits.
+Il vous faut les droits d'un administrateur (`platform.admin`). Ouvrez _Personnaliser, IA_, déplacez le curseur et choisissez _Enregistrer_. Le bouton à côté du champ de message ouvre le même curseur ; là, un choix ne compte qu'avec _Définir pour tout le monde_. Le niveau _Complète_ demande d'abord une confirmation aux deux endroits.
 
 Il y a un seul niveau pour toute l'instance : il vaut donc pour tout le monde. Un changement fait avec le curseur est inscrit au journal de sécurité.
 
@@ -57,7 +57,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_EU`           | `1` indique que le service du modèle, et tout ce qui se trouve derrière lui, garde les données dans l'UE. obop ne peut pas le vérifier : c'est votre propre déclaration. Cela ne compte que si _UE uniquement_ est activé dans l'application _Connecteurs_.                                | Avec _UE uniquement_, l'assistant n'envoie rien.          |
 | `OBOP_AI_MODEL`        | Le nom du modèle.                                                                                                                                                                                                                                                                          | Le premier de `OBOP_AI_MODELS`, sinon `claude-sonnet-5-5` |
 | `OBOP_AI_MODELS`       | Une liste de noms de modèles séparés par des virgules, 16 au plus. Un administrateur peut alors choisir l'un d'eux sous _Personnaliser, IA_.                                                                                                                                               | Seulement ce modèle                                       |
-| `OBOP_AI_AUTONOMY`     | Le niveau tant qu'aucun administrateur n'en a choisi un : `0` Lecture seule, `1` Lire et préparer, `2` Assistant, `3` Total.                                                                                                                                                               | `2`                                                       |
+| `OBOP_AI_AUTONOMY`     | Le niveau tant qu'aucun administrateur n'en a choisi un : `0` Lecture seule, `1` Lecture et propositions, `2` Assistant, `3` Complète.                                                                                                                                                     | `2`                                                       |
 | `OBOP_AI`              | `off` retire l'assistant de l'instance. Aucun écran ne peut le remettre en marche.                                                                                                                                                                                                         | L'assistant est là.                                       |
 | `OBOP_AI_TURNS`        | Sur combien de réponses toute l'instance travaille en même temps, de 1 à 64. Une question sans place libre en attend une pendant 30 secondes au maximum.                                                                                                                                   | `32`                                                      |
 | `OBOP_AI_PROMPT_CACHE` | `off` retire les marques qui permettent au fournisseur de garder quelques minutes la partie répétée d'une demande et de la relire à moindre coût. Pour une adresse qui refuse ces marques.                                                                                                 | Activé                                                    |
@@ -72,8 +72,8 @@ Un administrateur le désactive pour tout le monde sous _Personnaliser, IA_ avec
 ## Limites
 
 - Une réponse peut prendre 120 secondes, 8 questions au modèle et 80 000 tokens. Elle peut modifier 25 enregistrements immédiatement.
-- Une personne peut envoyer 20 messages par minute, et 3 chats peuvent répondre en même temps.
-- Avec une question, l'assistant reçoit les messages précédents du chat : 30 au maximum et 24 000 caractères au maximum. Dans un chat qui devient plus long, la moitié la plus ancienne est laissée de côté.
+- Une personne peut envoyer 20 messages par minute, et 3 conversations peuvent recevoir une réponse en même temps.
+- Avec une question, l'assistant reçoit les messages précédents de la conversation : 30 au maximum et 24 000 caractères au maximum. Dans une conversation qui devient plus longue, la moitié la plus ancienne est laissée de côté.
 - Une demande que personne ne traite prend fin après 7 jours.
 
 ## Ce que veulent dire les messages
