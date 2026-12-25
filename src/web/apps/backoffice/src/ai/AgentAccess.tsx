@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Checkbox, Notice, Segmented, Select, t } from "@obop/ui";
 import { useAccess, useAccessData } from "../AccessPicker.tsx";
 import { prefixOf, type Ladder } from "../access.ts";
-import { groupWord, levelWord, otherLabel } from "../accessText.ts";
+import { groupWord, humanise, levelWord, otherLabel } from "../accessText.ts";
 import type { ModuleMeta } from "../api.ts";
 import type { App } from "../Chrome.tsx";
 import { appTitle } from "../labels.ts";
@@ -162,7 +162,8 @@ export function AgentApps({
     const launcher = apps.find((a) => a.id === id);
     if (launcher) return launcher.name;
     const module = modules.find((m) => m.id === id);
-    return module ? appTitle(module) : id;
+    // A part of the server with no app of its own has an identifier and no title.
+    return module ? appTitle(module) : humanise(id);
   };
   const set = (id: string, to: string) => {
     const nextOff = off.filter((x) => x !== id);

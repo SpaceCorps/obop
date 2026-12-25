@@ -875,6 +875,15 @@
   padding-block: var(--space-3);
   border-block-end: 1px solid var(--border);
 }
+/* The row names its app already: the field's own label is for a screen reader. */
+.ai-apps .flabel {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .ai-apps li > div:first-child {
   display: grid;
   flex: 1 1 14rem;
