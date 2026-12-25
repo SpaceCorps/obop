@@ -13,18 +13,22 @@ import {
   type Wording,
 } from "@obop/ui";
 import {
+  GOOGLE_START,
   SSO_START,
   forgetPlace,
   login,
   loginMfa,
   rememberPlace,
+  rememberProvider,
   setupStatus,
   signedInLogin,
-  ssoEnabled,
   ssoExchange,
+  ssoOffered,
+  takeProvider,
   takeSsoReturn,
   type SetupState,
   type SsoErrorWord,
+  type SsoProviderName,
 } from "./api.ts";
 import { SignInNotes } from "./host/SignInNotes.tsx";
 import { useHost } from "./host/useHost.ts";
@@ -42,10 +46,25 @@ import { storageFaultMessage } from "./serverMessage.ts";
 import { Button, Icon, Input, Notice } from "./ui.tsx";
 
 /**
- * What the person is told when the sign-in with Microsoft did not go through (D91). Four words
- * come back from the server and nothing else: the reason is in the security log, not here.
+ * What the person is told when the sign-in with Microsoft (D91) or Google (D125) did not go
+ * through. Four words come back from the server and nothing else: the reason is in the security
+ * log, not here.
  */
-function ssoMessage(word: SsoErrorWord): string {
+function ssoMessage(word: SsoErrorWord, provider: SsoProviderName = "microsoft"): string {
+  if (provider === "google") {
+    switch (word) {
+      case "cancelled":
+        return t("The sign-in with Google was cancelled.");
+      case "unavailable":
+        return t("Sign-in with Google is not available right now. Try again in a few minutes.");
+      case "busy":
+        return t("Too many attempts. Wait a minute and try again.");
+      default:
+        return t(
+          "The sign-in with Google could not be completed. If it keeps happening, ask your administrator.",
+        );
+    }
+  }
   switch (word) {
     case "cancelled":
       return t("The sign-in with Microsoft was cancelled.");
@@ -63,9 +82,9 @@ function ssoMessage(word: SsoErrorWord): string {
 /**
  * Sign in. A person with two-factor authentication on sees a second step after the password
  * (D53): the code from their app, a recovery code or a passkey (D65). A person who allowed it can
- * also sign in with a passkey alone, and where an administrator set it up, with Microsoft (D91):
- * the button leaves for the server, which sends the browser to Microsoft and back with a one-time
- * code that is exchanged here for the same answer the password gives.
+ * also sign in with a passkey alone, and where an administrator set it up, with Microsoft (D91)
+ * or Google (D125): the button leaves for the server, which sends the browser to the provider and
+ * back with a one-time code that is exchanged here for the same answer the password gives.
  */
 export function SignIn({
   onDone,
@@ -82,10 +101,10 @@ export function SignIn({
   const [asking, setAsking] = useState(false);
   // "Forgot your password?" is open: obop sends no mail yet, so the way back is an administrator.
   const [forgot, setForgot] = useState(false);
-  const [microsoft, setMicrosoft] = useState(false);
-  // The browser is on its way to Microsoft: the button waits, so that a second click does not
+  const [{ microsoft, google }, setOffered] = useState({ microsoft: false, google: false });
+  // The browser is on its way to a provider: its button waits, so that a second click does not
   // begin a second sign-in.
-  const [leaving, setLeaving] = useState(false);
+  const [leaving, setLeaving] = useState<SsoProviderName | null>(null);
   const i18n = useI18n();
   const host = useHost();
   // The brand of the instance, from the page (docs/spec/branding.md): with one, the logo and the
@@ -103,7 +122,7 @@ export function SignIn({
   // (`persisted`), with the button still waiting: it must be usable again.
   useEffect(() => {
     const restored = (e: PageTransitionEvent) => {
-      if (e.persisted) setLeaving(false);
+      if (e.persisted) setLeaving(null);
     };
     window.addEventListener("pageshow", restored);
     return () => window.removeEventListener("pageshow", restored);
@@ -120,22 +139,23 @@ export function SignIn({
     };
   }, []);
 
-  // The button is shown only where an administrator turned the sign-in on.
+  // A button is shown only where an administrator turned that sign-in on.
   useEffect(() => {
     let live = true;
-    void ssoEnabled().then((on) => live && setMicrosoft(on));
+    void ssoOffered().then((on) => live && setOffered(on));
     return () => {
       live = false;
     };
   }, []);
 
-  // Back from Microsoft: the address carried a one-time code or one word about what went wrong.
+  // Back from a provider: the address carried a one-time code or one word about what went wrong.
   useEffect(() => {
     const back = takeSsoReturn();
     if (!back) return;
+    const provider = takeProvider();
     if ("error" in back) {
       forgetPlace();
-      setError(() => ssoMessage(back.error));
+      setError(() => ssoMessage(back.error, provider));
       return;
     }
     setBusy(true);
@@ -147,9 +167,10 @@ export function SignIn({
       else {
         // The round trip failed: the place kept for it is not for a later password sign-in.
         forgetPlace();
-        if (r.status === 429) setError(() => ssoMessage("busy"));
-        else if (r.status === 0 || r.status >= 500) setError(() => ssoMessage("unavailable"));
-        else setError(() => ssoMessage("failed"));
+        if (r.status === 429) setError(() => ssoMessage("busy", provider));
+        else if (r.status === 0 || r.status >= 500)
+          setError(() => ssoMessage("unavailable", provider));
+        else setError(() => ssoMessage("failed", provider));
       }
     });
   }, [onDone]);
@@ -416,17 +437,39 @@ export function SignIn({
               <Button
                 icon="shield-check"
                 size="lg"
-                loading={leaving}
+                loading={leaving === "microsoft"}
                 onClick={() => {
-                  setLeaving(true);
+                  setLeaving("microsoft");
                   rememberPlace();
+                  rememberProvider("microsoft");
                   location.assign(SSO_START);
                 }}
               >
                 {t("Sign in with Microsoft")}
               </Button>
               <span className="sr-only" role="status" aria-live="polite">
-                {leaving ? t("Going to Microsoft") : ""}
+                {leaving === "microsoft" ? t("Going to Microsoft") : ""}
+              </span>
+            </>
+          )}
+          {/* The phone app cannot run this round trip yet: not offered inside it (D125). */}
+          {google && !host.embedded && (
+            <>
+              <Button
+                icon="globe"
+                size="lg"
+                loading={leaving === "google"}
+                onClick={() => {
+                  setLeaving("google");
+                  rememberPlace();
+                  rememberProvider("google");
+                  location.assign(GOOGLE_START);
+                }}
+              >
+                {t("Sign in with Google")}
+              </Button>
+              <span className="sr-only" role="status" aria-live="polite">
+                {leaving === "google" ? t("Going to Google") : ""}
               </span>
             </>
           )}

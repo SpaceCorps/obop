@@ -82,3 +82,23 @@ export const EVENT_KINDS: Record<string, ReturnType<typeof msg>> = {
   sign_signed: msg("Signed through a signing link"),
   sign_refused: msg("Signing link refused"),
 };
+
+/** The same kinds when the sign-in was with Google (D125): the note says which provider. */
+const GOOGLE_KINDS: Record<string, ReturnType<typeof msg>> = {
+  oidc_start: msg("Sign-in with Google begun"),
+  oidc_login: msg("Signed in with Google"),
+  oidc_refused: msg("Sign-in with Google refused"),
+  oidc_cancelled: msg("Sign-in with Google cancelled"),
+  oidc_error: msg("Sign-in with Google failed"),
+  oidc_bind: msg("Account connected to a Google account"),
+  oidc_unbind: msg("Account disconnected from Google"),
+  oidc_provider_configured: msg("Google sign-in configured"),
+  oidc_provider_cleared: msg("Google sign-in configuration removed"),
+};
+
+/** The words for a line of the security log, or `undefined` for a kind without them. */
+export function eventWords(kind: string, detail: string): ReturnType<typeof msg> | undefined {
+  // The server writes every line about Google with one of these two beginnings.
+  const google = /^(Google: |signed in with Google)/.test(detail);
+  return (google ? GOOGLE_KINDS[kind] : undefined) ?? EVENT_KINDS[kind];
+}

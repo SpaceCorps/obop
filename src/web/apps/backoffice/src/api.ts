@@ -837,8 +837,18 @@ export function restorePlace(): void {
  */
 export const ssoRetry = { delays: [15_000, 20_000, 30_000], slow: 60_000, slowTries: 30 };
 
+/** The other ways to sign in that the sign-in page offers. */
+export type SsoOffered = { microsoft: boolean; google: boolean };
+
+const NOTHING: SsoOffered = { microsoft: false, google: false };
+
 /** Whether the sign-in page offers Sign in with Microsoft. Nothing is offered on any doubt. */
 export async function ssoEnabled(): Promise<boolean> {
+  return (await ssoOffered()).microsoft;
+}
+
+/** Which buttons the sign-in page offers. Nothing is offered on any doubt. */
+export async function ssoOffered(): Promise<SsoOffered> {
   for (let attempt = 0; ; attempt++) {
     try {
       const res = await fetch("/api/auth/sso");
@@ -847,11 +857,14 @@ export async function ssoEnabled(): Promise<boolean> {
         await new Promise((done) => setTimeout(done, wait));
         continue;
       }
-      if (!res.ok) return false;
-      const json = (await res.json().catch(() => ({}))) as { enabled?: boolean };
-      return json.enabled === true;
+      if (!res.ok) return NOTHING;
+      const json = (await res.json().catch(() => ({}))) as {
+        enabled?: boolean;
+        google?: boolean;
+      };
+      return { microsoft: json.enabled === true, google: json.google === true };
     } catch {
-      return false;
+      return NOTHING;
     }
   }
 }
@@ -897,6 +910,32 @@ export function setupCreate(body: {
 
 /** Where the button sends the browser: the server starts the flow and redirects to Microsoft. */
 export const SSO_START = "/api/auth/oidc/start";
+
+/** The same route for Sign in with Google (D125). */
+export const GOOGLE_START = `${SSO_START}?provider=google`;
+
+/** Which provider a sign-in was started with, so that what went wrong names it. */
+export type SsoProviderName = "microsoft" | "google";
+const PROVIDER_KEY = "obop.ssoProvider";
+
+export function rememberProvider(provider: SsoProviderName): void {
+  try {
+    sessionStorage.setItem(PROVIDER_KEY, provider);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** The provider remembered for this round trip, read once. */
+export function takeProvider(): SsoProviderName {
+  try {
+    const v = sessionStorage.getItem(PROVIDER_KEY);
+    sessionStorage.removeItem(PROVIDER_KEY);
+    return v === "google" ? "google" : "microsoft";
+  } catch {
+    return "microsoft";
+  }
+}
 
 /** Spend the one-time code: the same answer as the password step gives. */
 export function ssoExchange(code: string): Promise<LoginResult> {
