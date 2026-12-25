@@ -3521,5 +3521,6 @@
   "Not in a free trial: mail, webhooks and connections to other services are switched off": "Nicht in der kostenlosen Testphase: E-Mail, Webhooks und Verbindungen zu anderen Diensten sind ausgeschaltet",
   "Mail, webhooks and connections to other services are switched off on this server": "E-Mail, Webhooks und Verbindungen zu anderen Diensten sind auf diesem Server ausgeschaltet",
   "The assistant may send data to this service": "Der Assistent darf Daten an diesen Dienst senden",
+  "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "Der Server antwortet nicht, daher ist nicht bekannt, ob der Verkauf bezahlt wurde. Versuchen Sie es erneut: Er wird zuerst nachgeschlagen.",
   "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Diese Instanz verlangt eine Vereinbarung mit jedem Empfänger personenbezogener Daten. Wird ohne eine gespeichert, hält der Assistent an."
 }

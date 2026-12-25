@@ -57,6 +57,8 @@ const PRODUCT = "product";
 /** Which open session this browser tab works in (a per-viewer convenience). */
 const PICKED = "pos-register-session";
 const CART = "pos-register-cart:";
+/** A sale of the session that may be paid: neither its payment nor its cancelling got an answer. */
+const HELD = "pos-register-held:";
 
 const NARROW = "(max-width: 64rem)";
 
@@ -302,6 +304,14 @@ type Done = {
   tenders: Tender[];
   change: number;
 };
+
+function heldSale(session: string): Done | null {
+  try {
+    return JSON.parse(readStore(HELD + session) ?? "null") as Done | null;
+  } catch {
+    return null;
+  }
+}
 
 function Terminal(p: {
   session: Row;
@@ -720,14 +730,39 @@ function PaySheet(p: {
 
   const finish = async (all: Tender[], change: number) => {
     setBusy(true);
+    const stateOf = async (id: string) => rowOf(await call(d.token, "pos_order.get", { id }));
+    const unsure = () =>
+      d.notify(
+        t(
+          "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.",
+        ),
+        "error",
+      );
     try {
+      const held = heldSale(p.session.id);
+      if (held) {
+        await d.run("pos_order.cancel", { id: held.order.id });
+        const now = await stateOf(held.order.id);
+        if (!now || str(now.state) === "draft") return unsure();
+        writeStore(HELD + p.session.id, null);
+        if (str(now.state) === "paid") return p.onDone({ ...held, order: now });
+      }
       const made = await d.run("pos_order.create", { session_id: p.session.id });
       const order = rowOf(made);
       if (!order) return d.notify(failure(made), "error");
-      const undo = async (why: string) => {
+      const undo = async (why: string, sale?: Done) => {
         // The receipt number is gapless, so a sale that could not be completed is cancelled, not
-        // deleted: the number stays accounted for.
-        await d.run("pos_order.cancel", { id: order.id });
+        // deleted: the number stays accounted for. A sale that was paid (only the answer was lost)
+        // cannot be cancelled: then it is done.
+        const c = await d.run("pos_order.cancel", { id: order.id });
+        if (sale && c.kind !== "ok") {
+          const now = await stateOf(order.id);
+          if (str(now?.state) === "paid") return p.onDone({ ...sale, order: now! });
+          if (!now || str(now.state) === "draft") {
+            writeStore(HELD + p.session.id, JSON.stringify(sale));
+            return unsure();
+          }
+        }
         d.notify(why, "error");
       };
       for (const l of p.lines) {
@@ -735,6 +770,8 @@ function PaySheet(p: {
           order_id: order.id,
           product_id: l.product,
           quantity: l.qty,
+          // The price the cashier and the customer saw, also when the list price changed since.
+          unit_price: l.price,
           discount_bp: l.discountBp,
         });
         if (r.kind !== "ok") return undo(failure(r));
@@ -757,7 +794,8 @@ function PaySheet(p: {
         if (r.kind !== "ok") return undo(failure(r));
       }
       const paidReply = await d.run("pos_order.pay", { id: order.id });
-      if (paidReply.kind !== "ok") return undo(failure(paidReply));
+      if (paidReply.kind !== "ok")
+        return undo(failure(paidReply), { order, lines: p.lines, tenders: final, change });
       const after = rowOf(await call(d.token, "pos_order.get", { id: order.id })) ?? order;
       p.onDone({ order: after, lines: p.lines, tenders: final, change });
     } finally {

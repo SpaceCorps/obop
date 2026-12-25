@@ -3110,6 +3110,7 @@
   "The server could not be reached. Try again.": "The server could not be reached. Try again.",
   "The server did not answer, or answered with an error. Try again in a moment.": "The server did not answer, or answered with an error. Try again in a moment.",
   "The server did not answer, or answered with an error. Your data is safe. Check the connection and try again.": "The server did not answer, or answered with an error. Your data is safe. Check the connection and try again.",
+  "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.",
   "The server does not know its own address, so it cannot start a sign-in. Set OBOP_PUBLIC_URL (for example https://obop.example.com) and restart; the address to register is then that address followed by /oauth/callback.": "The server does not know its own address, so it cannot start a sign-in. Set OBOP_PUBLIC_URL (for example https://obop.example.com) and restart; the address to register is then that address followed by /oauth/callback.",
   "The server had a problem (status {status}). Try again in a moment.": "The server had a problem (status {status}). Try again in a moment.",
   "The server is busy. Ask again in a moment; it finishes where it stopped.": "The server is busy. Ask again in a moment; it finishes where it stopped.",

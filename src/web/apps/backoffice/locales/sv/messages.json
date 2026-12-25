@@ -3521,5 +3521,6 @@
   "Not in a free trial: mail, webhooks and connections to other services are switched off": "Inte under en gratis provperiod: e-post, webhooks och anslutningar till andra tjänster är avstängda",
   "Mail, webhooks and connections to other services are switched off on this server": "E-post, webhooks och anslutningar till andra tjänster är avstängda på den här servern",
   "The assistant may send data to this service": "Assistenten får skicka data till den här tjänsten",
+  "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "Servern svarar inte, så det är inte känt om köpet betalades. Försök igen: det slås upp först.",
   "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Den här instansen kräver ett avtal med varje mottagare av personuppgifter. Sparar du utan ett avtal stannar assistenten."
 }
