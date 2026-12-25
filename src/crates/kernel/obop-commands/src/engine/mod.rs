@@ -197,6 +197,22 @@ impl Civil {
     }
 }
 
+/// The one instance currency (D95): `set` (the operator's variable, empty when unset), else the
+/// `currency` of the instance settings when it is a code obop accepts, else
+/// [`crate::DEFAULT_CURRENCY`]. The setting is what an administrator chooses in Customize.
+pub(crate) fn currency_of(set: &str, setting: impl FnOnce() -> Option<Fields>) -> String {
+    if !set.is_empty() {
+        return set.to_string();
+    }
+    let chosen = || {
+        let row = setting()?;
+        let doc: J = serde_json::from_str(row.get("value")?.as_str()?).ok()?;
+        let code = doc.get("currency")?.as_str()?;
+        obop_registry::limits::is_currency_code(code).then(|| code.to_string())
+    };
+    chosen().unwrap_or_else(|| crate::DEFAULT_CURRENCY.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,20 +374,4 @@ mod tests {
             );
         }
     }
-}
-
-/// The one instance currency (D95): `set` (the operator's variable, empty when unset), else the
-/// `currency` of the instance settings when it is a code obop accepts, else
-/// [`crate::DEFAULT_CURRENCY`]. The setting is what an administrator chooses in Customize.
-pub(crate) fn currency_of(set: &str, setting: impl FnOnce() -> Option<Fields>) -> String {
-    if !set.is_empty() {
-        return set.to_string();
-    }
-    let chosen = || {
-        let row = setting()?;
-        let doc: J = serde_json::from_str(row.get("value")?.as_str()?).ok()?;
-        let code = doc.get("currency")?.as_str()?;
-        obop_registry::limits::is_currency_code(code).then(|| code.to_string())
-    };
-    chosen().unwrap_or_else(|| crate::DEFAULT_CURRENCY.to_string())
 }
