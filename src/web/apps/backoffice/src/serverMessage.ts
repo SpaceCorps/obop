@@ -436,6 +436,109 @@ const GUARD_RULES: Rule[] = [
         "The entry of this booking is reversed, but the opposite entry is not posted yet. Post it, then undo the booking.",
       ),
   ],
+  // Credit notes, their entries and the entries they take back (invoice_credit).
+  [
+    /^the lines of a credit note follow the invoice it credits/,
+    () =>
+      t(
+        "The lines of a credit note follow the invoice it credits. To change them, cancel the note and credit the invoice again.",
+      ),
+  ],
+  [
+    /^a credit note keeps the customer, currency and order/,
+    () => t("A credit note keeps the customer, currency and order of the invoice it credits."),
+  ],
+  [
+    /^the credit note no longer matches invoice (\S+); cancel it/,
+    (m) =>
+      t(
+        "The credit note no longer matches invoice {number}. Cancel it and credit the invoice again.",
+        {
+          number: m[1]!,
+        },
+      ),
+  ],
+  [
+    /^the entry of this credit note was cancelled or is gone/,
+    () =>
+      t(
+        "The entry of this credit note is cancelled or gone. Cancel the note and credit the invoice again.",
+      ),
+  ],
+  [
+    /^the entry of this credit note is posted; reverse it/,
+    () =>
+      t("The entry of this credit note is posted. Reverse it and post the opposite entry first."),
+  ],
+  [
+    /^cancel the credit note instead/,
+    () => t("Cancel the credit note instead of deleting it. That cancels its draft entry too."),
+  ],
+  [
+    /^the time invoice (\S+) billed is billed again on invoice (\S+);/,
+    (m) =>
+      t(
+        "The time that invoice {number} billed is billed again on invoice {other}. Cancel that invoice first.",
+        { number: m[1]!, other: m[2]! },
+      ),
+  ],
+  [
+    /^this entry takes back invoice (\S+) for a credit note that is not posted/,
+    (m) =>
+      t("This entry takes back invoice {number}. Post the credit note first.", { number: m[1]! }),
+  ],
+  [
+    /^the credit note of this entry was cancelled or is gone/,
+    () => t("The credit note of this entry is cancelled or gone. Cancel this entry instead."),
+  ],
+  [
+    /^credit note (\S+) does not match invoice (\S+), so its entry is not posted/,
+    (m) =>
+      t(
+        "Credit note {note} does not match invoice {number}, so its entry is not posted. Correct the books with an entry of your own.",
+        { note: m[1]!, number: m[2]! },
+      ),
+  ],
+  [
+    /^the sale of invoice (\S+) is not in the books any more/,
+    (m) =>
+      t("Invoice {number} is not in the books any more. Cancel this entry instead.", {
+        number: m[1]!,
+      }),
+  ],
+  [
+    /^post the entry of invoice (\S+) first/,
+    (m) => t("Post the entry of invoice {number} first.", { number: m[1]! }),
+  ],
+  [
+    /^this entry does not take back the entry of invoice (\S+):/,
+    (m) =>
+      t(
+        "This entry does not take back the entry of invoice {number}: its debit and credit totals differ.",
+        { number: m[1]! },
+      ),
+  ],
+  [
+    /^credit note (\S+) takes this entry back already/,
+    (m) =>
+      t(
+        "Credit note {number} takes this entry back already, so it is neither reversed nor cancelled.",
+        {
+          number: m[1]!,
+        },
+      ),
+  ],
+  [
+    /^a draft credit note takes this entry back already/,
+    () => t("A draft credit note takes this entry back already. Cancel the note first."),
+  ],
+  [
+    /^this is the entry of credit note (\S+); it cannot be cancelled/,
+    (m) =>
+      t("This is the entry of credit note {number}. It stays while the note stands.", {
+        number: m[1]!,
+      }),
+  ],
   // Bill time (time_billing.create_invoice) by a person without its groups: words, not group ids.
   [
     /^billing time needs the \S+ and \S+ groups/,

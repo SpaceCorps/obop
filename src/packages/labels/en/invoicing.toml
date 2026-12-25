@@ -10,6 +10,9 @@ label = "Customer"
 [labels.en.model.invoice.field.sale_order_id]
 label = "Sales order"
 
+[labels.en.model.invoice.field.credit_of]
+label = "Credits invoice"
+
 [labels.en.model.invoice.field.total_minor]
 label = "Total"
 

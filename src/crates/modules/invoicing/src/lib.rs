@@ -30,6 +30,15 @@ pub fn module() -> Module {
                     )
                     .reference("sale_order"),
                     F::new(
+                        "credit_of",
+                        "On a credit invoice: the invoice it credits, set when the credit is made",
+                        NoClass,
+                        false,
+                        "invoicing.user",
+                    )
+                    .reference("invoice")
+                    .readonly(),
+                    F::new(
                         "party_id",
                         "Customer party id",
                         NoClass,
@@ -158,6 +167,7 @@ pub fn module() -> Module {
                         "our_reference",
                         "their_reference",
                         "sale_order_id",
+                        "credit_of",
                     ]
                     .map(String::from)
                     .to_vec(),

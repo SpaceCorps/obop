@@ -176,7 +176,7 @@ fn it_credits_a_booked_invoice_with_a_draft_invoice_and_a_reversing_draft_move()
     assert_eq!(moves.len(), 2);
     let rev = moves.iter().find(|(id, _)| id == mid).unwrap();
     assert_eq!(rev.1["state"], json!("draft"));
-    assert_eq!(rev.1["date"], json!("2026-09-14"), "the original date");
+    assert_eq!(rev.1["date"], json!("2026-09-14"), "dated today");
     let lines_of = |m: &str| -> Vec<Row> {
         rows(&f.app, "accounting_move_line")
             .into_iter()

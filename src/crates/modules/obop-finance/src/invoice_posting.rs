@@ -119,6 +119,10 @@ pub fn module() -> Module {
                         "Answer of get: the state of the move, `missing` when it was deleted",
                     ),
                     f(
+                        "credit_of",
+                        "Answer of get, for a credit note: the id of the invoice it credits; its entry is the one made with the credit",
+                    ),
+                    f(
                         "paid_by",
                         "Answer of get, not booked: the bank transaction whose booking paid the invoice to another account than a receivable",
                     ),
@@ -334,7 +338,7 @@ fn link_row(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, Stri
 }
 
 /// The link of an invoice that is booked: the one whose entry still stands.
-fn link_of(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
+pub(crate) fn link_of(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
     match link_row(b, iid)? {
         Some(link) if entry_stands(b, &text(&link.1, "move_id"))? => Ok(Some(link)),
         _ => Ok(None),
@@ -417,6 +421,11 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
         return Err(format!(
             "the invoice is {state}; only a posted invoice (one with a number) is booked"
         ));
+    }
+    if crate::invoice_credit::link_of_note(b, &iid)?.is_some() {
+        return Err(
+            "this invoice is a credit note: its entry comes with the credit and is not booked on its own (nothing was written)".into(),
+        );
     }
     if let Some((_, link)) = link_of(b, &iid)? {
         let reversed = b
@@ -535,11 +544,8 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
         };
         lines_in.push((text(&f, "description"), amt));
     }
-    if lines_in.iter().any(|(_, v)| *v < 0) {
-        return Err(
-            "an invoice line has a negative amount; credit notes are not booked here".into(),
-        );
-    }
+    // A line with a negative amount, such as a discount, is booked on the other side of the
+    // revenue account; the invoice as a whole has to be for a positive amount.
     let total = lines_in
         .iter()
         .try_fold(0i64, |a, (_, v)| a.checked_add(*v))
@@ -586,8 +592,8 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
             } else {
                 d.clone()
             },
-            debit: 0,
-            credit: v,
+            debit: v.min(0).checked_neg().ok_or("a line amount overflows")?,
+            credit: v.max(0),
             tax_id: Some(tax_id.clone()),
             due_on: None,
         });
@@ -626,7 +632,7 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
 }
 
 /// The name of the closed accounting period that holds `date`, if any.
-fn closed_period(b: &dyn Backend, date: &str) -> Option<String> {
+pub(crate) fn closed_period(b: &dyn Backend, date: &str) -> Option<String> {
     let periods = b.list("accounting_period").ok()?;
     periods
         .iter()
@@ -863,7 +869,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     if i.date.is_empty()
         && invoice_of(&*b, &i.invoice).is_ok_and(|(_, f)| text(&f, "issue_date").is_empty())
     {
-        i.date = today(env.d);
+        i.date = env.d.today();
     }
     plan_in(&*b, &i, "posted", &env.d.currency())
 }
@@ -918,7 +924,7 @@ fn write(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, String> {
 
 /// The person who posted, with the `accounting.user` group the booking settings lend for the
 /// write of the entry (booking on post).
-fn booker(who: &Principal) -> Principal {
+pub(crate) fn booker(who: &Principal) -> Principal {
     let a = Actor::of(who);
     let mut groups: Vec<&str> = a.groups.iter().map(String::as_str).collect();
     groups.push(GROUP);
@@ -1151,7 +1157,16 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             let b = st.backend();
             let (iid, _) = invoice_of(&*b, &key)?;
             let mut out = vec![("id", Value::text(&iid)), ("invoice_id", Value::text(&iid))];
-            let row = link_row(&*b, &iid)?;
+            // A credit note's entry is the one made with the credit.
+            let credit = crate::invoice_credit::link_of_note(&*b, &iid)?;
+            let row = link_row(&*b, &iid)?.or_else(|| {
+                credit
+                    .clone()
+                    .filter(|(_, l)| !text(l, "move_id").is_empty())
+            });
+            if let Some((_, l)) = &credit {
+                out.push(("credit_of", Value::text(&text(l, "original_id"))));
+            }
             let mid = row
                 .as_ref()
                 .map(|(_, l)| text(l, "move_id"))
@@ -1173,7 +1188,10 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                     ("move_number", Value::text(&field("number"))),
                 ]);
             }
-            if !booked && let Some(line) = paid_elsewhere(&*b, &iid, "")? {
+            if !booked
+                && credit.is_none()
+                && let Some(line) = paid_elsewhere(&*b, &iid, "")?
+            {
                 out.push(("paid_by", Value::text(&line)));
             }
             Ok(Value::Map(
@@ -1323,6 +1341,10 @@ fn booking_for(d: &Dispatcher, b: &dyn Backend, input: &Value) -> Result<Option<
     if !d.has_model("accounting_move") {
         return Ok(None);
     }
+    // A credit note has the entry made with its credit.
+    if crate::invoice_credit::link_of_note(b, &id)?.is_some() {
+        return Ok(None);
+    }
     let Some(i) = on_post_input(b)? else {
         return Ok(None);
     };
@@ -1342,22 +1364,12 @@ fn booking_for(d: &Dispatcher, b: &dyn Backend, input: &Value) -> Result<Option<
             .map(|f| text(&f, "issue_date"))
             .unwrap_or_default(),
     };
-    let date = if issued.is_empty() { today(d) } else { issued };
+    let date = if issued.is_empty() { d.today() } else { issued };
     Ok(Some(Input {
         invoice: id,
         date,
         ..i
     }))
-}
-
-/// Today in the platform zone, `YYYY-MM-DD`.
-fn today(d: &Dispatcher) -> String {
-    let micros = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |t| t.as_micros() as i64);
-    obop_values::Instant::from_micros(micros)
-        .map(|at| d.zones().today(at))
-        .unwrap_or_else(|| crate::sie::iso(crate::sie::today()))
 }
 
 /// After a post (or an update that posted): book the invoice if it is now posted and has no move.

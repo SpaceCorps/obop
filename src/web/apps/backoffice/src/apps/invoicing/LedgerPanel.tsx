@@ -25,6 +25,8 @@ type Link = {
   move_number?: string;
   /** Not booked: the bank transaction that paid the invoice to another account. */
   paid_by?: string;
+  /** A credit note: the invoice it credits. Its entry is made with the credit, not booked here. */
+  credit_of?: string;
 };
 
 export function LedgerPanel({ row, busy }: RecordExtProps) {
@@ -108,9 +110,11 @@ export function LedgerPanel({ row, busy }: RecordExtProps) {
       <Notice
         tone={gone ? "warning" : "info"}
         action={
-          <Button size="sm" loading={running} disabled={busy} onClick={() => void book()}>
-            {t("Book to ledger")}
-          </Button>
+          link?.credit_of ? undefined : (
+            <Button size="sm" loading={running} disabled={busy} onClick={() => void book()}>
+              {t("Book to ledger")}
+            </Button>
+          )
         }
       >
         {gone === "cancelled"

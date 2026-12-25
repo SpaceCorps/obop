@@ -380,6 +380,18 @@ pub(crate) fn check_ref_filters(
     after: &Fields,
     changed: Option<&Fields>,
 ) -> R<()> {
+    check_ref_filters_but(cx, def, after, changed, &[])
+}
+
+/// As [`check_ref_filters`], but a reference in `kept`, as `(model, id)`, is not held to its
+/// filter (`Dispatcher::create_copy_checked`).
+pub(crate) fn check_ref_filters_but(
+    cx: &FillCtx<'_>,
+    def: &ModelDef,
+    after: &Fields,
+    changed: Option<&Fields>,
+    kept: &[(&str, &str)],
+) -> R<()> {
     for fd in &def.fields {
         let Some(rf) = fd.hints.as_ref().and_then(|h| h.ref_filter.as_ref()) else {
             continue;
@@ -397,6 +409,9 @@ pub(crate) fn check_ref_filters(
             continue;
         }
         let Some(to) = fd.kind.target() else { continue };
+        if kept.iter().any(|(m, i)| *m == to && *i == id.as_str()) {
+            continue;
+        }
         let Some(target) = (cx.look)(to) else {
             continue;
         };

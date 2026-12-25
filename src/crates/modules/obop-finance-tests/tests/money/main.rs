@@ -2,5 +2,6 @@
 //! credit notes, orders, bank matching and time billing. One binary, so that it links once.
 
 mod booking;
+mod credit;
 mod currency;
 mod support;

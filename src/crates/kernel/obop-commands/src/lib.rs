@@ -1531,6 +1531,13 @@ impl Dispatcher {
         *self.zones.write().unwrap() = Arc::new(zones);
     }
 
+    /// Today in the platform zone (`YYYY-MM-DD`), by the clock of the dispatcher.
+    pub fn today(&self) -> String {
+        obop_values::Instant::from_micros(self.now_micros())
+            .map(|at| self.zones().today(at))
+            .unwrap_or_default()
+    }
+
     /// The time zone settings in force.
     pub fn zones(&self) -> Arc<obop_values::Zones> {
         self.zones.read().unwrap().clone()

@@ -609,7 +609,7 @@ fn an_invoice_without_an_issue_date_is_booked_on_today() {
         .find(|(id, _)| json!(id) == link["move_id"])
         .unwrap()
         .1;
-    let today = obop_finance::sie::iso(obop_finance::sie::today());
+    let today = "2026-09-14"; // by the clock of the app, as `$today` is
     assert_eq!(mv["date"], json!(today));
     // The invoice carries the same date as its entry.
     let got = call(&f.app, &admin(), "invoice.get", json!({"id": inv})).unwrap();
@@ -687,7 +687,7 @@ fn create_move_books_an_invoice_without_an_issue_date_on_today_when_no_date_is_g
         .1;
     assert_eq!(
         mv["date"],
-        json!(obop_finance::sie::iso(obop_finance::sie::today()))
+        json!("2026-09-14") // by the clock of the app
     );
     let got = call(&f.app, &admin(), "invoice.get", json!({"id": inv})).unwrap();
     assert_eq!(got["issue_date"], mv["date"]);

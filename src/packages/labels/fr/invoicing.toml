@@ -14,6 +14,10 @@ message = "Une facture validée ne peut pas être modifiée."
 label = "Commande client"
 description = "Identifiant de la commande client d’origine"
 
+[labels.fr.model.invoice.field.credit_of]
+label = "Facture créditée"
+description = "Sur un avoir : la facture qu’il crédite, renseignée à la création de l’avoir"
+
 [labels.fr.model.invoice.field.state]
 label = "Statut"
 description = "Cycle de vie : brouillon, validée ou annulée"

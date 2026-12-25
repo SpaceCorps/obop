@@ -547,7 +547,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. Refused when the move is posted (reverse it), the line is reconciled or the move is in a closed period. dry_run writes nothing; an agent may only dry-run */
+        /** Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. A move that was reversed and whose opposite entry is posted stays as it is. Refused when the move is posted (reverse it and post the opposite entry first), the line is reconciled or a draft move is in a closed period. dry_run writes nothing; an agent may only dry-run */
         post: operations["bank_matching.unbook"];
         delete?: never;
         options?: never;
@@ -6514,6 +6514,8 @@ export interface components {
         };
         /** @description A customer invoice; no action takes a posted invoice back to draft or cancels it */
         invoice: {
+            /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+            credit_of?: string;
             /** @description ISO 4217 currency code */
             currency?: string;
             /**
@@ -15712,6 +15714,8 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                        credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
                         /**
@@ -15946,6 +15950,8 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                        credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
                         /**
@@ -16153,6 +16159,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                    credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
                     /**
@@ -16705,6 +16713,8 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                    credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
                     /**
