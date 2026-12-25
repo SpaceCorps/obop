@@ -508,11 +508,13 @@ fn every_bundled_package_installs_and_every_model_and_action_works() {
                 call(&app, &user, &cmd, by_id(&rec)).unwrap();
                 assert_eq!(state_of(&app, name, &rec), a.to, "{cmd}");
                 assert!(call(&app, &user, &cmd, by_id(&rec)).is_err(), "{cmd} twice");
-                // Agents may only propose an action that needs approval.
+                // Agents may only propose an action that needs approval, or one that compares a
+                // value they are not shown (D40 amendment).
                 let bot = Principal::agent("bot", &group_refs, &group_refs);
                 let again = mk.fresh(name, from);
                 let r = call(&app, &bot, &cmd, by_id(&again));
-                if a.approval {
+                let hidden = ["hr_leave_request.request", "pos_order.pay"];
+                if a.approval || hidden.contains(&cmd.as_str()) {
                     assert!(
                         matches!(r, Err(CallError::ApprovalRequired { .. })),
                         "{cmd}"

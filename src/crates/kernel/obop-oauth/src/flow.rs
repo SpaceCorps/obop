@@ -596,7 +596,8 @@ impl OAuth {
             rec["pre_user"] = J::from(name);
             rec["pre_epoch"] = epoch.map_or(J::Null, J::from);
         }
-        match self.auth.login_step(username, password) {
+        // Counted and gated by the client's address, as the other sign-in routes are.
+        match self.auth.login_step_from(ip, username, password) {
             Ok(out) => self.after_login(id, &mut rec, out),
             // A refused read of the account is no wrong password: no attempt is spent, and the
             // page says to try again (D74, N22).

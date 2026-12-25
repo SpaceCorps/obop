@@ -1812,7 +1812,7 @@
                 }
               }
             },
-            "description": "Too many sign-ups from this address in an hour. Try again after the seconds in Retry-After.",
+            "description": "Too many sign-ups from this address. In an hour: try again after the seconds in Retry-After. In a minute or at once, with the wrong sign-ins of the address: try again in a minute, no Retry-After.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds until the sign-up may be tried again.",

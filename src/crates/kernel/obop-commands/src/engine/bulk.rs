@@ -30,6 +30,7 @@
 use super::access::{Gate, creator_blocked};
 use super::crud::{check_fields, default_governed, own_default, system_error, to_fields};
 use super::effects::lookup_fn;
+use super::replay;
 use super::seq;
 use super::unit::{Mark, R, Unit};
 use super::{Actor, Engine};
@@ -132,7 +133,7 @@ fn import_row(
             Ok(Outcome::Existing(id))
         }
         Mapped::No { stale } => {
-            let id = create_row(eng, def, look, actor, unit, row).map_err(|e| (None, e))?;
+            let id = guarded_row(eng, def, look, actor, unit, row).map_err(|e| (None, e))?;
             let entry = import_map::entry_id(def.name, k.system, k.table, k.id);
             if stale {
                 // The record of the old entry was deleted: the entry is replaced.
@@ -352,6 +353,7 @@ pub(super) fn incoming_with(
 }
 
 fn fingerprint(model: &str, mode: Mode, m: &BTreeMap<String, Value>) -> String {
+    let m = crate::remask::sent(m);
     let payload = match (m.get("rows"), m.get("csv")) {
         (Some(rows), _) if !matches!(rows, Value::Null) => format!("rows\n{}", rows.to_json()),
         (_, Some(Value::Text(t))) => format!("csv\n{t}"),
@@ -407,14 +409,61 @@ pub fn has_stored_answer(
         return false;
     };
     stored.get("expires_at").and_then(J::as_u64).unwrap_or(0) > now
-        && stored.get("fingerprint").and_then(J::as_str)
-            == Some(fingerprint(model, mode, m).as_str())
+        && answers(
+            &stored,
+            &fingerprint(model, mode, m),
+            crate::remask::put_back(m),
+        )
+}
+
+/// Whether the stored answer `stored` is the answer of a call with the fingerprint `fp` (what was
+/// sent) whose tokens stood for `put_back`. A call that put nothing back is told by what it sent.
+pub(super) fn answers(stored: &Fields, fp: &str, put_back: Option<&str>) -> bool {
+    stored.get("fingerprint").and_then(J::as_str) == Some(fp)
+        && put_back.is_none_or(|d| stored.get("put_back").and_then(J::as_str) == Some(d))
 }
 
 pub(super) fn idempotency_id(model: &str, actor: &Actor, key: &str) -> String {
     let mut h = Sha256::new();
     h.update(format!("{model}\0{}\0{key}", actor.id).as_bytes());
     hex(&h.finalize())
+}
+
+/// One row of `bulk_create`: the guard of `create` first (`replay`), with the row as the input of
+/// that command, so a row is refused where the create of it by itself would be; then the row.
+fn guarded_row(
+    eng: &Engine,
+    def: &Arc<ModelDef>,
+    look: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    actor: &Actor,
+    unit: &mut Unit<'_>,
+    row: &BTreeMap<String, Value>,
+) -> R<String> {
+    let Some(replay) = replay::current() else {
+        return create_row(eng, def, look, actor, unit, row);
+    };
+    refuse_unsettable(def, row)?;
+    let v = replay.guard("create", &Value::Map(row.clone()))?;
+    match super::upsert::verdict(v, actor, &format!("{}.create", def.name))? {
+        Some(Value::Map(m)) => create_row(eng, def, look, actor, unit, &m),
+        Some(_) => Err("a row must be an object".into()),
+        None => create_row(eng, def, look, actor, unit, row),
+    }
+}
+
+/// What no bulk write takes from a row, said before anything else looks at it.
+fn refuse_unsettable(def: &ModelDef, row: &BTreeMap<String, Value>) -> R<()> {
+    if row.contains_key("id") {
+        return Err("id is assigned by the system and cannot be set".into());
+    }
+    for f in &def.fields {
+        if matches!(f.kind, FieldKind::Image(_) | FieldKind::File(_))
+            && !matches!(row.get(f.name), None | Some(Value::Null))
+        {
+            return Err(blob_error(def, f.name));
+        }
+    }
+    Ok(())
 }
 
 /// One row, checked and added to `unit` exactly as `create` does it.
@@ -426,16 +475,7 @@ pub(super) fn create_row(
     unit: &mut Unit<'_>,
     row: &BTreeMap<String, Value>,
 ) -> R<String> {
-    if row.contains_key("id") {
-        return Err("id is assigned by the system and cannot be set".into());
-    }
-    for f in &def.fields {
-        if matches!(f.kind, FieldKind::Image(_) | FieldKind::File(_))
-            && !matches!(row.get(f.name), None | Some(Value::Null))
-        {
-            return Err(blob_error(def, f.name));
-        }
-    }
+    refuse_unsettable(def, row)?;
     let mut row = Value::Map(row.clone());
     // Governed fields start at their first option, as the guard of `create` decides.
     if let Some(g) = create_guard(def) {
@@ -485,7 +525,7 @@ pub(super) fn create_row(
     }
     let id = unit.new_id(def)?;
     unit.insert(def.name, &id, f)?;
-    seq::check_unique_keys(unit, look, &[(def.name.to_string(), id.clone())])?;
+    seq::check_unique_keys(unit, look, actor, &[(def.name.to_string(), id.clone())])?;
     Ok(id)
 }
 
@@ -538,6 +578,12 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
             ));
         }
     };
+    // A `create` that a module wrapped or wrote by hand holds rules that no row here would meet.
+    if let Some(why) =
+        replay::current().and_then(|r| r.refusal(def.name, "bulk_create", &["create"]))
+    {
+        return Err(why);
+    }
     let (rows, from_csv) = incoming(def, m)?;
     let source = import_map::parse_source(m.get("source"), rows.len())?;
     let on_existing_error = match (m.get("on_existing"), &source) {
@@ -560,10 +606,8 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
         && let Some(stored) = eng.backend().get(IDEMPOTENCY_TABLE, id)?
         && stored.get("expires_at").and_then(J::as_u64).unwrap_or(0) > now_secs(eng)
     {
-        if stored.get("fingerprint").and_then(J::as_str) != Some(fp.as_str()) {
-            return Err(
-                "this idempotency_key was already used for a different request; use a new key for different rows".into(),
-            );
+        if !answers(&stored, &fp, crate::remask::put_back(m)) {
+            return Err(crate::remask::KEY_USED.into());
         }
         let mut first: J = stored
             .get("result")
@@ -633,7 +677,7 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
                 },
                 &mut used,
             ),
-            (Ok(f), ..) => create_row(eng, def, &look, &actor, &mut unit, f)
+            (Ok(f), ..) => guarded_row(eng, def, &look, &actor, &mut unit, f)
                 .map(Outcome::Created)
                 .map_err(|e| (None, e)),
         };
@@ -767,7 +811,11 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
         if let Some(id) = &idem {
             let mut rec = Fields::new();
             rec.insert("fingerprint".into(), J::from(fp));
-            rec.insert("result".into(), J::from(answer.to_json().to_string()));
+            if let Some(d) = crate::remask::put_back(m) {
+                rec.insert("put_back".into(), J::from(d));
+            }
+            let kept = crate::remask::kept(m, &answer).to_json().to_string();
+            rec.insert("result".into(), J::from(kept));
             rec.insert(
                 "expires_at".into(),
                 J::from(now_secs(eng) + IDEMPOTENCY_SECS),

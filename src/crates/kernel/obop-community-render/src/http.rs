@@ -17,6 +17,9 @@ pub struct Req {
     /// Header names lower-cased.
     pub headers: HashMap<String, String>,
     pub body: Vec<u8>,
+    /// The network address that sign-in attempts are counted for, as the host worked it out;
+    /// empty for a request that did not come over a socket, which has no limit of its own.
+    pub source: String,
 }
 
 impl Req {

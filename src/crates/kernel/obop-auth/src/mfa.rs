@@ -324,18 +324,22 @@ impl Auth {
     ) -> Result<(bool, Epoch), String> {
         use argon2::password_hash::{PasswordVerifier, phc::PasswordHash};
         let stored = self.backend.get("auth_user", name)?.map(J::Object);
-        let dummy = self
-            .hash_password("dummy-password-for-timing")
-            .unwrap_or_default();
-        let hash = stored
+        let dummy = self.dummy_hash.get_or_init(|| {
+            self.hash_password("dummy-password-for-timing")
+                .unwrap_or_default()
+        });
+        let real = stored
             .as_ref()
-            .and_then(|u| u["password_hash"].as_str().map(String::from))
-            .unwrap_or(dummy);
+            .and_then(|u| u["password_hash"].as_str().map(String::from));
+        // A name with no account, or an account with no password (made by the open sign-in),
+        // is checked against the dummy hash for the time it takes and refused whatever it says.
+        let has_password = real.is_some();
+        let hash = real.unwrap_or_else(|| dummy.clone());
         let ok = hash
             .parse::<PasswordHash>()
             .is_ok_and(|h| self.hasher.verify_password(password.as_bytes(), &h).is_ok());
         let epoch = stored.as_ref().and_then(epoch_of);
-        Ok((ok && stored.is_some(), epoch))
+        Ok((ok && has_password, epoch))
     }
 
     /// Check a TOTP code or a recovery code for `name`. Consumes what it accepts (the step, or

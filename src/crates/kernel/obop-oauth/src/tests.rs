@@ -1162,3 +1162,30 @@ fn round_trip_rotation_and_reuse_on_postgres() {
         "invalid_grant"
     );
 }
+
+#[test]
+fn the_password_step_counts_wrong_tries_by_address() {
+    let r = rig();
+    let c = r.client();
+    let sign_in = |from: &str, user: &str, password: &str| {
+        let v =
+            r.o.validate_authorize(BASE, &r.params(&c, REDIRECT))
+                .unwrap();
+        let (id, binder) = r.o.begin(&v, from, "en").unwrap();
+        let csrf = r.o.view_plain(&id, &binder).unwrap().csrf;
+        r.o.login(&id, &binder, &csrf, from, user, password)
+            .unwrap()
+    };
+    for i in 0..20 {
+        assert_eq!(
+            sign_in("192.0.2.7", &format!("nobody{i}"), "wrong wrong wrong"),
+            LoginOut::Failed("err.login")
+        );
+    }
+    // The address is out of tries, as at the other sign-in routes; another one is not.
+    assert_eq!(
+        sign_in("192.0.2.7", "ada", PW),
+        LoginOut::Failed("err.locked")
+    );
+    assert_eq!(sign_in("192.0.2.8", "ada", PW), LoginOut::Consent);
+}

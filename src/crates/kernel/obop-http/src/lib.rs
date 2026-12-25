@@ -722,17 +722,22 @@ fn spa_with_json_api_404(dir: &str, state: &HttpState) -> Router {
     })
 }
 
-async fn login(State(s): Shared, Json(body): Json<J>) -> Response {
-    blocking(move || login_blocking(s, body)).await
+async fn login(
+    State(s): Shared,
+    parts: axum::http::request::Parts,
+    Json(body): Json<J>,
+) -> Response {
+    let source = sso::source_of(&s, &parts);
+    blocking(move || login_blocking(s, &source, body)).await
 }
 
-fn login_blocking(s: Arc<HttpState>, body: J) -> Response {
+fn login_blocking(s: Arc<HttpState>, source: &str, body: J) -> Response {
     let (u, p) = (
         body["username"].as_str().unwrap_or(""),
         body["password"].as_str().unwrap_or(""),
     );
     s.shared.maybe_purge();
-    match s.auth.login_step(u, p) {
+    match s.auth.login_step_from(source, u, p) {
         Ok(out) => mfa::outcome(Some(&*s.auth), out),
         Err(e) if e.contains("too many") => {
             (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error": e}))).into_response()
@@ -1224,6 +1229,12 @@ pub async fn serve_on(
 /// What the control-plane routes need from the platform (implemented by `obop-platform`).
 pub trait PlatformApi: Send + Sync {
     fn signup(&self, email: &str, password: &str) -> Result<String, String>;
+    /// [`PlatformApi::signup`] from the client at network address `source` (an IPv6 address by
+    /// its /64; empty when the call did not come over a socket), which the accounts limit as they
+    /// do a sign-in: a sign-up costs password hashes.
+    fn signup_from(&self, _source: &str, email: &str, password: &str) -> Result<String, String> {
+        self.signup(email, password)
+    }
     /// Whether the address of a client is read from the header of a proxy in front of the
     /// control plane (`--trust-proxy`), as for every other limit (`addr::client_address`).
     fn trust_proxy(&self) -> bool {
@@ -1249,6 +1260,17 @@ pub trait PlatformApi: Send + Sync {
                 mfa_enrolment_required: false,
                 password_change_required: false,
             })
+    }
+    /// [`PlatformApi::login_step`] from the client at network address `source` (an IPv6 address
+    /// by its /64; empty when the call did not come over a socket), which the accounts limit as
+    /// they do for an instance.
+    fn login_step_from(
+        &self,
+        _source: &str,
+        email: &str,
+        password: &str,
+    ) -> Result<obop_commands::LoginOutcome, String> {
+        self.login_step(email, password)
     }
     /// The authenticator behind the accounts, for the optional two-factor routes (D53).
     fn authenticator(&self) -> Option<Arc<dyn Authenticator>> {
@@ -1673,21 +1695,27 @@ fn p_signup_blocking(api: Arc<dyn PlatformApi>, client: &str, b: J) -> Response 
     if let Err(wait) = api.signup_allowed(client) {
         return too_many_signups(wait);
     }
-    match api.signup(
+    match api.signup_from(
+        &sso::source_bucket(client),
         b["email"].as_str().unwrap_or(""),
         b["password"].as_str().unwrap_or(""),
     ) {
         Ok(t) => Json(json!({"token": t})).into_response(),
+        // The gate of the sign-in, not the hourly limit above: it is open again within a minute.
+        Err(e) if e.starts_with("too many") => err(StatusCode::TOO_MANY_REQUESTS, e),
         Err(e) => err(StatusCode::BAD_REQUEST, e),
     }
 }
 
-async fn p_login(State(api): Api, Json(b): Json<J>) -> Response {
-    blocking(move || p_login_blocking(api, b)).await
+async fn p_login(State(api): Api, parts: axum::http::request::Parts, Json(b): Json<J>) -> Response {
+    let client = addr::client_address(api.trust_proxy(), &parts.headers, &parts.extensions);
+    let source = sso::source_bucket(&client);
+    blocking(move || p_login_blocking(api, &source, b)).await
 }
 
-fn p_login_blocking(api: Arc<dyn PlatformApi>, b: J) -> Response {
-    match api.login_step(
+fn p_login_blocking(api: Arc<dyn PlatformApi>, source: &str, b: J) -> Response {
+    match api.login_step_from(
+        source,
         b["email"].as_str().unwrap_or(""),
         b["password"].as_str().unwrap_or(""),
     ) {
