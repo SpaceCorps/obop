@@ -1132,11 +1132,14 @@ impl Site {
             return fail(self, ctx, errors);
         }
 
-        // One order per idempotency key, even when two submits race.
+        // One order per idempotency key, even when two submits race. The key is the browser's,
+        // not the address's: a phone that changes network between the first try and the second
+        // gets the same order. The token is the one the form check matched with the cookie, so
+        // nobody else can be sent to that order's page.
         let idem = form.get("idem");
         let idem_key =
             (idem.len() >= 16 && idem.len() <= 64 && idem.chars().all(|c| c.is_ascii_hexdigit()))
-                .then(|| sha256_hex(&format!("idem:{src}:{idem}")));
+                .then(|| sha256_hex(&format!("idem:{}:{idem}", form.get("csrf"))));
         let token = random_token();
         // The key this request really took: only that one is given back when no order is placed.
         let mut held: Option<String> = None;

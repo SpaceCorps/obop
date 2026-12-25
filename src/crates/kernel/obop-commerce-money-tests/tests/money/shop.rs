@@ -504,3 +504,35 @@ impl Env {
         )
     }
 }
+
+/// A phone that changes network between the first try and the second sends the same form from
+/// another address: it is still one order, and the second try is sent to it.
+#[test]
+fn a_form_sent_again_from_another_address_makes_no_second_order() {
+    let e = env("manual");
+    let before = e.stock("stoneware-teapot");
+    let listing = e.listing("stoneware-teapot");
+    let ship = e.standard();
+    let form: Vec<(&str, &str)> = vec![
+        ("customer_name", "Test Buyer"),
+        ("customer_email", "again@example.test"),
+        ("shipping_address", "1 Example Street\n00000 Testville"),
+        ("idem", "00000000000000000000000000000abc"),
+        ("shipping_method_id", &ship),
+        ("payment_method", "manual"),
+        ("id", &listing),
+        ("qty", "1"),
+    ];
+    let first = e.post("/shop/checkout", &form, "203.0.113.7");
+    assert_eq!(first.status, 303, "{}", first.body_str());
+    let second = e.post("/shop/checkout", &form, "198.51.100.9");
+    let to = |r: &Resp| {
+        r.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!((second.status, to(&second)), (303, to(&first)));
+    assert_eq!(e.orders().len(), 1);
+    assert_eq!(e.stock("stoneware-teapot"), before - 1);
+}
