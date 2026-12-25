@@ -1882,6 +1882,41 @@ What a first sign-in does: the token must not be a guest's (`idp`, `acct` or `#E
 - The flow cookies are not `__Host-` prefixed, so a sibling sub-domain that can set cookies for the host could toss one (ISSUES N11).
 - Not tried against a real tenant, a real directory, Safari, Firefox or a phone. The six translations of the button and its messages are machine-drafted.
 
+## Sign in with Google (D125, PROPOSED)
+
+**Status: PROPOSED, built, tested against a stand-in only, never run against Google.** It signs in to the back office the people whose accounts an administrator connected. It creates no account and gives no permission. Microsoft sign-in (below and above) is unaffected; both can be on.
+
+**Before you start.** Set `OBOP_SECRET_KEY` (the client secret is sealed under it) and `OBOP_PUBLIC_URL` (the address people type; the redirect address is made from it).
+
+**1. In the Google Cloud console** (check each step in your own project):
+
+- Create a project or use one you have. Under the OAuth consent screen, choose the audience **Internal** if everyone who signs in is in your Google Workspace, else **External**.
+- Create a client: **Credentials, Create credentials, OAuth client ID**, application type **Web application**. Under **Authorised redirect URIs** add `<OBOP_PUBLIC_URL>/api/auth/oidc/callback`, exactly, for example `https://erp.example.com/api/auth/oidc/callback`.
+- Copy the **client ID** (it ends in `.apps.googleusercontent.com`) and the **client secret**. obop asks only for the scopes `openid` and `email`.
+
+**2. In obop** (an administrator; agents may not): Customize, Security, "Sign in with Google", "Set up Google sign-in". Paste the client ID and the secret. "Allowed domains" is optional: with a domain there, only accounts of that Google Workspace can sign in. The redirect address with a Copy button is shown in the same dialog. From a shell:
+
+```bash
+echo '<client secret>' | obop admin sso google configure --client-id <ID>.apps.googleusercontent.com --domains example.com --secret-stdin --db postgres://...
+obop admin sso google status --db postgres://...
+```
+
+The button "Sign in with Google" appears on the sign-in page once it is on.
+
+**3. Connect people.** In People, the column "Google" says "Not connected", "Waiting for first sign-in" or the connected address. Click it, type the person's Google Workspace or Gmail address and choose "Connect" (`obop admin sso google bind alice alice@example.com`, or `POST /api/user_account/bind_google` with `{"id","email"}`). The person signs in with the Google button within 14 days; that first sign-in ties the account to that one Google account.
+
+- A new person: add them in People (the temporary password need not be passed on), then connect them. If they never changed that password, it is removed at their first Google sign-in: they sign in with Google only. To give them a password, use "Reset password".
+- **Your own account, or another administrator's:** turn on an authenticator app or a passkey first, and choose your own password. An administrator without both is refused, and the security log says why.
+- A person with a second factor is still asked for it after Google.
+- An account that signs in with Microsoft only cannot use Google.
+- The agent tokens of a connected account end after 90 days (the ones it has get that end at the first sign-in).
+
+**If someone cannot sign in**, the security log (`oidc_refused`, the note begins "Google:") says why. The browser only ever gets one general sentence.
+
+**Turning it off.** The switch or "Remove" in the same section asks first and says how many people have no password. An administrator whose own account has no password cannot turn it off. Removing a person's connection ("Disconnect") ends their sessions; give a person without a password a temporary one with "Reset password".
+
+**Not built.** The sign-in pages of mobile apps and of MCP clients, the phone host app, and accounts made at a first sign-in.
+
 ## Service accounts and their keys (D102, PROPOSED)
 
 A service account is a caller that is a machine: a build job, a partner's server, a dashboard that reads on a schedule. It has permission groups and keys that end. It has no password, no second factor, no passkey, no Microsoft binding and no session, so it has nothing to sign in with and nothing a stranger can lock out. Its id in the logs is `service:<name>`.
@@ -2174,6 +2209,7 @@ Before the change all turns ran at once, so the last of the fifty had its answer
 - **Backups off the host:** scheduled backups, retention and a directory sink exist (D73); an S3-compatible sink is not built (run your own uploader with object lock and drill from the copy), asymmetric keys (a server that cannot read its own backups) are not built, and a restore is one transaction (no resumable chunked restore above 10 GB). Nothing about WAL archiving, point-in-time recovery or encryption at rest has been run against the Sliplane service or a managed PostgreSQL.
 - **The cost of a write by the size of the model.** The uniqueness check of D57 (`unique`, `unique_with`) looks its key up through the unique index of the rule, so a create in a model with such rules costs the same with 50,000 records stored as with 2,500 (SQLite, debug build: 1.96 and 1.72 ms for one create, and 50,000 rows by `bulk_create` in 6.9 s where it took 2,558 s; PostgreSQL: the server fetched 21 rows through its indexes for a seed of 5,000 rows where it fetched 20,710,441; ISSUES M8, DECISIONS D57). Where an index could not be created because the data already holds duplicates, the answer is the same and the check scans. Three paths still read a whole model per call: reading a record that has a computed total over its children, an action effect that loops over or matches records, and a delete (the search for records that refer to it); they cost the size of that model (ISSUES K34, K35, not measured). On PostgreSQL the time of a `bulk_create` is the latency to the server times one statement per row and rule (ISSUES K36). None of this was measured in a release build against PostgreSQL, or against a server that is not a container on the same machine. The commands that print each figure are at the end of the D57 amendment in docs/DECISIONS.md.
 - **Sign in with Microsoft** (D91, with its phone leg) has run against a stand-in for Entra only, never against a real tenant, directory or phone.
+- **Sign in with Google** (D125) has run against a stand-in for Google only, never against Google.
 - **Instances created before D53** have no `OBOP_SECRET_KEY` unless an operator set one; without it a generated key lives in their database.
 - **Migrations** of the core exist for the two steps above, each with a ledger row and a checksum (D73); a newer version of a package migrates its records only through the `[[migration]]` steps it declares (D63), each with a ledger row. The DDL component, the live-catalogue comparison of `migrate verify`, the check that binary N-1 serves schema N, and the history/freeze/chain/guard checks of the drill wait for D75 to D77.
 - **Updating from inside** has run against the fake provisioner and a loopback control plane, not against live Sliplane; the release feed is not checked against a signature yet: the signing and the check are built, no release key is pinned (H7).

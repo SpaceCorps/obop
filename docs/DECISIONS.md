@@ -281,6 +281,7 @@ Interpretations, all RATIFIED (I-1 by OR-14, I-2 and I-4 by OR-9, I-3 by OR-8):
 | D118 | The assistant's engine for many people: places for the whole instance and a fair queue, less sent to the model, whole answers about long lists, a name of its own | PROPOSED (2026-12-24, from the engineering rows of `docs/ISSUES.md` section Z; written with the branch `feat/agent-depth`; no owner ruling); two-way door | At most `OBOP_AI_TURNS` (32) turns at once in an instance; the next place goes to the waiting person with the fewest turns running; 30 seconds of waiting, then `busy` with nothing stored. A turn waits for the model on a thread of its own and not on one that ordinary requests need. The model gets the tools in few words, or looks them up, and the provider may keep the repeated part (`OBOP_AI_PROMPT_CACHE`); a list is a page that says how many there are in all. The assistant acts as `{person}/assistant`, apart from the person's agent tokens; its settings have a row and a command (`ai.configure`) of their own |
 | D119 | A person can stop the assistant's turn: `ai.stop` | PROPOSED (2026-12-24, an engineering proposal written with the branch `feat/ai-panel-gaps`; no ruling recorded); two-way door | A turn is one request of up to two minutes. `ai.stop` marks the turn of a chat in the shared store; the process that runs it ends it before its next call of the model or within a quarter of a second while it waits for one. Tools that run are finished, and what was changed stays and is said |
 | D121 | A new version takes a name: the built-in module has it, and a package or a customer's module of that name is held back and says so | PROPOSED (2026-12-24, written with the branch `test/ai-upgrade`; no owner ruling); two-way door, nothing stored is changed | A package whose id or model name a new version took is not loaded, nor is what needs it; both say why and what to do, in the log and on Customize > Modules. A customer's own build with such a module is refused by every command before the database is opened. The assistant lists only rows it wrote |
+| D125 | Sign in with Google on an instance: a second provider beside Microsoft, for accounts an administrator connects | PROPOSED (2026-12-25, written with the branch `feat/google-signin` after the owner asked for it on the People page; no ruling on the design); two-way door (two new record kinds, both removed with the feature); built and tested against a stand-in only, never against Google | An administrator sets one Google OAuth client and connects an account to a person's address; the first verified sign-in pins Google's `sub`. No account is made and none is matched by name. A temporary password nobody changed is removed at that first sign-in |
 
 Record D98 (2026-11-28) is the design record of customer native builds and the build of its first package, C1: the `obop` crate becomes a library with a one-line binary and nothing else changes. The owner ratified it as written the same day (OR-41, a choice in chat relayed by the session that started the work; not a quotation). It amends D11 by a dated note in that record and changes the X5 row of ARCHITECTURE.md 9.1. C2 (the trait and the builder) is built in pull request 172 and C3 (optional modules) in pull request 185; C4 (the test kit, the fixture and the guide) is built in pull request 198. It adds no owner question to section 8.
 
@@ -2408,6 +2409,33 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 **Tests.** `crates/obop/tests/upgrade.rs` starts this program on stored databases of 0.2.3 (`testdata/upgrade`), one of them with three such packages; `a_package_whose_id_a_new_version_took_is_not_loaded_and_is_told_the_way_out` and `a_package_that_needs_one_that_is_not_loaded_is_held_back_and_says_why` (`obop-pkg/src/installer.rs`); `a_name_that_a_new_version_took_is_refused_with_the_way_out` and `a_module_with_a_name_of_obops_own_is_refused_by_every_command_before_anything_runs` (`crates/obop/tests/native_build.rs`); `rows_of_an_older_package_are_not_shown_as_chats` (`crates/obop/tests/identity/ai_tests.rs`); `serverMessage.test.ts` and `modules/status.test.ts` in the back office.
 
 **Open items.** (O1) No command moves a package to another id: the steps are done by hand and need the version of before. (O2) Nothing warns before the update that a name is about to be taken; the names are listed in the upgrade notes.
+
+#### D125 Sign in with Google on an instance: a second provider, for accounts an administrator connects
+**Status** PROPOSED (2026-12-25, an engineering proposal written with the branch `feat/google-signin`; the owner asked for the option, no ruling on the design). **Reversibility** two-way door: the records `auth_sso_provider/google` and `auth_sso_google_link` go with the feature; the one lasting effect is that an account may have no password, which "Reset password" undoes.
+
+**Source.** The owner, on the People page: an option to sign in with Google. D91 gives a sign-in with Microsoft; the control plane has "Continue with Google" for its own accounts, and its id token verifier is shared.
+
+**Decision.**
+
+*1. A second provider beside Microsoft.* One Google OAuth client per instance (client id, secret sealed under `OBOP_SECRET_KEY`, on or off, optionally the Google Workspace domains), the commands `google_sign_in.configure|clear` (refused to agents), `user_account.bind_google|unbind_google` (an agent can propose them), CLI `obop admin sso google ...`. Microsoft's records, rules and behaviour are unchanged. The callback address is the same (`/api/auth/oidc/callback`); the flow says which provider it began with.
+
+*2. Bound accounts only, by address, once.* An administrator names the person's Google address. The first sign-in with a verified id token for that address within 14 days pins Google's `sub`; from then on only the `sub` is matched. No account is made and none is matched by its name. This departs from D91, which binds by an identifier that is never reused: an address can change hands, so the first pin needs an address Google is the authority for (a Workspace `hd`, or `@gmail.com`), and it waits 14 days at most.
+
+*3. Domains.* With allowed domains set, `hd` must be one of them at every sign-in.
+
+*4. The second factor stays.* Google is the first factor only: an account with an authenticator app or a passkey is still asked for it, and the policy that asks administrators to enrol applies. An administrator needs a working second factor and a password of their own before the first pin, so that whoever holds the address cannot enrol one of their own.
+
+*5. A temporary password nobody changed is removed at the first pin.* A person added in People and connected to Google then signs in without ever knowing a password, and whoever handed the temporary one out cannot use it; its sessions end. The way back is "Reset password", which gives the account a temporary password again. Accounts without a password do not count as break-glass administrators, cannot remove their own connection or switch Google off, and are told there is no password where one is asked for.
+
+*6. Microsoft-only accounts refuse Google.* Connecting one is refused, and so is its sign-in.
+
+*7. Agent tokens of a connected account end after 90 days,* as those of an account bound to Microsoft (D91, N18); the ones it already has get that end at the first pin.
+
+**Not built.** The sign-in pages of mobile apps and MCP clients (they keep the password and Microsoft), the phone host app (no button inside it), creating accounts at a first sign-in (the open sign-in of D106 is Microsoft only), and a Google-only mode that refuses the password.
+
+**Tests.** `crates/obop/tests/identity/sso_tests/google.rs` (a stand-in for Google), the unchanged tests of D91 and D106, and the Google verifier's own tests.
+
+**Open items.** (O1) Never run against Google. (O2) Passkeys cannot be added to an account without a password (adding one asks for the password). (O3) The turning off of an authenticator app asks for the password, so an account without one asks an administrator to reset it. (O4) Six translations are machine-drafted.
 
 ## 3. Contradiction rulings
 
