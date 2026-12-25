@@ -195,16 +195,6 @@ write_group = "expenses.user"
     done = "Submitted for approval"
 
   [[model.action]]
-  name = "withdraw"
-  description = "Take a submitted claim back to a draft, to correct it before it is approved"
-  field = "state"
-  from = "submitted"
-  to = "draft"
-
-    [model.action.ui]
-    done = "Claim withdrawn"
-
-  [[model.action]]
   name = "approve"
   description = "Approve a submitted claim (manager only)"
   field = "state"
@@ -249,3 +239,14 @@ write_group = "expenses.user"
     danger = true
     confirm = "Refuse this claim? A refused claim can no longer be changed."
     done = "Claim refused"
+
+  [[model.action]]
+  name = "withdraw"
+  description = "Take a submitted claim back to a draft, to correct it and submit it again"
+  field = "state"
+  from = "submitted"
+  to = "draft"
+
+    [model.action.ui]
+    done = "Claim withdrawn"
+
