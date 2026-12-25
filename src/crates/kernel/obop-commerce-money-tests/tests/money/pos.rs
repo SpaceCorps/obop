@@ -202,8 +202,7 @@ fn an_upgrade_writes_no_currency_into_sales_made_before() {
     ] {
         assert_eq!(t.record(model, id).get("currency"), None, "{model}");
     }
-    t.close(&t.session)
-        .unwrap_or_else(|e| panic!("close: {e}"));
+    t.close(&t.session).unwrap_or_else(|e| panic!("close: {e}"));
     let next = t.open(&t.config).unwrap_or_else(|e| panic!("open: {e}"));
     assert_eq!(next["currency"], "EUR");
 }
