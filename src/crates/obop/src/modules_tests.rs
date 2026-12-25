@@ -486,7 +486,7 @@ fn the_tree_list_and_plan_commands_run() {
     assert!(modules_plan(&o, "nope").is_err());
     let app = App::new();
     let t = app.installer.tree(Some("timesheets")).unwrap();
-    assert!(t.contains("timesheets 0.4.3"), "{t}");
+    assert!(t.contains("timesheets 0.4.4"), "{t}");
     assert!(
         t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.2]"),
         "{t}"

@@ -125,3 +125,6 @@ label = "Hyväksyttävät"
 
 [labels.fi.model.expenses_expense.filter.to_pay]
 label = "Maksettavat"
+
+[labels.fi.model.expenses_expense.filter.not_refused]
+label = "Ei hylätyt"

@@ -469,3 +469,37 @@ fn a_submitted_claim_is_changed_only_after_it_is_withdrawn() {
     assert!(call(&a, &ann, "expenses_expense.withdraw", json!({"id": id})).is_err());
     assert_eq!(state(&a, &id), "approved");
 }
+
+/// The totals of a list or a report hold only what is owed or invoiced: the claims open without the
+/// refused ones and the services without the cancelled ones, through a filter the person can take off.
+#[test]
+fn claims_and_services_open_without_refused_and_cancelled_ones() {
+    let app = app();
+    app.installer
+        .install(&Bundled.fetch("fleet").unwrap(), "marketplace", "test")
+        .unwrap();
+    let root = Principal::user("root", &[ADMIN_GROUP]);
+    let meta = app.dispatcher.meta(Surface::Rest, &root);
+    for (model, label, rows) in [
+        ("expenses_expense", "Not refused", "state != refused"),
+        (
+            "fleet_vehicle_service",
+            "Not cancelled",
+            "state != cancelled",
+        ),
+    ] {
+        let ui = meta
+            .iter()
+            .flat_map(|m| &m.models)
+            .find(|m| m.name == model)
+            .and_then(|m| m.ui.clone())
+            .unwrap_or_else(|| panic!("{model} has no ui"));
+        assert_eq!(ui.default_filter.as_deref(), Some(label), "{model}");
+        let filter = ui.filters.iter().find(|f| f.label == label);
+        assert_eq!(
+            filter.map(|f| f.filter.source.as_str()),
+            Some(rows),
+            "{model}: {label}"
+        );
+    }
+}

@@ -125,3 +125,6 @@ label = "Att godkänna"
 
 [labels.sv.model.expenses_expense.filter.to_pay]
 label = "Att betala ut"
+
+[labels.sv.model.expenses_expense.filter.not_refused]
+label = "Inte avslagna"

@@ -1197,7 +1197,11 @@ fn modules_check_accepts_every_shipped_package_and_fails_on_a_bad_one() {
     let _guard = obop_storage::testing::TempPath::dir("obop-check");
     let dir = _guard.path().to_path_buf();
     let bad = dir.join("bad.toml");
-    std::fs::write(&bad, fleet.replace("0.3.5", "2")).unwrap();
+    let version = fleet
+        .lines()
+        .find_map(|l| l.strip_prefix("version = \"")?.strip_suffix('"'))
+        .expect("the package states its version");
+    std::fs::write(&bad, fleet.replacen(version, "2", 1)).unwrap();
     let good = root.join("packages/fleet.toml");
     let (bad_s, good_s) = (
         bad.to_string_lossy().to_string(),

@@ -125,3 +125,6 @@ label = "Por aprobar"
 
 [labels.es.model.expenses_expense.filter.to_pay]
 label = "Por pagar"
+
+[labels.es.model.expenses_expense.filter.not_refused]
+label = "No rechazados"

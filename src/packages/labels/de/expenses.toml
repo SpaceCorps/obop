@@ -125,3 +125,6 @@ label = "Zu genehmigen"
 
 [labels.de.model.expenses_expense.filter.to_pay]
 label = "Zu zahlen"
+
+[labels.de.model.expenses_expense.filter.not_refused]
+label = "Nicht abgelehnt"

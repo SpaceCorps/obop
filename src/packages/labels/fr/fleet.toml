@@ -200,3 +200,6 @@ label = "Prévues"
 
 [labels.fr.model.fleet_vehicle_service.filter.done]
 label = "Terminées"
+
+[labels.fr.model.fleet_vehicle_service.filter.not_cancelled]
+label = "Non annulées"

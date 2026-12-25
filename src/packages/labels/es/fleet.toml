@@ -200,3 +200,6 @@ label = "Planificados"
 
 [labels.es.model.fleet_vehicle_service.filter.done]
 label = "Hechos"
+
+[labels.es.model.fleet_vehicle_service.filter.not_cancelled]
+label = "No cancelados"

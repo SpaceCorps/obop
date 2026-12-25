@@ -125,3 +125,6 @@ label = "À approuver"
 
 [labels.fr.model.expenses_expense.filter.to_pay]
 label = "À payer"
+
+[labels.fr.model.expenses_expense.filter.not_refused]
+label = "Non refusées"

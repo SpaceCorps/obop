@@ -125,3 +125,6 @@ label = "Do zatwierdzenia"
 
 [labels.pl.model.expenses_expense.filter.to_pay]
 label = "Do wypłaty"
+
+[labels.pl.model.expenses_expense.filter.not_refused]
+label = "Nieodrzucone"
