@@ -16,16 +16,9 @@ import { BULK_CAP, EXPORT_CAP, outcomeOf } from "../bulk.ts";
 import { Cell } from "../fields.tsx";
 import { useData } from "../data.tsx";
 import { readPref, writePref } from "../favorites.ts";
-import {
-  csvCell,
-  download,
-  formatDate,
-  instantText,
-  isEmpty,
-  optionLabel,
-  plainText,
-} from "../format.ts";
+import { download, formatDate, instantText, isEmpty, optionLabel, plainText } from "../format.ts";
 import { dayInZone } from "../instants.ts";
+import { loadCurrencySources, recordsCsv } from "../exportCsv.ts";
 import { fieldTitle, fieldTitleByName } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
@@ -328,10 +321,9 @@ export function ListView(p: ViewProps) {
     }
     // A phone shows cards, not columns: its export has every column the desktop would show.
     const out = phone ? listColumns(model, 100_000, { fields }) : cols;
-    const head = out.map((f) => csvCell(fieldTitle(f))).join(",");
-    const body = pick.map((r) => out.map((f) => csvCell(cellText(f, r))).join(","));
+    await loadCurrencySources(model, out, (m) => d.models.get(m)?.model, d.store);
     // Inside the phone host app no file was saved, and the app's notice has said so.
-    if (!download(`${model.name}.csv`, [head, ...body].join("\r\n") + "\r\n")) return;
+    if (!download(`${model.name}.csv`, recordsCsv(model, out, pick, ctx))) return;
     d.notify(
       t("{count, plural, one {Exported # record} other {Exported # records}}", {
         count: pick.length,

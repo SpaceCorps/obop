@@ -8,7 +8,8 @@ import { ControlPanel, type ViewDef } from "./ControlPanel.tsx";
 import { useData, useRows } from "./data.tsx";
 import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.ts";
 import { defaultFilter } from "./filters.ts";
-import { csvCell, download, plainText, rowCurrency, visibleFields } from "./format.ts";
+import { loadCurrencySources, recordsCsv } from "./exportCsv.ts";
+import { download, visibleFields } from "./format.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { ModelActions } from "./ModelActions.tsx";
 import { actionTitle, fieldTitle, fieldTitleByName, modelTitle } from "./labels.ts";
@@ -484,12 +485,16 @@ export function ModelPage({
     const cols = chosen
       ? fields.filter((f) => chosen.includes(f.name))
       : listColumns(model, 1920, { fields });
-    const head = cols.map((f) => csvCell(fieldTitle(f))).join(",");
-    const body = got.rows.map((r) =>
-      cols.map((f) => csvCell(plainText(f, r[f.name], d.refText, rowCurrency(r)))).join(","),
-    );
+    const modelOf = (m: string) => d.models.get(m)?.model;
+    await loadCurrencySources(model, cols, modelOf, d.store);
+    const csv = recordsCsv(model, cols, got.rows, {
+      refText: d.refText,
+      rowOf: (m, id) => d.store.cached(m)?.find((r) => r.id === id),
+      modelOf,
+      instanceCurrency: getCurrency(),
+    });
     // Inside the phone host app no file was saved, and the app's notice has said so.
-    if (!download(`${model.name}.csv`, [head, ...body].join("\r\n") + "\r\n")) return;
+    if (!download(`${model.name}.csv`, csv)) return;
     d.notify(
       got.truncated
         ? t("Exported the first {count} of {total} records only", {
