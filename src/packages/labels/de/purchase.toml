@@ -1,7 +1,7 @@
 [labels.de.module]
 name = "Einkauf"
-description = "Lieferanten, Bestellungen und Bestellpositionen mit dem Ablauf Entwurf, gesendet, bestätigt, eingegangen und storniert. Eine Bestellung hat eine Nummer aus einer Serie, ihre Summe ist die Summe ihrer Positionen, und der Wareneingang erzeugt je Position eine Lagerbewegung als Entwurf am Wareneingangsort (das Lager validiert sie)."
-summary = "Lieferanten, Bestellungen und Bestellpositionen mit dem Ablauf Entwurf, gesendet, bestätigt, eingegangen."
+description = "Lieferanten, Bestellungen und Bestellpositionen mit dem Ablauf Entwurf, gesendet, bestätigt, geliefert und storniert. Eine Bestellung hat eine Nummer aus einem Nummernkreis, ihre Summe ist die Summe ihrer Positionen, und der Wareneingang erzeugt je Position eine Lagerbewegung im Entwurf am Wareneingangsort (das Lager bucht sie)."
+summary = "Lieferanten, Bestellungen und Bestellpositionen mit dem Ablauf Entwurf, gesendet, bestätigt, geliefert."
 
 [labels.de.model.purchase_vendor]
 name = "Lieferant"
@@ -9,11 +9,11 @@ plural = "Lieferanten"
 description = "Einkaufskonditionen für einen Kontakt, bei dem Sie einkaufen"
 
 [labels.de.model.purchase_vendor.field.party_id]
-label = "Geschäftspartner"
+label = "Kontakt"
 description = "Der Kontaktdatensatz des Lieferanten"
 
 [labels.de.model.purchase_vendor.field.vendor_reference]
-label = "Lieferantenreferenz"
+label = "Unsere Kundennummer"
 description = "Ihre Kundennummer bei diesem Lieferanten"
 
 [labels.de.model.purchase_vendor.field.payment_terms_days]
@@ -35,13 +35,13 @@ description = "Ob Sie noch bei diesem Lieferanten einkaufen"
 [labels.de.model.purchase_order]
 name = "Bestellung"
 plural = "Bestellungen"
-description = "Eine Anfrage an einen Lieferanten, Waren oder Dienstleistungen zu liefern"
+description = "Eine Aufforderung an einen Lieferanten, Waren oder Dienstleistungen zu liefern"
 
 [labels.de.model.purchase_order.guard]
-message = "Eine empfangene oder stornierte Bestellung kann nicht geändert werden, nur ihre Notizen."
+message = "Eine gelieferte oder stornierte Bestellung kann nicht geändert werden, nur ihre Notizen."
 
 [labels.de.model.purchase_order.field.reference]
-label = "Lieferantenreferenz"
+label = "Angebot/Referenz des Lieferanten"
 description = "Angebots- oder Referenznummer des Lieferanten für diese Bestellung, falls vorhanden"
 
 [labels.de.model.purchase_order.field.vendor_id]
@@ -49,12 +49,12 @@ label = "Lieferant"
 description = "Der Lieferant, bei dem bestellt wurde"
 
 [labels.de.model.purchase_order.field.ordered_on]
-label = "Bestellt am"
-description = "Datum, an dem die Bestellung aufgegeben wurde (YYYY-MM-DD)"
+label = "Bestelldatum"
+description = "Datum, an dem die Bestellung aufgegeben wurde (JJJJ-MM-TT)"
 
 [labels.de.model.purchase_order.field.expected_on]
-label = "Erwartet am"
-description = "Datum, an dem die Ware erwartet wird (YYYY-MM-DD)"
+label = "Voraussichtlicher Eingang"
+description = "Datum, an dem die Ware erwartet wird (JJJJ-MM-TT)"
 
 [labels.de.model.purchase_order.field.currency]
 label = "Währung"
@@ -70,13 +70,13 @@ description = "Lieferhinweise und Anmerkungen für den Lieferanten"
 
 [labels.de.model.purchase_order.field.state]
 label = "Status"
-description = "Bestellstatus: Entwurf, gesendet, bestätigt, eingegangen, storniert"
+description = "Bestellstatus: Entwurf, gesendet, bestätigt, geliefert, storniert"
 
 [labels.de.model.purchase_order.field.state.options]
 draft = "Entwurf"
 sent = "Gesendet"
 confirmed = "Bestätigt"
-received = "Eingegangen"
+received = "Geliefert"
 cancelled = "Storniert"
 
 [labels.de.model.purchase_order.action.send]
@@ -86,21 +86,21 @@ done = "Als gesendet markiert"
 
 [labels.de.model.purchase_order.action.confirm]
 label = "Bestätigen"
-description = "Die Bestellung beim Lieferanten verbindlich machen (nur Führungskräfte)"
+description = "Die Bestellung beim Lieferanten verbindlich machen (nur Manager)"
 confirm = "Diese Bestellung beim Lieferanten bestätigen?"
 done = "Bestellung bestätigt"
 
 [labels.de.model.purchase_order.action.receive]
-label = "Eingang erfassen"
-description = "Erfassen, dass die Ware angekommen ist: je Position wird eine Lagerbewegung als Entwurf angelegt, die das Lager validiert (braucht die Gruppe inventory.user)"
-confirm = "Die Ware annehmen? Ist ein Eingangsort gesetzt, entsteht für jede Position ein Entwurf einer Lagerbewegung, den das Lager bestätigt, und die Bestellung kann nicht mehr geändert werden."
-done = "Bestellung eingegangen"
+label = "Wareneingang erfassen"
+description = "Erfassen, dass die Ware angekommen ist: Je Position entsteht am Wareneingangsort eine Lagerbewegung im Entwurf, die das Lager bucht, über die erhaltene Menge, wenn eine angegeben ist, sonst über die bestellte; die Bewegungen tragen die Bestellnummer als Ursprungsbeleg (braucht die Gruppe inventory.user)"
+confirm = "Den Wareneingang erfassen? Ist ein Wareneingangsort gesetzt, entsteht für jede Position eine Lagerbewegung im Entwurf, die das Lager bucht, und die Bestellung kann nicht mehr geändert werden."
+done = "Wareneingang erfasst"
 
 [labels.de.model.purchase_order.action.cancel]
 label = "Stornieren"
 description = "Eine noch nicht gesendete Bestellung stornieren"
-confirm = "Diesen Auftrag stornieren?"
-done = "Auftrag storniert"
+confirm = "Diese Bestellung stornieren?"
+done = "Bestellung storniert"
 
 [labels.de.model.purchase_order_line]
 name = "Bestellposition"
@@ -108,7 +108,7 @@ plural = "Bestellpositionen"
 description = "Ein Produkt oder eine Dienstleistung einer Bestellung"
 
 [labels.de.model.purchase_order_line.guard]
-message = "Die Zeilen einer empfangenen oder stornierten Bestellung können nicht geändert werden."
+message = "Die Positionen einer gelieferten oder stornierten Bestellung können nicht geändert werden."
 
 [labels.de.model.purchase_order_line.field.order_id]
 label = "Bestellung"
@@ -123,11 +123,11 @@ label = "Beschreibung"
 description = "Formulierung für den Lieferanten, falls sie vom Produktnamen abweicht"
 
 [labels.de.model.purchase_order_line.field.quantity]
-label = "Menge"
+label = "Bestellte Menge"
 description = "Bestellte Stückzahl"
 
 [labels.de.model.purchase_order_line.field.unit_price]
-label = "Stückpreis"
+label = "Einzelpreis"
 description = "Vereinbarter Preis pro Stück (kleinste Währungseinheit, z. B. Cent)"
 
 [labels.de.model.purchase_order_line.field.received_quantity]
@@ -144,7 +144,7 @@ description = "Wo die Ware eingehen soll; der Wareneingang der Bestellung erzeug
 
 [labels.de.model.purchase_order_line.field.amount]
 label = "Betrag"
-description = "Positionsbetrag: Menge mal Stückpreis (kleinste Währungseinheit)"
+description = "Positionsbetrag: Menge mal Einzelpreis (kleinste Währungseinheit)"
 
 [labels.de.model.purchase_order_line.field.receipt_quantity]
 label = "Eingangsmenge"
@@ -154,7 +154,7 @@ description = "Stückzahl, die der Wareneingang ins Lager bucht: die erhaltene M
 label = "Zu senden"
 
 [labels.de.model.purchase_order.filter.to_receive]
-label = "Zu empfangen"
+label = "Wareneingang offen"
 
 [labels.de.model.purchase_order.filter.late]
 label = "Verspätet"

@@ -1,10 +1,10 @@
 [labels.de.module]
 name = "Konnektoren"
-description = "Externe Systeme anbinden und Personen ihre eigenen Konten verbinden lassen, mit eingebauten Kontrollen zur Unterstützung der DSGVO: dokumentierte Rechtsgrundlage, widerrufbare Einwilligung, Datenminimierung, Pseudonymisierung nach Datenklasse, Protokoll ohne Nutzdaten und Verarbeitungsverzeichnis. Technische Kontrollen, keine Rechtsberatung oder Zertifizierung."
-summary = "Andere Systeme anbinden, mit dokumentierter Rechtsgrundlage, Feld-Freigabelisten, signierten Webhooks und OAuth."
+description = "Externe Systeme anbinden und Personen ihre eigenen Konten verbinden lassen, mit eingebauten Kontrollen, die die Einhaltung der DSGVO unterstützen: dokumentierte Rechtsgrundlage, widerrufbare Einwilligung, Datenminimierung, Pseudonymisierung nach Datenklasse, Protokoll ohne Nutzdaten und Verarbeitungsverzeichnis. Technische Kontrollen, keine Rechtsberatung oder Zertifizierung."
+summary = "Andere Systeme anbinden, mit dokumentierter Rechtsgrundlage, Positivlisten für Felder, signierten Webhooks und OAuth."
 
 [labels.de.model.connector_provider]
-name = "Konnektor-Anbieter"
+name = "Konnektor"
 description = "Ein Dienst oder Protokoll, das eine Verbindung nutzen kann, aus dem mit obop gelieferten Katalog"
 
 [labels.de.model.connector_provider.field.name]
@@ -41,9 +41,9 @@ webhook_out = "Webhook senden"
 webhook_in = "Webhook empfangen"
 rest_pull = "REST-Abruf"
 csv_export = "CSV-Export"
-browse = "Lesen auf Abruf"
+browse = "Durchsuchen"
 mail = "E-Mail senden"
-native = "Nativ (Baustein des Builds)"
+native = "Nativ (Teil des Builds)"
 storage = "Dateispeicher"
 ai_model = "KI-Modell"
 none = "Keine"
@@ -72,7 +72,7 @@ outbound = "Ausgehend"
 both = "Beide"
 
 [labels.de.model.connector_provider.field.max_classes]
-label = "Höchste Klassen"
+label = "Zulässige Datenklassen"
 description = "Datenklassen, die der Anbieter höchstens erhalten darf, durch Komma getrennt"
 
 [labels.de.model.connector_provider.field.purpose]
@@ -135,7 +135,7 @@ description = "Angeforderte OAuth-Scopes, bei OAuth-Anbietern"
 
 [labels.de.model.connector_provider.field.enabled]
 label = "Aktiviert"
-description = "Eine Administratorin oder ein Administrator hat den Anbieter aktiviert"
+description = "Ein Administrator hat den Anbieter aktiviert"
 
 [labels.de.model.connector_provider.field.users_may_use]
 label = "Personen dürfen nutzen"
@@ -147,7 +147,7 @@ description = "Die Vereinbarung mit dem Anbieter ist hinterlegt"
 
 [labels.de.model.connector_provider.field.legal_basis]
 label = "Rechtsgrundlage"
-description = "Rechtsgrundlage, die die Administration für diesen Anbieter festgelegt hat"
+description = "Rechtsgrundlage, die ein Administrator für diesen Anbieter festgelegt hat"
 
 [labels.de.model.connector_provider.field.legal_basis.options]
 consent = "Einwilligung"
@@ -160,12 +160,12 @@ label = "Text zur Rechtsgrundlage"
 description = "Text, der Personen angezeigt wird, wenn sie um Einwilligung gebeten werden"
 
 [labels.de.model.provider_policy]
-name = "Anbieter-Richtlinie"
-description = "Was eine Administratorin oder ein Administrator zu einem Anbieter entschieden hat: aktiviert, für wen, Rechtsgrundlage, Vereinbarung und OAuth-Client"
+name = "Konnektor-Einstellung"
+description = "Was ein Administrator zu einem Anbieter entschieden hat: aktiviert, für wen, Rechtsgrundlage, Vereinbarung und OAuth-Client"
 
 [labels.de.model.provider_policy.field.provider]
 label = "Anbieter"
-description = "Kennung des Anbieters, für den diese Richtlinie gilt"
+description = "ID des Anbieters, für den diese Richtlinie gilt"
 
 [labels.de.model.provider_policy.field.enabled]
 label = "Aktiviert"
@@ -180,12 +180,12 @@ label = "Zulässige Gruppe"
 description = "Berechtigungsgruppe, die ihn nutzen darf; leer heißt connectors.user"
 
 [labels.de.model.provider_policy.field.workspace_id]
-label = "Arbeitslaufwerk"
-description = "Google Drive: das Laufwerk, in dem die Instanz arbeitet (root ist Mein Laufwerk, leer heißt keines)"
+label = "Arbeitsablage"
+description = "Google Drive: die Ablage, in der die Instanz arbeitet (root ist Meine Ablage, leer heißt keine)"
 
 [labels.de.model.provider_policy.field.workspace_name]
-label = "Name des Arbeitslaufwerks"
-description = "Google Drive: der Name dieses Laufwerks zur Anzeige"
+label = "Name der Arbeitsablage"
+description = "Google Drive: der Name dieser Ablage zur Anzeige"
 
 [labels.de.model.provider_policy.field.write_group]
 label = "Schreibgruppe"
@@ -227,7 +227,7 @@ description = "OAuth-Client-Geheimnis; nur schreibbar, verschlüsselt gespeicher
 
 [labels.de.model.connection]
 name = "Verbindung"
-description = "Eine Verbindung zu einem externen System mit Zugangsdaten, Feld-Positivliste, Richtlinie und Zustand"
+description = "Eine Verbindung zu einem externen System mit Zugangsdaten, Feld-Positivliste, Richtlinie und Status"
 
 [labels.de.model.connection.field.name]
 label = "Name"
@@ -235,7 +235,7 @@ description = "Ein Name, der sagt, wofür die Verbindung gedacht ist"
 
 [labels.de.model.connection.field.provider]
 label = "Anbieter"
-description = "Kennung des Anbieters aus dem Katalog"
+description = "ID des Anbieters aus dem Katalog"
 
 [labels.de.model.connection.field.owner_scope]
 label = "Eigentümerbereich"
@@ -254,7 +254,7 @@ label = "Gruppen des Eigentümers"
 description = "Berechtigungsgruppen, die der Eigentümer bei der letzten Änderung der Verbindung hatte"
 
 [labels.de.model.connection.field.state]
-label = "Zustand"
+label = "Status"
 description = "Wo die Verbindung steht: Entwurf, verbunden, pausiert, Fehler oder widerrufen"
 
 [labels.de.model.connection.field.state.options]
@@ -289,11 +289,11 @@ label = "Richtlinie"
 description = "Abweichende Behandlung nach Klasse oder Feld und Bestätigungen von Folgenabschätzungen, als JSON"
 
 [labels.de.model.connection.field.rate_limit_per_hour]
-label = "Ratenbegrenzung pro Stunde"
+label = "Limit pro Stunde"
 description = "Höchstzahl an Datenflüssen pro Stunde"
 
 [labels.de.model.connection.field.volume_cap_per_day]
-label = "Mengenobergrenze pro Tag"
+label = "Höchstmenge pro Tag"
 description = "Höchstzahl an Datensätzen pro Tag"
 
 [labels.de.model.connection.field.retention_days]
@@ -357,7 +357,7 @@ label = "Eigentümer"
 description = "Eigentümer der Verbindung"
 
 [labels.de.model.consent.field.state]
-label = "Zustand"
+label = "Status"
 description = "aktiv, widerrufen oder durch einen neueren Eintrag ersetzt"
 
 [labels.de.model.consent.field.state.options]
@@ -366,8 +366,8 @@ withdrawn = "Widerrufen"
 superseded = "Ersetzt"
 
 [labels.de.model.consent.field.subject_kind]
-label = "Art der betroffenen Seite"
-description = "Wessen Grundlage es ist: einer Person, eines Kontakts oder der Instanz"
+label = "Art des Betroffenen"
+description = "Für wen die Grundlage gilt: für eine Person, einen Kontakt oder die Instanz"
 
 [labels.de.model.consent.field.subject_kind.options]
 user = "Person"
@@ -375,8 +375,8 @@ party = "Kontakt"
 instance = "Instanz"
 
 [labels.de.model.consent.field.subject]
-label = "Betroffene Seite"
-description = "Kennung des Kontakts, wenn die betroffene Seite ein Kontakt ist"
+label = "Betroffener"
+description = "ID des Kontakts, wenn der Betroffene ein Kontakt ist"
 
 [labels.de.model.consent.field.given_by]
 label = "Erfasst von"
@@ -397,7 +397,7 @@ legitimate_interest = "Berechtigtes Interesse"
 legal_obligation = "Rechtliche Verpflichtung"
 
 [labels.de.model.consent.field.note]
-label = "Hinweis"
+label = "Erläuterung"
 description = "Erläuterung; bei berechtigtem Interesse die Interessenabwägung"
 
 [labels.de.model.consent.field.classes]
@@ -446,35 +446,35 @@ outbound = "Ausgehend"
 
 [labels.de.model.sync_run.field.kind]
 label = "Art"
-description = "Was es ausgelöst hat"
+description = "Was ihn ausgelöst hat"
 
 [labels.de.model.sync_run.field.kind.options]
 manual = "Manuell"
 event = "Ereignis"
 pull = "Abruf"
 webhook = "Webhook"
-test = "Testen"
+test = "Test"
 session = "Sitzung"
 
 [labels.de.model.sync_run.field.started_at]
 label = "Gestartet am"
-description = "Wann sie gestartet wurde"
+description = "Wann er gestartet wurde"
 
 [labels.de.model.sync_run.field.finished_at]
 label = "Beendet am"
-description = "Wann sie endete"
+description = "Wann er endete"
 
 [labels.de.model.sync_run.field.status]
 label = "Status"
-description = "Wie sie endete"
+description = "Wie er endete"
 
 [labels.de.model.sync_run.field.status.options]
 running = "Läuft"
 succeeded = "Erfolgreich"
 partial = "Teilweise"
 failed = "Fehlgeschlagen"
-retrying = "Neuer Versuch"
-dead_letter = "Endgültig fehlgeschlagen"
+retrying = "Wird erneut versucht"
+dead_letter = "Endgültig gescheitert"
 
 [labels.de.model.sync_run.field.records]
 label = "Datensätze"
@@ -493,8 +493,8 @@ label = "Fehlerzusammenfassung"
 description = "Warum es fehlschlug, ohne Nutzdaten"
 
 [labels.de.model.data_flow_log]
-name = "Datenfluss-Protokoll"
-description = "Nur anfügbares Protokoll jedes Datenflusses: wann, was, wie viele, welche Felder, wie behandelt und ein Hash der Nutzdaten; nie die Nutzdaten selbst"
+name = "Datenfluss"
+description = "Nur ergänzbares Protokoll aller Datenflüsse: wann, was, wie viele, welche Felder, wie behandelt und ein Hash der Nutzdaten; nie die Nutzdaten selbst"
 
 [labels.de.model.data_flow_log.field.connection]
 label = "Verbindung"
@@ -556,7 +556,7 @@ label = "Grund"
 description = "Warum ein Datenfluss verweigert oder ein Datensatz abgelehnt wurde"
 
 [labels.de.model.processing_register]
-name = "Verzeichnis von Verarbeitungstätigkeiten"
+name = "Verarbeitungstätigkeit"
 description = "Das aus den Verbindungen erzeugte Verzeichnis von Verarbeitungstätigkeiten (DSGVO Art. 30); als CSV exportierbar"
 
 [labels.de.model.processing_register.field.connection]
@@ -568,8 +568,8 @@ label = "Name"
 description = "Name der Verbindung"
 
 [labels.de.model.processing_register.field.state]
-label = "Zustand"
-description = "Zustand der Verbindung"
+label = "Status"
+description = "Status der Verbindung"
 
 [labels.de.model.processing_register.field.owner_scope]
 label = "Eigentümerbereich"
@@ -581,7 +581,7 @@ description = "Eigentümer der Verbindung"
 
 [labels.de.model.processing_register.field.provider]
 label = "Anbieter"
-description = "Anbieter-Kennung"
+description = "Anbieter-ID"
 
 [labels.de.model.processing_register.field.recipient]
 label = "Empfänger"
@@ -636,7 +636,7 @@ label = "CSV exportieren"
 description = "Das Verzeichnis als CSV exportieren"
 
 [labels.de.model.egress_policy]
-name = "Richtlinie für ausgehende Daten"
+name = "Regel für ausgehende Daten"
 description = "Instanzweite Schalter für Datenflüsse: der Hauptschalter, nur EU-Anbieter, die Vereinbarungspflicht und die Host-Positivliste"
 
 [labels.de.model.egress_policy.field.flows_enabled]
@@ -682,7 +682,7 @@ description = "Datenfluss-Protokolle und Läufe entfernen, die ihre Aufbewahrung
 
 [labels.de.model.privacy_preview]
 name = "Datenschutz-Vorschau"
-description = "Wie ein Beispieldatensatz nach der Richtlinie aussieht: die genauen Nutzdaten und die Behandlung jedes Feldes"
+description = "Wie ein ausgehender Beispieldatensatz nach Anwendung der Richtlinie aussieht: die genauen Nutzdaten und die Behandlung jedes Feldes"
 
 [labels.de.model.privacy_preview.field.provider]
 label = "Anbieter"
@@ -717,8 +717,8 @@ label = "Behandlungen"
 description = "Jedes Feld mit Klasse und Behandlung, als JSON; wird nie gespeichert"
 
 [labels.de.model.privacy_preview.action.render]
-label = "Darstellen"
-description = "Einen Beispieldatensatz nach Maskierung und Pseudonymisierung darstellen"
+label = "Vorschau erzeugen"
+description = "Eine Vorschau eines Beispieldatensatzes nach Maskierung und Pseudonymisierung erzeugen"
 
 # The providers of the catalogue, offered where a setting or a connection picks one (GitHub issue 108).
 # Machine-drafted; the native-speaker review is the gate.

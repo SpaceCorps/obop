@@ -412,7 +412,7 @@ pub const CATALOGUE: &[Row] = &[
         "nav.breadcrumb",
         [
             "Breadcrumb",
-            "Brotkrümelnavigation",
+            "Navigationspfad",
             "Fil d’Ariane",
             "Ścieżka nawigacji",
             "Navigointipolku",
@@ -473,7 +473,7 @@ pub const CATALOGUE: &[Row] = &[
         "cat.general.desc",
         [
             "Anything about obop that fits nowhere else.",
-            "Alles rund um obop, was sonst nirgends passt.",
+            "Alles rund um obop, was in keine andere Kategorie passt.",
             "Tout ce qui concerne obop et ne rentre nulle part ailleurs.",
             "Wszystko o obop, co nie pasuje gdzie indziej.",
             "Kaikki obopiin liittyvä, mikä ei sovi muualle.",
@@ -501,7 +501,7 @@ pub const CATALOGUE: &[Row] = &[
         "cat.show-and-tell.name",
         [
             "Show and tell",
-            "Zeigen und erzählen",
+            "Projekte vorstellen",
             "Présentations",
             "Pokaż i opowiedz",
             "Esittele",
@@ -531,7 +531,7 @@ pub const CATALOGUE: &[Row] = &[
         "cat.modules.desc",
         [
             "Discuss modules, packages and the marketplace.",
-            "Module, Pakete und den Marketplace besprechen.",
+            "Diskussionen über Module, Pakete und den Marktplatz.",
             "Discutez des modules, des paquets et de la place de marché.",
             "Dyskusje o modułach, pakietach i marketplace.",
             "Keskustele moduuleista, paketeista ja markkinapaikasta.",
@@ -555,7 +555,7 @@ pub const CATALOGUE: &[Row] = &[
         "cat.agents-and-mcp.desc",
         [
             "AI agents, tokens, the CLI and the MCP server.",
-            "KI-Agenten, Token, die CLI und der MCP-Server.",
+            "KI-Agenten, Tokens, die CLI und der MCP-Server.",
             "Agents IA, jetons, CLI et serveur MCP.",
             "Agenci AI, tokeny, CLI i serwer MCP.",
             "Tekoälyagentit, tunnukset, komentorivi ja MCP-palvelin.",
@@ -603,7 +603,7 @@ pub const CATALOGUE: &[Row] = &[
         "cat.feature-requests.desc",
         [
             "Suggest and discuss what obop should do next.",
-            "Vorschläge und Diskussionen, was obop als Nächstes können soll.",
+            "Vorschläge und Diskussionen dazu, was obop als Nächstes können soll.",
             "Proposez et discutez de ce qu’obop devrait faire ensuite.",
             "Zgłaszaj i omawiaj, co obop powinien robić dalej.",
             "Ehdota ja keskustele, mitä obopin pitäisi tehdä seuraavaksi.",
@@ -627,7 +627,7 @@ pub const CATALOGUE: &[Row] = &[
         "cat.announcements.desc",
         [
             "News and releases from the obop team. Only staff can post here.",
-            "Neuigkeiten und Releases vom obop-Team. Nur das Team kann hier schreiben.",
+            "Neuigkeiten und neue Versionen vom obop-Team. Nur das Team kann hier schreiben.",
             "Nouvelles et versions de l’équipe obop. Seule l’équipe peut publier ici.",
             "Wiadomości i wydania od zespołu obop. Publikować może tylko zespół.",
             "Uutisia ja julkaisuja obop-tiimiltä. Vain tiimi voi kirjoittaa tänne.",
@@ -736,7 +736,7 @@ pub const CATALOGUE: &[Row] = &[
         "forum.latest",
         [
             "Latest activity {date}",
-            "Letzte Aktivität {date}",
+            "Letzte Aktivität am {date}",
             "Dernière activité {date}",
             "Ostatnia aktywność {date}",
             "Viimeisin toiminta {date}",
@@ -838,7 +838,7 @@ pub const CATALOGUE: &[Row] = &[
         "forum.md_help",
         [
             "Markdown is supported. Raw HTML is shown as text and images become links.",
-            "Markdown wird unterstützt. Rohes HTML wird als Text angezeigt, Bilder werden zu Links.",
+            "Markdown wird unterstützt. HTML-Code wird als Text angezeigt, Bilder werden zu Links.",
             "Markdown est pris en charge. Le HTML brut est affiché comme du texte et les images deviennent des liens.",
             "Obsługiwany jest Markdown. Surowy HTML jest wyświetlany jako tekst, a obrazy stają się linkami.",
             "Markdown on tuettu. HTML näytetään tekstinä ja kuvista tulee linkkejä.",
@@ -1120,7 +1120,7 @@ pub const CATALOGUE: &[Row] = &[
         "forum.no_results",
         [
             "Nothing found. Try fewer or different words.",
-            "Nichts gefunden. Versuchen Sie weniger oder andere Wörter.",
+            "Nichts gefunden. Versuchen Sie es mit weniger oder anderen Wörtern.",
             "Aucun résultat. Essayez moins de mots ou d’autres mots.",
             "Nic nie znaleziono. Spróbuj mniej lub innych słów.",
             "Ei tuloksia. Kokeile vähemmän tai eri sanoja.",
@@ -1326,7 +1326,7 @@ pub const CATALOGUE: &[Row] = &[
         "mod.unpin",
         [
             "Unpin",
-            "Lösen",
+            "Nicht mehr anheften",
             "Désépingler",
             "Odepnij",
             "Irrota",
@@ -1581,7 +1581,7 @@ pub const CATALOGUE: &[Row] = &[
         "err.413",
         [
             "That message is too large.",
-            "Diese Nachricht ist zu groß.",
+            "Diese Nachricht ist zu lang.",
             "Ce message est trop volumineux.",
             "Ta wiadomość jest za duża.",
             "Viesti on liian suuri.",
@@ -1593,7 +1593,7 @@ pub const CATALOGUE: &[Row] = &[
         "err.500",
         [
             "Something went wrong on our side. Please try again later.",
-            "Auf unserer Seite ist etwas schiefgelaufen. Bitte versuchen Sie es später erneut.",
+            "Bei uns ist etwas schiefgegangen. Bitte versuchen Sie es später erneut.",
             "Un problème est survenu de notre côté. Réessayez plus tard.",
             "Coś poszło nie tak po naszej stronie. Spróbuj ponownie później.",
             "Jokin meni pieleen meidän päässämme. Yritä myöhemmin uudelleen.",
@@ -1617,7 +1617,7 @@ pub const CATALOGUE: &[Row] = &[
         "err.invalid_login",
         [
             "Invalid email address or password.",
-            "Ungültige E-Mail-Adresse oder ungültiges Passwort.",
+            "E-Mail-Adresse oder Passwort ist nicht richtig.",
             "Adresse e-mail ou mot de passe invalide.",
             "Nieprawidłowy adres e-mail lub hasło.",
             "Virheellinen sähköpostiosoite tai salasana.",
@@ -1665,7 +1665,7 @@ pub const CATALOGUE: &[Row] = &[
         "err.account_exists",
         [
             "An account with this email address already exists. Log in instead.",
-            "Mit dieser E-Mail-Adresse existiert bereits ein Konto. Melden Sie sich stattdessen an.",
+            "Mit dieser E-Mail-Adresse gibt es bereits ein Konto. Melden Sie sich stattdessen an.",
             "Un compte existe déjà avec cette adresse e-mail. Connectez-vous plutôt.",
             "Konto z tym adresem e-mail już istnieje. Zaloguj się.",
             "Tällä sähköpostiosoitteella on jo tili. Kirjaudu sisään.",
@@ -1677,7 +1677,7 @@ pub const CATALOGUE: &[Row] = &[
         "err.name_invalid",
         [
             "The display name must be 3 to 24 letters, digits, hyphens or underscores and must not imitate staff.",
-            "Der Anzeigename muss aus 3 bis 24 Buchstaben, Ziffern, Bindestrichen oder Unterstrichen bestehen und darf das Team nicht nachahmen.",
+            "Der Anzeigename muss aus 3 bis 24 Buchstaben, Ziffern, Bindestrichen oder Unterstrichen bestehen und darf nicht den Eindruck erwecken, dass Sie zum Team gehören.",
             "Le nom affiché doit comporter de 3 à 24 lettres, chiffres, tirets ou tirets bas et ne doit pas imiter l’équipe.",
             "Nazwa wyświetlana musi mieć od 3 do 24 liter, cyfr, myślników lub podkreśleń i nie może podszywać się pod zespół.",
             "Näyttönimen on oltava 3–24 kirjainta, numeroa, tavuviivaa tai alaviivaa, eikä se saa esiintyä tiiminä.",
@@ -1737,7 +1737,7 @@ pub const CATALOGUE: &[Row] = &[
         "err.body_long",
         [
             "The message can be at most 20000 characters.",
-            "Die Nachricht darf höchstens 20000 Zeichen lang sein.",
+            "Die Nachricht darf höchstens 20.000 Zeichen lang sein.",
             "Le message ne peut pas dépasser 20000 caractères.",
             "Wiadomość może mieć najwyżej 20000 znaków.",
             "Viesti saa olla enintään 20000 merkkiä.",
@@ -1785,7 +1785,7 @@ pub const CATALOGUE: &[Row] = &[
         "err.edit_window",
         [
             "Posts can only be edited for 15 minutes after they were written.",
-            "Beiträge können nur 15 Minuten nach dem Schreiben bearbeitet werden.",
+            "Beiträge lassen sich nur in den ersten 15 Minuten nach dem Schreiben bearbeiten.",
             "Les messages ne peuvent être modifiés que pendant 15 minutes après leur rédaction.",
             "Wpisy można edytować tylko przez 15 minut od napisania.",
             "Viestejä voi muokata vain 15 minuutin ajan kirjoittamisen jälkeen.",
@@ -1834,7 +1834,7 @@ pub const CATALOGUE: &[Row] = &[
         "status.intro",
         [
             "Live availability of the obop website, control plane, community and customer instances.",
-            "Aktuelle Verfügbarkeit von obop-Website, Control Plane, Community und Kundeninstanzen.",
+            "Aktuelle Verfügbarkeit der obop-Website, der Steuerungsebene, der Community und der Kundeninstanzen.",
             "Disponibilité en direct du site obop, du plan de contrôle, de la communauté et des instances clientes.",
             "Aktualna dostępność strony obop, panelu sterowania, społeczności i instancji klientów.",
             "obop-sivuston, hallintatason, yhteisön ja asiakasinstanssien reaaliaikainen saatavuus.",
@@ -1930,7 +1930,7 @@ pub const CATALOGUE: &[Row] = &[
         "comp.api",
         [
             "Control plane API",
-            "Control-Plane-API",
+            "API der Steuerungsebene",
             "API du plan de contrôle",
             "API panelu sterowania",
             "Hallintatason API",
@@ -1966,7 +1966,7 @@ pub const CATALOGUE: &[Row] = &[
         "comp.celldb",
         [
             "Cell database",
-            "Zellen-Datenbank",
+            "Datenbankserver der Instanzen",
             "Base de données de cellule",
             "Baza danych komórki",
             "Solun tietokanta",
@@ -2230,7 +2230,7 @@ pub const CATALOGUE: &[Row] = &[
         "status.updated",
         [
             "Last checked {date}",
-            "Zuletzt geprüft {date}",
+            "Zuletzt geprüft am {date}",
             "Dernière vérification {date}",
             "Ostatnio sprawdzono {date}",
             "Viimeksi tarkistettu {date}",
@@ -2278,7 +2278,7 @@ pub const CATALOGUE: &[Row] = &[
         "status.feed",
         [
             "Subscribe to updates (Atom)",
-            "Updates abonnieren (Atom)",
+            "Statusmeldungen abonnieren (Atom)",
             "S’abonner aux mises à jour (Atom)",
             "Subskrybuj aktualizacje (Atom)",
             "Tilaa päivitykset (Atom)",
@@ -2398,7 +2398,7 @@ pub const CATALOGUE: &[Row] = &[
         "inc.investigating",
         [
             "Investigating",
-            "In Untersuchung",
+            "Wird untersucht",
             "Investigation en cours",
             "Analizowanie",
             "Selvitetään",
@@ -2458,7 +2458,7 @@ pub const CATALOGUE: &[Row] = &[
         "inc.started",
         [
             "Started {date}",
-            "Beginn {date}",
+            "Begonnen am {date}",
             "Début {date}",
             "Początek {date}",
             "Alkoi {date}",
@@ -2482,7 +2482,7 @@ pub const CATALOGUE: &[Row] = &[
         "inc.updates",
         [
             "Updates",
-            "Aktualisierungen",
+            "Statusmeldungen",
             "Mises à jour",
             "Aktualizacje",
             "Päivitykset",
@@ -2518,7 +2518,7 @@ pub const CATALOGUE: &[Row] = &[
         "inc.auto",
         [
             "Opened automatically",
-            "Automatisch eröffnet",
+            "Automatisch angelegt",
             "Ouvert automatiquement",
             "Otwarty automatycznie",
             "Avattu automaattisesti",
@@ -2590,7 +2590,7 @@ pub const CATALOGUE: &[Row] = &[
         "adm.add_update",
         [
             "Post an update",
-            "Aktualisierung veröffentlichen",
+            "Statusmeldung veröffentlichen",
             "Publier une mise à jour",
             "Opublikuj aktualizację",
             "Julkaise päivitys",

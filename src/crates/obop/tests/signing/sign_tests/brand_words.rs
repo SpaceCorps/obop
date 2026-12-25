@@ -22,7 +22,7 @@ const WORDS: [(&str, &str, &str); 7] = [
     (
         "de",
         "E-Mail-Adresse der unterzeichnenden Person; optional, obop versendet bei einer Anfrage zu einem Dokument keine E-Mail",
-        "E-Mail-Adresse der unterzeichnenden Person; optional, bei einer Anfrage zu einem Dokument wird keine E-Mail versendet",
+        "E-Mail-Adresse des Unterzeichners; optional, bei einer Anfrage zu einem Dokument wird keine E-Mail versendet",
     ),
     (
         "fr",

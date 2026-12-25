@@ -571,7 +571,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
     // (the noun with its article, "is inactive", "cannot be used here"), machine-drafted.
     let (noun, off, not_here) = match (lang.unwrap_or("en"), field) {
         ("de", "tax_id") => (
-            "der Steuersatz",
+            "die Steuer",
             "ist nicht aktiv",
             "kann hier nicht verwendet werden",
         ),
@@ -581,7 +581,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
             "kann hier nicht verwendet werden",
         ),
         ("de", "partner_id") => (
-            "der Partner",
+            "der Kunde",
             "ist nicht aktiv",
             "kann hier nicht verwendet werden",
         ),
@@ -641,7 +641,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
     if let Some((date, period)) = closed {
         return match lang {
             Some("de") => format!(
-                "Die Rechnung wurde nicht gebucht: ihr Rechnungsdatum {date} liegt in der abgeschlossenen Periode {period}. Wählen Sie ein Rechnungsdatum in einer offenen Periode."
+                "Die Rechnung wurde nicht gebucht: Das Rechnungsdatum {date} liegt in der abgeschlossenen Periode {period}. Wählen Sie ein Rechnungsdatum in einer offenen Periode."
             ),
             Some("fr") => format!(
                 "La facture n'a pas été validée : sa date {date} se trouve dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
@@ -665,7 +665,7 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
     }
     match lang {
         Some("de") => format!(
-            "Die Rechnung wurde nicht gebucht, weil ihr Buchungssatz nicht erstellt werden kann: {why}. Korrigieren Sie die Buchungseinstellungen der Rechnungen oder schalten Sie die automatische Buchung aus."
+            "Die Rechnung wurde nicht gebucht, weil die zugehörige Buchung im Hauptbuch nicht erstellt werden kann: {why}. Korrigieren Sie die Einstellungen der Rechnungsübernahme oder schalten Sie die automatische Übernahme aus."
         ),
         Some("fr") => format!(
             "La facture n'a pas été validée, car son écriture ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."

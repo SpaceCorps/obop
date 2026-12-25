@@ -1,15 +1,15 @@
 [labels.de.module]
 name = "Spesen"
-description = "Spesenabrechnungen mit dem Ablauf Entwurf, eingereicht, genehmigt und bezahlt. Bezahlen ist eine eigene Berechtigung. Genehmigen, Ablehnen und Bezahlen brauchen eine menschliche Genehmigung; Agenten schlagen nur vor. Belege als Foto oder Scan; genehmigte, bezahlte und abgelehnte Abrechnungen sind gesperrt. Jahresnummern; Mitarbeiter sehen nur eigene Abrechnungen, Führungskräfte und Finanzen alle."
+description = "Spesenabrechnungen mit dem Ablauf Entwurf, eingereicht, genehmigt und bezahlt. Bezahlen ist eine eigene Berechtigung. Genehmigen, Ablehnen und Bezahlen muss eine Person bestätigen; Agenten schlagen es nur vor. Belege als Foto oder Scan; genehmigte, bezahlte und abgelehnte Abrechnungen sind gesperrt. Jahresnummern; Mitarbeiter sehen nur eigene Abrechnungen, Manager und Finanzen alle."
 summary = "Spesenabrechnungen von Mitarbeitern mit dem Ablauf Entwurf, eingereicht, genehmigt und bezahlt."
 
 [labels.de.model.expenses_expense]
-name = "Ausgabe"
-plural = "Ausgaben"
+name = "Spesenabrechnung"
+plural = "Spesenabrechnungen"
 description = "Ein Betrag, den ein Mitarbeiter für das Unternehmen ausgegeben hat und erstattet haben möchte"
 
 [labels.de.model.expenses_expense.guard]
-message = "Eine genehmigte, bezahlte oder abgelehnte Spesenabrechnung kann nicht geändert werden, außer ihrem Beleg und den Zahlungsangaben."
+message = "Bei einer genehmigten, bezahlten oder abgelehnten Spesenabrechnung lassen sich nur noch der Beleg und die Zahlungsangaben ändern."
 
 [labels.de.model.expenses_expense.field.description]
 label = "Beschreibung"
@@ -21,15 +21,15 @@ description = "Benutzername der Person, die die Spesen geltend macht; standardm�
 
 [labels.de.model.expenses_expense.field.submitted_by]
 label = "Eingereicht von"
-description = "Benutzername der Person, die die Abrechnung eingereicht hat, von der Aktion Einreichen festgehalten; auch sie darf sie nicht genehmigen, außer die Selbstgenehmigung ist erlaubt"
+description = "Benutzername der Person, die die Abrechnung eingereicht hat, von der Aktion Einreichen festgehalten; auch diese Person darf sie nicht genehmigen, es sei denn, die Selbstgenehmigung ist erlaubt"
 
 [labels.de.model.expenses_expense.field.spent_on]
 label = "Ausgegeben am"
-description = "Datum des Kaufs (YYYY-MM-DD)"
+description = "Datum des Kaufs (JJJJ-MM-TT)"
 
 [labels.de.model.expenses_expense.field.category]
 label = "Kategorie"
-description = "Ausgabenkategorie: Reise, Verpflegung, Unterkunft, Material, Software, Sonstiges"
+description = "Kategorie der Ausgabe: Reise, Verpflegung, Unterkunft, Material, Software, Sonstiges"
 
 [labels.de.model.expenses_expense.field.category.options]
 travel = "Reise"
@@ -53,11 +53,11 @@ description = "Wo der Beleg aufbewahrt wird und was er zeigt"
 
 [labels.de.model.expenses_expense.field.paid_on]
 label = "Bezahlt am"
-description = "Datum, an dem der Mitarbeiter erstattet wurde (YYYY-MM-DD)"
+description = "Datum, an dem der Betrag dem Mitarbeiter erstattet wurde (JJJJ-MM-TT)"
 
 [labels.de.model.expenses_expense.field.payment_reference]
 label = "Zahlungsreferenz"
-description = "Überweisungsreferenz der Erstattung"
+description = "Referenz der Überweisung für die Erstattung"
 
 [labels.de.model.expenses_expense.field.state]
 label = "Status"
@@ -73,28 +73,28 @@ refused = "Abgelehnt"
 [labels.de.model.expenses_expense.action.submit]
 label = "Einreichen"
 description = "Die Abrechnung zur Genehmigung einreichen"
-done = "Zur Freigabe eingereicht"
+done = "Zur Genehmigung eingereicht"
 
 [labels.de.model.expenses_expense.action.approve]
 label = "Genehmigen"
-description = "Eine eingereichte Abrechnung genehmigen (nur Führungskräfte)"
-done = "Spesenantrag freigegeben"
+description = "Eine eingereichte Abrechnung genehmigen (nur Manager)"
+done = "Spesenabrechnung genehmigt"
 
 [labels.de.model.expenses_expense.action.pay]
 label = "Bezahlen"
 description = "Die Erstattung als bezahlt erfassen (nur Finanzen); Zahlungsdatum ist heute, wenn keines angegeben ist"
-confirm = "Diesen Spesenantrag als bezahlt festhalten?"
-done = "Spesenantrag als bezahlt markiert"
+confirm = "Diese Spesenabrechnung als bezahlt erfassen?"
+done = "Spesenabrechnung als bezahlt markiert"
 
 [labels.de.model.expenses_expense.action.refuse]
 label = "Ablehnen"
-description = "Eine eingereichte Abrechnung ablehnen (nur Führungskräfte)"
-confirm = "Diesen Spesenantrag ablehnen? Ein abgelehnter Antrag kann nicht mehr geändert werden."
-done = "Spesenantrag abgelehnt"
+description = "Eine eingereichte Abrechnung ablehnen (nur Manager)"
+confirm = "Diese Spesenabrechnung ablehnen? Eine abgelehnte Abrechnung kann nicht mehr geändert werden."
+done = "Spesenabrechnung abgelehnt"
 
 [labels.de.model.expenses_expense.field.number]
 label = "Nummer"
-description = "Abrechnungsnummer wie EXP-2026-0042, wird beim Anlegen vergeben; die Serie beginnt jedes Jahr neu"
+description = "Abrechnungsnummer wie EXP-2026-0042, wird beim Anlegen vergeben; der Nummernkreis beginnt jedes Jahr neu"
 
 [labels.de.model.expenses_expense.field.receipt]
 description = "Foto oder Scan des Belegs (PDF oder Bild); nur als Download für Personen, die die Abrechnung lesen dürfen"
@@ -107,7 +107,7 @@ label = "Ausgabe"
 label = "Notizen"
 
 [labels.de.model.expenses_expense.section.claimed_by]
-label = "Eingereicht von"
+label = "Geltend gemacht von"
 
 [labels.de.model.expenses_expense.section.payment]
 label = "Zahlung"

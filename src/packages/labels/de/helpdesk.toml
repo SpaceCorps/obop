@@ -1,7 +1,7 @@
 [labels.de.module]
 name = "Helpdesk"
-description = "Support-Tickets mit Priorität, Schweregrad, Service-Level-Zielen und einem Ablauf aus offen, in Bearbeitung, gelöst und abgeschlossen. Ziele werden erfasst, aber nicht automatisch durchgesetzt oder zeitlich überwacht. Jedes Ticket erhält beim Anlegen eine Nummer aus einer Serie."
-summary = "Support-Tickets mit Priorität, Schweregrad, Service-Level-Zielen und einem Ablauf von offen bis abgeschlossen."
+description = "Support-Tickets mit Priorität, Schweregrad, Service-Level-Zielen und einem Ablauf aus offen, in Bearbeitung, gelöst und geschlossen. Ziele werden erfasst, aber nicht automatisch durchgesetzt oder zeitlich überwacht. Jedes Ticket erhält beim Anlegen eine Nummer aus einem Nummernkreis."
+summary = "Support-Tickets mit Priorität, Schweregrad, Service-Level-Zielen und einem Ablauf von offen bis geschlossen."
 
 [labels.de.model.helpdesk_sla]
 name = "SLA"
@@ -23,11 +23,11 @@ high = "Hoch"
 urgent = "Dringend"
 
 [labels.de.model.helpdesk_sla.field.first_response_minutes]
-label = "Erste Antwort (Min.)"
+label = "Erste Antwort innerhalb von"
 description = "Zielzeit bis zur ersten Antwort, in Minuten"
 
 [labels.de.model.helpdesk_sla.field.resolution_minutes]
-label = "Lösungszeit (Min.)"
+label = "Lösung innerhalb von"
 description = "Zielzeit bis zur Lösung des Tickets, in Minuten"
 
 [labels.de.model.helpdesk_sla.field.active]
@@ -51,11 +51,11 @@ label = "Beschreibung"
 description = "Vollständige Beschreibung des Problems und was der Kunde versucht hat"
 
 [labels.de.model.helpdesk_ticket.field.requester_name]
-label = "Anfragende Person"
+label = "Anfragesteller"
 description = "Name der Person, die um Hilfe bittet"
 
 [labels.de.model.helpdesk_ticket.field.requester_email]
-label = "E-Mail Anfragende Person"
+label = "E-Mail des Anfragestellers"
 description = "E-Mail-Adresse der Person, die um Hilfe bittet"
 
 [labels.de.model.helpdesk_ticket.field.category]
@@ -89,7 +89,7 @@ critical = "Kritisch"
 
 [labels.de.model.helpdesk_ticket.field.assignee]
 label = "Zuständig"
-description = "Name des Agenten, der das Ticket bearbeitet"
+description = "Name der Person, die das Ticket bearbeitet; wer das Ticket übernimmt, wird hier eingetragen, wenn das Feld leer ist"
 
 [labels.de.model.helpdesk_ticket.field.sla_id]
 label = "SLA"
@@ -97,19 +97,19 @@ description = "Service-Level-Richtlinie, an der das Ticket gemessen wird"
 
 [labels.de.model.helpdesk_ticket.field.opened_on]
 label = "Eröffnet am"
-description = "Datum, an dem das Ticket einging (YYYY-MM-DD)"
+description = "Datum, an dem das Ticket einging (JJJJ-MM-TT)"
 
 [labels.de.model.helpdesk_ticket.field.first_response_on]
 label = "Erste Antwort am"
-description = "Datum der ersten Antwort an den Kunden (YYYY-MM-DD)"
+description = "Datum der ersten Antwort an den Kunden (JJJJ-MM-TT)"
 
 [labels.de.model.helpdesk_ticket.field.due_on]
 label = "Fällig am"
-description = "Datum, bis zu dem es laut Richtlinie gelöst sein soll (YYYY-MM-DD)"
+description = "Datum, bis zu dem es laut Richtlinie gelöst sein soll (JJJJ-MM-TT)"
 
 [labels.de.model.helpdesk_ticket.field.resolved_on]
 label = "Gelöst am"
-description = "Datum, an dem das Problem gelöst wurde (YYYY-MM-DD)"
+description = "Datum, an dem das Problem gelöst wurde (JJJJ-MM-TT); beim Lösen wird der heutige Tag eingetragen, wenn das Feld leer ist"
 
 [labels.de.model.helpdesk_ticket.field.resolution]
 label = "Lösung"
@@ -117,13 +117,13 @@ description = "Wie das Problem gelöst wurde"
 
 [labels.de.model.helpdesk_ticket.field.state]
 label = "Status"
-description = "Ticketstatus: offen, in Bearbeitung, gelöst, abgeschlossen"
+description = "Ticketstatus: offen, in Bearbeitung, gelöst, geschlossen"
 
 [labels.de.model.helpdesk_ticket.field.state.options]
 open = "Offen"
 in_progress = "In Bearbeitung"
 resolved = "Gelöst"
-closed = "Abgeschlossen"
+closed = "Geschlossen"
 
 [labels.de.model.helpdesk_ticket.action.take]
 label = "Übernehmen"
@@ -136,14 +136,14 @@ description = "Ein Ticket in Bearbeitung als gelöst markieren"
 done = "Ticket gelöst"
 
 [labels.de.model.helpdesk_ticket.action.close]
-label = "Abschließen"
-description = "Ein gelöstes Ticket endgültig abschließen (nur Führungskräfte)"
+label = "Ticket schließen"
+description = "Ein gelöstes Ticket endgültig schließen (nur Manager)"
 confirm = "Dieses Ticket endgültig schließen? Ein geschlossenes Ticket kann nicht mehr geändert werden."
 done = "Ticket geschlossen"
 
 [labels.de.model.helpdesk_ticket.action.reopen]
 label = "Wieder öffnen"
-description = "Ein gelöstes Ticket wieder öffnen, wenn das Problem erneut auftrat"
+description = "Ein gelöstes Ticket wieder öffnen, wenn das Problem erneut auftritt"
 
 [labels.de.model.helpdesk_ticket.field.number]
 label = "Nummer"
@@ -153,7 +153,7 @@ description = "Ticketnummer wie TCK-00042, wird beim Anlegen des Tickets vergebe
 label = "Anliegen"
 
 [labels.de.model.helpdesk_ticket.section.requester]
-label = "Anfragende Person"
+label = "Anfragesteller"
 
 [labels.de.model.helpdesk_ticket.section.handling]
 label = "Bearbeitung"

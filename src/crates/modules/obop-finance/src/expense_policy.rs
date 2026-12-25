@@ -81,7 +81,7 @@ fn row(b: &dyn obop_storage::Backend) -> Result<Value, String> {
 pub fn refusal_text(lang: Option<&str>) -> &'static str {
     match lang {
         Some("de") => {
-            "Sie haben diese Abrechnung selbst eingereicht, daher muss sie jemand anderes genehmigen. Eine Administratorin oder ein Administrator kann die Selbstgenehmigung in den Spesen-Einstellungen erlauben."
+            "Sie haben diese Spesenabrechnung selbst erstellt, daher muss jemand anderes sie genehmigen. Ein Administrator kann die Selbstgenehmigung in den Einstellungen für Spesen erlauben."
         }
         Some("fr") => {
             "Vous avez fait cette note de frais vous-même : quelqu'un d'autre doit l'approuver. Un administrateur peut autoriser l'auto-approbation dans les paramètres des notes de frais."
@@ -118,7 +118,7 @@ fn text_of(v: &Value, k: &str) -> String {
 pub fn frozen_employee_text(lang: Option<&str>) -> &'static str {
     match lang {
         Some("de") => {
-            "Die Person einer eingereichten Abrechnung kann nicht mehr geändert werden. Lehnen Sie die Abrechnung ab und legen Sie eine neue an, wenn sie falsch ist."
+            "Der Mitarbeiter einer eingereichten Spesenabrechnung kann nicht mehr geändert werden. Ist er falsch, lehnen Sie die Abrechnung ab und legen Sie eine neue an."
         }
         Some("fr") => {
             "La personne d'une note de frais soumise ne peut plus être modifiée. Refusez la note et créez-en une nouvelle si elle est erronée."

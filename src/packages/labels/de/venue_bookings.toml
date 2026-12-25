@@ -2,7 +2,7 @@
 
 [labels.de.module]
 name = "Veranstaltungsbuchungen"
-description = "Bühnen und Buchungen für einen Veranstaltungsort: einen Künstler in einen Bühnenslot buchen, mit einem Statusablauf von angefragt über bestätigt bis gespielt oder storniert, ohne Doppelbuchung."
+description = "Bühnen und Buchungen für einen Veranstaltungsort: einen Künstler für eine Bühne und eine Uhrzeit buchen, mit einem Statusablauf von angefragt bis gespielt oder storniert, ohne Doppelbuchung."
 summary = "Künstler auf einer Bühne buchen, mit Statusablauf von angefragt bis gespielt oder storniert."
 
 [labels.de.model.venue_bookings_stage]
@@ -21,7 +21,7 @@ description = "Ob die Bühne gebucht werden kann"
 [labels.de.model.venue_bookings_booking]
 name = "Buchung"
 plural = "Buchungen"
-description = "Eine Buchung eines Künstlers auf einer Bühne an einem bestimmten Datum und Uhrzeit."
+description = "Die Buchung eines Künstlers auf einer Bühne zu einem bestimmten Termin."
 
 [labels.de.model.venue_bookings_booking.guard]
 message = "Eine gespielte oder stornierte Buchung kann nicht geändert werden. Erstellen Sie stattdessen eine neue."
@@ -31,20 +31,20 @@ label = "Bühne"
 description = "Die Bühne, für die diese Buchung gilt"
 
 [labels.de.model.venue_bookings_booking.field.performer_name]
-label = "Name Künstler"
+label = "Künstler"
 description = "Name des Künstlers"
 
 [labels.de.model.venue_bookings_booking.field.performer_email]
-label = "E-Mail Künstler"
+label = "E-Mail des Künstlers"
 description = "E-Mail-Adresse des Künstlers"
 
 [labels.de.model.venue_bookings_booking.field.performer_phone]
-label = "Telefon Künstler"
+label = "Telefon des Künstlers"
 description = "Telefonnummer des Künstlers"
 
 [labels.de.model.venue_bookings_booking.field.day]
 label = "Tag"
-description = "Datum der Buchung (YYYY-MM-DD)"
+description = "Datum der Buchung (JJJJ-MM-TT)"
 
 [labels.de.model.venue_bookings_booking.field.start_minute]
 label = "Beginn"
@@ -56,7 +56,7 @@ description = "Endzeit in Minuten seit Mitternacht, zum Beispiel 600 für 10:00"
 
 [labels.de.model.venue_bookings_booking.field.notes]
 label = "Notizen"
-description = "Hinweise zur Buchung"
+description = "Notizen zur Buchung"
 
 [labels.de.model.venue_bookings_booking.field.state]
 label = "Status"
@@ -70,11 +70,11 @@ cancelled = "Storniert"
 
 [labels.de.model.venue_bookings_booking.action.confirm]
 label = "Bestätigen"
-description = "Eine angeforderte Buchung bestätigen"
+description = "Eine angefragte Buchung bestätigen; sie darf nicht enden, bevor sie beginnt"
 done = "Bestätigt"
 
 [labels.de.model.venue_bookings_booking.action.confirm.assert.ends_after_start]
-message = "Die Buchung endet vor ihrem Beginn: Setzen Sie eine Endzeit auf oder nach der Startzeit"
+message = "Die Buchung endet, bevor sie beginnt: Wählen Sie eine Endzeit nach der Startzeit"
 
 [labels.de.model.venue_bookings_booking.action.mark_played]
 label = "Als gespielt markieren"
@@ -84,18 +84,18 @@ done = "Als gespielt markiert"
 
 [labels.de.model.venue_bookings_booking.action.cancel_requested]
 label = "Stornieren"
-description = "Eine angeforderte Buchung stornieren"
+description = "Eine angefragte, noch nicht bestätigte Buchung stornieren"
 confirm = "Diese Buchung stornieren? Sie kann danach nicht mehr geändert werden."
 done = "Storniert"
 
 [labels.de.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Stornieren"
-description = "Eine bestätigte Buchung stornieren"
+description = "Eine bereits bestätigte Buchung stornieren"
 confirm = "Diese Buchung stornieren? Sie kann danach nicht mehr geändert werden."
 done = "Storniert"
 
 [labels.de.model.venue_bookings_booking.rule.ends_after_start]
-message = "Die Buchung endet vor ihrem Beginn: Setzen Sie eine Endzeit auf oder nach der Startzeit"
+message = "Die Buchung endet, bevor sie beginnt: Wählen Sie eine Endzeit nach der Startzeit"
 
 [labels.de.model.venue_bookings_booking.rule.no_double_booking]
 message = "Die Bühne ist zu dieser Zeit bereits gebucht: Wählen Sie eine andere Zeit oder eine andere Bühne"

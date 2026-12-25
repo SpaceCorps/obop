@@ -1,20 +1,20 @@
 [labels.de.module]
-name = "Signieren mit DocuSeal"
-description = "Empfängt die Ereignisse eines DocuSeal-Servers (angesehen, signiert, abgelehnt, abgelaufen) als Datensätze neben den Anfragen der Sign-App. Das Ereignis ändert die Anfrage nicht: Eine Person erfasst die Signatur weiterhin mit der Aktion sign, die eine Genehmigung braucht."
-summary = "DocuSeal-Signaturereignisse neben Sign-Anfragen empfangen. Eine Person erfasst die Signatur weiterhin."
+name = "Unterschreiben mit DocuSeal"
+description = "Empfängt die Ereignisse eines DocuSeal-Servers (angesehen, unterschrieben, abgelehnt, abgelaufen) als Datensätze neben den Unterschriftsanfragen. Das unterschriebene Dokument und sein Prüfprotokoll bleiben bei DocuSeal. Das Ereignis ändert die Anfrage nicht: Eine Person erfasst die Unterschrift weiterhin mit der Aktion sign, die eine Genehmigung braucht."
+summary = "DocuSeal-Ereignisse neben den Unterschriftsanfragen empfangen. Eine Person erfasst die Unterschrift weiterhin."
 
 [labels.de.model.sign_docuseal_event]
 name = "DocuSeal-Ereignis"
 plural = "DocuSeal-Ereignisse"
-description = "Ein Ereignis, das DocuSeal zu einer Signaturanfrage gemeldet hat, geschrieben vom DocuSeal-Connector"
+description = "Ein Ereignis, das DocuSeal zu einer Unterschriftsanfrage gemeldet hat, geschrieben vom DocuSeal-Konnektor"
 
 [labels.de.model.sign_docuseal_event.field.event]
 label = "Ereignis"
 description = "Der Ereignistyp von DocuSeal, zum Beispiel form.completed, form.declined oder submission.expired"
 
 [labels.de.model.sign_docuseal_event.field.request_ref]
-label = "Anfrage-Referenz"
-description = "Die Referenz der Signaturanfrage, um die es geht, wie der Connector sie gesendet hat (external_id bei DocuSeal)"
+label = "Referenz der Anfrage"
+description = "Die Referenz der Unterschriftsanfrage, um die es geht, wie der Konnektor sie gesendet hat (external_id bei DocuSeal)"
 
 [labels.de.model.sign_docuseal_event.field.submission_id]
 label = "Submission-ID"
@@ -26,8 +26,8 @@ description = "Der Status bei DocuSeal in diesem Moment, zum Beispiel completed 
 
 [labels.de.model.sign_docuseal_event.field.document_url]
 label = "Dokumentadresse"
-description = "Adresse des signierten Dokuments auf dem DocuSeal-Server; zum Öffnen ist Zugriff auf DocuSeal nötig"
+description = "Adresse des unterschriebenen Dokuments auf dem DocuSeal-Server; zum Öffnen ist Zugriff auf DocuSeal nötig"
 
 [labels.de.model.sign_docuseal_event.field.completed_at]
 label = "Abgeschlossen am"
-description = "Wann laut DocuSeal die unterzeichnende Person fertig war, wie DocuSeal es geschrieben hat"
+description = "Wann der Unterzeichner laut DocuSeal fertig war, so wie DocuSeal es geschrieben hat"

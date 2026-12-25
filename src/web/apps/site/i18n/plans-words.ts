@@ -47,10 +47,10 @@ export const PLAN_WORDS: Record<Locale, PlanWords> = {
     ],
   },
   de: {
-    lead: "Das ist ein Vorschlag, kein Angebot. Wird er beschlossen, würden Sie sich registrieren, einen Tarif wählen, bezahlen und eine eigene Instanz bekommen, mit jedem Modul und einem Agenten, der mit denselben Befehlen arbeitet wie Sie. Sie würden festlegen, wie viel er allein tut, von „Nur lesen“ bis „Voll“, und jede Änderung, die er vorschlägt, würde in Ihrem Freigabe-Eingang warten, sofern Sie nichts anderes einstellen.",
+    lead: "Das ist ein Vorschlag, kein Angebot. Wird er beschlossen, würden Sie sich registrieren, einen Tarif wählen, bezahlen und eine eigene Instanz bekommen, mit jedem Modul und einem Agenten, der mit denselben Befehlen arbeitet wie Sie. Sie würden festlegen, wie viel er allein tut, von „Nur lesen“ bis „Voll“, und jede Änderung, die er vorschlägt, würde auf der Seite „Genehmigungen“ warten, sofern Sie nichts anderes einstellen.",
     note: "Vorgeschlagene Preise in Euro pro Monat, zzgl. MwSt. Heute ist nichts beschlossen, es wird nichts angeboten und nichts berechnet. Das KI-Kontingent ist eine Obergrenze in US-Dollar im Monat auf dem Schlüssel einer Instanz beim Modell-Proxy von SpaceCorps, und es beginnt am Ersten jedes Monats neu. Wie viele Tokens es ergibt, hängt vom Modell ab, und ein stärkeres Modell verbraucht es schneller. Jeder Tarif hätte jedes Modul. Die dedizierten Server oben sind unabhängig davon geplant und bleiben, wie sie sind. Wer obop selbst hostet, kann einen eigenen KI-Schlüssel benutzen, ganz ohne Tarif.",
     period: "/Monat",
-    eur: (n) => `€${n}`,
+    eur: (n) => `${n}\u00a0€`,
     blurb: {
       solo: "Für ein kleines Unternehmen und seinen ersten Agenten.",
       team: "Mehr KI und ein stärkeres Modell für schwierigere Arbeit.",

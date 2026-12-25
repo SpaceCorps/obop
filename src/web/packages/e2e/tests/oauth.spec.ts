@@ -275,7 +275,7 @@ test.describe("MCP authorization (OAuth)", () => {
     await page.goto(
       authorizeUrl(clientId, callback.url, challenge, `${baseURL}/mcp`, { lang: "de" }),
     );
-    await expect(page.getByRole("heading", { name: "Zum Fortfahren anmelden" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Anmelden, um fortzufahren" })).toBeVisible();
     await page.getByLabel("Benutzername").fill(users.sam.name);
     await page.getByLabel("Passwort").fill(users.sam.password);
     await page.getByRole("button", { name: "Anmelden", exact: true }).click();
