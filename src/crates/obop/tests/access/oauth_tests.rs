@@ -1311,7 +1311,7 @@ async fn the_consent_page_is_localised_and_escapes_what_the_client_sent() {
         None,
     )
     .await;
-    assert!(fr.text().contains("Nom d&#39;utilisateur"));
+    assert!(fr.text().contains("Nom d’utilisateur"));
 }
 
 #[tokio::test]
