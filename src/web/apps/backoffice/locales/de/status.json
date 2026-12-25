@@ -371,6 +371,7 @@
   "This month's AI allowance is used": "machine-drafted",
   "This month's AI allowance is used. Everything else keeps working.": "machine-drafted",
   "This payment pays an item on account {account}, so book it to that account.": "machine-drafted",
+  "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.": "machine-drafted",
   "Turn the AI assistant on": "machine-drafted",
   "Undo this booking? The transaction is unmatched, so the invoice can be paid again. The entries in the ledger stay as they are.": "machine-drafted",
   "Waiting for your approval": "machine-drafted",

@@ -371,6 +371,7 @@
   "This month's AI allowance is used": "Tämän kuun tekoälykiintiö on käytetty",
   "This month's AI allowance is used. Everything else keeps working.": "Tämän kuun tekoälykiintiö on käytetty. Kaikki muu toimii edelleen.",
   "This payment pays an item on account {account}, so book it to that account.": "Tämä maksu maksaa tilin {account} avoimen erän, joten kirjaa se sille tilille.",
+  "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.": "Tällä tehtävällä on {hours} h hyväksyttyä, vielä laskuttamatonta aikaa. Vain ajan hyväksyjä voi siirtää sen toiseen projektiin.",
   "Turn the AI assistant on": "Ota tekoälyavustaja käyttöön",
   "Undo this booking? The transaction is unmatched, so the invoice can be paid again. The entries in the ledger stay as they are.": "Kumotaanko tämä kirjaus? Tapahtuman kohdistus kumotaan, joten lasku voidaan maksaa uudelleen. Kirjanpidon tositteet pysyvät ennallaan.",
   "Waiting for your approval": "Odottaa hyväksyntääsi",

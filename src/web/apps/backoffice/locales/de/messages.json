@@ -371,6 +371,7 @@
   "This month's AI allowance is used": "Das KI-Kontingent dieses Monats ist aufgebraucht",
   "This month's AI allowance is used. Everything else keeps working.": "Das KI-Kontingent dieses Monats ist aufgebraucht. Alles andere funktioniert weiter.",
   "This payment pays an item on account {account}, so book it to that account.": "Diese Zahlung begleicht einen Posten auf Konto {account}. Verbuchen Sie sie auf dieses Konto.",
+  "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.": "Diese Aufgabe hat {hours} h genehmigte, noch nicht abgerechnete Zeit. Nur wer Zeiten genehmigen darf, kann sie in ein anderes Projekt verschieben.",
   "Turn the AI assistant on": "KI-Assistent einschalten",
   "Undo this booking? The transaction is unmatched, so the invoice can be paid again. The entries in the ledger stay as they are.": "Diese Buchung rückgängig machen? Die Zuordnung der Transaktion wird aufgehoben, sodass die Rechnung wieder bezahlt werden kann. Die Buchungen im Hauptbuch bleiben unverändert.",
   "Waiting for your approval": "Wartet auf Ihre Genehmigung",

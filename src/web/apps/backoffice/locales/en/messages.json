@@ -3290,6 +3290,7 @@
   "This stored {what} is not valid. It is kept as it is; a new value must be valid.": "This stored {what} is not valid. It is kept as it is; a new value must be valid.",
   "This summary would have more than {max} groups. Narrow the search or group by a coarser field.": "This summary would have more than {max} groups. Narrow the search or group by a coarser field.",
   "This switch cannot turn it on. An operator does that where the instance is set up.": "This switch cannot turn it on. An operator does that where the instance is set up.",
+  "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.": "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.",
   "This tile is not set up correctly": "This tile is not set up correctly",
   "This trip has no route to check. Check the details, then confirm or reject it.": "This trip has no route to check. Check the details, then confirm or reject it.",
   "This trip was already reviewed.": "This trip was already reviewed.",

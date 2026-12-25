@@ -436,6 +436,15 @@ const GUARD_RULES: Rule[] = [
         "The entry of this booking is reversed, but the opposite entry is not posted yet. Post it, then undo the booking.",
       ),
   ],
+  // Moving a task with approved time that is not billed (time_billing).
+  [
+    /^this task has (\S+) h of approved time that is not billed;/,
+    (m) =>
+      t(
+        "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.",
+        { hours: m[1]! },
+      ),
+  ],
   // An order is billed once (invoicing).
   [
     /^the order is still billed by invoice (.+?); credit it before cancelling the order/,

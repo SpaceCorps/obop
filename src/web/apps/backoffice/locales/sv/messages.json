@@ -371,6 +371,7 @@
   "This month's AI allowance is used": "Månadens AI-kvot är slut",
   "This month's AI allowance is used. Everything else keeps working.": "Månadens AI-kvot är slut. Allt annat fungerar som vanligt.",
   "This payment pays an item on account {account}, so book it to that account.": "Betalningen reglerar en post på konto {account}, så bokför den på det kontot.",
+  "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.": "Uppgiften har {hours} h godkänd tid som inte är fakturerad än. Bara den som får godkänna tid kan flytta den till ett annat projekt.",
   "Turn the AI assistant on": "Slå på AI-assistenten",
   "Undo this booking? The transaction is unmatched, so the invoice can be paid again. The entries in the ledger stay as they are.": "Ångra den här bokföringen? Transaktionen matchas inte längre, så fakturan kan betalas igen. Verifikationerna i huvudboken ligger kvar oförändrade.",
   "Waiting for your approval": "Väntar på ditt godkännande",

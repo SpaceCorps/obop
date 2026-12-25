@@ -371,6 +371,7 @@
   "This month's AI allowance is used": "Le quota d’IA de ce mois est épuisé",
   "This month's AI allowance is used. Everything else keeps working.": "Le quota d’IA de ce mois est épuisé. Tout le reste continue de fonctionner.",
   "This payment pays an item on account {account}, so book it to that account.": "Ce paiement règle un poste du compte {account} : comptabilisez-le sur ce compte.",
+  "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.": "Cette tâche a {hours} h de temps approuvé pas encore facturé. Seule une personne autorisée à approuver le temps peut la déplacer vers un autre projet.",
   "Turn the AI assistant on": "Activer l’assistant IA",
   "Undo this booking? The transaction is unmatched, so the invoice can be paid again. The entries in the ledger stay as they are.": "Annuler cette comptabilisation ? La transaction n’est plus rapprochée : la facture peut de nouveau être payée. Les écritures du grand livre restent telles quelles.",
   "Waiting for your approval": "En attente de votre approbation",
