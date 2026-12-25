@@ -13,6 +13,7 @@ repository = "https://github.com/SpaceCorps/obop"
 [workspace.dependencies]
 obop-account-types = { path = "crates/kernel/obop-account-types" }
 obop-agent = { path = "crates/kernel/obop-agent" }
+obop-agent-policy = { path = "crates/kernel/obop-agent-policy" }
 obop-alert-hook = { path = "crates/kernel/obop-alert-hook" }
 obop-assistant-flow = { path = "crates/kernel/obop-assistant-flow" }
 obop-auth = { path = "crates/kernel/obop-auth" }
