@@ -2445,7 +2445,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Tests.** `quickFilters.test.ts` in the back office.
 
-*8. Totals in several currencies stay apart and stay readable.* A list footer, a group head and a board column keep one subtotal per currency. Two are shown both; from three on the company's currency (else the first) is shown on one line with a button that shows the others in place, and all of them are in the text a screen reader hears. A pivot of several currencies shows them side by side, the company's first, says how many there are, and can show one alone.
+*8. Totals in several currencies stay apart and stay readable.* A list footer, a group head and a board column keep one subtotal per currency. Two are shown both; from three on the company's currency (else the first) is shown with a button that shows the others in place (on one line, or two in a narrow column), and all of them are in the text a screen reader hears. A pivot of several currencies shows them side by side, the company's first, says how many there are, and can show one alone.
 
 **Tests.** `views/ListView.test.tsx`, `views/kanbanQuickCurrency.test.tsx` and `views/PivotView.test.tsx` in the back office.
 
