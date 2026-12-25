@@ -5,7 +5,7 @@
 import { msgx } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row, ServerFilter } from "./api.ts";
 import { encodeState, type Cond } from "./query.ts";
-import { nextActions, stateFieldOf, summable, isIdLike } from "./presentation.ts";
+import { nextActions, stateFieldOf, isIdLike } from "./presentation.ts";
 import { governedNames } from "./workflow.ts";
 
 /** The governed status field of a model (a select an action moves), or undefined. */
@@ -50,14 +50,6 @@ export function personFieldOf(model: ModelMeta): FieldMeta | undefined {
 export function mainDateOf(model: ModelMeta): FieldMeta | undefined {
   const dates = model.fields.filter((f) => f.kind === "date" && !isIdLike(f));
   return dates.find((f) => f.required) ?? dates[0];
-}
-
-/** The money field an overview sums: the first one that adds up (not a price or a rate). */
-export function mainMoneyOf(model: ModelMeta): FieldMeta | undefined {
-  return (
-    model.fields.find((f) => f.kind === "money" && !f.computed && summable(f, model)) ??
-    model.fields.find((f) => f.kind === "money" && summable(f, model))
-  );
 }
 
 /** Today in the browser's zone, `YYYY-MM-DD`. */

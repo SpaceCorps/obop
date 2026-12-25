@@ -7,13 +7,12 @@ import { aggregate, list, type ModelMeta, type ServerFilter } from "./api.ts";
 import { KpiStrip, KpiTile } from "./charts/KpiTile.tsx";
 import { AppIcon, appBlurb, type App } from "./Chrome.tsx";
 import { useData } from "./data.tsx";
-import { optionLabel } from "./format.ts";
+import { optionLabel, visibleFields } from "./format.ts";
 import { modelTitle } from "./labels.ts";
 import { appMenu, pluralTitle } from "./nav.ts";
 import { toneClassOf, toneOf } from "./presentation.ts";
 import {
   dueFieldOf,
-  mainMoneyOf,
   openStates,
   quickFilters,
   quickState,
@@ -21,7 +20,7 @@ import {
   type QuickFilter,
 } from "./quickFilters.ts";
 import { encodeState, type Cond } from "./query.ts";
-import { currencyGroupOf } from "./views/board.ts";
+import { currencyGroupOf, mainMoneyOf } from "./views/board.ts";
 import { recentRecords } from "./recent.ts";
 import { href, type Go, type Route } from "./route.ts";
 
@@ -146,7 +145,10 @@ async function tilesOf(
   const listHref = (facets: Cond[]) =>
     href({ app: app.id, model: model.name, st: encodeState({ facets, group: [] }) });
   const status = statusOf(model);
-  const money = mainMoneyOf(model);
+  // The amount the board and the cards sum (the package's `card_sum` first); days or minutes are
+  // not money, so such a model shows its counts alone.
+  const main = mainMoneyOf(model, visibleFields(model.fields));
+  const money = main?.kind === "money" ? main : undefined;
   const tiles: Tile[] = [];
   const cur = await currencyResolver(token, model, money);
   const grouped = await aggregate(token, model.name, {
