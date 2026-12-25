@@ -51,6 +51,8 @@ See [DEPLOY.md](DEPLOY.md), "Putting it on obop.dev (Sliplane)" and "The daily p
 
 Customer instances are separate Sliplane services (`obop-<slug>`) created by the control plane, each with its own Postgres database in the shared cell (`obop-postgres.internal`). They do **not** update when the platform is redeployed: recreate them or use `obop platform upgrade-instances --image TAG [--only SLUG] [--dry-run]` (never run against live Sliplane yet; try one instance first). Whether Sliplane can switch a repository-built service to an image is unverified.
 
+With D114 to D119 (PROPOSED, tried against stand-ins only): the control plane's Sliplane key needs `secrets:read`; nothing pages anyone until the operator loads `src/deploy/control-plane.rules.yml` into a monitoring system (which needs `OBOP_METRICS_TOKEN`) or sets `OBOP_PLATFORM_ALERT_URL`; after the first start, look in the log for a service named like an instance that belongs to none; an `eu_only` instance needs `OBOP_AI_EU=1` for its assistant; and after a rollback to an image from before D118, check the assistant's autonomy level, which the old image reads from its old place.
+
 ## 6. Releases
 
 - **Image:** `.github/workflows/image.yml` builds and publishes `ghcr.io/spacecorps/obop` (linux/amd64, with provenance and SBOM). It has never been run on GitHub; run it by pushing/tagging as the workflow defines and check the Actions tab. Moving the platform from repository builds to the image is described in `docs/DEPLOY.md` ("Upgrades").
