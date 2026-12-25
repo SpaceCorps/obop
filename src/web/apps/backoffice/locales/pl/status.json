@@ -3521,5 +3521,7 @@
   "Not in a free trial: mail, webhooks and connections to other services are switched off": "machine-drafted",
   "Mail, webhooks and connections to other services are switched off on this server": "machine-drafted",
   "The assistant may send data to this service": "machine-drafted",
-  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "machine-drafted"
+  "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "machine-drafted",
+  "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "machine-drafted",
+  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "machine-drafted"
 }
