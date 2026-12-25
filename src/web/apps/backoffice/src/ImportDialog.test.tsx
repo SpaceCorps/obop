@@ -6,7 +6,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { provideCatalogue, setLanguage } from "@obop/ui";
+import { provideCatalogue, setInstanceDefaults, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row } from "./api.ts";
 import { DataProvider } from "./data.tsx";
 import { ImportDialog } from "./ImportDialog.tsx";
@@ -388,5 +388,31 @@ describe("the Import dialog with names in a reference column", () => {
     expect(bulk()).toHaveLength(2);
     expect(text()).not.toContain("With the names looked up");
     expect(searches("party")).toHaveLength(0);
+  });
+});
+
+describe("amounts in a file", () => {
+  beforeEach(async () => {
+    await setInstanceDefaults({ currency: "EUR" });
+  });
+
+  const product = model("product", [
+    field("name", { required: true }),
+    field("list_price_minor", { kind: "money" }),
+  ]);
+
+  it("says how money is written only where the file has a money column", async () => {
+    await mount(lead);
+    expect(text()).not.toContain("smallest unit");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount(product);
+    expect(text()).toContain("2490 means €24.90.");
+  });
+
+  it("shows what each money column comes to after the check", async () => {
+    await mount(product);
+    await choose("name,list_price_minor\nDrill,25\nLathe,129900\n", "prices.csv");
+    expect(text()).toContain("List price: €0.25 to €1,299.00");
   });
 });

@@ -199,7 +199,7 @@ async function tilesOf(
     extra.push({
       q: overdue,
       id: "overdue",
-      label: tx("filter", "Overdue"),
+      label: tx("filter", overdue.label),
       tone: "t-bad",
       icon: "clock",
       rank: 0 + later,
