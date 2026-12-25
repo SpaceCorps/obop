@@ -129,3 +129,61 @@ describe("a board's quick form", () => {
     expect(created).toEqual([{ stage: "new", title: "Taxi", currency: "JPY", amount: 5000 }]);
   });
 });
+
+describe("the sum at the head of a column", () => {
+  it("shows the company's currency and folds the others behind a button", async () => {
+    const rows = [
+      { id: "a", title: "x", stage: "new", currency: "EUR", amount: 500 },
+      { id: "b", title: "y", stage: "new", currency: "EUR", amount: 500 },
+      { id: "c", title: "z", stage: "new", currency: "NOK", amount: 200 },
+      { id: "d", title: "w", stage: "new", currency: "SEK", amount: 100 },
+    ];
+    const props: ViewProps = {
+      model,
+      title: "Claim",
+      fields: model.fields,
+      rows,
+      state: { ...emptyState(), group: ["stage"] },
+      setState: () => {},
+      selectedId: "",
+      onOpen: () => {},
+      canCreate: false,
+      canUpdate: false,
+      update: async () => null,
+      create: async () => null,
+      moveState: async () => null,
+      total: rows.length,
+      fetchAll: async () => ({ rows: [], total: 0, complete: true }) as never,
+      canDelete: false,
+      setDialog: () => {},
+      newWith: () => {},
+      drill: () => {},
+    };
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={modules}
+          apps={[]}
+          notify={() => {}}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <KanbanView {...props} />
+        </DataProvider>,
+      );
+    });
+    const sum = container.querySelector<HTMLElement>(".kcol .sum")!;
+    const shown = () =>
+      [...sum.querySelectorAll<HTMLElement>(".sums > span:not(.sr-only)")].map((s) =>
+        s.textContent!.replace(/\u00a0/g, " "),
+      );
+    expect(shown()).toEqual(["SEK 1.00"]);
+    expect(sum.textContent).toContain("€10.00");
+    const more = sum.querySelector<HTMLButtonElement>("button")!;
+    expect(more.textContent).toBe("+2 more currencies");
+    await act(async () => more.click());
+    expect(shown()).toEqual(["SEK 1.00", "€10.00", "NOK 2.00"]);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+  });
+});

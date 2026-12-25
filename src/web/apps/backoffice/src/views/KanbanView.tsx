@@ -27,6 +27,7 @@ import { fromEdit, toEdit, type Edit } from "../edit.ts";
 import { readPref, writePref } from "../favorites.ts";
 import { isEmpty, isState } from "../format.ts";
 import { actionDone, actionTitle, fieldTitle } from "../labels.ts";
+import { MoneySums } from "./MoneySums.tsx";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { currencyOf, newDefaults, nextActions } from "../presentation.ts";
 import { domainOf, groupDomain, groupKey, groupLabel, groupable } from "../query.ts";
@@ -716,9 +717,7 @@ export function KanbanView(p: ViewProps) {
               </>
             )}
             {solo && !isFolded && money1 && showsSum(sums) && (
-              <span className="sum" title={t("Total {field}", { field: fieldTitle(money1) })}>
-                {sumText(sums!, money1)}
-              </span>
+              <ColumnSum sums={sums!} field={money1} />
             )}
             <span className="grow" />
             {canAdd &&
@@ -742,9 +741,7 @@ export function KanbanView(p: ViewProps) {
               ))}
           </div>
           {!solo && !isFolded && money1 && showsSum(sums) && (
-            <span className="sum" title={t("Total {field}", { field: fieldTitle(money1) })}>
-              {sumText(sums!, money1)}
-            </span>
+            <ColumnSum sums={sums!} field={money1} />
           )}
         </header>
         {!isFolded && quick?.key === key && (
@@ -973,5 +970,15 @@ export function KanbanView(p: ViewProps) {
         />
       )}
     </>
+  );
+}
+
+/** The sum at the head of a column; amounts in several currencies on one line with the rest folded. */
+function ColumnSum({ sums, field }: { sums: Map<string, number>; field: FieldMeta }) {
+  const parts = field.kind === "money" ? [...sums].filter(([, n]) => n !== 0) : [];
+  return (
+    <span className="sum" title={t("Sum of {field}", { field: fieldTitle(field) })}>
+      {parts.length > 1 ? <MoneySums parts={parts} /> : sumText(sums, field)}
+    </span>
   );
 }

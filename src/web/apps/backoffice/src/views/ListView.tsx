@@ -34,6 +34,7 @@ import {
   type PresentCtx,
 } from "../presentation.ts";
 import { buildGroups, formatSumRows, sumByCurrency, type Group, type Sort } from "../query.ts";
+import { MoneySums } from "./MoneySums.tsx";
 import { DeleteDialog } from "../DeleteDialog.tsx";
 import { nounFor } from "../remove.ts";
 import { serverMessage } from "../serverMessage.ts";
@@ -1198,20 +1199,14 @@ function GroupRow(p: {
 }
 
 /**
- * The total of a column. Amounts in several currencies are never added together: each currency
- * is a line of its own, largest group first, so a narrow column still shows every one.
+ * The total of a column. Amounts in several currencies are never added together: one line shows
+ * the company's currency and a button shows the others (MoneySums).
  */
 function Sum(p: { field: FieldMeta; rows: Row[]; currencyFor: (row: Row) => string | undefined }) {
   if (p.field.kind !== "money") return <>{formatSumRows(p.field, p.rows)}</>;
   const parts = sumByCurrency(p.rows, p.field.name, p.currencyFor);
   if (parts.length === 1) return <>{fmt.money(parts[0]![1], parts[0]![0])}</>;
-  return (
-    <span className="sums">
-      {parts.map(([c, n]) => (
-        <span key={c}>{fmt.money(n, c)}</span>
-      ))}
-    </span>
-  );
+  return <MoneySums parts={parts} />;
 }
 
 /** A ref in a list cell: its label as text, with an arrow that follows it on hover. */
