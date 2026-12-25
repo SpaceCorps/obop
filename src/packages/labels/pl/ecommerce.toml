@@ -144,11 +144,11 @@ description = "Przewoźnik realizujący dostawę, na przykład DHL"
 
 [labels.pl.model.ecommerce_shipping_method.field.price]
 label = "Cena"
-description = "Cena dostawy (w najmniejszych jednostkach waluty)"
+description = "Koszt dostawy w walucie sklepu (najmniejsza jednostka waluty)"
 
 [labels.pl.model.ecommerce_shipping_method.field.free_over]
 label = "Darmowa dostawa od"
-description = "Wartość zamówienia, powyżej której dostawa jest darmowa (w najmniejszych jednostkach waluty); puste oznacza, że nigdy"
+description = "Wartość zamówienia w walucie sklepu, od której dostawa jest darmowa (najmniejsza jednostka waluty); puste oznacza nigdy"
 
 [labels.pl.model.ecommerce_shipping_method.field.delivery_days]
 label = "Czas dostawy (dni)"
@@ -177,7 +177,7 @@ fixed = "Kwotowa"
 
 [labels.pl.model.ecommerce_discount_code.field.value]
 label = "Wartość"
-description = "Wysokość obniżki: procentowa w punktach bazowych (1000 to 10,00%), kwotowa w najmniejszych jednostkach waluty"
+description = "Rabat: punkty bazowe dla procentu (1000 to 10,00%), najmniejsza jednostka waluty sklepu dla kwoty stałej"
 
 [labels.pl.model.ecommerce_discount_code.field.starts_on]
 label = "Obowiązuje od"
@@ -197,7 +197,7 @@ description = "Ile razy użyto kodu. Sklep zlicza użycie przy składaniu zamów
 
 [labels.pl.model.ecommerce_discount_code.field.minimum_order]
 label = "Minimalna wartość zamówienia"
-description = "Najniższa wartość zamówienia, przy której kod działa (w najmniejszych jednostkach waluty)"
+description = "Najmniejsze zamówienie, do którego stosuje się kod, w walucie sklepu (najmniejsza jednostka waluty)"
 
 [labels.pl.model.ecommerce_discount_code.field.active]
 label = "Aktywny"

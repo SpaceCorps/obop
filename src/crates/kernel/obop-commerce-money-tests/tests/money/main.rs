@@ -3,5 +3,6 @@
 mod decimals;
 mod pos;
 mod shop;
+mod shop_currency;
 mod stripe_flows;
 mod stripe_units;

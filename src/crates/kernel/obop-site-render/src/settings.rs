@@ -185,6 +185,14 @@ pub fn currency_ok(c: &str) -> bool {
     c.len() == 3 && c.chars().all(|c| c.is_ascii_uppercase())
 }
 
+/// The currency the settings name, if they name a usable one. A shop that names none sells in the
+/// one its listings name, else in the instance's currency (the public site decides).
+pub fn named_currency(m: &Map<String, J>) -> Option<String> {
+    text(m, "shop_currency", 3)
+        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| currency_ok(c))
+}
+
 impl Settings {
     pub fn from_map(m: &Map<String, J>) -> Settings {
         let d = Settings::default();
@@ -239,10 +247,7 @@ impl Settings {
                 .filter(|u| origin_ok(u)),
             noindex: flag(m, "noindex").unwrap_or(false),
             security_contact,
-            shop_currency: text(m, "shop_currency", 3)
-                .map(|c| c.to_ascii_uppercase())
-                .filter(|c| currency_ok(c))
-                .unwrap_or(d.shop_currency),
+            shop_currency: named_currency(m).unwrap_or(d.shop_currency),
             shop_page_size: m
                 .get("shop_page_size")
                 .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))

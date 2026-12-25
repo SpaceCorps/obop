@@ -212,6 +212,11 @@ impl PublicApi {
         self.d.public_spec(model)
     }
 
+    /// The instance's currency (D95): the one list prices are in.
+    pub fn instance_currency(&self) -> String {
+        self.d.currency()
+    }
+
     pub fn is_readable(&self, model: &str) -> bool {
         self.spec(model).is_some_and(|s| s.read.is_some())
     }

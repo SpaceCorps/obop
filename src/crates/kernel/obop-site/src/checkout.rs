@@ -83,6 +83,11 @@ pub(crate) struct Quote {
     pub priced: Priced,
     /// Lines whose listing is gone.
     pub missing: usize,
+    /// Lines priced in another currency than the first one: listed, not priced (id, quantity, title).
+    pub left_out: Vec<(String, i64, String)>,
+    /// The delivery prices are amounts of the shop's currency and none is free: no delivery for this
+    /// cart.
+    pub undeliverable: bool,
 }
 
 pub(crate) struct Inputs<'a> {
@@ -197,6 +202,7 @@ impl Site {
         lines: &[QLine],
         subtotal: i64,
         email: Option<&str>,
+        foreign: bool,
     ) -> CodeState {
         let Some(text) = normalise_code(raw) else {
             return CodeState::Rejected;
@@ -231,7 +237,10 @@ impl Site {
                 e.is_empty() || e >= today.as_str()
             }
             && int_of(&f, "max_uses").is_none_or(|m| int_of(&f, "used_count").unwrap_or(0) < m)
-            && int_of(&f, "minimum_order").is_none_or(|m| subtotal >= m);
+            && int_of(&f, "minimum_order").is_none_or(|m| subtotal >= m)
+            // A fixed value and a minimum are amounts of the shop's currency.
+            && !(foreign
+                && (kind == "fixed" || int_of(&f, "minimum_order").is_some_and(|m| m > 0)));
         if !ok {
             return CodeState::Rejected;
         }
@@ -294,6 +303,7 @@ impl Site {
         let mut currency: Option<String> = None;
         let mut subtotal = 0i64;
         let mut missing = 0;
+        let mut left_out = Vec::new();
         for (id, qty) in inp.lines {
             if !(1..=MAX_QTY).contains(qty) {
                 errors.push(("", ctx.t("err.quantity").into()));
@@ -342,7 +352,9 @@ impl Site {
             }
             let cur = currency_of(&rec, &ctx.s);
             if currency.get_or_insert_with(|| cur.clone()) != &cur {
-                errors.push(("", ctx.t("err.currency").into()));
+                let title = pick(&rec, tr.get(&rec.id), "title").to_string();
+                errors.push(("", ctx.tf("err.currency_item", &[("name", &title)])));
+                left_out.push((id.clone(), *qty, title));
                 continue;
             }
             let Some(gross) = unit.checked_mul(*qty) else {
@@ -382,13 +394,24 @@ impl Site {
             });
         }
         let cur = currency.unwrap_or_else(|| ctx.s.shop_currency.clone());
+        // Delivery prices and the amounts of codes are in the shop's currency (D61): a cart in
+        // another one takes only what needs no amount.
+        let foreign = cur != ctx.s.shop_currency;
 
         // Delivery.
-        let methods = self
+        let mut methods = self
             .api
             .list("ecommerce_shipping_method", &[], Some(20), 0)
             .map(|(r, _)| r)
             .unwrap_or_default();
+        let any = !methods.is_empty();
+        if foreign {
+            methods.retain(|m| m.int("price").unwrap_or(0) <= 0);
+        }
+        let undeliverable = any && methods.is_empty();
+        if undeliverable {
+            errors.push(("", ctx.tf("err.delivery_currency", &[("currency", &cur)])));
+        }
         let (shipping_id, shipping) = if methods.is_empty() {
             (None, 0)
         } else {
@@ -415,7 +438,7 @@ impl Site {
         let code = if inp.code.trim().is_empty() {
             CodeState::Absent
         } else {
-            self.find_code(inp.code, &lines, subtotal, inp.email)
+            self.find_code(inp.code, &lines, subtotal, inp.email, foreign)
         };
         if inp.strict && matches!(code, CodeState::Rejected) {
             errors.push(("code", ctx.t("code.invalid").into()));
@@ -455,6 +478,8 @@ impl Site {
                 code,
                 priced,
                 missing,
+                left_out,
+                undeliverable,
             },
             errors,
         )
@@ -553,7 +578,7 @@ impl Site {
         };
         let blocked = !get("code").trim().is_empty() && self.failed_codes_blocked(&src);
         let code_in = if blocked { String::new() } else { get("code") };
-        let (q, _) = self.quote(
+        let (q, problems) = self.quote(
             ctx,
             &Inputs {
                 lines: &lines,
@@ -577,6 +602,13 @@ impl Site {
         }
 
         let live: Vec<(String, i64)> = q.lines.iter().map(|l| (l.rec.id.clone(), l.qty)).collect();
+        // What stays in the cart: also the lines that cannot be ordered with the others, so that
+        // the buyer can remove them.
+        let kept: Vec<(String, i64)> = live
+            .iter()
+            .cloned()
+            .chain(q.left_out.iter().map(|(id, n, _)| (id.clone(), *n)))
+            .collect();
         let mut p = Page::new(ctx.t("cart.title"), ctx.t("cart.title"), "/cart");
         p.noindex = true;
         p.private = true;
@@ -591,7 +623,7 @@ impl Site {
         };
         p.body_attrs = format!(
             " data-cart-page data-items=\"{}\" data-lang=\"{}\"",
-            esc(&items_string(&live)),
+            esc(&items_string(&kept)),
             esc(&lang_q)
         );
         let mut h = format!("<h1>{}</h1>", esc(ctx.t("cart.title")));
@@ -602,6 +634,16 @@ impl Site {
                 "<div class=\"notice\" role=\"status\">{}</div>",
                 esc(&ctx.tf("err.unavailable", &[("name", "…")]))
             ));
+        }
+        // What this cart cannot do is said, not only left out.
+        if redo.is_none() {
+            let gone = ctx.tf("err.unavailable", &[("name", "…")]);
+            for (_, m) in problems.iter().filter(|(_, m)| *m != gone) {
+                h.push_str(&format!(
+                    "<div class=\"notice\" role=\"status\">{}</div>",
+                    esc(m)
+                ));
+            }
         }
         if q.lines.is_empty() {
             h.push_str(&error_summary(ctx, &errors));
@@ -619,7 +661,7 @@ impl Site {
         }
         self.ensure_csrf(ctx);
         let cur = q.cur.clone();
-        let mixed = errors.iter().any(|(_, m)| m == ctx.t("err.currency"));
+        let unorderable = !q.left_out.is_empty() || q.undeliverable;
 
         h.push_str(&error_summary(ctx, &errors));
         h.push_str("<div class=\"cartgrid\"><section aria-labelledby=\"lines\">");
@@ -638,7 +680,7 @@ impl Site {
         h.push_str("<form method=\"get\" action=\"/cart\"><ul class=\"lines\">");
         for (n, l) in q.lines.iter().enumerate() {
             let title = pick(&l.rec, l.tr.as_ref(), "title");
-            let mut without = live.clone();
+            let mut without = kept.clone();
             without.remove(n);
             let remove_href = format!("/cart?items={}{}", urlenc(&items_string(&without)), lang_q);
             md_out.push_str(&format!(
@@ -662,6 +704,19 @@ impl Site {
                 rml = esc(&ctx.tf("cart.remove_item", &[("name", title)])),
                 rmt = esc(ctx.t("cart.remove")),
                 sum = esc(&ctx.money(l.out.gross, &cur)),
+            ));
+        }
+        for (n, (id, qty, title)) in q.left_out.iter().enumerate() {
+            let mut without = kept.clone();
+            without.remove(live.len() + n);
+            let remove_href = format!("/cart?items={}{}", urlenc(&items_string(&without)), lang_q);
+            h.push_str(&format!(
+                "<li class=\"line\"><div><div class=\"name\">{title}</div><div class=\"qty\"><input type=\"hidden\" name=\"id\" value=\"{id}\"><input type=\"hidden\" name=\"qty\" value=\"{qty}\"> <a href=\"{rm}\" aria-label=\"{rml}\">{rmt}</a></div></div></li>",
+                title = esc(title),
+                id = esc(id),
+                rm = esc(&remove_href),
+                rml = esc(&ctx.tf("cart.remove_item", &[("name", title)])),
+                rmt = esc(ctx.t("cart.remove")),
             ));
         }
         h.push_str(&format!(
@@ -700,7 +755,7 @@ impl Site {
         h.push_str(&format!(
             "<form class=\"codeform\" method=\"get\" action=\"/cart\"><input type=\"hidden\" name=\"items\" value=\"{}\">{}{}{}\
 <div class=\"field\"><label for=\"code\">{}</label><div class=\"inline\"><input type=\"text\" id=\"code\" name=\"code\" maxlength=\"40\" value=\"{}\" autocomplete=\"off\" autocapitalize=\"characters\" spellcheck=\"false\"><button class=\"btn secondary small\" type=\"submit\">{}</button></div></div>",
-            esc(&items_string(&live)),
+            esc(&items_string(&kept)),
             lang_hidden,
             if ship.is_empty() { String::new() } else { format!("<input type=\"hidden\" name=\"ship\" value=\"{}\">", esc(&ship)) },
             if q.country.is_empty() { String::new() } else { format!("<input type=\"hidden\" name=\"country\" value=\"{}\">", esc(&q.country)) },
@@ -738,7 +793,7 @@ impl Site {
 <input type=\"hidden\" name=\"items\" value=\"{}\">{}\
 <div class=\"field\"><label for=\"add\">{}</label><select id=\"add\" name=\"add\">",
                 esc(ctx.t("cart.more")),
-                esc(&items_string(&live)),
+                esc(&items_string(&kept)),
                 lang_hidden,
                 esc(ctx.t("cart.item")),
             ));
@@ -883,7 +938,7 @@ impl Site {
             "<p class=\"muted\">{}{}</p><button class=\"btn\" type=\"submit\"{}>{}</button></form></section></div>",
             esc(&note),
             if ctx.s.checkout_note.is_empty() { String::new() } else { format!(" {}", esc(&ctx.s.checkout_note)) },
-            if mixed { " disabled" } else { "" },
+            if unorderable { " disabled" } else { "" },
             esc(ctx.t("co.submit")),
         ));
         h.push_str(&format!(

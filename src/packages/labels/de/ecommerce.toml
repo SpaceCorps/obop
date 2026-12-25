@@ -144,11 +144,11 @@ description = "Dienstleister, der zustellt, zum Beispiel DHL"
 
 [labels.de.model.ecommerce_shipping_method.field.price]
 label = "Preis"
-description = "Versandpreis (kleinste Währungseinheit)"
+description = "Versandkosten in der Währung des Shops (kleinste Währungseinheit)"
 
 [labels.de.model.ecommerce_shipping_method.field.free_over]
 label = "Versandkostenfrei ab"
-description = "Bestellsumme, ab der der Versand kostenlos ist (kleinste Währungseinheit); leer bedeutet nie"
+description = "Bestellwert in der Währung des Shops, ab dem der Versand kostenlos ist (kleinste Währungseinheit); leer heißt nie"
 
 [labels.de.model.ecommerce_shipping_method.field.delivery_days]
 label = "Lieferzeit (Tage)"
@@ -177,7 +177,7 @@ fixed = "Festbetrag"
 
 [labels.de.model.ecommerce_discount_code.field.value]
 label = "Wert"
-description = "Ermäßigung: Basispunkte bei Prozent (1000 sind 10,00 Prozent), kleinste Währungseinheit bei Festbetrag"
+description = "Rabatt: Basispunkte bei Prozent (1000 sind 10,00 Prozent), kleinste Einheit der Shop-Währung bei festem Betrag"
 
 [labels.de.model.ecommerce_discount_code.field.starts_on]
 label = "Beginnt am"
@@ -197,7 +197,7 @@ description = "Wie oft er bereits eingelöst wurde. Der Shop zählt eine Einlös
 
 [labels.de.model.ecommerce_discount_code.field.minimum_order]
 label = "Mindestbestellwert"
-description = "Kleinste Bestellsumme, für die der Code gilt (kleinste Währungseinheit)"
+description = "Kleinster Bestellwert, ab dem der Code gilt, in der Währung des Shops (kleinste Währungseinheit)"
 
 [labels.de.model.ecommerce_discount_code.field.active]
 label = "Aktiv"

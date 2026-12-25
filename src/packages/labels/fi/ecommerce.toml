@@ -144,11 +144,11 @@ description = "Toimituksen hoitava kuljetusliike, esimerkiksi DHL"
 
 [labels.fi.model.ecommerce_shipping_method.field.price]
 label = "Hinta"
-description = "Toimituksen hinta (valuutan pienimmässä yksikössä)"
+description = "Toimitusmaksu kaupan valuutassa (pienin rahayksikkö)"
 
 [labels.fi.model.ecommerce_shipping_method.field.free_over]
 label = "Ilmainen toimitus yli"
-description = "Tilauksen summa, jonka ylittyessä toimitus on ilmainen (valuutan pienimmässä yksikössä); tyhjä tarkoittaa, ettei toimitus ole koskaan ilmainen"
+description = "Tilauksen summa kaupan valuutassa, jonka ylittyessä toimitus on ilmainen (pienin rahayksikkö); tyhjä tarkoittaa ei koskaan"
 
 [labels.fi.model.ecommerce_shipping_method.field.delivery_days]
 label = "Toimitusaika (pv)"
@@ -177,7 +177,7 @@ fixed = "Kiinteä summa"
 
 [labels.fi.model.ecommerce_discount_code.field.value]
 label = "Arvo"
-description = "Alennuksen suuruus: prosenttialennus peruspisteinä (1000 tarkoittaa 10,00 prosenttia), kiinteä alennus valuutan pienimmässä yksikössä"
+description = "Alennus: prosentissa peruspisteinä (1000 on 10,00 %), kiinteässä kaupan valuutan pienimpänä yksikkönä"
 
 [labels.fi.model.ecommerce_discount_code.field.starts_on]
 label = "Alkaa"
@@ -197,7 +197,7 @@ description = "Kuinka monta kertaa koodia on käytetty. Kauppa laskee käytön, 
 
 [labels.fi.model.ecommerce_discount_code.field.minimum_order]
 label = "Vähimmäistilaus"
-description = "Pienin tilaussumma, jolla koodi toimii (valuutan pienimmässä yksikössä)"
+description = "Pienin tilaus, johon koodi käy, kaupan valuutassa (pienin rahayksikkö)"
 
 [labels.fi.model.ecommerce_discount_code.field.active]
 label = "Aktiivinen"

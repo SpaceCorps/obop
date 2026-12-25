@@ -144,11 +144,11 @@ description = "Transportista que entrega, por ejemplo DHL"
 
 [labels.es.model.ecommerce_shipping_method.field.price]
 label = "Precio"
-description = "Precio del envío (en la unidad mínima de la moneda)"
+description = "Precio de envío en la moneda de la tienda (unidad monetaria mínima)"
 
 [labels.es.model.ecommerce_shipping_method.field.free_over]
 label = "Gratis a partir de"
-description = "Total del pedido a partir del cual el envío es gratuito (en la unidad mínima de la moneda); si está vacío, nunca"
+description = "Importe del pedido, en la moneda de la tienda, a partir del cual el envío es gratis (unidad monetaria mínima); vacío significa nunca"
 
 [labels.es.model.ecommerce_shipping_method.field.delivery_days]
 label = "Días de entrega"
@@ -177,7 +177,7 @@ fixed = "Importe fijo"
 
 [labels.es.model.ecommerce_discount_code.field.value]
 label = "Valor"
-description = "Descuento: puntos básicos para un porcentaje (1000 es 10,00 %), unidad mínima de la moneda para un importe fijo"
+description = "Descuento: puntos básicos si es porcentaje (1000 es 10,00 %), unidad mínima de la moneda de la tienda si es importe fijo"
 
 [labels.es.model.ecommerce_discount_code.field.starts_on]
 label = "Fecha de inicio"
@@ -197,7 +197,7 @@ description = "Cuántas veces se ha usado. La tienda cuenta un uso al hacerse el
 
 [labels.es.model.ecommerce_discount_code.field.minimum_order]
 label = "Pedido mínimo"
-description = "Total mínimo del pedido para poder usar el código (en la unidad mínima de la moneda)"
+description = "Pedido mínimo al que se aplica el código, en la moneda de la tienda (unidad monetaria mínima)"
 
 [labels.es.model.ecommerce_discount_code.field.active]
 label = "Activo"
