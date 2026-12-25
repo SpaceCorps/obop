@@ -96,7 +96,7 @@ description = "send: was die Person sagt (1 bis 8000 Zeichen)"
 
 [labels.de.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (KI-Kontingent aufgebraucht), unavailable, rejected, not_configured, disabled, capped (Schritt-, Token-, Zeit- oder Änderungsgrenze), failed, busy (ein Durchlauf ist noch aktiv oder viele nutzen den Assistenten), rate_limited (zu viele Nachrichten), read_only (alter oder voller Chat), gone (Chat gelöscht) oder stopped (mit ai.stop angehalten). Meist bleibt eine Assistentennachricht"
+description = "send: ok, allowance_used (KI-Kontingent aufgebraucht), unavailable, rejected, not_configured, disabled, capped (Schritt-, Token-, Zeit- oder Änderungsgrenze), failed, busy (Durchlauf läuft oder viele nutzen den Assistenten), rate_limited (zu viele Nachrichten), read_only (alter oder voller Chat), gone (Chat gelöscht) oder stopped (mit ai.stop angehalten). Meist bleibt eine Assistentennachricht"
 
 [labels.de.model.ai.field.notice]
 label = "Hinweis"

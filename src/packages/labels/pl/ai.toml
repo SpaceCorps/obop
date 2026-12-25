@@ -99,7 +99,7 @@ description = "send: to, co mówi osoba (od 1 do 8000 znaków)"
 
 [labels.pl.model.ai.field.status]
 label = "Status"
-description = "send: ok, allowance_used (limit AI wyczerpany), unavailable, rejected, not_configured, disabled (agent wyłączony), capped (limit kroków, tokenów, czasu lub zmian), failed (przerwana odpowiedź modelu), busy (trwa tura lub korzysta wiele osób), rate_limited (zbyt wiele wysłań), read_only (stary lub pełny czat, tylko do odczytu), gone (czat usunięto) lub stopped (zatrzymano przez ai.stop). Większość zostawia wiadomość asystenta"
+description = "send: ok, allowance_used (limit AI wyczerpany), unavailable, rejected, not_configured, disabled (agent wyłączony), capped (limit kroków, tokenów, czasu lub zmian), failed, busy (trwa tura lub korzysta wiele osób), rate_limited (zbyt wiele wysłań), read_only (stary lub pełny czat, tylko do odczytu), gone (czat usunięto) lub stopped (zatrzymano przez ai.stop). Większość zostawia wiadomość asystenta"
 
 [labels.pl.model.ai.field.notice]
 label = "Komunikat"

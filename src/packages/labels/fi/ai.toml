@@ -99,7 +99,7 @@ description = "send: mitä henkilö sanoo (1–8000 merkkiä)"
 
 [labels.fi.model.ai.field.status]
 label = "Tila"
-description = "send: ok, allowance_used (tekoälykiintiö on käytetty), unavailable, rejected, not_configured, disabled (agentti on pois käytöstä), capped (askel-, token-, aika- tai muutosraja), failed (malli katkesi kesken), busy (vuoro on käynnissä tai moni käyttää avustajaa), rate_limited (liian monta lähetystä), read_only (vanha tai täysi keskustelu), gone (keskustelu poistettiin) tai stopped (pysäytetty komennolla ai.stop). Useimmat jättävät avustajan viestin"
+description = "send: ok, allowance_used (tekoälykiintiö on käytetty), unavailable, rejected, not_configured, disabled, capped (askel-, token-, aika- tai muutosraja), failed, busy (vuoro käynnissä tai moni käyttää avustajaa), rate_limited (liian monta lähetystä), read_only (vanha tai täysi keskustelu), gone (keskustelu poistettiin) tai stopped (pysäytetty komennolla ai.stop). Useimmat jättävät avustajan viestin"
 
 [labels.fi.model.ai.field.notice]
 label = "Ilmoitus"
