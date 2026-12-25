@@ -82,3 +82,36 @@ fn line_amounts_name_the_currency_of_their_document() {
         }
     }
 }
+
+/// The purchase package declares the currency of its lines, so the same rule covers it.
+#[test]
+fn a_cost_price_is_not_filled_into_an_order_of_another_currency() {
+    let shop = Shop::bare();
+    shop.install("inventory");
+    shop.install("purchase");
+    let desk = desk(&shop);
+    let party = shop.create("party", json!({"name": "Vendor AB"}));
+    let vendor = shop.create("purchase_vendor", json!({"party_id": party}));
+    let sek = shop.create(
+        "purchase_order",
+        json!({"vendor_id": vendor, "currency": "SEK"}),
+    );
+    let mut input = json!({"order_id": sek, "product_id": desk, "quantity": 1});
+    let m = shop.refusal("purchase_order_line.create", input.clone());
+    assert!(
+        m.contains("the price to copy is in EUR and this record is in SEK"),
+        "{m}"
+    );
+    input["unit_price"] = json!(9_000);
+    let made = shop.create("purchase_order_line", input);
+    assert_eq!(shop.row("purchase_order_line", &made)["unit_price"], 9_000);
+    let eur = shop.create(
+        "purchase_order",
+        json!({"vendor_id": vendor, "currency": "EUR"}),
+    );
+    let made = shop.create(
+        "purchase_order_line",
+        json!({"order_id": eur, "product_id": desk, "quantity": 1}),
+    );
+    assert_eq!(shop.row("purchase_order_line", &made)["unit_price"], 80_000);
+}
