@@ -150,3 +150,51 @@ fn a_seller_without_invoicing_cancels_a_quotation_but_not_a_draft_invoice() {
     assert_eq!(shop.state("sale_order", &confirmed), "confirmed");
     assert_eq!(invoices(&shop, &confirmed).len(), 1);
 }
+
+#[test]
+fn an_order_keeps_the_dates_its_documents_print() {
+    let shop = Shop::ledger();
+    let id = order(&shop);
+    assert_eq!(shop.row("sale_order", &id)["quote_date"], "2026-09-14");
+    assert!(shop.row("sale_order", &id).get("confirmed_on").is_none());
+    shop.ok("sale_order.confirm", json!({"id": id}));
+    assert_eq!(shop.row("sale_order", &id)["confirmed_on"], "2026-09-14");
+    // A quotation dated by hand keeps its date; the confirmation date is the server's.
+    let other = shop.create(
+        "sale_order",
+        json!({"party_id": shop.party(), "quote_date": "2026-08-01"}),
+    );
+    assert_eq!(shop.row("sale_order", &other)["quote_date"], "2026-08-01");
+    let refused = shop.call(
+        "sale_order.update",
+        json!({"id": other, "confirmed_on": "2026-08-02"}),
+    );
+    assert!(refused.is_err(), "{refused:?}");
+}
+
+#[test]
+fn a_posted_invoice_keeps_the_name_and_vat_number_of_its_customer() {
+    let shop = Shop::ledger();
+    let party = shop.party();
+    shop.ok("party.update", json!({"id": party, "tax_id": "SE111"}));
+    let first = shop.invoice(None, &[10_000]);
+    let second = shop.invoice(None, &[20_000]);
+    assert!(shop.row("invoice", &first).get("customer_name").is_none());
+    shop.ok("invoice.post", json!({"id": first}));
+    shop.ok("invoice.update", json!({"id": second, "state": "posted"}));
+    shop.ok(
+        "party.update",
+        json!({"id": party, "name": "Acme Holding AB", "tax_id": "SE999"}),
+    );
+    for id in [&first, &second] {
+        let invoice = shop.row("invoice", id);
+        assert_eq!(invoice["customer_name"], "Acme AB");
+        assert_eq!(invoice["customer_tax_id"], "SE111");
+    }
+    // The copy is the server's alone.
+    let written = shop.call(
+        "invoice.create",
+        json!({"party_id": party, "customer_name": "Someone else"}),
+    );
+    assert!(written.is_err(), "{written:?}");
+}

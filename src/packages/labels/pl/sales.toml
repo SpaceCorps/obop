@@ -54,6 +54,14 @@ description = "Przywraca anulowane zamówienie do wersji roboczej"
 label = "Numer"
 description = "Numer zamówienia, np. SO-00042, nadawany przy utworzeniu zamówienia"
 
+[labels.pl.model.sale_order.field.quote_date]
+label = "Data oferty"
+description = "Data oferty (RRRR-MM-DD), drukowana na niej; domyślnie dzisiaj"
+
+[labels.pl.model.sale_order.field.confirmed_on]
+label = "Potwierdzono dnia"
+description = "Data potwierdzenia zamówienia (RRRR-MM-DD), drukowana na potwierdzeniu"
+
 [labels.pl.model.sale_order_line]
 name = "Pozycja zamówienia"
 plural = "Pozycje zamówienia"

@@ -71,6 +71,14 @@ description = "Fakturans kund"
 label = "Valuta"
 description = "Valutakod enligt ISO 4217"
 
+[labels.sv.model.invoice.field.customer_name]
+label = "Kundens namn"
+description = "Kundens namn när fakturan bokfördes; en bokförd faktura skrivs ut med det"
+
+[labels.sv.model.invoice.field.customer_tax_id]
+label = "Kundens momsnummer"
+description = "Kundens momsregistreringsnummer när fakturan bokfördes; en bokförd faktura skrivs ut med det"
+
 [labels.sv.model.invoice_line]
 name = "Fakturarad"
 plural = "Fakturarader"

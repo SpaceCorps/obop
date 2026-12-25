@@ -1085,6 +1085,14 @@
             "description": "ISO 4217 currency code",
             "type": "string"
           },
+          "customer_name": {
+            "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+            "type": "string"
+          },
+          "customer_tax_id": {
+            "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
+            "type": "string"
+          },
           "due_date": {
             "description": "Date the payment is due (YYYY-MM-DD); not before the issue date",
             "format": "date",
@@ -2482,6 +2490,11 @@
       "sale_order": {
         "description": "A quotation or confirmed order for a customer",
         "properties": {
+          "confirmed_on": {
+            "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+            "format": "date",
+            "type": "string"
+          },
           "currency": {
             "description": "ISO 4217 currency code",
             "type": "string"
@@ -2497,6 +2510,11 @@
           },
           "party_id": {
             "description": "Customer party id",
+            "type": "string"
+          },
+          "quote_date": {
+            "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+            "format": "date",
             "type": "string"
           },
           "state": {
@@ -3027,7 +3045,7 @@
   "info": {
     "description": "Every model has the same generated commands: list, search, get, create, update, delete and its own actions, all POST with a JSON body. Personal and financial fields are masked for agent tokens; irreversible steps answer 202 with a plan for a human to approve. Errors are JSON with error, code and hint. Every operation can answer 503 (storage_busy, storage_unavailable or storage_timeout) with a Retry-After header; its applied field says what became of the request's own changes: none (repeat it), unknown (after storage_unavailable: read before you repeat a write) or partial (a step was refused after a change committed: do not repeat it blindly). Sign in (or present a token) to see the commands your token may use; this document lists only those.",
     "title": "obop instance API",
-    "version": "0.2.4"
+    "version": "0.2.4801"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -17452,6 +17470,16 @@
                           "maxLength": 2048,
                           "type": "string"
                         },
+                        "customer_name": {
+                          "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_tax_id": {
+                          "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
                         "due_date": {
                           "description": "Date the payment is due (YYYY-MM-DD); not before the issue date",
                           "format": "date",
@@ -17941,6 +17969,16 @@
                           "maxLength": 2048,
                           "type": "string"
                         },
+                        "customer_name": {
+                          "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_tax_id": {
+                          "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
                         "due_date": {
                           "description": "Date the payment is due (YYYY-MM-DD); not before the issue date",
                           "format": "date",
@@ -18312,6 +18350,16 @@
                   },
                   "currency": {
                     "description": "ISO 4217 currency code",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_name": {
+                    "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_tax_id": {
+                    "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -19292,6 +19340,16 @@
                   },
                   "currency": {
                     "description": "ISO 4217 currency code",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_name": {
+                    "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_tax_id": {
+                    "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -47062,6 +47120,11 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "confirmed_on": {
+                          "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                          "format": "date",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
                           "maxLength": 2048,
@@ -47073,6 +47136,11 @@
                         },
                         "party_id": {
                           "description": "Customer party id",
+                          "type": "string"
+                        },
+                        "quote_date": {
+                          "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                          "format": "date",
                           "type": "string"
                         },
                         "state": {
@@ -47527,6 +47595,11 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "confirmed_on": {
+                          "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                          "format": "date",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
                           "maxLength": 2048,
@@ -47541,6 +47614,11 @@
                         },
                         "party_id": {
                           "description": "Customer party id",
+                          "type": "string"
+                        },
+                        "quote_date": {
+                          "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                          "format": "date",
                           "type": "string"
                         },
                         "state": {
@@ -48001,6 +48079,11 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "confirmed_on": {
+                    "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                    "format": "date",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
                     "maxLength": 2048,
@@ -48012,6 +48095,11 @@
                   },
                   "party_id": {
                     "description": "Customer party id",
+                    "type": "string"
+                  },
+                  "quote_date": {
+                    "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                    "format": "date",
                     "type": "string"
                   },
                   "state": {
@@ -48956,6 +49044,11 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "confirmed_on": {
+                    "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                    "format": "date",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
                     "maxLength": 2048,
@@ -48970,6 +49063,11 @@
                   },
                   "party_id": {
                     "description": "Customer party id",
+                    "type": "string"
+                  },
+                  "quote_date": {
+                    "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                    "format": "date",
                     "type": "string"
                   },
                   "state": {

@@ -54,6 +54,14 @@ description = "Palauta peruutettu tilaus luonnokseksi"
 label = "Numero"
 description = "Tilausnumero, esimerkiksi SO-00042; annetaan tilausta luotaessa"
 
+[labels.fi.model.sale_order.field.quote_date]
+label = "Tarjouksen päivämäärä"
+description = "Tarjouksen päivämäärä (VVVV-KK-PP), tulostetaan tarjoukseen; oletuksena tänään"
+
+[labels.fi.model.sale_order.field.confirmed_on]
+label = "Vahvistettu"
+description = "Päivä, jolloin tilaus vahvistettiin (VVVV-KK-PP), tulostetaan tilausvahvistukseen"
+
 [labels.fi.model.sale_order_line]
 name = "Tilausrivi"
 plural = "Tilausrivit"

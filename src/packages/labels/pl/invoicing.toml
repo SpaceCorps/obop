@@ -71,6 +71,14 @@ description = "Identyfikator klienta (kontrahenta)"
 label = "Waluta"
 description = "Kod waluty ISO 4217"
 
+[labels.pl.model.invoice.field.customer_name]
+label = "Nazwa klienta"
+description = "Nazwa klienta z chwili zaksięgowania; zaksięgowana faktura jest drukowana z tą nazwą"
+
+[labels.pl.model.invoice.field.customer_tax_id]
+label = "NIP klienta"
+description = "Numer VAT klienta z chwili zaksięgowania; zaksięgowana faktura jest drukowana z tym numerem"
+
 [labels.pl.model.invoice_line]
 name = "Pozycja faktury"
 plural = "Pozycje faktury"

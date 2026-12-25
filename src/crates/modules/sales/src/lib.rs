@@ -70,6 +70,26 @@ pub fn module() -> Module {
                         "sales.user",
                     )
                     .default_value("$instance.currency"),
+                    // The dates the printed documents carry: a new date on every print would move
+                    // the end of an offer.
+                    F::new(
+                        "quote_date",
+                        "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                        NoClass,
+                        false,
+                        "sales.user",
+                    )
+                    .kind(FieldKind::Date)
+                    .default_value("today"),
+                    F::new(
+                        "confirmed_on",
+                        "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                        NoClass,
+                        false,
+                        "sales.user",
+                    )
+                    .kind(FieldKind::Date)
+                    .readonly(),
                 ],
                 commands: vec![
                     CommandDef::new("confirm", "Confirm a draft order", "sales.user")
@@ -84,6 +104,10 @@ pub fn module() -> Module {
                         )
                         .primary()
                         .done("Order confirmed; a draft invoice is ready")
+                        .effect(Effect::set_self(
+                            "sale_order",
+                            &[("confirmed_on", "$today")],
+                        ))
                         // A confirmed order has a draft invoice with the same lines, ready for
                         // accounting to post (D56). The caller needs `invoicing.user` for it.
                         .effect(

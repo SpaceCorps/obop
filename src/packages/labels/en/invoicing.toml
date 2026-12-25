@@ -16,6 +16,12 @@ label = "Credits invoice"
 [labels.en.model.invoice.field.total_minor]
 label = "Total"
 
+[labels.en.model.invoice.field.customer_name]
+label = "Customer name"
+
+[labels.en.model.invoice.field.customer_tax_id]
+label = "Customer VAT number"
+
 [labels.en.model.invoice_line]
 name = "Invoice line"
 plural = "Invoice lines"

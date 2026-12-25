@@ -9,6 +9,7 @@ use obop_registry::{
     CommandDef, Effect, FieldDef as F, FieldKind, Guard, ModelDef, ModelUi, Module, ModuleMeta,
     Reset,
 };
+use obop_types::DataClass;
 use obop_types::DataClass::None as NoClass;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex};
@@ -115,6 +116,24 @@ pub fn module() -> Module {
                         false,
                         "invoicing.user",
                     ),
+                    // The content of an issued invoice stays as issued, whatever becomes of the
+                    // contact: posting keeps a copy of these.
+                    F::new(
+                        "customer_name",
+                        "The customer's name as it was when the invoice was posted; a posted invoice prints it",
+                        DataClass::PublicDirectory,
+                        true,
+                        "invoicing.user",
+                    )
+                    .readonly(),
+                    F::new(
+                        "customer_tax_id",
+                        "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it",
+                        DataClass::Financial,
+                        true,
+                        "invoicing.user",
+                    )
+                    .readonly(),
                 ],
                 commands: vec![
                     CommandDef::new(
@@ -180,6 +199,8 @@ pub fn module() -> Module {
                         "their_reference",
                         "sale_order_id",
                         "credit_of",
+                        "customer_name",
+                        "customer_tax_id",
                     ]
                     .map(String::from)
                     .to_vec(),
@@ -307,6 +328,7 @@ pub fn register(d: &Dispatcher, store: &Store) {
         d.register_transition(&m, "invoice", command, store);
     }
     tie_orders(d, &m.id, store);
+    keep_customer(d, &m.id, store);
     let st = store.clone();
     d.add_guard(
         &m.id,
@@ -649,6 +671,74 @@ fn tie_orders(d: &Dispatcher, module: &str, store: &Store) {
             }
         }),
     );
+}
+
+/// A posted invoice keeps the name and the VAT number its customer had when it was posted, so that
+/// renaming the contact, or erasing it, does not change an issued invoice. A guard marks the draft
+/// that a call takes to posted; an observer copies the two after the post succeeded. An invoice
+/// posted before keeps none, and prints the contact.
+fn keep_customer(d: &Dispatcher, module: &str, store: &Store) {
+    let posting: Arc<Mutex<HashSet<String>>> = Arc::default();
+    for (command, update) in [("invoice.post", false), ("invoice.update", true)] {
+        let (st, marks) = (store.clone(), posting.clone());
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |_, input| {
+                if let Some(id) = moves_to(&st, "invoice", update, "posted", input)? {
+                    let mut marks = marks.lock().unwrap_or_else(|e| e.into_inner());
+                    marks.insert(id.to_string());
+                }
+                Ok(Verdict::default())
+            }),
+        );
+    }
+    let st = store.clone();
+    d.observe(
+        module,
+        Box::new(move |id, _, input, _| {
+            if id != "invoice.post" && id != "invoice.update" {
+                return;
+            }
+            let Value::Map(m) = input else { return };
+            let Some(Value::Text(invoice)) = m.get("id") else {
+                return;
+            };
+            let mut marks = posting.lock().unwrap_or_else(|e| e.into_inner());
+            if !marks.remove(invoice) {
+                return;
+            }
+            drop(marks);
+            if let Err(e) = copy_customer(&st, invoice) {
+                eprintln!(
+                    "the invoice was posted but its customer's name could not be kept on it: {e}"
+                );
+            }
+        }),
+    );
+}
+
+/// Copy the customer's name and VAT number onto the posted invoice `id`.
+fn copy_customer(store: &Store, id: &str) -> Result<(), String> {
+    let Some(invoice) = row(store, "invoice", id)? else {
+        return Ok(());
+    };
+    // (A mark left by a call that failed: that invoice is still a draft.)
+    if word(&invoice, "state") != "posted" {
+        return Ok(());
+    }
+    let Some(party) = row(store, "party", word(&invoice, "party_id"))? else {
+        return Ok(());
+    };
+    let kept = [("customer_name", "name"), ("customer_tax_id", "tax_id")]
+        .into_iter()
+        .map(|(to, from)| {
+            let v = party.get(from).cloned().unwrap_or(Value::Null);
+            (to.to_string(), v)
+        })
+        .collect();
+    store.update("invoice", id, kept)
 }
 
 /// The draft invoices of a cancelled order go with it.

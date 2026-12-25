@@ -71,6 +71,14 @@ description = "Laskun asiakas"
 label = "Valuutta"
 description = "ISO 4217 -valuuttakoodi"
 
+[labels.fi.model.invoice.field.customer_name]
+label = "Asiakkaan nimi"
+description = "Asiakkaan nimi kirjaushetkellä; kirjattu lasku tulostetaan sillä"
+
+[labels.fi.model.invoice.field.customer_tax_id]
+label = "Asiakkaan ALV-numero"
+description = "Asiakkaan ALV-numero kirjaushetkellä; kirjattu lasku tulostetaan sillä"
+
 [labels.fi.model.invoice_line]
 name = "Laskurivi"
 plural = "Laskurivit"

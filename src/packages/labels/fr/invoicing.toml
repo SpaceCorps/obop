@@ -71,6 +71,14 @@ description = "Le client facturé"
 label = "Devise"
 description = "Code de devise ISO 4217"
 
+[labels.fr.model.invoice.field.customer_name]
+label = "Nom du client"
+description = "Nom du client tel qu’il était à la comptabilisation ; une facture comptabilisée est imprimée avec"
+
+[labels.fr.model.invoice.field.customer_tax_id]
+label = "N° de TVA du client"
+description = "Numéro de TVA du client tel qu’il était à la comptabilisation ; une facture comptabilisée est imprimée avec"
+
 [labels.fr.model.invoice_line]
 name = "Ligne de facture"
 plural = "Lignes de facture"

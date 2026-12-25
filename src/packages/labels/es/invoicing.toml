@@ -71,6 +71,14 @@ description = "El cliente de la factura"
 label = "Moneda"
 description = "Código de moneda ISO 4217"
 
+[labels.es.model.invoice.field.customer_name]
+label = "Nombre del cliente"
+description = "Nombre del cliente tal como era al contabilizar; una factura contabilizada se imprime con él"
+
+[labels.es.model.invoice.field.customer_tax_id]
+label = "NIF/IVA del cliente"
+description = "Número de IVA del cliente tal como era al contabilizar; una factura contabilizada se imprime con él"
+
 [labels.es.model.invoice_line]
 name = "Línea de factura"
 plural = "Líneas de factura"

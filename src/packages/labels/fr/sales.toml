@@ -54,6 +54,14 @@ description = "Remet en brouillon une commande annulée"
 label = "Numéro"
 description = "Numéro de commande tel que SO-00042, attribué à la création de la commande"
 
+[labels.fr.model.sale_order.field.quote_date]
+label = "Date du devis"
+description = "Date du devis (AAAA-MM-JJ), imprimée dessus ; aujourd’hui si elle n’est pas donnée"
+
+[labels.fr.model.sale_order.field.confirmed_on]
+label = "Confirmée le"
+description = "Date de confirmation de la commande (AAAA-MM-JJ), imprimée sur la confirmation"
+
 [labels.fr.model.sale_order_line]
 name = "Ligne de commande"
 plural = "Lignes de commande"

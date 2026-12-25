@@ -71,6 +71,14 @@ description = "Kontakt-ID des Kunden"
 label = "Währung"
 description = "Währungscode nach ISO 4217"
 
+[labels.de.model.invoice.field.customer_name]
+label = "Name des Kunden"
+description = "Name des Kunden, wie er beim Buchen war; eine gebuchte Rechnung wird damit gedruckt"
+
+[labels.de.model.invoice.field.customer_tax_id]
+label = "USt-IdNr. des Kunden"
+description = "USt-IdNr. des Kunden, wie sie beim Buchen war; eine gebuchte Rechnung wird damit gedruckt"
+
 [labels.de.model.invoice_line]
 name = "Rechnungsposition"
 plural = "Rechnungspositionen"

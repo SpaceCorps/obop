@@ -53,6 +53,14 @@ description = "Einen stornierten Auftrag wieder auf Entwurf setzen"
 label = "Nummer"
 description = "Auftragsnummer wie SO-00042, wird beim Anlegen des Auftrags vergeben"
 
+[labels.de.model.sale_order.field.quote_date]
+label = "Angebotsdatum"
+description = "Datum des Angebots (JJJJ-MM-TT), es wird darauf gedruckt; ohne Angabe heute"
+
+[labels.de.model.sale_order.field.confirmed_on]
+label = "Bestätigt am"
+description = "Datum, an dem der Auftrag bestätigt wurde (JJJJ-MM-TT), auf der Auftragsbestätigung gedruckt"
+
 [labels.de.model.sale_order_line]
 name = "Auftragsposition"
 description = "Ein Produkt oder eine Dienstleistung in einem Verkaufsauftrag"

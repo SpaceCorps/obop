@@ -15,6 +15,12 @@ draft = "Quotation"
 confirmed = "Sales order"
 cancelled = "Cancelled"
 
+[labels.en.model.sale_order.field.quote_date]
+label = "Quotation date"
+
+[labels.en.model.sale_order.field.confirmed_on]
+label = "Confirmed on"
+
 [labels.en.model.sale_order_line]
 name = "Order line"
 plural = "Order lines"
