@@ -353,6 +353,89 @@ const GUARD_RULES: Rule[] = [
         { journal: m[1]!, currency: m[2]!, home: m[3]! },
       ),
   ],
+  // Entries that no longer stand, open items and payments (invoice_posting, invoice_credit,
+  // bank_matching).
+  [
+    /^the invoice's entry was reversed and its opposite entry is not posted yet; post it, then book/,
+    () =>
+      t(
+        "The invoice's entry was reversed, and the opposite entry is not posted yet. Post it, then book the invoice again.",
+      ),
+  ],
+  [
+    /^the invoice's entry was reversed and its opposite entry is not posted yet; post it before/,
+    () =>
+      t(
+        "The invoice's entry was reversed, and the opposite entry is not posted yet. Post it before matching a payment.",
+      ),
+  ],
+  [
+    /^the move \S+ of the invoice was reversed; nothing to reverse/,
+    () =>
+      t(
+        "The invoice's entry was reversed, so there is nothing to credit. Once the opposite entry is posted, book the invoice again and credit that.",
+      ),
+  ],
+  [
+    /^the payment of this invoice was booked to another account without a journal entry/,
+    () =>
+      t(
+        "The payment of this invoice was booked without a journal entry for the invoice. Undo that booking first (Match transactions), or the sale counts twice.",
+      ),
+  ],
+  [
+    /^this invoice is already matched to a bank line/,
+    () => t("This invoice is already matched to a bank transaction."),
+  ],
+  [
+    /^the item to settle belongs to a cancelled or reversed entry/,
+    () => t("The item to pay belongs to a cancelled or reversed entry."),
+  ],
+  [
+    /^the (?:item to settle|invoice) is in ([A-Z]{3}) and this payment in ([A-Z]{3});/,
+    (m) =>
+      t(
+        "What this pays is in {currency} and the payment in {home}. Amounts are not converted, so a payment is matched in one currency only.",
+        { currency: m[1]!, home: m[2]! },
+      ),
+  ],
+  [
+    /^the account (.+) keeps no open items to pay:/,
+    (m) =>
+      t(
+        "Account {account} keeps no open items. Only items on receivable, payable and reconciled accounts are paid.",
+        { account: m[1]! },
+      ),
+  ],
+  [
+    /^this payment settles an item on account (.+), so it is booked to that account/,
+    (m) =>
+      t("This payment pays an item on account {account}, so book it to that account.", {
+        account: m[1]!,
+      }),
+  ],
+  [
+    /^the bank journal (.+) is in ([A-Z]{3}) and the books are kept in ([A-Z]{3});/,
+    (m) =>
+      t(
+        "The bank journal {journal} is in {currency} and the books are kept in {home}. Amounts are not converted: book this transaction by hand in {home}.",
+        { journal: m[1]!, currency: m[2]!, home: m[3]! },
+      ),
+  ],
+  [
+    /^the entry of this booking is posted; reverse it/,
+    () =>
+      t(
+        "The entry of this booking is posted. Reverse it, post the opposite entry, then undo the booking.",
+      ),
+  ],
+  [
+    /^the entry of this booking is reversed, but its opposite entry is not posted yet/,
+    () =>
+      t(
+        "The entry of this booking is reversed, but the opposite entry is not posted yet. Post it, then undo the booking.",
+      ),
+  ],
   // Bill time (time_billing.create_invoice) by a person without its groups: words, not group ids.
   [
     /^billing time needs the \S+ and \S+ groups/,

@@ -4,9 +4,14 @@
 //! `suggest` is read only: for each unmatched bank statement line (`accounting_bank_statement_line`,
 //! not yet linked) it lists the posted customer invoices whose amount equals the line's amount
 //! exactly, and says whether the invoice number appears in the bank's label. The invoice amount is
-//! the total debit of the invoice's own move (`invoice_posting`, gross) when there is one that is
-//! not cancelled, otherwise the sum of the invoice lines (net, no VAT known). Integer minor units,
+//! the total debit of the invoice's own move (`invoice_posting`, gross) when there is one that
+//! stands, otherwise the sum of the invoice lines (net, no VAT known). Integer minor units,
 //! no floats, no fuzzy matching. Only money in (a positive line) is matched to a customer invoice.
+//!
+//! The books are kept in the instance currency and nothing is converted (D122): a transaction of a
+//! bank journal in another currency is not booked here, and an invoice or an item in another
+//! currency is not offered or paid. A payment that settles an open item is booked to the account
+//! of that item (a receivable or payable account, or one that is reconciled).
 //!
 //! `book` writes a DRAFT `accounting_move` in the line's bank journal: the bank account (the
 //! `bank_account` input or the journal's `default_account_id`) against the `counter_account` you
@@ -20,9 +25,11 @@
 //! `unbook` takes a booking back in one batch of the store (docs/ISSUES.md Q11): the draft move is
 //! cancelled, the bank line is unmatched (its `settles_line_id`, and its `move_line_id` when that
 //! is a line of the move, are emptied) and the link row is deleted, so the invoice can be paid
-//! again. A posted move is refused (reverse it instead), and so is a reconciled bank line and a
-//! move dated in a closed period.
+//! again. An entry that was reversed and offset is left as it is and the booking is taken back the
+//! same way. A posted move is refused (reverse it first), and so is a reconciled bank line and a
+//! draft move dated in a closed period.
 
+use crate::invoice_posting::{entry_stands, foreign};
 use crate::sie::{Env, call};
 use obop_commands::{Actor, Dispatcher, Principal, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
@@ -62,7 +69,7 @@ pub fn module() -> Module {
                 ),
                 f(
                     "counter_account",
-                    "Input, book: the id or code of the account booked against the bank account",
+                    "Input, book: the id or code of the account booked against the bank account. A payment that settles an open item is booked to the account of that item: the default then, and no other is accepted",
                 ),
                 f(
                     "bank_account",
@@ -81,6 +88,11 @@ pub fn module() -> Module {
                 ),
                 f("move_id", "Link and answer: the draft move id"),
                 f("booked", "Answer, get: whether the line has a booking").kind(FieldKind::Bool),
+                f(
+                    "undoable",
+                    "Answer, get: whether unbook would take the booking back",
+                )
+                .kind(FieldKind::Bool),
                 f("move_state", "Answer, get: the state of the move"),
                 f(
                     "move_cancelled",
@@ -122,7 +134,7 @@ pub fn module() -> Module {
                 ),
                 CommandDef::new(
                     "unbook",
-                    "Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. Refused when the move is posted (reverse it), the line is reconciled or the move is in a closed period. dry_run writes nothing; an agent may only dry-run",
+                    "Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. A move that was reversed and whose opposite entry is posted stays as it is. Refused when the move is posted (reverse it and post the opposite entry first), the line is reconciled or a draft move is in a closed period. dry_run writes nothing; an agent may only dry-run",
                     GROUP,
                 ),
                 CommandDef::new(
@@ -171,34 +183,39 @@ pub struct Candidate {
     pub amount: i64,
     /// `move` (gross from the invoice's ledger move) or `net_of_lines` (no move, no VAT known).
     pub basis: &'static str,
+    /// The account of the invoice's receivable item, which its payment is booked to (empty when
+    /// no item is known).
+    pub account_id: String,
 }
 
-/// The ledger move of an invoice that is not cancelled (`invoice_posting` links the two).
+/// The ledger move of an invoice that still stands (`invoice_posting` links the two, see
+/// `entry_stands`), with its state.
 fn live_move(
+    env: Env<'_>,
     posting: &[(String, Fields)],
-    moves: &[(String, Fields)],
     invoice_id: &str,
-) -> Option<String> {
-    posting
+) -> Result<Option<(String, String)>, String> {
+    let b = env.store.backend();
+    for (_, l) in posting
         .iter()
         .filter(|(_, l)| text(l, "invoice_id") == invoice_id)
-        .map(|(_, l)| text(l, "move_id"))
-        .find(|m| {
-            moves
-                .iter()
-                .any(|(mid, mf)| mid == m && text(mf, "state") != "cancelled")
-        })
+    {
+        let mid = text(l, "move_id");
+        if entry_stands(&*b, &mid)? {
+            let state = b
+                .get("accounting_move", &mid)
+                .map_err(|e| e.to_string())?
+                .map(|m| text(&m, "state"))
+                .unwrap_or_default();
+            return Ok(Some((mid, state)));
+        }
+    }
+    Ok(None)
 }
 
-/// The receivable item of an invoice: the one debit line of its live ledger move. None when the
-/// invoice has no move or its move has more than one debit line.
-fn receivable_item(
-    posting: &[(String, Fields)],
-    moves: &[(String, Fields)],
-    mlines: &[(String, Fields)],
-    invoice_id: &str,
-) -> Option<String> {
-    let m = live_move(posting, moves, invoice_id)?;
+/// The receivable item of an invoice: the one debit line of its ledger move `m`. None when the
+/// move has more than one debit line.
+fn receivable_item(mlines: &[(String, Fields)], m: &str) -> Option<String> {
     let debits: Vec<&String> = mlines
         .iter()
         .filter(|(_, l)| text(l, "move_id") == m && int(l, "debit") > 0)
@@ -208,6 +225,80 @@ fn receivable_item(
         [one] => Some((*one).clone()),
         _ => None,
     }
+}
+
+/// The account of an item a payment settles: a line of an entry that stands, in the books'
+/// currency, on a receivable or payable account or one that is reconciled. An invoice's own
+/// receivable line (`of_invoice`) counts wherever the invoice was booked. The item of an invoice
+/// that is paid already, or that is in another currency, is refused when it is picked by itself.
+fn open_item_account(
+    env: Env<'_>,
+    item: &str,
+    home: &str,
+    of_invoice: bool,
+) -> Result<String, String> {
+    let b = env.store.backend();
+    let get = |m: &str, id: &str| b.get(m, id).map_err(|e| e.to_string());
+    let line = get("accounting_move_line", item)?
+        .ok_or_else(|| format!("no journal item {item:?} to settle (nothing was written)"))?;
+    let mv = get("accounting_move", &text(&line, "move_id"))?.unwrap_or_default();
+    if matches!(text(&mv, "state").as_str(), "cancelled" | "reversed") {
+        return Err(
+            "the item to settle belongs to a cancelled or reversed entry (nothing was written)"
+                .into(),
+        );
+    }
+    let journal = get("accounting_journal", &text(&mv, "journal_id"))?;
+    if let Some(c) = journal.as_ref().and_then(|j| foreign(j, home)) {
+        return Err(format!(
+            "the item to settle is in {c} and this payment in {home}; a payment is matched in one currency only (nothing was written)"
+        ));
+    }
+    let account = text(&line, "account_id");
+    if !of_invoice {
+        // The invoice this entry books, if it books one.
+        let invoice = b
+            .find(
+                "invoice_posting",
+                "move_id",
+                &J::from(text(&line, "move_id")),
+            )
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|(_, l)| text(&l, "invoice_id"))
+            .next();
+        if let Some(iid) = invoice {
+            let inv = get("invoice", &iid)?.unwrap_or_default();
+            if let Some(c) = foreign(&inv, home) {
+                return Err(format!(
+                    "the invoice is in {c} and this payment in {home}; a payment is matched in one currency only (nothing was written)"
+                ));
+            }
+            for (_, paid) in b
+                .find(MODEL, "invoice_id", &J::from(iid.as_str()))
+                .map_err(|e| e.to_string())?
+            {
+                if entry_stands(&*b, &text(&paid, "move_id"))? {
+                    return Err(
+                        "this invoice is already matched to a bank line (nothing was written)"
+                            .into(),
+                    );
+                }
+            }
+        }
+        let a = get("accounting_account", &account)?.unwrap_or_default();
+        let kind = text(&a, "account_type");
+        if kind != "asset_receivable"
+            && kind != "liability_payable"
+            && a.get("reconcile") != Some(&J::Bool(true))
+        {
+            return Err(format!(
+                "the account {} keeps no open items to pay: only items on receivable, payable and reconciled accounts are settled (nothing was written)",
+                text(&a, "code")
+            ));
+        }
+    }
+    Ok(account)
 }
 
 /// The items bank transactions already settle (`accounting_bank_statement_line.settles_line_id`),
@@ -229,22 +320,37 @@ pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
         .filter(|s| !s.is_empty())
         .collect();
     let settled = settled_items(env)?;
-    let moves = list(env, "accounting_move")?;
     let mlines = list(env, "accounting_move_line")?;
     let posting = list(env, "invoice_posting").unwrap_or_default();
     let ilines = list(env, "invoice_line")?;
+    let home = env.d.currency();
     let mut out = Vec::new();
     for (id, inv) in list(env, "invoice")? {
-        if text(&inv, "state") != "posted" || taken.contains(&id) {
-            continue;
-        }
-        if receivable_item(&posting, &moves, &mlines, &id)
-            .is_some_and(|item| settled.iter().any(|(s, _)| *s == item))
+        // Nothing is converted, so an invoice in another currency than the books is not paid here.
+        if text(&inv, "state") != "posted" || taken.contains(&id) || foreign(&inv, &home).is_some()
         {
             continue;
         }
-        let (amount, basis) = match live_move(&posting, &moves, &id) {
-            Some(m) => (
+        let entry = live_move(env, &posting, &id)?;
+        // A reversed entry whose opposite is not posted yet takes no payment.
+        if entry.as_ref().is_some_and(|(_, state)| state == "reversed") {
+            continue;
+        }
+        let item = entry
+            .as_ref()
+            .and_then(|(m, _)| receivable_item(&mlines, m));
+        if item
+            .as_ref()
+            .is_some_and(|item| settled.iter().any(|(s, _)| s == item))
+        {
+            continue;
+        }
+        let account_id = item
+            .and_then(|item| mlines.iter().find(|(id, _)| *id == item))
+            .map(|(_, l)| text(l, "account_id"))
+            .unwrap_or_default();
+        let (amount, basis) = match entry {
+            Some((m, _)) => (
                 mlines
                     .iter()
                     .filter(|(_, l)| text(l, "move_id") == m)
@@ -275,6 +381,7 @@ pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
                 number: text(&inv, "number"),
                 amount,
                 basis,
+                account_id,
             });
         }
     }
@@ -303,6 +410,12 @@ pub fn suggest(env: Env<'_>, p: &Principal, only: &str) -> Result<Vec<Suggestion
         .map(|(_, f)| text(f, "bank_line_id"))
         .collect();
     let cands = candidates(env)?;
+    let home = env.d.currency();
+    let other_currency: Vec<String> = list(env, "accounting_journal")?
+        .into_iter()
+        .filter(|(_, j)| foreign(j, &home).is_some())
+        .map(|(id, _)| id)
+        .collect();
     let mut lines = list(env, "accounting_bank_statement_line")?;
     lines.sort_by(|a, b| (text(&a.1, "date"), &a.0).cmp(&(text(&b.1, "date"), &b.0)));
     if !only.is_empty() && !lines.iter().any(|(id, _)| id == only) {
@@ -318,15 +431,16 @@ pub fn suggest(env: Env<'_>, p: &Principal, only: &str) -> Result<Vec<Suggestion
         }
         let amount = int(&f, "amount");
         let label = text(&f, "label");
-        let mut matches: Vec<(Candidate, bool)> = if amount > 0 {
-            cands
-                .iter()
-                .filter(|c| c.amount == amount)
-                .map(|c| (c.clone(), mentions(&label, &c.number)))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let mut matches: Vec<(Candidate, bool)> =
+            if amount > 0 && !other_currency.contains(&text(&f, "journal_id")) {
+                cands
+                    .iter()
+                    .filter(|c| c.amount == amount)
+                    .map(|c| (c.clone(), mentions(&label, &c.number)))
+                    .collect()
+            } else {
+                Vec::new()
+            };
         matches.sort_by(|a, b| {
             (!a.1, &a.0.number, &a.0.invoice_id).cmp(&(!b.1, &b.0.number, &b.0.invoice_id))
         });
@@ -435,6 +549,14 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         .find(|(id, _)| *id == journal_id)
         .map(|(_, f)| f.clone())
         .ok_or("the bank line's journal does not exist")?;
+    // The books are kept in the instance currency and nothing is converted.
+    let home = env.d.currency();
+    if let Some(c) = foreign(&journal, &home) {
+        return Err(format!(
+            "the bank journal {} is in {c} and the books are kept in {home}; amounts are not converted, so book this transaction by hand in {home} (nothing was written)",
+            text(&journal, "code")
+        ));
+    }
     let accounts = list(env, "accounting_account")?;
     let bank_key = if i.bank_account.is_empty() {
         text(&journal, "default_account_id")
@@ -445,10 +567,9 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         return Err("the journal has no default_account_id and no bank_account was given".into());
     }
     let (bank_id, bank) = pick(&accounts, "bank_account", &bank_key)?;
-    let (ctr_id, ctr) = pick(&accounts, "counter_account", &i.counter_account)?;
-    if bank_id == ctr_id {
-        return Err("counter_account is the bank account; name the other side".into());
-    }
+    let own = text(&line, "settles_line_id");
+    // Set for an invoice that is not in the ledger: no receivable was debited for it.
+    let mut unbooked = false;
     let mut party_id = String::new();
     let mut invoice_id = String::new();
     let mut settles_line_id = String::new();
@@ -477,12 +598,21 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
                 "this invoice is already matched to a bank line (nothing was written)".into(),
             );
         }
-        let item = receivable_item(
-            &list(env, "invoice_posting").unwrap_or_default(),
-            &list(env, "accounting_move")?,
-            &list(env, "accounting_move_line")?,
-            &iid,
-        );
+        if let Some(c) = foreign(&inv, &home) {
+            return Err(format!(
+                "the invoice is in {c} and this payment in {home}; a payment is matched in one currency only (nothing was written)"
+            ));
+        }
+        let posting = list(env, "invoice_posting").unwrap_or_default();
+        let entry = live_move(env, &posting, &iid)?;
+        if entry.as_ref().is_some_and(|(_, state)| state == "reversed") {
+            return Err(
+                "the invoice's entry was reversed and its opposite entry is not posted yet; post it before matching a payment (nothing was written)"
+                    .into(),
+            );
+        }
+        let mlines = list(env, "accounting_move_line")?;
+        let item = entry.and_then(|(m, _)| receivable_item(&mlines, &m));
         if let Some(item) = item {
             if let Some((_, by)) = settled_items(env)?
                 .into_iter()
@@ -492,7 +622,6 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
                     "the invoice's receivable item is already paid by bank transaction {by} (nothing was written)"
                 ));
             }
-            let own = text(&line, "settles_line_id");
             if !own.is_empty() && own != item {
                 return Err(
                     "the bank line already settles another item; undo that first (nothing was written)"
@@ -516,20 +645,55 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
                 c.amount
             ));
         }
-        if c.basis != "move" {
-            // No receivable was ever debited for an invoice that is not in the ledger: crediting
-            // one with its payment would leave a credit that matches nothing, while the revenue
-            // and the VAT are never booked.
-            if text(&ctr, "account_type") == "asset_receivable" {
-                return Err(format!(
-                    "the invoice is not in the ledger yet (it has no move), so no receivable was booked for it and {} cannot be credited with its payment; book the invoice first (invoice_posting.create_move) and match its receivable item, or book the payment to a revenue account (nothing was written)",
-                    text(&ctr, "code")
-                ));
-            }
-            notes.push("the invoice has no ledger move (invoice_posting.create_move), so its amount is the net of its lines; choose the counter account with that in mind".into());
-        }
+        unbooked = c.basis != "move";
         party_id = text(&inv, "party_id");
         invoice_id = iid;
+    }
+    // A payment that settles an item is booked to the account of that item, so that the item is
+    // paid where it was owed.
+    let target = if settles_line_id.is_empty() {
+        own
+    } else {
+        settles_line_id.clone()
+    };
+    let item_account = match target.is_empty() {
+        true => None,
+        false => Some(open_item_account(
+            env,
+            &target,
+            &home,
+            !settles_line_id.is_empty(),
+        )?),
+    };
+    let ctr_key = match &item_account {
+        Some(a) if i.counter_account.is_empty() => a.clone(),
+        _ => i.counter_account.clone(),
+    };
+    let (ctr_id, ctr) = pick(&accounts, "counter_account", &ctr_key)?;
+    if bank_id == ctr_id {
+        return Err("counter_account is the bank account; name the other side".into());
+    }
+    if let Some(a) = item_account.as_ref().filter(|a| **a != ctr_id) {
+        let code = accounts
+            .iter()
+            .find(|(id, _)| id == a)
+            .map(|(_, f)| text(f, "code"))
+            .unwrap_or_default();
+        return Err(format!(
+            "this payment settles an item on account {code}, so it is booked to that account (nothing was written)"
+        ));
+    }
+    if unbooked {
+        // No receivable was ever debited for an invoice that is not in the ledger: crediting one
+        // with its payment would leave a credit that matches nothing, while the revenue and the
+        // VAT are never booked.
+        if text(&ctr, "account_type") == "asset_receivable" {
+            return Err(format!(
+                "the invoice is not in the ledger yet (it has no move), so no receivable was booked for it and {} cannot be credited with its payment; book the invoice first (invoice_posting.create_move) and match its receivable item, or book the payment to a revenue account (nothing was written)",
+                text(&ctr, "code")
+            ));
+        }
+        notes.push("the invoice has no ledger move (invoice_posting.create_move), so its amount is the net of its lines; choose the counter account with that in mind".into());
     }
     let abs = amount.checked_abs().ok_or("the amount overflows")?;
     let label = text(&line, "label");
@@ -691,13 +855,21 @@ pub fn unbook(
     let mid = text(&link, "move_id");
     let mv = b.get("accounting_move", &mid).map_err(|e| e.to_string())?;
     let move_state = mv.as_ref().map(|f| text(f, "state")).unwrap_or_default();
-    if move_state == "posted" || move_state == "reversed" {
-        return Err(format!(
-            "the entry of this booking is {move_state}; reverse it (accounting_move.reverse) and book the opposite entry instead (nothing was written)"
-        ));
+    if move_state == "posted" {
+        return Err(
+            "the entry of this booking is posted; reverse it (accounting_move.reverse), post the opposite entry, then take the booking back (nothing was written)"
+                .into(),
+        );
+    }
+    if move_state == "reversed" && entry_stands(&*b, &mid)? {
+        return Err(
+            "the entry of this booking is reversed, but its opposite entry is not posted yet; post it, then take the booking back (nothing was written)"
+                .into(),
+        );
     }
     let date = mv.as_ref().map(|f| text(f, "date")).unwrap_or_default();
-    if let Ok(periods) = b.list("accounting_period")
+    if move_state == "draft"
+        && let Ok(periods) = b.list("accounting_period")
         && periods.iter().any(|(_, f)| {
             text(f, "state") == "closed" && text(f, "start_on") <= date && date <= text(f, "end_on")
         })
@@ -795,6 +967,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                                 ("number", Value::text(&c.number)),
                                 ("amount", Value::Int(c.amount)),
                                 ("basis", Value::text(c.basis)),
+                                ("account_id", Value::text(&c.account_id)),
                                 ("reference_match", Value::Bool(*r)),
                             ])
                         })
@@ -837,6 +1010,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 .map_err(|e| e.to_string())?
                 .map(|m| text(&m, "state"))
                 .unwrap_or_default();
+            let undoable = state != "posted" && !(state == "reversed" && entry_stands(&*b, &mid)?);
             Ok(Value::map([
                 ("id", Value::text(&lid)),
                 ("bank_line_id", Value::text(&lid)),
@@ -844,6 +1018,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 ("invoice_id", Value::text(&text(f, "invoice_id"))),
                 ("move_id", Value::text(&mid)),
                 ("move_state", Value::text(&state)),
+                ("undoable", Value::Bool(undoable)),
             ]))
         }),
     );

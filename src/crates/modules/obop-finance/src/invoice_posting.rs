@@ -114,7 +114,14 @@ pub fn module() -> Module {
                     f("move_id", "Link and answer: the draft move id"),
                     f("booked", "Answer of get: whether the invoice has a journal entry")
                         .kind(FieldKind::Bool),
-                    f("move_state", "Answer of get: the state of the move"),
+                    f(
+                        "move_state",
+                        "Answer of get: the state of the move, `missing` when it was deleted",
+                    ),
+                    f(
+                        "paid_by",
+                        "Answer of get, not booked: the bank transaction whose booking paid the invoice to another account than a receivable",
+                    ),
                     f("move_number", "Answer of get: the number of the move once it is posted"),
                     f("ok", "Answer: whether the move was built").kind(FieldKind::Bool),
                     f("written", "Answer: whether the move was created").kind(FieldKind::Bool),
@@ -135,7 +142,7 @@ pub fn module() -> Module {
                     ),
                     CommandDef::new(
                         "get",
-                        "The journal entry of an invoice (invoice: its id or number): booked, and when it is booked move_id, move_state and move_number",
+                        "The journal entry of an invoice (invoice: its id or number): booked, and move_id, move_state and move_number of its entry, also of one that no longer stands (cancelled, deleted, or reversed and offset); paid_by names a bank booking that paid it past the ledger",
                         GROUP,
                     ),
                 ],
@@ -319,11 +326,77 @@ fn invoice_of(b: &dyn Backend, key: &str) -> Result<(String, Fields), String> {
     pick(&list(b, "invoice")?, "invoice", key, &["number"])
 }
 
-/// The link row of an invoice, if it has one.
-fn link_of(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
+/// The link row of an invoice, whether its entry still stands or not. Its id is the invoice's.
+fn link_row(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
     Ok(list(b, MODEL)?
         .into_iter()
         .find(|(_, f)| text(f, "invoice_id") == iid))
+}
+
+/// The link of an invoice that is booked: the one whose entry still stands.
+fn link_of(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
+    match link_row(b, iid)? {
+        Some(link) if entry_stands(b, &text(&link.1, "move_id"))? => Ok(Some(link)),
+        _ => Ok(None),
+    }
+}
+
+/// Whether the entry `mid` still stands in the books: a draft or posted one, or a reversed one
+/// whose opposite entry is not posted yet (that draft may never be posted). A cancelled or
+/// deleted entry, and a reversed one that is offset, books nothing: what it booked can be booked
+/// again.
+pub(crate) fn entry_stands(b: &dyn Backend, mid: &str) -> Result<bool, String> {
+    let Some(m) = b.get("accounting_move", mid).map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    Ok(match text(&m, "state").as_str() {
+        "cancelled" => false,
+        "reversed" => !offset(b, &m)?,
+        _ => true,
+    })
+}
+
+/// Whether the opposite of a reversed entry is posted: the entry `accounting_move.reverse` made
+/// in the same journal, which names the reversed one by its number.
+fn offset(b: &dyn Backend, reversed: &Fields) -> Result<bool, String> {
+    let number = text(reversed, "number");
+    if number.is_empty() {
+        return Ok(false);
+    }
+    Ok(b.find("accounting_move", "reference", &J::from(number))
+        .map_err(|e| e.to_string())?
+        .iter()
+        .any(|(_, o)| {
+            text(o, "state") == "posted" && text(o, "journal_id") == text(reversed, "journal_id")
+        }))
+}
+
+/// The bank transaction whose booking paid this invoice without its receivable: the payment went
+/// to another account, such as revenue, so booking the invoice now would count the sale twice.
+fn paid_elsewhere(b: &dyn Backend, iid: &str, receivable: &str) -> Result<Option<String>, String> {
+    let rows = b.list("bank_matching").unwrap_or_default();
+    for (_, row) in rows.iter().filter(|(_, r)| text(r, "invoice_id") == iid) {
+        let mid = text(row, "move_id");
+        if !entry_stands(b, &mid)? {
+            continue;
+        }
+        // The counter side of money in: the credit of the bank booking.
+        let counter = b
+            .find("accounting_move_line", "move_id", &J::from(mid.as_str()))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|(_, l)| l.get("credit").and_then(J::as_i64).unwrap_or(0) > 0)
+            .map(|(_, l)| text(&l, "account_id"))
+            .unwrap_or_default();
+        let is_receivable = counter == receivable
+            || b.get("accounting_account", &counter)
+                .map_err(|e| e.to_string())?
+                .is_some_and(|a| text(&a, "account_type") == "asset_receivable");
+        if !is_receivable {
+            return Ok(Some(text(row, "bank_line_id")));
+        }
+    }
+    Ok(None)
 }
 
 /// The currency of an invoice or a journal when it is not the one of the books. The ledger is
@@ -345,10 +418,16 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
             "the invoice is {state}; only a posted invoice (one with a number) is booked"
         ));
     }
-    if link_of(b, &iid)?.is_some() {
-        return Err(
-            "this invoice already has a move; one invoice gets one (nothing was written)".into(),
-        );
+    if let Some((_, link)) = link_of(b, &iid)? {
+        let reversed = b
+            .get("accounting_move", &text(&link, "move_id"))
+            .map_err(|e| e.to_string())?
+            .is_some_and(|m| text(&m, "state") == "reversed");
+        return Err(if reversed {
+            "the invoice's entry was reversed and its opposite entry is not posted yet; post it, then book the invoice again (nothing was written)".into()
+        } else {
+            "this invoice already has a move; one invoice gets one (nothing was written)".into()
+        });
     }
     let date = if i.date.is_empty() {
         text(&inv, "issue_date")
@@ -391,6 +470,11 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
         &["code"],
     )?;
     let (rev_id, rev) = pick(&accounts, "revenue_account", &i.revenue_account, &["code"])?;
+    if paid_elsewhere(b, &iid, &rec_id)?.is_some() {
+        return Err(
+            "the payment of this invoice was booked to another account without a journal entry for the invoice; undo that booking first (Match transactions), or the sale counts twice (nothing was written)".into(),
+        );
+    }
     let (tax_id, tax) = pick(&list(b, "accounting_tax")?, "tax", &i.tax, &["name"])?;
     let rate = tax
         .get("rate_bp")
@@ -796,10 +880,20 @@ fn write(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, String> {
     let mut link = Fields::new();
     link.insert("invoice_id".into(), J::from(pl.invoice_id.as_str()));
     link.insert("move_id".into(), J::from(mid.as_str()));
-    ops.push(Op::Insert {
-        model: MODEL.into(),
-        id: pl.invoice_id.clone(),
-        fields: link,
+    // A link whose entry no longer stands is taken over, compare-and-set on the old entry, so
+    // that two bookings at once still cannot both win.
+    ops.push(match link_row(b, &pl.invoice_id)? {
+        Some((id, old)) => Op::Patch {
+            model: MODEL.into(),
+            id,
+            patch: link,
+            expect: vec![("move_id".into(), J::from(text(&old, "move_id")))],
+        },
+        None => Op::Insert {
+            model: MODEL.into(),
+            id: pl.invoice_id.clone(),
+            fields: link,
+        },
     });
     if pl.stamp_issue_date {
         let mut f = Fields::new();
@@ -1056,24 +1150,35 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             };
             let b = st.backend();
             let (iid, _) = invoice_of(&*b, &key)?;
-            let Some((_, link)) = link_of(&*b, &iid)? else {
-                return Ok(Value::map([
-                    ("id", Value::text(&iid)),
-                    ("invoice_id", Value::text(&iid)),
-                    ("booked", Value::Bool(false)),
-                ]));
-            };
-            let mid = text(&link, "move_id");
-            let mv = b.get("accounting_move", &mid).map_err(|e| e.to_string())?;
-            let field = |k: &str| mv.as_ref().map(|f| text(f, k)).unwrap_or_default();
-            Ok(Value::map([
-                ("id", Value::text(&iid)),
-                ("invoice_id", Value::text(&iid)),
-                ("booked", Value::Bool(true)),
-                ("move_id", Value::text(&mid)),
-                ("move_state", Value::text(&field("state"))),
-                ("move_number", Value::text(&field("number"))),
-            ]))
+            let mut out = vec![("id", Value::text(&iid)), ("invoice_id", Value::text(&iid))];
+            let row = link_row(&*b, &iid)?;
+            let mid = row
+                .as_ref()
+                .map(|(_, l)| text(l, "move_id"))
+                .unwrap_or_default();
+            let booked = !mid.is_empty() && entry_stands(&*b, &mid)?;
+            out.push(("booked", Value::Bool(booked)));
+            // An entry that no longer stands is still named, with what became of it (`missing`
+            // when it was deleted).
+            if row.is_some() {
+                let mv = b.get("accounting_move", &mid).map_err(|e| e.to_string())?;
+                let field = |k: &str| mv.as_ref().map(|f| text(f, k)).unwrap_or_default();
+                let state = match &mv {
+                    Some(_) => field("state"),
+                    None => "missing".into(),
+                };
+                out.extend([
+                    ("move_id", Value::text(&mid)),
+                    ("move_state", Value::text(&state)),
+                    ("move_number", Value::text(&field("number"))),
+                ]);
+            }
+            if !booked && let Some(line) = paid_elsewhere(&*b, &iid, "")? {
+                out.push(("paid_by", Value::text(&line)));
+            }
+            Ok(Value::Map(
+                out.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            ))
         }),
     );
     let st = store.clone();

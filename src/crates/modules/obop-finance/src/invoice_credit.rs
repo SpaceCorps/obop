@@ -165,10 +165,19 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         .find(|(id, _)| *id == mid)
         .map(|(_, f)| f)
         .ok_or_else(|| format!("the move {mid} of the invoice no longer exists"))?;
-    if text(&mv, "state") == "cancelled" {
-        return Err(format!(
-            "the move {mid} of the invoice is cancelled; nothing to reverse"
-        ));
+    match text(&mv, "state").as_str() {
+        "cancelled" => {
+            return Err(format!(
+                "the move {mid} of the invoice is cancelled; nothing to reverse"
+            ));
+        }
+        // What was reversed is not in the books to credit again.
+        "reversed" => {
+            return Err(format!(
+                "the move {mid} of the invoice was reversed; nothing to reverse (once the opposite entry is posted, book the invoice again and credit that)"
+            ));
+        }
+        _ => {}
     }
     let date = if i.date.is_empty() {
         text(&mv, "date")

@@ -173,3 +173,78 @@ impl Shop {
         self.row(model, id)["state"].as_str().unwrap().to_string()
     }
 }
+
+impl Shop {
+    /// Book a posted invoice to the ledger of [`Shop::ledger`].
+    pub fn book(&self, invoice: &str) -> J {
+        self.ok(
+            "invoice_posting.create_move",
+            json!({"invoice": invoice, "journal": "S", "receivable_account": "1510",
+                   "revenue_account": "3001", "tax": "Test tax"}),
+        )
+    }
+
+    /// The entry of a booked invoice.
+    pub fn entry_of(&self, invoice: &str) -> String {
+        self.ok("invoice_posting.get", json!({"invoice": invoice}))["move_id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    /// Post the entry `id`.
+    pub fn post(&self, id: &str) {
+        self.ok("accounting_move.post", json!({"id": id}));
+    }
+
+    /// Reverse the posted entry `id` and return the draft of its opposite entry.
+    pub fn reverse(&self, id: &str) -> String {
+        self.ok("accounting_move.reverse", json!({"id": id}));
+        let number = self.row("accounting_move", id)["number"].clone();
+        self.rows("accounting_move")
+            .into_iter()
+            .find(|(_, m)| m.get("reference") == Some(&number))
+            .expect("the opposite entry")
+            .0
+    }
+
+    /// The line of the entry `mid` on the account with `code`.
+    pub fn item(&self, mid: &str, code: &str) -> String {
+        let account = json!(self.id_by("accounting_account", "code", code));
+        self.rows("accounting_move_line")
+            .into_iter()
+            .find(|(_, l)| l["move_id"] == json!(mid) && l["account_id"] == account)
+            .unwrap_or_else(|| panic!("no line on {code} in {mid}"))
+            .0
+    }
+
+    /// The account codes of the lines of an entry, with their debit and credit.
+    pub fn sides(&self, mid: &str) -> Vec<(String, i64, i64)> {
+        let mut out: Vec<_> = self
+            .rows("accounting_move_line")
+            .into_iter()
+            .filter(|(_, l)| l["move_id"] == json!(mid))
+            .map(|(_, l)| {
+                let account = l["account_id"].as_str().unwrap().to_string();
+                let code = self.row("accounting_account", &account)["code"]
+                    .as_str()
+                    .unwrap()
+                    .to_string();
+                let side = |k: &str| l.get(k).and_then(J::as_i64).unwrap_or(0);
+                (code, side("debit"), side("credit"))
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// An unmatched bank transaction of `amount` in the journal with `code`.
+    pub fn bank_line(&self, journal: &str, amount: i64) -> String {
+        let journal = self.id_by("accounting_journal", "code", journal);
+        self.create(
+            "accounting_bank_statement_line",
+            json!({"journal_id": journal, "date": "2026-09-14", "label": "Invented payment",
+                   "amount": amount, "state": "unmatched"}),
+        )
+    }
+}
