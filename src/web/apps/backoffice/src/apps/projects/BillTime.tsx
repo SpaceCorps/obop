@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { fmt, getCurrency, t, useWorded } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Reply } from "../../api.ts";
+import { companyDay } from "../../format.ts";
 import { useData } from "../../data.tsx";
 import type { Edit } from "../../edit.ts";
 import type { RecordExtProps } from "../../extensions.ts";
@@ -86,7 +87,7 @@ function BillDialog({
   const d = useData();
   const cur = getCurrency();
   const customerField = fields.find((f) => f.name === "customer_id");
-  const period = lastMonth(new Date());
+  const period = lastMonth(new Date(`${companyDay()}T12:00:00`));
   const [customer, setCustomer] = useState<Edit>(String(row.customer_id ?? ""));
   const rate0 = typeof row.hourly_rate === "number" ? fmt.moneyInput(row.hourly_rate, cur) : "";
   const [rate, setRate] = useState(rate0);

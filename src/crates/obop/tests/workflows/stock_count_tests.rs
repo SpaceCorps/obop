@@ -263,27 +263,78 @@ fn a_count_too_large_for_the_difference_is_refused_in_words() {
     assert_eq!((s.on_hand(), s.moves().len()), (-10, n));
 }
 
+/// A move without a lot touches only the stock without a lot: what lies in a lot keeps its number,
+/// new goods are not added to an old lot, and the stock without a lot can be counted beside lots.
 #[test]
-fn a_count_where_the_product_is_kept_in_lots_is_refused_before_any_move_is_made() {
+fn a_move_without_a_lot_leaves_every_lot_alone() {
     let s = shelf();
-    ok(
-        &s.app,
-        &s.keeper,
-        "inventory_item.create",
-        json!({"product_id": s.product, "location_id": s.shelf, "lot": "L-1"}),
-    );
-    let n = s.moves().len();
-    let e = run(
+    let item = |lot: &str, location: &str| {
+        id(&ok(
+            &s.app,
+            &s.keeper,
+            "inventory_item.create",
+            json!({"product_id": s.product, "location_id": location, "lot": lot}),
+        ))
+    };
+    let qty = |item: &str| {
+        ok(&s.app, &s.keeper, "inventory_item.get", json!({"id": item}))["quantity"]
+            .as_i64()
+            .unwrap_or(0)
+    };
+    let l1 = item("L-1", &s.shelf);
+    let r = ok(
         &s.app,
         &s.keeper,
         "stock_count.apply",
         json!({"item": s.item, "counted": 40}),
-    )
-    .unwrap_err();
-    assert!(e.contains("lot"), "{e}");
-    assert!(!e.contains("effect"), "{e}");
-    // No cancelled move is left behind.
-    assert_eq!((s.on_hand(), s.moves().len()), (36, n));
+    );
+    assert_eq!(r["quantity"], json!(40), "{r}");
+    s.moved(5, true);
+    s.moved(50, false);
+    assert_eq!((qty(&s.item), qty(&l1)), (-5, 0));
+
+    // A place where only a lot lies: taking goods without a lot does not take the lot's.
+    let wh = id(&ok(
+        &s.app,
+        &s.keeper,
+        "inventory_warehouse.create",
+        json!({"name": "Bremen", "code": "HB1"}),
+    ));
+    let back = id(&ok(
+        &s.app,
+        &s.keeper,
+        "inventory_location.create",
+        json!({"name": "Back", "warehouse_id": wh, "kind": "internal"}),
+    ));
+    let l2 = item("L-2", &back);
+    let mv = id(&ok(
+        &s.app,
+        &s.keeper,
+        "inventory_move.create",
+        json!({"product_id": s.product, "quantity": 3, "from_location_id": back,
+            "to_location_id": s.shelf}),
+    ));
+    ok(
+        &s.app,
+        &s.keeper,
+        "inventory_move.validate",
+        json!({ "id": mv }),
+    );
+    assert_eq!((qty(&s.item), qty(&l2)), (-2, 0));
+    let taken = ok(
+        &s.app,
+        &s.keeper,
+        "inventory_item.search",
+        json!({"filter": [{"field": "location_id", "op": "eq", "value": back}]}),
+    );
+    let mut at_back: Vec<i64> = taken["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["quantity"].as_i64().unwrap_or(0))
+        .collect();
+    at_back.sort_unstable();
+    assert_eq!(at_back, [-3, 0]);
 }
 
 #[test]

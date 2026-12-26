@@ -32,8 +32,12 @@ electric = "Électrique"
 other = "Autre"
 
 [labels.fr.model.fleet_vehicle.field.odometer_km]
+label = "Relevé saisi (km)"
+description = "Relevé du compteur saisi sur le véhicule, en kilomètres"
+
+[labels.fr.model.fleet_vehicle.field.odometer_now_km]
 label = "Compteur (km)"
-description = "Dernier relevé connu du compteur kilométrique, en kilomètres"
+description = "Dernier relevé connu : le plus élevé entre celui saisi sur le véhicule et ceux de ses interventions terminées"
 
 [labels.fr.model.fleet_vehicle.field.acquired_on]
 label = "Date d’acquisition"
@@ -200,3 +204,6 @@ label = "Prévues"
 
 [labels.fr.model.fleet_vehicle_service.filter.done]
 label = "Terminées"
+
+[labels.fr.model.fleet_vehicle_service.filter.not_cancelled]
+label = "Non annulées"

@@ -825,6 +825,37 @@ describe("a sign-in that changes while a pass runs", () => {
   });
 });
 
+describe("a trip the reviewer gave back", () => {
+  // Sent, then rejected, then reopened: the server has it ended and waits for the driver.
+  async function givenBack() {
+    const r = await rig();
+    await recordAndStop(r.store, 3);
+    await r.engine.drain();
+    await r.store.requestSubmit("c1");
+    await r.engine.drain();
+    expect(r.server.stored("c1")!.state).toBe("in_review");
+    r.server.stored("c1")!.state = "ended";
+    return r;
+  }
+
+  for (const [how, read] of [
+    ["opened on the phone", (r: Awaited<ReturnType<typeof rig>>) => r.engine.refreshTrip("c1")],
+    ["read with the list", (r: Awaited<ReturnType<typeof rig>>) => r.engine.refreshRemote()],
+  ] as const) {
+    test(`can be corrected and submitted again once ${how}`, async () => {
+      const r = await givenBack();
+      await read(r);
+      const trip = (await r.store.getTrip("c1"))!;
+      expect([canSubmit(trip), canChangePurpose(trip)]).toEqual([true, true]);
+      await r.engine.changePurpose("c1", "commute");
+      await r.store.requestSubmit("c1");
+      await r.engine.drain();
+      expect(r.server.stored("c1")!.state).toBe("in_review");
+      expect((await r.store.getTrip("c1"))!.submitDone).toBe(true);
+    });
+  }
+});
+
 describe("Stop", () => {
   test("end is repeated until the points the server is missing are there", async () => {
     const { store, server, engine } = await rig();

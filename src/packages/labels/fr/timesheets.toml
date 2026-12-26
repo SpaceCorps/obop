@@ -1,6 +1,6 @@
 [labels.fr.module]
 name = "Feuilles de temps"
-description = "Temps passé sur les tâches de projet, saisi en minutes, avec un indicateur facturable et une étape d’approbation. L’approbation et le rejet d’une saisie exigent l’accord d’une personne ; les agents peuvent seulement les proposer. Nécessite le paquet Projets. Chaque personne ne voit et ne modifie que ses propres saisies ; timesheets.manager les voit toutes."
+description = "Temps passé sur les tâches de projet, saisi en minutes, avec un indicateur facturable et une étape d’approbation. L’approbation, le rejet et la réouverture d’une saisie exigent l’accord d’une personne ; les agents peuvent seulement les proposer. Nécessite le paquet Projets. Chaque personne ne voit et ne modifie que ses propres saisies ; timesheets.manager les voit toutes."
 summary = "Temps passé sur les tâches de projet, en minutes, avec un indicateur facturable et une étape d’approbation."
 
 [labels.fr.model.timesheets_entry]
@@ -9,7 +9,7 @@ plural = "Saisies de temps"
 description = "Le temps qu’une personne a passé sur une tâche un jour donné"
 
 [labels.fr.model.timesheets_entry.guard]
-message = "Une saisie de temps approuvée ne peut pas être modifiée. Demandez à un responsable d’enregistrer une saisie de correction."
+message = "Une saisie de temps soumise ou approuvée ne peut pas être modifiée. Retirez une saisie soumise, ou demandez à un responsable de rouvrir une saisie approuvée."
 
 [labels.fr.model.timesheets_entry.field.task_id]
 label = "Tâche"
@@ -56,13 +56,24 @@ done = "Soumise pour approbation"
 [labels.fr.model.timesheets_entry.action.approve]
 label = "Approuver"
 description = "Approuve une saisie soumise (responsable uniquement)"
-confirm = "Approuver cette saisie de temps ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Approuver cette saisie de temps ? Elle ne pourra ensuite être modifiée qu’après sa réouverture par un responsable."
 done = "Approuvée"
 
 [labels.fr.model.timesheets_entry.action.reject]
 label = "Rejeter"
 description = "Renvoie une saisie soumise en brouillon (responsable uniquement)"
 done = "Renvoyée en brouillon"
+
+[labels.fr.model.timesheets_entry.action.withdraw]
+label = "Retirer"
+description = "Remet une saisie soumise en brouillon pour la corriger"
+done = "Renvoyée en brouillon"
+
+[labels.fr.model.timesheets_entry.action.reopen]
+label = "Rouvrir"
+description = "Remet une saisie approuvée en brouillon pour la corriger (responsable uniquement) ; une facture qui la reprend déjà n’est pas modifiée"
+confirm = "Rouvrir cette saisie approuvée pour la corriger ? Une facture qui la reprend déjà n’est pas modifiée : annulez aussi cette facture ou faites un avoir."
+done = "Rouverte en brouillon"
 
 [labels.fr.model.timesheets_entry.filter.mine]
 label = "Les miennes"

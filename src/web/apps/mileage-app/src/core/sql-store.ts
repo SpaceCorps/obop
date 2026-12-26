@@ -413,8 +413,10 @@ export function createSqlStore(
             await tx.run(
               // The purpose follows the server once the phone has nothing of it left to send (the
               // end carries a change the driver made before it); a change made in the back office
-              // then shows here too.
-              "UPDATE trip SET server_id = COALESCE(server_id, ?), server_state = ?, distance_m = COALESCE(?, distance_m), integrity = COALESCE(?, integrity), reject_reason = ?, purpose = CASE WHEN ? IS NOT NULL AND (origin = 'server' OR end_done = 1) THEN ? ELSE purpose END WHERE client_trip_id = ?",
+              // then shows here too. A submitted trip the server holds as ended or rejected again
+              // is back with the driver, to be corrected and submitted again. (SQLite reads the
+              // old values on the right of every assignment.)
+              "UPDATE trip SET server_id = COALESCE(server_id, ?), server_state = ?, distance_m = COALESCE(?, distance_m), integrity = COALESCE(?, integrity), reject_reason = ?, purpose = CASE WHEN ? IS NOT NULL AND (origin = 'server' OR end_done = 1) THEN ? ELSE purpose END, submit_requested = CASE WHEN submit_done = 1 AND ? IN ('ended', 'rejected') THEN 0 ELSE submit_requested END, submit_done = CASE WHEN ? IN ('ended', 'rejected') THEN 0 ELSE submit_done END WHERE client_trip_id = ?",
               [
                 r.id,
                 r.state,
@@ -423,6 +425,8 @@ export function createSqlStore(
                 r.rejectReason,
                 r.purpose,
                 r.purpose,
+                r.state,
+                r.state,
                 r.clientTripId,
               ],
             );

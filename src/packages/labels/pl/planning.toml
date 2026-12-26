@@ -93,6 +93,15 @@ label = "Potwierdź"
 description = "Pracownik potwierdza, że przyjdzie na zmianę"
 done = "Potwierdzono"
 
+[labels.pl.model.planning_shift.guard]
+message = "Potwierdzonej zmiany nie można edytować ani usunąć: najpierw otwórz ją ponownie, a potem daj do ponownego potwierdzenia"
+
+[labels.pl.model.planning_shift.action.reopen]
+label = "Otwórz ponownie"
+description = "Cofnij potwierdzenie zmiany, aby ją edytować; potem jest potwierdzana ponownie"
+confirm = "Otworzyć ponownie tę potwierdzoną zmianę? Trzeba ją będzie potwierdzić jeszcze raz."
+done = "Otwarto ponownie"
+
 [labels.pl.model.planning_shift.rule.ends_after_start]
 message = "Zmiana kończy się, zanim się zacznie: ustaw koniec po początku"
 

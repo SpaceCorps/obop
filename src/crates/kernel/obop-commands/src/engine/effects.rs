@@ -495,6 +495,12 @@ impl Runner<'_> {
                         Locator::Match(m) => {
                             let mut want = Vec::new();
                             for (k, s) in m {
+                                // `$null` in the package says the field is empty; an empty value
+                                // from a field or a text is a mistake.
+                                if matches!(s, Src::Const(Lit::Null)) {
+                                    want.push((*k, J::Null));
+                                    continue;
+                                }
                                 let v = vars.value_for(s, &target, k)?;
                                 if is_empty(&v) {
                                     return Err(format!(
@@ -504,16 +510,26 @@ impl Runner<'_> {
                                 }
                                 want.push((*k, v));
                             }
-                            let (k0, v0) = &want[0];
+                            // The records are read by the first value there is (the install gate
+                            // refuses a match of `$null` only).
+                            let Some((k0, v0)) = want.iter().find(|(_, v)| !v.is_null()) else {
+                                return Err(format!("the match of {} has no value", target.name));
+                            };
                             let hits: Vec<_> = Reads::find(&*unit, target.name, k0, v0)?
                                 .into_iter()
-                                .filter(|(_, f)| want.iter().all(|(k, v)| f.get(*k) == Some(v)))
+                                .filter(|(_, f)| {
+                                    want.iter().all(|(k, v)| match v {
+                                        J::Null => f.get(*k).is_none_or(is_empty),
+                                        v => f.get(*k) == Some(v),
+                                    })
+                                })
                                 .collect();
                             match hits.len() {
                                 1 => Some(hits[0].0.clone()),
                                 0 if *create_missing => {
                                     let mut f: Fields = want
                                         .iter()
+                                        .filter(|(_, v)| !v.is_null())
                                         .map(|(k, v)| ((*k).to_string(), v.clone()))
                                         .collect();
                                     if let Some(floor) = min
@@ -535,6 +551,7 @@ impl Runner<'_> {
                                         let shown = self.reads(&target, k)
                                             && self.reads_source(s, def, line_def.as_deref());
                                         match shown {
+                                            true if v.is_null() => format!("no {k}"),
                                             true => format!("{k} = {v}"),
                                             false => format!("that {k}"),
                                         }

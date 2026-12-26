@@ -1,7 +1,10 @@
 // What a manufacturing order needs: its components against the stock at its production location,
 // marked when short, and, while it has none, one button that copies them from the bill of
 // materials scaled to the order's quantity (`manufacturing_order_line.bulk_create`, the call an
-// agent makes). Finishing the order moves the stock (the package's `finish` effects).
+// agent makes, with the bill's lines as the source key, so a repeat adds nothing). Where the
+// lines give another number than the bill of materials times the order's quantity (the quantity
+// was changed after they were added), it says so, offers the bill's figures, and Finish asks.
+// Finishing the order moves the stock (the package's `finish` effects).
 import { useEffect, useState } from "react";
 import { fmt, t, useWorded } from "@obop/ui";
 import { aggregate, search, type Row } from "../../api.ts";
@@ -10,7 +13,7 @@ import { useData } from "../../data.tsx";
 import { actionConfirm } from "../../labels.ts";
 import { serverMessage } from "../../serverMessage.ts";
 import { Button, Icon } from "../../ui.tsx";
-import { MOVE, settleMoves } from "../inventory/moves.ts";
+import { MOVE, movesLink, settleMoves } from "../inventory/moves.ts";
 import "../supply.css";
 
 export const MO = "manufacturing_order";
@@ -19,16 +22,44 @@ const BOM = "manufacturing_bom";
 const BOM_LINE = "manufacturing_bom_line";
 
 type Need = { component: string; needed: number; onHand: number | null };
+/** A component the order uses another number of than the bill of materials gives for it. */
+type Differs = { component: string; used: number; planned: number };
+type Read = { needs: Need[]; differs: Differs[]; lines: Row[] };
+/** The bill of materials of an order: its lines, the units one run makes and the units of each
+ * component the order's quantity takes. */
+type Bill = { lines: Row[]; perRun: number; planned: Map<string, number> };
 
 /** Units of a component for `qty` units of product, when one run of `perRun` uses `uses`. */
 export const scaled = (uses: number, qty: number, perRun: number): number =>
   Math.ceil((uses * qty) / Math.max(1, perRun));
 
+async function billOf(token: string, row: Row): Promise<Bill | { error: string }> {
+  const bom = await search(token, BOM, {
+    filter: [{ field: "id", op: "eq", value: row.bom_id }],
+    limit: 1,
+  });
+  if ("error" in bom) return { error: bom.error };
+  const parts = await search(token, BOM_LINE, {
+    filter: [{ field: "bom_id", op: "eq", value: row.bom_id }],
+    limit: 500,
+  });
+  if ("error" in parts) return { error: parts.error };
+  const perRun = Number((bom.rows[0] as Row | undefined)?.quantity ?? 1);
+  const qty = Number(row.quantity ?? 0);
+  const planned = new Map<string, number>();
+  for (const l of parts.rows) {
+    const c = String(l.component_id);
+    planned.set(c, (planned.get(c) ?? 0) + scaled(Number(l.quantity ?? 0), qty, perRun));
+  }
+  return { lines: parts.rows, perRun, planned };
+}
+
 /**
  * The components of order `row` summed per product, against the units on hand at its production
- * location (`onHand` is null without a location); null when the lines cannot be read.
+ * location (`onHand` is null without a location) and, while the order is open, against its bill of
+ * materials; null when the lines cannot be read.
  */
-async function needsOf(token: string, withStock: boolean, row: Row): Promise<Need[] | null> {
+export async function needsOf(token: string, withStock: boolean, row: Row): Promise<Read | null> {
   const location = String(row.location_id ?? "");
   const lines = await search(token, LINE, {
     filter: [{ field: "order_id", op: "eq", value: row.id }],
@@ -53,11 +84,20 @@ async function needsOf(token: string, withStock: boolean, row: Row): Promise<Nee
         a.groups.map((g) => [String(g.key.product_id), Number(g.measures["sum:quantity"] ?? 0)]),
       );
   }
-  return [...by].map(([component, needed]) => ({
+  const needs = [...by].map(([component, needed]) => ({
     component,
     needed,
     onHand: location ? (stock.get(component) ?? 0) : null,
   }));
+  const open = row.state !== "done" && row.state !== "cancelled";
+  const bill = open && row.bom_id && by.size ? await billOf(token, row) : null;
+  const differs =
+    bill && !("error" in bill)
+      ? [...bill.planned]
+          .filter(([component, planned]) => (by.get(component) ?? 0) !== planned)
+          .map(([component, planned]) => ({ component, used: by.get(component) ?? 0, planned }))
+      : [];
+  return { needs, differs, lines: lines.rows };
 }
 
 /** The components there are fewer of at the production location than the order uses. */
@@ -66,7 +106,7 @@ const shortOf = (needs: readonly Need[]) =>
 
 export function Components({ row }: RecordExtProps) {
   const d = useData();
-  const [needs, setNeeds] = useState<Need[] | null>(null);
+  const [read, setRead] = useState<Read | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useWorded();
   const location = String(row.location_id ?? "");
@@ -78,53 +118,86 @@ export function Components({ row }: RecordExtProps) {
   useEffect(() => {
     let live = true;
     void needsOf(d.token, withStock, row).then((n) => {
-      if (live && n) setNeeds(n);
+      if (live && n) setRead(n);
     });
     return () => {
       live = false;
     };
-  }, [d.token, row.id, location, d.mutations, withStock]);
+  }, [d.token, row.id, row.quantity, row.bom_id, location, d.mutations, withStock]);
+
+  /** After a write: the button stays busy until the new lines are on the screen. */
+  async function reread() {
+    await d.changed(LINE);
+    const n = await needsOf(d.token, withStock, row);
+    if (n) setRead(n);
+    setBusy(false);
+  }
+
+  const fail = (m: string) => {
+    setBusy(false);
+    setError(() => serverMessage(m));
+  };
 
   async function fill() {
     setBusy(true);
     setError("");
-    const bom = await search(d.token, BOM, {
-      filter: [{ field: "id", op: "eq", value: row.bom_id }],
-      limit: 1,
-    });
-    const parts = await search(d.token, BOM_LINE, {
-      filter: [{ field: "bom_id", op: "eq", value: row.bom_id }],
-      limit: 500,
-    });
-    if ("error" in bom || "error" in parts) {
-      setBusy(false);
-      setError(() =>
-        serverMessage("error" in bom ? bom.error : (parts as { error: string }).error),
-      );
-      return;
-    }
-    const perRun = Number((bom.rows[0] as Row | undefined)?.quantity ?? 1);
+    const bill = await billOf(d.token, row);
+    if ("error" in bill) return fail(bill.error);
     const qty = Number(row.quantity ?? 0);
-    const rows = parts.rows.map((p) => ({
+    const rows = bill.lines.map((p) => ({
       order_id: row.id,
       component_id: p.component_id,
-      quantity: scaled(Number(p.quantity ?? 0), qty, perRun),
+      quantity: scaled(Number(p.quantity ?? 0), qty, bill.perRun),
     }));
     if (!rows.length) {
       setBusy(false);
       setError(() => t("The bill of materials has no components yet."));
       return;
     }
-    const r = await d.run(`${LINE}.bulk_create`, { rows, mode: "all_or_nothing" });
-    setBusy(false);
-    if (r.kind === "error") setError(() => serverMessage(r.message));
-    else {
-      await d.changed(LINE);
-      d.notify(t("{count} components added", { count: String(rows.length) }), "ok");
-    }
+    // One key per line of the bill: a second click, a second tab or a colleague adds nothing.
+    const r = await d.run(`${LINE}.bulk_create`, {
+      rows,
+      mode: "all_or_nothing",
+      source: { system: "manufacturing_bom", table: row.id, ids: bill.lines.map((p) => p.id) },
+    });
+    if (r.kind === "error") return fail(r.message);
+    const made = Number((r.kind === "ok" ? (r.value as { created?: number }) : {}).created ?? 0);
+    await reread();
+    if (made) d.notify(t("{count} components added", { count: String(made) }), "ok");
   }
 
-  if (needs === null) return null;
+  /** Give each component of the bill the units it takes for the order's quantity. */
+  async function useBill() {
+    setBusy(true);
+    setError("");
+    const bill = await billOf(d.token, row);
+    if ("error" in bill) return fail(bill.error);
+    const lines = read?.lines ?? [];
+    const missing = [];
+    for (const [component, planned] of bill.planned) {
+      const [first, ...more] = lines.filter((l) => String(l.component_id) === component);
+      if (!first) {
+        missing.push({ order_id: row.id, component_id: component, quantity: planned });
+        continue;
+      }
+      if (Number(first.quantity ?? 0) !== planned) {
+        const r = await d.run(`${LINE}.update`, { id: first.id, quantity: planned });
+        if (r.kind === "error") return fail(r.message);
+      }
+      for (const extra of more) {
+        const r = await d.run(`${LINE}.delete`, { id: extra.id });
+        if (r.kind === "error") return fail(r.message);
+      }
+    }
+    if (missing.length) {
+      const r = await d.run(`${LINE}.bulk_create`, { rows: missing, mode: "all_or_nothing" });
+      if (r.kind === "error") return fail(r.message);
+    }
+    await reread();
+  }
+
+  if (read === null) return null;
+  const { needs, differs } = read;
   const short = shortOf(needs);
   return (
     <section className="sup-avail" aria-label={t("Components")}>
@@ -183,6 +256,34 @@ export function Components({ row }: RecordExtProps) {
           </ul>
         </>
       )}
+      {differs.length > 0 && (
+        <>
+          <p className="sup-note sup-short">
+            <Icon name="warning" size={16} />
+            {t("The components differ from the bill of materials for {count} units.", {
+              count: fmt.integer(Number(row.quantity ?? 0)),
+            })}
+          </p>
+          <ul className="sup-shortlist">
+            {differs.map((x) => (
+              <li key={x.component}>
+                <span>{d.refText("product", x.component)}</span>
+                <span className="hint">
+                  {t("{used} on the order, {planned} by the bill", {
+                    used: fmt.integer(x.used),
+                    planned: fmt.integer(x.planned),
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {canFill && !!lineMeta?.can_update && (
+            <Button size="sm" loading={busy} onClick={() => void useBill()}>
+              {t("Use the bill of materials")}
+            </Button>
+          )}
+        </>
+      )}
       {error && (
         <p role="alert" className="error">
           {error}
@@ -205,10 +306,11 @@ export function FinishAction({ model, row, busy }: RecordExtProps) {
   async function run() {
     // Short components make the stock at the production location go below zero: say which.
     setRunning(true);
-    const short = shortOf((await needsOf(d.token, d.models.has("inventory_item"), row)) ?? []);
+    const now = await needsOf(d.token, d.models.has("inventory_item"), row);
     setRunning(false);
+    const short = shortOf(now?.needs ?? []);
     const at = d.refText("inventory_location", String(row.location_id ?? ""));
-    const ok = await d.confirm(
+    const shortText =
       short.length === 1
         ? t(
             "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?",
@@ -219,8 +321,16 @@ export function FinishAction({ model, row, busy }: RecordExtProps) {
               "{count} components are short at {location}. Finishing leaves the stock there below zero. Finish anyway?",
               { count: String(short.length), location: at },
             )
-          : (actionConfirm(finish!) ?? t("Mark production as finished?")),
-      short.length ? t("Finish anyway") : t("Finish"),
+          : "";
+    const differsText = now?.differs.length
+      ? t("The components differ from the bill of materials for {count} units.", {
+          count: fmt.integer(Number(row.quantity ?? 0)),
+        })
+      : "";
+    const question = shortText || actionConfirm(finish!) || t("Mark production as finished?");
+    const ok = await d.confirm(
+      differsText ? `${differsText} ${question}` : question,
+      short.length || differsText ? t("Finish anyway") : t("Finish"),
       t("Cancel"),
     );
     if (!ok) return;
@@ -236,14 +346,24 @@ export function FinishAction({ model, row, busy }: RecordExtProps) {
       );
       return;
     }
-    const { done, waiting } = await settleMoves(
+    const { done, waiting, unread } = await settleMoves(
       d.run,
       d.token,
       d.models.get(MOVE)?.model,
       String(row.number ?? ""),
+      "production",
     );
     await d.changed(MOVE);
     setRunning(false);
+    if (unread) {
+      const href = movesLink(d.linkTo, String(row.number ?? ""));
+      d.notify(
+        t("Production finished; its stock moves could not be read, open them to validate."),
+        "error",
+        href ? { action: { label: t("Stock moves"), href } } : undefined,
+      );
+      return;
+    }
     // An order from before 0.3.0 may have no location or components: then nothing moved.
     d.notify(
       done + waiting === 0

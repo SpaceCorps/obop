@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Kenttähuolto"
-description = "Asiakkaan luona tehtävät työt, jotka asentaja hoitaa: ajoitettu, matkalla, käynnissä, valmis tai peruutettu. Tehtävään kirjataan asiakas, kohde, asentaja, suunniteltu päivä ja alkamisaika (minuutteina keskiyöstä), käytetyt varaosat ja se, pitääkö asiakkaan kuitata työ. Kohteen osoite ja yhteystiedot ovat henkilötietoja. Vaatii Henkilöstö- ja Tuotteet-paketit."
+description = "Asiakkaan luona tehtävät työt, jotka asentaja hoitaa: ajoitettu, matkalla, käynnissä, kuitattu, valmis tai peruutettu. Tehtävään kirjataan asiakas, kohde, asentaja, suunniteltu päivä ja alkamisaika (minuutteina keskiyöstä), käytetyt varaosat ja se, pitääkö asiakkaan kuitata työ. Kohteen osoite ja yhteystiedot ovat henkilötietoja. Vaatii Henkilöstö- ja Tuotteet-paketit."
 summary = "Asiakkaan luona tehtävät asentajan työt, käytetyt varaosat ja asiakkaan kuittaus."
 
 [labels.fi.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Työtehtävät"
 description = "Asiakkaan luona tehtävä työtehtävä"
 
 [labels.fi.model.field_service_job.guard]
-message = "Valmista tai peruutettua työtehtävää ei voi muuttaa. Tee sen sijaan uusi jatkotehtävä."
+message = "Kuitattua, valmista tai peruutettua työtehtävää ei voi muuttaa. Kenttäpalvelun esihenkilö voi poistaa kuitatun tehtävän kuittauksen toiminnolla ”Muuta kuittauksen jälkeen”; valmiille tehtävälle tee uusi jatkotehtävä."
 
 [labels.fi.model.field_service_job.field.name]
 label = "Nimi"
@@ -87,7 +87,7 @@ description = "Työn kuitanneen henkilön nimi"
 
 [labels.fi.model.field_service_job.field.signed_on]
 label = "Allekirjoituspäivä"
-description = "Päivä, jona asiakas kuittasi työn (VVVV-KK-PP)"
+description = "Päivä, jona asiakas kuittasi työn (VVVV-KK-PP), asetetaan kuitattaessa"
 
 [labels.fi.model.field_service_job.field.work_report]
 label = "Työraportti"
@@ -95,12 +95,13 @@ description = "Mitä tehtiin; asentaja kirjoittaa tämän"
 
 [labels.fi.model.field_service_job.field.state]
 label = "Tila"
-description = "Työtehtävän tila: ajoitettu, matkalla, käynnissä, valmis, peruutettu"
+description = "Työtehtävän tila: ajoitettu, matkalla, käynnissä, kuitattu, valmis, peruutettu"
 
 [labels.fi.model.field_service_job.field.state.options]
 scheduled = "Ajoitettu"
 en_route = "Matkalla"
 in_progress = "Käynnissä"
+signed = "Kuitattu"
 done = "Valmis"
 cancelled = "Peruutettu"
 
@@ -116,9 +117,26 @@ done = "Työ aloitettu"
 
 [labels.fi.model.field_service_job.action.complete]
 label = "Merkitse valmiiksi"
-description = "Merkitse työtehtävä valmiiksi; jos allekirjoitus vaaditaan, kirjaa ensin allekirjoittaja ja allekirjoituspäivä"
+description = "Merkitse työtehtävä valmiiksi; jos kuittaus vaaditaan, asiakas kuittaa ensin"
 confirm = "Merkitäänkö tämä työtehtävä valmiiksi? Valmista tehtävää ei voi enää muuttaa."
 done = "Työtehtävä valmis"
+
+[labels.fi.model.field_service_job.action.sign]
+label = "Asiakas kuittaa"
+description = "Asiakas kuittaa työn nimellään: tehtävä, sen varaosat ja raportti pysyvät sen jälkeen ennallaan; agentti voi vain ehdottaa tätä"
+done = "Kuitattu"
+
+[labels.fi.model.field_service_job.action.close]
+label = "Merkitse valmiiksi"
+description = "Merkitse asiakkaan kuittaama työtehtävä valmiiksi"
+confirm = "Merkitäänkö tämä työtehtävä valmiiksi? Valmista tehtävää ei voi enää muuttaa."
+done = "Työtehtävä valmis"
+
+[labels.fi.model.field_service_job.action.take_back]
+label = "Muuta kuittauksen jälkeen"
+description = "Kenttäpalvelun esihenkilö palauttaa kuitatun työtehtävän käynnissä olevaksi muuttamista varten: kuittaus poistetaan ja asiakas kuittaa uudelleen; agentti voi vain ehdottaa tätä"
+confirm = "Muutetaanko tätä kuitattua työtehtävää? Asiakkaan kuittaus poistetaan, ja asiakkaan on kuitattava uudelleen."
+done = "Kuittaus poistettu"
 
 [labels.fi.model.field_service_job.action.cancel]
 label = "Peruuta"
@@ -131,7 +149,7 @@ plural = "Varaosat"
 description = "Työtehtävässä käytetty varaosa tai tuote"
 
 [labels.fi.model.field_service_part.guard]
-message = "Valmiin tai peruutetun työtehtävän varaosia ei voi muuttaa."
+message = "Kuitatun, valmiin tai peruutetun työtehtävän varaosia ei voi muuttaa."
 
 [labels.fi.model.field_service_part.field.job_id]
 label = "Työtehtävä"
@@ -154,7 +172,7 @@ label = "Huomautus"
 description = "Huomautus varaosasta, esimerkiksi sarjanumero"
 
 [labels.fi.model.field_service_job.action.complete.assert.signed]
-message = "Asiakkaan on ensin kuitattava tämä työtehtävä: täytä allekirjoittaja ja allekirjoituspäivä"
+message = "Asiakkaan on ensin kuitattava tämä työtehtävä: käytä ”Asiakas kuittaa”"
 
 [labels.fi.model.field_service_job.section.job]
 label = "Työtehtävä"

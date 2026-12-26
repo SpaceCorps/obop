@@ -45,3 +45,6 @@ label = "Working days"
 
 [labels.en.model.hr_leave_request.field.is_sick_leave]
 label = "Sick leave"
+
+[labels.en.model.hr_leave_request.action.cancel]
+label = "Cancel leave"

@@ -202,3 +202,23 @@
   inline-size: 70mm;
   color: var(--print-muted, inherit);
 }
+
+.fs-sign-parts {
+  overflow-x: auto;
+}
+
+.fs-sign-parts table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.fs-sign-parts th,
+.fs-sign-parts td {
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+}
+
+.fs-sign-parts .num {
+  text-align: right;
+  white-space: nowrap;
+}

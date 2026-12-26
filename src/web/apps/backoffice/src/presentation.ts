@@ -47,6 +47,7 @@ import type {
   ViewHint,
 } from "./api.ts";
 import {
+  companyDay,
   formatDate,
   instantShort,
   isEmpty,
@@ -481,6 +482,47 @@ export function currencyOf(
   return ctx.instanceCurrency && ISO_CURRENCY.test(ctx.instanceCurrency)
     ? ctx.instanceCurrency
     : undefined;
+}
+
+/**
+ * Whether the currency of a money field cannot be told here: a record its `ui.currency_from` path
+ * goes through is not known (the journal list is not loaded, or the person may not read it), so
+ * `currencyOf` would answer the instance's currency as a guess. Good enough to draw, not to read a
+ * typed amount with.
+ */
+export function currencyUntold(
+  row: Row,
+  model: ModelMeta,
+  ctx: PresentCtx,
+  field: FieldMeta,
+): boolean {
+  if (typeof row.currency === "string" && ISO_CURRENCY.test(row.currency)) return false;
+  const path = field.ui?.currency_from?.split(".") ?? [];
+  let at: ModelMeta | undefined = model;
+  let rec: Row = row;
+  for (const head of path.slice(0, -1)) {
+    const f: FieldMeta | undefined = at && fieldOf(at, head);
+    const id = rec[head];
+    // No journal named: the instance's currency is the answer, not a guess.
+    if (!f || f.kind !== "ref" || !f.to || isEmpty(id)) return false;
+    const next = ctx.rowOf?.(f.to, String(id));
+    if (!next) return true;
+    at = ctx.modelOf?.(f.to);
+    rec = next;
+  }
+  return false;
+}
+
+/**
+ * Whether a field decides what currency the record's amounts are in: `currency`, or the field a
+ * `ui.currency_from` path starts at. Such a field is changed in the record, where its amounts can
+ * be read in the new currency, and not by itself in a list.
+ */
+export function decidesCurrency(model: ModelMeta, field: FieldMeta): boolean {
+  const money = model.fields.filter((f) => f.kind === "money");
+  if (money.length === 0) return false;
+  if (field.name === "currency") return true;
+  return money.some((f) => f.ui?.currency_from?.startsWith(`${field.name}.`));
 }
 
 // ---- tones -------------------------------------------------------------------------------------
@@ -1061,12 +1103,6 @@ export type NewCtx = {
   today?: string;
 };
 
-const localToday = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
-
 function addDays(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -1081,7 +1117,7 @@ function addDays(day: string, n: number): string {
  * Governed, computed, numbered and read-only fields are never set.
  */
 export function newDefaults(model: ModelMeta, ctx: NewCtx = {}): Record<string, unknown> {
-  const today = ctx.today ?? localToday();
+  const today = ctx.today ?? companyDay();
   const out: Record<string, unknown> = {};
   const settable = (f: FieldMeta) =>
     !f.computed && !f.sequence && !f.readonly && !isGovernedField(model, f);

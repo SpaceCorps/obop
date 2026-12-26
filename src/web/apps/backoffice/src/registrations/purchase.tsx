@@ -10,6 +10,7 @@ function Receipts({ row }: RecordExtProps) {
   return (
     <SourceMoves
       origin={String(row.number ?? "")}
+      kind="receipt"
       doneText={(units) => t("{count} units received into stock", { count: units })}
       linkText={(count) => t("Receipts ({count})", { count })}
     />

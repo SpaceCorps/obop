@@ -25,7 +25,7 @@ let container: HTMLDivElement;
 let root: Root;
 let outside: HTMLButtonElement;
 
-async function mount(f: FieldMeta, row: Row) {
+async function mount(f: FieldMeta, row: Row, currency?: string) {
   const update = vi.fn(async () => null as (() => string) | null);
   const done = vi.fn();
   await act(async () => {
@@ -38,7 +38,7 @@ async function mount(f: FieldMeta, row: Row) {
         confirm={async () => true}
         linkFor={() => "#/"}
       >
-        <InlineEdit field={f} row={row} update={update} done={done} />
+        <InlineEdit field={f} row={row} currency={currency} update={update} done={done} />
       </DataProvider>,
     );
   });
@@ -121,5 +121,15 @@ describe("InlineEdit", () => {
     await key("Enter");
     expect(update).not.toHaveBeenCalled();
     expect(done).toHaveBeenCalled();
+  });
+
+  it("reads an amount in the currency it was given, not the instance's (U099)", async () => {
+    // A statement line of a yen journal: the row itself names no currency.
+    const amount = field("amount", { kind: "money", ui: { currency_from: "journal_id.currency" } });
+    const { update } = await mount(amount, { id: "r1", journal_id: "j1", amount: 13000 }, "JPY");
+    expect(input().value).toBe("13000");
+    await type("14000");
+    await key("Enter");
+    expect(update).toHaveBeenCalledWith("r1", { amount: 14000 });
   });
 });

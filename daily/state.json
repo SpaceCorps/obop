@@ -143,6 +143,18 @@
   "projects-and-timesheets": {
    "date": "2026-12-25",
    "slug": "projects-and-timesheets-in-obop"
+  },
+  "field-service-jobs": {
+   "date": "2026-12-26",
+   "slug": "field-service-jobs-in-obop"
+  },
+  "file-storage-options": {
+   "date": "2026-12-26",
+   "slug": "obop-file-storage-options"
+  },
+  "knowledge-base-package": {
+   "date": "2026-12-26",
+   "slug": "obop-knowledge-base-package"
   }
  }
 }

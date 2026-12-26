@@ -12,6 +12,9 @@
 //! another call comes between them. The call still reads the item again afterwards and says when
 //! the stock is not the counted figure, which only a write that bypasses the commands can cause.
 
+// Receipts of purchase orders, registered with the stock rules.
+mod receipts;
+
 use crate::sie::Env;
 use obop_commands::{Actor, CallError, Dispatcher, Principal, Store, Surface, Value, Vault};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
@@ -165,25 +168,8 @@ pub fn apply(
     if difference == 0 {
         return Ok(out);
     }
-    // A move with a lot changes the item of that lot (inventory 0.6.0, docs/ISSUES.md Q5). A move
-    // without one must find exactly one item of this product at this location, so an item without
-    // a lot next to items with lots cannot be counted; say so before a move is made.
-    let same = if !lot.is_empty() {
-        J::Null
-    } else {
-        call(
-            env,
-            p,
-            "inventory_item.search",
-            json!({"filter": [
-            {"field": "product_id", "op": "eq", "value": product},
-            {"field": "location_id", "op": "eq", "value": location}
-        ], "limit": 2}),
-        )?
-    };
-    if same["rows"].as_array().is_some_and(|r| r.len() > 1) {
-        return Err("this stock item has no lot, and the product is also kept in lots at this location, so a move without a lot cannot tell the items apart; nothing was counted. Count the items of the lots, or move this stock with a stock move".into());
-    }
+    // A move with a lot changes the item of that lot (inventory 0.6.0, docs/ISSUES.md Q5); one
+    // without a lot changes only the item without a lot (inventory 0.7.0).
     if dry_run {
         out.quantity = counted;
         return Ok(out);
@@ -226,6 +212,7 @@ pub fn apply(
 }
 
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
+    receipts::register(d, store);
     let m = module();
     let (weak, st): (Weak<Dispatcher>, Store) = (Arc::downgrade(d), store.clone());
     d.register_with_actor(

@@ -93,6 +93,15 @@ label = "Bekräfta"
 description = "Den anställda bekräftar sitt pass"
 done = "Passet bekräftat"
 
+[labels.sv.model.planning_shift.guard]
+message = "Ett bekräftat pass kan inte ändras eller tas bort: öppna det igen först och låt det bekräftas på nytt"
+
+[labels.sv.model.planning_shift.action.reopen]
+label = "Öppna igen"
+description = "Ta tillbaka bekräftelsen av ett pass för att ändra det; därefter bekräftas det igen"
+confirm = "Öppna det bekräftade passet igen? Det måste bekräftas på nytt."
+done = "Öppnat igen"
+
 [labels.sv.model.planning_shift.rule.ends_after_start]
 message = "Passet slutar innan det börjar: ange en sluttid efter starten"
 

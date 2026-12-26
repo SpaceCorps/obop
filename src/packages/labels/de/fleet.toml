@@ -32,8 +32,12 @@ electric = "Elektro"
 other = "Sonstiges"
 
 [labels.de.model.fleet_vehicle.field.odometer_km]
+label = "Erfasster Kilometerstand"
+description = "Am Fahrzeug erfasster Kilometerstand"
+
+[labels.de.model.fleet_vehicle.field.odometer_now_km]
 label = "Kilometerstand"
-description = "Zuletzt bekannter Kilometerstand"
+description = "Zuletzt bekannter Kilometerstand: der höhere aus dem am Fahrzeug erfassten und denen der erledigten Aufträge"
 
 [labels.de.model.fleet_vehicle.field.acquired_on]
 label = "Angeschafft am"
@@ -200,3 +204,6 @@ label = "Geplant"
 
 [labels.de.model.fleet_vehicle_service.filter.done]
 label = "Erledigt"
+
+[labels.de.model.fleet_vehicle_service.filter.not_cancelled]
+label = "Nicht storniert"

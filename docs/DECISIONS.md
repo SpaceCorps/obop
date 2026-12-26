@@ -285,6 +285,8 @@ Interpretations, all RATIFIED (I-1 by OR-14, I-2 and I-4 by OR-9, I-3 by OR-8):
 | D123 | What is open, and copies that follow their source | PROPOSED (2026-12-25, written with the branch `fix/money-books`; no owner ruling); two-way door, no stored record is rewritten | (1) A field that is `readonly` and has `fill_from = "ref.field"` is derived data: the server keeps it equal to its source, in the same transaction, whoever changes the source. It follows only a stored field of data class `none`, never the owner of `access.own` (R12 has its own rule), passes the immutability guard of D77 and does not count against the records an action may write. A `fill_from` that a person can edit stays what it was when the record was made. The alternative was an explicit manifest key for following copies; no package needed a readonly copy that must not follow. (2) A journal item carries the status of its entry and the type and reconcile flag of its account (accounting 0.7.1, filled for the items of before by the update). Nothing is open on it (`settled`) when its entry is cancelled or reversed, its account keeps no open items (not a receivable, payable or reconciled account), it is the other side of a payment, a reversal or a credit note, a credit note that is not cancelled takes it back (a draft one counts), or a bank transaction names it. Draft entries stay listed. (3) The journal items report sums debit and credit only of posted and reversed entries (`ledger_debit`, `ledger_credit`), the bank card of the overview does the same and says "Not available" rather than 0.00 when it cannot be read, and the card of posted entries counts reversed ones too. (4) Bank matching offers no invoice that is credited, or whose entry was reversed (it is booked again first). Open: items paid, credited or reversed before the update keep their other sides listed, and an item credited before stays listed; a reversal whose draft opposite entry is then cancelled leaves the reversed entry's items off the open lists although the ledger still holds them. |
 | D124 | What AI may do is set in one place, Customize > AI agents: who may use AI, apps held tighter than the level, a level for agents from outside | PROPOSED (2026-12-25, written with the branch `feat/ai-agent-settings`; asked for by the owner, not ruled on in detail); two-way door | Who may use AI: everyone (default) or the holders of chosen groups, administrators always; it holds for the assistant, agent tokens and connected AI apps. An app can only restrict. Agents from outside: as each token allows (default), off, or one of the four levels. Decided by the dispatcher for every agent call; a stored setting that cannot be read stops every agent |
 | D125 | Sign in with Google on an instance: a second provider beside Microsoft, for accounts an administrator connects | PROPOSED (2026-12-25, written with the branch `feat/google-signin` after the owner asked for it on the People page; no ruling on the design); two-way door (two new record kinds, both removed with the feature); built and tested against a stand-in only, never against Google | An administrator sets one Google OAuth client and connects an account to a person's address; the first verified sign-in pins Google's `sub`. No account is made and none is matched by name. A temporary password nobody changed is removed at that first sign-in |
+| D126 | Amounts are read in their own currency, and what was approved or received stays as it was | PROPOSED (2026-12-25, written with the branch `fix/money-operations` for faults found in a review; no owner ruling); two-way door, no stored record is rewritten | An amount in a form is read in the currency the form holds; no exchange rate is applied |
+| D127 | What was signed, confirmed or approved stays as it was until a named step takes it back, and totals count only what counts | PROPOSED (2026-12-25, written with the branch `fix/money-operations` for faults found in a review of main; no owner ruling) |
 
 Record D98 (2026-11-28) is the design record of customer native builds and the build of its first package, C1: the `obop` crate becomes a library with a one-line binary and nothing else changes. The owner ratified it as written the same day (OR-41, a choice in chat relayed by the session that started the work; not a quotation). It amends D11 by a dated note in that record and changes the X5 row of ARCHITECTURE.md 9.1. C2 (the trait and the builder) is built in pull request 172 and C3 (optional modules) in pull request 185; C4 (the test kit, the fixture and the guide) is built in pull request 198. It adds no owner question to section 8.
 
@@ -2478,6 +2480,81 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 **Tests.** `crates/obop/tests/identity/sso_tests/google.rs` (a stand-in for Google), the unchanged tests of D91 and D106, and the Google verifier's own tests.
 
 **Open items.** (O1) Never run against Google. (O2) Passkeys cannot be added to an account without a password (adding one asks for the password). (O3) The turning off of an authenticator app asks for the password, so an account without one asks an administrator to reset it. (O4) Six translations are machine-drafted.
+
+#### D126 Amounts are read in their own currency, and what was approved or received stays as it was
+**Status** PROPOSED (2026-12-25, written with the branch `fix/money-operations`; no owner ruling). **Reversibility** two-way door: no stored record is rewritten or converted.
+
+**Source.** A review of main on 2026-12-24 and 25 found amounts read, shown or totalled wrongly, and records that changed after they had been approved, paid or received.
+
+**Decision.**
+
+*1. An amount is read in the currency the form holds.* Money is stored in the smallest unit of the record's currency (ISO 4217: JPY has no decimals, KWD three). A currency or a journal chosen in a form and not saved yet decides how that form's amounts are read. A stored amount that was not typed over keeps its number of units of money (50.00 SEK becomes 50 JPY) and is sent with the change; one the new currency cannot hold (50.50 in yen) is refused until it is typed again. No exchange rate is applied. In a list, a currency, or the field a currency is read through, is not changed in place, and an amount whose currency is not known there is changed in the record.
+
+**Tests.** `RecordPanel.currency.test.tsx`, `views/kanbanQuickCurrency.test.tsx`, `views/InlineEdit.test.tsx` and `presentation.test.ts` in the back office.
+
+*2. A submitted expense claim is what gets approved.* From `expenses` 0.6.0 a submitted claim is frozen, like an approved, paid or refused one, except its receipt and the payment details. The claimant or a manager takes it back with `expenses_expense.withdraw` (submitted to draft), corrects it and submits it again, so what the approver saw is what is approved.
+
+**Tests.** `crates/obop/tests/workflows/expense_policy_tests.rs` (`a_submitted_claim_is_changed_only_after_it_is_withdrawn`).
+
+*3. A confirmed purchase order is what was approved.* From `purchase` 0.5.0 a confirmed order and its lines are frozen, except notes, expected day, receiving location and the units that arrived. A sent order can be cancelled, a confirmed one by a purchase manager (an agent only proposes). The ordered total stays the ordered value; a received order shows beside it the value of the units that arrived, and the report keeps the ordered total as its measure. A received order's expected day and receiving location can still be corrected; its stock moves keep where the goods went.
+
+**Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`a_confirmed_purchase_order_is_fixed_and_an_order_can_be_cancelled_before_it_is_received`, `a_short_delivery_receives_what_arrived_and_the_moves_name_the_order`).
+
+*4. One delivery is booked once.* A stock move of kind receipt whose source document is an order's number belongs to that order. Receiving the order books only what no such receipt books yet (the earlier units come off the new drafts), and is refused while drafts wait to book more of a product than arrived. Once no receipt of a product still waits, the units booked in are written to the order's lines (several lines of one product are filled in their order, the last takes what is left), so a correction by the warehouse is what the order says. Both rules are server rules (`obop-finance`), so they hold for the back office, the CLI, REST and MCP alike; the unit counts on the stock side are never changed.
+
+**Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`receiving_books_only_what_no_receipt_of_the_order_books_yet`, `a_warehouse_correction_of_a_receipt_is_written_to_the_order_lines`).
+
+*5. A move without a lot touches only stock without a lot.* From `inventory` 0.7.0 such a move changes the stock item without a lot, creating it where there is none, also where the product lies in lots there (the item without a lot can then go below zero). It never takes a lot's units or adds new goods to an old lot. The back office offers the lot where goods leave a place that holds lots, and a count of the item without a lot is possible beside lots. Records made before are not touched.
+
+**Tests.** `crates/obop/tests/workflows/stock_count_tests.rs` (`a_move_without_a_lot_leaves_every_lot_alone`), `MoveDialog.test.tsx` in the back office.
+
+*6. A done move says when the goods moved.* From `inventory` 0.7.0 a move has `done_on`: the day it is validated, unless another day is given before (never a day to come). The planned day `scheduled_on` stays the plan. Receiving a purchase order asks for the day the goods arrived and writes it on the order's receipts. Moves done before are not given a day. A move made from a screen whose validation is refused is cancelled, and a screen validates only the document's own moves (a receipt for an order, production moves for a manufacturing order). `done_on <= now()` needs a server that has `now()`; the bundled packages ship with it.
+
+**Tests.** `crates/obop/tests/workflows/finance_supply_tests.rs` (`a_done_move_says_the_day_the_goods_moved`), `moves.test.ts` in the back office.
+
+*7. Open and overdue on an app's overview and sidebar.* A status is open when an action moves the record forward from it; a step that starts from any status ("Mark won") does not make a bad end such as a lost lead open. "Overdue" goes by a due date, never by the last day of a period; an expiry date says "Expired"; where draft is the only open status there is no "Overdue" (posting an invoice does not pay it; overdue receivables are in Accounting).
+
+**Tests.** `quickFilters.test.ts` in the back office.
+
+*8. Totals in several currencies stay apart and stay readable.* A list footer, a group head and a board column keep one subtotal per currency. Two are shown both; from three on the company's currency (else the first) is shown with a button that shows the others in place (on one line, or two in a narrow column), and all of them are in the text a screen reader hears. A pivot of several currencies shows them side by side, the company's first, says how many there are, and can show one alone.
+
+**Tests.** `views/ListView.test.tsx`, `views/kanbanQuickCurrency.test.tsx` and `views/PivotView.test.tsx` in the back office.
+
+*9. A new time entry is billable unless it is switched off.* From `timesheets` 0.4.4 `billable` has the default true, on every surface, the week grid included, and the quick form asks. Entries made before keep what they say; an approved one that is not marked billable stays unbilled.
+
+**Tests.** `crates/obop/tests/workflows/time_billing_tests.rs` (`a_new_entry_is_billable_unless_it_says_otherwise`).
+
+*10. Lists of money open without what is not owed.* Expense claims open without the refused ones (`expenses` 0.6.0) and vehicle services without the cancelled ones (`fleet` 0.3.6), so their totals and reports leave them out. The person can take the filter off; a `list` or `search` call is not narrowed.
+
+**Tests.** `crates/obop/tests/workflows/expense_policy_tests.rs` (`claims_and_services_open_without_refused_and_cancelled_ones`).
+
+#### D127 What was signed, confirmed or approved stays as it was, and totals count only what counts
+**Status** PROPOSED (2026-12-25, written with the branch `fix/money-operations`; no owner ruling). **Reversibility** two-way door: no stored record is rewritten or converted.
+
+**Source.** A review of main on 2026-12-24 and 25 found records that changed after somebody had relied on them, and totals that counted the wrong things.
+
+**Decision.**
+
+*1. Time that was submitted or approved is fixed.* From `timesheets` 0.5.0 the person takes a submitted entry back (`withdraw`), and a manager reopens an approved one (`reopen`, an agent only proposes). The server does not refuse to reopen an entry that was billed already; the question the step asks says that the invoice stays as it is.
+
+*2. A signed job is what the customer signed for.* From `field_service` 0.4.0 the sign-off is the step `sign` to the status "signed": the job, its parts and its report are fixed from then on. `close` finishes it. Before that a field service manager can take it back (`take_back`, which removes the signature): a technician is refused, so is an agent acting for one, an agent acting for a manager only proposes it, and a service account is refused, as for every step that needs approval.
+
+*3. Approved leave is cancelled, not rewritten.* From `hr` 0.6.0 a request that was asked for, approved, refused or cancelled keeps its days; the person withdraws an open one and an HR manager cancels an approved one into the new status "cancelled".
+
+*4. A confirmed shift is reopened before it changes.* From `planning` 0.4.0 (name, role and note stay open). A shift, an appointment and a booking must end after they start (`appointments` 0.3.5).
+
+*5. Production and stock check what they are given.* From `manufacturing` 0.4.0 an order takes a bill of materials of its own product, quantities are at least 1 and finishing checks again what confirming checked. From `inventory` 0.8.0 a move is validated only with a place to take from or to put to, and with no negative quantity. The back office says when the components differ from the bill for the number of units.
+
+*6. A vehicle's odometer follows its services.* From `fleet` 0.4.0 `odometer_now_km` is the larger of the reading entered on the vehicle and the readings of its done services; the reading that was entered stays as it is.
+
+*7. Kilometres count once a trip is confirmed, and from its own start.* A corrected start measures the trip again from the accepted points; a trip with no distance left cannot be submitted, and a trip cannot end before it starts. The back office adds distances only in a search that holds "state is confirmed", and reports them by the month of confirmation (`docs/spec/mobile.md` 5.5). The timeline import cuts days in the company's time zone.
+
+*8. The day of a new record is the company's.* Where the instance names a time zone (`OBOP_ZONE`), a new record, the sign-off and "my day" take the day in that zone. An instance left at UTC counts as having none, and the device's day is used.
+
+**Open.** Two requests for leave by one person can still overlap: a model rule may not read personal data (D88), and the dates of leave are personal data.
+
+**Tests.** `crates/obop/tests/workflows/records_hold_tests.rs` (the refused and proposed `take_back` among them) and `crates/obop/tests/identity/mileage_tests.rs`; `companyDay.test.ts` and `apps/mileage/trips.test.ts` in the back office.
+
 
 ## 3. Contradiction rulings
 

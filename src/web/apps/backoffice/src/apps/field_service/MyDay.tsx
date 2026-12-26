@@ -9,7 +9,7 @@ import { Badge, Button, EmptyState, Icon, Segmented, t } from "@obop/ui";
 import { search, type Row } from "../../api.ts";
 import type { App } from "../../Chrome.tsx";
 import { useData } from "../../data.tsx";
-import { formatDate, isoDate, optionLabel } from "../../format.ts";
+import { companyDay, formatDate, optionLabel } from "../../format.ts";
 import { notifySent } from "../../approvals/sent.ts";
 import { actionConfirm, actionTitle } from "../../labels.ts";
 import { clockText, linkOf, shownNumber } from "../../inputs/display.ts";
@@ -25,7 +25,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 export function MyDay({ app }: { app: App }) {
   const d = useData();
   const model = d.models.get(JOB)?.model;
-  const today = isoDate(new Date());
+  const today = companyDay();
   const [me, setMe] = useState<string | null>(null);
   const [who, setWho] = useState<Who>("mine");
   const [jobs, setJobs] = useState<Row[] | null>(null);

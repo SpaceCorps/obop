@@ -22,8 +22,9 @@
   padding: 0.4rem 0.9rem;
   white-space: nowrap;
 }
-/* The row labels stay in view while wide columns scroll sideways. */
-.pivot-table :is(thead th:first-child, tbody th, tfoot th) {
+/* The row labels stay in view while wide columns scroll sideways. Only the first head row holds the
+   label of the rows: the first cell of the currency row is a currency. */
+.pivot-table :is(thead tr:first-child > th:first-child, tbody th, tfoot th) {
   position: sticky;
   inset-inline-start: 0;
   z-index: 1;
@@ -37,6 +38,13 @@
 }
 .pivot-table tbody tr:hover th {
   background: var(--surface-2);
+}
+/* A long name is cut off (the whole of it is in its title), so the amounts stay in view. */
+.pivot-table tbody th .cellbtn {
+  display: block;
+  max-inline-size: min(18rem, 40vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pivot-table .total {
   background: var(--accent-soft);

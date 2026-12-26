@@ -180,3 +180,16 @@ label = "Hävikki"
 
 [labels.fi.model.inventory_move.filter.late]
 label = "Myöhässä"
+
+[labels.fi.model.inventory_move.field.done_on]
+label = "Siirretty"
+description = "Päivä, jona tavarat siirtyivät (VVVV-KK-PP): vahvistuspäivä, ellei sitä ennen ole annettu muuta"
+
+[labels.fi.model.inventory_move.action.validate.assert.not_future]
+message = "Päivä, jona tavarat siirtyivät, ei voi olla tulevaisuudessa"
+
+[labels.fi.model.inventory_move.action.validate.assert.has_place]
+message = "Valitse ensin, mistä tavarat tulevat tai minne ne menevät"
+
+[labels.fi.model.inventory_move.action.validate.assert.not_negative]
+message = "Määrä ei voi olla alle nollan: peruuta tämä siirto ja tee siirto toiseen suuntaan"

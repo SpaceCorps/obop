@@ -173,13 +173,14 @@ description = "Referencia del certificado médico, si lo hay"
 
 [labels.es.model.hr_leave_request.field.state]
 label = "Estado"
-description = "Estado de la solicitud: borrador, solicitada, aprobada, rechazada"
+description = "Estado de la solicitud: borrador, solicitada, aprobada, rechazada, anulada"
 
 [labels.es.model.hr_leave_request.field.state.options]
 draft = "Borrador"
 requested = "Solicitada"
 approved = "Aprobada"
 refused = "Rechazada"
+cancelled = "Anulada"
 
 [labels.es.model.hr_leave_request.action.request]
 label = "Solicitar"
@@ -196,6 +197,20 @@ label = "Rechazar"
 description = "Rechazar una ausencia solicitada (solo responsables)"
 confirm = "¿Rechazar esta solicitud de ausencia?"
 done = "Ausencia rechazada"
+
+[labels.es.model.hr_leave_request.guard]
+message = "Una solicitud enviada, aprobada o rechazada no se puede modificar. Retira una enviada; un responsable anula la ausencia aprobada."
+
+[labels.es.model.hr_leave_request.action.withdraw]
+label = "Retirar"
+description = "Recuperar una solicitud enviada para corregirla, antes de que se decida"
+done = "Devuelta a borrador"
+
+[labels.es.model.hr_leave_request.action.cancel]
+label = "Anular ausencia"
+description = "Anular una ausencia aprobada que no se disfruta (solo responsables)"
+confirm = "¿Anular esta ausencia aprobada?"
+done = "Ausencia anulada"
 
 [labels.es.model.hr_employee.field.photo]
 label = "Foto"

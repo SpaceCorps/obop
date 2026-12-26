@@ -25,7 +25,10 @@ const POINT = "mileage_point";
 const W = 640;
 const H = 300;
 
-type Points = { kind: "loading" } | { kind: "none" } | { kind: "ready"; rows: Row[] };
+type Points =
+  | { kind: "loading" }
+  | { kind: "none" }
+  | { kind: "ready"; rows: Row[]; whole: boolean };
 
 const inZone = (iso: unknown, o: Intl.DateTimeFormatOptions): string => {
   if (typeof iso !== "string" || !iso) return "";
@@ -49,6 +52,31 @@ function duration(min: number): string {
     : t("{m} min", { m: fmt.integer(m) });
 }
 
+/**
+ * Every point of a trip in the order of the drive, read a page at a time (a trip holds up to 20,000).
+ * `whole` is false when a page could not be read: the route drawn then stops short of the end.
+ */
+export async function allPoints(
+  token: string,
+  trip: string,
+): Promise<{ rows: Row[]; whole: boolean }> {
+  const rows: Row[] = [];
+  for (;;) {
+    const after = rows.length ? Number(rows[rows.length - 1]!.seq) : 0;
+    const r = await search(token, POINT, {
+      filter: [
+        { field: "trip", op: "eq", value: trip },
+        { field: "seq", op: "gt", value: after },
+      ],
+      order: [{ field: "seq", dir: "asc" }],
+      limit: LOAD_LIMIT,
+    });
+    if ("error" in r) return { rows, whole: false };
+    rows.push(...r.rows);
+    if (r.rows.length < LOAD_LIMIT) return { rows, whole: true };
+  }
+}
+
 export function TripReview({ model, row, value }: RecordExtProps) {
   const d = useData();
   const [points, setPoints] = useState<Points>({ kind: "loading" });
@@ -57,15 +85,9 @@ export function TripReview({ model, row, value }: RecordExtProps) {
   useEffect(() => {
     let live = true;
     setPoints({ kind: "loading" });
-    void search(d.token, POINT, {
-      filter: [{ field: "trip", op: "eq", value: row.id }],
-      order: [{ field: "seq", dir: "asc" }],
-      limit: LOAD_LIMIT,
-    }).then((r) => {
+    void allPoints(d.token, String(row.id)).then((r) => {
       if (!live) return;
-      setPoints(
-        "error" in r || !r.rows.length ? { kind: "none" } : { kind: "ready", rows: r.rows },
-      );
+      setPoints(r.rows.length ? { kind: "ready", ...r } : { kind: "none" });
     });
     return () => {
       live = false;
@@ -78,6 +100,7 @@ export function TripReview({ model, row, value }: RecordExtProps) {
   const startedAt = typeof row.started_at === "string" ? row.started_at : null;
   const drawn = useMemo(() => drawRoute(pts, W, H, 24, startedAt), [pts, startedAt]);
   const poor = pts.filter((p) => !accepted(p)).length;
+  const cut = points.kind === "ready" && !points.whole;
   const km = kmOf(row.distance_m);
   const minutes = minutesBetween(row.started_at, row.ended_at);
   const purposeField = model.fields.find((f) => f.name === "purpose");
@@ -172,7 +195,9 @@ export function TripReview({ model, row, value }: RecordExtProps) {
             {drawn.start && (
               <circle className="trip-start" cx={drawn.start[0]} cy={drawn.start[1]} r={7} />
             )}
-            {drawn.end && <circle className="trip-end" cx={drawn.end[0]} cy={drawn.end[1]} r={7} />}
+            {drawn.end && !cut && (
+              <circle className="trip-end" cx={drawn.end[0]} cy={drawn.end[1]} r={7} />
+            )}
           </svg>
         ) : (
           <p className="trip-map-none">
@@ -192,10 +217,16 @@ export function TripReview({ model, row, value }: RecordExtProps) {
               <i className="dot trip-start" aria-hidden="true" />
               {t("Start")}
             </span>
-            <span>
-              <i className="dot trip-end" aria-hidden="true" />
-              {t("End")}
-            </span>
+            {cut ? (
+              <span role="status">
+                {t("Only the first part of the route could be read, so no end is shown.")}
+              </span>
+            ) : (
+              <span>
+                <i className="dot trip-end" aria-hidden="true" />
+                {t("End")}
+              </span>
+            )}
             {poor > 0 && (
               <span>
                 <i className="dot trip-dropped" aria-hidden="true" />

@@ -93,6 +93,15 @@ label = "Vahvista"
 description = "Työntekijä vahvistaa tekevänsä vuoron"
 done = "Vahvistettu"
 
+[labels.fi.model.planning_shift.guard]
+message = "Vahvistettua työvuoroa ei voi muuttaa eikä poistaa: avaa se ensin uudelleen ja vahvistuta se uudestaan"
+
+[labels.fi.model.planning_shift.action.reopen]
+label = "Avaa uudelleen"
+description = "Peru työvuoron vahvistus muuttaaksesi sitä; sen jälkeen se vahvistetaan uudelleen"
+confirm = "Avataanko tämä vahvistettu työvuoro uudelleen? Se on vahvistettava uudestaan."
+done = "Avattu uudelleen"
+
 [labels.fi.model.planning_shift.rule.ends_after_start]
 message = "Vuoro päättyy ennen alkamistaan: aseta päättymisaika alkamisajan jälkeen"
 

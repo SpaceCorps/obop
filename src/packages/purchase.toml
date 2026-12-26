@@ -1,8 +1,8 @@
 [module]
 id = "purchase"
-version = "0.4.4"
+version = "0.5.0"
 name = "Purchase"
-description = "Vendors, purchase orders and order lines with a draft, sent, confirmed, received and cancelled flow. An order has a number from a series, its total is the sum of its lines, and receiving the goods creates a draft stock move per line at the receiving location (the warehouse validates them)."
+description = "Vendors, purchase orders and order lines with a draft, sent, confirmed, received and cancelled flow. An order has a number from a series and its total is the sum of its lines. A confirmed order is fixed. Receiving the goods creates a draft stock move per line at the receiving location (the warehouse validates them), and a received order shows the value of the goods that arrived."
 author = "SpaceCorps"
 summary = "Vendors, purchase orders and order lines with a draft, sent, confirmed, received flow."
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ categories = ["supply-chain"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "overview"
-changelog = "0.4.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.3: the app opens on its Overview, like Accounting and Inventory (a hint only). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.1: a new line takes its description from the product, as a sale order line does (a hint only), and a vendor’s bank account must be a valid IBAN (its country’s length and check digits); one stored before is kept until it is changed. 0.4.0: goods can arrive short: give a line the units that arrived (received quantity) before receiving the order, and its stock move takes that quantity instead of the quantity ordered. The stock moves of a receipt carry the order number as their source document and are marked as receipts, so an order shows its receipts. 0.3.1: received and cancelled orders and their lines are frozen. The vendor reference of an order is optional; a new order is dated today in the instance currency, and a line takes the cost of its product as its unit price when none is given. New vendors start active, and inactive vendors and locations are no longer offered for new orders; vendors whose active flag was never set become active. English names, list, card and form hints."
+changelog = "0.5.0: a confirmed order is no longer changed, so what was approved stays as it was; only its notes, expected day, receiving location and the units that arrived can be. A sent order can be cancelled, and a purchase manager can cancel a confirmed one. A received order shows the value of the goods that arrived beside the ordered total. 0.4.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.3: the app opens on its Overview, like Accounting and Inventory (a hint only). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.1: a new line takes its description from the product, as a sale order line does (a hint only), and a vendor’s bank account must be a valid IBAN (its country’s length and check digits); one stored before is kept until it is changed. 0.4.0: goods can arrive short: give a line the units that arrived (received quantity) before receiving the order, and its stock move takes that quantity instead of the quantity ordered. The stock moves of a receipt carry the order number as their source document and are marked as receipts, so an order shows its receipts. 0.3.1: received and cancelled orders and their lines are frozen. The vendor reference of an order is optional; a new order is dated today in the instance currency, and a line takes the cost of its product as its unit price when none is given. New vendors start active, and inactive vendors and locations are no longer offered for new orders; vendors whose active flag was never set become active. English names, list, card and form hints."
 
 [module.dependencies]
 base = "^0.2"
@@ -90,7 +90,7 @@ write_group = "purchase.user"
   [model.ui]
   title = "{number}"
   subtitle = "{vendor_id} · {ordered_on} | {vendor_id}"
-  list = ["number", "vendor_id", "reference", "ordered_on", "expected_on", "total", "state"]
+  list = ["number", "vendor_id", "reference", "ordered_on", "expected_on", "total", "received_total", "state"]
   card = ["number", "vendor_id", "expected_on", "total"]
   card_sum = "total"
   quick_create = ["vendor_id", "expected_on"]
@@ -119,9 +119,10 @@ write_group = "purchase.user"
   where = "expected_on < today && state = confirmed"
 
   [model.guard]
-  immutable_when = ["received", "cancelled"]
-  mutable_fields = ["notes"]
-  message = "A received or cancelled order cannot be changed; only its notes can."
+  immutable_when = ["confirmed", "received", "cancelled"]
+  mutable_fields = ["notes", "expected_on", "receive_location_id"]
+  exit_to = [{ to = "received", action = "receive" }, { to = "cancelled", action = "cancel_confirmed" }]
+  message = "A confirmed, received or cancelled order cannot be changed, except its notes, expected day and receiving location."
 
   [[model.field]]
   name = "number"
@@ -176,10 +177,20 @@ write_group = "purchase.user"
 
   [[model.field]]
   name = "total"
-  description = "Order total: the sum of the line amounts (minor currency units, e.g. cents)"
+  description = "Ordered total: the sum of the line amounts (minor currency units, e.g. cents)"
   class = "none"
   kind = "money"
   computed = "sum(lines.amount)"
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "received_total"
+  description = "Value of the goods that arrived: the units that arrived times the agreed price; 0 until the order is received"
+  class = "none"
+  kind = "money"
+  computed = 'if(state == "received", sum(lines.received_amount), 0)'
 
     [model.field.ui]
     currency_from = "currency"
@@ -223,7 +234,7 @@ write_group = "purchase.user"
 
     [model.action.ui]
     primary = true
-    confirm = "Confirm this order with the vendor?"
+    confirm = "Confirm this order with the vendor? It can no longer be changed; cancel it to correct it."
     done = "Order confirmed"
 
   [[model.action]]
@@ -256,6 +267,35 @@ write_group = "purchase.user"
     danger = true
     confirm = "Cancel this order?"
     done = "Order cancelled"
+    group = "cancel"
+
+  [[model.action]]
+  name = "cancel_sent"
+  description = "Cancel an order that was sent and not confirmed"
+  field = "state"
+  from = "sent"
+  to = "cancelled"
+
+    [model.action.ui]
+    danger = true
+    confirm = "Cancel this order?"
+    done = "Order cancelled"
+    group = "cancel"
+
+  [[model.action]]
+  name = "cancel_confirmed"
+  description = "Cancel a confirmed order whose goods did not come (manager only)"
+  field = "state"
+  from = "confirmed"
+  to = "cancelled"
+  group = "purchase.manager"
+  approval = true
+
+    [model.action.ui]
+    danger = true
+    confirm = "Cancel this confirmed order? Tell the vendor too: nothing is sent from here."
+    done = "Order cancelled"
+    group = "cancel"
 
 [[model]]
 name = "purchase_order_line"
@@ -273,7 +313,8 @@ write_group = "purchase.user"
 
   [model.guard]
   children_of = "order_id"
-  message = "The lines of a received or cancelled order cannot be changed."
+  mutable_fields = ["received_quantity"]
+  message = "The lines of a confirmed, received or cancelled order cannot be changed, except the units that arrived."
 
   [[model.field]]
   name = "order_id"
@@ -329,7 +370,7 @@ write_group = "purchase.user"
 
   [[model.field]]
   name = "received_quantity"
-  description = "Units that arrived, when fewer or more than ordered; empty means the quantity ordered arrived. Set it before the order is received"
+  description = "Units that arrived, when fewer or more than ordered; empty means the quantity ordered arrived. Set it when the goods arrive"
   class = "none"
   kind = "number"
   min = 0
@@ -346,6 +387,16 @@ write_group = "purchase.user"
 
     [model.field.ui]
     hidden = true
+
+  [[model.field]]
+  name = "received_amount"
+  description = "Units that arrived times the unit price (minor currency units)"
+  class = "none"
+  kind = "money"
+  computed = "receipt_quantity * unit_price"
+
+    [model.field.ui]
+    currency_from = "order_id.currency"
 
 [[migration]]
 from = "<0.3.1"
