@@ -16,6 +16,7 @@
 use super::access::{Gate, creator_blocked};
 use super::computed::Computer;
 use super::crud::{check_effect_fields, default_governed, own_default};
+use super::hints::reads_clear;
 use super::seq;
 use super::unit::{R, Reads, Unit};
 use super::{Actor, Engine, civil};
@@ -29,7 +30,7 @@ use obop_registry::{
 use obop_storage::Fields;
 use obop_values::Instant;
 use serde_json::Value as J;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 /// The first required field of `def` missing in `rec`. A JSON null counts as missing, except in
@@ -52,13 +53,21 @@ pub(crate) fn required_missing(def: &ModelDef, rec: &Fields) -> Option<&'static 
 
 /// The checks every action makes before it runs: the record is in the `from` state and every
 /// required field is set.
-pub(crate) fn precheck(def: &ModelDef, rec: &Fields, cmd: &CommandDef) -> R<()> {
+pub(crate) fn precheck(def: &ModelDef, rec: &Fields, cmd: &CommandDef, actor: &Actor) -> R<()> {
     let Some(t) = cmd.transition else {
         return Ok(());
     };
     if let Some(from) = t.from {
         let cur = rec.get(t.field).and_then(J::as_str);
         if cur != Some(from) {
+            // A state the caller is not shown in clear is not named, nor the one asked (D40).
+            let fd = def.fields.iter().find(|f| f.name == t.field);
+            if !fd.is_some_and(|f| reads_clear(actor, f)) {
+                return Err(format!(
+                    "{}.{} cannot run on this record: {} is not in a state it starts from",
+                    def.name, cmd.name, t.field
+                ));
+            }
             return Err(format!(
                 "{} must be {from} to do this, it is {}",
                 t.field,
@@ -256,7 +265,7 @@ impl Runner<'_> {
         // an implicit transition, for the update as a whole); actions started by effects make
         // them here.
         if depth > 0 {
-            precheck(def, &rec, cmd)?;
+            precheck(def, &rec, cmd, self.actor)?;
             if let Some(n) = super::hints::need_missing(cmd, &rec) {
                 return Err(super::hints::need_message(def, cmd, n));
             }
@@ -382,6 +391,7 @@ impl Runner<'_> {
             return Err(format!("model {} is not installed", e.model()));
         };
         // The rows of the loop: none for an effect without `for_each`.
+        let mut line_def = None;
         let rows: Vec<Option<(String, Fields)>> = match &e.for_each {
             None => vec![None],
             Some(child) => {
@@ -397,6 +407,7 @@ impl Runner<'_> {
                 // Lines are copied as they are read: computed fields included.
                 let c = Computer::new(&*unit, &look, true).totals(self.eng.pushdown.child_totals());
                 c.fill_all(&cm, &mut rows);
+                line_def = Some(cm);
                 rows.into_iter().map(Some).collect()
             }
         };
@@ -460,6 +471,17 @@ impl Runner<'_> {
                         continue;
                     }
                     let delta = if *subtract { -amount } else { amount };
+                    // A refusal states the amounts only where the caller reads them, and what
+                    // says which record they are of (D40).
+                    let found_shown = match locator {
+                        Locator::Ref(f) => self.reads(def, f),
+                        Locator::Match(m) => m.iter().all(|(k, s)| {
+                            self.reads(&target, k) && self.reads_source(s, def, line_def.as_deref())
+                        }),
+                    };
+                    let stated = found_shown
+                        && self.reads_source(by, def, line_def.as_deref())
+                        && self.reads(&target, field);
                     let tid = match locator {
                         Locator::Ref(f) => match me.get(*f) {
                             Some(J::String(s)) if !s.is_empty() => Some(s.clone()),
@@ -497,22 +519,30 @@ impl Runner<'_> {
                                     if let Some(floor) = min
                                         && delta < *floor
                                     {
-                                        return Err(
-                                            self.floor_error(&target, field, *floor, 0, delta)
-                                        );
+                                        return Err(self.floor_error(
+                                            &target,
+                                            field,
+                                            *floor,
+                                            stated.then_some((0, delta)),
+                                        ));
                                     }
                                     f.insert((*field).into(), J::from(delta));
                                     self.create(unit, &target, f)?;
                                     None
                                 }
                                 0 => {
+                                    let sought = m.iter().zip(&want).map(|((k, s), (_, v))| {
+                                        let shown = self.reads(&target, k)
+                                            && self.reads_source(s, def, line_def.as_deref());
+                                        match shown {
+                                            true => format!("{k} = {v}"),
+                                            false => format!("that {k}"),
+                                        }
+                                    });
                                     return Err(format!(
                                         "there is no {} with {}",
                                         target.name,
-                                        want.iter()
-                                            .map(|(k, v)| format!("{k} = {v}"))
-                                            .collect::<Vec<_>>()
-                                            .join(" and ")
+                                        sought.collect::<Vec<_>>().join(" and ")
                                     ));
                                 }
                                 n => {
@@ -541,7 +571,8 @@ impl Runner<'_> {
                         if let Some(floor) = min
                             && new < *floor
                         {
-                            return Err(self.floor_error(&target, field, *floor, cur, delta));
+                            let amounts = stated.then_some((cur, delta));
+                            return Err(self.floor_error(&target, field, *floor, amounts));
                         }
                         let mut patch = Fields::new();
                         patch.insert((*field).into(), J::from(new));
@@ -570,19 +601,41 @@ impl Runner<'_> {
         Ok(())
     }
 
+    /// Whether the caller reads `field` of `def` in clear.
+    fn reads(&self, def: &ModelDef, field: &str) -> bool {
+        def.fields
+            .iter()
+            .find(|f| f.name == field)
+            .is_none_or(|f| reads_clear(self.actor, f))
+    }
+
+    /// Whether the caller reads in clear the field that `s` takes its value from, of the record
+    /// the action runs on (`def`) or of the row of its `for_each` (`line`).
+    fn reads_source(&self, s: &Src, def: &ModelDef, line: Option<&ModelDef>) -> bool {
+        match s {
+            Src::SelfField(f) => self.reads(def, f),
+            Src::Line(f) => line.is_some_and(|m| self.reads(m, f)),
+            _ => true,
+        }
+    }
+
+    /// The refusal of an adjustment below its floor; `amounts` is the value and the change, to a
+    /// caller who reads both.
     fn floor_error(
         &self,
         target: &ModelDef,
         field: &str,
         floor: i64,
-        cur: i64,
-        delta: i64,
+        amounts: Option<(i64, i64)>,
     ) -> String {
-        format!(
-            "{}.{field} would go to {}, below {floor} (it is {cur}, the change is {delta})",
-            target.name,
-            cur + delta
-        )
+        match amounts {
+            Some((cur, delta)) => format!(
+                "{}.{field} would go to {}, below {floor} (it is {cur}, the change is {delta})",
+                target.name,
+                cur + delta
+            ),
+            None => format!("{}.{field} would go below {floor}", target.name),
+        }
     }
 
     fn unavailable(&self, target: &ModelDef) -> String {
@@ -731,14 +784,13 @@ impl Runner<'_> {
 /// Everything an action may start, directly or through `set_state` effects: the model, the
 /// command, and what the caller needs. Used to decide, before anything runs, whether an agent
 /// must propose the whole operation and which groups the caller and the approver must hold.
-pub(crate) fn reachable(
-    eng: &Engine,
-    def: &Arc<ModelDef>,
-    cmd: &CommandDef,
-) -> Vec<(Arc<ModelDef>, CommandDef)> {
+pub(crate) fn reachable(eng: &Engine, cmd: &CommandDef) -> Vec<(Arc<ModelDef>, CommandDef)> {
     let mut out: Vec<(Arc<ModelDef>, CommandDef)> = Vec::new();
-    let mut todo = vec![(def.clone(), cmd.clone(), 0usize)];
-    while let Some((d, c, depth)) = todo.pop() {
+    // Breadth first: an action is met first at the least depth it is reached at, so the limit
+    // does not cut off what runs by a shorter way than another one. One met again is not walked
+    // again, which also ends a cycle.
+    let mut todo = VecDeque::from([(cmd.clone(), 0usize)]);
+    while let Some((c, depth)) = todo.pop_front() {
         if depth > MAX_EFFECT_DEPTH {
             continue;
         }
@@ -751,10 +803,9 @@ pub(crate) fn reachable(
                     .any(|(m, x)| m.name == t.name && x.name == next.name)
             {
                 out.push((t.clone(), next.clone()));
-                todo.push((t.clone(), next.clone(), depth + 1));
+                todo.push_back((next.clone(), depth + 1));
             }
         }
-        let _ = d;
     }
     out
 }

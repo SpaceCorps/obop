@@ -67,6 +67,12 @@ pub(crate) fn make_provisioner(
                 instance_domain: std::env::var("OBOP_INSTANCE_DOMAIN")
                     .ok()
                     .filter(|d| !d.trim().is_empty()),
+                other_services: std::env::var("OBOP_SLIPLANE_OTHER_SERVICES")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(|id| id.trim().to_string())
+                    .filter(|id| !id.is_empty())
+                    .collect(),
             };
             let cell = sliplane::PgCell {
                 admin_url: env("OBOP_CELL_ADMIN_URL")?,
@@ -134,7 +140,7 @@ pub(super) fn platform_serve(
             ),
             std::time::Duration::from_secs(interval),
         );
-        obop_http::community::router(community)
+        obop_http::community::router(community, o.trust_proxy)
     } else {
         eprintln!("platform: the forum and the status page are off (OBOP_COMMUNITY=0)");
         obop_http::community::off()

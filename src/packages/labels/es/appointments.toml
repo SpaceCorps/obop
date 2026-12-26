@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Citas"
-description = "Recursos reservables (personas, salas, equipos) y citas con fecha, hora de inicio y de fin y un flujo de estados. Un recurso no se puede reservar dos veces en horarios que se solapan, ni, si tiene capacidad, más veces a la vez de las que esta permite (salvo las citas canceladas y las no presentadas)."
+description = "Recursos reservables (personas, salas, equipos) y citas con fecha, hora de inicio y de fin y un flujo de estados. Un recurso no se puede reservar dos veces en horarios que se solapan o, si tiene capacidad, más veces a la vez de las que esta permite (no cuentan las citas canceladas ni aquellas a las que nadie se presentó)."
 summary = "Recursos reservables (personas, salas y equipos) y citas con inicio, fin y un flujo de estados."
 
 [labels.es.model.appointments_resource]
@@ -32,10 +32,10 @@ description = "Indica si el recurso se puede reservar"
 [labels.es.model.appointments_appointment]
 name = "Cita"
 plural = "Citas"
-description = "Una reserva de un recurso en un momento dado"
+description = "Una reserva de un recurso a una hora determinada"
 
 [labels.es.model.appointments_appointment.guard]
-message = "Una cita realizada, cancelada o perdida no se puede modificar. Reserve una nueva en su lugar."
+message = "Una cita realizada, cancelada o a la que nadie se presentó no se puede modificar. Reserva una nueva."
 
 [labels.es.model.appointments_appointment.field.resource_id]
 label = "Recurso"
@@ -47,14 +47,14 @@ description = "Motivo de la cita"
 
 [labels.es.model.appointments_appointment.field.day]
 label = "Día"
-description = "Fecha de la cita (YYYY-MM-DD)"
+description = "Fecha de la cita (AAAA-MM-DD)"
 
 [labels.es.model.appointments_appointment.field.start_minute]
-label = "Minuto de inicio"
+label = "Hora de inicio"
 description = "Hora de inicio en minutos desde la medianoche, por ejemplo 540 para las 09:00"
 
 [labels.es.model.appointments_appointment.field.end_minute]
-label = "Minuto de fin"
+label = "Hora de fin"
 description = "Hora de fin en minutos desde la medianoche, por ejemplo 600 para las 10:00"
 
 [labels.es.model.appointments_appointment.field.attendee_name]
@@ -71,28 +71,28 @@ description = "Teléfono del asistente"
 
 [labels.es.model.appointments_appointment.field.notes]
 label = "Notas"
-description = "Cualquier cosa que el anfitrión deba saber de antemano"
+description = "Lo que debe saber de antemano quien atiende la cita"
 
 [labels.es.model.appointments_appointment.field.state]
 label = "Estado"
 description = "Estado de la reserva: programada, confirmada, realizada, cancelada, no se presentó"
 
 [labels.es.model.appointments_appointment.field.state.options]
-scheduled = "Programado"
-confirmed = "Confirmado"
-done = "Hecho"
-cancelled = "Cancelado"
-no_show = "No presentado"
+scheduled = "Programada"
+confirmed = "Confirmada"
+done = "Realizada"
+cancelled = "Cancelada"
+no_show = "No se presentó"
 
 [labels.es.model.appointments_appointment.action.confirm]
 label = "Confirmar"
-description = "Confirmar una cita programada"
-done = "Confirmado"
+description = "Confirmar una cita programada; no puede terminar antes de empezar"
+done = "Cita confirmada"
 
 [labels.es.model.appointments_appointment.action.complete]
 label = "Completar"
 description = "Marcar una cita confirmada como realizada"
-done = "Marcado como celebrado"
+done = "Marcada como realizada"
 
 [labels.es.model.appointments_appointment.action.cancel]
 label = "Cancelar"
@@ -100,18 +100,18 @@ description = "Cancelar una cita programada"
 confirm = "¿Cancelar esta cita? Después ya no se podrá modificar."
 
 [labels.es.model.appointments_appointment.action.mark_no_show]
-label = "Marcar como no presentado"
+label = "Marcar que no se presentó"
 description = "Registrar que el asistente no se presentó"
-confirm = "¿Registrar que el asistente no vino?"
+confirm = "¿Registrar que el asistente no se presentó?"
 
 [labels.es.model.appointments_appointment.action.confirm.assert.ends_after_start]
-message = "La cita termina antes de empezar: indique una hora de fin posterior al inicio"
+message = "La cita termina antes de empezar: indica una hora de fin posterior a la de inicio"
 
 [labels.es.model.appointments_appointment.rule.ends_after_start]
-message = "La cita termina antes de empezar: indique una hora de fin posterior al inicio"
+message = "La cita termina antes de empezar: indica una hora de fin posterior a la de inicio"
 
 [labels.es.model.appointments_appointment.rule.no_double_booking]
-message = "El recurso ya está reservado a esa hora: elija otra hora u otro recurso"
+message = "El recurso ya está reservado a esa hora: elige otra hora u otro recurso"
 
 [labels.es.model.appointments_appointment.section.appointment]
 label = "Cita"

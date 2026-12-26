@@ -2,15 +2,16 @@
 
 [labels.sv.module]
 name = "Evenemang"
-description = "Evenemang av alla slag med ett program och en deltagarlista: skapa ett evenemang, bygg dess program med presentatörer och lokaler, håll deltagarlistan och checka in folk vid dörren. Kategorier och lokaler är data som chefen lägger till."
+description = "Evenemang av alla slag med program och deltagarlista: skapa ett evenemang, lägg upp programmet med medverkande och lokaler, håll reda på deltagarna och checka in dem i entrén. Kategorier och lokaler lägger den ansvariga själv till."
 
 [labels.sv.model.events_category]
 name = "Kategori"
+plural = "Kategorier"
 description = "En typ av evenemang, till exempel Konsert, Föreläsning eller Konferens."
 
 [labels.sv.model.events_category.field.name]
 label = "Namn"
-description = "Kategorinamn"
+description = "Kategorins namn"
 
 [labels.sv.model.events_category.field.description]
 label = "Beskrivning"
@@ -22,6 +23,7 @@ description = "Om nya evenemang kan använda den här kategorin"
 
 [labels.sv.model.events_space]
 name = "Lokal"
+plural = "Lokaler"
 description = "En lokal där programpunkter äger rum, till exempel Hall A eller Huvudscenen."
 
 [labels.sv.model.events_space.field.name]
@@ -34,10 +36,11 @@ description = "Om nya programpunkter kan använda den här lokalen"
 
 [labels.sv.model.events_event]
 name = "Evenemang"
+plural = "Evenemang"
 description = "Ett evenemang: en konsert, en föreläsning, en konferens eller någon annan sammankomst med ett namn, en tid, ett program och en deltagarlista."
 
 [labels.sv.model.events_event.guard]
-message = "Ett avslutat eller annullerat evenemang kan inte ändras."
+message = "Ett avslutat eller inställt evenemang kan inte ändras."
 
 [labels.sv.model.events_event.rule.ends_after_start]
 message = "Evenemanget slutar innan det börjar"
@@ -52,7 +55,7 @@ label = "Ankomster"
 label = "Utkast"
 
 [labels.sv.model.events_event.filter.announced]
-label = "Annonserade"
+label = "Offentliggjorda"
 
 [labels.sv.model.events_event.field.name]
 label = "Namn"
@@ -80,44 +83,45 @@ description = "Evenemangets status"
 
 [labels.sv.model.events_event.field.state.options]
 draft = "Utkast"
-announced = "Annonserat"
+announced = "Offentliggjort"
 done = "Avslutat"
-cancelled = "Annullerat"
+cancelled = "Inställt"
 
 [labels.sv.model.events_event.field.expected_people]
-label = "Förväntade deltagare"
-description = "Totalt antal förväntade personer (summan av sällskapsstorlekar för icke-annullerade deltagare)"
+label = "Förväntat antal"
+description = "Totalt antal väntade personer (summan av sällskapens storlek för deltagare som inte är avbokade)"
 
 [labels.sv.model.events_event.field.arrived_people]
-label = "Ankomna deltagare"
-description = "Totalt antal personer som har ankommit (summan av sällskapsstorlekar för incheckade deltagare)"
+label = "Antal på plats"
+description = "Totalt antal personer som har kommit (summan av sällskapens storlek för incheckade deltagare)"
 
 [labels.sv.model.events_event.action.announce]
-label = "Annonsera"
-description = "Annonsera ett evenemang som är ett utkast"
-done = "Annonserat"
+label = "Offentliggör"
+description = "Offentliggör ett evenemang som är ett utkast"
+done = "Offentliggjort"
 
 [labels.sv.model.events_event.action.mark_done]
 label = "Markera som avslutat"
-description = "Markera ett annonserat evenemang som avslutat"
+description = "Markera ett offentliggjort evenemang som avslutat"
 confirm = "Markera det här evenemanget som avslutat?"
 done = "Avslutat"
 
 [labels.sv.model.events_event.action.cancel_draft]
-label = "Annullera utkast"
-description = "Annullera ett evenemang som fortfarande är ett utkast"
-confirm = "Annullera det här evenemanget? Det kan inte ändras efteråt."
-done = "Annullerat"
+label = "Ställ in evenemanget"
+description = "Ställ in ett evenemang som fortfarande är ett utkast"
+confirm = "Ställa in det här evenemanget? Det kan inte ändras efteråt."
+done = "Inställt"
 
 [labels.sv.model.events_event.action.cancel_announced]
-label = "Annullera annonserat"
-description = "Annullera ett evenemang som redan har annonserats"
-confirm = "Annullera det här evenemanget? Det kan inte ändras efteråt."
-done = "Annullerat"
+label = "Ställ in evenemanget"
+description = "Ställ in ett evenemang som redan är offentliggjort"
+confirm = "Ställa in det här evenemanget? Det kan inte ändras efteråt."
+done = "Inställt"
 
 [labels.sv.model.events_programme_item]
 name = "Programpunkt"
-description = "En punkt på programmet: ett föredrag, en föreställning eller en session med en presentatör, en lokal, en start och ett slut."
+plural = "Programpunkter"
+description = "En punkt på programmet: ett föredrag, ett framträdande eller ett pass med en medverkande, en lokal samt start- och sluttid."
 
 [labels.sv.model.events_programme_item.rule.ends_after_start]
 message = "Programpunkten slutar innan den börjar"
@@ -134,8 +138,8 @@ label = "Titel"
 description = "Programpunktens titel"
 
 [labels.sv.model.events_programme_item.field.presenter_name]
-label = "Presentatörens namn"
-description = "Presentatörens, talarens eller artistens namn"
+label = "Medverkande"
+description = "Namn på talaren, artisten eller presentatören"
 
 [labels.sv.model.events_programme_item.field.space_id]
 label = "Lokal"
@@ -155,16 +159,17 @@ description = "Anteckningar om den här programpunkten"
 
 [labels.sv.model.events_attendee]
 name = "Deltagare"
+plural = "Deltagare"
 description = "En person på deltagarlistan för ett evenemang, med hur många personer posten gäller."
 
 [labels.sv.model.events_attendee.rule.party_size_positive]
-message = "Sällskapsstorleken måste vara minst 1"
+message = "Sällskapet måste vara på minst 1 person"
 
 [labels.sv.model.events_attendee.section.attendee]
 label = "Deltagare"
 
 [labels.sv.model.events_attendee.section.event_and_size]
-label = "Evenemang och storlek"
+label = "Evenemang och antal"
 
 [labels.sv.model.events_attendee.filter.expected]
 label = "Förväntade"
@@ -186,7 +191,7 @@ label = "Telefon"
 description = "Deltagarens telefonnummer"
 
 [labels.sv.model.events_attendee.field.party_size]
-label = "Sällskapsstorlek"
+label = "Antal i sällskapet"
 description = "Hur många personer den här posten gäller"
 
 [labels.sv.model.events_attendee.field.note]
@@ -200,15 +205,15 @@ description = "Deltagarens status"
 [labels.sv.model.events_attendee.field.state.options]
 expected = "Förväntad"
 checked_in = "Incheckad"
-cancelled = "Annullerad"
+cancelled = "Avbokad"
 
 [labels.sv.model.events_attendee.action.check_in]
 label = "Checka in"
-description = "Checka in en förväntad deltagare vid dörren"
+description = "Checka in en väntad deltagare i entrén"
 done = "Incheckad"
 
 [labels.sv.model.events_attendee.action.cancel]
-label = "Annullera"
-description = "Annullera en förväntad deltagarpost"
-confirm = "Annullera den här deltagarposten?"
-done = "Annullerad"
+label = "Avboka"
+description = "Avboka en väntad deltagare"
+confirm = "Avboka den här deltagaren?"
+done = "Avbokad"

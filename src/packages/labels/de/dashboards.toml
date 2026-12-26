@@ -46,7 +46,7 @@ label = "Art"
 description = "Wie die Kachel dargestellt wird: kpi, bar, line, pie, table"
 
 [labels.de.model.dashboards_widget.field.kind.options]
-kpi = "KPI"
+kpi = "Kennzahl"
 bar = "Balken"
 line = "Linie"
 pie = "Kreis"

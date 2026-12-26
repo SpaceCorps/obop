@@ -1,7 +1,7 @@
 [labels.sv.module]
 name = "Utlägg"
-description = "Anställdas utlägg med flödet utkast, inskickad, godkänd och betald. Utbetalning är en separat behörighet. Att godkänna, avslå och betala ut kräver mänskligt godkännande; agenter får bara föreslå. Kvitto som foto eller skanning; godkända, betalda och avslagna utlägg är låsta. Nummer ur en årlig serie; en anställd ser bara sina egna utlägg, chefer och ekonomi ser alla."
-summary = "Anställdas utläggsansökningar med flödet utkast, inskickad, godkänd och betald."
+description = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt. Utbetalning är en separat behörighet. Att godkänna, avslå och betala ut kräver mänskligt godkännande; agenter får bara föreslå. Kvittot kan bifogas som foto eller skanning. Godkända, utbetalda och avslagna utlägg är låsta utom kvitto och betalningsuppgifter. En anställd ser bara sina egna utlägg, ansvariga och ekonomi ser alla."
+summary = "Anställdas utlägg med flödet utkast, inskickat, godkänt och utbetalt."
 
 [labels.sv.model.expenses_expense]
 name = "Utlägg"
@@ -9,7 +9,7 @@ plural = "Utlägg"
 description = "Ett belopp som en anställd lagt ut för företaget och vill få ersatt"
 
 [labels.sv.model.expenses_expense.guard]
-message = "Ett godkänt, utbetalt eller avslaget utlägg kan inte ändras, utom dess kvitto och betalningsuppgifterna."
+message = "Ett godkänt, utbetalt eller avslaget utlägg kan inte ändras, förutom kvittot och betalningsuppgifterna."
 
 [labels.sv.model.expenses_expense.field.description]
 label = "Beskrivning"
@@ -21,10 +21,10 @@ description = "Användarnamn för personen som begär ersättning; den som skapa
 
 [labels.sv.model.expenses_expense.field.submitted_by]
 label = "Inskickat av"
-description = "Användarnamnet på den som skickade in utlägget, registrerat av åtgärden Skicka in; den personen får inte heller godkänna det, om inte självgodkännande är tillåtet"
+description = "Användarnamn för den som skickade in utlägget, registreras av åtgärden Skicka in; den personen får inte heller godkänna det, om det inte är tillåtet att godkänna egna utlägg"
 
 [labels.sv.model.expenses_expense.field.spent_on]
-label = "Utfört den"
+label = "Datum"
 description = "Inköpsdatum (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.expenses_expense.field.category]
@@ -41,60 +41,60 @@ other = "Övrigt"
 
 [labels.sv.model.expenses_expense.field.amount]
 label = "Belopp"
-description = "Belopp som den anställde ska ha tillbaka (valutans minsta enhet, till exempel ören)"
+description = "Belopp som den anställda ska få tillbaka (valutans minsta enhet, till exempel öre)"
 
 [labels.sv.model.expenses_expense.field.currency]
 label = "Valuta"
 description = "Valutakod enligt ISO 4217, till exempel SEK"
 
 [labels.sv.model.expenses_expense.field.receipt_note]
-label = "Kvittotext"
+label = "Anteckning om kvittot"
 description = "Var kvittot förvaras och vad det visar"
 
 [labels.sv.model.expenses_expense.field.paid_on]
-label = "Betaldatum"
-description = "Dagen då den anställde fick ersättning (ÅÅÅÅ-MM-DD)"
+label = "Utbetalningsdatum"
+description = "Datum då den anställda fick ersättningen (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.expenses_expense.field.payment_reference]
 label = "Betalningsreferens"
-description = "Banköverföringens referens för ersättningen"
+description = "Referens på banköverföringen av ersättningen"
 
 [labels.sv.model.expenses_expense.field.state]
 label = "Status"
-description = "Ansökans status: utkast, inskickad, godkänd, betald, avslagen"
+description = "Utläggets status: utkast, inskickat, godkänt, utbetalt, avslaget"
 
 [labels.sv.model.expenses_expense.field.state.options]
 draft = "Utkast"
-submitted = "Inskickad"
-approved = "Godkänd"
-paid = "Betald"
-refused = "Avslagen"
+submitted = "Inskickat"
+approved = "Godkänt"
+paid = "Utbetalt"
+refused = "Avslaget"
 
 [labels.sv.model.expenses_expense.action.submit]
 label = "Skicka in"
-description = "Skicka in ansökan för godkännande"
-done = "Inskickad för godkännande"
+description = "Skicka in utlägget för godkännande"
+done = "Inskickat för godkännande"
 
 [labels.sv.model.expenses_expense.action.approve]
 label = "Godkänn"
-description = "Godkänn en inskickad ansökan (endast chef)"
-done = "Utlägg godkänt"
+description = "Godkänn ett inskickat utlägg (endast ansvarig)"
+done = "Utlägget godkänt"
 
 [labels.sv.model.expenses_expense.action.pay]
-label = "Betala"
-description = "Registrera ersättningen som utbetald (endast ekonomi); betaldatum blir i dag om inget anges"
-confirm = "Registrera det här utlägget som betalt?"
-done = "Utlägg markerat som betalt"
+label = "Betala ut"
+description = "Registrera ersättningen som utbetald (endast ekonomi); utbetalningsdatum blir dagens datum om inget anges"
+confirm = "Registrera det här utlägget som utbetalt?"
+done = "Utlägget markerat som utbetalt"
 
 [labels.sv.model.expenses_expense.action.refuse]
 label = "Avslå"
-description = "Avslå en inskickad ansökan (endast chef)"
+description = "Avslå ett inskickat utlägg (endast ansvarig)"
 confirm = "Avslå det här utlägget? Ett avslaget utlägg kan inte längre ändras."
-done = "Utlägg avslaget"
+done = "Utlägget avslaget"
 
 [labels.sv.model.expenses_expense.field.number]
 label = "Nummer"
-description = "Utläggsnummer som EXP-2026-0042, tilldelas när utlägget skapas; serien börjar om varje år"
+description = "Utläggsnummer, till exempel EXP-2026-0042; tilldelas när utlägget skapas, och serien börjar om varje år"
 
 [labels.sv.model.expenses_expense.field.receipt]
 description = "Foto eller skanning av kvittot (PDF eller bild); kan bara laddas ned av den som får läsa utlägget"
@@ -110,7 +110,7 @@ label = "Anteckningar"
 label = "Begärt av"
 
 [labels.sv.model.expenses_expense.section.payment]
-label = "Betalning"
+label = "Utbetalning"
 
 [labels.sv.model.expenses_expense.filter.my_claims]
 label = "Mina utlägg"
@@ -119,4 +119,4 @@ label = "Mina utlägg"
 label = "Att godkänna"
 
 [labels.sv.model.expenses_expense.filter.to_pay]
-label = "Att betala"
+label = "Att betala ut"

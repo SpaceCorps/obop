@@ -1,19 +1,19 @@
 ---
-title: "Factura electrónica para Alemania y Suecia: qué estamos construyendo"
-description: "Alemania hace obligatoria la factura electrónica estructurada entre empresas en Alemania a partir de 2028, y los compradores públicos suecos ya las reciben. Así es como obop planea leerlas, comprobarlas y escribirlas, y esto es lo que ya existe."
+title: "Factura electrónica para Alemania y Suecia: qué estamos desarrollando"
+description: "Alemania hace obligatoria la factura electrónica estructurada entre empresas del país a partir de 2028, y los compradores públicos suecos ya la reciben. Así planea obop leer, comprobar y generar estas facturas, y esto es lo que ya existe."
 date: "2026-12-11"
 author: "Abhinav Singh"
 ---
 
-A partir del 2028-01-01, toda empresa establecida en Alemania debe enviar sus facturas a otras empresas en Alemania como facturas electrónicas estructuradas. Un PDF ya no basta. Esta es la razón principal por la que Alemania es el primer país de obop, y la factura electrónica es el trabajo que acabamos de empezar. Suecia exige la misma norma europea en las facturas a compradores públicos. Esta entrada explica por qué hace falta este trabajo, qué exige la ley en Alemania y en Suecia, qué tiene obop hoy y qué esperar de él, cómo se construye una factura electrónica, cómo serán las dos pantallas principales, las fechas y lo que viene.
+A partir del 2028-01-01, toda empresa establecida en Alemania debe enviar sus facturas a otras empresas en Alemania como facturas electrónicas estructuradas. Un PDF ya no basta. Esta es la razón principal por la que Alemania es el primer país de obop, y la factura electrónica es el trabajo que acabamos de empezar. Suecia exige la misma norma europea en las facturas a compradores públicos. Esta entrada explica por qué hace falta este trabajo, qué exige la ley en Alemania y en Suecia, qué tiene obop hoy y qué esperar de él, cómo está hecha una factura electrónica, cómo serán las dos pantallas principales, las fechas y lo que viene.
 
 ## Por qué hace falta
 
-Una aplicación de facturación que no puede escribir una factura electrónica deja de servir en Alemania para las facturas a otras empresas. A partir del 2027-01-01 eso se aplica a las empresas con un volumen de negocio superior a 800.000 EUR en el año anterior, y a partir del 2028-01-01 a todas las empresas en Alemania. Toda empresa en Alemania ya debe poder recibir facturas electrónicas, desde el 2025-01-01. Sin factura electrónica, una empresa alemana no podría usar obop para facturar a otras empresas después de 2027 o 2028, según su tamaño.
+Una aplicación de facturación que no puede generar facturas electrónicas deja de servir en Alemania para las facturas a otras empresas. A partir del 2027-01-01 eso se aplica a las empresas con un volumen de negocio superior a 800.000 EUR en el año anterior, y a partir del 2028-01-01 a todas las empresas en Alemania. Toda empresa en Alemania ya debe poder recibir facturas electrónicas, desde el 2025-01-01. Sin factura electrónica, una empresa alemana no podría usar obop para facturar a otras empresas después de 2027 o 2028, según su tamaño.
 
 En Suecia la misma norma europea se aplica a las facturas a compradores públicos. Una empresa sueca que vende a un municipio, a una región o a un organismo del Estado la necesita hoy.
 
-Muchas empresas aún no están preparadas. En una encuesta del proveedor Quadient (abril de 2026, datos declarados por las propias empresas) entre más de 300 empresas B2B alemanas, el 89 % confiaba en cumplir los plazos, pero solo el 6 % cumplía plenamente los requisitos operativos.
+Muchas empresas aún no están preparadas. En una encuesta del proveedor Quadient (abril de 2026, datos declarados por las propias empresas) entre más de 300 empresas B2B alemanas, el 89 % confiaba en cumplir los plazos, pero solo el 6 % cumplía plenamente los requisitos operativos.
 
 ## Qué exige la ley
 
@@ -29,27 +29,27 @@ Alemania acepta varios formatos. obop planea admitir tres: XRechnung, ZUGFeRD 2.
 
 ## Suecia
 
-En Suecia la obligación cubre las facturas al sector público. La [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) entró en vigor el 2019-04-01. En las contrataciones iniciadas desde esa fecha, las facturas de un proveedor a un comprador público deben ser facturas electrónicas conformes a la norma europea EN 16931 (4 §), y los compradores públicos deben recibir y tramitar esas facturas (5 §). Proveedor y comprador pueden acordar otra norma. La ley no nombra ningún formato. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [responsable desde el 2026-07-01 de la normativa sobre el intercambio electrónico de información de los organismos del Estado (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), recomienda Peppol BIS Billing 3, una implementación de EN 16931, y [los organismos del Estado deben admitirlo](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Los compradores públicos deben estar registrados en Peppol como destinatarios de facturas y poder recibir tanto UBL como CII.
+En Suecia la obligación cubre las facturas al sector público. La [Lag (2018:1277) om elektroniska fakturor till följd av offentlig upphandling](https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-20181277-om-elektroniska-fakturor-till_sfs-2018-1277/) entró en vigor el 2019-04-01. En los procedimientos de contratación iniciados desde esa fecha, las facturas de un proveedor a un comprador público deben ser facturas electrónicas conformes a la norma europea EN 16931 (4 §), y los compradores públicos deben recibir y tramitar esas facturas (5 §). Proveedor y comprador pueden acordar otra norma. La ley no nombra ningún formato. [Upphandlingsmyndigheten](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/regler-for-e-handel-och-e-faktura/), [responsable desde el 2026-07-01 de la normativa sobre el intercambio electrónico de información de los organismos del Estado (MDFFS 2021:1)](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/), recomienda Peppol BIS Billing 3, una implementación de EN 16931, y [los organismos del Estado deben admitirlo](https://www.upphandlingsmyndigheten.se/digitalisering-och-e-handel/e-handel/e-faktura-fran-statliga-myndigheter/). Los compradores públicos deben estar registrados en Peppol como destinatarios de facturas y poder recibir tanto UBL como CII.
 
 ## Qué tiene obop hoy
 
-Hoy, la aplicación de Facturación de obop guarda las facturas de clientes y sus líneas, suma el total y da a cada factura contabilizada el siguiente número de una serie anual sin huecos. La contabiliza una persona; un agente de IA puede proponerlo. Lo siguiente que gana es la factura electrónica: leer, comprobar y escribir archivos EN 16931, con un desglose del IVA por tipo.
+Hoy, la aplicación Facturación de obop guarda las facturas de clientes y sus líneas, suma el total y da a cada factura contabilizada el número siguiente de una serie anual correlativa, sin huecos. La contabiliza una persona; un agente de IA puede proponerlo. Lo próximo que incorporará es la factura electrónica: leer, comprobar y generar archivos EN 16931, con un desglose del IVA por tipo.
 
 ## Qué esperar de obop
 
 Esto es lo que viene, paso a paso.
 
-**Recepción.** Una persona, o un agente de IA que trabaje para ella, dará a obop un archivo de factura electrónica: un archivo XML o un PDF ZUGFeRD con el XML dentro. obop lo leerá y lo comprobará contra las reglas de EN 16931 y de su formato: que los totales cuadran y que están los campos obligatorios. También comprobará que la factura de proveedor no se haya registrado antes, por vendedor, número, importe y fecha. El resultado será un borrador de factura de proveedor. El propio archivo se conservará sin cambios, con su huella (un hash SHA-256).
+**Recepción.** Una persona, o un agente de IA que trabaje para ella, entregará a obop un archivo de factura electrónica: un archivo XML o un PDF ZUGFeRD con el XML dentro. obop lo leerá y comprobará que cumple las reglas de EN 16931 y de su formato: que los totales cuadran y que están los campos obligatorios. También comprobará que la factura de proveedor no se haya registrado antes, por vendedor, número, importe y fecha. El resultado será un borrador de factura de proveedor. El propio archivo se conservará sin cambios, con su huella (un hash SHA-256).
 
-**Envío.** Cuando una persona contabilice una factura, obop comprobará primero que sus totales son correctos y solo entonces le dará su número. A partir de la factura contabilizada generará un archivo XRechnung o ZUGFeRD para clientes alemanes, comprobará ese archivo contra las reglas, lo conservará sin cambios y lo enviará por correo electrónico o lo guardará como archivo. La lectura de facturas Peppol BIS Billing 3.0 forma parte del trabajo actual; su escritura para clientes suecos está prevista para más adelante. Una factura rechazada conservará su número; la corrección será una nota de abono y una factura nueva. El envío por la red Peppol llegará más tarde, en la segunda ola del plan. Irá a través de un punto de acceso certificado que elija la empresa, con sus propias credenciales. SpaceCorps no operará ningún punto de acceso.
+**Envío.** Cuando una persona contabilice una factura, obop comprobará primero que sus totales son correctos y solo entonces le dará su número. A partir de la factura contabilizada generará un archivo XRechnung o ZUGFeRD para clientes alemanes, comprobará que ese archivo cumple las reglas, lo conservará sin cambios y lo enviará por correo electrónico o lo guardará como archivo. La lectura de facturas Peppol BIS Billing 3.0 forma parte del trabajo actual; su generación para clientes suecos está prevista para más adelante. Una factura rechazada conservará su número; la corrección será una nota de crédito y una factura nueva. El envío por la red Peppol llegará más tarde, en la segunda fase del plan. Irá a través de un punto de acceso certificado que elija la empresa, con sus propias credenciales. SpaceCorps no operará ningún punto de acceso.
 
 **Agentes de IA.** Un agente de IA podrá leer una factura electrónica y el resultado de sus comprobaciones, y preparar a partir de ella un borrador de factura de proveedor. Contabilizar una factura de cliente o una factura de proveedor seguirá en manos de las personas: un agente lo propondrá y una persona lo contabilizará. Cuando un agente pida enviar una factura electrónica, el envío esperará a que una persona lo confirme. Como todo en obop, cada paso será un comando que funciona igual en la CLI, la API REST y MCP, de modo que un agente de IA pueda leer una factura entrante o preparar una saliente con la misma facilidad que una persona.
 
-## Cómo se construye una factura electrónica
+## Cómo está hecha una factura electrónica
 
 - **EN 16931** es el contenido: qué datos lleva una factura y qué significan. Cada uno tiene un número, como BT-1 para el número de factura o BT-2 para la fecha de emisión.
 - **UBL y CII** son dos formatos XML que pueden llevar ese contenido. Ambos están permitidos, y un receptor debe admitir los dos.
-- **XRechnung y Peppol BIS Billing 3.0** añaden encima las reglas de un país o de una red: qué campos son obligatorios y qué códigos se permiten. XRechnung es el alemán; Peppol BIS se usa en toda Europa y se recomienda en Suecia.
+- **XRechnung y Peppol BIS Billing 3.0** añaden encima las reglas de un país o de una red: qué campos son obligatorios y qué códigos se permiten. XRechnung es la de Alemania; Peppol BIS se usa en toda Europa y se recomienda en Suecia.
 - **Correo electrónico, archivo y Peppol** son formas de transportar el archivo. El correo electrónico y el archivo no necesitan un contrato con nadie. Peppol es una red a la que te unes a través de un punto de acceso.
 
 ## Vistas previas del diseño
@@ -64,7 +64,7 @@ Hemos diseñado las dos pantallas que usarán las personas.
 <div><dt>Vendedor</dt><dd>Müller Bürobedarf GmbH (TEST) · DE000000001</dd></div>
 <div><dt>Número de factura</dt><dd>RE-2026-4711</dd></div>
 <div><dt>Emitida · Vence</dt><dd>2026-11-12 · 2026-12-12</dd></div>
-<div><dt>Base · IVA · A pagar</dt><dd>1000,00 € · 190,00 € · 1190,00 €</dd></div>
+<div><dt>Base imponible · IVA · A pagar</dt><dd>1000,00 € · 190,00 € · 1190,00 €</dd></div>
 </dl>
 <ul class="mockup-checks">
 <li class="mockup-ok"><span class="mockup-icon" aria-hidden="true">✓</span><span><span class="sr-only">Correcto: </span>Los totales cuadran</span></li>
@@ -92,16 +92,16 @@ Hemos diseñado las dos pantallas que usarán las personas.
 </ul>
 <div class="mockup-actions"><span class="mockup-btn mockup-btn-primary">Descargar XRechnung</span><span class="mockup-btn">Descargar PDF ZUGFeRD</span></div>
 </div>
-<figcaption>Envío: una factura contabilizada con sus archivos de factura electrónica, comprobados contra las reglas antes de que alguien los descargue. Datos de ejemplo.</figcaption>
+<figcaption>Envío: una factura contabilizada con sus archivos de factura electrónica, cuya conformidad con las reglas se comprueba antes de que alguien los descargue. Datos de ejemplo.</figcaption>
 </figure>
 
 ## Las fechas
 
-El paquete alemán tiene como fecha objetivo de su versión estable el 2027-09-30, tres meses antes de que la obligación se aplique a todos. Las fechas de la alfa (2027-03-31) y la beta (2027-06-30) son propuestas. El paquete solo se llama estable cuando sus casos de prueba pasan y un contable lo ha aprobado. Si eso no ha ocurrido, sigue en beta y la fecha se queda donde está.
+El paquete alemán tiene como fecha objetivo de su versión estable el 2027-09-30, tres meses antes de que la obligación se aplique a todos. Las fechas de la alfa (2027-03-31) y la beta (2027-06-30) son propuestas. El paquete solo se considera estable cuando supera sus casos de prueba y un contable lo ha aprobado. Si eso no ha ocurrido, sigue en beta y la fecha no se mueve.
 
 ## Lo que viene
 
-obop tiene ahora una biblioteca, `obop-edi`, que lee facturas electrónicas en las dos sintaxis, CII y UBL: XRechnung, Peppol BIS Billing 3.0 y EN 16931 simple. Lee el número, las fechas, el vendedor y el comprador, las líneas, el desglose del IVA y los totales en un único registro, rechaza el XML inseguro y se prueba con archivos de ejemplo propios. Todavía no está conectada a la aplicación de facturación, así que hoy aún no se puede subir una factura electrónica. Queda por hacer: las comprobaciones (que los totales cuadren, las reglas de EN 16931 y XRechnung y la búsqueda de duplicados), la lectura del XML dentro de un PDF ZUGFeRD y la conexión del módulo de lectura con la facturación.
+obop tiene ahora una biblioteca, `obop-edi`, que lee facturas electrónicas en las dos sintaxis, CII y UBL: XRechnung, Peppol BIS Billing 3.0 y EN 16931 simple. Lee el número, las fechas, el vendedor y el comprador, las líneas, el desglose del IVA y los totales en un único registro, rechaza el XML inseguro y se prueba con archivos de ejemplo propios. Todavía no está conectada a la aplicación Facturación, así que hoy aún no se puede subir una factura electrónica. Queda por hacer: las comprobaciones (que los totales cuadren, las reglas de EN 16931 y XRechnung y la búsqueda de duplicados), la lectura del XML dentro de un PDF ZUGFeRD y la conexión del módulo de lectura con Facturación.
 
 Puedes seguir el trabajo en el [repositorio](https://github.com/SpaceCorps/obop), donde el [plan del paquete alemán](https://github.com/SpaceCorps/obop/blob/main/docs/LOCALIZATION.md) y las [decisiones](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md) que hay detrás son públicos.
 

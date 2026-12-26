@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Rendez-vous"
-description = "Ressources réservables (personnes, salles, équipements) et rendez-vous avec une date, une heure de début et de fin et un flux de statuts. Une ressource ne peut pas être réservée deux fois sur des créneaux qui se chevauchent, ni, si elle a une capacité, plus de fois à la fois que celle-ci ne le permet (sauf les rendez-vous annulés et les absences)."
-summary = "Personnes, salles et équipements réservables, et rendez-vous avec un début, une fin et un flux de statuts."
+description = "Ressources réservables (personnes, salles, équipements) et rendez-vous avec une date, une heure de début et de fin et un statut. Une ressource ne peut pas être réservée deux fois sur des horaires qui se chevauchent ou, si elle a une capacité, plus de fois en même temps que cette capacité ne le permet (les rendez-vous annulés et les absences ne comptent pas)."
+summary = "Personnes, salles et équipements réservables, et rendez-vous avec un début, une fin et un statut."
 
 [labels.fr.model.appointments_resource]
 name = "Ressource"
@@ -35,7 +35,7 @@ plural = "Rendez-vous"
 description = "La réservation d’une ressource à un moment donné"
 
 [labels.fr.model.appointments_appointment.guard]
-message = "Un rendez-vous tenu, annulé ou manqué ne peut pas être modifié. Réservez-en plutôt un nouveau."
+message = "Un rendez-vous terminé, annulé ou manqué ne peut pas être modifié. Prenez plutôt un nouveau rendez-vous."
 
 [labels.fr.model.appointments_appointment.field.resource_id]
 label = "Ressource"
@@ -47,18 +47,18 @@ description = "Objet du rendez-vous"
 
 [labels.fr.model.appointments_appointment.field.day]
 label = "Jour"
-description = "Date du rendez-vous (YYYY-MM-DD)"
+description = "Date du rendez-vous (AAAA-MM-JJ)"
 
 [labels.fr.model.appointments_appointment.field.start_minute]
-label = "Minute de début"
+label = "Début"
 description = "Heure de début en minutes depuis minuit, par exemple 540 pour 09:00"
 
 [labels.fr.model.appointments_appointment.field.end_minute]
-label = "Minute de fin"
+label = "Fin"
 description = "Heure de fin en minutes depuis minuit, par exemple 600 pour 10:00"
 
 [labels.fr.model.appointments_appointment.field.attendee_name]
-label = "Nom du participant"
+label = "Participant"
 description = "Nom de la personne qui vient au rendez-vous"
 
 [labels.fr.model.appointments_appointment.field.attendee_email]
@@ -75,7 +75,7 @@ description = "Tout ce que l’hôte doit savoir au préalable"
 
 [labels.fr.model.appointments_appointment.field.state]
 label = "Statut"
-description = "Statut de la réservation : planifié, confirmé, terminé, annulé, absent"
+description = "Statut du rendez-vous : planifié, confirmé, terminé, annulé, absent"
 
 [labels.fr.model.appointments_appointment.field.state.options]
 scheduled = "Planifié"
@@ -86,32 +86,32 @@ no_show = "Absent"
 
 [labels.fr.model.appointments_appointment.action.confirm]
 label = "Confirmer"
-description = "Confirme un rendez-vous planifié"
+description = "Confirme un rendez-vous planifié ; il ne doit pas se terminer avant de commencer"
 done = "Confirmé"
 
 [labels.fr.model.appointments_appointment.action.complete]
-label = "Terminer"
-description = "Marque un rendez-vous confirmé comme tenu"
-done = "Marqué comme tenu"
+label = "Marquer comme terminé"
+description = "Marque un rendez-vous confirmé comme terminé"
+done = "Marqué comme terminé"
 
 [labels.fr.model.appointments_appointment.action.cancel]
 label = "Annuler"
 description = "Annule un rendez-vous planifié"
-confirm = "Annuler ce rendez-vous ? Il ne pourra plus être modifié ensuite."
+confirm = "Annuler ce rendez-vous ? Il ne pourra plus être modifié ensuite."
 
 [labels.fr.model.appointments_appointment.action.mark_no_show]
-label = "Marquer absent"
+label = "Marquer comme absent"
 description = "Enregistre que le participant ne s’est pas présenté"
-confirm = "Enregistrer que la personne n'est pas venue ?"
+confirm = "Enregistrer que le participant ne s’est pas présenté ?"
 
 [labels.fr.model.appointments_appointment.action.confirm.assert.ends_after_start]
-message = "Le rendez-vous se termine avant de commencer : choisissez une heure de fin après le début"
+message = "Le rendez-vous se termine avant de commencer : choisissez une heure de fin postérieure à l’heure de début"
 
 [labels.fr.model.appointments_appointment.rule.ends_after_start]
-message = "Le rendez-vous se termine avant de commencer : choisissez une heure de fin après le début"
+message = "Le rendez-vous se termine avant de commencer : choisissez une heure de fin postérieure à l’heure de début"
 
 [labels.fr.model.appointments_appointment.rule.no_double_booking]
-message = "La ressource est déjà réservée à ce moment : choisissez une autre heure ou une autre ressource"
+message = "La ressource est déjà réservée à ce moment : choisissez une autre heure ou une autre ressource"
 
 [labels.fr.model.appointments_appointment.section.appointment]
 label = "Rendez-vous"
@@ -120,7 +120,7 @@ label = "Rendez-vous"
 label = "Ressource et horaire"
 
 [labels.fr.model.appointments_appointment.filter.today]
-label = "Aujourd'hui"
+label = "Aujourd’hui"
 
 [labels.fr.model.appointments_appointment.filter.coming_up]
 label = "À venir"

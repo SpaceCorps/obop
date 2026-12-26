@@ -20,7 +20,8 @@
 //! The reason a set-up failed is kept on the record in `failure` (secrets taken out) and in the
 //! log. The customer sees a neutral sentence in `error`, never the provisioner's own text.
 
-use crate::{Platform, TABLE, now, provision, status_of};
+use crate::alerts::told;
+use crate::{Platform, TABLE, now, provision, status_of, subscribe};
 use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
@@ -103,13 +104,21 @@ impl RetryPolicy {
 /// of a `NAME=value` whose name says key, token, secret, password, credential, DSN or database
 /// URL, also when the value is in quotes and holds spaces (`password="two words"`) or is a JSON
 /// member (`"api_key": "a b"`); the password of a URL; whatever follows `Bearer`; and anything
-/// that carries the prefix of one of our own or Stripe's secrets. Control characters go, and the
-/// text is cut at 500 characters.
+/// that carries the prefix of one of our own or Stripe's secrets. A value that is not in quotes
+/// may hold spaces too, and nothing says where it ends: everything up to the next option
+/// (`--env`) or the next `NAME=value` goes with it, which is the safe way to be wrong. Control
+/// characters go, and the text is cut at 500 characters.
 pub fn redact(s: &str) -> String {
     let s = mask_quoted(s);
     let mut out: Vec<String> = Vec::new();
     let mut mask_next = false;
+    let mut in_secret = false;
     for w in s.split_whitespace() {
+        if in_secret && !starts_anew(w) {
+            continue;
+        }
+        // A value in quotes is masked already, and is known to have ended.
+        in_secret = secret_value(w).is_some_and(|v| !v.starts_with(MASK));
         if std::mem::take(&mut mask_next) {
             out.push("…".into());
             continue;
@@ -145,6 +154,36 @@ fn secret_name(name: &str) -> bool {
         || n.ends_with("DSN")
         || n.ends_with("DATABASE_URL")
         || n == "AUTHORIZATION"
+}
+
+/// What stands where a secret was.
+const MASK: &str = "…";
+
+/// The name at the end of `s`: its last letters, digits and underscores.
+fn name_at_end(s: &str) -> &str {
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    s.rfind(|c| !is_name(c)).map_or(s, |i| {
+        &s[i + s[i..].chars().next().map_or(1, char::len_utf8)..]
+    })
+}
+
+/// The value of the word `w` when it is a `NAME=value` whose name says that it is a secret.
+fn secret_value(w: &str) -> Option<&str> {
+    let (before, value) = w.split_once('=')?;
+    let name = name_at_end(before);
+    (!name.is_empty() && secret_name(name)).then_some(value)
+}
+
+/// Whether the word `w` cannot belong to a value that began before it: an option (`--env`) or
+/// another setting (`NAME=value`; the `==` at the end of a base64 text is none).
+fn starts_anew(w: &str) -> bool {
+    let option = w
+        .strip_prefix("--")
+        .is_some_and(|o| o.starts_with(|c: char| c.is_ascii_alphabetic()));
+    let setting = w.split_once('=').is_some_and(|(before, value)| {
+        !name_at_end(before).is_empty() && !value.is_empty() && !value.starts_with('=')
+    });
+    option || setting
 }
 
 /// Take the quoted value of a secret-named setting or JSON member out of `s`. The word by word
@@ -201,24 +240,13 @@ fn mask_quoted(s: &str) -> String {
 
 fn redact_word(w: &str) -> String {
     // NAME=value, with the value cut off where the name's secret says so.
-    if let Some(eq) = w.find('=') {
-        let before = &w[..eq];
-        let name: String = before
-            .chars()
-            .rev()
-            .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
-            .collect::<Vec<_>>()
-            .into_iter()
-            .rev()
-            .collect();
-        if !name.is_empty() && secret_name(&name) {
-            let tail = if w.ends_with(['"', '\'']) {
-                &w[w.len() - 1..]
-            } else {
-                ""
-            };
-            return format!("{}=…{tail}", &w[..eq]);
-        }
+    if let Some(value) = secret_value(w) {
+        let tail = if w.ends_with(['"', '\'']) {
+            &w[w.len() - 1..]
+        } else {
+            ""
+        };
+        return format!("{}{MASK}{tail}", &w[..w.len() - value.len()]);
     }
     // scheme://user:password@host
     if let Some(i) = w.find("://") {
@@ -271,6 +299,23 @@ pub(crate) enum Next {
     Over,
 }
 
+/// When an instance that waits for its payment gives its name back: 48 hours after its payment
+/// page was made (Stripe's lives for 24), or, once a page was finished, 21 days after the instance
+/// was made. A person who asks for page after page has the 21 days in all. `None` for a record that does not say when it was made.
+fn unpaid_until(f: &Fields) -> Option<u64> {
+    let num = |k: &str| f.get(k).and_then(J::as_u64).unwrap_or(0);
+    let made = Some(num("created_at")).filter(|t| *t > 0)?;
+    let last = made + AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS;
+    let waits_for_money = f
+        .get("stripe_subscription")
+        .and_then(J::as_str)
+        .is_some_and(|s| !s.is_empty());
+    if waits_for_money {
+        return Some(last);
+    }
+    Some(last.min(made.max(num("checkout_at")) + AWAITING_PAYMENT_MAX_AGE_SECS))
+}
+
 impl Platform {
     /// Seconds since the epoch, by the clock the control plane works by: the real one, unless a
     /// test set another with `set_clock`. Every time on a record that recovery reads comes from
@@ -310,10 +355,13 @@ impl Platform {
             .clone()
     }
 
-    /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`) and keep a copy
-    /// for the tests, which cannot read the thread of a recovery run.
-    pub(crate) fn alert(&self, what: String) {
+    /// Write an `ALERT obop-platform:` line (the one formatter of `alerts.rs`), keep a copy for
+    /// the tests, which cannot read the thread of a recovery run, and tell the operator's address
+    /// the sentence `told` (one of `alerts::told`).
+    pub(crate) fn alert(&self, told: &'static str, what: String) {
         let line = crate::alerts::alert(&what);
+        self.counts.alert(told);
+        self.tell(told);
         let mut a = self
             .alerts
             .lock()
@@ -333,7 +381,7 @@ impl Platform {
 
     /// Take the instance for this thread, or `None` when another thread or process has it, or
     /// the record is no longer in `status`. The lease is written under the cross-process lock.
-    fn claim(self: &Arc<Self>, id: &str, status: &str) -> Option<Claim> {
+    pub(crate) fn claim(self: &Arc<Self>, id: &str, status: &str) -> Option<Claim> {
         let _g = patient(|| self.backend.lock("platform.instances")).ok()?;
         let f = patient(|| self.backend.get(TABLE, id)).ok()??;
         if f.get("status").and_then(J::as_str) != Some(status) {
@@ -525,6 +573,7 @@ impl Platform {
             .unwrap_or("")
             .is_empty();
         eprintln!("platform: setting up instance {id} failed (attempt {n}): {reason}");
+        self.counts.attempt_failed(paid);
         self.clean_up_attempt(id);
         let policy = self.retry_policy();
         let at = self.clock();
@@ -557,8 +606,10 @@ impl Platform {
             }
             return Next::Later;
         }
-        // The last attempt: end the subscription so nothing more is charged, and say so.
-        let cancelled = !paid || self.cancel_subscription(id);
+        // The last attempt. The end of the set-up, the refund and the debt of ending the
+        // subscription are written in one step, and the subscription is ended after it: Stripe
+        // reports that end within a second, and the report must find the set-up given up and not
+        // still under way.
         p.insert("status".into(), J::from("failed"));
         p.insert("phase".into(), J::from(""));
         p.insert("lease_until".into(), J::from(0u64));
@@ -566,24 +617,39 @@ impl Platform {
         p.insert("refund_due".into(), J::from(paid));
         // No attempt is left: the hash chosen for the instance's administrator is not needed.
         p.insert("admin_hash".into(), J::from(""));
-        let sentence = match (paid, cancelled) {
-            (false, _) => SETUP_FAILED,
-            (true, true) => SETUP_FAILED_REFUNDED,
-            (true, false) => SETUP_FAILED_CANCELLING,
-        };
-        p.insert("error".into(), J::from(sentence));
+        p.insert(
+            "error".into(),
+            J::from(if paid {
+                SETUP_FAILED_CANCELLING
+            } else {
+                SETUP_FAILED
+            }),
+        );
+        if paid {
+            let sub = f["stripe_subscription"].as_str().unwrap_or("");
+            p.insert("refund_for".into(), J::from(sub));
+            p.insert("refund_flagged_at".into(), J::from(at));
+            p.insert("billing_sync".into(), J::from("cancel"));
+            p.insert("billing_sync_since".into(), J::from(at));
+        }
         if !self.finish_record_if(id, &p, &still) {
             return self.left_alone(id, "no longer provisioning", &reason);
         }
+        self.counts.setup_failed(paid);
         if paid {
-            self.alert(format!(
-                "paid instance {id} could not be set up; subscription {}; refund due",
-                if cancelled {
-                    "cancelled"
-                } else {
-                    "cancel pending"
-                }
-            ));
+            // Its success puts "was cancelled" in the place of "is being cancelled".
+            let cancelled = self.cancel_subscription(id);
+            self.alert(
+                told::PAID_SETUP_FAILED,
+                format!(
+                    "paid instance {id} could not be set up; subscription {}; refund due",
+                    if cancelled {
+                        "cancelled"
+                    } else {
+                        "cancel pending"
+                    }
+                ),
+            );
         }
         Next::Over
     }
@@ -690,13 +756,12 @@ impl Platform {
                         ("status", J::from("deleting")),
                         ("ai_key_id", seen("ai_key_id")),
                         ("stripe_subscription", seen("stripe_subscription")),
+                        ("stripe_checkout", seen("stripe_checkout")),
                     ];
                     if held("ai_key_id") {
                         self.owe_key(&now, "delete", &mut p, &mut expect);
                     }
-                    if held("stripe_subscription") {
-                        p.insert("billing_sync".into(), J::from("cancel"));
-                    }
+                    self.owe_the_end(&now, &mut p);
                     if self.finish_record_if(id, &p, &expect) {
                         written = true;
                         break;
@@ -716,20 +781,47 @@ impl Platform {
                 patch.insert("error".into(), J::from(DELETE_FAILED));
                 patch.insert("admin_hash".into(), J::from(""));
                 self.finish_record(id, &patch);
+                // The record says `failed`, as after a set-up that was cleaned up, so nothing
+                // else tells that something was left standing.
+                self.alert(
+                    told::DELETION_FAILED,
+                    format!("instance {id} could not be deleted: its service or its database may still be there, and a subscription behind it may not be ended"),
+                );
             }
         }
         if deleted {
             self.apply_key(id);
+            // The page first: a payment on it in the last moment brings a subscription along.
+            self.close_page(id);
             self.cancel_subscription(id);
+            self.after_deletion(&g("owner"));
+        }
+    }
+
+    /// What the end of the instance with the record `f` leaves to do at Stripe, written in the
+    /// step `p` that ends it: its subscription ends, and its payment page is closed.
+    fn owe_the_end(&self, f: &Fields, p: &mut Fields) {
+        let at = self.clock();
+        p.insert("deleted_at".into(), J::from(at));
+        for (holds, debt, op) in [
+            ("stripe_subscription", "billing_sync", "cancel"),
+            ("stripe_checkout", "checkout_sync", "expire"),
+        ] {
+            let held = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("");
+            if !held(holds).is_empty() && held(debt) != op {
+                p.insert(debt.into(), J::from(op));
+                p.insert(format!("{debt}_since"), J::from(at));
+            }
         }
     }
 
     // ---- the reconciler's share -----------------------------------------------------------
 
     /// Take up what a stop left behind: attempts that are due, attempts and deletions whose
-    /// lease ran out with no thread behind them, unpaid instances that waited too long, and free
-    /// trials whose time is up. Returns how many things it started. A lease that has not run out belongs to another
-    /// process and is left alone.
+    /// lease ran out with no thread behind them, unpaid instances that waited too long, free
+    /// trials whose time is up, and plans whose service does not have their settings yet. Returns
+    /// how many things it started. A lease that has not run out belongs to another process and is
+    /// left alone.
     pub fn recover(self: &Arc<Self>) -> usize {
         let at = self.clock();
         let Ok(all) = self.backend.list(TABLE) else {
@@ -754,22 +846,21 @@ impl Platform {
                     started += 1;
                 }
                 "awaiting_payment" => {
-                    // The shorter limit is the first test only: whether the record is due is
-                    // decided again, on the record as it is under the lock, by `expire_unpaid`
-                    // (a checkout may have completed since this list was made).
-                    let made = num("created_at");
-                    if made > 0
-                        && at >= made + AWAITING_PAYMENT_MAX_AGE_SECS
-                        && self.expire_unpaid(&id, at)
-                    {
+                    // The first test is on the list read here: `expire_unpaid` decides again, on
+                    // the record as it is then (a checkout may have completed meanwhile).
+                    let over = unpaid_until(&f).is_some_and(|end| at >= end);
+                    if over && self.expire_unpaid(&id, at) {
                         started += 1;
                     }
                 }
                 // A free trial whose time is up (`trial`): the first test is on the list read
                 // here, and `expire_trial` decides again on the record under the lock.
-                "running" | "failed" => {
-                    let ends = num("trial_ends_at");
+                s @ ("running" | "failed") => {
+                    let ends = subscribe::kept_until(&f);
                     if ends > 0 && at >= ends && self.expire_trial(&id, at) {
+                        started += 1;
+                    } else if s == "running" && self.settings_are_due(&id, &f, at) {
+                        self.spawn_settings(&id);
                         started += 1;
                     }
                 }
@@ -779,54 +870,69 @@ impl Platform {
         started
     }
 
-    /// Give the name of an instance that was never paid for back. An instance that holds a Stripe
-    /// subscription (its checkout completed and the money has not been confirmed) waits for
-    /// [`AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS`] and not for the 48 hours of one that
-    /// has none, and its subscription is ended by the reconciler: the expiry writes the debt
-    /// (`billing_sync`) in the same step as the status, as a deletion does.
-    fn expire_unpaid(&self, id: &str, at: u64) -> bool {
+    /// Give the name of an instance that was never paid for back, when its time is up
+    /// ([`unpaid_until`]). Stripe is asked first, with no lock held: a payment whose event never
+    /// came starts the instance instead. While Stripe does not answer the instance waits for the
+    /// next pass, until the 21 days are up, which nothing outlives. The end writes down in the
+    /// same step what is left to do at Stripe (the subscription, the payment page), as a deletion
+    /// does.
+    fn expire_unpaid(self: &Arc<Self>, id: &str, at: u64) -> bool {
+        let due = |f: &Fields| {
+            status_of(f) == "awaiting_payment" && unpaid_until(f).is_some_and(|end| at >= end)
+        };
+        let Ok(Some(f)) = self.backend.get(TABLE, id) else {
+            return false;
+        };
+        if !due(&f) {
+            return false;
+        }
+        if self.billing().is_some()
+            && let Err(e) = self.look(id)
+        {
+            eprintln!(
+                "platform: instance {id} was not paid for in time and Stripe cannot be asked: {}",
+                redact(&e)
+            );
+            let made = f.get("created_at").and_then(J::as_u64).unwrap_or(0);
+            if at < made + AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS {
+                return false;
+            }
+        }
+        // A delete, or the start of a set-up, reads and writes the status under this lock.
         let Ok(held) = self.backend.lock("platform.instances") else {
             return false;
         };
         let Ok(Some(f)) = self.backend.get(TABLE, id) else {
             return false;
         };
-        if f.get("status").and_then(J::as_str) != Some("awaiting_payment") {
-            return false;
-        }
-        let sub = f
-            .get("stripe_subscription")
-            .and_then(J::as_str)
-            .unwrap_or("")
-            .to_string();
-        let limit = if sub.is_empty() {
-            AWAITING_PAYMENT_MAX_AGE_SECS
-        } else {
-            AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS
-        };
-        let made = f.get("created_at").and_then(J::as_u64).unwrap_or(0);
-        if made == 0 || at < made + limit {
+        if !due(&f) {
             return false;
         }
         let mut p = Fields::new();
         p.insert("status".into(), J::from("deleted"));
         p.insert("phase".into(), J::from(""));
         p.insert("admin_hash".into(), J::from(""));
-        if !sub.is_empty() {
-            p.insert("billing_sync".into(), J::from("cancel"));
-        }
-        if self.backend.update(TABLE, id, &p).is_err() {
+        self.owe_the_end(&f, &mut p);
+        let seen = |k: &'static str| (k, f.get(k).cloned().unwrap_or(J::Null));
+        let expect = [
+            seen("status"),
+            seen("stripe_subscription"),
+            seen("stripe_checkout"),
+        ];
+        if !matches!(self.patch_if(id, &p, &expect), Ok(true)) {
             return false;
         }
         drop(held);
+        let sub = f
+            .get("stripe_subscription")
+            .and_then(J::as_str)
+            .unwrap_or("");
         if sub.is_empty() {
-            eprintln!(
-                "platform: instance {id} was not paid for in 48 hours; its name is free again"
-            );
+            eprintln!("platform: instance {id} was not paid for in time; its name is free again");
         } else {
-            // Nothing says whether money was taken: Stripe has the answer, and a payment whose
-            // event never came has to be found there by hand.
-            self.alert(format!(
+            // The money did not come in all this time, or Stripe could not be asked: a payment
+            // that arrives later has to be found there by hand.
+            self.alert(told::UNPAID_EXPIRED, format!(
                 "unpaid instance {id} expired after {} days with a subscription ({sub}); the subscription is being cancelled; check Stripe for a payment that needs a refund",
                 AWAITING_PAYMENT_WITH_SUBSCRIPTION_MAX_AGE_SECS / 86_400
             ));
@@ -834,16 +940,21 @@ impl Platform {
         true
     }
 
-    /// One pass of everything the timer does: the rows whose time is up, recovery, then the key
-    /// changes and subscription ends that were refused.
+    /// One pass of everything the timer does: the prices of the plans, the rows whose time is up,
+    /// recovery, the comparison with Stripe, then the payment pages, key changes and subscription
+    /// ends that were refused.
     pub fn reconcile(self: &Arc<Self>) -> usize {
+        self.check_prices();
         // The store hides a row that lives for minutes (a Google sign-in nobody finished, the
         // counter of a limit) when its time is up and leaves removing it to its host. An instance
         // does that as it serves; on a control plane nothing else does.
         if let Err(e) = self.backend.purge_expired() {
             eprintln!("platform: the rows whose time is up could not be removed: {e}");
         }
-        self.recover() + self.reconcile_keys()
+        let recovered = self.recover();
+        self.compare();
+        self.close_pages();
+        recovered + self.reconcile_keys() + self.go_on_with_account_ends()
     }
 }
 
@@ -928,6 +1039,36 @@ mod tests {
             for keep in keeps {
                 assert!(r.contains(keep), "{keep:?} not in {r:?} (from {line:?})");
             }
+        }
+        // A value with no quotes around it ends where something else begins: whatever could be
+        // part of it goes with its first word (Z48).
+        for (line, leaks, keep) in [
+            (
+                "env OBOP_SECRET_KEY=deadbeef cafe f00d --plan solo was refused",
+                &["deadbeef", "cafe", "f00d"][..],
+                "env OBOP_SECRET_KEY=… --plan solo was refused",
+            ),
+            (
+                "password=two words here user=ada: no such user",
+                &["two", "words", "here"],
+                "password=… user=ada: no such user",
+            ),
+            (
+                "retry token=abc -def == gh== is not valid",
+                &["abc", "def", "gh"],
+                "retry token=…",
+            ),
+            (
+                "secret=one two password=three four --env A=b",
+                &["one", "two", "three", "four"],
+                "secret=… password=… --env A=b",
+            ),
+        ] {
+            let r = redact(line);
+            for leak in leaks {
+                assert!(!r.contains(leak), "{leak:?} in {r:?} (from {line:?})");
+            }
+            assert_eq!(r, keep);
         }
         // Quoted text of a name that is not a secret stays as it is, and so does a quote that
         // follows no separator.

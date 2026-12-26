@@ -10,7 +10,7 @@ use obop_auth::oidc::soft::StandIn;
 use obop_auth::webauthn::{b64url, sha256};
 use obop_commands::{LoginOutcome, MfaError};
 use obop_http::PlatformApi;
-use obop_http::platform_google::{GoogleBack, GoogleReturn, GoogleStartError};
+use obop_http::platform_google::{GoogleBack, GoogleReturn, GoogleStart, GoogleStartError};
 use provision::Fake;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -100,7 +100,10 @@ struct Begun {
 }
 
 fn begin_from(r: &Rig, client: &str) -> Begun {
-    let s = r.p.google_start(client).unwrap();
+    begun(r.p.google_start(client).unwrap())
+}
+
+fn begun(s: GoogleStart) -> Begun {
     let u = url::Url::parse(&s.url).unwrap();
     let q: HashMap<String, String> = u
         .query_pairs()
@@ -163,14 +166,14 @@ fn back(r: &Rig, b: &Begun) -> GoogleBack {
 fn code_of(back: GoogleBack) -> String {
     match back {
         GoogleBack::Code(c) => c,
-        GoogleBack::Failed(w) => panic!("the sign-in failed with {w:?}"),
+        other => panic!("no sign-in: {other:?}"),
     }
 }
 
 fn word_of(back: GoogleBack) -> &'static str {
     match back {
         GoogleBack::Failed(w) => w,
-        GoogleBack::Code(_) => panic!("the sign-in worked"),
+        other => panic!("it worked: {other:?}"),
     }
 }
 
@@ -674,6 +677,131 @@ fn an_account_that_changed_its_credentials_or_was_disabled_meanwhile_is_not_sign
     assert_eq!(
         r.p.google_exchange("", &code, &b.binder).unwrap_err(),
         MfaError::Expired
+    );
+}
+
+// ---- the person at a signed-in session, once more ----------------------------------------------
+
+/// A trip to Google of somebody who is signed in: what the browser came back with, and its cookie.
+fn confirm(r: &Rig, sub: &str, email: &str) -> (GoogleBack, String) {
+    let b = begun(r.p.google_confirm_start("").unwrap());
+    say(r, &claims(&b.nonce, sub, email));
+    (back(r, &b), b.binder)
+}
+
+fn proof(r: &Rig, sub: &str, email: &str) -> (String, String) {
+    match confirm(r, sub, email) {
+        (GoogleBack::Confirmed(code), binder) => (code, binder),
+        (other, _) => panic!("not confirmed: {other:?}"),
+    }
+}
+
+fn change(r: &Rig, k: &str, v: J) {
+    let mut f = obop_storage::Fields::new();
+    f.insert(k.into(), v);
+    r.p.backend.update("auth_user", ADA, &f).unwrap();
+}
+
+#[test]
+fn a_person_who_signs_in_with_google_deletes_the_account_after_google_once_more() {
+    let r = rig();
+    let tok = google_session(&r, "sub-1", ADA);
+    // They have no password here to be asked for.
+    assert_eq!(
+        r.p.delete_account(&tok, "whatever they type", None, None),
+        Err(MfaError::BadPassword)
+    );
+    let (code, binder) = proof(&r, "sub-1", ADA);
+    assert_eq!(r.p.me(&tok).unwrap(), ADA, "the trip changes nothing");
+    assert_eq!(logged(&r, "google_login"), 1, "and is no sign-in");
+    assert_eq!(
+        r.p.delete_account_with_google(&tok, "", &code, &binder, None, None),
+        Ok(0)
+    );
+    assert!(r.p.me(&tok).is_err());
+    assert!(!r.p.auth.account_exists(ADA).unwrap());
+    assert!(
+        r.p.auth
+            .external_account(PROVIDER, "sub-1")
+            .unwrap()
+            .is_none(),
+        "the identity is bound to nothing"
+    );
+    // The same Google account can come back, as somebody new.
+    let again = google_session(&r, "sub-1", ADA);
+    assert!(r.p.list(&again).unwrap().is_empty());
+}
+
+#[test]
+fn what_google_said_is_good_for_one_account_one_browser_one_try_and_one_purpose() {
+    let r = rig();
+    let ada = google_session(&r, "sub-1", ADA);
+    let grace = google_session(&r, "sub-2", "grace@example.test");
+    let delete = |tok: &str, (code, binder): (String, String)| {
+        r.p.delete_account_with_google(tok, "", &code, &binder, None, None)
+    };
+    // The person picked another Google account, which has an account here.
+    assert_eq!(
+        delete(&ada, proof(&r, "sub-2", "grace@example.test")),
+        Err(MfaError::Invalid(account_end::OTHER_GOOGLE.into()))
+    );
+    // Or one that has none: no account is made on the way.
+    let users = r.p.auth.user_count();
+    let (came_back, _) = confirm(&r, "sub-9", "somebody@example.test");
+    assert_eq!(word_of(came_back), "not_yours");
+    assert_eq!(r.p.auth.user_count(), users);
+    // The code of a sign-in deletes nothing, and the one of this trip signs nobody in.
+    let b = begin(&r);
+    say(&r, &claims(&b.nonce, "sub-1", ADA));
+    let sign_in = code_of(back(&r, &b));
+    assert_eq!(
+        delete(&ada, (sign_in, b.binder.clone())),
+        Err(MfaError::Expired)
+    );
+    let (code, binder) = proof(&r, "sub-1", ADA);
+    assert_eq!(
+        r.p.google_exchange("", &code, &binder).unwrap_err(),
+        MfaError::Expired
+    );
+    assert_eq!(delete(&ada, (code, binder)), Err(MfaError::Expired));
+    // Another browser than the one that was at Google.
+    let (code, _) = proof(&r, "sub-1", ADA);
+    assert_eq!(
+        delete(&ada, (code, "not-the-cookie".into())),
+        Err(MfaError::Expired)
+    );
+    // Ten minutes later.
+    let late = proof(&r, "sub-1", ADA);
+    r.p.set_clock(T0 + 601);
+    assert_eq!(delete(&ada, late), Err(MfaError::Expired));
+    r.p.set_clock(T0);
+    // The credentials of the account changed since.
+    let before = proof(&r, "sub-1", ADA);
+    change(&r, "epoch", J::from("another"));
+    assert_eq!(delete(&ada, before), Err(MfaError::Expired));
+    for tok in [&ada, &grace] {
+        assert!(r.p.me(tok).is_ok(), "nobody was deleted");
+    }
+}
+
+/// The second factor is asked before what Google said is used up, so a mistyped code does not send
+/// the person to Google again.
+#[test]
+fn a_missing_second_factor_leaves_what_google_said_as_it_is() {
+    let r = rig();
+    let tok = google_session(&r, "sub-1", ADA);
+    let (code, binder) = proof(&r, "sub-1", ADA);
+    change(&r, "mfa_enabled", J::Bool(true));
+    let asked =
+        r.p.delete_account_with_google(&tok, "", &code, &binder, None, None);
+    assert!(
+        matches!(asked, Err(MfaError::Invalid(_) | MfaError::Denied(_))),
+        "{asked:?}"
+    );
+    change(&r, "mfa_enabled", J::Bool(false));
+    assert_eq!(
+        r.p.delete_account_with_google(&tok, "", &code, &binder, None, None),
+        Ok(0)
     );
 }
 
@@ -1344,8 +1472,9 @@ fn a_wrong_google_setting_leaves_the_button_off_and_the_start_stands() {
     }
 }
 
-/// Every setting of Google, Stripe and the proxy that `settings.rs` reads is on the list of what
-/// an instance started on this machine never inherits, so a new one is not forgotten there.
+/// Every setting of Google, Stripe, the proxy and the alerts that `settings.rs` reads is on the
+/// list of what an instance started on this machine never inherits, so a new one is not
+/// forgotten there.
 #[test]
 fn an_instance_inherits_no_setting_of_google_stripe_or_the_proxy() {
     let src = include_str!("settings.rs");
@@ -1353,13 +1482,18 @@ fn an_instance_inherits_no_setting_of_google_stripe_or_the_proxy() {
     let read: std::collections::BTreeSet<&str> = src
         .split('"')
         .filter(|s| {
-            ["OBOP_GOOGLE_", "OBOP_STRIPE_", "OBOP_LLMPROXY_"]
-                .iter()
-                .any(|p| s.len() > p.len() && s.starts_with(p))
+            [
+                "OBOP_GOOGLE_",
+                "OBOP_STRIPE_",
+                "OBOP_LLMPROXY_",
+                "OBOP_PLATFORM_ALERT_",
+            ]
+            .iter()
+            .any(|p| s.len() > p.len() && s.starts_with(p))
                 && s.bytes().all(|b| b.is_ascii_uppercase() || b == b'_')
         })
         .collect();
-    assert!(read.len() >= 9, "the settings were found: {read:?}");
+    assert!(read.len() >= 10, "the settings were found: {read:?}");
     for name in read {
         assert!(
             provision::CONTROL_ONLY_ENV.contains(&name),

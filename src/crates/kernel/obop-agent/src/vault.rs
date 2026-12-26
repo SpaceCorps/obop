@@ -32,6 +32,17 @@ use std::collections::HashMap;
 /// The hidden table of chat vaults: one record per chat, the chat's id as its id.
 pub const TABLE: &str = "obop_ai_vault";
 
+/// How much one chat keeps apart, in bytes ([`Vault::size`]): some 9,000 names or addresses. The
+/// table is opened, sealed and written as a whole for every step that reads something new, so it
+/// cannot grow without an end. A chat that is full reads nothing more in the turn that filled it, and
+/// is not continued after it; the one read that fills it may go past the number.
+pub const MAX_BYTES: usize = 1_000_000;
+
+/// Whether the chat of `vault` holds as much as a chat can.
+pub fn is_full(vault: &Vault) -> bool {
+    vault.size() >= MAX_BYTES
+}
+
 /// The purpose the sealed value is bound to.
 fn purpose(session: &str) -> String {
     format!("ai-vault:{session}")

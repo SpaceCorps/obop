@@ -1,26 +1,26 @@
 # Machine-drafted labels of the built-in Jobs module (D100, J2).
 
 [labels.de.module]
-name = "Jobplaner"
-description = "Eingereihte und geplante Arbeit: Zeitpläne in einer Zeitzone, die zu jedem Termin eine Aufgabe in eine Warteschlange stellen, genau einmal, egal wie viele Prozesse einen Planer laufen lassen."
+name = "Jobs"
+description = "Eingereihte und geplante Arbeit: Zeitpläne in einer Zeitzone, die zu jedem Termin einen Job in eine Warteschlange stellen, genau einmal, egal wie viele Prozesse einen Planer ausführen."
 summary = "Zeitpläne für Hintergrundarbeit: Cron oder alle N Minuten, in einer benannten Zeitzone, mit Regel für verpasste Läufe."
 
 [labels.de.model.schedule]
 name = "Zeitplan"
 plural = "Zeitpläne"
-description = "Ein Zeitplan, der zu jedem Termin eine Aufgabe in eine Warteschlange stellt: fünf Cron-Felder oder @every, gelesen in einer benannten Zeitzone. Die ID eines Eintrags ist sein Name"
+description = "Ein Zeitplan, der zu jedem Termin einen Job in eine Warteschlange stellt: fünf Cron-Felder oder @every, gelesen in einer benannten Zeitzone. Die ID eines Datensatzes ist sein Name"
 
 [labels.de.model.schedule.field.name]
-label = "Bezeichnung"
+label = "Name"
 description = "Der Name des Zeitplans: 1 bis 64 Zeichen aus a-z 0-9 _ . : -"
 
 [labels.de.model.schedule.field.queue]
 label = "Warteschlange"
-description = "Die Warteschlange, in die die Aufgaben kommen"
+description = "Die Warteschlange, in die die Jobs kommen"
 
 [labels.de.model.schedule.field.kind]
 label = "Art"
-description = "Die Art der Aufgaben"
+description = "Die Art der Jobs"
 
 [labels.de.model.schedule.field.timetable]
 label = "Zeitplanung"
@@ -39,12 +39,12 @@ skip = "Verwerfen"
 catch_up = "Einmal nachholen"
 
 [labels.de.model.schedule.field.grace_seconds]
-label = "Karenzzeit"
+label = "Karenzzeit (Sekunden)"
 description = "Wie spät der letzte fällige Termin bei skip noch laufen darf, in Sekunden (Standard 60, höchstens 86400)"
 
 [labels.de.model.schedule.field.payload]
-label = "Nutzlast"
-description = "Die Nutzlast jeder Aufgabe als JSON-Text (Standard: ein leeres Objekt); IDs und Positionen, nie personenbezogene Daten"
+label = "Nutzdaten"
+description = "Die Nutzdaten jedes Jobs als JSON-Text (Standard: ein leeres Objekt); IDs und Positionen, nie personenbezogene Daten"
 
 [labels.de.model.schedule.field.next_slot]
 label = "Nächster Termin"
@@ -63,28 +63,28 @@ label = "Pausiert von"
 description = "Wer ihn pausiert hat"
 
 [labels.de.model.schedule.field.paused_reason]
-label = "Pausengrund"
+label = "Grund der Pause"
 description = "Warum er pausiert wurde"
 
 [labels.de.model.schedule.field.reason]
 label = "Grund"
-description = "Eingabe von pause: warum der Zeitplan pausiert wird; als Pausengrund gespeichert"
+description = "Eingabe von Pausieren: warum der Zeitplan pausiert wird; als Grund der Pause gespeichert"
 
 [labels.de.model.schedule.field.declared]
 label = "Im Code deklariert"
 description = "Von Code angelegt, der seine Zeitpläne deklariert, nicht von einem Befehl; ein Löschen hält nur, bis der Code ihn wieder deklariert"
 
 [labels.de.model.schedule.field.recorded_at]
-label = "Angelegt"
+label = "Angelegt am"
 description = "Wann er angelegt wurde"
 
 [labels.de.model.schedule.field.modified_at]
-label = "Geändert"
+label = "Geändert am"
 description = "Wann er zuletzt geändert wurde"
 
 [labels.de.model.schedule.action.pause]
 label = "Pausieren"
-description = "Einen Zeitplan anhalten; der Grund wird gespeichert. Termine, die währenddessen vergehen, werden nicht nachgeholt"
+description = "Einen Zeitplan pausieren; der Grund wird gespeichert. Termine, die währenddessen vergehen, werden nicht nachgeholt"
 
 [labels.de.model.schedule.action.resume]
 label = "Fortsetzen"
@@ -93,23 +93,23 @@ description = "Einen pausierten Zeitplan ab seinem nächsten Termin nach jetzt w
 [labels.de.model.queue]
 name = "Warteschlange"
 plural = "Warteschlangen"
-description = "Eine Warteschlange für Hintergrundjobs: wie viele warten, laufen, fertig und tot sind und ob Abholungen angehalten sind. Eine Warteschlange gibt es, sobald ein Job sie nennt; die ID eines Datensatzes ist ihr Name"
+description = "Eine Warteschlange für Hintergrundjobs: wie viele Jobs warten, laufen, erledigt oder endgültig gescheitert sind und ob sie pausiert ist. Eine Warteschlange gibt es, sobald ein Job sie nennt; die ID eines Datensatzes ist ihr Name"
 
 [labels.de.model.queue.field.name]
 label = "Name"
 description = "Der Name der Warteschlange"
 
 [labels.de.model.queue.field.paused]
-label = "Angehalten"
-description = "Aus einer angehaltenen Warteschlange wird nichts abgeholt: ihre Jobs warten, neue Jobs werden weiter angenommen und laufende Jobs werden beendet"
+label = "Pausiert"
+description = "Aus einer pausierten Warteschlange wird nichts abgeholt: Ihre Jobs warten, neue Jobs werden weiter angenommen, und laufende Jobs werden zu Ende geführt"
 
 [labels.de.model.queue.field.paused_reason]
-label = "Grund des Anhaltens"
-description = "Warum sie angehalten wurde"
+label = "Grund der Pause"
+description = "Warum sie pausiert wurde"
 
 [labels.de.model.queue.field.reason]
 label = "Grund"
-description = "Eingabe von Anhalten: warum die Warteschlange angehalten wird; wird als Grund des Anhaltens gespeichert"
+description = "Eingabe von Pausieren: warum die Warteschlange pausiert wird; als Grund der Pause gespeichert"
 
 [labels.de.model.queue.field.queued]
 label = "Wartend"
@@ -124,25 +124,25 @@ label = "Erledigt"
 description = "Jobs, die beendet wurden"
 
 [labels.de.model.queue.field.dead]
-label = "Tot"
-description = "Dead Letters: Jobs, deren Wiederholungen aufgebraucht sind oder die endgültig scheiterten. Einen davon beleben Sie am Job"
+label = "Endgültig gescheitert"
+description = "Jobs, deren Wiederholungen aufgebraucht sind oder die endgültig gescheitert sind (Dead Letters). Einen davon reihen Sie im Job erneut ein"
 
 [labels.de.model.queue.field.oldest_queued]
-label = "Ältester wartender"
+label = "Ältester wartender Job"
 description = "Wann der älteste wartende Job fällig ist; ein weit zurückliegendes Datum heißt, die Warteschlange hinkt hinterher"
 
 [labels.de.model.queue.action.pause]
-label = "Anhalten"
-description = "Abholungen aus einer Warteschlange stoppen; der Grund wird gespeichert. Jobs kommen weiter an und laufende Jobs werden beendet"
+label = "Pausieren"
+description = "Eine Warteschlange pausieren; der Grund wird gespeichert. Jobs kommen weiter an, und laufende Jobs werden zu Ende geführt"
 
 [labels.de.model.queue.action.resume]
 label = "Fortsetzen"
-description = "Eine angehaltene Warteschlange wieder abholen lassen"
+description = "Eine pausierte Warteschlange wieder abarbeiten lassen"
 
 [labels.de.model.job]
-name = "Auftrag"
-plural = "Aufträge"
-description = "Eine Einheit Hintergrundarbeit: eine Warteschlange, eine Art, eine Nutzlast und ein Zustand. Von Code und von Zeitplänen angelegt, nie von Hand. Die ID eines Datensatzes ist die Job-ID"
+name = "Job"
+plural = "Jobs"
+description = "Eine Einheit Hintergrundarbeit: eine Warteschlange, eine Art, Nutzdaten und ein Status. Von Code und von Zeitplänen angelegt, nie von Hand. Die ID eines Datensatzes ist die Job-ID"
 
 [labels.de.model.job.field.queue]
 label = "Warteschlange"
@@ -153,14 +153,14 @@ label = "Art"
 description = "Was der Job tut: die Art, für die ein Handler eingetragen ist"
 
 [labels.de.model.job.field.state]
-label = "Zustand"
+label = "Status"
 description = "queued wartet auf seine Zeit, running wird von einem Worker gehalten, done ist beendet, dead ist endgültig gescheitert oder hat die Wiederholungen aufgebraucht"
 
 [labels.de.model.job.field.state.options]
 queued = "Wartend"
-running = "Laufend"
+running = "Läuft"
 done = "Erledigt"
-dead = "Tot"
+dead = "Endgültig gescheitert"
 
 [labels.de.model.job.field.priority]
 label = "Priorität"
@@ -176,15 +176,15 @@ description = "Bisher begonnene Versuche"
 
 [labels.de.model.job.field.failures]
 label = "Fehlschläge"
-description = "Fehlgeschlagene Versuche seit dem letzten Fortschritt oder Beleben"
+description = "Fehlgeschlagene Versuche seit dem letzten Fortschritt oder dem letzten erneuten Einreihen"
 
 [labels.de.model.job.field.max_attempts]
 label = "Höchstzahl der Versuche"
-description = "Wie viele fehlgeschlagene Versuche in einem Dead Letter enden"
+description = "Nach wie vielen fehlgeschlagenen Versuchen der Job endgültig gescheitert ist"
 
 [labels.de.model.job.field.fence]
 label = "Sperrzähler"
-description = "Zählt die Abholungen des Jobs; die Schreibvorgänge eines Halters nennen den Fence, den er bekam"
+description = "Zählt die Abholungen des Jobs; die Schreibvorgänge eines Halters nennen den Zählerstand, den er bekam"
 
 [labels.de.model.job.field.lease_owner]
 label = "Gehalten von"
@@ -199,29 +199,29 @@ label = "Letzter Fehler"
 description = "Warum der letzte fehlgeschlagene Versuch scheiterte"
 
 [labels.de.model.job.field.dead_reason]
-label = "Grund für den Tod"
-description = "Warum der Job tot ist"
+label = "Grund des Scheiterns"
+description = "Warum der Job endgültig gescheitert ist"
 
 [labels.de.model.job.field.key]
 label = "Idempotenzschlüssel"
 description = "Der Idempotenzschlüssel, wenn der Job einen hat"
 
 [labels.de.model.job.field.payload]
-label = "Nutzlast"
-description = "Die Eingabe des Jobs als JSON-Text. IDs und Cursor, nie personenbezogene Daten; nur Jobs-Administratoren sehen sie"
+label = "Nutzdaten"
+description = "Die Eingabe des Jobs als JSON-Text. IDs und Positionen, nie personenbezogene Daten; nur Jobs-Administratoren sehen sie"
 
 [labels.de.model.job.field.recorded_at]
-label = "Angelegt"
+label = "Angelegt am"
 description = "Wann der Job angelegt wurde"
 
 [labels.de.model.job.field.modified_at]
-label = "Geändert"
+label = "Geändert am"
 description = "Wann der Job zuletzt geändert wurde"
 
 [labels.de.model.job.field.finished_at]
-label = "Beendet"
-description = "Wann der Job erledigt oder tot wurde"
+label = "Beendet am"
+description = "Wann der Job erledigt war oder endgültig scheiterte"
 
 [labels.de.model.job.action.revive]
-label = "Beleben"
-description = "Einen toten Job sofort fällig wieder in seine Warteschlange legen, mit frischem Fehlerbudget"
+label = "Erneut einreihen"
+description = "Einen endgültig gescheiterten Job sofort fällig wieder in seine Warteschlange stellen, mit neuem Fehlerkontingent"

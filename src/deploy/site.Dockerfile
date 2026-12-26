@@ -27,6 +27,8 @@ ARG OBOP_SITE_URL=https://obop.dev
 ENV OBOP_SITE_URL=${OBOP_SITE_URL}
 # No forum here: the sitemap index and robots.txt must not name /community/sitemap.xml.
 ENV OBOP_SITE_FORUM=0
+# No sign-up app here: no page may lead to /app/, so "Try it free" and "Sign in" are left out.
+ENV OBOP_SITE_SIGNUP=0
 RUN corepack prepare pnpm@12.6.0 --activate \
  && pnpm install --frozen-lockfile --filter '@obop/site...' \
  && pnpm --filter @obop/site exec vp build

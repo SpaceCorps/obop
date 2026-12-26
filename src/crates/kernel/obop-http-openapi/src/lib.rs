@@ -156,13 +156,22 @@ pub fn platform(base: &str) -> J {
             "id": {"type": "string"}, "name": {"type": "string"}, "slug": {"type": "string"},
             "status": {"type": "string", "enum": ["awaiting_payment", "provisioning", "running", "past_due", "suspended", "failed", "deleting"]},
             "url": {"type": "string"}, "error": {"type": "string"}, "phase": {"type": "string", "description": "What the background job is doing right now."},
-            "plan": {"type": "string", "enum": ["solo", "team", "business"]},
+            "plan": {"type": "string", "enum": ["solo", "team", "business", "trial"]},
+            "trial_ends_at": {"type": "integer", "description": "When a free trial ends and the instance is deleted, seconds since the epoch; 0 for an instance that is not a trial."},
             "autonomy": {"type": "integer", "minimum": 0, "maximum": 3, "description": "How much the agent does on its own: 0 read only, 1 read and draft, 2 assistant, 3 full."},
             "paid_until": {"type": "integer", "description": "End of the paid period, seconds since the epoch; 0 when unknown."},
             "ai": {"type": "boolean", "description": "The instance has an AI key from the SpaceCorps llmproxy."},
-            "billing": {"type": "boolean", "description": "The instance has a subscription, so the billing portal exists."}
+            "billing": {"type": "boolean", "description": "The instance has a subscription, so the billing portal exists. On a free trial: a payment for it is on its way."},
+            "payment": {"type": "string", "enum": ["", "due", "on_its_way"], "description": "What is to be paid now: due (the instance itself, or the change to pending_plan; POST /api/platform/instances/{id}/pay gives the page), on_its_way (paid by a way that takes days, or billed with the next invoice), or empty."},
+            "pending_plan": {"type": "string", "enum": ["", "solo", "team", "business"], "description": "The plan the instance moves to when its payment arrives; empty when none waits. On a free trial: the plan that is being paid for."}
         }
     });
+    let to_pay = |what: &str| {
+        ok(
+            json!({"allOf": [{"$ref": "#/components/schemas/Instance"}, {"type": "object", "properties": {"pay_url": {"type": ["string", "null"], "description": "Stripe's page where it is paid now; null when nothing is to be paid by hand."}}}]}),
+            what,
+        )
+    };
     let creds = json_body(
         json!({"type": "object", "required": ["email", "password"], "properties": {"email": {"type": "string", "format": "email"}, "password": {"type": "string", "minLength": 12}}}),
     );
@@ -175,7 +184,7 @@ pub fn platform(base: &str) -> J {
         },
         "servers": [{"url": base}],
         "paths": {
-            "/api/platform/signup": {"post": {"operationId": "signup", "summary": "Create an account (five sign-ups an hour for each client address)", "requestBody": creds.clone(), "responses": {"200": token.clone(), "400": error_responses()["400"].clone(), "429": {"description": "Too many sign-ups from this address in an hour. Try again after the seconds in Retry-After.", "headers": {"Retry-After": {"description": "Seconds until the sign-up may be tried again.", "schema": {"type": "integer"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}},
+            "/api/platform/signup": {"post": {"operationId": "signup", "summary": "Create an account (five sign-ups an hour for each client address)", "requestBody": creds.clone(), "responses": {"200": token.clone(), "400": error_responses()["400"].clone(), "429": {"description": "Too many sign-ups from this address. In an hour: try again after the seconds in Retry-After. In a minute or at once, with the wrong sign-ins of the address: try again in a minute, no Retry-After.", "headers": {"Retry-After": {"description": "Seconds until the sign-up may be tried again.", "schema": {"type": "integer"}}}, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}}}},
             "/api/platform/login": {"post": {"operationId": "login", "summary": "Sign in", "requestBody": creds, "responses": {"200": token, "401": error_responses()["401"].clone()}}},
             "/api/platform/login/mfa": {"post": {"operationId": "loginMfa", "summary": "Second sign-in step for an account with two-factor on: mfa_token plus code or recovery_code", "requestBody": json_body(json!({"type": "object", "required": ["mfa_token"], "properties": {"mfa_token": {"type": "string"}, "code": {"type": "string"}, "recovery_code": {"type": "string"}}})), "responses": {"200": ok(json!({"type": "object", "properties": {"token": {"type": "string"}}}), "A session token."), "401": error_responses()["401"].clone(), "429": {"description": "Too many wrong codes."}}}},
             "/api/platform/mfa": {"get": {"operationId": "mfaStatus", "summary": "Optional TOTP two-factor of your own account: status. Also POST /api/platform/mfa/begin, /confirm, /disable and /recovery, as on an instance (/api/auth/mfa/*)", "security": s.clone(), "responses": {"200": {"description": "enabled, pending, recovery_remaining."}, "401": error_responses()["401"].clone()}}},
@@ -185,14 +194,16 @@ pub fn platform(base: &str) -> J {
                 "post": {"operationId": "createInstance", "summary": "Create an instance (returns at once; poll the list for status and phase)", "security": s.clone(), "requestBody": json_body(json!({"type": "object", "required": ["name"], "properties": {"name": {"type": "string", "minLength": 3, "maxLength": 30}, "plan": {"type": "string", "enum": ["solo", "team", "business"], "default": "solo"}, "admin_password": {"type": "string", "minLength": 12, "description": "The password of the instance's administrator (who signs in with the email of the account). Needed, and only read, when the account has no password of its own because it signs in with Google (GET /api/platform/me says password: false)."}, "autonomy": {"description": "0 to 3, or read_only, draft, assistant (default) or full", "oneOf": [{"type": "integer", "minimum": 0, "maximum": 3}, {"type": "string"}]}}})), "responses": {"202": ok(json!({"$ref": "#/components/schemas/Instance"}), "Provisioning started."), "400": error_responses()["400"].clone(), "401": error_responses()["401"].clone()}}
             },
             "/api/platform/instances/{id}/delete": {"post": {"operationId": "deleteInstance", "summary": "Delete an instance (returns at once with status deleting)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"202": ok(json!({"$ref": "#/components/schemas/Instance"}), "Teardown started."), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
-            "/api/platform/plans": {"get": {"operationId": "plans", "summary": "The hosted plans (D110, proposed: not offered or charged): price in EUR per month (no VAT is added), the most instances an account may hold (each billed as its own subscription), the AI allowance as a USD cap per budget period (30d at the proxy, which resets it on the 1st of the month, UTC) and about that many tokens, the models on the key and the rate limit. Public", "responses": {"200": {"description": "{plans: [{id, name, price_eur, currency, interval, instances, ai_cap_usd, approx_tokens, models, rpm}], google: whether Continue with Google is offered, billing, trial, plans_open}"}}}},
+            "/api/platform/plans": {"get": {"operationId": "plans", "summary": "The hosted plans (D110, proposed: not offered or charged): price in EUR per month (no VAT is added), the most instances an account may hold (each billed as its own subscription), the AI allowance as a USD cap a month (it starts again on the 1st of each month at 00:00 UTC) and about that many tokens, the models on the key and the rate limit. Public", "responses": {"200": {"description": "{plans: [{id, name, price_eur, currency, interval, instances, ai_cap_usd, approx_tokens, models, rpm}], google: whether Continue with Google is offered, billing: whether this control plane has Stripe set up, so that a new instance waits for its payment (false: instances are made without one), trial: the free trial that is offered or null, plans_open: whether one of the plans can be chosen now}"}}}},
             "/api/platform/google/start": {"get": {"operationId": "googleStart", "summary": "Begin Continue with Google: a 303 to Google's sign-in page (scopes openid and email, PKCE, a nonce), with a cookie that ties the sign-in to this browser. For a navigation of a browser, not for scripts. Offered when the operator set it up (the plans reply says google: true). Sixty in ten minutes for each client address", "responses": {"303": {"description": "To Google; to the same address at the site's own name when the browser is at another one; or back to /app/ with #google_error=limited or #google_error=unavailable (also when it is not set up)."}, "400": {"description": "Not a navigation of a browser."}}}},
-            "/api/platform/google/callback": {"get": {"operationId": "googleCallback", "summary": "Where Google sends the browser back. A navigation is always answered with a 303 to /app/ with #google=<one-time code> or #google_error=<cancelled|unavailable|failed|exists|another|limited|address|unverified>: never a session, an address or a text of Google's in the address. An identity is bound to an account it made, never to an account that exists (exists: one with a password; another: one that another Google account made). Not for scripts", "responses": {"303": {"description": "Back to the sign-up app."}, "400": {"description": "Not a navigation of a browser."}}}},
+            "/api/platform/google/callback": {"get": {"operationId": "googleCallback", "summary": "Where Google sends the browser back. A navigation is always answered with a 303 to /app/ with #google=<one-time code>, #google_confirm=<one-time proof> (after /google/confirm) or #google_error=<cancelled|unavailable|failed|exists|another|limited|address|unverified|not_yours>: never a session, an address or a text of Google's in the address. An identity is bound to an account it made, never to an account that exists (exists: one with a password; another: one that another Google account made). Not for scripts", "responses": {"303": {"description": "Back to the sign-up app."}, "400": {"description": "Not a navigation of a browser."}}}},
             "/api/platform/google/exchange": {"post": {"operationId": "googleExchange", "summary": "Spend the one-time code of #google=<code>, once and within a minute, with the cookie that came with the code to the browser that signed in. Answers as login does: a session token, or mfa_required with an mfa_token for an account that has two-factor on", "requestBody": json_body(json!({"type": "object", "required": ["code"], "properties": {"code": {"type": "string"}}})), "responses": {"200": ok(json!({"type": "object", "properties": {"token": {"type": "string"}}}), "A session token."), "401": error_responses()["401"].clone(), "404": {"description": "Continue with Google is not set up."}}}},
-            "/api/platform/stripe/webhook": {"post": {"operationId": "stripeWebhook", "summary": "Stripe's webhook (checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, invoice.paid, invoice.payment_failed, customer.subscription.updated and customer.subscription.deleted). The raw body is checked against the Stripe-Signature header. An event id is written down after the event was applied; an id that was applied is answered 200 and ignored. Not for people", "responses": {"200": {"description": "Received."}, "400": {"description": "The signature or the body is not valid."}, "404": {"description": "Billing is not set up."}, "503": {"description": "The database is busy; Stripe retries."}}}},
+            "/api/platform/stripe/webhook": {"post": {"operationId": "stripeWebhook", "summary": "Stripe's webhook (checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, and the events of invoices and subscriptions listed in docs/DEPLOY.md). The raw body is checked against the Stripe-Signature header. An event only says where to look: what is so now is read from Stripe. An event id is written down after the event was applied; an id that was applied is answered 200 and ignored. An event that found nothing to apply to (an instance this control plane does not know, a test event for a live key or the reverse) is answered 200 as well and its id is not written down, so sending it again once the cause is gone applies it. Not for people", "responses": {"200": {"description": "Received. It does not say that the event changed something."}, "400": {"description": "The signature or the body is not valid."}, "404": {"description": "Billing is not set up."}, "503": {"description": "The database is busy; Stripe retries."}}}},
             "/api/platform/instances/{id}/billing-portal": {"post": {"operationId": "billingPortal", "summary": "A Stripe customer portal address for the instance's subscription (payment method, invoices, cancel)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": ok(json!({"type": "object", "properties": {"url": {"type": "string"}}}), "The portal address."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
-            "/api/platform/instances/{id}/plan": {"post": {"operationId": "changePlan", "summary": "Move an instance to another plan: the subscription and the AI key follow. Works only while the instance is running with its payments up to date. A dearer plan is invoiced at once, and the change fails if that payment fails. The account's instance count must fit the new plan", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": json_body(json!({"type": "object", "required": ["plan"], "properties": {"plan": {"type": "string", "enum": ["solo", "team", "business"]}}})), "responses": {"200": ok(json!({"$ref": "#/components/schemas/Instance"}), "The instance on its new plan."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
-            "/api/platform/instances/{id}/ai-usage": {"get": {"operationId": "aiUsage", "summary": "What the instance has used of its AI allowance this period, from the llmproxy", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": ok(json!({"type": "object", "properties": {"spend_usd": {"type": "number"}, "cap_usd": {"type": "number"}, "approx_tokens_used": {"type": "integer"}, "approx_tokens_cap": {"type": "integer"}, "resets_at": {"type": ["string", "null"]}}}), "The allowance."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
+            "/api/platform/instances/{id}/plan": {"post": {"operationId": "changePlan", "summary": "Move an instance to another plan: the subscription and the AI key follow. Works only while the instance is running with its payments up to date. While billing is on (the plans reply says billing: true), an instance that has no subscription is refused. A cheaper plan counts at once. A dearer one is invoiced at once and counts when that invoice is paid: when the card needs the person, the instance stays on its plan with pending_plan set and pay_url is the page to pay it on. Choosing the plan the instance is on takes a waiting change back. The account's instance count must fit the new plan", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": json_body(json!({"type": "object", "required": ["plan"], "properties": {"plan": {"type": "string", "enum": ["solo", "team", "business"]}}})), "responses": {"200": to_pay("The instance, on its new plan or waiting for the payment of the change."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
+            "/api/platform/instances/{id}/pay": {"post": {"operationId": "payInstance", "summary": "Where to pay what the instance waits for: the open Checkout page of an instance that was not paid for, a new page when that one is over, or the invoice of a change of plan. A payment that came meanwhile starts the instance and gives no address. Refused while a payment is on its way (a bank debit takes days)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": to_pay("The instance, and the page to pay on."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
+            "/api/platform/instances/{id}/subscribe": {"post": {"operationId": "subscribe", "summary": "Turn a free trial into a plan in place: answers the address of Stripe's payment page, which takes the payment for an hour. The instance and its data stay as they are; its end is cleared when Stripe confirms the payment, and a payment that never comes leaves the trial as it was. Only a running trial, and only where billing is set up (the plans reply says billing: true)", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "requestBody": json_body(json!({"type": "object", "required": ["plan"], "properties": {"plan": {"type": "string", "enum": ["solo", "team", "business"]}}})), "responses": {"200": ok(json!({"type": "object", "properties": {"checkout_url": {"type": "string"}}}), "The address of the payment page."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
+            "/api/platform/instances/{id}/ai-usage": {"get": {"operationId": "aiUsage", "summary": "What the instance has used of this month's AI allowance, from the llmproxy", "security": s.clone(), "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "string"}}], "responses": {"200": ok(json!({"type": "object", "properties": {"spend_usd": {"type": "number"}, "cap_usd": {"type": "number"}, "approx_tokens_used": {"type": "integer"}, "approx_tokens_cap": {"type": "integer"}, "resets_at": {"type": ["string", "null"]}}}), "The allowance."), "400": error_responses()["400"].clone(), "404": error_responses()["404"].clone(), "401": error_responses()["401"].clone()}}},
             "/api/releases": {"get": {"operationId": "releases", "summary": "The published core releases (D63): version, notes, image, min_from and a SHA-256 digest each. Public; instances read it when an administrator checks for updates", "responses": {"200": {"description": "{releases: [...]}"}}}},
             "/api/platform/update/status": {"get": {"operationId": "updateStatus", "summary": "State of an instance's update. Authenticated with the instance's update token (obu_...), which opens nothing else", "security": s.clone(), "responses": {"200": {"description": "state idle|running|succeeded|failed|rolled_back, phase, target, from, image, error, can_rollback."}, "401": error_responses()["401"].clone()}}},
             "/api/platform/update/start": {"post": {"operationId": "updateStart", "summary": "Ask to be moved to a published release. Only a published version can be named (no image field); one request at a time, rate limited", "security": s.clone(), "requestBody": json_body(json!({"type": "object", "required": ["version"], "properties": {"version": {"type": "string"}, "from_version": {"type": "string"}}})), "responses": {"200": {"description": "Started; poll the status."}, "401": error_responses()["401"].clone(), "409": {"description": "An update is already running or the instance already runs this release."}, "429": {"description": "Too many requests."}}}},
@@ -204,9 +215,47 @@ pub fn platform(base: &str) -> J {
         "components": {"securitySchemes": bearer(), "schemas": {"Error": error_schema(), "Instance": instance}}
     });
     if let Some(paths) = doc["paths"].as_object_mut() {
+        paths.extend(account_end(&s));
         declare_503(paths);
     }
     doc
+}
+
+/// The paths of the control plane that end an account (D115).
+fn account_end(security: &J) -> serde_json::Map<String, J> {
+    let gone = ok(
+        json!({"type": "object", "properties": {
+            "deleted": {"type": "boolean", "description": "The account is gone already."},
+            "instances": {"type": "integer", "description": "How many of its instances have to be taken down first."}}}),
+        "Deleted, or on its way.",
+    );
+    let body = |first: &str| {
+        json_body(
+            json!({"type": "object", "required": [first], "properties": {
+            first: {"type": "string"}, "code": {"type": "string"}, "recovery_code": {"type": "string"}}}),
+        )
+    };
+    let answers = json!({"200": gone, "400": error_responses()["400"].clone(), "401": error_responses()["401"].clone(),
+        "429": {"description": "Too many wrong passwords or codes; wait a minute."}});
+    let mut with_google = answers.clone();
+    with_google["404"] = json!({"description": "Continue with Google is not set up."});
+    [
+        (
+            "/api/platform/account/delete",
+            json!({"post": {"operationId": "deleteAccount", "summary": "Delete your account and everything it has, for good: the instances with their data, then the account. Asks for the password again, and for code or recovery_code when two-factor is on. Every session ends at once and nobody can sign in to the account any more; the account itself goes when its last instance is gone, which takes minutes", "security": security, "requestBody": body("password"), "responses": answers}}),
+        ),
+        (
+            "/api/platform/google/confirm",
+            json!({"get": {"operationId": "googleConfirm", "summary": "Continue with Google once more, for a person who is signed in and wants what cannot be taken back. Ends at /app/#google_confirm=<code> (proof for ten minutes that the person was there, and no sign-in) or /app/#google_error=<word>. Makes no account. For a browser, not for a client", "responses": {"303": {"description": "To Google, or to the sign-up app with the word of the failure."}, "400": {"description": "Not a navigation of a browser."}}}}),
+        ),
+        (
+            "/api/platform/google/delete-account",
+            json!({"post": {"operationId": "deleteAccountWithGoogle", "summary": "As deleteAccount, for an account that signs in with Google and has no password: proof is the code of #google_confirm=<code>, sent with the cookie that came with it", "security": security, "requestBody": body("proof"), "responses": with_google}}),
+        ),
+    ]
+    .into_iter()
+    .map(|(path, item)| (path.to_string(), item))
+    .collect()
 }
 
 fn kind_schema(kind: &str, options: Option<&[String]>, to: Option<&str>) -> J {
@@ -725,7 +774,7 @@ pub fn describe_plans(doc: &mut J, commands: &[&str]) {
             "kind": {"type": "string", "enum": ["update", "create", "bulk_create", "delete", "bulk_delete", "action", "other"], "description": "What sort of change it is."},
             "record_id": tn("The record it changes; null for a create or a command without a record."),
             "record_title": tn("The record's title as the person reads it (the model's ui.title, else its name or number); null when there is none or it is not shown."),
-            "proposer": t("The principal that proposed it: {owner}/agent for an agent token."),
+            "proposer": t("The principal that proposed it: {owner}/agent for an agent token, {owner}/assistant for the built-in assistant."),
             "owner": tn("The person the proposing agent acts for."),
             "own_agent": {"type": "boolean", "description": "The proposer is an agent of the person who asks."},
             "created_at": time("When it was proposed; null for a request made before receipts existed (time unknown)."),
@@ -996,6 +1045,39 @@ mod tests {
                     && d["components"]["schemas"][r].is_object()
             );
         }
+    }
+
+    /// `v` with the keys of every object in order, whatever features `serde_json` was built with.
+    fn sorted(v: J) -> J {
+        match v {
+            J::Object(map) => {
+                let mut entries: Vec<(String, J)> = map.into_iter().collect();
+                entries.sort_by(|a, b| a.0.cmp(&b.0));
+                J::Object(entries.into_iter().map(|(k, v)| (k, sorted(v))).collect())
+            }
+            J::Array(items) => J::Array(items.into_iter().map(sorted).collect()),
+            other => other,
+        }
+    }
+
+    /// `control-plane.openapi.json` beside this crate is a copy of the document that `obop platform
+    /// serve` answers, so that a change to it shows in a diff (`docs/ISSUES.md` Z48). The version
+    /// is left out of the copy: it moves with every release.
+    #[test]
+    fn the_committed_document_of_the_control_plane_is_current() {
+        let mut doc = platform("https://control.example.com");
+        doc["info"]["version"] = json!("the version of the control plane");
+        let now = format!("{}\n", serde_json::to_string_pretty(&sorted(doc)).unwrap());
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/control-plane.openapi.json");
+        if std::env::var("OBOP_UPDATE_OPENAPI").is_ok_and(|v| v == "1") {
+            std::fs::write(path, now.as_bytes()).unwrap();
+            return;
+        }
+        let committed = std::fs::read_to_string(path).unwrap_or_default();
+        assert!(
+            committed == now,
+            "{path} is out of date. Refresh it with\n  OBOP_UPDATE_OPENAPI=1 cargo test -p obop-http-openapi the_committed_document_of_the_control_plane\nand commit it."
+        );
     }
 
     /// Every operation of a document, as `(path, method, operation)`.

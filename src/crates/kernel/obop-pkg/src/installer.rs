@@ -7,7 +7,7 @@
 //! installed modules that depend on it. The plan is applied as one operation: if a step fails,
 //! the steps already applied are undone.
 
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, Requirement};
 use crate::marketplace::{Bundled, Listing, Marketplace};
 use crate::migrate;
 use crate::resolve::{self, Plan, StepAction, World};
@@ -263,7 +263,7 @@ fn shown_name(model: &str) -> String {
 /// What a refusal to register a package says to do. The first remedy is the one that works whatever
 /// the table holds: an update cannot remove a model that has records (they would be orphaned), and
 /// the table of a built-in model always has some.
-const REGISTER_REMEDY: &str = "Uninstall the package; its records stay where they are. A new version that renames the model is accepted only while the model holds no records";
+const REGISTER_REMEDY: &str = "Uninstall the package; its records stay where they are. A new version that renames the model is accepted only while the model holds no records. To take the records along: docs/DEPLOY.md, \"When a new version takes a name of yours\"";
 
 /// Why a package is not registered: it declares a model named like a built-in one, or a table of the
 /// program. `device` keeps its own text (the devices of mobile apps, the D64 amendment). Both name
@@ -293,12 +293,23 @@ fn owned_model_refusal(model: &str, owner: &str) -> String {
     )
 }
 
+/// What a package whose id the program has taken is told to do. Its models are named after its id,
+/// so nothing but another id helps, and only a version that still loads the package can read its
+/// records to copy them.
+const ID_REMEDY: &str = "To keep using it, go back to the version of obop that still loads it, install it there under another id, copy its records over, delete the old ones and uninstall this one; then update again (docs/DEPLOY.md, \"When a new version takes a name of yours\")";
+
 /// Why a package is not registered: its id is the id of a module the program has (a built-in module,
-/// or one that the binary registers itself).
+/// or one that the binary registers itself). A new version of obop can bring one, as 0.2.4 brought
+/// `ai` and `files`.
 fn builtin_id_refusal(id: &str) -> String {
     format!(
-        "its id `{id}` is the id of a built-in module, so it is not registered. Its record is untouched; nothing of the built-in module was changed"
+        "its id `{id}` is the id of a built-in module of this version of obop, so it is not registered. Its record and its records are untouched; nothing of the built-in module was changed. {ID_REMEDY}"
     )
+}
+
+/// Why a package is not registered: a package it needs is installed and is not loaded.
+fn needs_not_loaded(dep: &str, why: &str) -> String {
+    format!("it needs the package {dep}, which is not loaded: {why}")
 }
 
 /// Why a package may not take a module id.
@@ -314,7 +325,7 @@ enum IdConflict {
 /// register it.
 fn registered_id_refusal(id: &str) -> String {
     format!(
-        "its id `{id}` is the id of a module that is registered and is not a package, so it is not registered. Its record is untouched; nothing of that module was changed"
+        "its id `{id}` is the id of a module that is registered and is not a package, so it is not registered. Its record and its records are untouched; nothing of that module was changed. {ID_REMEDY}"
     )
 }
 
@@ -738,7 +749,60 @@ impl Installer {
         deps.iter().find_map(|dep| {
             let other = stored.get(dep)?;
             self.switched_off_in(other, stored, seen)
-                .map(|why| format!("it needs the package {dep}, which is not loaded: {why}"))
+                .map(|why| needs_not_loaded(dep, &why))
+        })
+    }
+
+    /// Whether `m`, which names the id `r.id` as a dependency, means the stored package `other` of
+    /// that id and not the module of the program that has the id now: the program's module does not
+    /// meet the requirement, or a field of `m` points at a model the package declares.
+    fn means_the_package(&self, m: &Manifest, r: &Requirement, other: &Manifest) -> bool {
+        let program = self
+            .builtin
+            .iter()
+            .find(|b| b.id == r.id)
+            .map(|b| Version::parse(&b.meta.version).unwrap_or_else(|_| self.core_version()));
+        !program.is_some_and(|v| r.req.matches(&v))
+            || m.model
+                .iter()
+                .flat_map(|x| &x.field)
+                .filter_map(|f| f.to.as_deref())
+                .any(|to| other.model.iter().any(|x| x.name == to))
+    }
+
+    /// Why a package may not be registered because of a package it needs: that one is installed and
+    /// this version of obop never loads it, because the program has taken its id or the name of one
+    /// of its models (or it needs such a package itself). Loaded all the same, the package would
+    /// point at the records and commands of something that is not there, or at the module that has
+    /// the name now. `None` when every package it needs can load; a dependency that this installer
+    /// has registered is asked nothing, so the order of a load or an update does not matter.
+    fn needs_refused(&self, m: &Manifest, seen: &mut BTreeSet<String>) -> Option<String> {
+        if !seen.insert(m.module.id.clone()) {
+            return None;
+        }
+        m.requirements().iter().find_map(|r| {
+            if self.is_ours(&r.id) {
+                return None;
+            }
+            let stored = self.backend.get(TABLE, &r.id).ok().flatten()?;
+            let other = Self::installed_manifest(&r.id, &stored)?;
+            let why = if self.reserves_id(&r.id) {
+                if !self.means_the_package(m, r, &other) {
+                    return None;
+                }
+                format!(
+                    "a built-in module of this version of obop has the id `{}`",
+                    r.id
+                )
+            } else if let Some(x) = other.model.iter().find(|x| self.is_reserved(&x.name)) {
+                format!(
+                    "this version of obop has taken the name of its model `{}`",
+                    shown_name(&x.name)
+                )
+            } else {
+                self.needs_refused(&other, seen)?
+            };
+            Some(needs_not_loaded(&r.id, &why))
         })
     }
 
@@ -748,10 +812,16 @@ impl Installer {
     /// sync gives it only the packages whose record changed; a package that needs a package that
     /// changed was not given, so it stayed registered when its dependency stopped loading (it
     /// needs the module now) and stayed away when its dependency started to (it does not need the
-    /// module now). The answer depends only on what is stored, so one pass is enough, and a build
-    /// with no module that is off does nothing here.
+    /// module now). The answer depends only on what is stored, so one pass is enough. The same
+    /// holds for a package that was held back because one it needs is refused (`needs_refused`). A
+    /// build with no module that is off, over a store where nothing is held back, does nothing here.
     pub(crate) fn settle_switched_off(&self, d: &Dispatcher) {
-        if self.kept_ids.is_empty() {
+        let nothing_held = self
+            .held_off
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_empty();
+        if self.kept_ids.is_empty() && nothing_held {
             return;
         }
         let stored = self.stored();
@@ -761,7 +831,9 @@ impl Installer {
             .collect();
         for (id, f) in &stored {
             let Some(m) = manifests.get(id) else { continue };
-            let why = self.switched_off_in(m, &manifests, &mut BTreeSet::new());
+            let why = self
+                .switched_off_in(m, &manifests, &mut BTreeSet::new())
+                .or_else(|| self.needs_refused(m, &mut BTreeSet::new()));
             match (self.is_ours(id), why) {
                 (true, Some(why)) => {
                     self.unregister(d, id);
@@ -825,8 +897,12 @@ impl Installer {
         // needs one that does (D98 C3), is not registered, by any route: the load at start, the
         // sync with another process (which may have the module on) and the restore after a failed
         // upgrade or a rollback all come through here. Its record and data stay, and it loads
-        // again when the module is switched on.
-        if let Some(why) = self.needs_switched_off(m) {
+        // again when the module is switched on. The same for a package that needs one which this
+        // version of obop does not load, because it has taken that one's id or a model name.
+        if let Some(why) = self
+            .needs_switched_off(m)
+            .or_else(|| self.needs_refused(m, &mut BTreeSet::new()))
+        {
             self.held_off
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -1906,6 +1982,27 @@ impl Installer {
         Ok(resolve::uninstall_blocker(&installed, id))
     }
 
+    /// The installed packages that need the stored package `id`, whose id a module of the program
+    /// has, and not that module (`means_the_package`).
+    fn needed_as_package(&self, id: &str, stored: &[(String, Fields)]) -> Vec<String> {
+        let packages: Vec<Manifest> = stored
+            .iter()
+            .filter_map(|(k, f)| Self::installed_manifest(k, f))
+            .collect();
+        let Some(own) = packages.iter().find(|m| m.module.id == id) else {
+            return Vec::new();
+        };
+        packages
+            .iter()
+            .filter(|m| {
+                m.requirements()
+                    .iter()
+                    .any(|r| r.id == id && self.means_the_package(m, r, own))
+            })
+            .map(|m| m.module.id.clone())
+            .collect()
+    }
+
     /// Remove a package. Its commands disappear at once; its records stay in the database, so a
     /// reinstall brings them back. Refused while another installed package depends on it.
     pub fn uninstall(&self, id: &str) -> Result<(), String> {
@@ -1919,7 +2016,17 @@ impl Installer {
             // load refuses it and `register` never made it ours), only a leftover of a package
             // stored before the id was taken or written around the installer: it can be removed,
             // and nothing is unregistered (the module is not the record's). With no record there
-            // is only the module, and that is not for an uninstall.
+            // is only the module, and that is not for an uninstall. As for every package, the ones
+            // that need it go first: they were held back with it, and without its record they
+            // would be loaded against the module that has the id now.
+            let stored = self.backend.list(TABLE)?;
+            let needed_by = self.needed_as_package(id, &stored);
+            if !needed_by.is_empty() {
+                return Err(format!(
+                    "{id} is required by {}; uninstall those first",
+                    needed_by.join(", ")
+                ));
+            }
             if !self.backend.delete(TABLE, id)? {
                 return Err(format!("{id} is a built-in module"));
             }
@@ -3104,7 +3211,7 @@ pub fn admin_module() -> Module {
                     f("user", "The account the event is about"),
                     f(
                         "kind",
-                        "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_turn, file_place_used, files_moved",
+                        "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_configured, ai_turn, file_place_used, files_moved",
                     ),
                     f(
                         "actor",
@@ -4206,6 +4313,217 @@ write_group = "gadget.manager"
             .store(0, std::sync::atomic::Ordering::Release);
         inst.sync_modules();
         assert!(!d.has_model("device"));
+    }
+
+    /// The stored record of a package, as the installer writes it.
+    fn stored_package(manifest: &str, version: &str) -> Fields {
+        [
+            ("manifest".to_string(), J::from(manifest)),
+            ("version".to_string(), J::from(version)),
+            ("source".to_string(), J::from("upload")),
+            ("installed_by".to_string(), J::from("root")),
+            ("installed_at".to_string(), J::from(1_700_000_000_u64)),
+        ]
+        .into_iter()
+        .collect()
+    }
+
+    /// A package of one model; `needs` is its dependencies and `points` the target of a reference.
+    fn small_package(id: &str, model: &str, needs: &str, points: Option<&str>) -> String {
+        let field = points.map_or(String::new(), |to| {
+            format!(
+                "
+  [[model.field]]
+  name = \"about\"
+  description = \"What it is about\"
+  class = \"none\"
+  kind = \"ref\"
+  to = \"{to}\"
+"
+            )
+        });
+        format!(
+            "[module]
+id = \"{id}\"
+version = \"0.1.0\"
+name = \"{id}\"
+description = \"d\"
+requires_core = \"^0.2\"
+
+[module.dependencies]
+{needs}
+
+[[model]]
+name = \"{model}\"
+description = \"m\"
+read_group = \"{id}.user\"
+write_group = \"{id}.user\"
+
+  [[model.field]]
+  name = \"title\"
+  description = \"t\"
+  class = \"none\"
+{field}"
+        )
+    }
+
+    /// An installer whose program has a module called `ai` with the model `ai_session` (what 0.2.4
+    /// brought), over a store that holds `packages`.
+    fn after_the_name_was_taken(
+        store: &Store,
+        packages: &[(&str, String)],
+    ) -> (Arc<Dispatcher>, Arc<Installer>) {
+        for (id, text) in packages {
+            store
+                .backend()
+                .insert(TABLE, id, &stored_package(text, "0.1.0"))
+                .unwrap();
+        }
+        let d = Arc::new(Dispatcher::new());
+        let ai = Module {
+            id: "ai".into(),
+            name: "AI assistant".into(),
+            meta: ModuleMeta {
+                version: "0.2.4".into(),
+                ..Default::default()
+            },
+            models: vec![ModelDef {
+                name: "ai_session",
+                description: "A chat",
+                read_group: "*",
+                write_group: "*",
+                access: None,
+                fields: vec![],
+                commands: vec![],
+                ext: Default::default(),
+            }],
+            ..Default::default()
+        };
+        let inst = Installer::new(
+            store.clone(),
+            &d,
+            vec![admin_module(), ai],
+            Arc::new(Bundled),
+        );
+        register_admin(&d, &inst);
+        (d, inst)
+    }
+
+    /// Z42: an update brings a built-in module whose id a package of the instance has (0.2.4
+    /// brought `ai`). The package is not loaded, its record and rows stay, and the reason says
+    /// what to do: another id, on the version that still loads it.
+    #[test]
+    fn a_package_whose_id_a_new_version_took_is_not_loaded_and_is_told_the_way_out() {
+        let store = Store::new();
+        let (d, inst) = after_the_name_was_taken(
+            &store,
+            &[("ai", small_package("ai", "ai_animal", "", None))],
+        );
+        let failed = inst.load_installed();
+        assert_eq!(failed.len(), 1, "{failed:?}");
+        assert!(!d.has_model("ai_animal"), "nothing of it is registered");
+        let why = &failed[0].1;
+        for part in [
+            "the id of a built-in module of this version",
+            "records are untouched",
+            "go back to the version of obop that still loads it",
+            "under another id",
+            "copy its records",
+            "docs/DEPLOY.md, \"When a new version takes a name of yours\"",
+        ] {
+            assert!(why.contains(part), "{part:?} is missing: {why}");
+        }
+        assert_eq!(not_loaded_rows(&d)[0]["reason"], J::from(why.as_str()));
+        // With its records copied, the leftover goes and the built-in module stays.
+        inst.uninstall("ai").unwrap();
+        assert!(not_loaded_rows(&d).is_empty());
+        assert!(inst.uninstall("ai").unwrap_err().contains("built-in"));
+    }
+
+    /// Z42: a package that needs one which this version does not load is held back too, whether the
+    /// dependency lost its id or the name of a model, at any depth, and in any order of the store.
+    /// Loaded, it would point at the built-in module that has the name now.
+    #[test]
+    fn a_package_that_needs_one_that_is_not_loaded_is_held_back_and_says_why() {
+        let packages = [
+            // Stored before what it needs, as after an update that added the dependency.
+            (
+                "vet",
+                small_package("vet", "vet_bill", "stable = \"^0.1\"", None),
+            ),
+            ("ai", small_package("ai", "ai_animal", "", None)),
+            (
+                "stable",
+                small_package("stable", "stable_box", "ai = \"^0.1\"", Some("ai_animal")),
+            ),
+            // Any version would do, but it points at a model of the package.
+            (
+                "feed",
+                small_package("feed", "feed_plan", "ai = \">=0.1\"", Some("ai_animal")),
+            ),
+            (
+                "ai_session",
+                small_package("ai_session", "ai_session", "", None),
+            ),
+            (
+                "notes",
+                small_package("notes", "notes_page", "ai_session = \"*\"", None),
+            ),
+            // It means the built-in module, and it has nothing to do with the leftover.
+            (
+                "helper",
+                small_package("helper", "helper_rule", "ai = \"^0.2\"", None),
+            ),
+        ];
+        let store = Store::new();
+        let (d, inst) = after_the_name_was_taken(&store, &packages);
+        let failed: BTreeMap<String, String> = inst.load_installed().into_iter().collect();
+        assert_eq!(
+            failed.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["ai", "ai_session", "feed", "notes", "stable", "vet"],
+            "{failed:?}"
+        );
+        assert!(d.has_model("helper_rule"));
+        for m in ["stable_box", "feed_plan", "notes_page", "vet_bill"] {
+            assert!(!d.has_model(m), "{m} is loaded");
+        }
+        assert!(
+            failed["stable"].contains("it needs the package ai, which is not loaded: a built-in module of this version of obop has the id `ai`"),
+            "{failed:?}"
+        );
+        assert!(
+            failed["feed"].contains("needs the package ai,"),
+            "{failed:?}"
+        );
+        assert!(
+            failed["notes"].contains("needs the package ai_session, which is not loaded: this version of obop has taken the name of its model `ai_session`"),
+            "{failed:?}"
+        );
+        assert!(
+            failed["vet"].contains(
+                "needs the package stable, which is not loaded: it needs the package ai,"
+            ),
+            "{failed:?}"
+        );
+        assert_eq!(not_loaded_rows(&d).len(), 6);
+
+        // The leftover cannot be pulled away from under them: they would load against the
+        // built-in module at the next start.
+        let e = inst.uninstall("ai").unwrap_err();
+        assert!(
+            e.contains("ai is required by") && e.contains("stable"),
+            "{e}"
+        );
+        assert!(!e.contains("helper"), "{e}");
+        for id in ["vet", "stable", "feed"] {
+            inst.uninstall(id).unwrap();
+        }
+        inst.uninstall("ai").unwrap();
+        assert!(
+            d.has_model("helper_rule"),
+            "the one that means the module stays"
+        );
+        assert_eq!(not_loaded_rows(&d).len(), 2);
     }
 
     fn not_loaded_rows(d: &Dispatcher) -> Vec<serde_json::Value> {

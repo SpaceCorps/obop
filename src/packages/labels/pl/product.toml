@@ -4,6 +4,7 @@ summary = "Produkty i usługi z cenami i kosztem, wspólne dla sprzedaży, faktu
 
 [labels.pl.model.product]
 name = "Produkt"
+plural = "Produkty"
 description = "Towar lub usługa sprzedawana przez firmę"
 
 [labels.pl.model.product.field.name]
@@ -12,16 +13,16 @@ description = "Nazwa produktu"
 
 [labels.pl.model.product.field.sku]
 label = "SKU"
-description = "Jednostka magazynowa (SKU); dwa produkty nie mogą mieć tej samej"
+description = "Kod SKU, czyli symbol towaru w magazynie; dwa produkty nie mogą mieć tego samego"
 
 [labels.pl.model.product.field.list_price_minor]
-label = "Cena katalogowa"
-description = "Cena katalogowa w jednostkach podrzędnych waluty"
+label = "Cena sprzedaży"
+description = "Cena katalogowa w najmniejszych jednostkach waluty"
 
 [labels.pl.model.product.field.cost_minor]
 label = "Koszt"
-description = "Koszt jednostkowy w jednostkach podrzędnych waluty"
+description = "Koszt jednostkowy w najmniejszych jednostkach waluty"
 
 [labels.pl.model.product.field.image]
-label = "Obraz"
+label = "Zdjęcie"
 description = "Zdjęcie produktu (PNG, JPEG, WebP lub GIF, do 5 MiB)"

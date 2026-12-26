@@ -15,6 +15,7 @@ obop is below version 1.0. This page separates what runs today from what the pla
 - **Apps:** six built-in apps with a page (Contacts, Products, CRM, Sales, Invoicing, Connectors) and 24 declarative packages bundled in the marketplace (22 of them have a page in the [list of apps](/apps/)), installable and removable at runtime.
 - **Users:** Argon2id passwords, sessions, scoped agent tokens, two-factor sign-in (authenticator app or passkey).
 - **Web app:** generated screens: launcher, list, board, record panel, Customize (theme, apps, module builder), light and dark themes.
+- **AI assistant:** a chat in the back office that answers from your records and creates or changes them, on one of four levels of how much it may do alone; it never approves its own changes. It needs a model key from you. It has been tested with a script in place of the model, not yet with a real one. See [The AI assistant](/assistant/).
 - **Control plane:** `obop platform serve`, where people sign up and create instances with their own database, locally or on Sliplane. SpaceCorps runs one at obop.dev for a free trial (an instance for a limited time, no card, not for real data); paid hosting is not offered yet.
 - **This website:** multi-page, static, with Markdown copies of every page. The interface and the main pages are available in seven languages (machine-drafted); other pages show the English text.
 - **Languages of the web app:** English, German, French, Polish, Finnish, Swedish and Spanish. The six translations are machine-drafted.
@@ -30,7 +31,7 @@ obop is below version 1.0. This page separates what runs today from what the pla
 ## Not built yet
 
 - **Code tiers** for modules: CEL expressions, WebAssembly components, remote apps. Until then a package can use only the small built-in expression language for computed fields, checks on actions and conditions on effects; it runs no code of its own and cannot declare calls to other systems.
-- **Agent token management:** a screen, listing, expiry and revocation of single agent tokens. Today an agent token never expires, and it stops working when its owner is disabled or offboarded. An app connected through the browser sign-in can be revoked under Customize, Security, Connected apps.
+- **An end date that you can set on an agent token,** and a way for an administrator to revoke another person's token. Today an agent token ends by itself only on an account linked to a Microsoft sign-in, after 90 days; its owner can revoke it under Customize, Security, Agent tokens, and it stops working when its owner is disabled or offboarded.
 - **An audit trail of changes to business records.** A security log of events such as account, sign-in, security-setting and module events exists; no change history is switched on for any model yet.
 - **Row rules in most apps.** A few apps have them; the others show every record to everyone who can read the model.
 - **Single sign-on** other than Microsoft Entra. Entra sign-in is built and has been tried only against a stand-in.
@@ -39,7 +40,7 @@ obop is below version 1.0. This page separates what runs today from what the pla
 - **Country packs** (tax, e-invoicing, charts of accounts) and the e-invoicing formats the plan names. The only bundled country package today is the experimental Accounting Sweden (voucher series, VAT codes and a VAT report; nothing in it has been checked against Skatteverket). Germany is the first country and the only one the owner has decided; France second and Poland third are proposals.
 - **Importers** for other systems such as Odoo, QuickBooks, Xero and ERPNext. A generic CSV import (`obop import` and the Import dialog) and a SIE file import for accounting exist.
 - **A paid hosted service.** The free trial exists (see the control plane above). Paid hosting is not offered yet; its plans and prices are proposals. A sandbox with sample data only, planned for the public beta, is still a proposal.
-- **Billing.** Nothing is charged. The one planned paid service is dedicated hosting; it is not offered yet.
+- **Billing.** Nothing is charged. The one planned paid service is dedicated hosting; it is not offered yet. Hosted plans that include an AI allowance are a proposal: not decided, not offered and not charged; see [Pricing](/pricing/).
 
 ## The plan in waves
 

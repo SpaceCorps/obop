@@ -15,7 +15,7 @@ label = "Namn"
 description = "Vad platsen heter"
 
 [labels.sv.model.file_place.field.kind]
-label = "Slag"
+label = "Typ"
 description = "Vad platsen är"
 
 [labels.sv.model.file_place.field.kind.options]

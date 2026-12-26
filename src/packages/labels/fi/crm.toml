@@ -1,9 +1,10 @@
 [labels.fi.module]
 name = "CRM"
-summary = "Liidit ja myyntimahdollisuudet putkessa ensimmäisestä yhteydenotosta voittoon tai häviöön."
+summary = "Liidit ja myyntimahdollisuudet ensimmäisestä yhteydenotosta voitettuun tai hävittyyn kauppaan."
 
 [labels.fi.model.lead]
 name = "Liidi"
+plural = "Liidit"
 description = "Mahdollinen kauppa yhteyshenkilön kanssa"
 
 [labels.fi.model.lead.field.title]
@@ -19,20 +20,20 @@ label = "Yhteyshenkilön sähköposti"
 description = "Yhteyshenkilön sähköpostiosoite"
 
 [labels.fi.model.lead.field.expected_revenue_minor]
-label = "Odotettu tuotto"
-description = "Odotettu tuotto valuutan pienimmässä yksikössä"
+label = "Odotettu myynti"
+description = "Odotettu myynti valuutan pienimmässä yksikössä"
 
 [labels.fi.model.lead.field.party_id]
 label = "Asiakas"
-description = "Asiakas: yhteystieto, jolle liidistä tehty tarjous laaditaan"
+description = "Asiakas: yhteystieto, jolle liidistä tehtävä tarjous osoitetaan"
 
 [labels.fi.model.lead.field.expected_close]
-label = "Arvioitu päättyminen"
-description = "Päivä, jona kaupan odotetaan toteutuvan (VVVV-KK-PP)"
+label = "Arvioitu päätöspäivä"
+description = "Päivä, jona kaupan odotetaan ratkeavan (VVVV-KK-PP)"
 
 [labels.fi.model.lead.field.lost_reason]
-label = "Menetyksen syy"
-description = "Miksi myyntimahdollisuus menetettiin"
+label = "Häviön syy"
+description = "Miksi kauppa hävittiin"
 
 [labels.fi.model.lead.field.stage]
 label = "Vaihe"
@@ -57,12 +58,12 @@ done = "Merkitty voitetuksi"
 [labels.fi.model.lead.action.mark_lost]
 label = "Merkitse hävityksi"
 description = "Siirrä liidi hävittyyn vaiheeseen"
-confirm = "Merkitäänkö tämä liidi menetetyksi?"
-done = "Merkitty menetetyksi"
+confirm = "Merkitäänkö tämä liidi hävityksi?"
+done = "Merkitty hävityksi"
 
 [labels.fi.model.lead.action.reopen]
 label = "Avaa uudelleen"
 description = "Siirrä liidi takaisin uuteen vaiheeseen"
 
 [labels.fi.model.lead.section.why_it_was_lost]
-label = "Miksi se menetettiin"
+label = "Miksi kauppa hävittiin"

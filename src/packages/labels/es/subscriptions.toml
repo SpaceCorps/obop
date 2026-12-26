@@ -1,7 +1,7 @@
 [labels.es.module]
 name = "Suscripciones"
-description = "Planes recurrentes y suscripciones de clientes con un flujo de prueba, activa, vencida y cancelada. Registra la fecha de la próxima factura; no crea facturas por sí sola."
-summary = "Planes recurrentes y suscripciones de clientes con un flujo de prueba, activa, vencida y cancelada."
+description = "Planes recurrentes y suscripciones de clientes con los estados en prueba, activa, impagada y cancelada. Registra la fecha de la próxima factura; no crea facturas por sí solo."
+summary = "Planes recurrentes y suscripciones de clientes con los estados en prueba, activa, impagada y cancelada."
 
 [labels.es.model.subscriptions_plan]
 name = "Plan"
@@ -27,7 +27,7 @@ yearly = "Anual"
 
 [labels.es.model.subscriptions_plan.field.price]
 label = "Precio"
-description = "Precio estándar por intervalo de facturación (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Precio estándar por periodo de facturación (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.subscriptions_plan.field.trial_days]
 label = "Días de prueba"
@@ -43,7 +43,7 @@ plural = "Suscripciones"
 description = "La suscripción recurrente de un cliente a un plan"
 
 [labels.es.model.subscriptions_subscription.guard]
-message = "Una suscripción cancelada no se puede modificar. Inicie una suscripción nueva en su lugar."
+message = "Una suscripción cancelada no se puede modificar. Inicia una suscripción nueva."
 
 [labels.es.model.subscriptions_subscription.field.customer_id]
 label = "Cliente"
@@ -54,27 +54,27 @@ label = "Plan"
 description = "El plan al que se suscribió"
 
 [labels.es.model.subscriptions_subscription.field.started_on]
-label = "Fecha de comienzo"
-description = "Fecha en que empezó la suscripción (YYYY-MM-DD)"
+label = "Fecha de inicio"
+description = "Fecha en que empezó la suscripción (AAAA-MM-DD)"
 
 [labels.es.model.subscriptions_subscription.field.trial_ends_on]
 label = "Fin del periodo de prueba"
-description = "Fecha en que termina la prueba gratuita (YYYY-MM-DD)"
+description = "Fecha en que termina la prueba gratuita (AAAA-MM-DD)"
 
 [labels.es.model.subscriptions_subscription.field.next_invoice_on]
 label = "Fecha de la próxima factura"
-description = "Fecha en que vence la próxima factura (YYYY-MM-DD), introducida a mano: aún no se crea ninguna factura desde una suscripción, créela en Facturación"
+description = "Fecha en que toca la próxima factura (AAAA-MM-DD), introducida a mano: aún no se crea ninguna factura a partir de una suscripción, así que créala en Facturación"
 
 [labels.es.model.subscriptions_subscription.field.recurring_amount]
 label = "Importe recurrente"
-description = "Importe facturado en cada intervalo tras los descuentos (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Importe facturado en cada periodo tras los descuentos (en la unidad mínima de la moneda, por ejemplo céntimos); si no se indica otro, el precio del plan"
 
 [labels.es.model.subscriptions_subscription.field.currency]
 label = "Moneda"
-description = "Código de moneda ISO 4217, por ejemplo EUR"
+description = "Código de moneda ISO 4217, por ejemplo EUR; si no se indica otra, la moneda de la instancia"
 
 [labels.es.model.subscriptions_subscription.field.seats]
-label = "Plazas"
+label = "Licencias"
 description = "Número de licencias o usuarios incluidos"
 
 [labels.es.model.subscriptions_subscription.field.cancel_reason]
@@ -83,25 +83,25 @@ description = "Motivo por el que el cliente canceló"
 
 [labels.es.model.subscriptions_subscription.field.state]
 label = "Estado"
-description = "Estado de la suscripción: prueba, activa, vencida, cancelada"
+description = "Estado de la suscripción: en prueba, activa, impagada, cancelada"
 
 [labels.es.model.subscriptions_subscription.field.state.options]
-trial = "Prueba"
-active = "Activo"
-past_due = "Vencido"
-cancelled = "Cancelado"
+trial = "En prueba"
+active = "Activa"
+past_due = "Impagada"
+cancelled = "Cancelada"
 
 [labels.es.model.subscriptions_subscription.action.activate]
 label = "Activar"
 description = "Empezar a facturar al terminar la prueba"
 
 [labels.es.model.subscriptions_subscription.action.mark_past_due]
-label = "Marcar como vencido"
+label = "Marcar como impagada"
 description = "Marcar una suscripción activa cuyo pago ha fallado"
 
 [labels.es.model.subscriptions_subscription.action.recover]
-label = "Recuperar"
-description = "Devolver a activa una suscripción vencida tras el pago"
+label = "Reactivar"
+description = "Reactivar una suscripción impagada tras el pago"
 
 [labels.es.model.subscriptions_subscription.action.cancel_trial]
 label = "Cancelar prueba"
@@ -115,7 +115,7 @@ confirm = "¿Cancelar esta suscripción? Después ya no se podrá modificar."
 
 [labels.es.model.subscriptions_subscription.action.cancel_overdue]
 label = "Cancelar por impago"
-description = "Cancelar una suscripción vencida"
+description = "Cancelar una suscripción impagada"
 confirm = "¿Cancelar esta suscripción? Después ya no se podrá modificar."
 
 [labels.es.model.subscriptions_subscription.section.billing]
@@ -128,4 +128,4 @@ label = "Cancelación"
 label = "La prueba termina esta semana"
 
 [labels.es.model.subscriptions_subscription.filter.invoice_due]
-label = "Factura pendiente"
+label = "Por facturar"

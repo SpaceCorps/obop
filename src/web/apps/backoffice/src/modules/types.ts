@@ -125,6 +125,8 @@ export type Row = {
   uninstallable?: boolean;
   uninstall_blockers?: Blocker[];
   warnings?: string[];
+  /** An installed package whose id a built-in module has taken (D121): `markTaken` sets it. */
+  taken?: boolean;
   /** Marketplace rows only. */
   installed?: boolean;
   installed_version?: string | null;

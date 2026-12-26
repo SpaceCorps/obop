@@ -1,69 +1,69 @@
 [labels.es.module]
 name = "Planificación"
-description = "Turnos de empleados, con funciones y plantillas de turno. Una plantilla solo guarda un nombre, una función y unas horas: ninguna acción crea turnos a partir de ella. Un turno tiene un día y un inicio y un fin en minutos desde la medianoche (de 0 a 1439; 540 son las 09:00). Un turno sin empleado es un turno abierto. Flujo: abierto, publicado, confirmado por el empleado. Requiere Recursos humanos."
-summary = "Turnos de empleados con funciones y plantillas de turno; los turnos abiertos se publican y se confirman."
+description = "Turnos de empleados, con puestos y plantillas de turno. Una plantilla solo guarda un nombre, un puesto y unas horas: ninguna acción crea turnos a partir de ella. Un turno tiene un día y un inicio y un fin en minutos desde la medianoche (de 0 a 1439; 540 son las 09:00). Un turno sin empleado es un turno libre. Flujo: sin publicar, publicado, confirmado por el empleado. Requiere Recursos humanos."
+summary = "Turnos de empleados con puestos y plantillas de turno; los turnos se publican y se confirman."
 
 [labels.es.model.planning_role]
-name = "Rol"
-plural = "Roles"
-description = "Una función para la que se planifica un turno, por ejemplo cajero o electricista"
+name = "Puesto"
+plural = "Puestos"
+description = "Un puesto para el que se planifica un turno, por ejemplo cajero o electricista"
 
 [labels.es.model.planning_role.field.name]
 label = "Nombre"
-description = "Nombre de la función"
+description = "Nombre del puesto"
 
 [labels.es.model.planning_role.field.note]
 label = "Nota"
-description = "En qué consiste la función"
+description = "En qué consiste el puesto"
 
 [labels.es.model.planning_template]
 name = "Plantilla"
 plural = "Plantillas"
-description = "Un patrón de turno con nombre, función y horas de inicio y fin; ninguna acción crea turnos a partir de él"
+description = "Un patrón de turno con nombre, puesto y horas de inicio y fin; ninguna acción crea turnos a partir de él"
 
 [labels.es.model.planning_template.field.name]
 label = "Nombre"
 description = "Nombre de la plantilla, por ejemplo Turno de mañana"
 
 [labels.es.model.planning_template.field.role_id]
-label = "Rol"
-description = "La función a la que corresponde la plantilla"
+label = "Puesto"
+description = "El puesto al que corresponde la plantilla"
 
 [labels.es.model.planning_template.field.start_minute]
-label = "Minuto de inicio"
+label = "Hora de inicio"
 description = "Inicio en minutos desde la medianoche (540 son las 09:00)"
 
 [labels.es.model.planning_template.field.end_minute]
-label = "Minuto de fin"
+label = "Hora de fin"
 description = "Fin en minutos desde la medianoche (1020 son las 17:00)"
 
 [labels.es.model.planning_shift]
 name = "Turno"
 plural = "Turnos"
-description = "Un tramo de trabajo en un día para una función, asignado opcionalmente a un empleado"
+description = "Un tramo de trabajo en un día para un puesto, que se puede asignar a un empleado"
 
 [labels.es.model.planning_shift.field.name]
 label = "Nombre"
 description = "Título breve, por ejemplo Turno de apertura"
 
 [labels.es.model.planning_shift.field.role_id]
-label = "Rol"
-description = "La función necesaria"
+label = "Puesto"
+description = "El puesto que hay que cubrir"
 
 [labels.es.model.planning_shift.field.employee_id]
 label = "Empleado"
-description = "Empleado al que se asigna el turno; vacío para un turno abierto"
+description = "Empleado al que se asigna el turno; vacío si es un turno libre"
 
 [labels.es.model.planning_shift.field.work_date]
 label = "Fecha de trabajo"
-description = "Día del turno (YYYY-MM-DD)"
+description = "Día del turno (AAAA-MM-DD)"
 
 [labels.es.model.planning_shift.field.start_minute]
-label = "Minuto de inicio"
+label = "Hora de inicio"
 description = "Inicio en minutos desde la medianoche, de 0 a 1439 (540 son las 09:00)"
 
 [labels.es.model.planning_shift.field.end_minute]
-label = "Minuto de fin"
+label = "Hora de fin"
 description = "Fin en minutos desde la medianoche, de 0 a 1439 (1020 son las 17:00)"
 
 [labels.es.model.planning_shift.field.note]
@@ -72,7 +72,7 @@ description = "Instrucciones para quien trabaje el turno"
 
 [labels.es.model.planning_shift.field.state]
 label = "Estado"
-description = "Estado del turno: abierto, publicado, confirmado"
+description = "Estado del turno: sin publicar, publicado, confirmado"
 
 [labels.es.model.planning_shift.field.state.options]
 open = "Sin publicar"
@@ -81,23 +81,23 @@ confirmed = "Confirmado"
 
 [labels.es.model.planning_shift.action.publish]
 label = "Publicar"
-description = "Publicar el turno al empleado asignado, o a todos si está abierto"
-done = "Publicado"
+description = "Publicar el turno para el empleado asignado o, si está libre, para todos"
+done = "Turno publicado"
 
 [labels.es.model.planning_shift.action.unpublish]
 label = "Despublicar"
-description = "Devolver un turno publicado a abierto"
+description = "Volver a dejar sin publicar un turno publicado"
 
 [labels.es.model.planning_shift.action.confirm]
 label = "Confirmar"
 description = "El empleado confirma que trabajará el turno"
-done = "Confirmado"
+done = "Turno confirmado"
 
 [labels.es.model.planning_shift.rule.ends_after_start]
-message = "El turno termina antes de empezar: indique una hora de fin posterior al inicio"
+message = "El turno termina antes de empezar: indica una hora de fin posterior a la de inicio"
 
 [labels.es.model.planning_shift.rule.no_double_shift]
-message = "El empleado ya tiene un turno a esa hora: elija otra hora u otro empleado"
+message = "El empleado ya tiene un turno a esa hora: elige otra hora u otro empleado"
 
 [labels.es.model.planning_shift.filter.open_shifts]
 label = "Turnos libres"

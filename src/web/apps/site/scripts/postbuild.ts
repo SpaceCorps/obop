@@ -18,7 +18,17 @@ import { FEED_PATH, isPost, rssFeed, type Post } from "./lib/blog.ts";
 import { loadChangelog } from "./lib/changelog.ts";
 import { appleTouchIcon, cardSvg, renderPng } from "./lib/og.ts";
 import { OPENAPI_PATH, publishOpenApi } from "./lib/openapi.ts";
-import { DIST, GEN, GITHUB, REPO_ROOT, SITE_ROOT, SITE_URL, SRC } from "./lib/paths.ts";
+import {
+  DIST,
+  GEN,
+  GITHUB,
+  REPO_ROOT,
+  SIGN_UP,
+  SITE_ROOT,
+  SITE_URL,
+  SRC,
+  leadsToSignUp,
+} from "./lib/paths.ts";
 
 function write(rel: string, content: string | Buffer) {
   const file = join(DIST, rel);
@@ -128,6 +138,15 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
 
   // 2. Markdown mirrors (made by assemble.ts) next to every page.
   cpSync(join(GEN, "mirror"), DIST, { recursive: true });
+
+  // 2a. Without a sign-up app (OBOP_SITE_SIGNUP=0) no page may lead to it: a visitor would meet a 404.
+  if (!SIGN_UP) {
+    const lost = readdirSync(DIST, { recursive: true, encoding: "utf8" }).filter(
+      (f) => /\.(html|md)$/.test(f) && leadsToSignUp(readFileSync(join(DIST, f), "utf8")),
+    );
+    if (lost.length)
+      throw new Error(`OBOP_SITE_SIGNUP=0, but these pages link to /app/: ${lost.join(", ")}`);
+  }
 
   // 2b. The canonical page of every Markdown mirror, for the server's Link header
   // (deploy/site.nginx.conf): a mirror is a copy of its page and must not be indexed beside it. It is
@@ -296,6 +315,7 @@ export async function postbuild(records: PageRecord[]): Promise<void> {
     ...DOCS_NAV.flatMap((g) => section(groupTitle[g.group]!, g.pages)),
     ...section("Product", [
       "/platform/",
+      "/assistant/",
       "/marketplace/",
       "/pricing/",
       "/apps/",

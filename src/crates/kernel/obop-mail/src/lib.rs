@@ -389,8 +389,19 @@ impl Mail {
             .ok_or_else(|| format!("no template {key} in {language} or en"))
     }
 
+    /// May this instance send mail (D117)? Asked before a message is stored, so that the person
+    /// who sends it is told, and nothing waits in the queue to fail later. The log-only sink
+    /// reaches nobody and stays usable. The outbound client refuses in any case.
+    fn may_send(&self) -> Result<(), String> {
+        match self.rt.egress.outbound().refusal() {
+            Some(why) if !self.cfg.log_only => Err(why.into()),
+            _ => Ok(()),
+        }
+    }
+
     /// Check and queue one message; returns its id and the server.
     pub fn queue(&self, o: &Outgoing, by: &str) -> Result<(String, String), String> {
+        self.may_send()?;
         let kind = if o.kind.trim().is_empty() {
             "general".to_string()
         } else {
@@ -688,6 +699,7 @@ impl Mail {
     // ---- commands -----------------------------------------------------------------------------
 
     pub fn retry(&self, id: &str) -> Result<(), String> {
+        self.may_send()?;
         let now = self.now();
         let mut patch = Fields::new();
         patch.insert("status".into(), "queued".into());
@@ -743,6 +755,7 @@ impl Mail {
     /// (`last_test_result`, and its outcome code `last_test_outcome`, one of
     /// [`meta::TEST_OUTCOMES`]) and the message in the log.
     pub fn test_send(&self, server: &str, to: &str, by: &str) -> Result<String, String> {
+        self.may_send()?;
         address::check(to.trim())?;
         let sf = self
             .backend

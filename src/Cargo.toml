@@ -13,6 +13,8 @@ repository = "https://github.com/SpaceCorps/obop"
 [workspace.dependencies]
 obop-account-types = { path = "crates/kernel/obop-account-types" }
 obop-agent = { path = "crates/kernel/obop-agent" }
+obop-alert-hook = { path = "crates/kernel/obop-alert-hook" }
+obop-assistant-flow = { path = "crates/kernel/obop-assistant-flow" }
 obop-auth = { path = "crates/kernel/obop-auth" }
 obop-auth-protocols = { path = "crates/kernel/obop-auth-protocols" }
 obop-backup = { path = "crates/kernel/obop-backup" }
@@ -25,6 +27,7 @@ obop-blob-s3 = { path = "crates/kernel/obop-blob-s3" }
 obop-blob-select = { path = "crates/kernel/obop-blob-select" }
 obop-brand = { path = "crates/kernel/obop-brand" }
 obop-cli = { path = "crates/kernel/obop-cli" }
+obop-remote = { path = "crates/kernel/obop-remote" }
 obop-command-api = { path = "crates/kernel/obop-command-api" }
 obop-command-brand = { path = "crates/kernel/obop-command-brand" }
 obop-command-query = { path = "crates/kernel/obop-command-query" }
@@ -37,6 +40,7 @@ obop-community-render = { path = "crates/kernel/obop-community-render" }
 obop-connector-core = { path = "crates/kernel/obop-connector-core" }
 obop-connectors = { path = "crates/kernel/obop-connectors" }
 obop-edi = { path = "crates/kernel/obop-edi" }
+obop-fair-queue = { path = "crates/kernel/obop-fair-queue" }
 obop-http = { path = "crates/kernel/obop-http" }
 obop-http-openapi = { path = "crates/kernel/obop-http-openapi" }
 obop-http-routes = { path = "crates/kernel/obop-http-routes" }
@@ -70,6 +74,7 @@ obop-storage-modules = { path = "crates/kernel/obop-storage-modules" }
 obop-storage-pool = { path = "crates/kernel/obop-storage-pool" }
 obop-storage-query = { path = "crates/kernel/obop-storage-query" }
 obop-storage-records = { path = "crates/kernel/obop-storage-records" }
+obop-stripe-read = { path = "crates/kernel/obop-stripe-read" }
 obop-types = { path = "crates/kernel/obop-types" }
 obop-update = { path = "crates/kernel/obop-update" }
 obop-values = { path = "crates/kernel/obop-values" }

@@ -2,16 +2,16 @@
 
 [labels.es.module]
 name = "Asistente de IA"
-description = "El agente integrado en la aplicación: sesiones de chat con historial y el nivel de autonomía que indica cuánto puede hacer el agente por usted. Usa los mismos comandos que usted, con los mismos permisos, enmascaramiento y aprobaciones."
-summary = "Un asistente que trabaja con sus propios permisos: lee, redacta borradores y propone, y una persona aprueba."
+description = "El agente integrado en la aplicación: sesiones de chat con historial y el nivel de autonomía que indica cuánto puede hacer el agente por ti. Usa los mismos comandos que tú, con tus mismos permisos, enmascaramiento y aprobaciones."
+summary = "Un asistente que trabaja con tus propios permisos: lee, prepara borradores y propone, y una persona aprueba."
 
 [labels.es.model.ai_session]
 name = "Sesión"
-description = "El chat de una persona con el agente. Solo su propietario lo ve: nadie más lo lee, modifica ni elimina, ni siquiera un administrador. Al eliminarlo se eliminan sus mensajes de forma definitiva. list y search aceptan q: palabras que contengan el título o un mensaje"
+description = "El chat de una persona con el agente. Solo su propietario lo ve: nadie más lo lee, modifica ni elimina, ni siquiera un administrador. Al eliminarlo se eliminan para siempre sus mensajes y la tabla sellada de sus tokens de enmascaramiento. list y search aceptan q: palabras que aparezcan en el título o en un mensaje"
 
 [labels.es.model.ai_session.field.title]
 label = "Título"
-description = "El nombre del chat; se crea a partir del primer mensaje y el propietario puede cambiarlo (como máximo 120 caracteres)"
+description = "El nombre del chat; se toma del primer mensaje y el propietario puede cambiarlo (120 caracteres como máximo)"
 
 [labels.es.model.ai_session.field.owner]
 label = "Propietario"
@@ -19,7 +19,7 @@ description = "La cuenta propietaria del chat"
 
 [labels.es.model.ai_session.field.archived]
 label = "Archivado"
-description = "Oculto en la lista predeterminada si es verdadero"
+description = "Si es verdadero, no aparece en la lista predeterminada"
 
 [labels.es.model.ai_session.field.preview]
 label = "Vista previa"
@@ -39,7 +39,7 @@ description = "Cuándo llegó el último mensaje"
 
 [labels.es.model.ai_message]
 name = "Mensaje"
-description = "Un mensaje de un chat: lo que escribió la persona, lo que respondió el agente o lo que devolvió una herramienta. Los datos personales siguen siendo tokens de enmascaramiento y se restituyen al propietario desde la bóveda propia del chat. Solo lo lee el propietario. Filtre por sesión, ordene por seq; para los más recientes, ordene por seq descendente con un límite y retroceda con before"
+description = "Un mensaje de un chat: lo que escribió la persona, lo que respondió el agente o lo que devolvió una herramienta. Los datos personales se guardan como tokens de enmascaramiento y se restituyen al propietario desde la bóveda sellada del chat. Solo lo lee el propietario. Filtra por session y ordena por seq; para los más recientes, ordena por seq descendente con un límite y retrocede con before"
 
 [labels.es.model.ai_message.field.session]
 label = "Sesión"
@@ -50,7 +50,7 @@ label = "Propietario"
 description = "La cuenta propietaria del chat"
 
 [labels.es.model.ai_message.field.seq]
-label = "Sec."
+label = "Secuencia"
 description = "La posición del mensaje en el chat, desde 1"
 
 [labels.es.model.ai_message.field.role]
@@ -71,8 +71,8 @@ label = "Llamadas a herramientas"
 description = "Las llamadas a herramientas de un mensaje del asistente, o la llamada que responde un mensaje de herramienta: nombre, entrada, estado (ok, error, proposed, refused) y plan_id"
 
 [labels.es.model.ai_message.field.plan_ids]
-label = "Id. de planes"
-description = "Las propuestas de este mensaje: ids de planes que esperan en la bandeja de aprobaciones"
+label = "ID de las solicitudes"
+description = "Las propuestas de este mensaje: identificadores de las solicitudes que esperan en la bandeja de aprobaciones"
 
 [labels.es.model.ai_message.field.usage]
 label = "Uso"
@@ -84,11 +84,11 @@ description = "Cuándo se escribió"
 
 [labels.es.model.ai]
 name = "Agente"
-description = "El agente de la instancia: hable con él, pregunte si está activado y vea o fije cuánto puede hacer (el nivel de autonomía, de 0 a 3). Usa los mismos comandos que la persona, nada más"
+description = "El agente de la instancia: habla con él, pregunta si está activado y consulta o fija cuánto puede hacer (el nivel de autonomía, de 0 a 3). Usa los mismos comandos que la persona, nada más"
 
 [labels.es.model.ai.field.session]
 label = "Sesión"
-description = "send: el chat que se continúa; omítalo para empezar uno nuevo. La respuesta nombra el chat"
+description = "send: el chat que se continúa; omítelo para empezar uno nuevo. La respuesta indica el chat. stop: el chat cuyo turno debe detenerse"
 
 [labels.es.model.ai.field.text]
 label = "Texto"
@@ -96,7 +96,7 @@ description = "send: lo que dice la persona (de 1 a 8000 caracteres)"
 
 [labels.es.model.ai.field.status]
 label = "Estado"
-description = "send: ok, allowance_used (cuota de IA del mes agotada), unavailable, rejected, not_configured, disabled, capped (límite de pasos, tokens, tiempo o cambios), failed, busy (hay un turno en curso: no se ejecutó nada), rate_limited (demasiados envíos), read_only (chat antiguo: se lee, no se continúa) o gone (chat eliminado entre tanto). La mayoría deja un mensaje del asistente"
+description = "send: ok, allowance_used (cuota de IA agotada), unavailable, rejected, not_configured, disabled, capped (límite de pasos, tokens, tiempo o cambios), failed, busy (turno en curso o mucha gente usando el asistente), rate_limited (demasiados envíos), read_only (chat antiguo o lleno), gone (chat eliminado) o stopped (detenido con ai.stop). Casi siempre queda un mensaje del asistente"
 
 [labels.es.model.ai.field.notice]
 label = "Aviso"
@@ -104,15 +104,15 @@ description = "send: una frase que se muestra a la persona cuando el estado no e
 
 [labels.es.model.ai.field.display]
 label = "Visualización"
-description = "send: el último texto del agente con los valores tras los tokens de enmascaramiento restituidos, para la pantalla de la propia persona (no se guarda)"
+description = "send: el último texto del agente, con los valores reales en lugar de los tokens de enmascaramiento, para la pantalla de la propia persona (el mismo texto que la última respuesta de messages)"
 
 [labels.es.model.ai.field.messages]
 label = "Mensajes"
 description = "send: los mensajes que el turno añadió al chat, en orden (los de la persona, luego los pasos del agente y los resultados de las herramientas)"
 
 [labels.es.model.ai.field.plan_ids]
-label = "Id. de planes"
-description = "send: ids de las propuestas hechas; cada una espera a una persona en la bandeja de aprobaciones"
+label = "ID de las solicitudes"
+description = "send: identificadores de las propuestas hechas; cada una espera a una persona en la bandeja de aprobaciones"
 
 [labels.es.model.ai.field.tool_calls]
 label = "Llamadas a herramientas"
@@ -128,11 +128,15 @@ description = "send: el título del chat"
 
 [labels.es.model.ai.field.enabled]
 label = "Activado"
-description = "status: el agente está activado (OBOP_AI no es off y ai.enabled no es false)"
+description = "configure: true activa el agente para toda la instancia, false lo desactiva; status: el agente está activado (OBOP_AI no es off y ai.enabled no es false)"
+
+[labels.es.model.ai.field.switched_on]
+label = "Interruptor"
+description = "status: el interruptor propio de la instancia (ai.configure). enabled también es false cuando el entorno del servidor desactiva el agente, y entonces este interruptor no puede activarlo"
 
 [labels.es.model.ai.field.configured]
 label = "Configurado"
-description = "status: hay un punto final y una clave configurados"
+description = "status: hay una dirección de servicio y una clave configuradas"
 
 [labels.es.model.ai.field.reason]
 label = "Motivo"
@@ -140,7 +144,7 @@ description = "status: por qué el agente no se puede usar, cuando no se puede"
 
 [labels.es.model.ai.field.model]
 label = "Modelo"
-description = "status: el modelo que pide: el que la instancia eligió entre los permitidos, si no el predeterminado"
+description = "configure: el modelo que se pide, uno de models, o un texto vacío para el predeterminado; status: el modelo que usa: el que la instancia eligió entre los permitidos o, si no eligió ninguno, el predeterminado"
 
 [labels.es.model.ai.field.plan]
 label = "Plan"
@@ -156,7 +160,7 @@ description = "autonomy_get: el nivel de 0 a 3; autonomy_set: el nivel que se fi
 
 [labels.es.model.ai.field.label]
 label = "Etiqueta"
-description = "El nombre del nivel: Solo lectura, Lectura y borrador, Asistente o Completo"
+description = "El nombre del nivel: Solo lectura, Lectura y borradores, Asistente o Total"
 
 [labels.es.model.ai.field.description]
 label = "Descripción"
@@ -164,11 +168,11 @@ description = "Lo que el nivel permite hacer al agente"
 
 [labels.es.model.ai.field.stored]
 label = "Guardado"
-description = "Si una persona fijó el nivel (false: es el predeterminado)"
+description = "Indica si una persona fijó el nivel (false: es el predeterminado)"
 
 [labels.es.model.ai.field.disabled_modules]
 label = "Módulos desactivados"
-description = "Módulos que el agente deja en paz"
+description = "configure: los identificadores de los módulos que el agente no toca, una lista o un texto con comas, vacío para ninguno; status: los módulos que no toca"
 
 [labels.es.model.ai.field.levels]
 label = "Niveles"
@@ -176,31 +180,35 @@ description = "autonomy_get: los cuatro niveles con sus etiquetas y descripcione
 
 [labels.es.model.ai.action.send]
 label = "Enviar"
-description = "Decir algo al agente y obtener su respuesta: indique un texto y, para continuar un chat, su sesión. El agente lee y, hasta donde permite el nivel de autonomía, propone o hace cambios con los mismos comandos que usted podría usar; cada propuesta espera a una persona en la bandeja de aprobaciones. Devuelve session, status, notice, display, messages, plan_ids, tool_calls y usage. Solo para personas"
+description = "Decir algo al agente y obtener su respuesta: indica un texto y, para continuar un chat, su sesión. El agente lee y, hasta donde permite el nivel de autonomía, propone o hace cambios con los mismos comandos que tú podrías usar; cada propuesta espera a una persona en la bandeja de aprobaciones. Devuelve session, status, notice, display, messages, plan_ids, tool_calls y usage. Solo para personas"
 
 [labels.es.model.ai.action.status]
 label = "Estado"
-description = "Si el agente está activado y configurado, su modelo y el nivel de autonomía actual. Solo para personas"
+description = "Indica si el agente está activado y configurado, qué modelo usa y el nivel de autonomía actual. Solo para personas"
 
 [labels.es.model.ai.action.autonomy_get]
-label = "Obtener autonomía"
-description = "El nivel de autonomía (0 Solo lectura, 1 Lectura y borrador, 2 Asistente, 3 Completo) y los cuatro niveles con lo que permite cada uno. Solo para personas"
+label = "Consultar autonomía"
+description = "El nivel de autonomía (0 Solo lectura, 1 Lectura y borradores, 2 Asistente, 3 Total) y los cuatro niveles con lo que permite cada uno. Solo para personas"
 
 [labels.es.model.ai.action.autonomy_set]
 label = "Fijar autonomía"
-description = "Fijar el nivel de autonomía: indique level, de 0 a 3. Requiere platform.admin, solo para personas; el agente no puede subir su propio nivel"
+description = "Fijar el nivel de autonomía: indica level, de 0 a 3. Requiere platform.admin, solo para personas; el agente no puede subir su propio nivel"
+
+[labels.es.model.ai.action.configure]
+label = "Configurar el agente"
+description = "Configurar el agente para toda la instancia: enabled (true o false), model (uno de los modelos de ai.status, vacío para el predeterminado) y disabled_modules (los módulos que no toca). Lo que no se indica queda como está; el nivel se fija con autonomy_set. Responde como status. Requiere platform.admin, solo para personas"
 
 [labels.es.model.ai_session.field.deleted_messages]
 label = "Mensajes eliminados"
-description = "delete: cuántos mensajes eliminó el borrado"
+description = "delete: cuántos mensajes se eliminaron"
 
 [labels.es.model.ai_session.field.turn_stopped]
 label = "Turno detenido"
-description = "delete: verdadero si un turno del chat estaba en curso; deja de escribir y su respuesta dice que el chat fue eliminado"
+description = "delete: verdadero si había un turno del chat en curso; deja de escribir y su respuesta dice que el chat ya no existe"
 
 [labels.es.model.ai_message.field.note]
 label = "Nota"
-description = "Se pone en una fila que escribe el servidor para decir cómo terminó un turno (el estado: failed, capped, unavailable, rejected, allowance_used o disabled); el texto dice qué se cambió. Nunca la escribe el modelo"
+description = "Solo en las filas que escribe el servidor para decir cómo terminó un turno (el estado: failed, capped, unavailable, rejected, allowance_used, disabled o stopped); el texto dice qué se cambió. Nunca la escribe el modelo"
 
 [labels.es.model.ai.field.changed]
 label = "Cambiado"
@@ -215,5 +223,13 @@ label = "Nota del modelo"
 description = "status: por qué el modelo en uso no es el elegido, cuando es así"
 
 [labels.es.model.ai.field.allowance]
-label = "Cupo"
-description = "status: lo que el servicio de IA dice del cupo de esta instancia: spent_usd, limit_usd y resets_at, cada uno null si se desconoce; null si el servicio no lo dice"
+label = "Cuota de IA"
+description = "status: lo que el servicio de IA dice de la cuota de esta instancia: spent_usd, limit_usd y resets_at, cada uno null si se desconoce; null si el servicio no lo dice"
+
+[labels.es.model.ai.field.stopping]
+label = "Deteniendo"
+description = "stop: verdadero si había un turno del chat en curso y debe detenerse; falso si no había ninguno"
+
+[labels.es.model.ai.action.stop]
+label = "Detener"
+description = "Detener el turno en curso de un chat tuyo: indica session. El agente no empieza nada más, no se espera a una llamada al modelo en curso, y el chat dice que tú lo detuviste y qué se había cambiado hasta entonces; lo cambiado sigue cambiado. Devuelve session y stopping (falso si no había ningún turno en curso). Solo para personas"

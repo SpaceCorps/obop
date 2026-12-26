@@ -2,7 +2,7 @@ import { HOSTING } from "../data/hosting.ts";
 import { hostedPlans } from "./hosting.ts";
 import type { Messages } from "./types.ts";
 
-const eur = (n: number) => `€${n}`;
+const eur = (n: number) => `${n}\u00a0€`;
 
 export const sv: Messages = {
   htmlLang: "sv",
@@ -18,10 +18,10 @@ export const sv: Messages = {
     mainNav: "Huvudmeny",
     footerNav: "Sidfot",
     docsNav: "Dokumentation",
-    breadcrumb: "Sökväg",
+    breadcrumb: "Länkstig",
     home: "obop, startsida",
     startFree: "Kom igång",
-    tryFree: "Testa gratis",
+    tryFree: "Prova gratis",
     signIn: "Logga in",
     search: "Sök",
     searchPlaceholder: "Sök på webbplatsen",
@@ -53,6 +53,7 @@ export const sv: Messages = {
   nav: [
     { label: "Appar", href: "/apps/" },
     { label: "Plattform", href: "/platform/" },
+    { label: "Assistent", href: "/assistant/" },
     { label: "Marknadsplats", href: "/marketplace/" },
     { label: "Dokumentation", href: "/docs/" },
     { label: "Blogg", href: "/blog/" },
@@ -65,6 +66,7 @@ export const sv: Messages = {
         links: [
           { label: "Appar", href: "/apps/" },
           { label: "Plattform", href: "/platform/" },
+          { label: "AI-assistent", href: "/assistant/" },
           { label: "Marknadsplats", href: "/marketplace/" },
           { label: "Priser", href: "/pricing/" },
           { label: "Ändringslogg", href: "/changelog/" },
@@ -108,7 +110,7 @@ export const sv: Messages = {
     badge: "Före 1.0",
     titleA: "Ett företag.",
     titleB: "En plattform.",
-    lead: "CRM, försäljning, fakturering och mer på en enda datamodell. Byggd för människor och för AI-agenter, med de behörigheter och den integritet som krävs för att kunna lita på båda.",
+    lead: "CRM, försäljning, fakturering och mer på en enda datamodell. Byggd för människor och för AI-agenter, med de behörigheter och det integritetsskydd som krävs för att du ska kunna lita på båda.",
     ctaPrimary: "Kör det själv",
     ctaSecondary: "Se apparna",
     heroPoints: [
@@ -127,14 +129,14 @@ export const sv: Messages = {
     pillars: [
       {
         icon: "sparkle",
-        title: "Agenter är förstklassiga användare",
+        title: "Agenter är fullvärdiga användare",
         body: "Varje åtgärd finns i REST-API:et, som MCP-verktyg och på kommandoraden, från samma definition. En agent får precis de behörigheter du ger den, aldrig fler än sin ägare.",
         tag: "Agenter föreslår. Människor godkänner.",
       },
       {
         icon: "shield-check",
         title: "Känsliga uppgifter förblir privata",
-        body: "Varje fält har en dataklass. Agenter ser maskerade värden eller ingenting alls för personuppgifter och finansiella uppgifter, och kan skriva tillbaka token utan att någonsin se det verkliga värdet.",
+        body: "Varje fält har en dataklass. Agenter ser maskerade värden eller ingenting alls för personuppgifter och finansiella uppgifter, och kan skicka tillbaka platshållare utan att någonsin se det verkliga värdet.",
         tag: "Maskering som standard",
       },
       {
@@ -148,7 +150,7 @@ export const sv: Messages = {
     flow: [
       {
         title: "Den frågar",
-        body: "En agent anropar en åtgärd med en token som begränsats av sin ägare.",
+        body: "En agent anropar en åtgärd med en token som ägaren har begränsat.",
       },
       {
         title: "Den ser det den får se",
@@ -159,22 +161,36 @@ export const sv: Messages = {
         body: "Känsliga åtgärder blir en plan som ännu inte ändrar något.",
       },
       {
-        title: "En människa godkänner",
+        title: "En person godkänner",
         body: "Ändringen görs först när en person säger ja.",
       },
     ],
+    assistantTitle: "En AI-assistent i back office",
+    assistantBody:
+      "Fråga om dina poster med vanliga ord, eller säg vad som ska skapas eller ändras. Assistenten använder samma kommandon som du, med dina behörigheter och aldrig fler.",
+    assistantTicks: [
+      "Du väljer en av fyra nivåer, från ”Endast läsning” till ”Fullständig”",
+      "Varje ändring väntar på en människa tills du väljer en nivå som tillåter mer, och den kan aldrig själv godkänna något",
+      "Den når inte användare, nycklar, inloggning eller appen Personal",
+      "Den behöver en AI-modell: på din egen server ansluter du en med din egen nyckel; den kostnadsfria provperioden har ingen",
+    ],
+    assistantCta: "Vad assistenten gör",
+    assistantAlt:
+      "Assistenten i back office. En person frågar vilka leads som fortfarande är öppna och får en lista med fyra leads och deras summa. Sedan ber personen om ett nytt lead för ett kafé, och ett kort säger att ändringen väntar på godkännande.",
+    assistantCaption:
+      "Det riktiga back office med exempeldata. Svaren i bilden kommer från ett skript, inte från en AI-modell.",
     marketTitle: "Installera det du behöver. Ladda upp det du bygger.",
     marketBody:
       "Administratörer lägger till moduler med ett klick från marknadsplatsen, eller laddar upp ett eget paket. En modul beskriver sina modeller, fält och arbetsflöde i en enda fil och får direkt API, agentverktyg, behörigheter och integritetsregler som allt annat.",
     marketTicks: [
-      "Installation, uppgradering och borttagning med ett klick, med bevarad data",
+      "Installation, uppgradering och borttagning med ett klick, och dina data finns kvar",
       "Egna moduler för en enskild kund, som bygger på en gemensam kärna",
       "Kontroll vid installation: varje fält måste ha en dataklass och en behörighetsgrupp",
     ],
     marketCta: "Utforska marknadsplatsen",
     stepsTitle: "Kom igång i tre steg",
     steps: [
-      { title: "Starta det", body: "Kör obop med Docker, eller bygg det från källkoden." },
+      { title: "Starta obop", body: "Kör obop med Docker, eller bygg det från källkoden." },
       { title: "Skapa din administratör", body: "Ett kommando skapar det första kontot." },
       {
         title: "Lägg till moduler",
@@ -182,13 +198,13 @@ export const sv: Messages = {
       },
     ],
     stepsCta: "Kom igång",
-    openTitle: "Öppen källkod, och du kan drifta den själv",
+    openTitle: "Öppen källkod som du kan köra själv",
     openBody:
-      "obop-servern är skriven i Rust och körs med SQLite eller PostgreSQL. Kör den själv med Docker, eller bygg den från källkoden. Varje företag har sin egen databas, och datan är din.",
+      "obop-servern är skriven i Rust och körs med SQLite eller PostgreSQL. Kör den själv med Docker, eller bygg den från källkoden. Varje företag har sin egen databas, och dina data är dina.",
     openPoints: [
       {
-        title: "Prova hostat",
-        body: "Prova obop gratis på en server hos SpaceCorps: en provinstans utan kort som raderas när provperioden är slut. Den är till för att prova obop, inte för riktig data. Betald hosting på dedikerade servrar är planerad och erbjuds inte ännu.",
+        title: "Prova utan egen server",
+        body: "Prova obop gratis på en server hos SpaceCorps: en provinstans utan kort som raderas när provperioden är slut. Den är till för att prova obop, inte för riktiga uppgifter. Betald hosting på dedikerade servrar är planerad och erbjuds inte ännu.",
       },
       {
         title: "Egen drift",
@@ -196,13 +212,13 @@ export const sv: Messages = {
       },
       {
         title: "Källkod på GitHub",
-        body: "Läs koden, besluten och färdplanen. Apache-2.0, fri att använda och köra själv; se arkivet.",
+        body: "Läs koden, besluten och färdplanen. Apache-2.0, fri att använda och köra själv; se kodarkivet.",
       },
     ],
     pricingTitle: "Gratis att använda. Hosting planeras.",
-    pricingSub: `obop är gratis och öppen källkod: kör det själv på din egen server. Vill du hellre slippa är dedikerad hosting planerad från ${eur(HOSTING.servers[0].eur)} i månaden. Inget debiteras idag.`,
+    pricingSub: `obop är gratis och öppen källkod: kör det själv på din egen server. Vill du hellre slippa det planerar vi dedikerad hosting från ${eur(HOSTING.servers[0].eur)} i månaden. Inget debiteras i dag.`,
     pricingFine:
-      "Planerade priser per server och månad, exklusive moms. Hosting erbjuds eller debiteras inte ännu.",
+      "Planerade priser per server och månad, exklusive moms. Hosting varken erbjuds eller debiteras ännu.",
     pricingCta: "Se de planerade hostingpriserna",
     faqTitle: "Frågor",
     faq: [
@@ -212,31 +228,31 @@ export const sv: Messages = {
       },
       {
         q: "Är obop redo för skarp användning?",
-        a: "Inte ännu. obop har inte nått version 1.0 ännu, så en ny version kan fortfarande ändra saker. Kärnan fungerar och är testad, de inbyggda apparna är märkta Stabil, de övriga Beta eller Experimentell, och många av de medföljande apparna är medvetet enkla. Använd obop för att utvärdera och för icke-kritiskt arbete tills vidare. På färdplanen ser du vad som är byggt och vad som inte är det.",
+        a: "Inte ännu. obop har inte nått version 1.0, så en ny version kan fortfarande ändra saker. Kärnan fungerar och är testad, de inbyggda apparna är märkta Stabil, de övriga Beta eller Experimentell, och många av de medföljande apparna är medvetet enkla. Använd tills vidare obop för utvärdering och för arbete som inte är verksamhetskritiskt. I färdplanen ser du vad som är byggt och vad som inte är det.",
       },
       {
         q: "Vad kostar det?",
-        a: `obop är gratis att använda och köra själv. Dedikerad hosting på en egen server är planerad från ${eur(HOSTING.servers[0].eur)} i månaden, plus ${eur(HOSTING.extraStorage.eur)} för varje extra ${HOSTING.extraStorage.blockGb} GB lagring, men den erbjuds eller debiteras inte ännu och priserna kan ändras.`,
+        a: `obop är gratis att använda och köra själv. Dedikerad hosting på en egen server är planerad från ${eur(HOSTING.servers[0].eur)} i månaden, plus ${eur(HOSTING.extraStorage.eur)} för varje extra ${HOSTING.extraStorage.blockGb} GB lagring, men tjänsten varken erbjuds eller debiteras ännu och priserna kan ändras.`,
       },
       {
-        q: "Var finns min data?",
-        a: "På servern där du kör obop: varje företag har sin egen databas, SQLite för att prova och PostgreSQL för skarp användning. Om du använder den kostnadsfria provperioden körs din provinstans på en server hos SpaceCorps tills provperioden tar slut; den är till för att prova obop, inte för riktig data. SpaceCorps erbjuder ännu ingen betald hosting. Poster lagras som JSON-dokument tills schemahanteraren finns.",
+        q: "Var finns mina data?",
+        a: "På servern där du kör obop: varje företag har sin egen databas, SQLite för att prova och PostgreSQL för skarp användning. Om du använder den kostnadsfria provperioden körs din provinstans på en server hos SpaceCorps tills provperioden tar slut; den är till för att prova obop, inte för riktiga uppgifter. SpaceCorps erbjuder ännu ingen betald hosting. Poster lagras som JSON-dokument tills schemahanteraren finns.",
       },
       {
         q: "Hur arbetar AI-agenter med obop?",
-        a: "Du skapar en agenttoken med begränsad behörighet. Agenten ansluter via MCP, REST eller CLI. Den kan bara använda de behörighetsgrupper du gav den, ser personuppgifter maskerade och kan bara föreslå oåterkalleliga steg, till exempel att bokföra en faktura; en person godkänner dem.",
+        a: "Du skapar en agenttoken med begränsad behörighet. Agenten ansluter via MCP, REST eller CLI. Den kan bara använda de behörighetsgrupper du gav den, ser personuppgifter maskerade och kan bara föreslå oåterkalleliga steg, till exempel att utfärda en faktura; en person godkänner dem.",
       },
       {
         q: "Kan en agent läsa mina kunders personuppgifter?",
-        a: "Inte i klartext när ett fält är märkt som personuppgift. Fält med finansiella uppgifter, personaluppgifter, särskilda kategorier av uppgifter och hemligheter undanhålls helt, och övriga fält som är märkta som personuppgifter kommer tillbaka som stabila platshållare, till exempel EMAIL_1. Text som skrivs i ett fält som inte är märkt som personuppgift, till exempel en beskrivning, ersätts inte. Agenten kan skicka tillbaka en platshållare för att hänvisa till ett värde utan att någonsin se det.",
+        a: "Inte i klartext när ett fält är märkt som personuppgift. Fält med finansiella uppgifter, HR-uppgifter, särskilda kategorier av uppgifter och hemligheter undanhålls helt, och övriga fält som är märkta som personuppgifter kommer tillbaka som stabila platshållare, till exempel EMAIL_1. Text som skrivs i ett fält som inte är märkt som personuppgift, till exempel en beskrivning, ersätts inte. Agenten kan skicka tillbaka en platshållare för att hänvisa till ett värde utan att någonsin se det.",
       },
       {
         q: "Kan jag bygga eller lägga till egna appar?",
-        a: "Ja. En app är en enda textfil (obop.toml) som deklarerar modeller, fält, dataklasser, behörighetsgrupper och arbetsflödesåtgärder. Administratörer kan ladda upp den eller installera den från marknadsplatsen, och den får direkt API, agentverktyg och skärmbilder. Den kan inte köra kod ännu.",
+        a: "Ja. En app är en enda textfil (obop.toml) som deklarerar modeller, fält, dataklasser, behörighetsgrupper och arbetsflödesåtgärder. Administratörer kan ladda upp den eller installera den från marknadsplatsen, och den får direkt API, agentverktyg och vyer. Den kan inte köra kod ännu.",
       },
       {
         q: "Har obop öppen källkod?",
-        a: "Källkoden är offentlig på GitHub under licensen Apache-2.0: fri att använda, ändra och köra själv. Hela texten finns i filen LICENSE i arkivet.",
+        a: "Källkoden är offentlig på GitHub under licensen Apache-2.0: fri att använda, ändra och köra själv. Hela texten finns i filen LICENSE i kodarkivet.",
       },
     ],
     ctaTitle: "Ett företag, en plattform.",
@@ -245,8 +261,8 @@ export const sv: Messages = {
   },
   pricing: {
     title: "Priser",
-    description: `obop är gratis och öppen källkod (Apache-2.0). Planerad dedikerad hosting: en egen server från ${eur(HOSTING.servers[0].eur)} i månaden, extra lagring ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Erbjuds eller debiteras inte ännu.`,
-    lead: "obop är gratis att använda och köra själv. Vill du hellre slippa köra en server planerar vi att köra en åt dig: en dedikerad server per företag, prissatt efter dess storlek och den lagring du lägger till, inte efter antalet användare. Det här är planerade priser; hosting erbjuds eller debiteras inte ännu.",
+    description: `obop är gratis och öppen källkod (Apache-2.0). Planerad dedikerad hosting: en egen server från ${eur(HOSTING.servers[0].eur)} i månaden, extra lagring ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Den erbjuds eller debiteras inte ännu.`,
+    lead: "obop är gratis att använda och köra själv. Vill du hellre slippa sköta en server planerar vi att sköta en åt dig: en dedikerad server per företag, prissatt efter dess storlek och den lagring du lägger till, inte efter antalet användare. Det här är planerade priser; hosting varken erbjuds eller debiteras ännu.",
     plans: hostedPlans({
       eur,
       unit: "GB",
@@ -272,13 +288,13 @@ export const sv: Messages = {
         "Samma fria programvara: lämna när du vill och kör själv",
       ],
     }),
-    plannedBadge: "Planerat, erbjuds eller debiteras inte ännu",
+    plannedBadge: "Planerat, varken erbjuds eller debiteras ännu",
     proposedTitle: "Föreslagna hostingpaket (inte beslutade, erbjuds inte)",
     proposedBadge: "Endast ett förslag. Inte beslutat, erbjuds inte, inget debiteras",
     note: `Planerade priser i euro per server och månad, exklusive moms. Extra NVMe-lagring: ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB och månad. Det här är planer, inte ett erbjudande eller ett avtal.`,
     selfHostTitle: "Gratis, och du kör det själv",
     selfHostBody:
-      "obop har ingen betald utgåva och inga undanhållna funktioner: varje app, REST-API:t, MCP och kommandoraden ingår i den kostnadsfria Apache-2.0-utgåvan. Du kör det själv på SQLite eller PostgreSQL.",
+      "obop har ingen betald utgåva och håller inte tillbaka några funktioner: alla appar, REST-API:et, MCP och kommandoraden ingår i den kostnadsfria Apache-2.0-utgåvan. Du kör det själv med SQLite eller PostgreSQL.",
     hostingTitle: "Hosting, planerad",
     hostingBody:
       "En planerad tjänst: SpaceCorps driver en dedikerad server åt ditt företag på Sliplanes infrastruktur, med obop och PostgreSQL på den. Priset följer serverns storlek; det finns inga avgifter per användare.",
@@ -286,11 +302,11 @@ export const sv: Messages = {
     faq: [
       {
         q: "Debiteras jag något i dag?",
-        a: "Nej. obop är gratis, och det är provperioden på obop.dev också, som inte kräver något kort. Betald hosting åt andra erbjuds inte ännu. När det gör det meddelar vi det här, och inget debiteras utan ditt samtycke.",
+        a: "Nej. obop är gratis, och det är även provperioden på obop.dev, som inte kräver något kort. Betald hosting åt andra erbjuds inte ännu. När vi börjar erbjuda den meddelar vi det här, och inget debiteras utan ditt samtycke.",
       },
       {
         q: "Varför prissätts hosting per server och inte per användare?",
-        a: "Varje hostat företag skulle få en dedikerad server, så priset skulle följa serverns storlek och den lagring du lägger till. Fler personer skulle inte kosta något extra.",
+        a: "Varje företag som använder tjänsten skulle få en dedikerad server, så priset skulle följa serverns storlek och den lagring du lägger till. Fler personer skulle inte kosta något extra.",
       },
       {
         q: "Kan jag lämna och ta med mina data?",
@@ -302,7 +318,7 @@ export const sv: Messages = {
   apps: {
     title: "Appar",
     description:
-      "Här är 28 av apparna i obop: 6 som följer med obop och 22 till att lägga till. Öppna en app för att se vad den gör.",
+      "Här är 28 av apparna i obop: 6 som följer med och 22 till som du kan lägga till. Öppna en app för att se vad den gör.",
     lead: "Apparna för det dagliga arbetet i ett litet företag.",
     filterLabel: "Filtrera appar",
     all: "Alla",
@@ -340,8 +356,8 @@ export const sv: Messages = {
       group: "Grupp",
       forAgents: "Agenter ser",
       action: "Åtgärd",
-      moves: "Flyttar",
-      who: "Vem får köra den",
+      moves: "Statusändring",
+      who: "Får köras av",
       approval: "Godkännande",
       model: "Modell",
       readGroup: "Läsgrupp",
@@ -358,7 +374,7 @@ export const sv: Messages = {
       "Inget steg i den här appen kräver godkännande när en person kör det. En AI-agent kan bara föreslå att poster tas bort, och en person godkänner det.",
     noDependencies: "Inga.",
     depLead:
-      "Varje beroende anger vilka versioner det accepterar. Inbyggda appar versioneras med kärnan, så ett krav på en sådan kontrolleras mot kärnversionen.",
+      "Varje beroende anger vilka versioner det accepterar. Inbyggda appar versioneras med kärnan, så ett krav på en sådan app kontrolleras mot kärnans version.",
     depInstalled:
       "När den här appen installeras från marknadsplatsen installeras även de beroenden som saknas, i en enda plan som du bekräftar en gång.",
     meta: {
@@ -374,8 +390,8 @@ export const sv: Messages = {
       categoryNames: {
         finance: "Ekonomi",
         sales: "Försäljning",
-        "supply-chain": "Försörjningskedja",
-        people: "Människor",
+        "supply-chain": "Inköp och lager",
+        people: "Personal",
         services: "Tjänster",
         marketing: "Marknadsföring",
         productivity: "Produktivitet",
@@ -385,13 +401,12 @@ export const sv: Messages = {
       builtinWord: "inbyggd",
     },
     installBuiltin: "Inbyggd. Den finns i varje instans och kan inte tas bort.",
-    installPackage:
-      "Installera den från appen Customize (Marknadsplats), eller från kommandoraden:",
+    installPackage: "Installera den från appen Anpassa (Marknadsplats) eller från kommandoraden:",
     installNote: "Kräver en databas och administratörsbehörighet.",
     guideLink: "Modulguiden visar hur appar som den här skrivs",
     englishNote: "Engelska",
     agentsCan:
-      "En agent kan läsa och söka poster i den här appen, skapa och uppdatera dem där modellen tillåter det, och köra de åtgärder som inte kräver godkännande, inom behörighetsgrupperna för sin token.",
+      "En agent kan läsa och söka poster i den här appen, skapa och uppdatera dem där modellen tillåter det, och köra de åtgärder som inte kräver godkännande, inom de behörighetsgrupper som dess token har.",
     agentsPropose: "Den kan bara föreslå de här stegen, och en person måste godkänna dem: {list}.",
     agentsMasked: "Personuppgifter maskeras som platshållare: {list}.",
     agentsWithheld: "De här fälten undanhålls helt från agenter: {list}.",
@@ -433,8 +448,8 @@ export const sv: Messages = {
       safeMasked:
         "AI-agenter ser fält som är märkta som personuppgifter, till exempel namn och e-postadresser, bara som platshållare. Text som skrivs i ett fält som inte är märkt som personuppgift, till exempel en beskrivning, ersätts inte av en platshållare.",
       safeWithheld:
-        "AI-agenter ser aldrig fält som är markerade som känsliga. I den här appen: {list}.",
-      safeMoneyClear: "Ett pris eller en summa visas, om inte dess fält är ett av dessa.",
+        "AI-agenter ser aldrig fält som är märkta som känsliga. I den här appen: {list}.",
+      safeMoneyClear: "Ett pris eller en summa visas om fältet inte är ett av dessa.",
       safeKinds: {
         financial: "känsliga finansiella uppgifter",
         confidential_hr: "konfidentiella HR-uppgifter",
@@ -466,7 +481,7 @@ export const sv: Messages = {
       manufacturing: "Stycklistor",
       hr: "Anställda och ledighet",
       timesheets: "Tid och godkännande",
-      planning: "Skift och resurser",
+      planning: "Arbetspass och resurser",
       field_service: "Uppdrag på plats",
       pos: "Butikskassor",
       ecommerce: "Webbutik",
@@ -474,12 +489,12 @@ export const sv: Messages = {
       email_marketing: "Kampanjer",
       documents: "Filer och mappar",
       sign: "Enkel e-signering",
-      subscriptions: "Planer och prenumerationer",
+      subscriptions: "Planer och abonnemang",
       dashboards: "Rapporter och diagram",
       accounting: "Huvudbok och journaler",
       knowledge: "Artiklar och guider",
       appointments: "Bokningsbara resurser",
-      expenses: "Utlägg och attester",
+      expenses: "Utlägg och godkännande",
     },
   },
   docs: {

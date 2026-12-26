@@ -97,6 +97,14 @@ fn a_route_tree_in_the_name_of_a_module_that_is_not_the_builds_is_refused() {
 fn a_route_tree_whose_prefix_is_a_model_is_refused() {
     let e = refused(&probe_build().route_tree(reach::tree().prefix("probe_note")));
     assert!(e.contains("a model has this name"), "{e}");
+    // The prefix of a customer that obop has a model for since 0.2.4: it is told the way out.
+    let e = refused(&probe_build().route_tree(reach::tree().prefix("ai")));
+    assert!(
+        e.contains("route tree \"ai\": a model has this name")
+            && e.contains("Give the tree another prefix")
+            && e.contains("\"When obop takes a name of yours\""),
+        "{e}"
+    );
 }
 
 // ---- providers, in process ------------------------------------------------------------------

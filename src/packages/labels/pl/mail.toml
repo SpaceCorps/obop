@@ -2,7 +2,7 @@
 
 [labels.pl.module]
 name = "Poczta"
-description = "Poczta wychodząca: serwery pocztowe (przekaźniki SMTP i API dostawców przez Konektory), szablony w siedmiu językach, kolejka z ponowieniami i dziennik wysyłek, który nigdy nie pokazuje treści."
+description = "Poczta wychodząca: serwery pocztowe (przekaźniki SMTP i API dostawców z Konektorów), szablony w siedmiu językach, kolejka z ponownymi próbami i dziennik wysyłek, który nigdy nie pokazuje treści."
 summary = "Wysyłaj pocztę przez własny przekaźnik SMTP lub dostawcę, z szablonami i dziennikiem wysyłek."
 
 [labels.pl.model.outbound_mail]
@@ -12,7 +12,7 @@ description = "Jedna wiadomość wychodząca: kolejka i dziennik wysyłek. Nigdy
 
 [labels.pl.model.outbound_mail.field.kind]
 label = "Rodzaj"
-description = "Do czego służy wiadomość, np. invoice lub password_reset; general, gdy nie podano"
+description = "Czego dotyczy wiadomość, np. invoice lub password_reset; gdy tego nie podano, general"
 
 [labels.pl.model.outbound_mail.field.to]
 label = "Do"
@@ -32,15 +32,15 @@ description = "Dokąd trafiają odpowiedzi; puste oznacza ustawienie serwera"
 
 [labels.pl.model.outbound_mail.field.subject]
 label = "Temat"
-description = "Wiersz tematu"
+description = "Temat wiadomości"
 
 [labels.pl.model.outbound_mail.field.body]
 label = "Treść"
-description = "Treść, zaszyfrowana; usuwana po wysłaniu lub anulowaniu wiadomości"
+description = "Treść w postaci zaszyfrowanej; usuwana po wysłaniu lub anulowaniu wiadomości"
 
 [labels.pl.model.outbound_mail.field.template]
 label = "Szablon"
-description = "Dane wejściowe send: klucz szablonu; zapisywany"
+description = "Dane wejściowe send: klucz szablonu, z którego powstaje wiadomość; jest zapisywany"
 
 [labels.pl.model.outbound_mail.field.language]
 label = "Język"
@@ -57,7 +57,7 @@ es = "Hiszpański"
 
 [labels.pl.model.outbound_mail.field.vars]
 label = "Wartości"
-description = "Dane wejściowe send: wartości szablonu jako obiekt JSON; nigdy nie zapisywane"
+description = "Dane wejściowe send: wartości do szablonu jako obiekt JSON; nigdy niezapisywane"
 
 [labels.pl.model.outbound_mail.field.server]
 label = "Serwer pocztowy"
@@ -69,7 +69,7 @@ description = "w kolejce, wysyłana, wysłana, nieudana lub anulowana"
 
 [labels.pl.model.outbound_mail.field.status.options]
 queued = "W kolejce"
-sending = "Wysyłanie"
+sending = "Wysyłana"
 sent = "Wysłana"
 failed = "Nieudana"
 cancelled = "Anulowana"
@@ -80,19 +80,19 @@ description = "Dotychczasowe próby doręczenia"
 
 [labels.pl.model.outbound_mail.field.next_attempt_at]
 label = "Następna próba"
-description = "Kiedy nastąpi kolejna próba"
+description = "Kiedy nastąpi kolejna próba wysłania"
 
 [labels.pl.model.outbound_mail.field.queued_at]
 label = "Dodano do kolejki"
-description = "Kiedy dodano do kolejki"
+description = "Kiedy wiadomość dodano do kolejki"
 
 [labels.pl.model.outbound_mail.field.sent_at]
 label = "Wysłano"
-description = "Kiedy serwer lub dostawca ją przyjął"
+description = "Kiedy serwer lub dostawca przyjął wiadomość"
 
 [labels.pl.model.outbound_mail.field.last_error]
 label = "Ostatni błąd"
-description = "Dlaczego ostatnia próba się nie udała, bez treści i danych logowania"
+description = "Dlaczego ostatnia próba się nie udała, bez treści i danych uwierzytelniających"
 
 [labels.pl.model.outbound_mail.field.server_reply]
 label = "Odpowiedź serwera"
@@ -111,48 +111,48 @@ label = "Powiązany rekord"
 description = "Identyfikator tego rekordu"
 
 [labels.pl.model.outbound_mail.field.requested_by]
-label = "Dodane przez"
-description = "Kto dodał do kolejki"
+label = "Dodana przez"
+description = "Kto dodał wiadomość do kolejki"
 
 [labels.pl.model.outbound_mail.field.lease_until]
-label = "Zarezerwowane do"
-description = "Rezerwacja procesu, w sekundach od 1970"
+label = "Zajęta do"
+description = "Do kiedy zajmuje się nią proces roboczy, w sekundach od 1970 roku"
 
 [labels.pl.model.outbound_mail.field.due]
 label = "Termin"
-description = "Kiedy przypada, w sekundach od 1970"
+description = "Kiedy trzeba ją wysłać, w sekundach od 1970 roku"
 
 [labels.pl.model.outbound_mail.action.send]
 label = "Wyślij"
-description = "Dodaj wiadomość do kolejki: to, subject i body albo template z language i vars; zwraca jej identyfikator. Proces wysyła ją po wywołaniu"
-done = "Wiadomość dodana do kolejki"
+description = "Dodaje wiadomość do kolejki: to, subject i body albo template z language i vars; zwraca jej identyfikator. Proces roboczy wysyła ją po tym wywołaniu"
+done = "Dodano wiadomość do kolejki"
 
 [labels.pl.model.outbound_mail.action.retry]
 label = "Wyślij ponownie"
-description = "Ponownie dodaj nieudaną wiadomość do kolejki, próby od zera"
-done = "Ponownie w kolejce"
+description = "Ponownie dodaje nieudaną wiadomość do kolejki i liczy próby od zera"
+done = "Ponownie dodano do kolejki"
 
 [labels.pl.model.outbound_mail.action.cancel]
 label = "Anuluj"
-description = "Anuluj wiadomość w kolejce; jej treść zostaje usunięta"
+description = "Anuluje wiadomość w kolejce; jej treść jest usuwana"
 done = "Anulowano"
 
 [labels.pl.model.outbound_mail.action.process]
-label = "Wyślij zaległe"
-description = "Wyślij wiadomości, które są teraz do wysłania (proces robi to co kilka sekund)"
+label = "Wyślij oczekujące wiadomości"
+description = "Wysyła wiadomości, których termin już nadszedł (proces roboczy robi to co kilka sekund)"
 
 [labels.pl.model.mail_server]
 name = "Serwer pocztowy"
 plural = "Serwery pocztowe"
-description = "Droga wyjścia poczty: przekaźnik SMTP albo dostawca osiągany przez połączenie Konektorów"
+description = "Droga, którą wychodzi poczta: przekaźnik SMTP albo dostawca podłączony w Konektorach"
 
 [labels.pl.model.mail_server.field.name]
 label = "Nazwa"
-description = "Nazwa odróżniająca serwery"
+description = "Nazwa, po której odróżnisz serwery"
 
 [labels.pl.model.mail_server.field.kind]
 label = "Wysyła przez"
-description = "smtp (przekaźnik) lub provider (API przez połączenie Konektorów)"
+description = "smtp (przekaźnik) lub provider (API przez połączenie z Konektorów)"
 
 [labels.pl.model.mail_server.field.kind.options]
 smtp = "Przekaźnik SMTP"
@@ -160,15 +160,15 @@ provider = "Dostawca"
 
 [labels.pl.model.mail_server.field.enabled]
 label = "Włączony"
-description = "Poczta może wychodzić przez ten serwer"
+description = "Czy poczta może wychodzić przez ten serwer"
 
 [labels.pl.model.mail_server.field.is_default]
 label = "Serwer domyślny"
-description = "Używany dla każdego rodzaju wiadomości, którego nie wymienia inny serwer"
+description = "Używany do rodzajów wiadomości, których nie ma na liście żadnego innego serwera"
 
 [labels.pl.model.mail_server.field.kinds]
 label = "Rodzaje wiadomości"
-description = "Rodzaje wiadomości wysyłane przez ten serwer, oddzielone przecinkami (np. invoice, password_reset); puste oznacza wszystkie"
+description = "Rodzaje wiadomości, które wysyła ten serwer, oddzielone przecinkami (np. invoice, password_reset); puste oznacza wszystkie"
 
 [labels.pl.model.mail_server.field.host]
 label = "Nazwa hosta"
@@ -180,7 +180,7 @@ description = "SMTP: port (587 dla STARTTLS, 465 dla TLS)"
 
 [labels.pl.model.mail_server.field.security]
 label = "Zabezpieczenie"
-description = "SMTP: starttls, tls lub none (none nie wysyła hasła)"
+description = "SMTP: starttls, tls lub none (przy none hasło nie jest wysyłane)"
 
 [labels.pl.model.mail_server.field.security.options]
 starttls = "STARTTLS"
@@ -189,7 +189,7 @@ none = "Brak"
 
 [labels.pl.model.mail_server.field.allow_private_network]
 label = "Zezwól na własną sieć"
-description = "SMTP: przekaźnik może być w sieci firmy (adres prywatny, np. 10.0.0.5), a zabezpieczenie none jest tam akceptowane; domyślnie wyłączone, włącza je tylko osoba (docs/spec/mail.md 6)"
+description = "SMTP: przekaźnik może być we własnej sieci firmy (adres prywatny, np. 10.0.0.5), a zabezpieczenie none jest tam dozwolone; domyślnie wyłączone, włączyć może tylko człowiek (docs/spec/mail.md 6)"
 
 [labels.pl.model.mail_server.field.username]
 label = "Nazwa użytkownika"
@@ -197,15 +197,15 @@ description = "SMTP: nazwa użytkownika; puste oznacza brak uwierzytelniania"
 
 [labels.pl.model.mail_server.field.password]
 label = "Hasło"
-description = "SMTP: hasło; tylko do zapisu, przechowywane w postaci zaszyfrowanej, nigdy nie zwracane"
+description = "SMTP: hasło; tylko do zapisu, przechowywane w postaci zaszyfrowanej, nigdy niezwracane"
 
 [labels.pl.model.mail_server.field.password_set]
 label = "Hasło zapisane"
-description = "SMTP: czy hasło jest zapisane"
+description = "SMTP: czy zapisano hasło"
 
 [labels.pl.model.mail_server.field.connection]
 label = "Połączenie"
-description = "Dostawca: połączenie Konektorów, które wysyła"
+description = "Dostawca: połączenie z Konektorów, które wysyła pocztę"
 
 [labels.pl.model.mail_server.field.from_address]
 label = "Adres nadawcy"
@@ -221,19 +221,19 @@ description = "Dokąd trafiają odpowiedzi; puste oznacza adres nadawcy"
 
 [labels.pl.model.mail_server.field.footer]
 label = "Stopka"
-description = "Tekst dodawany pod każdą wiadomością, np. dane firmy lub jak zrezygnować z tych wiadomości"
+description = "Tekst dodawany pod każdą wiadomością, np. dane firmy lub informacja, jak zrezygnować z takich wiadomości"
 
 [labels.pl.model.mail_server.field.last_test_at]
 label = "Ostatni test"
 description = "Kiedy wysłano ostatnią wiadomość testową"
 
 [labels.pl.model.mail_server.field.last_test_result]
-label = "Wynik ostatniego testu"
+label = "Odpowiedź na ostatni test"
 description = "Co serwer odpowiedział na ostatnią wiadomość testową"
 
 [labels.pl.model.mail_server.field.last_test_outcome]
-label = "Rezultat ostatniego testu"
-description = "Jak zakończył się ostatni test: wysłano, tymczasowo nie wysłano lub odrzucono"
+label = "Wynik ostatniego testu"
+description = "Jak zakończył się ostatni test: wysłano, nie wysłano tymczasowo (serwer był nieosiągalny lub poprosił o próbę później) lub nie wysłano, bo serwer odrzucił wiadomość"
 
 [labels.pl.model.mail_server.field.last_test_outcome.options]
 sent = "Wysłano"
@@ -242,11 +242,11 @@ permanent = "Nie wysłano (odrzucono)"
 
 [labels.pl.model.mail_server.field.test_recipient]
 label = "Odbiorca testu"
-description = "Dane wejściowe test_send: adres wiadomości testowej; nigdy nie zapisywany"
+description = "Dane wejściowe test_send: adres, na który idzie wiadomość testowa; nigdy niezapisywany"
 
 [labels.pl.model.mail_server.action.test_send]
 label = "Wyślij test"
-description = "Wyślij teraz krótką wiadomość testową przez ten serwer do test_recipient i zapisz odpowiedź"
+description = "Wysyła teraz przez ten serwer krótką wiadomość testową do test_recipient i zapisuje odpowiedź"
 done = "Wysłano wiadomość testową"
 
 [labels.pl.model.mail_template]
@@ -256,7 +256,7 @@ description = "Temat i treść jednego rodzaju wiadomości w jednym języku, z s
 
 [labels.pl.model.mail_template.field.key]
 label = "Klucz"
-description = "Rodzaj wiadomości szablonu, np. invoice lub password_reset"
+description = "Rodzaj wiadomości, do którego służy szablon, np. invoice lub password_reset"
 
 [labels.pl.model.mail_template.field.language]
 label = "Język"
@@ -273,7 +273,7 @@ es = "Hiszpański"
 
 [labels.pl.model.mail_template.field.subject]
 label = "Temat"
-description = "Wiersz tematu z symbolami zastępczymi (nazwa w podwójnych nawiasach klamrowych)"
+description = "Temat wiadomości z symbolami zastępczymi (nazwa w podwójnych nawiasach klamrowych)"
 
 [labels.pl.model.mail_template.field.body]
 label = "Treść"

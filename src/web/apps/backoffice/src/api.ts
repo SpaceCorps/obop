@@ -420,9 +420,15 @@ export function markActionOnly(modules: ModuleMeta[]): void {
       }
 }
 
-export async function call(token: string, id: string, body: object = {}): Promise<Reply> {
+/** `within`: a time limit in milliseconds, for a call that others wait for (`net.ts`). */
+export async function call(
+  token: string,
+  id: string,
+  body: object = {},
+  within?: number,
+): Promise<Reply> {
   const [model, command] = id.split(".");
-  return send(token, `/api/${model}/${command}`, body);
+  return send(token, `/api/${model}/${command}`, body, within);
 }
 
 export async function approve(token: string, planId: string): Promise<Reply> {
@@ -641,7 +647,7 @@ export function withLanguage(path: string): string {
   return `${at < 0 ? path : path.slice(0, at)}?${params}`;
 }
 
-async function send(token: string, path: string, body: object): Promise<Reply> {
+async function send(token: string, path: string, body: object, within?: number): Promise<Reply> {
   const idempotent = READS.has(path.split("/").pop() ?? "");
   let res: Response;
   try {
@@ -656,7 +662,7 @@ async function send(token: string, path: string, body: object): Promise<Reply> {
         },
         body: JSON.stringify(body),
       },
-      { retry: idempotent },
+      { retry: idempotent, within },
     );
   } catch (e) {
     if (e instanceof NetworkError) return { kind: "error", status: 0, message: NETWORK_MESSAGE };
@@ -915,10 +921,20 @@ function parseSettings(text: unknown): Settings | null {
   }
 }
 
-/** What a strict read of the settings gives: the object as the server holds it, or why not. */
+/**
+ * What a strict read of the settings gives: the object as the server holds it, or why not.
+ * `damaged` says that the server answered, and that the text it holds is no JSON object. The server
+ * refuses to store such a text, so it was written past it; its own readers go by the defaults then.
+ */
 export type SettingsResult =
   | { kind: "ok"; settings: Settings }
-  | { kind: "error"; status: number; message: string };
+  | { kind: "error"; status: number; message: string; damaged?: boolean };
+
+/**
+ * How long one call for the settings may take, in milliseconds. Writers wait for each other, so a
+ * call that is never answered would hold back every later save of the tab. Tests make it short.
+ */
+export const settingsLimit = { ms: 20_000 };
 
 /**
  * The instance settings as the server holds them now. A reply that is an error, or text that is not
@@ -926,34 +942,33 @@ export type SettingsResult =
  * over a read like that is the whole object.
  */
 export async function readSettings(token: string): Promise<SettingsResult> {
-  const r = await call(token, "setting.get", { id: "instance" });
+  const r = await call(token, "setting.get", { id: "instance" }, settingsLimit.ms);
   if (r.kind === "error") return r;
-  const settings = r.kind === "ok" ? parseSettings((r.value as { value?: unknown })?.value) : null;
+  const text = r.kind === "ok" ? (r.value as { value?: unknown } | null)?.value : undefined;
+  const settings = parseSettings(text);
   return settings
     ? { kind: "ok", settings }
-    : { kind: "error", status: 200, message: "the settings could not be read" };
-}
-
-/**
- * The settings for a screen to show, with `{}` for a read that failed. For drawing only: never the
- * base of a save (a writer goes through `updateSettings`, which reads strictly).
- */
-export async function loadSettings(token: string): Promise<Settings> {
-  const r = await readSettings(token);
-  return r.kind === "ok" ? r.settings : {};
+    : {
+        kind: "error",
+        status: 200,
+        message: "the settings could not be read",
+        damaged: typeof text === "string",
+      };
 }
 
 /** The last write in line: one tab's writes of the settings run one after the other. */
 let settingsLine: Promise<unknown> = Promise.resolve();
 
-async function changeSettings(
-  token: string,
-  change: (fresh: Settings) => object,
-): Promise<SettingsResult> {
-  const read = await readSettings(token);
-  if (read.kind !== "ok") return read;
-  const text = JSON.stringify({ ...read.settings, ...change(read.settings) });
-  const r = await call(token, "setting.update", { id: "instance", value: text });
+/** Wait for the writes before this one, then run it; the next one waits for it, whatever it gives. */
+function inLine(write: () => Promise<SettingsResult>): Promise<SettingsResult> {
+  const run = settingsLine.then(write);
+  settingsLine = run.catch(() => undefined);
+  return run;
+}
+
+async function storeSettings(token: string, settings: object): Promise<SettingsResult> {
+  const text = JSON.stringify(settings);
+  const r = await call(token, "setting.update", { id: "instance", value: text }, settingsLimit.ms);
   if (r.kind === "ok") return { kind: "ok", settings: JSON.parse(text) as Settings };
   // A reply that waits for an approval has stored nothing.
   return r.kind === "error"
@@ -961,9 +976,19 @@ async function changeSettings(
     : { kind: "error", status: 202, message: "the settings wait for an approval" };
 }
 
+async function changeSettings(
+  token: string,
+  change: (fresh: Settings) => object,
+): Promise<SettingsResult> {
+  const read = await readSettings(token);
+  if (read.kind !== "ok") return read;
+  return storeSettings(token, { ...read.settings, ...change(read.settings) });
+}
+
 /**
  * The one way to change the instance settings. The object holds the theme, the apps, the language,
- * the sign-in policy, the AI switches and more, and a save replaces all of it, so a writer that
+ * the sign-in policy and more (the assistant's settings have a row and commands of their own, see
+ * ai/aiApi.ts), and a save replaces all of it, so a writer that
  * saved what its screen loaded earlier would undo what was changed since, in another screen of
  * this tab or by someone else (D110, audit API1). This reads the settings now, strictly (a read
  * that fails stops the write and nothing is sent), lets `change` say the keys it owns from that
@@ -975,22 +1000,19 @@ export function updateSettings(
   token: string,
   change: (fresh: Settings) => object,
 ): Promise<SettingsResult> {
-  const run = settingsLine.then(() => changeSettings(token, change));
-  settingsLine = run.catch(() => undefined);
-  return run;
+  return inLine(() => changeSettings(token, change));
 }
 
 /**
- * After a command that writes into the settings itself (`ai.autonomy_set`): read them again and hand
- * them on, so the copy the page keeps follows. A read that fails leaves the page as it is.
+ * Start again from the defaults: the way out for a settings text that is damaged, which no writer can
+ * change because none can read it. It looks first: settings that can be read, or that could not be
+ * read for another reason, are left alone and handed back.
  */
-export async function followSettings(
-  token: string,
-  onSettings: ((s: Settings) => void) | undefined,
-): Promise<void> {
-  if (!onSettings) return;
-  const r = await readSettings(token);
-  if (r.kind === "ok") onSettings(r.settings);
+export function resetDamagedSettings(token: string): Promise<SettingsResult> {
+  return inLine(async () => {
+    const read = await readSettings(token);
+    return read.kind === "error" && read.damaged ? storeSettings(token, {}) : read;
+  });
 }
 
 export type Theme = {

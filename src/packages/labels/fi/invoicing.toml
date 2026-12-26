@@ -1,18 +1,18 @@
 [labels.fi.module]
 name = "Laskutus"
-summary = "Asiakaslaskut luonnos-, kirjattu- ja peruutettu-elinkaarella."
+summary = "Asiakkaille lähetettävät myyntilaskut luonnoksesta kirjattuun laskuun."
 
 [labels.fi.model.invoice]
-name = "Lasku"
+name = "Myyntilasku"
 plural = "Myyntilaskut"
-description = "Asiakaslasku; mikään toiminto ei palauta kirjattua laskua luonnokseksi eikä peruuta sitä"
+description = "Asiakkaalle osoitettu lasku; mikään toiminto ei palauta kirjattua laskua luonnokseksi eikä peruuta sitä"
 
 [labels.fi.model.invoice.guard]
 message = "Kirjattua laskua ei voi muuttaa."
 
 [labels.fi.model.invoice.field.sale_order_id]
 label = "Myyntitilaus"
-description = "Lähteenä olevan myyntitilauksen tunniste"
+description = "Myyntitilaus, josta lasku tehtiin"
 
 [labels.fi.model.invoice.field.state]
 label = "Tila"
@@ -29,39 +29,39 @@ description = "Laskun loppusumma valuutan pienimmässä yksikössä, rivien summ
 
 [labels.fi.model.invoice.field.number]
 label = "Numero"
-description = "Numero katkeamattomasta vuosittaisesta sarjasta, esimerkiksi INV-2026-00042, jonka kirjaaminen antaa"
+description = "Laskun numero vuosittaisesta aukottomasta sarjasta, esimerkiksi INV-2026-00042; annetaan kirjattaessa"
 
 [labels.fi.model.invoice.field.issue_date]
-label = "Laskun päivämäärä"
-description = "Päivä, jona lasku annetaan (YYYY-MM-DD)"
+label = "Laskun päivä"
+description = "Laskun antamispäivä (VVVV-KK-PP)"
 
 [labels.fi.model.invoice.field.due_date]
 label = "Eräpäivä"
-description = "Päivä, jona maksu erääntyy (YYYY-MM-DD); ei ennen laskun päivämäärää"
+description = "Päivä, jona maksu erääntyy (VVVV-KK-PP); ei ennen laskun päivää"
 
 [labels.fi.model.invoice.field.our_reference]
-label = "Meidän viitteemme"
-description = "Meidän viitteemme laskulla, vapaa teksti"
+label = "Viitteemme"
+description = "Oma viitteemme, joka tulostetaan laskulle; vapaa teksti"
 
 [labels.fi.model.invoice.field.their_reference]
-label = "Teidän viitteenne"
-description = "Asiakkaan viite laskulla, vapaa teksti"
+label = "Asiakkaan viite"
+description = "Asiakkaan viite, joka tulostetaan laskulle; vapaa teksti"
 
 [labels.fi.model.invoice.action.post]
 label = "Kirjaa"
-description = "Kirjaa luonnoslasku ja anna sille sarjan seuraava numero"
-confirm = "Kirjataanko tämä lasku? Se saa numeronsa eikä sitä voi enää muuttaa."
+description = "Kirjaa laskuluonnos ja anna sille sarjan seuraava numero"
+confirm = "Kirjataanko tämä lasku? Se saa numeronsa, eikä sitä voi enää muuttaa."
 done = "Lasku kirjattu"
 
 [labels.fi.model.invoice.action.cancel]
 label = "Peruuta"
-description = "Peruuta luonnoslasku"
-confirm = "Perutaanko tämä laskuluonnos?"
-done = "Lasku peruttu"
+description = "Peruuta laskuluonnos"
+confirm = "Peruutetaanko tämä laskuluonnos?"
+done = "Lasku peruutettu"
 
 [labels.fi.model.invoice.field.party_id]
-label = "Osapuoli"
-description = "Asiakasosapuolen tunniste"
+label = "Asiakas"
+description = "Laskun asiakas"
 
 [labels.fi.model.invoice.field.currency]
 label = "Valuutta"

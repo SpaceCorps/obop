@@ -9,17 +9,22 @@ import { t } from "@obop/ui";
  * that came back with the code is asked for when it is spent), and it is spent once.
  */
 
-/** What the address came back from Google with: the code to spend, or the reason there is none. */
-export type GoogleReturn = { code: string } | { error: string };
+/**
+ * What the address came back from Google with: the code of a sign-in to spend, the proof that the
+ * person who is signed in was there (`GoogleConfirm`), or the reason there is neither.
+ */
+export type GoogleReturn = { code: string } | { confirm: string } | { error: string };
 
 /**
- * Read the fragment of the address. The control plane writes nothing else after `#google=` and
- * `#google_error=`, so anything that is not exactly one of the two is not for this and is left alone.
+ * Read the fragment of the address. The control plane writes nothing else after `#google=`,
+ * `#google_confirm=` and `#google_error=`, so anything that is not exactly one of the three is not
+ * for this and is left alone.
  */
 export function readGoogleReturn(hash: string): GoogleReturn | null {
-  const m = /^#(google|google_error)=([A-Za-z0-9_-]{1,128})$/.exec(hash);
+  const m = /^#(google|google_confirm|google_error)=([A-Za-z0-9_-]{1,128})$/.exec(hash);
   if (!m) return null;
-  return m[1] === "google" ? { code: m[2]! } : { error: m[2]! };
+  if (m[1] === "google") return { code: m[2]! };
+  return m[1] === "google_confirm" ? { confirm: m[2]! } : { error: m[2]! };
 }
 
 /**
@@ -50,6 +55,8 @@ export function googleProblem(word: string): string {
       );
     case "unverified":
       return t("Google has not confirmed this email address, so it cannot be used here.");
+    case "not_yours":
+      return t("That is not the Google account you sign in with here.");
     default:
       return t("Google sign-in did not work. Try again, or use your email and password.");
   }
@@ -83,6 +90,16 @@ function GoogleMark() {
         d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
       />
     </svg>
+  );
+}
+
+/** For a person who is signed in and is asked who they are once more. It signs nobody in. */
+export function GoogleConfirm() {
+  return (
+    <a className="btn google-btn" href="/api/platform/google/confirm">
+      <GoogleMark />
+      {t("Confirm with Google")}
+    </a>
   );
 }
 

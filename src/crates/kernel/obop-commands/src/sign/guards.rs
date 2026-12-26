@@ -215,7 +215,11 @@ impl SignService {
             return Ok(());
         };
         self.refuse_door_fields(p, input, Some(&cur))?;
-        let changes = m.iter().any(|(k, v)| !is_meta(k) && !same(cur.get(k), v));
+        // A value sent in clear for a field the caller is shown masked counts as a change
+        // whatever it is (D40): else the answer says whether a guess of the signer is right.
+        let differs =
+            |k: &str, v: &Value| crate::sent_in_clear("sign_request", k) || !same(cur.get(k), v);
+        let changes = m.iter().any(|(k, v)| !is_meta(k) && differs(k, v));
         if text(&cur, "state") == "signed" && changes {
             return Err(SIGNED.into());
         }
@@ -226,7 +230,7 @@ impl SignService {
         // (which holds no hash and no copy): the stored Document decides, not the hash.
         if !matches!(text(&cur, "state"), "" | "draft")
             && let Some(v) = m.get("document_id")
-            && !same(cur.get("document_id"), v)
+            && differs("document_id", v)
         {
             return Err(DOCUMENT_FIXED.into());
         }

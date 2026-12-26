@@ -7,8 +7,9 @@
 //! dispatcher's write lock). Uniqueness is checked against the records in the unit's view just
 //! before commit, and a unique index in the database backs it up.
 
+use super::hints::reads_clear;
 use super::unit::{R, Reads, Unit};
-use super::{Civil, civil};
+use super::{Actor, Civil, civil};
 use crate::Dispatcher;
 use crate::Store;
 use obop_registry::{FieldDef, ModelDef, Reset, SequenceSpec};
@@ -444,8 +445,9 @@ fn shown(v: &J) -> String {
 pub(crate) fn check_unique(
     unit: &Unit<'_>,
     lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    actor: &Actor,
 ) -> R<()> {
-    check_unique_keys(unit, lookup, &unit.touched())
+    check_unique_keys(unit, lookup, actor, &unit.touched())
 }
 
 /// Ask the store at once for the keys the rows of a bulk create carry, one statement per rule on
@@ -496,6 +498,7 @@ pub(crate) fn prefetch_unique_keys<'r>(
 pub(crate) fn check_unique_keys(
     unit: &Unit<'_>,
     lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    actor: &Actor,
     keys: &[(String, String)],
 ) -> R<()> {
     // The model rules (D88) first: a rule refuses before a duplicate does.
@@ -529,9 +532,15 @@ pub(crate) fn check_unique_keys(
                 } else {
                     format!(" with the same {}", with.join(" and "))
                 };
+                // The value may be a stored one that the caller did not send (it changed a
+                // field of the scope): quoted only to who reads the field in clear (D40).
+                let clear = def.fields.iter().find(|f| f.name == field);
+                let quoted = match clear.is_some_and(|f| reads_clear(actor, f)) {
+                    true => shown(&value),
+                    false => "that value".into(),
+                };
                 return Err(format!(
-                    "{model}.{field} must be unique: {} is already used by another record{scope}",
-                    shown(&value)
+                    "{model}.{field} must be unique: {quoted} is already used by another record{scope}"
                 ));
             }
         }

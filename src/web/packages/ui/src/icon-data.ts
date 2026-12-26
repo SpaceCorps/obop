@@ -142,6 +142,7 @@ export const UI_ICONS = {
   "chevron-left": ["M14.5 6l-6 6 6 6"],
   "chevron-right": ["M9.5 6l6 6-6 6"],
   "arrow-up": ["M12 19V5", "M6 11l6-6 6 6"],
+  stop: ["r:6.5,6.5,11,11,2"],
   "arrow-down": ["M12 5v14", "M6 13l6 6 6-6"],
   "arrow-right": ["M5 12h14", "M13 6l6 6-6 6"],
   filter: ["M4 5h16l-6.2 7.6V19l-3.6 1.8v-8.2z"],

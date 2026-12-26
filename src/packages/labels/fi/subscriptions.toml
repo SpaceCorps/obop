@@ -1,12 +1,12 @@
 [labels.fi.module]
 name = "Kestotilaukset"
-description = "Toistuvat paketit ja asiakkaiden kestotilaukset kokeilu-, aktiivinen-, erääntynyt- ja peruutettu-kulussa. Kirjaa seuraavan laskun päivän; ei luo laskuja itsestään."
-summary = "Toistuvat paketit ja asiakkaiden kestotilaukset kokeilu-, aktiivinen-, erääntynyt- ja peruutettu-kulussa."
+description = "Kestotilauspaketit ja asiakkaiden kestotilaukset kokeilusta aktiiviseen tilaukseen, erääntymiseen tai peruutukseen. Sovellus tallentaa seuraavan laskun päivän, mutta ei luo laskuja itse."
+summary = "Kestotilauspaketit ja asiakkaiden kestotilaukset kokeilusta aktiiviseen tilaukseen, erääntymiseen tai peruutukseen."
 
 [labels.fi.model.subscriptions_plan]
 name = "Paketti"
 plural = "Paketit"
-description = "Toistuva tarjous, jonka asiakkaat voivat tilata"
+description = "Toistuvasti laskutettava paketti, jonka asiakkaat voivat tilata"
 
 [labels.fi.model.subscriptions_plan.field.name]
 label = "Nimi"
@@ -27,10 +27,10 @@ yearly = "Vuosittain"
 
 [labels.fi.model.subscriptions_plan.field.price]
 label = "Hinta"
-description = "Vakiohinta laskutusvälille (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Normaalihinta laskutusväliä kohti (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.subscriptions_plan.field.trial_days]
-label = "Kokeilupäivät"
+label = "Kokeilun pituus (pv)"
 description = "Ilmaisen kokeilun pituus päivinä"
 
 [labels.fi.model.subscriptions_plan.field.active]
@@ -40,46 +40,46 @@ description = "Voivatko uudet asiakkaat valita paketin"
 [labels.fi.model.subscriptions_subscription]
 name = "Kestotilaus"
 plural = "Kestotilaukset"
-description = "Asiakkaan toistuva tilaus pakettiin"
+description = "Asiakkaan jatkuva tilaus yhdestä paketista"
 
 [labels.fi.model.subscriptions_subscription.guard]
-message = "Peruttua tilausta ei voi muuttaa. Aloita sen sijaan uusi tilaus."
+message = "Peruutettua kestotilausta ei voi muuttaa. Tee sen sijaan uusi kestotilaus."
 
 [labels.fi.model.subscriptions_subscription.field.customer_id]
 label = "Asiakas"
-description = "Tilauksen tehnyt asiakas"
+description = "Kestotilauksen tehnyt asiakas"
 
 [labels.fi.model.subscriptions_subscription.field.plan_id]
 label = "Paketti"
 description = "Tilattu paketti"
 
 [labels.fi.model.subscriptions_subscription.field.started_on]
-label = "Aloitettu"
-description = "Päivä, jona kestotilaus alkoi (YYYY-MM-DD)"
+label = "Alkamispäivä"
+description = "Päivä, jona kestotilaus alkoi (VVVV-KK-PP)"
 
 [labels.fi.model.subscriptions_subscription.field.trial_ends_on]
 label = "Kokeilu päättyy"
-description = "Päivä, jona ilmainen kokeilu päättyy (YYYY-MM-DD)"
+description = "Päivä, jona ilmainen kokeilu päättyy (VVVV-KK-PP)"
 
 [labels.fi.model.subscriptions_subscription.field.next_invoice_on]
 label = "Seuraava lasku"
-description = "Päivä, jona seuraava lasku erääntyy laskutettavaksi (YYYY-MM-DD), kirjataan käsin: tilauksesta ei vielä tehdä laskua, joten tee se Laskutuksessa"
+description = "Päivä, jona seuraava lasku pitää tehdä (VVVV-KK-PP); kirjoitetaan käsin. Kestotilauksesta ei vielä synny laskua, joten tee se Laskutus-sovelluksessa"
 
 [labels.fi.model.subscriptions_subscription.field.recurring_amount]
 label = "Toistuva summa"
-description = "Alennusten jälkeen joka jaksolla laskutettava summa (valuutan pienin yksikkö, esimerkiksi sentit)"
+description = "Kultakin laskutusväliltä alennusten jälkeen laskutettava summa (valuutan pienimmässä yksikössä, esimerkiksi sentteinä); paketin hinta, ellei toista anneta"
 
 [labels.fi.model.subscriptions_subscription.field.currency]
 label = "Valuutta"
-description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR"
+description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR; instanssin valuutta, ellei toista anneta"
 
 [labels.fi.model.subscriptions_subscription.field.seats]
 label = "Käyttäjäpaikat"
-description = "Katettujen lisenssien tai käyttäjien määrä"
+description = "Tilaukseen kuuluvien lisenssien tai käyttäjien määrä"
 
 [labels.fi.model.subscriptions_subscription.field.cancel_reason]
 label = "Peruutuksen syy"
-description = "Miksi asiakas peruutti"
+description = "Miksi asiakas peruutti tilauksen"
 
 [labels.fi.model.subscriptions_subscription.field.state]
 label = "Tila"
@@ -104,19 +104,19 @@ label = "Palauta voimaan"
 description = "Palauta erääntynyt kestotilaus aktiiviseksi maksun jälkeen"
 
 [labels.fi.model.subscriptions_subscription.action.cancel_trial]
-label = "Peruuta kokeilu"
+label = "Peruuta kestotilaus"
 description = "Peruuta kestotilaus kokeilun aikana"
-confirm = "Perutaanko tämä tilaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä kestotilaus? Sitä ei voi sen jälkeen muuttaa."
 
 [labels.fi.model.subscriptions_subscription.action.cancel]
-label = "Peruuta"
+label = "Peruuta kestotilaus"
 description = "Peruuta aktiivinen kestotilaus"
-confirm = "Perutaanko tämä tilaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä kestotilaus? Sitä ei voi sen jälkeen muuttaa."
 
 [labels.fi.model.subscriptions_subscription.action.cancel_overdue]
-label = "Peruuta erääntynyt"
+label = "Peruuta kestotilaus"
 description = "Peruuta erääntynyt kestotilaus"
-confirm = "Perutaanko tämä tilaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä kestotilaus? Sitä ei voi sen jälkeen muuttaa."
 
 [labels.fi.model.subscriptions_subscription.section.billing]
 label = "Laskutus"

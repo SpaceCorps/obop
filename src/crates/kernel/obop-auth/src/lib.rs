@@ -15,6 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod account;
 mod admin;
+mod erase;
 mod external;
 mod mfa;
 mod oauth;
@@ -23,6 +24,7 @@ mod passkey;
 pub mod seal;
 pub mod service;
 mod setup;
+mod source_limit;
 pub use obop_auth_protocols::{totp, webauthn};
 
 pub use account::{MIN_PASSWORD_CHARS, suggest_temporary_password};
@@ -41,6 +43,11 @@ const LOCKOUT: Duration = Duration::from_secs(60);
 pub struct Auth {
     backend: Arc<dyn Backend>,
     hasher: Argon2<'static>,
+    /// The hash a sign-in for a name without a password is checked against, made once, so that
+    /// such a check costs what a real one does and no more.
+    dummy_hash: std::sync::OnceLock<String>,
+    /// The password checks this process is running for the sign-in routes (`source_limit`).
+    checks: source_limit::Gate,
     config: AuthConfig,
     fake_now: AtomicU64,
     /// The authority Microsoft sign-in trusts: `None` is Microsoft's own (D91); a loopback
@@ -127,6 +134,8 @@ impl Auth {
         Self {
             backend,
             hasher: Argon2::default(),
+            dummy_hash: std::sync::OnceLock::new(),
+            checks: source_limit::Gate::default(),
             config,
             fake_now: AtomicU64::new(0),
             oidc_authority: std::sync::RwLock::new(oidc::authority_from_env()),
@@ -481,7 +490,7 @@ impl Auth {
                 p.device = Some(device.to_string());
             }
             Some("agent") => {
-                p.id = format!("{owner}/agent");
+                p.id = format!("{owner}{}", obop_commands::AGENT_OF);
                 p.kind = PrincipalKind::Agent;
                 p.scopes = Some(str_list(&t["scopes"]).into_iter().collect());
             }
@@ -664,6 +673,15 @@ impl Authenticator for Auth {
         }
     }
 
+    fn login_step_from(
+        &self,
+        source: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<LoginOutcome, String> {
+        self.login_step_limited(source, username, password)
+    }
+
     fn login_step(&self, username: &str, password: &str) -> Result<LoginOutcome, String> {
         self.login_step_impl(username, password)
     }
@@ -808,6 +826,8 @@ mod device_tests;
 #[cfg(test)]
 mod epoch_tests;
 #[cfg(test)]
+mod erase_tests;
+#[cfg(test)]
 mod external_tests;
 #[cfg(test)]
 mod lockout_tests;
@@ -823,6 +843,8 @@ mod service_tests;
 mod setup_tests;
 #[cfg(test)]
 mod signin_fault_tests;
+#[cfg(test)]
+mod source_limit_tests;
 
 #[cfg(test)]
 mod tests {

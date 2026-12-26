@@ -63,7 +63,9 @@ obop has an MCP server over stdio, an MCP endpoint at `/mcp` on every instance (
 
 ### How do I stop an agent?
 
-There is no command to revoke a single token made with `obop agent-token` or the REST API yet: remove or disable the owning user (their tokens stop working at once), or stop giving the token to the agent. An app that connected through the browser sign-in is listed under _Customize, Security, Connected apps_, where its owner can revoke it at once. See [Safety](/docs/agents/safety/).
+Revoke its token. The owner of the token opens _Customize, Security, Agent tokens_ and chooses **Revoke**. Tokens made with `obop agent-token` or over REST are in the same list. The REST API and `/mcp` refuse a revoked token at once. A running `obop mcp` command checked its token only when it started, so stop that command too.
+
+You can revoke only your own tokens. An administrator cannot revoke a single token of another person, but can disable or offboard the account, which stops all of its tokens. An app that connected through the browser sign-in is listed under _Customize, Security, Connected apps_, where its owner can revoke it at once. See [Safety](/docs/agents/safety/).
 
 ## Hosting and data
 

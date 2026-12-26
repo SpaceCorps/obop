@@ -108,6 +108,7 @@ fn rig_over(store: Store, extra: Vec<obop_connectors::Provider>, row: Option<Bra
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            ..Config::default()
         },
         all,
         None,

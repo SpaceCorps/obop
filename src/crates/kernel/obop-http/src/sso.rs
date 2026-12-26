@@ -249,7 +249,7 @@ pub(crate) fn error_class(code: &str) -> &'static str {
 
 /// The address a request is counted and logged under: an IPv6 address by its /64 (one subscriber
 /// has 2^64 of them), an IPv4-mapped one as the IPv4 address, anything else as it is.
-fn source_bucket(addr: &str) -> String {
+pub(crate) fn source_bucket(addr: &str) -> String {
     match addr.parse::<std::net::Ipv6Addr>() {
         Ok(a) => match a.to_ipv4_mapped() {
             Some(v4) => v4.to_string(),

@@ -223,6 +223,33 @@ fn auto_create_off_leaves_the_sign_in_as_it_was() {
 // ---- making the account -----------------------------------------------------------------------
 
 #[test]
+fn an_account_without_a_password_accepts_none_after_microsoft_only_is_turned_off() {
+    let r = open_world();
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    r.a.operator_sso_only(ADA_LOGIN, false).unwrap();
+    // No text signs in for it, the one the time of a refusal is measured with least of all.
+    for password in ["dummy-password-for-timing", PW, ""] {
+        let e = r.a.login_step(ADA_LOGIN, password).unwrap_err();
+        assert_eq!(e, "invalid username or password", "{password:?}");
+        assert!(
+            !r.a.password_ok(ADA_LOGIN, password).unwrap(),
+            "{password:?}"
+        );
+    }
+    // Its next sign-in with Microsoft is a full one: there is no password it would have to
+    // change first, and it could not.
+    let (_, out) = sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    let LoginOutcome::Session {
+        password_change_required,
+        ..
+    } = out
+    else {
+        panic!("expected a session, got {out:?}")
+    };
+    assert!(!password_change_required);
+}
+
+#[test]
 fn a_first_sign_in_makes_one_microsoft_only_account_and_binds_it() {
     let r = open_world();
     let before = accounts(&r);

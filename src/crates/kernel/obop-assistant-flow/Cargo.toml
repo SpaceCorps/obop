@@ -1,0 +1,19 @@
+[package]
+name = "obop-assistant-flow"
+description = "The in-app assistant's calls to its model service as a data flow of the instance: may one leave now, its row in the data flow log and its entry in the records of processing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-connector-core.workspace = true
+obop-outbound.workspace = true
+obop-storage.workspace = true
+serde_json = "1"
+uuid = { version = "1", features = ["v7"] }
+
+[lints]
+workspace = true

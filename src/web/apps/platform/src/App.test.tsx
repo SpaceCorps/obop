@@ -300,7 +300,7 @@ describe("signing up from too many places", () => {
     await type(field("password"), "correct horse battery");
     await type(field("confirm"), "correct horse battery");
     await click(button("Create account"));
-    expect(text()).toContain("too many sign-ups from this address, try again later");
+    expect(text()).toContain("Too many sign-ups from this address, try again later");
     expect(button("Create account")!.disabled).toBe(false);
   });
 });
@@ -381,6 +381,10 @@ describe("the password, asked for twice when an account is made", () => {
 
 describe("the return from Stripe", () => {
   const PAID = "Payment received. Your instance is being set up.";
+  const BACK = "/?checkout=success&instance=i1";
+  beforeEach(() => {
+    server.rows = [row({ status: "provisioning", phase: "Queued", url: "" })];
+  });
   const signUp = async () => {
     await type(field("email"), "ada@example.test");
     await type(field("password"), "correct horse battery");
@@ -390,7 +394,7 @@ describe("the return from Stripe", () => {
 
   it("is said on the page and taken out of the address", async () => {
     sessionStorage.setItem(TOKEN_KEY, "session");
-    history.replaceState(null, "", "/?checkout=success");
+    history.replaceState(null, "", BACK);
     await mount();
     expect(text()).toContain(PAID);
     expect(location.search).toBe("");
@@ -398,7 +402,7 @@ describe("the return from Stripe", () => {
 
   it("is still said when the session had ended and the person signs in again first", async () => {
     sessionStorage.setItem(TOKEN_KEY, "session");
-    history.replaceState(null, "", "/?checkout=success");
+    history.replaceState(null, "", BACK);
     server.instances = "signed-out";
     await mount();
     expect(text()).toContain("Create your account");
@@ -496,6 +500,58 @@ describe("the name of a new instance", () => {
       ["Müller GmbH"],
     );
     expect(field("name").value).toBe("");
+  });
+});
+
+describe("the steps of a set-up", () => {
+  const now = () => container.querySelector(".steps-live li.now")?.textContent;
+  const say = async (phase: string) => {
+    server.rows = [row({ status: "provisioning", url: "", phase })];
+    // The page asks again every two seconds.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2100);
+    });
+  };
+
+  it("follow the phases, the own address included, and stay where they are for one the app does not know", async () => {
+    vi.useFakeTimers();
+    try {
+      sessionStorage.setItem(TOKEN_KEY, "session");
+      server.rows = [row({ status: "provisioning", url: "", phase: "Creating the AI key" })];
+      await act(async () => {
+        root.render(<App />);
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(now()).toBe("Database");
+      await say("Building and starting the service (1m 10s)");
+      expect(now()).toBe("Build and start");
+      await say("Something a later version does");
+      expect(now()).toBe("Build and start");
+      await say("Waiting for acme.example.test to resolve");
+      expect(now()).toBe("Address");
+      expect(text()).toContain("Waiting for acme.example.test to resolve");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("the page of Stripe for an instance", () => {
+  // `billing` says that the instance has a customer at Stripe.
+  it("is called Billing while there is a subscription, and Invoices when it has ended", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    server.rows = [row({ billing: true })];
+    await mount();
+    expect(text()).toContain("Billing");
+    expect(text()).not.toContain("Invoices");
+    // Stripe's page cannot start a subscription that has ended: nothing here may promise that.
+    server.rows = [row({ status: "suspended", billing: true })];
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount();
+    expect(text()).toContain("The subscription ended.");
+    expect(text()).toContain("Invoices");
+    expect(text()).not.toContain("Billing");
   });
 });
 
@@ -612,8 +668,8 @@ describe("signing in with Google", () => {
 
   // Such an account has no password: both refusals below are all its owner gets on this form.
   it.each([
-    ["Create account", "user ada@example.test exists"],
-    ["Sign in", "invalid username or password"],
+    ["Create account", "User ada@example.test exists"],
+    ["Sign in", "Invalid username or password"],
   ])("is pointed at when the email form is refused (%s)", async (send, refusal) => {
     const hint = "If you made this account with Google, use the Continue with Google button.";
     server.google = true;
@@ -633,7 +689,7 @@ describe("signing in with Google", () => {
     if (send === "Create account") {
       server.signup = "limit";
       await click(button(send));
-      expect(text()).toContain("too many sign-ups from this address");
+      expect(text()).toContain("Too many sign-ups from this address");
       expect(text()).not.toContain(hint);
     }
   });
@@ -646,7 +702,7 @@ describe("signing in with Google", () => {
     await type(field("confirm"), "correct horse battery");
     await click(button("Create account"));
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      "user ada@example.test exists",
+      "User ada@example.test exists",
     );
   });
 
@@ -885,7 +941,7 @@ describe("signing in with Google", () => {
       expect(field("admin_password")).toBeNull();
       await type(field("name"), "Acme Trading");
       await click(button("Create"));
-      expect(text()).toContain("choose a password for the instance: your account signs in with");
+      expect(text()).toContain("Choose a password for the instance: your account signs in with");
       expect(field("admin_password")).not.toBeNull();
       expect(field("name").value).toBe("Acme Trading");
       // Whose account it is was not said yet, and the page does not say "Signed in as ." for it.

@@ -67,6 +67,9 @@ pub struct AggRef<'a> {
 
 /// The source of an expression is at most this many characters.
 pub const MAX_LEN: usize = 400;
+/// The most bytes of text a `concat` may build. A chain of computed fields that repeat each other
+/// grows without bound otherwise; a text field holds at most 1,000,000 characters.
+pub const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_NODES: usize = 80;
 const MAX_DEPTH: usize = 12;
 
@@ -679,6 +682,18 @@ impl Expr {
         self.walk(&mut |e| match e {
             Expr::Field(f) | Expr::IsSet(f) => v.push(f.as_str()),
             _ => {}
+        });
+        v
+    }
+
+    /// The fields of [`Expr::fields`] whose value the expression reads: not one that it only asks
+    /// about with `is_set`, which says no more than that there is a value.
+    pub fn values_read(&self) -> Vec<&str> {
+        let mut v = Vec::new();
+        self.walk(&mut |e| {
+            if let Expr::Field(f) = e {
+                v.push(f.as_str());
+            }
         });
         v
     }
@@ -1311,6 +1326,11 @@ pub fn eval_in(e: &Expr, env: &dyn Env, ctx: DecCtx) -> Result<V, String> {
             let mut s = String::new();
             for p in parts {
                 s.push_str(&ev(p)?.text());
+                if s.len() > MAX_TEXT_BYTES {
+                    return Err(format!(
+                        "concat would build a text of more than {MAX_TEXT_BYTES} bytes"
+                    ));
+                }
             }
             V::Text(s)
         }
@@ -1457,6 +1477,16 @@ mod tests {
             Ok(V::Bool(true)),
             "empty is before everything"
         );
+    }
+
+    #[test]
+    fn a_concat_builds_no_text_past_the_limit() {
+        let mut r = rec();
+        r.0.insert("half", V::Text("x".repeat(MAX_TEXT_BYTES / 2)));
+        let at_limit = run("concat(half, half)", &r).unwrap();
+        assert_eq!(at_limit, V::Text("x".repeat(MAX_TEXT_BYTES)));
+        let e = run("concat(half, half, \"y\")", &r).unwrap_err();
+        assert!(e.contains("more than"), "{e}");
     }
 
     #[test]
