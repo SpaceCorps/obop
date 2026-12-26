@@ -193,6 +193,10 @@ impl Maker<'_> {
                 // The sample periods (2026-01-31) are closed by the walk below, and an entry
                 // dated in a closed period is frozen by its lock date (D77).
                 "date" if model == "accounting_move" => Value::text("2026-02-15"),
+                // A VAT report covers a whole month.
+                "date" if model == "accounting_se_vat_report" && f.name == "start_on" => {
+                    Value::text("2026-01-01")
+                }
                 "date" => Value::text("2026-01-31"),
                 "datetime" => {
                     datetime_seq += 1;
@@ -205,7 +209,8 @@ impl Maker<'_> {
                 // A job that asks for a signature is completed only once the customer has signed,
                 // which the sign action records; the walk below completes it without one.
                 "bool" if f.name == "signature_required" => Value::Bool(false),
-                "bool" => Value::Bool(true),
+                // An account closed to new postings takes no journal line (its `ref_filter`).
+                "bool" => Value::Bool(f.name != "deprecated"),
                 "numeric" => Value::text("1.50"),
                 "json" => Value::map([("sample", Value::Bool(true))]),
                 "text_list" => Value::List(vec![Value::text("sample")]),
@@ -320,6 +325,22 @@ impl Maker<'_> {
         if TIMED.contains(&model) {
             fields.insert("start_minute".to_string(), Value::Int(1));
             fields.insert("end_minute".to_string(), Value::Int(2));
+        }
+        // A transaction is matched only to a line of its bank account with its amount, once, and
+        // reconciled once that entry is posted (accounting 0.7.1): each sample gets its own.
+        if model == "accounting_bank_statement_line" {
+            let entry = self.fresh("accounting_move", "posted");
+            let account = self.record("accounting_account", &mut Vec::new());
+            let amount = fields.get("amount").cloned().unwrap_or(Value::Int(0));
+            let line = [
+                ("move_id", Value::text(&entry)),
+                ("account_id", Value::text(&account)),
+                ("debit", amount),
+                ("credit", Value::Int(0)),
+            ];
+            let line = line.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+            let item = self.app.store.insert("accounting_move_line", line).unwrap();
+            fields.insert("move_line_id".to_string(), Value::text(&item));
         }
         let id = self.app.store.insert(model, fields).unwrap();
         // An entry is posted only with an amount (accounting 0.3.1): one balanced line.

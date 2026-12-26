@@ -69,6 +69,16 @@ import type { ViewProps } from "./types.ts";
 
 export { columnTotals } from "./board.ts";
 
+/**
+ * The groups of the board's totals: the column field and, when money is summed per currency, the
+ * field that tells it. The server refuses a field named twice, so a board grouped by that field
+ * itself (journal entries by journal) asks for it once.
+ */
+export const boardGroups = (gf: FieldMeta, split: string | undefined) => [
+  gf.kind === "date" ? { field: gf.name, bucket: "month" as const } : { field: gf.name },
+  ...(split && split !== gf.name ? [{ field: split }] : []),
+];
+
 /** The field the board is grouped by: the person's choice, else a status, else the first groupable. */
 export function kanbanField(
   fields: FieldMeta[],
@@ -294,12 +304,7 @@ export function KanbanView(p: ViewProps) {
     enabled: !!server && !!gf,
     model: model.name,
     filter: server?.filter ?? [],
-    groupBy: gf
-      ? [
-          gf.kind === "date" ? { field: gf.name, bucket: "month" } : { field: gf.name },
-          ...(split ? [{ field: split.field }] : []),
-        ]
-      : [],
+    groupBy: gf ? boardGroups(gf, split?.field) : [],
     measures: money1 ? [{ op: "count" }, { op: "sum", field: money1.name }] : [{ op: "count" }],
   });
   const totals = useMemo(

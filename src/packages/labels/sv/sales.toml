@@ -43,7 +43,7 @@ done = "Ordern bekräftad; ett fakturautkast är klart"
 [labels.sv.model.sale_order.action.cancel]
 label = "Annullera"
 description = "Annullera en order"
-confirm = "Annullera den här ordern?"
+confirm = "Annullera den här ordern? Dess fakturautkast makuleras samtidigt."
 done = "Ordern annullerad"
 
 [labels.sv.model.sale_order.action.reset_to_draft]
@@ -53,6 +53,14 @@ description = "Återställ en annullerad order till utkast"
 [labels.sv.model.sale_order.field.number]
 label = "Nummer"
 description = "Ordernummer, till exempel SO-00042; tilldelas när ordern skapas"
+
+[labels.sv.model.sale_order.field.quote_date]
+label = "Offertdatum"
+description = "Offertens datum (ÅÅÅÅ-MM-DD), skrivs ut på den; i dag om inget anges"
+
+[labels.sv.model.sale_order.field.confirmed_on]
+label = "Bekräftad den"
+description = "Datum då ordern bekräftades (ÅÅÅÅ-MM-DD), skrivs ut på orderbekräftelsen"
 
 [labels.sv.model.sale_order_line]
 name = "Orderrad"

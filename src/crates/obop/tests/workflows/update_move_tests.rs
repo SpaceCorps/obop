@@ -93,12 +93,13 @@ impl Rig {
         b["value"].clone()
     }
 
-    /// The invoice is the draft it was made as: not posted, no number, the currency unchanged.
+    /// The invoice is the draft it was made as: not posted, no number, nothing edited.
     async fn untouched(&self, id: &str) {
         let v = self.stored(id).await;
         assert_eq!(v["state"], "draft", "{v}");
         assert!(v["number"].is_null(), "{v}");
         assert_eq!(v["currency"], "EUR", "{v}");
+        assert!(v["our_reference"].is_null(), "{v}");
     }
 }
 
@@ -116,14 +117,14 @@ async fn posting_with_an_edit_in_one_update_stores_both() {
         .post(
             MANAGER,
             "/api/invoice/update",
-            json!({"id": id, "state": "posted", "currency": "SEK"}),
+            json!({"id": id, "state": "posted", "our_reference": "PO-7"}),
         )
         .await;
     assert_eq!(s, 200, "{b}");
     // The answer is the invoice after all of it, and so is what is stored.
     for v in [b["value"].clone(), r.stored(&id).await] {
         assert_eq!(v["state"], "posted", "{v}");
-        assert_eq!(v["currency"], "SEK", "{v}");
+        assert_eq!(v["our_reference"], "PO-7", "{v}");
         assert!(is_first_number(&v), "{v}");
     }
     // From now on it is frozen.
@@ -131,7 +132,7 @@ async fn posting_with_an_edit_in_one_update_stores_both() {
         .post(
             MANAGER,
             "/api/invoice/update",
-            json!({"id": id, "currency": "EUR"}),
+            json!({"id": id, "our_reference": "PO-8"}),
         )
         .await;
     assert_eq!(
@@ -192,7 +193,7 @@ async fn an_assertion_that_fails_stores_nothing_the_edit_included() {
         .post(
             MANAGER,
             "/api/invoice/update",
-            json!({"id": id, "state": "posted", "currency": "SEK"}),
+            json!({"id": id, "state": "posted", "our_reference": "PO-7"}),
         )
         .await;
     assert_eq!(
@@ -207,7 +208,7 @@ async fn an_assertion_that_fails_stores_nothing_the_edit_included() {
         .post(
             CLERK,
             "/api/invoice/update",
-            json!({"id": id, "state": "posted", "currency": "SEK"}),
+            json!({"id": id, "state": "posted", "our_reference": "PO-7"}),
         )
         .await;
     assert_eq!(s, 400, "{b}");
@@ -228,7 +229,7 @@ async fn an_agents_update_waits_for_a_person_and_the_approved_plan_does_all_of_i
         .post(
             AGENT,
             "/api/invoice/update",
-            json!({"id": id, "state": "posted", "currency": "SEK"}),
+            json!({"id": id, "state": "posted", "our_reference": "PO-7"}),
         )
         .await;
     assert_eq!(s, 202, "{b}");
@@ -241,7 +242,7 @@ async fn an_agents_update_waits_for_a_person_and_the_approved_plan_does_all_of_i
     assert_eq!(s, 200, "{b}");
     let v = r.stored(&id).await;
     assert_eq!(v["state"], "posted", "{v}");
-    assert_eq!(v["currency"], "SEK", "{v}");
+    assert_eq!(v["our_reference"], "PO-7", "{v}");
     assert!(is_first_number(&v), "{v}");
 }
 

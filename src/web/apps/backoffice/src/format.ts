@@ -140,7 +140,7 @@ export const isoDate = (d: Date) =>
 /**
  * The day it is for the company: in the instance's time zone when it names one, on this device
  * otherwise. `/api/meta` says "UTC" for an instance that was given no zone, so UTC reads as not
- * set and the device's day stays (docs/DECISIONS.md D124, PROPOSED).
+ * set and the device's day stays (docs/DECISIONS.md D127, PROPOSED).
  */
 export function companyDay(now = new Date()): string {
   const { zone } = getTime();

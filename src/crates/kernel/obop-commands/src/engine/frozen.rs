@@ -27,7 +27,7 @@ use super::Actor;
 use super::hints::reads_clear;
 use super::unit::{R, Reads, Unit};
 use crate::errors::{self, code, coded};
-use obop_registry::guard::{CLOSED_OPTION, MAX_GUARD_DEPTH, closed_field};
+use obop_registry::guard::{CLOSED_OPTION, MAX_GUARD_DEPTH, closed_field, periods_problem};
 use obop_registry::{Guard, LockDate, ModelDef, is_valid_date};
 use obop_storage::Fields;
 use serde_json::Value as J;
@@ -137,21 +137,39 @@ fn read_lock(reads: &dyn Reads, look: Look<'_>, l: &LockDate) -> R<Lock> {
     let Some(pdef) = look(model) else {
         return Ok(Lock::None);
     };
-    let Some(state) = closed_field(&pdef) else {
+    if closed_field(&pdef).is_none() {
         return Ok(Lock::None);
+    }
+    let mut periods = closed_periods(reads, &pdef)?;
+    // A model of periods that these periods belong to (a fiscal year) locks all of its own days
+    // when it is closed, whether or not a period covers them.
+    for f in &pdef.fields {
+        if let Some(to) = f.kind.target()
+            && to != model
+            && let Some(parent) = look(to)
+            && periods_problem(&parent).is_none()
+        {
+            periods.extend(closed_periods(reads, &parent)?);
+        }
+    }
+    Ok(Lock::Periods(periods))
+}
+
+/// The first and last day of every closed record of a model of periods.
+fn closed_periods(reads: &dyn Reads, def: &ModelDef) -> R<Vec<(String, String)>> {
+    let Some(state) = closed_field(def) else {
+        return Ok(Vec::new());
     };
-    let closed = reads.find(model, state, &J::from(CLOSED_OPTION))?;
-    Ok(Lock::Periods(
-        closed
-            .iter()
-            .filter_map(|(_, p)| {
-                Some((
-                    text(p, "start_on")?.to_string(),
-                    text(p, "end_on")?.to_string(),
-                ))
-            })
-            .collect(),
-    ))
+    let closed = reads.find(def.name, state, &J::from(CLOSED_OPTION))?;
+    Ok(closed
+        .iter()
+        .filter_map(|(_, p)| {
+            Some((
+                text(p, "start_on")?.to_string(),
+                text(p, "end_on")?.to_string(),
+            ))
+        })
+        .collect())
 }
 
 fn locked(reads: &dyn Reads, look: Look<'_>, g: &Guard, rec: &Fields) -> R<bool> {

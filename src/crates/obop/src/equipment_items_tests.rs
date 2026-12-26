@@ -613,3 +613,32 @@ fn an_agent_hands_out_an_item_without_approval() {
     .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(get(&app, &id)["state"], "assigned");
 }
+
+/// The holder of an item in repair who has left does not get it back: another one is named.
+#[test]
+fn a_repaired_item_is_not_given_back_to_an_employee_who_has_left() {
+    let (app, id, ann) = assigned_to_ann();
+    ok(
+        &app,
+        &user(),
+        "equipment_item.pick_up_for_repair",
+        json!({"id": id}),
+    );
+    ok(&app, &admin(), "hr_employee.offboard", json!({"id": ann}));
+    let e = run(
+        &app,
+        &user(),
+        "equipment_item.return_to_holder",
+        json!({"id": id}),
+    )
+    .expect_err("given back to an offboarded employee");
+    assert!(e.contains("ref_not_allowed"), "{e}");
+    assert_eq!(get(&app, &id)["state"], "in_repair");
+    ok(
+        &app,
+        &user(),
+        "equipment_item.back_to_stock",
+        json!({"id": id}),
+    );
+    assert_eq!(get(&app, &id)["state"], "in_stock");
+}

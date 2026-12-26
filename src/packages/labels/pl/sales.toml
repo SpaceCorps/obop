@@ -43,7 +43,7 @@ done = "Zamówienie potwierdzone; wersja robocza faktury jest gotowa"
 [labels.pl.model.sale_order.action.cancel]
 label = "Anuluj"
 description = "Anuluje zamówienie"
-confirm = "Anulować to zamówienie?"
+confirm = "Anulować to zamówienie? Jego robocza faktura zostanie anulowana razem z nim."
 done = "Zamówienie anulowane"
 
 [labels.pl.model.sale_order.action.reset_to_draft]
@@ -53,6 +53,14 @@ description = "Przywraca anulowane zamówienie do wersji roboczej"
 [labels.pl.model.sale_order.field.number]
 label = "Numer"
 description = "Numer zamówienia, np. SO-00042, nadawany przy utworzeniu zamówienia"
+
+[labels.pl.model.sale_order.field.quote_date]
+label = "Data oferty"
+description = "Data oferty (RRRR-MM-DD), drukowana na niej; domyślnie dzisiaj"
+
+[labels.pl.model.sale_order.field.confirmed_on]
+label = "Potwierdzono dnia"
+description = "Data potwierdzenia zamówienia (RRRR-MM-DD), drukowana na potwierdzeniu"
 
 [labels.pl.model.sale_order_line]
 name = "Pozycja zamówienia"

@@ -68,7 +68,7 @@ is `de` + `de-CH`. Region affects numbers, money, dates, the first day of the we
 changes a stored value. The instance also has a `currency` (ISO 4217); a record with its own `currency` field
 (for example a sale order) shows its amounts in that currency, and totals are never added across currencies.
 A list footer, a group head and a board column keep one subtotal per currency; from three currencies on they
-show the company's and a button that shows the others (D123). A pivot shows them side by side or one alone,
+show the company's and a button that shows the others (D126). A pivot shows them side by side or one alone,
 a chart one at a time.
 
 Changing the language remounts the app tree (state held in the URL and the session survives; an open dialog
