@@ -71,6 +71,56 @@ test.describe("lines inside the form", () => {
     );
   });
 
+  for (const [shape, width] of [
+    ["the table", 1400],
+    ["the sheet of a phone", 390],
+  ] as const)
+    test(`a quantity with a decimal comma or point is refused as typed, in ${shape}`, async ({
+      page,
+      signIn,
+      api,
+      uid,
+    }) => {
+      const customer = await api.create("root", "party", { name: uid("Comma customer") });
+      const order = await api.create("root", "sale_order", { party_id: customer.id });
+      const line = await api.create("root", "sale_order_line", {
+        order_id: order.id,
+        description: uid("Half a day"),
+        quantity: 1,
+        unit_price_minor: 50000,
+      });
+      const stored = async () =>
+        (await api.run("root", "sale_order_line.get", { id: line.id })).quantity;
+
+      await page.setViewportSize({ width, height: 900 });
+      await signIn("root", `/sales/sale_order?id=${order.id}&full=1`);
+      const phone = width < 600;
+      if (phone) await page.getByRole("button", { name: "Edit line 1" }).click();
+      const sheet = page.getByRole("dialog", { name: line.description });
+      const box = phone ? sheet.getByLabel("Quantity") : page.getByLabel("Quantity, line 1");
+      // Key by key: `fill` cannot put a comma where the browser would drop it.
+      const save = async (text: string) => {
+        await box.click();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.type(text);
+        await expect(box).toHaveValue(text);
+        if (phone) await sheet.getByRole("button", { name: "Save" }).click();
+        else await page.keyboard.press("Enter");
+      };
+      const refusal = page.locator(".toast").filter({ hasText: "Quantity must be a whole number" });
+
+      for (const text of ["2,5", "2.5"]) {
+        await save(text);
+        // The mark goes with the first key and comes back with the refusal.
+        await expect(box).toHaveAttribute("aria-invalid", "true");
+        await expect(refusal.last()).toBeVisible();
+        await expect(box).toHaveValue(text);
+        expect(await stored()).toBe(1);
+      }
+      await save("3");
+      await expect.poll(stored).toBe(3);
+    });
+
   test("a line is changed and deleted in place, and the total follows", async ({
     page,
     signIn,
