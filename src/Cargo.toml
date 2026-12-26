@@ -27,6 +27,7 @@ obop-blob-s3 = { path = "crates/kernel/obop-blob-s3" }
 obop-blob-select = { path = "crates/kernel/obop-blob-select" }
 obop-brand = { path = "crates/kernel/obop-brand" }
 obop-cli = { path = "crates/kernel/obop-cli" }
+obop-remote = { path = "crates/kernel/obop-remote" }
 obop-command-api = { path = "crates/kernel/obop-command-api" }
 obop-command-brand = { path = "crates/kernel/obop-command-brand" }
 obop-command-query = { path = "crates/kernel/obop-command-query" }

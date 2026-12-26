@@ -324,6 +324,10 @@ pub const USAGE: &str = "usage: obop <command>
                                                 cursor (limit is the page size, default 1000); the last line is
                                                 _stream_end N (with denied, and next_since for updated_since), and
                                                 output without it was cut or failed
+  login --url https://HOST [--user NAME] [--as-me] [--token-stdin]
+                                                Sign in to a running instance. Stores a scoped agent token
+                                                (--as-me keeps your own session). Then `whoami`, `logout`,
+                                                `remote commands [TEXT]` and `remote call MODEL COMMAND KEY=VALUE`
   upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size

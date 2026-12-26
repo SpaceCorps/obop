@@ -152,6 +152,23 @@ fn fail(msg: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// `obop login|logout|whoami|remote`: see `obop-remote`.
+fn remote(args: &[String]) -> ExitCode {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = obop_remote::config_dir()
+        .and_then(|dir| obop_remote::run(&words, &dir, &mut obop_remote::Terminal));
+    match done {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// The whole `obop` command line: reads the arguments and the environment of this process, does
 /// what `obop <command>` does and returns its exit status. Nothing about the command line, its
 /// exit statuses or its environment variables is decided anywhere else: the `obop` binary only
@@ -161,6 +178,13 @@ pub fn run(build: Build) -> ExitCode {
     // Operator commands that work on a whole database: migrate, backup, restore, secrets.
     if let Some(code) = ops::dispatch(&args, &build) {
         return code;
+    }
+    // The commands that are a client of a running instance have their own flags and no database.
+    if matches!(
+        args.first().map(String::as_str),
+        Some("login" | "logout" | "whoami" | "remote")
+    ) {
+        return remote(&args);
     }
     let args = ops::take_migrate_flags(args);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();

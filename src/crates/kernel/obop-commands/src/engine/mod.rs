@@ -16,6 +16,7 @@ pub(crate) mod bulk;
 pub(crate) mod computed;
 pub(crate) mod crud;
 pub(crate) mod effects;
+pub(crate) mod follow;
 pub(crate) mod frozen;
 pub(crate) mod hints;
 pub(crate) mod implied;
@@ -29,7 +30,9 @@ pub(crate) mod upsert;
 use crate::{ModelMeta, Store};
 pub use obop_command_api::Actor;
 use obop_registry::ModelDef;
+use obop_storage::Fields;
 use obop_values::Zones;
+use serde_json::Value as J;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -106,14 +109,13 @@ impl Engine {
         self.zones.read().unwrap().clone()
     }
 
-    /// The instance currency (D95 `$instance.currency`).
-    pub fn currency(&self) -> String {
-        let c = self.currency.read().unwrap();
-        if c.is_empty() {
-            crate::DEFAULT_CURRENCY.to_string()
-        } else {
-            c.clone()
-        }
+    /// The instance currency (D95 `$instance.currency`): what the operator set
+    /// (`OBOP_CURRENCY`), else the `currency` of the instance settings, else EUR. The settings
+    /// are read through the unit of work of the caller.
+    pub(crate) fn currency_in(&self, reads: &dyn unit::Reads) -> String {
+        currency_of(&self.currency.read().unwrap(), || {
+            reads.get("obop_setting", "instance").ok().flatten()
+        })
     }
 
     pub fn backend(&self) -> &dyn obop_storage::Backend {
@@ -127,17 +129,37 @@ impl Engine {
     /// added in this one place later and no handler changes (K18).
     /// It checks the immutability guards of D77 before every write.
     pub fn unit(&self) -> unit::Unit<'_> {
-        unit::Unit::new(self.backend()).guarded(self.def_look())
+        self.ready(unit::Unit::new(self.backend()))
     }
 
     /// As `unit`, with another cap on the records the unit may touch (bulk work).
     pub fn unit_with_cap(&self, cap: usize) -> unit::Unit<'_> {
-        unit::Unit::with_cap(self.backend(), cap).guarded(self.def_look())
+        self.ready(unit::Unit::with_cap(self.backend(), cap))
     }
 
     /// As `unit`, with no cap (sequence and counter work that is bounded by its own rules).
     pub fn unit_unbounded(&self) -> unit::Unit<'_> {
-        unit::Unit::unbounded(self.backend()).guarded(self.def_look())
+        self.ready(unit::Unit::unbounded(self.backend()))
+    }
+
+    /// What every unit of this engine knows: the guards of D77 and the platform zone of D72.
+    fn ready<'a>(&'a self, unit: unit::Unit<'a>) -> unit::Unit<'a> {
+        unit.guarded(self.def_look())
+            .following(self.kept_look())
+            .in_zones(self.zones())
+    }
+
+    /// The readonly copies that follow a field of the model asked about (D123).
+    fn kept_look(&self) -> unit::KeptLook<'_> {
+        Box::new(move |source: &str| {
+            let models = self.models.read().unwrap();
+            let look = |n: &str| models.get(n).map(|m| m.def.clone());
+            models
+                .values()
+                .flat_map(|m| follow::copies_of(&m.def, &look))
+                .filter(|k| k.target == source)
+                .collect()
+        })
     }
 
     fn def_look(&self) -> unit::DefLook<'_> {
@@ -194,6 +216,22 @@ impl Civil {
             self.second
         )
     }
+}
+
+/// The one instance currency (D95): `set` (the operator's variable, empty when unset), else the
+/// `currency` of the instance settings when it is a code obop accepts, else
+/// [`crate::DEFAULT_CURRENCY`]. The setting is what an administrator chooses in Customize.
+pub(crate) fn currency_of(set: &str, setting: impl FnOnce() -> Option<Fields>) -> String {
+    if !set.is_empty() {
+        return set.to_string();
+    }
+    let chosen = || {
+        let row = setting()?;
+        let doc: J = serde_json::from_str(row.get("value")?.as_str()?).ok()?;
+        let code = doc.get("currency")?.as_str()?;
+        obop_registry::limits::is_currency_code(code).then(|| code.to_string())
+    };
+    chosen().unwrap_or_else(|| crate::DEFAULT_CURRENCY.to_string())
 }
 
 #[cfg(test)]

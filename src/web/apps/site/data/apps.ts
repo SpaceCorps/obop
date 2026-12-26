@@ -148,14 +148,15 @@ export const APP_COPY: AppCopy[] = [
     // What confirm and cancel do (crates/modules/sales/src/lib.rs): confirm asserts a customer and a line and
     // creates a draft invoice with its lines; a confirmed order and its lines are frozen by the D77 guard, with
     // cancel as the way out (`Guard::frozen_in("state", &["confirmed"]).exit("cancelled", "cancel", ..)`,
-    // `Guard::child_of("order_id")`); reset_to_draft leaves only "cancelled", and confirming again prepares
-    // another invoice.
+    // `Guard::child_of("order_id")`); reset_to_draft leaves only "cancelled". The invoicing module ties the
+    // two (D122): confirm and cancel are refused while a posted invoice still bills the order, confirm also
+    // while it has a draft invoice, and cancel cancels the draft.
     cards: {
       "sale_order.confirm": {
-        text: "Confirm a draft order and prepare its draft invoice. Refused without a customer or a line. A confirmed order and its lines can no longer be changed; cancel it to correct it. If a cancelled order is put back to draft and confirmed again, another draft invoice is prepared.",
+        text: "Confirm a draft order and prepare its draft invoice. Refused without a customer or a line, and while a draft or posted invoice still bills the order. A confirmed order and its lines can no longer be changed; cancel it to correct it.",
       },
       "sale_order.cancel": {
-        text: "Cancel an order. Its draft invoice, if it has one, is not cancelled.",
+        text: "Cancel an order. Its draft invoice, if it has one, is cancelled with it. An order billed by a posted invoice is credited first.",
       },
     },
   },
@@ -897,35 +898,39 @@ export const APP_COPY: AppCopy[] = [
     // Post, reverse, close and reopen are for accounting.approver (packages/accounting.toml:195, :204, :255, :264, :344, :361).
     // The balance and an amount are asserted when post runs (has_amount, balanced); a posted, cancelled or
     // reversed entry and its lines are frozen by the D77 guard, and so is an entry dated in a closed period
-    // (lock_date closed_by accounting_period); closed periods and fiscal years are frozen until reopened. Nothing in
-    // crates/ or web/apps/backoffice/src reads reconcile, due_on, price_included, tax_account_id or
-    // default_account_id (the importers only write reconcile: crates/modules/obop-import-oas/src/lib.rs,
-    // crates/modules/obop-finance/src/sie/import.rs:507), and a journal's currency is a text field with no check (:99-101).
-    // deprecated is read by nothing; active on journals and taxes is a D95 ref_filter (active = true), so the
-    // server refuses an inactive journal or tax on a new entry or line.
+    // (lock_date closed_by accounting_period, which also locks closed fiscal years); closed periods and
+    // fiscal years are frozen until reopened, and are not closed over unposted entries. Bank
+    // matching reads reconcile (the open items a payment may settle) and refuses a journal in another currency
+    // than the books, and match and reconcile ask for the bank line of the same amount, once
+    // (crates/modules/obop-finance/src/bank_matching.rs, D122). Nothing in crates/ or
+    // web/apps/backoffice/src reads due_on, price_included, tax_account_id or default_account_id.
+    // deprecated and active on journals and taxes are D95 ref_filters (deprecated = false, active = true),
+    // so the server refuses a closed account and an inactive journal or tax on a new entry or line.
     fieldText: {
-      "accounting_account.reconcile": "A label only; nothing uses it.",
+      "accounting_account.reconcile":
+        "Entry lines on this account can be paid as open items when matching bank transactions, as those on receivable and payable accounts can.",
       "accounting_move_line.due_on": "A date you enter; nothing uses it.",
       "accounting_tax.price_included": "A label only; nothing uses it.",
       "accounting_tax.tax_account_id": "A label only; nothing uses it.",
       "accounting_journal.default_account_id": "A label only; nothing uses it.",
-      "accounting_journal.currency": "A currency code such as EUR; not checked.",
+      "accounting_journal.currency":
+        "A currency code such as EUR. Booking and bank matching refuse another currency than the books' own: nothing is converted.",
       "accounting_bank_statement_line.move_line_id":
-        "The entry line this statement line was matched to, if you set it. Optional: matching does not require it.",
+        "The entry line this transaction is matched to: a line on its bank account of the same amount, that no other transaction names.",
       "accounting_account.deprecated":
-        "A label only: entries can still be posted to a deprecated account.",
+        "A closed account takes no new entry line. An open item already on it can still be paid.",
       "accounting_journal.active": "An inactive journal cannot be chosen for a new entry.",
       "accounting_tax.active": "An inactive tax cannot be put on a line.",
     },
     cards: {
       "accounting_fiscal_year.close": {
-        text: "Mark the fiscal year as closed (needs the approving role). A closed fiscal year can no longer be changed until it is reopened.",
+        text: "Mark the fiscal year as closed (needs the approving role). A closed fiscal year can no longer be changed until it is reopened, and no entry dated in it can be created or changed. Refused while an entry dated in it is not posted.",
       },
       "accounting_fiscal_year.reopen": {
         text: "Mark a closed fiscal year as open again (needs the approving role).",
       },
       "accounting_period.close": {
-        text: "Mark the period as closed (needs the approving role). Entries dated in a closed period can no longer be created or changed until it is reopened.",
+        text: "Mark the period as closed (needs the approving role). Entries dated in a closed period can no longer be created or changed until it is reopened. Refused while an entry dated in it is not posted.",
       },
       "accounting_period.reopen": {
         text: "Mark a closed period as open again (needs the approving role).",
@@ -934,7 +939,7 @@ export const APP_COPY: AppCopy[] = [
         text: "Post a draft entry to the ledger and give it its next number (needs the approving role). Refused unless the entry has an amount and the debits equal the credits. A posted entry and its lines can no longer be changed; reverse it to correct it.",
       },
       "accounting_move.reverse": {
-        text: "Mark a posted entry as reversed (needs the approving role). The opposite entry is booked separately.",
+        text: "Mark a posted entry as reversed (needs the approving role). The opposite entry is booked separately. Refused while a reconciled bank transaction names one of its lines.",
       },
     },
   },
