@@ -134,14 +134,7 @@ pub(crate) fn read(root: Node<'_, '_>, kind: Kind) -> Result<EInvoice, ReadError
         "BT-48 buyer VAT identifier",
     )?;
 
-    let vat_breakdown = children(root, CAC, "TaxTotal")
-        .flat_map(|t| children(t, CAC, "TaxSubtotal"))
-        .enumerate()
-        .map(|(i, s)| vat_group(s, i + 1))
-        .collect::<Result<Vec<_>, _>>()?;
-    if vat_breakdown.is_empty() {
-        return Err(ReadError::missing("BG-23 VAT breakdown"));
-    }
+    let vat_breakdown = vat_breakdown(root, &currency)?;
 
     let mut totals = totals(root, &currency, vat_accounting_currency.as_deref())?;
     if is_xrechnung_extension(&specification) {
@@ -236,6 +229,67 @@ fn party(node: Option<Node<'_, '_>>, name_term: &str, vat_term: &str) -> Result<
         vat_id = Some(value);
     }
     Ok(Party { name, vat_id })
+}
+
+/// BG-23, the VAT breakdown. It belongs to the VAT total in the invoice currency (BT-110).
+///
+/// The total in the accounting currency (BT-111) may list VAT per rate too. That list is not
+/// read, and one with converted amounts is refused: CEN compares every group with the invoice
+/// lines (BR-S-08 and the same rule of the other categories).
+fn vat_breakdown(root: Node<'_, '_>, currency: &str) -> Result<Vec<VatGroup>, ReadError> {
+    let currency_of = |total: Node<'_, '_>| {
+        children(total, CBC, "TaxAmount")
+            .next()
+            .and_then(|amount| amount.attribute("currencyID"))
+            .unwrap_or(currency)
+            .to_owned()
+    };
+    let mut own: Option<Vec<VatGroup>> = None;
+    let mut others = Vec::new();
+    let mut n = 0;
+    for total in children(root, CAC, "TaxTotal") {
+        let id = currency_of(total);
+        let mut groups = Vec::new();
+        for subtotal in children(total, CAC, "TaxSubtotal") {
+            n += 1;
+            groups.push(vat_group(subtotal, n)?);
+        }
+        if own.is_none() && id == currency {
+            own = Some(groups);
+        } else {
+            others.extend(groups.into_iter().map(|group| (id.clone(), group)));
+        }
+    }
+    let own = own.unwrap_or_default();
+    if own.is_empty() {
+        return Err(ReadError::missing(format!(
+            "BG-23 VAT breakdown in the invoice currency {currency}"
+        )));
+    }
+    // CEN allows less than 1.00 between a group and the lines, so two groups that it accepts
+    // differ by less than 2.00.
+    let near = |a: obop_values::Decimal, b: obop_values::Decimal| {
+        let two = obop_values::Decimal::new(2, 0).expect("2 is a decimal");
+        a.checked_sub(b)
+            .is_ok_and(|d| d.compare(two).is_lt() && d.compare(two.negated()).is_gt())
+    };
+    // A second list in the invoice currency is one VAT total too many, which is for validate().
+    for (id, group) in others.into_iter().filter(|(id, _)| id != currency) {
+        let same = own
+            .iter()
+            .any(|g| g.category == group.category && near(g.taxable_amount, group.taxable_amount));
+        if !same {
+            return Err(ReadError::invalid(
+                "BG-23 VAT breakdown",
+                group.taxable_amount.to_string(),
+                format!(
+                    "it belongs to the VAT total in {id}; VAT per rate must be in the invoice \
+                     currency {currency}"
+                ),
+            ));
+        }
+    }
+    Ok(own)
 }
 
 /// BG-23 from `cac:TaxTotal/cac:TaxSubtotal`; `n` counts from 1.

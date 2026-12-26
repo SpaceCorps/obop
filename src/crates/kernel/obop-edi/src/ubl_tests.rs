@@ -384,6 +384,75 @@ fn with_vat_currency(vat_currency: &str, amount: &str) -> String {
     )
 }
 
+// ---- the VAT breakdown belongs to the VAT total in the invoice currency ---------------------------
+
+/// Sample 02 (EUR, 960.00 at 19%) with SEK as VAT accounting currency (BT-6). `second` is the
+/// taxable amount that the SEK total lists; without it that total has no list.
+fn two_vat_totals(first: bool, second: Option<&str>) -> String {
+    let open = "<cac:TaxTotal>";
+    let close = "</cac:TaxTotal>";
+    let start = S02.find(open).unwrap();
+    let end = S02.find(close).unwrap() + close.len();
+    let eur = &S02[start..end];
+    let subtotals = eur.find("<cac:TaxSubtotal>").unwrap();
+    let bare = format!("{}{close}", &eur[..subtotals]);
+    let sek = second.map_or(bare.clone(), |taxable| eur.replace("960.00", taxable));
+    format!(
+        "{}{}{}{}",
+        &S02[..start],
+        if first { eur } else { &bare },
+        sek.replace("\"EUR\"", "\"SEK\""),
+        &S02[end..]
+    )
+    .replace(
+        "</cbc:DocumentCurrencyCode>",
+        "</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>SEK</cbc:TaxCurrencyCode>",
+    )
+}
+
+/// CEN compares each VAT group with the invoice lines, so it refuses a list with converted amounts
+/// (BR-S-08 and the same rule of the other categories).
+#[test]
+fn a_second_vat_breakdown_with_converted_amounts_is_refused() {
+    assert!(read_str(&two_vat_totals(true, None)).is_ok());
+    let e = read_str(&two_vat_totals(true, Some("10560.00"))).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "BG-23 VAT breakdown \"10560.00\" is not valid: it belongs to the VAT total in SEK; \
+         VAT per rate must be in the invoice currency EUR"
+    );
+}
+
+/// CEN accepts a second list with the same amounts, and allows a difference of less than 1.00 to
+/// the lines on each side. Only the first list is read.
+#[test]
+fn a_second_vat_breakdown_with_the_same_amounts_is_left_out() {
+    let own = read_str(S02).unwrap().vat_breakdown;
+    for taxable in ["960.00", "961.99", "958.01"] {
+        let inv = read_str(&two_vat_totals(true, Some(taxable))).unwrap();
+        assert_eq!(inv.vat_breakdown, own, "{taxable}");
+    }
+    for taxable in ["962.00", "958.00"] {
+        assert!(
+            read_str(&two_vat_totals(true, Some(taxable))).is_err(),
+            "{taxable}"
+        );
+    }
+    // With BT-6 equal to BT-5 the first total is BT-110, and the breakdown is its own.
+    let xml = two_vat_totals(true, Some("10560.00")).replace("SEK", "EUR");
+    assert_eq!(read_str(&xml).unwrap().vat_breakdown, own);
+}
+
+#[test]
+fn a_vat_breakdown_only_in_another_currency_is_refused() {
+    let e = read_str(&two_vat_totals(false, Some("10560.00"))).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("BG-23 VAT breakdown in the invoice currency"),
+        "{e}"
+    );
+}
+
 #[test]
 fn bt_6_is_read_and_absent_by_default() {
     assert_eq!(read_str(S02).unwrap().vat_accounting_currency, None);
