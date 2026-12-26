@@ -1773,6 +1773,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-edi"
+version = "0.2.4"
+dependencies = [
+ "obop-values",
+ "roxmltree",
+]
+
+[[package]]
 name = "obop-fair-queue"
 version = "0.2.4"
 
@@ -1801,6 +1809,7 @@ dependencies = [
  "base64 0.22.1",
  "obop-account-types",
  "obop-commands",
+ "obop-edi",
  "obop-registry",
  "obop-sie",
  "obop-storage",

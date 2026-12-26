@@ -1842,6 +1842,7 @@ dependencies = [
  "base64 0.22.1",
  "obop-account-types",
  "obop-commands",
+ "obop-edi",
  "obop-registry",
  "obop-sie",
  "obop-storage",
