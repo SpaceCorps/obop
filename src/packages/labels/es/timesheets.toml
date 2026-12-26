@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Partes de horas"
-description = "Tiempo dedicado a tareas de proyecto, introducido en minutos, con un indicador de facturable y un paso de aprobación. Aprobar o rechazar un registro requiere la aprobación de una persona; los agentes solo pueden proponerlo. Requiere el paquete Proyectos. Cada trabajador ve y edita solo sus propios registros; timesheets.manager los ve todos."
+description = "Tiempo dedicado a tareas de proyecto, introducido en minutos, con un indicador de facturable y un paso de aprobación. Aprobar, rechazar o reabrir un registro requiere la aprobación de una persona; los agentes solo pueden proponerlo. Requiere el paquete Proyectos. Cada trabajador ve y edita solo sus propios registros; timesheets.manager los ve todos."
 summary = "Tiempo dedicado a tareas de proyecto, en minutos, con un indicador de facturable y un paso de aprobación."
 
 [labels.es.model.timesheets_entry]
@@ -9,7 +9,7 @@ plural = "Registros de horas"
 description = "Tiempo que una persona dedicó a una tarea en un día"
 
 [labels.es.model.timesheets_entry.guard]
-message = "Un registro de horas aprobado no se puede modificar. Pide a un responsable que registre una corrección."
+message = "Un registro de horas presentado o aprobado no se puede modificar. Retira un registro presentado o pide a un responsable que reabra uno aprobado."
 
 [labels.es.model.timesheets_entry.field.task_id]
 label = "Tarea"
@@ -56,13 +56,24 @@ done = "Presentado para su aprobación"
 [labels.es.model.timesheets_entry.action.approve]
 label = "Aprobar"
 description = "Aprobar un registro presentado (solo responsables)"
-confirm = "¿Aprobar este registro de horas? Después ya no se podrá modificar."
+confirm = "¿Aprobar este registro de horas? Después solo se podrá modificar cuando un responsable lo reabra."
 done = "Aprobado"
 
 [labels.es.model.timesheets_entry.action.reject]
 label = "Rechazar"
 description = "Devolver a borrador un registro presentado (solo responsables)"
 done = "Devuelto a borrador"
+
+[labels.es.model.timesheets_entry.action.withdraw]
+label = "Retirar"
+description = "Devolver a borrador un registro presentado para corregirlo"
+done = "Devuelto a borrador"
+
+[labels.es.model.timesheets_entry.action.reopen]
+label = "Reabrir"
+description = "Devolver a borrador un registro aprobado para corregirlo (solo responsables); una factura que ya lo cobra no cambia"
+confirm = "¿Reabrir este registro aprobado para corregirlo? Una factura que ya lo cobra no cambia: anula o abona también esa factura."
+done = "Reabierto como borrador"
 
 [labels.es.model.timesheets_entry.filter.mine]
 label = "Míos"

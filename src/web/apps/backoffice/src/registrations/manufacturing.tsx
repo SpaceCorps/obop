@@ -12,6 +12,7 @@ function Production(p: RecordExtProps) {
   return (
     <SourceMoves
       origin={String(row.number ?? "")}
+      kind="production"
       doneText={() => t("The components left stock and the product arrived.")}
       linkText={(count) => t("Stock moves ({count})", { count })}
     />

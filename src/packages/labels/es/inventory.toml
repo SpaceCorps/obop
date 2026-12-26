@@ -180,3 +180,16 @@ label = "Desechos"
 
 [labels.es.model.inventory_move.filter.late]
 label = "Retrasados"
+
+[labels.es.model.inventory_move.field.done_on]
+label = "Movido el"
+description = "Día en que se movió la mercancía (AAAA-MM-DD): el día en que se valida el movimiento, salvo que antes se indique otro"
+
+[labels.es.model.inventory_move.action.validate.assert.not_future]
+message = "El día en que se movió la mercancía no puede estar en el futuro"
+
+[labels.es.model.inventory_move.action.validate.assert.has_place]
+message = "Indica primero de dónde salen las existencias o adónde van"
+
+[labels.es.model.inventory_move.action.validate.assert.not_negative]
+message = "La cantidad no puede ser menor que cero: cancela este movimiento y crea uno en sentido contrario"

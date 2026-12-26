@@ -243,8 +243,8 @@ fn a_date_bound_is_a_day_as_text_or_as_a_toml_date() {
 fn the_changelogs_name_the_refusals_the_versions_bring() {
     for (id, since) in [
         ("projects", "Refused since 0.5.1"),
-        ("planning", "Refused since 0.3.1"),
-        ("appointments", "Refused since 0.3.2"),
+        ("planning", "Refused since 0.4.0"),
+        ("appointments", "Refused since 0.3.5"),
     ] {
         let text = Bundled.fetch(id).unwrap();
         let m = Manifest::parse(&text).unwrap();

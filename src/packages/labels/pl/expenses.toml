@@ -1,6 +1,6 @@
 [labels.pl.module]
 name = "Wydatki"
-description = "Wnioski pracowników o zwrot wydatków z obiegiem: wersja robocza, przesłany, zatwierdzony, wypłacony. Wypłata to osobne uprawnienie. Zatwierdzenie, odrzucenie i wypłata wymagają decyzji człowieka; agenci mogą je tylko zaproponować. Dowód zakupu jako zdjęcie lub skan. Rozpatrzonego wniosku nie można zmienić poza dowodem i danymi płatności. Numery z serii rocznej; pracownik widzi tylko swoje wnioski."
+description = "Wnioski pracowników o zwrot wydatków z obiegiem: wersja robocza, przesłany, zatwierdzony, wypłacony. Wypłata to osobne uprawnienie. Zatwierdzenie, odrzucenie i wypłata wymagają decyzji człowieka; agenci mogą je tylko proponować. Dowód zakupu jako zdjęcie lub skan. Przesłanego wniosku nie można zmienić poza dowodem i danymi płatności. Numery z serii rocznej; pracownik widzi tylko swoje wnioski."
 summary = "Wnioski pracowników o zwrot wydatków z obiegiem: wersja robocza, przesłany, zatwierdzony, wypłacony."
 
 [labels.pl.model.expenses_expense]
@@ -9,7 +9,7 @@ plural = "Wydatki"
 description = "Kwota wydana przez pracownika na potrzeby firmy, o której zwrot się on ubiega"
 
 [labels.pl.model.expenses_expense.guard]
-message = "Zatwierdzonego, wypłaconego lub odrzuconego wniosku nie można zmienić, z wyjątkiem dowodu zakupu i danych płatności."
+message = "Przesłanego, zatwierdzonego, wypłaconego lub odrzuconego wniosku nie można zmienić, z wyjątkiem dowodu zakupu i danych płatności. Wycofaj przesłany wniosek, aby go poprawić."
 
 [labels.pl.model.expenses_expense.field.description]
 label = "Opis"
@@ -75,6 +75,11 @@ label = "Prześlij"
 description = "Przesyła wniosek do zatwierdzenia"
 done = "Przesłano do zatwierdzenia"
 
+[labels.pl.model.expenses_expense.action.withdraw]
+label = "Wycofaj"
+description = "Przywraca przesłany wniosek do wersji roboczej, aby go poprawić"
+done = "Wniosek wycofany"
+
 [labels.pl.model.expenses_expense.action.approve]
 label = "Zatwierdź"
 description = "Zatwierdza przesłany wniosek (tylko kierownik)"
@@ -120,3 +125,6 @@ label = "Do zatwierdzenia"
 
 [labels.pl.model.expenses_expense.filter.to_pay]
 label = "Do wypłaty"
+
+[labels.pl.model.expenses_expense.filter.not_refused]
+label = "Nieodrzucone"

@@ -48,8 +48,8 @@ test("the fleet home shows expiring licences, planned services and the workshop"
       service_on: day(5),
       state: "planned",
     });
-    // A new service takes the vehicle's odometer reading.
-    expect(service.odometer_km).toBe(1200);
+    // A new service does not copy the vehicle's odometer reading of the day it is entered.
+    expect(service.odometer_km ?? null).toBeNull();
     await api.run("root", "fleet_vehicle.send_to_workshop", { id: van.id });
 
     await signIn("root", "/fleet/overview");

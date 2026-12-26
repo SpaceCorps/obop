@@ -195,3 +195,6 @@ label = "Sovelluksen tallentamat"
 
 [labels.fi.model.mileage_trip.filter.to_review]
 label = "Tarkastettavat"
+
+[labels.fi.model.mileage_trip.filter.confirmed]
+label = "Vahvistetut"

@@ -113,6 +113,15 @@ description = "Marcar la producción como terminada: con una ubicación de produ
 confirm = "¿Marcar la producción como terminada? Los movimientos de stock retiran los componentes y dan entrada al producto terminado en la ubicación de producción. Una orden terminada ya no se puede modificar."
 done = "Producción terminada"
 
+[labels.es.model.manufacturing_order.action.finish.assert.has_product]
+message = "Elige primero el producto terminado: al terminar la orden, entra en el stock de la ubicación de producción"
+
+[labels.es.model.manufacturing_order.action.finish.assert.has_location]
+message = "Elige primero la ubicación de producción: al terminar la orden, de allí salen los componentes y allí entra el producto"
+
+[labels.es.model.manufacturing_order.action.finish.assert.has_components]
+message = "Añade primero los componentes: una orden sin componentes no mueve stock al terminarse"
+
 [labels.es.model.manufacturing_order.action.cancel]
 label = "Cancelar"
 description = "Cancelar una orden que no se ha confirmado"

@@ -325,6 +325,21 @@ describe("defaultFilter", () => {
       { op: "isnot", f: "state", v: ["refused"] },
     ]);
   });
+  it("is one chip with the filter's name when it leaves out two values", () => {
+    const both = {
+      ...leave,
+      fields: [f("state", "select", { options: ["draft", "refused", "approved", "cancelled"] })],
+      ui: {
+        ...leave.ui,
+        filter: [{ label: "Not refused", where: "state != refused && state != cancelled" }],
+      },
+    };
+    const conds = defaultFilter(both, both.fields, { today: "2026-11-17" })!;
+    expect(conds).toEqual([{ op: "isnot", f: "state", v: ["refused", "cancelled"] }]);
+    expect(quickLabel(conds[0]!, quickFilters(both, both.fields, { today: "2026-11-17" }))).toBe(
+      "Not refused",
+    );
+  });
   it("is nothing without the hint, or when the field is not shown", () => {
     const plain = { ...leave, ui: { ...leave.ui, default_filter: undefined } };
     expect(defaultFilter(plain, plain.fields, { today: "2026-11-17" })).toBeNull();

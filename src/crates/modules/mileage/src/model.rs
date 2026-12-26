@@ -405,10 +405,17 @@ fn trip() -> ModelDef {
                 &[],
             ),
         ],
-        filters: vec![UiFilter {
-            label: "To review".into(),
-            filter: Filter::parse("state = in_review").expect("a valid filter"),
-        }],
+        filters: vec![
+            UiFilter {
+                label: "To review".into(),
+                filter: Filter::parse("state = in_review").expect("a valid filter"),
+            },
+            // The trips that count (5.5): the back office adds up distances only among these.
+            UiFilter {
+                label: "Confirmed".into(),
+                filter: Filter::parse("state = confirmed").expect("a valid filter"),
+            },
+        ],
         ..Default::default()
     })
 }

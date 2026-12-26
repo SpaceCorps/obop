@@ -16,21 +16,16 @@ import { BULK_CAP, EXPORT_CAP, outcomeOf } from "../bulk.ts";
 import { Cell } from "../fields.tsx";
 import { useData } from "../data.tsx";
 import { readPref, writePref } from "../favorites.ts";
-import {
-  csvCell,
-  download,
-  formatDate,
-  instantText,
-  isEmpty,
-  optionLabel,
-  plainText,
-} from "../format.ts";
+import { download, formatDate, instantText, isEmpty, optionLabel, plainText } from "../format.ts";
 import { dayInZone } from "../instants.ts";
+import { loadCurrencySources, recordsCsv } from "../exportCsv.ts";
 import { fieldTitle, fieldTitleByName } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
 import {
   currencyOf,
+  currencyUntold,
+  decidesCurrency,
   displayOf,
   listColumns,
   stateFieldOf,
@@ -39,6 +34,7 @@ import {
   type PresentCtx,
 } from "../presentation.ts";
 import { buildGroups, formatSumRows, sumByCurrency, type Group, type Sort } from "../query.ts";
+import { MoneySums } from "./MoneySums.tsx";
 import { DeleteDialog } from "../DeleteDialog.tsx";
 import { nounFor } from "../remove.ts";
 import { serverMessage } from "../serverMessage.ts";
@@ -326,10 +322,9 @@ export function ListView(p: ViewProps) {
     }
     // A phone shows cards, not columns: its export has every column the desktop would show.
     const out = phone ? listColumns(model, 100_000, { fields }) : cols;
-    const head = out.map((f) => csvCell(fieldTitle(f))).join(",");
-    const body = pick.map((r) => out.map((f) => csvCell(cellText(f, r))).join(","));
+    await loadCurrencySources(model, out, (m) => d.models.get(m)?.model, d.store);
     // Inside the phone host app no file was saved, and the app's notice has said so.
-    if (!download(`${model.name}.csv`, [head, ...body].join("\r\n") + "\r\n")) return;
+    if (!download(`${model.name}.csv`, recordsCsv(model, out, pick, ctx))) return;
     d.notify(
       t("{count, plural, one {Exported # record} other {Exported # records}}", {
         count: pick.length,
@@ -356,8 +351,15 @@ export function ListView(p: ViewProps) {
     );
   }
 
+  // What the list does not change in place opens the record: a currency or a journal (the amounts
+  // of the record would change their meaning unread), and an amount whose currency is not known here.
   const canEditCell = (row: Row, f: FieldMeta) =>
-    !phone && p.canUpdate && editableField(f) && !isMaskedValue(row[f.name]);
+    !phone &&
+    p.canUpdate &&
+    editableField(f) &&
+    !isMaskedValue(row[f.name]) &&
+    !decidesCurrency(model, f) &&
+    !(f.kind === "money" && currencyUntold(row, model, ctx, f));
   // The editable cells of a row in column order, for Tab and Shift+Tab while editing.
   const editableCols = (row: Row) => cols.filter((f, i) => i > 0 && canEditCell(row, f));
 
@@ -1040,6 +1042,7 @@ export function ListView(p: ViewProps) {
                             <InlineEdit
                               field={f}
                               row={it.row}
+                              currency={currencyOf(it.row, model, ctx, f)}
                               update={
                                 isGoverned(model, f)
                                   ? (id, patch) => p.moveState(id, f.name, String(patch[f.name]))
@@ -1196,20 +1199,14 @@ function GroupRow(p: {
 }
 
 /**
- * The total of a column. Amounts in several currencies are never added together: each currency
- * is a line of its own, largest group first, so a narrow column still shows every one.
+ * The total of a column. Amounts in several currencies are never added together: one line shows
+ * the company's currency and a button shows the others (MoneySums).
  */
 function Sum(p: { field: FieldMeta; rows: Row[]; currencyFor: (row: Row) => string | undefined }) {
   if (p.field.kind !== "money") return <>{formatSumRows(p.field, p.rows)}</>;
   const parts = sumByCurrency(p.rows, p.field.name, p.currencyFor);
   if (parts.length === 1) return <>{fmt.money(parts[0]![1], parts[0]![0])}</>;
-  return (
-    <span className="sums">
-      {parts.map(([c, n]) => (
-        <span key={c}>{fmt.money(n, c)}</span>
-      ))}
-    </span>
-  );
+  return <MoneySums parts={parts} />;
 }
 
 /** A ref in a list cell: its label as text, with an arrow that follows it on hover. */

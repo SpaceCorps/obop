@@ -44,11 +44,7 @@ test("a job card offers Complete job only after the sign-off (S4)", async ({
     await expect(card).toBeVisible();
     await expect(card.getByRole("button", { name: /^Complete/ })).toHaveCount(0);
 
-    await api.run("root", "field_service_job.update", {
-      id: job.id,
-      signed_by: "Jens Moeller",
-      signed_on: new Date().toISOString().slice(0, 10),
-    });
+    await api.run("root", "field_service_job.sign", { id: job.id, signed_by: "Jens Moeller" });
     await page.reload();
     await expect(card.getByRole("button", { name: /^Complete/ })).toBeVisible();
   });

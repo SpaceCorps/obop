@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Einkauf"
-description = "Lieferanten, Bestellungen und Bestellpositionen mit dem Ablauf Entwurf, gesendet, bestätigt, geliefert und storniert. Eine Bestellung hat eine Nummer aus einem Nummernkreis, ihre Summe ist die Summe ihrer Positionen, und der Wareneingang erzeugt je Position eine Lagerbewegung im Entwurf am Wareneingangsort (das Lager bucht sie)."
+description = "Lieferanten, Bestellungen und Positionen mit dem Ablauf Entwurf, gesendet, bestätigt, geliefert und storniert. Eine Bestellung hat eine Nummer aus einem Nummernkreis, ihre Summe ist die Summe der Positionen. Eine bestätigte Bestellung ist fest. Der Wareneingang erzeugt je Position eine Lagerbewegung im Entwurf (das Lager bucht sie); eine gelieferte Bestellung zeigt den Wert der angekommenen Ware."
 summary = "Lieferanten, Bestellungen und Bestellpositionen mit dem Ablauf Entwurf, gesendet, bestätigt, geliefert."
 
 [labels.de.model.purchase_vendor]
@@ -38,7 +38,7 @@ plural = "Bestellungen"
 description = "Eine Aufforderung an einen Lieferanten, Waren oder Dienstleistungen zu liefern"
 
 [labels.de.model.purchase_order.guard]
-message = "Eine gelieferte oder stornierte Bestellung kann nicht geändert werden, nur ihre Notizen."
+message = "Eine bestätigte, gelieferte oder stornierte Bestellung kann nicht geändert werden, außer Notizen, erwartetem Eingang und Wareneingangsort."
 
 [labels.de.model.purchase_order.field.reference]
 label = "Angebot/Referenz des Lieferanten"
@@ -61,7 +61,7 @@ label = "Währung"
 description = "Währungscode nach ISO 4217, zum Beispiel EUR"
 
 [labels.de.model.purchase_order.field.total]
-label = "Gesamt"
+label = "Bestellwert"
 description = "Bestellsumme: die Summe der Positionsbeträge (kleinste Währungseinheit, z. B. Cent)"
 
 [labels.de.model.purchase_order.field.notes]
@@ -87,7 +87,7 @@ done = "Als gesendet markiert"
 [labels.de.model.purchase_order.action.confirm]
 label = "Bestätigen"
 description = "Die Bestellung beim Lieferanten verbindlich machen (nur Manager)"
-confirm = "Diese Bestellung beim Lieferanten bestätigen?"
+confirm = "Diese Bestellung beim Lieferanten bestätigen? Danach kann sie nicht mehr geändert werden; zum Korrigieren stornieren."
 done = "Bestellung bestätigt"
 
 [labels.de.model.purchase_order.action.receive]
@@ -108,7 +108,7 @@ plural = "Bestellpositionen"
 description = "Ein Produkt oder eine Dienstleistung einer Bestellung"
 
 [labels.de.model.purchase_order_line.guard]
-message = "Die Positionen einer gelieferten oder stornierten Bestellung können nicht geändert werden."
+message = "Die Positionen einer bestätigten, gelieferten oder stornierten Bestellung können nicht geändert werden, außer der erhaltenen Menge."
 
 [labels.de.model.purchase_order_line.field.order_id]
 label = "Bestellung"
@@ -132,7 +132,7 @@ description = "Vereinbarter Preis pro Stück (kleinste Währungseinheit, z. B. C
 
 [labels.de.model.purchase_order_line.field.received_quantity]
 label = "Erhaltene Menge"
-description = "Tatsächlich angekommene Stückzahl, wenn sie von der Bestellung abweicht; leer bedeutet, dass die bestellte Menge angekommen ist. Vor dem Wareneingang der Bestellung setzen"
+description = "Tatsächlich angekommene Stückzahl, wenn sie von der Bestellung abweicht; leer bedeutet, dass die bestellte Menge angekommen ist. Beim Eintreffen der Ware setzen"
 
 [labels.de.model.purchase_order.field.number]
 label = "Nummer"
@@ -158,3 +158,23 @@ label = "Wareneingang offen"
 
 [labels.de.model.purchase_order.filter.late]
 label = "Verspätet"
+
+[labels.de.model.purchase_order.field.received_total]
+label = "Wert des Wareneingangs"
+description = "Wert der angekommenen Ware: erhaltene Stückzahl mal vereinbarter Preis; 0, bis die Bestellung geliefert ist"
+
+[labels.de.model.purchase_order.action.cancel_sent]
+label = "Stornieren"
+description = "Eine gesendete, noch nicht bestätigte Bestellung stornieren"
+confirm = "Diese Bestellung stornieren?"
+done = "Bestellung storniert"
+
+[labels.de.model.purchase_order.action.cancel_confirmed]
+label = "Stornieren"
+description = "Eine bestätigte Bestellung stornieren, deren Ware nicht kam (nur Manager)"
+confirm = "Diese bestätigte Bestellung stornieren? Sagen Sie es auch dem Lieferanten: Von hier wird nichts gesendet."
+done = "Bestellung storniert"
+
+[labels.de.model.purchase_order_line.field.received_amount]
+label = "Erhaltener Betrag"
+description = "Erhaltene Stückzahl mal Einzelpreis (kleinste Währungseinheit)"

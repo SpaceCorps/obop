@@ -1,6 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, Dialog, Notice, Select, Table, fmt, inSentence, t } from "@obop/ui";
-import { call, type ModelMeta } from "./api.ts";
+import {
+  Badge,
+  Button,
+  Dialog,
+  Notice,
+  Select,
+  Table,
+  fmt,
+  getCurrency,
+  inSentence,
+  t,
+} from "@obop/ui";
+import { call, type FieldMeta, type ModelMeta } from "./api.ts";
 import { useData } from "./data.tsx";
 import { csvCell, download } from "./format.ts";
 import {
@@ -9,6 +20,7 @@ import {
   overLimit,
   readSheet,
   resolveNames,
+  rustTrim,
   sameRefusal,
   shortName,
   targetOf,
@@ -90,6 +102,7 @@ export function ImportDialog({
       })
       .join(", ");
   const refs = columns.filter((c) => model.fields.some((f) => f.name === c && f.kind === "ref"));
+  const hasMoney = model.fields.some((f) => f.kind === "money" && columns.includes(f.name));
 
   async function check(text: string, m: Mode) {
     const mine = ++turn.current;
@@ -237,6 +250,8 @@ export function ImportDialog({
   }
 
   const checked = phase.at === "checked" ? phase.report : null;
+  // What the file's amounts come to, so a price typed in the wrong unit is seen before it is written.
+  const amounts = checked ? moneyRead(csv.current, model, getCurrency()) : [];
   const canImport = !!checked && (mode === "partial" ? (checked.valid ?? 0) > 0 : checked.ok);
   const busy = phase.at === "resolving" || phase.at === "checking" || phase.at === "importing";
   const report = phase.at === "done" ? phase.report : checked;
@@ -287,10 +302,18 @@ export function ImportDialog({
           <>
             <p className="hint">
               {t(
-                "The first line of the file names the fields. Number fields take whole numbers; money is in minor units such as cents. Up to {rows} rows and 1 MiB, UTF-8, comma or semicolon.",
+                "The first line of the file names the fields. Number fields take whole numbers. Up to {rows} rows and 1 MiB, UTF-8, comma or semicolon.",
                 { rows: fmt.integer(MAX_ROWS) },
               )}
             </p>
+            {hasMoney && (
+              <p className="hint">
+                {t(
+                  "Amounts are written in the smallest unit of their currency, without a decimal point: {typed} means {amount}.",
+                  { typed: "2490", amount: fmt.money(2490) },
+                )}
+              </p>
+            )}
             {refs.length > 0 && (
               <p className="hint">
                 {t(
@@ -396,6 +419,16 @@ export function ImportDialog({
                     </>
                   )}
                 </p>
+                {amounts.length > 0 && (
+                  <div className="import-amounts">
+                    <p className="hint">{t("The amounts in the file are read as:")}</p>
+                    {amounts.map((a) => (
+                      <p key={a.field.name}>
+                        {fieldTitle(a.field)}: {a.read}
+                      </p>
+                    ))}
+                  </div>
+                )}
                 {report.errors.length > 0 && (
                   // One block per problem on a phone, the message on top (stack). The explicit roles
                   // keep it a table for Safari, which drops the semantics once display changes.
@@ -469,4 +502,42 @@ function ProblemCell({
       {serverMessage(error)}
     </>
   );
+}
+
+/**
+ * The smallest and the largest value of each money column of a file, per currency, as the server
+ * reads them: the instance's currency, or the file's `currency` column. A column whose currency
+ * comes from another record is left out, since it cannot be told here.
+ */
+function moneyRead(
+  text: string,
+  model: ModelMeta,
+  instance: string,
+): { field: FieldMeta; read: string }[] {
+  const sheet = readSheet(text);
+  if (!sheet) return [];
+  const own = model.fields.some((f) => f.name === "currency")
+    ? sheet.headers.indexOf("currency")
+    : -1;
+  return model.fields.flatMap((field) => {
+    const at = field.kind === "money" ? sheet.headers.indexOf(field.name) : -1;
+    if (at < 0) return [];
+    const ranges = new Map<string, { min: number; max: number }>();
+    for (const r of sheet.records) {
+      const value = rustTrim(r.cells[at]?.value ?? "");
+      const named = own >= 0 ? rustTrim(r.cells[own]?.value ?? "") : "";
+      const currency = /^[A-Z]{3}$/.test(named) ? named : field.ui?.currency_from ? "" : instance;
+      if (!currency || !/^-?\d+$/.test(value)) continue;
+      const n = Number(value);
+      const range = ranges.get(currency) ?? { min: n, max: n };
+      ranges.set(currency, { min: Math.min(range.min, n), max: Math.max(range.max, n) });
+    }
+    if (!ranges.size) return [];
+    const read = [...ranges].map(([currency, { min, max }]) =>
+      min === max
+        ? fmt.money(min, currency)
+        : t("{min} to {max}", { min: fmt.money(min, currency), max: fmt.money(max, currency) }),
+    );
+    return [{ field, read: fmt.list(read) }];
+  });
 }

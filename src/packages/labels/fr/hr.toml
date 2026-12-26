@@ -173,13 +173,14 @@ description = "Référence du certificat médical, le cas échéant"
 
 [labels.fr.model.hr_leave_request.field.state]
 label = "Statut"
-description = "Statut de la demande : brouillon, demandée, approuvée, refusée"
+description = "État de la demande : brouillon, demandée, approuvée, refusée, annulée"
 
 [labels.fr.model.hr_leave_request.field.state.options]
 draft = "Brouillon"
 requested = "Demandée"
 approved = "Approuvée"
 refused = "Refusée"
+cancelled = "Annulée"
 
 [labels.fr.model.hr_leave_request.action.request]
 label = "Envoyer la demande"
@@ -196,6 +197,20 @@ label = "Refuser"
 description = "Refuse un congé demandé (responsable uniquement)"
 confirm = "Refuser cette demande de congé ?"
 done = "Congé refusé"
+
+[labels.fr.model.hr_leave_request.guard]
+message = "Une demande envoyée, approuvée ou refusée ne peut pas être modifiée. Retirez une demande envoyée ; un responsable annule un congé approuvé."
+
+[labels.fr.model.hr_leave_request.action.withdraw]
+label = "Retirer"
+description = "Reprendre une demande envoyée pour la corriger, avant la décision"
+done = "Revenue en brouillon"
+
+[labels.fr.model.hr_leave_request.action.cancel]
+label = "Annuler le congé"
+description = "Annuler un congé approuvé qui n’est pas pris (responsables uniquement)"
+confirm = "Annuler ce congé approuvé ?"
+done = "Congé annulé"
 
 [labels.fr.model.hr_employee.field.photo]
 label = "Photo"

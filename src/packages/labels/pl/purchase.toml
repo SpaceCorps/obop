@@ -1,6 +1,6 @@
 [labels.pl.module]
 name = "Zakupy"
-description = "Dostawcy, zamówienia zakupu i ich pozycje z obiegiem: wersja robocza, wysłane, potwierdzone, przyjęte, anulowane. Zamówienie ma numer z serii, jego suma to suma pozycji, a przyjęcie towaru tworzy dla każdej pozycji roboczy ruch magazynowy w lokalizacji przyjęcia (realizuje go magazyn)."
+description = "Dostawcy, zamówienia zakupu i pozycje: wersja robocza, wysłane, potwierdzone, przyjęte, anulowane. Zamówienie ma numer z serii, a jego suma to suma pozycji. Potwierdzonego zamówienia się nie zmienia. Przyjęcie towaru tworzy roboczy ruch magazynowy dla każdej pozycji (realizuje go magazyn), a przyjęte zamówienie pokazuje wartość towaru, który dotarł."
 summary = "Dostawcy, zamówienia zakupu i ich pozycje z obiegiem: wersja robocza, wysłane, potwierdzone, przyjęte."
 
 [labels.pl.model.purchase_vendor]
@@ -38,7 +38,7 @@ plural = "Zamówienia zakupu"
 description = "Zamówienie u dostawcy na dostawę towarów lub usług"
 
 [labels.pl.model.purchase_order.guard]
-message = "Przyjętego lub anulowanego zamówienia nie można zmienić, z wyjątkiem jego notatek."
+message = "Potwierdzonego, przyjętego lub anulowanego zamówienia nie można zmienić, z wyjątkiem notatek, oczekiwanej daty i lokalizacji przyjęcia."
 
 [labels.pl.model.purchase_order.field.reference]
 label = "Nr oferty dostawcy"
@@ -61,7 +61,7 @@ label = "Waluta"
 description = "Kod waluty ISO 4217, na przykład PLN"
 
 [labels.pl.model.purchase_order.field.total]
-label = "Razem"
+label = "Wartość zamówiona"
 description = "Suma zamówienia: suma kwot pozycji (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.purchase_order.field.notes]
@@ -87,7 +87,7 @@ done = "Oznaczono jako wysłane"
 [labels.pl.model.purchase_order.action.confirm]
 label = "Potwierdź"
 description = "Wiążąco potwierdza zamówienie u dostawcy (tylko kierownik)"
-confirm = "Potwierdzić to zamówienie u dostawcy?"
+confirm = "Potwierdzić to zamówienie u dostawcy? Potem nie można go zmienić; aby poprawić, anuluj je."
 done = "Zamówienie potwierdzone"
 
 [labels.pl.model.purchase_order.action.receive]
@@ -108,7 +108,7 @@ plural = "Pozycje zamówienia"
 description = "Jeden produkt lub jedna usługa w zamówieniu zakupu"
 
 [labels.pl.model.purchase_order_line.guard]
-message = "Pozycji przyjętego lub anulowanego zamówienia nie można zmienić."
+message = "Pozycji potwierdzonego, przyjętego lub anulowanego zamówienia nie można zmienić, z wyjątkiem ilości przyjętej."
 
 [labels.pl.model.purchase_order_line.field.order_id]
 label = "Zamówienie"
@@ -132,7 +132,7 @@ description = "Uzgodniona cena za sztukę (w najmniejszych jednostkach waluty, n
 
 [labels.pl.model.purchase_order_line.field.received_quantity]
 label = "Ilość przyjęta"
-description = "Liczba sztuk, które dotarły, jeśli jest inna niż zamówiona; puste pole oznacza, że dotarła zamówiona ilość. Ustaw przed przyjęciem zamówienia"
+description = "Liczba sztuk, które dotarły, jeśli jest inna niż zamówiona; puste pole oznacza, że dotarła zamówiona ilość. Ustaw, gdy towar dotrze"
 
 [labels.pl.model.purchase_order.field.number]
 label = "Numer"
@@ -158,3 +158,23 @@ label = "Do przyjęcia"
 
 [labels.pl.model.purchase_order.filter.late]
 label = "Opóźnione"
+
+[labels.pl.model.purchase_order.field.received_total]
+label = "Wartość przyjęta"
+description = "Wartość towaru, który dotarł: przyjęte sztuki razy uzgodniona cena; 0, dopóki zamówienie nie zostanie przyjęte"
+
+[labels.pl.model.purchase_order.action.cancel_sent]
+label = "Anuluj"
+description = "Anuluje wysłane, niepotwierdzone zamówienie"
+confirm = "Anulować to zamówienie?"
+done = "Zamówienie anulowane"
+
+[labels.pl.model.purchase_order.action.cancel_confirmed]
+label = "Anuluj"
+description = "Anuluje potwierdzone zamówienie, z którego towar nie dotarł (tylko kierownik)"
+confirm = "Anulować to potwierdzone zamówienie? Poinformuj też dostawcę: stąd nic nie zostanie wysłane."
+done = "Zamówienie anulowane"
+
+[labels.pl.model.purchase_order_line.field.received_amount]
+label = "Kwota przyjęta"
+description = "Przyjęte sztuki razy cena jednostkowa (w najmniejszych jednostkach waluty)"

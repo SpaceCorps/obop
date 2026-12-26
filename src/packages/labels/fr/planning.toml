@@ -93,6 +93,15 @@ label = "Confirmer"
 description = "L’employé confirme qu’il assurera le créneau"
 done = "Confirmé"
 
+[labels.fr.model.planning_shift.guard]
+message = "Un poste confirmé ne peut pas être modifié ni supprimé : rouvrez-le d’abord, puis faites-le confirmer de nouveau"
+
+[labels.fr.model.planning_shift.action.reopen]
+label = "Rouvrir"
+description = "Retirer la confirmation d’un poste pour le modifier ; il est ensuite confirmé de nouveau"
+confirm = "Rouvrir ce poste confirmé ? Il devra être confirmé de nouveau."
+done = "Rouvert"
+
 [labels.fr.model.planning_shift.rule.ends_after_start]
 message = "Le créneau se termine avant de commencer : choisissez une heure de fin postérieure à l’heure de début"
 

@@ -1,8 +1,8 @@
 [module]
 id = "field_service"
-version = "0.3.3"
+version = "0.4.0"
 name = "Field Service"
-description = "On-site jobs for customers, done by a technician: scheduled, en route, in progress, done or cancelled. A job records the customer, the site, the technician, the planned day and start (minutes since midnight), the parts used and whether the customer must sign off. Site address and contact details are personal data. Needs the Human Resources and Products packages."
+description = "On-site jobs for customers, done by a technician: scheduled, en route, in progress, signed, done or cancelled. A job records the customer, the site, the technician, the planned day and start (minutes since midnight), the parts used and whether the customer must sign off. Once the customer has signed, the job, its parts and its report stay as they are until a field service manager takes the signature back. Site address and contact details are personal data. Needs the Human Resources and Products packages."
 author = "SpaceCorps"
 summary = "On-site jobs for customers, done by a technician, with parts used and a customer sign-off flag."
 license = "Apache-2.0"
@@ -12,7 +12,7 @@ keywords = ["field-service", "jobs", "technicians"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The job actions are named as a technician says them, On my way, Start work and Complete job, the same on the job, the board and My day."
+changelog = "0.4.0: the quantity of a part cannot be below zero. the customer signs with the action Customer signs, and a signed job, its parts and its report stay fixed, so what was signed is what is shown; a field service manager can remove the signature with Change after signing (an agent only proposes it), and the customer signs again. Signed on is set by the server. A job signed before this update can still be completed. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The job actions are named as a technician says them, On my way, Start work and Complete job, the same on the job, the board and My day."
 home = "field_service_job"
 
 [module.dependencies]
@@ -73,8 +73,9 @@ write_group = "field_service.user"
   shape = "lines"
 
   [model.guard]
-  immutable_when = ["done", "cancelled"]
-  message = "A done or cancelled job cannot be changed. Schedule a follow-up job instead."
+  immutable_when = ["signed", "done", "cancelled"]
+  exit_to = [{ to = "done", action = "close" }, { to = "in_progress", action = "take_back", may_change = ["signed_by", "signed_on"] }]
+  message = "A signed, done or cancelled job cannot be changed. A field service manager can remove the signature of a signed job with Change after signing; for a done job, schedule a follow-up job."
 
   [[model.field]]
   name = "name"
@@ -201,9 +202,10 @@ write_group = "field_service.user"
 
   [[model.field]]
   name = "signed_on"
-  description = "Day the customer signed off (YYYY-MM-DD)"
+  description = "Day the customer signed off (YYYY-MM-DD), set when the job is signed"
   class = "none"
   kind = "date"
+  readonly = true
 
   [[model.field]]
   name = "work_report"
@@ -213,13 +215,13 @@ write_group = "field_service.user"
 
   [[model.field]]
   name = "state"
-  description = "Job status: scheduled, en_route, in_progress, done, cancelled"
+  description = "Job status: scheduled, en_route, in_progress, signed, done, cancelled"
   class = "none"
   kind = "select"
-  options = ["scheduled", "en_route", "in_progress", "done", "cancelled"]
+  options = ["scheduled", "en_route", "in_progress", "signed", "done", "cancelled"]
   required = true
   [model.field.ui]
-  tones = { scheduled = "info", en_route = "warn", in_progress = "warn", done = "ok", cancelled = "neutral" }
+  tones = { scheduled = "info", en_route = "warn", in_progress = "warn", signed = "info", done = "ok", cancelled = "neutral" }
 
   [[model.action]]
   name = "depart"
@@ -243,15 +245,57 @@ write_group = "field_service.user"
 
   [[model.action]]
   name = "complete"
-  description = "Finish the job; when a signature is required, record signed_by and signed_on first"
+  description = "Finish the job; when a signature is required, the customer signs first"
   field = "state"
   from = "in_progress"
   to = "done"
-  assert = [{ expr = "!signature_required || (is_set(signed_by) && is_set(signed_on))", message = "The customer has to sign off this job first: fill in who signed and on which day", key = "signed" }]
+  assert = [{ expr = "!signature_required || (is_set(signed_by) && is_set(signed_on))", message = "The customer has to sign off this job first: use Customer signs", key = "signed" }]
   [model.action.ui]
   primary = true
   confirm = "Complete this job? A done job can no longer be changed."
   done = "Job done"
+
+  [[model.action]]
+  name = "sign"
+  description = "The customer signs the job off with their name: the job, its parts and its report stay as they are from then on; an agent only proposes it"
+  field = "state"
+  from = "in_progress"
+  to = "signed"
+  approval = true
+  [model.action.ui]
+  needs = ["signed_by"]
+  done = "Signed"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { signed_on = "$today" }
+
+  [[model.action]]
+  name = "close"
+  description = "Finish a job the customer has signed"
+  field = "state"
+  from = "signed"
+  to = "done"
+  [model.action.ui]
+  primary = true
+  confirm = "Complete this job? A done job can no longer be changed."
+  done = "Job done"
+
+  [[model.action]]
+  name = "take_back"
+  description = "A field service manager takes a signed job back to in progress to change it: the signature is removed and the customer signs again; an agent only proposes it"
+  field = "state"
+  from = "signed"
+  to = "in_progress"
+  group = "field_service.manager"
+  approval = true
+  [model.action.ui]
+  confirm = "Change this signed job? The customer's signature is removed, and the customer has to sign again."
+  done = "Signature removed"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { signed_by = "$null", signed_on = "$null" }
 
   [[model.action]]
   name = "cancel"
@@ -278,7 +322,7 @@ write_group = "field_service.user"
 
   [model.guard]
   children_of = "job_id"
-  message = "The parts of a done or cancelled job cannot be changed."
+  message = "The parts of a signed, done or cancelled job cannot be changed."
 
   [[model.field]]
   name = "job_id"
@@ -301,6 +345,7 @@ write_group = "field_service.user"
   description = "How many units were used"
   class = "none"
   kind = "number"
+  min = 0
   required = true
 
   [[model.field]]

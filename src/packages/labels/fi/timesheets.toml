@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Tuntiseuranta"
-description = "Projektien tehtäviin käytetty aika minuutteina, laskutettavuus ja hyväksyntä. Kirjauksen hyväksyminen ja hylkääminen vaativat ihmisen hyväksynnän; agentit voivat vain ehdottaa niitä. Vaatii Projektit-paketin. Tekijä näkee ja muokkaa vain omia kirjauksiaan; timesheets.manager näkee kaikki."
+description = "Projektien tehtäviin käytetty aika minuutteina, laskutettavuus ja hyväksyntä. Kirjauksen hyväksyminen, hylkääminen ja uudelleen avaaminen vaativat ihmisen hyväksynnän; agentit voivat vain ehdottaa niitä. Vaatii Projektit-paketin. Tekijä näkee ja muokkaa vain omia kirjauksiaan; timesheets.manager näkee kaikki."
 summary = "Projektien tehtäviin käytetty aika, laskutettavuus ja hyväksyntä."
 
 [labels.fi.model.timesheets_entry]
@@ -9,7 +9,7 @@ plural = "Tuntikirjaukset"
 description = "Aika, jonka yksi henkilö käytti yhteen tehtävään yhtenä päivänä"
 
 [labels.fi.model.timesheets_entry.guard]
-message = "Hyväksyttyä tuntikirjausta ei voi muuttaa. Pyydä pääkäyttäjää tekemään korjaava kirjaus."
+message = "Hyväksyttäväksi lähetettyä tai hyväksyttyä tuntikirjausta ei voi muuttaa. Vedä lähetetty kirjaus takaisin tai pyydä pääkäyttäjää avaamaan hyväksytty kirjaus uudelleen."
 
 [labels.fi.model.timesheets_entry.field.task_id]
 label = "Tehtävä"
@@ -56,13 +56,24 @@ done = "Lähetetty hyväksyttäväksi"
 [labels.fi.model.timesheets_entry.action.approve]
 label = "Hyväksy"
 description = "Hyväksy hyväksyttäväksi lähetetty tuntikirjaus (vain pääkäyttäjä)"
-confirm = "Hyväksytäänkö tämä tuntikirjaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Hyväksytäänkö tämä tuntikirjaus? Sen jälkeen sitä voi muuttaa vasta, kun pääkäyttäjä on avannut sen uudelleen."
 done = "Hyväksytty"
 
 [labels.fi.model.timesheets_entry.action.reject]
 label = "Hylkää"
 description = "Palauta hyväksyttäväksi lähetetty tuntikirjaus luonnokseksi (vain pääkäyttäjä)"
 done = "Palautettu luonnokseksi"
+
+[labels.fi.model.timesheets_entry.action.withdraw]
+label = "Vedä takaisin"
+description = "Palauta lähetetty tuntikirjaus luonnokseksi korjattavaksi"
+done = "Palautettu luonnokseksi"
+
+[labels.fi.model.timesheets_entry.action.reopen]
+label = "Avaa uudelleen"
+description = "Palauta hyväksytty tuntikirjaus luonnokseksi korjattavaksi (vain pääkäyttäjä); sen jo sisältävää laskua ei muuteta"
+confirm = "Avataanko tämä hyväksytty kirjaus uudelleen korjattavaksi? Sen jo sisältävää laskua ei muuteta: peruuta tai hyvitä myös se lasku."
+done = "Avattu uudelleen luonnokseksi"
 
 [labels.fi.model.timesheets_entry.filter.mine]
 label = "Omat"

@@ -1,7 +1,15 @@
 import { fmt, t } from "@obop/ui";
 import { getTime, type FieldMeta } from "./api.ts";
 import { canonicalDecimal, decimalInput } from "./decimals.ts";
-import { isEmpty, majorString, optionLabel, parseMoney, validDate } from "./format.ts";
+import {
+  decimalToMinor,
+  isEmpty,
+  majorString,
+  optionLabel,
+  parseMoney,
+  plainMajor,
+  validDate,
+} from "./format.ts";
 import { fromZonedInput, toZonedInput } from "./instants.ts";
 import { fieldTitle } from "./labels.ts";
 import { rangeError, textLimitError } from "./limits.ts";
@@ -28,6 +36,24 @@ export function toEdit(f: FieldMeta, v: unknown, currency?: string): Edit {
 export function sameAsStored(f: FieldMeta, stored: unknown, e: Edit, currency?: string): boolean {
   if (f.kind === "bool") return stored === e;
   return toEdit(f, stored, currency) === e;
+}
+
+/**
+ * A stored amount as a box of another currency shows it: the same number of major units with that
+ * currency's decimals, so 50.00 kronor is 50 yen. One that cannot be written there (50.50 in yen)
+ * keeps its digits and names its own currency, so that the check of the form refuses it instead of
+ * reading other digits out of it.
+ */
+export function amountAs(
+  f: FieldMeta,
+  stored: unknown,
+  from: string | undefined,
+  to: string | undefined,
+): Edit {
+  const text = toEdit(f, stored, from);
+  if (f.kind !== "money" || from === to || text === "") return text;
+  const same = decimalToMinor(plainMajor(stored, from), fmt.exponent(to));
+  return same === null ? `${String(text)} ${from}` : toEdit(f, same, to);
 }
 
 /**

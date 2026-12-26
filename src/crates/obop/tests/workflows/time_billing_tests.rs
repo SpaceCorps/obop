@@ -405,3 +405,28 @@ fn per_hours_keeps_exact_hours_and_uses_a_given_description() {
     // A dry run writes nothing.
     assert!(rows(&f.app, "invoice").is_empty());
 }
+
+/// The week grid and the quick form send the task, the day and the minutes: such an entry is
+/// billable, and one that says it is not stays so.
+#[test]
+fn a_new_entry_is_billable_unless_it_says_otherwise() {
+    let f = fixture();
+    let entry = |input: J| {
+        let id = create(&f.app, "timesheets_entry", input);
+        let r = call(&f.app, &admin(), "timesheets_entry.get", json!({"id": id})).unwrap();
+        r["billable"].clone()
+    };
+    assert_eq!(
+        entry(
+            json!({"task_id": f.task, "worker": "ann", "worked_on": "2026-09-02", "minutes": 480})
+        ),
+        json!(true)
+    );
+    assert_eq!(
+        entry(
+            json!({"task_id": f.task, "worker": "ann", "worked_on": "2026-09-03", "minutes": 60,
+                     "billable": false})
+        ),
+        json!(false)
+    );
+}

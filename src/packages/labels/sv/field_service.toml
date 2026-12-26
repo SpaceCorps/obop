@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Fältservice"
-description = "Uppdrag hos kunder som utförs av en tekniker: schemalagt, på väg, pågår, klart eller annullerat. Ett uppdrag har kund, plats, tekniker, planerad dag och starttid (minuter efter midnatt), använda reservdelar och uppgift om kunden måste skriva under. Adress och kontaktuppgifter till platsen är personuppgifter. Kräver paketen Personal och Produkter."
+description = "Uppdrag hos kunder som utförs av en tekniker: schemalagt, på väg, pågår, underskrivet, klart eller annullerat. Ett uppdrag har kund, plats, tekniker, planerad dag och starttid (minuter efter midnatt), använda reservdelar och uppgift om kunden måste skriva under. Adress och kontaktuppgifter till platsen är personuppgifter. Kräver paketen Personal och Produkter."
 summary = "Uppdrag hos kunder som utförs av en tekniker, med använda reservdelar och kundens underskrift när den krävs."
 
 [labels.sv.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Uppdrag"
 description = "Ett uppdrag hos en kund"
 
 [labels.sv.model.field_service_job.guard]
-message = "Ett klart eller annullerat uppdrag kan inte ändras. Planera ett uppföljande uppdrag i stället."
+message = "Ett underskrivet, klart eller annullerat uppdrag kan inte ändras. En ansvarig för fältservice kan ta bort underskriften på ett underskrivet uppdrag med ”Ändra efter underskrift”; för ett klart uppdrag planerar du ett uppföljande uppdrag."
 
 [labels.sv.model.field_service_job.field.name]
 label = "Namn"
@@ -87,7 +87,7 @@ description = "Namn på den som skrev under"
 
 [labels.sv.model.field_service_job.field.signed_on]
 label = "Underskrivet den"
-description = "Dagen då kunden skrev under (ÅÅÅÅ-MM-DD)"
+description = "Dagen då kunden skrev under (ÅÅÅÅ-MM-DD), sätts vid underskriften"
 
 [labels.sv.model.field_service_job.field.work_report]
 label = "Arbetsrapport"
@@ -95,12 +95,13 @@ description = "Vad som gjordes, skrivet av teknikern"
 
 [labels.sv.model.field_service_job.field.state]
 label = "Status"
-description = "Uppdragets status: schemalagt, på väg, pågår, klart, annullerat"
+description = "Uppdragets status: schemalagt, på väg, pågår, underskrivet, klart, annullerat"
 
 [labels.sv.model.field_service_job.field.state.options]
 scheduled = "Schemalagt"
 en_route = "På väg"
 in_progress = "Pågår"
+signed = "Underskrivet"
 done = "Klart"
 cancelled = "Annullerat"
 
@@ -116,9 +117,26 @@ done = "Arbetet påbörjat"
 
 [labels.sv.model.field_service_job.action.complete]
 label = "Slutför uppdraget"
-description = "Slutför uppdraget; om en underskrift krävs, fyll först i vem som skrev under och vilken dag"
+description = "Slutför uppdraget; om en underskrift krävs skriver kunden under först"
 confirm = "Slutföra det här uppdraget? Ett klart uppdrag kan inte längre ändras."
 done = "Uppdraget klart"
+
+[labels.sv.model.field_service_job.action.sign]
+label = "Kunden skriver under"
+description = "Kunden godkänner arbetet med sitt namn: uppdraget, reservdelarna och rapporten ligger sedan fast; en agent kan bara föreslå det"
+done = "Underskrivet"
+
+[labels.sv.model.field_service_job.action.close]
+label = "Slutför uppdraget"
+description = "Slutför ett uppdrag som kunden har skrivit under"
+confirm = "Slutföra det här uppdraget? Ett klart uppdrag kan inte längre ändras."
+done = "Uppdraget klart"
+
+[labels.sv.model.field_service_job.action.take_back]
+label = "Ändra efter underskrift"
+description = "En ansvarig för fältservice tar tillbaka ett underskrivet uppdrag till pågående för att ändra det: underskriften tas bort och kunden skriver under igen; en agent kan bara föreslå det"
+confirm = "Ändra det här underskrivna uppdraget? Kundens underskrift tas bort och kunden måste skriva under igen."
+done = "Underskriften borttagen"
 
 [labels.sv.model.field_service_job.action.cancel]
 label = "Annullera"
@@ -131,7 +149,7 @@ plural = "Reservdelar"
 description = "En reservdel eller produkt som använts i ett uppdrag"
 
 [labels.sv.model.field_service_part.guard]
-message = "Reservdelarna i ett klart eller annullerat uppdrag kan inte ändras."
+message = "Reservdelarna i ett underskrivet, klart eller annullerat uppdrag kan inte ändras."
 
 [labels.sv.model.field_service_part.field.job_id]
 label = "Uppdrag"
@@ -154,7 +172,7 @@ label = "Anteckning"
 description = "Kommentar om reservdelen, till exempel serienummer"
 
 [labels.sv.model.field_service_job.action.complete.assert.signed]
-message = "Kunden måste först godkänna uppdraget: fyll i vem som skrev under och vilken dag"
+message = "Kunden måste först godkänna uppdraget: använd ”Kunden skriver under”"
 
 [labels.sv.model.field_service_job.section.job]
 label = "Uppdrag"

@@ -10,7 +10,7 @@ import { Button, Dialog, IconButton, Segmented, t } from "@obop/ui";
 import { search, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { ModelPageProps } from "../../extensions.ts";
-import { formatDate, isoDate, optionLabel } from "../../format.ts";
+import { companyDay, formatDate, optionLabel } from "../../format.ts";
 import { clockText } from "../../inputs/display.ts";
 import { useMedia } from "../../media.ts";
 import {
@@ -34,7 +34,7 @@ const OPEN_ROW = "";
 export function WeekBoard(p: ModelPageProps) {
   const d = useData();
   const narrow = useMedia(NARROW);
-  const today = isoDate(new Date());
+  const today = companyDay();
   // The week is in the address (`&week=` and its Monday), so a reload or a shared link opens the
   // same week; the week the person was planning also comes back after a shift is opened and closed.
   const asked = isDay(p.route.week) ? mondayOf(p.route.week) : null;

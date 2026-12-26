@@ -120,13 +120,17 @@
 }
 /* The sum has a line of its own under the name, lined up after the fold button. */
 .kcol .sum {
-  overflow: hidden;
   padding-inline-start: 1.9rem;
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums lining-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.kcol .sum > .sums {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+.kcol .sum > .sums.one {
+  align-items: baseline;
 }
 .kcol header .icon-btn {
   flex: none;

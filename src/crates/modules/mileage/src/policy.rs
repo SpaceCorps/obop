@@ -378,6 +378,10 @@ pub fn check_action(
         "submit" if text(trip, "purpose") == PRIVATE => {
             Err("a private trip is not reviewed: change its purpose to submit it for review".into())
         }
+        // A start corrected past the end of the drive leaves nothing to review.
+        "submit" if text(trip, "distance_m") == "0.00" => {
+            Err("the trip has no distance from its start: correct started_at or discard it".into())
+        }
         "reject" if text(trip, "reject_reason").trim().is_empty() => {
             Err("reject needs a reason: write reject_reason with update first".into())
         }

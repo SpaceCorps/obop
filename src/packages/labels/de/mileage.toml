@@ -193,3 +193,6 @@ label = "Von der App erfasst"
 
 [labels.de.model.mileage_trip.filter.to_review]
 label = "Zu prüfen"
+
+[labels.de.model.mileage_trip.filter.confirmed]
+label = "Bestätigt"

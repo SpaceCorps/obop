@@ -2,19 +2,28 @@
 // location the goods go to, and one button. It runs the commands an agent runs, in order:
 // `purchase_order.update` (the location, on its own), `purchase_order_line.update` (the units that
 // arrived, where they differ), `purchase_order.receive` (one draft move per line, with the order
-// number as its source document), then `inventory_move.validate` for each move when the person may
-// validate, so the goods are in stock when the dialog closes.
+// number as its source document), then `inventory_move.validate` for each receipt of the order when
+// the person may validate, so the goods are in stock when the dialog closes. The day they arrived is
+// written on the receipts, so goods booked later keep it.
 import { useEffect, useMemo, useState } from "react";
 import { fmt, t, useWorded } from "@obop/ui";
-import { search, type FieldMeta, type Row } from "../../api.ts";
+import { getTime, search, type FieldMeta, type Row } from "../../api.ts";
 import type { RecordExtProps } from "../../extensions.ts";
 import { useData, useRows } from "../../data.tsx";
 import { toEdit, fromEdit, type Edit } from "../../edit.ts";
 import { FieldInput } from "../../fields.tsx";
+import { todayIn } from "../../filters.ts";
 import { fieldTitle } from "../../labels.ts";
 import { serverMessage } from "../../serverMessage.ts";
 import { Button, Dialog, Icon } from "../../ui.tsx";
-import { firstLocation, LOCATION, mayValidate, MOVE, settleMoves } from "../inventory/moves.ts";
+import {
+  firstLocation,
+  LOCATION,
+  mayValidate,
+  MOVE,
+  movesLink,
+  settleMoves,
+} from "../inventory/moves.ts";
 import "../supply.css";
 
 export const ORDER = "purchase_order";
@@ -48,6 +57,9 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
     | undefined;
   const [lines, setLines] = useState<Line[] | null>(null);
   const [loc, setLoc] = useState<Edit | null>(null);
+  const dayField = move?.fields.find((f) => f.name === "done_on");
+  const today = todayIn(getTime().zone);
+  const [day, setDay] = useState<Edit | null>(null);
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
 
@@ -75,6 +87,7 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
   const fallbackLoc =
     String(order.receive_location_id ?? "") || firstLocation(locations, "receiving");
   const location = loc ?? (locField ? toEdit(locField, fallbackLoc || undefined) : "");
+  const arrivedOn = day ?? (dayField ? toEdit(dayField, today) : "");
   const total = useMemo(
     () => (lines ?? []).reduce((n, l) => n + (/^\d+$/.test(l.arrived) ? Number(l.arrived) : 0), 0),
     [lines],
@@ -90,6 +103,16 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
     const where = locField ? fromEdit({ ...locField, required: true }, location) : null;
     if (!where || "error" in where) {
       setError(() => t("Choose where the goods are received"));
+      return;
+    }
+    const when = dayField ? fromEdit({ ...dayField, required: true }, arrivedOn) : null;
+    if (when && "error" in when) {
+      setError(() => when.error);
+      return;
+    }
+    const arrived = when ? String(when.value) : undefined;
+    if (arrived && arrived > today) {
+      setError(() => t("The goods cannot have arrived after today"));
       return;
     }
     setBusy(true);
@@ -121,22 +144,39 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
       return;
     }
     // The moves the receipt made: validated now when the person may, else left for a manager.
-    const { waiting } = await settleMoves(d.run, d.token, move, String(order.number ?? ""));
+    const { waiting, unread } = await settleMoves(
+      d.run,
+      d.token,
+      move,
+      String(order.number ?? ""),
+      "receipt",
+      arrived,
+    );
     await d.changed(MOVE);
     setBusy(false);
     const number = String(order.number ?? "");
-    d.notify(
-      waiting === 0
-        ? t("{order} received: {count} units in stock", {
-            order: number,
-            count: fmt.integer(total),
-          })
-        : t("{order} received: {count} stock moves wait for a stock manager", {
-            order: number,
-            count: String(waiting),
-          }),
-      waiting === 0 ? "ok" : "info",
-    );
+    const href = movesLink(d.linkTo, number);
+    if (unread)
+      d.notify(
+        t("{order} received; its stock moves could not be read, open them to validate.", {
+          order: number,
+        }),
+        "error",
+        href ? { action: { label: t("Stock moves"), href } } : undefined,
+      );
+    else
+      d.notify(
+        waiting === 0
+          ? t("{order} received: {count} units in stock", {
+              order: number,
+              count: fmt.integer(total),
+            })
+          : t("{order} received: {count} stock moves wait for a stock manager", {
+              order: number,
+              count: String(waiting),
+            }),
+        waiting === 0 ? "ok" : "info",
+      );
     onClose();
   }
 
@@ -240,6 +280,14 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
               {fieldTitle(locField)}
             </label>
             <FieldInput field={locField} id="rcv-loc" value={location} onChange={setLoc} />
+          </div>
+        )}
+        {dayField && (
+          <div className="field">
+            <label className="flabel" htmlFor="rcv-day">
+              {t("Arrived on")}
+            </label>
+            <FieldInput field={dayField} id="rcv-day" value={arrivedOn} onChange={setDay} />
           </div>
         )}
         <p className="hint">
