@@ -12,11 +12,15 @@ export type JournalCard = {
   kind: JournalKind;
   currency: string;
   drafts: { count: number; sum: number };
+  /** The entries in the ledger: posted, and reversed (which stay in it). */
   posted: { count: number; sum: number };
   /** Bank and cash journals: the statement lines not matched yet. */
   toMatch: { count: number; sum: number };
-  /** Bank and cash journals: debit minus credit of the posted entries on the journal's account. */
-  ledgerBalance: number;
+  /**
+   * Bank and cash journals: debit minus credit of the entries in the ledger on the journal's
+   * account; null when it could not be read.
+   */
+  ledgerBalance: number | null;
   statementLines: number;
 };
 
@@ -35,7 +39,7 @@ export function journalCards(
   moves: readonly AggGroup[],
   bank: readonly AggGroup[],
   instanceCurrency: string,
-  ledger: ReadonlyMap<string, number> = new Map(),
+  ledger: ReadonlyMap<string, number> | null = new Map(),
 ): JournalCard[] {
   const cards = journals
     .filter((j) => j.active !== false)
@@ -44,8 +48,8 @@ export function journalCards(
         ? (j.kind as JournalKind)
         : "general";
       const mine = (gs: readonly AggGroup[]) => gs.filter((g) => g.key.journal_id === j.id);
-      const sumOf = (gs: readonly AggGroup[], state: string, measure: string) => {
-        const hit = gs.filter((g) => g.key.state === state);
+      const sumOf = (gs: readonly AggGroup[], states: string[], measure: string) => {
+        const hit = gs.filter((g) => states.includes(String(g.key.state)));
         return {
           count: hit.reduce((n, g) => n + g.count, 0),
           sum: hit.reduce((n, g) => n + num(g.measures[measure]), 0),
@@ -60,10 +64,10 @@ export function journalCards(
         code: String(j.code ?? ""),
         kind,
         currency: cur ? String(j.currency) : instanceCurrency,
-        drafts: sumOf(m, "draft", "sum:total_debit"),
-        posted: sumOf(m, "posted", "sum:total_debit"),
-        toMatch: sumOf(b, "unmatched", "sum:amount"),
-        ledgerBalance: ledger.get(String(j.default_account_id ?? "")) ?? 0,
+        drafts: sumOf(m, ["draft"], "sum:total_debit"),
+        posted: sumOf(m, ["posted", "reversed"], "sum:total_debit"),
+        toMatch: sumOf(b, ["unmatched"], "sum:amount"),
+        ledgerBalance: ledger ? (ledger.get(String(j.default_account_id ?? "")) ?? 0) : null,
         statementLines: b.reduce((n, g) => n + g.count, 0),
       };
     });
@@ -80,17 +84,12 @@ export const hasStatements = (c: Pick<JournalCard, "kind">): boolean =>
   c.kind === "bank" || c.kind === "cash";
 
 /**
- * Debit minus credit per account over the entries that count in the ledger. `groups` is
- * `accounting_move_line` grouped by account_id and move_id with `sum:debit` and `sum:credit`;
- * `counted` holds the ids of the posted and reversed entries (drafts and cancelled ones do not count).
+ * Debit minus credit per account. `groups` is `accounting_move_line` of the entries in the ledger
+ * (`entry_state` posted or reversed) grouped by account_id with `sum:debit` and `sum:credit`.
  */
-export function ledgerBalances(
-  groups: readonly AggGroup[],
-  counted: ReadonlySet<string>,
-): Map<string, number> {
+export function ledgerBalances(groups: readonly AggGroup[]): Map<string, number> {
   const out = new Map<string, number>();
   for (const g of groups) {
-    if (!counted.has(String(g.key.move_id ?? ""))) continue;
     const account = String(g.key.account_id ?? "");
     const delta = num(g.measures["sum:debit"]) - num(g.measures["sum:credit"]);
     out.set(account, (out.get(account) ?? 0) + delta);

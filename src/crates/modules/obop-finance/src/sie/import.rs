@@ -10,13 +10,17 @@
 //!
 //! Idempotent: moves and accounts are created with `bulk_create` and a `source` key (the import
 //! map), so a second run finds them and creates nothing; a move that has no lines yet (an
-//! interrupted run) gets them. After the run, the debit and credit totals per account of the
+//! interrupted run) gets them. A voucher's key names its fiscal year (its day when the file names
+//! none), series and number; a voucher without a number is keyed by what it says and gets the next
+//! number of its series. A voucher that is found by its key must still be that entry (day and
+//! lines). After the run, every voucher and the debit and credit totals per account of the
 //! imported moves are compared with the file's, and any difference fails the run.
 
 use super::{APPROVER_GROUP, Env, IMPORT_GROUP, bulk, call, existing, iso, models_of};
+use crate::vat_text::{listed, say};
 use obop_account_types as types;
 use obop_commands::Principal;
-use obop_sie::{AccountKind, SieFile, Voucher};
+use obop_sie::{AccountKind, FiscalYear, SieFile, Voucher};
 use serde_json::{Value as J, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -144,11 +148,6 @@ fn source_system(file: &SieFile) -> String {
     format!("sie:{hex}")
 }
 
-/// The key of a voucher: the year of the file, the series and the number.
-fn voucher_key(year: &str, v: &Voucher) -> String {
-    format!("{year}:{}:{}", v.series, v.number)
-}
-
 fn reference(v: &Voucher) -> String {
     format!("{}{}", v.series, v.number)
 }
@@ -238,11 +237,8 @@ pub fn import(env: Env<'_>, p: &Principal, bytes: &[u8], opts: &Options) -> Resu
             return Err(rep);
         }
     };
-    let ytag = file
-        .years
-        .iter()
-        .find(|y| y.index == 0)
-        .map_or_else(|| "0".to_string(), |y| y.start.compact());
+    let year = file.years.iter().find(|y| y.index == 0);
+    let ytag = year.map_or_else(|| "0".to_string(), |y| y.start.compact());
     rep.source_name = format!("{} (year {ytag})", file.company.name);
     rep.not_imported = not_imported(&file);
     let system = source_system(&file);
@@ -276,7 +272,7 @@ pub fn import(env: Env<'_>, p: &Principal, bytes: &[u8], opts: &Options) -> Resu
     // The file itself.
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
     for v in &file.vouchers {
-        if !seen.insert((&v.series, &v.number)) {
+        if !v.number.is_empty() && !seen.insert((&v.series, &v.number)) {
             problems.push(format!(
                 "voucher {} appears twice in the file",
                 reference(v)
@@ -304,29 +300,15 @@ pub fn import(env: Env<'_>, p: &Principal, bytes: &[u8], opts: &Options) -> Resu
     }
 
     // What exists.
-    let backend = env.store.backend();
-    let mapped = |table: &str, model: &str| -> HashMap<String, String> {
-        backend
-            .list("import_map")
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|(_, f)| {
-                let s = |k: &str| f.get(k).and_then(J::as_str).unwrap_or_default();
-                (s("source_system") == system && s("source_table") == table && s("model") == model)
-                    .then(|| (s("source_id").to_string(), s("record").to_string()))
-            })
-            .filter(|(_, rec)| matches!(backend.get(model, rec), Ok(Some(_))))
-            .collect()
-    };
     let account_by_code = existing(env, "accounting_account", "code");
     let journal_by_code = existing(env, "accounting_journal", "code");
-    let moves_mapped = mapped("voucher", "accounting_move");
-    let mut lines_of: HashMap<String, usize> = HashMap::new();
-    for (_, f) in backend.list("accounting_move_line").unwrap_or_default() {
-        if let Some(m) = f.get("move_id").and_then(J::as_str) {
-            *lines_of.entry(m.to_string()).or_default() += 1;
+    let moves = match held(env) {
+        Ok(m) => m,
+        Err(e) => {
+            problems.push(e);
+            HashMap::new()
         }
-    }
+    };
 
     // Account types.
     let overrides = match &opts.account_types {
@@ -391,35 +373,40 @@ pub fn import(env: Env<'_>, p: &Principal, bytes: &[u8], opts: &Options) -> Resu
         .collect();
     rep.counts.journals_new = new_journals.len();
     rep.counts.journals_matched = series.len() - new_journals.len();
-    let mut moves_now: HashSet<(String, String)> = HashSet::new();
-    for (_, f) in backend.list("accounting_move").unwrap_or_default() {
-        if let (Some(j), Some(r)) = (
-            f.get("journal_id").and_then(J::as_str),
-            f.get("reference").and_then(J::as_str),
-        ) {
-            moves_now.insert((j.to_string(), r.to_string()));
+    let mapped = voucher_map(env, &system);
+    let mut vouchers = places(env, &file, year, &moves, &mapped, &mut problems);
+    for place in &vouchers {
+        match &place.at {
+            Some(id) => {
+                rep.counts.vouchers_already += 1;
+                if moves.get(id).is_some_and(|m| m.lines.is_empty()) {
+                    rep.counts.lines_new += place.v.lines.len();
+                }
+            }
+            None => {
+                rep.counts.vouchers_new += 1;
+                rep.counts.lines_new += place.v.lines.len();
+            }
         }
     }
-    for v in &file.vouchers {
-        let key = voucher_key(&ytag, v);
-        if let Some(mid) = moves_mapped.get(&key) {
-            rep.counts.vouchers_already += 1;
-            if lines_of.get(mid).copied().unwrap_or(0) == 0 {
-                rep.counts.lines_new += v.lines.len();
-            }
-            continue;
-        }
-        rep.counts.vouchers_new += 1;
-        rep.counts.lines_new += v.lines.len();
-        if let Some(j) = journal_by_code.get(&v.series)
-            && moves_now.contains(&(j.clone(), reference(v)))
-        {
-            problems.push(format!(
-                "a move with reference {} already exists in journal {} but is not in the import map (an interrupted run of another tool or a hand entry): delete or rename it, then run again",
-                reference(v),
-                v.series
-            ));
-        }
+    let unnumbered: Vec<&String> = vouchers
+        .iter()
+        .filter(|p| p.v.number.is_empty() && p.at.is_none())
+        .map(|p| &p.reference)
+        .collect();
+    if !unnumbered.is_empty() {
+        rep.notes.push(say(
+            [
+                "vouchers without a number get the next number of their series: {list}",
+                "Belege ohne Nummer erhalten die nächste Nummer ihrer Serie: {list}",
+                "les pièces sans numéro reçoivent le numéro suivant de leur série : {list}",
+                "dowody bez numeru otrzymują kolejny numer swojej serii: {list}",
+                "numerottomat tositteet saavat sarjansa seuraavan numeron: {list}",
+                "verifikationer utan nummer får nästa nummer i sin serie: {list}",
+                "los comprobantes sin número reciben el siguiente número de su serie: {list}",
+            ],
+            &[("list", &listed(unnumbered.iter().copied(), 20))],
+        ));
     }
     if file.vouchers.is_empty() {
         rep.notes
@@ -437,8 +424,8 @@ pub fn import(env: Env<'_>, p: &Principal, bytes: &[u8], opts: &Options) -> Resu
     if let Err(e) = run(
         env,
         p,
-        &file,
-        (&system, &ytag),
+        &system,
+        &mut vouchers,
         &new_accounts,
         &new_journals,
         opts,
@@ -447,12 +434,7 @@ pub fn import(env: Env<'_>, p: &Principal, bytes: &[u8], opts: &Options) -> Resu
         rep.problems.push(e);
         return Err(rep);
     }
-    match verify(
-        env,
-        &file,
-        &moves_after(env, &system, &ytag, &file),
-        opts.post,
-    ) {
+    match verify(env, &file, &vouchers, opts.post) {
         Ok(s) => rep.verified = Some(s),
         Err(e) => {
             rep.problems.push(e);
@@ -462,10 +444,295 @@ pub fn import(env: Env<'_>, p: &Principal, bytes: &[u8], opts: &Options) -> Resu
     Ok(rep)
 }
 
-/// The move of every voucher, after the run (from the import map).
-fn moves_after(env: Env<'_>, system: &str, ytag: &str, file: &SieFile) -> Vec<(usize, String)> {
+// ---- which entry a voucher is ------------------------------------------------------------------
+
+/// An entry as obop holds it.
+struct Held {
+    journal: String,
+    reference: String,
+    date: String,
+    state: String,
+    lines: Vec<(String, i64)>,
+}
+
+/// A voucher of the file with its place in obop.
+struct Place<'f> {
+    v: &'f Voucher,
+    /// The key in the import map.
+    key: String,
+    /// Series and number, as the entry carries them.
+    reference: String,
+    /// The entry that is this voucher already.
+    at: Option<String>,
+}
+
+/// The entries by id, with their journal's code and their lines by account code.
+fn held(env: Env<'_>) -> Result<HashMap<String, Held>, String> {
     let backend = env.store.backend();
-    let by_key: HashMap<String, String> = backend
+    let list = |model: &str| {
+        backend
+            .list(model)
+            .map_err(|e| format!("cannot read {model}: {e}"))
+    };
+    let text = |f: &obop_storage::Fields, k: &str| {
+        f.get(k).and_then(J::as_str).unwrap_or_default().to_string()
+    };
+    let codes = |model: &str| -> Result<HashMap<String, String>, String> {
+        Ok(list(model)?
+            .into_iter()
+            .map(|(id, f)| (id, text(&f, "code")))
+            .collect())
+    };
+    let journals = codes("accounting_journal")?;
+    let accounts = codes("accounting_account")?;
+    let mut out: HashMap<String, Held> = list("accounting_move")?
+        .into_iter()
+        .map(|(id, f)| {
+            let entry = Held {
+                journal: journals
+                    .get(&text(&f, "journal_id"))
+                    .cloned()
+                    .unwrap_or_default(),
+                reference: text(&f, "reference"),
+                date: text(&f, "date"),
+                state: text(&f, "state"),
+                lines: Vec::new(),
+            };
+            (id, entry)
+        })
+        .collect();
+    for (_, f) in list("accounting_move_line")? {
+        if let Some(m) = out.get_mut(&text(&f, "move_id")) {
+            let account = accounts
+                .get(&text(&f, "account_id"))
+                .cloned()
+                .unwrap_or_default();
+            let n = |k: &str| f.get(k).and_then(J::as_i64).unwrap_or(0);
+            m.lines
+                .push((account, n("debit").saturating_sub(n("credit"))));
+        }
+    }
+    for m in out.values_mut() {
+        m.lines.sort();
+    }
+    Ok(out)
+}
+
+/// The lines of a voucher, in the order two of them are compared in.
+fn content(v: &Voucher) -> Vec<(String, i64)> {
+    let mut lines: Vec<(String, i64)> = v
+        .lines
+        .iter()
+        .map(|l| (l.account.to_string(), l.amount_minor))
+        .collect();
+    lines.sort();
+    lines
+}
+
+/// The entry is this voucher: of the same day and, once it has lines, with the same lines.
+fn same(m: &Held, v: &Voucher) -> bool {
+    m.date == iso(v.date) && (m.lines.is_empty() || m.lines == content(v))
+}
+
+/// Whether the voucher carries no amount: its entry cannot be posted.
+fn no_amount(v: &Voucher) -> bool {
+    !v.lines.iter().any(|l| l.amount_minor > 0)
+}
+
+/// The key of a numbered voucher. Numbers start again every year, so it names the file's year,
+/// or the voucher's day when the file names no year.
+fn number_key(year: Option<&FiscalYear>, v: &Voucher) -> String {
+    let year = year.map_or_else(|| format!("d{}", v.date.compact()), |y| y.start.compact());
+    format!("{year}:{}:{}", v.series, v.number)
+}
+
+/// The key of a voucher without a number: what it says, and which of several alike it is.
+fn blank_key(v: &Voucher, seen: &mut HashMap<String, usize>) -> String {
+    let mut all = format!("{}|{}|{}", v.series, v.date.compact(), v.text);
+    for l in &v.lines {
+        let _ = write!(
+            all,
+            "|{} {} {}",
+            l.account,
+            l.amount_minor,
+            l.text.as_deref().unwrap_or_default()
+        );
+    }
+    let h = Sha256::digest(all.as_bytes());
+    let hex: String = h.iter().take(16).map(|b| format!("{b:02x}")).collect();
+    let n = seen.entry(hex.clone()).or_default();
+    *n += 1;
+    format!("u:{hex}:{n}")
+}
+
+/// The days of the year a voucher of this date belongs to: the file's year, else the fiscal
+/// year of the books that holds the day, else the calendar year.
+fn year_of(env: Env<'_>, year: Option<&FiscalYear>, date: &str) -> (String, String) {
+    if let Some(y) = year {
+        return (iso(y.start), iso(y.end));
+    }
+    let known = env
+        .store
+        .backend()
+        .list("accounting_fiscal_year")
+        .unwrap_or_default()
+        .into_iter()
+        .find_map(|(_, f)| {
+            let s = |k: &str| f.get(k).and_then(J::as_str).map(String::from);
+            let (from, to) = (s("start_on")?, s("end_on")?);
+            (from.as_str() <= date && date <= to.as_str()).then_some((from, to))
+        });
+    let calendar = &date[..date.len().min(4)];
+    known.unwrap_or_else(|| (format!("{calendar}-01-01"), format!("{calendar}-12-31")))
+}
+
+fn differs(reference: &str) -> String {
+    say(
+        [
+            "voucher {r} is already imported, but its entry differs from the file (date or lines): the file or the entry was changed since. Nothing was imported",
+            "Beleg {r} ist bereits importiert, aber seine Buchung weicht von der Datei ab (Datum oder Zeilen): Datei oder Buchung wurden seither geändert. Nichts wurde importiert",
+            "la pièce {r} est déjà importée, mais son écriture diffère du fichier (date ou lignes) : le fichier ou l’écriture a été modifié depuis. Rien n’a été importé",
+            "dowód {r} jest już zaimportowany, ale jego zapis różni się od pliku (data lub wiersze): plik albo zapis zmieniono od tego czasu. Nic nie zaimportowano",
+            "tosite {r} on jo tuotu, mutta sen kirjaus poikkeaa tiedostosta (päivä tai rivit): tiedostoa tai kirjausta on muutettu sen jälkeen. Mitään ei tuotu",
+            "verifikation {r} är redan importerad, men bokningen skiljer sig från filen (datum eller rader): filen eller bokningen har ändrats sedan dess. Inget importerades",
+            "el comprobante {r} ya está importado, pero su asiento difiere del archivo (fecha o líneas): el archivo o el asiento ha cambiado desde entonces. No se ha importado nada",
+        ],
+        &[("r", reference)],
+    )
+}
+
+fn entered(reference: &str, series: &str) -> String {
+    say(
+        [
+            "a move with reference {r} already exists in journal {s} but is not in the import map (an interrupted run of another tool or a hand entry): delete or rename it if it is a draft, or take the voucher out of the file if the posted entry is the same event, then run again",
+            "eine Buchung mit der Referenz {r} existiert bereits im Journal {s} und stammt nicht aus diesem Import (abgebrochener Lauf eines anderen Werkzeugs oder Handbuchung): Löschen Sie sie oder benennen Sie sie um, wenn sie ein Entwurf ist, oder entfernen Sie den Beleg aus der Datei, wenn die gebuchte Buchung derselbe Vorgang ist, und starten Sie erneut",
+            "une écriture de référence {r} existe déjà dans le journal {s} et ne vient pas de cet import (passage interrompu d’un autre outil ou saisie manuelle) : supprimez-la ou renommez-la si c’est un brouillon, ou retirez la pièce du fichier si l’écriture comptabilisée est le même fait, puis relancez",
+            "zapis o odniesieniu {r} już istnieje w dzienniku {s} i nie pochodzi z tego importu (przerwane działanie innego narzędzia lub wpis ręczny): usuń go lub zmień nazwę, jeśli to szkic, albo usuń dowód z pliku, jeśli zaksięgowany zapis to to samo zdarzenie, i uruchom ponownie",
+            "kirjaus viitteellä {r} on jo päiväkirjassa {s} eikä se ole peräisin tästä tuonnista (toisen työkalun keskeytynyt ajo tai käsin tehty kirjaus): poista tai nimeä se uudelleen, jos se on luonnos, tai poista tosite tiedostosta, jos kirjattu kirjaus on sama tapahtuma, ja aja uudelleen",
+            "en bokning med referensen {r} finns redan i journal {s} och kommer inte från den här importen (avbruten körning av ett annat verktyg eller manuell bokning): ta bort eller byt namn på den om den är ett utkast, eller ta bort verifikationen ur filen om den bokförda bokningen är samma händelse, och kör igen",
+            "ya existe un asiento con la referencia {r} en el diario {s} que no procede de esta importación (ejecución interrumpida de otra herramienta o asiento manual): bórrelo o cámbiele el nombre si es un borrador, o quite el comprobante del archivo si el asiento contabilizado es el mismo hecho, y vuelva a ejecutar",
+        ],
+        &[("r", reference), ("s", series)],
+    )
+}
+
+/// The highest number in use in each series: of the file's vouchers and of the journal's entries.
+fn highest_numbers(file: &SieFile, moves: &HashMap<String, Held>) -> HashMap<String, u64> {
+    let of_file = file
+        .vouchers
+        .iter()
+        .map(|v| (v.series.as_str(), v.number.as_str()));
+    let of_books = moves.values().filter_map(|m| {
+        let number = m.reference.strip_prefix(m.journal.as_str())?;
+        Some((m.journal.as_str(), number))
+    });
+    let mut top: HashMap<String, u64> = HashMap::new();
+    for (series, number) in of_file.chain(of_books) {
+        if let Ok(n) = number.parse::<u64>() {
+            let t = top.entry(series.to_string()).or_default();
+            *t = (*t).max(n);
+        }
+    }
+    top
+}
+
+/// Every voucher of the file with the entry it is already, or with what it will carry. `mapped`
+/// is the import map (key to entry id). What cannot be told apart is refused.
+fn places<'f>(
+    env: Env<'_>,
+    file: &'f SieFile,
+    year: Option<&FiscalYear>,
+    moves: &HashMap<String, Held>,
+    mapped: &HashMap<String, String>,
+    problems: &mut Vec<String>,
+) -> Vec<Place<'f>> {
+    let ours: HashSet<&str> = mapped.values().map(String::as_str).collect();
+    // Numbers this import gave to vouchers without one do not stand in a numbered voucher's way.
+    let given: HashSet<&str> = mapped
+        .iter()
+        .filter(|(key, _)| key.starts_with("u:"))
+        .map(|(_, id)| id.as_str())
+        .collect();
+    let mut claimed: HashSet<String> = HashSet::new();
+    let mut alike: HashMap<String, usize> = HashMap::new();
+    let mut numbers = highest_numbers(file, moves);
+
+    let mut out = Vec::with_capacity(file.vouchers.len());
+    for v in &file.vouchers {
+        let numbered = !v.number.is_empty();
+        let key = if numbered {
+            number_key(year, v)
+        } else {
+            blank_key(v, &mut alike)
+        };
+        let reference = format!("{}{}", v.series, v.number);
+        // The entries of the voucher's journal that carry its series and number.
+        let named = |m: &Held| m.journal == v.series && m.reference == reference;
+        let at = match mapped.get(&key).filter(|id| moves.contains_key(*id)) {
+            Some(id) => {
+                if !same(&moves[id], v) {
+                    problems.push(differs(&reference));
+                }
+                Some(id.clone())
+            }
+            None => {
+                // The same voucher under another key: a file that named its year differently,
+                // or one imported when a voucher without a number carried its series alone.
+                moves
+                    .iter()
+                    .filter(|(id, m)| {
+                        ours.contains(id.as_str())
+                            && !claimed.contains(*id)
+                            && named(m)
+                            && same(m, v)
+                    })
+                    .map(|(id, _)| id.clone())
+                    .min()
+            }
+        };
+        let reference = match &at {
+            Some(id) => {
+                claimed.insert(id.clone());
+                moves[id].reference.clone()
+            }
+            None if numbered => {
+                let (from, to) = year_of(env, year, &iso(v.date));
+                let other = moves.iter().find(|(id, m)| {
+                    !given.contains(id.as_str())
+                        && named(m)
+                        && m.state != "cancelled"
+                        && from <= m.date
+                        && m.date <= to
+                });
+                match other {
+                    Some((id, _)) if ours.contains(id.as_str()) => {
+                        problems.push(differs(&reference));
+                    }
+                    Some(_) => problems.push(entered(&reference, &v.series)),
+                    None => {}
+                }
+                reference
+            }
+            None => {
+                let top = numbers.entry(v.series.clone()).or_default();
+                *top += 1;
+                format!("{}{top}", v.series)
+            }
+        };
+        out.push(Place {
+            v,
+            key,
+            reference,
+            at,
+        });
+    }
+    out
+}
+
+/// The import map of this file's company: voucher key to entry id.
+fn voucher_map(env: Env<'_>, system: &str) -> HashMap<String, String> {
+    let backend = env.store.backend();
+    backend
         .list("import_map")
         .unwrap_or_default()
         .into_iter()
@@ -476,11 +743,6 @@ fn moves_after(env: Env<'_>, system: &str, ytag: &str, file: &SieFile) -> Vec<(u
                 && s("model") == "accounting_move")
                 .then(|| (s("source_id").to_string(), s("record").to_string()))
         })
-        .collect();
-    file.vouchers
-        .iter()
-        .enumerate()
-        .filter_map(|(i, v)| by_key.get(&voucher_key(ytag, v)).map(|m| (i, m.clone())))
         .collect()
 }
 
@@ -488,8 +750,8 @@ fn moves_after(env: Env<'_>, system: &str, ytag: &str, file: &SieFile) -> Vec<(u
 fn run(
     env: Env<'_>,
     p: &Principal,
-    file: &SieFile,
-    (system, ytag): (&str, &str),
+    system: &str,
+    vouchers: &mut [Place<'_>],
     new_accounts: &[(&obop_sie::Account, &'static str)],
     new_journals: &[&str],
     opts: &Options,
@@ -529,22 +791,23 @@ fn run(
     let account_id = existing(env, "accounting_account", "code");
     let journal_id = existing(env, "accounting_journal", "code");
 
-    // Moves for the vouchers that are not in the import map yet.
-    let have: HashMap<String, String> = moves_after(env, system, ytag, file)
-        .into_iter()
-        .map(|(i, m)| (voucher_key(ytag, &file.vouchers[i]), m))
-        .collect();
-    let todo: Vec<&Voucher> = file
-        .vouchers
-        .iter()
-        .filter(|v| !have.contains_key(&voucher_key(ytag, v)))
-        .collect();
+    // Moves for the vouchers that are no entry yet.
+    let todo: Vec<&Place<'_>> = vouchers.iter().filter(|p| p.at.is_none()).collect();
     for chunk in todo.chunks(BATCH) {
         let rows = chunk
             .iter()
-            .map(|v| {
+            .map(|place| {
+                let v = place.v;
                 let mut n = v.text.clone();
-                let _ = write!(n, "\nImported from SIE voucher {}", reference(v));
+                if v.number.is_empty() {
+                    let _ = write!(
+                        n,
+                        "\nImported from a SIE voucher of series {} without a number, numbered {}",
+                        v.series, place.reference
+                    );
+                } else {
+                    let _ = write!(n, "\nImported from SIE voucher {}", place.reference);
+                }
                 if let Some(r) = v.registered {
                     let _ = write!(n, ", registered {}", iso(r));
                 }
@@ -552,10 +815,10 @@ fn run(
                     let _ = write!(n, ", signed {s}");
                 }
                 json!({"journal_id": journal_id[&v.series], "date": iso(v.date),
-                       "reference": reference(v), "narration": n.trim_start().to_string()})
+                       "reference": place.reference, "narration": n.trim_start().to_string()})
             })
             .collect();
-        let ids = chunk.iter().map(|v| voucher_key(ytag, v)).collect();
+        let ids = chunk.iter().map(|p| p.key.clone()).collect();
         bulk(
             env,
             p,
@@ -566,12 +829,12 @@ fn run(
         )?;
     }
     rep.counts.posted = 0;
+    let made = voucher_map(env, system);
+    for place in vouchers.iter_mut().filter(|p| p.at.is_none()) {
+        place.at = made.get(&place.key).cloned();
+    }
 
     // Lines for every voucher whose move has none, in groups that keep a voucher together.
-    let moves: HashMap<String, String> = moves_after(env, system, ytag, file)
-        .into_iter()
-        .map(|(i, m)| (voucher_key(ytag, &file.vouchers[i]), m))
-        .collect();
     let mut with_lines: HashSet<String> = HashSet::new();
     for (_, f) in env
         .store
@@ -584,11 +847,12 @@ fn run(
         }
     }
     let mut batch: Vec<J> = Vec::new();
-    for v in &file.vouchers {
-        let Some(mid) = moves.get(&voucher_key(ytag, v)) else {
+    for place in vouchers.iter() {
+        let v = place.v;
+        let Some(mid) = &place.at else {
             return Err(format!(
                 "voucher {} has no move after its creation",
-                reference(v)
+                place.reference
             ));
         };
         if with_lines.contains(mid) {
@@ -617,31 +881,96 @@ fn run(
         bulk(env, p, "accounting_move_line", batch, None, wait)?;
     }
 
-    // Posting, in file order.
+    post_all(env, p, vouchers, opts, rep)
+}
+
+/// Post the drafts in file order. A voucher that was posted or reversed before stays as it is, and
+/// one without an amount cannot be posted: its entry is cancelled, so it does not stay an entry
+/// that is waiting.
+fn post_all(
+    env: Env<'_>,
+    p: &Principal,
+    vouchers: &[Place<'_>],
+    opts: &Options,
+    rep: &mut Report,
+) -> Result<(), String> {
     let backend = env.store.backend();
     let mut drafts = 0usize;
-    for v in &file.vouchers {
-        let mid = &moves[&voucher_key(ytag, v)];
+    let (mut empty, mut cancelled): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for place in vouchers {
+        let mid = place.at.as_deref().unwrap_or_default();
         let state = backend
             .get("accounting_move", mid)
             .ok()
             .flatten()
             .and_then(|f| f.get("state").and_then(J::as_str).map(String::from))
             .unwrap_or_default();
-        if state == "posted" {
-            continue;
+        match state.as_str() {
+            "posted" | "reversed" => continue,
+            "cancelled" => {
+                if !no_amount(place.v) {
+                    cancelled.push(place.reference.clone());
+                }
+                continue;
+            }
+            _ => {}
         }
-        if opts.post {
+        if no_amount(place.v) {
+            empty.push(place.reference.clone());
+            if opts.post {
+                call(env, p, "accounting_move.cancel", json!({"id": mid}))
+                    .map_err(|e| format!("{}: {e}", place.reference))?;
+            }
+        } else if opts.post {
             call(env, p, "accounting_move.post", json!({"id": mid})).map_err(|e| {
                 format!(
                     "{}: {e} (nothing after it was posted; fix and run again with --post)",
-                    reference(v)
+                    place.reference
                 )
             })?;
             rep.counts.posted += 1;
         } else {
             drafts += 1;
         }
+    }
+    if !empty.is_empty() {
+        let texts = if opts.post {
+            [
+                "vouchers without an amount cannot be posted, so their entries are cancelled (the numbers stay taken): {list}",
+                "Belege ohne Betrag können nicht gebucht werden, daher sind ihre Buchungen storniert (die Nummern bleiben vergeben): {list}",
+                "les pièces sans montant ne peuvent pas être comptabilisées, leurs écritures sont donc annulées (les numéros restent pris) : {list}",
+                "dowodów bez kwoty nie można zaksięgować, więc ich zapisy są anulowane (numery pozostają zajęte): {list}",
+                "summattomia tositteita ei voi kirjata, joten niiden kirjaukset on peruttu (numerot pysyvät käytössä): {list}",
+                "verifikationer utan belopp kan inte bokföras, så bokningarna är makulerade (numren förblir upptagna): {list}",
+                "los comprobantes sin importe no se pueden contabilizar, así que sus asientos se anulan (los números quedan ocupados): {list}",
+            ]
+        } else {
+            [
+                "vouchers without an amount cannot be posted: cancel their drafts, or post with --post, which does: {list}",
+                "Belege ohne Betrag können nicht gebucht werden: Stornieren Sie ihre Entwürfe oder buchen Sie mit --post, das dies tut: {list}",
+                "les pièces sans montant ne peuvent pas être comptabilisées : annulez leurs brouillons, ou comptabilisez avec --post, qui le fait : {list}",
+                "dowodów bez kwoty nie można zaksięgować: anuluj ich szkice albo księguj z --post, które to robi: {list}",
+                "summattomia tositteita ei voi kirjata: peru niiden luonnokset tai kirjaa valitsimella --post, joka tekee sen: {list}",
+                "verifikationer utan belopp kan inte bokföras: makulera utkasten, eller bokför med --post, som gör det: {list}",
+                "los comprobantes sin importe no se pueden contabilizar: anule sus borradores, o contabilice con --post, que lo hace: {list}",
+            ]
+        };
+        rep.notes
+            .push(say(texts, &[("list", &listed(empty.iter(), 20))]));
+    }
+    if !cancelled.is_empty() {
+        rep.notes.push(say(
+            [
+                "cancelled here, so not in the books and not posted: {list}",
+                "hier storniert, also nicht in den Büchern und nicht gebucht: {list}",
+                "annulées ici, donc absentes des comptes et non comptabilisées : {list}",
+                "anulowane tutaj, więc nie ma ich w księgach i nie są zaksięgowane: {list}",
+                "täällä peruttuja, joten ne eivät ole kirjanpidossa eikä niitä kirjata: {list}",
+                "makulerade här, så de finns inte i bokföringen och bokförs inte: {list}",
+                "anulados aquí, así que no están en los libros ni se contabilizan: {list}",
+            ],
+            &[("list", &listed(cancelled.iter(), 20))],
+        ));
     }
     if opts.post {
         rep.notes.push(format!(
@@ -656,21 +985,22 @@ fn run(
     Ok(())
 }
 
-/// The per account debit and credit totals of the imported moves against the file's.
+/// Every voucher, and the per account debit and credit totals of the imported moves, against the
+/// file's.
 fn verify(
     env: Env<'_>,
     file: &SieFile,
-    moves: &[(usize, String)],
+    vouchers: &[Place<'_>],
     posted: bool,
 ) -> Result<String, String> {
-    if moves.len() != file.vouchers.len() {
-        return Err("verification: not every voucher is in the import map".into());
-    }
     let backend = env.store.backend();
-    let want_moves: HashMap<&str, &Voucher> = moves
+    let want_moves: HashMap<&str, &Place<'_>> = vouchers
         .iter()
-        .map(|(i, m)| (m.as_str(), &file.vouchers[*i]))
+        .filter_map(|p| Some((p.at.as_deref()?, p)))
         .collect();
+    if want_moves.len() != file.vouchers.len() {
+        return Err("verification: not every voucher is an entry of its own".into());
+    }
     let code_of: HashMap<String, u32> = backend
         .list("accounting_account")
         .map_err(|e| e.to_string())?
@@ -723,17 +1053,22 @@ fn verify(
             ));
         }
     }
-    if posted {
-        for (m, v) in &want_moves {
-            let st = backend
-                .get("accounting_move", m)
-                .ok()
-                .flatten()
-                .and_then(|f| f.get("state").and_then(J::as_str).map(String::from))
-                .unwrap_or_default();
-            if st != "posted" {
-                diffs.push(format!("{} is {st}, not posted", reference(v)));
-            }
+    let now = held(env)?;
+    for place in vouchers {
+        let Some(m) = place.at.as_ref().and_then(|id| now.get(id)) else {
+            diffs.push(format!("{} has no entry", place.reference));
+            continue;
+        };
+        if m.date != iso(place.v.date) || m.lines != content(place.v) {
+            diffs.push(format!("{}: the date or the lines differ", place.reference));
+        }
+        let settled = match m.state.as_str() {
+            "posted" | "reversed" => true,
+            "cancelled" => no_amount(place.v),
+            _ => false,
+        };
+        if posted && !settled {
+            diffs.push(format!("{} is {}, not posted", place.reference, m.state));
         }
     }
     if !diffs.is_empty() {

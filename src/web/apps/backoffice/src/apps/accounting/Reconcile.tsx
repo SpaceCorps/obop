@@ -1,8 +1,11 @@
 // The bank reconciliation screen (`#/accounting/accounting_bank_statement_line?view=reconcile`):
 // the bank transactions still to match on the left, what they can be matched to on the right, and
 // one click to match. Everything it does is a command an agent can call as well (OR-4):
-// - candidates: `accounting_move_line.search` (open journal items of the same amount) and
-//   `bank_matching.suggest` (posted invoices of the same amount);
+// - candidates: `accounting_move_line.search` (open items of the same amount on receivable,
+//   payable and reconciled accounts, and the entry lines on the journal's bank account, which are no
+//   open items but are what a transaction is matched to) and `bank_matching.suggest`
+//   (posted invoices of the same amount). A bank account in another currency than the books
+//   offers none: amounts are not converted;
 // - Match: `accounting_bank_statement_line.update` (the journal item) then `.match`, two calls so
 //   that the state moves by itself (D48);
 // - Book: `bank_matching.book` writes a draft entry, bank account against the account chosen,
@@ -14,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, Select, fmt, getCurrency, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
-import { call, search, type Row } from "../../api.ts";
+import { aggregate, call, search, type Row, type ServerFilter } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { ModelPageProps } from "../../extensions.ts";
 import { formatDate } from "../../format.ts";
@@ -40,6 +43,8 @@ type Proposal =
       reference: boolean;
       /** The invoice has a ledger move, so its receivable item is there to be paid. */
       inLedger: boolean;
+      /** The account of that item, which the payment is booked to. */
+      accountId: string;
     };
 
 type Loaded<T> =
@@ -53,12 +58,72 @@ const money = (minor: unknown, currency: string) =>
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest("input, select, textarea, [contenteditable]");
 
+/** The account types whose entry lines are open items to pay or to be paid. */
+const OPEN = ["asset_receivable", "liability_payable"];
+
+/** How many open items a transaction is offered. */
+const ITEMS = 20;
+
+/**
+ * The open items of this amount on these accounts: read page by page past those another
+ * transaction is matched to or pays already, so that they never hide an open one.
+ */
+async function openItems(
+  token: string,
+  side: "debit" | "credit",
+  amount: number,
+  accounts: string[],
+  only: ServerFilter,
+): Promise<Row[] | { error: string }> {
+  const open: Row[] = [];
+  for (let offset = 0; accounts.length && open.length < ITEMS; offset += 50) {
+    const page = await search(token, ITEM, {
+      filter: [
+        only,
+        { field: side, op: "eq", value: amount },
+        { field: "account_id", op: "in", value: accounts },
+      ],
+      limit: 50,
+      offset,
+    });
+    if ("error" in page) return page;
+    if (!page.rows.length) break;
+    const ids = page.rows.map((i) => i.id);
+    const [taken, paid] = await Promise.all([
+      search(token, BANK_LINE, {
+        filter: [{ field: "move_line_id", op: "in", value: ids }],
+        limit: 50,
+      }),
+      search(token, BANK_LINE, {
+        filter: [{ field: "settles_line_id", op: "in", value: ids }],
+        limit: 50,
+      }),
+    ]);
+    const used = new Set([
+      ...("error" in taken ? [] : taken.rows.map((r) => String(r.move_line_id))),
+      ...("error" in paid ? [] : paid.rows.map((r) => String(r.settles_line_id))),
+    ]);
+    open.push(...page.rows.filter((i) => !used.has(i.id)));
+    if (offset + page.rows.length >= page.total) break;
+  }
+  return open.slice(0, ITEMS);
+}
+
 export function ReconcileView(p: ModelPageProps) {
   const d = useData();
   const phone = useMedia("(max-width: 56rem)");
-  const [journals, setJournals] = useState<Row[] | null>(null);
+  // Every journal: the currency of an item is that of its entry's journal.
+  const [allJournals, setJournals] = useState<Row[] | null>(null);
+  const journals = useMemo(
+    () =>
+      allJournals?.filter((r) => (r.kind === "bank" || r.kind === "cash") && r.active !== false) ??
+      null,
+    [allJournals],
+  );
   const [accounts, setAccounts] = useState<Row[]>([]);
   const [lines, setLines] = useState<Loaded<Row[]>>({ state: "loading" });
+  /** All that is left to match, of which `lines` holds the first 500. */
+  const [all, setAll] = useState<{ count: number; sum: number | null }>({ count: 0, sum: null });
   const [selected, setSelected] = useState("");
   /** On a phone the list and the detail are two screens: whether the detail is open. */
   const [detail, setDetail] = useState(false);
@@ -73,17 +138,12 @@ export function ReconcileView(p: ModelPageProps) {
       const [j, a] = await Promise.all([
         search(d.token, JOURNAL, { limit: 500 }),
         search(d.token, ACCOUNT, {
-          filter: [{ field: "deprecated", op: "ne", value: true }],
           order: [{ field: "code", dir: "asc" }],
           limit: 2000,
         }),
       ]);
       if (!live) return;
-      setJournals(
-        "error" in j
-          ? []
-          : j.rows.filter((r) => (r.kind === "bank" || r.kind === "cash") && r.active !== false),
-      );
+      setJournals("error" in j ? [] : j.rows);
       setAccounts("error" in a ? [] : a.rows);
     })();
     return () => {
@@ -96,15 +156,24 @@ export function ReconcileView(p: ModelPageProps) {
     let live = true;
     setLines({ state: "loading" });
     void (async () => {
-      const r = await search(d.token, BANK_LINE, {
-        filter: [
-          { field: "state", op: "eq", value: "unmatched" },
-          ...(journalId ? [{ field: "journal_id", op: "eq" as const, value: journalId }] : []),
-        ],
-        order: [{ field: "date", dir: "asc" }],
-        limit: 500,
-      });
+      const filter: ServerFilter[] = [
+        { field: "state", op: "eq", value: "unmatched" },
+        ...(journalId ? [{ field: "journal_id", op: "eq" as const, value: journalId }] : []),
+      ];
+      const [r, sum] = await Promise.all([
+        search(d.token, BANK_LINE, {
+          filter,
+          order: [{ field: "date", dir: "asc" }],
+          limit: 500,
+        }),
+        aggregate(d.token, BANK_LINE, { filter, measures: [{ op: "sum", field: "amount" }] }),
+      ]);
       if (!live) return;
+      if (!("error" in r))
+        setAll({
+          count: r.total,
+          sum: "error" in sum ? null : Number(sum.groups[0]?.measures["sum:amount"] ?? 0),
+        });
       setLines(
         "error" in r ? { state: "error", message: r.error } : { state: "ok", value: r.rows },
       );
@@ -128,7 +197,11 @@ export function ReconcileView(p: ModelPageProps) {
   };
   const line = rows.find((r) => r.id === selected);
   const index = rows.findIndex((r) => r.id === selected);
-  const total = rows.reduce((n, r) => n + (Number(r.amount) || 0), 0);
+  // One currency to add up: the journal's, or one that every bank journal shares.
+  const oneCurrency =
+    !!journalOf(journalId) ||
+    new Set((all.count > rows.length ? (journals ?? []) : rows).map((r) => currencyOf(r))).size ===
+      1;
   const journal = journalOf(journalId);
 
   const runRef = useRef<() => void>(() => {});
@@ -298,11 +371,16 @@ export function ReconcileView(p: ModelPageProps) {
             {showList && (
               <div className="acc-rec-side">
                 <p className="acc-rec-sum hint">
-                  {t("{count} to match", { count: fmt.integer(rows.length) })}
-                  {(journal || new Set(rows.map((r) => currencyOf(r))).size === 1) && (
-                    <span className="tabular"> · {money(total, currencyOf(rows[0]))}</span>
+                  {t("{count} to match", { count: fmt.integer(all.count) })}
+                  {oneCurrency && all.sum !== null && (
+                    <span className="tabular"> · {money(all.sum, currencyOf(rows[0]))}</span>
                   )}
                 </p>
+                {all.count > rows.length && (
+                  <p className="hint">
+                    {t("The first {count} are shown.", { count: fmt.integer(rows.length) })}
+                  </p>
+                )}
                 <ul className="acc-rec-list" aria-label={t("Transactions to match")}>
                   {rows.map((r) => (
                     <li key={r.id}>
@@ -345,6 +423,7 @@ export function ReconcileView(p: ModelPageProps) {
                 currency={currencyOf(line)}
                 journal={journalOf(line.journal_id)}
                 accounts={accounts}
+                journals={allJournals ?? []}
                 busy={busy}
                 phone={phone}
                 onBack={() => setDetail(false)}
@@ -353,7 +432,7 @@ export function ReconcileView(p: ModelPageProps) {
                 runRef={runRef}
                 position={t("{n} of {count}", {
                   n: fmt.integer(index + 1),
-                  count: fmt.integer(rows.length),
+                  count: fmt.integer(all.count),
                 })}
               />
             )}
@@ -369,6 +448,7 @@ function LineDetail(p: {
   currency: string;
   journal: Row | undefined;
   accounts: Row[];
+  journals: Row[];
   busy: boolean;
   phone: boolean;
   position: string;
@@ -382,7 +462,10 @@ function LineDetail(p: {
   const amount = Number(line.amount) || 0;
   const [proposals, setProposals] = useState<Loaded<Proposal[]>>({ state: "loading" });
   const accountById = useMemo(() => new Map(p.accounts.map((a) => [a.id, a])), [p.accounts]);
-  const receivable = p.accounts.find((a) => a.account_type === "asset_receivable");
+  // A closed account is not booked to any more; an open item on it can still be paid.
+  const bookable = useMemo(() => p.accounts.filter((a) => a.deprecated !== true), [p.accounts]);
+  const receivable = bookable.find((a) => a.account_type === "asset_receivable");
+  const otherCurrency = p.currency !== getCurrency();
   const [account, setAccount] = useState("");
   // An invoice that is not in the ledger is paid to an account the person chooses below (the
   // server refuses a receivable that was never booked).
@@ -391,39 +474,35 @@ function LineDetail(p: {
 
   useEffect(() => {
     let live = true;
+    // Nothing is converted, so nothing is offered to a bank account in another currency.
+    if (otherCurrency) return setProposals({ state: "ok", value: [] });
     void (async () => {
       const side = amount > 0 ? "debit" : "credit";
-      const [items, sug] = await Promise.all([
-        search(d.token, ITEM, {
-          filter: [
-            { field: "settled", op: "eq", value: false },
-            { field: side, op: "eq", value: Math.abs(amount) },
-          ],
-          limit: 20,
+      const bankAccount = p.journal?.default_account_id;
+      const offered = p.accounts
+        .filter((a) => OPEN.includes(String(a.account_type)) || a.reconcile === true)
+        .map((a) => a.id)
+        .filter((id) => id !== bankAccount);
+      const [onItems, onBankAccount, sug] = await Promise.all([
+        openItems(d.token, side, Math.abs(amount), offered, {
+          field: "settled",
+          op: "eq",
+          value: false,
+        }),
+        openItems(d.token, side, Math.abs(amount), bankAccount ? [String(bankAccount)] : [], {
+          field: "entry_state",
+          op: "in",
+          value: ["draft", "posted"],
         }),
         amount > 0
           ? call(d.token, "bank_matching.suggest", { bank_line: line.id })
           : Promise.resolve(null),
       ]);
       if (!live) return;
-      if ("error" in items) return setProposals({ state: "error", message: items.error });
-      // Items already matched to another transaction, or paid by one, are not offered again.
-      const ids = items.rows.map((i) => i.id);
-      const [taken, paid] = await Promise.all([
-        search(d.token, BANK_LINE, {
-          filter: [{ field: "move_line_id", op: "in", value: ids }],
-          limit: 50,
-        }),
-        search(d.token, BANK_LINE, {
-          filter: [{ field: "settles_line_id", op: "in", value: ids }],
-          limit: 50,
-        }),
-      ]);
-      const used = new Set([
-        ...("error" in taken ? [] : taken.rows.map((r) => String(r.move_line_id))),
-        ...("error" in paid ? [] : paid.rows.map((r) => String(r.settles_line_id))),
-      ]);
-      const open = items.rows.filter((i) => !used.has(i.id));
+      if ("error" in onItems) return setProposals({ state: "error", message: onItems.error });
+      if ("error" in onBankAccount)
+        return setProposals({ state: "error", message: onBankAccount.error });
+      const open = [...onBankAccount, ...onItems];
       const moves = open.length
         ? await search(d.token, MOVE, {
             filter: [{ field: "id", op: "in", value: open.map((i) => i.move_id) }],
@@ -432,7 +511,10 @@ function LineDetail(p: {
       if (!live) return;
       const moveOf = (id: unknown) =>
         "error" in moves ? undefined : moves.rows.find((m) => m.id === id);
-      const bankAccount = p.journal?.default_account_id;
+      const inBooksCurrency = (move: Row | undefined) => {
+        const c = p.journals.find((j) => j.id === move?.journal_id)?.currency;
+        return !c || c === getCurrency();
+      };
       const out: Proposal[] = open
         .map((item): Proposal => ({
           kind: "item",
@@ -440,7 +522,13 @@ function LineDetail(p: {
           move: moveOf(item.move_id),
           onBank: !!bankAccount && item.account_id === bankAccount,
         }))
-        .filter((x) => x.kind !== "item" || x.move?.state !== "cancelled")
+        .filter(
+          (x) =>
+            x.kind !== "item" ||
+            (x.move?.state !== "cancelled" &&
+              x.move?.state !== "reversed" &&
+              inBooksCurrency(x.move)),
+        )
         // A payment already booked on the bank account first, then open invoices and bills.
         .sort(
           (a, b) => Number(b.kind === "item" && b.onBank) - Number(a.kind === "item" && a.onBank),
@@ -455,6 +543,7 @@ function LineDetail(p: {
             number: String(c.number ?? ""),
             reference: c.reference_match === true,
             inLedger: c.basis === "move",
+            accountId: String(c.account_id ?? ""),
           });
       }
       setProposals({ state: "ok", value: out });
@@ -462,7 +551,7 @@ function LineDetail(p: {
     return () => {
       live = false;
     };
-  }, [d.token, line.id, amount, p.journal]);
+  }, [d.token, line.id, amount, p.journal, p.accounts, p.journals, otherCurrency]);
 
   const list = proposals.state === "ok" ? proposals.value : [];
   const first = list[0];
@@ -479,7 +568,10 @@ function LineDetail(p: {
       // A receivable is not offered for this payment (see bookAccounts); drop one chosen before.
       if (accountById.get(account)?.account_type === "asset_receivable") setAccount("");
       document.getElementById(`acc-book-${line.id}`)?.focus();
-    } else if (receivable) p.onBook(receivable.id, x.invoiceId);
+    } else {
+      const to = x.accountId || receivable?.id;
+      if (to) p.onBook(to, x.invoiceId);
+    }
   };
   p.runRef.current = () => {
     if (first && !p.busy) run(first);
@@ -514,7 +606,14 @@ function LineDetail(p: {
         <h3 id="acc-rec-props-h" className="overline">
           {t("Proposals")}
         </h3>
-        {proposals.state === "loading" ? (
+        {otherCurrency ? (
+          <p className="hint">
+            {t(
+              "This bank account is in {currency} and the books are kept in {home}. Amounts are not converted: book this transaction by hand in {home}.",
+              { currency: p.currency, home: getCurrency() },
+            )}
+          </p>
+        ) : proposals.state === "loading" ? (
           <div className="acc-rec-wait">
             <span className="skel" />
             <span className="skel short" />
@@ -579,7 +678,9 @@ function LineDetail(p: {
                 <span className="acc-prop-amount tabular">{money(amount, p.currency)}</span>
                 <Button
                   variant={i === 0 ? "primary" : "secondary"}
-                  disabled={p.busy || (x.kind === "invoice" && x.inLedger && !receivable)}
+                  disabled={
+                    p.busy || (x.kind === "invoice" && x.inLedger && !x.accountId && !receivable)
+                  }
                   loading={p.busy && i === 0}
                   onClick={() => run(x)}
                 >
@@ -595,49 +696,51 @@ function LineDetail(p: {
         )}
       </section>
 
-      <section className="acc-rec-book" aria-labelledby="acc-rec-book-h">
-        <h3 id="acc-rec-book-h" className="overline">
-          {t("Book to an account")}
-        </h3>
-        <form
-          className="acc-book-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (account) p.onBook(account, forInvoice?.id);
-          }}
-        >
-          {forInvoice && (
-            <p className="acc-book-for">
-              <span>{t("Paying invoice {number}", { number: forInvoice.number })}</span>
-              <Button variant="ghost" size="sm" onClick={() => setForInvoice(null)}>
-                {t("Not this invoice")}
-              </Button>
-            </p>
-          )}
-          <Select
-            id={`acc-book-${line.id}`}
-            label={t("Account")}
-            value={account}
-            onChange={(e) => setAccount(e.target.value)}
-            required
+      {!otherCurrency && (
+        <section className="acc-rec-book" aria-labelledby="acc-rec-book-h">
+          <h3 id="acc-rec-book-h" className="overline">
+            {t("Book to an account")}
+          </h3>
+          <form
+            className="acc-book-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (account) p.onBook(account, forInvoice?.id);
+            }}
           >
-            <option value="">{t("Choose an account")}</option>
-            {bookAccounts(p.accounts, p.journal?.default_account_id, !!forInvoice).map((a) => (
-              <option key={a.id} value={a.id}>
-                {accountName(a.id)}
-              </option>
-            ))}
-          </Select>
-          <Button type="submit" disabled={!account || p.busy}>
-            {t("Book and match")}
-          </Button>
-        </form>
-        <p className="hint">
-          {t(
-            "Writes a draft journal entry: the bank account against this account. Posting it stays with an approver.",
-          )}
-        </p>
-      </section>
+            {forInvoice && (
+              <p className="acc-book-for">
+                <span>{t("Paying invoice {number}", { number: forInvoice.number })}</span>
+                <Button variant="ghost" size="sm" onClick={() => setForInvoice(null)}>
+                  {t("Not this invoice")}
+                </Button>
+              </p>
+            )}
+            <Select
+              id={`acc-book-${line.id}`}
+              label={t("Account")}
+              value={account}
+              onChange={(e) => setAccount(e.target.value)}
+              required
+            >
+              <option value="">{t("Choose an account")}</option>
+              {bookAccounts(bookable, p.journal?.default_account_id, !!forInvoice).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountName(a.id)}
+                </option>
+              ))}
+            </Select>
+            <Button type="submit" disabled={!account || p.busy}>
+              {t("Book and match")}
+            </Button>
+          </form>
+          <p className="hint">
+            {t(
+              "Writes a draft journal entry: the bank account against this account. Posting it stays with an approver.",
+            )}
+          </p>
+        </section>
+      )}
     </article>
   );
 }

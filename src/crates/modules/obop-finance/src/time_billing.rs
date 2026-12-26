@@ -9,26 +9,42 @@
 //! has billed, creates a draft `invoice` with one `invoice_line` per entry, or per task with
 //! `per = "task"` (quantity 1, the amount in the unit price: the line quantity is a whole number
 //! and hours are not), and writes one link row per entry (`time_billing`: entry id, invoice id).
-//! An entry is billed at most once. Posting the invoice is `invoice.post`, as for any invoice. An
-//! agent may only dry-run.
+//! An entry is billed at most once: a link counts while its invoice exists and is not cancelled,
+//! and a later run takes over the row of one that does not (D122). Entries of 0 minutes are left
+//! out. A task with approved time that is not billed is moved to another project only by a holder
+//! of `timesheets.manager`, since the time follows the task to another customer and rate. Posting
+//! the invoice is `invoice.post`, as for any invoice. An agent may only dry-run.
 //!
 //! Amounts are integer minor units: `minutes * rate / 60`, rounded half up per entry. Hours are
 //! shown as an `obop_values::Decimal` of two places. No float is used.
 
-use crate::sie::{Env, call};
+use crate::sie::Env;
 use obop_commands::{Actor, Dispatcher, Principal, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
-use obop_storage::Fields;
+use obop_storage::{Backend, Fields, Op};
 use obop_types::DataClass;
 use obop_values::decimal::div_round;
 use obop_values::{Decimal, Round};
 use serde_json::{Value as J, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 const MODEL: &str = "time_billing";
 const GROUP: &str = "invoicing.user";
 const MANAGER: &str = "timesheets.manager";
+
+/// The inputs `create_invoice` takes; a call that names another one is refused.
+const INPUTS: [&str; 9] = [
+    "project",
+    "customer",
+    "from",
+    "to",
+    "hourly_rate_minor",
+    "currency",
+    "per",
+    "description",
+    "dry_run",
+];
 
 pub fn module() -> Module {
     let f = |name, description| FieldDef::new(name, description, DataClass::None, false, GROUP);
@@ -145,6 +161,59 @@ pub struct Planned {
     pub minutes: i64,
     pub net: i64,
     pub notes: Vec<String>,
+    /// Entries whose link names an invoice that does not stand, with that invoice.
+    dead: HashMap<String, String>,
+}
+
+/// The links of billed entries (entry id to invoice id). A link counts while its invoice exists
+/// and is not cancelled; one that does not is dead and gives its entry back.
+#[derive(Default)]
+struct Links {
+    live: HashMap<String, String>,
+    dead: HashMap<String, String>,
+}
+
+fn links(b: &dyn Backend) -> Result<Links, String> {
+    let mut out = Links::default();
+    let mut stands: HashMap<String, bool> = HashMap::new();
+    for (_, f) in b.list(MODEL).map_err(|e| e.to_string())? {
+        let (entry, invoice) = (text(&f, "entry_id"), text(&f, "invoice_id"));
+        let live = match stands.get(&invoice) {
+            Some(v) => *v,
+            None => {
+                let v = b
+                    .get("invoice", &invoice)
+                    .map_err(|e| e.to_string())?
+                    .is_some_and(|i| text(&i, "state") != "cancelled");
+                stands.insert(invoice.clone(), v);
+                v
+            }
+        };
+        match live {
+            true => out.live.insert(entry, invoice),
+            false => out.dead.insert(entry, invoice),
+        };
+    }
+    Ok(out)
+}
+
+fn minutes_of(f: &Fields) -> i64 {
+    f.get("minutes").and_then(J::as_i64).unwrap_or(0)
+}
+
+/// The approved, billable minutes of `task` that no standing invoice bills.
+fn unbilled_minutes(b: &dyn Backend, task: &str) -> Result<i64, String> {
+    let billed = links(b)?.live;
+    b.find("timesheets_entry", "task_id", &J::from(task))
+        .map_err(|e| e.to_string())?
+        .iter()
+        .filter(|(id, f)| {
+            text(f, "state") == "approved"
+                && f.get("billable").and_then(J::as_bool) == Some(true)
+                && !billed.contains_key(id)
+        })
+        .try_fold(0i64, |a, (_, f)| a.checked_add(minutes_of(f)))
+        .ok_or_else(|| "the minutes overflow".into())
 }
 
 /// The price of `minutes` at `rate` per hour, rounded half up, in integer minor units.
@@ -242,16 +311,13 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         .filter(|(_, f)| text(f, "project_id") == pid)
         .map(|(id, f)| (id, text(&f, "title")))
         .collect();
-    let billed: HashSet<String> = list(MODEL)?
-        .iter()
-        .map(|(_, f)| text(f, "entry_id"))
-        .collect();
+    let Links { live, dead } = links(&*b)?;
     let mut entries: Vec<(String, Fields)> = list("timesheets_entry")?
         .into_iter()
         .filter(|(id, f)| {
             tasks.contains_key(&text(f, "task_id"))
                 && f.get("billable").and_then(J::as_bool) == Some(true)
-                && !billed.contains(id)
+                && !live.contains_key(id)
         })
         .filter(|(_, f)| {
             let d = text(f, "worked_on");
@@ -264,9 +330,13 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         .count();
     if open > 0 {
         return Err(format!(
-            "{open} billable time entries of this project in the period are not approved; approve or reject them first (nothing was written)"
+            "{open} billable time entries of this project in the period are not approved; approve them or take Billable off them (nothing was written)"
         ));
     }
+    // An entry of 0 minutes bills nothing; it must not hold up the rest.
+    let found = entries.len();
+    entries.retain(|(_, f)| minutes_of(f) != 0);
+    let empty = found - entries.len();
     if entries.is_empty() {
         return Err(
             "no approved, billable, unbilled time entries of this project in the period".into(),
@@ -277,10 +347,10 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     // Per task: the task's line, by its id, in the order of its first entry.
     let mut of_task: HashMap<String, usize> = HashMap::new();
     for (id, f) in entries {
-        let minutes = f.get("minutes").and_then(J::as_i64).unwrap_or(0);
-        if minutes <= 0 {
+        let minutes = minutes_of(&f);
+        if minutes < 0 {
             return Err(format!(
-                "time entry {id} has no positive minutes; fix or reject it first"
+                "time entry {id} has no positive minutes; correct the time or take Billable off it first"
             ));
         }
         let task = text(&f, "task_id");
@@ -379,77 +449,87 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     } else {
         i.currency.clone()
     };
+    let mut notes = vec![
+        "each line is minutes times the rate over 60, rounded half up to a minor unit; the invoice has no VAT, due date or issue date of its own and is a draft until invoice.post".into(),
+    ];
+    if empty > 0 {
+        notes.push(format!(
+            "approved time entries of 0 minutes left out: {empty}"
+        ));
+    }
     Ok(Planned {
         party_id,
         currency,
         lines,
         minutes,
         net,
-        notes: vec![
-            "each line is minutes times the rate over 60, rounded half up to a minor unit; the invoice has no VAT, due date or issue date of its own and is a draft until invoice.post".into(),
-        ],
+        notes,
+        dead,
     })
 }
 
-/// Plan, and unless `dry_run` create the draft invoice, its lines and the links as the caller.
+/// Plan, and unless `dry_run` write the draft invoice, its lines and the links as the caller.
 pub fn create_invoice(
     env: Env<'_>,
     p: &Principal,
     i: &Input,
     dry_run: bool,
 ) -> Result<(Planned, Option<String>), String> {
-    let pl = plan(env, p, i)?;
     if dry_run {
-        return Ok((pl, None));
+        return Ok((plan(env, p, i)?, None));
     }
-    let made = call(
-        env,
-        p,
-        "invoice.create",
-        json!({"party_id": pl.party_id, "currency": pl.currency}),
-    )?;
-    let iid = made["id"]
-        .as_str()
-        .ok_or("invoice.create gave no id")?
-        .to_string();
-    let rows: Vec<J> = pl
-        .lines
-        .iter()
-        .map(|l| {
-            json!({"invoice_id": iid, "description": l.description, "quantity": l.quantity,
-                "unit_price_minor": l.unit_price})
-        })
-        .collect();
-    if let Err(e) = crate::sie::bulk(env, p, "invoice_line", rows, None, false) {
-        let _ = call(env, p, "invoice.cancel", json!({"id": iid}));
-        return Err(format!(
-            "the invoice lines were refused, the draft invoice {iid} was cancelled: {e}"
-        ));
-    }
-    // One link per entry, keyed by the entry and written in one batch: an entry that another run
-    // billed in the meantime refuses the whole batch, and this run's draft invoice is cancelled.
-    let ops: Vec<obop_storage::Op> = pl
+    // Under the write lock, so that no other run bills the same entries in between.
+    env.d.serialized(|| {
+        let pl = plan(env, p, i)?;
+        let iid = write_invoice(env, p, &pl)?;
+        Ok((pl, Some(iid)))
+    })?
+}
+
+/// Write the draft invoice, its lines and the links of a plan in one transaction, with every check
+/// of a create: a refusal leaves nothing behind, and no bulk limit is counted for the program's
+/// own lines (they are not an import of the person's).
+fn write_invoice(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, String> {
+    let iid = uuid::Uuid::now_v7().to_string();
+    let invoice = json!({"party_id": pl.party_id, "currency": pl.currency});
+    let mut records = vec![("invoice", iid.clone(), Value::from_json(&invoice))];
+    records.extend(pl.lines.iter().map(|l| {
+        let line = json!({"invoice_id": iid, "description": l.description,
+            "quantity": l.quantity, "unit_price_minor": l.unit_price});
+        (
+            "invoice_line",
+            uuid::Uuid::now_v7().to_string(),
+            Value::from_json(&line),
+        )
+    }));
+    // One link per entry, keyed by the entry: it is written with the invoice, so an entry is never
+    // billed twice, and no link ever names an invoice that was not made. The row of an invoice
+    // that does not stand is taken over only while it still names it.
+    let links: Vec<Op> = pl
         .lines
         .iter()
         .flat_map(|l| &l.entry_ids)
         .map(|entry| {
-            let mut f = obop_storage::Fields::new();
+            let mut f = Fields::new();
             f.insert("entry_id".into(), J::from(entry.as_str()));
             f.insert("invoice_id".into(), J::from(iid.as_str()));
-            obop_storage::Op::Insert {
-                model: MODEL.into(),
-                id: entry.clone(),
-                fields: f,
+            match pl.dead.get(entry) {
+                Some(old) => Op::Patch {
+                    model: MODEL.into(),
+                    id: entry.clone(),
+                    patch: f,
+                    expect: vec![("invoice_id".into(), J::from(old.as_str()))],
+                },
+                None => Op::Insert {
+                    model: MODEL.into(),
+                    id: entry.clone(),
+                    fields: f,
+                },
             }
         })
         .collect();
-    if let Err(e) = env.store.backend().apply(&ops) {
-        let _ = call(env, p, "invoice.cancel", json!({"id": iid}));
-        return Err(format!(
-            "an entry was billed by another run meanwhile, so the draft invoice {iid} was cancelled and nothing is billed twice: {e}"
-        ));
-    }
-    Ok((pl, Some(iid)))
+    env.d.create_checked(env.store, p, &records, links)?;
+    Ok(iid)
 }
 
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
@@ -470,13 +550,10 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             if entry.is_empty() {
                 return Err("entry is required: the id of the time entry".into());
             }
-            let rows = st.backend().list(MODEL).map_err(|e| e.to_string())?;
-            let invoice = rows
-                .iter()
-                .find(|(_, f)| f.get("entry_id").and_then(J::as_str) == Some(entry.as_str()))
-                .and_then(|(_, f)| f.get("invoice_id").and_then(J::as_str))
-                .unwrap_or_default()
-                .to_string();
+            let invoice = links(&*st.backend())?
+                .live
+                .remove(&entry)
+                .unwrap_or_default();
             Ok(Value::map([
                 ("id", Value::text(&entry)),
                 ("entry_id", Value::text(&entry)),
@@ -494,21 +571,34 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             let Value::Map(map) = input else {
                 return Err("project is required".into());
             };
+            // A value that cannot be read is refused, never replaced by a default.
+            let given = |k: &str| !k.starts_with("_actor") && k != "_caller";
+            if let Some(k) = map.keys().find(|k| given(k) && !INPUTS.contains(&k.as_str())) {
+                return Err(format!("unknown input {k:?}; nothing was billed"));
+            }
             let s = |k: &str| match map.get(k) {
-                Some(Value::Text(t)) => t.clone(),
-                _ => String::new(),
+                Some(Value::Text(t)) => Ok(t.clone()),
+                None | Some(Value::Null) => Ok(String::new()),
+                Some(_) => Err(format!("{k} must be text; nothing was billed")),
             };
-            let dry = matches!(map.get("dry_run"), Some(Value::Bool(true)));
+            let dry = crate::sie::yes_no(map.get("dry_run"), "dry_run")?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err("an agent may only dry-run the time billing (dry_run=true); ask the person to run it".into());
             }
             let rate = match map.get("hourly_rate_minor") {
+                None | Some(Value::Null) => None,
                 Some(Value::Int(n)) => Some(*n),
+                Some(Value::Text(t)) if t.trim().is_empty() => None,
                 Some(Value::Text(t)) if t.trim().parse::<i64>().is_ok() => t.trim().parse().ok(),
-                _ => None,
+                Some(_) => {
+                    return Err(
+                        "hourly_rate_minor must be a whole number of minor currency units, such as 9550 for 95.50; nothing was billed"
+                            .into(),
+                    );
+                }
             };
-            let per = s("per");
+            let per = s("per")?;
             let per_task = match per.as_str() {
                 "" | "entry" | "hours" => false,
                 "task" => true,
@@ -522,15 +612,15 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             let p = Principal::user(&a.caller, &groups);
             let d = weak.upgrade().ok_or("the dispatcher is gone")?;
             let inp = Input {
-                project: s("project"),
-                customer: s("customer"),
-                from: s("from"),
-                to: s("to"),
+                project: s("project")?,
+                customer: s("customer")?,
+                from: s("from")?,
+                to: s("to")?,
                 hourly_rate_minor: rate,
-                currency: s("currency"),
+                currency: s("currency")?,
                 per_task,
                 whole_hours: per == "hours",
-                description: s("description"),
+                description: s("description")?,
             };
             let (pl, iid) = create_invoice(Env { d: &d, store: &st }, &p, &inp, dry)?;
             let lines = pl
@@ -566,4 +656,39 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             Ok(Value::Map(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
         }),
     );
+    let st = store.clone();
+    d.around(
+        "projects_task.update",
+        Box::new(move |p, input, inner| {
+            refuse_move(&*st.backend(), p, input)?;
+            inner(input)
+        }),
+    );
+}
+
+/// The time of a task follows it to its project, and with that to a customer and a rate: moving
+/// a task with approved time that is not billed takes `timesheets.manager`.
+fn refuse_move(b: &dyn Backend, p: &Principal, input: &Value) -> Result<(), String> {
+    let Value::Map(m) = input else { return Ok(()) };
+    let (Some(Value::Text(id)), Some(project)) = (m.get("id"), m.get("project_id")) else {
+        return Ok(());
+    };
+    let to = match project {
+        Value::Text(t) => t.as_str(),
+        _ => "",
+    };
+    let Some(task) = b.get("projects_task", id).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    if text(&task, "project_id") == to || p.allows(MANAGER) {
+        return Ok(());
+    }
+    let minutes = unbilled_minutes(b, id)?;
+    if minutes > 0 {
+        return Err(format!(
+            "this task has {} h of approved time that is not billed; only a person who may approve time can move it to another project (nothing was changed)",
+            hours_of(minutes)?
+        ));
+    }
+    Ok(())
 }

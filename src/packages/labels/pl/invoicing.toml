@@ -14,6 +14,10 @@ message = "Wystawionej faktury nie można zmienić."
 label = "Zamówienie sprzedaży"
 description = "Identyfikator źródłowego zamówienia sprzedaży"
 
+[labels.pl.model.invoice.field.credit_of]
+label = "Koryguje fakturę"
+description = "Na fakturze korygującej: faktura, którą koryguje; ustawiane przy tworzeniu korekty"
+
 [labels.pl.model.invoice.field.state]
 label = "Status"
 description = "Cykl życia: wersja robocza, wystawiona lub anulowana"
@@ -33,7 +37,7 @@ description = "Numer z rocznej numeracji ciągłej, np. INV-2026-00042, nadawany
 
 [labels.pl.model.invoice.field.issue_date]
 label = "Data wystawienia"
-description = "Data wystawienia faktury (RRRR-MM-DD)"
+description = "Data wystawienia faktury (RRRR-MM-DD); pustą przy wystawianiu zastępuje dzisiejsza data"
 
 [labels.pl.model.invoice.field.due_date]
 label = "Termin płatności"
@@ -66,6 +70,14 @@ description = "Identyfikator klienta (kontrahenta)"
 [labels.pl.model.invoice.field.currency]
 label = "Waluta"
 description = "Kod waluty ISO 4217"
+
+[labels.pl.model.invoice.field.customer_name]
+label = "Nazwa klienta"
+description = "Nazwa klienta z chwili zaksięgowania; zaksięgowana faktura jest drukowana z tą nazwą"
+
+[labels.pl.model.invoice.field.customer_tax_id]
+label = "NIP klienta"
+description = "Numer VAT klienta z chwili zaksięgowania; zaksięgowana faktura jest drukowana z tym numerem"
 
 [labels.pl.model.invoice_line]
 name = "Pozycja faktury"

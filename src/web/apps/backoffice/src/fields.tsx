@@ -531,10 +531,10 @@ function FieldInputBare(p: InputProps) {
       return (
         <input
           {...common}
-          type="number"
-          step={1}
-          min={f.min}
-          max={f.max}
+          // Not type="number": a browser in English drops a comma typed there, so "2,5" became 25.
+          // As text it stays as typed, and `fromEdit` says that it must be a whole number.
+          type="text"
+          inputMode="numeric"
           className="num"
           value={String(value)}
           readOnly={readOnly}

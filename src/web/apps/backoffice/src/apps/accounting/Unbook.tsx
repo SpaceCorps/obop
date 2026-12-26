@@ -1,7 +1,8 @@
 // "Undo booking" on a bank transaction that `bank_matching.book` booked (docs/ISSUES.md Q11): the
 // server cancels the draft entry, unmatches the transaction, frees the item it paid and deletes the
-// link in one call (`bank_matching.unbook`), so the invoice can be paid again. Shown only while the
-// booking exists, its entry is still a draft and the transaction is not reconciled.
+// link in one call (`bank_matching.unbook`), so the invoice can be paid again. An entry reversed and
+// offset stays as it is. Shown while the booking can be taken back and the transaction is not
+// reconciled.
 import { useEffect, useState } from "react";
 import { Button, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
@@ -14,26 +15,32 @@ const MOVE = "accounting_move";
 
 export function UnbookButton({ row, busy }: RecordExtProps) {
   const d = useData();
-  const [draft, setDraft] = useState(false);
+  // The booking that can be taken back, with the state of its entry; null: nothing to undo.
+  const [state, setState] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   useEffect(() => {
     let live = true;
-    setDraft(false);
+    setState(null);
     if (row.state === "reconciled") return;
     void call(d.token, "bank_matching.get", { bank_line: row.id }).then((r) => {
-      if (live && r.kind === "ok")
-        setDraft((r.value as { move_state?: string }).move_state === "draft");
+      if (!live || r.kind !== "ok") return;
+      const v = r.value as { undoable?: boolean; move_state?: string };
+      setState(v.undoable ? (v.move_state ?? "") : null);
     });
     return () => {
       live = false;
     };
   }, [d.token, row.id, row.state, d.mutations]);
-  if (!draft) return null;
+  if (state === null) return null;
   const undo = async () => {
     const ok = await d.confirm(
-      t(
-        "Undo this booking? Its draft entry is cancelled and the transaction is unmatched, so the invoice can be paid again.",
-      ),
+      state === "draft"
+        ? t(
+            "Undo this booking? Its draft entry is cancelled and the transaction is unmatched, so the invoice can be paid again.",
+          )
+        : t(
+            "Undo this booking? The transaction is unmatched, so the invoice can be paid again. The entries in the ledger stay as they are.",
+          ),
       t("Undo booking"),
     );
     if (!ok) return;

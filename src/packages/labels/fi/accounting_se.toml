@@ -376,3 +376,16 @@ label = "Tarkistamattomat"
 
 [labels.fi.model.accounting_se_vat_code.filter.unverified]
 label = "Tarkistamattomat"
+
+[labels.fi.model.accounting_se_vat_report.field.computed_on]
+label = "Laskettu"
+description = "Päivä, jona rivit viimeksi laskettiin pääkirjasta; tällainen raportti ehdotetaan ja hyväksytään vain luvuilla, jotka pääkirja yhä antaa"
+
+[labels.fi.model.accounting_se_vat_report.rule.ends_after_start]
+message = "Raportti päättyy ennen kuin se alkaa: viimeinen päivä ei voi olla ennen ensimmäistä"
+
+[labels.fi.model.accounting_se_vat_box.guard]
+message = "Tarkistettua ALV-ruutua ei voi muuttaa. Kumoa ensin tarkistus, muuta ruutua ja tarkista se uudelleen."
+
+[labels.fi.model.accounting_se_vat_code.guard]
+message = "Tarkistettua ALV-koodia ei voi muuttaa, vain poistaa käytöstä. Kumoa ensin tarkistus, muuta koodia ja tarkista se uudelleen."
