@@ -14,7 +14,7 @@ import { Button, Notice, Select, Spinner, Switch, t } from "@obop/ui";
 import type { ModuleMeta } from "../api.ts";
 import type { App } from "../Chrome.tsx";
 import { AgentApps, ExternalAgents, NeverList, WhoCanUse } from "./AgentAccess.tsx";
-import { aiConfigure, aiStatus, type AiChange, type AiStatus } from "./aiApi.ts";
+import { aiConfigure, aiReach, aiStatus, type AiChange, type AiStatus } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
 import { noticeText } from "./problems.tsx";
@@ -89,6 +89,29 @@ export function AiSettings({
       return ok;
     });
 
+  /**
+   * The repair of a setting that cannot be read: administrators only, no agent from outside, and
+   * every app closed. What could be read of the closed apps and of the levels stays, so the button
+   * opens nothing that was closed.
+   */
+  async function startStrict(now: AiStatus) {
+    setBusy(true);
+    const reach = await aiReach(token);
+    setBusy(false);
+    if (!reach.ok) {
+      notify(t("The setting could not be saved. Try again."), "error");
+      return;
+    }
+    const every = new Set(now.disabled_modules);
+    for (const app of reach.value.apps) if (app.id) every.add(app.id);
+    await keep({
+      allowed_groups: [],
+      module_levels: now.module_levels ?? null,
+      disabled_modules: [...every].sort(),
+      external_level: "off",
+    });
+  }
+
   return (
     <div className="ai-settings">
       <h2>{t("AI agents")}</h2>
@@ -100,22 +123,15 @@ export function AiSettings({
           tone="danger"
           title={t("A stored AI setting cannot be read, so no agent can do anything.")}
           action={
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                void keep({
-                  allowed_groups: [],
-                  module_levels: null,
-                  disabled_modules: [],
-                  external_level: "off",
-                })
-              }
-            >
+            <Button variant="ghost" disabled={busy} onClick={() => void startStrict(status)}>
               {t("Start again with the strictest settings")}
             </Button>
           }
-        />
+        >
+          {t(
+            "It lets only administrators use AI, closes every app to agents and switches off the agents you connect. You then open again what you need.",
+          )}
+        </Notice>
       )}
       <h3>{t("Built-in assistant")}</h3>
       <p className="hint">
@@ -162,14 +178,12 @@ export function AiSettings({
         </Select>
       )}
       {status?.model_note && <Notice tone="info">{noticeText(status.model_note)}</Notice>}
-      <WhoCanUse
-        token={token}
-        apps={apps}
-        stored={status.allowed_groups ?? null}
-        busy={busy}
-        save={keep}
-      />
-      <h3>{t("How much should your agents do for you?")}</h3>
+      <h4>{t("How much should the assistant do for you?")}</h4>
+      <p className="hint">
+        {t(
+          "This level holds the built-in assistant only. Agents you connect are set separately below.",
+        )}
+      </p>
       <AutonomyStep
         key={String(status.autonomy)}
         token={token}
@@ -180,6 +194,14 @@ export function AiSettings({
           notify(t("Saved."), "ok");
         }}
       />
+      <WhoCanUse
+        token={token}
+        apps={apps}
+        stored={status.allowed_groups ?? null}
+        busy={busy}
+        save={keep}
+      />
+      <ExternalAgents status={status} busy={busy} save={keep} />
       <AgentApps
         token={token}
         apps={apps}
@@ -188,7 +210,6 @@ export function AiSettings({
         busy={busy}
         save={keep}
       />
-      <ExternalAgents status={status} busy={busy} save={keep} />
       <NeverList />
     </div>
   );

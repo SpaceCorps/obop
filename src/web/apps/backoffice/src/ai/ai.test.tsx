@@ -2313,10 +2313,33 @@ describe("Customize, AI agents", () => {
   });
 
   it("says when a stored setting cannot be read, and offers the strictest", async () => {
-    await screen({ settings_error: "the stored setting allowed_groups cannot be read" });
+    await screen({
+      settings_error: "the stored setting allowed_groups cannot be read",
+      disabled_modules: ["invoicing"],
+      module_levels: { crm: 1 },
+    });
     await press("Start again with the strictest settings");
+    // Every app is closed, the one that already was among them: nothing is opened by the repair.
     expect(changes()).toEqual([
-      { allowed_groups: [], module_levels: null, disabled_modules: [], external_level: "off" },
+      {
+        allowed_groups: [],
+        module_levels: { crm: 1 },
+        disabled_modules: ["crm", "hr", "invoicing"],
+        external_level: "off",
+      },
     ]);
+  });
+
+  it("says by the slider that it holds the assistant alone", async () => {
+    await screen({ module_levels: { crm: 3 } });
+    const text = document.body.textContent!;
+    const slider = text.indexOf("How much should the assistant do for you?");
+    expect(slider).toBeGreaterThan(text.indexOf("Built-in assistant"));
+    expect(slider).toBeLessThan(text.indexOf("Who can use AI"));
+    expect(text).toContain("Agents you connect are set separately below.");
+    // "Full" stored for an app limits nothing, and is shown as that.
+    expect(
+      [...document.querySelectorAll<HTMLSelectElement>(".ai-apps select")].map((s) => s.value),
+    ).toEqual(["", ""]);
   });
 });

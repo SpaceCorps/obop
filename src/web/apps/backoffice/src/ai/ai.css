@@ -826,7 +826,8 @@
   max-inline-size: 40rem;
 }
 .ai-settings h2,
-.ai-settings h3 {
+.ai-settings h3,
+.ai-settings h4 {
   margin: 0;
 }
 .ai-settings p {

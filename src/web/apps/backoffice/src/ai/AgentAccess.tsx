@@ -1,7 +1,7 @@
 // The parts of Customize, AI agents about who and what (D124): who may use AI, how much each app
 // lets an agent do, how much agents from outside may do, and what no agent can do. Every choice is
 // saved by itself with `ai.configure`, and the server decides every call; this screen only says
-// and sets. An app can only restrict: the server combines it with the level above.
+// and sets. An app can only restrict: the server combines it with the level of the agent that asks.
 import { useEffect, useState } from "react";
 import { Checkbox, Notice, Segmented, Select, t } from "@obop/ui";
 import { useAccess, useAccessData } from "../AccessPicker.tsx";
@@ -129,7 +129,11 @@ function kindsText(k: Kinds): string {
     .join(", ");
 }
 
-/** "Apps": each app as the level above has it, or held tighter, or closed to every agent. */
+/** The option that stands for a stored level of an app. "Full" (3) limits nothing. */
+const limit = (level: number | undefined) =>
+  level === undefined || level === 3 ? "" : String(level);
+
+/** "Apps": each app as the agent's own level has it, or held tighter, or closed to every agent. */
 export function AgentApps({
   token,
   apps,
@@ -179,7 +183,7 @@ export function AgentApps({
       <h3>{t("What agents can do in each app")}</h3>
       <p className="hint">
         {t(
-          "An app can be held tighter than the level above, never looser. This holds for the built-in assistant and for agents you connect. A level holds the commands of its app; an action of another app can still change records here.",
+          "An app can be held tighter than an agent's own level, never looser. This holds for the built-in assistant and for agents you connect, each on top of its level above. A level holds the commands of its app; an action of another app can still change records here.",
         )}
       </p>
       {reach === "loading" && (
@@ -213,11 +217,11 @@ export function AgentApps({
                   <Select
                     label={t("Access to {app}", { app: name(row.id) })}
                     prefixLabel={false}
-                    value={off.includes(row.id) ? "off" : String(levels[row.id] ?? "")}
+                    value={off.includes(row.id) ? "off" : limit(levels[row.id])}
                     disabled={busy}
                     onChange={(e) => set(row.id, e.target.value)}
                   >
-                    <option value="">{t("Same as above")}</option>
+                    <option value="">{t("No extra limit")}</option>
                     {stops()
                       .slice(0, 3)
                       .map((s) => (
