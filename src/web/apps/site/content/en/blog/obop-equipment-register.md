@@ -79,9 +79,16 @@ Import creates records, not history. After the import, items are in stock, and y
 
 ## What is missing?
 
-This is a first version. There are no subscription records, only subscription categories, so you cannot yet list software licences and who uses them. There is no purchase date, price, warranty, supplier or depreciation, no attachment field, no reminder and no screen for an employee to see their own devices. The maintenance design in [the supply chain specification](https://github.com/SpaceCorps/obop/blob/main/docs/spec/supply-chain.md) covers repair teams and schedules, and it is a plan, not part of this package. Try it with sample data first, and keep your current list until you trust it.
+This is a first version. It does not have:
 
-If you are new to asset tracking, [IT Asset Management (ITAM) Explained in Under 5 Minutes](https://www.youtube.com/watch?v=Mvduh-wvcGs), by AssetLoom on YouTube, gives a short overview of the lifecycle idea. It comes from another product's maker and is not about obop. A general description of the field is also on [Wikipedia](https://en.wikipedia.org/wiki/IT_asset_management).
+- a history of who had a device before
+- purchase dates, prices, receipts or depreciation
+- records for software licences
+- reminders, or a screen for employees to see their own devices
+
+History, receipts with prices and software licences are planned next, but none of them is in the package today. Try it with sample data first, and keep your current list until you trust it.
+
+For the general idea of asset tracking, watch [IT Asset Management (ITAM) Explained in Under 5 Minutes](https://www.youtube.com/watch?v=Mvduh-wvcGs) by AssetLoom on YouTube, which is not about obop, or read [Wikipedia](https://en.wikipedia.org/wiki/IT_asset_management).
 
 ## What to read next
 
