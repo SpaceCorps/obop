@@ -14,6 +14,10 @@ message = "En utfärdad faktura kan inte ändras."
 label = "Försäljningsorder"
 description = "Id för försäljningsordern som fakturan kommer från"
 
+[labels.sv.model.invoice.field.credit_of]
+label = "Krediterar faktura"
+description = "På en kreditfaktura: fakturan som den krediterar; anges när krediteringen görs"
+
 [labels.sv.model.invoice.field.state]
 label = "Status"
 description = "Livscykel: utkast, utfärdad eller makulerad"
@@ -33,7 +37,7 @@ description = "Nummer ur en obruten årlig nummerserie, till exempel INV-2026-00
 
 [labels.sv.model.invoice.field.issue_date]
 label = "Fakturadatum"
-description = "Datum då fakturan utfärdas (ÅÅÅÅ-MM-DD)"
+description = "Datum då fakturan utfärdas (ÅÅÅÅ-MM-DD); är fältet tomt sätts dagens datum när fakturan utfärdas"
 
 [labels.sv.model.invoice.field.due_date]
 label = "Förfallodatum"
@@ -66,6 +70,14 @@ description = "Fakturans kund"
 [labels.sv.model.invoice.field.currency]
 label = "Valuta"
 description = "Valutakod enligt ISO 4217"
+
+[labels.sv.model.invoice.field.customer_name]
+label = "Kundens namn"
+description = "Kundens namn när fakturan bokfördes; en bokförd faktura skrivs ut med det"
+
+[labels.sv.model.invoice.field.customer_tax_id]
+label = "Kundens momsnummer"
+description = "Kundens momsregistreringsnummer när fakturan bokfördes; en bokförd faktura skrivs ut med det"
 
 [labels.sv.model.invoice_line]
 name = "Fakturarad"

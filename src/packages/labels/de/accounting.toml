@@ -147,7 +147,7 @@ closed = "Abgeschlossen"
 [labels.de.model.accounting_fiscal_year.action.close]
 label = "Abschließen"
 description = "Das Geschäftsjahr abschließen, sodass darin nichts mehr gebucht wird (nur Genehmiger)"
-confirm = "Dieses Geschäftsjahr abschließen? Es kann nicht mehr geändert werden, bis es wieder geöffnet wird."
+confirm = "Dieses Geschäftsjahr abschließen? Buchungen, deren Datum darin liegt, können nicht mehr gebucht oder geändert werden, bis es wieder geöffnet wird."
 done = "Geschäftsjahr abgeschlossen"
 
 [labels.de.model.accounting_fiscal_year.action.reopen]
@@ -300,6 +300,68 @@ description = "Steuer der Zeile, falls vorhanden"
 label = "Fällig am"
 description = "Fälligkeitsdatum bei Forderungs- und Verbindlichkeitszeilen (JJJJ-MM-TT)"
 
+[labels.de.model.accounting_move_line.field.entry_state]
+label = "Buchungsstatus"
+description = "Status der Buchung der Zeile, mit der Buchung geführt: Entwurf, gebucht, verworfen, storniert"
+
+[labels.de.model.accounting_move_line.field.entry_state.options]
+draft = "Entwurf"
+posted = "Gebucht"
+cancelled = "Verworfen"
+reversed = "Storniert"
+
+[labels.de.model.accounting_move_line.field.account_type]
+label = "Kontoart"
+description = "Art des Kontos der Zeile, mit dem Konto geführt"
+
+[labels.de.model.accounting_move_line.field.account_reconcile]
+label = "Konto abgleichbar"
+description = "Ob das Konto der Zeile abgeglichen wird, mit dem Konto geführt"
+
+[labels.de.model.accounting_move_line.field.settles_line_id]
+label = "Gleicht Posten aus"
+description = "Der Posten, den diese Zeile bezahlt oder zurücknimmt: auf der Gegenzeile einer Bankzahlung, einer Rechnungskorrektur und einer Stornobuchung gesetzt"
+
+[labels.de.model.accounting_move_line.field.ledger_debit]
+label = "Soll im Hauptbuch"
+description = "Sollbetrag, wenn die Buchung gebucht oder storniert ist und so im Hauptbuch steht; sonst 0"
+
+[labels.de.model.accounting_move_line.field.ledger_credit]
+label = "Haben im Hauptbuch"
+description = "Habenbetrag, wenn die Buchung gebucht oder storniert ist und so im Hauptbuch steht; sonst 0"
+
+[labels.de.model.accounting_move_line.field.credited_by_line_id]
+label = "Gutgeschrieben durch"
+description = "Die Zeile der Buchung einer Rechnungskorrektur, die diese Zeile zurücknimmt"
+
+[labels.de.model.accounting_move_line.field.credited_state]
+label = "Status der Gutschrift"
+description = "Status der Buchung, die diese Zeile zurücknimmt, mit jener Buchung geführt: Entwurf, gebucht, verworfen, storniert"
+
+[labels.de.model.accounting_move_line.field.credited_state.options]
+draft = "Entwurf"
+posted = "Gebucht"
+cancelled = "Verworfen"
+reversed = "Storniert"
+
+[labels.de.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Forderungen"
+asset_cash = "Liquide Mittel"
+asset_current = "Umlaufvermögen"
+asset_fixed = "Anlagevermögen"
+liability_payable = "Verbindlichkeiten"
+liability_current = "Kurzfristige Verbindlichkeiten"
+liability_non_current = "Langfristige Verbindlichkeiten"
+equity = "Eigenkapital"
+income = "Erträge"
+income_other = "Sonstige Erträge"
+expense = "Aufwendungen"
+expense_direct_cost = "Umsatzkosten"
+
+[labels.de.model.accounting_move_line.field.keeps_open_items]
+label = "Führt offene Posten"
+description = "Ob das Konto der Zeile offene Posten führt: ein Forderungs-, Verbindlichkeits- oder abzugleichendes Konto"
+
 [labels.de.model.accounting_bank_statement_line]
 name = "Banktransaktion"
 plural = "Banktransaktionen"
@@ -362,7 +424,7 @@ done = "Abgeglichen"
 
 [labels.de.model.accounting_bank_statement_line.action.unmatch]
 label = "Zuordnung aufheben"
-description = "Eine falsche Zuordnung rückgängig machen; der ausgeglichene Posten ist wieder offen"
+description = "Eine von Hand gemachte Zuordnung rückgängig machen; eine gebuchte Transaktion wird mit „Buchung rückgängig machen“ zurückgenommen"
 confirm = "Diese Zuordnung aufheben?"
 done = "Zuordnung aufgehoben"
 
@@ -403,7 +465,7 @@ message = "Eine andere Periode umfasst bereits einige dieser Tage: Lassen Sie di
 
 [labels.de.model.accounting_move_line.field.settled]
 label = "Ausgeglichen"
-description = "Ob eine Banktransaktion diesen Forderungs- oder Verbindlichkeitsposten ausgleicht (ihr Feld settles_line_id nennt ihn); berechnet, daher auch bei einer gebuchten Zeile zu sehen"
+description = "Ob auf der Zeile nichts mehr offen ist: Sie ist bezahlt oder zurückgenommen, bezahlt oder nimmt selbst einen Posten zurück, ihre Buchung ist verworfen oder storniert, oder ihr Konto führt keine offenen Posten"
 
 [labels.de.model.accounting_account.filter.reconcilable]
 label = "Abgleichbar"

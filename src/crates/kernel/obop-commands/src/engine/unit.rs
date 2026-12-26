@@ -7,13 +7,19 @@
 //! PostgreSQL. Nothing is written before that, so a failure at any step leaves no trace,
 //! including no consumed sequence number.
 
+use super::follow::{Kept, copies_of};
 use obop_registry::ModelDef;
 use obop_registry::rules::MAX_EFFECT_RECORDS;
 use obop_storage::{Backend, Fields, Op, unique_matches};
+use obop_values::Zones;
 use serde_json::Value as J;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
+
+/// The readonly copies of other models that follow a field of the model named (D123).
+pub(crate) type KeptLook<'a> = Box<dyn Fn(&str) -> Vec<Kept> + 'a>;
 
 /// The model definitions a unit asks the immutability guard about (D77).
 pub(crate) type DefLook<'a> = Box<dyn Fn(&str) -> Option<Arc<ModelDef>> + 'a>;
@@ -185,6 +191,12 @@ pub(crate) struct Unit<'a> {
     /// The definitions of the models, when the unit checks the immutability guards (D77): every
     /// unit the engine starts does (`Engine::unit`).
     guards: Option<DefLook<'a>>,
+    /// The copies that follow a source (D123), asked once per source model and kept.
+    kept: Option<KeptLook<'a>>,
+    followers: RefCell<HashMap<String, Rc<Vec<Kept>>>>,
+    /// The time zones of the instance (D72), for the calendar of a sequence number: every unit
+    /// the engine starts has them (`Engine::unit`).
+    zones: Option<Arc<Zones>>,
     /// The actions the unit runs, as (model, id, action): the tickets that let a frozen record
     /// leave along an `exit_to` edge (D77 Decision 3).
     tickets: Vec<(String, String, &'static str)>,
@@ -208,6 +220,9 @@ impl<'a> Unit<'a> {
             keyed: RefCell::new(HashMap::new()),
             prefetched: RefCell::new(HashMap::new()),
             guards: None,
+            kept: None,
+            followers: RefCell::new(HashMap::new()),
+            zones: None,
             tickets: Vec::new(),
             #[cfg(test)]
             examined: std::cell::Cell::new(0),
@@ -246,6 +261,111 @@ impl<'a> Unit<'a> {
     pub fn guarded(mut self, look: DefLook<'a>) -> Self {
         self.guards = Some(look);
         self
+    }
+
+    /// This unit, keeping the readonly copies `look` finds equal to their source (D123).
+    pub fn following(mut self, look: KeptLook<'a>) -> Self {
+        self.kept = Some(look);
+        self
+    }
+
+    /// Set the readonly copies of a record of `model` from their sources as the unit sees them:
+    /// every one of a new record (`before` is none), and on a change those whose ref moves.
+    fn copy_kept(&self, model: &str, before: Option<&Fields>, patch: &mut Fields) -> R<()> {
+        let Some(look) = self.guards.as_ref().filter(|_| self.kept.is_some()) else {
+            return Ok(());
+        };
+        let Some(def) = look(model) else {
+            return Ok(());
+        };
+        for k in copies_of(&def, &|n| look(n)) {
+            let via = match (before, patch.get(k.via)) {
+                (None, via) => via.cloned(),
+                (Some(b), Some(via)) if b.get(k.via) != Some(via) => Some(via.clone()),
+                _ => continue,
+            };
+            let value = match via.as_ref().and_then(J::as_str).filter(|v| !v.is_empty()) {
+                Some(id) => self
+                    .get(k.target, id)?
+                    .and_then(|r| r.get(k.source).cloned()),
+                None => None,
+            };
+            match value {
+                Some(v) => {
+                    patch.insert(k.field.to_string(), v);
+                }
+                None if before.is_some() => {
+                    patch.insert(k.field.to_string(), J::Null);
+                }
+                None => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn followers(&self, model: &str) -> Rc<Vec<Kept>> {
+        let Some(look) = self.kept.as_ref() else {
+            return Rc::default();
+        };
+        if let Some(found) = self.followers.borrow().get(model) {
+            return found.clone();
+        }
+        let found = Rc::new(look(model));
+        self.followers
+            .borrow_mut()
+            .insert(model.to_string(), found.clone());
+        found
+    }
+
+    /// The record `model` `id` took `patch`: every record that keeps a copy of a field in it
+    /// takes the new value, and so on for the copies of those copies. These writes are the
+    /// engine's own: the guard of D77 and the cap on records per action do not stop them. A write
+    /// is made only where the value differs, so a ring of copies ends.
+    fn follow(&mut self, model: &str, id: &str, patch: &Fields) -> R<()> {
+        for k in self.followers(model).iter() {
+            let Some(value) = patch.get(k.source) else {
+                continue;
+            };
+            for (rid, mut row) in self.find(k.model, k.via, &J::from(id))? {
+                if row.get(k.field).unwrap_or(&J::Null) == value {
+                    continue;
+                }
+                let mut own = Fields::new();
+                own.insert(k.field.to_string(), value.clone());
+                row.insert(k.field.to_string(), value.clone());
+                self.write_merge(k.model, &rid, row, own.clone());
+                self.follow(k.model, &rid, &own)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Record a merge of `patch` that leaves the record as `after`.
+    fn write_merge(&mut self, model: &str, id: &str, after: Fields, patch: Fields) {
+        let key = (model.to_string(), id.to_string());
+        self.ops.push(Op::Merge {
+            model: key.0.clone(),
+            id: key.1.clone(),
+            patch,
+        });
+        let before = self.overlay.insert(key.clone(), Some(after));
+        self.undo.push(Undo {
+            key: key.clone(),
+            before,
+            inserted: false,
+        });
+        self.note_keyed(&key);
+    }
+
+    /// This unit, numbering by the calendar of the platform zone of `zones`.
+    pub fn in_zones(mut self, zones: Arc<Zones>) -> Self {
+        self.zones = Some(zones);
+        self
+    }
+
+    /// The zones the unit was started with.
+    pub fn zones(&self) -> Option<&Zones> {
+        self.zones.as_deref()
     }
 
     /// Stop here without committing: everything the unit has done so far, for another handler to
@@ -407,7 +527,8 @@ impl<'a> Unit<'a> {
             .collect()
     }
 
-    pub fn insert(&mut self, model: &str, id: &str, fields: Fields) -> R<()> {
+    pub fn insert(&mut self, model: &str, id: &str, mut fields: Fields) -> R<()> {
+        self.copy_kept(model, None, &mut fields)?;
         if let Some(def) = self.guarded_def(model) {
             let look = |n: &str| self.guards.as_ref().and_then(|l| l(n));
             super::frozen::on_insert(self, &look, &def, &fields)?;
@@ -435,31 +556,28 @@ impl<'a> Unit<'a> {
     }
 
     /// Merge `patch` into an existing record.
-    pub fn merge(&mut self, model: &str, id: &str, patch: Fields) -> R<()> {
+    pub fn merge(&mut self, model: &str, id: &str, mut patch: Fields) -> R<()> {
         let Some(mut cur) = self.get(model, id)? else {
             return Err(crate::errors::no_record(model, id));
         };
+        self.copy_kept(model, Some(&cur), &mut patch)?;
         if let Some(def) = self.guarded_def(model) {
             let look = |n: &str| self.guards.as_ref().and_then(|l| l(n));
             super::frozen::on_merge(self, &look, &def, id, &cur, &patch)?;
         }
         self.spend(1)?;
-        let key = (model.to_string(), id.to_string());
         cur.extend(patch.clone());
-        self.ops.push(Op::Merge {
-            model: key.0.clone(),
-            id: key.1.clone(),
-            patch,
-        });
-        let before = self.overlay.insert(key.clone(), Some(cur));
-        self.undo.push(Undo {
-            key: key.clone(),
-            before,
-            inserted: false,
-        });
-        self.note_keyed(&key);
-        self.touched.push(key);
-        Ok(())
+        let followed = self
+            .followers(model)
+            .iter()
+            .any(|k| patch.contains_key(k.source))
+            .then(|| patch.clone());
+        self.write_merge(model, id, cur, patch);
+        self.touched.push((model.to_string(), id.to_string()));
+        match followed {
+            Some(patch) => self.follow(model, id, &patch),
+            None => Ok(()),
+        }
     }
 
     pub fn delete(&mut self, model: &str, id: &str) -> R<()> {

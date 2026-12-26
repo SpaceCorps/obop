@@ -35,6 +35,7 @@ pub fn module() -> Module {
             access: None,
             fields: vec![
                 f("year", "Input for export: the calendar year the fiscal year starts in, for example 2026").kind(FieldKind::Number),
+                f("start_on", "Input for export: the first day (YYYY-MM-DD) of the fiscal year, when several start in the same calendar year"),
                 f("content_base64", "Input for import: the SIE file (CP437 bytes) as base64. Answer of export: the file"),
                 f("dry_run", "Input for import: only count what would happen and write nothing").kind(FieldKind::Bool),
                 f("default_account_types", "Input for import: accept the built-in table of account types for new accounts (UNVERIFIED defaults)").kind(FieldKind::Bool),
@@ -56,7 +57,7 @@ pub fn module() -> Module {
             commands: vec![
                 CommandDef::new(
                     "export",
-                    "Build a SIE 4 file of the posted moves of one year (give year). Returns content_base64 (CP437 bytes), filename, sha256 and counts",
+                    "Build a SIE 4 file of the posted moves of one fiscal year (give year, and start_on when several years start in it). Returns content_base64 (CP437 bytes), filename, sha256 and counts",
                     EXPORT_GROUP,
                 ),
                 CommandDef::new(
@@ -84,8 +85,8 @@ fn field<'a>(input: &'a Value, k: &str) -> Option<&'a Value> {
     }
 }
 
-fn flag(input: &Value, k: &str) -> bool {
-    matches!(field(input, k), Some(Value::Bool(true)))
+fn flag(input: &Value, k: &str) -> Result<bool, String> {
+    super::yes_no(field(input, k), k)
 }
 
 fn texts(v: &[String]) -> Value {
@@ -104,8 +105,13 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 Some(Value::Int(y)) if (1000..=9999).contains(y) => *y as u16,
                 _ => return Err("year is required: a four digit calendar year".into()),
             };
+            let start_on = match field(input, "start_on") {
+                Some(Value::Text(d)) if !d.trim().is_empty() => Some(d.trim().to_string()),
+                _ => None,
+            };
             with_env(&weak, &st, |env| {
-                let done = export::export(env, &principal_of(input), year)?;
+                let done =
+                    export::export_from(env, &principal_of(input), year, start_on.as_deref())?;
                 Ok(Value::map([
                     ("filename", Value::text(&done.filename)),
                     ("encoding", Value::text("cp437")),
@@ -133,13 +139,14 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             let bytes = STANDARD
                 .decode(b64.trim())
                 .map_err(|e| format!("content_base64 is not base64: {e}"))?;
-            if Actor::from_input(input).agent && !flag(input, "dry_run") {
+            let dry_run = flag(input, "dry_run")?;
+            if Actor::from_input(input).agent && !dry_run {
                 return Err("an agent may only run the SIE import as a dry run (dry_run=true); ask the person to run it, or to run `obop sie import`".into());
             }
             let opts = import::Options {
-                dry_run: flag(input, "dry_run"),
+                dry_run,
                 post: false,
-                default_account_types: flag(input, "default_account_types"),
+                default_account_types: flag(input, "default_account_types")?,
                 account_types: match field(input, "account_types") {
                     Some(Value::Text(t)) => Some(t.clone()),
                     _ => None,
