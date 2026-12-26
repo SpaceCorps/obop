@@ -1879,7 +1879,7 @@ mod tests {
         // A rotated key: the first look fails on the key name, the second succeeds.
         let fetched = RefCell::new(Vec::<bool>::new());
         let looks = Cell::new(0);
-        let got = verify_with_refetch(
+        let got = verify_with_refetch::<SsoIdentity>(
             |force| {
                 fetched.borrow_mut().push(force);
                 Ok(b"{}".to_vec())
@@ -1902,7 +1902,7 @@ mod tests {
         );
         // A key that stays unknown is refused as an id token, after one forced fetch and no more.
         let fetched = RefCell::new(Vec::<bool>::new());
-        let r = verify_with_refetch(
+        let r = verify_with_refetch::<SsoIdentity>(
             |force| {
                 fetched.borrow_mut().push(force);
                 Ok(vec![])
@@ -1923,12 +1923,14 @@ mod tests {
     fn a_key_set_that_cannot_be_fetched_or_used_is_unavailable_and_a_bad_token_is_failed() {
         use std::cell::Cell;
         // The first fetch fails.
-        let r = verify_with_refetch(|_| Err("503".into()), |_| unreachable!(), || {}).unwrap_err();
+        let r =
+            verify_with_refetch::<SsoIdentity>(|_| Err("503".into()), |_| unreachable!(), || {})
+                .unwrap_err();
         assert_eq!(shape(&r), ("unavailable", "oidc_error", AnonLine::KeySet));
         assert_eq!(r.text, "the key set could not be fetched: 503");
         // The fetch again (after an unknown key) fails.
         let n = Cell::new(0);
-        let r = verify_with_refetch(
+        let r = verify_with_refetch::<SsoIdentity>(
             |_| {
                 n.set(n.get() + 1);
                 if n.get() == 1 {
@@ -1945,7 +1947,7 @@ mod tests {
         assert_eq!(r.text, "the key set could not be fetched again: 429");
         // A key set that is not one: dropped from the cache, and unavailable.
         let forgot = Cell::new(0);
-        let r = verify_with_refetch(
+        let r = verify_with_refetch::<SsoIdentity>(
             |_| Ok(vec![]),
             |_| Err(SsoError::Unavailable("no keys".into())),
             || forgot.set(forgot.get() + 1),
@@ -1958,7 +1960,7 @@ mod tests {
         assert_eq!(r.text, "the key set could not be used: no keys");
         assert_eq!(forgot.get(), 1);
         // A token that fails a check: failed, and the key set stays.
-        let r = verify_with_refetch(
+        let r = verify_with_refetch::<SsoIdentity>(
             |_| Ok(vec![]),
             |_| {
                 Err(SsoError::Refused(
