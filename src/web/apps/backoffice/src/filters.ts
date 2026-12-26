@@ -568,7 +568,12 @@ export function parseWhere(where: string, model: ModelMeta, ctx: QuickCtx): Cond
   for (;;) {
     const c = clause();
     if (!c) return null;
-    out.push(c);
+    // `state != a && state != b` is one condition, "state not a or b", as the bar makes of two
+    // picks (addFacet): a saved filter keeps one chip, under its own name.
+    const same = c.op === "isnot" ? out.findIndex((o) => o.op === "isnot" && o.f === c.f) : -1;
+    const old = out[same];
+    if (c.op === "isnot" && old?.op === "isnot") out[same] = { ...old, v: [...old.v, ...c.v] };
+    else out.push(c);
     if (i >= toks.length) break;
     if (!isAnd(toks[i++])) return null;
   }

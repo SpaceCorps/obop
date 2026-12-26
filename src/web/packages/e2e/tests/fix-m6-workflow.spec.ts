@@ -33,31 +33,26 @@ test.describe("a step with no way back (#102)", () => {
   test.setTimeout(90_000);
 
   test("asks before it runs, from the button of the record", async ({ page, signIn, api, uid }) => {
-    await withPackages(api, ["hr", "planning"], async () => {
-      const person = await api.create("root", "hr_employee", { name: uid("One Way") });
-      const shift = await api.create("root", "planning_shift", {
-        name: uid("Late shift"),
-        work_date: monday(),
-        start_minute: 600,
-        end_minute: 720,
-        employee_id: person.id,
+    await withPackages(api, ["fleet"], async () => {
+      const van = await api.create("root", "fleet_vehicle", { plate: uid("HH-W") });
+      const service = await api.create("root", "fleet_vehicle_service", {
+        vehicle_id: van.id,
+        kind: "tyres",
       });
-      await api.run("root", "planning_shift.publish", { id: shift.id });
+      const state = async () =>
+        (await api.run("root", "fleet_vehicle_service.get", { id: service.id })).state;
 
-      await signIn("root", `/planning/planning_shift?id=${shift.id}`);
-      await page.locator("aside").getByRole("button", { name: "Confirm", exact: true }).click();
+      await signIn("root", `/fleet/fleet_vehicle_service?id=${service.id}`);
+      const complete = page.locator("aside").getByRole("button", { name: "Complete", exact: true });
+      await complete.click();
       const ask = page.getByRole("alertdialog");
       await expect(ask).toContainText("There is no way back");
       await ask.getByRole("button", { name: "Cancel" }).click();
-      expect((await api.run("root", "planning_shift.get", { id: shift.id })).state).toBe(
-        "published",
-      );
+      expect(await state()).toBe("planned");
 
-      await page.locator("aside").getByRole("button", { name: "Confirm", exact: true }).click();
-      await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
-      await expect
-        .poll(async () => (await api.run("root", "planning_shift.get", { id: shift.id })).state)
-        .toBe("confirmed");
+      await complete.click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Complete" }).click();
+      await expect.poll(state).toBe("done");
     });
   });
 

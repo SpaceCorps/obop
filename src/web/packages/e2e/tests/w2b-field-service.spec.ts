@@ -109,9 +109,10 @@ test.describe("Field Service: a technician's day on a phone", () => {
         await card.getByRole("button", { name: "Get signature" }).click();
         // While the sign-off is missing, "Customer signs" is the one primary action of the job:
         // Complete is not offered beside it.
-        const signs = page.getByRole("button", { name: "Customer signs" });
-        await expect(signs).toBeVisible();
+        // (The board behind the record offers the same step on its card.)
         const record = page.getByRole("dialog", { name: "Job record" });
+        const signs = record.getByRole("button", { name: "Customer signs", exact: true });
+        await expect(signs).toBeVisible();
         await expect(record.getByRole("button", { name: /^Complete/ })).toHaveCount(0);
         await signs.click();
         const dialog = page.getByRole("dialog", { name: "Sign off the work" });
