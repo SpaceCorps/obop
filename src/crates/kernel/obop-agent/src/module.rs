@@ -906,7 +906,9 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         Box::new(move |input| {
             let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let who = Actor::from_input(input);
-            let now = settings::read(&*b, &a.cfg).ok();
+            // What can be read of the settings: a stored name that is gone from the instance may
+            // stay, also while another setting is being set right.
+            let now = settings::read_for_admin(&*b, &a.cfg).ok().map(|(s, _)| s);
             let patch = asked_for(&d, &a.cfg, now.as_ref(), map(input)?)?;
             let done = settings::update(&*b, &a.cfg, &patch)?;
             let said = done.said();

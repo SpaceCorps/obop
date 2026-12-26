@@ -231,6 +231,17 @@ async fn an_app_only_restricts() {
     let (s, b) = post(&w.r, Some(&agent), "/api/party/create", party).await;
     assert_eq!(s, 200, "{b}");
 
+    // "Full" for an app is no restriction, under "as each token allows" too.
+    w.lead("l1", "Acme renewal", "Erika Example");
+    configure(&w, json!({"module_levels": {"crm": 3}})).await;
+    let won = json!({"id": "l1", "stage": "won"});
+    let (s, b) = post(&w.r, Some(&agent), "/api/lead/update", won).await;
+    assert_eq!(
+        s, 200,
+        "a move of a status is not turned into a proposal: {b}"
+    );
+    assert_eq!(w.field("lead", "l1", "stage"), "won");
+
     // An app that is off is closed to them, and their catalogue says so.
     configure(
         &w,
@@ -271,6 +282,51 @@ async fn a_stored_setting_that_cannot_be_read_stops_every_agent() {
     assert_eq!(create_lead(&w, &agent).await.0, 200);
     let (_, b) = w.ask("root", "/api/ai/status", json!({})).await;
     assert!(b["value"].get("settings_error").is_none(), "{b}");
+}
+
+/// What was said in the security log of each change of the settings.
+fn configured(w: &World) -> Vec<String> {
+    w.app
+        .store
+        .backend()
+        .list("security_event")
+        .unwrap()
+        .into_iter()
+        .filter(|(_, f)| f["kind"] == "ai_configured")
+        .map(|(_, f)| f["detail"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// One value that cannot be read hides only itself: what else is closed is still shown, stays
+/// closed through the repair, and the repair is written to the security log.
+#[tokio::test]
+async fn repairing_one_setting_keeps_the_others_and_is_logged() {
+    let w = world();
+    let mut row = obop_storage::Fields::new();
+    let broken = json!({"disabled_modules": ["crm"], "module_levels": {"base": 0},
+        "external_level": "bogus"})
+    .to_string();
+    row.insert("value".into(), json!(broken));
+    let be = w.app.store.backend();
+    be.insert("obop_setting", "ai", &row).unwrap();
+
+    let (s, b) = w.ask("root", "/api/ai/status", json!({})).await;
+    assert_eq!(s, 200, "{b}");
+    let told = b["value"]["settings_error"].as_str().unwrap();
+    assert!(told.contains("external_level"), "{b}");
+    assert_eq!(b["value"]["disabled_modules"], json!(["crm"]), "{b}");
+    assert_eq!(b["value"]["module_levels"], json!({"base": 0}), "{b}");
+
+    // The stored value and the value that replaces it read the same ("not set"), and it is said.
+    configure(&w, json!({"external_level": null})).await;
+    assert_eq!(
+        configured(&w),
+        ["external agents from a value that could not be read to as each token allows"]
+    );
+    let (_, b) = w.ask("root", "/api/ai/status", json!({})).await;
+    assert!(b["value"].get("settings_error").is_none(), "{b}");
+    assert_eq!(b["value"]["disabled_modules"], json!(["crm"]), "{b}");
+    assert_eq!(b["value"]["module_levels"], json!({"base": 0}), "{b}");
 }
 
 #[tokio::test]
@@ -363,5 +419,12 @@ async fn reach_says_what_each_app_holds_and_what_the_assistant_never_gets() {
             .contains(&json!("user_account")),
         "{b}"
     );
+    // The settings page closes every app with these ids, so each has to be taken.
+    let every: Vec<&J> = apps
+        .iter()
+        .map(|a| &a["id"])
+        .filter(|id| *id != "")
+        .collect();
+    configure(&w, json!({"disabled_modules": every})).await;
     assert_eq!(w.ask("ada", "/api/ai/reach", json!({})).await.0, 404);
 }

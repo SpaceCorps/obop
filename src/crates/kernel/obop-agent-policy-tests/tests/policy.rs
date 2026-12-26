@@ -85,6 +85,22 @@ fn no_level_of_its_own_leaves_a_token_as_it_is_but_apps_still_hold() {
     assert_eq!(rules.verdict("", Commit), Apply);
 }
 
+/// "Full" for an app is no restriction: under "as each token allows" it must not turn a commit
+/// into a proposal.
+#[test]
+fn full_for_an_app_adds_nothing() {
+    let mut rules = Rules::default();
+    rules.app_levels.insert("crm".into(), 3);
+    for e in [Read, Draft, Commit] {
+        assert_eq!(rules.verdict("crm", e), Apply, "{e:?}");
+    }
+    assert!(!rules.restricts_apps());
+    // A number no level has still changes nothing.
+    rules.app_levels.insert("crm".into(), 4);
+    assert_eq!(rules.verdict("crm", Commit), Refuse);
+    assert!(rules.restricts_apps());
+}
+
 #[test]
 fn who_may_use_ai() {
     let groups = |g: &[&str]| g.iter().map(|s| s.to_string()).collect::<Vec<_>>();

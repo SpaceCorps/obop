@@ -433,6 +433,9 @@ fn lock(b: &dyn Backend) -> Result<obop_storage::LockGuard, String> {
 pub struct Change {
     pub before: AiSettings,
     pub after: AiSettings,
+    /// The restrictions that could not be read before this change and that it set again. What
+    /// `before` holds for them is not what was stored.
+    pub unreadable: Vec<&'static str>,
 }
 
 /// Lay `patch` over the stored settings: a null takes a key away, and the default holds again. The
@@ -442,6 +445,10 @@ pub fn update(b: &dyn Backend, cfg: &Config, patch: &Map<String, J>) -> Result<C
     let _held = lock(b)?;
     let mut all = stored(b)?;
     let before = for_the_log(&all, cfg)?;
+    let unreadable = RESTRICTIONS
+        .into_iter()
+        .filter(|&k| patch.contains_key(k) && !readable(&all, k))
+        .collect();
     for (k, v) in patch {
         if v.is_null() {
             all.remove(k);
@@ -453,6 +460,7 @@ pub fn update(b: &dyn Backend, cfg: &Config, patch: &Map<String, J>) -> Result<C
     Ok(Change {
         before,
         after: for_the_log(&all, cfg)?,
+        unreadable,
     })
 }
 
@@ -468,15 +476,28 @@ pub fn adopt(b: &dyn Backend) -> Result<(), String> {
     Ok(())
 }
 
-/// The settings as a change reads them: a restriction that cannot be read is left out, so that
-/// the change that sets it right can be made and said.
+/// Whether the stored value of one of the [`RESTRICTIONS`] can be read (a key that is not stored
+/// can).
+fn readable(ai: &Map<String, J>, key: &str) -> bool {
+    match key {
+        "module_levels" => app_levels(ai).is_ok(),
+        "external_level" => external(ai).is_ok(),
+        _ => names(ai, key).is_ok(),
+    }
+}
+
+/// The settings as a change and an administrator read them: a restriction that cannot be read is
+/// left out, and only that one, so that the change that sets it right can be made and said and the
+/// others are still seen.
 fn for_the_log(ai: &Map<String, J>, cfg: &Config) -> Result<AiSettings, String> {
     if let Ok(s) = parsed(ai, cfg) {
         return Ok(s);
     }
     let mut plain = ai.clone();
     for k in RESTRICTIONS {
-        plain.remove(k);
+        if !readable(ai, k) {
+            plain.remove(k);
+        }
     }
     parsed(&plain, cfg)
 }
@@ -574,6 +595,16 @@ impl Change {
             External::Off => "off".to_string(),
             External::Level(n) => format!("level {n}"),
         };
+        // A value that could not be read is said as that, and its change is always said: what
+        // stands in `before` for it is not what was stored.
+        let unreadable = |key: &str| self.unreadable.contains(&key);
+        let was = |key: &str, text: String| {
+            if unreadable(key) {
+                "a value that could not be read".to_string()
+            } else {
+                text
+            }
+        };
         let mut out = Vec::new();
         if before.enabled != after.enabled {
             out.push(format!(
@@ -584,31 +615,31 @@ impl Change {
         if before.model != after.model {
             out.push(format!("model from {} to {}", model(before), model(after)));
         }
-        if before.allowed_groups != after.allowed_groups {
+        if unreadable("allowed_groups") || before.allowed_groups != after.allowed_groups {
             out.push(format!(
                 "who may use AI from {} to {}",
-                who(before),
+                was("allowed_groups", who(before)),
                 who(after)
             ));
         }
-        if before.module_levels != after.module_levels {
+        if unreadable("module_levels") || before.module_levels != after.module_levels {
             out.push(format!(
                 "levels of apps from {} to {}",
-                levels(before),
+                was("module_levels", levels(before)),
                 levels(after)
             ));
         }
-        if before.external != after.external {
+        if unreadable("external_level") || before.external != after.external {
             out.push(format!(
                 "external agents from {} to {}",
-                outside(before),
+                was("external_level", outside(before)),
                 outside(after)
             ));
         }
-        if before.disabled_modules != after.disabled_modules {
+        if unreadable("disabled_modules") || before.disabled_modules != after.disabled_modules {
             out.push(format!(
                 "modules left alone from {} to {}",
-                modules(before),
+                was("disabled_modules", modules(before)),
                 modules(after)
             ));
         }

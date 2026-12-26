@@ -75,7 +75,8 @@ pub struct Rules {
     /// app, the level of external agents for a token. `None`: nothing is added to what the agent's
     /// own groups and the command's approval say ("as each token allows").
     pub level: Option<u8>,
-    /// A lower level for one app (module id). It can only restrict.
+    /// A lower level for one app (module id). It can only restrict: [`FULL`] adds nothing, also
+    /// where there is no level for the whole instance.
     pub app_levels: BTreeMap<String, u8>,
     /// The apps no agent reaches.
     pub apps_off: BTreeSet<String>,
@@ -99,12 +100,13 @@ impl Rules {
         let base = self.level.map_or(Verdict::Apply, |l| verdict(l, effect));
         self.app_levels
             .get(module)
+            .filter(|&&l| l != FULL)
             .map_or(base, |&l| base.meet(verdict(l, effect)))
     }
 
     /// Whether some app is held tighter than the instance.
     pub fn restricts_apps(&self) -> bool {
-        !self.apps_off.is_empty() || !self.app_levels.is_empty()
+        !self.apps_off.is_empty() || self.app_levels.values().any(|&l| l != FULL)
     }
 }
 
