@@ -278,7 +278,7 @@ pub const NO_ACCESS: &str =
     "An administrator has not given your account access to the AI assistant.";
 /// Said to an agent outside the app while they are switched off.
 pub const AGENTS_OFF: &str =
-    "Agents are switched off on this instance (Customize, AI agents, External agents).";
+    "Agents are switched off on this instance (Customize, AI agents, Agents you connect).";
 
 impl AiSettings {
     /// Whether a person who holds `held` may use AI, the assistant and agents of their own.
