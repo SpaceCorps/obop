@@ -401,7 +401,8 @@ export type Reply =
  * `outbound_mail` is queued only by `outbound_mail.send` (docs/spec/mail.md); the server refuses
  * its generated create and import. `equipment_assignment` is written by handing an item out
  * (`equipment_item.assign`) and `equipment_price_change` by correcting a price
- * (`equipment_item.correct_price`); the package refuses one made by hand.
+ * (`equipment_item.correct_price`), `equipment_software_seat` by giving a seat
+ * (`equipment_software_tool.give_seat`); the package refuses one made by hand.
  */
 export const ACTION_ONLY_MODELS: ReadonlySet<string> = new Set([
   "sign_link",
@@ -409,6 +410,7 @@ export const ACTION_ONLY_MODELS: ReadonlySet<string> = new Set([
   "outbound_mail",
   "equipment_assignment",
   "equipment_price_change",
+  "equipment_software_seat",
 ]);
 
 /** Turn off the generic New and Import of the models in `ACTION_ONLY_MODELS`, and remember the right. */
