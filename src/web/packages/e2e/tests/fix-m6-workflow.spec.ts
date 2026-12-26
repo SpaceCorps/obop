@@ -92,13 +92,18 @@ test.describe("a step with no way back (#102)", () => {
         counter_account: income.id,
       });
       const items = await api.run("root", "accounting_move_line.search", {
-        filter: [{ field: "move_id", op: "eq", value: booked.move_id }],
+        filter: [
+          { field: "move_id", op: "eq", value: booked.move_id },
+          { field: "account_id", op: "eq", value: bank.id },
+        ],
       });
       await api.run("root", "accounting_bank_statement_line.update", {
         id: line.id,
         move_line_id: items.rows[0].id,
       });
       await api.run("root", "accounting_bank_statement_line.match", { id: line.id });
+      // Reconciling wants the entry posted.
+      await api.run("root", "accounting_move.post", { id: booked.move_id });
       const get = async () =>
         (await api.run("root", "accounting_bank_statement_line.get", { id: line.id })).state;
       expect(await get()).toBe("matched");

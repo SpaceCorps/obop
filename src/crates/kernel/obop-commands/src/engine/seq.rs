@@ -14,6 +14,7 @@ use crate::Dispatcher;
 use crate::Store;
 use obop_registry::{FieldDef, ModelDef, Reset, SequenceSpec};
 use obop_storage::Fields;
+use obop_values::{Instant, Zones};
 use serde_json::Value as J;
 use std::sync::Arc;
 
@@ -25,6 +26,27 @@ pub(crate) fn counter_key(model: &str, field: &str, spec: &SequenceSpec, c: &Civ
         Reset::Never => format!("{model}.{field}"),
         Reset::Year => format!("{model}.{field}:{:04}", c.year),
         Reset::Month => format!("{model}.{field}:{:04}-{:02}", c.year, c.month),
+    }
+}
+
+/// The year and month a number is taken in: those of the day of `now` in the platform zone
+/// (D72), the same day the server dates the record with. UTC for a unit without zones.
+fn calendar(zones: Option<&Zones>, now: i64) -> Civil {
+    let utc = civil(now);
+    let at = Instant::from_micros(now.saturating_mul(1_000_000));
+    let Some((zones, at)) = zones.zip(at) else {
+        return utc;
+    };
+    let day = zones.today(at);
+    let part = |r: std::ops::Range<usize>| day.get(r).and_then(|s| s.parse::<i64>().ok());
+    match (part(0..4), part(5..7), part(8..10)) {
+        (Some(year), Some(month), Some(day)) => Civil {
+            year,
+            month,
+            day,
+            ..utc
+        },
+        _ => utc,
     }
 }
 
@@ -40,7 +62,7 @@ pub(crate) fn next(
     spec: &SequenceSpec,
     now: i64,
 ) -> R<String> {
-    let c = civil(now);
+    let c = calendar(unit.zones(), now);
     let key = counter_key(model, field.name, spec, &c);
     let (n, exists) = match unit.get(COUNTER, &key)? {
         Some(f) => (counter_value(&f) + 1, true),

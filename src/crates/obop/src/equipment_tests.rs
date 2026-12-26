@@ -8,7 +8,8 @@
 //! - A category starts active; a retired one stays readable and can come back.
 //! - A device category needs an asset threshold, typed by a manager; a subscription category has none,
 //!   because a subscription is never a fixed asset.
-//! - The currency starts as EUR. A manager can change the amount and the currency.
+//! - The currency starts as the instance currency (EUR unless set). A manager can change the
+//!   amount and the currency.
 //! - A user does not see the threshold or its currency.
 //!
 //! The package is not in the bundled catalogue yet, so the tests read its file.
@@ -388,4 +389,23 @@ fn an_import_is_held_to_the_same_rules() {
         {"name": "Mail", "kind": "subscription"},
     ]))
     .unwrap_or_else(|e| panic!("{e}"));
+}
+
+#[test]
+fn a_new_category_takes_the_instance_currency() {
+    let app = app();
+    app.dispatcher.set_currency("SEK").unwrap();
+    let made = ok(
+        &app,
+        &manager(),
+        "equipment_category.create",
+        json!({"name": "Laptop", "kind": "device", "asset_threshold": 2_500_000}),
+    );
+    let got = ok(
+        &app,
+        &manager(),
+        "equipment_category.get",
+        json!({"id": made["id"]}),
+    );
+    assert_eq!(got["currency"], "SEK");
 }

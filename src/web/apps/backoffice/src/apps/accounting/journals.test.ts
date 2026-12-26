@@ -51,16 +51,35 @@ describe("journalCards", () => {
   });
 });
 
-describe("ledgerBalances", () => {
-  it("counts only the entries it is given (posted and reversed), debit minus credit", () => {
-    const out = ledgerBalances(
+describe("journalCards, the entries in the ledger", () => {
+  it("counts a reversed entry with the posted ones, and no draft or cancelled one", () => {
+    const [card] = journalCards(
+      [journals[0]!],
       [
-        g({ account_id: "1200", move_id: "a" }, 1, { "sum:debit": 500, "sum:credit": 0 }),
-        g({ account_id: "1200", move_id: "b" }, 1, { "sum:debit": 0, "sum:credit": 200 }),
-        g({ account_id: "1200", move_id: "draft" }, 1, { "sum:debit": 9999, "sum:credit": 0 }),
+        g({ journal_id: "inv", state: "posted" }, 1, { "sum:total_debit": 1250 }),
+        g({ journal_id: "inv", state: "reversed" }, 1, { "sum:total_debit": 1250 }),
+        g({ journal_id: "inv", state: "draft" }, 1, { "sum:total_debit": 9000 }),
+        g({ journal_id: "inv", state: "cancelled" }, 1, { "sum:total_debit": 7000 }),
       ],
-      new Set(["a", "b"]),
+      [],
+      "EUR",
     );
+    expect(card!.posted).toEqual({ count: 2, sum: 2500 });
+  });
+
+  it("has no balance when the ledger could not be read, not one of zero", () => {
+    const [card] = journalCards([journals[1]!], [], [], "EUR", null);
+    expect(card!.ledgerBalance).toBeNull();
+  });
+});
+
+describe("ledgerBalances", () => {
+  it("is debit minus credit per account", () => {
+    const out = ledgerBalances([
+      g({ account_id: "1200" }, 2, { "sum:debit": 500, "sum:credit": 200 }),
+      g({ account_id: "1940" }, 1, { "sum:debit": 0, "sum:credit": 75 }),
+    ]);
     expect(out.get("1200")).toBe(300);
+    expect(out.get("1940")).toBe(-75);
   });
 });
