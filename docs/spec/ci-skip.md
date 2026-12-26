@@ -66,10 +66,20 @@ pull request it lists the changed files:
           src/web/apps/site/data/builtin/connectors.toml
           LIST
 
-          rust=false
           base="${{ github.event.pull_request.base.sha }}"
+          if ! files=$(git diff --no-renames --name-only "$base"..."${{ github.sha }}"); then
+            echo "git diff failed; assuming Rust is needed"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$files" ]; then
+            echo "No changed files; assuming Rust is needed"
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          rust=false
           while IFS= read -r f; do
-            [ -z "$f" ] && continue
             case "$f" in
               src/web/*)
                 if printf '%s\n' $shared | grep -qxF "$f"; then
@@ -77,7 +87,7 @@ pull request it lists the changed files:
                 fi ;;
               *) rust=true; break ;;
             esac
-          done < <(git diff --name-only "$base"..."${{ github.sha }}")
+          done <<< "$files"
 
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "Rust needed: $rust"
@@ -152,9 +162,11 @@ docs-only or Rust-only PRs.
 ## Risks
 
 1. A new `include_str!` referencing a web file without updating the shared list
-   could hide a Rust failure on a web-only PR. The comment in the job and this
-   document mitigate it; a CI lint that greps for `include_str!("...web/")`
-   could enforce it later.
+   could hide a Rust failure on a web-only PR. To catch this, a lint step in
+   a job that always runs (for example `web` or `lockfiles`) greps Rust files
+   for `include_str!("...web/...")` paths and fails when one is missing from
+   the shared list in the `changes` job. This makes a forgotten entry a CI
+   failure instead of a silent skip.
 
 ## Open questions
 
