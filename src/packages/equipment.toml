@@ -2,7 +2,7 @@
 id = "equipment"
 version = "0.1.2"
 name = "Equipment"
-description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Needs the Human Resources package."
+description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat. Needs the Human Resources package."
 author = "SpaceCorps"
 summary = "Company devices, who holds them, and their categories."
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools and who has a seat. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -1066,3 +1066,268 @@ write_group = "equipment.manager"
   class = "internal"
   kind = "datetime"
   readonly = true
+
+# A tool the company pays for. The seats under it say who uses it.
+[[model]]
+name = "equipment_software_tool"
+description = "Software the company pays for: how many seats are paid for and who uses them"
+read_group = "equipment.user"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{name}"
+  subtitle = "{vendor_id}"
+  list = ["name", "vendor_id", "used_seats", "seats", "free_seats", "state"]
+  quick_create = ["name", "category_id", "seats"]
+  order = "name asc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 3
+
+  [[model.ui.section]]
+  label = "Tool"
+  fields = ["name", "category_id", "vendor_id"]
+
+  [[model.ui.section]]
+  label = "Seats"
+  fields = ["seats", "used_seats", "free_seats"]
+
+  [[model.child]]
+  model = "equipment_software_seat"
+  via = "tool_id"
+  shape = "lines"
+
+  [[model.ui.filter]]
+  label = "Active"
+  where = "state = active"
+
+  [[model.ui.filter]]
+  label = "Unused seats"
+  where = "state = active && free_seats > 0"
+
+  [[model.field]]
+  name = "name"
+  description = "What the tool is called"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "category_id"
+  description = "The subscription category of the tool"
+  class = "none"
+  kind = "ref"
+  to = "equipment_category"
+  required = true
+  ref_filter = "kind = subscription && active = true"
+
+  [[model.field]]
+  name = "vendor_id"
+  description = "The contact the tool is bought from"
+  class = "internal"
+  kind = "ref"
+  to = "party"
+
+  [[model.field]]
+  name = "seats"
+  description = "How many seats are paid for, used or not"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  required = true
+  min = 1
+
+  [[model.field]]
+  name = "used_seats"
+  description = "How many people have a seat now"
+  class = "internal"
+  kind = "number"
+  computed = 'count(equipment_software_seat where state == "active")'
+
+  [[model.field]]
+  name = "free_seats"
+  description = "Seats paid for that nobody has; below zero when more people have a seat than are paid for"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  computed = "seats - count(equipment_software_seat where is_set(open_seat))"
+
+  # Give a seat asks for it, writes it on the seat and then empties it.
+  [[model.field]]
+  name = "employee_id"
+  description = "Who gets the seat"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  group = "equipment.manager"
+  ref_filter = "state != offboarded"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "state"
+  description = "Whether the tool is paid for: active, cancelled"
+  class = "none"
+  kind = "select"
+  options = ["active", "cancelled"]
+
+    [model.field.ui]
+    tones = { active = "ok", cancelled = "neutral" }
+
+  # Without a `from`, so that it stays available: it leads where the tool already is.
+  [[model.action]]
+  name = "give_seat"
+  description = "Give one employee a seat from today"
+  field = "state"
+  to = "active"
+  assert = [
+    { expr = "state == \"active\"", message = "The tool is cancelled: reopen it first." },
+    { expr = "free_seats > 0", message = "Every seat that is paid for is used: end a seat, or raise the number of seats." },
+  ]
+
+    [model.action.ui]
+    primary = true
+    needs = ["employee_id"]
+    confirm = "The seat starts today."
+    done = "The seat is given"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_software_seat"
+    map = { tool_id = "$self.id", employee_id = "$self.employee_id" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { employee_id = "$null" }
+
+  [[model.action]]
+  name = "cancel"
+  description = "Stop paying for the tool; its seats must be ended first"
+  field = "state"
+  from = "active"
+  to = "cancelled"
+  assert = [{ expr = "used_seats == 0", message = "People still have a seat: end their seats first." }]
+
+    [model.action.ui]
+    confirm = "Cancel this tool? Its past seats are kept. This does not cancel it with the vendor."
+    done = "The tool is cancelled"
+
+  [[model.action]]
+  name = "reopen"
+  description = "Pay for a cancelled tool again"
+  field = "state"
+  from = "cancelled"
+  to = "active"
+
+    [model.action.ui]
+    done = "The tool is active again"
+
+# One person's seat in a tool, made by Give a seat. An ended seat stays as it was.
+[[model]]
+name = "equipment_software_seat"
+description = "One employee's seat in a tool, from when to when"
+read_group = "equipment.user"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{employee_id}"
+  subtitle = "{tool_id}"
+  list = ["employee_id", "tool_id", "started_on", "ended_on", "state"]
+  order = "started_on desc"
+  default_view = "list"
+  menu = "reporting"
+
+  [[model.ui.section]]
+  label = "Seat"
+  fields = ["employee_id", "tool_id"]
+
+  [[model.ui.section]]
+  label = "Dates"
+  fields = ["started_on", "ended_on"]
+
+  [model.guard]
+  immutable_when = ["ended"]
+  message = "An ended seat is kept as it was. Give the person a new seat instead."
+
+  [[model.rule]]
+  key = "given_by_the_tool"
+  expr = "is_set(tool_id)"
+  message = "A seat is given with Give a seat on the tool, not by hand"
+
+  [[model.ui.filter]]
+  label = "Active"
+  where = "state = active"
+
+  [[model.field]]
+  name = "employee_id"
+  description = "Who has the seat"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  readonly = true
+
+  [[model.field]]
+  name = "tool_id"
+  description = "The tool the seat is in"
+  class = "none"
+  kind = "ref"
+  to = "equipment_software_tool"
+  readonly = true
+
+  [[model.field]]
+  name = "started_on"
+  description = "The day the seat was given"
+  class = "internal"
+  kind = "date"
+  default = "today"
+  readonly = true
+
+  [[model.field]]
+  name = "ended_on"
+  description = "The day the seat was ended"
+  class = "internal"
+  kind = "date"
+  readonly = true
+
+  # Emptied when the seat ends, so that a person has one open seat in a tool and may get another later.
+  [[model.field]]
+  name = "open_seat"
+  description = "Set while the seat is open"
+  class = "none"
+  group = "equipment.manager"
+  default = "open"
+  readonly = true
+  unique = true
+  unique_with = ["tool_id", "employee_id"]
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "state"
+  description = "Whether the person has the seat: active, ended"
+  class = "none"
+  kind = "select"
+  options = ["active", "ended"]
+
+    [model.field.ui]
+    tones = { active = "ok", ended = "neutral" }
+
+  [[model.action]]
+  name = "end"
+  description = "End the seat today; it becomes free for somebody else"
+  field = "state"
+  from = "active"
+  to = "ended"
+
+    [model.action.ui]
+    confirm = "End this seat today? The record is kept. This does not remove the person in the tool itself."
+    done = "The seat is free"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { ended_on = "$today", open_seat = "$null" }
