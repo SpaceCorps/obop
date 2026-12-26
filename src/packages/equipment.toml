@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.2: a history of who had each item and when, with the condition it came back in. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -206,6 +206,19 @@ write_group = "equipment.manager"
     [model.field.ui]
     hidden = true
 
+  # Return to holder compares it with the holder: another employee means a new handover.
+  [[model.field]]
+  name = "handed_to_id"
+  description = "The employee of the handover the item is out on now"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
   # The next three are asked for by an action, copied to the handover and then reset.
   [[model.field]]
   name = "hour"
@@ -277,7 +290,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { current_assignment_id = "$created.handover", hour = "12:00" }
+    set = { current_assignment_id = "$created.handover", handed_to_id = "$self.holder_id", hour = "12:00" }
 
   [[model.action]]
   name = "take_back"
@@ -300,7 +313,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
   [[model.action]]
   name = "take_back_damaged"
@@ -322,7 +335,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00", return_condition = "$null", damage = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00", return_condition = "$null", damage = "$null" }
 
   [[model.action]]
   name = "send_to_repair"
@@ -348,7 +361,7 @@ write_group = "equipment.manager"
 
   [[model.action]]
   name = "return_to_holder"
-  description = "Give a repaired item back to the employee who held it"
+  description = "Give a repaired item back to its holder, or to another employee as a new handover"
   field = "state"
   from = "in_repair"
   to = "assigned"
@@ -358,9 +371,32 @@ write_group = "equipment.manager"
     [model.action.ui]
     primary = true
     # Asked for, so that the server checks it again: a holder who has left is refused, and the
-    # call may name another.
-    needs = ["holder_id"]
-    done = "The item is back with its holder"
+    # call may name another. The hour counts only then.
+    needs = ["holder_id", "hour"]
+    done = "The item is handed back"
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    when = "holder_id != handed_to_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_assignment"
+    as = "handover"
+    when = "holder_id != handed_to_id"
+    map = { item_id = "$self.id", employee_id = "$self.holder_id", handed_over_on = "$today", handed_over_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "set"
+    when = "holder_id != handed_to_id"
+    set = { current_assignment_id = "$created.handover", handed_to_id = "$self.holder_id" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { hour = "12:00" }
 
   [[model.action]]
   name = "back_to_stock"
@@ -382,7 +418,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
   [[model.action]]
   name = "retire"
@@ -432,7 +468,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
 # Written by the actions of equipment_item. Those actions write as the person who runs them, so the
 # write group is the users' own; the readonly fields, the rule and the guard keep hands off.

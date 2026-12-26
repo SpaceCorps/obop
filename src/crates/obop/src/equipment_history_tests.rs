@@ -6,12 +6,13 @@
 //!   a description. The other two leave the condition to be filled in on the handover.
 //! - Worn or damaged always has a description, good never has one.
 //! - An item does not come back before it was handed over.
-//! - Repair and Return to holder are the same handover: the employee never stopped holding it.
+//! - Repair and Return to holder are the same handover: the employee never stopped holding it. When the
+//!   repaired item goes to somebody else, that handover is closed and a new one starts at the same hour.
 //! - A lost item's handover stays open: that employee had it last.
 //! - Nobody writes, changes or deletes a handover by hand, except its condition, the damage and its note.
 
 use crate::app::App;
-use obop_commands::{ADMIN_GROUP, Principal, Surface, Value, Vault};
+use obop_commands::{ADMIN_GROUP, CallError, Principal, Surface, Value, Vault};
 use obop_pkg::{Bundled, Marketplace};
 use serde_json::{Value as J, json};
 
@@ -377,6 +378,105 @@ fn a_repair_and_the_return_are_still_the_same_handover() {
 }
 
 #[test]
+fn a_repaired_item_that_goes_to_somebody_else_is_a_new_handover() {
+    for ann_left in [true, false] {
+        let (app, id, ann) = assigned_to_ann();
+        let bob = employee(&app, "Bob");
+        act(&app, "pick_up_for_repair", &id);
+        if ann_left {
+            ok(&app, &admin(), "hr_employee.offboard", json!({"id": ann}));
+        }
+        let input = json!({"id": id, "holder_id": bob, "hour": "15:00"});
+        ok(&app, &user(), "equipment_item.return_to_holder", input);
+
+        let of = |who: &J| -> J {
+            let all = history(&app);
+            assert_eq!(all.len(), 2, "{all:?}");
+            all.into_iter().find(|h| h["employee_id"] == *who).unwrap()
+        };
+        assert!(is_day(&of(&ann)["returned_on"]), "Ann's is still open");
+        assert_eq!(of(&ann)["returned_hour"], "15:00");
+        assert_eq!(of(&bob)["handed_over_hour"], "15:00");
+        assert!(is_day(&of(&bob)["handed_over_on"]));
+        assert_eq!(of(&bob)["returned_on"], J::Null);
+        let item = ok(&app, &user(), "equipment_item.get", json!({"id": id}));
+        assert_eq!(item["current_assignment_id"], of(&bob)["id"]);
+        assert_eq!(item["hour"], "12:00");
+
+        // Bob's own repair stays one handover, and his return closes his, not Ann's.
+        let anns = of(&ann);
+        act(&app, "pick_up_for_repair", &id);
+        let input = json!({"id": id, "holder_id": bob});
+        ok(&app, &user(), "equipment_item.return_to_holder", input);
+        let input = json!({"id": id, "hour": "16:00"});
+        ok(&app, &user(), "equipment_item.take_back", input);
+        assert_eq!(of(&bob)["returned_hour"], "16:00");
+        assert_eq!(of(&ann), anns);
+    }
+}
+
+#[test]
+fn an_item_repaired_from_stock_can_go_straight_to_an_employee() {
+    let (app, id, ann) = laptop_and_ann();
+    act(&app, "send_to_repair", &id);
+    let input = json!({"id": id, "holder_id": ann});
+    ok(&app, &user(), "equipment_item.return_to_holder", input);
+    assert_eq!(only(&app)["employee_id"], ann);
+    act(&app, "take_back", &id);
+    assert!(is_day(&only(&app)["returned_on"]));
+}
+
+/// Whether the holder changes says who the holder is, which agents see masked: obop lets an agent only
+/// propose the action. Back to stock and Assign stay open to it.
+#[test]
+fn an_agent_only_proposes_to_give_a_repaired_item_back() {
+    for to_bob in [true, false] {
+        let (app, id, ann) = assigned_to_ann();
+        let bob = employee(&app, "Bob");
+        let to = if to_bob { &bob } else { &ann };
+        act(&app, "pick_up_for_repair", &id);
+        let agent = Principal::agent("bot", &[USER_GROUP], &[USER_GROUP]);
+        let input = json!({"id": id, "holder_id": to});
+        let r = app.dispatcher.call(
+            Surface::Mcp,
+            &agent,
+            &mut Vault::new(),
+            "equipment_item.return_to_holder",
+            &Value::from_json(&input),
+        );
+        let Err(CallError::ApprovalRequired { plan_id }) = r else {
+            panic!("{r:?}");
+        };
+        assert_eq!(only(&app)["returned_on"], J::Null);
+        app.dispatcher
+            .approve(&manager(), &mut Vault::new(), &plan_id)
+            .unwrap_or_else(|e| panic!("{e:?}"));
+        let open: Vec<J> = history(&app)
+            .into_iter()
+            .filter(|h| h["returned_on"] == J::Null)
+            .collect();
+        assert_eq!(open.len(), 1, "{open:?}");
+        assert_eq!(open[0]["employee_id"], *to);
+        assert_eq!(history(&app).len(), if to_bob { 2 } else { 1 });
+    }
+}
+
+#[test]
+fn a_repaired_item_does_not_change_hands_before_it_was_handed_over() {
+    let (app, id, ann) = laptop_and_ann();
+    let bob = employee(&app, "Bob");
+    let input = json!({"id": id, "holder_id": ann, "hour": "15:00"});
+    ok(&app, &user(), "equipment_item.assign", input);
+    act(&app, "pick_up_for_repair", &id);
+    let input = json!({"id": id, "holder_id": bob, "hour": "14:00"});
+    refused(&app, &user(), "equipment_item.return_to_holder", input);
+    let item = ok(&app, &user(), "equipment_item.get", json!({"id": id}));
+    assert_eq!(item["state"], "in_repair");
+    assert_eq!(item["holder_id"], ann);
+    assert_eq!(only(&app)["returned_on"], J::Null);
+}
+
+#[test]
 fn a_repaired_item_put_in_stock_closes_the_handover() {
     let (app, id, _) = assigned_to_ann();
     act(&app, "pick_up_for_repair", &id);
@@ -539,6 +639,27 @@ fn the_link_to_the_open_handover_is_not_typed() {
         "equipment_item.update",
         json!({"id": id, "current_assignment_id": h}),
     );
+}
+
+#[test]
+fn who_the_open_handover_is_with_is_not_typed() {
+    let (app, id, ann) = assigned_to_ann();
+    let bob = employee(&app, "Bob");
+    for p in [manager(), admin()] {
+        for to in [&bob, &J::Null] {
+            let input = json!({"id": id, "handed_to_id": to});
+            refused(&app, &p, "equipment_item.update", input);
+        }
+    }
+    // Sent with the action it is not read: Bob still gets a handover of his own.
+    act(&app, "pick_up_for_repair", &id);
+    let input = json!({"id": id, "holder_id": bob, "handed_to_id": bob});
+    ok(&app, &user(), "equipment_item.return_to_holder", input);
+    let all = history(&app);
+    assert_eq!(all.len(), 2, "{all:?}");
+    let open = all.iter().find(|h| h["returned_on"] == J::Null).unwrap();
+    assert_eq!(open["employee_id"], bob);
+    assert!(all.iter().any(|h| h["employee_id"] == ann));
 }
 
 #[test]
