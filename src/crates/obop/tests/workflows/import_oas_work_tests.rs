@@ -514,6 +514,187 @@ fn a_later_run_fills_in_what_an_earlier_import_left_off_its_invoices() {
     assert!(!rep.to_string().contains("freed from"), "{rep}");
 }
 
+fn run(f: &Fix, command: &str, input: J) -> J {
+    f.app
+        .dispatcher
+        .call(
+            Surface::Cli,
+            &admin(),
+            &mut Vault::new(),
+            command,
+            &Value::from_json(&input),
+        )
+        .unwrap_or_else(|e| panic!("{command}: {e:?}"))
+        .value
+        .to_json()
+}
+
+#[test]
+fn bank_matching_never_offers_an_imported_credit_note() {
+    let f = work_fix();
+    ok(import(f.destination(), &admin(), &f.oas, &post(&f)));
+    let inv = recs(&f.app, "invoice");
+    let k1 = by(&inv, "number", "K1").0.clone();
+    let moves = recs(&f.app, "accounting_move");
+    let a3 = by(&moves, "reference", "A3").0.clone();
+    // What K1's entry debits is what a payment of it would have to equal.
+    let amount: i64 = recs(&f.app, "accounting_move_line")
+        .iter()
+        .filter(|(_, l)| l["move_id"] == a3.as_str())
+        .map(|(_, l)| l["debit"].as_i64().unwrap())
+        .sum();
+    assert!(amount > 0);
+    let accounts = recs(&f.app, "accounting_account");
+    let bank = by(&accounts, "code", "1001").0.clone();
+    let journal = run(
+        &f,
+        "accounting_journal.create",
+        json!({"name": "Bank", "code": "BANK", "kind": "bank", "default_account_id": bank}),
+    )["id"]
+        .clone();
+    let line = run(
+        &f,
+        "accounting_bank_statement_line.create",
+        json!({"journal_id": journal, "date": "2025-08-01", "label": "Payment K1",
+               "amount": amount, "state": "unmatched"}),
+    )["id"]
+        .clone();
+    let suggested = run(&f, "bank_matching.suggest", json!({}));
+    assert!(
+        !suggested.to_string().contains(&k1),
+        "the credit note is offered: {suggested}"
+    );
+    let answer = f.app.dispatcher.call(
+        Surface::Cli,
+        &admin(),
+        &mut Vault::new(),
+        "bank_matching.book",
+        &Value::from_json(&json!({"bank_line": line, "invoice": "K1", "dry_run": true})),
+    );
+    let Err(refused) = answer else {
+        panic!("a credit note is not paid by money in");
+    };
+    assert!(
+        format!("{refused:?}").contains("credit note"),
+        "{refused:?}"
+    );
+}
+
+/// The credit link that obop made of the invoice record `original`: its id is that of the original.
+fn own_credit(f: &Fix, original: &str) -> Rec {
+    recs(&f.app, "invoice_credit")
+        .into_iter()
+        .find(|(id, l)| id == original && l["original_id"] == original)
+        .unwrap_or_else(|| panic!("no credit made in obop of {original}"))
+}
+
+#[test]
+fn a_credit_in_the_file_does_not_come_on_top_of_one_made_in_obop() {
+    for posted in [false, true] {
+        let f = work_fix();
+        let c = Connection::open(&f.oas).unwrap();
+        // K1 is not issued yet at the first run.
+        c.execute_batch(
+            "DELETE FROM invoice_credit WHERE credit_id = 3;
+             CREATE TABLE later AS SELECT * FROM invoice WHERE id = 3;
+             DELETE FROM invoice WHERE id = 3;",
+        )
+        .unwrap();
+        ok(import(f.destination(), &admin(), &f.oas, &post(&f)));
+        let f1 = by(&recs(&f.app, "invoice"), "number", "F1").0.clone();
+        run(&f, "invoice_credit.create", json!({"invoice": "F1"}));
+        let (_, own) = own_credit(&f, &f1);
+        if posted {
+            run(&f, "invoice.post", json!({"id": own["credit_invoice_id"]}));
+            run(&f, "accounting_move.post", json!({"id": own["move_id"]}));
+        }
+        let moves = recs(&f.app, "accounting_move");
+        let a2 = by(&moves, "reference", "A2").0.clone();
+        let marks = |f: &Fix| {
+            let mut v: Vec<(String, J)> = recs(&f.app, "accounting_move_line")
+                .into_iter()
+                .filter(|(_, l)| l["move_id"] == a2.as_str())
+                .map(|(id, l)| (id, l["credited_by_line_id"].clone()))
+                .collect();
+            v.sort_by(|a, b| a.0.cmp(&b.0));
+            v
+        };
+        let taken = marks(&f);
+        c.execute_batch(
+            "INSERT INTO invoice SELECT * FROM later; INSERT INTO invoice_credit VALUES (3, 1);",
+        )
+        .unwrap();
+        if posted {
+            // A posted credit note cannot be cancelled: said, and imported.
+            let text = ok(import(f.destination(), &later(), &f.oas, &post(&f))).to_string();
+            assert!(text.contains("the sale is taken back twice"), "{text}");
+            assert_eq!(marks(&f), taken, "obop's credit keeps its items");
+            continue;
+        }
+        let before = work_counts(&f);
+        let p = problems(import(f.destination(), &later(), &f.oas, &post(&f)));
+        assert!(p.contains("obop has credited F1 itself"), "{p}");
+        assert_eq!(work_counts(&f), before, "nothing written");
+        run(
+            &f,
+            "invoice.cancel",
+            json!({"id": own["credit_invoice_id"]}),
+        );
+        ok(import(f.destination(), &later(), &f.oas, &post(&f)));
+        assert_eq!(recs(&f.app, "invoice_credit").len(), 1);
+        offset(&f, "A2", "A3");
+    }
+}
+
+#[test]
+fn time_freed_by_a_credit_made_in_obop_is_not_billed_again_by_a_rerun() {
+    let f = work_fix();
+    ok(import(f.destination(), &admin(), &f.oas, &post(&f)));
+    let f2 = by(&recs(&f.app, "invoice"), "number", "F2").0.clone();
+    assert_eq!(recs(&f.app, "time_billing").len(), 2);
+    let accounts = recs(&f.app, "accounting_account");
+    let vat = by(&accounts, "code", "2002").0.clone();
+    run(
+        &f,
+        "accounting_tax.create",
+        json!({"name": "Test tax", "rate_bp": 2500, "scope": "sales", "tax_account_id": vat}),
+    );
+    run(
+        &f,
+        "invoice_posting.create_move",
+        json!({"invoice": "F2", "journal": "A", "receivable_account": "1002",
+               "revenue_account": "3001", "tax": "Test tax", "date": "2025-07-31"}),
+    );
+    run(&f, "invoice_credit.create", json!({"invoice": "F2"}));
+    assert!(recs(&f.app, "time_billing").is_empty());
+    // With and without --post: the time stays free.
+    for o in [post(&f), opts(&f.docs)] {
+        let text = ok(import(f.destination(), &later(), &f.oas, &o)).to_string();
+        assert!(recs(&f.app, "time_billing").is_empty(), "{text}");
+        assert!(
+            text.contains("2 time entries of an invoice that was credited in obop"),
+            "{text}"
+        );
+    }
+    // Billed anew, the link stays where the user put it.
+    let bill = run(
+        &f,
+        "time_billing.create_invoice",
+        json!({"project": "Platform", "from": "2025-07-01", "to": "2025-07-31"}),
+    );
+    assert_eq!(bill["entries"], 1);
+    let billed = recs(&f.app, "time_billing");
+    let text = ok(import(
+        f.destination(),
+        &Principal::user("root-third", &[ADMIN_GROUP]),
+        &f.oas,
+        &post(&f),
+    ))
+    .to_string();
+    assert_eq!(recs(&f.app, "time_billing"), billed, "{text}");
+    assert_ne!(billed[0].1["invoice_id"], J::from(f2.as_str()));
+}
+
 fn patch(v: J) -> serde_json::Map<String, J> {
     v.as_object().unwrap().clone()
 }
