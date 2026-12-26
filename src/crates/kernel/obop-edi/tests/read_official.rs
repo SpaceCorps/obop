@@ -83,19 +83,25 @@ fn totals_hold(name: &str, inv: &EInvoice) {
         t.with_vat,
         "{name}: BR-CO-15 total with VAT"
     );
-    // The XRechnung extension adds third-party payments (BG-DEX-09) to the amount due and
-    // replaces BR-CO-16 with BR-DEX-09; the reader does not read extension terms.
-    if inv.specification.contains(XRECHNUNG_EXTENSION) {
-        return;
-    }
+    // The XRechnung extension adds third-party payments (BT-DEX-002) to the amount due and
+    // replaces BR-CO-16 with BR-DEX-09. Other files have none.
+    assert!(
+        t.third_party_payments.is_empty() || inv.specification.contains(XRECHNUNG_EXTENSION),
+        "{name}: third-party payments outside the extension"
+    );
     assert_eq!(
         t.with_vat
             .checked_sub(or_zero(t.prepaid))
             .unwrap()
             .checked_add(or_zero(t.rounding))
+            .unwrap()
+            .checked_add(sum(t
+                .third_party_payments
+                .iter()
+                .map(|p| p.amount.expect("BR-DEX-11"))))
             .unwrap(),
         t.due_payable,
-        "{name}: BR-CO-16 amount due"
+        "{name}: BR-CO-16 or BR-DEX-09 amount due"
     );
 }
 
