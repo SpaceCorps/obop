@@ -1,7 +1,7 @@
 [labels.fi.module]
 name = "Varastonhallinta"
-description = "Varastot, varastopaikat, varastosaldot ja varastosiirrot. Siirron vahvistaminen vähentää määrän lähtöpaikan saldosta ja lisää sen kohdepaikan saldoon yhdellä kertaa; puuttuva saldorivi luodaan. Yksi rivi per tuote, paikka ja erä; negatiiviset määrät sallitaan. Määrä muuttuu vain siirroilla; valmiit ja perutut siirrot lukitaan. Rivin tuote ja paikka ovat kiinteät."
-summary = "Varastot, varastopaikat, varastosaldot ja varastosiirrot."
+description = "Varastot, varastopaikat, varastosaldot ja varastotapahtumat. Tapahtuman vahvistaminen vähentää määrän lähtöpaikan saldosta ja lisää sen kohdepaikan saldoon yhdellä kertaa; puuttuva saldorivi luodaan. Jokaisella tuotteella, varastopaikalla ja erällä on yksi rivi, ja sen määrä muuttuu vain tapahtumilla. Negatiivinen saldo sallitaan. Valmista tai peruutettua tapahtumaa ei voi muuttaa."
+summary = "Varastot, varastopaikat, varastosaldot ja varastotapahtumat."
 
 [labels.fi.model.inventory_warehouse]
 name = "Varasto"
@@ -14,7 +14,7 @@ description = "Varaston nimi"
 
 [labels.fi.model.inventory_warehouse.field.code]
 label = "Koodi"
-description = "Asiakirjoihin tulostettava lyhyt koodi, esimerkiksi VARASTO1"
+description = "Asiakirjoihin tulostettava lyhyt koodi, esimerkiksi V1"
 
 [labels.fi.model.inventory_warehouse.field.address]
 label = "Osoite"
@@ -25,9 +25,9 @@ label = "Aktiivinen"
 description = "Onko varasto käytössä"
 
 [labels.fi.model.inventory_location]
-name = "Sijainti"
-plural = "Sijainnit"
-description = "Varaston sisäinen paikka, jossa tavaraa voi olla"
+name = "Varastopaikka"
+plural = "Varastopaikat"
+description = "Varaston sisäinen paikka, jossa tavaraa säilytetään"
 
 [labels.fi.model.inventory_location.field.name]
 label = "Nimi"
@@ -35,18 +35,18 @@ description = "Varastopaikan nimi, esimerkiksi Hylly A3"
 
 [labels.fi.model.inventory_location.field.warehouse_id]
 label = "Varasto"
-description = "Varasto, johon paikka kuuluu"
+description = "Varasto, johon varastopaikka kuuluu"
 
 [labels.fi.model.inventory_location.field.kind]
-label = "Laji"
-description = "Paikan käyttötarkoitus: sisäinen, vastaanotto, lähetys, kuljetus, romutus"
+label = "Tyyppi"
+description = "Mihin varastopaikkaa käytetään: sisäinen, vastaanotto, lähettämö, kuljetus, hävikki"
 
 [labels.fi.model.inventory_location.field.kind.options]
 internal = "Sisäinen"
 receiving = "Vastaanotto"
-shipping = "Lähetys"
+shipping = "Lähettämö"
 transit = "Kuljetus"
-scrap = "Romutus"
+scrap = "Hävikki"
 
 [labels.fi.model.inventory_location.field.active]
 label = "Aktiivinen"
@@ -58,63 +58,63 @@ plural = "Varastosaldot"
 description = "Yhden tuotteen määrä yhdessä varastopaikassa"
 
 [labels.fi.model.inventory_item.guard]
-message = "Varastonimike säilyttää tuotteensa, sijaintinsa ja eränsä. Siirrä varastoa muuttaaksesi sen paikkaa."
+message = "Varastosaldon tuotetta, varastopaikkaa ja erää ei voi vaihtaa. Jos tavaran paikka muuttuu, tee varastosiirto."
 
 [labels.fi.model.inventory_item.field.product_id]
 label = "Tuote"
-description = "Varastoitu tuote; yksi rivi per tuote, paikka ja erä"
+description = "Varastossa oleva tuote; yksi rivi tuotetta, varastopaikkaa ja erää kohti"
 
 [labels.fi.model.inventory_item.field.location_id]
-label = "Sijainti"
+label = "Varastopaikka"
 description = "Missä tuotetta säilytetään"
 
 [labels.fi.model.inventory_item.field.quantity]
-label = "Määrä"
-description = "Käsillä olevat yksiköt; muuttuu vain vahvistetuilla varastosiirroilla"
+label = "Varastossa"
+description = "Varastossa oleva määrä; muuttuu vain vahvistetuilla varastotapahtumilla"
 
 [labels.fi.model.inventory_item.field.reorder_level]
 label = "Tilauspiste"
-description = "Määrä, jolla tai jonka alle mentäessä tuotetta pitää täydentää"
+description = "Määrä, johon saldon laskiessa tuotetta pitää tilata lisää"
 
 [labels.fi.model.inventory_item.field.lot]
 label = "Erä"
-description = "Erän tai eränumero, jos sitä seurataan"
+description = "Eränumero, jos tuotetta seurataan erittäin"
 
 [labels.fi.model.inventory_move]
-name = "Varastosiirto"
-plural = "Varastosiirrot"
-description = "Tuotteen siirto varastopaikkojen välillä tai yritykseen tai sieltä pois"
+name = "Varastotapahtuma"
+plural = "Varastotapahtumat"
+description = "Tuotteen siirtyminen varastopaikasta toiseen, varastoon tai sieltä pois"
 
 [labels.fi.model.inventory_move.guard]
-message = "Valmista tai peruttua siirtoa ei voi muuttaa. Tee uusi siirto korjataksesi varaston."
+message = "Valmista tai peruutettua varastotapahtumaa ei voi muuttaa. Korjaa saldo uudella tapahtumalla."
 
 [labels.fi.model.inventory_move.field.reference]
 label = "Viite"
-description = "Siirron numero, esimerkiksi MV-00042, annetaan siirtoa luotaessa"
+description = "Tapahtuman numero, esimerkiksi MV-00042; annetaan tapahtumaa luotaessa"
 
 [labels.fi.model.inventory_move.field.product_id]
 label = "Tuote"
 description = "Siirretty tuote"
 
 [labels.fi.model.inventory_move.field.from_location_id]
-label = "Lähtösijainti"
-description = "Mistä tuote lähtee; tyhjä toimittajalta tulevassa vastaanotossa"
+label = "Mistä"
+description = "Mistä tuote lähtee; tyhjä, kun tavara tulee toimittajalta"
 
 [labels.fi.model.inventory_move.field.to_location_id]
-label = "Kohdesijainti"
-description = "Minne tuote saapuu; tyhjä asiakkaalle menevässä toimituksessa tai romutuksessa"
+label = "Mihin"
+description = "Mihin tuote saapuu; tyhjä, kun tavara lähtee asiakkaalle tai hävikkiin"
 
 [labels.fi.model.inventory_move.field.quantity]
 label = "Määrä"
-description = "Siirretyt yksiköt"
+description = "Siirtyvä määrä"
 
 [labels.fi.model.inventory_move.field.scheduled_on]
-label = "Ajoitettu päivä"
-description = "Päivä, jolle siirto on suunniteltu (YYYY-MM-DD)"
+label = "Suunniteltu päivä"
+description = "Päivä, jolle tapahtuma on suunniteltu (VVVV-KK-PP)"
 
 [labels.fi.model.inventory_move.field.state]
 label = "Tila"
-description = "Siirron tila: luonnos, valmis, peruutettu"
+description = "Tapahtuman tila: luonnos, valmis, peruutettu"
 
 [labels.fi.model.inventory_move.field.state.options]
 draft = "Luonnos"
@@ -123,39 +123,39 @@ cancelled = "Peruutettu"
 
 [labels.fi.model.inventory_move.action.validate]
 label = "Vahvista"
-description = "Vahvista, että tavara todella siirtyi: määrä poistuu lähtörivistä ja saapuu kohderiville (vain varastonhoitajat); valmista siirtoa ei voi perua"
-confirm = "Vahvistetaanko tämä siirto? Varasto muuttuu heti, eikä valmista siirtoa voi perua."
-done = "Varasto päivitetty"
+description = "Vahvista, että tavara todella siirtyi: määrä vähenee lähtöpaikan saldosta ja lisätään kohdepaikan saldoon (vain varaston pääkäyttäjä); valmista tapahtumaa ei voi kumota"
+confirm = "Vahvistetaanko tämä varastotapahtuma? Saldo muuttuu heti, eikä valmista tapahtumaa voi kumota."
+done = "Saldo päivitetty"
 
 [labels.fi.model.inventory_move.action.cancel]
 label = "Peruuta"
-description = "Peruuta luonnossiirto"
-confirm = "Perutaanko tämä siirto?"
-done = "Siirto peruttu"
+description = "Peruuta varastotapahtuman luonnos"
+confirm = "Peruutetaanko tämä varastotapahtuma?"
+done = "Varastotapahtuma peruutettu"
 
 [labels.fi.model.inventory_item.field.below_reorder]
-description = "Tarvitseeko rivi huomiota: määrä on alle nollan tai tilauspisteessä tai sen alla"
+description = "Tarvitseeko saldo huomiota: se on alle nollan, tilauspisteessä tai sen alle"
 label = "Vähissä"
 
 [labels.fi.model.inventory_move.field.kind]
 label = "Tyyppi"
-description = "Mitä siirto on: vastaanotto toimittajalta, toimitus asiakkaalle, sisäinen siirto, hävikki, inventaarion jälkeinen korjaus tai tuotanto (käytetyt komponentit ja valmistetut tuotteet)"
+description = "Mikä tapahtuma on: vastaanotto toimittajalta, toimitus asiakkaalle, sisäinen siirto, hävikki, inventointikorjaus tai tuotanto (käytetyt komponentit ja valmistetut tuotteet)"
 
 [labels.fi.model.inventory_move.field.kind.options]
 receipt = "Vastaanotto"
 delivery = "Toimitus"
-internal = "Sisäinen"
+internal = "Sisäinen siirto"
 scrap = "Hävikki"
-adjustment = "Inventaariokorjaus"
+adjustment = "Inventointi"
 production = "Tuotanto"
 
 [labels.fi.model.inventory_move.field.origin]
 label = "Lähdeasiakirja"
-description = "Asiakirja, josta siirto on peräisin, esimerkiksi ostotilauksen numero kuten PO-00042 tai valmistustilaus"
+description = "Asiakirja, josta tapahtuma on peräisin, esimerkiksi ostotilauksen numero PO-00042 tai valmistustilaus"
 
 [labels.fi.model.inventory_move.field.lot]
 label = "Erä"
-description = "Siirretty erä, kun tuotetta seurataan erinä; vahvistus muuttaa tämän erän varastonimikettä (luodaan, jos puuttuu)"
+description = "Siirtyvä erä, kun tuotetta seurataan erittäin; vahvistaminen muuttaa tämän erän saldoa (saldorivi luodaan, jos se puuttuu)"
 
 [labels.fi.model.inventory_item.filter.low_stock]
 label = "Vähissä"
@@ -164,7 +164,7 @@ label = "Vähissä"
 label = "Varastossa"
 
 [labels.fi.model.inventory_move.filter.to_do]
-label = "Tehtävänä"
+label = "Tekemättä"
 
 [labels.fi.model.inventory_move.filter.receipts]
 label = "Vastaanotot"
@@ -173,10 +173,10 @@ label = "Vastaanotot"
 label = "Toimitukset"
 
 [labels.fi.model.inventory_move.filter.stock_counts]
-label = "Inventaariot"
+label = "Inventoinnit"
 
 [labels.fi.model.inventory_move.filter.scrap]
-label = "Romutukset"
+label = "Hävikki"
 
 [labels.fi.model.inventory_move.filter.late]
 label = "Myöhässä"

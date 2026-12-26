@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 mod accounts;
 mod addr;
+pub mod apart;
 pub mod blobs;
 mod brand;
 pub mod community;
@@ -37,6 +38,7 @@ pub mod ops;
 pub(crate) mod passkeys;
 pub mod passthrough;
 pub mod payments;
+pub mod plane_counts;
 pub mod public;
 pub mod public_urls;
 pub mod routes;
@@ -56,6 +58,7 @@ mod auth_platform_login_tests;
 mod error_tests;
 #[cfg(test)]
 mod passthrough_tests;
+mod platform_account;
 pub mod platform_billing;
 pub mod platform_google;
 #[cfg(test)]
@@ -416,8 +419,26 @@ tokio::task_local! {
 /// it, are handed to the request here (and a fault of an earlier part is handed to this one, so
 /// that it, too, changes nothing). The layer `ops::storage_faults` decides the answer.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (out, outcome) = tokio::task::spawn_blocking(in_scope(f))
+        .await
+        .expect("handler panicked");
+    note_outcome(outcome);
+    out
+}
+
+/// As [`blocking`], for a command that spends its time waiting for something outside obop
+/// (`Dispatcher::waits_outside`): it gets a thread of its own ([`apart`]), so however many of them
+/// wait, the pool that answers the ordinary requests keeps its threads (D118).
+async fn blocking_apart<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (out, outcome) = apart::run(in_scope(f)).await;
+    note_outcome(outcome);
+    out
+}
+
+/// `f` as a request scope of `obop_storage::fault` on the thread that runs it.
+fn in_scope<T>(f: impl FnOnce() -> T) -> impl FnOnce() -> (T, obop_storage::fault::Outcome) {
     let earlier = FAULT.try_with(std::cell::Cell::get).unwrap_or_default();
-    let (out, outcome) = tokio::task::spawn_blocking(move || {
+    move || {
         /// Leaves the scope also when the handler panics: the thread goes back to the pool.
         struct Leave;
         impl Drop for Leave {
@@ -429,9 +450,11 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         obop_storage::fault::begin_request(earlier);
         let out = f();
         (out, obop_storage::fault::end_request())
-    })
-    .await
-    .expect("handler panicked");
+    }
+}
+
+/// Hand what a blocking part did to the store to the request it belongs to.
+fn note_outcome(outcome: obop_storage::fault::Outcome) {
     let _ = FAULT.try_with(|c| {
         let mut now = c.get();
         if now.fault.is_none() {
@@ -441,7 +464,6 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
         now.partial |= outcome.partial;
         c.set(now);
     });
-    out
 }
 
 /// The REST routes under `/api`, without any static or public fallback. `not_found` is what the
@@ -700,17 +722,22 @@ fn spa_with_json_api_404(dir: &str, state: &HttpState) -> Router {
     })
 }
 
-async fn login(State(s): Shared, Json(body): Json<J>) -> Response {
-    blocking(move || login_blocking(s, body)).await
+async fn login(
+    State(s): Shared,
+    parts: axum::http::request::Parts,
+    Json(body): Json<J>,
+) -> Response {
+    let source = sso::source_of(&s, &parts);
+    blocking(move || login_blocking(s, &source, body)).await
 }
 
-fn login_blocking(s: Arc<HttpState>, body: J) -> Response {
+fn login_blocking(s: Arc<HttpState>, source: &str, body: J) -> Response {
     let (u, p) = (
         body["username"].as_str().unwrap_or(""),
         body["password"].as_str().unwrap_or(""),
     );
     s.shared.maybe_purge();
-    match s.auth.login_step(u, p) {
+    match s.auth.login_step_from(source, u, p) {
         Ok(out) => mfa::outcome(Some(&*s.auth), out),
         Err(e) if e.contains("too many") => {
             (StatusCode::TOO_MANY_REQUESTS, Json(json!({"error": e}))).into_response()
@@ -883,6 +910,9 @@ async fn call(
     let lang = request_language(&uri, &h);
     if command == "search" && stream::wanted(&h) {
         return stream::search(s, h, lang, model, body).await;
+    }
+    if s.dispatcher.waits_outside(&format!("{model}.{command}")) {
+        return blocking_apart(move || call_blocking(s, h, lang, model, command, body)).await;
     }
     blocking(move || call_blocking(s, h, lang, model, command, body)).await
 }
@@ -1199,6 +1229,12 @@ pub async fn serve_on(
 /// What the control-plane routes need from the platform (implemented by `obop-platform`).
 pub trait PlatformApi: Send + Sync {
     fn signup(&self, email: &str, password: &str) -> Result<String, String>;
+    /// [`PlatformApi::signup`] from the client at network address `source` (an IPv6 address by
+    /// its /64; empty when the call did not come over a socket), which the accounts limit as they
+    /// do a sign-in: a sign-up costs password hashes.
+    fn signup_from(&self, _source: &str, email: &str, password: &str) -> Result<String, String> {
+        self.signup(email, password)
+    }
     /// Whether the address of a client is read from the header of a proxy in front of the
     /// control plane (`--trust-proxy`), as for every other limit (`addr::client_address`).
     fn trust_proxy(&self) -> bool {
@@ -1224,6 +1260,17 @@ pub trait PlatformApi: Send + Sync {
                 mfa_enrolment_required: false,
                 password_change_required: false,
             })
+    }
+    /// [`PlatformApi::login_step`] from the client at network address `source` (an IPv6 address
+    /// by its /64; empty when the call did not come over a socket), which the accounts limit as
+    /// they do for an instance.
+    fn login_step_from(
+        &self,
+        _source: &str,
+        email: &str,
+        password: &str,
+    ) -> Result<obop_commands::LoginOutcome, String> {
+        self.login_step(email, password)
     }
     /// The authenticator behind the accounts, for the optional two-factor routes (D53).
     fn authenticator(&self) -> Option<Arc<dyn Authenticator>> {
@@ -1282,6 +1329,40 @@ pub trait PlatformApi: Send + Sync {
     ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
         Err(obop_commands::MfaError::NotFound)
     }
+    /// Begin the round trip to Google that proves once more who a signed-in person is
+    /// (`platform_google::p_confirm`).
+    fn google_confirm_start(
+        &self,
+        _client: &str,
+    ) -> Result<platform_google::GoogleStart, platform_google::GoogleStartError> {
+        Err(platform_google::GoogleStartError::NotOffered)
+    }
+    // ---- the end of an account (`platform_account`) -------------------------------------------
+    /// Delete the account of the signed-in person with everything it has, for good: with its
+    /// password, and its second factor when it has one. The answer is how many of its instances
+    /// have to be taken down first (none: the account is gone).
+    fn delete_account(
+        &self,
+        _token: &str,
+        _password: &str,
+        _code: Option<&str>,
+        _recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        Err(obop_commands::MfaError::NotFound)
+    }
+    /// The same for an account with no password: `proof` is the code that a round trip begun with
+    /// `google_confirm_start` ended in, `binder` the cookie of the browser that made it.
+    fn delete_account_with_google(
+        &self,
+        _token: &str,
+        _client: &str,
+        _proof: &str,
+        _binder: &str,
+        _code: Option<&str>,
+        _recovery: Option<&str>,
+    ) -> Result<usize, obop_commands::MfaError> {
+        Err(obop_commands::MfaError::NotFound)
+    }
     /// The hosted plans (D110). Public.
     fn plans(&self) -> Result<J, String> {
         Err("this control plane has no plans".into())
@@ -1302,8 +1383,19 @@ pub trait PlatformApi: Send + Sync {
     fn billing_portal(&self, _token: &str, _id: &str) -> Result<J, String> {
         Err("billing is not set up".into())
     }
+    /// The instance, and in `pay_url` the page of Stripe's where what it waits for is paid now
+    /// (null when nothing is to be paid).
+    fn pay(&self, _token: &str, _id: &str) -> Result<J, String> {
+        Err("billing is not set up".into())
+    }
+    /// The instance after the change, and `pay_url` as in `pay` when the change waits for a
+    /// payment that needs the person.
     fn change_plan(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
         Err("plans are not set up".into())
+    }
+    /// A payment page that turns a free trial into the plan in place: `{checkout_url}`.
+    fn subscribe(&self, _token: &str, _id: &str, _plan: &str) -> Result<J, String> {
+        Err("billing is not set up".into())
     }
     fn ai_usage(&self, _token: &str, _id: &str) -> Result<J, String> {
         Err("AI is not set up".into())
@@ -1333,6 +1425,14 @@ pub trait PlatformApi: Send + Sync {
     /// for the log only; the route answers with a fixed reason.
     fn ready(&self) -> Result<(), String> {
         Ok(())
+    }
+    /// What this process has counted about its own work, for `/metrics` (D116).
+    fn counts(&self) -> Option<plane_counts::PlaneCounts> {
+        None
+    }
+    /// What the records say now, for `/metrics` (D116); `None` when they cannot be read.
+    fn gauges(&self) -> Option<plane_counts::PlaneGauges> {
+        None
     }
 }
 
@@ -1403,8 +1503,6 @@ pub fn platform_router_with_metrics(
     extra: Router,
 ) -> Router {
     let plane = ops::PlaneOps::new(metrics);
-    let ready_api = api.clone();
-    let ready: ops::PlaneReady = Arc::new(move || ready_api.ready());
     let r = Router::new()
         .route("/api/platform/signup", post(p_signup))
         .route("/api/platform/login", post(p_login))
@@ -1422,6 +1520,18 @@ pub fn platform_router_with_metrics(
             post(platform_google::p_exchange),
         )
         .route(
+            "/api/platform/google/confirm",
+            get(platform_google::p_confirm),
+        )
+        .route(
+            "/api/platform/google/delete-account",
+            post(platform_account::p_delete_with_google),
+        )
+        .route(
+            "/api/platform/account/delete",
+            post(platform_account::p_delete),
+        )
+        .route(
             "/api/platform/stripe/webhook",
             post(platform_billing::p_stripe_webhook),
         )
@@ -1432,6 +1542,14 @@ pub fn platform_router_with_metrics(
         .route(
             "/api/platform/instances/{id}/plan",
             post(platform_billing::p_change_plan),
+        )
+        .route(
+            "/api/platform/instances/{id}/pay",
+            post(platform_billing::p_pay),
+        )
+        .route(
+            "/api/platform/instances/{id}/subscribe",
+            post(platform_billing::p_subscribe),
         )
         .route(
             "/api/platform/instances/{id}/ai-usage",
@@ -1448,7 +1566,7 @@ pub fn platform_router_with_metrics(
         .with_state(api.clone())
         .route(
             "/metrics",
-            get(ops::plane_metrics).with_state((plane.clone(), ready)),
+            get(ops::plane_metrics).with_state((plane.clone(), api.clone())),
         )
         .route("/openapi.json", get(platform_openapi))
         .route("/api/openapi.json", get(platform_openapi))
@@ -1577,21 +1695,27 @@ fn p_signup_blocking(api: Arc<dyn PlatformApi>, client: &str, b: J) -> Response 
     if let Err(wait) = api.signup_allowed(client) {
         return too_many_signups(wait);
     }
-    match api.signup(
+    match api.signup_from(
+        &sso::source_bucket(client),
         b["email"].as_str().unwrap_or(""),
         b["password"].as_str().unwrap_or(""),
     ) {
         Ok(t) => Json(json!({"token": t})).into_response(),
+        // The gate of the sign-in, not the hourly limit above: it is open again within a minute.
+        Err(e) if e.starts_with("too many") => err(StatusCode::TOO_MANY_REQUESTS, e),
         Err(e) => err(StatusCode::BAD_REQUEST, e),
     }
 }
 
-async fn p_login(State(api): Api, Json(b): Json<J>) -> Response {
-    blocking(move || p_login_blocking(api, b)).await
+async fn p_login(State(api): Api, parts: axum::http::request::Parts, Json(b): Json<J>) -> Response {
+    let client = addr::client_address(api.trust_proxy(), &parts.headers, &parts.extensions);
+    let source = sso::source_bucket(&client);
+    blocking(move || p_login_blocking(api, &source, b)).await
 }
 
-fn p_login_blocking(api: Arc<dyn PlatformApi>, b: J) -> Response {
-    match api.login_step(
+fn p_login_blocking(api: Arc<dyn PlatformApi>, source: &str, b: J) -> Response {
+    match api.login_step_from(
+        source,
         b["email"].as_str().unwrap_or(""),
         b["password"].as_str().unwrap_or(""),
     ) {

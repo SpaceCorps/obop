@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Podpisy"
-description = "Szablony dokumentów i prośby o podpis. Prośba może wskazywać plik PDF w Dokumentach: wysłanie zachowuje jego dokładną kopię, a menedżer tworzy jednorazowy link, który osoba podpisująca otwiera bez konta, aby przeczytać, wpisać imię i nazwisko i wyrazić zgodę. Tylko zwykły podpis elektroniczny: link jest jedynym sprawdzeniem. Agenci nie tworzą linków."
-summary = "Szablony dokumentów i prośby o podpis; PDF z Dokumentów można podpisać jednorazowym linkiem. Zwykły podpis elektroniczny."
+description = "Szablony dokumentów i prośby o podpis. Prośba może dotyczyć pliku PDF z Dokumentów: wysłanie zachowuje jego dokładną kopię, a kierownik tworzy jednorazowy link, który podpisujący otwiera bez konta, aby przeczytać plik, wpisać imię i nazwisko i wyrazić zgodę. To tylko zwykły podpis elektroniczny: wpisane nazwisko nie dowodzi, kto je wpisał. Agenci nie mogą tworzyć linków."
+summary = "Szablony dokumentów i prośby o podpis; PDF z Dokumentów można podpisać przez jednorazowy link. Zwykły podpis elektroniczny."
 
 [labels.pl.model.sign_template]
 name = "Szablon"
@@ -22,28 +22,28 @@ description = "Tekst dokumentu lub odwołanie do miejsca przechowywania pliku"
 
 [labels.pl.model.sign_template.field.signer_role]
 label = "Rola podpisującego"
-description = "Rola osoby podpisującej, na przykład Klient"
+description = "Rola osoby, która podpisuje, na przykład Klient"
 
 [labels.pl.model.sign_template.field.active]
 label = "Aktywny"
-description = "Czy nowe wnioski mogą używać szablonu"
+description = "Czy szablonu można używać w nowych prośbach"
 
 [labels.pl.model.sign_request]
-name = "Wniosek o podpis"
-plural = "Wnioski o podpis"
+name = "Prośba o podpis"
+plural = "Prośby o podpis"
 description = "Prośba, aby jedna osoba podpisała jeden dokument"
 
 [labels.pl.model.sign_request.field.template_id]
 label = "Szablon"
-description = "Szablon dokumentu do wysłania; puste przy prośbie o dokument z Dokumentów"
+description = "Szablon dokumentu do wysłania; puste, gdy prośba dotyczy dokumentu z Dokumentów"
 
 [labels.pl.model.sign_request.field.document_id]
 label = "Dokument"
-description = "Plik PDF w Dokumentach, który osoba podpisująca czyta i podpisuje; wysłanie prośby zapisuje jego SHA-256 i zachowuje dokładną kopię"
+description = "Plik PDF z Dokumentów, który podpisujący czyta i podpisuje; wysłanie prośby zapisuje jego SHA-256 i zachowuje dokładną kopię"
 
 [labels.pl.model.sign_request.field.no_document]
 label = "Bez dokumentu"
-description = "Czy prośba nie dotyczy dokumentu w Dokumentach; taką prośbę widzi każdy, kto czyta prośby, a prośbę dotyczącą dokumentu tylko ci, którzy mogą zobaczyć ten dokument"
+description = "Czy prośba nie dotyczy dokumentu z Dokumentów; taką prośbę widzi każdy, kto może czytać prośby, a prośbę dotyczącą dokumentu tylko ten, kto widzi ten dokument"
 
 [labels.pl.model.sign_request.field.title]
 label = "Tytuł"
@@ -51,113 +51,113 @@ description = "Temat widoczny dla podpisującego"
 
 [labels.pl.model.sign_request.field.message]
 label = "Wiadomość"
-description = "Wiadomość widoczna dla podpisującego we wniosku"
+description = "Wiadomość, którą podpisujący zobaczy w prośbie"
 
 [labels.pl.model.sign_request.field.signer_name]
 label = "Imię i nazwisko podpisującego"
-description = "Imię i nazwisko osoby, która musi podpisać"
+description = "Imię i nazwisko osoby, która ma podpisać"
 
 [labels.pl.model.sign_request.field.signer_email]
 label = "E-mail podpisującego"
-description = "Adres e-mail osoby podpisującej; opcjonalny, przy prośbie o dokument nie jest wysyłany żaden e-mail"
+description = "Adres e-mail podpisującego; opcjonalny, przy prośbie dotyczącej dokumentu nie jest wysyłany żaden e-mail"
 
 [labels.pl.model.sign_request.field.sent_on]
 label = "Data wysłania"
-description = "Dzień wysłania wniosku (YYYY-MM-DD)"
+description = "Dzień wysłania prośby (RRRR-MM-DD)"
 
 [labels.pl.model.sign_request.field.expires_on]
-label = "Data wygaśnięcia"
-description = "Ostatni dzień, w którym można podpisać wniosek (YYYY-MM-DD)"
+label = "Ważna do"
+description = "Ostatni dzień, w którym można podpisać (RRRR-MM-DD)"
 
 [labels.pl.model.sign_request.field.show_history]
 label = "Pokaż podpisującemu dotychczasowe podpisy"
-description = "Pokazuje podpisującemu, kto podpisał ten sam plik (ten sam dokument i SHA-256) przez prośbę z zaznaczonym polem: imię i nazwisko oraz czas. Przed podpisem jest informowany, że jego dane też są pokazywane. Tylko dla pliku, który wspólnie podpisuje kilka wskazanych osób, nigdy dla osób niezwiązanych. Prośba podpisana przed zaznaczeniem pola nigdy nie jest pokazywana. Puste oznacza wyłączone"
+description = "Pokazuje podpisującemu, kto podpisał już ten sam plik (ten sam dokument i SHA-256) przez prośbę z zaznaczonym tym polem: imię i nazwisko oraz czas. Przed podpisaniem dowiaduje się, że jego dane też będą widoczne. Tylko dla pliku, który wspólnie podpisuje kilka wskazanych osób, nigdy dla osób niezwiązanych. Prośba podpisana przed zaznaczeniem pola nie jest pokazywana. Puste: wyłączone"
 
 [labels.pl.model.sign_request.field.signed_on]
 label = "Data podpisania"
-description = "Dzień podpisania dokumentu (YYYY-MM-DD)"
+description = "Dzień podpisania dokumentu (RRRR-MM-DD)"
 
 [labels.pl.model.sign_request.field.signer_ip]
-label = "IP podpisującego"
-description = "Adres, z którego pochodził podpis, zgłoszony przez łańcuch proxy (dowód)"
+label = "Adres IP podpisującego"
+description = "Adres, z którego przyszedł podpis, według łańcucha serwerów proxy (dowód)"
 
 [labels.pl.model.sign_request.field.signer_user_agent]
 label = "Przeglądarka podpisującego"
-description = "Przeglądarka użyta do złożenia podpisu (dowód)"
+description = "Przeglądarka, w której złożono podpis (dowód)"
 
 [labels.pl.model.sign_request.field.signature_reference]
-label = "Referencja podpisu"
-description = "Gdzie przechowywany jest podpis; typed:NAZWA dla imienia i nazwiska wpisanego przez link"
+label = "Odwołanie do podpisu"
+description = "Gdzie przechowywany jest podpis; typed:NAZWA, gdy imię i nazwisko wpisano przez link, a więc są to dane osobowe, tak jak samo imię i nazwisko"
 
 [labels.pl.model.sign_request.field.document_hash]
-label = "Skrót dokumentu"
-description = "Skrót SHA-256 (hex) pliku wysłanego do podpisu; ustawiany przy wysłaniu prośby o dokument. Zapis nie jest zabezpieczony przed zmianą: może go zmienić administrator lub każdy, kto może zapisywać w bazie danych"
+label = "Skrót dokumentu (SHA-256)"
+description = "Skrót SHA-256 (szesnastkowo) pliku wysłanego do podpisu; ustawiany przy wysłaniu prośby dotyczącej dokumentu. Zapis nie jest zabezpieczony przed zmianą: może go zmienić administrator lub każdy, kto może zapisywać w bazie danych"
 
 [labels.pl.model.sign_request.field.document_file]
 label = "Zachowana kopia"
-description = "Dokładna kopia pliku PDF wysłanego do podpisu, zachowana, aby wymiana pliku w Dokumentach nie mogła zmienić tego, co podpisano; nikt nie ma tej grupy, czyta ją tylko administrator"
+description = "Dokładna kopia pliku PDF wysłanego do podpisu, zachowana po to, aby podmiana pliku w Dokumentach nie mogła zmienić tego, co podpisano; tej grupy nikt nie ma, więc kopię czyta tylko administrator"
 
 [labels.pl.model.sign_request.field.signed_at]
-label = "Podpisano o"
-description = "Kiedy osoba podpisująca podpisała przez link (UTC, zegar serwera)"
+label = "Czas podpisania"
+description = "Kiedy podpisujący podpisał przez link (UTC, według zegara serwera)"
 
 [labels.pl.model.sign_request.field.signed_name]
 label = "Wpisane imię i nazwisko"
-description = "Pełne imię i nazwisko wpisane przez osobę podpisującą (dowód); signer_name pozostaje nazwą, o którą poproszono"
+description = "Pełne imię i nazwisko wpisane przez podpisującego (dowód); signer_name zachowuje imię i nazwisko podane w prośbie"
 
 [labels.pl.model.sign_request.field.consent_version]
 label = "Wersja zgody"
-description = "Identyfikator tekstu zgody: jego wersja, język wysłania (lang formularza, jeśli wskazuje jeden z siedmiu; jeśli formularz w ogóle nie ma pola lang, język adresu; w przeciwnym razie przeglądarki, instancji, a na końcu angielski; to nie dowód, jaka strona została pokazana) oraz pierwsze 8 znaków szesnastkowych skrótu tekstów w tym języku, na przykład v1-draft/pl/c3127377"
+description = "Identyfikator tekstu zgody: wersja, język wysłanego formularza (pole lang, jeśli wskazuje jeden z siedmiu języków; bez pola lang język z adresu; w innym razie język przeglądarki, instancji lub angielski; nie dowodzi, jaką stronę pokazano) i pierwsze 8 znaków szesnastkowych skrótu tekstów w tym języku, na przykład v1-draft/pl/c3127377"
 
 [labels.pl.model.sign_request.field.evidence_check]
 label = "Kontrola dowodów"
-description = "Czy dowody wniosku podpisanego przez link nadal odpowiadają wpisowi w dzienniku bezpieczeństwa z chwili podpisania (od Sign 0.3.0 także tytuł, wiadomość i żądane imię i nazwisko): zgodne, różne (zmienione po podpisaniu) lub brak wpisu. Ustalane tylko przy get, puste na listach. Nie chroni przed fałszerstwem: kto może zapisywać w bazie, może zmienić oba"
+description = "Czy dowody prośby podpisanej przez link nadal zgadzają się z wpisem w dzienniku bezpieczeństwa z chwili podpisania (od Sign 0.3.0 także tytuł, wiadomość oraz imię i nazwisko z prośby): zgodne, niezgodne (zmienione po podpisaniu) lub brak wpisu. Sprawdzane tylko przy get, na listach puste. Nie chroni przed fałszerstwem: kto może zapisywać w bazie, może zmienić jedno i drugie"
 
 [labels.pl.model.sign_request.field.evidence_check.options]
 matches = "Zgodne"
-differs = "Różne"
+differs = "Niezgodne"
 no_entry = "Brak wpisu"
 
 [labels.pl.model.sign_request.field.state]
 label = "Status"
-description = "Status wniosku: wersja robocza, wysłane, podpisane, odrzucone, wygasłe"
+description = "Status prośby: wersja robocza, wysłana, podpisana, odrzucona, wygasła"
 
 [labels.pl.model.sign_request.field.state.options]
 draft = "Wersja robocza"
-sent = "Wysłane"
-signed = "Podpisane"
-declined = "Odrzucone"
-expired = "Wygasłe"
+sent = "Wysłana"
+signed = "Podpisana"
+declined = "Odrzucona"
+expired = "Wygasła"
 
 [labels.pl.model.sign_request.action.send]
 label = "Wyślij"
-description = "Wysyła wniosek do podpisującego"
+description = "Wysyła prośbę do podpisującego"
 done = "Wysłano do podpisującego"
 
 [labels.pl.model.sign_request.action.sign]
-label = "Podpisz"
-description = "Ręcznie rejestruje, że podpisujący złożył podpis; tylko dla wniosku bez dokumentu, ponieważ wniosek dotyczący dokumentu podpisuje sam podpisujący przez link"
-confirm = "Zapisać, że podpisujący podpisał? Prośbę dotyczącą dokumentu podpisuje się zamiast tego przez jej link do podpisu."
-done = "Oznaczono jako podpisane"
+label = "Oznacz jako podpisaną"
+description = "Odnotowuje ręcznie, że podpisujący podpisał; tylko przy prośbie, która nie dotyczy dokumentu, bo prośbę dotyczącą dokumentu podpisuje sam podpisujący przez link"
+confirm = "Odnotować, że podpisujący podpisał? Prośbę dotyczącą dokumentu podpisuje się przez jej link do podpisu."
+done = "Oznaczono jako podpisaną"
 
 [labels.pl.model.sign_request.action.sign.assert.document_request]
-message = "Wniosek dotyczący dokumentu podpisuje sam podpisujący przez link; nie można go ręcznie oznaczyć jako podpisanego"
+message = "Prośbę dotyczącą dokumentu podpisuje sam podpisujący przez link do podpisu; nie można jej ręcznie oznaczyć jako podpisanej"
 
 [labels.pl.model.sign_request.action.decline]
-label = "Odrzuć"
-description = "Rejestruje, że podpisujący odmówił podpisu"
-confirm = "Zapisać, że podpisujący odmówił?"
-done = "Oznaczono jako odrzucone"
+label = "Oznacz jako odrzuconą"
+description = "Odnotowuje, że podpisujący odmówił podpisu"
+confirm = "Odnotować, że podpisujący odmówił podpisu?"
+done = "Oznaczono jako odrzuconą"
 
 [labels.pl.model.sign_request.action.expire]
-label = "Oznacz jako wygasłe"
-description = "Rejestruje, że wniosek wygasł bez podpisu"
-confirm = "Zapisać, że prośba wygasła bez podpisu?"
-done = "Oznaczono jako wygasłe"
+label = "Oznacz jako wygasłą"
+description = "Odnotowuje, że prośba wygasła bez podpisu"
+confirm = "Odnotować, że prośba wygasła bez podpisu?"
+done = "Oznaczono jako wygasłą"
 
 [labels.pl.model.sign_request.action.send_document]
 label = "Wyślij dokument"
-description = "Wyślij prośbę o dokument z Dokumentów: pobiera SHA-256 pliku PDF, zachowuje dokładną kopię i ustawia prośbę jako wysłaną; potem utwórz link do podpisu"
+description = "Wysyła prośbę dotyczącą dokumentu z Dokumentów: zapisuje SHA-256 pliku PDF, zachowuje jego dokładną kopię i oznacza prośbę jako wysłaną; potem utwórz link do podpisu"
 done = "Wysłano. Teraz utwórz link do podpisu."
 
 [labels.pl.model.sign_link]
@@ -166,7 +166,7 @@ plural = "Linki do podpisu"
 description = "Jednorazowy link, dzięki któremu jedna osoba może podpisać jedną prośbę; zapisywany jest tylko skrót sekretu, więc link pokazywany jest raz, przy tworzeniu"
 
 [labels.pl.model.sign_link.field.request_id]
-label = "Prośba"
+label = "Prośba o podpis"
 description = "Prośba o podpis, którą otwiera ten link"
 
 [labels.pl.model.sign_link.field.expires_at]
@@ -174,19 +174,19 @@ label = "Ważny do"
 description = "Kiedy link przestaje działać (UTC); najwyżej 14 dni od utworzenia i nigdy po ostatnim dniu prośby"
 
 [labels.pl.model.sign_link.field.used_at]
-label = "Użyty"
-description = "Kiedy link został użyty do podpisu (UTC); link działa tylko raz"
+label = "Użyto"
+description = "Kiedy przez link złożono podpis (UTC); link działa tylko raz"
 
 [labels.pl.model.sign_link.field.revoked_at]
-label = "Unieważniony"
-description = "Kiedy link został unieważniony (UTC); ustaw wartość, aby unieważnić link"
+label = "Unieważniono"
+description = "Kiedy unieważniono link (UTC); ustaw wartość, aby unieważnić link"
 
 [labels.pl.model.sign_link.field.link]
-label = "Odnośnik"
-description = "Sam link: tylko w odpowiedzi na create, pokazywany raz, nigdy nie zapisywany i nigdy nie zwracany przez get, list ani search"
+label = "Adres linku"
+description = "Sam link: tylko w odpowiedzi na create, pokazywany raz, nigdy niezapisywany i nigdy niezwracany przez get, list ani search"
 
 [labels.pl.model.sign_request.section.request]
-label = "Zgłoszenie"
+label = "Prośba"
 
 [labels.pl.model.sign_request.section.options]
 label = "Opcje"
@@ -213,20 +213,20 @@ description = "Link do podpisanej kopii dokumentu: podpisany plik PDF ze stroną
 
 [labels.pl.model.sign_copy_link.field.document_id]
 label = "Dokument"
-description = "Dokument, którego podpisaną kopię otwiera link; każda prośba o podpis tego dokumentu musi być podpisana"
+description = "Dokument, którego podpisaną kopię otwiera link; wszystkie prośby dotyczące tego dokumentu muszą być podpisane"
 
 [labels.pl.model.sign_copy_link.field.document_hash]
-label = "Skrót pliku (SHA-256)"
-description = "SHA-256 podpisanego pliku, który pokazuje kopia; ustawia go serwer przy tworzeniu linku"
+label = "Skrót dokumentu (SHA-256)"
+description = "SHA-256 podpisanego pliku, którego kopię pokazuje link; ustawia go serwer przy tworzeniu linku"
 
 [labels.pl.model.sign_copy_link.field.expires_at]
 label = "Ważny do"
-description = "Kiedy link przestaje działać (UTC); najpóźniej 30 dni po utworzeniu"
+description = "Kiedy link przestaje działać (UTC); najwyżej 30 dni od utworzenia"
 
 [labels.pl.model.sign_copy_link.field.revoked_at]
-label = "Unieważniony"
-description = "Kiedy link unieważniono (UTC); ustaw, aby unieważnić link"
+label = "Unieważniono"
+description = "Kiedy unieważniono link (UTC); ustaw wartość, aby unieważnić link"
 
 [labels.pl.model.sign_copy_link.field.link]
 label = "Adres linku"
-description = "Sam link: tylko w odpowiedzi create, pokazany raz, nigdy nie przechowywany i nigdy nie zwracany przez get, list ani search"
+description = "Sam link: tylko w odpowiedzi na create, pokazywany raz, nigdy niezapisywany i nigdy niezwracany przez get, list ani search"

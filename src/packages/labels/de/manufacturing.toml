@@ -17,12 +17,12 @@ label = "Name"
 description = "Name der Stückliste, zum Beispiel Standardmontage"
 
 [labels.de.model.manufacturing_bom.field.quantity]
-label = "Menge"
+label = "Menge je Durchlauf"
 description = "Stückzahl des Fertigprodukts, die ein Durchlauf erzeugt"
 
 [labels.de.model.manufacturing_bom.field.instructions]
 label = "Anweisungen"
-description = "Montagehinweise für die Werkstatt"
+description = "Montagehinweise für die Fertigung"
 
 [labels.de.model.manufacturing_bom.field.active]
 label = "Aktiv"
@@ -66,12 +66,12 @@ label = "Menge"
 description = "Stückzahl des herzustellenden Fertigprodukts"
 
 [labels.de.model.manufacturing_order.field.planned_on]
-label = "Geplant am"
-description = "Datum, an dem die Produktion beginnen soll (YYYY-MM-DD)"
+label = "Geplanter Beginn"
+description = "Datum, an dem die Produktion beginnen soll (JJJJ-MM-TT)"
 
 [labels.de.model.manufacturing_order.field.deadline]
-label = "Frist"
-description = "Datum, an dem die Ware benötigt wird (YYYY-MM-DD)"
+label = "Bedarfstermin"
+description = "Datum, an dem die Ware benötigt wird (JJJJ-MM-TT)"
 
 [labels.de.model.manufacturing_order.field.responsible]
 label = "Verantwortlich"
@@ -91,7 +91,7 @@ cancelled = "Storniert"
 [labels.de.model.manufacturing_order.action.confirm]
 label = "Bestätigen"
 description = "Einen Auftragsentwurf bestätigen, damit die Produktion geplant werden kann; dafür braucht er das Fertigprodukt, einen Produktionsort und mindestens eine Komponentenzeile"
-done = "Bestellung bestätigt"
+done = "Auftrag bestätigt"
 
 [labels.de.model.manufacturing_order.action.confirm.assert.has_product]
 message = "Wählen Sie zuerst das Fertigprodukt: Beim Abschluss des Auftrags wird es am Produktionsort eingelagert"
@@ -109,8 +109,8 @@ done = "Produktion gestartet"
 
 [labels.de.model.manufacturing_order.action.finish]
 label = "Fertigstellen"
-description = "Die Produktion als abgeschlossen markieren: mit einem Produktionsort entsteht je Komponente eine Lagerbewegung im Entwurf, die sie dort entnimmt, und eine, die das Fertigprodukt dort einbucht, mit der Auftragsnummer als Herkunftsbeleg, zur Validierung durch das Lager (erfordert die Gruppe inventory.user)"
-confirm = "Produktion als fertig markieren? Lagerbewegungen entnehmen die Komponenten und buchen das fertige Produkt am Produktionsort ein. Ein erledigter Auftrag kann nicht mehr geändert werden."
+description = "Die Produktion als abgeschlossen markieren: Mit einem Produktionsort entsteht je Komponente eine Lagerbewegung im Entwurf, die sie dort entnimmt, und eine, die das Fertigprodukt dort einbucht, mit der Auftragsnummer als Ursprungsbeleg; das Lager bucht sie (erfordert die Gruppe inventory.user)"
+confirm = "Produktion als abgeschlossen markieren? Lagerbewegungen entnehmen die Komponenten und buchen das Fertigprodukt am Produktionsort ein. Ein erledigter Auftrag kann nicht mehr geändert werden."
 done = "Produktion abgeschlossen"
 
 [labels.de.model.manufacturing_order.action.cancel]
@@ -148,7 +148,7 @@ label = "Menge"
 description = "Stückzahl der Komponente, die der ganze Auftrag verbraucht"
 
 [labels.de.model.manufacturing_order.filter.in_progress]
-label = "In Arbeit"
+label = "In Bearbeitung"
 
 [labels.de.model.manufacturing_order.filter.late]
 label = "Verspätet"

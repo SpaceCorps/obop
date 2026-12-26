@@ -1,11 +1,11 @@
 [labels.fr.module]
 name = "Marketing par e-mail"
-description = "Listes de diffusion, contacts avec statut et date de consentement, et campagnes (brouillon, planifiée, envoyée). Aucun e-mail n’est envoyé : marquer une campagne comme envoyée ne fait que l’enregistrer et exige l’approbation d’un responsable ; les agents peuvent seulement le proposer. Statistiques saisies, pas calculées. Données personnelles : n’écrivez jamais à un contact non opted_in."
-summary = "Listes, contacts avec consentement et campagnes. Aucun e-mail n’est envoyé ; marquer une campagne comme envoyée exige une approbation."
+description = "Listes de diffusion, contacts avec statut et date de consentement, et campagnes (brouillon, planifiée, envoyée). Aucun e-mail n’est envoyé : marquer une campagne comme envoyée ne fait que l’enregistrer et exige l’approbation d’un responsable ; les agents peuvent seulement le proposer. Statistiques saisies, pas calculées. Données personnelles : n’écrivez jamais à un contact qui n’a pas consenti."
+summary = "Listes, contacts avec consentement et campagnes. Aucun e-mail n’est envoyé ; marquer une campagne comme envoyée exige une approbation."
 
 [labels.fr.model.email_marketing_list]
-name = "Liste"
-plural = "Listes"
+name = "Liste de diffusion"
+plural = "Listes de diffusion"
 description = "Une liste de diffusion à laquelle des contacts peuvent appartenir"
 
 [labels.fr.model.email_marketing_list.field.name]
@@ -14,11 +14,11 @@ description = "Nom de la liste, par exemple Newsletter"
 
 [labels.fr.model.email_marketing_list.field.description]
 label = "Description"
-description = "Ce que reçoivent les abonnés"
+description = "Ce que reçoivent les inscrits"
 
 [labels.fr.model.email_marketing_list.field.is_public]
-label = "Publique"
-description = "Indique si les visiteurs peuvent s’abonner eux-mêmes"
+label = "Ouverte aux inscriptions"
+description = "Indique si les visiteurs peuvent s’inscrire eux-mêmes"
 
 [labels.fr.model.email_marketing_contact]
 name = "Contact"
@@ -26,7 +26,7 @@ plural = "Contacts"
 description = "Une personne figurant sur une liste de diffusion"
 
 [labels.fr.model.email_marketing_contact.field.list_id]
-label = "Liste"
+label = "Liste de diffusion"
 description = "La liste sur laquelle figure le contact"
 
 [labels.fr.model.email_marketing_contact.field.email]
@@ -38,8 +38,8 @@ label = "Nom"
 description = "Nom du contact"
 
 [labels.fr.model.email_marketing_contact.field.consent_status]
-label = "Statut du consentement"
-description = "Autorisation d’envoi : en attente, inscrit, désinscrit, non distribué"
+label = "Consentement"
+description = "Autorisation d’envoi : en attente, inscrit, désinscrit, non distribué ; à défaut, en attente"
 
 [labels.fr.model.email_marketing_contact.field.consent_status.options]
 pending = "En attente"
@@ -49,11 +49,11 @@ bounced = "Non distribué"
 
 [labels.fr.model.email_marketing_contact.field.consent_date]
 label = "Date du consentement"
-description = "Jour où le contact a donné ou retiré son autorisation (YYYY-MM-DD)"
+description = "Jour où le contact a donné ou retiré son autorisation (AAAA-MM-JJ)"
 
 [labels.fr.model.email_marketing_contact.field.consent_source]
 label = "Source du consentement"
-description = "Où le consentement a été recueilli, par exemple formulaire d’inscription du site web"
+description = "Où le consentement a été recueilli, par exemple le formulaire d’inscription du site web"
 
 [labels.fr.model.email_marketing_campaign]
 name = "Campagne"
@@ -61,7 +61,7 @@ plural = "Campagnes"
 description = "Un envoi adressé à une liste"
 
 [labels.fr.model.email_marketing_campaign.guard]
-message = "Une campagne envoyée ou annulée ne peut pas être modifiée ; seules ses statistiques peuvent encore être saisies."
+message = "Une campagne envoyée ou annulée ne peut pas être modifiée ; seules ses statistiques peuvent encore être saisies."
 
 [labels.fr.model.email_marketing_campaign.field.name]
 label = "Nom"
@@ -84,7 +84,7 @@ label = "E-mail de l’expéditeur"
 description = "Adresse de l’expéditeur affichée aux destinataires"
 
 [labels.fr.model.email_marketing_campaign.field.list_id]
-label = "Liste"
+label = "Liste de diffusion"
 description = "La liste à laquelle la campagne est adressée"
 
 [labels.fr.model.email_marketing_campaign.field.body]
@@ -92,12 +92,12 @@ label = "Contenu"
 description = "Contenu de l’e-mail (HTML ou Markdown, selon ce qu’attend l’expéditeur)"
 
 [labels.fr.model.email_marketing_campaign.field.scheduled_for]
-label = "Prévu pour"
-description = "Jour où la campagne doit être envoyée (YYYY-MM-DD)"
+label = "Prévue le"
+description = "Jour où la campagne doit être envoyée (AAAA-MM-JJ)"
 
 [labels.fr.model.email_marketing_campaign.field.sent_on]
-label = "Envoyé le"
-description = "Jour où la campagne a été envoyée (YYYY-MM-DD)"
+label = "Envoyée le"
+description = "Jour où la campagne a été marquée comme envoyée (AAAA-MM-JJ) ; renseigné par l’action"
 
 [labels.fr.model.email_marketing_campaign.field.sent_count]
 label = "Envoyés"
@@ -120,8 +120,8 @@ label = "Non distribués"
 description = "E-mails qui n’ont pas pu être distribués"
 
 [labels.fr.model.email_marketing_campaign.field.unsubscribed_count]
-label = "Désabonnements"
-description = "Destinataires qui se sont désabonnés à cause de cette campagne"
+label = "Désinscriptions"
+description = "Destinataires qui se sont désinscrits à cause de cette campagne"
 
 [labels.fr.model.email_marketing_campaign.field.state]
 label = "Statut"
@@ -141,23 +141,23 @@ done = "Planifiée"
 [labels.fr.model.email_marketing_campaign.action.send]
 label = "Marquer comme envoyée"
 description = "Marque la campagne planifiée comme envoyée ; aucun e-mail n’est envoyé (responsable uniquement)"
-confirm = "Marquer cette campagne comme envoyée ? Aucun e-mail n'est envoyé : cette instance n'envoie pas encore d'e-mails. La campagne ne pourra plus être modifiée ensuite."
-done = "Marquée comme envoyée ; aucun e-mail n'a été envoyé"
+confirm = "Marquer cette campagne comme envoyée ? Aucun e-mail n’est envoyé : cette instance n’envoie pas encore d’e-mails. La campagne ne pourra plus être modifiée ensuite."
+done = "Marquée comme envoyée ; aucun e-mail n’a été envoyé"
 
 [labels.fr.model.email_marketing_campaign.action.send_now]
 label = "Marquer comme envoyée"
 description = "Marque une campagne en brouillon comme envoyée ; aucun e-mail n’est envoyé (responsable uniquement)"
-confirm = "Marquer cette campagne comme envoyée ? Aucun e-mail n'est envoyé : cette instance n'envoie pas encore d'e-mails. La campagne ne pourra plus être modifiée ensuite."
-done = "Marquée comme envoyée ; aucun e-mail n'a été envoyé"
+confirm = "Marquer cette campagne comme envoyée ? Aucun e-mail n’est envoyé : cette instance n’envoie pas encore d’e-mails. La campagne ne pourra plus être modifiée ensuite."
+done = "Marquée comme envoyée ; aucun e-mail n’a été envoyé"
 
 [labels.fr.model.email_marketing_campaign.action.unschedule]
-label = "Déplanifier"
+label = "Annuler la planification"
 description = "Remet une campagne planifiée en brouillon"
 
 [labels.fr.model.email_marketing_campaign.action.cancel]
 label = "Annuler"
 description = "Annule une campagne planifiée"
-confirm = "Annuler cette campagne ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Annuler cette campagne ? Elle ne pourra plus être modifiée ensuite."
 
 [labels.fr.model.email_marketing_campaign.section.message]
 label = "Message"
@@ -166,10 +166,10 @@ label = "Message"
 label = "Contenu"
 
 [labels.fr.model.email_marketing_campaign.section.schedule]
-label = "Planning"
+label = "Planification"
 
 [labels.fr.model.email_marketing_campaign.section.results]
 label = "Résultats"
 
 [labels.fr.model.email_marketing_contact.filter.may_be_mailed]
-label = "Peut recevoir des e-mails"
+label = "Peuvent recevoir des e-mails"

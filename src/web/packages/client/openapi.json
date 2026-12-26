@@ -354,7 +354,7 @@
             ]
           },
           "proposer": {
-            "description": "The principal that proposed it: {owner}/agent for an agent token.",
+            "description": "The principal that proposed it: {owner}/agent for an agent token, {owner}/assistant for the built-in assistant.",
             "type": "string"
           },
           "proposer_can_run": {
@@ -418,7 +418,7 @@
             "type": "string"
           },
           "note": {
-            "description": "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used or disabled); the text says what was changed. Never written by the model",
+            "description": "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used, disabled or stopped); the text says what was changed. Never written by the model",
             "type": "string"
           },
           "owner": {
@@ -696,6 +696,7 @@
               "mail",
               "native",
               "storage",
+              "ai_model",
               "none"
             ],
             "type": "string"
@@ -862,7 +863,7 @@
             "type": "string"
           },
           "connection": {
-            "description": "The connection the flow belongs to",
+            "description": "The connection the flow belongs to; empty for a question to the AI model service, which has none",
             "type": "string"
           },
           "direction": {
@@ -901,7 +902,7 @@
             "type": "string"
           },
           "owner_user": {
-            "description": "Owner of the connection (personal data: agents see it masked)",
+            "description": "Owner of the connection, or the person whose question went to the AI model service (personal data: agents see it masked)",
             "type": "string"
           },
           "payload_hash": {
@@ -1004,6 +1005,15 @@
             "description": "Hosts connections may reach, comma separated; empty means no extra restriction",
             "type": "string"
           },
+          "outbound": {
+            "description": "Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial",
+            "enum": [
+              "on",
+              "trial",
+              "off"
+            ],
+            "type": "string"
+          },
           "require_dpa": {
             "description": "Personal data, even pseudonymised, only goes to providers whose agreement is recorded",
             "type": "boolean"
@@ -1067,8 +1077,20 @@
       "invoice": {
         "description": "A customer invoice; no action takes a posted invoice back to draft or cancels it",
         "properties": {
+          "credit_of": {
+            "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+            "type": "string"
+          },
           "currency": {
             "description": "ISO 4217 currency code",
+            "type": "string"
+          },
+          "customer_name": {
+            "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+            "type": "string"
+          },
+          "customer_tax_id": {
+            "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
             "type": "string"
           },
           "due_date": {
@@ -1077,7 +1099,7 @@
             "type": "string"
           },
           "issue_date": {
-            "description": "Date the invoice is issued (YYYY-MM-DD)",
+            "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
             "format": "date",
             "type": "string"
           },
@@ -2281,6 +2303,7 @@
               "google_drive",
               "s3_storage",
               "microsoft_files",
+              "ai_model",
               "google_oauth",
               "microsoft_oauth",
               "postmark",
@@ -2467,6 +2490,11 @@
       "sale_order": {
         "description": "A quotation or confirmed order for a customer",
         "properties": {
+          "confirmed_on": {
+            "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+            "format": "date",
+            "type": "string"
+          },
           "currency": {
             "description": "ISO 4217 currency code",
             "type": "string"
@@ -2482,6 +2510,11 @@
           },
           "party_id": {
             "description": "Customer party id",
+            "type": "string"
+          },
+          "quote_date": {
+            "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+            "format": "date",
             "type": "string"
           },
           "state": {
@@ -2634,7 +2667,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_turn, file_place_used, files_moved",
+            "description": "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_configured, ai_turn, file_place_used, files_moved",
             "type": "string"
           },
           "user": {
@@ -3246,6 +3279,121 @@
         ]
       }
     },
+    "/api/ai/configure": {
+      "post": {
+        "operationId": "ai.configure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The input of ai.configure; see its description in GET /api/commands.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {}
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The answer of the command."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Set up the agent for the whole instance: enabled (true or false), model (one of the models of ai.status, or empty for the default) and disabled_modules (the modules it leaves alone). What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
     "/api/ai/send": {
       "post": {
         "operationId": "ai.send",
@@ -3471,6 +3619,121 @@
           }
         ],
         "summary": "Whether the agent is on and set up, its model and the autonomy level now. A person only",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/ai/stop": {
+      "post": {
+        "operationId": "ai.stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The input of ai.stop; see its description in GET /api/commands.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {}
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The answer of the command."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Stop the turn that is running in a chat of yours: give session. The agent starts nothing more, a call to the model is not waited for, and the chat says that you stopped it and what had been changed by then; what was changed stays changed. Returns session and stopping (false when no turn was running). A person only",
         "tags": [
           "ai"
         ]
@@ -6573,7 +6836,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. Refused when the move is posted (reverse it), the line is reconciled or the move is in a closed period. dry_run writes nothing; an agent may only dry-run",
+        "summary": "Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. A move that was reversed and whose opposite entry is posted stays as it is. Refused when the move is posted (reverse it and post the opposite entry first), the line is reconciled or a draft move is in a closed period. dry_run writes nothing; an agent may only dry-run",
         "tags": [
           "bank_matching"
         ]
@@ -14819,6 +15082,15 @@
                   "id": {
                     "type": "string"
                   },
+                  "outbound": {
+                    "description": "Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial",
+                    "enum": [
+                      "on",
+                      "trial",
+                      "off"
+                    ],
+                    "type": "string"
+                  },
                   "require_dpa": {
                     "description": "Personal data, even pseudonymised, only goes to providers whose agreement is recorded",
                     "type": "boolean"
@@ -17189,8 +17461,22 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "credit_of": {
+                          "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_name": {
+                          "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_tax_id": {
+                          "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                           "maxLength": 2048,
                           "type": "string"
                         },
@@ -17200,7 +17486,7 @@
                           "type": "string"
                         },
                         "issue_date": {
-                          "description": "Date the invoice is issued (YYYY-MM-DD)",
+                          "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                           "format": "date",
                           "type": "string"
                         },
@@ -17674,8 +17960,22 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "credit_of": {
+                          "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_name": {
+                          "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_tax_id": {
+                          "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                           "maxLength": 2048,
                           "type": "string"
                         },
@@ -17688,7 +17988,7 @@
                           "type": "string"
                         },
                         "issue_date": {
-                          "description": "Date the invoice is issued (YYYY-MM-DD)",
+                          "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                           "format": "date",
                           "type": "string"
                         },
@@ -18044,8 +18344,22 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "credit_of": {
+                    "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_name": {
+                    "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_tax_id": {
+                    "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -18055,7 +18369,7 @@
                     "type": "string"
                   },
                   "issue_date": {
-                    "description": "Date the invoice is issued (YYYY-MM-DD)",
+                    "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                     "format": "date",
                     "type": "string"
                   },
@@ -19020,8 +19334,22 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "credit_of": {
+                    "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_name": {
+                    "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_tax_id": {
+                    "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -19034,7 +19362,7 @@
                     "type": "string"
                   },
                   "issue_date": {
-                    "description": "Date the invoice is issued (YYYY-MM-DD)",
+                    "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                     "format": "date",
                     "type": "string"
                   },
@@ -42540,6 +42868,7 @@
                             "google_drive",
                             "s3_storage",
                             "microsoft_files",
+                            "ai_model",
                             "google_oauth",
                             "microsoft_oauth",
                             "postmark",
@@ -43084,6 +43413,7 @@
                             "google_drive",
                             "s3_storage",
                             "microsoft_files",
+                            "ai_model",
                             "google_oauth",
                             "microsoft_oauth",
                             "postmark",
@@ -43380,6 +43710,7 @@
                       "google_drive",
                       "s3_storage",
                       "microsoft_files",
+                      "ai_model",
                       "google_oauth",
                       "microsoft_oauth",
                       "postmark",
@@ -44290,6 +44621,7 @@
                       "google_drive",
                       "s3_storage",
                       "microsoft_files",
+                      "ai_model",
                       "google_oauth",
                       "microsoft_oauth",
                       "postmark",
@@ -46788,6 +47120,11 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "confirmed_on": {
+                          "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                          "format": "date",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
                           "maxLength": 2048,
@@ -46799,6 +47136,11 @@
                         },
                         "party_id": {
                           "description": "Customer party id",
+                          "type": "string"
+                        },
+                        "quote_date": {
+                          "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                          "format": "date",
                           "type": "string"
                         },
                         "state": {
@@ -47253,6 +47595,11 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "confirmed_on": {
+                          "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                          "format": "date",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
                           "maxLength": 2048,
@@ -47267,6 +47614,11 @@
                         },
                         "party_id": {
                           "description": "Customer party id",
+                          "type": "string"
+                        },
+                        "quote_date": {
+                          "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                          "format": "date",
                           "type": "string"
                         },
                         "state": {
@@ -47727,6 +48079,11 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "confirmed_on": {
+                    "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                    "format": "date",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
                     "maxLength": 2048,
@@ -47738,6 +48095,11 @@
                   },
                   "party_id": {
                     "description": "Customer party id",
+                    "type": "string"
+                  },
+                  "quote_date": {
+                    "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                    "format": "date",
                     "type": "string"
                   },
                   "state": {
@@ -48682,6 +49044,11 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "confirmed_on": {
+                    "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                    "format": "date",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
                     "maxLength": 2048,
@@ -48696,6 +49063,11 @@
                   },
                   "party_id": {
                     "description": "Customer party id",
+                    "type": "string"
+                  },
+                  "quote_date": {
+                    "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                    "format": "date",
                     "type": "string"
                   },
                   "state": {
@@ -54866,7 +55238,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Build a SIE 4 file of the posted moves of one year (give year). Returns content_base64 (CP437 bytes), filename, sha256 and counts",
+        "summary": "Build a SIE 4 file of the posted moves of one fiscal year (give year, and start_on when several years start in it). Returns content_base64 (CP437 bytes), filename, sha256 and counts",
         "tags": [
           "sie_exchange"
         ]
@@ -59749,7 +60121,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft or when a code or box is missing. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft",
+        "summary": "Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft, when its days are no period, or when an amount cannot be placed in a box. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft",
         "tags": [
           "vat_computation"
         ]

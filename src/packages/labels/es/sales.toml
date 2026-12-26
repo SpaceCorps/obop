@@ -7,7 +7,7 @@ name = "Pedido de venta"
 description = "Un presupuesto o pedido confirmado para un cliente"
 
 [labels.es.model.sale_order.guard]
-message = "Un pedido confirmado no se puede modificar. Cancélelo para corregirlo."
+message = "Un pedido confirmado no se puede modificar. Cancélalo para corregirlo."
 
 [labels.es.model.sale_order.field.party_id]
 label = "Cliente"
@@ -15,7 +15,7 @@ description = "El cliente del presupuesto o del pedido"
 
 [labels.es.model.sale_order.field.lead_id]
 label = "Oportunidad"
-description = "La oportunidad de CRM para la que se hizo el presupuesto; su cliente si no se indica otro"
+description = "La oportunidad de CRM para la que se hizo el presupuesto; si no se indica un cliente, se toma el de la oportunidad"
 
 [labels.es.model.sale_order.field.state]
 label = "Estado"
@@ -28,7 +28,7 @@ cancelled = "Cancelado"
 
 [labels.es.model.sale_order.field.total_minor]
 label = "Total"
-description = "Total del pedido en unidades menores, la suma de las líneas"
+description = "Total del pedido en la unidad mínima de la moneda, la suma de las líneas"
 
 [labels.es.model.sale_order.field.currency]
 label = "Moneda"
@@ -37,12 +37,12 @@ description = "Código de moneda ISO 4217"
 [labels.es.model.sale_order.action.confirm]
 label = "Confirmar"
 description = "Confirmar un pedido en borrador"
-done = "Pedido confirmado; hay un borrador de factura listo"
+done = "Pedido confirmado; ya hay un borrador de factura"
 
 [labels.es.model.sale_order.action.cancel]
 label = "Cancelar"
 description = "Cancelar un pedido"
-confirm = "¿Cancelar este pedido?"
+confirm = "¿Cancelar este pedido? Su factura en borrador se anula con él."
 done = "Pedido cancelado"
 
 [labels.es.model.sale_order.action.reset_to_draft]
@@ -51,7 +51,15 @@ description = "Devolver un pedido cancelado a borrador"
 
 [labels.es.model.sale_order.field.number]
 label = "Número"
-description = "Número de pedido como SO-00042, asignado al crear el pedido"
+description = "Número de pedido, como SO-00042; se asigna al crear el pedido"
+
+[labels.es.model.sale_order.field.quote_date]
+label = "Fecha del presupuesto"
+description = "Fecha del presupuesto (AAAA-MM-DD), impresa en él; hoy si no se indica"
+
+[labels.es.model.sale_order.field.confirmed_on]
+label = "Confirmado el"
+description = "Fecha en que se confirmó el pedido (AAAA-MM-DD), impresa en la confirmación"
 
 [labels.es.model.sale_order_line]
 name = "Línea de pedido de venta"
@@ -75,8 +83,8 @@ description = "Cantidad vendida"
 
 [labels.es.model.sale_order_line.field.unit_price_minor]
 label = "Precio unitario"
-description = "Precio de una unidad en unidades menores de la moneda"
+description = "Precio de una unidad en la unidad mínima de la moneda"
 
 [labels.es.model.sale_order_line.field.amount_minor]
 label = "Importe"
-description = "Importe de la línea en unidades menores: cantidad por precio unitario"
+description = "Importe de la línea en la unidad mínima de la moneda: cantidad por precio unitario"

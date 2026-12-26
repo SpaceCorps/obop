@@ -122,10 +122,10 @@ describe("Swedish sentences with a count", () => {
     expect(tp("recording.quiet.message", 1)).toContain("är 1 minut gammal");
     expect(tp("recording.quiet.message", 4)).toContain("är 4 minuter gammal");
     expect(tp("home.waiting.message", 1)).toBe(
-      "1 resa finns på den här telefonen men inte på servern än. Den är säker.",
+      "1 resa finns på den här telefonen men inte på servern ännu. Den är i säkert förvar.",
     );
     expect(tp("home.waiting.message", 3)).toBe(
-      "3 resor finns på den här telefonen men inte på servern än. De är säkra.",
+      "3 resor finns på den här telefonen men inte på servern ännu. De är i säkert förvar.",
     );
   });
 
@@ -234,7 +234,7 @@ describe("Swedish sentences that hold a label of the catalogue or an iPhone menu
       t("home.last", { distance: formatDistance("12345.67")!, state: statusText("ended") }),
     ).toBe("Senaste resan. Sträcka: 12,3 km. Status: Avslutad.");
     expect(t("home.last.uncounted", { state: statusText("recording") })).toBe(
-      "Senaste resan. Sträckan är inte räknad än. Status: Pågår.",
+      "Senaste resan. Sträckan är inte räknad ännu. Status: Pågår.",
     );
   });
 

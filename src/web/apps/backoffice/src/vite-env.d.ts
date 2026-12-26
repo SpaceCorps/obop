@@ -3,6 +3,9 @@ declare module "*?raw" {
   export default text;
 }
 
+// Style sheets imported for their effect.
+declare module "*.css";
+
 // `import.meta.glob`, for the lazy language catalogues and the registrations of extensions.ts (the
 // app does not pull in vite/client).
 interface ImportMeta {

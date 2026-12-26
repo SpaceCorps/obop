@@ -3,6 +3,7 @@ import { describeFor, setInstanceDefaults, t, tx, useI18n, type ToastAction } fr
 import {
   call,
   discardSsoReturn,
+  getInstanceCurrency,
   meta,
   readSettings,
   restorePlace,
@@ -119,6 +120,11 @@ export function App() {
   const [email, setEmail] = useState(() => read("obop-user"));
   const [modules, setModules] = useState<ModuleMeta[]>([]);
   const [settings, setSettings] = useState<Settings>({});
+  // What the server holds as settings is no JSON object: the page is drawn from the defaults, as the
+  // server's own readers do, and Customize says so.
+  const [settingsDamaged, setSettingsDamaged] = useState(false);
+  // The instance theme the page was last drawn with, as text.
+  const drawnTheme = useRef<string | undefined>(undefined);
   const [ready, setReady] = useState(false);
   // The first read of the metadata failed (no connection, or the server answered with an error).
   const [loadFailed, setLoadFailed] = useState(false);
@@ -179,8 +185,10 @@ export function App() {
     if (m === null) return signOut();
     // A read of the instance settings that failed is a failed load too: the language, the currency
     // and the theme would otherwise be drawn from defaults, and every screen that shows a setting
-    // (the assistant's autonomy among them) would show the default as if it were the choice.
-    if (m === "failed" || (m !== "enrolment" && m !== "password" && s.kind === "error")) {
+    // (the assistant's autonomy among them) would show the default as if it were the choice. A
+    // damaged text is another matter: trying again does not help, and nobody would get in.
+    const settingsFailed = s.kind === "error" && !s.damaged;
+    if (m === "failed" || (m !== "enrolment" && m !== "password" && settingsFailed)) {
       // Keep what is on screen after a failed refresh; show the recovery screen on a first load.
       setLoadFailed(true);
       return;
@@ -195,9 +203,11 @@ export function App() {
     if (hideDocs !== undefined) setProductDocsHidden(hideDocs);
     // The instance language is loaded before the first screen, so it is drawn in that language and
     // not first in the browser's (D12). A catalogue that fails to load leaves the language as it is.
+    // The currency is the server's (D95): the operator's `OBOP_CURRENCY`, else the one chosen in
+    // the instance settings, else EUR. The screens never decide it by themselves.
     await setInstanceDefaults({
       language: settingsRead.language,
-      currency: settingsRead.currency,
+      currency: getInstanceCurrency() || settingsRead.currency,
     }).catch(() => {});
     if (!sessions.live(at)) {
       // Put back the defaults of the sign-in screen that the stale read just replaced.
@@ -206,6 +216,8 @@ export function App() {
     }
     setModules(m);
     setSettings(settingsRead);
+    setSettingsDamaged(s.kind === "error" && !!s.damaged);
+    drawnTheme.current = JSON.stringify(settingsRead.theme);
     applyTheme(resolveTheme(settingsRead.theme));
     setReady(true);
   }, [token, signOut, sessions]);
@@ -266,10 +278,15 @@ export function App() {
   useHostNotices(notify);
 
   // What a writer of the settings saved, as the server holds it now: the page's copy follows, and
-  // the theme is drawn again from it. The writers read the settings afresh before they save, so
-  // this copy is for drawing only, never the base of a save.
+  // the theme is drawn again when it is another one. A theme somebody is trying out (Customize,
+  // Theme) stays when only another setting was saved. The writers read the settings afresh before
+  // they save, so this copy is for drawing only, never the base of a save.
   const applySettings = useCallback((s: Settings) => {
     setSettings(s);
+    setSettingsDamaged(false);
+    const theme = JSON.stringify(s.theme);
+    if (theme === drawnTheme.current) return;
+    drawnTheme.current = theme;
     applyTheme(resolveTheme(s.theme));
   }, []);
   // A new page clears what an older one said; a toast from the last moment (the save that moved
@@ -342,6 +359,9 @@ export function App() {
     [modules, settings, isAdmin, lang, locale],
   );
   const app = apps.find((a) => a.id === route.app);
+  // The generated menu of the open app. Customize and the assistant bring a way around of their own:
+  // every address of the assistant is its one page, so a menu of its models would lead nowhere.
+  const menuApp = app && app.id !== "customize" && app.id !== AI_PAGE ? app : undefined;
   // Everyone may set their own theme and read the brand book, and a holder of mail.admin may open
   // the Mail tab (docs/spec/mail.md 1); the rest of Customize is for admins.
   const personalCustomize =
@@ -473,7 +493,7 @@ export function App() {
           current={app}
           email={email}
           menuOpen={menu}
-          hasMenu={!!app && app.id !== "customize"}
+          hasMenu={!!menuApp}
           onMenu={() => setMenu(!menu)}
           onLauncher={() => setLauncher(true)}
           onPalette={() => setPalette(true)}
@@ -482,19 +502,18 @@ export function App() {
           onBrand={() => go({ app: "customize", model: "brand", tab: "brand" })}
           onSecurity={() => go({ app: "customize", model: "security", tab: "security" })}
           token={token}
-          onSettings={applySettings}
         />
         <div className="workspace">
-          {app && app.id !== "customize" && (
+          {menuApp && (
             <nav
               id="app-menu"
               className={`sidebar${menu ? " open" : ""}`}
-              aria-label={t("{app} menu", { app: app.name })}
+              aria-label={t("{app} menu", { app: menuApp.name })}
               onClick={() => setMenu(false)}
             >
               <div className="side-head">
-                <AppIcon app={app} size={32} />
-                <strong>{app.name}</strong>
+                <AppIcon app={menuApp} size={32} />
+                <strong>{menuApp.name}</strong>
               </div>
               {ext.nav ?? (
                 <>
@@ -502,7 +521,7 @@ export function App() {
                     <NavEntry key={l.key} link={l} />
                   ))}
                   <AppNav
-                    app={app}
+                    app={menuApp}
                     route={route}
                     current={!extPage && !isOverview(route) && !atHome ? model?.name : undefined}
                     overview={(!extPage || !!ext.overview) && (isOverview(route) || atHome)}
@@ -528,6 +547,7 @@ export function App() {
                   apps={apps}
                   modules={modules}
                   settings={settings}
+                  settingsDamaged={settingsDamaged}
                   isAdmin={isAdmin}
                   me={email}
                   modulesRoute={parseModulesRoute(route)}
@@ -555,7 +575,7 @@ export function App() {
                   notify={notify}
                 />
               ) : route.app === AI_PAGE ? (
-                <AiPage token={token} onSettings={applySettings} />
+                <AiPage token={token} />
               ) : isApprovals(route) ? (
                 <ApprovalsPage route={route} go={go} />
               ) : extPage ? (

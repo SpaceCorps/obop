@@ -80,6 +80,7 @@ fn build_over(app: App, auth: Arc<Auth>, trees: Vec<RouteTree>) -> Result<Rig, R
         obop_connectors::runtime::Config {
             allow_loopback: true,
             public_url: None,
+            ..obop_connectors::runtime::Config::default()
         },
     ));
     state.set_route_trees(trees)?;

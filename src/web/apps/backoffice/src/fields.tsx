@@ -310,7 +310,7 @@ function describe(
  * is not a live region. A screen reader is told in words when the text gets close to the limit and
  * when it goes over, once for each and never per key: the message is the same for every count in
  * a band. The region is always there for a field with a limit, so the first change is announced. */
-function CharCounter({
+export function CharCounter({
   id,
   state,
   max,
@@ -531,10 +531,10 @@ function FieldInputBare(p: InputProps) {
       return (
         <input
           {...common}
-          type="number"
-          step={1}
-          min={f.min}
-          max={f.max}
+          // Not type="number": a browser in English drops a comma typed there, so "2,5" became 25.
+          // As text it stays as typed, and `fromEdit` says that it must be a whole number.
+          type="text"
+          inputMode="numeric"
           className="num"
           value={String(value)}
           readOnly={readOnly}

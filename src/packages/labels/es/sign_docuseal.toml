@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Firmar con DocuSeal"
-description = "Recibe los eventos de un servidor DocuSeal (visto, firmado, rechazado, caducado) como registros junto a las solicitudes de la app Firma. El evento no mueve la solicitud: una persona sigue registrando la firma con la acción sign, que requiere aprobación."
+description = "Recibe los eventos de un servidor DocuSeal (visto, firmado, rechazado, caducado) como registros junto a las solicitudes de la aplicación Firma. El evento no mueve la solicitud: una persona sigue registrando la firma con la acción sign, que requiere aprobación."
 summary = "Recibe los eventos de firma de DocuSeal junto a las solicitudes. Una persona sigue registrando la firma."
 
 [labels.es.model.sign_docuseal_event]
@@ -17,7 +17,7 @@ label = "Referencia de la solicitud"
 description = "Referencia de la solicitud de firma a la que se refiere el evento, tal como la envió el conector (external_id en DocuSeal)"
 
 [labels.es.model.sign_docuseal_event.field.submission_id]
-label = "ID de envío"
+label = "ID del envío"
 description = "Identificador del envío en DocuSeal, para encontrarlo allí"
 
 [labels.es.model.sign_docuseal_event.field.status]

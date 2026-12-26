@@ -190,7 +190,7 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 3 | sale order | Verkaufsauftrag | commande client | zamówienie sprzedaży | myyntitilaus | försäljningsorder | pedido de venta |
 | 4 | invoice | Rechnung | facture | faktura | lasku | faktura | factura |
 | 5 | credit note | Gutschrift | avoir | faktura korygująca | hyvityslasku | kreditfaktura | nota de crédito |
-| 6 | contact | Kontakt | contact | kontakt | yhteystieto | kontakt | contacto |
+| 6 | contact | Kontakt | contact | kontrahent (kontakt: an address of an e-mail list) | yhteystieto | kontakt | contacto |
 | 7 | party (person or organisation) | Geschäftspartner | tiers | kontrahent | osapuoli | part | tercero |
 | 8 | customer | Kunde | client | klient | asiakas | kund | cliente |
 | 9 | vendor | Lieferant | fournisseur | dostawca | toimittaja | leverantör | proveedor |
@@ -205,7 +205,7 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 18 | stage | Phase | étape | etap | vaihe | fas | etapa |
 | 19 | approval | Genehmigung | approbation | zatwierdzenie | hyväksyntä | godkännande | aprobación |
 | 20 | draft | Entwurf | brouillon | wersja robocza | luonnos | utkast | borrador |
-| 21 | posted (accounting) | gebucht | comptabilisé | zaksięgowany | kirjattu | bokförd | contabilizado |
+| 21 | posted (accounting) | gebucht | validé (« comptabilisé » for booked to the ledger) | zaksięgowany | kirjattu | bokförd | contabilizado |
 | 22 | confirmed | bestätigt | confirmé | potwierdzony | vahvistettu | bekräftad | confirmado |
 | 23 | cancelled | storniert | annulé | anulowany | peruutettu | annullerad | cancelado |
 | 24 | won / lost | gewonnen / verloren | gagné / perdu | wygrany / przegrany | voitettu / hävitty | vunnen / förlorad | ganado / perdido |
@@ -229,7 +229,7 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 42 | filter | Filter | filtre | filtr | suodatin | filter | filtro |
 | 43 | favorite (saved search) | Favorit | favori | ulubione | suosikki | favorit | favorito |
 | 44 | group by | Gruppieren nach | regrouper par | grupuj według | ryhmittele | gruppera efter | agrupar por |
-| 45 | customize | Anpassen | personnaliser | dostosuj | mukauta | anpassa | personalizar |
+| 45 | customize | Anpassen | personnaliser | dostosuj; the app: Dostosowanie | mukauta | anpassa | personalizar |
 | 46 | theme | Erscheinungsbild | thème | motyw | teema | tema | tema |
 | 47 | sign in / sign out | anmelden / abmelden | se connecter / se déconnecter | zaloguj się / wyloguj się | kirjaudu sisään / kirjaudu ulos | logga in / logga ut | iniciar sesión / cerrar sesión |
 | 48 | account | Konto | compte | konto | tili | konto | cuenta |
@@ -242,12 +242,12 @@ reference for the ERP vocabulary of each market; where it differs from everyday 
 | 54 | task | Aufgabe | tâche | zadanie | tehtävä | uppgift | tarea |
 | 55 | time entry | Zeiteintrag | saisie de temps | wpis | tuntikirjaus | tidsregistrering | registro de horas |
 | 56 | manufacturing order | Fertigungsauftrag | ordre de fabrication | zlecenie produkcyjne | valmistustilaus | tillverkningsorder | orden de fabricación (labelled "Pedido" where the client table is shared) |
-| 57 | purchase order | Bestellung | commande | zamówienie zakupu | ostotilaus | inköpsorder | pedido |
+| 57 | purchase order | Bestellung | commande fournisseur | zamówienie zakupu | ostotilaus | inköpsorder | pedido |
 | 58 | subscription | Abonnement | abonnement | subskrypcja | kestotilaus | abonnemang | suscripción |
 | 59 | journal (accounting) | Journal | journal | dziennik | päiväkirja | verifikationsserie | diario |
-| 60 | expense | Ausgabe | dépense | wydatek | kulu | utlägg | gasto |
+| 60 | expense | Ausgabe | note de frais | wydatek | kulu | utlägg | gasto |
 | 61 | vehicle | Fahrzeug | véhicule | pojazd | ajoneuvo | fordon | vehículo |
-| 62 | signature request | Signaturanfrage | demande de signature | wniosek o podpis | allekirjoituspyyntö | signeringsbegäran | solicitud de firma |
+| 62 | signature request | Signaturanfrage | demande de signature | prośba o podpis | allekirjoituspyyntö | signeringsbegäran | solicitud de firma |
 
 Rows 51 to 62 are the concepts the bundled packages added (D52); the package files in `packages/labels` are the
 authority for every other model, field and option name.
@@ -256,7 +256,9 @@ Notes. German keeps "Lead" (CRM usage; "Verkaufschance" is the opportunity). Fre
 "opportunité" an opportunity. Finnish "liidi" is the common sales word; "tarjous" is both quote and offer.
 Swedish "offert" is a quote, "faktura" an invoice (not "räkning"). Spanish uses "factura", "presupuesto" for a
 quote, "pedido" for an order. Polish "faktura" is an invoice and "oferta" a quote; "kontrahent" is the legal
-word for a counterparty, "klient" and "dostawca" are used where the role is known.
+word for a counterparty, "klient" and "dostawca" are used where the role is known. A posted invoice is
+"wystawiona" (issued); "zaksięgowany" is only an entry in the books. "Wniosek" is a request that somebody approves,
+"prośba" one that somebody signs or answers.
 
 The model "Party" (a person or organisation the business deals with) is the *party*, not the *contact*.
 
@@ -351,8 +353,11 @@ Collected from the translators (term, file, doubt); all other texts are equally 
   "Operacja" (pl); the UI client table says otherwise in places ("Tapahtuma" in fi, "Transaktion" in sv).
 - **de.** "Auftrag" (ecommerce, pos) against "Bestellung" (purchase); "Shop-Eintrag" for Listing; "Autorenzeile".
 - **fr.** "CDI" and "CDD" for contract types are French terms; Belgium and Switzerland say "durée indéterminée /
-  déterminée". Tax id is "Taxe" (should read "Identifiant fiscal"). "Intervenant" for worker in timesheets.
-  Gender agreement of state options ("Planifiée", "Associée") follows each model.
+  déterminée". "Intervenant" for worker in timesheets. Gender agreement of state options ("Planifiée")
+  follows each model. On 2026-12-24 a language model read every French text against the English and corrected it,
+  one word per concept ("valider" for post, "comptabiliser" for book to the ledger, "extourner" for reverse,
+  "groupe de droits", "téléverser"); no native speaker has read them, and the accounting, invoicing and expenses
+  words still need an accountant.
 - **pl.** "Kontrahent" for party and partner; "Folder" against "Katalog"; "Lokalizacja" for stock location; the VAT
   example was localised to 23 % and Polish sample codes; "Pozycja w marketplace" and "Podpis autora" are coined.
 - **fi.** Coined compounds: "Kassamyynti", "Ostotilaus", "Valmistustilaus", "Vuoromalli", "Asiakirjamalli",

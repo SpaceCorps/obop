@@ -7,12 +7,14 @@
 //! dispatcher's write lock). Uniqueness is checked against the records in the unit's view just
 //! before commit, and a unique index in the database backs it up.
 
+use super::hints::reads_clear;
 use super::unit::{R, Reads, Unit};
-use super::{Civil, civil};
+use super::{Actor, Civil, civil};
 use crate::Dispatcher;
 use crate::Store;
 use obop_registry::{FieldDef, ModelDef, Reset, SequenceSpec};
 use obop_storage::Fields;
+use obop_values::{Instant, Zones};
 use serde_json::Value as J;
 use std::sync::Arc;
 
@@ -24,6 +26,27 @@ pub(crate) fn counter_key(model: &str, field: &str, spec: &SequenceSpec, c: &Civ
         Reset::Never => format!("{model}.{field}"),
         Reset::Year => format!("{model}.{field}:{:04}", c.year),
         Reset::Month => format!("{model}.{field}:{:04}-{:02}", c.year, c.month),
+    }
+}
+
+/// The year and month a number is taken in: those of the day of `now` in the platform zone
+/// (D72), the same day the server dates the record with. UTC for a unit without zones.
+fn calendar(zones: Option<&Zones>, now: i64) -> Civil {
+    let utc = civil(now);
+    let at = Instant::from_micros(now.saturating_mul(1_000_000));
+    let Some((zones, at)) = zones.zip(at) else {
+        return utc;
+    };
+    let day = zones.today(at);
+    let part = |r: std::ops::Range<usize>| day.get(r).and_then(|s| s.parse::<i64>().ok());
+    match (part(0..4), part(5..7), part(8..10)) {
+        (Some(year), Some(month), Some(day)) => Civil {
+            year,
+            month,
+            day,
+            ..utc
+        },
+        _ => utc,
     }
 }
 
@@ -39,7 +62,7 @@ pub(crate) fn next(
     spec: &SequenceSpec,
     now: i64,
 ) -> R<String> {
-    let c = civil(now);
+    let c = calendar(unit.zones(), now);
     let key = counter_key(model, field.name, spec, &c);
     let (n, exists) = match unit.get(COUNTER, &key)? {
         Some(f) => (counter_value(&f) + 1, true),
@@ -444,8 +467,9 @@ fn shown(v: &J) -> String {
 pub(crate) fn check_unique(
     unit: &Unit<'_>,
     lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    actor: &Actor,
 ) -> R<()> {
-    check_unique_keys(unit, lookup, &unit.touched())
+    check_unique_keys(unit, lookup, actor, &unit.touched())
 }
 
 /// Ask the store at once for the keys the rows of a bulk create carry, one statement per rule on
@@ -496,6 +520,7 @@ pub(crate) fn prefetch_unique_keys<'r>(
 pub(crate) fn check_unique_keys(
     unit: &Unit<'_>,
     lookup: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    actor: &Actor,
     keys: &[(String, String)],
 ) -> R<()> {
     // The model rules (D88) first: a rule refuses before a duplicate does.
@@ -529,9 +554,15 @@ pub(crate) fn check_unique_keys(
                 } else {
                     format!(" with the same {}", with.join(" and "))
                 };
+                // The value may be a stored one that the caller did not send (it changed a
+                // field of the scope): quoted only to who reads the field in clear (D40).
+                let clear = def.fields.iter().find(|f| f.name == field);
+                let quoted = match clear.is_some_and(|f| reads_clear(actor, f)) {
+                    true => shown(&value),
+                    false => "that value".into(),
+                };
                 return Err(format!(
-                    "{model}.{field} must be unique: {} is already used by another record{scope}",
-                    shown(&value)
+                    "{model}.{field} must be unique: {quoted} is already used by another record{scope}"
                 ));
             }
         }

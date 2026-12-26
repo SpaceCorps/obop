@@ -238,6 +238,10 @@ pub const USAGE: &str = "usage: obop <command>
   platform release list | withdraw V            the releases instances read at /api/releases
   platform register-instance SLUG --url URL [--external-id ID] [--image REF] [--token-stdin]
   platform update-token SLUG [--revoke]         register an instance this control plane did not create, or issue a new update token
+  platform delete-account EMAIL [--yes] [--db URL]
+                                                delete an account of the control plane for good, with its instances and their data;
+                                                without --yes it only says what would go. The running control plane takes the
+                                                instances down first, then the account goes; run it again to see what is left
   platform upgrade-instances --image TAG [--only SLUG] [--dry-run] [--db URL] [--provisioner sliplane]
                                                 move every running instance to a published image, one at a time, each after the
                                                 previous one is healthy; stops at the first failure. TAG is a commit tag
@@ -249,7 +253,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 OBOP_SECRET_KEY_PREVIOUS); safe while serving, resumable
   connectors purge                              remove flow logs and runs older than their retention (also done daily by serve)
                                                 OBOP_SECRET_KEY encrypts connection credentials; OBOP_PUBLIC_URL is the address webhooks and
-                                                OAuth redirects use; OBOP_CONNECTORS_ALLOW_LOOPBACK=1 allows loopback targets (tests only)
+                                                OAuth redirects use; OBOP_CONNECTORS_ALLOW_LOOPBACK=1 allows loopback targets (tests only);
+                                                OBOP_CONNECTORS_OUTBOUND=off stops mail, webhooks and connections of this server
   site seed                                     fill an empty instance with an invented demo shop and blog
   site set KEY VALUE | site show                set or list the site settings (title, accent, default_lang ...)
   mcp [--token TOKEN]                           MCP server on stdio (token or OBOP_TOKEN)
@@ -318,6 +323,10 @@ pub const USAGE: &str = "usage: obop <command>
                                                 cursor (limit is the page size, default 1000); the last line is
                                                 _stream_end N (with denied, and next_since for updated_since), and
                                                 output without it was cut or failed
+  login --url https://HOST [--user NAME] [--as-me] [--token-stdin]
+                                                Sign in to a running instance. Stores a scoped agent token
+                                                (--as-me keeps your own session). Then `whoami`, `logout`,
+                                                `remote commands [TEXT]` and `remote call MODEL COMMAND KEY=VALUE`
   upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size

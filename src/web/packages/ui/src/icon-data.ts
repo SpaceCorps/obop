@@ -39,6 +39,7 @@ export const APP_ICONS = {
   ],
   fleet: ["M2.5 6.5h11v10h-11z", "M13.5 9.5h4l3 3.2v3.8h-7", "c:7,17.5,2", "c:17,17.5,2"],
   inventory: ["M3 10.5L12 4l9 6.5V20H3z", "M8 20v-6.5h8V20", "M8 16.7h8"],
+  equipment: ["r:4.5,5,15,10.5,2", "M2.5 19h19", "M10 15.5v3.5", "M14 15.5v3.5"],
   purchase: ["M3 4h2.4l2.1 11h10.6l2-8.2H6.2", "c:9.2,19.2,1.5", "c:16.8,19.2,1.5"],
   manufacturing: [
     "M3 20.5h18",
@@ -142,6 +143,7 @@ export const UI_ICONS = {
   "chevron-left": ["M14.5 6l-6 6 6 6"],
   "chevron-right": ["M9.5 6l6 6-6 6"],
   "arrow-up": ["M12 19V5", "M6 11l6-6 6 6"],
+  stop: ["r:6.5,6.5,11,11,2"],
   "arrow-down": ["M12 5v14", "M6 13l6 6 6-6"],
   "arrow-right": ["M5 12h14", "M13 6l6 6-6 6"],
   filter: ["M4 5h16l-6.2 7.6V19l-3.6 1.8v-8.2z"],

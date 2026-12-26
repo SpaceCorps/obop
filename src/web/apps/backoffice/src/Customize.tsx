@@ -1,5 +1,8 @@
-import { Suspense, lazy, useEffect, useId, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import {
+  getInstanceCurrency,
+  meta,
+  resetDamagedSettings,
   updateSettings,
   type AppLayout,
   type ModuleMeta,
@@ -11,6 +14,7 @@ import { DetailPanel } from "./modules/DetailPanel.tsx";
 import { ModulesPage } from "./modules/ModulesPage.tsx";
 import type { ModulesRoute } from "./modules/types.ts";
 import { useModulesView } from "./modules/view.ts";
+import { keyOf } from "./modules/status.ts";
 import { IdentityTab } from "./Identity.tsx";
 import { MailTab } from "./mail/MailTab.tsx";
 import { BuildTab } from "./ModuleBuilder.tsx";
@@ -25,6 +29,7 @@ import {
   Badge,
   Button,
   Chip,
+  ConfirmDialog,
   Icon,
   Notice,
   LanguageSelect,
@@ -61,6 +66,8 @@ type Props = {
   apps: App[];
   modules: ModuleMeta[];
   settings: Settings;
+  /** What the server holds as settings cannot be read, so `settings` are the defaults. */
+  settingsDamaged?: boolean;
   isAdmin: boolean;
   /** Who is signed in (the name the sign-in gave). */
   me?: string;
@@ -190,6 +197,7 @@ export function Customize(p: Props) {
           id={panelId("cz")}
           aria-labelledby={`cz-tab-${tab}`}
         >
+          {p.isAdmin && p.settingsDamaged && <DamagedSettings {...p} />}
           {tab === "theme" && <ThemeTab {...p} />}
           {tab === "apps" && <AppsTab {...p} />}
           {tab === "identity" && <IdentityTab token={p.token} notify={p.notify} />}
@@ -199,9 +207,7 @@ export function Customize(p: Props) {
           {tab === "updates" && <UpdatesPage token={p.token} notify={p.notify} />}
           {tab === "build" && <BuildTab {...p} />}
           {tab === "security" && <SecurityTab {...p} />}
-          {tab === "ai" && (
-            <AiSettings token={p.token} notify={p.notify} onSettings={p.onSettings} />
-          )}
+          {tab === "ai" && <AiSettings token={p.token} notify={p.notify} />}
           {tab === "mail" && (
             <MailTab
               token={p.token}
@@ -225,14 +231,14 @@ export function Customize(p: Props) {
       </section>
       {tab === "modules" && view.selected && (
         <DetailPanel
-          key={view.selected.row.id}
+          key={keyOf(view.selected.row)}
           row={view.selected.row}
           kind={view.selected.kind}
           panel={p.modulesRoute.panel}
           setPanel={(panel) => p.goModules({ panel })}
           onClose={() => p.goModules({ id: "" })}
           core={view.core}
-          title={view.nameOf(view.selected.row.id)}
+          title={view.nameOf(keyOf(view.selected.row))}
           description={view.descriptionOf(view.selected.row)}
           nameOf={view.nameOf}
           index={view.rowsById}
@@ -240,6 +246,57 @@ export function Customize(p: Props) {
           actions={view.actions}
           token={p.token}
         />
+      )}
+    </>
+  );
+}
+
+/** The way out when what is stored as settings cannot be read, which no save can mend by itself. */
+function DamagedSettings({ token, onSettings, notify }: Props) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const reset = async () => {
+    setBusy(true);
+    setFailed(false);
+    const r = await resetDamagedSettings(token);
+    setBusy(false);
+    if (r.kind !== "ok") return setFailed(true);
+    setAsking(false);
+    notify(t("The settings can be saved again"));
+    onSettings(r.settings);
+  };
+  return (
+    <>
+      <Notice
+        tone="warning"
+        title={t("The settings of this instance cannot be read")}
+        action={
+          <Button onClick={() => setAsking(true)}>{t("Start again from the defaults")}</Button>
+        }
+      >
+        {t(
+          "What is stored is damaged. Everyone sees the defaults, and no setting can be saved until this is solved.",
+        )}
+      </Notice>
+      {asking && (
+        <ConfirmDialog
+          title={t("Start again from the defaults?")}
+          confirmLabel={t("Start again")}
+          busy={busy}
+          error={failed ? t("Could not save") : undefined}
+          onConfirm={() => void reset()}
+          onClose={() => {
+            setAsking(false);
+            setFailed(false);
+          }}
+        >
+          <p>
+            {t(
+              "The theme, the order and names of the apps, the language, the sign-in policy and the switches of the assistant have to be set again. Records are not touched.",
+            )}
+          </p>
+        </ConfirmDialog>
       )}
     </>
   );
@@ -264,7 +321,9 @@ const CURRENCIES = [
 function LanguageSection({ settings, isAdmin, token, onSettings, notify }: Props) {
   const i18n = useI18n();
   const id = useId();
-  const [currency, setCurrency] = useState(settings.currency ?? "EUR");
+  // What the server uses now (D95), which is what a new record gets.
+  const [currency, setCurrency] = useState(getInstanceCurrency() || settings.currency || "EUR");
+  const currencies = CURRENCIES.includes(currency) ? CURRENCIES : [...CURRENCIES, currency];
   const names = new Intl.DisplayNames([isPseudo(i18n.lang) ? "en" : i18n.lang], {
     type: "currency",
   });
@@ -293,7 +352,7 @@ function LanguageSection({ settings, isAdmin, token, onSettings, notify }: Props
           value={currency}
           onChange={(e) => setCurrency(e.target.value)}
         >
-          {CURRENCIES.map((c) => (
+          {currencies.map((c) => (
             <option key={c} value={c}>
               {c} · {names.of(c)}
             </option>
@@ -314,8 +373,20 @@ function LanguageSection({ settings, isAdmin, token, onSettings, notify }: Props
               }));
               if (r.kind === "ok") {
                 onSettings(r.settings);
-                await setInstanceDefaults({ language: r.settings.language, currency });
-                notify(t("Set as the default for everyone"));
+                // Ask the server what it uses now: its operator may have fixed the currency.
+                await meta(token);
+                const used = getInstanceCurrency() || currency;
+                await setInstanceDefaults({ language: r.settings.language, currency: used });
+                if (used === currency) notify(t("Set as the default for everyone"));
+                else {
+                  setCurrency(used);
+                  notify(
+                    t("The server is set up to use {currency}, so the currency did not change.", {
+                      currency: used,
+                    }),
+                    "info",
+                  );
+                }
               } else notify(t("Could not save"), "error");
             }}
           >
@@ -416,8 +487,9 @@ function ThemeTab(props: Props) {
               onClick={async () => {
                 const r = await updateSettings(token, () => ({ theme }));
                 if (r.kind === "ok") {
-                  onSettings(r.settings);
+                  // First, or the page would be drawn with the person's own older choice on top.
                   rememberTheme(null);
+                  onSettings(r.settings);
                   notify(t("Set as the default for everyone"));
                 } else notify(t("Could not save"), "error");
               }}
@@ -494,6 +566,36 @@ function ThemeTab(props: Props) {
   );
 }
 
+/**
+ * The colour of an app. A colour picker reports every step on the way (the browser's `input`, which
+ * is what React's `onChange` hears) and says once, with its own `change`, that the choice is made:
+ * the steps are only shown, and the choice is saved.
+ */
+function AppColour({ app, onChoose }: { app: App; onChoose: (color: string) => Promise<void> }) {
+  const [shown, setShown] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const choose = useRef(onChoose);
+  useEffect(() => {
+    choose.current = onChoose;
+  });
+  useEffect(() => {
+    const el = input.current!;
+    // The chosen colour stays until the save is answered, so the control does not flash the old one.
+    const chosen = () => void choose.current(el.value).then(() => setShown(null));
+    el.addEventListener("change", chosen);
+    return () => el.removeEventListener("change", chosen);
+  }, []);
+  return (
+    <input
+      ref={input}
+      type="color"
+      value={shown ?? (app.color.startsWith("#") ? app.color : "#6d3fd0")}
+      aria-label={t("Colour of {name}", { name: app.name })}
+      onChange={(e) => setShown(e.target.value)}
+    />
+  );
+}
+
 function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) {
   // What is typed in a name field and not yet saved, by app. The field shows the app's name
   // otherwise, so it follows the language, a reset of the launcher and a rename saved elsewhere.
@@ -543,14 +645,9 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
                 );
               }}
             />
-            <input
-              type="color"
-              value={a.color.startsWith("#") ? a.color : "#6d3fd0"}
-              aria-label={t("Colour of {name}", { name: a.name })}
-              onChange={(e) => {
-                const color = e.target.value;
-                void save((l) => ({ ...l, colors: { ...l.colors, [a.id]: color } }));
-              }}
+            <AppColour
+              app={a}
+              onChoose={(color) => save((l) => ({ ...l, colors: { ...l.colors, [a.id]: color } }))}
             />
             <label className="check">
               <input

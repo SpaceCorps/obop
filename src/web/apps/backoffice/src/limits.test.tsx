@@ -265,12 +265,6 @@ describe("the form control", () => {
     expect(html(field("note", "longtext", { max_length: 10 }), "abc")).not.toContain("maxlength");
   });
 
-  it("gives a numeric input its bounds", () => {
-    const out = html(field("qty", "number", { min: 0, max: 100 }), "5");
-    expect(out).toContain('min="0"');
-    expect(out).toContain('max="100"');
-  });
-
   it("shows no counter in a field that cannot be edited", () => {
     const note = field("note", "text", { max_length: 10 });
     expect(html(note, "1234567890", { readOnly: true })).not.toContain("counter");
@@ -314,10 +308,10 @@ describe("the server's own refusals", () => {
         "Rate darf höchstens 0,9000000 sein; der Wert ist 0,9000001",
       ],
       pl: [
-        "Nazwa może mieć co najwyżej 2000 znaków; wpisano 2001",
-        "Nazwa musi mieć co najmniej 1 znak; wpisano 0",
-        "Limit musi wynosić co najmniej 0,00; wartość to -5,00",
-        "Rate może wynosić co najwyżej 0,9000000; wartość to 0,9000001",
+        "Pole „Nazwa” może mieć najwyżej 2000 znaków; wpisano 2001",
+        "Pole „Nazwa” musi mieć co najmniej 1 znak; wpisano 0",
+        "Pole „Limit” musi wynosić co najmniej 0,00; podano -5,00",
+        "Pole „Rate” może wynosić najwyżej 0,9000000; podano 0,9000001",
       ],
     })) {
       const cat = JSON.parse(

@@ -1,12 +1,15 @@
-// A customer invoice as a printable page (`#/invoicing/print?id=…`): the brand, the customer, the
-// lines and the total on a sheet of paper, and a Print button that opens the browser's print
-// dialog (where "Save as PDF" makes a PDF). It only reads: `invoice.search`, `invoice_line.search`,
-// `party.search` and `sale_order.search`, the calls an agent makes for the same data (OR-4).
+// A customer invoice or credit note as a printable page (`#/invoicing/print?id=…`): the brand, the
+// customer, the dates and references, the lines and the total on a sheet of paper, and a Print
+// button that opens the browser's print dialog (where "Save as PDF" makes a PDF). It only reads:
+// `invoice.search`, `invoice_line.search`, `party.search`, `sale_order.search` and, for a credit
+// note made before it named its invoice, `invoice_posting.get`, the calls an agent makes for the
+// same data (OR-4).
 import { useEffect, useState } from "react";
-import { Button, Icon, InstanceLogo, fmt, getCurrency, pageBrand, t } from "@obop/ui";
-import { search, type Row } from "../../api.ts";
+import { Button, Icon, InstanceLogo, fmt, getCurrency, pageBrand, t, tx } from "@obop/ui";
+import { call, search, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
-import { optionLabel } from "../../format.ts";
+import { formatDate, optionLabel } from "../../format.ts";
+import { fieldTitle } from "../../labels.ts";
 import { href, type Go } from "../../route.ts";
 import { invoiceTotals } from "./totals.ts";
 import "./invoicing.css";
@@ -15,12 +18,43 @@ type Loaded =
   | { state: "loading" }
   | { state: "missing" }
   | { state: "error"; message: string }
-  | { state: "ok"; invoice: Row; lines: Row[]; party?: Row; order?: Row };
+  | { state: "ok"; invoice: Row; lines: Row[]; party?: Row; order?: Row; credited: string };
 
 async function first(token: string, model: string, id: unknown): Promise<Row | undefined> {
   if (typeof id !== "string" || !id) return undefined;
   const r = await search(token, model, { filter: [{ field: "id", op: "eq", value: id }] });
   return "error" in r ? undefined : r.rows[0];
+}
+
+/** Every line of the invoice, a page at a time: a sheet never leaves one out without a word. */
+async function allLines(token: string, id: string): Promise<Row[] | string> {
+  const lines: Row[] = [];
+  for (;;) {
+    const r = await search(token, "invoice_line", {
+      filter: [{ field: "invoice_id", op: "eq", value: id }],
+      limit: 1000,
+      offset: lines.length,
+    });
+    if ("error" in r) return r.error;
+    lines.push(...r.rows);
+    if (r.rows.length === 0 || lines.length >= r.total) return lines;
+  }
+}
+
+const text = (v: unknown) => (typeof v === "string" ? v : "");
+
+/** A credit note takes an invoice back: it names the one, or its total is below zero. */
+const isCredit = (invoice: Row) => !!text(invoice.credit_of) || Number(invoice.total_minor) < 0;
+
+/** The number of the invoice a credit note takes back: its own link, else the one of its entry. */
+async function creditedNumber(token: string, invoice: Row): Promise<string> {
+  if (!isCredit(invoice)) return "";
+  let of = text(invoice.credit_of);
+  if (!of) {
+    const r = await call(token, "invoice_posting.get", { invoice: invoice.id });
+    if (r.kind === "ok") of = text((r.value as { credit_of?: unknown }).credit_of);
+  }
+  return text((await first(token, "invoice", of))?.number);
 }
 
 export function InvoicePrint({ app, id, go }: { app: string; id: string; go: Go }) {
@@ -37,22 +71,15 @@ export function InvoicePrint({ app, id, go }: { app: string; id: string; go: Go 
       if ("error" in inv) return setData({ state: "error", message: inv.error });
       const invoice = inv.rows[0];
       if (!invoice) return setData({ state: "missing" });
-      const [lines, party, order] = await Promise.all([
-        search(d.token, "invoice_line", {
-          filter: [{ field: "invoice_id", op: "eq", value: id }],
-          limit: 1000,
-        }),
+      const [lines, party, order, credited] = await Promise.all([
+        allLines(d.token, id),
         first(d.token, "party", invoice.party_id),
         first(d.token, "sale_order", invoice.sale_order_id),
+        creditedNumber(d.token, invoice),
       ]);
       if (!live) return;
-      setData({
-        state: "ok",
-        invoice,
-        lines: "error" in lines ? [] : lines.rows,
-        party,
-        order,
-      });
+      if (typeof lines === "string") return setData({ state: "error", message: lines });
+      setData({ state: "ok", invoice, lines, party, order, credited });
     })();
     return () => {
       live = false;
@@ -96,9 +123,35 @@ export function InvoicePrint({ app, id, go }: { app: string; id: string; go: Go 
   );
 }
 
-function Sheet(p: { invoice: Row; lines: Row[]; party?: Row; order?: Row; stateLabel: string }) {
+function Sheet(p: {
+  invoice: Row;
+  lines: Row[];
+  party?: Row;
+  order?: Row;
+  credited: string;
+  stateLabel: string;
+}) {
   const d = useData();
   const { invoice, lines } = p;
+  const fields = d.models.get("invoice")?.model.fields ?? [];
+  const title = isCredit(invoice) ? tx("printed document", "Credit note") : t("Invoice");
+  // A posted invoice prints its customer as it was when it was posted; one posted before that was
+  // kept, and a draft, print the contact as it is.
+  const kept = invoice.state === "posted" && !!text(invoice.customer_name);
+  const customer = kept
+    ? { name: invoice.customer_name, email: "", taxId: invoice.customer_tax_id }
+    : { name: p.party?.name, email: p.party?.email, taxId: p.party?.tax_id };
+  // The dates and references the invoice has, each under the name of its field.
+  const fact = (name: string, shown: (v: unknown) => string) => {
+    const f = fields.find((x) => x.name === name);
+    const v = invoice[name];
+    return f && typeof v === "string" && v ? (
+      <div key={name}>
+        <dt>{fieldTitle(f)}</dt>
+        <dd>{shown(v)}</dd>
+      </div>
+    ) : null;
+  };
   const currency =
     typeof invoice.currency === "string" && /^[A-Z]{3}$/.test(invoice.currency)
       ? invoice.currency
@@ -124,7 +177,7 @@ function Sheet(p: { invoice: Row; lines: Row[]; party?: Row; order?: Row; stateL
           <InstanceLogo variant="full" size={32} />
         </div>
         <div className="inv-title">
-          <h1>{t("Invoice")}</h1>
+          <h1>{title}</h1>
           <p className="inv-number">{number || t("Draft")}</p>
         </div>
       </header>
@@ -132,21 +185,31 @@ function Sheet(p: { invoice: Row; lines: Row[]; party?: Row; order?: Row; stateL
       <section className="inv-parties">
         <div>
           <h2 className="inv-label">{t("Bill to")}</h2>
-          <p className="inv-party-name">{String(p.party?.name ?? "—")}</p>
-          {!!p.party?.email && <p>{String(p.party.email)}</p>}
-          {!!p.party?.tax_id && <p>{t("VAT ID {id}", { id: String(p.party.tax_id) })}</p>}
+          <p className="inv-party-name">{String(customer.name ?? "—")}</p>
+          {!!customer.email && <p>{String(customer.email)}</p>}
+          {!!customer.taxId && <p>{t("VAT ID {id}", { id: String(customer.taxId) })}</p>}
         </div>
         <dl className="inv-facts">
           <div>
             <dt>{t("Invoice number")}</dt>
             <dd>{number || "—"}</dd>
           </div>
+          {fact("issue_date", formatDate)}
+          {fact("due_date", formatDate)}
+          {p.credited && (
+            <div>
+              <dt>{tx("printed document", "Credits invoice")}</dt>
+              <dd>{p.credited}</dd>
+            </div>
+          )}
           {orderName && (
             <div>
               <dt>{t("Sales order")}</dt>
               <dd>{orderName}</dd>
             </div>
           )}
+          {fact("our_reference", String)}
+          {fact("their_reference", String)}
           <div>
             <dt>{t("Status")}</dt>
             <dd>{p.stateLabel}</dd>

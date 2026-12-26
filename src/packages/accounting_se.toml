@@ -1,6 +1,6 @@
 [module]
 id = "accounting_se"
-version = "0.2.8"
+version = "0.2.9"
 name = "Accounting Sweden"
 description = "Swedish localisation of Accounting, ported from the domain model of open-accounting-sweden: company data (organisation number, VAT number, F-tax, start of the fiscal year), voucher series (verifikationsserier) tied to journals, Swedish VAT (moms) codes with the box and the account each code feeds, the boxes of the VAT return, and a VAT report per period that anyone may propose and only the stricter accounting.approver group may approve. UNVERIFIED: nothing in this package has been checked against Skatteverket (form SKV 4700) or the SIE specification. Every VAT box and every VAT code starts as unverified, the package ships no box or code rows, and a report cannot be approved until the approver confirms that the boxes were compared with the official form. The package contains no chart of accounts: the BAS chart is not redistributed here (decision D34), account numbers are chosen by the user, and a later version takes a BAS file supplied by the licensee. Amounts are money fields in minor units (ore) and rates are in basis points. Nothing is filed with Skatteverket from here."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["finance"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "accounting_se_vat_report"
-changelog = "0.2.8: runs with Accounting 0.7 too. 0.2.7: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.6: runs with Accounting 0.6 too. 0.2.5: the VAT number must have the Swedish shape, SE and 12 digits (or another EU country’s); one stored before is kept until it is changed. Runs with Accounting 0.3, 0.4 and 0.5. Box 49 is called VAT to pay or get back everywhere, with one sign: below zero is VAT you get back. A VAT report card shows the name, the due date and box 49, no longer three unlabelled amounts. An approved or filed VAT report and its lines are frozen; only its notes can still change. Verifying a box or a VAT code records who verified it and when, and those two fields are no longer typed by hand. Approving a report asks for the confirmation that the boxes were checked against SKV 4700 in the same step. Amounts follow the currency of the company (normally SEK), a new company starts in SEK with a calendar year, and the app opens on the VAT reports with the configuration in its own menu. English names for the VAT treatments."
+changelog = "0.2.9: the VAT return is computed by the tax of each line, also when its VAT stands on another VAT account; a tax without a VAT code, an entry in another currency or the input VAT of a reverse charge with no box stop the computation and name the entries. The boxes of the return are whole kronor. A verified VAT box or code changes only after it is unverified. A report is proposed and approved only for a whole month, quarter or year of months, only when it does not overlap another return in part, and, when it was computed, only with the figures the ledger still has; it cannot end before it starts. An entry with VAT is not posted into days an approved or filed return covers unless a new report of the same days is being made. 0.2.8: runs with Accounting 0.7 too. 0.2.7: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.6: runs with Accounting 0.6 too. 0.2.5: the VAT number must have the Swedish shape, SE and 12 digits (or another EU country’s); one stored before is kept until it is changed. Runs with Accounting 0.3, 0.4 and 0.5. Box 49 is called VAT to pay or get back everywhere, with one sign: below zero is VAT you get back. A VAT report card shows the name, the due date and box 49, no longer three unlabelled amounts. An approved or filed VAT report and its lines are frozen; only its notes can still change. Verifying a box or a VAT code records who verified it and when, and those two fields are no longer typed by hand. Approving a report asks for the confirmation that the boxes were checked against SKV 4700 in the same step. Amounts follow the currency of the company (normally SEK), a new company starts in SEK with a calendar year, and the app opens on the VAT reports with the configuration in its own menu. English names for the VAT treatments."
 
 [module.dependencies]
 accounting = ">=0.3, <0.8"
@@ -180,6 +180,11 @@ write_group = "accounting.manager"
   label = "Unverified"
   where = "review = unverified"
 
+  [model.guard]
+  immutable_when = { field = "review", values = ["verified"] }
+  exit_to = [{ to = "unverified", action = "unverify", may_change = ["verified_by", "verified_on"] }]
+  message = "A verified VAT box cannot be changed. Unverify it first, change it and check it again."
+
   [[model.field]]
   name = "box"
   description = "Box number as printed on the form, for example 05; no two boxes share a number"
@@ -276,6 +281,10 @@ write_group = "accounting.manager"
   group = "accounting.approver"
   approval = true
 
+    [[model.action.effect]]
+    kind = "set"
+    set = { verified_on = "$null", verified_by = "$null" }
+
     [model.action.ui]
     danger = true
     confirm = "Withdraw the verification of this box?"
@@ -298,6 +307,12 @@ write_group = "accounting.manager"
   [[model.ui.filter]]
   label = "Unverified"
   where = "review = unverified"
+
+  [model.guard]
+  immutable_when = { field = "review", values = ["verified"] }
+  mutable_fields = ["active"]
+  exit_to = [{ to = "unverified", action = "unverify", may_change = ["verified_by", "verified_on"] }]
+  message = "A verified VAT code cannot be changed, only switched off. Unverify it first, change it and check it again."
 
   [[model.field]]
   name = "code"
@@ -452,6 +467,10 @@ write_group = "accounting.manager"
   group = "accounting.approver"
   approval = true
 
+    [[model.action.effect]]
+    kind = "set"
+    set = { verified_on = "$null", verified_by = "$null" }
+
     [model.action.ui]
     danger = true
     confirm = "Withdraw the verification of this VAT code?"
@@ -479,6 +498,11 @@ write_group = "accounting.user"
   model = "accounting_se_vat_report_line"
   via = "report_id"
   shape = "lines"
+
+  [[model.rule]]
+  key = "ends_after_start"
+  expr = "end_on >= start_on"
+  message = "The report ends before it starts: set a last day on or after the first day"
 
   [model.guard]
   immutable_when = ["approved", "filed"]
@@ -560,6 +584,13 @@ write_group = "accounting.user"
 
     [model.field.ui]
     currency_from = "company_id.currency"
+
+  [[model.field]]
+  name = "computed_on"
+  description = "Day the lines were last computed from the ledger; such a report is proposed and approved only with the figures the ledger still has"
+  class = "none"
+  kind = "date"
+  readonly = true
 
   [[model.field]]
   name = "boxes_confirmed"

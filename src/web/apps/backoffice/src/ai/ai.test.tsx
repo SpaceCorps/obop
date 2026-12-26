@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import { SignIn } from "../SignIn.tsx";
-import { TopBar } from "../Chrome.tsx";
+import { Palette, TopBar } from "../Chrome.tsx";
 import { AiEntry, AiPage } from "./AiEntry.tsx";
 import { MESSAGE_PAGE, SESSION_PAGE } from "./aiApi.ts";
 import { AiSettings } from "./AiSettings.tsx";
@@ -29,15 +29,17 @@ let messagesBy: Record<string, Record<string, unknown>[]>;
 let plans: Record<string, string>;
 /** While set, `ai_message.list` waits for it (a chat that is slow to load). */
 let gate: Promise<void> | null;
-/** The status `setting.get` answers with, when it is not 200. */
-let settingsFail: number | null;
+/** A status makes `ai.status` answer with that error. */
+let statusFail: number | null;
+/** What `ai.configure` answers: 200 changes the status as the server does, another refuses. */
+let configureStatus: number;
 let sendAnswer: () => Response | Promise<Response>;
 /** The commands the signed-in person may call (`GET /api/commands`); null: the catalogue cannot be read. */
 let catalogue: string[] | null;
 /** The status `ai.autonomy_set` answers with. */
 let autonomySetStatus: number;
-/** The instance settings text the server holds (`setting.get`). */
-let settingsText: string;
+/** `ai.stop` does not work. */
+let stopFail: boolean;
 
 const json = (code: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -62,17 +64,17 @@ const refusedOption = (body: Record<string, unknown>, more: string[] = []) => {
     : null;
 };
 
-// The panel goes on working after a test's last step (a list that is read again, a plan card that asks
-// for its plan), and React reports each such update as "not wrapped in act". They are the point of
-// several tests here, and every report is a message to the test runner: a worker that is closed
-// while one is still on its way ends the whole run with a teardown error. The message is dropped
-// here; any other error still reaches the console.
+// An update of the screen outside `act` is a test that did not wait for what it started: what it then
+// looks at is whatever happened to be drawn. React only reports it, so the reports are collected and
+// the test that caused them fails.
 const realError = console.error;
+let unwaited: string[] = [];
 
 beforeEach(async () => {
+  unwaited = [];
   console.error = (...args: unknown[]) => {
-    if (String(args[0]).includes("was not wrapped in act")) return;
-    realError(...args);
+    if (String(args[0]).includes("was not wrapped in act")) unwaited.push(String(args[1]));
+    else realError(...args);
   };
   calls = [];
   status = { enabled: true, configured: true, model: "m", autonomy: 2 };
@@ -93,7 +95,8 @@ beforeEach(async () => {
   messagesBy = {};
   plans = { "plan-9": "waiting" };
   gate = null;
-  settingsFail = null;
+  statusFail = null;
+  configureStatus = 200;
   sendAnswer = () =>
     json(200, {
       value: {
@@ -106,7 +109,7 @@ beforeEach(async () => {
     });
   catalogue = null;
   autonomySetStatus = 200;
-  settingsText = "{}";
+  stopFail = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -119,6 +122,7 @@ beforeEach(async () => {
       calls.push({ command, body });
       switch (command) {
         case "ai.status":
+          if (statusFail) return json(statusFail, { error: "down" });
           return status ? json(200, { value: status }) : json(404, {});
         case "ai_session.list": {
           const refused = refusedOption(body);
@@ -163,19 +167,21 @@ beforeEach(async () => {
             : json(404, {});
         case "ai.send":
           return sendAnswer();
+        case "ai.stop":
+          return stopFail
+            ? json(503, { error: "down" })
+            : json(200, { value: { session: body.session, stopping: true } });
         case "ai.autonomy_set":
           return autonomySetStatus === 200
             ? json(200, { value: {} })
             : json(autonomySetStatus, { error: "needs platform.admin" });
         case "ai.autonomy_get":
           return json(200, { value: { level: 2, stored: false } });
-        case "setting.get":
-          return settingsFail
-            ? json(settingsFail, { error: "down" })
-            : json(200, { value: { id: "instance", value: settingsText } });
-        case "setting.update":
-          settingsText = String(body.value);
-          return json(200, { value: { id: "instance", value: settingsText } });
+        case "ai.configure":
+          if (configureStatus !== 200) return json(configureStatus, { error: "refused" });
+          status = { ...status, ...body };
+          if ("enabled" in body) status.switched_on = body.enabled;
+          return json(200, { value: status });
         default:
           return json(404, {});
       }
@@ -189,12 +195,13 @@ beforeEach(async () => {
   root = createRoot(container);
 });
 afterEach(() => {
-  console.error = realError;
   act(() => root.unmount());
+  console.error = realError;
   container.remove();
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  expect(unwaited, "components that changed outside act").toEqual([]);
 });
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
@@ -218,8 +225,10 @@ const openSheet = async () => {
 };
 function typeInto(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
   const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
-  Object.getOwnPropertyDescriptor(proto.prototype, "value")!.set!.call(el, value);
-  el.dispatchEvent(new Event("input", { bubbles: true }));
+  act(() => {
+    Object.getOwnPropertyDescriptor(proto.prototype, "value")!.set!.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 const press = (el: Element, key: string, init: KeyboardEventInit = {}) =>
   act(async () => {
@@ -405,7 +414,7 @@ describe("sending", () => {
     expect(calls.some((c) => c.command === "ai.send")).toBe(false);
   });
 
-  it("shows the person's words at once and disables the composer while the turn runs", async () => {
+  it("shows the person's words at once; while the turn runs the next words can be typed and the button stops it", async () => {
     await openSheet();
     let release: (r: Response) => void = () => {};
     sendAnswer = () => new Promise<Response>((r) => (release = r)) as unknown as Response;
@@ -414,15 +423,21 @@ describe("sending", () => {
     await press(box, "Enter");
     await settle();
     expect(document.body.textContent).toContain("Hello there");
-    expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(true);
-    expect(q("[role=status]")?.textContent).toBeTruthy();
+    expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(false);
+    expect(button("Send")).toBeUndefined();
+    expect(button("Stop")).toBeTruthy();
+    expect(q(".ai-working [role=status]")?.textContent).toBe(WORKING);
+    typeInto(box, "And then this");
     messages = [
       { id: "m1", role: "user", content: "Hello there" },
       { id: "m2", role: "assistant", content: "Hi!" },
     ];
     await act(async () => release(json(200, { value: { messages: [], plan_ids: [] } })));
     await settle();
-    expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(false);
+    expect(button("Stop")).toBeUndefined();
+    expect(button("Send")).toBeTruthy();
+    // What was typed meanwhile is still there.
+    expect(box.value).toBe("And then this");
     expect(document.body.textContent).toContain("Hi!");
   });
 
@@ -431,6 +446,7 @@ describe("sending", () => {
     sendAnswer = () => json(429, { code: "ai_allowance_used", error: "budget exceeded" });
     await say("Please help");
     expect(document.body.textContent).toContain("This month's AI allowance is used");
+    expect(document.body.textContent).toContain("answers again when the allowance starts again");
     expect(document.body.textContent).not.toContain("budget exceeded");
     expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.value).toBe("Please help");
     expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(true);
@@ -557,24 +573,30 @@ describe("the autonomy slider", () => {
   it("is changed in the chip of the panel and saved", async () => {
     await openSheet();
     await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(q("[role=slider]")!, "ArrowRight");
-    await press(q("[role=slider]")!, "Enter");
+    await press(q("[role=slider]")!, "ArrowLeft");
+    await act(async () => button("Set for everyone")!.click());
     await settle();
-    expect(calls.find((c) => c.command === "ai.autonomy_set")?.body).toEqual({ level: 3 });
-    expect(button("Autonomy: Full. Change")).toBeTruthy();
+    expect(calls.find((c) => c.command === "ai.autonomy_set")?.body).toEqual({ level: 1 });
+    expect(button("Autonomy: Read and draft. Change")).toBeTruthy();
   });
 });
 
-// The chip changes the level of the whole instance (audit UI9): only the people who may call
-// `ai.autonomy_set` are given it, and a level is sent once, when the choice is made.
+// The chip changes the level of the whole instance (audit UI9, Z33): a level is sent once, when the
+// person makes the choice with the button that says whom it is for, or with Enter on the slider.
+// Nothing else is a decision, and Full is asked about first.
 describe("the autonomy chip", () => {
   const writes = () => calls.filter((c) => c.command === "ai.autonomy_set").map((c) => c.body);
   const slider = () => q<HTMLElement>("[role=slider]")!;
-  const openChip = async (token = "tok") => {
+  const question = () => q<HTMLElement>("[role=alertdialog]");
+  const inQuestion = (name: string) =>
+    [...question()!.querySelectorAll<HTMLElement>("button")].find(
+      (b) => b.textContent?.trim() === name,
+    )!;
+  const openChip = async (token = "tok", name = "Autonomy: Assistant. Change") => {
     await mount(<AiEntry token={token} />);
     await act(async () => button("AI assistant")!.click());
     await settle();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
+    await act(async () => button(name)!.click());
   };
   const focusOut = (el: Element, to: Element | null = null) =>
     act(async () => {
@@ -593,129 +615,201 @@ describe("the autonomy chip", () => {
     await press(slider(), "Enter");
     await settle();
     expect(writes()).toEqual([{ level: 0 }]);
-    expect(button("Autonomy: Read only. Change")).toBeTruthy();
-    // Nothing else sends it again: not another Enter, not the slider losing focus.
-    await press(slider(), "Enter");
-    await focusOut(slider());
-    await settle();
-    expect(writes()).toEqual([{ level: 0 }]);
+    // The choice is made: the popover closes, and the chip, which has the focus again, names it.
+    expect(q("[role=slider]")).toBeNull();
+    expect(document.activeElement).toBe(button("Autonomy: Read only. Change"));
   });
 
-  it("sends the level when the slider loses focus, once", async () => {
+  it("says that the level is for everyone, and the button that sends it says so too", async () => {
     await openChip();
-    await press(slider(), "ArrowRight");
-    expect(writes()).toEqual([]);
-    await focusOut(slider());
-    await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
+    const panel = q(".ai-chip-panel")!;
+    expect(panel.textContent).toContain("This applies to everyone who uses this instance.");
+    // Nothing is chosen yet, so there is nothing to set.
+    expect((button("Set for everyone") as HTMLButtonElement).disabled).toBe(true);
+    await press(slider(), "ArrowLeft");
+    expect((button("Set for everyone") as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("does not send while focus only moves inside the panel", async () => {
+  it("sends nothing when the focus leaves, whatever takes it: that is not a decision", async () => {
     await openChip();
     await press(slider(), "ArrowRight");
     await focusOut(slider(), q(".ai-slider-stop"));
+    await focusOut(slider(), box());
+    await focusOut(slider());
+    // Nor when the chip's own button takes it, or another part of the page is pressed.
+    for (const el of [button("Autonomy: Assistant. Change")!, box()]) {
+      await act(async () => {
+        el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      });
+      await focusOut(document.body);
+    }
     await settle();
     expect(writes()).toEqual([]);
+    expect(question()).toBeNull();
+    expect(button("Autonomy: Assistant. Change")).toBeTruthy();
   });
 
-  it("sends a click on a stop at once, and only that level", async () => {
+  it("moves on a click on a stop or a name, and sends that level only with the button", async () => {
     await openChip();
-    await press(slider(), "ArrowLeft"); // not made yet
     await act(async () =>
-      document.querySelectorAll<HTMLElement>("button.ai-slider-stop")[3]!.click(),
+      document.querySelectorAll<HTMLElement>("button.ai-slider-stop")[0]!.click(),
+    );
+    await act(async () =>
+      document.querySelectorAll<HTMLElement>(".ai-slider-names button")[1]!.click(),
     );
     await settle();
+    expect(slider().getAttribute("aria-valuenow")).toBe("1");
+    expect(writes()).toEqual([]);
+    await act(async () => button("Set for everyone")!.click());
+    await settle();
+    expect(writes()).toEqual([{ level: 1 }]);
+    expect(button("Autonomy: Read and draft. Change")).toBeTruthy();
+  });
+
+  it("asks before Full, and sends nothing until the person says yes", async () => {
+    await openChip();
+    await press(slider(), "ArrowRight");
+    await press(slider(), "Enter");
+    await settle();
+    expect(writes()).toEqual([]);
+    expect(question()!.textContent).toContain("Set the assistant to Full for everyone?");
+    expect(question()!.textContent).toContain("without asking first");
+    // The focus is on the way back, so a second Enter does not widen anything.
+    expect(document.activeElement).toBe(inQuestion("Cancel"));
+    await act(async () => inQuestion("Cancel").click());
+    expect(question()).toBeNull();
+    expect(writes()).toEqual([]);
+    expect(document.activeElement).toBe(button("Autonomy: Assistant. Change"));
+    // Asked again, and this time meant.
+    await act(async () => button("Autonomy: Assistant. Change")!.click());
+    await press(slider(), "End");
+    await act(async () => button("Set for everyone")!.click());
+    await act(async () => inQuestion("Set to Full").click());
+    await settle();
     expect(writes()).toEqual([{ level: 3 }]);
+    expect(question()).toBeNull();
+    expect(button("Autonomy: Full. Change")).toBeTruthy();
+  });
+
+  it("says in the question that Full could not be saved, and stays open for another try", async () => {
+    autonomySetStatus = 403;
+    await openChip();
+    await press(slider(), "ArrowRight");
+    await press(slider(), "Enter");
+    await act(async () => inQuestion("Set to Full").click());
+    await settle();
+    expect(writes()).toEqual([{ level: 3 }]);
+    expect(question()!.textContent).toContain("The choice could not be saved. Try again.");
+    expect(button("Autonomy: Assistant. Change")).toBeTruthy();
+    autonomySetStatus = 200;
+    await act(async () => inQuestion("Set to Full").click());
+    await settle();
+    expect(question()).toBeNull();
     expect(button("Autonomy: Full. Change")).toBeTruthy();
   });
 
   it("sends nothing when the level is the one the instance has", async () => {
     await openChip();
     await press(slider(), "Enter");
-    await focusOut(slider());
     await act(async () =>
       document.querySelectorAll<HTMLElement>("button.ai-slider-stop")[2]!.click(),
     );
+    await press(slider(), "Enter");
     await settle();
     expect(writes()).toEqual([]);
   });
 
-  it("drops a choice that was not made when the panel is closed with Escape", async () => {
+  it("opens on the slider; Escape and Cancel drop the choice and give the focus back to the chip", async () => {
     await openChip();
-    await press(slider(), "ArrowRight");
-    await press(document.body, "Escape");
-    await settle();
+    for (const leave of [
+      () => press(slider(), "Escape"),
+      () => act(async () => button("Cancel")!.click()),
+    ]) {
+      expect(document.activeElement).toBe(slider());
+      await press(slider(), "ArrowRight");
+      await leave();
+      await settle();
+      expect(q("[role=slider]")).toBeNull();
+      // The sheet the chip is in stays open.
+      expect(q("[role=dialog].ai-sheet")).toBeTruthy();
+      expect(document.activeElement).toBe(button("Autonomy: Assistant. Change"));
+      // Opened again, it stands at the level the instance has.
+      await act(async () => button("Autonomy: Assistant. Change")!.click());
+      expect(slider().getAttribute("aria-valuenow")).toBe("2");
+    }
     expect(writes()).toEqual([]);
   });
 
   it("says so when the server refuses it, and the slider goes back to the level it has", async () => {
     autonomySetStatus = 403;
     await openChip();
-    await press(slider(), "ArrowRight");
+    await press(slider(), "ArrowLeft");
     await press(slider(), "Enter");
     await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
+    expect(writes()).toEqual([{ level: 1 }]);
     expect(document.body.textContent).toContain("The choice could not be saved. Try again.");
     expect(slider().getAttribute("aria-valuenow")).toBe("2");
     expect(button("Autonomy: Assistant. Change")).toBeTruthy();
     // A new choice is a new try.
     autonomySetStatus = 200;
-    await press(slider(), "ArrowLeft");
+    await press(slider(), "Home");
+    expect(document.body.textContent).not.toContain("The choice could not be saved");
     await press(slider(), "Enter");
     await settle();
-    expect(writes()).toEqual([{ level: 3 }, { level: 1 }]);
-    expect(document.body.textContent).not.toContain("The choice could not be saved");
+    expect(writes()).toEqual([{ level: 1 }, { level: 0 }]);
+    expect(button("Autonomy: Read only. Change")).toBeTruthy();
   });
 
-  it("is not drawn for a person who may not call ai.autonomy_set, so there is nothing to move and nothing that snaps back", async () => {
+  it("shows the level to a person who may not set it, with what it means and who sets it, and no slider", async () => {
     catalogue = ["ai.status", "ai.send", "ai.autonomy_get", "ai_session.list"];
-    await mount(<AiEntry token="sam-tok" />);
-    await act(async () => button("AI assistant")!.click());
-    await settle();
-    expect(q("[role=dialog].ai-sheet")).toBeTruthy();
-    expect(q(".ai-chip")).toBeNull();
+    await openChip("sam-tok", "Autonomy: Assistant. What it means");
+    const panel = q(".ai-chip-panel")!;
+    expect(panel.textContent).toContain("Assistant. Proposes changes.");
+    expect(panel.textContent).toContain(
+      "An administrator sets this for everyone who uses this instance.",
+    );
+    // Nothing to move, nothing that snaps back, and nothing that claims it can be changed.
     expect(q("[role=slider]")).toBeNull();
-    expect(
-      [...document.querySelectorAll("button")].some((b) =>
-        b.getAttribute("aria-label")?.startsWith("Autonomy:"),
-      ),
-    ).toBe(false);
+    expect(button("Set for everyone")).toBeUndefined();
+    expect(button("Autonomy: Assistant. Change")).toBeUndefined();
     expect(writes()).toEqual([]);
   });
 
-  it("is drawn for a person whose catalogue has the command", async () => {
+  it("is changed by a person whose catalogue has the command", async () => {
     catalogue = ["ai.status", "ai.autonomy_get", "ai.autonomy_set"];
     await openChip("root-tok");
     expect(slider()).toBeTruthy();
   });
 
-  it("hands the settings the server holds on after the level is saved", async () => {
-    settingsText = JSON.stringify({ ai: { autonomy: 3 }, theme: { accent: "#123456" } });
-    const onSettings = vi.fn();
-    await mount(<AiEntry token="tok" onSettings={onSettings} />);
-    await act(async () => button("AI assistant")!.click());
-    await settle();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(slider(), "ArrowRight");
-    expect(onSettings).not.toHaveBeenCalled();
+  it("frees the slider when the call throws, so the next choice can be made", async () => {
+    await openChip();
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    let broken = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (broken && String(url).startsWith("/api/ai/autonomy_set"))
+          return {
+            status: 200,
+            headers: new Headers(),
+            json: async () => ({}),
+            get ok(): boolean {
+              throw new Error("boom");
+            },
+          } as unknown as Response;
+        return answer(url, init);
+      }),
+    );
+    await press(slider(), "ArrowLeft");
     await press(slider(), "Enter");
     await settle();
-    expect(onSettings).toHaveBeenCalledTimes(1);
-    expect(onSettings).toHaveBeenCalledWith({ ai: { autonomy: 3 }, theme: { accent: "#123456" } });
-  });
-
-  it("does not hand on what it could not read", async () => {
-    settingsText = "not json";
-    const onSettings = vi.fn();
-    await mount(<AiEntry token="tok" onSettings={onSettings} />);
-    await act(async () => button("AI assistant")!.click());
-    await settle();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
-    await press(slider(), "ArrowRight");
+    expect(document.body.textContent).toContain("The choice could not be saved. Try again.");
+    expect(slider().getAttribute("aria-disabled")).toBeNull();
+    broken = false;
+    await press(slider(), "ArrowLeft");
     await press(slider(), "Enter");
     await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
-    expect(onSettings).not.toHaveBeenCalled();
+    expect(button("Autonomy: Read and draft. Change")).toBeTruthy();
   });
 });
 
@@ -729,6 +823,28 @@ describe("the first-run step", () => {
     await settle();
     expect(calls.find((c) => c.command === "ai.autonomy_set")?.body).toEqual({ level: 1 });
     expect(saved).toHaveBeenCalledWith(1);
+  });
+
+  it("asks before it saves Full, and not again when the instance is at Full already", async () => {
+    const writes = () => calls.filter((c) => c.command === "ai.autonomy_set").map((c) => c.body);
+    const saved = vi.fn();
+    await mount(<AutonomyStep key="a" token="tok" onSaved={saved} />);
+    await press(q("[role=slider]")!, "End");
+    await act(async () => button("Save")!.click());
+    expect(q("[role=alertdialog]")?.textContent).toContain(
+      "Set the assistant to Full for everyone?",
+    );
+    expect(writes()).toEqual([]);
+    await act(async () => button("Set to Full")!.click());
+    await settle();
+    expect(writes()).toEqual([{ level: 3 }]);
+    expect(saved).toHaveBeenCalledWith(3);
+    expect(q("[role=alertdialog]")).toBeNull();
+    await mount(<AutonomyStep key="b" token="tok" initial={3} onSaved={saved} />);
+    await act(async () => button("Save")!.click());
+    await settle();
+    expect(q("[role=alertdialog]")).toBeNull();
+    expect(writes()).toHaveLength(2);
   });
 
   it("is shown by the set-up page after the administrator exists, and decides nothing by itself", async () => {
@@ -801,11 +917,12 @@ describe("a turn that outlives the chat that is open", () => {
     sessions.unshift({ id: "s-new", title: "Slow question", modified_at: now(), archived: false });
     messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
     await ask("Slow question");
-    expect(box().disabled).toBe(true);
+    expect(button("Stop")).toBeTruthy();
     expect(document.body.textContent).toContain(WORKING);
     await openChat("Old plan");
-    // Another chat is free: its composer works and nothing says "working" there.
-    expect(box().disabled).toBe(false);
+    // Another chat is free: it can be asked and nothing says "working" there.
+    expect(button("Stop")).toBeUndefined();
+    expect(button("Send")).toBeTruthy();
     expect(document.body.textContent).not.toContain(WORKING);
     expect(document.body.textContent).toContain("An old question");
     messagesBy["s-new"] = [
@@ -834,10 +951,10 @@ describe("a turn that outlives the chat that is open", () => {
     expect(box().disabled).toBe(false);
     await openChat("Slow question");
     expect(document.body.textContent).toContain(WORKING);
-    expect(box().disabled).toBe(true);
+    expect(button("Stop")).toBeTruthy();
     await answerOk();
     await settleAll();
-    expect(box().disabled).toBe(false);
+    expect(button("Stop")).toBeUndefined();
     expect(document.body.textContent).not.toContain(WORKING);
   });
 
@@ -853,7 +970,7 @@ describe("a turn that outlives the chat that is open", () => {
     // The same chat, with its question, still working: it does not look idle and it cannot be asked twice.
     expect(document.body.textContent).toContain("Slow question");
     expect(document.body.textContent).toContain(WORKING);
-    expect(box().disabled).toBe(true);
+    expect(button("Stop")).toBeTruthy();
     messagesBy["s-new"] = [
       { id: "n1", role: "user", content: "Slow question" },
       { id: "n2", role: "assistant", content: "The slow answer" },
@@ -1084,19 +1201,20 @@ describe("when a turn does not end in an answer", () => {
       },
     });
 
-  it("says busy in the server's words, gives the words back and stores nothing", async () => {
+  it("says busy, gives the words back and stores nothing", async () => {
     await openSheet();
     sendAnswer = () =>
       json(200, {
         value: {
           status: "busy",
-          notice: "This chat is still answering your last message.",
+          notice:
+            "The assistant is still answering your last message in this chat. Wait for it to finish, then send this again.",
           messages: [],
           plan_ids: [],
         },
       });
     await ask("Again");
-    expect(note()?.textContent).toContain("This chat is still answering your last message.");
+    expect(note()?.textContent).toContain("still answering your last message in this chat.");
     expect(box().value).toBe("Again");
     expect(box().disabled).toBe(false);
   });
@@ -1130,13 +1248,14 @@ describe("when a turn does not end in an answer", () => {
       json(200, {
         value: {
           status: "disabled",
-          notice: "Data flows could not be checked just now. Try again.",
+          notice:
+            "Data flows could not be checked just now, so nothing was sent to the AI service. This is temporary: try again in a minute.",
           messages: [],
           plan_ids: [],
         },
       });
     await ask("Please help");
-    expect(note()?.textContent).toContain("Data flows could not be checked just now.");
+    expect(note()?.textContent).toContain("Data flows could not be checked just now, so nothing");
     expect(box().value).toBe("Please help");
     // A reply that may be transient does not shut the composer for good.
     expect(box().disabled).toBe(false);
@@ -1237,10 +1356,10 @@ describe("the thread", () => {
     const names = [...steps.querySelectorAll("ol > li > details > summary")].map(
       (el) => el.textContent ?? "",
     );
-    expect(names[0]).toContain("search tools");
-    expect(names[1]).toBe("lead create");
-    expect(names[2]).toBe("lead deleteRefused");
-    expect(names[3]).toBe("lead updateFailed");
+    expect(names[0]).toBe("Look for the right command");
+    expect(names[1]).toBe("Create lead");
+    expect(names[2]).toBe("Delete leadRefused");
+    expect(names[3]).toBe("Change leadFailed");
     expect(steps.textContent).not.toContain("call tool");
     // The answer of a tool is the `tool` row of the chat, found by the call's id; that row is not a bubble.
     expect(steps.textContent).toContain('"created": "lead 1"');
@@ -1501,49 +1620,62 @@ describe("the model", () => {
 
 describe("Customize, AI", () => {
   const notify = vi.fn();
-  const onSettings = vi.fn();
   const screen = async () => {
     notify.mockClear();
-    onSettings.mockClear();
-    await mount(<AiSettings token="tok" notify={notify} onSettings={onSettings} />);
+    await mount(<AiSettings token="tok" notify={notify} />);
     await settleAll();
   };
   const sw = () => q<HTMLInputElement>("input[role=switch]");
-  const updates = () => calls.filter((c) => c.command === "setting.update");
+  const changes = () => calls.filter((c) => c.command === "ai.configure").map((c) => c.body);
+  const saveFailed = () =>
+    expect(notify).toHaveBeenCalledWith("The setting could not be saved. Try again.", "error");
 
   it("says the environment switched the assistant off, and shows the switch off and unusable", async () => {
     status = {
       enabled: false,
+      switched_on: true,
       configured: true,
       autonomy: 2,
       reason: "The AI assistant is switched off on this instance.",
     };
-    settingsText = "{}";
     await screen();
     expect(document.body.textContent).toContain(
       "The assistant is switched off in this instance's environment.",
     );
     expect(sw()?.checked).toBe(false);
     expect(sw()?.disabled).toBe(true);
-    expect(updates()).toEqual([]);
+    expect(changes()).toEqual([]);
   });
 
-  it("lets an administrator turn the assistant on again when it was the setting that turned it off", async () => {
-    status = { enabled: false, configured: true, autonomy: 2, reason: "off" };
-    settingsText = JSON.stringify({ ai: { enabled: false } });
+  it("lets an administrator turn the assistant on again when it was the switch that turned it off", async () => {
+    status = {
+      enabled: false,
+      switched_on: false,
+      configured: true,
+      autonomy: 2,
+      reason: "off",
+    };
     await screen();
     expect(document.body.textContent).not.toContain("in this instance's environment");
     expect(sw()?.checked).toBe(false);
     expect(sw()?.disabled).toBe(false);
-    // Turned on: the server now says enabled. The screen reads the status again, so the old "off"
-    // is not taken for the environment's, and the switch stays on.
-    status = { enabled: true, configured: true, autonomy: 2 };
     await act(async () => sw()!.click());
     await settleAll();
-    expect(JSON.parse(String(updates().at(-1)?.body.value))).toEqual({ ai: { enabled: true } });
+    // Only the switch is sent: the level, the model and the modules stay as the server has them.
+    expect(changes()).toEqual([{ enabled: true }]);
     expect(sw()?.checked).toBe(true);
     expect(sw()?.disabled).toBe(false);
     expect(document.body.textContent).not.toContain("in this instance's environment");
+  });
+
+  it("says so when the switch could not be saved, and leaves it as the server has it", async () => {
+    status = { enabled: true, switched_on: true, configured: true, autonomy: 2 };
+    configureStatus = 500;
+    await screen();
+    await act(async () => sw()!.click());
+    await settleAll();
+    saveFailed();
+    expect(sw()?.checked).toBe(true);
   });
 
   it("says that no model is connected, and where it is set up", async () => {
@@ -1560,32 +1692,37 @@ describe("Customize, AI", () => {
     expect(document.body.textContent).not.toContain("Customize, AI");
   });
 
-  it("offers the models the server lists and saves the choice in ai.model, keeping every other key", async () => {
+  it("offers the models the server lists and saves the choice alone", async () => {
     status = {
       enabled: true,
+      switched_on: true,
       configured: true,
-      autonomy: 2,
+      autonomy: 1,
       model: "model-a",
       models: ["model-a", "model-b"],
     };
-    settingsText = JSON.stringify({
-      ai: { enabled: true, autonomy: 1 },
-      theme: { accent: "#123456" },
-    });
     await screen();
-    const pick = q<HTMLSelectElement>("select")!;
-    expect([...pick.options].map((o) => o.value)).toEqual(["model-a", "model-b"]);
-    expect(pick.value).toBe("model-a");
-    await act(async () => {
-      pick.value = "model-b";
-      pick.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const pick = () => q<HTMLSelectElement>("select")!;
+    const choose = (model: string) =>
+      act(async () => {
+        pick().value = model;
+        pick().dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    expect([...pick().options].map((o) => o.value)).toEqual(["model-a", "model-b"]);
+    expect(pick().value).toBe("model-a");
+    await choose("model-b");
     await settleAll();
-    expect(JSON.parse(String(updates()[0]?.body.value))).toEqual({
-      ai: { enabled: true, autonomy: 1, model: "model-b" },
-      theme: { accent: "#123456" },
-    });
+    expect(changes()).toEqual([{ model: "model-b" }]);
+    expect(pick().value).toBe("model-b");
     expect(notify).toHaveBeenCalledWith("Saved.", "ok");
+    // Refused: said, and the list shows the model that is still in use.
+    notify.mockClear();
+    configureStatus = 400;
+    await choose("model-a");
+    await settleAll();
+    saveFailed();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(pick().value).toBe("model-b");
   });
 
   it("offers no choice when the instance has one model", async () => {
@@ -1600,16 +1737,29 @@ describe("Customize, AI", () => {
     expect(q("select")).toBeNull();
   });
 
-  it("shows an error with a retry, and no switch drawn from defaults, when the settings cannot be read", async () => {
-    settingsFail = 500;
+  it("shows the level the server has", async () => {
+    status = { enabled: true, switched_on: true, configured: true, autonomy: 1 };
+    await screen();
+    expect(q("[role=slider]")?.getAttribute("aria-valuenow")).toBe("1");
+  });
+
+  it("shows an error with a retry, and no switch drawn from defaults, when the status cannot be read", async () => {
+    statusFail = 500;
     await screen();
     expect(sw()).toBeNull();
     expect(document.body.textContent).toContain("The AI settings could not be read.");
-    settingsFail = null;
+    statusFail = null;
     await act(async () => button("Try again")!.click());
     await settleAll();
     expect(sw()).toBeTruthy();
     expect(document.body.textContent).not.toContain("could not be read");
+  });
+
+  it("says that a server without the assistant has none", async () => {
+    statusFail = 404;
+    await screen();
+    expect(sw()).toBeNull();
+    expect(document.body.textContent).toContain("AI is not available on this server.");
   });
 });
 
@@ -1656,6 +1806,36 @@ describe("the account menu", () => {
   });
 });
 
+// Every address of the assistant is its one page, so a link to a list of its tables, to a new chat or to
+// a chat that the palette found would open that page and nothing else.
+describe("the command palette", () => {
+  it("offers no list of the assistant's tables and does not search them", async () => {
+    const model = (name: string) => ({
+      name,
+      can_create: true,
+      fields: [{ name: "title", kind: "text" }],
+      actions: [],
+    });
+    const app = (id: string, name: string, model_: string) =>
+      ({ id, name, color: "#000", module: { id, name, models: [model(model_)] } }) as never;
+    await mount(
+      <Palette
+        apps={[app("ai", "AI assistant", "ai_session"), app("crm", "CRM", "lead")]}
+        data={{ token: "tok", store: { cached: () => undefined, peek: () => undefined } } as never}
+        onClose={() => {}}
+      />,
+    );
+    const hits = () =>
+      [...document.querySelectorAll(".palette [role=option]")].map((x) => x.textContent);
+    typeInto(q<HTMLInputElement>(".palette input")!, "new");
+    await act(async () => new Promise((r) => setTimeout(r, 200)));
+    expect(hits().some((x) => /lead/i.test(x ?? ""))).toBe(true);
+    expect(hits().filter((x) => /session|assistant/i.test(x ?? ""))).toEqual([]);
+    expect(calls.some((c) => c.command === "ai_session.search")).toBe(false);
+    expect(calls.some((c) => c.command === "lead.search")).toBe(true);
+  });
+});
+
 describe("the page", () => {
   it("has the history beside the chat, and a button that switches between them on a narrow page", async () => {
     await mount(<AiPage token="tok" />);
@@ -1669,75 +1849,366 @@ describe("the page", () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// The autonomy chip (audit SET leftovers).
+// The gaps of Z51: what the panel says and does when the server is slow, refuses, or has moved on.
 // ---------------------------------------------------------------------------------------------
 
-describe("the autonomy chip, a choice that is not made", () => {
-  const writes = () => calls.filter((c) => c.command === "ai.autonomy_set").map((c) => c.body);
-  const slider = () => q<HTMLElement>("[role=slider]")!;
-  const openChip = async () => {
-    await openSheet();
-    await act(async () => button("Autonomy: Assistant. Change")!.click());
+const askNow = async (text: string) => {
+  typeInto(box(), text);
+  await press(box(), "Enter");
+  await settleAll();
+};
+const openFromHistory = async (title: string) => {
+  await act(async () => button("Chat history")!.click());
+  await settle();
+  await act(async () => button(title)!.click());
+  await settleAll();
+};
+const count = (command: string) => calls.filter((c) => c.command === command).length;
+/** Answer one command otherwise than the stub does, from now on. */
+const answerWith = (command: string, answer: () => Response) => {
+  const before = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (url, init) =>
+    String(url).split("?")[0] === `/api/${command.replace(".", "/")}`
+      ? answer()
+      : before(url as string, init),
+  );
+};
+
+describe("a turn that is running", () => {
+  let release: (r: Response) => void;
+  const hold = () => {
+    sendAnswer = () => new Promise<Response>((r) => (release = r));
   };
-  const focusOut = (el: Element) =>
-    act(async () => {
-      el.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
-    });
 
-  it("is dropped, not sent, when the person presses somewhere else on the page", async () => {
-    await openChip();
-    await press(slider(), "ArrowRight");
-    // The press lands on the composer; the focus that leaves the slider with it is no decision.
-    await act(async () => {
-      box().dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    });
-    await focusOut(slider());
+  it("is stopped by the button, which says that it is stopping until the turn ends", async () => {
+    await openSheet();
+    hold();
+    await askNow("Slow question");
+    await act(async () => button("Stop")!.click());
     await settle();
-    expect(writes()).toEqual([]);
-    expect(button("Autonomy: Assistant. Change")).toBeTruthy();
-  });
-
-  it("is sent when the person presses the chip's own button, or tabs away", async () => {
-    await openChip();
-    await press(slider(), "ArrowRight");
-    await act(async () => {
-      button("Autonomy: Assistant. Change")!.dispatchEvent(
-        new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
-      );
-    });
-    await focusOut(slider());
-    await settle();
-    expect(writes()).toEqual([{ level: 3 }]);
-  });
-
-  it("frees the slider when the call throws, so the next choice can be made", async () => {
-    await openChip();
-    const answer = vi.mocked(fetch).getMockImplementation()!;
-    let broken = true;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (broken && String(url).startsWith("/api/ai/autonomy_set"))
-          return {
-            status: 200,
-            headers: new Headers(),
-            json: async () => ({}),
-            get ok(): boolean {
-              throw new Error("boom");
-            },
-          } as unknown as Response;
-        return answer(url, init);
-      }),
+    expect(calls.filter((c) => c.command === "ai.stop").map((c) => c.body)).toEqual([
+      { session: "s-new" },
+    ]);
+    expect(q<HTMLButtonElement>(".ai-send")!.disabled).toBe(true);
+    expect(q(".ai-working [role=status]")?.textContent).toBe("Stopping…");
+    // The turn's own answer says how it ended; the row the server wrote is told apart from an answer.
+    messagesBy["s-new"] = [
+      { id: "n1", role: "user", content: "Slow question", seq: 1 },
+      {
+        id: "n2",
+        role: "assistant",
+        content: "You stopped this answer. Nothing was changed.",
+        note: "stopped",
+        seq: 2,
+      },
+    ];
+    await act(async () =>
+      release(
+        json(200, {
+          value: {
+            status: "stopped",
+            notice: "You stopped this answer.",
+            messages: messagesBy["s-new"],
+            plan_ids: [],
+          },
+        }),
+      ),
     );
-    await press(slider(), "ArrowRight");
-    await press(slider(), "Enter");
+    await settleAll();
+    expect(q(".ai-working")).toBeNull();
+    expect(q(".ai-note[data-status=stopped]")?.textContent).toContain("You stopped this answer.");
+    expect(q(".ai-note")?.textContent).toContain("Nothing was changed.");
+    // It is said once: in the thread, not again above the composer.
+    expect(note()).toBeNull();
+    expect(button("Send")).toBeTruthy();
+  });
+
+  it("says so when it could not be stopped, and can be asked again", async () => {
+    await openSheet();
+    hold();
+    await askNow("Slow question");
+    stopFail = true;
+    await act(async () => button("Stop")!.click());
     await settle();
-    expect(document.body.textContent).toContain("The choice could not be saved. Try again.");
-    expect(slider().getAttribute("aria-disabled")).toBeNull();
-    broken = false;
-    await press(slider(), "ArrowRight");
-    await press(slider(), "Enter");
+    expect(q(".ai-working [role=status]")?.textContent).toContain("It could not be stopped.");
+    expect(q<HTMLButtonElement>(".ai-send")!.disabled).toBe(false);
+    expect(button("Stop")).toBeTruthy();
+  });
+
+  it("shows the steps that are done while it goes on, asking only for what is new", async () => {
+    await openSheet();
+    hold();
+    await askNow("List my leads");
+    messagesBy["s-new"] = [
+      { id: "n1", role: "user", content: "List my leads", seq: 1 },
+      {
+        id: "n2",
+        role: "assistant",
+        content: "",
+        seq: 2,
+        tool_calls: [{ id: "c1", name: "lead__list", input: {}, status: "ok" }],
+      },
+    ];
+    await act(async () => new Promise((r) => setTimeout(r, 1700)));
+    await settleAll();
+    const reads = calls.filter((c) => c.command === "ai_message.list");
+    expect(reads.at(-1)?.body.filter).toEqual([
+      { field: "session", op: "eq", value: "s-new" },
+      { field: "seq", op: "gt", value: 0 },
+    ]);
+    // Drawn open while the turn runs, and the question is there once.
+    expect(q("details.ai-steps")?.hasAttribute("open")).toBe(true);
+    expect(q("details.ai-steps")?.textContent).toContain("Look up lead");
+    expect(document.querySelectorAll(".ai-msg.mine")).toHaveLength(1);
+    expect(document.body.textContent).toContain(WORKING);
+  });
+});
+
+describe("a turn that ended without an answer", () => {
+  const failed = (note: string, content: string) => {
+    messagesBy["s-new"] = [
+      { id: "n1", role: "user", content: "Tidy up my leads", seq: 1 },
+      { id: "n2", role: "assistant", content, note, seq: 2 },
+    ];
+    sendAnswer = () =>
+      json(200, {
+        value: { status: note, notice: content, messages: messagesBy["s-new"], plan_ids: [] },
+      });
+  };
+
+  it("names what it did in the words of the menu and asks the same question again", async () => {
+    await openSheet();
+    failed(
+      "failed",
+      "The answer was cut off. Ask again with a smaller request. Changed before it stopped: lead__create, lead__update. Waiting for approval: invoice__post.",
+    );
+    await askNow("Tidy up my leads");
+    const text = q(".ai-note")!.textContent!;
+    expect(text).toContain("The answer was cut off. Ask again with a smaller request.");
+    expect(text).toContain("Changed before it stopped: Create lead, Change lead.");
+    expect(text).toContain("Waiting for approval: Post invoice.");
+    expect(document.body.textContent).not.toContain("lead__create");
+    await act(async () => button("Try again")!.click());
+    await settleAll();
+    expect(calls.filter((c) => c.command === "ai.send").map((c) => c.body.text)).toEqual([
+      "Tidy up my leads",
+      "Tidy up my leads",
+    ]);
+  });
+
+  it("offers no second try where it could not help", async () => {
+    await openSheet();
+    failed(
+      "capped",
+      "I stopped before finishing: this request took more steps than one answer may (8 calls to the AI service). Ask me again with a narrower request. Nothing was changed.",
+    );
+    await askNow("Tidy up my leads");
+    expect(q(".ai-note")?.textContent).toContain("took more steps than one answer may.");
+    expect(q(".ai-note")?.textContent).not.toContain("8 calls");
+    expect(button("Try again")).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "rate_limited",
+      "You are sending messages faster than the assistant takes them (at most 20 a minute). Wait about 12 seconds and send this again.",
+      "Wait about 12 seconds and send this again.",
+    ],
+    [
+      "read_only",
+      "This chat was made before chats kept their own placeholders, so it can be read here but not continued. Start a new chat.",
+      "This chat is from an older version of the assistant.",
+    ],
+  ])("gives the words back for %s and says why", async (status, notice, said) => {
+    await openSheet();
+    await openFromHistory("Overdue invoices");
+    sendAnswer = () => json(200, { value: { status, notice, messages: [], plan_ids: [] } });
+    const reads = count("ai_message.list");
+    await askNow("And the rest?");
+    expect(note()?.textContent).toContain(said);
+    expect(box().value).toBe("And the rest?");
+    // It is known not to be stored: the chat is read once after the turn, not searched for the words.
+    expect(count("ai_message.list")).toBe(reads + 1);
+    if (status !== "read_only") return;
+    // The words go along into a new chat.
+    const go = q<HTMLButtonElement>(".ai-problem-act")!;
+    expect(go.textContent).toBe("New chat");
+    await act(async () => go.click());
+    await settleAll();
+    expect(box().value).toBe("And the rest?");
+    expect(document.body.textContent).toContain("How can I help?");
+    expect(note()).toBeNull();
+  });
+
+  it.each([
+    ["a refusal", () => json(400, { code: "record_not_found", error: "no ai_session s1" })],
+    [
+      "its own status",
+      () => json(200, { value: { status: "gone", notice: "x", messages: [], plan_ids: [] } }),
+    ],
+  ])(
+    "moves the words into a new chat when the chat was deleted elsewhere (%s)",
+    async (_, answer) => {
+      await openSheet();
+      await openFromHistory("Overdue invoices");
+      sendAnswer = answer;
+      await askNow("One more thing");
+      expect(note()?.textContent).toContain("This chat was deleted. Your message is still here");
+      expect(document.body.textContent).not.toContain("no ai_session");
+      expect(document.body.textContent).not.toContain("Three are overdue.");
+      expect(box().value).toBe("One more thing");
+      // Sent again, it starts a new chat, and what was said of the old one is over.
+      sendAnswer = () => json(200, { value: { status: "ok", messages: [], plan_ids: [] } });
+      await press(box(), "Enter");
+      await settleAll();
+      expect(count("ai_session.create")).toBe(1);
+      expect(note()).toBeNull();
+    },
+  );
+});
+
+describe("what the panel knows of the server", () => {
+  it("asks for the status when it opens and after every turn, so the meter is not that of the page load", async () => {
+    status = { ...status, allowance: { spent_usd: 1, limit_usd: 4 } };
+    await openSheet();
+    await settleAll();
+    const opened = count("ai.status");
+    expect(opened).toBe(2);
+    status = { ...status, allowance: { spent_usd: 2, limit_usd: 4 } };
+    await askNow("Hello");
+    expect(count("ai.status")).toBe(opened + 1);
+    expect(document.body.textContent).toContain("$2.00 of $4.00");
+  });
+
+  it("keeps the panel when that read fails, and lets it go when the assistant is switched off", async () => {
+    await openSheet();
+    await settleAll();
+    answerWith("ai.status", () => json(500, { error: "down" }));
+    await askNow("Hello");
+    expect(q("[role=dialog]")).toBeTruthy();
+    answerWith("ai.status", () => json(200, { value: { enabled: false, autonomy: 2 } }));
+    await askNow("Hello again");
+    expect(q("[role=dialog]")).toBeNull();
+  });
+
+  it("asks again when the person does: the allowance may have been renewed", async () => {
+    status = { ...status, allowance: { spent_usd: 4, limit_usd: 4 } };
+    await openSheet();
+    await settleAll();
+    expect(box().disabled).toBe(true);
+    status = { ...status, allowance: { spent_usd: 0, limit_usd: 4 } };
+    await act(async () => button("Check again")!.click());
+    await settleAll();
+    expect(box().disabled).toBe(false);
+    expect(note()).toBeNull();
+  });
+
+  it("says that a chat or the list could not be loaded, and tries again", async () => {
+    let down = true;
+    await mount(<AiEntry token="tok" />);
+    for (const c of ["ai_session.list", "ai_message.list"]) {
+      const before = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (url, init) =>
+        down && String(url).split("?")[0] === `/api/${c.replace(".", "/")}`
+          ? json(500, { error: "down" })
+          : before(url as string, init),
+      );
+    }
+    await act(async () => button("AI assistant")!.click());
+    await settleAll();
+    await act(async () => button("Chat history")!.click());
+    expect(q(".ai-sessions")?.textContent).toContain("Your chats could not be loaded.");
+    expect(q(".ai-sessions")?.textContent).not.toContain("No chats yet.");
+    down = false;
+    await act(async () => button("Try again")!.click());
+    await settleAll();
+    down = true;
+    await act(async () => button("Overdue invoices")!.click());
+    await settleAll();
+    expect(q(".ai-thread")?.textContent).toContain("The chat could not be loaded.");
+    expect(q(".ai-thread")?.textContent).not.toContain("How can I help?");
+    down = false;
+    await act(async () => button("Try again")!.click());
+    await settleAll();
+    expect(q(".ai-thread")?.textContent).toContain("Three are overdue.");
+  });
+
+  it("says on the page why the assistant is not there", async () => {
+    status = {
+      enabled: false,
+      autonomy: 2,
+      reason: "The AI assistant is switched off on this instance.",
+    };
+    await mount(<AiPage token="tok" />);
     await settle();
-    expect(button("Autonomy: Full. Change")).toBeTruthy();
+    expect(document.body.textContent).toContain("AI is not available for this workspace.");
+    expect(document.body.textContent).toContain(
+      "The AI assistant is switched off on this instance.",
+    );
+  });
+
+  it("says in Customize why another model than the chosen one answers", async () => {
+    status = {
+      ...status,
+      models: ["m", "n"],
+      model_note:
+        "The model that was chosen for this instance is not one it may use any more, so the default model is used. An administrator can choose another in Customize, AI.",
+    };
+    await mount(<AiSettings token="tok" notify={() => {}} />);
+    await settleAll();
+    expect(document.body.textContent).toContain("so the default model is used.");
+  });
+});
+
+describe("the message field", () => {
+  it("keeps what is typed in each chat apart", async () => {
+    await openSheet();
+    typeInto(box(), "for a new chat");
+    await settle();
+    await openFromHistory("Overdue invoices");
+    expect(box().value).toBe("");
+    typeInto(box(), "for the invoices");
+    await settle();
+    await openFromHistory("Old plan");
+    expect(box().value).toBe("");
+    await openFromHistory("Overdue invoices");
+    expect(box().value).toBe("for the invoices");
+    await act(async () => button("New chat")!.click());
+    await settle();
+    expect(box().value).toBe("for a new chat");
+  });
+
+  it("counts the characters near the limit and does not send more than the server takes", async () => {
+    await openSheet();
+    typeInto(box(), "a".repeat(100));
+    await settle();
+    expect(q(".ai-composer .counter")).toBeNull();
+    // An emoji is one character for the server and two for the browser.
+    typeInto(box(), "\u{1F600}".repeat(8000));
+    await settle();
+    expect(q(".ai-composer .counter")?.textContent).toBe("8,000 of 8,000 characters");
+    expect(q<HTMLButtonElement>(".ai-send")!.disabled).toBe(false);
+    typeInto(box(), "a".repeat(8001));
+    await settle();
+    expect(q(".ai-composer .counter.over")?.textContent).toBe("8,001 of 8,000 characters");
+    expect(box().getAttribute("aria-invalid")).toBe("true");
+    expect(q<HTMLButtonElement>(".ai-send")!.disabled).toBe(true);
+    await press(box(), "Enter");
+    await settle();
+    expect(count("ai.send")).toBe(0);
+    expect(count("ai_session.create")).toBe(0);
+  });
+
+  it("forgets that a chat could not be made once the person goes on", async () => {
+    await openSheet();
+    answerWith("ai_session.create", () => json(500, { error: "down" }));
+    await askNow("Hello");
+    expect(note()).toBeTruthy();
+    expect(box().value).toBe("Hello");
+    await openFromHistory("Overdue invoices");
+    await act(async () => button("New chat")!.click());
+    await settle();
+    expect(note()).toBeNull();
+    expect(box().value).toBe("Hello");
   });
 });

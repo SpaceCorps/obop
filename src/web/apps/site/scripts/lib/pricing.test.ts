@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vite-plus/test";
 import { PLANS } from "../../data/plans.ts";
-import { LOCALES, messages } from "../../i18n/index.ts";
+import { LOCALES, messages, type Locale } from "../../i18n/index.ts";
 import { PLAN_WORDS } from "../../i18n/plans-words.ts";
 import { pricingMirror } from "./mirror.ts";
 
@@ -14,13 +14,50 @@ import { pricingMirror } from "./mirror.ts";
 
 const TITLE = "Proposed hosted plans (not decided, not offered)";
 
-/** The words of the section that the page shows in English in every language. */
-const english = (): string[] => [
-  PLAN_WORDS.lead,
-  PLAN_WORDS.note,
-  ...Object.values(PLAN_WORDS.blurb),
-  ...PLANS.flatMap((p) => PLAN_WORDS.features(p)),
-];
+/** The words of the section in one language, as the page and its Markdown mirror show them. */
+const words = (locale: Locale): string[] => {
+  const w = PLAN_WORDS[locale];
+  return [w.lead, w.note, ...Object.values(w.blurb), ...PLANS.flatMap((p) => w.features(p))];
+};
+
+/** What the lead and the note must say in each language, whatever else a translation changes. */
+const SAYS: Record<Locale, { proposal: string; ifDecided: string; nothingYet: string }> = {
+  en: {
+    proposal: "This is a proposal, not an offer.",
+    ifDecided: "If it is decided, you would sign up",
+    nothingYet: "Nothing is decided, offered or charged today",
+  },
+  de: {
+    proposal: "Das ist ein Vorschlag, kein Angebot.",
+    ifDecided: "Wird er beschlossen, würden Sie",
+    nothingYet: "Heute ist nichts beschlossen, es wird nichts angeboten und nichts berechnet",
+  },
+  fr: {
+    proposal: "C'est une proposition, pas une offre.",
+    ifDecided: "Si elle était adoptée, vous pourriez",
+    nothingYet: "rien n'est décidé, rien n'est proposé à la vente et rien n'est facturé",
+  },
+  pl: {
+    proposal: "To propozycja, a nie oferta.",
+    ifDecided: "Gdyby została przyjęta, można by",
+    nothingYet: "Dziś nic nie jest ustalone, oferowane ani naliczane",
+  },
+  fi: {
+    proposal: "Tämä on ehdotus, ei tarjous.",
+    ifDecided: "Jos se päätettäisiin toteuttaa, rekisteröityisit",
+    nothingYet: "Tänään mitään ei ole päätetty, mitään ei tarjota eikä mitään laskuteta",
+  },
+  sv: {
+    proposal: "Det här är ett förslag, inte ett erbjudande.",
+    ifDecided: "Om det beslutas skulle du",
+    nothingYet: "I dag är inget beslutat, inget erbjuds och inget debiteras",
+  },
+  es: {
+    proposal: "Esto es una propuesta, no una oferta.",
+    ifDecided: "Si se aprobara, te registrarías",
+    nothingYet: "Hoy no hay nada decidido, no se ofrece nada y no se cobra nada",
+  },
+};
 
 describe("the proposed hosted plans are labelled as a proposal in every language", () => {
   for (const locale of LOCALES) {
@@ -51,21 +88,22 @@ describe("the proposed hosted plans are labelled as a proposal in every language
 describe("the page and its Markdown mirror show the proposal with its label", () => {
   for (const locale of LOCALES) {
     test(locale, () => {
-      const md = pricingMirror(messages[locale]);
+      const md = pricingMirror(messages[locale], locale);
       const p = messages[locale].pricing;
+      const w = PLAN_WORDS[locale];
       expect(md).toContain(`## ${p.proposedTitle}`);
       expect(md).toContain(`*${p.proposedBadge}*`);
       // The title comes before the first proposed price: a reader never meets the price first.
       const at = md.indexOf(p.proposedTitle);
       for (const plan of PLANS) {
-        const price = `${PLAN_WORDS.eur(plan.eur)}${PLAN_WORDS.period}`;
+        const price = `${w.eur(plan.eur)}${w.period}`;
         expect(md, `${locale}: ${plan.name}`).toContain(`### ${plan.name}: ${price}`);
         expect(
           md.indexOf(`### ${plan.name}: ${price}`),
           `${locale}: ${plan.name} after label`,
         ).toBeGreaterThan(at);
       }
-      expect(md).toContain(PLAN_WORDS.note);
+      for (const s of words(locale)) expect(md, `${locale}: ${s}`).toContain(s);
     });
   }
 
@@ -77,20 +115,58 @@ describe("the page and its Markdown mirror show the proposal with its label", ()
     const section = vue.slice(vue.indexOf('<section class="ai-plans"'), vue.indexOf("</section>"));
     expect(section).toContain("m.pricing.proposedTitle");
     expect(section).toContain("m.pricing.proposedBadge");
-    // The heading and the label are in the reader's language, so the section itself is not marked
-    // English; the English body is, in an element of its own.
-    expect(section.split("\n")[0]).not.toContain('lang="en"');
-    expect(section).toContain('<div lang="en">');
+    // The whole section is in the reader's language: nothing in it is marked English, and the words
+    // are those of the page's language.
+    expect(section).not.toContain("lang=");
+    expect(vue).toContain("PLAN_WORDS[locale.value]");
     // The label comes before the first plan.
     expect(section.indexOf("m.pricing.proposedBadge")).toBeLessThan(section.indexOf("PLANS"));
-    expect(Object.keys(PLAN_WORDS)).not.toContain("title");
+    for (const w of Object.values(PLAN_WORDS)) expect(Object.keys(w)).not.toContain("title");
   });
+});
+
+// The section stood in English on all seven pages until 2026-12-24. A string that is missing in a
+// language fails the type check; a string that was left in English, or a number that a translation
+// got wrong, fails here.
+describe("the words of the proposed plans are in the language of the page", () => {
+  const numbers = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
+
+  for (const locale of LOCALES) {
+    test(locale, () => {
+      const w = PLAN_WORDS[locale];
+      const en = PLAN_WORDS.en;
+      expect(Object.keys(w.blurb)).toEqual(PLANS.map((p) => p.id));
+      for (const p of PLANS) {
+        const own = w.features(p);
+        const source = en.features(p);
+        expect(own.length, p.id).toBe(source.length);
+        own.forEach((s, i) => {
+          expect(numbers(s), `${p.id}: ${s}`).toEqual(numbers(source[i]!));
+          // "1 instance" is the same in French.
+          if (locale !== "en" && s !== "1 instance") expect(s, p.id).not.toBe(source[i]);
+        });
+        expect(own.join(" "), p.id).toContain(p.models.join(", "));
+        if (locale !== "en") expect(w.blurb[p.id], p.id).not.toBe(en.blurb[p.id]);
+      }
+      if (locale !== "en") {
+        expect(w.lead).not.toBe(en.lead);
+        expect(w.note).not.toBe(en.note);
+      }
+      for (const s of words(locale)) expect(s.trim(), "an empty string").not.toBe("");
+    });
+
+    test(`${locale}: a price is written as on the cards of the planned servers`, () => {
+      const cards = messages[locale].pricing.plans;
+      expect(PLAN_WORDS[locale].eur(0)).toBe(cards[0]!.price);
+      expect(PLAN_WORDS[locale].period).toBe(cards[1]!.period);
+    });
+  }
 });
 
 describe("nothing in the proposed section reads as decided, offered or free", () => {
   test("no word of a ratification or an offer", () => {
     for (const w of [
-      ...english(),
+      ...words("en"),
       messages.en.pricing.proposedTitle,
       messages.en.pricing.proposedBadge,
     ])
@@ -99,26 +175,37 @@ describe("nothing in the proposed section reads as decided, offered or free", ()
       );
   });
 
-  test("the lead and the note say it is a proposal and that nothing is charged", () => {
-    expect(PLAN_WORDS.lead).toMatch(/^This is a proposal, not an offer\./);
-    expect(PLAN_WORDS.note).toContain("Nothing is decided, offered or charged today");
-    // What the lead promises is conditional: it says what you would do, never what you do.
-    expect(PLAN_WORDS.lead).toContain("If it is decided");
-    expect(PLAN_WORDS.lead).toMatch(/you would sign up/);
-    expect(PLAN_WORDS.lead).not.toMatch(/\byou (sign up|pay|get|choose)\b/i);
+  for (const locale of LOCALES) {
+    test(`${locale}: the lead and the note say it is a proposal and that nothing is charged`, () => {
+      const w = PLAN_WORDS[locale];
+      const says = SAYS[locale];
+      expect(w.lead.startsWith(says.proposal), w.lead).toBe(true);
+      // What the lead promises is conditional: it says what you would do, never what you do.
+      expect(w.lead).toContain(says.ifDecided);
+      expect(w.note).toContain(says.nothingYet);
+      // No word for "free", "beta" or "now" in any language, whatever the plan is.
+      for (const s of words(locale))
+        expect(s, s).not.toMatch(
+          /\bfree\b|kostenlos|gratis|gratuit|bezpłatn|darmow|ilmai|kostnadsfri|\bb[eê]ta\b|\bjetzt\b|maintenant|\bteraz\b|\bnyt\b|\bahora\b/iu,
+        );
+    });
+  }
+
+  test("the English lead says what you would do, never what you do", () => {
+    expect(PLAN_WORDS.en.lead).not.toMatch(/\byou (sign up|pay|get|choose)\b/i);
   });
 
   test("it does not claim a legal text or a tax rule that does not exist", () => {
-    for (const w of english())
+    for (const w of LOCALES.flatMap(words))
       expect(w, w).not.toMatch(
-        /terms of service|data processing agreement|\bDPA\b|privacy policy|VAT (is|are) (included|handled)/i,
+        /terms of service|data processing agreement|\bDPA\b|\bAVV\b|GDPR|DSGVO|RGPD|RODO|privacy policy|VAT (is|are) (included|handled)/i,
       );
   });
 });
 
 // Nothing keeps or purges the data of a suspended instance for any period, so no page may promise
-// a number of days of retention (audit SGN10). The one span of days the pricing page may name is
-// the period of the AI allowance, and only in a string about the allowance.
+// a number of days of retention (audit SGN10). The pricing page names no span of days at all: the
+// AI allowance is "a month" there, as everywhere.
 describe("the pricing page promises no number of days of retention", () => {
   const UNITS =
     "days?|weeks?|months?|years?|Tage[ns]?|Wochen?|Monate?n?|Jahre?n?|jours?|semaines?|mois|ans?|années?|dni|dzie[ńn]|tygodni\\p{L}*|miesi\\p{L}+|lat|roku?|päivä\\p{L}*|viikko\\p{L}*|viikon\\p{L}*|kuukau\\p{L}*|vuo\\p{L}*|dagar|dag|veckor|vecka|månad\\p{L}*|år|días?|semanas?|mes(?:es)?|años?";
@@ -145,14 +232,10 @@ describe("the pricing page promises no number of days of retention", () => {
   });
 
   for (const locale of LOCALES) {
-    test(`${locale}: only a string about the AI allowance names a span of days`, () => {
-      const all = [...strings(messages[locale].pricing), ...(locale === "en" ? english() : [])];
+    test(`${locale}: no string names a span of days`, () => {
+      const all = [...strings(messages[locale].pricing), ...words(locale)];
       for (const s of all)
-        if (SPAN.test(s))
-          expect(
-            s,
-            `${locale}: "${s}" names a span of days; only the AI allowance's period may`,
-          ).toMatch(/allowance/i);
+        expect(SPAN.test(s), `${locale}: "${s}" names a span of days`).toBe(false);
     });
   }
 });

@@ -1,0 +1,16 @@
+[package]
+name = "obop-remote-tests"
+description = "Tests of obop-remote against a small stand-in instance"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+obop-remote = { path = "../obop-remote" }
+serde_json = "1"
+
+[lints]
+workspace = true

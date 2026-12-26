@@ -5,6 +5,8 @@
 //!
 //! - A default or a `fill_from` applies only to a field the write leaves out (a value the caller
 //!   sends, `null` included, is the caller's).
+//! - A price is not copied as the same number into a record of another currency (D122): the
+//!   caller gives it. The record says its currency by `currency_from` or a `currency` field.
 //! - `fill_from` copies a value only when the caller could read it in clear: the field's group,
 //!   the record's visibility and the masking of its data class (D40). Otherwise the field stays
 //!   empty, exactly as if the source were empty, so the answer is no oracle for what it holds.
@@ -20,12 +22,13 @@
 
 use super::access::Gate;
 use super::computed::Computer;
+use super::crud::system_error;
 use super::unit::{R, Reads};
 use super::{Actor, Engine, civil};
 use crate::errors::{code, coded};
 use obop_masking::{PrincipalKind, mode_for};
-use obop_registry::ui::{CmpOp, DefaultLit, DefaultSpec, FilterValue, open_state_field};
-use obop_registry::{CommandDef, FieldDef, ModelDef};
+use obop_registry::ui::{CmpOp, DefaultLit, DefaultSpec, Filter, FilterValue, open_state_field};
+use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef};
 use obop_storage::Fields;
 use obop_types::{DataClass, MaskMode};
 use serde_json::Value as J;
@@ -48,6 +51,12 @@ pub(crate) fn reads_clear(actor: &Actor, f: &FieldDef) -> bool {
     };
     actor.holds(f.permission_group)
         && mode_for(kind, f.class.unwrap_or(DataClass::Secret), f.personal_data) == MaskMode::Allow
+}
+
+/// Whether agents are shown `f` masked or not at all for its data class (D40).
+pub(crate) fn masked_for_agent(f: &FieldDef) -> bool {
+    let class = f.class.unwrap_or(DataClass::Secret);
+    mode_for(PrincipalKind::Agent, class, f.personal_data) != MaskMode::Allow
 }
 
 /// Today in the platform zone (D72), as `YYYY-MM-DD`.
@@ -99,19 +108,51 @@ pub(crate) fn fill_in(cx: &FillCtx<'_>, def: &ModelDef, f: &mut Fields) -> R<()>
     for (k, v) in defaults {
         f.insert(k.to_string(), v);
     }
-    for fd in &def.fields {
-        let Some(h) = &fd.hints else { continue };
-        let Some(p) = &h.fill_from else { continue };
-        let Some(via) = &p.via else { continue };
-        if f.contains_key(fd.name) || is_unset(f.get(via.as_str())) {
-            continue;
-        }
-        let owner = def.access.as_ref().and_then(|a| a.own) == Some(fd.name);
-        if let Some(v) = copied(cx, def, via, &p.field, f, owner)? {
-            f.insert(fd.name.to_string(), v);
+    // Money comes last: the currency it is compared with may itself be filled.
+    for money in [false, true] {
+        for fd in &def.fields {
+            if (fd.kind == FieldKind::Money) != money {
+                continue;
+            }
+            let Some(h) = &fd.hints else { continue };
+            let Some(p) = &h.fill_from else { continue };
+            let Some(via) = &p.via else { continue };
+            if f.contains_key(fd.name) || is_unset(f.get(via.as_str())) {
+                continue;
+            }
+            let owner = def.access.as_ref().and_then(|a| a.own) == Some(fd.name);
+            if let Some(v) = copied(cx, def, via, &p.field, f, owner, Some(fd))? {
+                f.insert(fd.name.to_string(), v);
+            }
         }
     }
     Ok(())
+}
+
+/// The currency of the money field `fd` of the record `f` of `def`: what its `currency_from`
+/// path leads to, else the record's own `currency`, else the instance currency.
+fn money_currency(cx: &FillCtx<'_>, def: &ModelDef, fd: &FieldDef, f: &Fields) -> R<String> {
+    let path = fd
+        .hints
+        .as_ref()
+        .and_then(|h| h.ui.currency_from.as_deref());
+    let text = |r: &Fields, k: &str| r.get(k).and_then(J::as_str).map(str::to_string);
+    let value = match path.and_then(|p| p.split_once('.')) {
+        None => text(f, path.unwrap_or("currency")),
+        Some((via, of)) => {
+            let to = def.fields.iter().find(|x| x.name == via);
+            match (
+                to.and_then(|x| x.kind.target()),
+                f.get(via).and_then(J::as_str),
+            ) {
+                (Some(to), Some(id)) => cx.reads.get(to, id)?.and_then(|r| text(&r, of)),
+                _ => None,
+            }
+        }
+    };
+    Ok(value
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| cx.eng.currency_in(cx.reads)))
 }
 
 /// The owner (the model's `access.own` field) that its `fill_from` gives again when an update
@@ -146,7 +187,7 @@ pub(crate) fn refill_owner(
     let copied = if is_unset(after.get(via.as_str())) {
         None
     } else {
-        copied(cx, def, via, &p.field, after, true)?
+        copied(cx, def, via, &p.field, after, true, None)?
     };
     let v = copied.or_else(|| (!cx.actor.id.is_empty()).then(|| J::from(cx.actor.id.clone())));
     Ok(v.map(|v| (own.to_string(), v)))
@@ -229,7 +270,7 @@ fn default_value(cx: &FillCtx<'_>, fd: &FieldDef, d: &DefaultSpec) -> R<Option<J
         DefaultSpec::Literal(DefaultLit::Bool(b)) => Some(J::from(*b)),
         DefaultSpec::Today(n) => Some(J::from(add_days(cx.today, *n))),
         DefaultSpec::User => (!cx.actor.id.is_empty()).then(|| J::from(cx.actor.id.clone())),
-        DefaultSpec::InstanceCurrency => Some(J::from(cx.eng.currency())),
+        DefaultSpec::InstanceCurrency => Some(J::from(cx.eng.currency_in(cx.reads))),
         DefaultSpec::Open(m) => {
             let Some(target) = (cx.look)(m) else {
                 return Ok(None);
@@ -264,6 +305,7 @@ fn copied(
     field: &str,
     f: &Fields,
     owner: bool,
+    into: Option<&FieldDef>,
 ) -> R<Option<J>> {
     let Some(to) = def
         .fields
@@ -303,6 +345,30 @@ fn copied(
             .for_reader(cx.eng, cx.actor)
             .fill(&target, id, &mut rec);
     }
+    // A record that says nothing of a currency of its own (a till session takes the currency of
+    // its point of sale) is filled as before: there is nothing to compare with.
+    let says_currency = |x: &FieldDef| {
+        x.hints
+            .as_ref()
+            .is_some_and(|h| h.ui.currency_from.is_some())
+            || def.fields.iter().any(|c| c.name == "currency")
+    };
+    if let Some(into) = into.filter(|x| x.kind == FieldKind::Money && says_currency(x))
+        && src.kind == FieldKind::Money
+        && rec.get(field).is_some_and(|v| !v.is_null())
+    {
+        let from = money_currency(cx, &target, src, &rec)?;
+        let to = money_currency(cx, def, into, f)?;
+        if from != to {
+            if into.required {
+                return Err(format!(
+                    "{}.{}: the price to copy is in {from} and this record is in {to}; give the price in {to} (nothing was written)",
+                    def.name, into.name
+                ));
+            }
+            return Ok(None);
+        }
+    }
     Ok(rec.get(field).filter(|v| !v.is_null()).cloned())
 }
 
@@ -318,13 +384,76 @@ pub(crate) fn refuse_readonly(def: &ModelDef, given: &Fields, stored: Option<&Fi
             Some(s) => s.get(fd.name) == Some(v) || (v.is_null() && is_unset(s.get(fd.name))),
         };
         if !same {
-            return Err(coded(
-                code::READONLY_FIELD,
-                &format!(
-                    "{}.{} is set by the server and cannot be written",
-                    def.name, fd.name
-                ),
-            ));
+            return Err(readonly_refusal(def, fd.name));
+        }
+    }
+    Ok(())
+}
+
+fn readonly_refusal(def: &ModelDef, field: &str) -> String {
+    coded(
+        code::READONLY_FIELD,
+        &format!(
+            "{}.{field} is set by the server and cannot be written",
+            def.name
+        ),
+    )
+}
+
+/// Whether what a write sends for the governed field `fd` (D48) is a value to compare with the
+/// stored one. A caller that does not read the field in clear is never compared, or the answer
+/// would say whether a guess is right (D40): `false` where what it sent stands for the field as
+/// it is (the agent's own token for it, or an empty value where it is shown the field masked),
+/// which the writer then leaves out of what it writes; any other value is refused, the same way
+/// whatever it is and whatever is stored. Such a caller moves the state by calling the action.
+pub(crate) fn compare_governed(actor: &Actor, def: &ModelDef, fd: &FieldDef) -> R<bool> {
+    if reads_clear(actor, fd) {
+        return Ok(true);
+    }
+    // What an agent holds the group of and did not send in clear is a token or an empty value.
+    if actor.agent
+        && actor.holds(fd.permission_group)
+        && !super::frozen::sent_clear(def.name, fd.name)
+    {
+        return Ok(false);
+    }
+    Err(format!(
+        "{}.{} is not shown to you in clear, so a write cannot set it: leave it out, or send it \
+         back as you were shown it; the model's actions change it",
+        def.name, fd.name
+    ))
+}
+
+/// Take out of `patch`, what an update or an upsert row sends, the computed, numbered and
+/// read-only fields that the caller does not read in clear, `keys` (the ones the record was found
+/// by) apart. Their values are never compared with what is stored: the answer would say whether a
+/// guess is right (D40). A null or an empty text, and the token an agent was shown, stand for the
+/// field as it is (a record sent back whole); any other value is refused, whatever it is.
+pub(crate) fn leave_unread(
+    actor: &Actor,
+    def: &ModelDef,
+    patch: &mut Fields,
+    keys: &[&str],
+) -> R<()> {
+    for fd in &def.fields {
+        if !(def.is_system_field(fd.name) || fd.is_readonly())
+            || keys.contains(&fd.name)
+            || reads_clear(actor, fd)
+        {
+            continue;
+        }
+        let Some(v) = patch.remove(fd.name) else {
+            continue;
+        };
+        // What an agent holds the group of and did not send in clear is a token of its vault.
+        let token = actor.agent
+            && actor.holds(fd.permission_group)
+            && !super::frozen::sent_clear(def.name, fd.name);
+        if !token && !is_unset(Some(&v)) {
+            return Err(match fd.is_readonly() {
+                true => readonly_refusal(def, fd.name),
+                false => system_error(def, fd.name),
+            });
         }
     }
     Ok(())
@@ -371,14 +500,44 @@ fn equal(a: Option<&J>, b: &J, wide: bool) -> bool {
     }
 }
 
+/// Whether `filter`, on a ref field of `def` that names a record of `target`, reads a value whose
+/// data class hides it from agents: a field of the record named, or a `$field` of the record
+/// written. A field of a group the agent lacks is not one: the filter holds such an agent as it
+/// holds a person without that group.
+fn reads_hidden(def: &ModelDef, target: &ModelDef, filter: &Filter) -> bool {
+    let hidden = |m: &ModelDef, name: &str| {
+        m.fields
+            .iter()
+            .any(|f| f.name == name && masked_for_agent(f))
+    };
+    filter.clauses.iter().any(|c| {
+        hidden(target, &c.field) || matches!(&c.value, FilterValue::Field(own) if hidden(def, own))
+    })
+}
+
 /// Check the `ref_filter` of every ref field the write sets: on create every set ref, on update
 /// the refs that change or whose filter reads a field that changes. `after` is the record as it
-/// will be stored.
+/// will be stored. An agent's write is refused, whatever the values, where the filter reads one
+/// whose class hides it (D40): else whether it is refused would say how that value compares with
+/// what the agent chose. A person who approves the agent's proposal decides it, so the run of an
+/// approved plan is checked as a person's write is.
 pub(crate) fn check_ref_filters(
     cx: &FillCtx<'_>,
     def: &ModelDef,
     after: &Fields,
     changed: Option<&Fields>,
+) -> R<()> {
+    check_ref_filters_but(cx, def, after, changed, &[])
+}
+
+/// As [`check_ref_filters`], but a reference in `kept`, as `(model, id)`, is not held to its
+/// filter (`Dispatcher::create_copy_checked`).
+pub(crate) fn check_ref_filters_but(
+    cx: &FillCtx<'_>,
+    def: &ModelDef,
+    after: &Fields,
+    changed: Option<&Fields>,
+    kept: &[(&str, &str)],
 ) -> R<()> {
     for fd in &def.fields {
         let Some(rf) = fd.hints.as_ref().and_then(|h| h.ref_filter.as_ref()) else {
@@ -397,9 +556,19 @@ pub(crate) fn check_ref_filters(
             continue;
         }
         let Some(to) = fd.kind.target() else { continue };
+        if kept.iter().any(|(m, i)| *m == to && *i == id.as_str()) {
+            continue;
+        }
         let Some(target) = (cx.look)(to) else {
             continue;
         };
+        let approved = || obop_storage::ctx::current().is_some_and(|c| c.via.approver.is_some());
+        if cx.actor.agent && reads_hidden(def, &target, rf) && !approved() {
+            return Err(coded(
+                code::REF_NOT_ALLOWED,
+                &format!("{}.{}: {}", def.name, fd.name, crate::remask::ASK_A_PERSON),
+            ));
+        }
         let Some(mut rec) = cx.reads.get(to, id)? else {
             // The ref check of the write reports a record that is not there.
             continue;

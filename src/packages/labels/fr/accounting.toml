@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Comptabilité"
-description = "Plan comptable, journaux, taux de taxe, écritures avec lignes de débit et de crédit, exercices, périodes et lignes de relevé bancaire. Montants en plus petite unité. Une écriture n’est comptabilisée que si débit et crédit sont égaux, avec un numéro annuel sans rupture. Codes uniques. Comptabiliser et clôturer exigent une approbation humaine (accounting.approver) ; les agents proposent seulement."
-summary = "Plan comptable, journaux, taxes, périodes fiscales et écritures. Comptabiliser et clôturer exigent une approbation humaine."
+description = "Plan comptable, journaux, taux de taxe, écritures avec lignes de débit et de crédit, exercices, périodes et lignes de relevé bancaire. Une écriture n’est validée que si débit et crédit sont égaux ; elle reçoit alors un numéro annuel sans rupture. Les taxes se saisissent à la main. Codes uniques. Valider et clôturer exigent l’approbation d’une personne (accounting.approver) ; les agents proposent."
+summary = "Plan comptable, journaux, taxes, périodes et écritures. Valider et clôturer exigent l’approbation d’une personne."
 
 [labels.fr.model.accounting_account]
 name = "Compte"
@@ -10,7 +10,7 @@ description = "Un compte du plan comptable"
 
 [labels.fr.model.accounting_account.field.code]
 label = "Code"
-description = "Code du compte tel qu’il figure au plan comptable, par exemple 400000 ; deux comptes ne peuvent pas avoir le même code"
+description = "Code du compte tel qu’il figure au plan comptable, par exemple 400000 ; deux comptes ne peuvent pas avoir le même code"
 
 [labels.fr.model.accounting_account.field.name]
 label = "Nom"
@@ -18,25 +18,25 @@ description = "Nom du compte, par exemple Clients"
 
 [labels.fr.model.accounting_account.field.account_type]
 label = "Type de compte"
-description = "Type de compte : asset_receivable, asset_cash, asset_current, asset_fixed, liability_payable, liability_current, liability_non_current, equity, income, income_other, expense, expense_direct_cost"
+description = "Type de compte : créances clients, trésorerie, actif circulant, immobilisations, dettes fournisseurs, passif courant, passif non courant, capitaux propres, produits, autres produits, charges, coût des ventes"
 
 [labels.fr.model.accounting_account.field.account_type.options]
-asset_receivable = "Créances"
+asset_receivable = "Créances clients"
 asset_cash = "Trésorerie"
 asset_current = "Actif circulant"
 asset_fixed = "Immobilisations"
-liability_payable = "Dettes"
-liability_current = "Passif circulant"
+liability_payable = "Dettes fournisseurs"
+liability_current = "Passif courant"
 liability_non_current = "Passif non courant"
 equity = "Capitaux propres"
 income = "Produits"
 income_other = "Autres produits"
 expense = "Charges"
-expense_direct_cost = "Coûts directs"
+expense_direct_cost = "Coût des ventes"
 
 [labels.fr.model.accounting_account.field.reconcile]
 label = "Lettrable"
-description = "Indique si les éléments ouverts de ce compte peuvent être lettrés (clients, fournisseurs, compte d’attente bancaire)"
+description = "Indique si les postes ouverts de ce compte peuvent être lettrés (clients, fournisseurs, compte d’attente bancaire)"
 
 [labels.fr.model.accounting_account.field.deprecated]
 label = "Obsolète"
@@ -57,15 +57,15 @@ description = "Nom du journal, par exemple Factures clients"
 
 [labels.fr.model.accounting_journal.field.code]
 label = "Code"
-description = "Code court du journal, par exemple INV ; deux journaux ne peuvent pas avoir le même code"
+description = "Code court du journal, par exemple INV ; deux journaux ne peuvent pas avoir le même code"
 
 [labels.fr.model.accounting_journal.field.kind]
 label = "Type"
-description = "Ce que le journal enregistre : vente, achat, caisse, banque, général"
+description = "Ce que le journal enregistre : ventes, achats, caisse, banque, opérations diverses"
 
 [labels.fr.model.accounting_journal.field.kind.options]
-sale = "Vente"
-purchase = "Achat"
+sale = "Ventes"
+purchase = "Achats"
 cash = "Caisse"
 bank = "Banque"
 general = "Opérations diverses"
@@ -76,7 +76,7 @@ description = "Compte par défaut des écritures de ce journal (le compte bancai
 
 [labels.fr.model.accounting_journal.field.currency]
 label = "Devise"
-description = "Code de devise ISO 4217 du journal, par exemple EUR ; vide signifie la devise de la société"
+description = "Code de devise ISO 4217 du journal, par exemple EUR ; si le champ est vide, la devise de l’entreprise"
 
 [labels.fr.model.accounting_journal.field.active]
 label = "Actif"
@@ -89,20 +89,20 @@ description = "Un taux de taxe auquel les lignes d’écriture peuvent faire ré
 
 [labels.fr.model.accounting_tax.field.name]
 label = "Nom"
-description = "Nom de la taxe, par exemple TVA 20 % ventes"
+description = "Nom de la taxe, par exemple TVA 20 % ventes"
 
 [labels.fr.model.accounting_tax.field.rate_bp]
-label = "Taux (pb)"
-description = "Taux en points de base : 2000 correspond à 20,00 %, 550 à 5,50 %"
+label = "Taux"
+description = "Taux en points de base : 2000 correspond à 20,00 %, 550 à 5,50 %"
 
 [labels.fr.model.accounting_tax.field.scope]
-label = "Portée"
-description = "Où la taxe s’applique : ventes, achats, aucune"
+label = "Domaine d’application"
+description = "À quoi la taxe s’applique : ventes, achats, aucun"
 
 [labels.fr.model.accounting_tax.field.scope.options]
 sales = "Ventes"
 purchases = "Achats"
-none = "Aucune"
+none = "Aucun"
 
 [labels.fr.model.accounting_tax.field.price_included]
 label = "Incluse dans le prix"
@@ -117,28 +117,28 @@ label = "Active"
 description = "Indique si la taxe peut encore être choisie sur de nouvelles lignes"
 
 [labels.fr.model.accounting_fiscal_year]
-name = "Exercice fiscal"
-plural = "Exercices fiscaux"
-description = "Un exercice fiscal, ouvert et clôturé dans son ensemble"
+name = "Exercice comptable"
+plural = "Exercices comptables"
+description = "Un exercice comptable, ouvert et clôturé dans son ensemble"
 
 [labels.fr.model.accounting_fiscal_year.guard]
 message = "Un exercice clôturé ne peut pas être modifié. Rouvrez-le pour le corriger."
 
 [labels.fr.model.accounting_fiscal_year.field.name]
 label = "Nom"
-description = "Nom de l’exercice fiscal, par exemple EF2026"
+description = "Nom de l’exercice, par exemple Exercice 2026"
 
 [labels.fr.model.accounting_fiscal_year.field.start_on]
-label = "Début le"
-description = "Premier jour de l’exercice fiscal (YYYY-MM-DD)"
+label = "Date de début"
+description = "Premier jour de l’exercice (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_fiscal_year.field.end_on]
-label = "Fin le"
-description = "Dernier jour de l’exercice fiscal (YYYY-MM-DD)"
+label = "Date de fin"
+description = "Dernier jour de l’exercice (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_fiscal_year.field.state]
 label = "Statut"
-description = "Statut de l’exercice fiscal : ouvert, clôturé"
+description = "Statut de l’exercice : ouvert, clôturé"
 
 [labels.fr.model.accounting_fiscal_year.field.state.options]
 open = "Ouvert"
@@ -146,39 +146,39 @@ closed = "Clôturé"
 
 [labels.fr.model.accounting_fiscal_year.action.close]
 label = "Clôturer"
-description = "Clôture l’exercice fiscal : plus aucune écriture n’y sera comptabilisée (approbateur uniquement)"
-confirm = "Clôturer cet exercice ? Il ne pourra plus être modifié tant qu'il n'est pas rouvert."
+description = "Clôture l’exercice : plus aucune écriture n’y sera validée (approbateur uniquement)"
+confirm = "Clôturer cet exercice ? Les écritures datées dans cet exercice ne pourront plus être comptabilisées ni modifiées tant qu’il n’est pas rouvert."
 done = "Exercice clôturé"
 
 [labels.fr.model.accounting_fiscal_year.action.reopen]
 label = "Rouvrir"
-description = "Rouvre un exercice fiscal clôturé pour le corriger (approbateur uniquement)"
-confirm = "Rouvrir cet exercice clôturé ?"
+description = "Rouvre un exercice clôturé pour le corriger (approbateur uniquement)"
+confirm = "Rouvrir cet exercice clôturé ?"
 done = "Exercice rouvert"
 
 [labels.fr.model.accounting_period]
 name = "Période"
 plural = "Périodes"
-description = "Une période comptable (en général un mois) à l’intérieur d’un exercice fiscal"
+description = "Une période comptable (en général un mois) d’un exercice comptable"
 
 [labels.fr.model.accounting_period.guard]
 message = "Une période clôturée ne peut pas être modifiée. Rouvrez-la pour la corriger."
 
 [labels.fr.model.accounting_period.field.fiscal_year_id]
-label = "Exercice fiscal"
-description = "L’exercice fiscal auquel appartient la période"
+label = "Exercice comptable"
+description = "L’exercice auquel appartient la période"
 
 [labels.fr.model.accounting_period.field.name]
 label = "Nom"
 description = "Nom de la période, par exemple 2026-03"
 
 [labels.fr.model.accounting_period.field.start_on]
-label = "Début le"
-description = "Premier jour de la période (YYYY-MM-DD)"
+label = "Date de début"
+description = "Premier jour de la période (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_period.field.end_on]
-label = "Fin le"
-description = "Dernier jour de la période (YYYY-MM-DD)"
+label = "Date de fin"
+description = "Dernier jour de la période (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_period.field.state]
 label = "Statut"
@@ -190,23 +190,23 @@ closed = "Clôturée"
 
 [labels.fr.model.accounting_period.action.close]
 label = "Clôturer"
-description = "Clôture la période : plus aucune comptabilisation (approbateur uniquement)"
-confirm = "Clôturer cette période ? Les écritures datées dans celle-ci ne pourront plus être comptabilisées ni modifiées."
+description = "Clôture la période : plus aucune écriture n’y sera validée (approbateur uniquement)"
+confirm = "Clôturer cette période ? Les écritures datées de cette période ne pourront plus être validées ni modifiées."
 done = "Période clôturée"
 
 [labels.fr.model.accounting_period.action.reopen]
 label = "Rouvrir"
 description = "Rouvre une période clôturée (approbateur uniquement)"
-confirm = "Rouvrir cette période ? Les écritures en brouillon datées dans celle-ci pourront de nouveau être modifiées et comptabilisées."
+confirm = "Rouvrir cette période ? Les écritures en brouillon datées de cette période pourront de nouveau être modifiées et validées."
 done = "Période rouverte"
 
 [labels.fr.model.accounting_move]
-name = "Écriture"
-plural = "Écritures"
+name = "Écriture comptable"
+plural = "Écritures comptables"
 description = "Une écriture comptable : un ensemble daté de lignes de débit et de crédit dans un journal"
 
 [labels.fr.model.accounting_move.guard]
-message = "Les écritures comptabilisées, annulées ou extournées, et celles datées dans une période clôturée, ne peuvent pas être modifiées. Extournez une écriture comptabilisée pour la corriger."
+message = "Les écritures validées, annulées ou extournées, et celles datées d’une période clôturée, ne peuvent pas être modifiées. Pour corriger une écriture validée, extournez-la."
 
 [labels.fr.model.accounting_move.field.journal_id]
 label = "Journal"
@@ -214,51 +214,51 @@ description = "Le journal auquel appartient l’écriture"
 
 [labels.fr.model.accounting_move.field.date]
 label = "Date"
-description = "Date comptable de l’écriture (YYYY-MM-DD)"
+description = "Date comptable de l’écriture (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_move.field.number]
 label = "Numéro"
-description = "Numéro d’écriture tel que JE/2026/00042, attribué à la comptabilisation depuis une série sans rupture qui repart chaque année"
+description = "Numéro d’écriture tel que JE/2026/00042, attribué à la validation ; la série est sans rupture et repart chaque année"
 
 [labels.fr.model.accounting_move.field.reference]
 label = "Référence"
 description = "Référence externe, par exemple le numéro de facture du fournisseur"
 
 [labels.fr.model.accounting_move.field.partner_id]
-label = "Partenaire"
+label = "Contact"
 description = "Le contact concerné par l’écriture"
 
 [labels.fr.model.accounting_move.field.narration]
-label = "Commentaire"
+label = "Notes"
 description = "Note en texte libre sur l’écriture"
 
 [labels.fr.model.accounting_move.field.state]
 label = "Statut"
-description = "Statut de l’écriture : brouillon, comptabilisée, annulée, extournée"
+description = "Statut de l’écriture : brouillon, validée, annulée, extournée"
 
 [labels.fr.model.accounting_move.field.state.options]
 draft = "Brouillon"
-posted = "Comptabilisée"
+posted = "Validée"
 cancelled = "Annulée"
 reversed = "Extournée"
 
 [labels.fr.model.accounting_move.action.post]
-label = "Comptabiliser"
-description = "Comptabilise une écriture en brouillon au grand livre et la numérote (approbateur uniquement ; refusé sans montant ou si le débit et le crédit ne sont pas égaux)"
-confirm = "Comptabiliser cette écriture ? Elle reçoit son numéro et ne pourra plus être modifiée."
-done = "Écriture comptabilisée"
+label = "Valider"
+description = "Valide une écriture en brouillon : elle est portée au grand livre et numérotée (approbateur uniquement ; refusé sans montant ou si le débit et le crédit ne sont pas égaux)"
+confirm = "Valider cette écriture ? Elle reçoit son numéro et ne pourra plus être modifiée."
+done = "Écriture validée"
 
 [labels.fr.model.accounting_move.action.cancel]
 label = "Annuler"
-description = "Annule une écriture en brouillon qui n’a jamais été comptabilisée"
-confirm = "Annuler cette écriture en brouillon ?"
+description = "Annule une écriture en brouillon qui n’a jamais été validée"
+confirm = "Annuler cette écriture en brouillon ?"
 done = "Écriture annulée"
 
 [labels.fr.model.accounting_move.action.reverse]
 label = "Extourner"
-description = "Marque une écriture comptabilisée comme extournée et crée l’écriture inverse en brouillon, à comptabiliser par un approbateur (approbateur uniquement)"
-confirm = "Extourner cette écriture ? Un brouillon avec les lignes inverses est créé, à comptabiliser par un approbateur."
-done = "Écriture extournée ; l’écriture inverse est un brouillon"
+description = "Marque une écriture validée comme extournée et crée l’écriture inverse en brouillon, à valider par un approbateur (approbateur uniquement)"
+confirm = "Extourner cette écriture ? Un brouillon avec les lignes inverses est créé, à valider par un approbateur."
+done = "Écriture extournée ; l’écriture inverse est en brouillon"
 
 [labels.fr.model.accounting_move_line]
 name = "Ligne d’écriture"
@@ -266,10 +266,10 @@ plural = "Lignes d’écriture"
 description = "Une ligne de débit ou de crédit d’une écriture comptable"
 
 [labels.fr.model.accounting_move_line.guard]
-message = "Les lignes d’une écriture comptabilisée, annulée ou extournée, ou datée dans une période clôturée, ne peuvent pas être modifiées."
+message = "Les lignes d’une écriture validée, annulée ou extournée, ou datée d’une période clôturée, ne peuvent pas être modifiées."
 
 [labels.fr.model.accounting_move_line.field.move_id]
-label = "Écriture"
+label = "Écriture comptable"
 description = "L’écriture comptable à laquelle appartient la ligne"
 
 [labels.fr.model.accounting_move_line.field.account_id]
@@ -277,7 +277,7 @@ label = "Compte"
 description = "Le compte sur lequel la ligne est comptabilisée"
 
 [labels.fr.model.accounting_move_line.field.partner_id]
-label = "Partenaire"
+label = "Contact"
 description = "Le contact concerné par la ligne"
 
 [labels.fr.model.accounting_move_line.field.label]
@@ -286,11 +286,11 @@ description = "Description de la ligne"
 
 [labels.fr.model.accounting_move_line.field.debit]
 label = "Débit"
-description = "Montant au débit en plus petite unité monétaire ; 0 si la ligne est un crédit"
+description = "Montant au débit dans la plus petite unité de la devise ; 0 si la ligne est un crédit"
 
 [labels.fr.model.accounting_move_line.field.credit]
 label = "Crédit"
-description = "Montant au crédit en plus petite unité monétaire ; 0 si la ligne est un débit"
+description = "Montant au crédit dans la plus petite unité de la devise ; 0 si la ligne est un débit"
 
 [labels.fr.model.accounting_move_line.field.tax_id]
 label = "Taxe"
@@ -298,23 +298,85 @@ description = "Taxe portée par la ligne, le cas échéant"
 
 [labels.fr.model.accounting_move_line.field.due_on]
 label = "Date d’échéance"
-description = "Date d’échéance des lignes clients et fournisseurs (YYYY-MM-DD)"
+description = "Date d’échéance des lignes clients et fournisseurs (AAAA-MM-JJ)"
+
+[labels.fr.model.accounting_move_line.field.entry_state]
+label = "Statut de l’écriture"
+description = "Statut de l’écriture de la ligne, tenu avec l’écriture : brouillon, validée, annulée, extournée"
+
+[labels.fr.model.accounting_move_line.field.entry_state.options]
+draft = "Brouillon"
+posted = "Validée"
+cancelled = "Annulée"
+reversed = "Extournée"
+
+[labels.fr.model.accounting_move_line.field.account_type]
+label = "Type de compte"
+description = "Type du compte de la ligne, tenu avec le compte"
+
+[labels.fr.model.accounting_move_line.field.account_reconcile]
+label = "Compte lettrable"
+description = "Indique si le compte de la ligne est lettré, tenu avec le compte"
+
+[labels.fr.model.accounting_move_line.field.settles_line_id]
+label = "Solde le poste"
+description = "Le poste que cette ligne paie ou annule : renseigné sur la contrepartie d’un paiement bancaire, d’un avoir et d’une extourne"
+
+[labels.fr.model.accounting_move_line.field.ledger_debit]
+label = "Débit au grand livre"
+description = "Montant au débit quand l’écriture est validée ou extournée, donc au grand livre ; sinon 0"
+
+[labels.fr.model.accounting_move_line.field.ledger_credit]
+label = "Crédit au grand livre"
+description = "Montant au crédit quand l’écriture est validée ou extournée, donc au grand livre ; sinon 0"
+
+[labels.fr.model.accounting_move_line.field.credited_by_line_id]
+label = "Annulé par l’avoir"
+description = "La ligne de l’écriture d’un avoir qui annule cette ligne"
+
+[labels.fr.model.accounting_move_line.field.credited_state]
+label = "Statut de l’avoir"
+description = "Statut de l’écriture qui annule cette ligne, tenu avec cette écriture : brouillon, validée, annulée, extournée"
+
+[labels.fr.model.accounting_move_line.field.credited_state.options]
+draft = "Brouillon"
+posted = "Validée"
+cancelled = "Annulée"
+reversed = "Extournée"
+
+[labels.fr.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Créances clients"
+asset_cash = "Trésorerie"
+asset_current = "Actif circulant"
+asset_fixed = "Immobilisations"
+liability_payable = "Dettes fournisseurs"
+liability_current = "Passif courant"
+liability_non_current = "Passif non courant"
+equity = "Capitaux propres"
+income = "Produits"
+income_other = "Autres produits"
+expense = "Charges"
+expense_direct_cost = "Coût des ventes"
+
+[labels.fr.model.accounting_move_line.field.keeps_open_items]
+label = "Tient des postes ouverts"
+description = "Indique si le compte de la ligne tient des postes ouverts : un compte client, fournisseur ou lettré"
 
 [labels.fr.model.accounting_bank_statement_line]
-name = "Ligne de relevé bancaire"
-plural = "Lignes de relevé bancaire"
-description = "Une ligne de relevé bancaire en attente d’association à des écritures"
+name = "Transaction bancaire"
+plural = "Transactions bancaires"
+description = "Une ligne de relevé bancaire à rapprocher des écritures"
 
 [labels.fr.model.accounting_bank_statement_line.guard]
-message = "Une transaction bancaire rapprochée ne peut pas être modifiée. Un responsable peut d'abord annuler le rapprochement."
+message = "Une transaction bancaire dont le rapprochement est validé ne peut pas être modifiée. Un responsable peut d’abord annuler la validation."
 
 [labels.fr.model.accounting_bank_statement_line.field.journal_id]
-label = "Journal"
+label = "Journal de banque"
 description = "Le journal de banque auquel appartient le relevé"
 
 [labels.fr.model.accounting_bank_statement_line.field.date]
 label = "Date"
-description = "Date d’enregistrement à la banque (YYYY-MM-DD)"
+description = "Date d’enregistrement à la banque (AAAA-MM-JJ)"
 
 [labels.fr.model.accounting_bank_statement_line.field.label]
 label = "Libellé"
@@ -322,7 +384,7 @@ description = "Référence de paiement ou description telle que la banque la tra
 
 [labels.fr.model.accounting_bank_statement_line.field.amount]
 label = "Montant"
-description = "Montant en plus petite unité monétaire ; positif pour une entrée d’argent, négatif pour une sortie"
+description = "Montant dans la plus petite unité de la devise ; positif pour une entrée d’argent, négatif pour une sortie"
 
 [labels.fr.model.accounting_bank_statement_line.field.counterparty_name]
 label = "Nom de la contrepartie"
@@ -333,77 +395,77 @@ label = "IBAN de la contrepartie"
 description = "IBAN du payeur ou du bénéficiaire"
 
 [labels.fr.model.accounting_bank_statement_line.field.move_line_id]
-label = "Ligne d’écriture"
-description = "La ligne d’écriture à laquelle cette ligne de relevé a été associée"
+label = "Ligne d’écriture rapprochée"
+description = "La ligne d’écriture avec laquelle cette ligne de relevé a été rapprochée"
 
 [labels.fr.model.accounting_bank_statement_line.field.settles_line_id]
 label = "Poste ouvert réglé"
-description = "Le poste ouvert client ou fournisseur que ce paiement règle ; deux transactions bancaires ne peuvent pas régler le même poste"
+description = "Le poste ouvert client ou fournisseur que ce paiement règle ; deux transactions bancaires ne peuvent pas régler le même poste"
 
 [labels.fr.model.accounting_bank_statement_line.field.state]
 label = "Statut"
-description = "Statut de rapprochement : non rapprochée, associée, rapprochée"
+description = "Statut du rapprochement : à rapprocher, rapprochée, rapprochement validé"
 
 [labels.fr.model.accounting_bank_statement_line.field.state.options]
-unmatched = "Non rapprochée"
-matched = "Associée"
-reconciled = "Rapprochée"
+unmatched = "À rapprocher"
+matched = "Rapprochée"
+reconciled = "Rapprochement validé"
 
 [labels.fr.model.accounting_bank_statement_line.action.match]
-label = "Associer"
-description = "Enregistre que la ligne correspond à la ligne d’écriture indiquée dans move_line_id"
-done = "Associée"
-
-[labels.fr.model.accounting_bank_statement_line.action.reconcile]
 label = "Rapprocher"
-description = "Rapproche une ligne associée (responsable uniquement)"
-confirm = "Rapprocher cette transaction bancaire ? Elle ne pourra plus être modifiée tant qu'un responsable n'aura pas annulé le rapprochement."
+description = "Enregistre que la ligne correspond à la ligne d’écriture indiquée dans move_line_id"
 done = "Rapprochée"
 
+[labels.fr.model.accounting_bank_statement_line.action.reconcile]
+label = "Valider le rapprochement"
+description = "Valide le rapprochement d’une ligne rapprochée (responsable uniquement)"
+confirm = "Valider le rapprochement de cette transaction bancaire ? Elle ne pourra plus être modifiée tant qu’un responsable n’aura pas annulé la validation."
+done = "Rapprochement validé"
+
 [labels.fr.model.accounting_bank_statement_line.action.unmatch]
-label = "Dissocier"
-description = "Annule une association erronée"
-confirm = "Annuler cette association ?"
-done = "Association annulée"
+label = "Annuler le rapprochement"
+description = "Annule un rapprochement fait à la main ; une transaction comptabilisée se retire avec « Annuler la comptabilisation »"
+confirm = "Annuler ce rapprochement ?"
+done = "Rapprochement annulé"
 
 [labels.fr.model.accounting_bank_statement_line.action.unreconcile]
-label = "Annuler le rapprochement"
-description = "Annule un rapprochement erroné ; la ligne redevient associée et peut de nouveau être modifiée (responsables uniquement)"
-confirm = "Annuler le rapprochement de cette transaction bancaire ? Elle redevient associée et peut de nouveau être modifiée."
-done = "Rapprochement annulé"
+label = "Annuler la validation"
+description = "Annule la validation d’un rapprochement erroné ; la ligne redevient rapprochée et peut de nouveau être modifiée (responsable uniquement)"
+confirm = "Annuler la validation du rapprochement de cette transaction bancaire ? Elle redevient rapprochée et peut de nouveau être modifiée."
+done = "Validation annulée"
 
 [labels.fr.model.accounting_move.field.total_debit]
 label = "Total débit"
-description = "Somme des montants au débit des lignes de l’écriture (plus petite unité monétaire)"
+description = "Somme des montants au débit des lignes de l’écriture (dans la plus petite unité de la devise)"
 
 [labels.fr.model.accounting_move.field.total_credit]
 label = "Total crédit"
-description = "Somme des montants au crédit des lignes de l’écriture (plus petite unité monétaire)"
+description = "Somme des montants au crédit des lignes de l’écriture (dans la plus petite unité de la devise)"
 
 [labels.fr.model.accounting_move.action.post.assert.has_amount]
-message = "L’écriture n’a pas de montant : ajoutez des lignes de débit et de crédit avant de la comptabiliser"
+message = "L’écriture n’a pas de montant : ajoutez des lignes de débit et de crédit avant de la valider"
 
 [labels.fr.model.accounting_move.action.post.assert.balanced]
-message = "L’écriture n’est pas équilibrée : le total du débit et le total du crédit doivent être égaux"
+message = "L’écriture n’est pas équilibrée : le total débit et le total crédit doivent être égaux"
 
 [labels.fr.model.accounting_bank_statement_line.action.match.assert.has_line]
 message = "Choisissez la ligne d’écriture à laquelle correspond cette transaction bancaire"
 
 [labels.fr.model.accounting_fiscal_year.rule.ends_after_start]
-message = "L'exercice se termine avant de commencer : choisissez un dernier jour égal ou postérieur au premier jour"
+message = "L’exercice se termine avant de commencer : choisissez un dernier jour égal ou postérieur au premier jour"
 
 [labels.fr.model.accounting_period.rule.ends_after_start]
-message = "La période se termine avant de commencer : choisissez un dernier jour égal ou postérieur au premier jour"
+message = "La période se termine avant de commencer : choisissez un dernier jour égal ou postérieur au premier jour"
 
 [labels.fr.model.accounting_fiscal_year.rule.no_overlapping_years]
-message = "Un autre exercice couvre déjà certains de ces jours : commencez celui-ci après son dernier jour"
+message = "Un autre exercice couvre déjà certains de ces jours : commencez celui-ci après son dernier jour"
 
 [labels.fr.model.accounting_period.rule.no_overlapping_periods]
-message = "Une autre période couvre déjà certains de ces jours : commencez celle-ci après son dernier jour"
+message = "Une autre période couvre déjà certains de ces jours : commencez celle-ci après son dernier jour"
 
 [labels.fr.model.accounting_move_line.field.settled]
-label = "Réglé"
-description = "Si une transaction bancaire règle ce poste client ou fournisseur (son settles_line_id le désigne) ; calculé, donc une ligne comptabilisée l'affiche aussi"
+label = "Réglée"
+description = "Indique que plus rien n’est ouvert sur la ligne : elle est réglée ou annulée, règle ou annule elle-même un autre poste, son écriture est annulée ou extournée, ou son compte ne tient pas de postes ouverts"
 
 [labels.fr.model.accounting_account.filter.reconcilable]
 label = "Lettrables"
@@ -418,16 +480,16 @@ label = "Ouvertes"
 label = "Brouillons"
 
 [labels.fr.model.accounting_move.filter.posted]
-label = "Comptabilisées"
+label = "Validées"
 
 [labels.fr.model.accounting_move_line.filter.open_items]
-label = "Écritures ouvertes"
+label = "Postes ouverts"
 
 [labels.fr.model.accounting_move_line.filter.overdue]
-label = "En retard"
+label = "Échues"
 
 [labels.fr.model.accounting_move_line.filter.due_in_30_days]
-label = "Échéance sous 30 jours"
+label = "À échéance sous 30 jours"
 
 [labels.fr.model.accounting_bank_statement_line.filter.to_match]
 label = "À rapprocher"

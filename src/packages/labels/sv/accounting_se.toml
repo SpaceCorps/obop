@@ -1,12 +1,12 @@
 [labels.sv.module]
 name = "Bokföring Sverige"
 description = "Svensk lokalisering av Bokföring: företagsuppgifter, verifikationsserier, momskoder och momsrutor samt en momsrapport per period som godkänns av gruppen accounting.approver. OVERIFIERAT: inget är kontrollerat mot Skatteverket (SKV 4700) eller SIE. Ingen BAS-kontoplan ingår; konton väljer användaren. Belopp i öre, satser i baspunkter. Inget lämnas in härifrån."
-summary = "Svenska företagsuppgifter, verifikationsserier, momskoder, momsrutor och en momsrapport. Alla momskopplingar OVERIFIERADE."
+summary = "Svenska företagsuppgifter, verifikationsserier, momskoder, momsrutor och en momsrapport. Alla momskopplingar är OVERIFIERADE."
 
 [labels.sv.model.accounting_se_company]
 name = "Företag"
 plural = "Företag"
-description = "Det svenska företaget som böckerna tillhör; normalt en post"
+description = "Det svenska företag som bokföringen gäller; normalt en post"
 
 [labels.sv.model.accounting_se_company.field.name]
 label = "Namn"
@@ -14,11 +14,11 @@ description = "Företagets juridiska namn"
 
 [labels.sv.model.accounting_se_company.field.org_number]
 label = "Organisationsnummer"
-description = "Organisationsnummer, tio siffror som 556000-0000; för en enskild näringsidkare är det ett personnummer och alltså en personuppgift"
+description = "Organisationsnummer, tio siffror, till exempel 556000-0000; för en enskild näringsidkare är det ett personnummer och alltså en personuppgift"
 
 [labels.sv.model.accounting_se_company.field.vat_number]
 label = "Momsregistreringsnummer"
-description = "Momsregistreringsnummer som SE556000000001; tomt när företaget inte är momsregistrerat"
+description = "Momsregistreringsnummer, till exempel SE556000000001; tomt när företaget inte är momsregistrerat"
 
 [labels.sv.model.accounting_se_company.field.f_skatt]
 label = "F-skatt"
@@ -30,7 +30,7 @@ description = "Månaden då räkenskapsåret börjar, 1 till 12; 1 betyder kalen
 
 [labels.sv.model.accounting_se_company.field.vat_period]
 label = "Momsperiod"
-description = "Hur ofta momsdeklarationen lämnas: monthly, quarterly, yearly"
+description = "Hur ofta momsdeklarationen lämnas: månadsvis, kvartalsvis, årsvis"
 
 [labels.sv.model.accounting_se_company.field.vat_period.options]
 monthly = "Månadsvis"
@@ -39,36 +39,36 @@ yearly = "Årsvis"
 
 [labels.sv.model.accounting_se_company.field.currency]
 label = "Valuta"
-description = "ISO 4217-valutakod för böckerna, normalt SEK"
+description = "Bokföringens valutakod enligt ISO 4217, normalt SEK"
 
 [labels.sv.model.accounting_se_company.field.address]
 label = "Adress"
 description = "Registrerad adress"
 
 [labels.sv.model.accounting_se_company.field.contact_email]
-label = "Kontakt-e-post"
-description = "Kontakt-e-post för bokföringen"
+label = "E-post för kontakt"
+description = "E-postadress för kontakt om bokföringen"
 
 [labels.sv.model.accounting_se_voucher_series]
 name = "Verifikationsserie"
 plural = "Verifikationsserier"
-description = "En verifikationsserie, en bokstav som A som samlar verifikationer av ett slag"
+description = "En verifikationsserie, en bokstav, till exempel A, som samlar verifikationer av ett slag"
 
 [labels.sv.model.accounting_se_voucher_series.field.code]
 label = "Kod"
-description = "Seriekod, en till tre bokstäver, till exempel A; inga två serier har samma kod"
+description = "Seriens kod, en till tre bokstäver, till exempel A; inga två serier har samma kod"
 
 [labels.sv.model.accounting_se_voucher_series.field.name]
 label = "Namn"
 description = "Vad serien innehåller, till exempel Manuella verifikationer"
 
 [labels.sv.model.accounting_se_voucher_series.field.journal_id]
-label = "Dagbok"
-description = "Bokföringsjournalen vars verifikationer hör till serien"
+label = "Journal"
+description = "Journalen i bokföringen vars verifikationer hör till serien"
 
 [labels.sv.model.accounting_se_voucher_series.field.is_default]
-label = "Standard"
-description = "Om serien används när ingen anges"
+label = "Standardserie"
+description = "Om det här är serien som används när ingen anges"
 
 [labels.sv.model.accounting_se_voucher_series.field.active]
 label = "Aktiv"
@@ -92,22 +92,22 @@ label = "Rubrik"
 description = "Rutans rubrik på svenska som den står på blanketten"
 
 [labels.sv.model.accounting_se_vat_box.field.kind]
-label = "Slag"
-description = "Vad rutan innehåller: base (beskattningsunderlag), output (utgående moms), input (ingående moms), result (moms att betala eller få tillbaka)"
+label = "Typ"
+description = "Vad rutan innehåller: beskattningsunderlag, utgående moms, ingående moms eller moms att betala eller få tillbaka"
 
 [labels.sv.model.accounting_se_vat_box.field.kind.options]
-base = "Underlag"
+base = "Beskattningsunderlag"
 output = "Utgående moms"
 input = "Ingående moms"
-result = "Resultat"
+result = "Moms att betala eller få tillbaka"
 
 [labels.sv.model.accounting_se_vat_box.field.not_used]
 label = "Används inte"
-description = "Om företaget inte använder rutan; ett belopp som hamnar i en ruta som inte används är ett fel"
+description = "Om företaget inte använder rutan; ett belopp som hamnar i en ruta som är markerad som ej använd är ett fel"
 
 [labels.sv.model.accounting_se_vat_box.field.review]
 label = "Verifiering"
-description = "Verifieringsstatus för rutan: unverified, verified. Börjar overifierad; endast godkännaren verifierar, efter kontroll mot SKV 4700"
+description = "Rutans verifieringsstatus: overifierad, verifierad. Börjar som overifierad; endast godkännaren verifierar den, efter kontroll mot SKV 4700"
 
 [labels.sv.model.accounting_se_vat_box.field.review.options]
 unverified = "Overifierad"
@@ -115,71 +115,71 @@ verified = "Verifierad"
 
 [labels.sv.model.accounting_se_vat_box.field.verified]
 label = "Verifierad"
-description = "Om rutan har verifierats av ägaren; falskt tills dess"
+description = "Om rutan har verifierats av ägaren; nej tills dess"
 
 [labels.sv.model.accounting_se_vat_box.field.verified_by]
 label = "Verifierad av"
-description = "Inloggningsnamn för personen som verifierade; registreras vid verifieringen"
+description = "Inloggningsnamn för den som verifierade rutan; registreras av åtgärden Verifiera"
 
 [labels.sv.model.accounting_se_vat_box.field.verified_on]
 label = "Verifierad den"
-description = "Datum då verifieringen gjordes (ÅÅÅÅ-MM-DD); registreras vid verifieringen"
+description = "Datum då rutan verifierades (ÅÅÅÅ-MM-DD); registreras av åtgärden Verifiera"
 
 [labels.sv.model.accounting_se_vat_box.field.source]
 label = "Källa"
-description = "Varifrån rutan kommer och vad som kontrollerats, till exempel upplagan av SKV 4700; tomt betyder att ingen källa kontrollerats"
+description = "Varifrån rutan kommer och vad som har kontrollerats, till exempel upplagan av SKV 4700; tomt betyder att ingen källa har kontrollerats"
 
 [labels.sv.model.accounting_se_vat_box.action.verify]
 label = "Verifiera"
 description = "Markera rutan som kontrollerad mot SKV 4700 (endast godkännare); registrerar vem som verifierade och när"
 confirm = "Markera den här rutan som kontrollerad mot blankett SKV 4700?"
-done = "Ruta kontrollerad"
+done = "Rutan verifierad"
 
 [labels.sv.model.accounting_se_vat_box.action.unverify]
-label = "Ta bort verifiering"
+label = "Dra tillbaka verifiering"
 description = "Dra tillbaka verifieringen av rutan (endast godkännare)"
-confirm = "Återkalla kontrollen av den här rutan?"
-done = "Kontrollen återkallad"
+confirm = "Dra tillbaka verifieringen av den här rutan?"
+done = "Verifieringen tillbakadragen"
 
 [labels.sv.model.accounting_se_vat_code]
 name = "Momskod"
 plural = "Momskoder"
-description = "En momskod som en huvudbokrad kan bära, kopplad till en underlagsruta, en momsruta och konton. OVERIFIERAD tills den kontrollerats mot SKV 4700"
+description = "En momskod som kan sättas på en verifikationsrad, kopplad till en ruta för underlaget, en momsruta och konton. OVERIFIERAD tills den kontrollerats mot SKV 4700"
 
 [labels.sv.model.accounting_se_vat_code.field.code]
 label = "Kod"
-description = "Kort kod som S25 (försäljning med 25 procent); inga två koder har samma värde"
+description = "Kort kod, till exempel S25 (försäljning med 25 procent moms); inga två koder är lika"
 
 [labels.sv.model.accounting_se_vat_code.field.label]
 label = "Beskrivning"
 description = "Vad koden betyder i ord"
 
 [labels.sv.model.accounting_se_vat_code.field.treatment]
-label = "Behandling"
-description = "Slag av transaktion: sale_domestic, purchase_domestic, reverse_charge_eu, reverse_charge_non_eu, sale_eu_goods, sale_eu_services, export, exempt, none"
+label = "Momsbehandling"
+description = "Typ av transaktion: försäljning i Sverige, inköp i Sverige, omvänd betalningsskyldighet inom eller utanför EU, varor eller tjänster till annat EU-land, exportförsäljning, momsfritt, ingen moms"
 
 [labels.sv.model.accounting_se_vat_code.field.treatment.options]
 sale_domestic = "Försäljning i Sverige"
 purchase_domestic = "Inköp i Sverige"
-reverse_charge_eu = "Omvänd skattskyldighet, EU"
-reverse_charge_non_eu = "Omvänd skattskyldighet, utanför EU"
-sale_eu_goods = "Försäljning av varor till EU"
-sale_eu_services = "Försäljning av tjänster till EU"
+reverse_charge_eu = "Omvänd betalningsskyldighet, EU"
+reverse_charge_non_eu = "Omvänd betalningsskyldighet, utanför EU"
+sale_eu_goods = "Försäljning av varor till annat EU-land"
+sale_eu_services = "Försäljning av tjänster till annat EU-land"
 export = "Exportförsäljning"
 exempt = "Momsfritt"
 none = "Ingen moms"
 
 [labels.sv.model.accounting_se_vat_code.field.rate_bp]
-label = "Momssats (baspunkter)"
-description = "Momssats i baspunkter: 2500 betyder 25,00 procent, 1200 12,00, 600 6,00, 0 ingen"
+label = "Momssats"
+description = "Momssats i baspunkter: 2500 betyder 25,00 procent, 1200 betyder 12,00, 600 betyder 6,00 och 0 ingen moms"
 
 [labels.sv.model.accounting_se_vat_code.field.base_box_id]
-label = "Underlagsruta"
-description = "Ruta som tar emot nettobeloppet på rader med den här koden; tom när ingen"
+label = "Ruta för underlaget"
+description = "Rutan som får nettobeloppet på rader med den här koden; tomt om det inte finns någon"
 
 [labels.sv.model.accounting_se_vat_code.field.base_side]
 label = "Underlagets sida"
-description = "Vilken sida av raden som räknas som underlag: credit eller debit"
+description = "Vilken sida av raden som räknas som underlag: kredit eller debet"
 
 [labels.sv.model.accounting_se_vat_code.field.base_side.options]
 credit = "Kredit"
@@ -187,23 +187,23 @@ debit = "Debet"
 
 [labels.sv.model.accounting_se_vat_code.field.vat_box_id]
 label = "Momsruta"
-description = "Ruta som tar emot momsbeloppet bokfört på momskontot; tom när ingen"
+description = "Rutan som får momsbeloppet som bokförts på momskontot; tomt om det inte finns någon"
 
 [labels.sv.model.accounting_se_vat_code.field.vat_account_id]
 label = "Momskonto"
-description = "Kontot som momsbeloppet bokförs på. Väljs av användaren ur den egna kontoplanen; paketet levererar inget"
+description = "Kontot som momsbeloppet bokförs på. Väljs av användaren ur den egna kontoplanen; paketet skapar inget"
 
 [labels.sv.model.accounting_se_vat_code.field.vat_side]
 label = "Momskontots sida"
-description = "Vilken sida av momskontot som räknas som moms för rutan: credit eller debit"
+description = "Vilken sida av momskontot som räknas som moms för rutan: kredit eller debet"
 
 [labels.sv.model.accounting_se_vat_code.field.vat_side.options]
 credit = "Kredit"
 debit = "Debet"
 
 [labels.sv.model.accounting_se_vat_code.field.tax_id]
-label = "Skattesats"
-description = "Den bokföringsskattesats koden motsvarar, om det finns en"
+label = "Momssats i bokföringen"
+description = "Momssatsen i bokföringen som koden motsvarar, om det finns en"
 
 [labels.sv.model.accounting_se_vat_code.field.active]
 label = "Aktiv"
@@ -211,7 +211,7 @@ description = "Om koden fortfarande kan sättas på nya rader"
 
 [labels.sv.model.accounting_se_vat_code.field.review]
 label = "Verifiering"
-description = "Verifieringsstatus för koden: unverified, verified. Börjar overifierad; endast godkännaren verifierar, efter kontroll mot SKV 4700"
+description = "Kodens verifieringsstatus: overifierad, verifierad. Börjar som overifierad; endast godkännaren verifierar den, efter kontroll mot SKV 4700"
 
 [labels.sv.model.accounting_se_vat_code.field.review.options]
 unverified = "Overifierad"
@@ -219,47 +219,47 @@ verified = "Verifierad"
 
 [labels.sv.model.accounting_se_vat_code.field.verified]
 label = "Verifierad"
-description = "Om koden har verifierats av ägaren; falskt tills dess"
+description = "Om koden har verifierats av ägaren; nej tills dess"
 
 [labels.sv.model.accounting_se_vat_code.field.verified_by]
 label = "Verifierad av"
-description = "Inloggningsnamn för personen som verifierade; registreras vid verifieringen"
+description = "Inloggningsnamn för den som verifierade koden; registreras av åtgärden Verifiera"
 
 [labels.sv.model.accounting_se_vat_code.field.verified_on]
 label = "Verifierad den"
-description = "Datum då verifieringen gjordes (ÅÅÅÅ-MM-DD); registreras vid verifieringen"
+description = "Datum då koden verifierades (ÅÅÅÅ-MM-DD); registreras av åtgärden Verifiera"
 
 [labels.sv.model.accounting_se_vat_code.field.source]
 label = "Källa"
-description = "Varifrån koden kommer och vad som kontrollerats, till exempel upplagan av SKV 4700; tomt betyder att ingen källa kontrollerats"
+description = "Varifrån koden kommer och vad som har kontrollerats, till exempel upplagan av SKV 4700; tomt betyder att ingen källa har kontrollerats"
 
 [labels.sv.model.accounting_se_vat_code.action.verify]
 label = "Verifiera"
 description = "Markera koden som kontrollerad mot SKV 4700 (endast godkännare); registrerar vem som verifierade och när"
 confirm = "Markera den här momskoden som kontrollerad mot blankett SKV 4700?"
-done = "Momskoden kontrollerad"
+done = "Momskoden verifierad"
 
 [labels.sv.model.accounting_se_vat_code.action.unverify]
-label = "Ta bort verifiering"
+label = "Dra tillbaka verifiering"
 description = "Dra tillbaka verifieringen av koden (endast godkännare)"
-confirm = "Återkalla kontrollen av den här momskoden?"
-done = "Kontrollen återkallad"
+confirm = "Dra tillbaka verifieringen av den här momskoden?"
+done = "Verifieringen tillbakadragen"
 
 [labels.sv.model.accounting_se_vat_report]
 name = "Momsrapport"
 plural = "Momsrapporter"
-description = "En momsrapport för en period, framtagen ur huvudboken och godkänd av en person innan den används. OVERIFIERAD: inte jämförd med SKV 4700 av det här paketet"
+description = "En momsrapport för en period, framtagen ur huvudboken och godkänd av en person innan den används. OVERIFIERAD: paketet har inte jämfört den med SKV 4700"
 
 [labels.sv.model.accounting_se_vat_report.guard]
 message = "En godkänd eller inlämnad momsrapport kan inte ändras, bara dess anteckningar."
 
 [labels.sv.model.accounting_se_vat_report.field.name]
-label = "Namn"
+label = "Period"
 description = "Periodens namn, till exempel 2026-Q3"
 
 [labels.sv.model.accounting_se_vat_report.field.period_kind]
 label = "Periodlängd"
-description = "Periodens längd: month, quarter, year"
+description = "Periodens längd: månad, kvartal, år"
 
 [labels.sv.model.accounting_se_vat_report.field.period_kind.options]
 month = "Månad"
@@ -267,16 +267,16 @@ quarter = "Kvartal"
 year = "År"
 
 [labels.sv.model.accounting_se_vat_report.field.start_on]
-label = "Första dag"
+label = "Startdatum"
 description = "Periodens första dag (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.accounting_se_vat_report.field.end_on]
-label = "Sista dag"
+label = "Slutdatum"
 description = "Periodens sista dag (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.accounting_se_vat_report.field.due_on]
-label = "Förfallodag"
-description = "Dag då deklarationen ska vara inne; anges av den som förbereder, paketet räknar inte ut den"
+label = "Sista inlämningsdag"
+description = "Dag då deklarationen senast ska lämnas in; anges av den som förbereder rapporten, paketet räknar inte ut den"
 
 [labels.sv.model.accounting_se_vat_report.field.company_id]
 label = "Företag"
@@ -284,19 +284,19 @@ description = "Företaget rapporten gäller"
 
 [labels.sv.model.accounting_se_vat_report.field.output_vat]
 label = "Utgående moms"
-description = "Periodens utgående moms i öre, summan av utgående rader"
+description = "Periodens utgående moms i öre, summan av raderna med utgående moms"
 
 [labels.sv.model.accounting_se_vat_report.field.input_vat]
 label = "Ingående moms"
-description = "Periodens avdragsgilla ingående moms i öre, summan av ingående rader"
+description = "Periodens avdragsgilla ingående moms i öre, summan av raderna med ingående moms"
 
 [labels.sv.model.accounting_se_vat_report.field.vat_to_pay]
 label = "Moms att betala eller få tillbaka"
 description = "Utgående moms minus ingående moms i öre; negativt betyder återbetalning (ruta 49)"
 
 [labels.sv.model.accounting_se_vat_report.field.boxes_confirmed]
-label = "Rutor bekräftade"
-description = "Godkännaren bekräftar att varje ruta i rapporten jämförts med blankett SKV 4700 och att de använda kopplingarna är verifierade"
+label = "Rutorna kontrollerade mot SKV 4700"
+description = "Godkännaren bekräftar att varje ruta i rapporten har jämförts med blankett SKV 4700 och att de använda kopplingarna är verifierade"
 
 [labels.sv.model.accounting_se_vat_report.field.notes]
 label = "Anteckningar"
@@ -304,7 +304,7 @@ description = "Anmärkningar från den som förbereder eller godkänner"
 
 [labels.sv.model.accounting_se_vat_report.field.state]
 label = "Status"
-description = "Rapportens status: draft, proposed, approved, filed"
+description = "Rapportens status: utkast, föreslagen, godkänd, inlämnad"
 
 [labels.sv.model.accounting_se_vat_report.field.state.options]
 draft = "Utkast"
@@ -314,7 +314,7 @@ filed = "Inlämnad"
 
 [labels.sv.model.accounting_se_vat_report.action.propose]
 label = "Föreslå"
-description = "Föreslå rapporten för godkännande; agenter får göra detta"
+description = "Föreslå rapporten för godkännande; det får agenter göra"
 done = "Föreslagen för godkännande"
 
 [labels.sv.model.accounting_se_vat_report.action.withdraw]
@@ -325,8 +325,8 @@ done = "Tillbaka till utkast"
 [labels.sv.model.accounting_se_vat_report.action.approve]
 label = "Godkänn"
 description = "Godkänn rapporten (endast godkännare; rutorna måste vara bekräftade som kontrollerade mot SKV 4700)"
-confirm = "Godkänna den här momsdeklarationen? Den kan inte längre ändras."
-done = "Momsdeklarationen godkänd"
+confirm = "Godkänna den här momsrapporten? Den kan inte längre ändras."
+done = "Momsrapporten godkänd"
 
 [labels.sv.model.accounting_se_vat_report.action.approve.assert.boxes_checked]
 message = "Rutorna har inte bekräftats som kontrollerade mot SKV 4700"
@@ -334,7 +334,7 @@ message = "Rutorna har inte bekräftats som kontrollerade mot SKV 4700"
 [labels.sv.model.accounting_se_vat_report.action.record_filed]
 label = "Registrera inlämning"
 description = "Registrera att deklarationen lämnats in till Skatteverket utanför det här systemet (endast godkännare)"
-confirm = "Registrera att den här deklarationen lämnades in till Skatteverket?"
+confirm = "Registrera att deklarationen har lämnats in till Skatteverket?"
 done = "Registrerad som inlämnad"
 
 [labels.sv.model.accounting_se_vat_report_line]
@@ -346,7 +346,7 @@ description = "En ruta i en momsrapport med sitt belopp"
 message = "Raderna i en godkänd eller inlämnad momsrapport kan inte ändras."
 
 [labels.sv.model.accounting_se_vat_report_line.field.report_id]
-label = "Rapport"
+label = "Momsrapport"
 description = "Rapporten som raden tillhör"
 
 [labels.sv.model.accounting_se_vat_report_line.field.box_id]
@@ -354,14 +354,14 @@ label = "Ruta"
 description = "Momsrutan"
 
 [labels.sv.model.accounting_se_vat_report_line.field.kind]
-label = "Slag"
-description = "Rutans slag, kopierat av den som förbereder: base, output, input, result"
+label = "Typ"
+description = "Rutans typ, kopierad av den som förbereder rapporten: beskattningsunderlag, utgående moms, ingående moms, moms att betala eller få tillbaka"
 
 [labels.sv.model.accounting_se_vat_report_line.field.kind.options]
-base = "Underlag"
+base = "Beskattningsunderlag"
 output = "Utgående moms"
 input = "Ingående moms"
-result = "Resultat"
+result = "Moms att betala eller få tillbaka"
 
 [labels.sv.model.accounting_se_vat_report_line.field.amount]
 label = "Belopp"
@@ -369,10 +369,23 @@ description = "Rutans belopp i öre"
 
 [labels.sv.model.accounting_se_vat_report_line.field.vouchers]
 label = "Verifikationer"
-description = "Hänvisningar till verifikationerna som utgör beloppet, en per rad, så att en granskare kan följa det"
+description = "Hänvisningar till verifikationerna som utgör beloppet, en per rad, så att en granskare kan spåra det"
 
 [labels.sv.model.accounting_se_vat_box.filter.unverified]
-label = "Ej verifierade"
+label = "Overifierade"
 
 [labels.sv.model.accounting_se_vat_code.filter.unverified]
-label = "Ej verifierade"
+label = "Overifierade"
+
+[labels.sv.model.accounting_se_vat_report.field.computed_on]
+label = "Beräknad den"
+description = "Dagen då raderna senast beräknades ur huvudboken; en sådan rapport föreslås och godkänns bara med de siffror som huvudboken fortfarande ger"
+
+[labels.sv.model.accounting_se_vat_report.rule.ends_after_start]
+message = "Rapporten slutar innan den börjar: sista dagen får inte ligga före den första"
+
+[labels.sv.model.accounting_se_vat_box.guard]
+message = "En verifierad momsruta kan inte ändras. Dra först tillbaka verifieringen, ändra den och kontrollera den igen."
+
+[labels.sv.model.accounting_se_vat_code.guard]
+message = "En verifierad momskod kan inte ändras, bara inaktiveras. Dra först tillbaka verifieringen, ändra den och kontrollera den igen."

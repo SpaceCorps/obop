@@ -64,6 +64,7 @@ fn no_connection_of_the_pool_is_held_while_a_request_is_outside() {
         Config {
             public_url: None,
             allow_loopback: true,
+            ..Config::default()
         },
         vec![p],
         Some(Client::new(ClientConfig {

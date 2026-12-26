@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/configure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set up the agent for the whole instance: enabled (true or false), model (one of the models of ai.status, or empty for the default) and disabled_modules (the modules it leaves alone). What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings */
+        post: operations["ai.configure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai/send": {
         parameters: {
             query?: never;
@@ -66,6 +83,23 @@ export interface paths {
         put?: never;
         /** Whether the agent is on and set up, its model and the autonomy level now. A person only */
         post: operations["ai.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop the turn that is running in a chat of yours: give session. The agent starts nothing more, a call to the model is not waited for, and the chat says that you stopped it and what had been changed by then; what was changed stays changed. Returns session and stopping (false when no turn was running). A person only */
+        post: operations["ai.stop"];
         delete?: never;
         options?: never;
         head?: never;
@@ -513,7 +547,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. Refused when the move is posted (reverse it), the line is reconciled or the move is in a closed period. dry_run writes nothing; an agent may only dry-run */
+        /** Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. A move that was reversed and whose opposite entry is posted stays as it is. Refused when the move is posted (reverse it and post the opposite entry first), the line is reconciled or a draft move is in a closed period. dry_run writes nothing; an agent may only dry-run */
         post: operations["bank_matching.unbook"];
         delete?: never;
         options?: never;
@@ -5365,7 +5399,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Build a SIE 4 file of the posted moves of one year (give year). Returns content_base64 (CP437 bytes), filename, sha256 and counts */
+        /** Build a SIE 4 file of the posted moves of one fiscal year (give year, and start_on when several years start in it). Returns content_base64 (CP437 bytes), filename, sha256 and counts */
         post: operations["sie_exchange.export"];
         delete?: never;
         options?: never;
@@ -5962,7 +5996,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft or when a code or box is missing. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft */
+        /** Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft, when its days are no period, or when an amount cannot be placed in a box. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft */
         post: operations["vat_computation.compute"];
         delete?: never;
         options?: never;
@@ -6116,7 +6150,7 @@ export interface components {
             own_agent: boolean;
             /** @description The person the proposing agent acts for. */
             owner?: string | null;
-            /** @description The principal that proposed it: {owner}/agent for an agent token. */
+            /** @description The principal that proposed it: {owner}/agent for an agent token, {owner}/assistant for the built-in assistant. */
             proposer: string;
             /** @description The agent still holds the permission the command needs; when false it cannot run and only reject is useful. */
             proposer_can_run: boolean;
@@ -6136,7 +6170,7 @@ export interface components {
         ai_message: {
             /** @description The text. Mask tokens of personal data are put back for the owner who reads it; what is stored and what the model gets is the token (personal data: agents see it masked) */
             content?: string;
-            /** @description Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used or disabled); the text says what was changed. Never written by the model */
+            /** @description Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used, disabled or stopped); the text says what was changed. Never written by the model */
             note?: string;
             /** @description The account that owns the chat */
             owner?: string;
@@ -6274,7 +6308,7 @@ export interface components {
              * @description The generic engine that runs it
              * @enum {string}
              */
-            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "native" | "storage" | "none";
+            engine?: "webhook_out" | "webhook_in" | "rest_pull" | "csv_export" | "browse" | "mail" | "native" | "storage" | "ai_model" | "none";
             /**
              * @description Whether transfers rest on EU or adequate-country processing: yes, no or verify with the provider
              * @enum {string}
@@ -6358,7 +6392,7 @@ export interface components {
         data_flow_log: {
             /** @description When it happened */
             at?: string;
-            /** @description The connection the flow belongs to */
+            /** @description The connection the flow belongs to; empty for a question to the AI model service, which has none */
             connection?: string;
             /**
              * @description Whether data went out or came in
@@ -6378,7 +6412,7 @@ export interface components {
              * @enum {string}
              */
             outcome?: "released" | "received" | "refused" | "rejected" | "erased";
-            /** @description Owner of the connection (personal data: agents see it masked) */
+            /** @description Owner of the connection, or the person whose question went to the AI model service (personal data: agents see it masked) */
             owner_user?: string;
             /** @description SHA-256 of the payload after treatment */
             payload_hash?: string;
@@ -6443,6 +6477,11 @@ export interface components {
             flows_enabled?: boolean;
             /** @description Hosts connections may reach, comma separated; empty means no extra restriction */
             host_allowlist?: string;
+            /**
+             * @description Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial
+             * @enum {string}
+             */
+            outbound?: "on" | "trial" | "off";
             /** @description Personal data, even pseudonymised, only goes to providers whose agreement is recorded */
             require_dpa?: boolean;
             /** @description Output of the last command (checklist, purge); never stored */
@@ -6475,8 +6514,14 @@ export interface components {
         };
         /** @description A customer invoice; no action takes a posted invoice back to draft or cancels it */
         invoice: {
+            /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+            credit_of?: string;
             /** @description ISO 4217 currency code */
             currency?: string;
+            /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+            customer_name?: string;
+            /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+            customer_tax_id?: string;
             /**
              * Format: date
              * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -6484,7 +6529,7 @@ export interface components {
             due_date?: string;
             /**
              * Format: date
-             * @description Date the invoice is issued (YYYY-MM-DD)
+             * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
              */
             issue_date?: string;
             /** @description Number from a gapless yearly series, such as INV-2026-00042, assigned when posted (a number the system assigns; read-only) */
@@ -7138,7 +7183,7 @@ export interface components {
              * @description Id of the provider this policy is for
              * @enum {string}
              */
-            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+            provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
             /** @description People with connectors.user may connect their own accounts */
             users_may_use?: boolean;
             /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -7228,6 +7273,11 @@ export interface components {
         };
         /** @description A quotation or confirmed order for a customer */
         sale_order: {
+            /**
+             * Format: date
+             * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+             */
+            confirmed_on?: string;
             /** @description ISO 4217 currency code */
             currency?: string;
             /** @description The CRM lead the quotation was made for; its customer unless one is given */
@@ -7236,6 +7286,11 @@ export interface components {
             readonly number?: string;
             /** @description Customer party id */
             party_id?: string;
+            /**
+             * Format: date
+             * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+             */
+            quote_date?: string;
             /**
              * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
              * @enum {string}
@@ -7323,7 +7378,7 @@ export interface components {
             at?: string;
             /** @description A short note without any code or secret (personal data: agents see it masked) */
             detail?: string;
-            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_turn, file_place_used, files_moved */
+            /** @description What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_configured, ai_turn, file_place_used, files_moved */
             kind?: string;
             /** @description The account the event is about */
             user?: string;
@@ -7666,6 +7721,82 @@ export interface operations {
             };
         };
     };
+    "ai.configure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The answer of the command. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: unknown;
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     "ai.send": {
         parameters: {
             query?: never;
@@ -7743,6 +7874,82 @@ export interface operations {
         };
     };
     "ai.status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The answer of the command. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: unknown;
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "ai.stop": {
         parameters: {
             query?: never;
             header?: never;
@@ -14061,6 +14268,11 @@ export interface operations {
                     /** @description Hosts connections may reach, comma separated; empty means no extra restriction */
                     host_allowlist?: string;
                     id: string;
+                    /**
+                     * @description Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial
+                     * @enum {string}
+                     */
+                    outbound?: "on" | "trial" | "off";
                     /** @description Personal data, even pseudonymised, only goes to providers whose agreement is recorded */
                     require_dpa?: boolean;
                     /** @description Output of the last command (checklist, purge); never stored */
@@ -15516,8 +15728,14 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                        credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
+                        /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                        customer_name?: string;
+                        /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                        customer_tax_id?: string;
                         /**
                          * Format: date
                          * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -15525,7 +15743,7 @@ export interface operations {
                         due_date?: string;
                         /**
                          * Format: date
-                         * @description Date the invoice is issued (YYYY-MM-DD)
+                         * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                          */
                         issue_date?: string;
                         /** @description Our reference printed on the invoice (Var referens), free text */
@@ -15750,8 +15968,14 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                        credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
+                        /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                        customer_name?: string;
+                        /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                        customer_tax_id?: string;
                         /**
                          * Format: date
                          * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -15760,7 +15984,7 @@ export interface operations {
                         id?: string;
                         /**
                          * Format: date
-                         * @description Date the invoice is issued (YYYY-MM-DD)
+                         * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                          */
                         issue_date?: string;
                         /** @description Our reference printed on the invoice (Var referens), free text */
@@ -15957,8 +16181,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                    credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
+                    /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                    customer_name?: string;
+                    /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                    customer_tax_id?: string;
                     /**
                      * Format: date
                      * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -15966,7 +16196,7 @@ export interface operations {
                     due_date?: string;
                     /**
                      * Format: date
-                     * @description Date the invoice is issued (YYYY-MM-DD)
+                     * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                      */
                     issue_date?: string;
                     /** @description Our reference printed on the invoice (Var referens), free text */
@@ -16509,8 +16739,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                    credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
+                    /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                    customer_name?: string;
+                    /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                    customer_tax_id?: string;
                     /**
                      * Format: date
                      * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -16519,7 +16755,7 @@ export interface operations {
                     id: string;
                     /**
                      * Format: date
-                     * @description Date the invoice is issued (YYYY-MM-DD)
+                     * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                      */
                     issue_date?: string;
                     /** @description Our reference printed on the invoice (Var referens), free text */
@@ -29443,7 +29679,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -29687,7 +29923,7 @@ export interface operations {
                          * @description Id of the provider this policy is for
                          * @enum {string}
                          */
-                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                        provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                         /** @description People with connectors.user may connect their own accounts */
                         users_may_use?: boolean;
                         /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -29824,7 +30060,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -30308,7 +30544,7 @@ export interface operations {
                      * @description Id of the provider this policy is for
                      * @enum {string}
                      */
-                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
+                    provider?: "webhook_out" | "webhook_in" | "rest_api_pull" | "csv_export" | "slack_webhook" | "stripe" | "docuseal" | "github_webhook" | "google_drive" | "s3_storage" | "microsoft_files" | "ai_model" | "google_oauth" | "microsoft_oauth" | "postmark" | "sendgrid" | "mailgun" | "microsoft_graph_mail" | "microsoft_graph_app" | "gmail_send" | "zapier" | "make" | "n8n";
                     /** @description People with connectors.user may connect their own accounts */
                     users_may_use?: boolean;
                     /** @description Google Drive: the drive the instance works in (root is My Drive, empty is none) */
@@ -31703,12 +31939,22 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /**
+                         * Format: date
+                         * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                         */
+                        confirmed_on?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
                         /** @description The CRM lead the quotation was made for; its customer unless one is given */
                         lead_id?: string;
                         /** @description Customer party id */
                         party_id?: string;
+                        /**
+                         * Format: date
+                         * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                         */
+                        quote_date?: string;
                         /**
                          * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                          * @enum {string}
@@ -31923,6 +32169,11 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /**
+                         * Format: date
+                         * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                         */
+                        confirmed_on?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
                         id?: string;
@@ -31930,6 +32181,11 @@ export interface operations {
                         lead_id?: string;
                         /** @description Customer party id */
                         party_id?: string;
+                        /**
+                         * Format: date
+                         * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                         */
+                        quote_date?: string;
                         /**
                          * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                          * @enum {string}
@@ -32194,12 +32450,22 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: date
+                     * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                     */
+                    confirmed_on?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
                     /** @description The CRM lead the quotation was made for; its customer unless one is given */
                     lead_id?: string;
                     /** @description Customer party id */
                     party_id?: string;
+                    /**
+                     * Format: date
+                     * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                     */
+                    quote_date?: string;
                     /**
                      * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                      * @enum {string}
@@ -32732,6 +32998,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: date
+                     * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                     */
+                    confirmed_on?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
                     id: string;
@@ -32739,6 +33010,11 @@ export interface operations {
                     lead_id?: string;
                     /** @description Customer party id */
                     party_id?: string;
+                    /**
+                     * Format: date
+                     * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                     */
+                    quote_date?: string;
                     /**
                      * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                      * @enum {string}

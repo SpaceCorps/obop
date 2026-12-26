@@ -339,7 +339,8 @@ fn row(
 /// The command is a person's: it carries a client secret and decides who may sign in, so an agent
 /// does not run it, not even as an approved proposal.
 fn person_only(x: &std::collections::BTreeMap<String, Value>) -> Result<(), String> {
-    if text(x, "_caller").unwrap_or("").ends_with("/agent") {
+    let caller = text(x, "_caller").unwrap_or("");
+    if obop_commands::account_of(caller) != caller {
         return Err("the Microsoft sign-in configuration is changed by a person, not by an agent or a proposal of one".into());
     }
     Ok(())

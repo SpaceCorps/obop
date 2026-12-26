@@ -243,6 +243,8 @@ impl FilePlaces {
         let Some((p, kind)) = p.and_then(|p| kind_of(&p).map(|k| (p, k))) else {
             return Err("that connection is not a file storage".into());
         };
+        // The stores have clients of their own, so the switch is asked here (D117).
+        self.rt.egress.may_call(&p).map_err(|r| r.to_string())?;
         if !c.is_connected() {
             return Err(format!("{} is {}, not connected", c.name, c.state));
         }

@@ -78,7 +78,7 @@ export const sv: Translation<"one"> = {
   "signin.expired.unsure.title": "Din inloggning avslutades på den här telefonen",
   "signin.expired.unsure.message":
     "Instansen svarade inte i tid, så telefonen kan inte avgöra om instansen förnyade inloggningen. För säkerhets skull avslutades inloggningen. Logga in igen för att ladda upp dina resor. Resorna på den här telefonen sparas tills de har laddats upp.",
-  "signin.untold.title": "Instansen har inte fått veta",
+  "signin.untold.title": "Instansen har inte fått veta det",
   "signin.untold.message":
     "Inloggningen är avslutad på den här telefonen, men instansen kunde inte nås och visar därför fortfarande telefonen som inloggad. Ta bort den i back office under Anpassa, Säkerhet, Enheter, annars upphör den av sig själv när inloggningen går ut.",
 
@@ -87,23 +87,23 @@ export const sv: Translation<"one"> = {
   "home.start.hint": "Börjar registrera en resa",
   "home.purpose": "Syfte med resan",
   "home.last": "Senaste resan. Sträcka: {distance}. Status: {state}.",
-  "home.last.uncounted": "Senaste resan. Sträckan är inte räknad än. Status: {state}.",
-  "home.none": "Inga resor än.",
+  "home.last.uncounted": "Senaste resan. Sträckan är inte räknad ännu. Status: {state}.",
+  "home.none": "Inga resor ännu.",
   "recording.lost.title": "Servern tar inte längre emot den här resan",
   "recording.lost.action": "Öppna resan för att kassera den",
   "home.open.title": "En resa är fortfarande öppen",
   "home.open.message": "Startade {when}. Stoppa den eller kassera den.",
   "home.open.action": "Öppna resan",
-  "home.restored.title": "En säkerhetskopia gav en oläsbar resedatabas",
+  "home.restored.title": "En säkerhetskopia återställde en oläsbar resedatabas",
   "home.restored.message":
     "Nyckeln till den gamla databasen finns kvar på den telefon där den skapades, så den kunde inte öppnas här och ersattes av en tom. Resor som inte hade laddats upp innan säkerhetskopian gjordes är förlorade. Resor som hade laddats upp finns på servern.",
   "home.restored.action": "Jag förstår",
   "home.waiting.title": "Väntar på uppladdning",
   "home.waiting.message.one":
-    "{count} resa finns på den här telefonen men inte på servern än. Den är säker.",
+    "{count} resa finns på den här telefonen men inte på servern ännu. Den är i säkert förvar.",
   "home.waiting.message.other":
-    "{count} resor finns på den här telefonen men inte på servern än. De är säkra.",
-  "home.problem.title": "En resa behöver din uppmärksamhet",
+    "{count} resor finns på den här telefonen men inte på servern ännu. De är i säkert förvar.",
+  "home.problem.title": "En resa kräver åtgärd",
   "home.problem.message": "Ett steg kunde inte genomföras. Öppna resan för att se varför.",
   "home.problem.action": "Öppna resor",
   "home.trips": "Resor",
@@ -139,7 +139,7 @@ export const sv: Translation<"one"> = {
     "Android visar då inte att en resa registreras. Registreringen fungerar ändå. Du kan slå på aviseringar i appens inställningar.",
   "guide.title": "Håll appen igång",
   "guide.body":
-    "Vissa telefoner stoppar appar för att spara batteri. Tvinga inte appen att stoppa medan du kör. Om registreringen av en resa avbryts, ställ in batterianvändningen för den här appen på Obegränsad i Androids inställningar.",
+    "Vissa telefoner stoppar appar för att spara batteri. Tvångsavsluta inte appen medan du kör. Om registreringen av en resa avbryts, ställ in batterianvändningen för den här appen på Obegränsad i Androids inställningar.",
   "guide.body.ios":
     "Stäng inte appen i appväxlaren medan du kör: iPhone slutar då registrera. Om registreringen av en resa avbryts, öppna appen och tryck på Starta om registreringen.",
   "guide.start": "Starta resan",
@@ -171,11 +171,11 @@ export const sv: Translation<"one"> = {
   "recording.stop.title": "Stoppa resan?",
   "recording.stop.message": "Resan slutar här och laddas upp.",
   "recording.stop.failed": "Resan kunde inte stoppas. Försök igen.",
-  "recording.stuck.title": "Positionsuppdateringarna körs inte",
+  "recording.stuck.title": "Positionen uppdateras inte",
   "recording.stuck.message":
     "Resan är öppen men telefonen registrerar den inte. Starta om registreringen.",
   "recording.stuck.action": "Starta om registreringen",
-  "recording.nofix.title": "Ingen position har kommit än",
+  "recording.nofix.title": "Ingen position har tagits emot ännu",
   "recording.nofix.message":
     "Inget togs emot under den första minuten. Kontrollera att plats är påslagen på telefonen och att telefonen har Google Play-tjänster, och starta sedan om registreringen.",
   "recording.nofix.message.ios":
@@ -193,7 +193,7 @@ export const sv: Translation<"one"> = {
   "recording.precise.title": "Bara ungefärlig plats är tillåten",
   "recording.precise.message":
     "En resa kräver exakt plats. Tillåt Exakt plats i appens inställningar och starta sedan om registreringen.",
-  "recording.permission.title": "Plats är inte tillåten längre",
+  "recording.permission.title": "Appen får inte längre använda din plats",
   "recording.permission.message":
     "Tillåt plats i appens inställningar och starta sedan om registreringen.",
   "recording.signedout.title": "Din inloggning har upphört",
@@ -204,7 +204,7 @@ export const sv: Translation<"one"> = {
   "recording.full.message":
     "En resa kan innehålla högst 20 000 punkter. Stoppa den och starta en ny.",
   "recording.keep.title": "Håll appen igång",
-  "recording.keep.message": "Tvinga inte appen att stoppa medan du kör.",
+  "recording.keep.message": "Tvångsavsluta inte appen medan du kör.",
   "recording.keep.message.ios": "Stäng inte appen i appväxlaren medan du kör.",
   "recording.notification.title": "Registrerar din resa",
   "recording.notification.body": "Mileage sparar din rutt. Öppna appen för att stoppa.",
@@ -217,7 +217,7 @@ export const sv: Translation<"one"> = {
   "announce.saved": "Sparat",
 
   "trips.title": "Resor",
-  "trips.empty": "Inga resor än.",
+  "trips.empty": "Inga resor ännu.",
   "trips.offline":
     "Det gick inte att nå servern. Visar de resor som är sparade på den här telefonen.",
   "trips.refresh": "Uppdatera",
@@ -231,20 +231,20 @@ export const sv: Translation<"one"> = {
   "state.confirmed": "Bekräftad",
   "state.rejected": "Avvisad",
   "state.discarded": "Kasserad",
-  "state.problem": "Behöver uppmärksamhet",
+  "state.problem": "Kräver åtgärd",
 
   "trip.title": "Resa",
   "trip.started": "Startade",
   "trip.ended": "Slutade",
   "trip.distance": "Sträcka",
-  "trip.distance.pending": "Servern har inte räknat ut den än",
+  "trip.distance.pending": "Servern har inte räknat ut den ännu",
   "trip.purpose": "Syfte",
   "trip.purpose.change": "Du kan ändra syftet tills resan har skickats in.",
   "trip.private.note":
-    "En privat resa skickas inte in för granskning: ingen granskare läser den. Servern sparar sträckan och tiderna, inte färdvägen. Om resan var i tjänsten, ändra syftet.",
+    "En privat resa skickas inte in för granskning, och ingen granskare läser den. Servern sparar sträckan och tiderna men inte rutten. Om resan var i tjänsten, ändra syftet.",
   "trip.private.confirm.title": "Markera resan som privat?",
   "trip.private.confirm.message":
-    "En privat resa behåller sträckan och tiderna, inte färdvägen. Färdvägen tas bort från servern för gott, även om du ändrar syftet tillbaka.",
+    "För en privat resa sparas sträckan och tiderna men inte rutten. Rutten tas bort från servern för gott, även om du ändrar tillbaka syftet.",
   "trip.private.confirm": "Markera som privat",
   "trip.state": "Status",
   "trip.checks": "Serverns kontroller",
@@ -255,17 +255,17 @@ export const sv: Translation<"one"> = {
   "trip.check.low_accuracy.one": "{count} punkt uteslöts på grund av låg noggrannhet",
   "trip.check.low_accuracy.other": "{count} punkter uteslöts på grund av låg noggrannhet",
   "trip.check.route_removed.one":
-    "Färdvägen togs bort när resan markerades som privat ({count} punkt)",
+    "Rutten togs bort när resan markerades som privat ({count} punkt)",
   "trip.check.route_removed.other":
-    "Färdvägen togs bort när resan markerades som privat ({count} punkter)",
+    "Rutten togs bort när resan markerades som privat ({count} punkter)",
   "trip.submit": "Skicka in för granskning",
   "trip.submit.hint": "Skickar resan till en granskare",
   "trip.discard": "Kassera resan",
   "trip.rejected": "En granskare avvisade den här resan: {reason}",
-  "trip.waiting": "Resan är inte helt uppladdad än. Den är säker på den här telefonen.",
+  "trip.waiting": "Resan är inte helt uppladdad ännu. Den är i säkert förvar på den här telefonen.",
   "trip.incomplete.title": "Servern saknar fortfarande punkter",
   "trip.incomplete.message":
-    "Servern har inte tagit emot alla punkter för den här resan än. Telefonen fortsätter att försöka. Om det inte blir klart, kassera resan och registrera den igen.",
+    "Servern har inte tagit emot alla punkter för den här resan ännu. Telefonen fortsätter att försöka. Om det inte blir klart, kassera resan och registrera den igen.",
   "trip.problem.title": "Servern godtog inte ett steg",
   "trip.problem.title.app": "Ett steg kunde inte genomföras",
   "trip.problem.hint": "Inget har gått förlorat. Du kan försöka igen eller kassera resan.",
@@ -302,9 +302,9 @@ export const sv: Translation<"one"> = {
   "foreign.delete": "Radera dem och fortsätt",
   "foreign.delete.title": "Radera de här resorna?",
   "foreign.delete.message.one":
-    "{count} resa, med en rutt på {points}, raderas från den här telefonen. Det som servern inte har än går förlorat och kan inte återställas.",
+    "{count} resa, med en rutt på {points}, raderas från den här telefonen. Det som servern inte har ännu går förlorat och kan inte återställas.",
   "foreign.delete.message.other":
-    "{count} resor, med rutter på sammanlagt {points}, raderas från den här telefonen. Det som servern inte har än går förlorat och kan inte återställas.",
+    "{count} resor, med rutter på sammanlagt {points}, raderas från den här telefonen. Det som servern inte har ännu går förlorat och kan inte återställas.",
   "foreign.delete.confirm": "Radera dem",
 
   "account.title": "Konto",
@@ -326,7 +326,7 @@ export const sv: Translation<"one"> = {
   "account.signout": "Logga ut",
   "account.signout.title": "Logga ut?",
   "account.signout.message": "Du loggar in igen med webbläsaren.",
-  "account.leave.pending.title": "Vissa resor har inte laddats upp än",
+  "account.leave.pending.title": "Vissa resor har inte laddats upp ännu",
   "account.leave.pending.message.one":
     "{count} resa, med en rutt på {points}, finns inte helt på servern. Om du behåller den laddas den upp nästa gång du loggar in på den här servern med samma konto. Ingen som loggar in med ett annat konto kan se eller ladda upp den.",
   "account.leave.pending.message.other":
@@ -336,9 +336,9 @@ export const sv: Translation<"one"> = {
   "account.leave.delete": "Radera dem",
   "account.leave.delete.title": "Radera de här resorna?",
   "account.leave.delete.message.one":
-    "{count} resa, med en rutt på {points}, raderas från den här telefonen. Det som servern inte har än går förlorat. Det går inte att ångra.",
+    "{count} resa, med en rutt på {points}, raderas från den här telefonen. Det som servern inte har ännu går förlorat. Det går inte att ångra.",
   "account.leave.delete.message.other":
-    "{count} resor, med rutter på sammanlagt {points}, raderas från den här telefonen. Det som servern inte har än går förlorat. Det går inte att ångra.",
+    "{count} resor, med rutter på sammanlagt {points}, raderas från den här telefonen. Det som servern inte har ännu går förlorat. Det går inte att ångra.",
   "account.leave.delete.signout": "Radera dem och logga ut",
   "account.leave.delete.remove": "Radera dem och ta bort den här telefonen",
   "account.storage": "Lagring",

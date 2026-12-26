@@ -107,6 +107,47 @@ label = "Tax"
 [labels.en.model.accounting_move_line.field.due_on]
 label = "Due date"
 
+[labels.en.model.accounting_move_line.field.entry_state]
+label = "Entry status"
+
+[labels.en.model.accounting_move_line.field.settles_line_id]
+label = "Pays or takes back"
+
+[labels.en.model.accounting_move_line.field.ledger_debit]
+label = "Debit in the ledger"
+
+[labels.en.model.accounting_move_line.field.ledger_credit]
+label = "Credit in the ledger"
+
+[labels.en.model.accounting_move_line.field.account_type]
+label = "Account type"
+
+[labels.en.model.accounting_move_line.field.account_reconcile]
+label = "Account reconciled"
+
+[labels.en.model.accounting_move_line.field.credited_by_line_id]
+label = "Taken back by"
+
+[labels.en.model.accounting_move_line.field.credited_state]
+label = "Status of the credit"
+
+[labels.en.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Receivable"
+asset_cash = "Bank and cash"
+asset_current = "Current assets"
+asset_fixed = "Fixed assets"
+liability_payable = "Payable"
+liability_current = "Current liabilities"
+liability_non_current = "Non-current liabilities"
+equity = "Equity"
+income = "Income"
+income_other = "Other income"
+expense = "Expenses"
+expense_direct_cost = "Cost of revenue"
+
+[labels.en.model.accounting_move_line.field.keeps_open_items]
+label = "Keeps open items"
+
 [labels.en.model.accounting_bank_statement_line]
 name = "Bank transaction"
 plural = "Bank transactions"

@@ -275,7 +275,7 @@ pub fn is_ours(rec: &Fields) -> bool {
 
 /// The account a principal acts for: the person behind an agent token is the person.
 pub fn owner_of(p: &Principal) -> &str {
-    p.id.strip_suffix("/agent").unwrap_or(&p.id)
+    crate::account_of(&p.id)
 }
 
 /// What a call does to a device, for [`may_see`].
@@ -769,6 +769,19 @@ mod tests {
         assert!(!may_list(&agent));
         assert!(sees(&agent, "d1", Use::Revoke));
         assert!(!sees(&agent, "d1", Use::Read) && !sees(&agent, "d1", Use::Rename));
+        // The assistant inside obop is an agent of the same person (D118).
+        for (principal, account) in [
+            ("ada", "ada"),
+            ("ada/agent", "ada"),
+            ("ada/assistant", "ada"),
+            ("ada@example.com/assistant", "ada@example.com"),
+            ("/assistant", "/assistant"),
+            ("service:till", "service:till"),
+        ] {
+            assert_eq!(crate::account_of(principal), account);
+        }
+        let assistant = Principal::agent("ada/assistant", &["base.user"], &["base.user"]);
+        assert!(sees(&assistant, "d1", Use::Revoke) && !sees(&assistant, "d1", Use::Read));
         let bobs_agent = Principal::agent("bob/agent", &["base.user"], &["base.user"]);
         assert!(!sees(&bobs_agent, "d1", Use::Revoke));
         // An agent that was handed the device administration is an administrator.

@@ -186,6 +186,10 @@ impl Maker<'_> {
                 // The sample periods (2026-01-31) are closed by the walk below, and an entry
                 // dated in a closed period is frozen by its lock date (D77).
                 "date" if model == "accounting_move" => Value::text("2026-02-15"),
+                // A VAT report covers a whole month.
+                "date" if model == "accounting_se_vat_report" && f.name == "start_on" => {
+                    Value::text("2026-01-01")
+                }
                 "date" => Value::text("2026-01-31"),
                 "datetime" => {
                     datetime_seq += 1;
@@ -195,7 +199,8 @@ impl Maker<'_> {
                     0 => "1".to_string(),
                     n => format!("1.{}", "5".repeat(usize::from(n))),
                 }),
-                "bool" => Value::Bool(true),
+                // An account closed to new postings takes no journal line (its `ref_filter`).
+                "bool" => Value::Bool(f.name != "deprecated"),
                 "numeric" => Value::text("1.50"),
                 "json" => Value::map([("sample", Value::Bool(true))]),
                 "text_list" => Value::List(vec![Value::text("sample")]),
@@ -308,6 +313,22 @@ impl Maker<'_> {
         // venue_bookings: end_minute must be greater than start_minute (end > start).
         if model == "venue_bookings_booking" {
             fields.insert("end_minute".to_string(), Value::Int(2));
+        }
+        // A transaction is matched only to a line of its bank account with its amount, once, and
+        // reconciled once that entry is posted (accounting 0.7.1): each sample gets its own.
+        if model == "accounting_bank_statement_line" {
+            let entry = self.fresh("accounting_move", "posted");
+            let account = self.record("accounting_account", &mut Vec::new());
+            let amount = fields.get("amount").cloned().unwrap_or(Value::Int(0));
+            let line = [
+                ("move_id", Value::text(&entry)),
+                ("account_id", Value::text(&account)),
+                ("debit", amount),
+                ("credit", Value::Int(0)),
+            ];
+            let line = line.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+            let item = self.app.store.insert("accounting_move_line", line).unwrap();
+            fields.insert("move_line_id".to_string(), Value::text(&item));
         }
         let id = self.app.store.insert(model, fields).unwrap();
         // An entry is posted only with an amount (accounting 0.3.1): one balanced line.
@@ -508,11 +529,13 @@ fn every_bundled_package_installs_and_every_model_and_action_works() {
                 call(&app, &user, &cmd, by_id(&rec)).unwrap();
                 assert_eq!(state_of(&app, name, &rec), a.to, "{cmd}");
                 assert!(call(&app, &user, &cmd, by_id(&rec)).is_err(), "{cmd} twice");
-                // Agents may only propose an action that needs approval.
+                // Agents may only propose an action that needs approval, or one that compares a
+                // value they are not shown (D40 amendment).
                 let bot = Principal::agent("bot", &group_refs, &group_refs);
                 let again = mk.fresh(name, from);
                 let r = call(&app, &bot, &cmd, by_id(&again));
-                if a.approval {
+                let hidden = ["hr_leave_request.request", "pos_order.pay"];
+                if a.approval || hidden.contains(&cmd.as_str()) {
                     assert!(
                         matches!(r, Err(CallError::ApprovalRequired { .. })),
                         "{cmd}"

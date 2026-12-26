@@ -1,0 +1,15 @@
+[package]
+name = "obop-fair-queue-tests"
+description = "The tests of obop-fair-queue, through its public functions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+obop-fair-queue.workspace = true
+
+[lints]
+workspace = true

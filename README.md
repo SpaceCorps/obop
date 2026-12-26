@@ -1,10 +1,18 @@
-# obop: one business, one platform
+# obop: open-source ERP and business platform in Rust
 
-An open-source operating system for businesses: accounting, invoicing, sales, CRM, stock and, later, manufacturing, HR, projects, POS, e-commerce and more, as modules on one shared data model. Odoo is the functional reference; obop is a clean-room re-implementation of its concepts, built in Rust with a Vite+ frontend.
+[![CI](https://github.com/SpaceCorps/obop/actions/workflows/ci.yml/badge.svg)](https://github.com/SpaceCorps/obop/actions/workflows/ci.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Status: early code](https://img.shields.io/badge/status-early%20code-orange)
+
+[Website](https://obop.dev) · [Documentation](https://obop.dev/docs/) · [Status](#status) · [Build from source](#build-from-source) · [Operator guide](docs/DEPLOY.md) · [All documents](#all-documents)
+
+**One business, one platform.** obop is an open-source operating system for businesses: accounting, invoicing, sales, CRM, stock and, later, manufacturing, HR, projects, POS, e-commerce and more, as modules on one shared data model. Odoo is the functional reference; obop is a clean-room re-implementation of its concepts, built in Rust with a Vite+ frontend.
 
 - **Completely free software.** Apache-2.0, self-hostable, no paid tier, no enterprise layer, no per-user fee. The one planned paid thing is a hosting service run by SpaceCorps, which restricts nothing in the software (OR-22; planned, not offered or charged yet).
 - **Agentic first, CLI for everything.** Every capability is a typed command in the `obop` CLI, the REST API and MCP. The web UI is a client of the same commands.
 - **One binary plus PostgreSQL.** Rust backend, React on Vite+, no Node on your server.
+
+<img src="src/web/apps/site/public/pictures/assistant/chat.en.png" alt="The obop AI assistant answers a question about open leads and proposes a new lead that waits for approval" width="480">
 
 ## Status
 

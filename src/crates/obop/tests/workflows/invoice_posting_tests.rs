@@ -55,6 +55,8 @@ struct Fx {
 
 fn fixture(rate_bp: i64) -> Fx {
     let app = App::new();
+    // Books kept in kronor: nothing is converted, so the invoices below are in the same.
+    app.dispatcher.set_currency("SEK").unwrap();
     app.dispatcher
         .set_clock(std::sync::Arc::new(|| SEPTEMBER_2026));
     for p in ["accounting", "accounting_se"] {
@@ -318,7 +320,8 @@ fn a_posted_move_is_counted_by_the_vat_computation() {
         .iter()
         .find(|l| l["box"] == json!("05"))
         .unwrap();
-    assert_eq!(base["amount"], json!(12_001));
+    // The boxes of the return are whole kronor: 120.01 is 120.
+    assert_eq!(base["amount"], json!(12_000));
 }
 
 // Booking on post (owner ruling 2026-11-17): the company's booking settings.
@@ -514,10 +517,7 @@ fn an_inactive_booking_tax_refuses_the_post_and_changes_nothing() {
     {
         let _s = obop_commands::locale::scope(Some("de"));
         let m = refusal(call(&f.app, &admin(), "invoice.post", json!({"id": inv})));
-        assert!(
-            m.contains("der Steuersatz „Test tax“ ist nicht aktiv"),
-            "{m}"
-        );
+        assert!(m.contains("die Steuer „Test tax“ ist nicht aktiv"), "{m}");
         assert!(!m.contains("ref_not_allowed"), "{m}");
     }
     // An agent keeps the coded detail.
@@ -610,7 +610,7 @@ fn an_invoice_without_an_issue_date_is_booked_on_today() {
         .find(|(id, _)| json!(id) == link["move_id"])
         .unwrap()
         .1;
-    let today = obop_finance::sie::iso(obop_finance::sie::today());
+    let today = "2026-09-14"; // by the clock of the app, as `$today` is
     assert_eq!(mv["date"], json!(today));
     // The invoice carries the same date as its entry.
     let got = call(&f.app, &admin(), "invoice.get", json!({"id": inv})).unwrap();
@@ -688,7 +688,7 @@ fn create_move_books_an_invoice_without_an_issue_date_on_today_when_no_date_is_g
         .1;
     assert_eq!(
         mv["date"],
-        json!(obop_finance::sie::iso(obop_finance::sie::today()))
+        json!("2026-09-14") // by the clock of the app
     );
     let got = call(&f.app, &admin(), "invoice.get", json!({"id": inv})).unwrap();
     assert_eq!(got["issue_date"], mv["date"]);

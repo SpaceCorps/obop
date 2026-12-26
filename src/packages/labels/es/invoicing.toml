@@ -1,11 +1,11 @@
 [labels.es.module]
 name = "Facturación"
-summary = "Facturas de cliente con un ciclo de vida de borrador, contabilizada y cancelada."
+summary = "Facturas de cliente que pasan por borrador, contabilizada y anulada."
 
 [labels.es.model.invoice]
 name = "Factura"
 plural = "Facturas de cliente"
-description = "Una factura de cliente; ninguna acción devuelve una factura contabilizada a borrador ni la cancela"
+description = "Una factura de cliente; una factura contabilizada no puede volver a borrador ni anularse con ninguna acción"
 
 [labels.es.model.invoice.guard]
 message = "Una factura contabilizada no se puede modificar."
@@ -14,30 +14,34 @@ message = "Una factura contabilizada no se puede modificar."
 label = "Pedido de venta"
 description = "Identificador del pedido de venta de origen"
 
+[labels.es.model.invoice.field.credit_of]
+label = "Abona la factura"
+description = "En una factura rectificativa: la factura que abona; se indica al crear el abono"
+
 [labels.es.model.invoice.field.state]
 label = "Estado"
-description = "Ciclo de vida: borrador, contabilizada o cancelada"
+description = "Ciclo de vida: borrador, contabilizada o anulada"
 
 [labels.es.model.invoice.field.state.options]
 draft = "Borrador"
-posted = "Contabilizado"
-cancelled = "Cancelado"
+posted = "Contabilizada"
+cancelled = "Anulada"
 
 [labels.es.model.invoice.field.total_minor]
 label = "Total"
-description = "Total de la factura en unidades menores, la suma de las líneas"
+description = "Total de la factura en la unidad mínima de la moneda, la suma de las líneas"
 
 [labels.es.model.invoice.field.number]
 label = "Número"
-description = "Número de una serie anual sin huecos, como INV-2026-00042, asignado al contabilizar"
+description = "Número de una serie anual correlativa, como INV-2026-00042; se asigna al contabilizar"
 
 [labels.es.model.invoice.field.issue_date]
 label = "Fecha de emisión"
-description = "Fecha en que se emite la factura (YYYY-MM-DD)"
+description = "Fecha en que se emite la factura (AAAA-MM-DD); si está vacía, al contabilizarla se pone la de hoy"
 
 [labels.es.model.invoice.field.due_date]
 label = "Fecha de vencimiento"
-description = "Fecha en que vence el pago (YYYY-MM-DD); no anterior a la fecha de emisión"
+description = "Fecha en que vence el pago (AAAA-MM-DD); no anterior a la fecha de emisión"
 
 [labels.es.model.invoice.field.our_reference]
 label = "Nuestra referencia"
@@ -54,18 +58,26 @@ confirm = "¿Contabilizar esta factura? Recibe su número y ya no se podrá modi
 done = "Factura contabilizada"
 
 [labels.es.model.invoice.action.cancel]
-label = "Cancelar"
-description = "Cancelar una factura en borrador"
-confirm = "¿Cancelar este borrador de factura?"
-done = "Factura cancelada"
+label = "Anular"
+description = "Anular una factura en borrador"
+confirm = "¿Anular este borrador de factura?"
+done = "Factura anulada"
 
 [labels.es.model.invoice.field.party_id]
-label = "Tercero"
-description = "Identificador del tercero cliente"
+label = "Cliente"
+description = "El cliente de la factura"
 
 [labels.es.model.invoice.field.currency]
 label = "Moneda"
 description = "Código de moneda ISO 4217"
+
+[labels.es.model.invoice.field.customer_name]
+label = "Nombre del cliente"
+description = "Nombre del cliente tal como era al contabilizar; una factura contabilizada se imprime con él"
+
+[labels.es.model.invoice.field.customer_tax_id]
+label = "NIF/IVA del cliente"
+description = "Número de IVA del cliente tal como era al contabilizar; una factura contabilizada se imprime con él"
 
 [labels.es.model.invoice_line]
 name = "Línea de factura"
@@ -90,11 +102,11 @@ description = "Cantidad facturada"
 
 [labels.es.model.invoice_line.field.unit_price_minor]
 label = "Precio unitario"
-description = "Precio de una unidad en unidades menores de la moneda"
+description = "Precio de una unidad en la unidad mínima de la moneda"
 
 [labels.es.model.invoice_line.field.amount_minor]
 label = "Importe"
-description = "Importe de la línea en unidades menores: cantidad por precio unitario"
+description = "Importe de la línea en la unidad mínima de la moneda: cantidad por precio unitario"
 
 [labels.es.model.invoice.section.invoice]
 label = "Factura"

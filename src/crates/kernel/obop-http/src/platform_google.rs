@@ -1,4 +1,4 @@
-//! "Sign in with Google" on the control plane's sign-up app: three routes. The handlers are thin:
+//! "Sign in with Google" on the control plane's sign-up app: four routes. The handlers are thin:
 //! the platform decides (`obop-platform`, `google.rs`), these map its answers to redirects,
 //! cookies and statuses.
 //!
@@ -17,6 +17,10 @@
 //!    cookie again, and gets what a password sign-in gets: a session, or the demand for a second
 //!    factor.
 //!
+//! `GET /api/platform/google/confirm` begins the same round trip for a person who is signed in and
+//! wants what cannot be taken back. It ends in a code of another name (`#google_confirm=`) that
+//! signs nobody in: it is the proof that `platform_account` asks for.
+//!
 //! Every sign-in has cookies of its own, named after the secret in the address they belong to (the
 //! `state`, then the code), so two tabs do not undo each other's sign-in, and an address somebody
 //! made up clears nothing.
@@ -27,13 +31,14 @@
 
 use super::oauth::{cookie_value, harden, pair, parse_pairs, see_other, with_cookies};
 use super::sso::{is_flow_id, is_navigation};
-use super::{Api, addr, blocking, err, mfa};
+use super::{Api, PlatformApi, addr, blocking, err, mfa};
 use axum::Json;
 use axum::extract::State;
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::Response;
 use serde_json::Value as J;
+use std::sync::Arc;
 
 /// What the names of the cookies that tie a sign-in to the browser that began it start with.
 pub const COOKIE: &str = "obop_google_";
@@ -44,6 +49,9 @@ pub const FLOW_SECS: u64 = 600;
 /// How long the app has to spend the one-time code (it does so at once): the life of the second
 /// cookie, and of the row of the code.
 pub const CODE_SECS: u64 = 60;
+/// How long the proof that a signed-in person was at Google again is good for: they read once more
+/// what goes before they decide.
+pub const CONFIRM_SECS: u64 = 600;
 /// Marks a start that was sent on to the site's own address, so it is sent on once only.
 const AT_HOME: &str = "at=home";
 /// The sign-up app. A relative address, and the return from Google is always at the site's own
@@ -80,18 +88,19 @@ pub struct GoogleReturn {
     pub error: String,
 }
 
-/// What the return of the browser came to: the one-time code for the app, or the word of the
-/// failure (`cancelled`, `unavailable`, `failed`, `exists`, `another`, `limited`, `address`,
-/// `unverified`).
+/// What the return of the browser came to: the one-time code for the app, the proof that a
+/// signed-in person was there (`p_confirm`), or the word of the failure (`cancelled`,
+/// `unavailable`, `failed`, `exists`, `another`, `limited`, `address`, `unverified`, `not_yours`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GoogleBack {
     Code(String),
+    Confirmed(String),
     Failed(&'static str),
 }
 
 /// The name of the cookie that goes with a secret of ours (a `state` or a one-time code: 64 hex
 /// digits). `None` for anything else: what a stranger put in an address never names a cookie.
-fn cookie_name(secret: &str) -> Option<String> {
+pub(super) fn cookie_name(secret: &str) -> Option<String> {
     is_flow_id(secret).then(|| format!("{COOKIE}{}", &secret[..12]))
 }
 
@@ -102,7 +111,7 @@ fn cookie(name: &str, value: &str, max_age: u64, secure: bool) -> String {
     )
 }
 
-fn clear_cookie(name: &str, secure: bool) -> String {
+pub(super) fn clear_cookie(name: &str, secure: bool) -> String {
     cookie(name, "", 0, secure)
 }
 
@@ -116,7 +125,7 @@ fn under_fault(word: &'static str) -> &'static str {
     }
 }
 
-/// Where a start at another name of this site goes on: the same start at the site's own address
+/// Where a start at another name of this site goes on: the same address at the site's own name
 /// (`home`, `https://obop.dev`). `None` when the browser is there, when the request does not say
 /// where it is, and when it was sent on already: behind a proxy that rewrites the `Host` the two
 /// never agree, and a browser sent round in a circle signs nobody in.
@@ -133,8 +142,8 @@ fn begin_at(home: &str, parts: &Parts) -> Option<String> {
         .uri
         .query()
         .is_some_and(|q| q.split('&').any(|p| p == AT_HOME));
-    (!sent_on && bare(at) != bare(own))
-        .then(|| format!("{home}/api/platform/google/start?{AT_HOME}"))
+    // The path is one of the two this router knows, never one somebody made up.
+    (!sent_on && bare(at) != bare(own)).then(|| format!("{home}{}?{AT_HOME}", parts.uri.path()))
 }
 
 fn to_app(fragment: &str, cookies: &[String]) -> Response {
@@ -150,6 +159,20 @@ fn switched_off() -> Response {
 /// `GET /api/platform/google/start`: send the browser to Google. Only a navigation of the browser
 /// (a click on the button) is served.
 pub(crate) async fn p_start(State(api): Api, parts: Parts) -> Response {
+    begin(api, parts, |api, client| api.google_start(client)).await
+}
+
+/// `GET /api/platform/google/confirm`: the same for a person who is signed in and proves who they
+/// are once more. What comes back signs nobody in.
+pub(crate) async fn p_confirm(State(api): Api, parts: Parts) -> Response {
+    begin(api, parts, |api, client| api.google_confirm_start(client)).await
+}
+
+async fn begin(
+    api: Arc<dyn PlatformApi>,
+    parts: Parts,
+    start: fn(&dyn PlatformApi, &str) -> Result<GoogleStart, GoogleStartError>,
+) -> Response {
     if !is_navigation(&parts) {
         return super::sso::not_a_navigation();
     }
@@ -162,7 +185,7 @@ pub(crate) async fn p_start(State(api): Api, parts: Parts) -> Response {
     let client = addr::client_address(api.trust_proxy(), &parts.headers, &parts.extensions);
     blocking(move || {
         let secure = api.google_secure();
-        match api.google_start(&client) {
+        match start(&*api, &client) {
             Ok(s) => {
                 let cookies: Vec<String> = cookie_name(&s.state)
                     .map(|n| cookie(&n, &s.binder, FLOW_SECS, secure))
@@ -211,6 +234,11 @@ pub(crate) async fn p_callback(State(api): Api, parts: Parts) -> Response {
                 // The app needs the binder once more, for the one call that spends the code.
                 cookies.extend(cookie_name(&code).map(|n| cookie(&n, &binder, CODE_SECS, secure)));
                 to_app(&format!("google={code}"), &cookies)
+            }
+            GoogleBack::Confirmed(code) => {
+                cookies
+                    .extend(cookie_name(&code).map(|n| cookie(&n, &binder, CONFIRM_SECS, secure)));
+                to_app(&format!("google_confirm={code}"), &cookies)
             }
             GoogleBack::Failed(word) => {
                 to_app(&format!("google_error={}", under_fault(word)), &cookies)
@@ -308,6 +336,8 @@ mod tests {
                 GoogleBack::Failed("cancelled")
             } else if binder.is_empty() {
                 GoogleBack::Failed("failed")
+            } else if q.state == STATE_B {
+                GoogleBack::Confirmed(CODE.into())
             } else {
                 GoogleBack::Code(CODE.into())
             }
@@ -320,6 +350,32 @@ mod tests {
         ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
             self.seen.lock().unwrap().push(binder.into());
             Err(obop_commands::MfaError::Expired)
+        }
+        fn google_confirm_start(&self, _: &str) -> Result<GoogleStart, GoogleStartError> {
+            Ok(GoogleStart {
+                url: "https://accounts.google.test/auth?state=again".into(),
+                state: STATE_B.into(),
+                binder: "binder-b".into(),
+            })
+        }
+        /// Asks for the second factor first, as the platform does, and takes `123456` for it.
+        fn delete_account_with_google(
+            &self,
+            token: &str,
+            _: &str,
+            proof: &str,
+            binder: &str,
+            code: Option<&str>,
+            _: Option<&str>,
+        ) -> Result<usize, obop_commands::MfaError> {
+            use obop_commands::MfaError;
+            assert_eq!((token, proof), ("obs_ada", CODE));
+            self.seen.lock().unwrap().push(binder.into());
+            match code {
+                None => Err(MfaError::Invalid("a code is needed".into())),
+                Some("123456") => Ok(2),
+                Some(_) => Err(MfaError::Denied("wrong code".into())),
+            }
         }
     }
 
@@ -400,7 +456,11 @@ mod tests {
     async fn a_browser_that_finds_google_switched_off_is_sent_back_to_the_app() {
         let (api, r) = app_with(false, "https://obop.test");
         let back = format!("/api/platform/google/callback?state={STATE_A}&code=x");
-        for path in ["/api/platform/google/start", back.as_str()] {
+        for path in [
+            "/api/platform/google/start",
+            "/api/platform/google/confirm",
+            back.as_str(),
+        ] {
             let off = call(&r, get(path, "obop.test", ""), "").await;
             assert_eq!(off.status(), StatusCode::SEE_OTHER, "{path}");
             assert_eq!(
@@ -522,6 +582,75 @@ mod tests {
             *api.seen.lock().unwrap(),
             ["binder-a", "binder-b", "binder-a"]
         );
+    }
+
+    /// Somebody who is signed in goes to Google once more: what comes back is another word than a
+    /// sign-in's, with a cookie that lasts as long as the person may take to press the button, and
+    /// it stays while the second factor is asked for again.
+    #[tokio::test]
+    async fn a_person_who_is_signed_in_comes_back_with_a_proof_and_not_with_a_sign_in() {
+        let (api, r) = app("https://obop.test");
+        // The same rules as for the start: its own address first, and no cookie before that.
+        let at_www = call(
+            &r,
+            get("/api/platform/google/confirm", "www.obop.test", ""),
+            "",
+        )
+        .await;
+        assert_eq!(
+            at_www.headers()["location"],
+            "https://obop.test/api/platform/google/confirm?at=home"
+        );
+        let went = call(&r, get("/api/platform/google/confirm", "obop.test", ""), "").await;
+        assert_eq!(
+            went.headers()["location"],
+            "https://accounts.google.test/auth?state=again"
+        );
+        assert!(cookies(&went)[0].starts_with("obop_google_bbbbbbbbbbbb=binder-b; Max-Age=600; "));
+        let back = call(
+            &r,
+            get(
+                &format!("/api/platform/google/callback?state={STATE_B}&code=x"),
+                "obop.test",
+                "obop_google_bbbbbbbbbbbb=binder-b",
+            ),
+            "",
+        )
+        .await;
+        assert_eq!(
+            back.headers()["location"],
+            format!("/app/#google_confirm={CODE}")
+        );
+        let set = cookies(&back);
+        assert!(
+            set[1].starts_with("obop_google_cccccccccccc=binder-b; Max-Age=600; "),
+            "{set:?}"
+        );
+        let delete = |code: &str| {
+            let body = format!("{{\"proof\":\"{CODE}\"{code}}}");
+            let req = axum::http::Request::post("/api/platform/google/delete-account")
+                .header("content-type", "application/json")
+                .header("authorization", "Bearer obs_ada")
+                .header("cookie", "obop_google_cccccccccccc=binder-b");
+            let r = r.clone();
+            async move { call(&r, req, &body).await }
+        };
+        for (sent, status) in [("", 400), (",\"code\":\"000000\"", 401)] {
+            let asked = delete(sent).await;
+            assert_eq!(asked.status().as_u16(), status);
+            assert!(cookies(&asked).is_empty(), "the proof is still good");
+        }
+        let done = delete(",\"code\":\"123456\"").await;
+        assert_eq!(done.status(), StatusCode::OK);
+        assert_eq!(done.headers()["cache-control"], "no-store");
+        assert!(cookies(&done)[0].starts_with("obop_google_cccccccccccc=; Max-Age=0; "));
+        let body = axum::body::to_bytes(done.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        let body: J = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body, serde_json::json!({"deleted": false, "instances": 2}));
+        // The first is the trip itself.
+        assert_eq!(*api.seen.lock().unwrap(), ["binder-b"; 4]);
     }
 
     #[tokio::test]

@@ -3461,3 +3461,186 @@ fn the_removal_of_old_private_routes_runs_once_and_is_recorded_in_the_ledger() {
         assert_eq!(r.points_stored(&later), 10);
     });
 }
+
+// ---- what an agent is not shown -------------------------------------------------------------
+
+/// What a surface says to one `update` of a trip: the refusal, or that it was accepted.
+fn said(r: &Rig, who: &Principal, vault: &mut Vault, input: J) -> String {
+    let input = Value::from_json(&input);
+    match r
+        .d
+        .call(Surface::Rest, who, vault, "mileage_trip.update", &input)
+    {
+        Ok(_) => "accepted".to_string(),
+        Err(CallError::Handler(m)) => m,
+        Err(other) => format!("{other:?}"),
+    }
+}
+
+/// A confirmed trip that holds a value in every field, `reject_reason` null (it was rejected once).
+fn confirmed_with_everything(r: &Rig, ann: &Principal, rex: &Principal) -> String {
+    let id = r.recording(ann);
+    r.ok(
+        ann,
+        "mileage_trip.update",
+        json!({"id": id, "vehicle": "car 1"}),
+    );
+    r.walk(ann, &id, 1, 10);
+    r.ok(
+        ann,
+        "mileage_trip.end",
+        json!({"id": id, "expected_points": 10, "last_seq": 10}),
+    );
+    r.ok(ann, "mileage_trip.submit", json!({"id": id}));
+    r.ok(
+        rex,
+        "mileage_trip.reject",
+        json!({"id": id, "reject_reason": "which car"}),
+    );
+    r.ok(rex, "mileage_trip.reopen", json!({"id": id}));
+    r.ok(
+        ann,
+        "mileage_trip.update",
+        json!({"id": id, "discard_reason": "kept after all"}),
+    );
+    r.ok(ann, "mileage_trip.submit", json!({"id": id}));
+    r.ok(rex, "mileage_trip.confirm", json!({"id": id}));
+    id
+}
+
+#[test]
+fn an_agents_update_of_a_trip_confirms_no_guess_of_what_it_is_not_shown() {
+    each_rig(|r| {
+        let (ann, rex) = (driver("ann"), reviewer("rex"));
+        let agent = Principal::agent("ann/agent", &[DRIVER], &[DRIVER]);
+        let t = confirmed_with_everything(r, &ann, &rex);
+        let stored = r.trip_row(&t);
+        let held = |k: &str| {
+            stored[k]
+                .as_str()
+                .unwrap_or_else(|| panic!("{k}"))
+                .to_string()
+        };
+        let other = stamp(start() - 86_400_000_000);
+        let mut vault = Vault::new();
+        for (field, wrong) in [
+            ("start_lat", "1.0000000"),
+            ("start_lon", "1.0000000"),
+            ("end_lat", "1.0000000"),
+            ("end_lon", "1.0000000"),
+            ("reviewed_by", "rita"),
+            ("started_at", other.as_str()),
+            ("ended_at", other.as_str()),
+            ("driver", "bob"),
+            ("purpose", "commute"),
+            ("vehicle", "car 2"),
+            ("discard_reason", "no"),
+        ] {
+            let right = said(r, &agent, &mut vault, json!({"id": t, field: held(field)}));
+            let wrong = said(r, &agent, &mut vault, json!({"id": t, field: wrong}));
+            assert_eq!(right, wrong, "{field}");
+            assert_ne!(right, "accepted", "{field}");
+        }
+        assert_eq!(r.trip_row(&t), stored, "nothing was written");
+
+        // A token of another field is no way round: the agent writes the guess into a trip of its
+        // own and sends the token it got back into the field it wants to probe.
+        let mine = r.recording(&ann);
+        for field in ["started_at", "ended_at", "reviewed_by", "start_lat"] {
+            let answers: Vec<String> = [held(field), "1.0000000".to_string()]
+                .into_iter()
+                .map(|guess| {
+                    let input = Value::from_json(&json!({"id": mine, "vehicle": guess}));
+                    let got =
+                        r.d.call(
+                            Surface::Rest,
+                            &agent,
+                            &mut vault,
+                            "mileage_trip.update",
+                            &input,
+                        )
+                        .unwrap()
+                        .value
+                        .to_json();
+                    let token = got["vehicle"].as_str().unwrap().to_string();
+                    assert!(token.starts_with("VEHICLE_"), "{token}");
+                    said(r, &agent, &mut vault, json!({"id": t, field: token}))
+                })
+                .collect();
+            assert_eq!(answers[0], answers[1], "{field}");
+            assert_ne!(answers[0], "accepted", "{field}");
+        }
+
+        // A rejected trip can be edited, and there too what the server sets is refused in one
+        // way, right or wrong.
+        let rejected = r.in_review(&ann);
+        r.ok(
+            &rex,
+            "mileage_trip.reject",
+            json!({"id": rejected, "reject_reason": "which car"}),
+        );
+        let kept = r.trip_row(&rejected);
+        for (field, wrong) in [
+            ("start_lat", "1.0000000"),
+            ("start_lon", "1.0000000"),
+            ("end_lat", "1.0000000"),
+            ("end_lon", "1.0000000"),
+            ("reviewed_by", "rita"),
+        ] {
+            let value = kept[field].as_str().unwrap_or_else(|| panic!("{field}"));
+            let right = said(r, &agent, &mut vault, json!({"id": rejected, field: value}));
+            let wrong = said(r, &agent, &mut vault, json!({"id": rejected, field: wrong}));
+            assert_eq!(right, wrong, "{field}");
+            assert!(right.contains("server sets it"), "{field}: {right}");
+        }
+        // Nor does a null say whether a position is stored: a trip that has none yet answers alike.
+        let with = said(
+            r,
+            &agent,
+            &mut vault,
+            json!({"id": rejected, "start_lat": null}),
+        );
+        let without = said(
+            r,
+            &agent,
+            &mut vault,
+            json!({"id": mine, "start_lat": null}),
+        );
+        assert!(with.contains("server sets it"), "{with}");
+        assert_eq!(with, without);
+        assert_eq!(r.trip_row(&rejected), kept, "nothing was written");
+
+        // What it was shown, sent back, still stands for the trip as it is. (The driver is left
+        // out: it is compared with other values, so no token may be written into it at all.)
+        for id in [&t, &rejected] {
+            let before = r.trip_row(id);
+            let mut shown =
+                r.d.call(
+                    Surface::Rest,
+                    &agent,
+                    &mut vault,
+                    "mileage_trip.get",
+                    &Value::from_json(&json!({"id": id})),
+                )
+                .unwrap()
+                .value
+                .to_json();
+            shown.as_object_mut().unwrap().remove("driver");
+            assert!(shown.get("start_lat").is_none(), "{shown}");
+            assert_eq!(said(r, &agent, &mut vault, shown), "accepted");
+            assert_eq!(r.trip_row(id), before, "nothing changed");
+        }
+
+        // While the trip can be edited, the agent still writes what a driver writes.
+        let at = stamp(start() + 60_000_000);
+        let answer = said(
+            r,
+            &agent,
+            &mut vault,
+            json!({"id": mine, "ended_at": at, "vehicle": "car 3", "purpose": "commute"}),
+        );
+        assert_eq!(answer, "accepted");
+        assert_eq!(r.trip_row(&mine)["ended_at"], at);
+        assert_eq!(r.trip_row(&mine)["vehicle"], "car 3");
+    });
+}

@@ -109,12 +109,17 @@ test.describe("sign-up app", () => {
     await page.getByLabel(/^Password/).fill(PASSWORD);
     await page.getByLabel("Confirm password").fill(`${PASSWORD} x`);
     await page.getByRole("button", { name: "Create account" }).click();
-    await expect(page.getByText("The passwords do not match.")).toBeVisible();
-    await expect(page.getByLabel("Confirm password")).toBeFocused();
+    // Under the box, tied to it, and said aloud (the page's own live region).
+    const again = page.getByLabel("Confirm password");
+    const problem = page.locator("p.error", { hasText: "The passwords do not match." });
+    await expect(problem).toBeVisible();
+    await expect(again).toHaveAccessibleDescription("The passwords do not match.");
+    await expect(page.getByRole("status")).toHaveText(["The passwords do not match."]);
+    await expect(again).toBeFocused();
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
 
-    await page.getByLabel("Confirm password").fill(PASSWORD);
-    await expect(page.getByText("The passwords do not match.")).toHaveCount(0);
+    await again.fill(PASSWORD);
+    await expect(problem).toHaveCount(0);
     await page.getByRole("button", { name: "Create account" }).click();
     await expect(page.getByRole("heading", { name: "Your instances" })).toBeVisible();
   });
@@ -132,7 +137,7 @@ test.describe("control plane (fake provisioner)", () => {
     const item = page.locator("ul.instances li", { hasText: name });
     await expect(item.getByRole("link", { name: /^https:\/\/.*\.fake\.test$/ })).toBeVisible();
     await expect(item.getByRole("button", { name: "Delete" })).toBeEnabled();
-    await expect(item.getByRole("status")).toHaveCount(0);
+    await expect(item.locator(".progress")).toHaveCount(0);
   });
 
   test("while an instance is being set up the page shows the live phase and steps, then running", async ({
@@ -149,7 +154,7 @@ test.describe("control plane (fake provisioner)", () => {
       body.instances = body.instances.map((i: any) => ({
         ...i,
         status: "provisioning",
-        phase: "Building the image",
+        phase: "Building and starting the service (0m 10s)",
       }));
       await route.fulfill({ response: res, json: body });
     });
@@ -158,8 +163,8 @@ test.describe("control plane (fake provisioner)", () => {
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
     await page.getByRole("button", { name: "Create" }).click();
     const item = page.locator("ul.instances li", { hasText: name });
-    const progress = item.getByRole("status");
-    await expect(progress).toContainText("Building the image");
+    const progress = item.locator(".progress");
+    await expect(progress).toContainText(/Building and starting the service · \dm \d\ds elapsed/);
     await expect(progress.locator("li.done")).toHaveText([/Database/, /Admin account/, /Service/]);
     await expect(progress.locator("li.now")).toHaveText(/Build and start/);
     await expect(item.getByRole("button", { name: "Delete" })).toBeDisabled();

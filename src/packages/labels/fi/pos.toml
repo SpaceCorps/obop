@@ -1,7 +1,7 @@
 [labels.fi.module]
 name = "Kassa"
-description = "Myymälän kassat: kassapisteen asetukset, kassavuorot, myynnit riveineen ja maksurivit maksutavoittain. Hyvitys ja vuoron sulkeminen vaativat esihenkilön hyväksynnän. Summat lasketaan, kuiteilla on katkeamaton vuosinumero, ja maksu luo rivikohtaisen luonnossiirron. Täsmäytys- ja hyvitysasetukset vain tallennetaan; mikään ei tarkista niitä. Korttinumeroita ei saa tallentaa. Vaatii Tuotteet-paketin."
-summary = "Myymälän kassat: kassavuorot, myynnit riveineen ja maksut. Hyvitys ja sulkeminen vaativat hyväksynnän."
+description = "Myymälän kassapisteet, kassavuorot, myynnit riveineen ja maksut maksutavoittain. Hyvitys ja vuoron sulkeminen vaativat pääkäyttäjän hyväksynnän. Loppusumma lasketaan riveistä, kuitit saavat aukottoman vuosisarjan numeron, ja maksu luo varastotapahtumien luonnokset. Täsmäytys- ja hyvitysasetukset vain tallennetaan. Korttinumeroita ei saa tallentaa. Vaatii Tuotteet-paketin."
+summary = "Myymälän kassat: kassavuorot, myynnit riveineen ja maksut. Hyvitys ja vuoron sulkeminen vaativat hyväksynnän."
 
 [labels.fi.model.pos_config]
 name = "Kassapiste"
@@ -14,7 +14,7 @@ description = "Kassan tai myymälän nimi, esimerkiksi Pääkadun myymälä"
 
 [labels.fi.model.pos_config.field.currency]
 label = "Valuutta"
-description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR"
+description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR; instanssin valuutta, ellei toista anneta"
 
 [labels.fi.model.pos_config.field.receipt_header]
 label = "Kuitin ylätunniste"
@@ -22,15 +22,15 @@ description = "Kuittien yläreunaan tulostettava teksti"
 
 [labels.fi.model.pos_config.field.cash_control]
 label = "Kassan täsmäytys"
-description = "Onko kassalaatikon käteinen tarkoitus laskea avattaessa ja suljettaessa; vain tallennetaan, mikään ei tarkista sitä"
+description = "Onko kassalaatikon käteinen tarkoitus laskea avattaessa ja suljettaessa; asetus vain tallennetaan, mikään ei tarkista sitä"
 
 [labels.fi.model.pos_config.field.default_opening_cash]
-label = "Oletusalkukassa"
-description = "Käteinen, joka tavallisesti jätetään laatikkoon yöksi (valuutan pienin yksikkö)"
+label = "Tavallinen pohjakassa"
+description = "Käteinen, joka jätetään tavallisesti kassalaatikkoon yöksi (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.pos_config.field.allow_refunds]
 label = "Salli hyvitykset"
-description = "Onko hyvitysten tarkoitus olla sallittuja tässä kassapisteessä; vain tallennetaan, mikään ei tarkista sitä"
+description = "Onko hyvitykset tarkoitus sallia tässä kassapisteessä; asetus vain tallennetaan, mikään ei tarkista sitä"
 
 [labels.fi.model.pos_config.field.active]
 label = "Aktiivinen"
@@ -39,10 +39,10 @@ description = "Onko kassapiste käytössä"
 [labels.fi.model.pos_session]
 name = "Kassavuoro"
 plural = "Kassavuorot"
-description = "Yksi myyntivuoro kassapisteessä, kassalaatikon avaamisesta sulkemiseen"
+description = "Yksi myyntivuoro kassapisteessä kassalaatikon avaamisesta sen sulkemiseen"
 
 [labels.fi.model.pos_session.guard]
-message = "Suljettua istuntoa ei voi muuttaa; vain sen muistiinpano voi vielä selittää kassaeron."
+message = "Suljettua kassavuoroa ei voi muuttaa; vain huomautuksella voi vielä selittää kassaeron."
 
 [labels.fi.model.pos_session.field.config_id]
 label = "Kassapiste"
@@ -50,31 +50,31 @@ description = "Kassapiste, johon kassavuoro kuuluu"
 
 [labels.fi.model.pos_session.field.cashier]
 label = "Kassanhoitaja"
-description = "Kassavuoron avanneen kassanhoitajan nimi"
+description = "Kassavuoron avanneen kassanhoitajan nimi; vuoron avannut henkilö, ellei toista anneta"
 
 [labels.fi.model.pos_session.field.opened_on]
 label = "Avattu"
-description = "Päivä, jona kassavuoro avattiin (YYYY-MM-DD)"
+description = "Päivä, jona kassavuoro avattiin (VVVV-KK-PP)"
 
 [labels.fi.model.pos_session.field.closed_on]
 label = "Suljettu"
-description = "Päivä, jona kassavuoro suljettiin (YYYY-MM-DD)"
+description = "Päivä, jona kassavuoro suljettiin (VVVV-KK-PP)"
 
 [labels.fi.model.pos_session.field.opening_cash]
-label = "Alkukassa"
-description = "Avattaessa laatikosta laskettu käteinen (valuutan pienin yksikkö); ellei annettu, kassan edellisellä sulkemisella laskettu summa, muuten kassan tavallinen alkukassa"
+label = "Pohjakassa"
+description = "Avattaessa kassalaatikosta laskettu käteinen (valuutan pienimmässä yksikössä); ellei sitä anneta, kassapisteen edellisessä sulkemisessa laskettu käteinen, muuten tavallinen pohjakassa"
 
 [labels.fi.model.pos_session.field.expected_cash]
 label = "Odotettu kassa"
-description = "Käteinen, joka laatikossa pitäisi olla suljettaessa: alkukassa plus istunnon maksettujen myyntien käteismaksut, miinus siinä palautettujen suljettujen istuntojen myyntien käteinen; suljetun istunnon osalta summa, jolla se suljettiin"
+description = "Käteinen, joka kassalaatikossa pitäisi olla suljettaessa: pohjakassa plus vuoron maksettujen myyntien käteismaksut miinus vuorossa hyvitettyjen, jo suljetuissa vuoroissa tehtyjen myyntien käteinen; suljetussa vuorossa summa, jolla se suljettiin, joten myöhempi hyvitys ei muuta sitä"
 
 [labels.fi.model.pos_session.field.closing_cash]
-label = "Loppukassa"
-description = "Laatikosta suljettaessa todella laskettu käteinen"
+label = "Laskettu kassa"
+description = "Kassalaatikosta suljettaessa todella laskettu käteinen"
 
 [labels.fi.model.pos_session.field.cash_difference]
 label = "Kassaero"
-description = "Loppukassa miinus odotettu käteinen, kun loppukassa on laskettu; negatiivinen tarkoittaa, että rahaa puuttuu"
+description = "Laskettu kassa miinus odotettu kassa, kun käteinen on laskettu; negatiivinen tarkoittaa, että rahaa puuttuu"
 
 [labels.fi.model.pos_session.field.note]
 label = "Huomautus"
@@ -89,13 +89,13 @@ open = "Avoin"
 closed = "Suljettu"
 
 [labels.fi.model.pos_session.action.close]
-label = "Sulje"
-description = "Sulje kassavuoro, kun laatikko on laskettu (vain esihenkilö)"
-confirm = "Suljetaanko tämä istunto? Laske ensin kassalaatikon käteinen; suljettua istuntoa ei voi muuttaa."
-done = "Istunto suljettu"
+label = "Sulje kassavuoro"
+description = "Sulje kassavuoro, kun kassalaatikko on laskettu (vain pääkäyttäjä)"
+confirm = "Suljetaanko tämä kassavuoro? Laske ensin kassalaatikon käteinen; suljettua vuoroa ei voi muuttaa."
+done = "Kassavuoro suljettu"
 
 [labels.fi.model.pos_session.action.close.assert.difference_explained]
-message = "Kassaeroa ei ole selitetty: kirjoita syy muistiinpanoon ennen sulkemista"
+message = "Kassaeroa ei ole selitetty: kirjoita syy huomautukseen ennen sulkemista"
 
 [labels.fi.model.pos_order]
 name = "Kassamyynti"
@@ -103,31 +103,31 @@ plural = "Kassamyynnit"
 description = "Kassapisteessä tehty myynti"
 
 [labels.fi.model.pos_order.guard]
-message = "Maksettua, hyvitettyä tai peruttua myyntiä ei voi muuttaa. Hyvitä se peruaksesi sen."
+message = "Maksettua, hyvitettyä tai peruutettua myyntiä ei voi muuttaa. Jos myynti pitää peruuttaa, hyvitä se."
 
 [labels.fi.model.pos_order.field.session_id]
 label = "Kassavuoro"
-description = "Kassavuoro, jossa myynti tehtiin"
+description = "Kassavuoro, jossa myynti tehtiin; ainoa avoin vuoro, ellei toista anneta"
 
 [labels.fi.model.pos_order.field.receipt_number]
 label = "Kuitin numero"
-description = "Kuitin numero, esimerkiksi R-2026-000042: katkeamaton sarja, joka alkaa alusta joka vuosi, annetaan myyntiä luotaessa"
+description = "Kuitin numero, esimerkiksi R-2026-000042: aukoton sarja, joka alkaa alusta joka vuosi; numero annetaan myyntiä luotaessa"
 
 [labels.fi.model.pos_order.field.ordered_on]
-label = "Tilattu"
-description = "Myyntipäivä (YYYY-MM-DD)"
+label = "Myyntipäivä"
+description = "Päivä, jona myynti tehtiin (VVVV-KK-PP)"
 
 [labels.fi.model.pos_order.field.customer_id]
 label = "Asiakas"
-description = "Asiakas, kun hänet tunnistettiin"
+description = "Asiakas, jos hänet tunnistettiin"
 
 [labels.fi.model.pos_order.field.tax_total]
 label = "Verot yhteensä"
-description = "Kokonaissummaan sisältyvä vero (valuutan pienin yksikkö)"
+description = "Loppusummaan sisältyvä vero (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.pos_order.field.total]
 label = "Yhteensä"
-description = "Asiakkaan maksama kokonaissumma veroineen: rivien välisummien summa (valuutan pienin yksikkö)"
+description = "Asiakkaan maksama verollinen loppusumma: rivien välisummien summa (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.pos_order.field.note]
 label = "Huomautus"
@@ -145,17 +145,17 @@ cancelled = "Peruutettu"
 
 [labels.fi.model.pos_order.action.pay]
 label = "Maksa"
-description = "Myynti on maksettu kokonaan: evätään, kunnes maksut kattavat summan; luo rivikohtaisen luonnossiirron (vaatii inventory.user-ryhmän)"
+description = "Myynti on maksettu kokonaan: estetään, kunnes maksut kattavat loppusumman; luo jokaisesta rivistä varastotapahtuman luonnoksen (vaatii ryhmän inventory.user)"
 done = "Myynti maksettu"
 
 [labels.fi.model.pos_order.action.cancel]
-label = "Peruuta"
+label = "Peruuta myynti"
 description = "Peruuta myynti, jota ei ole maksettu"
-confirm = "Perutaanko tämä myynti? Se säilyttää kuittinumeronsa eikä sitä voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä myynti? Se säilyttää kuittinumeronsa, eikä sitä voi sen jälkeen muuttaa."
 
 [labels.fi.model.pos_order.action.refund]
 label = "Hyvitä"
-description = "Hyvitä maksettu myynti asiakkaalle (vain esihenkilö)"
+description = "Hyvitä maksettu myynti asiakkaalle (vain pääkäyttäjä)"
 confirm = "Hyvitetäänkö tämä myynti asiakkaalle?"
 done = "Myynti hyvitetty"
 
@@ -165,7 +165,7 @@ plural = "Kassamyynnin rivit"
 description = "Myynnin yksi tuoterivi"
 
 [labels.fi.model.pos_order_line.guard]
-message = "Maksetun, hyvitetyn tai perutun myynnin rivejä ei voi muuttaa."
+message = "Maksetun, hyvitetyn tai peruutetun myynnin rivejä ei voi muuttaa."
 
 [labels.fi.model.pos_order_line.field.order_id]
 label = "Kassamyynti"
@@ -177,31 +177,31 @@ description = "Myyty tuote"
 
 [labels.fi.model.pos_order_line.field.description]
 label = "Kuvaus"
-description = "Kuitissa näytettävä teksti"
+description = "Kuitilla näytettävä teksti; tuotteen nimi, ellei toista anneta"
 
 [labels.fi.model.pos_order_line.field.quantity]
 label = "Määrä"
-description = "Myydyt yksiköt"
+description = "Myyty määrä"
 
 [labels.fi.model.pos_order_line.field.unit_price]
 label = "Yksikköhinta"
-description = "Yksikköhinta verokanta mukaan lukien (valuutan pienin yksikkö)"
+description = "Verollinen yksikköhinta (valuutan pienimmässä yksikössä); tuotteen myyntihinta, ellei toista anneta"
 
 [labels.fi.model.pos_order_line.field.discount_bp]
-label = "Alennus (bp)"
+label = "Alennus"
 description = "Alennus peruspisteinä: 1000 tarkoittaa 10,00 prosenttia"
 
 [labels.fi.model.pos_order_line.field.subtotal]
 label = "Välisumma"
-description = "Rivin summa alennuksen jälkeen: määrä kertaa yksikköhinta miinus alennus (valuutan pienin yksikkö)"
+description = "Rivin summa alennuksen jälkeen: määrä kertaa yksikköhinta miinus alennus (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.pos_payment]
 name = "Maksu"
 plural = "Maksut"
-description = "Myynnistä saatu maksu; myynti voidaan maksaa usealla maksutavalla"
+description = "Myynnistä saatu maksu; myynnin voi maksaa usealla maksutavalla"
 
 [labels.fi.model.pos_payment.guard]
-message = "Maksetun, hyvitetyn tai perutun myynnin maksuja ei voi muuttaa."
+message = "Maksetun, hyvitetyn tai peruutetun myynnin maksuja ei voi muuttaa."
 
 [labels.fi.model.pos_payment.field.order_id]
 label = "Kassamyynti"
@@ -220,46 +220,46 @@ other = "Muu"
 
 [labels.fi.model.pos_payment.field.amount]
 label = "Summa"
-description = "Tällä maksutavalla maksettu summa (valuutan pienin yksikkö)"
+description = "Tällä maksutavalla maksettu summa (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.pos_payment.field.paid_on]
-label = "Maksettu"
-description = "Maksupäivä (YYYY-MM-DD)"
+label = "Maksupäivä"
+description = "Päivä, jona maksu tehtiin (VVVV-KK-PP)"
 
 [labels.fi.model.pos_payment.field.provider_reference]
-label = "Palveluntarjoajan viite"
-description = "Korttipäätteen tai maksupalvelun viite; ei koskaan korttinumero"
+label = "Maksupalvelun viite"
+description = "Maksupäätteen tai maksupalvelun viite; ei koskaan korttinumero"
 
 [labels.fi.model.pos_order.field.stock_location_id]
 label = "Varastopaikka"
-description = "Mistä tavarat lähtevät varastosta; maksaminen luo varastosiirrot tästä paikasta; ellei annettu, istunnon varastopaikka"
+description = "Mistä tavarat lähtevät varastosta; maksaminen luo varastotapahtumat tästä varastopaikasta; kassavuoron varastopaikka, ellei toista anneta"
 
 [labels.fi.model.pos_order.action.pay.assert.covered]
-message = "Maksut eivät kata myynnin summaa: lisää maksu loppusummalle"
+message = "Maksut eivät kata myynnin loppusummaa: lisää maksu puuttuvasta osasta"
 
 [labels.fi.model.pos_config.field.stock_location_id]
 label = "Varastopaikka"
-description = "Mistä tällä kassalla myydyt tavarat lähtevät varastosta; sen istunnot ja myynnit ottavat sen, ja myynnin maksaminen luo silloin varastosiirrot"
+description = "Varastopaikka, josta tässä kassapisteessä myydyt tavarat lähtevät; kassavuorot ja myynnit käyttävät sitä, ja myynnin maksaminen luo silloin varastotapahtumat"
 
 [labels.fi.model.pos_session.field.closed_expected_cash]
 label = "Odotettu kassa sulkemishetkellä"
-description = "Odotettu kassa sellaisena kuin se oli istunnon sulkemishetkellä, sulkemistoiminnon tallentama; suljetun istunnon odotettu kassa ja kassaero luetaan siitä"
+description = "Odotettu kassa sellaisena kuin se oli, kun vuoro suljettiin; sulkemistoiminto tallentaa sen, ja suljetun vuoron odotettu kassa ja kassaero luetaan siitä"
 
 [labels.fi.model.pos_session.field.closed_at]
-label = "Suljettu"
-description = "Milloin istunto suljettiin (UTC); kassan viimeksi suljettu istunto ehdottaa seuraavaa alkukassaa"
+label = "Sulkemisaika"
+description = "Milloin vuoro suljettiin (UTC); kassapisteen viimeksi suljettu vuoro ehdottaa seuraavaa pohjakassaa"
 
 [labels.fi.model.pos_session.field.stock_location_id]
 label = "Varastopaikka"
-description = "Mistä tässä istunnossa myydyt tavarat lähtevät varastosta; ellei annettu, kassan varastopaikka"
+description = "Mistä tässä kassavuorossa myydyt tavarat lähtevät varastosta; kassapisteen varastopaikka, ellei toista anneta"
 
 [labels.fi.model.pos_order.field.cash_paid]
 label = "Maksettu käteisellä"
-description = "Käteisellä maksettu osuus maksuista (valuutan pienin yksikkö)"
+description = "Maksuista käteisellä maksettu osuus (valuutan pienimmässä yksikössä)"
 
 [labels.fi.model.pos_order.field.refund_session_id]
-label = "Palautettu istunnossa"
-description = "Istunto, jonka laatikosta palautuksen käteinen maksettiin, palvelimen asettama, kun suljetun istunnon myynti palautetaan: myynnin kassalla silloin avoinna oleva istunto; tyhjä, jos myynnin oma istunto oli vielä auki"
+label = "Hyvitetty kassavuorossa"
+description = "Kassavuoro, jonka kassalaatikosta hyvityksen käteinen maksettiin. Palvelin asettaa sen, kun suljetussa vuorossa tehty myynti hyvitetään: se on kassapisteessä silloin avoinna oleva vuoro. Tyhjä, jos myynnin oma vuoro oli vielä auki"
 
 [labels.fi.model.pos_session.section.cash_count]
 label = "Kassan laskenta"

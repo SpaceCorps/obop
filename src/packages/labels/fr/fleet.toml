@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Parc automobile"
-description = "Véhicules, conducteurs et historique d’entretien pour un petit parc. Suit les statuts et les interventions ; ne calcule ni les coûts d’exploitation ni la consommation de carburant. Le statut d’un conducteur et l’expiration de son permis sont seulement enregistrés : rien ne les vérifie, pas même l’affectation d’un conducteur à un véhicule."
-summary = "Véhicules, conducteurs et historique d’entretien pour un petit parc."
+description = "Véhicules, conducteurs et historique des interventions pour un petit parc. Suit les statuts et les interventions ; ne calcule ni les coûts d’exploitation ni la consommation de carburant. Le statut d’un conducteur et l’expiration de son permis sont seulement enregistrés : rien ne les vérifie, pas même l’affectation d’un conducteur à un véhicule."
+summary = "Véhicules, conducteurs et historique des interventions pour un petit parc."
 
 [labels.fr.model.fleet_vehicle]
 name = "Véhicule"
@@ -13,7 +13,7 @@ label = "Immatriculation"
 description = "Plaque d’immatriculation"
 
 [labels.fr.model.fleet_vehicle.field.model]
-label = "Modèle"
+label = "Marque et modèle"
 description = "Marque et modèle, par exemple Renault Master"
 
 [labels.fr.model.fleet_vehicle.field.vin]
@@ -37,10 +37,10 @@ description = "Dernier relevé connu du compteur kilométrique, en kilomètres"
 
 [labels.fr.model.fleet_vehicle.field.acquired_on]
 label = "Date d’acquisition"
-description = "Date d’entrée du véhicule dans le parc (YYYY-MM-DD)"
+description = "Date d’entrée du véhicule dans le parc (AAAA-MM-JJ)"
 
 [labels.fr.model.fleet_vehicle.field.driver]
-label = "Conducteur"
+label = "Nom du conducteur (texte libre)"
 description = "Nom du conducteur qui utilise actuellement le véhicule, en texte libre"
 
 [labels.fr.model.fleet_vehicle.field.driver_id]
@@ -49,12 +49,12 @@ description = "Fiche du conducteur actuellement affecté au véhicule"
 
 [labels.fr.model.fleet_vehicle.field.state]
 label = "Statut"
-description = "Disponibilité : disponible, en service, maintenance, réformé"
+description = "Disponibilité : disponible, en service, en maintenance, réformé"
 
 [labels.fr.model.fleet_vehicle.field.state.options]
 available = "Disponible"
 in_service = "En service"
-maintenance = "Maintenance"
+maintenance = "En maintenance"
 retired = "Réformé"
 
 [labels.fr.model.fleet_vehicle.action.dispatch]
@@ -69,9 +69,9 @@ done = "Le véhicule est de retour dans le parc"
 
 [labels.fr.model.fleet_vehicle.action.retire]
 label = "Réformer"
-description = "Retire définitivement un véhicule disponible du parc (nécessite l’approbateur)"
-confirm = "Retirer ce véhicule pour de bon ? Aucune étape ne le fait revenir."
-done = "Le véhicule est retiré"
+description = "Retire définitivement du parc un véhicule disponible (réservé à l’approbateur)"
+confirm = "Réformer ce véhicule définitivement ? Cette action est irréversible."
+done = "Le véhicule est réformé"
 
 [labels.fr.model.fleet_vehicle_driver]
 name = "Conducteur"
@@ -92,7 +92,7 @@ description = "Numéro du permis de conduire"
 
 [labels.fr.model.fleet_vehicle_driver.field.licence_expiry]
 label = "Expiration du permis"
-description = "Date d’expiration du permis de conduire (YYYY-MM-DD)"
+description = "Date d’expiration du permis de conduire (AAAA-MM-JJ)"
 
 [labels.fr.model.fleet_vehicle_driver.field.state]
 label = "Statut"
@@ -105,7 +105,7 @@ suspended = "Suspendu"
 [labels.fr.model.fleet_vehicle_driver.action.suspend]
 label = "Suspendre"
 description = "Marque un conducteur comme suspendu, par exemple après l’expiration de son permis"
-confirm = "Suspendre ce conducteur ?"
+confirm = "Suspendre ce conducteur ?"
 done = "Le conducteur est suspendu"
 
 [labels.fr.model.fleet_vehicle_driver.action.reactivate]
@@ -116,7 +116,7 @@ done = "Le conducteur est de nouveau actif"
 [labels.fr.model.fleet_vehicle_service]
 name = "Intervention sur véhicule"
 plural = "Interventions"
-description = "Une opération d’entretien, de réparation ou de contrôle sur un véhicule"
+description = "Un entretien, une réparation ou un contrôle effectué sur un véhicule"
 
 [labels.fr.model.fleet_vehicle_service.field.vehicle_id]
 label = "Véhicule"
@@ -124,18 +124,18 @@ description = "Le véhicule concerné"
 
 [labels.fr.model.fleet_vehicle_service.field.kind]
 label = "Type"
-description = "Type d’opération : maintenance, réparation, contrôle, pneus, autre"
+description = "Type d’intervention : entretien, réparation, contrôle, pneus, autre"
 
 [labels.fr.model.fleet_vehicle_service.field.kind.options]
-maintenance = "Maintenance"
+maintenance = "Entretien"
 repair = "Réparation"
 inspection = "Contrôle"
 tyres = "Pneus"
 other = "Autre"
 
 [labels.fr.model.fleet_vehicle_service.field.service_on]
-label = "Date d’intervention"
-description = "Date de l’opération (YYYY-MM-DD)"
+label = "Date de l’intervention"
+description = "Date de l’intervention (AAAA-MM-JJ)"
 
 [labels.fr.model.fleet_vehicle_service.field.odometer_km]
 label = "Compteur (km)"
@@ -143,7 +143,7 @@ description = "Relevé du compteur en kilomètres lors de l’intervention"
 
 [labels.fr.model.fleet_vehicle_service.field.cost]
 label = "Coût"
-description = "Total facturé par l’atelier (plus petite unité monétaire, par exemple en centimes)"
+description = "Total facturé par l’atelier (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.fleet_vehicle_service.field.workshop]
 label = "Atelier"
@@ -155,7 +155,7 @@ description = "Ce qui a été fait ou constaté"
 
 [labels.fr.model.fleet_vehicle_service.field.state]
 label = "Statut"
-description = "Statut de l’opération : prévue, terminée, annulée"
+description = "Statut de l’intervention : prévue, terminée, annulée"
 
 [labels.fr.model.fleet_vehicle_service.field.state.options]
 planned = "Prévue"
@@ -164,39 +164,39 @@ cancelled = "Annulée"
 
 [labels.fr.model.fleet_vehicle_service.action.complete]
 label = "Terminer"
-description = "Marque une opération prévue comme terminée"
-done = "L'entretien est terminé"
+description = "Marque une intervention prévue comme terminée"
+done = "L’intervention est terminée"
 
 [labels.fr.model.fleet_vehicle_service.action.cancel]
 label = "Annuler"
-description = "Annule une opération prévue"
-confirm = "Annuler cet entretien ?"
-done = "L'entretien est annulé"
+description = "Annule une intervention prévue"
+confirm = "Annuler cette intervention ?"
+done = "L’intervention est annulée"
 
 [labels.fr.model.fleet_vehicle.action.send_to_workshop]
-label = "Envoyer à l'atelier"
-description = "Envoyer un véhicule disponible à l'atelier pour un entretien ou une réparation"
-done = "Le véhicule est à l'atelier"
+label = "Envoyer à l’atelier"
+description = "Envoie à l’atelier un véhicule disponible, pour un entretien ou une réparation"
+done = "Le véhicule est à l’atelier"
 
 [labels.fr.model.fleet_vehicle.action.back_in_service]
-label = "Retour de l'atelier"
-description = "Remettre un véhicule revenu de l'atelier parmi les véhicules disponibles"
+label = "Retour de l’atelier"
+description = "Remet un véhicule revenu de l’atelier parmi les véhicules disponibles"
 done = "Le véhicule est de retour dans le parc"
 
 [labels.fr.model.fleet_vehicle.filter.available]
 label = "Disponibles"
 
 [labels.fr.model.fleet_vehicle.filter.in_the_workshop]
-label = "À l'atelier"
+label = "À l’atelier"
 
 [labels.fr.model.fleet_vehicle_driver.filter.licence_expiring]
-label = "Permis bientôt expiré"
+label = "Permis arrivant à expiration"
 
 [labels.fr.model.fleet_vehicle_driver.filter.suspended]
 label = "Suspendus"
 
 [labels.fr.model.fleet_vehicle_service.filter.planned]
-label = "Planifiés"
+label = "Prévues"
 
 [labels.fr.model.fleet_vehicle_service.filter.done]
-label = "Effectués"
+label = "Terminées"

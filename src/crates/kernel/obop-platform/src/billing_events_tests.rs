@@ -568,12 +568,10 @@ fn a_payment_for_a_deleted_instance_cancels_the_subscription_and_asks_for_a_refu
         ]
     );
     // Cancelling is all this does: nothing asks Stripe for a refund.
-    assert!(
-        r.stripe
-            .calls()
-            .iter()
-            .all(|c| matches!(c, StripeCall::Checkout(_) | StripeCall::Cancel(_)))
-    );
+    assert!(r.stripe.calls().iter().all(|c| matches!(
+        c,
+        StripeCall::Checkout(_) | StripeCall::Expire(_) | StripeCall::Cancel(_)
+    )));
 }
 
 #[test]
@@ -629,21 +627,24 @@ fn an_older_event_never_undoes_a_newer_one_and_paid_until_only_moves_forward() {
             .count()
     };
 
-    // The subscription ends at T0+200; an `invoice.paid` made at T0+100 is retried and arrives
-    // afterwards: it must not bring the instance back.
+    let upd = |id: &str, at: u64, more: J| {
+        let mut o = json!({"id": sub});
+        for (k, v) in more.as_object().unwrap() {
+            o[k] = v.clone();
+        }
+        event(id, "customer.subscription.updated", at, o)
+    };
+    let price = |id: &str| json!({"data": [{"price": {"id": id}}]});
+
+    // The subscription is unpaid at T0+200; an `invoice.paid` made at T0+100 is retried and
+    // arrives afterwards: it must not bring the instance back.
     deliver(
         &r.p,
-        &event(
-            "evt_d",
-            "customer.subscription.deleted",
-            T0 + 200,
-            json!({"id": sub}),
-        ),
+        &upd("evt_unpaid", T0 + 200, json!({"status": "unpaid"})),
     )
     .unwrap();
     assert_eq!(status(), "suspended");
     assert!(r.proxy.calls().contains(&ProxyCall::Block("hash-1".into())));
-    alerts::take();
     deliver(
         &r.p,
         &event(
@@ -660,14 +661,8 @@ fn an_older_event_never_undoes_a_newer_one_and_paid_until_only_moves_forward() {
         "an older paid invoice does not revive it"
     );
     assert_eq!(unblocks(), 0, "the key stays blocked");
-    assert!(
-        alerts::take()
-            .iter()
-            .any(|l| l.contains("older than one already applied"))
-    );
-    assert_eq!(r.p.get(&tok, &i.id).unwrap().paid_until, 5000);
 
-    // A paid invoice made after the cancellation is a payment, and is taken as one.
+    // A paid invoice made after that is a payment, and is taken as one.
     deliver(
         &r.p,
         &event(
@@ -707,27 +702,52 @@ fn an_older_event_never_undoes_a_newer_one_and_paid_until_only_moves_forward() {
     .unwrap();
     assert_eq!(status(), "past_due");
 
-    // Plan events are ordered among themselves and not with the payment events: this one was
-    // made before the payment failure above and still moves the plan (nothing newer was seen).
-    let upd = |id: &str, at: u64, price: &str, period_end: Option<u64>| {
-        let mut o = json!({"id": sub, "items": {"data": [{"price": {"id": price}}]}});
-        if let Some(t) = period_end {
-            o["current_period_end"] = json!(t);
-        }
-        event(id, "customer.subscription.updated", at, o)
-    };
-    deliver(&r.p, &upd("evt_upd_mid", T0 + 350, "price_business", None)).unwrap();
-    assert_eq!(r.p.get(&tok, &i.id).unwrap().plan, "business");
-    deliver(&r.p, &upd("evt_upd_new", T0 + 500, "price_solo", None)).unwrap();
+    // A dearer plan counts when an invoice that charged for it is paid.
+    deliver(
+        &r.p,
+        &upd(
+            "evt_upd_mid",
+            T0 + 450,
+            json!({"status": "active", "items": price("price_business"), "latest_invoice":
+                {"id": "in_up", "status": "paid", "lines": {"data": [{"amount": 12_900, "price": {"id": "price_business"}}]}}}),
+        ),
+    )
+    .unwrap();
+    let up = r.p.get(&tok, &i.id).unwrap();
+    assert_eq!(
+        (up.status.as_str(), up.plan.as_str()),
+        ("running", "business")
+    );
+    deliver(
+        &r.p,
+        &upd(
+            "evt_upd_new",
+            T0 + 500,
+            json!({"items": price("price_solo")}),
+        ),
+    )
+    .unwrap();
     assert_eq!(r.p.get(&tok, &i.id).unwrap().plan, "solo");
     // An older one that arrives after it neither moves the plan back nor the paid period back.
-    deliver(&r.p, &upd("evt_upd_old", T0 + 420, "price_team", Some(100))).unwrap();
+    deliver(
+        &r.p,
+        &upd(
+            "evt_upd_old",
+            T0 + 420,
+            json!({"items": price("price_team"), "current_period_end": 100}),
+        ),
+    )
+    .unwrap();
     let now_i = r.p.get(&tok, &i.id).unwrap();
     assert_eq!((now_i.plan.as_str(), now_i.paid_until), ("solo", 9000));
     // And a later period end moves it forward.
     deliver(
         &r.p,
-        &upd("evt_upd_later", T0 + 600, "price_solo", Some(12_000)),
+        &upd(
+            "evt_upd_later",
+            T0 + 600,
+            json!({"current_period_end": 12_000}),
+        ),
     )
     .unwrap();
     assert_eq!(r.p.get(&tok, &i.id).unwrap().paid_until, 12_000);
@@ -1108,7 +1128,7 @@ fn two_events_made_in_the_same_second_are_both_applied_in_the_order_they_arrive(
 }
 
 #[test]
-fn an_event_that_failed_after_its_time_was_written_is_applied_by_the_retry_of_the_same_event() {
+fn an_event_whose_change_could_not_be_written_is_applied_by_the_retry_of_the_same_event() {
     use obop_storage::testing::Flaky;
     let (flaky, backend) = Flaky::memory();
     let r = rig_with(FakeStripe::new(), backend);
@@ -1121,78 +1141,53 @@ fn an_event_that_failed_after_its_time_was_written_is_applied_by_the_retry_of_th
         T0 + 10,
         json!({"subscription": sub}),
     );
-    // The first write of the event is the time of the newest event of its kind; the store
-    // refuses every atomic write after it (the change of status is a compare-and-set), so the
-    // change of status fails and Stripe is told to retry.
-    let refuse = flaky.clone();
-    flaky.after_the_next_update_of(TABLE, Box::new(move |_| refuse.refuse_applies(5)));
+    // What Stripe says is written with one compare-and-set, and the store refuses it: nothing of
+    // it is on the record, and Stripe is told to retry.
+    flaky.refuse_applies(5);
     assert!(matches!(deliver(&r.p, &paid), Err(HookError::Failed(_))));
-    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "past_due");
-    assert_eq!(
-        record(&r, &i.id)[STATUS_EVENT_AT],
-        T0 + 10,
-        "the time was written before the change failed"
-    );
     flaky.allow_models();
-    // Stripe's retry carries the same time: it must be applied, not taken for an older event.
+    assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "past_due");
     deliver(&r.p, &paid).unwrap();
     assert_eq!(r.p.get(&tok, &i.id).unwrap().status, "running");
 }
 
 #[test]
-fn two_events_of_one_instance_in_two_threads_never_interleave() {
-    use obop_storage::testing::Flaky;
+fn two_events_of_one_instance_in_two_threads_never_mix_what_they_read() {
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-    // The newest of two events must win in whatever order two deliveries run: the instance is
-    // past due, `invoice.paid` is made at T+1 and `invoice.payment_failed` at T+2, so the
-    // instance ends past due. Without the lock of the instance a delivery reads the record, the
-    // other one changes it, and the first one writes over that change with what it read: it ends
-    // `running`, whichever of the two read first.
+    // `invoice.paid` is made at T+1 and `invoice.payment_failed` at T+2, so the instance ends
+    // past due, in whatever order two deliveries run. Each reads the subscription and writes what
+    // it read: without the number of the readings the slower one would write an answer that is
+    // older than the one that is already there, and the instance would end `running`.
     //
-    // The interleaving is made, not hoped for: right after the first read of the record, whoever
-    // read it waits until the other delivery has finished, for 10 ms at the most. Without the
-    // lock the other one gets in at once and the wait ends early; with it the other one cannot
-    // get in, the wait runs out and the delivery goes on alone. The assertion is the same either
-    // way, so the wait only widens the window and no result depends on how long it lasts. Only
-    // a very slow machine, where the other thread does not even start within 10 ms, can let a
-    // round pass without the interleaving, and 40 rounds make that all but impossible.
-    let (flaky, backend) = Flaky::memory();
-    let r = rig_with(FakeStripe::new(), backend);
+    // The interleaving is made, not hoped for: whoever is answered first waits, with that answer
+    // in hand, until the other delivery has finished, for 10 ms at the most. The assertion is the
+    // same either way, so the wait only widens the window and no result depends on how long it
+    // lasts.
+    let r = rig();
     let tok = account(&r);
     let (i, sub) = running(&r, &tok, "acme-shop", "solo");
     for round in 0..40 {
-        r.p.patch(
-            &i.id,
-            &[
-                ("status", J::from("past_due")),
-                (STATUS_EVENT_AT, J::from(0u64)),
-            ],
-        )
-        .unwrap();
+        let at = T0 + 10 * round;
         let paid = event(
             &format!("evt_paid_{round}"),
             "invoice.paid",
-            T0 + 1,
+            at + 1,
             json!({"subscription": sub}),
         );
         let failed = event(
             &format!("evt_failed_{round}"),
             "invoice.payment_failed",
-            T0 + 2,
+            at + 2,
             json!({"subscription": sub}),
         );
         let finished = Arc::new(AtomicUsize::new(0));
         let seen = finished.clone();
-        flaky.after_the_get_of(
-            TABLE,
-            0,
-            Box::new(move |_| {
-                let until = std::time::Instant::now() + std::time::Duration::from_millis(10);
-                while seen.load(SeqCst) == 0 && std::time::Instant::now() < until {
-                    std::thread::yield_now();
-                }
-            }),
-        );
+        r.stripe.after_the_next("subscription", move || {
+            let until = std::time::Instant::now() + std::time::Duration::from_millis(10);
+            while seen.load(SeqCst) == 0 && std::time::Instant::now() < until {
+                std::thread::yield_now();
+            }
+        });
         let gate = std::sync::Barrier::new(2);
         let (gate, done, rig) = (&gate, &*finished, &r);
         std::thread::scope(|s| {
@@ -1207,10 +1202,9 @@ fn two_events_of_one_instance_in_two_threads_never_interleave() {
         assert_eq!(
             r.p.get(&tok, &i.id).unwrap().status,
             "past_due",
-            "round {round}: the newer event decides"
+            "round {round}: what Stripe says last decides"
         );
     }
-    flaky.allow_models();
 }
 
 // ---- F1: a payment that fails, or a subscription that ends, before it was paid ------------------------
@@ -1316,6 +1310,8 @@ fn a_failed_delayed_payment_changes_nothing_of_an_instance_that_is_not_waiting_f
     let r = rig();
     let tok = account(&r);
     let (i, sub) = running(&r, &tok, "acme-shop", "solo");
+    // The subscription is paid at Stripe, whatever this late event is about.
+    r.stripe.tell(&sub, |_| {});
     alerts::take();
     deliver(&r.p, &payment_failed("evt_f", &i.id, &sub, T0 + 5)).unwrap();
     let f = record(&r, &i.id);

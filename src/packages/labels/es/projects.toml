@@ -1,7 +1,7 @@
 [labels.es.module]
 name = "Proyectos"
-description = "Proyectos, hitos y tareas con responsables, plazos y flujos de estados. Un proyecto muestra su avance, la proporción de sus tareas que están hechas, y el tiempo estimado para ellas."
-summary = "Proyectos, hitos y tareas con responsables, plazos y flujos de estados."
+description = "Proyectos, hitos y tareas con personas asignadas, plazos y flujos de estados. Un proyecto muestra su avance, la proporción de sus tareas que están hechas, y el tiempo estimado para ellas."
+summary = "Proyectos, hitos y tareas con personas asignadas, plazos y flujos de estados."
 
 [labels.es.model.projects_project]
 name = "Proyecto"
@@ -22,15 +22,15 @@ description = "Nombre de la persona responsable del proyecto"
 
 [labels.es.model.projects_project.field.start_on]
 label = "Fecha de inicio"
-description = "Fecha de inicio prevista (YYYY-MM-DD)"
+description = "Fecha de inicio prevista (AAAA-MM-DD)"
 
 [labels.es.model.projects_project.field.deadline]
 label = "Fecha límite"
-description = "Fecha en que debe terminar el proyecto (YYYY-MM-DD)"
+description = "Fecha en que debe terminar el proyecto (AAAA-MM-DD)"
 
 [labels.es.model.projects_project.field.budget]
 label = "Presupuesto"
-description = "Presupuesto acordado del proyecto (unidad menor de la moneda, por ejemplo céntimos)"
+description = "Presupuesto acordado del proyecto (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.projects_project.field.customer_id]
 label = "Cliente"
@@ -38,7 +38,7 @@ description = "El cliente al que se factura el tiempo facturable del proyecto"
 
 [labels.es.model.projects_project.field.hourly_rate]
 label = "Tarifa por hora"
-description = "Precio de una hora de tiempo facturable cuando se factura el tiempo del proyecto (unidad monetaria mínima, p. ej. céntimos)"
+description = "Precio de una hora de tiempo facturable cuando se factura el tiempo del proyecto (en la unidad mínima de la moneda, por ejemplo céntimos)"
 
 [labels.es.model.projects_project.field.description]
 label = "Descripción"
@@ -46,12 +46,12 @@ description = "Objetivo y alcance del proyecto"
 
 [labels.es.model.projects_project.field.state]
 label = "Estado"
-description = "Estado del proyecto: planificado, activo, hecho"
+description = "Estado del proyecto: planificado, activo, terminado"
 
 [labels.es.model.projects_project.field.state.options]
 planned = "Planificado"
 active = "Activo"
-done = "Hecho"
+done = "Terminado"
 
 [labels.es.model.projects_project.action.start]
 label = "Iniciar"
@@ -59,7 +59,7 @@ description = "Pasar un proyecto planificado a activo"
 
 [labels.es.model.projects_project.action.finish]
 label = "Terminar"
-description = "Marcar un proyecto activo como hecho"
+description = "Marcar un proyecto activo como terminado"
 done = "Proyecto terminado"
 
 [labels.es.model.projects_project.action.reopen]
@@ -80,8 +80,8 @@ label = "Nombre"
 description = "Nombre del hito, por ejemplo Diseño aprobado"
 
 [labels.es.model.projects_milestone.field.due_on]
-label = "Fecha de vencimiento"
-description = "Fecha en que vence el hito (YYYY-MM-DD)"
+label = "Fecha límite"
+description = "Fecha en que debe alcanzarse el hito (AAAA-MM-DD)"
 
 [labels.es.model.projects_milestone.field.description]
 label = "Descripción"
@@ -89,7 +89,7 @@ description = "Qué debe cumplirse para considerar alcanzado el hito"
 
 [labels.es.model.projects_milestone.field.state]
 label = "Estado"
-description = "Estado del hito: pendiente, alcanzado, incumplido"
+description = "Estado del hito: pendiente, alcanzado, no alcanzado"
 
 [labels.es.model.projects_milestone.field.state.options]
 pending = "Pendiente"
@@ -102,8 +102,8 @@ description = "Marcar un hito pendiente como alcanzado"
 
 [labels.es.model.projects_milestone.action.miss]
 label = "Marcar como no alcanzado"
-description = "Registrar que un hito pendiente se incumplió"
-confirm = "¿Registrar este hito como incumplido?"
+description = "Registrar que un hito pendiente no se alcanzó"
+confirm = "¿Registrar este hito como no alcanzado?"
 
 [labels.es.model.projects_task]
 name = "Tarea"
@@ -124,7 +124,7 @@ description = "El hito al que contribuye la tarea"
 
 [labels.es.model.projects_task.field.assignee]
 label = "Asignado a"
-description = "Nombre de la persona responsable"
+description = "Nombre de la persona que se encarga de la tarea"
 
 [labels.es.model.projects_task.field.priority]
 label = "Prioridad"
@@ -136,11 +136,11 @@ normal = "Normal"
 high = "Alta"
 
 [labels.es.model.projects_task.field.due_on]
-label = "Fecha de vencimiento"
-description = "Fecha en que vence la tarea (YYYY-MM-DD)"
+label = "Fecha límite"
+description = "Fecha en que debe estar hecha la tarea (AAAA-MM-DD)"
 
 [labels.es.model.projects_task.field.estimate_minutes]
-label = "Minutos estimados"
+label = "Tiempo estimado"
 description = "Esfuerzo previsto en minutos"
 
 [labels.es.model.projects_task.field.description]
@@ -154,15 +154,15 @@ description = "Estado de la tarea: por hacer, en curso, hecha, cancelada"
 [labels.es.model.projects_task.field.state.options]
 todo = "Por hacer"
 doing = "En curso"
-done = "Hecho"
-cancelled = "Cancelado"
+done = "Hecha"
+cancelled = "Cancelada"
 
 [labels.es.model.projects_task.action.begin]
 label = "Empezar"
 description = "Empezar a trabajar en una tarea por hacer"
 
 [labels.es.model.projects_task.action.complete]
-label = "Completar"
+label = "Marcar como hecha"
 description = "Marcar como hecha una tarea en curso"
 
 [labels.es.model.projects_task.action.cancel]
@@ -171,7 +171,7 @@ description = "Descartar una tarea que nunca se empezó"
 confirm = "¿Cancelar esta tarea?"
 
 [labels.es.model.projects_project.field.estimate_minutes]
-label = "Minutos estimados"
+label = "Tiempo estimado"
 description = "Tiempo estimado para todas las tareas del proyecto que no están canceladas, en minutos"
 
 [labels.es.model.projects_project.field.progress]
@@ -179,27 +179,27 @@ label = "Avance"
 description = "Proporción de las tareas del proyecto que están hechas, en porcentaje; las tareas canceladas no cuentan"
 
 [labels.es.model.projects_milestone.action.reset]
-label = "Restablecer"
+label = "Volver a pendiente"
 description = "Devolver un hito alcanzado a pendiente, por ejemplo si se marcó por error"
 
 [labels.es.model.projects_milestone.action.reset_missed]
-label = "Restablecer"
+label = "Volver a pendiente"
 description = "Devolver un hito no alcanzado a pendiente, por ejemplo si su fecha cambió"
 
 [labels.es.model.projects_task.action.complete_now]
-label = "Completar"
-description = "Marcar una tarea pendiente como completada sin empezarla antes"
+label = "Marcar como hecha"
+description = "Marcar como hecha una tarea por hacer, sin empezarla antes"
 
 [labels.es.model.projects_task.action.reopen]
 label = "Reabrir"
-description = "Reabrir una tarea completada, de vuelta a pendiente"
+description = "Reabrir una tarea hecha, que vuelve a estar por hacer"
 
 [labels.es.model.projects_task.action.reopen_cancelled]
 label = "Reabrir"
-description = "Reabrir una tarea cancelada, de vuelta a pendiente"
+description = "Reabrir una tarea cancelada, que vuelve a estar por hacer"
 
 [labels.es.model.projects_task.filter.open]
 label = "Abiertas"
 
 [labels.es.model.projects_task.filter.overdue]
-label = "Vencidas"
+label = "Fuera de plazo"

@@ -1,13 +1,13 @@
 # Spanish names, plurals and display labels of venue_bookings (D52, D95).
 
 [labels.es.module]
-name = "Reservas de escenario"
-description = "Escenarios y reservas para un lugar: reserve un artista en un espacio de escenario con un flujo de estados de solicitado a interpretado o cancelado, sin dobles reservas."
+name = "Reservas de escenarios"
+description = "Escenarios y reservas de un local: reserva a un artista para un escenario y una hora, con un flujo de estados de solicitada a realizada o cancelada, sin dobles reservas."
 
 [labels.es.model.venue_bookings_stage]
 name = "Escenario"
 plural = "Escenarios"
-description = "Un escenario o sala del lugar que puede reservarse."
+description = "Un escenario o una sala del local que se puede reservar."
 
 [labels.es.model.venue_bookings_stage.field.name]
 label = "Nombre"
@@ -23,13 +23,13 @@ plural = "Reservas"
 description = "Una reserva de un artista en un escenario en una fecha y hora."
 
 [labels.es.model.venue_bookings_booking.guard]
-message = "Una reserva interpretada o cancelada no se puede modificar. Haga una nueva reserva en su lugar."
+message = "Una reserva realizada o cancelada no se puede modificar. Haz una reserva nueva."
 
 [labels.es.model.venue_bookings_booking.rule.ends_after_start]
-message = "La reserva termina antes de empezar: indique una hora de fin igual o posterior al inicio"
+message = "La reserva termina antes de empezar: indica una hora de fin posterior a la de inicio"
 
 [labels.es.model.venue_bookings_booking.rule.no_double_booking]
-message = "El escenario ya está reservado a esa hora: elija otra hora u otro escenario"
+message = "El escenario ya está reservado a esa hora: elige otra hora u otro escenario"
 
 [labels.es.model.venue_bookings_booking.section.booking]
 label = "Reserva"
@@ -64,14 +64,14 @@ description = "Teléfono del artista."
 
 [labels.es.model.venue_bookings_booking.field.day]
 label = "Día"
-description = "Fecha de la reserva (YYYY-MM-DD)."
+description = "Fecha de la reserva (AAAA-MM-DD)."
 
 [labels.es.model.venue_bookings_booking.field.start_minute]
-label = "Inicio"
+label = "Hora de inicio"
 description = "Hora de inicio en minutos desde la medianoche."
 
 [labels.es.model.venue_bookings_booking.field.end_minute]
-label = "Fin"
+label = "Hora de fin"
 description = "Hora de fin en minutos desde la medianoche."
 
 [labels.es.model.venue_bookings_booking.field.notes]
@@ -85,31 +85,31 @@ description = "Estado de la reserva."
 [labels.es.model.venue_bookings_booking.field.state.options]
 requested = "Solicitada"
 confirmed = "Confirmada"
-played = "Interpretada"
+played = "Realizada"
 cancelled = "Cancelada"
 
 [labels.es.model.venue_bookings_booking.action.confirm]
 label = "Confirmar"
 description = "Confirmar una reserva solicitada; no debe terminar antes de empezar"
-done = "Confirmada"
+done = "Reserva confirmada"
 
 [labels.es.model.venue_bookings_booking.action.confirm.assert.ends_after_start]
-message = "La reserva termina antes de empezar: indique una hora de fin igual o posterior al inicio"
+message = "La reserva termina antes de empezar: indica una hora de fin posterior a la de inicio"
 
 [labels.es.model.venue_bookings_booking.action.mark_played]
-label = "Marcar como interpretada"
-description = "Marcar una reserva confirmada como interpretada"
-confirm = "¿Marcar esta reserva como interpretada?"
-done = "Marcada como interpretada"
+label = "Marcar como realizada"
+description = "Marcar una reserva confirmada como realizada"
+confirm = "¿Marcar esta reserva como realizada?"
+done = "Marcada como realizada"
 
 [labels.es.model.venue_bookings_booking.action.cancel_requested]
 label = "Cancelar"
-description = "Cancelar una reserva solicitada"
-confirm = "¿Cancelar esta reserva? Ya no se podrá modificar después."
-done = "Cancelada"
+description = "Cancelar una reserva solicitada (aún sin confirmar)"
+confirm = "¿Cancelar esta reserva? Después ya no se podrá modificar."
+done = "Reserva cancelada"
 
 [labels.es.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Cancelar"
 description = "Cancelar una reserva confirmada"
-confirm = "¿Cancelar esta reserva? Ya no se podrá modificar después."
-done = "Cancelada"
+confirm = "¿Cancelar esta reserva? Después ya no se podrá modificar."
+done = "Reserva cancelada"

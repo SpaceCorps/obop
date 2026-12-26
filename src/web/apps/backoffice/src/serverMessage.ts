@@ -3,7 +3,7 @@
 // translatable messages here; anything else is shown as received. When the server learns to send a
 // code with its messages, replace the patterns by that code.
 import { getLang, t, tx } from "@obop/ui";
-import type { FieldMeta, ModuleMeta } from "./api.ts";
+import type { FieldMeta, ModelMeta, ModuleMeta } from "./api.ts";
 import { formatDate, label, optionLabel } from "./format.ts";
 import { appTitle, fieldTitle, modelTitle } from "./labels.ts";
 import { showNumber, tooBig, tooLong, tooShort, tooSmall } from "./limits.ts";
@@ -20,6 +20,15 @@ function modelName(name: string): string {
     if (hit) return modelTitle(hit, m.id);
   }
   return tx("model", label(name));
+}
+
+/** A model as `/api/meta` described it, with the module it belongs to; `undefined` when unknown. */
+export function findModel(name: string): { model: ModelMeta; module: ModuleMeta } | undefined {
+  for (const module of modules) {
+    const model = module.models.find((x) => x.name === name);
+    if (model) return { model, module };
+  }
+  return undefined;
 }
 
 /** The field of a model as `/api/meta` described it, or `undefined` when either is unknown. */
@@ -327,6 +336,270 @@ const GUARD_RULES: Rule[] = [
         { account: m[1]! },
       ),
   ],
+  // An invoice or a booking journal in another currency than the books (invoice_posting).
+  [
+    /^the invoice is in ([A-Z]{3}) and the books are kept in ([A-Z]{3}); amounts are not converted/,
+    (m) =>
+      t(
+        "The invoice is in {currency} and the books are kept in {home}. Amounts are not converted: book it by hand in {home}.",
+        { currency: m[1]!, home: m[2]! },
+      ),
+  ],
+  [
+    /^the journal (.+) is in ([A-Z]{3}) and the books are kept in ([A-Z]{3}); choose a journal/,
+    (m) =>
+      t(
+        "The journal {journal} is in {currency} and the books are kept in {home}. Choose a journal without a currency.",
+        { journal: m[1]!, currency: m[2]!, home: m[3]! },
+      ),
+  ],
+  // Entries that no longer stand, open items and payments (invoice_posting, invoice_credit,
+  // bank_matching).
+  [
+    /^the invoice's entry was reversed and its opposite entry is not posted yet; post it, then book/,
+    () =>
+      t(
+        "The invoice's entry was reversed, and the opposite entry is not posted yet. Post it, then book the invoice again.",
+      ),
+  ],
+  [
+    /^the invoice's entry was reversed and its opposite entry is not posted yet; post it before/,
+    () =>
+      t(
+        "The invoice's entry was reversed, and the opposite entry is not posted yet. Post it before matching a payment.",
+      ),
+  ],
+  [
+    /^the move \S+ of the invoice was reversed; nothing to reverse/,
+    () =>
+      t(
+        "The invoice's entry was reversed, so there is nothing to credit. Once the opposite entry is posted, book the invoice again and credit that.",
+      ),
+  ],
+  [
+    /^the payment of this invoice was booked to another account without a journal entry/,
+    () =>
+      t(
+        "The payment of this invoice was booked without a journal entry for the invoice. Undo that booking first (Match transactions), or the sale counts twice.",
+      ),
+  ],
+  [
+    /^this invoice is already matched to a bank line/,
+    () => t("This invoice is already matched to a bank transaction."),
+  ],
+  [
+    /^the item to settle belongs to a cancelled or reversed entry/,
+    () => t("The item to pay belongs to a cancelled or reversed entry."),
+  ],
+  [
+    /^the (?:item to settle|invoice) is in ([A-Z]{3}) and this payment in ([A-Z]{3});/,
+    (m) =>
+      t(
+        "What this pays is in {currency} and the payment in {home}. Amounts are not converted, so a payment is matched in one currency only.",
+        { currency: m[1]!, home: m[2]! },
+      ),
+  ],
+  [
+    /^the account (.+) keeps no open items to pay:/,
+    (m) =>
+      t(
+        "Account {account} keeps no open items. Only items on receivable, payable and reconciled accounts are paid.",
+        { account: m[1]! },
+      ),
+  ],
+  [
+    /^this payment settles an item on account (.+), so it is booked to that account/,
+    (m) =>
+      t("This payment pays an item on account {account}, so book it to that account.", {
+        account: m[1]!,
+      }),
+  ],
+  [
+    /^the bank journal (.+) is in ([A-Z]{3}) and the books are kept in ([A-Z]{3});/,
+    (m) =>
+      t(
+        "The bank journal {journal} is in {currency} and the books are kept in {home}. Amounts are not converted: book this transaction by hand in {home}.",
+        { journal: m[1]!, currency: m[2]!, home: m[3]! },
+      ),
+  ],
+  [
+    /^the entry of this booking is posted; reverse it/,
+    () =>
+      t(
+        "The entry of this booking is posted. Reverse it, post the opposite entry, then undo the booking.",
+      ),
+  ],
+  [
+    /^the entry of this booking is reversed, but its opposite entry is not posted yet/,
+    () =>
+      t(
+        "The entry of this booking is reversed, but the opposite entry is not posted yet. Post it, then undo the booking.",
+      ),
+  ],
+  // A price is not carried into another currency, and priced lines keep their currency (D122).
+  [
+    /^\S+: the price to copy is in (\S+) and this record is in (\S+); give the price/,
+    (m) =>
+      t("The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.", {
+        from: m[1]!,
+        to: m[2]!,
+      }),
+  ],
+  [
+    /^the currency of an order with lines cannot be changed/,
+    () =>
+      t(
+        "The currency of an order with lines cannot be changed, since its prices are in it. Delete the lines first.",
+      ),
+  ],
+  [
+    /^the currency of an invoice with lines cannot be changed/,
+    () =>
+      t(
+        "The currency of an invoice with lines cannot be changed, since its prices are in it. Delete the lines first.",
+      ),
+  ],
+  // Moving a task with approved time that is not billed (time_billing).
+  [
+    /^this task has (\S+) h of approved time that is not billed;/,
+    (m) =>
+      t(
+        "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.",
+        { hours: m[1]! },
+      ),
+  ],
+  // An order is billed once (invoicing).
+  [
+    /^the order is still billed by invoice (.+?); credit it before cancelling the order/,
+    (m) =>
+      t("The order is still billed by invoice {numbers}. Credit it before cancelling the order.", {
+        numbers: m[1]!,
+      }),
+  ],
+  [
+    /^the order is still billed by invoice (.+?); credit it before confirming the order again/,
+    (m) =>
+      t(
+        "The order is still billed by invoice {numbers}. Credit it before confirming the order again.",
+        { numbers: m[1]! },
+      ),
+  ],
+  [
+    /^the order still has a draft invoice/,
+    () => t("The order still has a draft invoice. Cancel it before confirming the order again."),
+  ],
+  [
+    /^the order of this invoice is cancelled/,
+    () => t("The order of this invoice is cancelled, so it is not posted. Cancel the invoice."),
+  ],
+  [
+    /^cancelling this order cancels its draft invoice/,
+    () =>
+      t("Cancelling this order cancels its draft invoice too, so it needs access to Invoicing."),
+  ],
+  // Credit notes, their entries and the entries they take back (invoice_credit).
+  [
+    /^the lines of a credit note follow the invoice it credits/,
+    () =>
+      t(
+        "The lines of a credit note follow the invoice it credits. To change them, cancel the note and credit the invoice again.",
+      ),
+  ],
+  [
+    /^a credit note keeps the customer, currency and order/,
+    () => t("A credit note keeps the customer, currency and order of the invoice it credits."),
+  ],
+  [
+    /^the credit note no longer matches invoice (\S+); cancel it/,
+    (m) =>
+      t(
+        "The credit note no longer matches invoice {number}. Cancel it and credit the invoice again.",
+        {
+          number: m[1]!,
+        },
+      ),
+  ],
+  [
+    /^the entry of this credit note was cancelled or is gone/,
+    () =>
+      t(
+        "The entry of this credit note is cancelled or gone. Cancel the note and credit the invoice again.",
+      ),
+  ],
+  [
+    /^the entry of this credit note is posted; reverse it/,
+    () =>
+      t("The entry of this credit note is posted. Reverse it and post the opposite entry first."),
+  ],
+  [
+    /^cancel the credit note instead/,
+    () => t("Cancel the credit note instead of deleting it. That cancels its draft entry too."),
+  ],
+  [
+    /^the time invoice (\S+) billed is billed again on invoice (\S+);/,
+    (m) =>
+      t(
+        "The time that invoice {number} billed is billed again on invoice {other}. Cancel that invoice first.",
+        { number: m[1]!, other: m[2]! },
+      ),
+  ],
+  [
+    /^this entry takes back invoice (\S+) for a credit note that is not posted/,
+    (m) =>
+      t("This entry takes back invoice {number}. Post the credit note first.", { number: m[1]! }),
+  ],
+  [
+    /^the credit note of this entry was cancelled or is gone/,
+    () => t("The credit note of this entry is cancelled or gone. Cancel this entry instead."),
+  ],
+  [
+    /^credit note (\S+) does not match invoice (\S+), so its entry is not posted/,
+    (m) =>
+      t(
+        "Credit note {note} does not match invoice {number}, so its entry is not posted. Correct the books with an entry of your own.",
+        { note: m[1]!, number: m[2]! },
+      ),
+  ],
+  [
+    /^the sale of invoice (\S+) is not in the books any more/,
+    (m) =>
+      t("Invoice {number} is not in the books any more. Cancel this entry instead.", {
+        number: m[1]!,
+      }),
+  ],
+  [
+    /^post the entry of invoice (\S+) first/,
+    (m) => t("Post the entry of invoice {number} first.", { number: m[1]! }),
+  ],
+  [
+    /^this entry does not take back the entry of invoice (\S+):/,
+    (m) =>
+      t(
+        "This entry does not take back the entry of invoice {number}: its debit and credit totals differ.",
+        { number: m[1]! },
+      ),
+  ],
+  [
+    /^credit note (\S+) takes this entry back already/,
+    (m) =>
+      t(
+        "Credit note {number} takes this entry back already, so it is neither reversed nor cancelled.",
+        {
+          number: m[1]!,
+        },
+      ),
+  ],
+  [
+    /^a draft credit note takes this entry back already/,
+    () => t("A draft credit note takes this entry back already. Cancel the note first."),
+  ],
+  [
+    /^this is the entry of credit note (\S+); it cannot be cancelled/,
+    (m) =>
+      t("This is the entry of credit note {number}. It stays while the note stands.", {
+        number: m[1]!,
+      }),
+  ],
   // Bill time (time_billing.create_invoice) by a person without its groups: words, not group ids.
   [
     /^billing time needs the \S+ and \S+ groups/,
@@ -339,9 +612,34 @@ const GUARD_RULES: Rule[] = [
     /^no approved, billable, unbilled time entries of this project in the period$/,
     () => t("There is no approved, billable time to bill in this period."),
   ],
+  [
+    /^(\d+) billable time entries of this project in the period are not approved;/,
+    (m) =>
+      t(
+        "{count, plural, one {# billable time entry in this period is not approved. Approve it or take Billable off it.} other {# billable time entries in this period are not approved. Approve them or take Billable off them.}}",
+        { count: Number(m[1]) },
+      ),
+  ],
+  [
+    /^time entry \S+ has no positive minutes;/,
+    () =>
+      t(
+        "A time entry in this period has less than no time. Correct it or take Billable off it first.",
+      ),
+  ],
 ];
 
 const RULES: Rule[] = [
+  // The switch for mail, webhooks and connections (obop-outbound `switch.rs`, D117).
+  [
+    /^not in a free trial: mail, webhooks and connections to other services are switched off$/,
+    () =>
+      t("Not in a free trial: mail, webhooks and connections to other services are switched off"),
+  ],
+  [
+    /^switched off on this server: mail, webhooks and connections to other services \(\w+\)$/,
+    () => t("Mail, webhooks and connections to other services are switched off on this server"),
+  ],
   // Mail (obop-mail): a message queued with no server to send it.
   [
     /^no mail server is set up: add one under Customize, Mail$/,
@@ -675,6 +973,49 @@ const IMPORT_RULES: Rule[] = [
   ],
 ];
 
+/** What a person can do about a package whose id or model name this version has taken (D121). */
+const takenRemedy = () =>
+  t(
+    "So the package is not loaded; what it stored is kept. If you do not need it, uninstall it. To go on using it, go back to the version you came from, install it there under another id, copy its records, delete the old ones and uninstall it, then update again. The steps are in docs/DEPLOY.md, “When a new version takes a name of yours”.",
+  );
+const idTaken = (id: string) => t("This version has a built-in module with the id {id}.", { id });
+const modelTaken = (model: string) =>
+  t("This version keeps the model name {model} for its own records.", { model });
+
+/**
+ * Why an installed package is not loaded (`module.not_loaded`), in English too: the server's words
+ * are the second half of a line in its log. Ids are shown as they are, because the title of such an
+ * id is the built-in module's now and not the package's.
+ */
+const NOT_LOADED_RULES: Rule[] = [
+  [
+    /^its id `(\w+)` is the id of a built-in module of this version of /,
+    (m) => `${idTaken(m[1]!)} ${takenRemedy()}`,
+  ],
+  [
+    /^it declares a model named `(\w+)`, which this version of \w+ keeps for /,
+    (m) => `${modelTaken(m[1]!)} ${takenRemedy()}`,
+  ],
+  [/^a built-in module of this version of \w+ has the id `(\w+)`$/, (m) => idTaken(m[1]!)],
+  [/^this version of \w+ has taken the name of its model `(\w+)`$/, (m) => modelTaken(m[1]!)],
+  [
+    /^it needs the package (\w+), which is not loaded: (.+)$/s,
+    (m) =>
+      t("It needs the package {package}, which is not loaded either. {reason}", {
+        package: m[1]!,
+        reason: serverMessage(m[2]!),
+      }),
+  ],
+  [
+    /^it needs the module (\w+), which is compiled in and switched off; /,
+    (m) =>
+      t(
+        "It needs the module {module}, which is switched off. Whoever runs the server can add {module} to the list of optional modules.",
+        { module: m[1]! },
+      ),
+  ],
+];
+
 /**
  * The refusal of an assertion without the engine's suffix: the server writes
  * `<message> (assertion <expression> failed)` (B12), or `<message> (rule <key> failed)` for a
@@ -725,7 +1066,7 @@ export function serverMessage(raw: string | undefined | null): string {
   const rows = invalidRows(raw);
   if (rows) return rows;
   const text = withoutAssertion(raw);
-  for (const [re, fn] of [...FIELD_RULES, ...GUARD_RULES, ...IMPORT_RULES]) {
+  for (const [re, fn] of [...FIELD_RULES, ...GUARD_RULES, ...IMPORT_RULES, ...NOT_LOADED_RULES]) {
     const m = re.exec(text);
     if (m) return fn(m);
   }

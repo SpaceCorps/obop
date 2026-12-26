@@ -1,20 +1,20 @@
 [labels.fi.module]
 name = "Asiakirjat"
-description = "Yrityksen asiakirjarekisteri: kansiot, asiakirjat lajin, omistajan, voimassaolon ja luottamuksellisuuden kanssa sekä luonnos-, julkaistu- ja arkistoitu-kulku. Tallentaa viitteitä, ei tiedostoja. Luottamuksellisuus valvotaan: luottamukselliset ja rajoitetut asiakirjat näkevät vain omistaja ja documents.manager."
-summary = "Yrityksen asiakirjarekisteri omistajan, voimassaolon ja luottamuksellisuuden kanssa sekä luonnos-, julkaistu- ja arkistoitu-kulku."
+description = "Yrityksen asiakirjarekisteri: kansiot ja asiakirjat, joilla on laji, omistaja, voimassaolo, luottamuksellisuus ja tila (luonnos, julkaistu, arkistoitu). Tallentaa viitteen ja, kun lataat tiedoston, myös sen. Luottamuksellisuutta valvotaan: luottamukselliset ja rajoitetut asiakirjat näkevät vain omistaja ja documents.manager, julkiset ja sisäiset kaikki, joilla on asiakirjojen lukuoikeus."
+summary = "Yrityksen asiakirjarekisteri: kansiot, omistajat, voimassaolo ja luottamuksellisuus, luonnoksesta julkaistuun ja arkistoituun."
 
 [labels.fi.model.documents_folder]
 name = "Kansio"
 plural = "Kansiot"
-description = "Kansio, johon asiakirjat ryhmitellään"
+description = "Kansio, johon asiakirjoja ryhmitellään"
 
 [labels.fi.model.documents_folder.field.name]
 label = "Nimi"
 description = "Kansion nimi"
 
 [labels.fi.model.documents_folder.field.parent_id]
-label = "Ylätaso"
-description = "Kansio, jonka sisällä tämä on"
+label = "Yläkansio"
+description = "Kansio, jossa tämä kansio on"
 
 [labels.fi.model.documents_folder.field.description]
 label = "Kuvaus"
@@ -31,7 +31,7 @@ description = "Asiakirjan otsikko"
 
 [labels.fi.model.documents_document.field.folder_id]
 label = "Kansio"
-description = "Kansio, johon asiakirja on arkistoitu"
+description = "Kansio, johon asiakirja on tallennettu"
 
 [labels.fi.model.documents_document.field.kind]
 label = "Laji"
@@ -47,7 +47,7 @@ other = "Muu"
 
 [labels.fi.model.documents_document.field.confidentiality]
 label = "Luottamuksellisuus"
-description = "Kuka saa nähdä sen: julkiset ja sisäiset asiakirjat kaikki, joilla on lukuoikeus, luottamukselliset ja rajoitetut vain omistaja ja documents.manager"
+description = "Kuka näkee asiakirjan: julkiset ja sisäiset kaikki, joilla on asiakirjojen lukuoikeus, luottamukselliset ja rajoitetut vain omistaja ja documents.manager"
 
 [labels.fi.model.documents_document.field.confidentiality.options]
 public = "Julkinen"
@@ -57,7 +57,7 @@ restricted = "Rajoitettu"
 
 [labels.fi.model.documents_document.field.owner]
 label = "Omistaja"
-description = "Asiakirjasta vastaavan henkilön käyttäjänimi; sen luova henkilö, ellei toisin määritetä. Omistajat näkevät luottamukselliset asiakirjansa"
+description = "Asiakirjasta vastaavan henkilön käyttäjätunnus; asiakirjan luonut henkilö, ellei toisin määritetä. Omistaja näkee luottamukselliset asiakirjansa"
 
 [labels.fi.model.documents_document.field.reference]
 label = "Viite"
@@ -69,11 +69,11 @@ description = "Missä tiedosto säilytetään, esimerkiksi linkki tai arkistolaa
 
 [labels.fi.model.documents_document.field.expires_on]
 label = "Vanhenee"
-description = "Päivä, jonka jälkeen asiakirja ei ole enää voimassa (YYYY-MM-DD)"
+description = "Päivä, jonka jälkeen asiakirja ei ole enää voimassa (VVVV-KK-PP)"
 
 [labels.fi.model.documents_document.field.summary]
 label = "Yhteenveto"
-description = "Mitä asiakirja sisältää, muutamalla rivillä"
+description = "Asiakirjan sisältö muutamalla rivillä"
 
 [labels.fi.model.documents_document.field.state]
 label = "Tila"
@@ -91,17 +91,17 @@ done = "Asiakirja on julkaistu"
 
 [labels.fi.model.documents_document.action.archive]
 label = "Arkistoi"
-description = "Arkistoi julkaistu asiakirja (vain esihenkilö)"
-confirm = "Arkistoidaanko tämä asiakirja? Mikään vaihe ei palauta sitä."
+description = "Arkistoi julkaistu asiakirja (vain pääkäyttäjä)"
+confirm = "Arkistoidaanko tämä asiakirja? Mikään toiminto ei palauta sitä."
 done = "Asiakirja on arkistoitu"
 
 [labels.fi.model.documents_document.field.attachment]
 label = "Tiedosto"
-description = "Itse asiakirjatiedosto (PDF, kuva, teksti, taulukko tai toimisto-asiakirja, enintään 25 MiB); toimitetaan vain latauksena henkilöille, jotka saavat lukea tietueen"
+description = "Itse asiakirjatiedosto (PDF, kuva, teksti, taulukko tai toimisto-ohjelman asiakirja, enintään 25 MiB); sen voivat ladata vain henkilöt, joilla on oikeus nähdä tietue"
 
 [labels.fi.model.documents_document.field.open_to_all]
 label = "Avoin kaikille"
-description = "Näkevätkö kaikki, joilla on asiakirjojen lukuoikeus, tämän: tosi julkisille ja sisäisille asiakirjoille"
+description = "Näkevätkö asiakirjan kaikki, joilla on asiakirjojen lukuoikeus: kyllä, jos asiakirja on julkinen tai sisäinen"
 
 [labels.fi.model.documents_document.section.document]
 label = "Asiakirja"
@@ -110,7 +110,7 @@ label = "Asiakirja"
 label = "Säilytyspaikka"
 
 [labels.fi.model.documents_document.filter.expiring_soon]
-label = "Vanhenee pian"
+label = "Pian vanhenevat"
 
 [labels.fi.model.documents_document.filter.drafts]
 label = "Luonnokset"

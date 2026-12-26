@@ -15,11 +15,11 @@ label = "Artikelnummer"
 description = "Artikelnummer (SKU); keine zwei Produkte haben dieselbe"
 
 [labels.de.model.product.field.list_price_minor]
-label = "Listenpreis"
-description = "Listenpreis in der kleinsten Währungseinheit"
+label = "Verkaufspreis"
+description = "Verkaufspreis (Listenpreis) in der kleinsten Währungseinheit"
 
 [labels.de.model.product.field.cost_minor]
-label = "Kosten"
+label = "Stückkosten"
 description = "Stückkosten in der kleinsten Währungseinheit"
 
 [labels.de.model.product.field.image]

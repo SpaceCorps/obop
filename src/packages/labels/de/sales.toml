@@ -3,7 +3,7 @@ name = "Verkauf"
 summary = "Angebote und Verkaufsaufträge für Ihre Kunden."
 
 [labels.de.model.sale_order]
-name = "Verkaufsauftrag"
+name = "Angebot/Auftrag"
 description = "Ein Angebot oder bestätigter Auftrag für einen Kunden"
 
 [labels.de.model.sale_order.guard]
@@ -22,8 +22,8 @@ label = "Status"
 description = "Lebenszyklus: Entwurf, bestätigt oder storniert"
 
 [labels.de.model.sale_order.field.state.options]
-draft = "Entwurf"
-confirmed = "Bestätigt"
+draft = "Angebot"
+confirmed = "Auftrag"
 cancelled = "Storniert"
 
 [labels.de.model.sale_order.field.total_minor]
@@ -42,7 +42,7 @@ done = "Auftrag bestätigt; ein Rechnungsentwurf liegt bereit"
 [labels.de.model.sale_order.action.cancel]
 label = "Stornieren"
 description = "Einen Auftrag stornieren"
-confirm = "Diesen Auftrag stornieren?"
+confirm = "Diesen Auftrag stornieren? Sein Rechnungsentwurf wird mit verworfen."
 done = "Auftrag storniert"
 
 [labels.de.model.sale_order.action.reset_to_draft]
@@ -53,8 +53,16 @@ description = "Einen stornierten Auftrag wieder auf Entwurf setzen"
 label = "Nummer"
 description = "Auftragsnummer wie SO-00042, wird beim Anlegen des Auftrags vergeben"
 
+[labels.de.model.sale_order.field.quote_date]
+label = "Angebotsdatum"
+description = "Datum des Angebots (JJJJ-MM-TT), es wird darauf gedruckt; ohne Angabe heute"
+
+[labels.de.model.sale_order.field.confirmed_on]
+label = "Bestätigt am"
+description = "Datum, an dem der Auftrag bestätigt wurde (JJJJ-MM-TT), auf der Auftragsbestätigung gedruckt"
+
 [labels.de.model.sale_order_line]
-name = "Verkaufsauftragsposition"
+name = "Auftragsposition"
 description = "Ein Produkt oder eine Dienstleistung in einem Verkaufsauftrag"
 
 [labels.de.model.sale_order_line.field.order_id]
@@ -74,9 +82,9 @@ label = "Menge"
 description = "Verkaufte Menge"
 
 [labels.de.model.sale_order_line.field.unit_price_minor]
-label = "Stückpreis"
+label = "Einzelpreis"
 description = "Preis einer Einheit in der kleinsten Währungseinheit"
 
 [labels.de.model.sale_order_line.field.amount_minor]
 label = "Betrag"
-description = "Positionsbetrag in der kleinsten Währungseinheit: Menge mal Stückpreis"
+description = "Positionsbetrag in der kleinsten Währungseinheit: Menge mal Einzelpreis"

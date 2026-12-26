@@ -1032,7 +1032,7 @@ async fn community_and_status_do_not_shadow_the_platform_routes() {
     let community =
         obop_community::Community::open(obop_community::Config::default(), auth, backend).unwrap();
     let r = obop_http::platform_router(Arc::new(obop_platform::Api(platform)), dir.to_str())
-        .merge(obop_http::community::router(community));
+        .merge(obop_http::community::router(community, false));
     let text = |resp: axum::response::Response| async move {
         let s = resp.status().as_u16();
         let b = resp.into_body().collect().await.unwrap().to_bytes();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.ts";
 import type { Health, NotLoadedPackage } from "./PackageHealth.tsx";
+import { markTaken } from "./status.ts";
 import type { Plan, Row } from "./types.ts";
 
 /** Fill in what an older server does not send, so the page can rely on every field. */
@@ -74,7 +75,7 @@ export function useModules(token: string, enabled = true): Loaded {
       call(token, "marketplace_listing.list"),
     ]);
     if (mine !== seq.current) return;
-    if (a.kind === "ok") setInstalled((a.value as Row[]).map(normalize));
+    if (a.kind === "ok") setInstalled(markTaken((a.value as Row[]).map(normalize)));
     // An unreachable marketplace must not hide what is installed.
     if (b.kind === "ok") setMarket((b.value as Row[]).map(normalize));
     setError(a.kind === "error" ? a.message : b.kind === "error" ? b.message : "");

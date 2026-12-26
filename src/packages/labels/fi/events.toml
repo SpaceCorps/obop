@@ -2,11 +2,12 @@
 
 [labels.fi.module]
 name = "Tapahtumat"
-description = "Tapahtumat ohjelmineen ja osallistujalistoineen: luo tapahtuma, rakenna ohjelma esittäjineen ja tiloineen, hallinnoi osallistujalistaa ja kirjaa ihmiset sisään ovella. Luokat ja tilat ovat tietoja, joita ylläpitäjä lisää."
+description = "Tapahtumat ohjelmineen ja osallistujaluetteloineen: luo tapahtuma, rakenna ohjelma esittäjineen ja tiloineen, ylläpidä osallistujaluetteloa ja kirjaa ihmiset sisään ovella. Luokat ja tilat ovat tietoja, jotka pääkäyttäjä lisää."
 
 [labels.fi.model.events_category]
 name = "Luokka"
-description = "Tapahtuman tyyppi, esimerkiksi Konsertti, Luento tai Konferenssi."
+plural = "Luokat"
+description = "Tapahtuman laji, esimerkiksi konsertti, luento tai konferenssi."
 
 [labels.fi.model.events_category.field.name]
 label = "Nimi"
@@ -14,7 +15,7 @@ description = "Luokan nimi"
 
 [labels.fi.model.events_category.field.description]
 label = "Kuvaus"
-description = "Mihin tätä luokkaa käytetään"
+description = "Mitä varten tämä luokka on"
 
 [labels.fi.model.events_category.field.active]
 label = "Aktiivinen"
@@ -22,7 +23,8 @@ description = "Voivatko uudet tapahtumat käyttää tätä luokkaa"
 
 [labels.fi.model.events_space]
 name = "Tila"
-description = "Tila, jossa ohjelmanumerot pidetään, esimerkiksi Halli A tai Päälava."
+plural = "Tilat"
+description = "Tila, jossa ohjelmakohdat pidetään, esimerkiksi Halli A tai Päälava."
 
 [labels.fi.model.events_space.field.name]
 label = "Nimi"
@@ -30,17 +32,18 @@ description = "Tilan nimi"
 
 [labels.fi.model.events_space.field.active]
 label = "Aktiivinen"
-description = "Voivatko uudet ohjelmanumerot käyttää tätä tilaa"
+description = "Voivatko uudet ohjelmakohdat käyttää tätä tilaa"
 
 [labels.fi.model.events_event]
 name = "Tapahtuma"
-description = "Tapahtuma: konsertti, luento, konferenssi tai muu kokoontuminen, jolla on nimi, aika, ohjelma ja osallistujalista."
+plural = "Tapahtumat"
+description = "Tapahtuma: konsertti, luento, konferenssi tai muu tilaisuus, jolla on nimi, aika, ohjelma ja osallistujaluettelo."
 
 [labels.fi.model.events_event.guard]
-message = "Valmistunutta tai peruutettua tapahtumaa ei voi muuttaa."
+message = "Pidettyä tai peruutettua tapahtumaa ei voi muuttaa."
 
 [labels.fi.model.events_event.rule.ends_after_start]
-message = "Tapahtuma päättyy ennen kuin se alkaa"
+message = "Tapahtuma päättyy ennen alkamistaan"
 
 [labels.fi.model.events_event.section.event]
 label = "Tapahtuma"
@@ -49,10 +52,10 @@ label = "Tapahtuma"
 label = "Saapumiset"
 
 [labels.fi.model.events_event.filter.draft]
-label = "Luonnos"
+label = "Luonnokset"
 
 [labels.fi.model.events_event.filter.announced]
-label = "Julkaistu"
+label = "Julkaistut"
 
 [labels.fi.model.events_event.field.name]
 label = "Nimi"
@@ -60,7 +63,7 @@ description = "Tapahtuman nimi"
 
 [labels.fi.model.events_event.field.category_id]
 label = "Luokka"
-description = "Tapahtuman tyyppi"
+description = "Tapahtuman laji"
 
 [labels.fi.model.events_event.field.starts_at]
 label = "Alkaa"
@@ -81,57 +84,58 @@ description = "Tapahtuman tila"
 [labels.fi.model.events_event.field.state.options]
 draft = "Luonnos"
 announced = "Julkaistu"
-done = "Valmis"
+done = "Pidetty"
 cancelled = "Peruutettu"
 
 [labels.fi.model.events_event.field.expected_people]
-label = "Odotettu osallistujamäärä"
-description = "Odotettujen henkilöiden kokonaismäärä (ei-peruutettujen osallistujien seurueen kokojen summa)"
+label = "Odotettu henkilömäärä"
+description = "Odotettu henkilömäärä yhteensä (osallistujien seurueiden koot laskettuna yhteen, peruutettuja lukuun ottamatta)"
 
 [labels.fi.model.events_event.field.arrived_people]
 label = "Saapuneet henkilöt"
-description = "Saapuneiden henkilöiden kokonaismäärä (sisään kirjattujen osallistujien seurueen kokojen summa)"
+description = "Saapuneiden henkilöiden määrä yhteensä (sisään kirjattujen osallistujien seurueiden koot laskettuna yhteen)"
 
 [labels.fi.model.events_event.action.announce]
 label = "Julkaise"
-description = "Julkaise luonnostapahtuma"
+description = "Julkaise luonnoksena oleva tapahtuma"
 done = "Julkaistu"
 
 [labels.fi.model.events_event.action.mark_done]
-label = "Merkitse valmiiksi"
-description = "Merkitse julkaistu tapahtuma valmiiksi"
-confirm = "Merkitäänkö tämä tapahtuma valmiiksi?"
-done = "Valmis"
+label = "Merkitse pidetyksi"
+description = "Merkitse julkaistu tapahtuma pidetyksi"
+confirm = "Merkitäänkö tämä tapahtuma pidetyksi?"
+done = "Merkitty pidetyksi"
 
 [labels.fi.model.events_event.action.cancel_draft]
 label = "Peruuta luonnos"
 description = "Peruuta tapahtuma, joka on vielä luonnos"
-confirm = "Peruutetaanko tämä tapahtuma? Sitä ei voi enää muuttaa jälkikäteen."
+confirm = "Peruutetaanko tämä tapahtuma? Sitä ei voi sen jälkeen muuttaa."
 done = "Peruutettu"
 
 [labels.fi.model.events_event.action.cancel_announced]
-label = "Peruuta julkaistu"
-description = "Peruuta tapahtuma, joka on jo julkaistu"
-confirm = "Peruutetaanko tämä tapahtuma? Sitä ei voi enää muuttaa jälkikäteen."
+label = "Peruuta tapahtuma"
+description = "Peruuta jo julkaistu tapahtuma"
+confirm = "Peruutetaanko tämä tapahtuma? Sitä ei voi sen jälkeen muuttaa."
 done = "Peruutettu"
 
 [labels.fi.model.events_programme_item]
-name = "Ohjelmanumero"
-description = "Ohjelman kohta: esitys, esitys tai sessio, jolla on esittäjä, tila, alkamisaika ja päättymisaika."
+name = "Ohjelmakohta"
+plural = "Ohjelmakohdat"
+description = "Ohjelman kohta: puhe, esitys tai istunto, jolla on esittäjä, tila sekä alkamis- ja päättymisaika."
 
 [labels.fi.model.events_programme_item.rule.ends_after_start]
-message = "Ohjelmanumero päättyy ennen kuin se alkaa"
+message = "Ohjelmakohta päättyy ennen alkamistaan"
 
 [labels.fi.model.events_programme_item.rule.no_double_booking]
-message = "Tila on jo käytössä tuohon aikaan"
+message = "Tila on jo käytössä samaan aikaan"
 
 [labels.fi.model.events_programme_item.field.event_id]
 label = "Tapahtuma"
-description = "Tapahtuma, johon tämä ohjelmanumero kuuluu"
+description = "Tapahtuma, johon ohjelmakohta kuuluu"
 
 [labels.fi.model.events_programme_item.field.title]
 label = "Otsikko"
-description = "Ohjelmanumeron otsikko"
+description = "Ohjelmakohdan otsikko"
 
 [labels.fi.model.events_programme_item.field.presenter_name]
 label = "Esittäjän nimi"
@@ -139,23 +143,24 @@ description = "Esittäjän, puhujan tai esiintyjän nimi"
 
 [labels.fi.model.events_programme_item.field.space_id]
 label = "Tila"
-description = "Tila, jossa tämä ohjelmanumero pidetään"
+description = "Tila, jossa ohjelmakohta pidetään"
 
 [labels.fi.model.events_programme_item.field.starts_at]
 label = "Alkaa"
-description = "Milloin tämä ohjelmanumero alkaa"
+description = "Milloin ohjelmakohta alkaa"
 
 [labels.fi.model.events_programme_item.field.ends_at]
 label = "Päättyy"
-description = "Milloin tämä ohjelmanumero päättyy"
+description = "Milloin ohjelmakohta päättyy"
 
 [labels.fi.model.events_programme_item.field.notes]
 label = "Muistiinpanot"
-description = "Muistiinpanot tästä ohjelmanumerosta"
+description = "Muistiinpanot ohjelmakohdasta"
 
 [labels.fi.model.events_attendee]
 name = "Osallistuja"
-description = "Henkilö tapahtuman osallistujalistalla sekä tieto siitä, kuinka monta henkilöä ilmoittautuminen kattaa."
+plural = "Osallistujat"
+description = "Tapahtuman osallistujaluetteloon merkitty henkilö ja tieto siitä, montako henkilöä ilmoittautuminen koskee."
 
 [labels.fi.model.events_attendee.rule.party_size_positive]
 message = "Seurueen koon on oltava vähintään 1"
@@ -164,14 +169,14 @@ message = "Seurueen koon on oltava vähintään 1"
 label = "Osallistuja"
 
 [labels.fi.model.events_attendee.section.event_and_size]
-label = "Tapahtuma ja koko"
+label = "Tapahtuma ja seurueen koko"
 
 [labels.fi.model.events_attendee.filter.expected]
-label = "Odotetut"
+label = "Odotettavat"
 
 [labels.fi.model.events_attendee.field.event_id]
 label = "Tapahtuma"
-description = "Tapahtuma, johon tämä osallistuja kuuluu"
+description = "Tapahtuma, johon henkilö osallistuu"
 
 [labels.fi.model.events_attendee.field.name]
 label = "Nimi"
@@ -179,7 +184,7 @@ description = "Osallistujan nimi"
 
 [labels.fi.model.events_attendee.field.email]
 label = "Sähköposti"
-description = "Osallistujan sähköposti"
+description = "Osallistujan sähköpostiosoite"
 
 [labels.fi.model.events_attendee.field.phone]
 label = "Puhelin"
@@ -187,18 +192,18 @@ description = "Osallistujan puhelinnumero"
 
 [labels.fi.model.events_attendee.field.party_size]
 label = "Seurueen koko"
-description = "Kuinka monta henkilöä tämä ilmoittautuminen kattaa"
+description = "Montako henkilöä tämä ilmoittautuminen koskee"
 
 [labels.fi.model.events_attendee.field.note]
-label = "Huomio"
-description = "Huomio tästä osallistujasta"
+label = "Huomautus"
+description = "Huomautus osallistujasta"
 
 [labels.fi.model.events_attendee.field.state]
 label = "Tila"
 description = "Osallistujan tila"
 
 [labels.fi.model.events_attendee.field.state.options]
-expected = "Odotettu"
+expected = "Odotetaan"
 checked_in = "Kirjattu sisään"
 cancelled = "Peruutettu"
 
@@ -209,6 +214,6 @@ done = "Kirjattu sisään"
 
 [labels.fi.model.events_attendee.action.cancel]
 label = "Peruuta"
-description = "Peruuta odotetun osallistujan ilmoittautuminen"
-confirm = "Peruutetaanko tämä osallistujan ilmoittautuminen?"
+description = "Peruuta osallistujan ilmoittautuminen ennen saapumista"
+confirm = "Peruutetaanko tämän osallistujan ilmoittautuminen?"
 done = "Peruutettu"

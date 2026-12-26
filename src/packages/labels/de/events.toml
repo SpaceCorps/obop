@@ -37,7 +37,7 @@ name = "Veranstaltung"
 description = "Eine Veranstaltung: ein Konzert, ein Vortrag, eine Konferenz oder eine andere Zusammenkunft mit einem Namen, einer Zeit, einem Programm und einer Teilnehmerliste."
 
 [labels.de.model.events_event.guard]
-message = "Eine abgeschlossene oder stornierte Veranstaltung kann nicht geändert werden."
+message = "Eine abgeschlossene oder abgesagte Veranstaltung kann nicht geändert werden."
 
 [labels.de.model.events_event.rule.ends_after_start]
 message = "Die Veranstaltung endet vor ihrem Beginn"
@@ -82,19 +82,19 @@ description = "Status der Veranstaltung"
 draft = "Entwurf"
 announced = "Angekündigt"
 done = "Abgeschlossen"
-cancelled = "Storniert"
+cancelled = "Abgesagt"
 
 [labels.de.model.events_event.field.expected_people]
 label = "Erwartete Personen"
-description = "Gesamtzahl der erwarteten Personen (Summe der Gruppengrößen nicht stornierter Teilnehmer)"
+description = "Gesamtzahl der erwarteten Personen (Summe der Gruppengrößen ohne abgesagte Teilnehmer)"
 
 [labels.de.model.events_event.field.arrived_people]
-label = "Anwesende Personen"
-description = "Gesamtzahl der anwesenden Personen (Summe der Gruppengrößen eingecheckter Teilnehmer)"
+label = "Eingetroffene Personen"
+description = "Gesamtzahl der eingetroffenen Personen (Summe der Gruppengrößen eingecheckter Teilnehmer)"
 
 [labels.de.model.events_event.action.announce]
 label = "Ankündigen"
-description = "Eine Veranstaltung im Entwurfsstatus ankündigen"
+description = "Eine Veranstaltung ankündigen, die noch ein Entwurf ist"
 done = "Angekündigt"
 
 [labels.de.model.events_event.action.mark_done]
@@ -104,16 +104,16 @@ confirm = "Diese Veranstaltung als abgeschlossen markieren?"
 done = "Abgeschlossen"
 
 [labels.de.model.events_event.action.cancel_draft]
-label = "Entwurf stornieren"
-description = "Eine Veranstaltung stornieren, die sich noch im Entwurfsstatus befindet"
-confirm = "Diese Veranstaltung stornieren? Sie kann danach nicht mehr geändert werden."
-done = "Storniert"
+label = "Veranstaltung absagen"
+description = "Eine Veranstaltung absagen, die noch ein Entwurf ist"
+confirm = "Diese Veranstaltung absagen? Sie kann danach nicht mehr geändert werden."
+done = "Abgesagt"
 
 [labels.de.model.events_event.action.cancel_announced]
-label = "Angekündigte stornieren"
-description = "Eine bereits angekündigte Veranstaltung stornieren"
-confirm = "Diese Veranstaltung stornieren? Sie kann danach nicht mehr geändert werden."
-done = "Storniert"
+label = "Veranstaltung absagen"
+description = "Eine bereits angekündigte Veranstaltung absagen"
+confirm = "Diese Veranstaltung absagen? Sie kann danach nicht mehr geändert werden."
+done = "Abgesagt"
 
 [labels.de.model.events_programme_item]
 name = "Programmbeitrag"
@@ -134,7 +134,7 @@ label = "Titel"
 description = "Titel des Programmbeitrags"
 
 [labels.de.model.events_programme_item.field.presenter_name]
-label = "Name Referent"
+label = "Name des Referenten"
 description = "Name des Referenten, Sprechers oder Darstellers"
 
 [labels.de.model.events_programme_item.field.space_id]
@@ -200,7 +200,7 @@ description = "Status des Teilnehmers"
 [labels.de.model.events_attendee.field.state.options]
 expected = "Erwartet"
 checked_in = "Eingecheckt"
-cancelled = "Storniert"
+cancelled = "Abgesagt"
 
 [labels.de.model.events_attendee.action.check_in]
 label = "Einchecken"
@@ -208,7 +208,7 @@ description = "Einen erwarteten Teilnehmer am Einlass einchecken"
 done = "Eingecheckt"
 
 [labels.de.model.events_attendee.action.cancel]
-label = "Stornieren"
-description = "Einen erwarteten Teilnehmereintrag stornieren"
-confirm = "Diesen Teilnehmereintrag stornieren?"
-done = "Storniert"
+label = "Teilnahme absagen"
+description = "Die Teilnahme eines erwarteten Teilnehmers absagen"
+confirm = "Diese Teilnahme absagen?"
+done = "Abgesagt"

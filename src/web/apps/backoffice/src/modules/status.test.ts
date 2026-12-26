@@ -9,7 +9,9 @@ import {
   flattenTree,
   graphOf,
   installState,
+  keyOf,
   licenseLabel,
+  markTaken,
   prettyReq,
   shortVersion,
   sortRows,
@@ -289,6 +291,49 @@ describe("the instance overview", () => {
     expect(g.edges.find((e) => e.from === "field" && e.to === "hr")!.satisfied).toBe(false);
     // Two modules in a column get different rows.
     expect(new Set(g.nodes.filter((n) => n.layer === 1).map((n) => n.row)).size).toBe(2);
+  });
+});
+
+// D121: an update can bring a built-in module with the id of an installed package. The server lists
+// both, and what needed the package is listed as needing the id.
+describe("a package whose id a built-in module has taken", () => {
+  const needs = (o: Partial<Dep>) =>
+    dep({ id: "ai", name: "AI assistant", kind: "built-in", installed_version: "0.2.4", ...o });
+  const rows = [
+    row("ai", { name: "AI assistant", source: "builtin", dependents: ["stable", "helper"] }),
+    row("ai", { name: "Animals", source: "upload", dependents: ["stable", "helper"] }),
+    row("stable", { source: "upload", dependencies: [needs({ requirement: "^0.1" })] }),
+    row("helper", { source: "upload", dependencies: [needs({ satisfied: true })] }),
+  ];
+  const [builtin, pack, stable, helper] = markTaken(rows) as [Row, Row, Row, Row];
+  const names = new Map([builtin, pack, stable, helper].map((r) => [keyOf(r), r.name]));
+  const nameOf = (id: string) => names.get(id) ?? id;
+
+  it("has a key of its own, which is no module id, and keeps the id that the commands take", () => {
+    expect([builtin, pack, stable, helper].map(keyOf)).toEqual([
+      "ai",
+      "ai.package",
+      "stable",
+      "helper",
+    ]);
+    expect(pack.id).toBe("ai");
+    expect(parseModulesRoute({ view: "", id: keyOf(pack), section: "" }).id).toBe("ai.package");
+  });
+
+  it("is what its dependents need, and the built-in module is not", () => {
+    expect(dependencyLine(stable, nameOf)).toBe("Needs: Animals");
+    expect(dependencyStatus(stable.dependencies[0]!)).toBe("missing");
+    expect(dependencyLine(pack, nameOf)).toBe("Required by: stable");
+    expect(dependencyLine(helper, nameOf)).toBe("Needs: AI assistant");
+    expect(dependencyLine(builtin, nameOf)).toBe("Required by: helper");
+    const { nodes, edges } = graphOf([builtin, pack, stable, helper]);
+    expect(nodes.map((n) => n.id).sort()).toEqual(["ai", "ai.package", "helper", "stable"]);
+    expect(edges.map((e) => `${e.from} ${e.to}`)).toEqual(["stable ai.package", "helper ai"]);
+  });
+
+  it("changes nothing on an instance without one", () => {
+    const usual = [rows[0]!, rows[2]!];
+    expect(markTaken(usual)).toBe(usual);
   });
 });
 

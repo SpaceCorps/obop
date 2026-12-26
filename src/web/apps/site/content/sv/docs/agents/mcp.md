@@ -1,41 +1,42 @@
 ---
 title: "Anslut via MCP"
 description: "Anslut Claude Code, Cursor, VS Code, Windsurf, Codex eller Gemini CLI till en obop-instans via URL med fjärr-MCP-servern (Streamable HTTP, bärartoken), eller kör obop mcp över stdio. Exakt konfiguration för varje klient."
-lead: "Varje obop-instans har en MCP-server på /mcp. Rikta en klient mot URL:en med en agenttoken, så blir varje kommando som token får använda ett MCP-verktyg: ingen lokal binärfil behövs."
+lead: "Varje obop-instans har en MCP-server på /mcp. Ange URL:en och en agenttoken i en klient, så blir varje kommando som token får använda ett MCP-verktyg: ingen lokal binärfil behövs."
 ---
 
 ## Fjärr-MCP: anslut via URL
 
 En instans tillhandahåller [Model Context Protocol](https://modelcontextprotocol.io/) över **Streamable HTTP** på `https://YOUR-INSTANCE/mcp`. En instans på en server (till exempel på Sliplane) och en lokal `obop serve` har båda den; inget behöver slås på.
 
-- **Autentisering:** inloggning i webbläsaren (OAuth, se nedan; ännu inte prövad med de riktiga Claude-apparna) för Claude Desktop, claude.ai och Claude Code, eller `Authorization: Bearer <token>` i varje förfrågan med en agenttoken. I båda fallen kontrolleras token som för REST. En saknad token får `401` med `WWW-Authenticate: Bearer resource_metadata="https://YOUR-INSTANCE/.well-known/oauth-protected-resource/mcp"`, och en felaktig samma header med `error="invalid_token"` och en `error_description` tillagda, som MCP:s auktoriseringsspecifikation kräver; det dokumentet nämner instansens auktoriseringsserver (`/.well-known/oauth-authorization-server`). En token som utfärdats vid inloggningen gäller bara för `/mcp`, inte för `/api`.
-- **Protokollrevisioner:** `2025-11-25`, `2025-06-18` och `2025-03-26`, förhandlade i `initialize`. Den nyaste revisionen, `2026-07-28`, är tillståndslös och fungerar annorlunda; obop implementerar den inte ännu. En klient som talar båda faller tillbaka på `initialize` när den får ett vanligt `400`, vilket är vad obop skickar för en versionsheader som inte stöds.
-- **Sessioner:** `initialize` returnerar ett `Mcp-Session-Id`; skicka det i varje senare förfrågan. Sessionen behåller maskeringsvalvet, så en maskeringstoken som `NAME_1` betyder samma sak i varje anrop i sessionen och du kan skicka tillbaka den. En annan session startar ett nytt valv. `DELETE /mcp` avslutar en session; en okänd eller utgången session svarar `404`, och klienten börjar om med `initialize`. En session tillhör den token som öppnade den och går ut efter två timmar utan förfrågan.
+- **Autentisering:** inloggning i webbläsaren (OAuth, se [nedan](#anslut-med-inloggning-i-webblasaren-oauth); ännu inte prövad med de riktiga Claude-apparna) för Claude Desktop, claude.ai och Claude Code, eller `Authorization: Bearer <token>` i varje förfrågan med en agenttoken. I båda fallen kontrolleras token som för REST. En saknad token får `401` med `WWW-Authenticate: Bearer resource_metadata="https://YOUR-INSTANCE/.well-known/oauth-protected-resource/mcp"`, och en felaktig token får samma header med `error="invalid_token"` och en `error_description` tillagda, som MCP:s auktoriseringsspecifikation kräver; det dokumentet nämner instansens auktoriseringsserver (`/.well-known/oauth-authorization-server`). En token som utfärdats vid inloggningen gäller bara för `/mcp`, inte för `/api`.
+- **Protokollrevisioner:** `2025-11-25`, `2025-06-18` och `2025-03-26`, som förhandlas i `initialize`. Den nyaste revisionen, `2026-07-28`, är tillståndslös och fungerar annorlunda; obop implementerar den inte ännu. En klient som kan båda faller tillbaka på `initialize` när den får ett vanligt `400`, vilket är det obop skickar när en versionsheader inte stöds.
+- **Sessioner:** `initialize` returnerar ett `Mcp-Session-Id`; skicka det i varje senare förfrågan. Sessionen behåller maskeringsvalvet, så en platshållare som `NAME_1` betyder samma sak i varje anrop i sessionen och du kan skicka tillbaka den. En annan session startar ett nytt valv. `DELETE /mcp` avslutar en session; en okänd eller utgången session svarar `404`, och klienten börjar om med `initialize`. En session tillhör den token som öppnade den och går ut efter två timmar utan förfrågan.
 - **Svaren är vanlig JSON.** Det finns ingen SSE-ström från server till klient (`GET /mcp` svarar `405`), och JSON-RPC-batchar accepteras bara i `2025-03-26`, den enda revision som har dem.
 - **Gränser:** förfrågningskroppar upp till 1 MiB (`413`), 600 förfrågningar per minut och token (`429` med `Retry-After`, kan justeras med `OBOP_MCP_RATE_PER_MINUTE`), 25 öppna sessioner per token (om en 26:e öppnas avslutas den som varit oanvänd längst, och den svarar sedan `404`).
+- **När databasen är upptagen:** ett `tools/call` som databasen avvisar besvaras med HTTP `503` med `Retry-After` och ett JSON-RPC-fel `-32000` vars `data.applied` säger vad som hände med anropet (`none`: ingenting ändrades, gör om det; `unknown`: efter `storage_unavailable`, läs innan du gör om en skrivning; `partial`: en del av anropet utfördes och ett steg som det behövde avvisades, gör inte om det på måfå, läs de poster det berörde). Det är aldrig ett verktygsfel med HTTP 200, så en klient som bara försöker igen vid 503 försöker igen med rätt saker. Den lokala stdio-servern (`obop mcp`) har ingen HTTP-status: den besvarar samma avvisning med ett verktygsfel vars strukturerade innehåll har `code` (`storage_busy`, `storage_unavailable` eller `storage_timeout`), `applied` (`none`, `unknown` eller `partial`, med samma betydelse), `hint` och `retry_after` (sekunder).
 - **Webbläsare:** en förfrågan med en `Origin`-header avvisas med `403` om inte ursprunget är instansens egen publika URL (`OBOP_PUBLIC_URL`), samma ursprung på en loopback-värd, eller finns i `OBOP_ALLOWED_ORIGINS` (kommaseparerad). Det skyddar lokala instanser mot DNS rebinding. Klienter som inte är webbläsare skickar ingen `Origin`. Bakom en proxy sätter du `OBOP_PUBLIC_URL` (till exempel `https://acme.example.com`) så att upptäcktsdokumenten anger den publika adressen.
 
 ### Anslut med inloggning i webbläsaren (OAuth)
 
-Claude Desktop, claude.ai och Claude Code är tänkta att ansluta till en instans utan inklistrad token; vi har ännu inte prövat det med de riktiga apparna. Lägg i appen till en egen koppling (custom connector) med adressen `https://YOUR-INSTANCE/mcp` (Claude Code: `claude mcp add --transport http obop https://YOUR-INSTANCE/mcp`, sedan `/mcp` och välj att autentisera). Appen bör hitta inloggningen själv och öppna en sida på **din instans** i webbläsaren. Där:
+Claude Desktop, claude.ai och Claude Code är tänkta att ansluta till en instans utan inklistrad token; vi har ännu inte prövat det med de riktiga apparna. Lägg till en egen koppling (custom connector) i appen med adressen `https://YOUR-INSTANCE/mcp` (Claude Code: `claude mcp add --transport http obop https://YOUR-INSTANCE/mcp`, sedan `/mcp` och välj att autentisera). Appen bör hitta inloggningen själv och öppna en sida på **din instans** i webbläsaren. Där:
 
 1. loggar du in med ditt obop-konto och anger din tvåfaktorskod om kontot har en (en passkey fungerar också, som andra steg eller ensam om du tillåtit det under Säkerhet);
-2. ser du vilken applikation som frågar och till vilken adress webbläsaren återvänder;
+2. ser du vilket program som frågar och till vilken adress webbläsaren återvänder;
 3. kryssar du i de behörighetsgrupper som ska lämnas över, väljer hur länge åtkomsten gäller (1, 7, 30 eller 90 dagar) och trycker på **Tillåt**.
 
 Vad det betyder:
 
-- **Appen kan bara begränsa dig.** Du erbjuds de grupper du själv har; appen agerar som du med de du kryssar i, aldrig med fler ([agenttokens](/docs/agents/tokens/) fungerar likadant). Dess åtgärder registreras som din agents.
-- **Godkännanden kräver fortfarande en person.** Ett steg som kräver godkännande väntar i obop på en människa; appen kan inte godkänna sina egna förslag.
+- **Appen får aldrig fler behörigheter än du.** Du erbjuds de grupper du själv har, och appen agerar som du med dem du kryssar i, aldrig med fler ([agenttokens](/docs/agents/tokens/) fungerar likadant). Det appen gör registreras som utfört av din agent.
+- **Godkännanden kräver fortfarande en person.** Ett steg som kräver godkännande väntar i obop på en person; appen kan inte godkänna sina egna förslag.
 - **Kortlivade tokens.** Appen får en åtkomsttoken som gäller en timme och en förnyelsetoken som används en gång och ersätts varje gång. Om en förnyelsetoken används två gånger avslutas hela anslutningen. En åtkomsttoken från den här inloggningen gäller bara för `/mcp`.
 - **Du behåller kontrollen.** Under _Anpassa, Säkerhet, Anslutna appar_ finns varje anslutning med sina grupper och sitt slutdatum; **Återkalla** avslutar den direkt. Anslutning, nekande, återkallelse och en token som använts två gånger finns i säkerhetsloggen.
-- **Inget litas på i förväg.** Vilken applikation som helst får registrera sig själv, så sidan visar namnet den valt och adressen den återvänder till och säger att obop inte kan kontrollera vem som driver den. Återvändningsadresser måste vara `https` (eller `http` på `localhost`, `127.0.0.1` eller `[::1]`), registreringar är begränsade och oanvända löper ut.
+- **Ingen app är betrodd i förväg.** Vilket program som helst får registrera sig självt, så sidan visar namnet det har valt och adressen det återvänder till och säger att obop inte kan kontrollera vem som driver det. Återvändningsadresser måste vara `https` (eller `http` på `localhost`, `127.0.0.1` eller `[::1]`), antalet registreringar är begränsat och oanvända registreringar upphör att gälla.
 
 Protokoll, för klientutvecklare: metadata enligt RFC 9728 och RFC 8414, dynamisk klientregistrering (RFC 7591, publika klienter), auktoriseringskod med PKCE **S256** (obligatoriskt), parametern `resource` (RFC 8707, den måste vara instansens `/mcp`-adress), rotation av förnyelsetokens med upptäckt av återanvändning, återkallelse (RFC 7009) och parametern `iss` i omdirigeringen (RFC 9207). Slutpunkter: `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`. En loopback-omdirigering (`http://127.0.0.1:PORT/...`) får använda vilken port som helst (RFC 8252); alla andra måste stämma exakt. En instans bakom en proxy behöver `OBOP_PUBLIC_URL` så att adresserna i dessa dokument är de publika. Vi byggde detta efter specifikationen och testade det med vår egen klient i automatiska tester; vi har **ännu inte anslutit** de riktiga Claude-apparna.
 
 ### Verktyg
 
-`tools/list` visar ett verktyg per kommando som token får använda, med namnet `<model>__<command>`: `party__search`, `lead__create`, `invoice__post`. Varje verktyg har ett JSON Schema `inputSchema` som genereras från modellen: pengar- och talfält är heltal, datum är `format: date`, urvalsfält är en `enum` av sina alternativ, ett referensfält är en sträng som anger sin målmodell, och obligatoriska fält finns i `required`. `list` och `search` tar `filter`, `order`, `limit` och `offset`; `get`, `delete` och åtgärder tar ett `id`. Annotationer markerar läsningar (`readOnlyHint`) och borttagning (`destructiveHint`). Ett extra skrivskyddat verktyg, `obop__meta`, returnerar det som `GET /api/meta` returnerar: börja där. Ett verktyg som token inte får använda listas inte och besvaras som ett verktyg som inte finns.
+`tools/list` visar ett verktyg per kommando som token får använda, med namnet `<model>__<command>`: `party__search`, `lead__create`, `invoice__post`. Varje verktyg har ett JSON Schema `inputSchema` som genereras från modellen: belopps- och talfält är heltal, datum är `format: date`, valfält är en `enum` av sina alternativ, ett referensfält är en sträng som anger sin målmodell, och obligatoriska fält finns i `required`. `list` och `search` tar `filter`, `order`, `limit` och `offset`; `get`, `delete` och åtgärder tar ett `id`. Annotationer markerar läsningar (`readOnlyHint`) och borttagning (`destructiveHint`). Ett extra skrivskyddat verktyg, `obop__meta`, returnerar det som `GET /api/meta` returnerar: börja där. Ett verktyg som token inte får använda listas inte och besvaras som ett verktyg som inte finns.
 
 Resultaten har `structuredContent` och samma JSON som text:
 
@@ -43,8 +44,8 @@ Resultaten har `structuredContent` och samma JSON som text:
 { "status": "ok", "value": [{ "id": "...", "name": "NAME_1" }], "denied": ["party.tax_id"] }
 ```
 
-- Ett steg som kräver en människa (varje borttagning, bokföring av en faktura) körs inte för en agent. Resultatet är ett vanligt resultat med `"status": "approval_required"`, ett `plan_id` och en uppmaning att fråga en människa, som godkänner det i back office eller med `POST /api/approve/<plan_id>`. Se [Godkännandeflödet](/docs/agents/approvals/).
-- Ett avvisat indata (ett felaktigt värde, ett saknat fält) är ett verktygsfel: `isError: true` och serverns meddelande i `structuredContent.error`.
+- Ett steg som kräver en person (varje borttagning, att utfärda en faktura) körs inte för en agent. Resultatet är ett vanligt resultat med `"status": "approval_required"`, ett `plan_id` och en uppmaning att fråga en person, som godkänner det i back office eller med `POST /api/approve/<plan_id>`. Se [Godkännandeflödet](/docs/agents/approvals/).
+- Avvisade indata (ett felaktigt värde, ett fält som saknas) är ett verktygsfel: `isError: true` och serverns meddelande i `structuredContent.error`.
 - `initialize` returnerar också `instructions`, en kort text som talar om för modellen hur instansen används.
 
 `tools/list` delas upp i sidor med en `cursor` bara när en token ser fler än 200 verktyg. Listan meddelar inte ändringar (`listChanged` är `false`): starta en ny session efter att du har installerat en modul.
@@ -62,7 +63,7 @@ curl -si -X POST "$OBOP_URL/mcp" \
 
 Kopiera headern `mcp-session-id` från svaret, skicka sedan `{"jsonrpc":"2.0","method":"notifications/initialized"}` (svar `202`) och därefter `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`, båda med `-H "Mcp-Session-Id: <id>"`.
 
-### Konfiguration av fjärrklienter
+### Konfigurera klienter för fjärrservern
 
 Byt ut `https://YOUR-INSTANCE/mcp` och förvara token i en miljövariabel eller ett hemlighetsvalv. Formaten nedan hämtades från varje klients dokumentation 2026-10-17. Fjärrslutpunkten täcks av våra egna automatiska tester (Rust över HTTP och Playwright). Vi startade inte de här klienterna, så varje kodavsnitt är **dokumenterat, inte prövat**.
 
@@ -87,11 +88,11 @@ Lägg till `--scope project` för att skriva en delad `.mcp.json` eller `--scope
 }
 ```
 
-Om servern avvisar headern rapporterar Claude Code en misslyckad anslutning i stället för att starta OAuth. Kontrollera med `/mcp`.
+Om servern avvisar headern rapporterar Claude Code en misslyckad anslutning i stället för att starta OAuth. Kontrollera med `/mcp`. Utan header erbjuder `/mcp` inloggningen i webbläsaren som beskrivs ovan.
 
 #### Claude Desktop och claude.ai
 
-Apparna lägger till fjärrservrar som _custom connectors_ (Settings, Connectors, Add custom connector) och autentiserar dem med OAuth. Ange `https://YOUR-INSTANCE/mcp` och följ inloggningen i webbläsaren som beskrivs ovan; ingen token klistras in. För claude.ai måste instansen nås från internet över `https`, eftersom Anthropics servrar gör förfrågningarna. Stdio-uppsättningen [nedan](#claude-desktop-stdio) fungerar i Claude Desktop med en lokal binär. En brygga som communitypaketet `mcp-remote` kan lägga till en header till en fjärrserver för klienter som bara talar stdio; vi har inte testat den med obop.
+Apparna lägger till fjärrservrar som _custom connectors_ (Settings, Connectors, Add custom connector) och autentiserar dem med OAuth. Ange `https://YOUR-INSTANCE/mcp` och följ inloggningen i webbläsaren som beskrivs [ovan](#anslut-med-inloggning-i-webblasaren-oauth); ingen token klistras in. För claude.ai måste instansen nås från internet över `https`, eftersom Anthropics servrar gör förfrågningarna. Stdio-konfigurationen [nedan](#claude-desktop-stdio) fungerar i Claude Desktop med en lokal binärfil. En brygga som communitypaketet `mcp-remote` kan lägga till en header till en fjärrserver för klienter som bara talar stdio; vi har inte testat den med obop.
 
 #### Cursor
 
@@ -180,7 +181,7 @@ eller `gemini mcp add --transport http --header "Authorization: Bearer $OBOP_TOK
 
 ### Upptäckt
 
-En instans publicerar dessa utan token, utom `/api/meta`:
+En instans publicerar dessa utan att kräva en token, utom `/api/meta`:
 
 | URL                                       | Vad                                                                                                                                                                                                                            |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -198,16 +199,16 @@ Använd detta när klienten bara kan starta ett lokalt program, eller när du k�
 
 ### Så fungerar det
 
-`obop mcp` är en MCP-server som talar JSON-RPC över standardin- och standardutmatning. En MCP-klient startar den som en underprocess. Den:
+`obop mcp` är en MCP-server som talar JSON-RPC över standardinmatning och standardutmatning. En MCP-klient startar den som en underprocess. Den:
 
 - öppnar instansens databas själv, så den måste köras på en maskin som når databasen (SQLite-fil eller PostgreSQL-URL);
 - identifierar agenten med en agenttoken;
 - listar samma verktyg, med samma scheman, som fjärrservern (båda transporterna kör en och samma kodväg): ett verktyg per kommando som token får använda, med namnet `<model>__<command>`. Det dubbla understrecket står där REST-sökvägen har ett snedstreck;
-- besvarar `tools/call` genom samma dispatcher som REST, så maskering och godkännanden gäller. Maskeringstoken är stabila så länge processen körs.
+- besvarar `tools/call` genom samma dispatcher som REST, så maskering och godkännanden gäller. Platshållarna är desamma så länge processen körs.
 
 ### Innan du börjar
 
-1. En databas för en körande instans, och binärfilen `obop` på maskinen som kör MCP-klienten (eller använd dess absoluta sökväg).
+1. En instansdatabas som är igång, och binärfilen `obop` på maskinen som kör MCP-klienten (eller använd dess absoluta sökväg).
 2. En [agenttoken](/docs/agents/tokens/) med de scope du vill ha.
 3. Databasadressen, som `OBOP_DATABASE_URL` eller `--db`. Standard är `sqlite://obop.db` i den aktuella katalogen, så ange en absolut sökväg: `sqlite:///home/me/obop.db`.
 
@@ -217,7 +218,7 @@ Kommandot som varje klient kör är:
 obop mcp --db sqlite:///home/me/obop.db --token obop_...
 ```
 
-Det läser `OBOP_TOKEN` och `OBOP_DATABASE_URL` från miljön om flaggorna saknas. Föredra miljön: då hamnar token inte i processlistor.
+Det läser `OBOP_TOKEN` och `OBOP_DATABASE_URL` från miljön om flaggorna saknas. Använd helst miljön: då hamnar token inte i processlistor.
 
 Kontrollera det för hand först. Det här skickar en `initialize`- och en `tools/list`-förfrågan och skriver ut svaren:
 
@@ -229,9 +230,9 @@ printf '%s\n' \
   | OBOP_TOKEN=obop_... OBOP_DATABASE_URL=sqlite:///home/me/obop.db obop mcp
 ```
 
-Servern svarar med den revision klienten ber om om den är någon av `2025-11-25`, `2025-06-18` och `2025-03-26`, och stöder `initialize`, `ping`, `tools/list` och `tools/call`. Verktygens argument är samma JSON som i [REST-bodyn](/docs/reference/rest-api/).
+Servern svarar med den revision som klienten begär, om den är en av `2025-11-25`, `2025-06-18` och `2025-03-26`, och stöder `initialize`, `ping`, `tools/list` och `tools/call`. Ett verktygs argument är samma JSON som i motsvarande [REST-anrop](/docs/reference/rest-api/).
 
-Kodavsnitten nedan använder `/usr/local/bin/obop` och en platshållartoken. Byt ut båda. Formaten kontrollerades mot varje klients dokumentation 2026-10-16; där något inte gick att bekräfta är det markerat.
+Kodavsnitten nedan använder `/usr/local/bin/obop` och en exempeltoken. Byt ut båda. Formaten kontrollerades mot varje klients dokumentation 2026-10-16; där något inte gick att bekräfta är det markerat.
 
 ### Claude Desktop (stdio)
 
@@ -393,7 +394,7 @@ Lägg till i `~/.gemini/settings.json`:
 
 Gemini CLI:s dokumentation säger att det ersattes av ett annat verktyg under 2026, så kontrollera den sidan för din version. Vi har inte kört obop mot det.
 
-### Valfri annan MCP-klient
+### Andra MCP-klienter
 
 obop är en vanlig stdio-server. Hur klientens fil än ser ut behöver den ett `command` (`obop`), `args` (`["mcp"]`) och två miljövariabler. Om klienten bara stöder fjärrservrar använder du fjärrservern ovan.
 
@@ -403,9 +404,9 @@ När du har anslutit ber du agenten lista sina verktyg. Du ska bara se de komman
 
 Om klienten inte visar några verktyg eller visar ett fel, gå till [Felsökning](/docs/agents/troubleshooting/).
 
-Varje modell som agenten får skapa har också ett verktyg `<model>__bulk_create`: upp till 1 000 rader i ett anrop (`rows` eller `csv`-text), som standard allt eller inget, `mode: "partial"` behåller de rätta raderna och listar de felaktiga, `dry_run: true` kontrollerar först och en `idempotency_key` gör ett nytt försök säkert. Maskning, omfång och godkännande är desamma som för `create`.
+Varje modell som agenten får skapa har också ett verktyg `<model>__bulk_create`: upp till 1 000 rader i ett anrop (`rows` eller `csv`-text), som standard allt eller inget, `mode: "partial"` behåller de rätta raderna och listar de felaktiga, `dry_run: true` kontrollerar först och en `idempotency_key` gör ett nytt försök säkert. Samma maskering, scope och godkännande gäller som för `create`. `<model>__bulk_upsert` skapar eller uppdaterar upp till 1 000 poster i ett anrop, utifrån `id` eller en unik regel i modellen, och `<model>__bulk_delete` tar bort upp till 1 000; en agent kan bara föreslå `bulk_delete`, precis som `delete`. REST-referensen visar hur anropet ser ut, under rubriken ”Update or delete many records”.
 
-En agent vars ägare är administratör ser också verktygen `user_account` (`user_account__list`, `__get`, `__add`, `__set_groups`, `__offboard`, `__disable`, `__enable`, `__bind_sso`, `__unbind_sso`, `__set_sso_only`). De som ändrar ett konto svarar alltid `approval_required`: en administratör godkänner planen, och den körs som agentens ägare, vars administratörsbehörighet kontrolleras på nytt i det ögonblicket. `__add` kräver ett lösenord som en människa valt; servern ger aldrig en agent ett genererat lösenord.
+En agent vars ägare är administratör ser också verktygen `user_account` (`user_account__list`, `__get`, `__add`, `__set_groups`, `__offboard`, `__disable`, `__enable`, `__bind_sso`, `__unbind_sso`, `__set_sso_only`). De som ändrar ett konto svarar alltid `approval_required`: en administratör godkänner planen, och den körs som agentens ägare, vars administratörsbehörighet kontrolleras på nytt i det ögonblicket. `__add` kräver ett lösenord som en person har valt; servern ger aldrig en agent ett genererat lösenord.
 
 ## Verifierat och inte verifierat
 
@@ -413,8 +414,8 @@ En agent vars ägare är administratör ser också verktygen `user_account` (`us
 | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | `obop mcp`-handskakning, `tools/list`, `tools/call`, godkännanderesultat                                     | Körda mot en riktig lokal instans.                                                   |
 | Fjärr-`/mcp`: handskakning, verktyg, maskering, godkännandeflöde, sessioner, 401, ursprungskontroll, gränser | Automatiska tester (Rust över HTTP, Playwright) mot en riktig instans.               |
-| Fjärr-`/mcp` med en riktig MCP-klient                                                                        | Inte registrerat; täcks bara av våra egna automatiska tester.                        |
-| Officiell MCP-konformitetssvit                                                                               | Inte meningsfull: den kräver en server utan autentisering och egna fixtureverktyg.   |
+| Fjärr-`/mcp` med en riktig MCP-klient                                                                        | Inget sådant test är dokumenterat; täcks bara av våra egna automatiska tester.       |
+| Officiell MCP-konformitetssvit                                                                               | Inte meningsfull: den kräver en server utan autentisering och egna testverktyg.      |
 | Fjärrkonfiguration för Claude Code, Cursor, VS Code, Windsurf, Codex CLI, Gemini CLI                         | Hämtad från varje klients dokumentation; klienterna startades inte.                  |
 | Konfigurationsformat för stdio                                                                               | Hämtade från varje klients dokumentation. Vi startade inte alla klienter.            |
 | Windsurfs filplats                                                                                           | Obekräftad, se ovan.                                                                 |

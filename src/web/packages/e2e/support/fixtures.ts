@@ -251,8 +251,8 @@ export async function open(page: Page, hash: string): Promise<void> {
 /**
  * Every visible control must have an accessible name; returns the offenders. With `strict` the name
  * is computed the way a browser does for a link or button: text inside `aria-hidden` parts does not
- * count (a row whose only words sit in a hidden pill has no name), and disclosure `summary`
- * elements are controls too.
+ * count (a row whose only words sit in a hidden pill has no name), the name of a picture does (a
+ * logo that is a link), and disclosure `summary` elements are controls too.
  */
 export async function unnamedControls(
   page: Page,
@@ -267,7 +267,10 @@ export async function unnamedControls(
       if (!strict) return el.textContent?.trim() ?? "";
       const copy = el.cloneNode(true) as HTMLElement;
       copy.querySelectorAll("[aria-hidden=true]").forEach((n) => n.remove());
-      return copy.textContent?.trim() ?? "";
+      const pictures = [...copy.querySelectorAll("img[alt], [role=img][aria-label]")].map(
+        (n) => n.getAttribute("aria-label") ?? n.getAttribute("alt") ?? "",
+      );
+      return [copy.textContent ?? "", ...pictures].join(" ").trim();
     };
     for (const el of document.querySelectorAll<HTMLElement>(sel)) {
       if (el instanceof HTMLInputElement && el.type === "hidden") continue;

@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Projets"
-description = "Projets, jalons et tâches avec responsables, échéances et flux de statuts. Un projet affiche son avancement, la part de ses tâches terminées, et le temps estimé pour celles-ci."
-summary = "Projets, jalons et tâches avec responsables, échéances et flux de statuts."
+description = "Projets, jalons et tâches avec responsables, échéances et statuts. Un projet affiche son avancement, c’est-à-dire la part de ses tâches terminées, et le temps estimé pour celles-ci."
+summary = "Projets, jalons et tâches avec responsables, échéances et statuts."
 
 [labels.fr.model.projects_project]
 name = "Projet"
@@ -22,15 +22,15 @@ description = "Nom de la personne responsable du projet"
 
 [labels.fr.model.projects_project.field.start_on]
 label = "Date de début"
-description = "Date de début prévue (YYYY-MM-DD)"
+description = "Date de début prévue (AAAA-MM-JJ)"
 
 [labels.fr.model.projects_project.field.deadline]
 label = "Échéance"
-description = "Date à laquelle le projet doit être terminé (YYYY-MM-DD)"
+description = "Date à laquelle le projet doit être terminé (AAAA-MM-JJ)"
 
 [labels.fr.model.projects_project.field.budget]
 label = "Budget"
-description = "Budget convenu pour le projet (plus petite unité monétaire, par exemple en centimes)"
+description = "Budget convenu pour le projet (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.projects_project.field.customer_id]
 label = "Client"
@@ -38,7 +38,7 @@ description = "Le client à qui le temps facturable du projet est facturé"
 
 [labels.fr.model.projects_project.field.hourly_rate]
 label = "Taux horaire"
-description = "Prix d’une heure de temps facturable lorsque le temps du projet est facturé (plus petite unité monétaire, par ex. centimes)"
+description = "Prix d’une heure de temps facturable lorsque le temps du projet est facturé (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.projects_project.field.description]
 label = "Description"
@@ -55,10 +55,10 @@ done = "Terminé"
 
 [labels.fr.model.projects_project.action.start]
 label = "Démarrer"
-description = "Fait passer un projet prévu à actif"
+description = "Fait passer un projet prévu à l’état actif"
 
 [labels.fr.model.projects_project.action.finish]
-label = "Achever"
+label = "Terminer"
 description = "Marque un projet actif comme terminé"
 done = "Projet terminé"
 
@@ -81,7 +81,7 @@ description = "Nom du jalon, par exemple Maquette validée"
 
 [labels.fr.model.projects_milestone.field.due_on]
 label = "Date d’échéance"
-description = "Date d’échéance du jalon (YYYY-MM-DD)"
+description = "Date d’échéance du jalon (AAAA-MM-JJ)"
 
 [labels.fr.model.projects_milestone.field.description]
 label = "Description"
@@ -97,13 +97,13 @@ reached = "Atteint"
 missed = "Manqué"
 
 [labels.fr.model.projects_milestone.action.reach]
-label = "Marquer atteint"
+label = "Marquer comme atteint"
 description = "Marque un jalon en attente comme atteint"
 
 [labels.fr.model.projects_milestone.action.miss]
-label = "Marquer manqué"
+label = "Marquer comme manqué"
 description = "Enregistre qu’un jalon en attente a été manqué"
-confirm = "Enregistrer ce jalon comme manqué ?"
+confirm = "Enregistrer ce jalon comme manqué ?"
 
 [labels.fr.model.projects_task]
 name = "Tâche"
@@ -137,11 +137,11 @@ high = "Haute"
 
 [labels.fr.model.projects_task.field.due_on]
 label = "Date d’échéance"
-description = "Date d’échéance de la tâche (YYYY-MM-DD)"
+description = "Date d’échéance de la tâche (AAAA-MM-JJ)"
 
 [labels.fr.model.projects_task.field.estimate_minutes]
-label = "Estimation (minutes)"
-description = "Effort prévu en minutes"
+label = "Temps estimé"
+description = "Temps prévu, en minutes"
 
 [labels.fr.model.projects_task.field.description]
 label = "Description"
@@ -159,7 +159,7 @@ cancelled = "Annulée"
 
 [labels.fr.model.projects_task.action.begin]
 label = "Commencer"
-description = "Commence à travailler sur une tâche à faire"
+description = "Commence une tâche à faire"
 
 [labels.fr.model.projects_task.action.complete]
 label = "Terminer"
@@ -168,35 +168,35 @@ description = "Marque une tâche en cours comme terminée"
 [labels.fr.model.projects_task.action.cancel]
 label = "Annuler"
 description = "Abandonne une tâche qui n’a jamais été commencée"
-confirm = "Annuler cette tâche ?"
+confirm = "Annuler cette tâche ?"
 
 [labels.fr.model.projects_project.field.estimate_minutes]
-label = "Minutes estimées"
+label = "Temps estimé"
 description = "Temps estimé, en minutes, pour toutes les tâches non annulées du projet"
 
 [labels.fr.model.projects_project.field.progress]
 label = "Avancement"
-description = "Part des tâches du projet qui sont terminées, en pourcentage ; les tâches annulées ne comptent pas"
+description = "Part des tâches du projet qui sont terminées, en pourcentage ; les tâches annulées ne comptent pas"
 
 [labels.fr.model.projects_milestone.action.reset]
-label = "Réinitialiser"
-description = "Remettre un jalon atteint en attente, par exemple s’il a été marqué par erreur"
+label = "Remettre en attente"
+description = "Remet en attente un jalon atteint, par exemple s’il a été marqué par erreur"
 
 [labels.fr.model.projects_milestone.action.reset_missed]
-label = "Réinitialiser"
-description = "Remettre un jalon manqué en attente, par exemple si sa date a changé"
+label = "Remettre en attente"
+description = "Remet en attente un jalon manqué, par exemple si sa date a changé"
 
 [labels.fr.model.projects_task.action.complete_now]
 label = "Terminer"
-description = "Marquer une tâche à faire comme terminée sans la commencer d’abord"
+description = "Marque une tâche à faire comme terminée sans la commencer d’abord"
 
 [labels.fr.model.projects_task.action.reopen]
 label = "Rouvrir"
-description = "Rouvrir une tâche terminée, de retour à faire"
+description = "Rouvre une tâche terminée, qui redevient une tâche à faire"
 
 [labels.fr.model.projects_task.action.reopen_cancelled]
 label = "Rouvrir"
-description = "Rouvrir une tâche annulée, de retour à faire"
+description = "Rouvre une tâche annulée, qui redevient une tâche à faire"
 
 [labels.fr.model.projects_task.filter.open]
 label = "Ouvertes"

@@ -730,6 +730,55 @@ fn an_agent_reads_its_own_plan_only_and_is_told_what_to_do() {
     assert!(plans::proposal_instruction(&plan).contains(&plan));
 }
 
+/// Z41 (D118): the assistant inside obop is a principal beside the agent tokens of the same person.
+/// Each has a hundred waiting requests of its own and reads only its own, and both are the person's:
+/// they see them, and an approved one runs with the groups the person holds now.
+#[test]
+fn the_assistant_of_a_person_is_apart_from_their_agent_tokens_and_as_much_theirs() {
+    let r = rig();
+    let account = account_of_boss(&r);
+    let id = r.seed();
+    let assistant = Principal::agent("boss/assistant", &[U, BOSS], &[U, BOSS]);
+    let propose = |p: &Principal| r.call(p, &format!("{M}.post"), m(&[("id", t(&id))]));
+    let mut of_a_token = String::new();
+    for _ in 0..MAX_WAITING_PER_AGENT {
+        of_a_token = r.propose_post(&id);
+    }
+    assert!(!matches!(
+        propose(&agent()),
+        Err(CallError::ApprovalRequired { .. })
+    ));
+    let Err(CallError::ApprovalRequired { plan_id }) = propose(&assistant) else {
+        panic!("the assistant has a hundred of its own");
+    };
+    for (who, other) in [(&agent(), &plan_id), (&assistant, &of_a_token)] {
+        assert_eq!(
+            answer(&r.call(who, "plan.get", m(&[("id", t(other))])).unwrap_err()),
+            not_found(),
+            "{}",
+            who.id
+        );
+    }
+    let own = r.ok(&assistant, "plan.get", m(&[("id", t(&plan_id))]));
+    assert_eq!(own["status"], "waiting");
+    let row = r.ok(&boss(), "plan.get", m(&[("id", t(&plan_id))]));
+    assert_eq!(row["proposer"], "boss/assistant");
+    assert_eq!(
+        (&row["owner"], &row["own_agent"]),
+        (&json!("boss"), &json!(true))
+    );
+    // It never does more than the person may: the command's group taken from them is gone from it too.
+    *account.lock().unwrap() = Some(vec![BOSS]);
+    let e = r
+        .call(&ann(), "plan.approve", m(&[("id", t(&plan_id))]))
+        .unwrap_err();
+    assert!(matches!(e, CallError::Forbidden(_)), "{e:?}");
+    assert_eq!(r.field(&id, "state"), t("draft"));
+    *account.lock().unwrap() = Some(vec![U, BOSS]);
+    r.ok(&ann(), "plan.approve", m(&[("id", t(&plan_id))]));
+    assert_eq!(r.field(&id, "state"), t("posted"));
+}
+
 #[test]
 fn the_owner_of_the_agent_sees_its_plan_and_the_filters_hold() {
     let r = rig();

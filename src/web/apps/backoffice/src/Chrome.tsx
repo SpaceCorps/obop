@@ -46,7 +46,7 @@ import { ApprovalsButton } from "./approvals/ApprovalsEntry.tsx";
 import { approvalsHref } from "./approvals/route.ts";
 import { notifySent } from "./approvals/sent.ts";
 import { showsApprovals, usePlanCount } from "./approvals/usePlanCount.ts";
-import { AiEntry, aiHref, useAiStatus } from "./ai/AiEntry.tsx";
+import { AI_PAGE, AiEntry, aiHref, useAiStatus } from "./ai/AiEntry.tsx";
 
 export type App = { id: string; name: string; color: string; module: ModuleMeta };
 
@@ -192,8 +192,6 @@ export function TopBar(props: {
   onSecurity: () => void;
   /** The signed-in token: the count of waiting approvals is read with it (none, none shown). */
   token?: string;
-  /** The assistant changed the instance settings (the autonomy chip): the page's copy follows. */
-  onSettings?: (s: Settings) => void;
 }) {
   const { current } = props;
   const plans = usePlanCount(props.token ?? "");
@@ -265,7 +263,7 @@ export function TopBar(props: {
         <Kbd>{shortcut("K")}</Kbd>
       </button>
       {entry && <ApprovalsButton count={entry} />}
-      {props.token && <AiEntry token={props.token} onSettings={props.onSettings} />}
+      {props.token && <AiEntry token={props.token} />}
       <div className="systray">
         <Menu
           ariaLabel={t("Account")}
@@ -416,11 +414,14 @@ const MAX_RECORDS = 30;
 /** Search fields asked per model: one request each, so the title and its number are enough. */
 const FIELDS_PER_MODEL = 2;
 
+/** The apps with a page of their own: a link to a list or a record of theirs would open only that page. */
+const NO_LISTS: ReadonlySet<string> = new Set(["customize", AI_PAGE]);
+
 /** Models whose records the palette searches: the main and configuration models of each app. */
 function searchable(apps: App[]): { app: App; model: ModelMeta; fields: string[] }[] {
   const out: { app: App; model: ModelMeta; fields: string[] }[] = [];
   for (const app of apps) {
-    if (app.id === "customize") continue;
+    if (NO_LISTS.has(app.id)) continue;
     const menu = appMenu(app.module);
     for (const model of [...menu.main, ...menu.configuration]) {
       const fields = searchFieldsOf(model).slice(0, FIELDS_PER_MODEL);
@@ -614,7 +615,7 @@ export function Palette({
     // Apps, lists, new records and the places in Customize.
     const all: Hit[] = [];
     for (const a of apps) {
-      if (a.id === "customize") continue;
+      if (NO_LISTS.has(a.id)) continue;
       if (onLauncher(a))
         all.push({ key: `app-${a.id}`, title: a.name, hint: t("App"), to: appHref(a), app: a });
       const menu = appMenu(a.module);

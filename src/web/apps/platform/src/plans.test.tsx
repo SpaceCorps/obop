@@ -8,8 +8,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
-import type { Instance, Plan } from "./api.ts";
+import type { Instance } from "./api.ts";
 import { Allowance } from "./App.tsx";
+import { plansOfServer } from "./plans.rust.ts";
 import { PlanPicker } from "./plans.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,42 +21,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const read = (lang: string): Record<string, string> =>
   JSON.parse(readFileSync(resolve(here, "../locales", lang, "messages.json"), "utf8"));
 
-/** The three plans as `GET /api/platform/plans` sends them (crates/kernel/obop-platform/src/plans.rs). */
-const PLANS: Plan[] = [
-  {
-    id: "solo",
-    name: "Solo",
-    price_eur: 19,
-    currency: "EUR",
-    instances: 1,
-    ai_cap_usd: 4,
-    approx_tokens: 20_000_000,
-    models: ["claude-haiku-5-5"],
-    rpm: 30,
-  },
-  {
-    id: "team",
-    name: "Team",
-    price_eur: 49,
-    currency: "EUR",
-    instances: 1,
-    ai_cap_usd: 12,
-    approx_tokens: 65_000_000,
-    models: ["claude-haiku-5-5", "claude-sonnet-5-5"],
-    rpm: 60,
-  },
-  {
-    id: "business",
-    name: "Business",
-    price_eur: 129,
-    currency: "EUR",
-    instances: 3,
-    ai_cap_usd: 35,
-    approx_tokens: 190_000_000,
-    models: ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
-    rpm: 120,
-  },
-];
+/** The three plans as `GET /api/platform/plans` sends them. */
+const PLANS = plansOfServer();
 
 let container: HTMLDivElement;
 let root: Root;
@@ -86,6 +53,17 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+});
+
+describe("the name and the price of a card", () => {
+  it("are those of the control plane's own table, in its currency", async () => {
+    await show();
+    expect(PLANS.map((p) => p.id)).toEqual(["solo", "team", "business"]);
+    const said = (name: string) => card(name).querySelector(".plan-price")?.textContent;
+    expect(said("Solo")).toBe("€19 a month");
+    expect(said("Team")).toBe("€49 a month");
+    expect(said("Business")).toBe("€129 a month");
+  });
 });
 
 describe("what a card says about instances", () => {
@@ -123,11 +101,14 @@ describe("what a card says about instances", () => {
 // The proxy meters money, so the sign-up app says money. A token count is the allowance at the price
 // of one model, true for that model only (audit SGN5).
 describe("the AI allowance is shown in dollars, not in tokens", () => {
-  it("says the cap per 30 days on every card and that tokens depend on the model", async () => {
+  it("says the cap a month on every card, when it starts again, and that tokens depend on the model", async () => {
     await show();
-    expect(items("Solo")[1]).toBe("AI allowance: $4 per 30 days");
-    expect(items("Team")[1]).toBe("AI allowance: $12 per 30 days");
-    expect(items("Business")[1]).toBe("AI allowance: $35 per 30 days");
+    expect(items("Solo")[1]).toBe("AI allowance: $4 a month");
+    expect(items("Team")[1]).toBe("AI allowance: $12 a month");
+    expect(items("Business")[1]).toBe("AI allowance: $35 a month");
+    expect(container.textContent).toContain(
+      "The AI allowance starts again on the first of each month.",
+    );
     for (const name of ["Solo", "Team", "Business"])
       expect(card(name).textContent, name).not.toMatch(/token|million|Mio/i);
     expect(container.textContent).toContain(
@@ -141,7 +122,7 @@ describe("the AI allowance is shown in dollars, not in tokens", () => {
     await show();
     // Intl in German: "19 €" and "4 $", with a no-break space.
     expect(card("Solo").textContent).toMatch(/19\s€/);
-    expect(items("Solo")[1]).toMatch(/^KI-Kontingent: 4\s\$ pro 30 Tage$/);
+    expect(items("Solo")[1]).toMatch(/^KI-Kontingent: 4\s\$ im Monat$/);
     expect(container.textContent).toContain("hängt vom Modell ab");
   });
 
@@ -176,7 +157,7 @@ describe("the AI allowance is shown in dollars, not in tokens", () => {
       approx_tokens_cap: 22_222_222,
       resets_at: null,
     });
-    expect(text).toBe("$0.37 of $4 AI allowance used in this 30-day period");
+    expect(text).toBe("$0.37 of $4 of this month's AI allowance used");
     expect(bar?.getAttribute("aria-valuenow")).toBe("9");
     expect(bar?.getAttribute("aria-valuetext")).toBe(text);
     expect(text).not.toMatch(/token/i);
@@ -190,7 +171,7 @@ describe("the AI allowance is shown in dollars, not in tokens", () => {
       approx_tokens_cap: 22_222_222,
       resets_at: null,
     });
-    expect(text).toBe("$4 of $4 AI allowance used in this 30-day period");
+    expect(text).toBe("$4 of $4 of this month's AI allowance used");
     expect(bar?.getAttribute("aria-valuenow")).toBe("100");
   });
 

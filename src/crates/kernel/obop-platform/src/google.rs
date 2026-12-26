@@ -19,6 +19,11 @@
 //!    the second factor the account has, as a password sign-in does. A session never travels in an
 //!    address.
 //!
+//! The same round trip proves that the person at a signed-in session is still there, for what cannot
+//! be taken back (`account_end`): [`Platform::google_confirm_start`] begins it, no account is made
+//! on the way, and the code it ends in is good for ten minutes, for that and not for a sign-in
+//! ([`Platform::google_confirmed`]).
+//!
 //! What is asked of Google is `openid email`: the identity (`sub`) and the address, nothing else.
 //! No name, picture or contacts are requested, no access token is used or kept and no refresh
 //! token is asked for.
@@ -50,7 +55,7 @@ use obop_auth::{ExternalError, account_name_ok};
 use obop_commands::{LoginOutcome, MfaError};
 use obop_connectors::net::{Client, ClientConfig, Request};
 use obop_http::platform_google::{
-    CODE_SECS, FLOW_SECS, GoogleBack, GoogleReturn, GoogleStart, GoogleStartError,
+    CODE_SECS, CONFIRM_SECS, FLOW_SECS, GoogleBack, GoogleReturn, GoogleStart, GoogleStartError,
 };
 use obop_keys::{hex, random};
 use serde_json::{Value as J, json};
@@ -613,6 +618,16 @@ impl Platform {
 
     /// Begin a sign-in for the client at `client`.
     pub fn google_start(&self, client: &str) -> Result<GoogleStart, GoogleStartError> {
+        self.google_begin(client, false)
+    }
+
+    /// Send a person who is signed in to Google once more, to prove who they are before something
+    /// that cannot be taken back.
+    pub fn google_confirm_start(&self, client: &str) -> Result<GoogleStart, GoogleStartError> {
+        self.google_begin(client, true)
+    }
+
+    fn google_begin(&self, client: &str, confirm: bool) -> Result<GoogleStart, GoogleStartError> {
         let g = self.google().ok_or(GoogleStartError::NotOffered)?;
         if let Some(key) = self.google_limit_key("start", client)
             && let Err(wait) = obop_storage::limit::hit(&*self.backend, &key, STARTS, WINDOW_MS)
@@ -628,6 +643,7 @@ impl Platform {
             "nonce": nonce,
             "verifier": verifier,
             "binder": tag("binder", &binder),
+            "confirm": confirm,
             "exp": self.clock() + FLOW_SECS,
         });
         self.backend
@@ -647,7 +663,7 @@ impl Platform {
     /// The browser came back from Google. See the module description. The answer is a one-time
     /// code, or the word the sign-up app shows a sentence for.
     pub fn google_back(&self, client: &str, q: &GoogleReturn, binder: &str) -> GoogleBack {
-        use GoogleBack::{Code, Failed};
+        use GoogleBack::{Code, Confirmed, Failed};
         let Some(g) = self.google() else {
             return Failed("unavailable");
         };
@@ -705,7 +721,19 @@ impl Platform {
             }
             Err(Fate::Unavailable) => return Failed("unavailable"),
         };
-        let (user, created) = match self.google_account(&who, client) {
+        let confirm = flow["confirm"].as_bool() == Some(true);
+        let found = if confirm {
+            // Who has an account is asked, and nobody is given one: a person who picks another
+            // Google account is told so.
+            match self.auth.external_account(PROVIDER, &who.subject) {
+                Ok(Some(user)) => Ok((user, false)),
+                Ok(None) => Err(("not_yours", "")),
+                Err(_) => Err(("unavailable", "")),
+            }
+        } else {
+            self.google_account(&who, client)
+        };
+        let (user, created) = match found {
             Ok(found) => found,
             Err((word, why)) => {
                 if !why.is_empty() {
@@ -725,25 +753,23 @@ impl Platform {
             return Failed("unavailable");
         };
         let code = hex(&random::<32>());
+        let life = if confirm { CONFIRM_SECS } else { CODE_SECS };
         let row = json!({
             "user": user,
             "subject": who.subject,
             "epoch": epoch,
             "binder": tag("binder", binder),
-            "exp": self.clock() + CODE_SECS,
+            "confirm": confirm,
+            "exp": self.clock() + life,
         });
         if self
             .backend
-            .kv_put(
-                &row_key(CODE, &code),
-                &row.to_string(),
-                Some(CODE_SECS * 1000),
-            )
+            .kv_put(&row_key(CODE, &code), &row.to_string(), Some(life * 1000))
             .is_err()
         {
             return Failed("unavailable");
         }
-        Code(code)
+        if confirm { Confirmed(code) } else { Code(code) }
     }
 
     /// The control-plane account of a Google identity, and whether this call made it. The error
@@ -816,15 +842,15 @@ impl Platform {
         })
     }
 
-    /// Spend the one-time code the sign-up app was sent, with the cookie of the browser that
-    /// signed in. The answer is that of a password sign-in: a session, or the demand for the
-    /// second factor of the account.
-    pub fn google_exchange(
+    /// Take the row of a one-time code, with the cookie of the browser that came back with it, for
+    /// what it was made for: a sign-in, or the proof that somebody is still there (`confirm`).
+    fn google_spend(
         &self,
         client: &str,
         code: &str,
         binder: &str,
-    ) -> Result<LoginOutcome, MfaError> {
+        confirm: bool,
+    ) -> Result<J, MfaError> {
         if self.google().is_none() {
             return Err(MfaError::NotFound);
         }
@@ -843,6 +869,50 @@ impl Platform {
             );
             return Err(MfaError::Expired);
         }
+        if (row["confirm"].as_bool() == Some(true)) != confirm {
+            return Err(MfaError::Expired);
+        }
+        Ok(row)
+    }
+
+    /// Whether the person of the account `name` was at Google a moment ago and came back to this
+    /// browser with `code`. Another Google account's is said to be that; one of this account whose
+    /// credentials or binding changed since has expired.
+    pub(crate) fn google_confirmed(
+        &self,
+        client: &str,
+        code: &str,
+        binder: &str,
+        name: &str,
+    ) -> Result<(), MfaError> {
+        let row = self.google_spend(client, code, binder, true)?;
+        if row["user"].as_str() != Some(name) {
+            return Err(MfaError::Invalid(crate::account_end::OTHER_GOOGLE.into()));
+        }
+        let bound = self
+            .auth
+            .external_account(PROVIDER, row["subject"].as_str().unwrap_or(""))
+            .map_err(MfaError::Unavailable)?;
+        let epoch = self
+            .auth
+            .credential_epoch(name)
+            .map_err(MfaError::Unavailable)?;
+        if bound.as_deref() != Some(name) || row["epoch"].as_str() != epoch.as_deref() {
+            return Err(MfaError::Expired);
+        }
+        Ok(())
+    }
+
+    /// Spend the one-time code the sign-up app was sent, with the cookie of the browser that
+    /// signed in. The answer is that of a password sign-in: a session, or the demand for the
+    /// second factor of the account.
+    pub fn google_exchange(
+        &self,
+        client: &str,
+        code: &str,
+        binder: &str,
+    ) -> Result<LoginOutcome, MfaError> {
+        let row = self.google_spend(client, code, binder, false)?;
         let (Some(user), Some(subject)) = (row["user"].as_str(), row["subject"].as_str()) else {
             return Err(MfaError::Expired);
         };

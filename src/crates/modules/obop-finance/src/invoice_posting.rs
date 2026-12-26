@@ -103,7 +103,7 @@ pub fn module() -> Module {
                     ),
                     f(
                         "vat_account",
-                        "Input, optional: the id or code of the VAT account; default is the booking settings, else the tax's tax_account_id",
+                        "Input, optional: the id or code of the VAT account; default is the booking settings for their own tax, else the tax's tax_account_id",
                     ),
                     f(
                         "date",
@@ -114,7 +114,18 @@ pub fn module() -> Module {
                     f("move_id", "Link and answer: the draft move id"),
                     f("booked", "Answer of get: whether the invoice has a journal entry")
                         .kind(FieldKind::Bool),
-                    f("move_state", "Answer of get: the state of the move"),
+                    f(
+                        "move_state",
+                        "Answer of get: the state of the move, `missing` when it was deleted",
+                    ),
+                    f(
+                        "credit_of",
+                        "Answer of get, for a credit note: the id of the invoice it credits; its entry is the one made with the credit",
+                    ),
+                    f(
+                        "paid_by",
+                        "Answer of get, not booked: the bank transaction whose booking paid the invoice to another account than a receivable",
+                    ),
                     f("move_number", "Answer of get: the number of the move once it is posted"),
                     f("ok", "Answer: whether the move was built").kind(FieldKind::Bool),
                     f("written", "Answer: whether the move was created").kind(FieldKind::Bool),
@@ -135,7 +146,7 @@ pub fn module() -> Module {
                     ),
                     CommandDef::new(
                         "get",
-                        "The journal entry of an invoice (invoice: its id or number): booked, and when it is booked move_id, move_state and move_number",
+                        "The journal entry of an invoice (invoice: its id or number): booked, and move_id, move_state and move_number of its entry, also of one that no longer stands (cancelled, deleted, or reversed and offset); paid_by names a bank booking that paid it past the ledger",
                         GROUP,
                     ),
                 ],
@@ -284,26 +295,24 @@ pub fn vat_within(gross: i64, rate_bp: i64) -> Result<i64, String> {
 }
 
 /// The revenue credit of each line: its amount, or with a price-included tax its part of `net`
-/// in proportion to its amount (the last line with an amount takes the rounding).
+/// in proportion to its amount. Each part is rounded down, and the minor units that are left go
+/// one each to the lines with the largest remainders (the earlier line first among equals), so
+/// that no line is off by a whole minor unit and the parts add up to `net`. `total` is positive.
 fn share(lines: &[(String, i64)], total: i64, net: i64) -> Vec<i64> {
     if net == total {
         return lines.iter().map(|(_, v)| *v).collect();
     }
-    let last = lines.iter().rposition(|(_, v)| *v != 0);
-    let mut left = net;
-    lines
-        .iter()
-        .enumerate()
-        .map(|(n, (_, v))| {
-            let part = if Some(n) == last {
-                left
-            } else {
-                (*v as i128 * net as i128 / total as i128) as i64
-            };
-            left -= part;
-            part
-        })
-        .collect()
+    let total = i128::from(total);
+    let exact = lines.iter().map(|(_, v)| i128::from(*v) * i128::from(net));
+    let mut parts: Vec<i64> = exact.clone().map(|x| x.div_euclid(total) as i64).collect();
+    let mut order: Vec<(i128, usize)> = exact.map(|x| x.rem_euclid(total)).zip(0..).collect();
+    order.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    // The parts rounded down miss `net` by less than one unit a line.
+    let left = net - parts.iter().sum::<i64>();
+    for (_, n) in order.into_iter().take(usize::try_from(left).unwrap_or(0)) {
+        parts[n] += 1;
+    }
+    parts
 }
 
 fn list(b: &dyn Backend, m: &str) -> Result<Vec<(String, Fields)>, String> {
@@ -319,16 +328,91 @@ fn invoice_of(b: &dyn Backend, key: &str) -> Result<(String, Fields), String> {
     pick(&list(b, "invoice")?, "invoice", key, &["number"])
 }
 
-/// The link row of an invoice, if it has one.
-fn link_of(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
+/// The link row of an invoice, whether its entry still stands or not. Its id is the invoice's.
+fn link_row(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
     Ok(list(b, MODEL)?
         .into_iter()
         .find(|(_, f)| text(f, "invoice_id") == iid))
 }
 
+/// The link of an invoice that is booked: the one whose entry still stands.
+pub(crate) fn link_of(b: &dyn Backend, iid: &str) -> Result<Option<(String, Fields)>, String> {
+    match link_row(b, iid)? {
+        Some(link) if entry_stands(b, &text(&link.1, "move_id"))? => Ok(Some(link)),
+        _ => Ok(None),
+    }
+}
+
+/// Whether the entry `mid` still stands in the books: a draft or posted one, or a reversed one
+/// whose opposite entry is not posted yet (that draft may never be posted). A cancelled or
+/// deleted entry, and a reversed one that is offset, books nothing: what it booked can be booked
+/// again.
+pub(crate) fn entry_stands(b: &dyn Backend, mid: &str) -> Result<bool, String> {
+    let Some(m) = b.get("accounting_move", mid).map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    Ok(match text(&m, "state").as_str() {
+        "cancelled" => false,
+        "reversed" => !offset(b, &m)?,
+        _ => true,
+    })
+}
+
+/// Whether the opposite of a reversed entry is posted: the entry `accounting_move.reverse` made
+/// in the same journal, which names the reversed one by its number.
+fn offset(b: &dyn Backend, reversed: &Fields) -> Result<bool, String> {
+    let number = text(reversed, "number");
+    if number.is_empty() {
+        return Ok(false);
+    }
+    Ok(b.find("accounting_move", "reference", &J::from(number))
+        .map_err(|e| e.to_string())?
+        .iter()
+        .any(|(_, o)| {
+            text(o, "state") == "posted" && text(o, "journal_id") == text(reversed, "journal_id")
+        }))
+}
+
+/// The bank transaction whose booking paid this invoice without its receivable: the payment went
+/// to another account, such as revenue, so booking the invoice now would count the sale twice.
+fn paid_elsewhere(b: &dyn Backend, iid: &str, receivable: &str) -> Result<Option<String>, String> {
+    let rows = b.list("bank_matching").unwrap_or_default();
+    for (_, row) in rows.iter().filter(|(_, r)| text(r, "invoice_id") == iid) {
+        let mid = text(row, "move_id");
+        if !entry_stands(b, &mid)? {
+            continue;
+        }
+        // The counter side of money in: the credit of the bank booking.
+        let counter = b
+            .find("accounting_move_line", "move_id", &J::from(mid.as_str()))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .find(|(_, l)| l.get("credit").and_then(J::as_i64).unwrap_or(0) > 0)
+            .map(|(_, l)| text(&l, "account_id"))
+            .unwrap_or_default();
+        let is_receivable = counter == receivable
+            || b.get("accounting_account", &counter)
+                .map_err(|e| e.to_string())?
+                .is_some_and(|a| text(&a, "account_type") == "asset_receivable");
+        if !is_receivable {
+            return Ok(Some(text(row, "bank_line_id")));
+        }
+    }
+    Ok(None)
+}
+
+/// The currency of an invoice or a journal when it is not the one of the books. The ledger is
+/// kept in the one instance currency (D95, `home`) and nothing is converted, so an amount in
+/// another currency would be booked, reported and paid as if it were in it. `None` for a record
+/// without a currency of its own.
+pub(crate) fn foreign(record: &Fields, home: &str) -> Option<String> {
+    let c = text(record, "currency");
+    (!c.is_empty() && c != home).then_some(c)
+}
+
 /// Build the plan. Reads only; every refusal is in words. `posted` is the state the invoice must
-/// be in (`draft` while the post that books it is being planned).
-fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, String> {
+/// be in (`draft` while the post that books it is being planned); `home` is the instance currency.
+fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result<Planned, String> {
     let (iid, inv) = invoice_of(b, &i.invoice)?;
     let state = text(&inv, "state");
     if state != state_needed {
@@ -336,10 +420,21 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
             "the invoice is {state}; only a posted invoice (one with a number) is booked"
         ));
     }
-    if link_of(b, &iid)?.is_some() {
+    if crate::invoice_credit::link_of_note(b, &iid)?.is_some() {
         return Err(
-            "this invoice already has a move; one invoice gets one (nothing was written)".into(),
+            "this invoice is a credit note: its entry comes with the credit and is not booked on its own (nothing was written)".into(),
         );
+    }
+    if let Some((_, link)) = link_of(b, &iid)? {
+        let reversed = b
+            .get("accounting_move", &text(&link, "move_id"))
+            .map_err(|e| e.to_string())?
+            .is_some_and(|m| text(&m, "state") == "reversed");
+        return Err(if reversed {
+            "the invoice's entry was reversed and its opposite entry is not posted yet; post it, then book the invoice again (nothing was written)".into()
+        } else {
+            "this invoice already has a move; one invoice gets one (nothing was written)".into()
+        });
     }
     let date = if i.date.is_empty() {
         text(&inv, "issue_date")
@@ -363,6 +458,17 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
             text(&journal, "code")
         ));
     }
+    if let Some(c) = foreign(&inv, home) {
+        return Err(format!(
+            "the invoice is in {c} and the books are kept in {home}; amounts are not converted, so book it by hand in {home}"
+        ));
+    }
+    if let Some(c) = foreign(&journal, home) {
+        return Err(format!(
+            "the journal {} is in {c} and the books are kept in {home}; choose a journal without a currency",
+            text(&journal, "code")
+        ));
+    }
     let accounts = list(b, "accounting_account")?;
     let (rec_id, rec) = pick(
         &accounts,
@@ -371,6 +477,11 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
         &["code"],
     )?;
     let (rev_id, rev) = pick(&accounts, "revenue_account", &i.revenue_account, &["code"])?;
+    if paid_elsewhere(b, &iid, &rec_id)?.is_some() {
+        return Err(
+            "the payment of this invoice was booked to another account without a journal entry for the invoice; undo that booking first (Match transactions), or the sale counts twice (nothing was written)".into(),
+        );
+    }
     let (tax_id, tax) = pick(&list(b, "accounting_tax")?, "tax", &i.tax, &["name"])?;
     let rate = tax
         .get("rate_bp")
@@ -431,11 +542,8 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
         };
         lines_in.push((text(&f, "description"), amt));
     }
-    if lines_in.iter().any(|(_, v)| *v < 0) {
-        return Err(
-            "an invoice line has a negative amount; credit notes are not booked here".into(),
-        );
-    }
+    // A line with a negative amount, such as a discount, is booked on the other side of the
+    // revenue account; the invoice as a whole has to be for a positive amount.
     let total = lines_in
         .iter()
         .try_fold(0i64, |a, (_, v)| a.checked_add(*v))
@@ -482,8 +590,8 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
             } else {
                 d.clone()
             },
-            debit: 0,
-            credit: v,
+            debit: v.min(0).checked_neg().ok_or("a line amount overflows")?,
+            credit: v.max(0),
             tax_id: Some(tax_id.clone()),
             due_on: None,
         });
@@ -500,12 +608,6 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
         });
     }
     let mut notes = vec!["UNVERIFIED: nothing is checked against Swedish invoice rules or the VAT act; the move is a draft and posting needs accounting.approver".into()];
-    let cur = text(&inv, "currency");
-    if !cur.is_empty() {
-        notes.push(format!(
-            "the invoice currency {cur} is not converted or compared with the ledger currency"
-        ));
-    }
     let coded = b
         .list("accounting_se_vat_code")
         .map(|v| v.iter().any(|(_, f)| text(f, "tax_id") == tax_id))
@@ -527,17 +629,22 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str) -> Result<Planned, St
     })
 }
 
+/// The periods of the books and the fiscal years: an entry dated in a closed one is locked.
+pub(crate) const PERIOD_MODEL: &str = "accounting_period";
+const YEAR_MODEL: &str = "accounting_fiscal_year";
+
 /// The name of the closed accounting period that holds `date`, if any.
-fn closed_period(b: &dyn Backend, date: &str) -> Option<String> {
-    let periods = b.list("accounting_period").ok()?;
-    periods
-        .iter()
-        .find(|(_, p)| {
-            text(p, "state") == "closed"
-                && text(p, "start_on").as_str() <= date
-                && date <= text(p, "end_on").as_str()
-        })
-        .map(|(_, p)| text(p, "name"))
+pub(crate) fn closed_period(b: &dyn Backend, date: &str) -> Option<String> {
+    [PERIOD_MODEL, YEAR_MODEL].into_iter().find_map(|model| {
+        let rows = b.list(model).ok()?;
+        rows.iter()
+            .find(|(_, p)| {
+                text(p, "state") == "closed"
+                    && text(p, "start_on").as_str() <= date
+                    && date <= text(p, "end_on").as_str()
+            })
+            .map(|(_, p)| text(p, "name"))
+    })
 }
 
 /// The cause of a refused booking in words for a person, when the create checks refused a
@@ -571,7 +678,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
     // (the noun with its article, "is inactive", "cannot be used here"), machine-drafted.
     let (noun, off, not_here) = match (lang.unwrap_or("en"), field) {
         ("de", "tax_id") => (
-            "der Steuersatz",
+            "die Steuer",
             "ist nicht aktiv",
             "kann hier nicht verwendet werden",
         ),
@@ -581,7 +688,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
             "kann hier nicht verwendet werden",
         ),
         ("de", "partner_id") => (
-            "der Partner",
+            "der Kunde",
             "ist nicht aktiv",
             "kann hier nicht verwendet werden",
         ),
@@ -592,11 +699,7 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         ),
         ("fr", "tax_id") => ("la taxe", "est inactive", "ne peut pas être utilisée ici"),
         ("fr", "account_id") => ("le compte", "est inactif", "ne peut pas être utilisé ici"),
-        ("fr", "partner_id") => (
-            "le partenaire",
-            "est inactif",
-            "ne peut pas être utilisé ici",
-        ),
+        ("fr", "partner_id") => ("le client", "est inactif", "ne peut pas être utilisé ici"),
         ("fr", "journal_id") => ("le journal", "est inactif", "ne peut pas être utilisé ici"),
         ("pl", "tax_id") => ("stawka podatku", "jest nieaktywna", "nie może być tu użyta"),
         ("pl", "account_id") => ("konto", "jest nieaktywne", "nie może być tu użyte"),
@@ -604,15 +707,15 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         ("pl", "journal_id") => ("dziennik", "jest nieaktywny", "nie może być tu użyty"),
         ("fi", "tax_id") => ("vero", "ei ole käytössä", "ei kelpaa tähän"),
         ("fi", "account_id") => ("tili", "ei ole käytössä", "ei kelpaa tähän"),
-        ("fi", "partner_id") => ("kumppani", "ei ole käytössä", "ei kelpaa tähän"),
+        ("fi", "partner_id") => ("asiakas", "ei ole käytössä", "ei kelpaa tähän"),
         ("fi", "journal_id") => ("päiväkirja", "ei ole käytössä", "ei kelpaa tähän"),
-        ("sv", "tax_id") => ("skattesatsen", "är inte aktiv", "kan inte användas här"),
+        ("sv", "tax_id") => ("momssatsen", "är inte aktiv", "kan inte användas här"),
         ("sv", "account_id") => ("kontot", "är inte aktivt", "kan inte användas här"),
-        ("sv", "partner_id") => ("partnern", "är inte aktiv", "kan inte användas här"),
+        ("sv", "partner_id") => ("kunden", "är inte aktiv", "kan inte användas här"),
         ("sv", "journal_id") => ("journalen", "är inte aktiv", "kan inte användas här"),
         ("es", "tax_id") => ("el impuesto", "está inactivo", "no se puede usar aquí"),
         ("es", "account_id") => ("la cuenta", "está inactiva", "no se puede usar aquí"),
-        ("es", "partner_id") => ("el contacto", "está inactivo", "no se puede usar aquí"),
+        ("es", "partner_id") => ("el cliente", "está inactivo", "no se puede usar aquí"),
         ("es", "journal_id") => ("el diario", "está inactivo", "no se puede usar aquí"),
         (_, "tax_id") => ("the booking tax", "is inactive", "cannot be used here"),
         (_, "account_id") => ("the account", "is inactive", "cannot be used here"),
@@ -621,8 +724,9 @@ pub fn person_cause(b: &dyn Backend, lang: Option<&str>, why: &str) -> Option<St
         _ => return None,
     };
     let quoted = match lang {
-        Some("de") | Some("pl") => format!("„{name}“"),
-        Some("fr") => format!("« {name} »"),
+        Some("de") => format!("„{name}“"),
+        Some("pl") => format!("„{name}”"),
+        Some("fr") => format!("« {name} »"),
         Some("fi") | Some("sv") => format!("”{name}”"),
         Some("es") => format!("«{name}»"),
         _ => format!("“{name}”"),
@@ -641,22 +745,22 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
     if let Some((date, period)) = closed {
         return match lang {
             Some("de") => format!(
-                "Die Rechnung wurde nicht gebucht: ihr Rechnungsdatum {date} liegt in der abgeschlossenen Periode {period}. Wählen Sie ein Rechnungsdatum in einer offenen Periode."
+                "Die Rechnung wurde nicht gebucht: Das Rechnungsdatum {date} liegt in der abgeschlossenen Periode {period}. Wählen Sie ein Rechnungsdatum in einer offenen Periode."
             ),
             Some("fr") => format!(
-                "La facture n'a pas été validée : sa date {date} se trouve dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
+                "La facture n’a pas été validée : sa date de facture, {date}, tombe dans la période clôturée {period}. Choisissez une date de facture dans une période ouverte."
             ),
             Some("pl") => format!(
-                "Faktura nie została zatwierdzona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia w otwartym okresie."
+                "Faktura nie została wystawiona: jej data {date} przypada w zamkniętym okresie {period}. Wybierz datę wystawienia z otwartego okresu."
             ),
             Some("fi") => format!(
-                "Laskua ei kirjattu: sen päivä {date} on suljetulla kaudella {period}. Valitse laskun päiväksi avoimen kauden päivä."
+                "Laskua ei kirjattu: sen laskupäivä {date} kuuluu suljettuun kauteen {period}. Valitse laskupäivä avoimelta kaudelta."
             ),
             Some("sv") => format!(
-                "Fakturan bokfördes inte: dess fakturadatum {date} ligger i den stängda perioden {period}. Välj ett fakturadatum i en öppen period."
+                "Fakturan utfärdades inte: fakturadatumet {date} ligger i den stängda perioden {period}. Välj ett fakturadatum i en öppen period."
             ),
             Some("es") => format!(
-                "La factura no se ha contabilizado: su fecha {date} está en el período cerrado {period}. Elija una fecha de factura en un período abierto."
+                "La factura no se ha contabilizado: su fecha {date} está en el periodo cerrado {period}. Elige una fecha de factura en un periodo abierto."
             ),
             _ => format!(
                 "The invoice was not posted: its issue date {date} is in the closed period {period}. Choose an issue date in an open period."
@@ -665,25 +769,90 @@ pub fn post_refusal(lang: Option<&str>, closed: Option<(&str, &str)>, why: &str)
     }
     match lang {
         Some("de") => format!(
-            "Die Rechnung wurde nicht gebucht, weil ihr Buchungssatz nicht erstellt werden kann: {why}. Korrigieren Sie die Buchungseinstellungen der Rechnungen oder schalten Sie die automatische Buchung aus."
+            "Die Rechnung wurde nicht gebucht, weil die zugehörige Buchung im Hauptbuch nicht erstellt werden kann: {why}. Korrigieren Sie die Einstellungen der Rechnungsübernahme oder schalten Sie die automatische Übernahme aus."
         ),
         Some("fr") => format!(
-            "La facture n'a pas été validée, car son écriture ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."
+            "La facture n’a pas été validée, car son écriture comptable ne peut pas être passée : {why}. Corrigez les paramètres de comptabilisation des factures ou désactivez la comptabilisation automatique."
         ),
         Some("pl") => format!(
-            "Faktura nie została zatwierdzona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."
+            "Faktura nie została wystawiona, ponieważ nie można zaksięgować jej zapisu: {why}. Popraw ustawienia księgowania faktur albo wyłącz automatyczne księgowanie."
         ),
         Some("fi") => format!(
-            "Laskua ei kirjattu, koska sen vientiä ei voi tehdä: {why}. Korjaa laskujen kirjausasetukset tai poista automaattinen kirjaus käytöstä."
+            "Laskua ei kirjattu, koska sen tositetta ei voi laatia: {why}. Korjaa laskujen kirjausasetukset tai poista automaattinen kirjaus käytöstä."
         ),
         Some("sv") => format!(
-            "Fakturan bokfördes inte, eftersom dess verifikation inte kan skapas: {why}. Rätta bokföringsinställningarna för fakturor eller stäng av den automatiska bokföringen."
+            "Fakturan utfärdades inte, eftersom dess verifikation inte kan bokföras: {why}. Rätta bokföringsinställningarna för fakturor eller stäng av den automatiska bokföringen."
         ),
         Some("es") => format!(
-            "La factura no se ha contabilizado porque no se puede crear su asiento: {why}. Corrija los ajustes de contabilización de facturas o desactive la contabilización automática."
+            "La factura no se ha contabilizado porque no se puede crear su asiento: {why}. Corrige los ajustes del registro contable de las facturas o desactiva el registro automático."
         ),
         _ => format!(
             "The invoice was not posted, because its journal entry cannot be booked: {why}. Fix the booking settings of invoices or turn automatic booking off."
+        ),
+    }
+}
+
+/// Which currency refuses the booking: the invoice's (`None`) or the booking journal's (with
+/// its code), and that currency.
+fn currency_cause(b: &dyn Backend, i: &Input, home: &str) -> Option<(Option<String>, String)> {
+    let (_, inv) = invoice_of(b, &i.invoice).ok()?;
+    if let Some(c) = foreign(&inv, home) {
+        return Some((None, c));
+    }
+    let journals = list(b, "accounting_journal").ok()?;
+    let (_, journal) = pick(&journals, "journal", &i.journal, &["code", "name"]).ok()?;
+    foreign(&journal, home).map(|c| (Some(text(&journal, "code")), c))
+}
+
+/// Why a post was refused for the currency of the invoice or of the booking journal (`journal`
+/// is its code), in the person's language (machine-drafted).
+pub fn currency_refusal(lang: Option<&str>, journal: Option<&str>, c: &str, home: &str) -> String {
+    let Some(code) = journal else {
+        return match lang {
+            Some("de") => format!(
+                "Die Rechnung wurde nicht gebucht: Sie lautet auf {c}, die Bücher werden aber in {home} geführt, und Beträge werden nicht umgerechnet. Schalten Sie die automatische Übernahme der Rechnungen aus und buchen Sie den Betrag in {home} von Hand."
+            ),
+            Some("fr") => format!(
+                "La facture n’a pas été validée : elle est en {c} alors que la comptabilité est tenue en {home}, et les montants ne sont pas convertis. Désactivez la comptabilisation automatique des factures et passez le montant en {home} à la main."
+            ),
+            Some("pl") => format!(
+                "Faktura nie została wystawiona: jest w {c}, a księgi są prowadzone w {home}, i kwoty nie są przeliczane. Wyłącz automatyczne księgowanie faktur i zaksięguj kwotę w {home} ręcznie."
+            ),
+            Some("fi") => format!(
+                "Laskua ei kirjattu: se on valuutassa {c}, mutta kirjanpitoa pidetään valuutassa {home}, eikä summia muunneta. Poista laskujen automaattinen kirjaus käytöstä ja kirjaa summa valuutassa {home} käsin."
+            ),
+            Some("sv") => format!(
+                "Fakturan utfärdades inte: den är i {c} men bokföringen förs i {home}, och belopp räknas inte om. Stäng av den automatiska bokföringen av fakturor och bokför beloppet i {home} för hand."
+            ),
+            Some("es") => format!(
+                "La factura no se ha contabilizado: está en {c} y la contabilidad se lleva en {home}, y los importes no se convierten. Desactiva el registro automático de facturas y contabiliza el importe en {home} a mano."
+            ),
+            _ => format!(
+                "The invoice was not posted: it is in {c} and the books are kept in {home}, and amounts are not converted. Turn off automatic booking of invoices and book the amount in {home} by hand."
+            ),
+        };
+    };
+    match lang {
+        Some("de") => format!(
+            "Die Rechnung wurde nicht gebucht: Das Buchungsjournal {code} ist in {c}, die Bücher werden aber in {home} geführt. Wählen Sie in den Einstellungen der Rechnungsübernahme ein Journal ohne Währung."
+        ),
+        Some("fr") => format!(
+            "La facture n’a pas été validée : le journal {code} est en {c} alors que la comptabilité est tenue en {home}. Choisissez un journal sans devise dans les paramètres de comptabilisation des factures."
+        ),
+        Some("pl") => format!(
+            "Faktura nie została wystawiona: dziennik {code} jest w {c}, a księgi są prowadzone w {home}. Wybierz w ustawieniach księgowania faktur dziennik bez waluty."
+        ),
+        Some("fi") => format!(
+            "Laskua ei kirjattu: päiväkirja {code} on valuutassa {c}, mutta kirjanpitoa pidetään valuutassa {home}. Valitse laskujen kirjausasetuksissa päiväkirja ilman valuuttaa."
+        ),
+        Some("sv") => format!(
+            "Fakturan utfärdades inte: journalen {code} är i {c} men bokföringen förs i {home}. Välj en journal utan valuta i bokföringsinställningarna för fakturor."
+        ),
+        Some("es") => format!(
+            "La factura no se ha contabilizado: el diario {code} está en {c} y la contabilidad se lleva en {home}. Elige un diario sin moneda en los ajustes del registro contable de las facturas."
+        ),
+        _ => format!(
+            "The invoice was not posted: the booking journal {code} is in {c} and the books are kept in {home}. Choose a journal without a currency in the booking settings of invoices."
         ),
     }
 }
@@ -696,16 +865,25 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         ));
     }
     let b = env.store.backend();
-    let mut i = i
-        .clone()
-        .with_defaults(&company_settings::section(&*b, SECTION)?);
+    let mut s = company_settings::section(&*b, SECTION)?;
+    // The VAT account of the settings goes with the settings' tax: another tax named by the
+    // caller books on its own account.
+    let own = s.get("tax").and_then(J::as_str).unwrap_or_default();
+    if !i.tax.is_empty() && i.vat_account.is_empty() && !own.is_empty() {
+        let taxes = list(&*b, "accounting_tax")?;
+        let id = |key: &str| pick(&taxes, "tax", key, &["name"]).ok().map(|(id, _)| id);
+        if id(&i.tax) != id(own) {
+            s.remove("vat_account");
+        }
+    }
+    let mut i = i.clone().with_defaults(&s);
     // No date given and none on the invoice: today in the platform zone, as booking on post does.
     if i.date.is_empty()
         && invoice_of(&*b, &i.invoice).is_ok_and(|(_, f)| text(&f, "issue_date").is_empty())
     {
-        i.date = today(env.d);
+        i.date = env.d.today();
     }
-    plan_in(&*b, &i, "posted")
+    plan_in(&*b, &i, "posted", &env.d.currency())
 }
 
 /// Write the move, its lines and the link in one batch. The move and its lines are made through
@@ -720,10 +898,20 @@ fn write(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, String> {
     let mut link = Fields::new();
     link.insert("invoice_id".into(), J::from(pl.invoice_id.as_str()));
     link.insert("move_id".into(), J::from(mid.as_str()));
-    ops.push(Op::Insert {
-        model: MODEL.into(),
-        id: pl.invoice_id.clone(),
-        fields: link,
+    // A link whose entry no longer stands is taken over, compare-and-set on the old entry, so
+    // that two bookings at once still cannot both win.
+    ops.push(match link_row(b, &pl.invoice_id)? {
+        Some((id, old)) => Op::Patch {
+            model: MODEL.into(),
+            id,
+            patch: link,
+            expect: vec![("move_id".into(), J::from(text(&old, "move_id")))],
+        },
+        None => Op::Insert {
+            model: MODEL.into(),
+            id: pl.invoice_id.clone(),
+            fields: link,
+        },
     });
     if pl.stamp_issue_date {
         let mut f = Fields::new();
@@ -748,7 +936,7 @@ fn write(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, String> {
 
 /// The person who posted, with the `accounting.user` group the booking settings lend for the
 /// write of the entry (booking on post).
-fn booker(who: &Principal) -> Principal {
+pub(crate) fn booker(who: &Principal) -> Principal {
     let a = Actor::of(who);
     let mut groups: Vec<&str> = a.groups.iter().map(String::as_str).collect();
     groups.push(GROUP);
@@ -917,7 +1105,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 Some(Value::Text(t)) => t.clone(),
                 _ => String::new(),
             };
-            let dry = matches!(map.get("dry_run"), Some(Value::Bool(true)));
+            let dry = crate::sie::yes_no(map.get("dry_run"), "dry_run")?;
             let a = Actor::from_input(input);
             if a.agent && !dry {
                 return Err("an agent may only dry-run the invoice booking (dry_run=true); ask the person to run it".into());
@@ -980,24 +1168,47 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             };
             let b = st.backend();
             let (iid, _) = invoice_of(&*b, &key)?;
-            let Some((_, link)) = link_of(&*b, &iid)? else {
-                return Ok(Value::map([
-                    ("id", Value::text(&iid)),
-                    ("invoice_id", Value::text(&iid)),
-                    ("booked", Value::Bool(false)),
-                ]));
-            };
-            let mid = text(&link, "move_id");
-            let mv = b.get("accounting_move", &mid).map_err(|e| e.to_string())?;
-            let field = |k: &str| mv.as_ref().map(|f| text(f, k)).unwrap_or_default();
-            Ok(Value::map([
-                ("id", Value::text(&iid)),
-                ("invoice_id", Value::text(&iid)),
-                ("booked", Value::Bool(true)),
-                ("move_id", Value::text(&mid)),
-                ("move_state", Value::text(&field("state"))),
-                ("move_number", Value::text(&field("number"))),
-            ]))
+            let mut out = vec![("id", Value::text(&iid)), ("invoice_id", Value::text(&iid))];
+            // A credit note's entry is the one made with the credit.
+            let credit = crate::invoice_credit::link_of_note(&*b, &iid)?;
+            let row = link_row(&*b, &iid)?.or_else(|| {
+                credit
+                    .clone()
+                    .filter(|(_, l)| !text(l, "move_id").is_empty())
+            });
+            if let Some((_, l)) = &credit {
+                out.push(("credit_of", Value::text(&text(l, "original_id"))));
+            }
+            let mid = row
+                .as_ref()
+                .map(|(_, l)| text(l, "move_id"))
+                .unwrap_or_default();
+            let booked = !mid.is_empty() && entry_stands(&*b, &mid)?;
+            out.push(("booked", Value::Bool(booked)));
+            // An entry that no longer stands is still named, with what became of it (`missing`
+            // when it was deleted).
+            if row.is_some() {
+                let mv = b.get("accounting_move", &mid).map_err(|e| e.to_string())?;
+                let field = |k: &str| mv.as_ref().map(|f| text(f, k)).unwrap_or_default();
+                let state = match &mv {
+                    Some(_) => field("state"),
+                    None => "missing".into(),
+                };
+                out.extend([
+                    ("move_id", Value::text(&mid)),
+                    ("move_state", Value::text(&state)),
+                    ("move_number", Value::text(&field("number"))),
+                ]);
+            }
+            if !booked
+                && credit.is_none()
+                && let Some(line) = paid_elsewhere(&*b, &iid, "")?
+            {
+                out.push(("paid_by", Value::text(&line)));
+            }
+            Ok(Value::Map(
+                out.into_iter().map(|(k, v)| (k.to_string(), v)).collect(),
+            ))
         }),
     );
     let st = store.clone();
@@ -1055,10 +1266,14 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
         {
             // The plan, then every check of the create the booking will run (references and
             // their filters, such as an inactive tax, required fields, limits), writing nothing.
-            plan_in(&*b, &i, "draft")
+            let home = d.currency();
+            plan_in(&*b, &i, "draft", &home)
                 .and_then(|pl| d.check_created(&st, &booker(who), &entries(&pl).1))
                 .map_err(|e| {
                     let lang = obop_commands::locale::language();
+                    if let Some((what, c)) = currency_cause(&*b, &i, &home) {
+                        return currency_refusal(lang, what.as_deref(), &c, &home);
+                    }
                     match closed_period(&*b, &i.date) {
                         Some(name) => post_refusal(lang, Some((&i.date, &name)), &e),
                         None => {
@@ -1138,6 +1353,10 @@ fn booking_for(d: &Dispatcher, b: &dyn Backend, input: &Value) -> Result<Option<
     if !d.has_model("accounting_move") {
         return Ok(None);
     }
+    // A credit note has the entry made with its credit.
+    if crate::invoice_credit::link_of_note(b, &id)?.is_some() {
+        return Ok(None);
+    }
     let Some(i) = on_post_input(b)? else {
         return Ok(None);
     };
@@ -1157,22 +1376,12 @@ fn booking_for(d: &Dispatcher, b: &dyn Backend, input: &Value) -> Result<Option<
             .map(|f| text(&f, "issue_date"))
             .unwrap_or_default(),
     };
-    let date = if issued.is_empty() { today(d) } else { issued };
+    let date = if issued.is_empty() { d.today() } else { issued };
     Ok(Some(Input {
         invoice: id,
         date,
         ..i
     }))
-}
-
-/// Today in the platform zone, `YYYY-MM-DD`.
-fn today(d: &Dispatcher) -> String {
-    let micros = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |t| t.as_micros() as i64);
-    obop_values::Instant::from_micros(micros)
-        .map(|at| d.zones().today(at))
-        .unwrap_or_else(|| crate::sie::iso(crate::sie::today()))
 }
 
 /// After a post (or an update that posted): book the invoice if it is now posted and has no move.
@@ -1190,5 +1399,5 @@ fn book_after_post(env: Env<'_>, who: &Principal, input: &Value) -> Result<(), S
     if !posted || link_of(b, &i.invoice)?.is_some() {
         return Ok(());
     }
-    write(env, &booker(who), &plan_in(b, &i, "posted")?).map(|_| ())
+    write(env, &booker(who), &plan_in(b, &i, "posted", &d.currency())?).map(|_| ())
 }

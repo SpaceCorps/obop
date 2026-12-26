@@ -1711,9 +1711,87 @@ test.describe("website without JavaScript", () => {
       "Proposal only. Not decided, not offered, not charged",
     );
     await expect(page.getByText("Extra NVMe storage: €15 per 50 GB and month.")).toBeVisible();
+    // The words of the proposal are in the reader's language too, not English marked as English.
+    for (const locale of Object.keys(messages).filter((l) => l !== "en")) {
+      await page.goto(`${base()}/${locale}/pricing/`);
+      const proposal = page.locator(".ai-plans");
+      await expect(proposal.locator(".plans article")).toHaveCount(3);
+      await expect(proposal).not.toContainText(/proposal|allowance|every module|billed/i);
+      await expect(proposal.locator("[lang]")).toHaveCount(0);
+      // Three cards of one height that hold their text.
+      const over = await proposal
+        .locator(".plans article")
+        .evaluateAll((all) => all.filter((a) => a.scrollWidth > a.clientWidth + 1).length);
+      expect(over, locale).toBe(0);
+    }
+    await page.goto(`${base()}/pricing/`);
     // The old paid plans are gone.
     for (const old of ["€49", "€249", "€899"])
       await expect(page.locator(".page > .plans")).not.toContainText(old);
+  });
+
+  test("the page about the AI assistant and the start page show the back office in the language of the page", async ({
+    page,
+  }) => {
+    for (const [locale, m] of Object.entries(messages)) {
+      const prefix = locale === "en" ? "" : `/${locale}`;
+      // Every picture is there, has the size the page keeps free for it, and says what it shows.
+      const loaded = (sel: string) =>
+        page.locator(sel).evaluateAll((all) =>
+          Promise.all(
+            (all as HTMLImageElement[]).map(async (i) => {
+              i.loading = "eager";
+              await i.decode();
+              const twice =
+                i.naturalWidth === 2 * i.width || i.width < Number(i.getAttribute("width"));
+              return { src: new URL(i.src).pathname, twice, alt: i.alt.length > 80 };
+            }),
+          ),
+        );
+      const shot = (name: string) => ({
+        src: `/pictures/assistant/${name}.${locale}.png`,
+        twice: true,
+        alt: true,
+      });
+      await page.goto(`${base()}${prefix}/assistant/`);
+      await expect(page.getByRole("note")).toHaveCount(0);
+      expect(await loaded("main img"), locale).toEqual(["chat", "levels", "approval"].map(shot));
+
+      await page.goto(`${base()}${prefix}/`);
+      const part = page.locator("section#assistant");
+      await expect(part.getByRole("heading", { level: 2 })).toHaveText(m.home.assistantTitle);
+      await expect(part.getByRole("link", { name: m.home.assistantCta })).toHaveAttribute(
+        "href",
+        `${prefix}/assistant/`,
+      );
+      expect(await loaded("section#assistant img"), locale).toEqual([shot("chat")]);
+    }
+  });
+
+  test("the header has room for its links and buttons in every language, at every width that shows them", async ({
+    page,
+  }) => {
+    // English and German show the links from 64rem on, the languages with longer words from 80rem.
+    for (const [locale, m] of Object.entries(messages))
+      for (const width of [1025, 1280, 1408, 1440]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto(`${base()}${locale === "en" ? "" : `/${locale}`}/about/`);
+        const links = page.locator("nav.main-nav a");
+        await expect(links).toHaveCount(m.nav.length);
+        const wide = width >= 1280 || locale === "en" || locale === "de";
+        if (wide) await expect(links.last()).toBeVisible();
+        else await expect(links.last()).toBeHidden();
+        const room = await page.evaluate(() => {
+          const shown = [...document.querySelectorAll("header .bar > *, header .bar a")]
+            .map((e) => e.getBoundingClientRect())
+            .filter((r) => r.width > 0);
+          return {
+            right: Math.max(...shown.map((r) => r.right)) <= document.documentElement.clientWidth,
+            scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          };
+        });
+        expect(room, `${locale} at ${width}`).toEqual({ right: true, scroll: true });
+      }
   });
 
   test("the 404 page is friendly, has search and links, and asks not to be indexed", async ({
@@ -2588,6 +2666,8 @@ test.describe("accessibility", () => {
     "/apps/accounting/",
     "/pl/apps/manufacturing/",
     "/marketplace/",
+    "/assistant/",
+    "/fr/docs/assistant/",
   ];
 
   test("sample pages: named controls, heading order, landmarks, unique ids, image alt, language", async ({
@@ -3812,7 +3892,7 @@ test.describe("accessibility", () => {
       // the rest) are not on it: they have seams (softname.ts), a soft hyphen at the joints of the
       // compound, so a line that is too short for one breaks it there and the browser never cuts it
       // inside a word; they were on this list, three of them at 125 percent text on a 375 px phone.
-      // What remains is one Finnish tagline word.
+      // The last word on it was in a Finnish tagline, which was reworded on 2026-12-24.
       const indexes = Object.keys(messages).map((l) => (l === "en" ? "/apps/" : `/${l}/apps/`));
       const widest: Record<string, string[]> = {
         "640@200": [],
@@ -3820,7 +3900,7 @@ test.describe("accessibility", () => {
         "390@150": [],
         "390@200": [],
         "375@200": [],
-        "375@125": ["myyntimahdollisuuksia"],
+        "375@125": [],
         "360@175": [],
         "320@150": [],
         "320@200": [],
@@ -4438,40 +4518,62 @@ test.describe("accessibility", () => {
       page,
       request,
     }) => {
-      // The limit, stated: a word wider than its card (Swedish "Integritetsförhandsgranskning" in a
-      // card 15 rem wide) cannot be kept whole by any rule, so it breaks at the card's edge; the
-      // browser hyphenates it only where it has a dictionary (hyphens: auto), and it is switched off
-      // here so that the result is the same on every browser. Every other word stays whole, and no
-      // text leaves its card.
-      let wide = 0;
+      // The limit, stated: a word wider than its card cannot be kept whole by any rule, so it breaks
+      // at the card's edge; the browser hyphenates it only where it has a dictionary (hyphens: auto),
+      // and it is switched off here so that the result is the same on every browser. Every other word
+      // stays whole, and no text leaves its card. No label has such a word since the Swedish
+      // "Integritetsförhandsgranskning" was reworded (2026-12-24), so the test writes that word into
+      // the cards of one page itself and does not wait for a translation to hold one.
+      const tooWide = "Integritetsförhandsgranskning";
+      const widths = [320, 375, 768, 1024, 1280];
+      const open = async (url: string) => {
+        await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
+        await page.addStyleTag({ content: "* { hyphens: manual !important; }" });
+        await page.evaluate(() =>
+          document
+            .querySelectorAll("main details")
+            .forEach((d) => ((d as HTMLDetailsElement).open = true)),
+        );
+      };
+      const leaving = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".app-card")]
+            .filter((c) => c.scrollWidth > c.clientWidth + 1)
+            .map((c) => (c.querySelector("h3")?.textContent ?? "").trim().slice(0, 30)),
+        );
       let cards = 0;
       for (const locale of ["de", "sv", "fi", "pl"] as const) {
         const urls = (await pagesOf(request, locale)).filter((u) => /\/apps\/.+\/$/.test(u));
         for (const url of urls) {
-          await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
-          await page.addStyleTag({ content: "* { hyphens: manual !important; }" });
-          await page.evaluate(() =>
-            document
-              .querySelectorAll("main details")
-              .forEach((d) => ((d as HTMLDetailsElement).open = true)),
-          );
-          for (const width of [320, 375, 768, 1024, 1280]) {
+          await open(url);
+          for (const width of widths) {
             await page.setViewportSize({ width, height: 900 });
             const r = await brokenWords(page, ".app-card h3, .app-card-text", true);
             expect(r.cut, `${url} at ${width}px`).toEqual([]);
-            wide += r.wide;
-            const out = await page.evaluate(() =>
-              [...document.querySelectorAll(".app-card")]
-                .filter((c) => c.scrollWidth > c.clientWidth + 1)
-                .map((c) => (c.querySelector("h3")?.textContent ?? "").trim().slice(0, 30)),
-            );
-            expect(out, `${url} at ${width}px: text leaves its card`).toEqual([]);
+            expect(await leaving(), `${url} at ${width}px: text leaves its card`).toEqual([]);
             cards += await page.locator(".app-card").count();
           }
         }
       }
-      // Not vacuous: there are cards, and some word really is wider than its card.
+      // Not vacuous: there are cards, and the word that is too wide is seen to break in some of them
+      // and to leave none.
       expect(cards).toBeGreaterThan(1000);
+      await open("/sv/apps/connectors/");
+      await page.evaluate(
+        (word) =>
+          document.querySelectorAll(".app-card h3").forEach((h) => {
+            h.textContent = word;
+          }),
+        tooWide,
+      );
+      let wide = 0;
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        const r = await brokenWords(page, ".app-card h3", true);
+        expect(r.cut, `${tooWide} at ${width}px`).toEqual([]);
+        expect(await leaving(), `${tooWide} at ${width}px: leaves its card`).toEqual([]);
+        wide += r.wide;
+      }
       expect(wide, "words wider than their card, which the test allows to break").toBeGreaterThan(
         0,
       );

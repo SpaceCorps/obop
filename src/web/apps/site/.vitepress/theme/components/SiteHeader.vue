@@ -5,7 +5,7 @@ import Icon from "./Icon.vue";
 import Logo from "./Logo.vue";
 import SearchBox from "./SearchBox.vue";
 
-const { m, href, locale, fm } = useSite();
+const { m, href, locale, fm, signUp } = useSite();
 
 interface Alt {
   lang: string;
@@ -53,7 +53,7 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
         <span class="when-light"><Icon name="moon" :size="18" /></span>
         <span class="when-dark"><Icon name="sun" :size="18" /></span>
       </button>
-      <div class="head-cta">
+      <div v-if="signUp" class="head-cta">
         <!-- The sign-up app is not a page of this site: `target` keeps the router of the site
              from taking the click for one of its own pages. `#sign-in` opens its sign-in form. -->
         <a class="btn ghost" href="/app/#sign-in" target="_self">{{ m.ui.signIn }}</a>
@@ -67,7 +67,7 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
             <a v-for="n in m.nav" :key="n.href" :href="href(n.href)">{{ n.label }}</a>
           </div>
           <!-- A narrow screen has no room for the two in the bar, so they are here. -->
-          <div class="menu-cta">
+          <div v-if="signUp" class="menu-cta">
             <a class="btn" href="/app/#sign-in" target="_self">{{ m.ui.signIn }}</a>
             <a class="btn primary" href="/app/" target="_self">{{ m.ui.tryFree }}</a>
           </div>
