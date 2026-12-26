@@ -475,7 +475,6 @@
   "A stock move is made per line; a stock manager validates them.": "Un mouvement de stock est créé par ligne ; un responsable du stock les valide.",
   "A sum needs a measure field": "Une somme nécessite un champ de mesure",
   "A template holds the subject and text of one message kind in one language. A placeholder such as {example} is filled in when the message is queued.": "Un modèle contient l’objet et le texte d’un type de message dans une langue. Un champ de remplacement comme {example} est rempli lorsque le message est mis en file d’attente.",
-  "A till has one open session at a time: name each till in one row only.": "Une caisse n’a qu’une session ouverte à la fois : indiquez chaque caisse sur une seule ligne.",
   "A till holds the currency, the opening cash and the receipt text.": "Une caisse définit la devise, le fonds de caisse et le texte du ticket.",
   "A time entry in this period has less than no time. Correct it or take Billable off it first.": "Une saisie de temps de cette période a une durée négative. Corrigez-la ou décochez d’abord « Facturable ».",
   "A. Sales and withdrawals subject to VAT, without VAT": "A. Ventes et prélèvements soumis à la TVA, hors TVA",

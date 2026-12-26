@@ -26,14 +26,12 @@
 //! session's drawer. A sale refunded while its own session is open needs nothing: it simply stops
 //! counting as paid there.
 
-use obop_commands::{Dispatcher, Principal, Store, Value, has_stored_answer};
+use obop_commands::{Dispatcher, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
 use obop_storage::{Backend, Fields};
 use obop_types::DataClass;
 use serde_json::Value as J;
-use std::collections::HashSet;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const MODEL: &str = "pos_opening";
 const GROUP: &str = "pos.user";
@@ -190,53 +188,6 @@ fn refuse_second_session(b: &dyn Backend, till: &str) -> Result<(), String> {
     }
 }
 
-/// The tills the rows of a bulk create name (`rows` or `csv`); a file that cannot be read is left
-/// to the command, which says what is wrong with it.
-fn tills_of_rows(input: &Value) -> Vec<String> {
-    let Value::Map(m) = input else {
-        return Vec::new();
-    };
-    match (m.get("rows"), m.get("csv")) {
-        (Some(Value::List(rows)), _) => rows.iter().map(|r| input_text(r, "config_id")).collect(),
-        (_, Some(Value::Text(t))) => {
-            let Ok(table) = obop_commands::csv::parse(t.as_bytes(), obop_commands::csv::MAX_ROWS)
-            else {
-                return Vec::new();
-            };
-            let Some(at) = table.headers.iter().position(|h| h == "config_id") else {
-                return Vec::new();
-            };
-            table
-                .rows
-                .iter()
-                .filter_map(|r| r.get(at).cloned())
-                .collect()
-        }
-        _ => Vec::new(),
-    }
-}
-
-/// The same rule for a bulk create, whose rows go past the wrapper of `create`. A repeated call
-/// with an idempotency key that already has its answer gets it back.
-fn refuse_second_sessions(b: &dyn Backend, p: &Principal, input: &Value) -> Result<(), String> {
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    if has_stored_answer(b, now, "pos_session", p, input) {
-        return Ok(());
-    }
-    let mut named = HashSet::new();
-    for till in tills_of_rows(input).into_iter().filter(|t| !t.is_empty()) {
-        if !named.insert(till.clone()) {
-            return Err(
-                "A till has one open session at a time: name each till in one row only.".into(),
-            );
-        }
-        refuse_second_session(b, &till)?;
-    }
-    Ok(())
-}
-
 /// A sale of a closed session is not paid any more (M166): the session has counted its drawer, so
 /// the cash would be in no session's drawer.
 fn refuse_closed_session(b: &dyn Backend, order: &str) -> Result<(), String> {
@@ -311,14 +262,6 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
         "pos_order.pay",
         Box::new(move |_, input, inner| {
             refuse_closed_session(&*b, &input_text(input, "id"))?;
-            inner(input)
-        }),
-    );
-    let b = store.backend();
-    d.around(
-        "pos_session.bulk_create",
-        Box::new(move |p, input, inner| {
-            refuse_second_sessions(&*b, p, input)?;
             inner(input)
         }),
     );

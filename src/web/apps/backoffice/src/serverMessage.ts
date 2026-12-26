@@ -648,10 +648,6 @@ const RULES: Rule[] = [
         "The session of this sale is closed, so the sale cannot be paid. Cancel it and ring it up again in an open session.",
       ),
   ],
-  [
-    /^A till has one open session at a time: name each till in one row only\.$/,
-    () => t("A till has one open session at a time: name each till in one row only."),
-  ],
   // The switch for mail, webhooks and connections (obop-outbound `switch.rs`, D117).
   [
     /^not in a free trial: mail, webhooks and connections to other services are switched off$/,

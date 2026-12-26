@@ -302,41 +302,20 @@ fn a_till_has_one_open_session_at_a_time() {
     );
     t.open(&other).unwrap();
 
-    // A bulk create holds to the same rule: the till of the open session, and two rows of one
-    // till.
+    // A bulk create would pass the rules of one create by, so it is not offered.
     for rows in [
         json!({"rows": [{"config_id": t.config}]}),
         json!({"csv": format!("config_id\n{}\n", other)}),
+        json!({"csv": format!("config_id\n {}\n", t.config)}),
     ] {
         let refused = t.call(&cashier(), "pos_session.bulk_create", rows);
         assert!(
             refused
                 .as_ref()
-                .is_err_and(|e| e.contains("already has an open session")),
+                .is_err_and(|e| e.contains("is not available")),
             "{refused:?}"
         );
     }
-    let third = t.make(
-        &admin(),
-        "pos_config",
-        json!({"name": "Kiosk", "default_opening_cash": 0}),
-    );
-    let twice = t.call(
-        &cashier(),
-        "pos_session.bulk_create",
-        json!({"rows": [{"config_id": third}, {"config_id": third}]}),
-    );
-    assert!(
-        twice.as_ref().is_err_and(|e| e.contains("in one row only")),
-        "{twice:?}"
-    );
-    // A retried call with the same key gets its first answer back.
-    let once = json!({"rows": [{"config_id": third}], "idempotency_key": "shift-1"});
-    let first = t
-        .call(&cashier(), "pos_session.bulk_create", once.clone())
-        .unwrap();
-    let again = t.call(&cashier(), "pos_session.bulk_create", once).unwrap();
-    assert_eq!(first["ids"], again["ids"]);
 
     // Once it is closed the till opens again.
     t.close(&t.session).unwrap();

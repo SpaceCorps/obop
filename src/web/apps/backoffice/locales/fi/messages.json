@@ -475,7 +475,6 @@
   "A stock move is made per line; a stock manager validates them.": "Jokaisesta rivistä tehdään varastotapahtuma; varaston pääkäyttäjä vahvistaa ne.",
   "A sum needs a measure field": "Summaan tarvitaan laskettava kenttä",
   "A template holds the subject and text of one message kind in one language. A placeholder such as {example} is filled in when the message is queued.": "Viestipohja sisältää yhden viestilajin aiheen ja tekstin yhdellä kielellä. Paikkamerkki, kuten {example}, täytetään, kun viesti asetetaan jonoon.",
-  "A till has one open session at a time: name each till in one row only.": "Kassalla on enintään yksi avoin kassavuoro: mainitse kukin kassa vain yhdellä rivillä.",
   "A till holds the currency, the opening cash and the receipt text.": "Kassapisteelle määritetään valuutta, pohjakassa ja kuitin teksti.",
   "A time entry in this period has less than no time. Correct it or take Billable off it first.": "Yhden tämän jakson tuntikirjauksen aika on negatiivinen. Korjaa se tai poista siltä ensin ”Laskutettava”.",
   "A. Sales and withdrawals subject to VAT, without VAT": "A. Arvonlisäverollinen myynti ja oma käyttö ilman arvonlisäveroa",

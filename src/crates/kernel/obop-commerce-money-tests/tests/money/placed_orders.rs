@@ -65,6 +65,16 @@ fn a_placed_order_keeps_its_lines_delivery_and_total() {
                 )),
             )]),
         ),
+        // A space before the id in a file names the same order.
+        (
+            "ecommerce_order_line.bulk_create",
+            input(&[(
+                "csv",
+                Value::text(&format!(
+                    "description,order_id,quantity,unit_price\nMore, {oid} ,1,100\n"
+                )),
+            )]),
+        ),
         (
             "ecommerce_order_line.delete",
             input(&[("id", Value::text(&line))]),

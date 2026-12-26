@@ -265,7 +265,13 @@ fn orders_named(input: &Value) -> Vec<String> {
         && let Ok(table) = obop_commands::csv::parse(text.as_bytes(), obop_commands::csv::MAX_ROWS)
         && let Some(at) = table.headers.iter().position(|h| h == "order_id")
     {
-        ids.extend(table.rows.iter().filter_map(|r| r.get(at).cloned()));
+        // A reference cell is read without the spaces around it, so it is looked up that way.
+        ids.extend(
+            table
+                .rows
+                .iter()
+                .filter_map(|r| r.get(at).map(|c| c.trim().to_string())),
+        );
     }
     ids.sort();
     ids.dedup();
