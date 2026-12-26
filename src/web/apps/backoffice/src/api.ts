@@ -916,7 +916,7 @@ export const GOOGLE_START = `${SSO_START}?provider=google`;
 
 /** Which provider a sign-in was started with, so that what went wrong names it. */
 export type SsoProviderName = "microsoft" | "google";
-const PROVIDER_KEY = "obop.ssoProvider";
+const PROVIDER_KEY = "sso-provider";
 
 export function rememberProvider(provider: SsoProviderName): void {
   try {
