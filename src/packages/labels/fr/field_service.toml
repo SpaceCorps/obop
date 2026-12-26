@@ -123,7 +123,7 @@ done = "Intervention terminée"
 
 [labels.fr.model.field_service_job.action.sign]
 label = "Le client signe"
-description = "Le client valide les travaux (indiquez signed_by) : l’intervention, ses pièces et son compte rendu ne changent plus ensuite ; un agent ne fait que le proposer"
+description = "Le client valide les travaux avec son nom : l’intervention, ses pièces et son compte rendu ne changent plus ensuite ; un agent ne fait que le proposer"
 done = "Signée"
 
 [labels.fr.model.field_service_job.action.close]

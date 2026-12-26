@@ -123,7 +123,7 @@ done = "Zakończono zlecenie"
 
 [labels.pl.model.field_service_job.action.sign]
 label = "Klient podpisuje"
-description = "Klient podpisuje odbiór prac (podaj signed_by): zlecenie, jego części i raport pozostają potem bez zmian; agent może to tylko zaproponować"
+description = "Klient podpisuje odbiór prac swoim nazwiskiem: zlecenie, jego części i raport pozostają potem bez zmian; agent może to tylko zaproponować"
 done = "Podpisano"
 
 [labels.pl.model.field_service_job.action.close]

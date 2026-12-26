@@ -66,7 +66,7 @@ done = "Skickad tillbaka till utkast"
 
 [labels.sv.model.timesheets_entry.action.withdraw]
 label = "Ta tillbaka"
-description = "Gör en inskickad registrering till utkast igen så att den kan rättas innan den godkänns"
+description = "Gör en inskickad registrering till utkast igen så att den kan rättas"
 done = "Tillbaka till utkast"
 
 [labels.sv.model.timesheets_entry.action.reopen]

@@ -123,7 +123,7 @@ done = "Uppdraget klart"
 
 [labels.sv.model.field_service_job.action.sign]
 label = "Kunden skriver under"
-description = "Kunden godkänner arbetet med sin underskrift (ange signed_by): uppdraget, reservdelarna och rapporten ligger sedan fast; en agent kan bara föreslå det"
+description = "Kunden godkänner arbetet med sitt namn: uppdraget, reservdelarna och rapporten ligger sedan fast; en agent kan bara föreslå det"
 done = "Underskrivet"
 
 [labels.sv.model.field_service_job.action.close]

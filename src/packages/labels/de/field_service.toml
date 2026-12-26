@@ -123,7 +123,7 @@ done = "Einsatz erledigt"
 
 [labels.de.model.field_service_job.action.sign]
 label = "Kunde unterschreibt"
-description = "Der Kunde nimmt die Arbeit ab (signed_by angeben): Einsatz, Teile und Bericht bleiben danach unverändert; ein Agent schlägt es nur vor"
+description = "Der Kunde nimmt die Arbeit mit seinem Namen ab: Einsatz, Teile und Bericht bleiben danach unverändert; ein Agent schlägt es nur vor"
 done = "Unterschrieben"
 
 [labels.de.model.field_service_job.action.close]

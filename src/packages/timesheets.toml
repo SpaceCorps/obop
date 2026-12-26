@@ -160,7 +160,7 @@ write_group = "timesheets.user"
 
   [[model.action]]
   name = "withdraw"
-  description = "Take a submitted entry back to draft, to correct it before it is approved"
+  description = "Take a submitted entry back to draft to correct it"
   field = "state"
   from = "submitted"
   to = "draft"

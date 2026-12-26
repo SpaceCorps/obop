@@ -66,7 +66,7 @@ done = "Zwrócono do poprawy"
 
 [labels.pl.model.timesheets_entry.action.withdraw]
 label = "Wycofaj"
-description = "Cofa przesłany wpis do wersji roboczej, aby go poprawić przed zatwierdzeniem"
+description = "Cofa przesłany wpis do wersji roboczej, aby go poprawić"
 done = "Cofnięto do wersji roboczej"
 
 [labels.pl.model.timesheets_entry.action.reopen]

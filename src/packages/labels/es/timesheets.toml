@@ -66,7 +66,7 @@ done = "Devuelto a borrador"
 
 [labels.es.model.timesheets_entry.action.withdraw]
 label = "Retirar"
-description = "Devolver a borrador un registro presentado para corregirlo antes de que se apruebe"
+description = "Devolver a borrador un registro presentado para corregirlo"
 done = "Devuelto a borrador"
 
 [labels.es.model.timesheets_entry.action.reopen]

@@ -66,7 +66,7 @@ done = "Palautettu luonnokseksi"
 
 [labels.fi.model.timesheets_entry.action.withdraw]
 label = "Vedä takaisin"
-description = "Palauta lähetetty tuntikirjaus luonnokseksi korjattavaksi ennen hyväksyntää"
+description = "Palauta lähetetty tuntikirjaus luonnokseksi korjattavaksi"
 done = "Palautettu luonnokseksi"
 
 [labels.fi.model.timesheets_entry.action.reopen]

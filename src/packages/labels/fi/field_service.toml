@@ -123,7 +123,7 @@ done = "Työtehtävä valmis"
 
 [labels.fi.model.field_service_job.action.sign]
 label = "Asiakas kuittaa"
-description = "Asiakas kuittaa työn (anna signed_by): tehtävä, sen varaosat ja raportti pysyvät sen jälkeen ennallaan; agentti voi vain ehdottaa tätä"
+description = "Asiakas kuittaa työn nimellään: tehtävä, sen varaosat ja raportti pysyvät sen jälkeen ennallaan; agentti voi vain ehdottaa tätä"
 done = "Kuitattu"
 
 [labels.fi.model.field_service_job.action.close]

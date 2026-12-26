@@ -257,7 +257,7 @@ write_group = "field_service.user"
 
   [[model.action]]
   name = "sign"
-  description = "The customer signs the job off (give signed_by): the job, its parts and its report stay as they are from then on; an agent only proposes it"
+  description = "The customer signs the job off with their name: the job, its parts and its report stay as they are from then on; an agent only proposes it"
   field = "state"
   from = "in_progress"
   to = "signed"

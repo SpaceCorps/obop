@@ -123,7 +123,7 @@ done = "Trabajo terminado"
 
 [labels.es.model.field_service_job.action.sign]
 label = "El cliente firma"
-description = "El cliente da su conformidad (indica signed_by): el trabajo, sus piezas y su informe no cambian después; un agente solo lo propone"
+description = "El cliente da su conformidad con su nombre: el trabajo, sus piezas y su informe no cambian después; un agente solo lo propone"
 done = "Firmado"
 
 [labels.es.model.field_service_job.action.close]
