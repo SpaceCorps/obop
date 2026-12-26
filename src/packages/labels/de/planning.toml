@@ -17,8 +17,8 @@ label = "Notiz"
 description = "Was die Rolle umfasst"
 
 [labels.de.model.planning_template]
-name = "Vorlage"
-plural = "Vorlagen"
+name = "Schichtvorlage"
+plural = "Schichtvorlagen"
 description = "Ein benanntes Schichtmuster mit Rolle, Beginn und Ende; keine Aktion erzeugt daraus Schichten"
 
 [labels.de.model.planning_template.field.name]
@@ -44,7 +44,7 @@ description = "Ein Arbeitsabschnitt an einem Tag für eine Rolle, optional einem
 
 [labels.de.model.planning_shift.field.name]
 label = "Name"
-description = "Kurztitel, zum Beispiel Öffnungsschicht"
+description = "Kurztitel, zum Beispiel Ladenöffnung"
 
 [labels.de.model.planning_shift.field.role_id]
 label = "Rolle"
@@ -56,7 +56,7 @@ description = "Mitarbeiter, dem die Schicht zugewiesen ist; leer bei einer offen
 
 [labels.de.model.planning_shift.field.work_date]
 label = "Arbeitstag"
-description = "Tag der Schicht (YYYY-MM-DD)"
+description = "Tag der Schicht (JJJJ-MM-TT)"
 
 [labels.de.model.planning_shift.field.start_minute]
 label = "Startzeit"
@@ -94,7 +94,7 @@ description = "Der Mitarbeiter bestätigt, dass er die Schicht arbeitet"
 done = "Bestätigt"
 
 [labels.de.model.planning_shift.rule.ends_after_start]
-message = "Die Schicht endet, bevor sie beginnt: Legen Sie ein Ende nach dem Beginn fest"
+message = "Die Schicht endet, bevor sie beginnt: Wählen Sie eine Endzeit nach der Startzeit"
 
 [labels.de.model.planning_shift.rule.no_double_shift]
 message = "Der Mitarbeiter hat zu dieser Zeit bereits eine Schicht: Wählen Sie eine andere Zeit oder einen anderen Mitarbeiter"

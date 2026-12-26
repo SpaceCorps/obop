@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Marketing por correo"
-description = "Listas de correo, contactos con su consentimiento y campañas con flujo de borrador, programada y enviada. No se envía ningún correo: marcar una campaña como enviada solo lo registra y requiere aprobación humana de un responsable; los agentes solo pueden proponerlo. Las estadísticas se introducen, no se calculan. Los contactos son datos personales: no escribas a quien no haya consentido."
+description = "Listas de correo, contactos con su consentimiento y campañas con un flujo de borrador, programada y enviada. No se envía ningún correo: marcar una campaña como enviada solo lo registra y requiere la aprobación de un responsable; los agentes solo pueden proponerlo. Las estadísticas se introducen, no se calculan. Los contactos son datos personales: no escribas a quien no haya dado su consentimiento."
 summary = "Listas de correo, contactos con consentimiento y campañas. No se envía correo; marcar como enviada requiere aprobación."
 
 [labels.es.model.email_marketing_list]
@@ -39,7 +39,7 @@ description = "Nombre del contacto"
 
 [labels.es.model.email_marketing_contact.field.consent_status]
 label = "Estado del consentimiento"
-description = "Permiso para enviar correo: pendiente, consentido, retirado, rebotado"
+description = "Permiso para enviarle correo: pendiente, suscrito, dado de baja, rebotado; si no se indica, pendiente"
 
 [labels.es.model.email_marketing_contact.field.consent_status.options]
 pending = "Pendiente"
@@ -49,7 +49,7 @@ bounced = "Rebotado"
 
 [labels.es.model.email_marketing_contact.field.consent_date]
 label = "Fecha del consentimiento"
-description = "Día en que el contacto dio o retiró el permiso (YYYY-MM-DD)"
+description = "Día en que el contacto dio o retiró el permiso (AAAA-MM-DD)"
 
 [labels.es.model.email_marketing_contact.field.consent_source]
 label = "Origen del consentimiento"
@@ -89,15 +89,15 @@ description = "La lista a la que va la campaña"
 
 [labels.es.model.email_marketing_campaign.field.body]
 label = "Cuerpo"
-description = "Contenido del correo (HTML o Markdown, según espere el remitente)"
+description = "Contenido del correo (HTML o Markdown, según lo que admita el sistema de envío)"
 
 [labels.es.model.email_marketing_campaign.field.scheduled_for]
-label = "Programado para"
-description = "Día en que se enviará la campaña (YYYY-MM-DD)"
+label = "Programada para"
+description = "Día en que se enviará la campaña (AAAA-MM-DD)"
 
 [labels.es.model.email_marketing_campaign.field.sent_on]
 label = "Fecha de envío"
-description = "Día en que se envió la campaña (YYYY-MM-DD)"
+description = "Día en que se marcó la campaña como enviada (AAAA-MM-DD); lo rellena la acción"
 
 [labels.es.model.email_marketing_campaign.field.sent_count]
 label = "Enviados"
@@ -129,9 +129,9 @@ description = "Estado de la campaña: borrador, programada, enviada, cancelada"
 
 [labels.es.model.email_marketing_campaign.field.state.options]
 draft = "Borrador"
-scheduled = "Programado"
-sent = "Enviado"
-cancelled = "Cancelado"
+scheduled = "Programada"
+sent = "Enviada"
+cancelled = "Cancelada"
 
 [labels.es.model.email_marketing_campaign.action.schedule]
 label = "Programar"
@@ -166,7 +166,7 @@ label = "Mensaje"
 label = "Contenido"
 
 [labels.es.model.email_marketing_campaign.section.schedule]
-label = "Calendario"
+label = "Programación"
 
 [labels.es.model.email_marketing_campaign.section.results]
 label = "Resultados"

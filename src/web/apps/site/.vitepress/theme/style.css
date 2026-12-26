@@ -128,6 +128,7 @@ nav.main-nav a {
   font-size: var(--text-base);
   font-weight: var(--weight-medium);
   text-decoration: none;
+  white-space: nowrap;
 }
 nav.main-nav a:hover {
   background: var(--surface-3);
@@ -339,6 +340,15 @@ details.menu {
 }
 .menu-panel .menu-links a:hover {
   background: var(--surface-3);
+}
+/* Only where the bar has no room for the two buttons (see "Responsive"). */
+.menu-panel .menu-cta {
+  display: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.menu-panel .menu-cta .btn {
+  flex: 1 1 auto;
 }
 
 /* ---------- Hero ---------- */
@@ -941,6 +951,18 @@ fieldset.seg input:focus-visible + label {
 @media (max-width: 40rem) {
   .plans {
     grid-template-columns: 1fr;
+  }
+}
+/* The proposed plans: a section of their own below the planned servers, three cards in a row. */
+.ai-plans {
+  margin-block-start: var(--space-12);
+}
+.ai-plans p.center {
+  margin-block-end: var(--space-5);
+}
+@media (min-width: 72rem) {
+  .ai-plans .plans {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .plans article {
@@ -1962,12 +1984,54 @@ section.cta p {
 .prose td code {
   white-space: nowrap;
 }
+/* The four levels of the AI assistant. On a phone the three columns share the width and their words
+   wrap, so the last one, what waits for a person, is not cut off at the edge. */
+@media (max-width: 40rem) {
+  .prose .levels table {
+    display: table;
+    table-layout: fixed;
+    font-size: var(--text-sm);
+  }
+  .prose .levels :is(th, td) {
+    padding: var(--space-2);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    hyphens: auto;
+  }
+  .prose .levels th:first-child {
+    inline-size: 27%;
+  }
+  .prose .levels th:nth-child(2) {
+    inline-size: 31%;
+  }
+}
 .prose small {
   color: var(--text-muted);
 }
 .en-note {
   padding-inline-start: var(--space-3);
   border-inline-start: 2px solid var(--border-strong);
+}
+
+/* A picture of the back office. It is light in both themes, so a frame sets it off the page. */
+.shot {
+  margin: 0;
+}
+.prose .shot {
+  margin-block: var(--space-6);
+}
+.shot img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-2);
+}
+.shot figcaption {
+  margin-block-start: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 /* Code blocks (Shiki, dual theme) */
@@ -2228,6 +2292,46 @@ div[class*="language-"] button.copy.copied {
   .search-link {
     display: inline-grid;
   }
+  /* Seven links and both buttons: French needs this to fit from 80rem on, German from 64rem. */
+  .main-nav {
+    gap: 0;
+  }
+  nav.main-nav a {
+    padding-inline: 0.5rem;
+  }
+}
+/* The bar holds the links and both buttons from 64rem on in English and in German. The words of the
+ * other five languages are longer: their links are in the menu up to 80rem, and the search stays an
+ * icon at every width, since its box would cut its own placeholder. */
+@media (min-width: 52.01rem) {
+  :root:not(:lang(en), :lang(de)) form.header-search {
+    display: none;
+  }
+  :root:not(:lang(en), :lang(de)) .search-link {
+    display: inline-grid;
+  }
+}
+@media (max-width: 79.99rem) {
+  :root:not(:lang(en), :lang(de)) nav.main-nav {
+    display: none;
+  }
+  :root:not(:lang(en), :lang(de)) .logo-link {
+    margin-inline-end: auto;
+  }
+  :root:not(:lang(en), :lang(de)) details.menu {
+    display: block;
+  }
+}
+@media (max-width: 64rem) {
+  nav.main-nav {
+    display: none;
+  }
+  .logo-link {
+    margin-inline-end: auto;
+  }
+  details.menu {
+    display: block;
+  }
 }
 @media (max-width: 52rem) {
   .search-link {
@@ -2246,18 +2350,14 @@ div[class*="language-"] button.copy.copied {
   }
 }
 @media (max-width: 52rem) {
-  nav.main-nav,
   .head-cta {
     display: none;
   }
+  .menu-panel .menu-cta {
+    display: flex;
+  }
   .bar {
     justify-content: flex-start;
-  }
-  .logo-link {
-    margin-inline-end: auto;
-  }
-  details.menu {
-    display: block;
   }
   .docs {
     grid-template-columns: minmax(0, 1fr);

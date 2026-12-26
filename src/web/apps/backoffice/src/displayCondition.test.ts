@@ -35,7 +35,7 @@ describe("a display condition", () => {
 
   it("can be used again on many records", () => {
     const cond = compileCondition('kind == "status"')!;
-    expect([{ kind: "status" }, { kind: "note" }, { kind: "status" }].map(cond)).toEqual([
+    expect([{ kind: "status" }, { kind: "note" }, { kind: "status" }].map((r) => cond(r))).toEqual([
       true,
       false,
       true,

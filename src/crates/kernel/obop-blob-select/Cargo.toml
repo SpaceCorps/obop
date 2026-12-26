@@ -1,0 +1,17 @@
+[package]
+name = "obop-blob-select"
+version.workspace = true
+description = "Chooses where uploaded files are kept from OBOP_BLOB_STORE and OBOP_BLOB_DIR: a bucket, Google Drive, a directory or the database"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+obop-blob-gdrive.workspace = true
+obop-blob-s3.workspace = true
+obop-storage.workspace = true
+
+[lints]
+workspace = true

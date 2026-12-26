@@ -54,6 +54,8 @@ const SAMPLES: string[] = [
   "fleet_vehicle.owner: a ref needs `to`, the target model",
   "fleet_vehicle.plate: field has no description",
   "no mail server is set up: add one under Customize, Mail",
+  "not in a free trial: mail, webhooks and connections to other services are switched off",
+  "switched off on this server: mail, webhooks and connections to other services (OBOP_CONNECTORS_OUTBOUND)",
   "no mail server sends messages of the kind invoice: list it on a server or mark one as the default",
 ];
 
@@ -99,6 +101,47 @@ describe("server messages in every language", () => {
     expect(storageFaultMessage(503, "something_else")).toBeNull();
     expect(storageFaultMessage(503, undefined)).toBeNull();
   });
+
+  // `module.not_loaded` (D98 C3, D121), as `obop-pkg/src/installer.rs` words it: the sentences of
+  // its log, half of a line and with backticks, are replaced in English too.
+  const NOT_LOADED: [string, string[]][] = [
+    [
+      'its id `ai` is the id of a built-in module of this version of obop, so it is not registered. Its record and its records are untouched; nothing of the built-in module was changed. To keep using it, go back to the version of obop that still loads it, install it there under another id, copy its records over, delete the old ones and uninstall this one; then update again (docs/DEPLOY.md, "When a new version takes a name of yours")',
+      ["ai", "docs/DEPLOY.md"],
+    ],
+    [
+      'it declares a model named `ai_message`, which this version of obop keeps for its own records (a built-in model or a table of the program), so it is not registered. Its records are untouched. Uninstall the package; its records stay where they are. A new version that renames the model is accepted only while the model holds no records. To take the records along: docs/DEPLOY.md, "When a new version takes a name of yours"',
+      ["ai_message", "docs/DEPLOY.md"],
+    ],
+    [
+      "it needs the package ai, which is not loaded: a built-in module of this version of obop has the id `ai`",
+      ["ai"],
+    ],
+    [
+      "it needs the package notes, which is not loaded: it needs the package ai_session, which is not loaded: this version of obop has taken the name of its model `ai_session`",
+      ["notes", "ai_session"],
+    ],
+    [
+      "it needs the module probe, which is compiled in and switched off; name probe in the instance's list of optional modules",
+      ["probe"],
+    ],
+  ];
+  for (const lang of ["en", ...LANGS] as Lang[]) {
+    it(`${lang}: says why a package is not loaded and what to do, with the ids as they are`, async () => {
+      if (lang !== "en") provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      // The title of the id is the built-in module's now, and not the package's.
+      registerMeta([{ id: "ai", name: "AI assistant", models: [] }]);
+      for (const [raw, says] of NOT_LOADED) {
+        const out = serverMessage(raw);
+        for (const word of says) expect(out).toContain(word);
+        expect(out).not.toMatch(
+          /[`{}]|AI assistant|compiled in|which is not loaded:|this version of/,
+        );
+        expect(out[0]).toBe(out[0]!.toUpperCase());
+      }
+    });
+  }
 
   it("names modules, fields and options the way the interface does", async () => {
     provideCatalogue("de", read("de"));
@@ -227,11 +270,11 @@ describe("server messages use the package's own option labels", () => {
     await swedish();
     registerMeta(desk(model("desk_ticket", [status(), owner])));
     const out = serverMessage('status must be new to do this, it is "under_review"');
-    expect(out).toBe("Läge måste vara Öppnad för att göra detta, det är Granskas");
+    expect(out).toBe("Läge måste vara Öppnad för att det här ska gå, men är Granskas");
     packageWordsOnly(out, ["Öppnad", "Granskas"]);
     // The server writes an unset value as the bare word, not as a quoted option.
     expect(serverMessage("status must be new to do this, it is empty")).toBe(
-      "Läge måste vara Öppnad för att göra detta, det är tom",
+      "Läge måste vara Öppnad för att det här ska gå, men är tom",
     );
   });
 
@@ -241,7 +284,7 @@ describe("server messages use the package's own option labels", () => {
       desk(model("desk_ticket", [status(), owner]), model("desk_task", [status(), owner])),
     );
     expect(serverMessage('status must be new to do this, it is "closed"')).toBe(
-      "Läge måste vara Öppnad för att göra detta, det är Avslutad",
+      "Läge måste vara Öppnad för att det här ska gå, men är Avslutad",
     );
   });
 
@@ -256,7 +299,7 @@ describe("server messages use the package's own option labels", () => {
       ),
     );
     const out = serverMessage('status must be new to do this, it is "closed"');
-    expect(out).toBe("Status måste vara Öppnad för att göra detta, det är Avslutad");
+    expect(out).toBe("Status måste vara Öppnad för att det här ska gå, men är Avslutad");
     expect(out).not.toMatch(/Läge|Fas/);
     // Either order of the models gives the same answer.
     registerMeta(
@@ -274,7 +317,7 @@ describe("server messages use the package's own option labels", () => {
       ),
     );
     expect(serverMessage('status must be new to do this, it is "closed"')).toBe(
-      "Läge måste vara Öppnad för att göra detta, det är Avslutad",
+      "Läge måste vara Öppnad för att det här ska gå, men är Avslutad",
     );
     // Titles that differ only in another language do not matter in this one.
     registerMeta(
@@ -312,7 +355,7 @@ describe("server messages use the package's own option labels", () => {
       ),
     );
     expect(serverMessage('status must be new to do this, it is "closed"')).toBe(
-      "Läge måste vara Ny för att göra detta, det är Stängd",
+      "Läge måste vara Ny för att det här ska gå, men är Stängd",
     );
   });
 

@@ -161,7 +161,12 @@ const isSep = (l: string) =>
 const bullet = /^(\s*)([-*+])\s+(.*)$/;
 const numbered = /^(\s*)(\d+)[.)]\s+(.*)$/;
 
-export function parseMarkdown(src: string): Block[] {
+/**
+ * `breaks` keeps the line breaks inside a paragraph (as `\n` in its text, which the style shows): in
+ * a chat they mean something. In a document they are only where the author's editor wrapped.
+ */
+export function parseMarkdown(src: string, { breaks = false } = {}): Block[] {
+  const glue = breaks ? "\n" : " ";
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
   const blocks: Block[] = [];
   const used = new Map<string, number>();
@@ -234,7 +239,7 @@ export function parseMarkdown(src: string): Block[] {
         body.push(lines[i]!.replace(/^>\s?/, ""));
         i++;
       }
-      blocks.push({ t: "quote", c: parseMarkdown(body.join("\n")) });
+      blocks.push({ t: "quote", c: parseMarkdown(body.join("\n"), { breaks }) });
       continue;
     }
     const first = bullet.exec(line) ?? numbered.exec(line);
@@ -259,10 +264,11 @@ export function parseMarkdown(src: string): Block[] {
             else break;
             i++;
           }
-          const item: ListItem = { c: parseInline(parts.join(" ")) };
+          const item: ListItem = { c: parseInline(parts.join(glue)) };
           if (sub.length) {
             const inner = parseMarkdown(
               sub.map((s) => s.slice(Math.min(2, s.length - s.trimStart().length))).join("\n"),
+              { breaks },
             );
             if (inner.length) item.sub = inner[0];
           }
@@ -291,7 +297,7 @@ export function parseMarkdown(src: string): Block[] {
       para.push(lines[i]!.trim());
       i++;
     }
-    blocks.push({ t: "p", c: parseInline(para.join(" ")) });
+    blocks.push({ t: "p", c: parseInline(para.join(glue)) });
   }
   return blocks;
 }

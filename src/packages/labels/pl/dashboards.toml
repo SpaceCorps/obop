@@ -22,16 +22,16 @@ description = "Co pokazuje pulpit i dla kogo"
 
 [labels.pl.model.dashboards_dashboard.field.shared]
 label = "Udostępniony"
-description = "Czy widzą go (i jego kafelki) wszyscy z prawem odczytu pulpitów, czy tylko właściciel i dashboards.manager; egzekwuje to serwer"
+description = "Czy pulpit (i jego kafelki) widzą wszyscy z prawem odczytu pulpitów, czy tylko właściciel i dashboards.manager; pilnuje tego serwer"
 
 [labels.pl.model.dashboards_dashboard.field.position]
 label = "Kolejność"
-description = "Kolejność wśród pulpitów, od najniższej"
+description = "Kolejność wśród pulpitów, od najmniejszej liczby"
 
 [labels.pl.model.dashboards_widget]
 name = "Kafelek"
 plural = "Kafelki"
-description = "Jeden kafelek pulpitu, określony tym, co czytać i jak to agregować"
+description = "Jeden kafelek pulpitu: jakie dane czyta i jak je zestawia"
 
 [labels.pl.model.dashboards_widget.field.dashboard_id]
 label = "Pulpit"
@@ -54,11 +54,11 @@ table = "Tabela"
 
 [labels.pl.model.dashboards_widget.field.model_name]
 label = "Nazwa modelu"
-description = "Model czytany przez kafelek, na przykład sale_order"
+description = "Model, z którego kafelek czyta dane, na przykład sale_order"
 
 [labels.pl.model.dashboards_widget.field.measure_field]
 label = "Pole miary"
-description = "Agregowane pole: liczbowe lub kwotowe pole modelu; puste przy zliczaniu"
+description = "Pole, którego wartości się zlicza: liczbowe lub kwotowe pole modelu; puste, gdy liczy się rekordy"
 
 [labels.pl.model.dashboards_widget.field.aggregate]
 label = "Agregacja"
@@ -70,11 +70,11 @@ sum = "Suma"
 
 [labels.pl.model.dashboards_widget.field.group_by]
 label = "Grupuj według"
-description = "Pole podziału wyniku (wybór, odwołanie lub data); puste dla jednej wartości"
+description = "Pole, według którego dzieli się wynik (wybór, odwołanie lub data); puste oznacza jedną wartość"
 
 [labels.pl.model.dashboards_widget.field.period]
 label = "Okres"
-description = "Gdy group_by to data lub data z godziną: okres, w jakim liczone są wartości (dzień, tydzień, tydzień ISO, miesiąc lub rok); puste oznacza miesiąc"
+description = "Gdy group_by to data lub data z godziną: okres, za jaki liczy się wartości (dzień, tydzień, tydzień ISO, miesiąc lub rok); puste oznacza miesiąc"
 
 [labels.pl.model.dashboards_widget.field.period.options]
 day = "Dzień"
@@ -89,4 +89,4 @@ description = "Obiekt JSON z nazwami pól i dokładnymi wartościami, które mus
 
 [labels.pl.model.dashboards_widget.field.position]
 label = "Kolejność"
-description = "Kolejność kafelka na pulpicie, od najniższej"
+description = "Kolejność kafelka na pulpicie, od najmniejszej liczby"

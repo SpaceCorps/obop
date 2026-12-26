@@ -88,6 +88,12 @@ const ALLOWED: Allowed[] = [
   { file: `${UI}/i18n/store.ts`, text: "obop-default-language", why: WIRE },
   { file: `${UI}/brand.ts`, text: "obop-brand", why: WIRE },
   {
+    file: `${BO}/ai/words.ts`,
+    text: "obop__",
+    why: "How the names of the assistant's own tools begin on the server (`obop__meta`); a step says it in words.",
+  },
+  { file: `${BO}/connectors/FileStorage.tsx`, text: "obop", why: WIRE },
+  {
     file: `${UI}/brand.ts`,
     text: "obop",
     why: "The stem of the recovery-codes file where the page has no brand: the control-plane app keeps obop-recovery-codes.txt (spec section 6).",
@@ -145,6 +151,37 @@ const ALLOWED: Allowed[] = [
     why: ADMIN,
   },
   { file: "*", text: "1. Register obop with Google", why: ADMIN },
+  {
+    file: "*",
+    text: "The server’s own storage. Only people with the right permission in obop can open the files.",
+    why: ADMIN,
+  },
+  {
+    file: "*",
+    text: "The workspace drive of the connected Google account. Files keep their names, in the folder “obop files”.",
+    why: ADMIN,
+  },
+  { file: "*", text: "An S3 bucket. obop encrypts every file before it goes there.", why: ADMIN },
+  {
+    file: "*",
+    text: "A SharePoint site or a OneDrive of your Microsoft 365. Files keep their names, in the folder “obop files”.",
+    why: ADMIN,
+  },
+  {
+    file: "*",
+    text: "Keep new files in Microsoft 365? Everybody who can open that site can read every file uploaded to obop, contracts and staff documents too, whatever their permissions in obop. A file changed there may no longer open in obop. Older files stay where they are until you move them.",
+    why: ADMIN,
+  },
+  {
+    file: "*",
+    text: "Keep new files in Google Drive? Everybody who can open that drive can read every file uploaded to obop, contracts and staff documents too, whatever their permissions in obop. A file changed in Drive no longer opens in obop. Older files stay where they are until you move them.",
+    why: ADMIN,
+  },
+  {
+    file: "*",
+    text: "Pictures and files from every app go to the place you choose here. Small previews of pictures always stay in obop.",
+    why: ADMIN,
+  },
   {
     file: "*",
     text: "A Drive is configured with environment variables, which take precedence over this page. Remove OBOP_GDRIVE_BROWSE_REFRESH_TOKEN to use the settings here.",

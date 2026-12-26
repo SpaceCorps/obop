@@ -8,9 +8,9 @@ export const es: Messages = {
   htmlLang: "es",
   langName: "Español",
   ogLocale: "es_ES",
-  tagline: "Un negocio. Una plataforma.",
+  tagline: "Una empresa. Una plataforma.",
   description:
-    "obop es una plataforma empresarial de código abierto: CRM, ventas, facturación y más sobre un único modelo de datos, con agentes de IA que proponen y personas que aprueban, y un marketplace de módulos.",
+    "obop es una plataforma empresarial de código abierto: CRM, ventas, facturación y más sobre un único modelo de datos, con agentes de IA que proponen y personas que aprueban, y un mercado de módulos.",
   ui: {
     skip: "Saltar al contenido",
     skipToContent: "Saltar al contenido",
@@ -21,6 +21,8 @@ export const es: Messages = {
     breadcrumb: "Ruta de navegación",
     home: "obop, inicio",
     startFree: "Empezar",
+    tryFree: "Pruébalo gratis",
+    signIn: "Iniciar sesión",
     search: "Buscar",
     searchPlaceholder: "Buscar en el sitio",
     searchEmpty: "Sin resultados. Prueba con menos palabras o con otras distintas.",
@@ -51,7 +53,8 @@ export const es: Messages = {
   nav: [
     { label: "Aplicaciones", href: "/apps/" },
     { label: "Plataforma", href: "/platform/" },
-    { label: "Marketplace", href: "/marketplace/" },
+    { label: "Asistente", href: "/assistant/" },
+    { label: "Mercado", href: "/marketplace/" },
     { label: "Documentación", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
     { label: "Precios", href: "/pricing/" },
@@ -63,7 +66,8 @@ export const es: Messages = {
         links: [
           { label: "Aplicaciones", href: "/apps/" },
           { label: "Plataforma", href: "/platform/" },
-          { label: "Marketplace", href: "/marketplace/" },
+          { label: "Asistente de IA", href: "/assistant/" },
+          { label: "Mercado", href: "/marketplace/" },
           { label: "Precios", href: "/pricing/" },
           { label: "Novedades", href: "/changelog/" },
           { label: "Hoja de ruta", href: "/roadmap/" },
@@ -103,11 +107,11 @@ export const es: Messages = {
   },
   home: {
     eyebrow: "Plataforma empresarial de código abierto",
-    badge: "Antes de 1.0",
-    titleA: "Un negocio.",
+    badge: "Versión previa a la 1.0",
+    titleA: "Una empresa.",
     titleB: "Una plataforma.",
     lead: "CRM, ventas, facturación y más sobre un único modelo de datos. Pensada para personas y para agentes de IA, con los permisos y la privacidad necesarios para confiar en ambos.",
-    ctaPrimary: "Ejecútalo tú mismo",
+    ctaPrimary: "Ejecútalo por tu cuenta",
     ctaSecondary: "Ver las aplicaciones",
     heroPoints: [
       "Código abierto",
@@ -117,7 +121,7 @@ export const es: Messages = {
     mockCaption: "Ilustración con datos de ejemplo",
     appsTitle: "Todas las aplicaciones de tu negocio. Una sola base de datos.",
     appsSub:
-      "Todas las aplicaciones comparten una base de datos y un mismo conjunto de grupos de permisos, y ventas, facturación y compras usan los mismos contactos y productos. Algunas aplicaciones vienen incluidas; las demás se instalan desde el marketplace.",
+      "Todas las aplicaciones comparten una base de datos y un mismo conjunto de grupos de permisos, y ventas, facturación y compras usan los mismos contactos y productos. Algunas aplicaciones vienen incluidas; las demás se instalan desde el mercado.",
     seeAllApps: "Explora todas las aplicaciones y sus modelos de datos",
     pillarsTitle: "Hecha para la forma en que se trabaja hoy",
     pillarsSub:
@@ -125,7 +129,7 @@ export const es: Messages = {
     pillars: [
       {
         icon: "sparkle",
-        title: "Los agentes son ciudadanos de primera",
+        title: "Agentes de pleno derecho",
         body: "Cada acción está disponible en la API REST, como herramienta MCP y en la línea de comandos, a partir de la misma definición. Un agente recibe exactamente los permisos que concedes, nunca más que su propietario.",
         tag: "Los agentes proponen. Las personas aprueban.",
       },
@@ -133,12 +137,12 @@ export const es: Messages = {
         icon: "shield-check",
         title: "Los datos sensibles siguen siendo privados",
         body: "Cada campo tiene una clase de datos. Los agentes ven valores enmascarados, o nada en absoluto, de los datos personales y financieros, y pueden devolver tokens sin llegar a ver el valor real.",
-        tag: "Enmascarado por defecto",
+        tag: "Enmascaramiento predeterminado",
       },
       {
         icon: "grid",
         title: "Un único modelo de datos",
-        body: "Las aplicaciones son módulos de un mismo registro, de modo que un contacto es el mismo contacto en ventas y facturación. Los permisos, las clases de datos y la API vienen con cada modelo que añades.",
+        body: "Las aplicaciones son módulos de un mismo registro, de modo que un contacto es el mismo contacto en ventas y facturación. Los permisos, las clases de datos y la API vienen con cada modelo que añadas.",
         tag: "PostgreSQL o SQLite por debajo",
       },
     ],
@@ -149,7 +153,7 @@ export const es: Messages = {
         body: "Un agente llama a una acción con un token limitado por su propietario.",
       },
       {
-        title: "Ve lo que puede ver",
+        title: "Ve solo lo que puede ver",
         body: "Los campos personales y financieros llegan enmascarados, o no llegan.",
       },
       {
@@ -161,32 +165,49 @@ export const es: Messages = {
         body: "El cambio solo se realiza cuando una persona dice que sí.",
       },
     ],
+    assistantTitle: "Un asistente de IA en el back office",
+    assistantBody:
+      "Pregunta por tus registros con palabras sencillas, o di qué hay que crear o cambiar. El asistente usa los mismos comandos que tú, con tus permisos y nunca con más.",
+    assistantTicks: [
+      "Eliges uno de cuatro niveles, desde «Solo lectura» hasta «Total»",
+      "Cada cambio espera a una persona hasta que elijas un nivel que permita más, y nunca puede aprobar uno por sí mismo",
+      "No llega a los usuarios, las claves, el inicio de sesión ni la aplicación Recursos humanos",
+      "Necesita un modelo de IA: en tu propio servidor conectas uno con tu propia clave; la prueba gratuita no tiene ninguno",
+    ],
+    assistantCta: "Qué hace el asistente",
+    assistantAlt:
+      "El asistente en el back office. Una persona pregunta qué oportunidades siguen abiertas y recibe una lista de cuatro con su total. Después pide una oportunidad nueva para un café, y una tarjeta dice que ese cambio espera la aprobación.",
+    assistantCaption:
+      "El back office real con datos de ejemplo. Las respuestas de esta imagen vienen de un script, no de un modelo de IA.",
     marketTitle: "Instala lo que necesites. Sube lo que construyas.",
     marketBody:
-      "Los administradores añaden módulos con un clic desde el marketplace, o suben su propio paquete. Un módulo describe sus modelos, campos y flujo de trabajo en un solo archivo y obtiene al instante la API, las herramientas para agentes, los permisos y las reglas de privacidad, igual que todo lo demás.",
+      "Los administradores añaden módulos con un clic desde el mercado, o suben su propio paquete. Un módulo describe sus modelos, campos y flujo de trabajo en un solo archivo y obtiene al instante la API, las herramientas para agentes, los permisos y las reglas de privacidad, igual que todo lo demás.",
     marketTicks: [
       "Instalación, actualización y eliminación con un clic, conservando tus datos",
       "Módulos a medida para un solo cliente, que reutilizan un núcleo compartido",
       "Se comprueba al instalar: cada campo necesita una clase de datos y un grupo de permisos",
     ],
-    marketCta: "Explorar el marketplace",
-    stepsTitle: "Empieza en tres pasos",
+    marketCta: "Explorar el mercado",
+    stepsTitle: "En marcha en tres pasos",
     steps: [
-      { title: "Inícialo", body: "Ejecuta obop con Docker o compílalo desde el código fuente." },
-      { title: "Crea tu administrador", body: "Un comando crea la primera cuenta." },
+      {
+        title: "Ponlo en marcha",
+        body: "Ejecuta obop con Docker o compílalo desde el código fuente.",
+      },
+      { title: "Crea tu cuenta de administrador", body: "Un comando crea la primera cuenta." },
       {
         title: "Añade módulos",
         body: "Inicia sesión e instala las aplicaciones que necesites desde Personalizar.",
       },
     ],
     stepsCta: "Empezar",
-    openTitle: "Código abierto y tuyo para alojar",
+    openTitle: "Código abierto, y lo alojas tú",
     openBody:
-      "El servidor de obop está escrito en Rust y funciona con SQLite o PostgreSQL. Ejecútalo tú mismo con Docker o compílalo desde el código fuente. Cada negocio tiene su propia base de datos y los datos son tuyos.",
+      "El servidor de obop está escrito en Rust y funciona con SQLite o PostgreSQL. Ejecútalo por tu cuenta con Docker o compílalo desde el código fuente. Cada negocio tiene su propia base de datos y los datos son tuyos.",
     openPoints: [
       {
-        title: "Alojamiento, previsto",
-        body: "SpaceCorps prevé un entorno de pruebas gratuito, solo con datos de ejemplo, y un alojamiento de pago en servidores dedicados. Ninguno de los dos se ofrece todavía.",
+        title: "Pruébalo en nuestros servidores",
+        body: "Prueba obop gratis en un servidor de SpaceCorps: una instancia de prueba sin tarjeta, que se elimina al terminar la prueba. Sirve para probar obop, no para datos reales. El alojamiento de pago en servidores dedicados está previsto y aún no se ofrece.",
       },
       {
         title: "Autoalojado",
@@ -194,11 +215,11 @@ export const es: Messages = {
       },
       {
         title: "Código en GitHub",
-        body: "Lee el código, las decisiones y la hoja de ruta. Apache-2.0, de uso libre y autoalojable; consulta el repositorio.",
+        body: "Lee el código, las decisiones y la hoja de ruta. Con licencia Apache-2.0: usarlo y alojarlo por tu cuenta es gratis; consulta el repositorio.",
       },
     ],
-    pricingTitle: "Gratis de usar. Alojamiento previsto.",
-    pricingSub: `obop es gratuito y de código abierto: ejecútalo tú mismo en tu propio servidor. Si prefieres no hacerlo, el alojamiento dedicado está previsto desde ${eur(HOSTING.servers[0].eur)} al mes. Hoy no se cobra nada.`,
+    pricingTitle: "Uso gratuito. Alojamiento previsto.",
+    pricingSub: `obop es gratuito y de código abierto: ejecútalo en tu propio servidor. Si prefieres no hacerlo, está previsto un alojamiento dedicado desde ${eur(HOSTING.servers[0].eur)} al mes. Hoy no se cobra nada.`,
     pricingFine:
       "Precios previstos por servidor y mes, sin IVA. El alojamiento aún no se ofrece ni se cobra.",
     pricingCta: "Ver los precios de alojamiento previstos",
@@ -206,7 +227,7 @@ export const es: Messages = {
     faq: [
       {
         q: "¿Qué es obop?",
-        a: "obop es una plataforma empresarial de código abierto. Ofrece a una empresa CRM, ventas, facturación, contactos y productos sobre un único modelo de datos, y permite instalar más aplicaciones desde un marketplace. Las personas trabajan en el navegador, y los agentes de IA usan los comandos de obop mediante REST, MCP y la línea de comandos.",
+        a: "obop es una plataforma empresarial de código abierto. Ofrece a una empresa CRM, ventas, facturación, contactos y productos sobre un único modelo de datos, y permite instalar más aplicaciones desde un mercado. Las personas trabajan en el navegador, y los agentes de IA usan los comandos de obop mediante REST, MCP y la línea de comandos.",
       },
       {
         q: "¿Está obop listo para producción?",
@@ -214,37 +235,37 @@ export const es: Messages = {
       },
       {
         q: "¿Cuánto cuesta?",
-        a: `obop es gratuito de usar y de alojar por tu cuenta. El alojamiento dedicado en un servidor propio está previsto desde ${eur(HOSTING.servers[0].eur)} al mes, más ${eur(HOSTING.extraStorage.eur)} por cada ${HOSTING.extraStorage.blockGb} GB adicionales de almacenamiento, pero aún no se ofrece ni se cobra y los precios pueden cambiar.`,
+        a: `Usar obop y alojarlo por tu cuenta es gratis. El alojamiento dedicado en un servidor propio está previsto desde ${eur(HOSTING.servers[0].eur)} al mes, más ${eur(HOSTING.extraStorage.eur)} por cada ${HOSTING.extraStorage.blockGb} GB adicionales de almacenamiento, pero aún no se ofrece ni se cobra y los precios pueden cambiar.`,
       },
       {
         q: "¿Dónde se guardan mis datos?",
-        a: "En el servidor donde ejecutes obop: cada negocio tiene su propia base de datos, SQLite para probar y PostgreSQL para un uso real. SpaceCorps aún no ofrece alojamiento. Los registros se guardan como documentos JSON hasta que exista el gestor de esquemas.",
+        a: "En el servidor donde ejecutes obop: cada negocio tiene su propia base de datos, SQLite para probar y PostgreSQL para un uso real. Si usas la prueba gratuita, tu instancia de prueba se ejecuta en un servidor de SpaceCorps hasta que termina la prueba; sirve para probar obop, no para datos reales. SpaceCorps aún no ofrece alojamiento de pago. Los registros se guardan como documentos JSON hasta que exista el gestor de esquemas.",
       },
       {
         q: "¿Cómo trabajan los agentes de IA con obop?",
-        a: "Creas un token de agente con alcance limitado. El agente se conecta mediante MCP, REST o la CLI. Solo puede usar los grupos de permisos que le diste, ve los datos personales enmascarados y, para los pasos irreversibles, como contabilizar una factura, solo puede proponerlos; los aprueba una persona.",
+        a: "Creas un token de agente con alcance limitado. El agente se conecta mediante MCP, REST o la CLI. Solo puede usar los grupos de permisos que le diste, ve los datos personales enmascarados y, en los pasos irreversibles, como contabilizar una factura, solo puede hacer una propuesta, que aprueba una persona.",
       },
       {
         q: "¿Puede un agente leer los datos personales de mis clientes?",
-        a: "No en claro cuando un campo está marcado como dato personal. Los campos financieros, de RR. HH., de categorías especiales y secretos se retienen por completo, y los demás campos marcados como datos personales se devuelven como tokens marcadores estables, como EMAIL_1. El texto escrito en un campo que no está marcado como dato personal, como una descripción, no se sustituye. El agente puede devolver un token para referirse a un valor sin llegar a verlo.",
+        a: "No en claro cuando un campo está marcado como dato personal. Los campos financieros, de RR. HH., de categorías especiales y secretos se retienen por completo, y los demás campos marcados como datos personales se devuelven como marcadores estables (tokens), como EMAIL_1. El texto escrito en un campo que no está marcado como dato personal, como una descripción, no se sustituye. El agente puede devolver un token para referirse a un valor sin llegar a verlo.",
       },
       {
         q: "¿Puedo crear o añadir mis propias aplicaciones?",
-        a: "Sí. Una aplicación es un archivo de texto (obop.toml) que declara modelos, campos, clases de datos, grupos de permisos y acciones de flujo de trabajo. Los administradores pueden subirlo o instalarlo desde el marketplace, y obtiene al instante la API, las herramientas para agentes y las pantallas. Todavía no puede ejecutar código.",
+        a: "Sí. Una aplicación es un archivo de texto (obop.toml) que declara modelos, campos, clases de datos, grupos de permisos y acciones de flujo de trabajo. Un administrador puede subirla o instalarla desde el mercado, y la aplicación obtiene al instante la API, las herramientas para agentes y las pantallas. Todavía no puede ejecutar código.",
       },
       {
         q: "¿Es obop de código abierto?",
-        a: "El código fuente es público en GitHub bajo la licencia Apache-2.0: libre para usar, modificar y alojar por tu cuenta. El texto completo está en el archivo LICENSE del repositorio.",
+        a: "El código fuente es público en GitHub bajo la licencia Apache-2.0: puedes usarlo, modificarlo y alojarlo por tu cuenta gratis. El texto completo está en el archivo LICENSE del repositorio.",
       },
     ],
-    ctaTitle: "Un negocio, una plataforma.",
+    ctaTitle: "Una empresa, una plataforma.",
     ctaBody: "Código abierto, servidor escrito en Rust, funciona con SQLite o PostgreSQL.",
     ctaButton: "Empezar",
   },
   pricing: {
     title: "Precios",
     description: `obop es gratuito y de código abierto (Apache-2.0). Alojamiento dedicado previsto: un servidor propio desde ${eur(HOSTING.servers[0].eur)} al mes, almacenamiento adicional a ${eur(HOSTING.extraStorage.eur)} por ${HOSTING.extraStorage.blockGb} GB. Aún no se ofrece ni se cobra.`,
-    lead: "obop es gratuito de usar y de alojar por tu cuenta. Si prefieres no gestionar un servidor, prevemos gestionar uno por ti: un servidor dedicado por empresa, con precio según su tamaño y el almacenamiento que añadas, no según el número de usuarios. Son precios previstos; el alojamiento aún no se ofrece ni se cobra.",
+    lead: "Usar obop y alojarlo por tu cuenta es gratis. Si prefieres no gestionar un servidor, prevemos gestionar uno por ti: un servidor dedicado por empresa, con precio según su tamaño y el almacenamiento que añadas, no según el número de usuarios. Son precios previstos; el alojamiento aún no se ofrece ni se cobra.",
     plans: hostedPlans({
       eur,
       unit: "GB",
@@ -253,9 +274,10 @@ export const es: Messages = {
         name: "Autoalojado",
         price: eur(0),
         period: "",
-        blurb: "El proyecto completo en tu propio servidor. Apache-2.0, gratuito de usar.",
+        blurb:
+          "El proyecto completo en tu propio servidor. Con licencia Apache-2.0 y de uso gratuito.",
         features: [
-          "Todas las apps incluidas",
+          "Todas las aplicaciones incluidas",
           "API REST, MCP y línea de comandos",
           "SQLite o PostgreSQL",
           "Ayuda en GitHub",
@@ -271,41 +293,41 @@ export const es: Messages = {
       ],
     }),
     plannedBadge: "Previsto, aún no se ofrece ni se cobra",
-    proposedTitle: "Planes de alojamiento propuestos (sin decidir, no ofrecidos)",
-    proposedBadge: "Solo una propuesta. Sin decidir, no se ofrece, no se cobra nada",
+    proposedTitle: "Planes de alojamiento propuestos (no decididos ni ofrecidos)",
+    proposedBadge: "Solo una propuesta. No está decidida, no se ofrece y no se cobra",
     note: `Precios previstos en euros por servidor y mes, sin IVA. Almacenamiento NVMe adicional: ${eur(HOSTING.extraStorage.eur)} por ${HOSTING.extraStorage.blockGb} GB y mes. Son planes, no una oferta ni un contrato.`,
     selfHostTitle: "Gratis, y lo ejecutas tú",
     selfHostBody:
-      "obop no tiene edición de pago ni funciones reservadas: cada app, la API REST, MCP y la línea de comandos están en la versión gratuita Apache-2.0. Lo ejecutas tú mismo con SQLite o PostgreSQL.",
+      "obop no tiene edición de pago ni funciones reservadas: todas las aplicaciones, la API REST, MCP y la línea de comandos están en la versión gratuita con licencia Apache-2.0. Lo ejecutas por tu cuenta con SQLite o PostgreSQL.",
     hostingTitle: "Alojamiento, previsto",
     hostingBody:
-      "Un servicio previsto: SpaceCorps gestiona un servidor dedicado para tu empresa en la infraestructura de Sliplane, con obop y PostgreSQL en él. El precio sigue el tamaño del servidor; no hay tarifas por usuario.",
+      "Un servicio previsto: SpaceCorps gestiona un servidor dedicado para tu empresa en la infraestructura de Sliplane, con obop y PostgreSQL instalados. El precio depende del tamaño del servidor; no hay tarifas por usuario.",
     faqTitle: "Preguntas sobre precios",
     faq: [
       {
         q: "¿Se me cobra algo hoy?",
-        a: "No. obop es gratuito y el alojamiento para terceros aún no se ofrece. Cuando se ofrezca, lo anunciaremos aquí y no se cobrará nada sin tu consentimiento.",
+        a: "No. obop es gratuito, y también lo es la prueba en obop.dev, para la que no hace falta tarjeta. El alojamiento de pago para terceros aún no se ofrece. Cuando se ofrezca, lo anunciaremos aquí y no se cobrará nada sin tu consentimiento.",
       },
       {
         q: "¿Por qué el alojamiento se cobra por servidor y no por usuario?",
-        a: "Cada empresa alojada recibiría un servidor dedicado, así que el precio seguiría el tamaño del servidor y el almacenamiento que añadas. Añadir personas no costaría nada más.",
+        a: "Cada empresa alojada tendría un servidor dedicado, así que el precio dependería del tamaño del servidor y del almacenamiento que añadas. Añadir personas no costaría nada más.",
       },
       {
         q: "¿Puedo irme y llevarme mis datos?",
-        a: "Sí. obop tiene licencia Apache-2.0, así que puedes ejecutar el mismo software tú mismo; obop backup y obop restore vienen integrados.",
+        a: "Sí. obop tiene licencia Apache-2.0, así que puedes ejecutar el mismo software por tu cuenta; los comandos obop backup y obop restore vienen incluidos.",
       },
     ],
-    cta: "Ejecútalo tú mismo",
+    cta: "Ejecútalo por tu cuenta",
   },
   apps: {
     title: "Aplicaciones",
     description:
-      "Estas son 28 de las aplicaciones de obop: 6 vienen con obop y 22 más para añadir. Abre una aplicación para ver qué hace.",
+      "Estas son 28 de las aplicaciones de obop: 6 que vienen con obop y 22 más que puedes añadir. Abre una aplicación para ver qué hace.",
     lead: "Las aplicaciones para el trabajo diario de una pequeña empresa.",
     filterLabel: "Filtrar aplicaciones",
     all: "Todas",
     available: "Disponibles",
-    marketplace: "Marketplace",
+    marketplace: "Mercado",
     categories: {
       foundation: "Base",
       customers: "Clientes",
@@ -314,7 +336,7 @@ export const es: Messages = {
       people: "Personas y proyectos",
       content: "Contenido y documentos",
     },
-    status: { available: "Disponible", marketplace: "Marketplace" },
+    status: { available: "Disponible", marketplace: "Mercado" },
     h: {
       purpose: "Para qué sirve",
       package: "Qué hace y qué no hace el paquete",
@@ -338,7 +360,7 @@ export const es: Messages = {
       group: "Grupo",
       forAgents: "Los agentes ven",
       action: "Acción",
-      moves: "Mueve",
+      moves: "Cambio de estado",
       who: "Quién puede ejecutarla",
       approval: "Aprobación",
       model: "Modelo",
@@ -357,12 +379,12 @@ export const es: Messages = {
       "Ningún paso de esta aplicación requiere aprobación cuando lo ejecuta una persona. Un agente de IA solo puede proponer eliminar registros, y una persona lo aprueba.",
     noDependencies: "Ninguna.",
     depLead:
-      "Cada dependencia indica las versiones que acepta. Las aplicaciones integradas se versionan con el núcleo, así que un requisito sobre ellas se comprueba con la versión del núcleo.",
+      "Cada dependencia indica las versiones que acepta. Las aplicaciones integradas tienen la misma versión que el núcleo, así que un requisito sobre ellas se comprueba con la versión del núcleo.",
     depInstalled:
       "Al instalar esta aplicación desde el mercado también se instalan las dependencias que falten, en un único plan que se confirma una vez.",
     meta: {
       version: "Versión",
-      builtinVersion: "{version}, se versiona con el núcleo",
+      builtinVersion: "{version}, la misma que el núcleo",
       author: "Autor",
       license: "Licencia",
       core: "Requiere núcleo",
@@ -383,16 +405,16 @@ export const es: Messages = {
       },
       builtinWord: "integrada",
     },
-    installBuiltin: "Incluida. Está disponible en todas las instancias y no se puede quitar.",
+    installBuiltin: "Integrada. Está disponible en todas las instancias y no se puede quitar.",
     installPackage:
-      "Instálala desde la aplicación Customize (Marketplace) o desde la línea de comandos:",
-    installNote: "Requiere una base de datos y derechos de administrador.",
+      "Instálala desde la aplicación Personalizar (Mercado) o desde la línea de comandos:",
+    installNote: "Requiere una base de datos y permisos de administrador.",
     guideLink: "La guía de módulos explica cómo se escriben aplicaciones como esta",
     englishNote: "Inglés",
     agentsCan:
       "Un agente puede leer y buscar registros de esta aplicación, crearlos y actualizarlos cuando el modelo lo permite, y ejecutar las acciones que no requieren aprobación, dentro de los grupos de permisos de su token.",
     agentsPropose: "Solo puede proponer estos pasos, y una persona debe aprobarlos: {list}.",
-    agentsMasked: "Los datos personales se enmascaran como tokens marcadores: {list}.",
+    agentsMasked: "Los datos personales se sustituyen por marcadores: {list}.",
     agentsWithheld: "Estos campos se retienen por completo y los agentes no los ven: {list}.",
     agentsNone: "ninguno",
     approvalsLead: "Pasos que un agente solo puede proponer:",
@@ -416,8 +438,13 @@ export const es: Messages = {
       compatValue: "obop {version}",
       manifest: "Archivo del paquete",
       source: "Código fuente",
-      standalone: "No necesita otras apps",
-      worksCount: { one: "{n} app", few: "{n} apps", many: "{n} apps", other: "{n} apps" },
+      standalone: "No necesita otras aplicaciones",
+      worksCount: {
+        one: "{n} aplicación",
+        few: "{n} aplicaciones",
+        many: "{n} aplicaciones",
+        other: "{n} aplicaciones",
+      },
       sameAsObop: "{version}, igual que obop",
       directEdit: "Los registros se crean y se editan directamente.",
       needsApproval: "La IA requiere aprobación de una persona",
@@ -427,7 +454,7 @@ export const es: Messages = {
       commandLine: "O desde la línea de comandos",
       openObop: "Empezar",
       getNote: "Necesitas una cuenta de administrador.",
-      included: "Incluida en cada obop.",
+      included: "Incluida en todas las instancias de obop.",
       experimentalNote:
         "Marcada como experimental por sus desarrolladores. Pruébala primero con datos de ejemplo.",
       safeMasked:
@@ -442,7 +469,7 @@ export const es: Messages = {
         secret: "secretos (por ejemplo, credenciales de acceso)",
       },
       safeApprove:
-        "Algunos pasos un agente de IA solo puede proponerlos, y una persona los aprueba. Los demás puede hacerlos por su cuenta, dentro de sus permisos.",
+        "Hay pasos que un agente de IA solo puede proponer; una persona los aprueba. Los demás puede hacerlos por su cuenta, dentro de sus permisos.",
       safeApproveNone:
         "Un agente de IA solo puede proponer eliminar registros, y una persona lo aprueba. Todo lo demás puede hacerlo por su cuenta, dentro de sus permisos.",
       appMeta: "Una aplicación para obop, la plataforma de código abierto para empresas.",
@@ -461,17 +488,17 @@ export const es: Messages = {
       projects: "Proyectos y tareas",
       helpdesk: "Tickets de soporte",
       fleet: "Vehículos y conductores",
-      inventory: "Existencias y almacenes",
+      inventory: "Stock y almacenes",
       purchase: "Proveedores y pedidos de compra",
       manufacturing: "Listas de materiales",
       hr: "Empleados y ausencias",
-      timesheets: "Tiempo y aprobación",
+      timesheets: "Horas y aprobaciones",
       planning: "Turnos y recursos",
-      field_service: "Trabajos en el sitio",
-      pos: "Cajas de tienda",
-      ecommerce: "Tienda en línea",
+      field_service: "Trabajos in situ",
+      pos: "Cajas de la tienda",
+      ecommerce: "Tienda online",
       website: "Páginas y formulario de contacto",
-      email_marketing: "Campañas",
+      email_marketing: "Campañas de correo",
       documents: "Archivos y carpetas",
       sign: "Firmas electrónicas simples",
       subscriptions: "Planes y suscripciones",

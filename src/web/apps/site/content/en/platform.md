@@ -7,7 +7,7 @@ eyebrow: "How it works"
 
 ## One instance per business
 
-Each business runs in its own **instance** with its own database, its own users and its own address. You run the program yourself: one `obop serve` is one instance. The same program has a second mode, a control plane (`obop platform serve`), where people sign up and create their own instances; the person who creates an instance is its first administrator. SpaceCorps does not host obop for other people yet. See [Instances](/docs/concepts/instances/).
+Each business runs in its own **instance** with its own database, its own users and its own address. You run the program yourself: one `obop serve` is one instance. The same program has a second mode, a control plane (`obop platform serve`), where people sign up and create their own instances; the person who creates an instance is its first administrator. SpaceCorps runs one for a free trial (choose Try it free at the top of the page); paid hosting is not offered yet. See [Instances](/docs/concepts/instances/).
 
 Storage is SQLite for trying things out and PostgreSQL for real use. Records are stored as JSON documents for now; the command layer checks field types, and a schema manager is planned.
 

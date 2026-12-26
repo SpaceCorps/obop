@@ -364,7 +364,7 @@ test.describe("website without JavaScript", () => {
     // What it works with is a count (the names are the "Works with" section below the strip).
     await expect(page.locator(".app-facts dd")).toHaveText([
       "Stable",
-      "0.2.3",
+      "0.2.4",
       "2 apps",
       "Apache-2.0",
     ]);
@@ -472,7 +472,7 @@ test.describe("website without JavaScript", () => {
     await expect(page.locator(".app-info")).not.toContainText("^0.2");
     // A built-in app's version moves with obop itself, said so without the word "core".
     await expect(page.locator(".app-info")).toContainText(
-      s.sameAsObop.replace("{version}", "0.2.3"),
+      s.sameAsObop.replace("{version}", "0.2.4"),
     );
     await expect(page.locator(".app-info")).not.toContainText(/core/i);
     await expect(page.locator(".app-info dt", { hasText: s.source })).toBeVisible();
@@ -1711,9 +1711,87 @@ test.describe("website without JavaScript", () => {
       "Proposal only. Not decided, not offered, not charged",
     );
     await expect(page.getByText("Extra NVMe storage: €15 per 50 GB and month.")).toBeVisible();
+    // The words of the proposal are in the reader's language too, not English marked as English.
+    for (const locale of Object.keys(messages).filter((l) => l !== "en")) {
+      await page.goto(`${base()}/${locale}/pricing/`);
+      const proposal = page.locator(".ai-plans");
+      await expect(proposal.locator(".plans article")).toHaveCount(3);
+      await expect(proposal).not.toContainText(/proposal|allowance|every module|billed/i);
+      await expect(proposal.locator("[lang]")).toHaveCount(0);
+      // Three cards of one height that hold their text.
+      const over = await proposal
+        .locator(".plans article")
+        .evaluateAll((all) => all.filter((a) => a.scrollWidth > a.clientWidth + 1).length);
+      expect(over, locale).toBe(0);
+    }
+    await page.goto(`${base()}/pricing/`);
     // The old paid plans are gone.
     for (const old of ["€49", "€249", "€899"])
       await expect(page.locator(".page > .plans")).not.toContainText(old);
+  });
+
+  test("the page about the AI assistant and the start page show the back office in the language of the page", async ({
+    page,
+  }) => {
+    for (const [locale, m] of Object.entries(messages)) {
+      const prefix = locale === "en" ? "" : `/${locale}`;
+      // Every picture is there, has the size the page keeps free for it, and says what it shows.
+      const loaded = (sel: string) =>
+        page.locator(sel).evaluateAll((all) =>
+          Promise.all(
+            (all as HTMLImageElement[]).map(async (i) => {
+              i.loading = "eager";
+              await i.decode();
+              const twice =
+                i.naturalWidth === 2 * i.width || i.width < Number(i.getAttribute("width"));
+              return { src: new URL(i.src).pathname, twice, alt: i.alt.length > 80 };
+            }),
+          ),
+        );
+      const shot = (name: string) => ({
+        src: `/pictures/assistant/${name}.${locale}.png`,
+        twice: true,
+        alt: true,
+      });
+      await page.goto(`${base()}${prefix}/assistant/`);
+      await expect(page.getByRole("note")).toHaveCount(0);
+      expect(await loaded("main img"), locale).toEqual(["chat", "levels", "approval"].map(shot));
+
+      await page.goto(`${base()}${prefix}/`);
+      const part = page.locator("section#assistant");
+      await expect(part.getByRole("heading", { level: 2 })).toHaveText(m.home.assistantTitle);
+      await expect(part.getByRole("link", { name: m.home.assistantCta })).toHaveAttribute(
+        "href",
+        `${prefix}/assistant/`,
+      );
+      expect(await loaded("section#assistant img"), locale).toEqual([shot("chat")]);
+    }
+  });
+
+  test("the header has room for its links and buttons in every language, at every width that shows them", async ({
+    page,
+  }) => {
+    // English and German show the links from 64rem on, the languages with longer words from 80rem.
+    for (const [locale, m] of Object.entries(messages))
+      for (const width of [1025, 1280, 1408, 1440]) {
+        await page.setViewportSize({ width, height: 700 });
+        await page.goto(`${base()}${locale === "en" ? "" : `/${locale}`}/about/`);
+        const links = page.locator("nav.main-nav a");
+        await expect(links).toHaveCount(m.nav.length);
+        const wide = width >= 1280 || locale === "en" || locale === "de";
+        if (wide) await expect(links.last()).toBeVisible();
+        else await expect(links.last()).toBeHidden();
+        const room = await page.evaluate(() => {
+          const shown = [...document.querySelectorAll("header .bar > *, header .bar a")]
+            .map((e) => e.getBoundingClientRect())
+            .filter((r) => r.width > 0);
+          return {
+            right: Math.max(...shown.map((r) => r.right)) <= document.documentElement.clientWidth,
+            scroll: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          };
+        });
+        expect(room, `${locale} at ${width}`).toEqual({ right: true, scroll: true });
+      }
   });
 
   test("the 404 page is friendly, has search and links, and asks not to be indexed", async ({
@@ -2318,22 +2396,24 @@ test.describe("crawlers and agents", () => {
     }
   });
 
-  // SpaceCorps hosts no obop for other people today (OR-11; the owner confirmed in chat on 2026-11-11
-  // that the hosted beta is not live): the site offers no sign-up. The sign-up app under /app/ stays
-  // in the build, which a control plane serves, but no page links to it, and the header's button and
-  // the home page's calls to action lead to Getting started instead.
-  test("no page links to the sign-up app; the header, the home page and pricing lead to Getting started", async ({
+  // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the header of every page has
+  // "Sign in" and "Try it free" (in the language of the page), both to the sign-up app under /app/,
+  // its menu for narrow screens has the same two, and the home page's hero has the second. No other
+  // link on the site leads there, and every other call to action still leads to Getting started.
+  test("only the header, its menu and the home page's hero link to the sign-up app; the other calls to action lead to Getting started", async ({
     request,
   }) => {
-    const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/;
+    const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/g;
+    const count = (text: string) => text.match(toApp)?.length ?? 0;
     // The rule can fail: it finds a link to /app/ in HTML and in Markdown, in any language, relative
     // or absolute, with or without a fragment.
-    expect('<a class="btn primary" href="/app/">Start free</a>').toMatch(toApp);
-    expect("- [Get your own instance](/de/app/)").toMatch(toApp);
-    expect('<a href="https://obop.dev/app/">x</a>').toMatch(toApp);
-    expect("[x](/app/#s)").toMatch(toApp);
-    expect('<a href="/apps/crm/">CRM</a> served under `/app/`').not.toMatch(toApp);
-    expect("[CRM](/apps/crm/)").not.toMatch(toApp);
+    expect(count('<a class="btn primary" href="/app/">Start free</a>')).toBe(1);
+    expect(count("- [Get your own instance](/de/app/)")).toBe(1);
+    expect(count('<a href="https://obop.dev/app/">x</a>')).toBe(1);
+    expect(count("[x](/app/#s)")).toBe(1);
+    expect(count('<a href="/app/">a</a> <a href="/app/">b</a>')).toBe(2);
+    expect(count('<a href="/apps/crm/">CRM</a> served under `/app/`')).toBe(0);
+    expect(count("[CRM](/apps/crm/)")).toBe(0);
 
     // Every page, Markdown copy and text file (llms.txt, llms-full.txt) of the built site (the
     // sign-up app's own files under /app/ aside).
@@ -2352,11 +2432,23 @@ test.describe("crawlers and agents", () => {
     expect(files.filter((f) => f.endsWith(".md")).length, "the Markdown copies").toBeGreaterThan(
       500,
     );
-    const linking = files.filter((f) => toApp.test(readFileSync(f, "utf8")));
-    expect(
-      linking.map((f) => f.slice(siteDir.length)),
-      "pages that link to /app/",
-    ).toEqual([]);
+    // A page has the header's two and the menu's two; a home page has the hero's besides. The
+    // Markdown copy of a home page has one link, and so has llms-full.txt, which holds the English
+    // home page; every other Markdown copy and text file has none.
+    const wrong = files.flatMap((f) => {
+      const name = f.slice(siteDir.length + 1).replaceAll("\\", "/");
+      const home = /^(?:[a-z]{2}\/)?index\.(?:html|md)$/.test(name);
+      const want = name.endsWith(".html")
+        ? home
+          ? 5
+          : 4
+        : home || name === "llms-full.txt"
+          ? 1
+          : 0;
+      const got = count(readFileSync(f, "utf8"));
+      return got === want ? [] : [`${name}: ${got} links to /app/, expected ${want}`];
+    });
+    expect(wrong, "pages with a wrong number of links to /app/").toEqual([]);
 
     /** The `href` of every `<a>` whose class has all of `classes`, in the order of the page. */
     const links = (html: string, ...classes: string[]) =>
@@ -2368,18 +2460,33 @@ test.describe("crawlers and agents", () => {
       const prefix = locale === "en" ? "" : `/${locale}`;
       const start = `${prefix}/docs/getting-started/`;
       const home = await (await request.get(`${base()}${prefix}/`)).text();
-      const head = /<div class="head-cta"[^>]*>([\s\S]*?)<\/div>/.exec(home)?.[1];
-      expect(head, `${locale}: the header's buttons`).toBeDefined();
-      expect(
-        [...head!.matchAll(/\bhref="([^"]*)"/g)].map((h) => h[1]),
-        locale,
-      ).toEqual([start]);
-      // The hero's button, the one under the steps and the closing band.
+      // "Sign in" and then "Try it free", in the page's language, in the bar and in the menu that
+      // stands in for it on a narrow screen. `target` keeps the site's own router from taking the
+      // click for a page of the site (the sign-up app is another app).
+      for (const place of ["head-cta", "menu-cta"]) {
+        const cta = new RegExp(`<div class="${place}"[^>]*>([\\s\\S]*?)</div>`).exec(home)?.[1];
+        expect(cta, `${locale}: ${place}`).toBeDefined();
+        const two = [...cta!.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].map(([, attrs, text]) => ({
+          href: /\bhref="([^"]*)"/.exec(attrs!)?.[1],
+          target: /\btarget="([^"]*)"/.exec(attrs!)?.[1],
+          text: text!.trim(),
+        }));
+        expect(two, `${locale}: ${place}`).toEqual([
+          { href: "/app/#sign-in", target: "_self", text: messages[locale].ui.signIn },
+          { href: "/app/", target: "_self", text: messages[locale].ui.tryFree },
+        ]);
+      }
+      // The hero's button (first) and the one under the steps; the hero's other two buttons are
+      // plain, and the first of them leads to Getting started.
       expect(links(home, "btn", "primary", "large"), `${locale}: the home page`).toEqual([
-        start,
+        "/app/",
         start,
       ]);
       expect(links(home, "btn", "large", "light"), `${locale}: the closing band`).toEqual([start]);
+      expect(
+        links(home, "btn", "large").slice(0, 3),
+        `${locale}: the hero's three buttons`,
+      ).toEqual(["/app/", start, `${prefix}/apps/`]);
       const pricing = await (await request.get(`${base()}${prefix}/pricing/`)).text();
       expect(links(pricing, "btn", "primary", "large"), `${locale}: pricing`).toEqual([start]);
       expect((await request.get(`${base()}${start}`)).status(), start).toBe(200);
@@ -2389,7 +2496,7 @@ test.describe("crawlers and agents", () => {
   test("on every app page, in every language, the hero's button of a built-in app and the Get box's pill lead to Getting started in the page language, in the page and in its Markdown copy", async ({
     request,
   }) => {
-    // What the test above does not say: it finds no link to /app/; this one says where the two
+    // What the test above does not say: it counts the links to /app/; this one says where the two
     // buttons of an app page do lead (a built-in app's hero button, a marketplace app's pill in the
     // Get box; the hero's button of a marketplace app jumps to the box, on the same page).
     const hrefs = (html: string, cls: string) =>
@@ -2559,6 +2666,8 @@ test.describe("accessibility", () => {
     "/apps/accounting/",
     "/pl/apps/manufacturing/",
     "/marketplace/",
+    "/assistant/",
+    "/fr/docs/assistant/",
   ];
 
   test("sample pages: named controls, heading order, landmarks, unique ids, image alt, language", async ({
@@ -3783,7 +3892,7 @@ test.describe("accessibility", () => {
       // the rest) are not on it: they have seams (softname.ts), a soft hyphen at the joints of the
       // compound, so a line that is too short for one breaks it there and the browser never cuts it
       // inside a word; they were on this list, three of them at 125 percent text on a 375 px phone.
-      // What remains is one Finnish tagline word.
+      // The last word on it was in a Finnish tagline, which was reworded on 2026-12-24.
       const indexes = Object.keys(messages).map((l) => (l === "en" ? "/apps/" : `/${l}/apps/`));
       const widest: Record<string, string[]> = {
         "640@200": [],
@@ -3791,7 +3900,7 @@ test.describe("accessibility", () => {
         "390@150": [],
         "390@200": [],
         "375@200": [],
-        "375@125": ["myyntimahdollisuuksia"],
+        "375@125": [],
         "360@175": [],
         "320@150": [],
         "320@200": [],
@@ -4409,40 +4518,62 @@ test.describe("accessibility", () => {
       page,
       request,
     }) => {
-      // The limit, stated: a word wider than its card (Swedish "Integritetsförhandsgranskning" in a
-      // card 15 rem wide) cannot be kept whole by any rule, so it breaks at the card's edge; the
-      // browser hyphenates it only where it has a dictionary (hyphens: auto), and it is switched off
-      // here so that the result is the same on every browser. Every other word stays whole, and no
-      // text leaves its card.
-      let wide = 0;
+      // The limit, stated: a word wider than its card cannot be kept whole by any rule, so it breaks
+      // at the card's edge; the browser hyphenates it only where it has a dictionary (hyphens: auto),
+      // and it is switched off here so that the result is the same on every browser. Every other word
+      // stays whole, and no text leaves its card. No label has such a word since the Swedish
+      // "Integritetsförhandsgranskning" was reworded (2026-12-24), so the test writes that word into
+      // the cards of one page itself and does not wait for a translation to hold one.
+      const tooWide = "Integritetsförhandsgranskning";
+      const widths = [320, 375, 768, 1024, 1280];
+      const open = async (url: string) => {
+        await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
+        await page.addStyleTag({ content: "* { hyphens: manual !important; }" });
+        await page.evaluate(() =>
+          document
+            .querySelectorAll("main details")
+            .forEach((d) => ((d as HTMLDetailsElement).open = true)),
+        );
+      };
+      const leaving = () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll(".app-card")]
+            .filter((c) => c.scrollWidth > c.clientWidth + 1)
+            .map((c) => (c.querySelector("h3")?.textContent ?? "").trim().slice(0, 30)),
+        );
       let cards = 0;
       for (const locale of ["de", "sv", "fi", "pl"] as const) {
         const urls = (await pagesOf(request, locale)).filter((u) => /\/apps\/.+\/$/.test(u));
         for (const url of urls) {
-          await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
-          await page.addStyleTag({ content: "* { hyphens: manual !important; }" });
-          await page.evaluate(() =>
-            document
-              .querySelectorAll("main details")
-              .forEach((d) => ((d as HTMLDetailsElement).open = true)),
-          );
-          for (const width of [320, 375, 768, 1024, 1280]) {
+          await open(url);
+          for (const width of widths) {
             await page.setViewportSize({ width, height: 900 });
             const r = await brokenWords(page, ".app-card h3, .app-card-text", true);
             expect(r.cut, `${url} at ${width}px`).toEqual([]);
-            wide += r.wide;
-            const out = await page.evaluate(() =>
-              [...document.querySelectorAll(".app-card")]
-                .filter((c) => c.scrollWidth > c.clientWidth + 1)
-                .map((c) => (c.querySelector("h3")?.textContent ?? "").trim().slice(0, 30)),
-            );
-            expect(out, `${url} at ${width}px: text leaves its card`).toEqual([]);
+            expect(await leaving(), `${url} at ${width}px: text leaves its card`).toEqual([]);
             cards += await page.locator(".app-card").count();
           }
         }
       }
-      // Not vacuous: there are cards, and some word really is wider than its card.
+      // Not vacuous: there are cards, and the word that is too wide is seen to break in some of them
+      // and to leave none.
       expect(cards).toBeGreaterThan(1000);
+      await open("/sv/apps/connectors/");
+      await page.evaluate(
+        (word) =>
+          document.querySelectorAll(".app-card h3").forEach((h) => {
+            h.textContent = word;
+          }),
+        tooWide,
+      );
+      let wide = 0;
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 900 });
+        const r = await brokenWords(page, ".app-card h3", true);
+        expect(r.cut, `${tooWide} at ${width}px`).toEqual([]);
+        expect(await leaving(), `${tooWide} at ${width}px: leaves its card`).toEqual([]);
+        wide += r.wide;
+      }
       expect(wide, "words wider than their card, which the test allows to break").toBeGreaterThan(
         0,
       );

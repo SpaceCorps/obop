@@ -1,0 +1,18 @@
+[package]
+name = "obop-blob-route"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Uploaded files in the place an administrator chose, with every older place still readable (D113)"
+
+[dependencies]
+obop-storage.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+obop-storage = { workspace = true, features = ["test-support"] }

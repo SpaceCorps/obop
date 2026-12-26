@@ -1,0 +1,66 @@
+# Machine-drafted labels of the built-in File storage module (D113). The native-speaker review is the gate.
+
+[labels.fr.module]
+name = "Stockage des fichiers"
+description = "Où sont conservés les images et les fichiers téléversés : dans obop, dans le Google Drive connecté, sur un site Microsoft 365 ou dans un bucket S3."
+summary = "Choisissez où conserver les fichiers téléversés : obop, Google Drive, Microsoft 365 ou un bucket S3."
+
+[labels.fr.model.file_place]
+name = "Emplacement de stockage"
+plural = "Emplacements de stockage"
+description = "Un emplacement où les fichiers téléversés peuvent être conservés : le stockage propre à obop, le Google Drive connecté, un site Microsoft 365 ou un bucket S3"
+
+[labels.fr.model.file_place.field.name]
+label = "Nom"
+description = "Le nom de l’emplacement"
+
+[labels.fr.model.file_place.field.kind]
+label = "Type"
+description = "Le type d’emplacement"
+
+[labels.fr.model.file_place.field.kind.options]
+obop = "obop"
+google_drive = "Google Drive"
+microsoft = "Microsoft 365"
+s3 = "Bucket S3"
+
+[labels.fr.model.file_place.field.state]
+label = "Statut"
+description = "Indique si des fichiers peuvent y être conservés maintenant"
+
+[labels.fr.model.file_place.field.state.options]
+ready = "Prêt"
+not_connected = "Non connecté"
+error = "Problème"
+
+[labels.fr.model.file_place.field.detail]
+label = "Détails"
+description = "Le compte et le Drive, le site ou le bucket"
+
+[labels.fr.model.file_place.field.in_use]
+label = "Utilisé"
+description = "Les nouveaux fichiers sont conservés ici"
+
+[labels.fr.model.file_place.field.older_files]
+label = "Anciens fichiers ici"
+description = "Des fichiers datant d’avant un changement peuvent encore se trouver ici"
+
+[labels.fr.model.file_place.field.moved]
+label = "Déplacés"
+description = "Résultat de move_files : nombre de fichiers déplacés par cet appel"
+
+[labels.fr.model.file_place.field.left]
+label = "Restants"
+description = "Résultat de move_files : fichiers encore à déplacer ; relancez jusqu’à obtenir 0"
+
+[labels.fr.model.file_place.action.check]
+label = "Vérifier"
+description = "Enregistre un petit fichier de test dans l’emplacement, le relit, puis le supprime"
+
+[labels.fr.model.file_place.action.use]
+label = "Conserver les fichiers ici"
+description = "Conserve désormais les nouveaux fichiers dans cet emplacement, après l’avoir vérifié. Les anciens fichiers restent lisibles là où ils sont"
+
+[labels.fr.model.file_place.action.move_files]
+label = "Déplacer les anciens fichiers ici"
+description = "Amène les anciens fichiers dans cet emplacement, qui doit être celui en service. L’opération dure quelques secondes et indique combien il en reste"

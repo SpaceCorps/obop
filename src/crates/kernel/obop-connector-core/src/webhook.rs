@@ -137,6 +137,9 @@ fn age_ok(ts: u64, now: u64) -> Result<(), VerifyError> {
 }
 
 /// Verify an inbound request. `header` looks a header up by lowercase name.
+///
+/// A blank `secret` verifies nothing, whatever the request says: anyone can compute a signature
+/// with an empty key, so a sender who knows no secret must not pass for one who does.
 pub fn verify(
     scheme: Scheme,
     secret: &str,
@@ -145,6 +148,10 @@ pub fn verify(
     now: u64,
 ) -> Result<Verified, VerifyError> {
     let key = key_for(scheme, secret);
+    // `whsec_` with nothing behind it decodes to no key at all.
+    if secret.trim().is_empty() || key.is_empty() {
+        return Err(VerifyError::BadSignature);
+    }
     let body_id = || format!("sha256:{}", crate::util::sha256_hex(body));
     match scheme {
         Scheme::Standard => {
@@ -500,6 +507,46 @@ mod tests {
             Err(VerifyError::MissingHeader)
         );
         assert_eq!(Scheme::parse("header"), Some(Scheme::Header));
+    }
+
+    /// The headers of a request, as `verify` asks for them.
+    type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+
+    #[test]
+    fn a_blank_secret_verifies_nothing() {
+        let body = br#"{"id":"evt_1"}"#.as_slice();
+        for secret in ["", " ", "\t\n"] {
+            // Each request is signed (or, for the header scheme, filled) with that very secret.
+            let stripe = headers(&[(
+                "stripe-signature",
+                format!("t={NOW},v1={}", stripe_signature(secret, NOW, body)),
+            )]);
+            let github = headers(&[(
+                "x-hub-signature-256",
+                format!("sha256={}", hex(&mac(secret.as_bytes(), &[body]))),
+            )]);
+            let plain = headers(&[("x-docuseal-secret", secret.into())]);
+            let standard = standard(secret, "evt_1", NOW, body);
+            let requests: [(Scheme, Lookup); 4] = [
+                (Scheme::Stripe, &stripe),
+                (Scheme::GitHub, &github),
+                (Scheme::Header, &plain),
+                (Scheme::Standard, &standard),
+            ];
+            for (scheme, h) in requests {
+                assert_eq!(
+                    verify(scheme, secret, h, body, NOW),
+                    Err(VerifyError::BadSignature),
+                    "{scheme:?} with secret {secret:?}"
+                );
+            }
+        }
+        // A secret that is only its prefix is an empty key to Standard Webhooks.
+        let empty = standard("whsec_", "evt_1", NOW, body);
+        assert_eq!(
+            verify(Scheme::Standard, "whsec_", &empty, body, NOW),
+            Err(VerifyError::BadSignature)
+        );
     }
 
     #[test]

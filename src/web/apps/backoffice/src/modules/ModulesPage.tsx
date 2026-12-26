@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Badge, Button, EmptyState, Icon, Notice, Select, Tabs, panelId, t } from "@obop/ui";
 import { productDocsVisible } from "../productDocs.ts";
 import { ModuleCard } from "./ModuleCard.tsx";
-import { PackageHealth } from "./PackageHealth.tsx";
+import { PackageHealth, isNotLoaded } from "./PackageHealth.tsx";
 import { DependencyOverview } from "./DependencyOverview.tsx";
 import { PlanDialog, UninstallDialog } from "./PlanDialog.tsx";
 import { RollbackDialog, UpdateAllDialog } from "./UpdateDialogs.tsx";
@@ -11,6 +11,7 @@ import {
   categoriesOf,
   categoryLabel,
   filterRows,
+  keyOf,
   sortRows,
   withUpdates,
   type SortKey,
@@ -42,7 +43,7 @@ export function ModulesPage({
   const updates = useMemo(() => withUpdates(data.installed), [data.installed]);
   const source: Row[] =
     tab === "installed" ? data.installed : tab === "marketplace" ? data.market : updates;
-  const nameOfRow = (r: Row) => view.nameOf(r.id);
+  const nameOfRow = (r: Row) => view.nameOf(keyOf(r));
   const shown = sortRows(filterRows(source, q, category, nameOfRow), sort, nameOfRow);
   const cats = useMemo(
     () => categoriesOf([...data.installed, ...data.market]),
@@ -217,16 +218,16 @@ export function ModulesPage({
         ) : (
           <ul className="mod-grid" aria-label={t("Modules")}>
             {shown.map((r) => (
-              <li key={`${tab}-${r.id}`}>
+              <li key={`${tab}-${keyOf(r)}`}>
                 <ModuleCard
                   row={r}
                   kind={cardKind}
-                  title={view.nameOf(r.id)}
+                  title={nameOfRow(r)}
                   summary={cardText(r, view.descriptionOf(r), view.summaryOf(r))}
                   core={core}
                   nameOf={view.nameOf}
-                  href={modulesHref({ tab, id: r.id })}
-                  selected={route.id === r.id}
+                  href={modulesHref({ tab, id: keyOf(r) })}
+                  selected={route.id === keyOf(r)}
                   actions={view.actions}
                 />
               </li>
@@ -324,12 +325,13 @@ export function ModulesPage({
         <UninstallDialog
           token={view.token}
           row={view.dialog.row}
-          title={view.nameOf(view.dialog.row.id)}
+          title={nameOfRow(view.dialog.row)}
           nameOf={view.nameOf}
+          loaded={!isNotLoaded(data.health, view.dialog.row.id)}
           onClose={() => view.setDialog(null)}
           onDone={() => {
-            const name = view.dialog?.kind === "uninstall" ? view.nameOf(view.dialog.row.id) : "";
-            if (route.id === (view.dialog?.kind === "uninstall" ? view.dialog.row.id : ""))
+            const name = view.dialog?.kind === "uninstall" ? nameOfRow(view.dialog.row) : "";
+            if (route.id === (view.dialog?.kind === "uninstall" ? keyOf(view.dialog.row) : ""))
               view.go({ id: "" });
             void view.finished(t("Removed {name}", { name }));
           }}

@@ -1,10 +1,10 @@
 ---
 title: "Getting started"
 description: "Run your first obop instance: self-host with Docker and PostgreSQL, or run it locally with SQLite. Then install an app, create records and invite an agent."
-lead: "Two ways to run obop: with Docker and PostgreSQL, or a local build for development. SpaceCorps does not host obop for other people yet."
+lead: "Two ways to run obop: with Docker and PostgreSQL, or a local build for development. To look around first, start the free trial."
 ---
 
-SpaceCorps does not host obop for other people yet, so you run obop yourself. A free sandbox with sample data and paid hosting on dedicated servers are planned; neither is open yet, and no date is promised. See [Pricing](/pricing/) and the [roadmap](/roadmap/).
+You can run obop yourself, as below, or look around first in a free trial on a SpaceCorps server: choose Try it free at the top of this page. The trial needs no card, is meant for trying obop and not for real data, and is deleted when it ends. Paid hosting on dedicated servers is planned; it is not open yet, and no date is promised. See [Pricing](/pricing/) and the [roadmap](/roadmap/).
 
 ## Option 1: self-host with Docker and PostgreSQL
 
@@ -57,11 +57,12 @@ Open `http://127.0.0.1:8080` and sign in as `alice`. The data is in `obop.db` in
 
 1. **Install an app.** Open _Customize_, then _Modules_, then the _Marketplace_ tab, and install an app such as Helpdesk or Projects. Installing and removing apps needs the administrator group. The built-in apps are already there, among them Contacts, Products, CRM, Sales, Invoicing and Connectors (the six with an app page).
 2. **Create records.** Open an app, choose _New_ and fill in the form. Lists, boards and the side panel are generated from the app's description.
-3. **Invite an agent.** There is no screen for agent tokens yet. Sign in over the REST API and [create an agent token](/docs/agents/tokens/), then [connect over MCP](/docs/agents/mcp/) or use [REST](/docs/agents/rest/).
+3. **Invite an agent.** Open _Customize, Security_ and [create an agent token](/docs/agents/tokens/), then [connect over MCP](/docs/agents/mcp/) or use [REST](/docs/agents/rest/).
 
 ## What next
 
 - Learn the building blocks in [Concepts](/docs/concepts/).
 - Browse the [apps](/apps/) and install the ones you need from _Customize_, or from the command line with `obop modules install-from helpdesk`.
 - Set up an agent: [Agents overview](/docs/agents/).
+- Ask the assistant in the back office: [Use the AI assistant](/docs/assistant/).
 - Write your own app: [module manifest reference](/docs/reference/module-manifest/).

@@ -1,7 +1,7 @@
 [labels.es.module]
 name = "Fabricación"
-description = "Listas de materiales y órdenes de fabricación con un flujo borrador, confirmada, en curso y terminada. Una orden lista los componentes que usa; al terminarla se crean los movimientos de stock que sacan esos componentes en su ubicación de producción y dejan allí el producto terminado. Una orden terminada o cancelada ya no se puede cambiar."
-summary = "Listas de materiales y órdenes de fabricación con un flujo de borrador, confirmada, en curso y hecha."
+description = "Listas de materiales y órdenes de fabricación con un flujo de borrador, confirmada, en curso y terminada. Cada orden enumera los componentes que usa; al terminarla se crean los movimientos de stock que sacan esos componentes de su ubicación de producción y dejan allí el producto terminado. Una orden terminada o cancelada ya no se puede modificar."
+summary = "Listas de materiales y órdenes de fabricación con un flujo de borrador, confirmada, en curso y terminada."
 
 [labels.es.model.manufacturing_bom]
 name = "Lista de materiales"
@@ -18,14 +18,14 @@ description = "Nombre de la receta, por ejemplo Montaje estándar"
 
 [labels.es.model.manufacturing_bom.field.quantity]
 label = "Cantidad"
-description = "Unidades de producto terminado que produce cada ejecución"
+description = "Unidades de producto terminado que se obtienen en cada fabricación"
 
 [labels.es.model.manufacturing_bom.field.instructions]
 label = "Instrucciones"
 description = "Notas de montaje para el taller"
 
 [labels.es.model.manufacturing_bom.field.active]
-label = "Activo"
+label = "Activa"
 description = "Indica si la receta se puede usar en órdenes nuevas"
 
 [labels.es.model.manufacturing_bom_line]
@@ -43,7 +43,7 @@ description = "El producto que se consume"
 
 [labels.es.model.manufacturing_bom_line.field.quantity]
 label = "Cantidad"
-description = "Unidades del componente usadas por ejecución"
+description = "Unidades del componente que se usan en cada fabricación"
 
 [labels.es.model.manufacturing_order]
 name = "Orden de fabricación"
@@ -55,7 +55,7 @@ message = "Una orden de fabricación terminada o cancelada no se puede modificar
 
 [labels.es.model.manufacturing_order.field.number]
 label = "Número"
-description = "Número de orden como MO-00042, asignado al crear la orden"
+description = "Número de orden, como MO-00042; se asigna al crear la orden"
 
 [labels.es.model.manufacturing_order.field.bom_id]
 label = "Lista de materiales"
@@ -67,40 +67,40 @@ description = "Unidades de producto terminado que se deben fabricar"
 
 [labels.es.model.manufacturing_order.field.planned_on]
 label = "Fecha planificada"
-description = "Fecha en que debe empezar la producción (YYYY-MM-DD)"
+description = "Fecha en que debe empezar la producción (AAAA-MM-DD)"
 
 [labels.es.model.manufacturing_order.field.deadline]
 label = "Fecha límite"
-description = "Fecha en que se necesita la mercancía (YYYY-MM-DD)"
+description = "Fecha en que se necesita la mercancía (AAAA-MM-DD)"
 
 [labels.es.model.manufacturing_order.field.responsible]
 label = "Responsable"
-description = "Nombre de la persona a cargo de la ejecución"
+description = "Nombre de la persona a cargo de la fabricación"
 
 [labels.es.model.manufacturing_order.field.state]
 label = "Estado"
-description = "Estado de la orden: borrador, confirmada, en curso, hecha, cancelada"
+description = "Estado de la orden: borrador, confirmada, en curso, terminada, cancelada"
 
 [labels.es.model.manufacturing_order.field.state.options]
 draft = "Borrador"
-confirmed = "Confirmado"
+confirmed = "Confirmada"
 in_progress = "En curso"
-done = "Hecho"
-cancelled = "Cancelado"
+done = "Terminada"
+cancelled = "Cancelada"
 
 [labels.es.model.manufacturing_order.action.confirm]
 label = "Confirmar"
-description = "Confirmar una orden en borrador para poder planificar la producción; necesita el producto terminado, un lugar de producción y al menos una línea de componente"
-done = "Pedido confirmado"
+description = "Confirmar una orden en borrador para poder planificar la producción; necesita el producto terminado, una ubicación de producción y al menos una línea de componente"
+done = "Orden confirmada"
 
 [labels.es.model.manufacturing_order.action.confirm.assert.has_product]
-message = "Elija primero el producto terminado: al terminar la orden, entra en el stock del lugar de producción"
+message = "Elige primero el producto terminado: al terminar la orden, entra en el stock de la ubicación de producción"
 
 [labels.es.model.manufacturing_order.action.confirm.assert.has_location]
-message = "Elija primero el lugar de producción: al terminar la orden, los componentes salen de allí y el producto entra"
+message = "Elige primero la ubicación de producción: al terminar la orden, de allí salen los componentes y allí entra el producto"
 
 [labels.es.model.manufacturing_order.action.confirm.assert.has_components]
-message = "Añada primero los componentes: una orden sin componentes no mueve stock al terminarse"
+message = "Añade primero los componentes: una orden sin componentes no mueve stock al terminarse"
 
 [labels.es.model.manufacturing_order.action.start]
 label = "Iniciar"
@@ -116,16 +116,16 @@ done = "Producción terminada"
 [labels.es.model.manufacturing_order.action.cancel]
 label = "Cancelar"
 description = "Cancelar una orden que no se ha confirmado"
-confirm = "¿Cancelar este pedido?"
-done = "Pedido cancelado"
+confirm = "¿Cancelar esta orden?"
+done = "Orden cancelada"
 
 [labels.es.model.manufacturing_order.field.product_id]
 label = "Producto"
-description = "El producto terminado que se fabrica; se toma de la lista de materiales si no se indica"
+description = "El producto terminado que se fabrica; si no se indica, se toma de la lista de materiales"
 
 [labels.es.model.manufacturing_order.field.location_id]
 label = "Ubicación de producción"
-description = "La ubicación de producción: al terminar la orden se crean los movimientos de stock que toman de aquí los componentes y dejan aquí el producto terminado; vacía no crea movimientos"
+description = "La ubicación de producción: al terminar la orden se crean los movimientos de stock que toman de aquí los componentes y dejan aquí el producto terminado; si está vacía, no se crean movimientos"
 
 [labels.es.model.manufacturing_order_line]
 name = "Componente de la orden"
@@ -141,7 +141,7 @@ description = "La orden de fabricación que usa el componente"
 
 [labels.es.model.manufacturing_order_line.field.component_id]
 label = "Componente"
-description = "El producto consumido"
+description = "El producto que se consume"
 
 [labels.es.model.manufacturing_order_line.field.quantity]
 label = "Cantidad"

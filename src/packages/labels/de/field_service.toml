@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Außendienst"
-description = "Einsätze vor Ort bei Kunden, ausgeführt von einem Techniker: terminiert, unterwegs, in Bearbeitung, erledigt oder storniert. Ein Einsatz erfasst Kunde, Einsatzort, Techniker, geplanten Tag und Beginn (Minuten seit Mitternacht), verwendete Teile und ob der Kunde die Arbeit abzeichnen muss. Einsatzadresse und Kontaktdaten sind personenbezogene Daten. Benötigt die Pakete Personal und Produkte."
+description = "Einsätze vor Ort bei Kunden, ausgeführt von einem Techniker: geplant, unterwegs, in Bearbeitung, erledigt oder abgesagt. Ein Einsatz erfasst Kunde, Einsatzort, Techniker, geplanten Tag und Beginn (Minuten seit Mitternacht), verwendete Teile und ob der Kunde die Arbeit abnehmen muss. Einsatzadresse und Kontaktdaten sind personenbezogene Daten. Benötigt die Pakete Personal und Produkte."
 summary = "Einsätze vor Ort bei Kunden durch einen Techniker, mit verwendeten Teilen und einem Kennzeichen für die Kundenabnahme."
 
 [labels.de.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Einsätze"
 description = "Ein Einsatz vor Ort bei einem Kunden"
 
 [labels.de.model.field_service_job.guard]
-message = "Ein erledigter oder stornierter Einsatz kann nicht geändert werden. Planen Sie stattdessen einen Folgeeinsatz."
+message = "Ein erledigter oder abgesagter Einsatz kann nicht geändert werden. Planen Sie stattdessen einen Folgeeinsatz."
 
 [labels.de.model.field_service_job.field.name]
 label = "Name"
@@ -20,7 +20,7 @@ label = "Kunde"
 description = "Der Kunde, für den der Einsatz erfolgt"
 
 [labels.de.model.field_service_job.field.site_name]
-label = "Standort"
+label = "Einsatzort"
 description = "Name des Einsatzorts, zum Beispiel Hauptlager"
 
 [labels.de.model.field_service_job.field.site_address]
@@ -28,15 +28,15 @@ label = "Einsatzadresse"
 description = "Straßenadresse, an der die Arbeit erfolgt; oft die Wohnung einer Person"
 
 [labels.de.model.field_service_job.field.site_city]
-label = "Ort (Einsatz)"
-description = "Ort des Einsatzorts"
+label = "Ort (Einsatzort)"
+description = "Stadt oder Gemeinde des Einsatzorts"
 
 [labels.de.model.field_service_job.field.site_postcode]
-label = "PLZ (Einsatz)"
+label = "PLZ (Einsatzort)"
 description = "Postleitzahl des Einsatzorts"
 
 [labels.de.model.field_service_job.field.site_country]
-label = "Land (Einsatz)"
+label = "Land (Einsatzort)"
 description = "Land des Einsatzorts"
 
 [labels.de.model.field_service_job.field.site_contact_name]
@@ -66,28 +66,28 @@ label = "Beschreibung"
 description = "Was zu tun ist und was der Kunde gemeldet hat"
 
 [labels.de.model.field_service_job.field.scheduled_on]
-label = "Terminiert am"
-description = "Geplanter Tag des Besuchs (YYYY-MM-DD)"
+label = "Einsatztag"
+description = "Geplanter Tag des Besuchs (JJJJ-MM-TT)"
 
 [labels.de.model.field_service_job.field.scheduled_start_minute]
 label = "Geplanter Beginn"
 description = "Geplanter Beginn in Minuten seit Mitternacht (540 ist 09:00)"
 
 [labels.de.model.field_service_job.field.planned_minutes]
-label = "Geplante Dauer (Min.)"
+label = "Geplante Dauer"
 description = "Geplante Dauer in Minuten"
 
 [labels.de.model.field_service_job.field.signature_required]
 label = "Unterschrift erforderlich"
-description = "Ob der Kunde die Arbeit abzeichnen muss, bevor sie als erledigt gilt"
+description = "Ob der Kunde die Arbeit abnehmen muss, bevor sie als erledigt gilt"
 
 [labels.de.model.field_service_job.field.signed_by]
-label = "Unterzeichnet von"
-description = "Name der Person, die die Arbeit abgezeichnet hat"
+label = "Unterschrieben von"
+description = "Name der Person, die die Arbeit abgenommen hat"
 
 [labels.de.model.field_service_job.field.signed_on]
-label = "Unterzeichnet am"
-description = "Tag, an dem der Kunde abgezeichnet hat (YYYY-MM-DD)"
+label = "Unterschrieben am"
+description = "Tag, an dem der Kunde die Arbeit abgenommen hat (JJJJ-MM-TT)"
 
 [labels.de.model.field_service_job.field.work_report]
 label = "Arbeitsbericht"
@@ -95,14 +95,14 @@ description = "Was getan wurde, vom Techniker verfasst"
 
 [labels.de.model.field_service_job.field.state]
 label = "Status"
-description = "Einsatzstatus: terminiert, unterwegs, in Bearbeitung, erledigt, storniert"
+description = "Einsatzstatus: geplant, unterwegs, in Bearbeitung, erledigt, abgesagt"
 
 [labels.de.model.field_service_job.field.state.options]
-scheduled = "Terminiert"
+scheduled = "Geplant"
 en_route = "Unterwegs"
 in_progress = "In Bearbeitung"
 done = "Erledigt"
-cancelled = "Storniert"
+cancelled = "Abgesagt"
 
 [labels.de.model.field_service_job.action.depart]
 label = "Ich bin unterwegs"
@@ -116,13 +116,13 @@ done = "Arbeit begonnen"
 
 [labels.de.model.field_service_job.action.complete]
 label = "Einsatz abschließen"
-description = "Den Einsatz abschließen; ist eine Unterschrift erforderlich, zuerst Unterzeichnet von und Unterzeichnet am erfassen"
+description = "Den Einsatz abschließen; ist eine Unterschrift erforderlich, zuerst „Unterschrieben von“ und „Unterschrieben am“ ausfüllen"
 confirm = "Diesen Einsatz abschließen? Ein erledigter Einsatz kann nicht mehr geändert werden."
 done = "Einsatz erledigt"
 
 [labels.de.model.field_service_job.action.cancel]
-label = "Stornieren"
-description = "Einen noch nicht begonnenen Einsatz stornieren"
+label = "Absagen"
+description = "Einen noch nicht begonnenen Einsatz absagen"
 confirm = "Diesen Einsatz absagen? Er kann danach nicht mehr geändert werden."
 
 [labels.de.model.field_service_part]
@@ -131,7 +131,7 @@ plural = "Teile"
 description = "Ein bei einem Einsatz verwendetes Teil oder Produkt"
 
 [labels.de.model.field_service_part.guard]
-message = "Die Teile eines erledigten oder stornierten Einsatzes können nicht geändert werden."
+message = "Die Teile eines erledigten oder abgesagten Einsatzes können nicht geändert werden."
 
 [labels.de.model.field_service_part.field.job_id]
 label = "Einsatz"
@@ -146,15 +146,15 @@ label = "Menge"
 description = "Wie viele Stück verwendet wurden"
 
 [labels.de.model.field_service_part.field.unit_price]
-label = "Stückpreis"
-description = "Dem Kunden berechneter Preis pro Stück (kleinste Währungseinheit, z. B. Cent)"
+label = "Einzelpreis"
+description = "Dem Kunden berechneter Preis pro Stück (kleinste Währungseinheit, z. B. Cent); ohne Angabe der Verkaufspreis des Produkts"
 
 [labels.de.model.field_service_part.field.note]
 label = "Notiz"
 description = "Anmerkung zum Teil, zum Beispiel die Seriennummer"
 
 [labels.de.model.field_service_job.action.complete.assert.signed]
-message = "Der Kunde muss diesen Einsatz zuerst abzeichnen: Tragen Sie ein, wer wann unterschrieben hat"
+message = "Der Kunde muss die Arbeit zuerst abnehmen: Tragen Sie ein, wer an welchem Tag unterschrieben hat"
 
 [labels.de.model.field_service_job.section.job]
 label = "Einsatz"
@@ -169,7 +169,7 @@ label = "Zeitplan"
 label = "Abnahme"
 
 [labels.de.model.field_service_job.section.report]
-label = "Meldung"
+label = "Bericht"
 
 [labels.de.model.field_service_job.filter.today]
 label = "Heute"

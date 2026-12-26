@@ -46,9 +46,9 @@ dependencies = [
 
 [[package]]
 name = "ammonia"
-version = "4.2.5"
+version = "4.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b34ca49e407c06daac53f0c4debe8ff5df9cc2a4e9369d164a5d86ef8c219319"
+checksum = "46e8e86c5554732f3adf61fa85d9e5acd628c3399fce7211147b32a724532156"
 dependencies = [
  "cssparser",
  "html5ever",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "base"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-masking",
@@ -353,7 +353,7 @@ checksum = "6e8ccc4ea9f6acc32d102c0f6d471d11d913ad15f20c04de743374861fa1d414"
 
 [[package]]
 name = "connectors"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base",
  "crm",
@@ -405,7 +405,7 @@ dependencies = [
 
 [[package]]
 name = "crm"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-registry",
@@ -1076,7 +1076,7 @@ dependencies = [
 
 [[package]]
 name = "invoicing"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-registry",
@@ -1267,7 +1267,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mileage"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-migrate",
@@ -1385,7 +1385,7 @@ dependencies = [
 
 [[package]]
 name = "obop"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "axum",
  "base",
@@ -1400,11 +1400,14 @@ dependencies = [
  "obop-agent",
  "obop-auth",
  "obop-blob-gdrive",
+ "obop-blob-route",
+ "obop-blob-select",
  "obop-brand",
  "obop-cli",
  "obop-commands",
  "obop-community",
  "obop-connectors",
+ "obop-files-module",
  "obop-finance",
  "obop-http",
  "obop-import-oas",
@@ -1423,6 +1426,7 @@ dependencies = [
  "obop-pkg",
  "obop-platform",
  "obop-registry",
+ "obop-remote",
  "obop-sie",
  "obop-site",
  "obop-storage",
@@ -1444,14 +1448,15 @@ dependencies = [
 
 [[package]]
 name = "obop-account-types"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "obop-agent"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-connectors",
+ "obop-fair-queue",
  "obop-keys",
  "obop-masking",
  "obop-mcp",
@@ -1464,8 +1469,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-alert-hook"
+version = "0.2.4"
+dependencies = [
+ "obop-outbound",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-alert-hook-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-alert-hook",
+ "obop-outbound",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-assistant-flow"
+version = "0.2.4"
+dependencies = [
+ "obop-connector-core",
+ "obop-outbound",
+ "obop-storage",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "obop-assistant-flow-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-assistant-flow",
+ "obop-connector-core",
+ "obop-storage",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-auth"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "argon2",
  "getrandom 0.4.3",
@@ -1481,7 +1526,7 @@ dependencies = [
 
 [[package]]
 name = "obop-auth-protocols"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "getrandom 0.4.3",
  "hmac",
@@ -1494,7 +1539,7 @@ dependencies = [
 
 [[package]]
 name = "obop-backup"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -1510,7 +1555,7 @@ dependencies = [
 
 [[package]]
 name = "obop-backup-schedule"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-backup",
  "obop-keys",
@@ -1523,7 +1568,7 @@ dependencies = [
 
 [[package]]
 name = "obop-blob-gdrive"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -1535,8 +1580,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-blob-graph"
+version = "0.2.4"
+dependencies = [
+ "obop-storage",
+ "serde_json",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "obop-blob-route"
+version = "0.2.4"
+dependencies = [
+ "obop-storage",
+]
+
+[[package]]
+name = "obop-blob-s3"
+version = "0.2.4"
+dependencies = [
+ "getrandom 0.4.3",
+ "hmac",
+ "obop-keys",
+ "obop-storage",
+ "roxmltree",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "obop-blob-select"
+version = "0.2.4"
+dependencies = [
+ "obop-blob-gdrive",
+ "obop-blob-s3",
+ "obop-storage",
+]
+
+[[package]]
 name = "obop-brand"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
@@ -1545,7 +1631,7 @@ dependencies = [
 
 [[package]]
 name = "obop-cli"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-pkg",
@@ -1555,7 +1641,7 @@ dependencies = [
 
 [[package]]
 name = "obop-command-api"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-masking",
  "obop-registry",
@@ -1568,7 +1654,7 @@ dependencies = [
 
 [[package]]
 name = "obop-command-brand"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-brand",
  "obop-command-api",
@@ -1579,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "obop-command-query"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "icu_collator",
  "icu_locale",
@@ -1593,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "obop-command-sign"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "getrandom 0.4.3",
  "lopdf",
@@ -1602,7 +1688,7 @@ dependencies = [
 
 [[package]]
 name = "obop-command-validation"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-command-api",
  "obop-registry",
@@ -1614,11 +1700,12 @@ dependencies = [
 
 [[package]]
 name = "obop-commands"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "icu_locale",
  "icu_properties",
- "obop-blob-gdrive",
+ "obop-blob-route",
+ "obop-blob-select",
  "obop-command-api",
  "obop-command-brand",
  "obop-command-query",
@@ -1639,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "obop-community"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "form_urlencoded",
  "obop-auth",
@@ -1652,7 +1739,7 @@ dependencies = [
 
 [[package]]
 name = "obop-community-data"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-community-render",
  "obop-storage",
@@ -1662,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "obop-community-render"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "ammonia",
  "form_urlencoded",
@@ -1674,7 +1761,7 @@ dependencies = [
 
 [[package]]
 name = "obop-connector-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -1691,10 +1778,11 @@ dependencies = [
 
 [[package]]
 name = "obop-connectors"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "hmac",
+ "obop-assistant-flow",
  "obop-commands",
  "obop-connector-core",
  "obop-outbound",
@@ -1709,7 +1797,7 @@ dependencies = [
 
 [[package]]
 name = "obop-edi"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-values",
  "roxmltree",
@@ -1718,8 +1806,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-fair-queue"
+version = "0.2.4"
+
+[[package]]
+name = "obop-fair-queue-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-fair-queue",
+]
+
+[[package]]
+name = "obop-files-module"
+version = "0.2.4"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+ "obop-blob-gdrive",
+ "obop-blob-graph",
+ "obop-blob-route",
+ "obop-blob-s3",
+ "obop-commands",
+ "obop-connectors",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "obop-finance"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "obop-account-types",
@@ -1736,7 +1854,7 @@ dependencies = [
 
 [[package]]
 name = "obop-http"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
@@ -1772,7 +1890,7 @@ dependencies = [
 
 [[package]]
 name = "obop-http-openapi"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-brand",
  "obop-commands",
@@ -1783,14 +1901,14 @@ dependencies = [
 
 [[package]]
 name = "obop-http-routes"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "obop-http-session"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-keys",
@@ -1801,7 +1919,7 @@ dependencies = [
 
 [[package]]
 name = "obop-http-signing"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-oauth",
@@ -1812,11 +1930,13 @@ dependencies = [
 
 [[package]]
 name = "obop-import-oas"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-account-types",
  "obop-commands",
  "obop-registry",
+ "obop-storage",
+ "obop-values",
  "rusqlite",
  "serde_json",
  "sha2",
@@ -1824,7 +1944,7 @@ dependencies = [
 
 [[package]]
 name = "obop-jobs"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "getrandom 0.4.3",
  "jiff",
@@ -1838,7 +1958,7 @@ dependencies = [
 
 [[package]]
 name = "obop-jobs-module"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-jobs",
@@ -1851,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "obop-keys"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "chacha20poly1305",
  "getrandom 0.4.3",
@@ -1864,7 +1984,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mail"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.22.1",
  "obop-commands",
@@ -1884,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "obop-masking"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-types",
  "serde_json",
@@ -1892,7 +2012,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mcp"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-brand",
  "obop-commands",
@@ -1904,14 +2024,14 @@ dependencies = [
 
 [[package]]
 name = "obop-media"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "image",
 ]
 
 [[package]]
 name = "obop-migrate"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-keys",
  "obop-migration-sql",
@@ -1924,11 +2044,11 @@ dependencies = [
 
 [[package]]
 name = "obop-migration-sql"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "obop-native"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-connectors",
@@ -1941,7 +2061,7 @@ dependencies = [
 
 [[package]]
 name = "obop-oauth"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "getrandom 0.4.3",
  "obop-auth",
@@ -1955,7 +2075,7 @@ dependencies = [
 
 [[package]]
 name = "obop-ops"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "flate2",
  "fs4",
@@ -1974,7 +2094,7 @@ dependencies = [
 
 [[package]]
 name = "obop-ops-testkit"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-storage",
  "serde_json",
@@ -1982,7 +2102,7 @@ dependencies = [
 
 [[package]]
 name = "obop-outbound"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "ureq",
  "url",
@@ -1990,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "obop-payments"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base",
  "getrandom 0.4.3",
@@ -2008,7 +2128,7 @@ dependencies = [
 
 [[package]]
 name = "obop-pkg"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-migrate",
@@ -2024,7 +2144,7 @@ dependencies = [
 
 [[package]]
 name = "obop-pkg-catalog"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-pkg-manifest",
  "obop-registry",
@@ -2037,7 +2157,7 @@ dependencies = [
 
 [[package]]
 name = "obop-pkg-manifest"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-command-api",
  "obop-registry",
@@ -2051,16 +2171,19 @@ dependencies = [
 
 [[package]]
 name = "obop-platform"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "getrandom 0.4.3",
+ "obop-alert-hook",
  "obop-auth",
  "obop-commands",
  "obop-connectors",
  "obop-http",
  "obop-keys",
+ "obop-outbound",
  "obop-pkg",
  "obop-storage",
+ "obop-stripe-read",
  "obop-update",
  "postgres",
  "serde_json",
@@ -2072,7 +2195,7 @@ dependencies = [
 
 [[package]]
 name = "obop-registry"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-storage",
  "obop-types",
@@ -2082,12 +2205,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-remote"
+version = "0.2.4"
+dependencies = [
+ "rpassword",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
+name = "obop-remote-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-remote",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-sie"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "obop-site"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base",
  "obop-brand",
@@ -2102,7 +2242,7 @@ dependencies = [
 
 [[package]]
 name = "obop-site-render"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "ammonia",
  "form_urlencoded",
@@ -2115,7 +2255,7 @@ dependencies = [
 
 [[package]]
 name = "obop-storage"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-storage",
  "obop-storage-modules",
@@ -2130,7 +2270,7 @@ dependencies = [
 
 [[package]]
 name = "obop-storage-modules"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-storage-pool",
  "obop-storage-records",
@@ -2140,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "obop-storage-pool"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "postgres",
  "rustls",
@@ -2152,7 +2292,7 @@ dependencies = [
 
 [[package]]
 name = "obop-storage-query"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-storage-records",
  "obop-values",
@@ -2162,18 +2302,33 @@ dependencies = [
 
 [[package]]
 name = "obop-storage-records"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
+name = "obop-stripe-read"
+version = "0.2.4"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "obop-stripe-read-tests"
+version = "0.2.4"
+dependencies = [
+ "obop-stripe-read",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-types"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "obop-update"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-keys",
@@ -2189,7 +2344,7 @@ dependencies = [
 
 [[package]]
 name = "obop-values"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "jiff",
  "jiff-tzdb",
@@ -2221,7 +2376,7 @@ dependencies = [
  "libc",
  "redox_syscall",
  "smallvec",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2432,7 +2587,7 @@ dependencies = [
 
 [[package]]
 name = "product"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "obop-commands",
  "obop-registry",
@@ -2540,6 +2695,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rpassword"
+version = "7.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa2c5d9304b618df61ff17f3d3485c6e1854a3d94902a49abbb8d43dfbe0464"
+dependencies = [
+ "libc",
+ "rtoolbox",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "rsqlite-vfs"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2547,6 +2713,16 @@ checksum = "c51c9ae4df8a7fba42103df5c621fa3c37eccf3a3c650879e90fc48b11cc192c"
 dependencies = [
  "hashbrown 0.16.1",
  "thiserror",
+]
+
+[[package]]
+name = "rtoolbox"
+version = "0.0.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6fb768b4677f3225ac2d5817e9402bcac0e377ddb2c709013ff1e9728aa46c03"
+dependencies = [
+ "libc",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2626,7 +2802,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "sales"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "crm",
  "invoicing",
@@ -3401,6 +3577,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
 name = "windows-sys"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3415,7 +3597,16 @@ version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
- "windows-link",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]

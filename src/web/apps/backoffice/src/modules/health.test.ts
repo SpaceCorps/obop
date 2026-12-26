@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import type { Reply } from "../api.ts";
 import { healthOf } from "./data.ts";
 
 describe("the answer of module.not_loaded", () => {
@@ -15,12 +16,12 @@ describe("the answer of module.not_loaded", () => {
   });
 
   it("is never read as healthy when no list came", () => {
-    for (const reply of [
+    const replies: Reply[] = [
       { kind: "ok", value: null, denied: [] },
       { kind: "ok", value: {}, denied: [] },
       { kind: "approval", planId: "p" },
       { kind: "error", status: 404, message: "not found" },
-    ] as const)
-      expect(healthOf(reply).kind).toBe("error");
+    ];
+    for (const reply of replies) expect(healthOf(reply).kind).toBe("error");
   });
 });

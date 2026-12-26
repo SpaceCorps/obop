@@ -19,6 +19,10 @@
 //! declares one). There is no size limit: a file over [`LARGE_FILE_BYTES`] is read, and
 //! [`size_warning`] gives the warning the import screen, the API and the CLI show for it.
 //!
+//! Amounts, quantities and rates are kept exactly, with the decimals the file writes. A value of
+//! more than 38 digits, the most a [`Decimal`](obop_values::Decimal) holds, is refused with
+//! [`ReadError::Invalid`]: it is never rounded or shortened to fit.
+//!
 //! Only UTF-8 is accepted (a byte order mark is allowed): an invoice in ISO-8859-1 or UTF-16 is
 //! refused with [`ReadError::NotXml`], whatever its XML declaration says.
 //!
@@ -38,12 +42,14 @@ mod error;
 mod model;
 mod prescan;
 mod ubl;
+mod validate;
 mod vat_totals;
 mod xml;
 
 pub use error::ReadError;
 pub use model::{Date, EInvoice, Format, Line, Party, Totals, VatGroup};
 pub use prescan::{ATTRIBUTES_LIMIT, DEPTH_LIMIT, NAMESPACES_LIMIT};
+pub use validate::{Amounts, Finding, Severity, validate};
 
 /// The most XML nodes (elements, text, comments, ...) a file may have. An XRechnung with a
 /// few thousand lines stays far below it; it bounds memory on hostile input.
@@ -90,15 +96,11 @@ pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
     };
     let doc = roxmltree::Document::parse_with_options(text, options).map_err(|e| {
         ReadError::NotXml(match e {
-            roxmltree::Error::DtdDetected => DTD_REFUSED.to_owned(),
+            roxmltree::Error::DtdDetected => prescan::DTD_REFUSED.to_owned(),
             other => other.to_string(),
         })
     })?;
     let root = doc.root_element();
-    // roxmltree accepts an empty `<!DOCTYPE x>`; a DOCTYPE can only stand before the root.
-    if text[..root.range().start].contains("<!DOCTYPE") {
-        return Err(ReadError::NotXml(DTD_REFUSED.to_owned()));
-    }
 
     let (ns, name) = (
         root.tag_name().namespace().unwrap_or(""),
@@ -112,8 +114,6 @@ pub fn read(bytes: &[u8]) -> Result<EInvoice, ReadError> {
         None => Err(ReadError::UnknownFormat),
     }
 }
-
-const DTD_REFUSED: &str = "a DTD (<!DOCTYPE ...>) is not allowed";
 
 #[cfg(test)]
 mod tests;

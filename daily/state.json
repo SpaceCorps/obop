@@ -95,6 +95,54 @@
   "two-factor-and-passkeys": {
    "date": "2026-12-21",
    "slug": "two-factor-sign-in-and-passkeys"
+  },
+  "web-shop-and-ecommerce": {
+   "date": "2026-12-22",
+   "slug": "web-shop-and-ecommerce-package"
+  },
+  "helpdesk-package-with-agents": {
+   "date": "2026-12-22",
+   "slug": "helpdesk-package-tickets-and-ai-triage"
+  },
+  "sign-and-documents": {
+   "date": "2026-12-22",
+   "slug": "sign-and-documents-pdf-signing"
+  },
+  "mobile-and-mileage-app": {
+   "date": "2026-12-23",
+   "slug": "obop-mileage-app-gps-trip-tracking"
+  },
+  "pricing-and-hosting-plan": {
+   "date": "2026-12-23",
+   "slug": "obop-pricing-and-hosting"
+  },
+  "equipment-register": {
+   "date": "2026-12-23",
+   "slug": "obop-equipment-register"
+  },
+  "google-sign-in": {
+   "date": "2026-12-24",
+   "slug": "google-sign-in-for-obop-hosted-accounts"
+  },
+  "e-invoice-validation": {
+   "date": "2026-12-24",
+   "slug": "e-invoice-validation-en-16931-obop"
+  },
+  "import-from-open-accounting-sweden": {
+   "date": "2026-12-24",
+   "slug": "import-open-accounting-sweden-into-obop"
+  },
+  "inventory-and-stock": {
+   "date": "2026-12-25",
+   "slug": "inventory-and-stock-moves-in-obop"
+  },
+  "purchase-orders": {
+   "date": "2026-12-25",
+   "slug": "purchase-orders-in-obop"
+  },
+  "projects-and-timesheets": {
+   "date": "2026-12-25",
+   "slug": "projects-and-timesheets-in-obop"
   }
  }
 }

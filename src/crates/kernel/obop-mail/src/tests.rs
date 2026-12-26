@@ -3,6 +3,7 @@
 
 use super::*;
 use obop_commands::{Principal, Surface, Vault};
+use obop_connectors::net::Outbound;
 use obop_connectors::{Config as RtConfig, SecretBox};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -281,7 +282,10 @@ fn rig_with(allow_loopback: bool) -> Rig {
 }
 
 fn rig_cfg(allow_loopback: bool, cfg: Config) -> Rig {
-    let store = Store::new();
+    rig_on(Store::new(), allow_loopback, Outbound::Open, cfg)
+}
+
+fn rig_on(store: Store, allow_loopback: bool, outbound: Outbound, cfg: Config) -> Rig {
     let d = Arc::new(Dispatcher::new());
     let rt = Runtime::with_providers(
         store.backend(),
@@ -289,7 +293,8 @@ fn rig_cfg(allow_loopback: bool, cfg: Config) -> Rig {
         SecretBox::for_tests(),
         RtConfig {
             allow_loopback,
-            public_url: None,
+            outbound,
+            ..RtConfig::default()
         },
         obop_connectors::catalog::providers(),
         None,
@@ -849,6 +854,75 @@ fn the_server_is_chosen_by_kind_then_the_default() {
     assert_eq!(text(&r.msg(&id), "server"), general);
     let id = r.send(&[]).unwrap();
     assert_eq!(text(&r.msg(&id), "kind"), "general");
+}
+
+#[test]
+fn an_instance_that_may_not_call_out_sends_no_mail_and_says_why() {
+    let relay = smtp(Script::default());
+    let store = Store::new();
+    // A message that waits in the queue of an instance that may send.
+    let open = rig_on(store.clone(), true, Outbound::Open, Config::default());
+    let srv = open.server(&[("port", J::from(relay.port))]);
+    let waiting = open.send(&[]).unwrap();
+    let r = rig_on(store.clone(), true, Outbound::Trial, Config::default());
+    let why = "not in a free trial";
+    let e = r.send(&[]).unwrap_err();
+    assert!(e.contains(why), "{e}");
+    let e = r
+        .call(
+            &admin(),
+            "mail_server.test_send",
+            v(&[
+                ("id", srv.as_str().into()),
+                ("test_recipient", "a@b.example".into()),
+            ]),
+        )
+        .unwrap_err();
+    assert!(e.contains(why), "{e}");
+    assert_eq!(
+        r.mail.backend.list(OUTBOUND).unwrap().len(),
+        1,
+        "nothing was stored for either"
+    );
+    // The message that waits meets the refusal of the client: it fails with the reason, once.
+    r.mail.process(T0).unwrap();
+    let m = r.msg(&waiting);
+    assert_eq!(text(&m, "status"), "failed", "{m:?}");
+    assert!(text(&m, "last_error").contains(why), "{m:?}");
+    let e = r
+        .call(
+            &admin(),
+            "outbound_mail.retry",
+            v(&[("id", waiting.as_str().into())]),
+        )
+        .unwrap_err();
+    assert!(e.contains(why), "{e}");
+    assert!(
+        relay.seen.lock().unwrap().data.is_empty(),
+        "the relay heard nothing"
+    );
+    // The sink that only logs reaches nobody, so it goes on.
+    let sink = rig_on(
+        store.clone(),
+        true,
+        Outbound::Trial,
+        Config {
+            log_only: true,
+            ..Config::default()
+        },
+    );
+    sink.send(&[]).unwrap();
+    // The same records in an instance that may send again (a trial that was paid for): the
+    // message that failed goes out.
+    let paid = rig_on(store, true, Outbound::Open, Config::default());
+    paid.call(
+        &admin(),
+        "outbound_mail.retry",
+        v(&[("id", waiting.as_str().into())]),
+    )
+    .unwrap();
+    paid.mail.process(T0).unwrap();
+    assert_eq!(text(&paid.msg(&waiting), "status"), "sent");
 }
 
 #[test]

@@ -219,7 +219,7 @@ impl Who {
     pub fn of(p: &Principal) -> Self {
         let driver = p.allows(DRIVER);
         Self {
-            id: p.id.strip_suffix("/agent").unwrap_or(&p.id).to_string(),
+            id: obop_commands::account_of(&p.id).to_string(),
             reviewer: driver && p.allows(REVIEWER),
             admin: driver && p.allows(ADMIN),
         }

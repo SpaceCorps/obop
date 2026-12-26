@@ -2,15 +2,22 @@
 //! PostgreSQL, one service per instance. The CLI is the only thing that talks to Sliplane, so
 //! it is behind a trait and the whole flow is tested without a network.
 
-use crate::provision::{InstanceSpec, OnService, Progress, Provisioned, Provisioner};
+use crate::provision::{InstanceSpec, OnService, Progress, Provisioned, Provisioner, Service, Var};
 use obop_auth::Auth;
 use serde_json::Value as J;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// A setting of a service whose value is a secret: its name and the value.
+pub type Secret = (&'static str, String);
+
 /// Runs `sliplane` with the given arguments and returns stdout.
 pub trait Runner: Send + Sync {
     fn run(&self, args: &[String]) -> Result<String, String>;
+    /// As [`Runner::run`], for a call that gives a service settings that are secrets. Every
+    /// program of a machine can read the command line of the others while they run, so the
+    /// secrets are handed over beside the arguments and never among them (D117, audit PRX10).
+    fn run_with_secrets(&self, args: &[String], secrets: &[Secret]) -> Result<String, String>;
 }
 
 pub struct Cli;
@@ -42,9 +49,9 @@ pub fn clean_error(stderr: &str) -> String {
 
 impl Cli {
     /// What a finished call is: its output, or the error it printed. The error is kept in
-    /// records and logs and shown on screens, and a CLI may echo the command line it was given
-    /// (`--secret-env NAME=value`) or the body of a refusal: every secret is taken out here,
-    /// where the text enters the control plane (D110, audit PRX10).
+    /// records and logs and shown on screens, and a CLI may echo what it was given or the body of
+    /// a refusal: every secret is taken out here, where the text enters the control plane (D110,
+    /// audit PRX10).
     fn outcome(success: bool, stdout: &[u8], stderr: &[u8]) -> Result<String, String> {
         if success {
             Ok(String::from_utf8_lossy(stdout).into_owned())
@@ -65,17 +72,130 @@ impl Runner for Cli {
             .map_err(|e| format!("cannot run the sliplane CLI: {e}"))?;
         Cli::outcome(out.status.success(), &out.stdout, &out.stderr)
     }
+
+    fn run_with_secrets(&self, args: &[String], secrets: &[Secret]) -> Result<String, String> {
+        if secrets.is_empty() {
+            return self.run(args);
+        }
+        let mut cmd = std::process::Command::new("sliplane");
+        cmd.arg("--json").args(args);
+        let out = output_with_secrets(cmd, secrets)
+            .map_err(|e| format!("cannot run the sliplane CLI: {e}"))?;
+        Cli::outcome(out.status.success(), &out.stdout, &out.stderr).map_err(or_too_old)
+    }
+}
+
+/// The CLI's option for a file of secret settings (since 1.3.0): "keeps values out of argv".
+const SECRET_FILE: &str = "--secret-env-file";
+
+const TOO_OLD: &str = "the sliplane CLI on this server is too old to be given an instance's secrets safely: 1.3.0 or newer is needed (it reads them from a file and not from its command line)";
+
+/// A CLI from before 1.3.0 does not know the option: say what to do about it.
+fn or_too_old(e: String) -> String {
+    if e.contains(SECRET_FILE) && e.contains("unexpected argument") {
+        TOO_OLD.into()
+    } else {
+        e
+    }
+}
+
+/// The secrets as the CLI's file format: `NAME="value"`, one a line. Quoted always, so that a `#`,
+/// a space or a quote in a value is part of the value.
+fn secret_file(secrets: &[Secret]) -> String {
+    let mut out = String::new();
+    for (name, value) in secrets {
+        out.push_str(name);
+        out.push_str("=\"");
+        for c in value.chars() {
+            match c {
+                '\\' => out.push_str("\\\\"),
+                '"' => out.push_str("\\\""),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c => out.push(c),
+            }
+        }
+        out.push_str("\"\n");
+    }
+    out
+}
+
+/// Run `cmd` and give it the secrets as the file it is told to read: its standard input, so that
+/// they are on no disk either.
+#[cfg(unix)]
+fn output_with_secrets(
+    mut cmd: std::process::Command,
+    secrets: &[Secret],
+) -> std::io::Result<std::process::Output> {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = cmd
+        .args([SECRET_FILE, "/dev/stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    if let Some(mut to) = child.stdin.take() {
+        // A CLI that stopped before it read them (it does not know the option, say) tells why
+        // itself; that is the error to report, not the closed pipe.
+        let _ = to.write_all(secret_file(secrets).as_bytes());
+    }
+    child.wait_with_output()
+}
+
+/// Run `cmd` and give it the secrets as the file it is told to read. A system without
+/// `/dev/stdin` (a developer's Windows machine) gets a file in the person's own temporary folder,
+/// which is gone when the call is over.
+#[cfg(not(unix))]
+fn output_with_secrets(
+    mut cmd: std::process::Command,
+    secrets: &[Secret],
+) -> std::io::Result<std::process::Output> {
+    use std::io::Write;
+    struct Gone(std::path::PathBuf);
+    impl Drop for Gone {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let path = std::env::temp_dir().join(format!("obop-{}.env", uuid::Uuid::now_v7()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    let path = Gone(path);
+    file.write_all(secret_file(secrets).as_bytes())?;
+    drop(file);
+    cmd.arg(SECRET_FILE).arg(&path.0).output()
 }
 
 /// The shared PostgreSQL cluster that holds one database per business.
+///
+/// It can hold databases that this control plane has no record of (another control plane's, an
+/// earlier one's, the operator's own), and a person can ask for an instance with the name of one.
+/// So a name proves nothing: what is made for an instance is marked with the id of its record, and
+/// nothing without that mark is taken away.
 pub trait CellDb: Send + Sync {
-    /// Create role and database for `slug`. The instance connects with `instance` (a name that
-    /// resolves inside the hosting network); the control plane reaches the same database with
-    /// `control`. They differ only in host when the two sit on different networks.
-    fn create_database(&self, slug: &str) -> Result<DbUrls, String>;
+    /// Whether the cell has something of that name already, whoever made it.
+    fn holds(&self, slug: &str) -> Result<bool, String>;
+    /// Whether the cell itself runs as the service called `service`.
+    fn runs_as(&self, _service: &str) -> bool {
+        false
+    }
+    /// Create role and database for `slug`, marked as those of the instance `id`. A name the cell
+    /// holds already is refused and nothing of it is touched. The instance connects with
+    /// `instance` (a name that resolves inside the hosting network); the control plane reaches the
+    /// same database with `control`. They differ only in host when the two sit on different
+    /// networks.
+    fn create_database(&self, id: &str, slug: &str) -> Result<DbUrls, String>;
     /// Create the first admin in the new database from an existing password hash.
     fn seed_admin(&self, url: &str, email: &str, hash: &str) -> Result<(), String>;
-    fn drop_database(&self, slug: &str) -> Result<(), String>;
+    /// Remove the role and the database of `slug` if they were made for the instance `id`. What
+    /// was made for somebody else is left as it is, and that is no failure: nothing of this
+    /// instance is there. `unmarked` says that a role with no mark is the instance's own (it was
+    /// set up before there were marks, and its record knows its service).
+    fn drop_database(&self, id: &str, slug: &str, unmarked: bool) -> Result<(), String>;
 }
 
 /// `postgres://user:pass@host:port/db` taken apart just enough to rebuild it for another role.
@@ -166,6 +286,22 @@ fn ident(slug: &str) -> Result<String, String> {
     Ok(format!("obop_{}", slug.replace('-', "_")))
 }
 
+/// What the comment on an instance's role says: whose it is.
+fn mark(id: &str) -> Result<String, String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("invalid instance id".into());
+    }
+    Ok(format!("obop instance {id}"))
+}
+
+/// Whether `host` (`name.internal:5432`) is the service `service`, or that name with a suffix.
+fn is_service_host(host: &str, service: &str) -> bool {
+    host.split(['.', ':'])
+        .next()
+        .and_then(|label| label.strip_prefix(service))
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('-'))
+}
+
 fn random_password() -> String {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).expect("operating system randomness");
@@ -184,19 +320,63 @@ pub struct PgCell {
     pub instance_host: Option<String>,
 }
 
+impl PgCell {
+    /// A connection to the cell as its administrator. A cell that does not answer is given up on
+    /// after a few seconds: a person waits for the answer.
+    fn admin(&self) -> Result<postgres::Client, String> {
+        let mut c = obop_storage::tls::PgConnector::new(&self.admin_url)?;
+        c.config_mut()
+            .connect_timeout(std::time::Duration::from_secs(5));
+        c.connect()
+    }
+}
+
+/// Whether there is a role or a database called `name`.
+fn there_is(c: &mut postgres::Client, name: &str) -> Result<bool, String> {
+    c.query_one(
+        "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1) OR EXISTS (SELECT 1 FROM pg_database WHERE datname = $1)",
+        &[&name],
+    )
+    .map(|r| r.get(0))
+    .map_err(|e| e.to_string())
+}
+
 impl CellDb for PgCell {
-    fn create_database(&self, slug: &str) -> Result<DbUrls, String> {
+    fn holds(&self, slug: &str) -> Result<bool, String> {
         let name = ident(slug)?;
+        if self.runs_as(&Sliplane::service_name(slug)) {
+            return Ok(true);
+        }
+        there_is(&mut self.admin()?, &name)
+    }
+
+    fn runs_as(&self, service: &str) -> bool {
+        let admin = split_url(&self.admin_url).ok().map(|(host, _)| host);
+        [admin.as_deref(), self.instance_host.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|h| is_service_host(h, service))
+    }
+
+    fn create_database(&self, id: &str, slug: &str) -> Result<DbUrls, String> {
+        let (name, mark) = (ident(slug)?, mark(id)?);
         // Checked before anything is created.
         split_url(&self.admin_url)?;
         check_instance_host(&self.admin_url, self.instance_host.as_deref(), |url| {
             obop_storage::tls::connect(url).map(|_| ())
         })?;
         let pw = random_password();
-        let mut c = obop_storage::tls::connect(&self.admin_url)?;
-        // `name` is restricted to [a-z0-9_] by `ident`, so interpolating it is safe.
-        c.batch_execute(&format!("CREATE ROLE {name} LOGIN PASSWORD '{pw}'"))
-            .map_err(|e| e.to_string())?;
+        let mut c = self.admin()?;
+        if there_is(&mut c, &name)? {
+            return Err(format!("the cell already has a role or a database {name}"));
+        }
+        // `name` is restricted to [a-z0-9_] by `ident` and `mark` to letters, digits and hyphens,
+        // so interpolating them is safe. The two statements are one transaction (one simple
+        // query): a role made here is never without its mark.
+        c.batch_execute(&format!(
+            "CREATE ROLE {name} LOGIN PASSWORD '{pw}'; COMMENT ON ROLE {name} IS '{mark}'"
+        ))
+        .map_err(|e| e.to_string())?;
         if let Err(e) = c.batch_execute(&format!("CREATE DATABASE {name} OWNER {name}")) {
             let _ = c.batch_execute(&format!("DROP ROLE IF EXISTS {name}"));
             return Err(e.to_string());
@@ -214,9 +394,30 @@ impl CellDb for PgCell {
         )
     }
 
-    fn drop_database(&self, slug: &str) -> Result<(), String> {
-        let name = ident(slug)?;
-        let mut c = obop_storage::tls::connect(&self.admin_url)?;
+    fn drop_database(&self, id: &str, slug: &str, unmarked: bool) -> Result<(), String> {
+        let (name, mark) = (ident(slug)?, mark(id)?);
+        let mut c = self.admin()?;
+        // The role is made first and goes last, so without it nothing of an instance is there: a
+        // database of that name alone is somebody else's.
+        let Some(role) = c
+            .query_opt(
+                "SELECT shobj_description(oid, 'pg_authid') FROM pg_roles WHERE rolname = $1",
+                &[&name],
+            )
+            .map_err(|e| e.to_string())?
+        else {
+            return Ok(());
+        };
+        let ours = match role.get::<_, Option<String>>(0) {
+            Some(whose) => whose == mark,
+            None => unmarked,
+        };
+        if !ours {
+            eprintln!(
+                "platform: the role and the database {name} of the cell were not made for instance {id}: they stay as they are"
+            );
+            return Ok(());
+        }
         c.batch_execute(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
             .map_err(|e| e.to_string())?;
         c.batch_execute(&format!("DROP ROLE IF EXISTS {name}"))
@@ -264,6 +465,9 @@ pub struct Config {
     /// resolves. Without it, or while the name does not resolve, the instance keeps its
     /// `*.sliplane.app` address.
     pub instance_domain: Option<String>,
+    /// The ids of services that are named like an instance and are none (the operator's own), so
+    /// that the comparison with the records leaves them out.
+    pub other_services: Vec<String>,
 }
 
 impl Config {
@@ -330,6 +534,9 @@ impl Health for HttpHealth {
     }
 }
 
+/// What the name of an instance's service begins with; its slug follows.
+const SERVICE_PREFIX: &str = "obop-";
+
 pub struct Sliplane {
     cfg: Config,
     runner: Arc<dyn Runner>,
@@ -354,7 +561,7 @@ impl Sliplane {
     }
 
     fn service_name(slug: &str) -> String {
-        format!("obop-{slug}")
+        format!("{SERVICE_PREFIX}{slug}")
     }
 
     fn base(&self, cmd: &[&str]) -> Vec<String> {
@@ -483,6 +690,94 @@ impl Sliplane {
         None
     }
 
+    /// Change a running service and deploy it again: to `image` when one is given, else on the image
+    /// it has, with `vars` added to its environment. Returns when the service is live and answers.
+    fn redeploy(
+        &self,
+        slug: &str,
+        external_id: &str,
+        image: Option<&str>,
+        vars: &[Var],
+        progress: Progress,
+    ) -> Result<(), String> {
+        // Only ever touch a service that is ours.
+        let mut get = self.base(&["services", "get"]);
+        get.extend(["--service-id".into(), external_id.into()]);
+        let j: J = serde_json::from_str(&self.runner.run(&get)?).map_err(|e| e.to_string())?;
+        if j["name"].as_str() != Some(&Self::service_name(slug)) {
+            return Err(format!(
+                "refusing to {}: the service name does not match this instance",
+                if image.is_some() {
+                    "upgrade"
+                } else {
+                    "change the settings"
+                }
+            ));
+        }
+        let domain = j["network"]["managedDomain"]
+            .as_str()
+            .ok_or("sliplane returned no domain")?
+            .to_string();
+        let mut upd = self.base(&["services", "update"]);
+        upd.extend(["--service-id".into(), external_id.into()]);
+        match image {
+            Some(i) => {
+                progress(&format!("Pointing the service at {i}"));
+                upd.extend(["--image".into(), i.into()]);
+            }
+            None => progress("Changing the settings of the service"),
+        }
+        // Add to the environment, never replace it: the secrets stay as they are.
+        upd.extend(["--env".into(), "OBOP_AUTO_MIGRATE=1".into()]);
+        // Instances created before the control plane knew its backup directory get it with the
+        // next upgrade (D73): merged in like the line above, so nothing else is replaced.
+        if let Some(d) = &self.cfg.backup_dir {
+            upd.extend(["--env".into(), format!("OBOP_BACKUP_DIR={d}")]);
+        }
+        // The secrets go beside the arguments, never among them (D117).
+        let mut secrets: Vec<Secret> = Vec::new();
+        for (k, v, secret) in vars {
+            if *secret {
+                secrets.push((*k, v.clone()));
+            } else {
+                upd.extend(["--env".into(), format!("{k}={v}")]);
+            }
+        }
+        upd.push("--merge-env".into());
+        if let Some(c) = &self.cfg.registry_credential {
+            upd.extend(["--registry-credential-id".into(), c.clone()]);
+        }
+        self.runner.run_with_secrets(&upd, &secrets)?;
+        match image {
+            Some(_) => progress("Deploying the new version"),
+            None => progress("Restarting with the new settings"),
+        }
+        let mut dep = self.base(&["services", "deploy"]);
+        dep.extend(["--service-id".into(), external_id.into()]);
+        self.runner.run(&dep)?;
+        std::thread::sleep(self.cfg.settle);
+        self.wait_live(external_id, progress)?;
+        // The service must report the image we asked for, when it says which it runs.
+        if let Some(image) = image {
+            let mut again = self.base(&["services", "get"]);
+            again.extend(["--service-id".into(), external_id.into()]);
+            if let Ok(out) = self.runner.run(&again)
+                && let Ok(now) = serde_json::from_str::<J>(&out)
+                && let Some(running) = now["image"].as_str().or(now["source"]["image"].as_str())
+                && running != image
+            {
+                return Err(format!(
+                    "the service is live but runs {running}, not {image}"
+                ));
+            }
+        }
+        match image {
+            Some(_) => progress("Waiting for the new version to answer"),
+            None => progress("Waiting for the instance to answer"),
+        }
+        self.health.check(&format!("https://{domain}"))
+    }
+
     /// Delete a service after checking that it is one of ours.
     fn delete_service(&self, slug: &str, id: &str) -> Result<(), String> {
         let mut get = self.base(&["services", "get"]);
@@ -522,7 +817,7 @@ impl Provisioner for Sliplane {
         on_service: OnService,
     ) -> Result<Provisioned, String> {
         progress("Creating the database");
-        let urls = self.cell.create_database(&spec.slug)?;
+        let urls = self.cell.create_database(&spec.id, &spec.slug)?;
         let mut service_id: Option<String> = None;
         let result = (|| {
             progress("Creating your admin account");
@@ -556,17 +851,12 @@ impl Provisioner for Sliplane {
                     "false".into(),
                 ]),
             }
-            args.extend([
-                "--secret-env".into(),
-                format!("OBOP_DATABASE_URL={}", urls.instance),
-            ]);
+            // Beside the arguments, never among them (D117).
+            let mut secrets: Vec<Secret> = vec![("OBOP_DATABASE_URL", urls.instance.clone())];
             // D53: every instance seals its two-factor secrets under its own random key. It
             // exists only as this secret env var; it is never logged, stored by the control
-            // plane or put on the command line of anything but this one call.
-            args.extend([
-                "--secret-env".into(),
-                format!("OBOP_SECRET_KEY={}", new_secret_key()?),
-            ]);
+            // plane or put on a command line.
+            secrets.push(("OBOP_SECRET_KEY", new_secret_key()?));
             if let Some(m) = &self.cfg.marketplace_url {
                 args.extend(["--env".into(), format!("OBOP_MARKETPLACE_URL={m}")]);
             }
@@ -576,9 +866,8 @@ impl Provisioner for Sliplane {
             // D63: the instance may ask this control plane to upgrade it (and nothing else)
             // with its own token, which is a secret like the key above.
             if !spec.update_token.is_empty() && !spec.control_url.is_empty() {
+                secrets.push(("OBOP_UPDATE_TOKEN", spec.update_token.clone()));
                 args.extend([
-                    "--secret-env".into(),
-                    format!("OBOP_UPDATE_TOKEN={}", spec.update_token),
                     "--env".into(),
                     format!("OBOP_UPDATE_URL={}", spec.control_url),
                 ]);
@@ -586,16 +875,20 @@ impl Provisioner for Sliplane {
             // D110: the instance's own AI key (secret) and plan, from the llmproxy.
             if let Some(ai) = &spec.ai {
                 for (k, v, secret) in ai.vars() {
-                    args.extend([
-                        if secret { "--secret-env" } else { "--env" }.to_string(),
-                        format!("{k}={v}"),
-                    ]);
+                    if secret {
+                        secrets.push((k, v));
+                    } else {
+                        args.extend(["--env".into(), format!("{k}={v}")]);
+                    }
                 }
+            }
+            for (k, v) in &spec.state_env {
+                args.extend(["--env".into(), format!("{k}={v}")]);
             }
             // One process per instance, so it may run its own schema migrations when a new
             // version starts (docs/DEPLOY.md, "Upgrades"): an upgrade is then one redeploy.
             args.extend(["--env".into(), "OBOP_AUTO_MIGRATE=1".into()]);
-            let out = self.runner.run(&args)?;
+            let out = self.runner.run_with_secrets(&args, &secrets)?;
             let j: J = serde_json::from_str(&out)
                 .map_err(|e| format!("unexpected sliplane output: {e}"))?;
             let id = j["id"]
@@ -628,7 +921,7 @@ impl Provisioner for Sliplane {
             if let Some(id) = &service_id {
                 let _ = self.delete_service(&spec.slug, id);
             }
-            let _ = self.cell.drop_database(&spec.slug);
+            let _ = self.cell.drop_database(&spec.id, &spec.slug, false);
         }
         result
     }
@@ -647,69 +940,89 @@ impl Provisioner for Sliplane {
         image: &str,
         progress: Progress,
     ) -> Result<(), String> {
-        // Only ever touch a service that is ours.
-        let mut get = self.base(&["services", "get"]);
-        get.extend(["--service-id".into(), external_id.into()]);
-        let j: J = serde_json::from_str(&self.runner.run(&get)?).map_err(|e| e.to_string())?;
-        if j["name"].as_str() != Some(&Self::service_name(slug)) {
-            return Err(
-                "refusing to upgrade: the service name does not match this instance".into(),
-            );
-        }
-        let domain = j["network"]["managedDomain"]
-            .as_str()
-            .ok_or("sliplane returned no domain")?
-            .to_string();
-        progress(&format!("Pointing the service at {image}"));
-        let mut upd = self.base(&["services", "update"]);
-        upd.extend([
-            "--service-id".into(),
-            external_id.into(),
-            "--image".into(),
-            image.into(),
-            // Add to the environment, never replace it: the secrets stay as they are.
-            "--env".into(),
-            "OBOP_AUTO_MIGRATE=1".into(),
-        ]);
-        // Instances created before the control plane knew its backup directory get it with the
-        // next upgrade (D73): merged in like the line above, so nothing else is replaced.
-        if let Some(d) = &self.cfg.backup_dir {
-            upd.extend(["--env".into(), format!("OBOP_BACKUP_DIR={d}")]);
-        }
-        upd.push("--merge-env".into());
-        if let Some(c) = &self.cfg.registry_credential {
-            upd.extend(["--registry-credential-id".into(), c.clone()]);
-        }
-        self.runner.run(&upd)?;
-        progress("Deploying the new version");
-        let mut dep = self.base(&["services", "deploy"]);
-        dep.extend(["--service-id".into(), external_id.into()]);
-        self.runner.run(&dep)?;
-        std::thread::sleep(self.cfg.settle);
-        self.wait_live(external_id, progress)?;
-        // The service must report the image we asked for, when it says which it runs.
-        let mut again = self.base(&["services", "get"]);
-        again.extend(["--service-id".into(), external_id.into()]);
-        if let Ok(out) = self.runner.run(&again)
-            && let Ok(now) = serde_json::from_str::<J>(&out)
-            && let Some(running) = now["image"].as_str().or(now["source"]["image"].as_str())
-            && running != image
-        {
-            return Err(format!(
-                "the service is live but runs {running}, not {image}"
-            ));
-        }
-        progress("Waiting for the new version to answer");
-        self.health.check(&format!("https://{domain}"))
+        self.upgrade_with(slug, external_id, image, &[], progress)
     }
 
-    fn delete(&self, slug: &str, external_id: &str, progress: Progress) -> Result<(), String> {
+    fn upgrade_with(
+        &self,
+        slug: &str,
+        external_id: &str,
+        image: &str,
+        state_env: &[(&'static str, String)],
+        progress: Progress,
+    ) -> Result<(), String> {
+        // What follows from the instance's state now (D117): a trial that was paid for may call
+        // out from here on.
+        let state: Vec<Var> = state_env
+            .iter()
+            .map(|(k, v)| (*k, v.clone(), false))
+            .collect();
+        self.redeploy(slug, external_id, Some(image), &state, progress)
+    }
+
+    fn configure(
+        &self,
+        slug: &str,
+        external_id: &str,
+        vars: &[Var],
+        progress: Progress,
+    ) -> Result<(), String> {
+        self.redeploy(slug, external_id, None, vars, progress)
+    }
+
+    fn name_taken(&self, slug: &str) -> Result<bool, String> {
+        self.cell.holds(slug)
+    }
+
+    fn lists_services(&self) -> bool {
+        true
+    }
+
+    /// The services of the project that have the name of an instance. A name no instance can have
+    /// (the control plane's own `obop-platform`), the service the cell runs as and those the
+    /// operator named (`other_services`) are left out.
+    fn services(&self) -> Result<Vec<Service>, String> {
+        // The list has the environment of every service in it: nothing of it goes into an error.
+        let unread = || "sliplane printed a list of services that could not be read".to_string();
+        let out = self.runner.run(&self.base(&["services", "list"]))?;
+        let Ok(J::Array(all)) = serde_json::from_str::<J>(&out) else {
+            return Err(unread());
+        };
+        let mut found = Vec::new();
+        for s in &all {
+            let (Some(id), Some(name)) = (s["id"].as_str(), s["name"].as_str()) else {
+                return Err(unread());
+            };
+            let Some(slug) = name.strip_prefix(SERVICE_PREFIX) else {
+                continue;
+            };
+            if crate::names::check(slug).as_deref() == Ok(slug)
+                && !self.cell.runs_as(name)
+                && !self.cfg.other_services.iter().any(|o| o == id)
+            {
+                found.push(Service {
+                    id: id.to_string(),
+                    slug: slug.to_string(),
+                });
+            }
+        }
+        Ok(found)
+    }
+
+    fn delete(
+        &self,
+        id: &str,
+        slug: &str,
+        external_id: &str,
+        progress: Progress,
+    ) -> Result<(), String> {
         if !external_id.is_empty() {
             progress("Removing the service");
             self.delete_service(slug, external_id)?;
         }
         progress("Removing the database");
-        self.cell.drop_database(slug)
+        // A service is made after its database, so a record that knows one had a database made.
+        self.cell.drop_database(id, slug, !external_id.is_empty())
     }
 }
 
@@ -746,6 +1059,15 @@ mod tests {
         )
         .unwrap_err();
         assert!(gone.contains("not_found"));
+        // A CLI that does not know the file of secrets says so in clap's words.
+        let old = Cli::outcome(
+            false,
+            b"",
+            b"error: unexpected argument '--secret-env-file' found\n\n  tip: a similar argument exists: '--secret-env'\n",
+        )
+        .unwrap_err();
+        assert_eq!(or_too_old(old), TOO_OLD);
+        assert_eq!(or_too_old(gone.clone()), gone);
     }
 
     #[test]
@@ -844,6 +1166,8 @@ mod tests {
     #[derive(Default)]
     struct FakeRunner {
         calls: Mutex<Vec<Vec<String>>>,
+        /// What was handed over beside the arguments, over all calls.
+        secrets: Mutex<Vec<Secret>>,
         reply: Mutex<Vec<Result<String, String>>>,
     }
     impl Runner for FakeRunner {
@@ -851,14 +1175,86 @@ mod tests {
             self.calls.lock().unwrap().push(args.to_vec());
             self.reply.lock().unwrap().remove(0)
         }
+        fn run_with_secrets(&self, args: &[String], secrets: &[Secret]) -> Result<String, String> {
+            self.secrets.lock().unwrap().extend_from_slice(secrets);
+            self.run(args)
+        }
+    }
+    impl FakeRunner {
+        /// The value of the secret `name`, which was given once; no command line held it.
+        fn secret(&self, name: &str) -> String {
+            let all = self.secrets.lock().unwrap();
+            let mut found = all.iter().filter(|(n, _)| *n == name).map(|(_, v)| v);
+            let value = found.next().unwrap_or_else(|| panic!("{name} was given"));
+            assert!(found.next().is_none(), "{name} was given once");
+            for call in self.calls.lock().unwrap().iter() {
+                let line = call.join(" ");
+                assert!(
+                    !line.contains(name) && !line.contains(value.as_str()),
+                    "{name} is on a command line"
+                );
+            }
+            value.clone()
+        }
     }
 
+    /// Z35: the secrets reach the program in the file it is told to read, whole, and its command
+    /// line holds none of them. The program is this test executable, which prints what it was
+    /// given (`the_stand_in_for_the_cli`).
+    #[test]
+    fn the_secrets_of_an_instance_are_on_no_command_line() {
+        let secrets: Vec<Secret> = vec![
+            ("OBOP_DATABASE_URL", "postgres://u:p#w d@db:5432/x".into()),
+            ("OBOP_AI_KEY", "quo\"te \\ back\nline".into()),
+        ];
+        let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "sliplane::tests::the_stand_in_for_the_cli"])
+            .args(["--nocapture", "--"])
+            .env("OBOP_TEST_STAND_IN", "1");
+        let out = output_with_secrets(cmd, &secrets).unwrap();
+        let said = String::from_utf8(out.stdout).unwrap();
+        let args = said.split("ARGS<").nth(1).unwrap().split(">ARGS").next();
+        let file = said.split("FILE<").nth(1).unwrap().split(">FILE").next();
+        let args = args.unwrap();
+        assert!(args.contains(SECRET_FILE), "{args}");
+        assert!(
+            !args.contains("postgres") && !args.contains("quo"),
+            "{args}"
+        );
+        assert_eq!(
+            file.unwrap(),
+            "OBOP_DATABASE_URL=\"postgres://u:p#w d@db:5432/x\"\nOBOP_AI_KEY=\"quo\\\"te \\\\ back\\nline\"\n"
+        );
+        // Whatever was written for the call is gone after it.
+        let path = args.lines().last().unwrap();
+        assert!(path == "/dev/stdin" || !std::path::Path::new(path).exists());
+    }
+
+    /// Not a test of its own: the program that `the_secrets_of_an_instance_are_on_no_command_line`
+    /// starts. It prints its command line and the file it was told to read.
+    #[test]
+    fn the_stand_in_for_the_cli() {
+        if std::env::var_os("OBOP_TEST_STAND_IN").is_none() {
+            return;
+        }
+        let args: Vec<String> = std::env::args().collect();
+        let at = args.iter().position(|a| a == SECRET_FILE).unwrap();
+        let file = std::fs::read_to_string(&args[at + 1]).unwrap();
+        println!("ARGS<{}>ARGS FILE<{file}>FILE", args.join("\n"));
+    }
+
+    /// Writes down what it is asked. Whose a database is is decided in SQL, so the tests of that
+    /// are the ones with a real PostgreSQL below.
     #[derive(Default)]
     struct FakeCell {
         log: Mutex<Vec<String>>,
+        asked: Mutex<Vec<(String, bool)>>,
     }
     impl CellDb for FakeCell {
-        fn create_database(&self, slug: &str) -> Result<DbUrls, String> {
+        fn holds(&self, slug: &str) -> Result<bool, String> {
+            Ok(slug == "held")
+        }
+        fn create_database(&self, _: &str, slug: &str) -> Result<DbUrls, String> {
             self.log.lock().unwrap().push(format!("create {slug}"));
             Ok(DbUrls {
                 instance: format!("postgres://obop_{slug}:pw@db.internal:5432/obop_{slug}"),
@@ -870,8 +1266,9 @@ mod tests {
             self.log.lock().unwrap().push(format!("admin {email}"));
             Ok(())
         }
-        fn drop_database(&self, slug: &str) -> Result<(), String> {
+        fn drop_database(&self, id: &str, slug: &str, unmarked: bool) -> Result<(), String> {
             self.log.lock().unwrap().push(format!("drop {slug}"));
+            self.asked.lock().unwrap().push((id.into(), unmarked));
             Ok(())
         }
     }
@@ -890,20 +1287,82 @@ mod tests {
             registry_credential: None,
             settle: std::time::Duration::ZERO,
             instance_domain: None,
+            other_services: vec!["service_mine".into()],
+        }
+    }
+
+    /// Z26: the services of the project that an instance could have, and no other.
+    #[test]
+    fn the_services_named_like_an_instance_are_listed() {
+        let listed = |out: &str| {
+            let runner = Arc::new(FakeRunner::default());
+            runner.reply.lock().unwrap().push(Ok(out.into()));
+            let cell = Arc::new(PgCell {
+                admin_url: "postgres://admin:x@obop-cell.internal:5432/postgres".into(),
+                instance_host: None,
+            });
+            let sliplane = Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell);
+            // Without this the comparison with the provider never runs and says nothing.
+            assert!(sliplane.lists_services());
+            let got = sliplane.services();
+            assert_eq!(
+                runner.calls.lock().unwrap()[0].join(" "),
+                "services list -a acct --project-id project_1"
+            );
+            got
+        };
+        let service = |id: &str, name: &str| {
+            format!(
+                r#"{{"id":"{id}","name":"{name}","status":"live","env":[{{"key":"OBOP_AI_KEY","value":"hunter2"}}]}}"#
+            )
+        };
+        let all = [
+            service("service_1", "obop-acme"),
+            // The control plane's own, a database, the operator's own and the cell.
+            service("service_2", "obop-platform"),
+            service("service_3", "postgres"),
+            service("service_mine", "obop-website"),
+            service("service_4", "obop-cell"),
+            service("service_5", "obop-other-shop"),
+        ]
+        .join(",");
+        let two = |id: &str, slug: &str| Service {
+            id: id.into(),
+            slug: slug.into(),
+        };
+        assert_eq!(
+            listed(&format!("[{all}]")).unwrap(),
+            [two("service_1", "acme"), two("service_5", "other-shop")]
+        );
+        assert_eq!(listed("[]").unwrap(), []);
+        // Another shape is a fault and not an empty list, and what was printed is not repeated.
+        for odd in [
+            format!(r#"{{"services":[{all}]}}"#),
+            format!("[{all}"),
+            r#"[{"name":"obop-acme","env":"hunter2"}]"#.to_string(),
+            String::new(),
+        ] {
+            let e = listed(&odd).unwrap_err();
+            assert!(e.contains("could not be read"), "{e}");
+            assert!(!e.contains("hunter2") && !e.contains("acme"), "{e}");
         }
     }
 
     const LIVE: &str = r#"{"status":"live"}"#;
     const NOOP: Progress<'static> = &|_| {};
 
+    const ID: &str = "0199b0c4-7e5e-7d31-8a6f-5a3c9d1e2f40";
+
     fn spec() -> InstanceSpec {
         InstanceSpec {
+            id: ID.into(),
             slug: "acme".into(),
             owner_email: "ada@example.test".into(),
             password_hash: "$argon2id$v=19$x".into(),
             update_token: "obu_0123456789abcdef0123456789abcdef0123456789abcdef".into(),
             control_url: "https://control.example.test".into(),
             ai: None,
+            state_env: vec![],
         }
     }
 
@@ -937,12 +1396,8 @@ mod tests {
         )
         .create(&sp, NOOP)
         .unwrap();
+        assert_eq!(runner.secret("OBOP_AI_KEY"), "sk-instance-key");
         let args = runner.calls.lock().unwrap()[0].join(" ");
-        assert!(
-            args.contains("--secret-env OBOP_AI_KEY=sk-instance-key"),
-            "{args}"
-        );
-        assert!(!args.contains("--env OBOP_AI_KEY"));
         for plain in [
             "--env OBOP_AI_BASE_URL=https://proxy.example.test",
             "--env OBOP_AI_MODEL=claude-haiku-5-5",
@@ -952,6 +1407,56 @@ mod tests {
         ] {
             assert!(args.contains(plain), "{plain} in {args}");
         }
+    }
+
+    /// D117: what follows from the state of the instance is a plain setting of the new service, and
+    /// is merged into the settings it has with each upgrade.
+    #[test]
+    fn the_settings_that_follow_from_the_state_are_given_at_the_creation_and_at_an_upgrade() {
+        let runner = Arc::new(FakeRunner::default());
+        runner
+            .reply
+            .lock()
+            .unwrap()
+            .extend([Ok(CREATED.into()), Ok(LIVE.into())]);
+        let mut sp = spec();
+        sp.state_env = vec![("OBOP_CONNECTORS_OUTBOUND", "trial".into())];
+        Sliplane::new(
+            cfg(Source::Image("ghcr.io/x/obop:1".into())),
+            runner.clone(),
+            Arc::new(FakeCell::default()),
+        )
+        .create(&sp, NOOP)
+        .unwrap();
+        let made = runner.calls.lock().unwrap()[0].join(" ");
+        assert!(
+            made.contains("--env OBOP_CONNECTORS_OUTBOUND=trial"),
+            "{made}"
+        );
+        let live = format!(r#"{{"status":"live","image":"{IMG}"}}"#);
+        let (s, runner, _) = upgrader(
+            vec![
+                Ok(CREATED.into()),
+                Ok("{}".into()),
+                Ok("{}".into()),
+                Ok(LIVE.into()),
+                Ok(live),
+            ],
+            Ok(()),
+        );
+        s.upgrade_with(
+            "acme",
+            "service_9",
+            IMG,
+            &[("OBOP_CONNECTORS_OUTBOUND", "on".into())],
+            NOOP,
+        )
+        .unwrap();
+        let update = runner.calls.lock().unwrap()[1].join(" ");
+        assert!(
+            update.contains("--env OBOP_CONNECTORS_OUTBOUND=on") && update.contains("--merge-env"),
+            "{update}"
+        );
     }
 
     #[test]
@@ -1022,14 +1527,15 @@ mod tests {
             "--server-id server_1",
             "--public",
             "--image ghcr.io/x/obop:1",
-            "--secret-env OBOP_DATABASE_URL=postgres://obop_acme:pw@db.internal:5432/obop_acme",
         ] {
             assert!(args.contains(want), "{want} missing from {args}");
         }
-        assert!(
-            !args.contains("--env OBOP_DATABASE_URL"),
-            "the database URL is a secret env, never a plain one"
+        assert_eq!(
+            runner.secret("OBOP_DATABASE_URL"),
+            "postgres://obop_acme:pw@db.internal:5432/obop_acme"
         );
+        assert_eq!(runner.secret("OBOP_UPDATE_TOKEN"), spec().update_token);
+        assert!(!args.contains("--secret-env"), "{args}");
     }
 
     /// The service is made, and then comes a wait of minutes for it to be live. Its id goes to the
@@ -1144,17 +1650,7 @@ mod tests {
             )
             .create(&spec(), NOOP)
             .unwrap();
-            let call = runner.calls.lock().unwrap()[0].clone();
-            assert!(
-                !call.join(" ").contains("--env OBOP_SECRET_KEY"),
-                "never a plain env"
-            );
-            let at = call
-                .iter()
-                .position(|a| a.starts_with("OBOP_SECRET_KEY="))
-                .expect("OBOP_SECRET_KEY passed");
-            assert_eq!(call[at - 1], "--secret-env");
-            call[at].trim_start_matches("OBOP_SECRET_KEY=").to_string()
+            runner.secret("OBOP_SECRET_KEY")
         };
         let (a, b) = (key_of(), key_of());
         assert_eq!(a.len(), 64);
@@ -1228,7 +1724,7 @@ mod tests {
             .push(Ok(r#"{"name":"hangar"}"#.into()));
         let s = Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell.clone());
         assert!(
-            s.delete("acme", "service_9", NOOP)
+            s.delete(ID, "acme", "service_9", NOOP)
                 .unwrap_err()
                 .contains("refusing")
         );
@@ -1244,13 +1740,36 @@ mod tests {
             .lock()
             .unwrap()
             .extend([Ok(r#"{"name":"obop-acme"}"#.into()), Ok("{}".into())]);
-        s.delete("acme", "service_9", NOOP).unwrap();
+        s.delete(ID, "acme", "service_9", NOOP).unwrap();
         assert!(
             runner.calls.lock().unwrap()[2]
                 .join(" ")
                 .contains("services delete")
         );
         assert_eq!(*cell.log.lock().unwrap(), ["drop acme"]);
+    }
+
+    #[test]
+    fn a_database_without_a_mark_goes_only_with_a_record_that_knows_its_service() {
+        let (runner, cell) = (
+            Arc::new(FakeRunner::default()),
+            Arc::new(FakeCell::default()),
+        );
+        let s = Sliplane::new(cfg(Source::Image("i".into())), runner.clone(), cell.clone());
+        // A set-up that failed before it had a service.
+        s.delete(ID, "acme", "", NOOP).unwrap();
+        runner
+            .reply
+            .lock()
+            .unwrap()
+            .extend([Ok(r#"{"name":"obop-acme"}"#.into()), Ok("{}".into())]);
+        s.delete(ID, "acme", "service_9", NOOP).unwrap();
+        assert_eq!(
+            *cell.asked.lock().unwrap(),
+            [(ID.to_string(), false), (ID.to_string(), true)]
+        );
+        assert_eq!(s.name_taken("held"), Ok(true));
+        assert_eq!(s.name_taken("acme"), Ok(false));
     }
 
     #[test]
@@ -1376,7 +1895,7 @@ mod tests {
             .unwrap()
             .push(Err("code: not_found".into()));
         Sliplane::new(cfg(Source::Image("i".into())), runner, cell.clone())
-            .delete("acme", "service_9", NOOP)
+            .delete(ID, "acme", "service_9", NOOP)
             .unwrap();
         assert_eq!(*cell.log.lock().unwrap(), ["drop acme"]);
     }
@@ -1387,6 +1906,9 @@ mod tests {
         assert!(ident("a; DROP DATABASE x").is_err());
         assert!(ident("").is_err());
         assert!(ident("Acme").is_err());
+        assert_eq!(mark(ID).unwrap(), format!("obop instance {ID}"));
+        assert!(mark("x'; DROP DATABASE y; --").is_err());
+        assert!(mark("").is_err());
         assert_eq!(
             split_url("postgres://u:p@host:5432/db").unwrap().0,
             "host:5432"
@@ -1404,7 +1926,9 @@ mod tests {
             instance_host: None,
         };
         let slug = format!("t{}", std::process::id());
-        let url = cell.create_database(&slug).unwrap().control;
+        assert_eq!(cell.holds(&slug), Ok(false));
+        let url = cell.create_database(ID, &slug).unwrap().control;
+        assert_eq!(cell.holds(&slug), Ok(true));
         let auth = Auth::with_test_params(obop_storage::open(&url).unwrap());
         auth.create_user_hashed(
             "a@b.test",
@@ -1414,8 +1938,92 @@ mod tests {
         )
         .unwrap();
         assert_eq!(auth.user_count(), 1);
-        cell.drop_database(&slug).unwrap();
+        cell.drop_database(ID, &slug, false).unwrap();
         assert!(obop_storage::open(&url).is_err(), "the database is gone");
+        assert_eq!(cell.holds(&slug), Ok(false));
+        // Once more is fine: it is gone.
+        cell.drop_database(ID, &slug, true).unwrap();
+    }
+
+    /// The whole of a set-up whose name an instance from elsewhere has: it fails, its clean-up and
+    /// the deletion that follows ask for the name to be removed, and the other instance keeps its
+    /// database. Against a real PostgreSQL, as above.
+    #[test]
+    fn a_set_up_never_takes_away_a_database_that_was_there_before_it() {
+        let Ok(admin) = std::env::var("OBOP_TEST_POSTGRES_URL") else {
+            return;
+        };
+        let slug = format!("f{}", std::process::id());
+        let name = ident(&slug).unwrap();
+        let cell = || PgCell {
+            admin_url: admin.clone(),
+            instance_host: None,
+        };
+        let mut c = obop_storage::tls::connect(&admin).unwrap();
+        let there = |c: &mut postgres::Client| there_is(c, &name).unwrap();
+        let mut sp = spec();
+        sp.slug = slug.clone();
+        // (how the other instance is marked, whether it has a role)
+        let other = "obop instance 0199b0c4-0000-7000-8000-000000000001";
+        for (comment, role) in [(None, true), (Some(other), true), (None, false)] {
+            if role {
+                c.batch_execute(&format!("CREATE ROLE {name} LOGIN PASSWORD 'x'"))
+                    .unwrap();
+                if let Some(m) = comment {
+                    c.batch_execute(&format!("COMMENT ON ROLE {name} IS '{m}'"))
+                        .unwrap();
+                }
+            }
+            c.batch_execute(&format!("CREATE DATABASE {name}")).unwrap();
+            let runner = Arc::new(FakeRunner::default());
+            let s = Sliplane::new(
+                cfg(Source::Image("i".into())),
+                runner.clone(),
+                Arc::new(cell()),
+            );
+            assert_eq!(s.name_taken(&slug), Ok(true));
+            let e = s.create(&sp, NOOP).unwrap_err();
+            assert!(e.contains("already has"), "{e}");
+            // What the control plane does after a failed attempt, and when the person deletes the
+            // instance that could not be set up.
+            for _ in 0..2 {
+                s.delete(ID, &slug, "", NOOP).unwrap();
+            }
+            assert!(
+                runner.calls.lock().unwrap().is_empty(),
+                "no service was made"
+            );
+            assert!(there(&mut c), "{comment:?}, role {role}: still there");
+            // The mark of another instance holds even against a record that knows a service.
+            if comment.is_some() {
+                cell().drop_database(ID, &slug, true).unwrap();
+                assert!(there(&mut c), "another instance's");
+            }
+            c.batch_execute(&format!("DROP DATABASE {name}")).unwrap();
+            if role {
+                c.batch_execute(&format!("DROP ROLE {name}")).unwrap();
+            }
+        }
+        // An instance from before there were marks: its own record knows its service.
+        c.batch_execute(&format!("CREATE ROLE {name} LOGIN PASSWORD 'x'"))
+            .unwrap();
+        c.batch_execute(&format!("CREATE DATABASE {name} OWNER {name}"))
+            .unwrap();
+        cell().drop_database(ID, &slug, true).unwrap();
+        assert!(!there(&mut c));
+    }
+
+    #[test]
+    fn the_service_the_cell_runs_as_is_a_name_that_is_taken() {
+        let cell = PgCell {
+            admin_url: "postgres://admin:x@db.example.test:5432/postgres".into(),
+            instance_host: Some("obop-cell-ab12.internal:5432".into()),
+        };
+        // Answered without a connection: the host of this cell does not exist.
+        assert_eq!(cell.holds("cell"), Ok(true));
+        assert!(is_service_host("obop-cell.internal:5432", "obop-cell"));
+        assert!(!is_service_host("obop-cellar.internal", "obop-cell"));
+        assert!(!is_service_host("db.example.test", "obop-cell"));
     }
     struct Healthy(Mutex<Vec<String>>, Result<(), String>);
     impl Health for Healthy {
@@ -1542,6 +2150,65 @@ mod tests {
                 .join(" ")
                 .contains("OBOP_BACKUP_DIR")
         );
+    }
+
+    /// A trial that became a plan: the service gets its AI settings merged into what it has, stays
+    /// on its image, and is deployed again.
+    #[test]
+    fn new_settings_are_merged_into_a_running_service_which_stays_on_its_image() {
+        let replies = || {
+            vec![
+                Ok(CREATED.to_string()),
+                Ok("{}".into()),
+                Ok("{}".into()),
+                Ok(LIVE.into()),
+            ]
+        };
+        let vars: Vec<Var> = vec![
+            ("OBOP_AI_KEY", "sk-new".into(), true),
+            ("OBOP_AI_PLAN", "team".into(), false),
+        ];
+        let (s, runner, health) = upgrader(replies(), Ok(()));
+        s.configure("acme", "service_9", &vars, NOOP).unwrap();
+        let calls: Vec<String> = runner
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|c| c.join(" "))
+            .collect();
+        assert!(calls[0].starts_with("services get"), "{calls:?}");
+        for want in [
+            "services update",
+            "--service-id service_9",
+            "--env OBOP_AI_PLAN=team",
+            "--merge-env",
+        ] {
+            assert!(calls[1].contains(want), "{want} missing from {}", calls[1]);
+        }
+        // The key is only ever a secret and on no command line, the image is not touched and
+        // nothing is replaced.
+        assert_eq!(runner.secret("OBOP_AI_KEY"), "sk-new");
+        assert!(!calls[1].contains("--image"), "{}", calls[1]);
+        assert!(!calls[1].contains("--replace-env"), "{}", calls[1]);
+        assert!(calls[2].starts_with("services deploy"), "{calls:?}");
+        assert_eq!(
+            *health.0.lock().unwrap(),
+            ["https://obop-acme.sliplane.app"]
+        );
+        // One that does not answer afterwards is an error, and so is a service that is not ours.
+        let (s, _, _) = upgrader(replies(), Err("did not answer 200".into()));
+        assert_eq!(
+            s.configure("acme", "service_9", &vars, NOOP).unwrap_err(),
+            "did not answer 200"
+        );
+        let (s, runner, _) = upgrader(
+            vec![Ok(r#"{"id":"service_9","name":"someone-else"}"#.into())],
+            Ok(()),
+        );
+        let e = s.configure("acme", "service_9", &vars, NOOP).unwrap_err();
+        assert!(e.contains("does not match"), "{e}");
+        assert_eq!(runner.calls.lock().unwrap().len(), 1, "nothing was changed");
     }
 
     #[test]

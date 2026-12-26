@@ -2,7 +2,7 @@ import { useId } from "react";
 import { t } from "@obop/ui";
 import { PHONE_QUERY, TOUCH_QUERY, useMedia } from "../media.ts";
 import { StatusChip } from "./badges.tsx";
-import { dependencyStatus, graphOf, prettyReq } from "./status.ts";
+import { dependencyStatus, graphOf, keyOf, prettyReq } from "./status.ts";
 import type { Row } from "./types.ts";
 
 const COL = 220;
@@ -61,9 +61,9 @@ export function DependencyOverview({
         </thead>
         <tbody>
           {needy.map((r) => (
-            <tr key={r.id} role="row">
+            <tr key={keyOf(r)} role="row">
               <th scope="row" role="rowheader">
-                <a href={hrefFor(r.id)}>{nameOf(r.id)}</a>
+                <a href={hrefFor(keyOf(r))}>{nameOf(keyOf(r))}</a>
               </th>
               <td role="cell" data-label={t("Needs")}>
                 {r.dependencies.length === 0 ? (

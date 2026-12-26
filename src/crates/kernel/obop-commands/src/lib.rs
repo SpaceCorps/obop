@@ -8,20 +8,24 @@ pub use shared::Shared;
 use shared::{Pending, Plans, Receipts};
 
 pub use obop_command_api::{
-    ADMIN_GROUP, ANY_GROUP, AccountsApi, Actor, AgentTokenInfo, AnonGroup, AnonLine, Authenticator,
-    CallError, FakeView, HookReply, LoginOutcome, MfaApi, MfaError, NewKey, NewUser, OAuthTokens,
-    PasskeyApi, PaymentHooks, PaymentPort, PaymentView, Principal, PrincipalKind, Reauth,
-    RestoreError, ServiceApi, ServiceError, ServiceLimits, ServiceUse, SetupApi, SetupError,
-    SetupRequest, SetupStatus, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoGrantRow,
-    SsoIdentity, SsoLeg, SsoOpenChange, SsoProfile, SsoProvider, StartPayment, Started, Surface,
-    Value, Vault, WebauthnCtx, accounts, audit, csv, devices, document, json, names, pay, service,
-    setup, shapes, sso,
+    ADMIN_GROUP, AGENT_OF, ANY_GROUP, ASSISTANT_OF, AccountsApi, Actor, AgentTokenInfo, AnonGroup,
+    AnonLine, Authenticator, CallError, FakeView, HookReply, LoginOutcome, MfaApi, MfaError,
+    NewKey, NewUser, OAuthTokens, PasskeyApi, PaymentHooks, PaymentPort, PaymentView, Principal,
+    PrincipalKind, Reauth, RestoreError, ServiceApi, ServiceError, ServiceLimits, ServiceUse,
+    SetupApi, SetupError, SetupRequest, SetupStatus, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn,
+    SsoGrantRow, SsoIdentity, SsoLeg, SsoOpenChange, SsoProfile, SsoProvider, StartPayment,
+    Started, Surface, Value, Vault, WebauthnCtx, account_of, accounts, audit, csv, devices,
+    document, json, names, pay, service, setup, shapes, sso,
 };
-use obop_masking::{Restored, mode_for};
+use obop_masking::Restored;
+/// What a principal of a kind is shown of a field (D40): the one rule, for a module that shows a
+/// record's values in an answer of its own.
+pub use obop_masking::mode_for;
 pub use obop_registry::Bound;
 use obop_registry::labels::Texts;
-use obop_registry::{FieldDef, Module, Transition, Translations};
+use obop_registry::{FieldDef, FieldKind, Module, Transition, Translations};
 use obop_types::MaskMode;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -130,6 +134,8 @@ struct Guarded {
     /// of one call cannot interleave with another guarded call.
     serialize: bool,
     guard: Guard,
+    /// Checks a module added itself (`add_guard`, `prepend_guard`).
+    own: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -271,6 +277,9 @@ pub struct Dispatcher {
     /// Ids of commands that exist for a person only (see `person_only`); kept so a command
     /// registered again stays person-only.
     persons: std::sync::RwLock<std::collections::HashSet<String>>,
+    /// Ids of commands that spend their time waiting for something outside obop (see
+    /// `mark_waits_outside`).
+    outside: std::sync::RwLock<std::collections::HashSet<String>>,
     /// Wrappers around a command's handler, by command id (see `around`).
     around: std::sync::RwLock<HashMap<String, Arc<Around>>>,
     /// Checks of the person approving a plan, by command id (see `before_approve`).
@@ -1280,6 +1289,7 @@ impl Dispatcher {
                 module: module.into(),
                 serialize,
                 guard,
+                own: false,
             }),
         );
     }
@@ -1313,6 +1323,7 @@ impl Dispatcher {
                 module: module.into(),
                 serialize,
                 guard: combined,
+                own: true,
             }),
         );
     }
@@ -1347,6 +1358,7 @@ impl Dispatcher {
                 module: module.into(),
                 serialize,
                 guard: combined,
+                own: true,
             }),
         );
     }
@@ -1381,6 +1393,19 @@ impl Dispatcher {
             c.person_only
                 .store(true, std::sync::atomic::Ordering::Relaxed);
         }
+    }
+
+    /// Say that command `id` spends most of its time waiting for something outside obop, for
+    /// seconds or minutes (the assistant's model). A surface that serves many people at once runs
+    /// such a command on a thread of its own, so that the ones that wait never take the threads
+    /// that ordinary requests are answered on (D118).
+    pub fn mark_waits_outside(&self, id: &str) {
+        self.outside.write().unwrap().insert(id.to_string());
+    }
+
+    /// Whether [`Dispatcher::mark_waits_outside`] was said of command `id`.
+    pub fn waits_outside(&self, id: &str) -> bool {
+        self.outside.read().unwrap().contains(id)
     }
 
     fn around_inner(&self, id: &str, wrapper: Box<Around>) {
@@ -1492,11 +1517,21 @@ impl Dispatcher {
         *self.lock_models.write().unwrap() = set;
     }
 
-    /// Replace the clock sequences and `$now` read (seconds since the epoch). For tests.
+    /// Replace the clock sequences, `$now` and `now()` read (seconds since the epoch). For tests.
     pub fn set_clock(&self, clock: ClockFn) {
         *self.clock.0.write().unwrap() = clock;
         self.clock_replaced
             .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The instant of a call, which `call` and `approve` stamp into its input (D88 Decision 7):
+    /// the engine clock in microseconds, read as `Engine::now_micros` reads it.
+    fn now_micros(&self) -> i64 {
+        engine::micros_of(
+            || (self.clock.0.read().unwrap())(),
+            self.clock_replaced
+                .load(std::sync::atomic::Ordering::Relaxed),
+        )
     }
 
     /// Replace the time zone settings (the database and the platform zone, D72). The server
@@ -1897,6 +1932,23 @@ impl Dispatcher {
         input: &Value,
         force_proposal: bool,
     ) -> Result<Response, CallError> {
+        // A call that put values back for tokens says nothing in words of its own.
+        let mut restored = false;
+        let out = self.dispatch(surface, p, vault, id, input, force_proposal, &mut restored);
+        remask::answer(id, out, restored)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn dispatch(
+        &self,
+        surface: Surface,
+        p: &Principal,
+        vault: &mut Vault,
+        id: &str,
+        input: &Value,
+        force_proposal: bool,
+        restored: &mut bool,
+    ) -> Result<Response, CallError> {
         self.sync();
         let c = self
             .commands
@@ -1927,25 +1979,44 @@ impl Dispatcher {
         if c.native {
             return self.plan_call(p, vault, id, input);
         }
+        // A `_` input is the dispatcher's or a guard's own. A bulk command lets one it does not
+        // know through unread, so a client's are dropped before anything looks at the call.
+        let input = match input {
+            Value::Map(m) if remask::bulk(id) && m.keys().any(|k| k.starts_with('_')) => {
+                let own = m.iter().filter(|(k, _)| !k.starts_with('_'));
+                Cow::Owned(Value::Map(
+                    own.map(|(k, v)| (k.clone(), v.clone())).collect(),
+                ))
+            }
+            _ => Cow::Borrowed(input),
+        };
+        let input = input.as_ref();
         // The fields an agent sent in clear although it is shown them masked count as changed in
         // this call, whatever their value (K63; `engine::frozen::sent_clear`).
-        let clear = self.sent_in_clear(&c, p, vault, input);
-        let _clear = engine::frozen::ClearScope::enter(clear.clone());
-        if let Some(field) = self.token_into_clear(&c, p, vault, input) {
-            return Err(refusal(
-                format!(
-                    "{field} is shown to agents in clear, so a mask token cannot be written into \
-                     it: send the value itself, or write the token into a field that is masked \
-                     for agents"
-                ),
-                input,
-            ));
+        let clear = self.clear_fields(&c, p, vault, input);
+        let _clear = engine::frozen::ClearScope::enter(clear.clone(), Actor::of(p));
+        if let Some(why) = self.refused_token(&c, p, vault, input) {
+            return Err(refusal(why, input));
         }
-        let mut input = self.restore(p, vault, input)?;
+        // A token stands for its value only in a call that writes. Put back in a read, the value
+        // would tell itself by the rows that come back.
+        let as_sent = input;
+        let mut input = match c.writes {
+            true => self.restore_call(p, vault, as_sent, restored)?,
+            false => as_sent.clone(),
+        };
         if let Value::Map(m) = &mut input {
             // The caller is set by the dispatcher and by guards, never by a client.
             m.remove("_caller");
             m.retain(|k, _| !k.starts_with(query::ACTOR_PREFIX));
+            m.remove(remask::SENT);
+            m.remove(remask::PUT_BACK);
+            if let (true, true, Value::Map(sent)) = (*restored, remask::bulk(id), as_sent) {
+                // Taken before a guard can rewrite the rows: a repeat is compared with this.
+                let put_back = Value::Text(remask::digest(m));
+                m.insert(remask::PUT_BACK.into(), put_back);
+                m.insert(remask::SENT.into(), Value::Map(sent.clone()));
+            }
         }
         let guard = self.guards.read().unwrap().get(id).cloned();
         let needs_lock = guard.as_ref().is_some_and(|g| g.serialize)
@@ -1954,6 +2025,14 @@ impl Dispatcher {
             true => Some(self.txn_guard()?),
             false => None,
         };
+        // The instant of the call (D88 Decision 7): read once, after the lock decision and before
+        // the guard, so the guard, the actions an update implies and the handler share it. A plan
+        // keeps it until `approve` stamps the instant of the approval over it. Stamped again
+        // after the guard, which may have rewritten the input.
+        let now = self.now_micros();
+        if let Value::Map(m) = &mut input {
+            obop_command_api::input::stamp_now(m, now);
+        }
         let mut guard_approval = false;
         let mut pre = Vec::new();
         if let Some(g) = &guard {
@@ -1963,6 +2042,9 @@ impl Dispatcher {
             if let Some(i) = v.input {
                 input = i;
             }
+        }
+        if let Value::Map(m) = &mut input {
+            obop_command_api::input::stamp_now(m, now);
         }
         self.run_screen(id, p, &mut input)?;
         // Approval exists for a person to decide on what an agent proposed. Nobody could approve
@@ -2095,6 +2177,10 @@ impl Dispatcher {
                 if action.actor {
                     obop_command_api::input::stamp(&Actor::of(p), m);
                 }
+                // The action shares the instant of the call that implies it (D88 Decision 7).
+                if let Some(now) = obop_command_api::input::now_of(input) {
+                    obop_command_api::input::stamp_now(m, now);
+                }
             }
             // Through the action's own wrapper, like a call of the action (`invoke`): a drag of
             // an order to "refunded" must return the money exactly as the refund action does.
@@ -2155,17 +2241,24 @@ impl Dispatcher {
         engine::implied::ask(steps, || (c.handler)(&input))
     }
 
-    /// For `bulk_upsert` and `bulk_delete`: the guards of the model's `create`, `update` and
-    /// `delete`, the caller, and which of those commands the bulk path cannot stand in for (a
-    /// wrapper, a screen or a handler of the module's own), for the length of the call
-    /// (`engine::replay`).
+    /// For `bulk_create`, `bulk_upsert` and `bulk_delete`: the guards of the single commands, the
+    /// caller, and which of those commands the bulk path cannot stand in for (a wrapper, a screen
+    /// or a handler of the module's own), for the length of the call (`engine::replay`). A
+    /// `bulk_create` that its module guards, wraps or screens itself answers for its own rows, so
+    /// it is given no guard of `create` to run.
     fn replay_scope(&self, c: &Registered, p: &Principal) -> Option<engine::replay::Scope> {
-        if !c.generated || !(c.id.ends_with(".bulk_upsert") || c.id.ends_with(".bulk_delete")) {
+        if !c.generated {
             return None;
         }
+        let commands: &[&'static str] = match c.id.rsplit_once('.')?.1 {
+            "bulk_create" if self.checked_by_its_module(&c.id) => &[],
+            "bulk_create" => &["create"],
+            "bulk_upsert" | "bulk_delete" => &["create", "update", "delete"],
+            _ => return None,
+        };
         let mut guards = HashMap::new();
         let mut wrapped = Vec::new();
-        for cmd in ["create", "update", "delete"] {
+        for &cmd in commands {
             let id = format!("{}.{cmd}", c.model);
             if let Some(g) = self.guards.read().unwrap().get(&id) {
                 guards.insert(cmd, g.clone());
@@ -2188,6 +2281,13 @@ impl Dispatcher {
             guards,
             wrapped,
         }))
+    }
+
+    /// Whether a module added checks of its own to the command `id`.
+    fn checked_by_its_module(&self, id: &str) -> bool {
+        self.around.read().unwrap().contains_key(id)
+            || self.screens.read().unwrap().contains_key(id)
+            || self.guards.read().unwrap().get(id).is_some_and(|g| g.own)
     }
 
     fn run(
@@ -2285,9 +2385,12 @@ impl Dispatcher {
     }
 
     /// `model.field` for every field of the input of a writing command that the caller is shown
-    /// masked or not at all (D40) and sent as anything but a token of its vault: a value in clear,
-    /// which may be a guess of the stored one (K63). Empty for a person, who sees every value.
-    fn sent_in_clear(
+    /// masked or not at all (D40) and sent with a value it chose, which may be a guess of the
+    /// stored one (K63): anything but the token it was shown for that field, or an empty value
+    /// where it is shown a token (there an empty field reads as empty). A bulk write also gets
+    /// `model.field#row` for each row that sent one, as a row is judged by what it sent. Empty
+    /// for a person, who sees every value.
+    fn clear_fields(
         &self,
         c: &Registered,
         p: &Principal,
@@ -2301,34 +2404,53 @@ impl Dispatcher {
         let Some(meta) = models.get(c.model) else {
             return Vec::new();
         };
-        let hidden = |k: &str| {
-            meta.fields.iter().find(|f| f.name == k).is_some_and(|f| {
+        let mode = |k: &str| {
+            meta.fields.iter().find(|f| f.name == k).map(|f| {
                 let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                !matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow)
+                match p.allows(f.permission_group) {
+                    true => mode_for(p.kind, class, f.personal_data),
+                    false => MaskMode::Deny,
+                }
             })
+        };
+        let hidden = |k: &str| !matches!(mode(k), None | Some(MaskMode::Allow));
+        // A token stands for the field only under the field's own name. An agent can have a token
+        // of any text, by writing the text into a masked field and reading it back, so any other
+        // token is a value it chose.
+        let as_shown = |k: &str, v: &Value| {
+            matches!(mode(k), Some(MaskMode::Mask))
+                && match v {
+                    Value::Null => true,
+                    Value::Text(t) if t.is_empty() => true,
+                    Value::Text(t) => {
+                        t.rsplit_once('_').is_some_and(|(l, _)| l == label(k))
+                            && vault.restore(t, |_| true).is_ok()
+                    }
+                    _ => false,
+                }
         };
         let scan = |row: &BTreeMap<String, Value>| -> Vec<String> {
             row.iter()
-                .filter(|(k, v)| {
-                    let token = matches!(v, Value::Text(t) if vault.restore(t, |_| true).is_ok());
-                    hidden(k) && !token
-                })
+                .filter(|(k, v)| hidden(k) && !as_shown(k, v))
                 .map(|(k, _)| format!("{}.{k}", c.model))
                 .collect()
         };
         let mut out = scan(m);
-        let mut add = |k: String| {
+        let mut by_row = Vec::new();
+        // The rows of a bulk write are the records: a masked field sent in clear counts as
+        // changed in its row, so a right guess is not told from a wrong one (K63, D103), and in
+        // the call, for a check of the command as a whole.
+        let mut add = |row: usize, k: String| {
+            by_row.push(engine::frozen::row_key(&k, row));
             if !out.contains(&k) {
                 out.push(k);
             }
         };
-        // The rows of a bulk write are the records: a masked field sent in clear in any row counts
-        // as changed in the call, so a right guess is not told from a wrong one (K63, D103).
         if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") {
             if let Some(Value::List(rows)) = m.get("rows") {
-                for r in rows {
+                for (i, r) in rows.iter().enumerate() {
                     if let Value::Map(r) = r {
-                        scan(r).into_iter().for_each(&mut add);
+                        scan(r).into_iter().for_each(|k| add(i, k));
                     }
                 }
             }
@@ -2339,86 +2461,184 @@ impl Dispatcher {
                 && let Ok(table) = crate::csv::parse(t.as_bytes(), crate::csv::MAX_ROWS)
             {
                 for (i, h) in table.headers.iter().enumerate() {
-                    let filled = table
-                        .rows
-                        .iter()
-                        .any(|r| r.get(i).is_some_and(|v| !v.is_empty()));
-                    if filled && hidden(h) {
-                        add(format!("{}.{h}", c.model));
+                    if !hidden(h) {
+                        continue;
+                    }
+                    for (n, r) in table.rows.iter().enumerate() {
+                        if r.get(i).is_some_and(|v| !v.is_empty()) {
+                            add(n, format!("{}.{h}", c.model));
+                        }
                     }
                 }
             }
         }
+        out.extend(by_row);
         out
     }
 
-    /// O37: the first field of a writing command's input that an agent is shown in clear and that
-    /// it sent a mask token of its vault for, as `model.field`. Restoring that token would store the
-    /// value the token hides where the agent (and everyone who reads the field) reads it in clear,
-    /// so the call is refused instead. A token in a field the agent is shown masked or not at all
-    /// is restored as before (D40: an agent copies personal data without seeing it). Checked: the
-    /// top-level fields of the command's model and the fields of each row of `bulk_create`.
-    fn token_into_clear(
+    /// Why a writing command of an agent is refused for a mask token it sends; `None` when each of
+    /// its tokens may be restored (D40: an agent copies personal data without seeing it). A token
+    /// is looked for wherever its value would be put back, at any depth ([`tokens_in`]).
+    /// - O37: a token in a field the agent is shown in clear. Restoring it would store the value it
+    ///   hides where the agent (and everyone who reads the field) reads it in clear.
+    /// - A token in a field that a check compares with other values ([`compared`]): what the check
+    ///   refuses says which value beside the token is the one it hides, and a dry run would try a
+    ///   thousand of them at a time and write nothing.
+    /// - A token that stands for a list or an object anywhere but in a masked json or text list
+    ///   field of the record: taken apart, its values would land where nothing here looks.
+    /// - A token in place of the object of inputs, and in a bulk call a token anywhere but in a
+    ///   field of a row: as `rows`, a row, `csv` or `source` it is unpacked into fields.
+    ///
+    /// The fields are the inputs named as fields of the command's model, at the top level and in
+    /// each row of a bulk call.
+    fn refused_token(
         &self,
         c: &Registered,
         p: &Principal,
         vault: &Vault,
         input: &Value,
     ) -> Option<String> {
-        let (true, PrincipalKind::Agent, Value::Map(m)) = (c.writes, p.kind, input) else {
+        if !c.writes || p.kind != PrincipalKind::Agent {
             return None;
+        }
+        let Value::Map(m) = input else {
+            return tokens_in(vault, input).map(|_| {
+                "a command takes an object of its inputs: a mask token cannot be sent in its place"
+                    .into()
+            });
         };
         let models = self.models.read().unwrap();
-        let meta = models.get(c.model)?;
-        let is_token = |v: &Value| match v {
-            Value::Text(t) => vault.restore(t, |_| true).is_ok(),
-            Value::List(l) => l
-                .iter()
-                .any(|x| matches!(x, Value::Text(t) if vault.restore(t, |_| true).is_ok())),
-            _ => false,
+        let model = models.get(c.model);
+        // Anything but a plain "no" counts: a token can stand for true.
+        let dry_run = !matches!(
+            m.get("dry_run"),
+            None | Some(Value::Null | Value::Bool(false))
+        );
+        let in_clear = |field: &str| {
+            format!(
+                "{field} is shown to agents in clear, so a mask token cannot be written into it: \
+                 send the value itself, or write the token into a field that is masked for agents"
+            )
         };
-        let check = |row: &BTreeMap<String, Value>| {
-            row.iter().find_map(|(k, v)| {
-                let f = meta.fields.iter().find(|f| f.name == k.as_str())?;
-                let class = f.class.unwrap_or(obop_types::DataClass::Secret);
-                let clear = matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow);
-                (clear && is_token(v)).then(|| format!("{}.{k}", c.model))
-            })
-        };
-        if let Some(hit) = check(m) {
-            return Some(hit);
-        }
-        match m.get("rows") {
-            Some(Value::List(rows))
-                if c.id.ends_with(".bulk_create") || c.id.ends_with(".bulk_upsert") =>
-            {
-                rows.iter().find_map(|r| match r {
-                    Value::Map(r) => check(r),
-                    _ => None,
-                })
+        // One input: a field of the record, or an argument of an action.
+        let check = |k: &str, v: &Value| {
+            let compound = tokens_in(vault, v)?;
+            let field = model.and_then(|x| Some((x, x.fields.iter().find(|f| f.name == k)?)));
+            let Some((meta, f)) = field else {
+                return compound.then(|| {
+                    format!(
+                        "{k} takes no mask token that stands for a list or an object: only a \
+                         masked json field of the record does"
+                    )
+                });
+            };
+            let field = format!("{}.{k}", c.model);
+            let class = f.class.unwrap_or(obop_types::DataClass::Secret);
+            if matches!(mode_for(p.kind, class, f.personal_data), MaskMode::Allow) {
+                return Some(in_clear(&field));
             }
-            _ => None,
-        }
+            match compared(&meta.def, f.name) {
+                Some(Compared::Always) => Some(format!(
+                    "{field} is compared with other values, so a mask token cannot be written into \
+                     it: a refusal would say which value it stands for. Leave the field out (an \
+                     update keeps what it holds), or ask a person to set it"
+                )),
+                Some(Compared::InADryRun) if dry_run => Some(format!(
+                    "{field} is compared with other records, so a dry run takes no mask token for \
+                     it: make the call without dry_run"
+                )),
+                _ => (compound && !matches!(f.kind, FieldKind::Json | FieldKind::TextList)).then(
+                    || format!("{field} takes no mask token that stands for a list or an object"),
+                ),
+            }
+        };
+        let bulk = remask::bulk(&c.id);
+        // What `restore_call` leaves as sent needs no look.
+        let looked_at = |k: &str| !matches!(k, "id" | "ids");
+        m.iter()
+            .filter(|(k, _)| looked_at(k) && k.as_str() != "idempotency_key")
+            .find_map(|(k, v)| match v {
+                _ if !bulk => check(k, v),
+                Value::List(rows) if k == "rows" => rows.iter().find_map(|row| match row {
+                    Value::Map(r) => r
+                        .iter()
+                        .filter(|(k, _)| looked_at(k))
+                        .find_map(|(k, v)| check(k, v)),
+                    other => tokens_in(vault, other)
+                        .map(|_| "a row of rows takes no mask token in its place".into()),
+                }),
+                // Its `ids` too: the source is kept and shown as it is.
+                _ if k == "source" => match v {
+                    Value::Map(source) => source.values().find_map(|x| tokens_in(vault, x)),
+                    other => tokens_in(vault, other),
+                }
+                .map(|_| in_clear("source")),
+                _ => tokens_in(vault, v).map(|_| {
+                    format!("{k} takes no mask token: a token stands for the value of a field")
+                }),
+            })
     }
 
-    /// Replace tokens in input text with the values they stand for, if the principal could read
-    /// the record they came from (D10).
-    fn restore(&self, p: &Principal, vault: &Vault, v: &Value) -> Result<Value, CallError> {
+    /// [`Dispatcher::restore`] for the whole input of a call that writes. Its `idempotency_key`
+    /// stays as sent: a stored answer is found by it, so with the value in its place another call
+    /// could ask for that answer with a guess as its key and be told whether the guess is right.
+    fn restore_call(
+        &self,
+        p: &Principal,
+        vault: &Vault,
+        input: &Value,
+        restored: &mut bool,
+    ) -> Result<Value, CallError> {
+        let Value::Map(m) = input else {
+            return self.restore(p, vault, input, restored);
+        };
+        let mut rest = m.clone();
+        let key = rest.remove("idempotency_key");
+        let mut out = self.restore(p, vault, &Value::Map(rest), restored)?;
+        if let (Value::Map(out), Some(key)) = (&mut out, key) {
+            out.insert("idempotency_key".into(), key);
+        }
+        Ok(out)
+    }
+
+    /// Replace tokens in the input of a call that writes with the values they stand for, if the
+    /// principal could read the record they came from (D10); `restored` is set when one was. A
+    /// read puts nothing back. A record id names a thing and holds no value: no token is put back
+    /// there, so nothing that is built on a name (the target of a plan) keeps what a token hides.
+    fn restore(
+        &self,
+        p: &Principal,
+        vault: &Vault,
+        v: &Value,
+        restored: &mut bool,
+    ) -> Result<Value, CallError> {
         Ok(match v {
             Value::Text(t) => match vault.restore_typed(t, |_| allows_any_read(p)) {
-                Ok(Restored::Text(real)) => Value::Text(real.into()),
-                Ok(Restored::Json(real)) => Value::from_json(&real),
+                Ok(Restored::Text(real)) => {
+                    *restored = true;
+                    Value::Text(real.into())
+                }
+                Ok(Restored::Json(real)) => {
+                    *restored = true;
+                    Value::from_json(&real)
+                }
                 Err(RestoreError::UnknownToken(_)) => v.clone(), // ordinary text
                 Err(e) => return Err(CallError::Restore(e)),
             },
             Value::List(l) => Value::List(
                 l.iter()
-                    .map(|x| self.restore(p, vault, x))
+                    .map(|x| self.restore(p, vault, x, restored))
                     .collect::<Result<_, _>>()?,
             ),
             Value::Map(m) => Value::Map(
                 m.iter()
-                    .map(|(k, x)| Ok((k.clone(), self.restore(p, vault, x)?)))
+                    .map(|(k, x)| {
+                        let x = match k.as_str() {
+                            "id" | "ids" => x.clone(),
+                            _ => self.restore(p, vault, x, restored)?,
+                        };
+                        Ok((k.clone(), x))
+                    })
                     .collect::<Result<_, CallError>>()?,
             ),
             other => other.clone(),
@@ -2509,6 +2729,66 @@ impl Dispatcher {
     }
 }
 
+/// The mask tokens of `vault` in `v`, where [`Dispatcher::restore`] would put their values back
+/// (what is under `id` or `ids` stays as sent): `None` when there is none, `Some(true)` when one
+/// of them stands for a list or an object.
+fn tokens_in(vault: &Vault, v: &Value) -> Option<bool> {
+    match v {
+        Value::Text(t) => match vault.restore_typed(t, |_| true) {
+            Ok(Restored::Json(real)) => Some(real.is_array() || real.is_object()),
+            Ok(Restored::Text(_)) => Some(false),
+            Err(_) => None,
+        },
+        Value::List(l) => l.iter().filter_map(|x| tokens_in(vault, x)).max(),
+        Value::Map(m) => m
+            .iter()
+            .filter(|(k, _)| !matches!(k.as_str(), "id" | "ids"))
+            .filter_map(|(_, x)| tokens_in(vault, x))
+            .max(),
+        _ => None,
+    }
+}
+
+/// When a mask token may not go into a field that a check compares with other values.
+enum Compared {
+    Always,
+    InADryRun,
+}
+
+/// Whether a check of a write compares the field `name` of `def` with other values: a unique rule
+/// (the field or one it is unique with), a reference filter that takes a value from the record
+/// (`$other`; the field it takes and the reference it is on) or the key of the no-overlap rule.
+/// A model rule reads no masked field: the install gate refuses that.
+fn compared(def: &obop_registry::ModelDef, name: &str) -> Option<Compared> {
+    let unique = engine::seq::unique_specs(def)
+        .iter()
+        .any(|(field, with)| *field == name || with.contains(&name));
+    let filtered = def.fields.iter().any(|f| {
+        let filter = f.hints.as_ref().and_then(|h| h.ref_filter.as_ref());
+        filter.is_some_and(|x| {
+            let taken = x.self_fields();
+            !taken.is_empty() && (f.name == name || taken.contains(&name))
+        })
+    });
+    if unique || filtered {
+        return Some(Compared::Always);
+    }
+    let keyed = def.ext.no_overlap.as_ref()?.key.contains(&name);
+    // A reference holds a record id, which names a thing and holds no value, and writing one by
+    // its token is how an agent books the same person again, so only the dry run is refused. A
+    // call that writes still says by a clash whether two such tokens are one record, the call
+    // that is refused having written nothing; equal tokens say as much (D40).
+    let reference = def
+        .fields
+        .iter()
+        .any(|f| f.name == name && f.kind.target().is_some());
+    keyed.then_some(if reference {
+        Compared::InADryRun
+    } else {
+        Compared::Always
+    })
+}
+
 /// Placeholder for record-level read checks until `obop-security` exists: any principal that
 /// holds at least one group may restore tokens it was shown.
 fn allows_any_read(p: &Principal) -> bool {
@@ -2538,6 +2818,7 @@ use obop_command_validation::kinds;
 pub use obop_command_validation::{errors, locale};
 mod observe;
 mod paging;
+mod remask;
 pub use obop_command_query::aggregate;
 pub mod collate {
     pub(crate) use obop_command_query::collate::DbRules;
@@ -2563,6 +2844,9 @@ pub mod store;
 pub use blobs::{BlobError, BlobService, Served, clean_filename, disposition};
 pub use brand::{DEFAULT_TITLE as DEFAULT_SITE_TITLE, FAVICON_KEY as SITE_FAVICON_KEY, SiteRead};
 pub use engine::bulk::has_stored_answer;
+/// For a module's own guard or wrapper of a write: whether the call sent `model.field` as a value
+/// its caller chose for a field it is not shown in clear (D40).
+pub use engine::frozen::sent_clear as sent_in_clear;
 
 /// Make the unique indexes (D57) that the models of `defs` declare, for a module that registers
 /// its own handlers (the generic command path does it for the others). A database that refuses one

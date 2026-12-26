@@ -1,0 +1,325 @@
+[module]
+id = "equipment"
+version = "0.1.0"
+name = "Equipment"
+description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost. Needs the Human Resources package."
+author = "SpaceCorps"
+summary = "Company devices, who holds them, and their categories."
+license = "Apache-2.0"
+homepage = "https://github.com/SpaceCorps/obop"
+repository = "https://github.com/SpaceCorps/obop"
+keywords = ["equipment", "assets", "subscriptions"]
+categories = ["productivity"]
+maturity = "experimental"
+requires_core = "^0.2.2"
+home = "equipment_item"
+changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+
+[module.dependencies]
+hr = ">=0.2, <1"
+
+[[model]]
+name = "equipment_category"
+description = "A kind of device or subscription, for example Laptop or Design tools"
+read_group = "equipment.user"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{name}"
+  list = ["name", "kind", "useful_life_months", "active"]
+  quick_create = ["name", "kind", "asset_threshold"]
+  order = "name asc"
+  default_view = "list"
+  menu = "configuration"
+
+  [[model.ui.section]]
+  label = "Category"
+  fields = ["name", "kind", "useful_life_months", "active"]
+
+  [[model.ui.section]]
+  label = "Accounting"
+  fields = ["asset_threshold", "currency"]
+
+  [[model.ui.filter]]
+  label = "In use"
+  where = "active = true"
+
+  [[model.rule]]
+  key = "device_needs_threshold"
+  expr = 'kind != "device" || is_set(asset_threshold)'
+  message = "A device category needs an asset threshold: set the net price above which a device is a fixed asset"
+
+  [[model.rule]]
+  key = "subscription_has_no_threshold"
+  expr = 'kind != "subscription" || !is_set(asset_threshold)'
+  message = "A subscription category has no asset threshold: leave it empty"
+
+  [[model.field]]
+  name = "name"
+  description = "Category name, for example Laptop; no two categories share a name"
+  class = "none"
+  required = true
+  unique = true
+  min_length = 1
+
+  [[model.field]]
+  name = "kind"
+  description = "Whether the category holds devices or subscriptions"
+  class = "none"
+  kind = "select"
+  options = ["device", "subscription"]
+  required = true
+
+  [[model.field]]
+  name = "useful_life_months"
+  description = "How many months something in this category is expected to last"
+  class = "none"
+  kind = "number"
+  min = 1
+
+  [[model.field]]
+  name = "active"
+  description = "Whether the category is still in use; a retired one keeps its history"
+  class = "none"
+  kind = "bool"
+  default = true
+
+  [[model.field]]
+  name = "asset_threshold"
+  description = "Net price up to which a device is booked as a cost at once; above it, the device is a fixed asset. Only for device categories; a subscription category leaves it empty"
+  class = "internal"
+  kind = "money"
+  group = "equipment.manager"
+  min = 0
+
+    [model.field.ui]
+    currency_from = "currency"
+    aggregate = "none"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the asset threshold, for example EUR or SEK"
+  class = "none"
+  group = "equipment.manager"
+  required = true
+  min_length = 1
+  default = "EUR"
+
+[[model]]
+name = "equipment_item"
+description = "One device the company owns, numbered by obop, and who holds it"
+read_group = "equipment.user"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{number} {name}"
+  subtitle = "{holder_id}"
+  list = ["number", "name", "category_id", "holder_id", "state"]
+  card = ["number", "name", "category_id", "holder_id"]
+  quick_create = ["name", "category_id"]
+  order = "number asc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 1
+
+  [[model.ui.section]]
+  label = "Item"
+  fields = ["number", "name", "category_id", "serial_number", "old_label", "notes"]
+
+  [[model.ui.section]]
+  label = "Holder"
+  fields = ["holder_id"]
+
+  [[model.ui.filter]]
+  label = "In stock"
+  where = "state = in_stock"
+
+  [[model.ui.filter]]
+  label = "Handed out"
+  where = "state = assigned"
+
+  [[model.ui.filter]]
+  label = "In repair"
+  where = "state = in_repair"
+
+  [[model.field]]
+  name = "number"
+  description = "Asset number such as EQ-00042, given by obop when the item is added"
+  class = "none"
+  kind = "sequence"
+  format = "EQ-{seq:05}"
+
+  [[model.field]]
+  name = "name"
+  description = "What the item is, for example MacBook Pro 14"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "category_id"
+  description = "The device category the item belongs to; only active device categories can be chosen"
+  class = "none"
+  kind = "ref"
+  to = "equipment_category"
+  required = true
+  ref_filter = "kind = device && active = true"
+
+  [[model.field]]
+  name = "serial_number"
+  description = "The maker's serial number; no two items share one"
+  class = "none"
+  unique = true
+
+  [[model.field]]
+  name = "old_label"
+  description = "A label already stuck on the device before obop, for example IT-042, so it can be found by it"
+  class = "none"
+
+  [[model.field]]
+  name = "holder_id"
+  description = "The employee who has the item; kept while a held item is in repair or reported lost"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  ref_filter = "state != offboarded"
+  readonly = true
+
+  [[model.field]]
+  name = "notes"
+  description = "Free notes about the item, for example its condition"
+  class = "internal"
+  kind = "longtext"
+
+  [[model.field]]
+  name = "state"
+  description = "Where the item is: in_stock, assigned, in_repair, retired, lost"
+  class = "none"
+  kind = "select"
+  options = ["in_stock", "assigned", "in_repair", "retired", "lost"]
+
+    [model.field.ui]
+    tones = { in_stock = "ok", assigned = "info", in_repair = "warn", retired = "neutral", lost = "bad" }
+
+  [[model.action]]
+  name = "assign"
+  description = "Hand an item in stock to an employee"
+  field = "state"
+  from = "in_stock"
+  to = "assigned"
+  group = "equipment.user"
+
+    [model.action.ui]
+    primary = true
+    needs = ["holder_id"]
+    done = "The item is handed out"
+
+  [[model.action]]
+  name = "take_back"
+  description = "Take an item back from its holder into stock"
+  field = "state"
+  from = "assigned"
+  to = "in_stock"
+  group = "equipment.user"
+
+    [model.action.ui]
+    primary = true
+    done = "The item is back in stock"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { holder_id = "$null" }
+
+  [[model.action]]
+  name = "send_to_repair"
+  description = "Send an item in stock to repair"
+  field = "state"
+  from = "in_stock"
+  to = "in_repair"
+  group = "equipment.user"
+
+    [model.action.ui]
+    done = "The item is in repair"
+
+  [[model.action]]
+  name = "pick_up_for_repair"
+  description = "Send a handed-out item to repair; the employee stays its holder and gets it back"
+  field = "state"
+  from = "assigned"
+  to = "in_repair"
+  group = "equipment.user"
+
+    [model.action.ui]
+    done = "The item is in repair"
+
+  [[model.action]]
+  name = "return_to_holder"
+  description = "Give a repaired item back to the employee who held it"
+  field = "state"
+  from = "in_repair"
+  to = "assigned"
+  group = "equipment.user"
+  assert = [{ expr = "is_set(holder_id)", message = "This item had no holder: put it back in stock instead." }]
+
+    [model.action.ui]
+    primary = true
+    done = "The item is back with its holder"
+
+  [[model.action]]
+  name = "back_to_stock"
+  description = "Put a repaired item in stock, with no holder"
+  field = "state"
+  from = "in_repair"
+  to = "in_stock"
+  group = "equipment.user"
+
+    [model.action.ui]
+    done = "The item is back in stock"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { holder_id = "$null" }
+
+  [[model.action]]
+  name = "retire"
+  description = "Take an item in stock out of use for good (needs the approver)"
+  field = "state"
+  from = "in_stock"
+  to = "retired"
+  group = "equipment.approver"
+  approval = true
+
+    [model.action.ui]
+    danger = true
+    confirm = "Retire this item for good? No step brings it back."
+    done = "The item is retired"
+
+  [[model.action]]
+  name = "report_lost"
+  description = "Report a handed-out item as lost; the holder stays on record (needs the approver)"
+  field = "state"
+  from = "assigned"
+  to = "lost"
+  group = "equipment.approver"
+  approval = true
+
+    [model.action.ui]
+    danger = true
+    confirm = "Report this item as lost?"
+    done = "The item is reported lost"
+
+  [[model.action]]
+  name = "found"
+  description = "Put a lost item that turned up back in stock, with no holder"
+  field = "state"
+  from = "lost"
+  to = "in_stock"
+  group = "equipment.user"
+
+    [model.action.ui]
+    done = "The item is back in stock"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { holder_id = "$null" }

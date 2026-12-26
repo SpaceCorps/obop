@@ -40,6 +40,25 @@ pub const ADMIN_GROUP: &str = "platform.admin";
 /// A command group that every authenticated principal satisfies.
 pub const ANY_GROUP: &str = "*";
 
+/// What follows the account's name in the principal of a person's agent tokens, all of them one
+/// principal (`ada/agent`), and in the principal of the assistant inside obop when it works for that
+/// person (`ada/assistant`, D110 and D118). Two principals: what is counted, kept or answered per
+/// principal (the requests that wait for a person, bulk calls, uploads) is apart for the two.
+pub const AGENT_OF: &str = "/agent";
+pub const ASSISTANT_OF: &str = "/assistant";
+
+/// The account behind the name of a principal: `ada` for `ada/agent` and for `ada/assistant`, and
+/// the name itself for anybody else. The name of an account has no `/`, so nothing else is cut.
+/// Everything that asks "whose agent is this" asks here: a place with a rule of its own would take
+/// one of the two for a stranger, or for a person.
+pub fn account_of(principal: &str) -> &str {
+    [AGENT_OF, ASSISTANT_OF]
+        .into_iter()
+        .find_map(|s| principal.strip_suffix(s))
+        .filter(|account| !account.is_empty())
+        .unwrap_or(principal)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Principal {
     pub id: String,
@@ -207,6 +226,17 @@ pub trait Authenticator: Send + Sync {
                 mfa_enrolment_required: false,
                 password_change_required: false,
             })
+    }
+    /// [`Authenticator::login_step`] from the client at network address `source` (an IPv6 address
+    /// by its /64; empty when the call did not come over a socket). An authenticator that hashes
+    /// passwords limits what one address may try; the error then says "too many attempts".
+    fn login_step_from(
+        &self,
+        _source: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<LoginOutcome, String> {
+        self.login_step(username, password)
     }
     /// Second sign-in step: a TOTP `code` or a `recovery_code` for the short-lived `mfa_token`.
     fn login_mfa(
@@ -716,7 +746,7 @@ pub struct Actor {
     /// The groups held by name and usable, which the instance administrator group does not
     /// widen (`Principal::holds_directly`): what a read-only model asks for (D103, P2).
     pub direct: BTreeSet<String>,
-    /// The principal as the audit trail names it (`alice`, `alice/agent`).
+    /// The principal as the audit trail names it (`alice`, `alice/agent`, `alice/assistant`).
     pub caller: String,
     pub agent: bool,
     /// The bulk calls (`bulk_create`, `bulk_upsert` and `bulk_delete`, one shared count) a minute
@@ -739,7 +769,7 @@ const A_BULK_LIMIT: &str = "_actor_bulk_limit";
 impl Actor {
     pub fn of(p: &Principal) -> Self {
         Self {
-            id: p.id.strip_suffix("/agent").unwrap_or(&p.id).to_string(),
+            id: account_of(&p.id).to_string(),
             admin: p.allows(ADMIN_GROUP),
             // The groups `allows` grants: those held, and for a scoped principal the groups of its
             // scopes too, which an administrator holds through `platform.admin` without holding
@@ -855,6 +885,29 @@ pub mod input {
         m.insert(A_AGENT.into(), Value::Bool(actor.agent));
         if let Some(n) = actor.bulk_limit {
             m.insert(A_BULK_LIMIT.into(), Value::Int(n as i64));
+        }
+    }
+
+    /// The instant of the call (D88 Decision 7), microseconds since the epoch: what `now()`
+    /// reads. Under the actor prefix, which the dispatcher strips from what a client sends, so a
+    /// client cannot choose it.
+    pub const NOW: &str = "_actor_now";
+
+    /// Stamp the instant of the call, replacing one that is there (a plan keeps the instant of its
+    /// proposal until it is approved).
+    pub fn stamp_now(m: &mut BTreeMap<String, Value>, micros: i64) {
+        m.insert(NOW.into(), Value::Int(micros));
+    }
+
+    /// The instant the dispatcher stamped, if it did. A handler called outside the dispatcher
+    /// has none and reads the engine clock itself.
+    pub fn now_of(input: &Value) -> Option<i64> {
+        match input {
+            Value::Map(m) => match m.get(NOW) {
+                Some(Value::Int(us)) => Some(*us),
+                _ => None,
+            },
+            _ => None,
         }
     }
 }

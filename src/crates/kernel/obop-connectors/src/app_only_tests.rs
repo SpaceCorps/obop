@@ -196,6 +196,7 @@ fn rig_with(how: Behaviour) -> Rig {
         Config {
             public_url: Some("https://obop.example".into()),
             allow_loopback: true,
+            ..Config::default()
         },
         vec![provider(srv.port)],
         None,

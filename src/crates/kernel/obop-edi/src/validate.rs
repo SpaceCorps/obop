@@ -1,0 +1,237 @@
+//! Validation of an e-invoice that was read: the business rules of EN 16931, one finding per
+//! broken rule.
+//!
+//! [`read`](crate::read) only reads, so that a wrong invoice can still be shown to the person
+//! who has to reject it. [`validate`] then lists every rule the record breaks, all at once, not
+//! only the first. Rules that need only the record are checked here; the rules that need the
+//! XML itself (schema, code lists) and the duplicate check are separate steps
+//! (singhabhiav-21/obop#7).
+//!
+//! Rules checked so far: BR-CO-10, BR-CO-13, BR-CO-15, BR-CO-25.
+//!
+//! A rule that compares an amount of the invoice with a sum rounds the sum to two decimals
+//! first and leaves the amount given as it is, like CEN's validation artefacts
+//! (`round(sum * 100) div 100`). CEN's UBL and CII files differ in a few cases, which the rules
+//! below do not tell apart yet; each rule says where.
+//!
+//! A rule is never skipped. When its amounts are too large or too precise to compute with (a
+//! `Decimal` holds 38 digits, and the reader accepts amounts that long), the rule is reported as
+//! a fatal finding that says so.
+
+use crate::model::EInvoice;
+use obop_values::{Decimal, Round};
+use std::fmt;
+
+/// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
+/// refused. Warnings (BR-CO-25, some Peppol rules, a very large file) are shown but do not
+/// refuse it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Severity {
+    Fatal,
+    Warning,
+}
+
+/// The two amounts of a rule that compares an amount of the invoice with one it computes, so
+/// a screen can point at the wrong field and show both numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Amounts {
+    /// The business term that holds the given amount, for example `BT-112`.
+    pub term: &'static str,
+    /// The amount the invoice gives.
+    pub given: Decimal,
+    /// The amount the rule computes from the other terms.
+    pub computed: Decimal,
+}
+
+/// One broken rule.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Finding {
+    /// The rule's identifier in its standard, for example `BR-CO-15`.
+    pub rule: &'static str,
+    pub severity: Severity,
+    /// What is wrong, in English, with the numbers involved.
+    pub message: String,
+    /// The amounts compared, for a rule that compares two amounts.
+    pub amounts: Option<Amounts>,
+    /// The business terms the rule is about, the one at fault first, so a screen can highlight
+    /// them: `BT-112`, `BT-109`, `BT-110` for BR-CO-15.
+    pub terms: Vec<&'static str>,
+}
+
+impl Finding {
+    /// Whether this finding refuses the invoice.
+    pub fn is_fatal(&self) -> bool {
+        self.severity == Severity::Fatal
+    }
+}
+
+impl fmt::Display for Finding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.rule, self.message)
+    }
+}
+
+/// Every rule `invoice` breaks, in the order of the rules; empty when it breaks none.
+pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
+    let mut out = Vec::new();
+    br_co_10(invoice, &mut out);
+    br_co_13(invoice, &mut out);
+    br_co_15(invoice, &mut out);
+    br_co_25(invoice, &mut out);
+    out
+}
+
+fn or_zero(v: Option<Decimal>) -> Decimal {
+    v.unwrap_or(Decimal::zero(2))
+}
+
+/// The message of a rule whose amounts cannot be computed with.
+const UNCHECKED: &str = "amounts too large or too precise to check";
+
+/// `x` rounded to two decimals as XPath `round(x * 100) div 100` does it: a tie goes toward
+/// positive infinity (0.005 is 0.01, -0.005 is 0.00). `None` when that does not fit in a
+/// `Decimal` (38 digits): the reader accepts amounts of up to 38 digits, and the fields of
+/// `EInvoice` are public, so a caller must treat `None` as "cannot be checked", never as "holds".
+fn round2(x: Decimal) -> Option<Decimal> {
+    // floor(x + 0.005) at two decimals. `Round::Down` drops digits toward zero, which is the
+    // floor for a positive number; a negative number that lost digits goes one cent lower.
+    let shifted = x.checked_add(Decimal::new(5, 3)?).ok()?;
+    let cut = shifted.rescale(2, Round::Down).ok()?;
+    if cut.compare(shifted).is_gt() {
+        cut.checked_sub(Decimal::new(1, 2)?).ok()
+    } else {
+        Some(cut)
+    }
+}
+
+/// The finding, if any, of a rule that compares an amount the invoice gives with one computed
+/// from other terms. `terms` are the rule's business terms, the one that holds `given` first.
+///
+/// `computed` is `None` when the arithmetic does not fit in a `Decimal`. The rule is then
+/// reported as broken, with [`UNCHECKED`] as its message: a rule that cannot be computed is never
+/// skipped, or a wrong invoice with very large or very precise amounts would pass as valid.
+fn compare(
+    out: &mut Vec<Finding>,
+    rule: &'static str,
+    terms: &[&'static str],
+    given: Decimal,
+    computed: Option<Decimal>,
+    message: impl FnOnce(Decimal) -> String,
+) {
+    let (message, amounts) = match computed {
+        Some(computed) if computed.compare(given).is_eq() => return,
+        Some(computed) => (
+            message(computed),
+            Some(Amounts {
+                term: terms[0],
+                given,
+                computed,
+            }),
+        ),
+        None => (UNCHECKED.to_owned(), None),
+    };
+    out.push(Finding {
+        rule,
+        severity: Severity::Fatal,
+        message,
+        amounts,
+        terms: terms.to_vec(),
+    });
+}
+
+/// BR-CO-10: sum of line net amounts (BT-106) = the line net amounts (BT-131) added up, the sum
+/// rounded to two decimals.
+fn br_co_10(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let given = inv.totals.line_net_total;
+    let computed = inv
+        .lines
+        .iter()
+        .try_fold(Decimal::zero(0), |sum, line| {
+            sum.checked_add(line.net_amount).ok()
+        })
+        .and_then(round2);
+    compare(
+        out,
+        "BR-CO-10",
+        &["BT-106", "BT-131"],
+        given,
+        computed,
+        |computed| format!("sum of line net amounts is {given} but the lines add up to {computed}"),
+    );
+}
+
+/// BR-CO-13: total without VAT (BT-109) = sum of line net amounts (BT-106) - document
+/// allowances (BT-107) + document charges (BT-108), the sum rounded to two decimals. A missing
+/// BT-107 or BT-108 counts as zero.
+///
+/// With neither BT-107 nor BT-108, CEN's UBL rule compares BT-109 with BT-106 as written and its
+/// CII rule rounds BT-106 first. This rule does not look at `EInvoice::format` yet and accepts
+/// either in both syntaxes, so it is more lenient than CEN when BT-106 has more than two decimals.
+fn br_co_13(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let t = &inv.totals;
+    let given = t.without_vat;
+    let bare = t.allowance_total.is_none() && t.charge_total.is_none();
+    if bare && t.line_net_total.compare(given).is_eq() {
+        return; // equal as written: nothing to compute
+    }
+    let (allowances, charges) = (or_zero(t.allowance_total), or_zero(t.charge_total));
+    let computed = t
+        .line_net_total
+        .checked_sub(allowances)
+        .and_then(|d| d.checked_add(charges))
+        .ok()
+        .and_then(round2);
+    let terms = ["BT-109", "BT-106", "BT-107", "BT-108"];
+    compare(out, "BR-CO-13", &terms, given, computed, |computed| {
+        format!(
+            "total without VAT is {given} but line total {} - allowances {allowances} + charges {charges} = {computed}",
+            t.line_net_total
+        )
+    });
+}
+
+/// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110), the sum
+/// rounded to two decimals. A missing BT-110 counts as zero. Values are compared, not their
+/// written scale.
+///
+/// This rule does not look at `EInvoice::format` yet, and differs from CEN's files in two cases.
+/// CEN's UBL rule needs exactly one VAT total in the invoice currency, so it refuses a missing
+/// BT-110, which passes here. CEN's CII rule also accepts BT-112 = BT-109 whatever BT-110 is,
+/// which is refused here when BT-110 is not zero.
+fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let t = &inv.totals;
+    let given = t.with_vat;
+    let vat = or_zero(t.vat_total);
+    let computed = t.without_vat.checked_add(vat).ok().and_then(round2);
+    let terms = ["BT-112", "BT-109", "BT-110"];
+    compare(out, "BR-CO-15", &terms, given, computed, |computed| {
+        format!(
+            "total with VAT is {given} but net {} + VAT {vat} = {computed}",
+            t.without_vat
+        )
+    });
+}
+
+/// BR-CO-25: when the amount due (BT-115) is positive, a payment due date (BT-9) or payment
+/// terms (BT-20) is present. The reader keeps blank terms as absent, so blank terms do not count.
+///
+/// A warning, not fatal: the rule is in the EN 16931 text, but CEN removed it from its own
+/// validation artefacts in April 2026 (ConnectingEurope/eInvoicing-EN16931 #232, #477; not in
+/// 1.3.17), and one CEN example credit note breaks it. obop shows it and does not refuse.
+fn br_co_25(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let positive = inv.totals.due_payable.compare(Decimal::zero(0)).is_gt();
+    if !positive || inv.due_date.is_some() || inv.payment_terms.is_some() {
+        return;
+    }
+    out.push(Finding {
+        rule: "BR-CO-25",
+        severity: Severity::Warning,
+        message: "an amount is due but there is neither a due date nor payment terms".to_owned(),
+        amounts: None,
+        terms: vec!["BT-115", "BT-9", "BT-20"],
+    });
+}
+
+#[cfg(test)]
+#[path = "validate_tests.rs"]
+mod tests;

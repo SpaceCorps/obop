@@ -2,8 +2,8 @@
 
 [labels.es.module]
 name = "Correo"
-description = "Correo saliente: servidores de correo (relés SMTP y API de proveedores a través de los Conectores), plantillas en siete idiomas, una cola con reintentos y un registro de envíos que nunca muestra el texto."
-summary = "Envía correo a través de tu propio relé SMTP o un proveedor, con plantillas y registro de envíos."
+description = "Correo saliente: servidores de correo (servidores SMTP y API de proveedores a través de los Conectores), plantillas en siete idiomas, una cola con reintentos y un registro de envíos que nunca muestra el texto."
+summary = "Envía correo a través de tu propio servidor SMTP o de un proveedor, con plantillas y un registro de envíos."
 
 [labels.es.model.outbound_mail]
 name = "Correo saliente"
@@ -12,7 +12,7 @@ description = "Un mensaje saliente: la cola y el registro de envíos. Nunca mues
 
 [labels.es.model.outbound_mail.field.kind]
 label = "Tipo"
-description = "Para qué es el mensaje, por ejemplo invoice o password_reset; general si no se indica"
+description = "Para qué es el mensaje, por ejemplo invoice o password_reset; si no se indica, general"
 
 [labels.es.model.outbound_mail.field.to]
 label = "Para"
@@ -24,11 +24,11 @@ description = "Destinatarios en copia, separados por comas"
 
 [labels.es.model.outbound_mail.field.bcc]
 label = "Cco"
-description = "Destinatarios en copia oculta, separados por comas; nunca en un encabezado"
+description = "Destinatarios en copia oculta, separados por comas; nunca en una cabecera"
 
 [labels.es.model.outbound_mail.field.reply_to]
 label = "Responder a"
-description = "Adónde van las respuestas; vacío significa el ajuste del servidor"
+description = "Adónde van las respuestas; si está vacío, se usa el ajuste del servidor"
 
 [labels.es.model.outbound_mail.field.subject]
 label = "Asunto"
@@ -83,11 +83,11 @@ label = "Próximo intento"
 description = "Cuándo se intenta de nuevo"
 
 [labels.es.model.outbound_mail.field.queued_at]
-label = "En cola"
+label = "En cola desde"
 description = "Cuándo se puso en cola"
 
 [labels.es.model.outbound_mail.field.sent_at]
-label = "Enviado"
+label = "Enviado el"
 description = "Cuándo lo aceptó el servidor o el proveedor"
 
 [labels.es.model.outbound_mail.field.last_error]
@@ -100,7 +100,7 @@ description = "La respuesta del servidor o proveedor al mensaje aceptado"
 
 [labels.es.model.outbound_mail.field.message_id]
 label = "Message-ID"
-description = "El encabezado Message-ID, el mismo en cada intento"
+description = "La cabecera Message-ID, la misma en cada intento"
 
 [labels.es.model.outbound_mail.field.related_model]
 label = "Modelo relacionado"
@@ -116,35 +116,35 @@ description = "Quién lo puso en cola"
 
 [labels.es.model.outbound_mail.field.lease_until]
 label = "Reservado hasta"
-description = "Reserva del proceso, en segundos desde 1970"
+description = "Hasta cuándo lo tiene reservado un proceso, en segundos desde 1970"
 
 [labels.es.model.outbound_mail.field.due]
-label = "Vencimiento"
-description = "Cuándo toca, en segundos desde 1970"
+label = "Previsto para"
+description = "Cuándo debe enviarse, en segundos desde 1970"
 
 [labels.es.model.outbound_mail.action.send]
 label = "Enviar"
-description = "Poner un mensaje en cola: to, subject y body, o template con language y vars; devuelve su id. El proceso lo envía después de la llamada"
+description = "Poner un mensaje en cola: to, subject y body, o template con language y vars; devuelve su id. El proceso de envío lo manda después de la llamada"
 done = "Mensaje puesto en cola"
 
 [labels.es.model.outbound_mail.action.retry]
 label = "Enviar de nuevo"
-description = "Volver a poner en cola un mensaje fallido, intentos desde cero"
+description = "Volver a poner en cola un mensaje fallido, con los intentos a cero"
 done = "En cola de nuevo"
 
 [labels.es.model.outbound_mail.action.cancel]
 label = "Cancelar"
 description = "Cancelar un mensaje en cola; su texto se borra"
-done = "Cancelado"
+done = "Mensaje cancelado"
 
 [labels.es.model.outbound_mail.action.process]
 label = "Enviar pendientes"
-description = "Enviar los mensajes pendientes ahora (el proceso lo hace cada pocos segundos)"
+description = "Enviar ahora los mensajes pendientes (el proceso de envío lo hace cada pocos segundos)"
 
 [labels.es.model.mail_server]
 name = "Servidor de correo"
 plural = "Servidores de correo"
-description = "Una salida para el correo: un relé SMTP o un proveedor a través de una conexión de los Conectores"
+description = "Una salida para el correo: un servidor SMTP o un proveedor a través de una conexión de los Conectores"
 
 [labels.es.model.mail_server.field.name]
 label = "Nombre"
@@ -152,27 +152,27 @@ description = "Un nombre que distingue los servidores"
 
 [labels.es.model.mail_server.field.kind]
 label = "Envía a través de"
-description = "smtp (un relé) o provider (una API a través de una conexión de los Conectores)"
+description = "smtp (un servidor SMTP) o provider (una API a través de una conexión de los Conectores)"
 
 [labels.es.model.mail_server.field.kind.options]
-smtp = "Relé SMTP"
+smtp = "Servidor SMTP"
 provider = "Proveedor"
 
 [labels.es.model.mail_server.field.enabled]
 label = "Activado"
-description = "El correo puede salir por este servidor"
+description = "Se puede enviar correo por este servidor"
 
 [labels.es.model.mail_server.field.is_default]
 label = "Servidor predeterminado"
-description = "Se usa para todo tipo de mensaje que ningún otro servidor indique"
+description = "Se usa para los tipos de mensaje que no tenga asignados ningún otro servidor"
 
 [labels.es.model.mail_server.field.kinds]
 label = "Tipos de mensaje"
-description = "Tipos de mensaje que envía este servidor, separados por comas (por ejemplo invoice, password_reset); vacío significa todos"
+description = "Tipos de mensaje que envía este servidor, separados por comas (por ejemplo invoice, password_reset); si está vacío, todos"
 
 [labels.es.model.mail_server.field.host]
 label = "Servidor (host)"
-description = "SMTP: nombre de host del relé"
+description = "SMTP: nombre de host del servidor"
 
 [labels.es.model.mail_server.field.port]
 label = "Puerto"
@@ -188,24 +188,24 @@ tls = "TLS"
 none = "Ninguna"
 
 [labels.es.model.mail_server.field.allow_private_network]
-label = "Permitir la red propia"
-description = "SMTP: el relé puede estar en la red propia de la empresa (una dirección privada como 10.0.0.5) y allí se acepta la seguridad none; desactivado por defecto, solo una persona lo activa (docs/spec/mail.md 6)"
+label = "Permitir la red privada"
+description = "SMTP: el servidor puede estar en la red propia de la empresa (una dirección privada como 10.0.0.5) y allí se acepta la seguridad none; está desactivado de forma predeterminada y solo lo activa una persona (docs/spec/mail.md 6)"
 
 [labels.es.model.mail_server.field.username]
 label = "Nombre de usuario"
-description = "SMTP: nombre de usuario; vacío significa sin autenticación"
+description = "SMTP: nombre de usuario; si está vacío, sin autenticación"
 
 [labels.es.model.mail_server.field.password]
 label = "Contraseña"
-description = "SMTP: contraseña; solo escritura, se guarda cifrada, nunca se devuelve"
+description = "SMTP: contraseña; solo escritura, se guarda cifrada y nunca se devuelve"
 
 [labels.es.model.mail_server.field.password_set]
 label = "Contraseña guardada"
-description = "SMTP: si hay una contraseña guardada"
+description = "SMTP: indica si hay una contraseña guardada"
 
 [labels.es.model.mail_server.field.connection]
 label = "Conexión"
-description = "Proveedor: la conexión de los Conectores que envía"
+description = "Proveedor: la conexión de los Conectores con la que se envía"
 
 [labels.es.model.mail_server.field.from_address]
 label = "Dirección del remitente"
@@ -217,10 +217,10 @@ description = "Nombre del remitente que ve el destinatario"
 
 [labels.es.model.mail_server.field.reply_to]
 label = "Dirección de respuesta"
-description = "Adónde van las respuestas; vacío significa la dirección del remitente"
+description = "Adónde van las respuestas; si está vacío, a la dirección del remitente"
 
 [labels.es.model.mail_server.field.footer]
-label = "Pie"
+label = "Pie del mensaje"
 description = "Texto añadido bajo cada mensaje, como los datos de la empresa o cómo dejar de recibir estos mensajes"
 
 [labels.es.model.mail_server.field.last_test_at]
@@ -228,12 +228,12 @@ label = "Última prueba"
 description = "Cuándo se envió el último mensaje de prueba"
 
 [labels.es.model.mail_server.field.last_test_result]
-label = "Resultado de la última prueba"
+label = "Respuesta a la última prueba"
 description = "Lo que respondió el servidor al último mensaje de prueba"
 
 [labels.es.model.mail_server.field.last_test_outcome]
-label = "Desenlace de la última prueba"
-description = "Cómo terminó la última prueba: enviado, no enviado por ahora o rechazado"
+label = "Resultado de la última prueba"
+description = "Cómo terminó la última prueba: enviado, no enviado por ahora (no se pudo contactar con el servidor o pidió intentarlo más tarde) o rechazado"
 
 [labels.es.model.mail_server.field.last_test_outcome.options]
 sent = "Enviado"

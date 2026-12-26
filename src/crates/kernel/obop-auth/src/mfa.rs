@@ -26,7 +26,7 @@ const FAILED_EVENT_EVERY: Duration = Duration::from_secs(10);
 /// Table of the append-only event log; the `security_event` model of the `platform` module
 /// reads it.
 pub const EVENT_TABLE: &str = obop_commands::audit::EVENT_TABLE;
-const MFA_TOKEN_TABLE: &str = "auth_mfa_token";
+pub(crate) const MFA_TOKEN_TABLE: &str = "auth_mfa_token";
 
 /// Why a sign-in that passed its checks got no session (see [`Auth::session_outcome`]).
 pub(crate) enum SessionError {
@@ -299,13 +299,19 @@ impl Auth {
         if !ok {
             return Ok(false);
         }
-        // A read the store refused is its trouble, not "not Microsoft only".
-        let sso_only = self
+        // A read the store refused is its trouble, not "not Microsoft only". An account made by a
+        // sign-in with an outside identity (`passwordless`) has no password either: what is in its
+        // record is the hash of a secret nobody kept, and no step may take it for a proof.
+        let without_password = self
             .backend
             .get("auth_user", name)
             .map_err(MfaError::Unavailable)?
-            .is_some_and(|u| u.get("sso_only").and_then(J::as_bool) == Some(true));
-        Ok(!sso_only)
+            .is_some_and(|u| {
+                ["sso_only", "passwordless"]
+                    .iter()
+                    .any(|k| u.get(*k).and_then(J::as_bool) == Some(true))
+            });
+        Ok(!without_password)
     }
 
     /// As [`Auth::password_ok`], and the credential epoch of the account as it was read together
@@ -318,18 +324,22 @@ impl Auth {
     ) -> Result<(bool, Epoch), String> {
         use argon2::password_hash::{PasswordVerifier, phc::PasswordHash};
         let stored = self.backend.get("auth_user", name)?.map(J::Object);
-        let dummy = self
-            .hash_password("dummy-password-for-timing")
-            .unwrap_or_default();
-        let hash = stored
+        let dummy = self.dummy_hash.get_or_init(|| {
+            self.hash_password("dummy-password-for-timing")
+                .unwrap_or_default()
+        });
+        let real = stored
             .as_ref()
-            .and_then(|u| u["password_hash"].as_str().map(String::from))
-            .unwrap_or(dummy);
+            .and_then(|u| u["password_hash"].as_str().map(String::from));
+        // A name with no account, or an account with no password (made by the open sign-in),
+        // is checked against the dummy hash for the time it takes and refused whatever it says.
+        let has_password = real.is_some();
+        let hash = real.unwrap_or_else(|| dummy.clone());
         let ok = hash
             .parse::<PasswordHash>()
             .is_ok_and(|h| self.hasher.verify_password(password.as_bytes(), &h).is_ok());
         let epoch = stored.as_ref().and_then(epoch_of);
-        Ok((ok && stored.is_some(), epoch))
+        Ok((ok && has_password, epoch))
     }
 
     /// Check a TOTP code or a recovery code for `name`. Consumes what it accepts (the step, or
@@ -460,6 +470,18 @@ impl Auth {
                 "login_refused",
                 &name,
                 "the account signs in with Microsoft only; the password was not accepted",
+            );
+            return Err("invalid username or password".into());
+        }
+        // An account made by a sign-in with an outside identity has no password step either
+        // (`external.rs`): the answer and the count are those of a wrong password.
+        if self.account_flag(&name, "passwordless")? {
+            self.record_failure(&name)?;
+            self.event(
+                &name,
+                "login_refused",
+                &name,
+                "the account has no password; it signs in with an outside identity",
             );
             return Err("invalid username or password".into());
         }
@@ -866,6 +888,15 @@ impl MfaApi for Auth {
         let u = self.user_record(name)?;
         if u["mfa_enabled"].as_bool() == Some(true) {
             return Err(already_on());
+        }
+        // Turning it off, and making new recovery codes, asks for the password. An account that an
+        // outside sign-in made has none (`external.rs`): it could turn this on and never off again,
+        // and a lost phone would lock its owner out for good.
+        if u["passwordless"].as_bool() == Some(true) {
+            return Err(MfaError::Invalid(
+                "this account has no password of its own, so two-factor cannot be managed here; turn it on where you sign in"
+                    .into(),
+            ));
         }
         let secret = random_bytes::<{ totp::SECRET_LEN }>();
         let b32 = totp::base32_encode(&secret);

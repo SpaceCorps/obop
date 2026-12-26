@@ -15,7 +15,7 @@ Not yet. obop is below version 1.0, so a release can still change things. The bu
 
 ### What does it cost?
 
-obop is free to use and to self-host. Dedicated hosting on a server of its own is planned from €29 a month, plus €15 for each extra 50 GB of storage; it is not offered or charged yet. See [Pricing](/pricing/).
+obop is free to use and to self-host. Dedicated hosting on a server of its own is planned from €29 a month, plus €15 for each extra 50 GB of storage; it is not offered or charged yet. A free trial instance on a SpaceCorps server is available now (choose Try it free at the top of the page); it needs no card. See [Pricing](/pricing/).
 
 ### Which licence?
 
@@ -63,13 +63,15 @@ obop has an MCP server over stdio, an MCP endpoint at `/mcp` on every instance (
 
 ### How do I stop an agent?
 
-There is no command to revoke a single token made with `obop agent-token` or the REST API yet: remove or disable the owning user (their tokens stop working at once), or stop giving the token to the agent. An app that connected through the browser sign-in is listed under _Customize, Security, Connected apps_, where its owner can revoke it at once. See [Safety](/docs/agents/safety/).
+Revoke its token. The owner of the token opens _Customize, Security, Agent tokens_ and chooses **Revoke**. Tokens made with `obop agent-token` or over REST are in the same list. The REST API and `/mcp` refuse a revoked token at once. A running `obop mcp` command checked its token only when it started, so stop that command too.
+
+You can revoke only your own tokens. An administrator cannot revoke a single token of another person, but can disable or offboard the account, which stops all of its tokens. An app that connected through the browser sign-in is listed under _Customize, Security, Connected apps_, where its owner can revoke it at once. See [Safety](/docs/agents/safety/).
 
 ## Hosting and data
 
 ### Where is my data?
 
-Where you run obop: each instance keeps its records in its own database (SQLite or PostgreSQL). SpaceCorps does not host obop for other people yet.
+Where you run obop: each instance keeps its records in its own database (SQLite or PostgreSQL). A trial instance on a SpaceCorps server is deleted, with its data, when the trial ends; paid hosting is not offered yet.
 
 ### How do I back up?
 

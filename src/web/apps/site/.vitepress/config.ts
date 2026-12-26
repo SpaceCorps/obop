@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { defineConfig, type HeadConfig } from "vitepress";
 import { LOCALES, messages, type Locale } from "../i18n/index.ts";
-import { GITHUB, SITE_URL } from "../scripts/lib/paths.ts";
+import { GITHUB, SIGN_UP, SITE_URL } from "../scripts/lib/paths.ts";
 import { FEED_PATH, isPost } from "../scripts/lib/blog.ts";
 import { jsonLd } from "../scripts/lib/jsonld.ts";
 import { OPENAPI_PATH, OPENAPI_TYPE } from "../scripts/lib/openapi.ts";
@@ -24,7 +24,7 @@ interface Alt {
   url: string;
 }
 
-export default defineConfig({
+export default defineConfig<{ signUp: boolean }>({
   srcDir: ".src",
   outDir: "dist",
   title: "obop",
@@ -34,6 +34,8 @@ export default defineConfig({
   cleanUrls: false,
   lastUpdated: false,
   titleTemplate: false,
+  // Read by useSite() (theme/composables.ts).
+  themeConfig: { signUp: SIGN_UP },
   // A broken internal link fails the build.
   ignoreDeadLinks: [/^\/app\//, /^\/community\//, /^\/status\/?$/],
   markdown: {

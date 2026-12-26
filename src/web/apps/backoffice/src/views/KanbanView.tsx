@@ -40,6 +40,7 @@ import {
   initialOption,
   isGoverned,
   moveRecord,
+  namedQuestionOf,
   notForRecord,
   questionOf,
 } from "../workflow.ts";
@@ -455,24 +456,60 @@ export function KanbanView(p: ViewProps) {
     };
   };
 
-  /** The ⋯ menu of a card: every other column, the ones it cannot go to greyed out with why. */
+  /** The ⋯ menu of a card: every other column, the ones it cannot go to greyed out with why,
+   *  plus the danger actions (cancel, refuse…) that the record panel puts in "More actions". */
   const menuOf = (r: Row, key: string): MenuItem[] => {
-    if (!canDrag) return [];
-    const targets = keys.filter((k) => k !== key && (k !== "" || !gf.required));
-    if (!targets.length) return [];
-    const frozen = governed ? "" : frozenFor(r);
-    return [
-      { heading: t("Move to…") },
-      ...targets.map((k): MenuItem => {
-        const m = governed ? canMove(model, gf, key, k, noun, r) : null;
-        return {
-          label: `${groupLabel(gf, k, d.lookup)}${m?.allowed && m.needsApproval ? " *" : ""}`,
-          disabled: frozen ? true : m ? !m.allowed : false,
-          description: frozen || (m && !m.allowed ? m.reason : undefined),
-          onSelect: () => void move(r.id, k),
-        };
-      }),
-    ];
+    const items: MenuItem[] = [];
+    if (canDrag) {
+      const targets = keys.filter((k) => k !== key && (k !== "" || !gf.required));
+      const frozen = governed ? "" : frozenFor(r);
+      if (targets.length) {
+        items.push(
+          { heading: t("Move to…") },
+          ...targets.map((k): MenuItem => {
+            const m = governed ? canMove(model, gf, key, k, noun, r) : null;
+            return {
+              label: `${groupLabel(gf, k, d.lookup)}${m?.allowed && m.needsApproval ? " *" : ""}`,
+              disabled: frozen ? true : m ? !m.allowed : false,
+              description: frozen || (m && !m.allowed ? m.reason : undefined),
+              onSelect: () => void move(r.id, k),
+            };
+          }),
+        );
+      }
+    }
+    const { danger } = nextActions(model, r);
+    if (danger.length) {
+      if (items.length) items.push("separator");
+      for (const a of danger) {
+        const reason = notForRecord(model, a, r);
+        items.push({
+          label: actionTitle(a),
+          danger: true,
+          disabled: !!reason,
+          description: reason || undefined,
+          onSelect: () => {
+            // An action that needs input opens the ActionDialog, same as a drag does.
+            if (a.ui?.needs?.some((n) => isEmpty(r[n]))) return setAsking({ row: r, action: a });
+            const name = cardTitle(model, r, layout, ctx);
+            const question = namedQuestionOf(model, a, actionTitle(a), name);
+            void (async () => {
+              if (question && !(await d.confirm(question, actionTitle(a), t("Cancel")))) return;
+              setBusyId(r.id);
+              const reply =
+                a.field === gf.name && a.to
+                  ? await moveRecord(d.run, model, gf, r, a.to, noun)
+                  : await d.run(a.id, { id: r.id });
+              setBusyId(null);
+              if (reply.kind === "ok") d.notify(actionDone(a) ?? t("{name} done", { name }));
+              else if (reply.kind === "approval") notifySent(d.notify, reply.planId);
+              else d.notify(serverMessage("message" in reply ? reply.message : ""), "error");
+            })();
+          },
+        });
+      }
+    }
+    return items;
   };
 
   // ---- quick create ----

@@ -36,6 +36,10 @@ export interface Messages {
     breadcrumb: string;
     home: string;
     startFree: string;
+    /** The button that leads to the sign-up app and the free trial. */
+    tryFree: string;
+    /** The link beside it, to the same app's sign-in form, for a person who has an account. */
+    signIn: string;
     search: string;
     searchPlaceholder: string;
     searchEmpty: string;
@@ -83,6 +87,14 @@ export interface Messages {
     pillars: { icon: string; title: string; body: string; tag: string }[];
     flowLabel: string;
     flow: { title: string; body: string }[];
+    /** The assistant of the back office. Its picture is `public/pictures/assistant/chat.<language>.png`. */
+    assistantTitle: string;
+    assistantBody: string;
+    assistantTicks: string[];
+    assistantCta: string;
+    /** What the picture shows, for a reader who does not see it, and the line under it. */
+    assistantAlt: string;
+    assistantCaption: string;
     marketTitle: string;
     marketBody: string;
     marketTicks: string[];

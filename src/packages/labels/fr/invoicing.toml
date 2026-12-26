@@ -1,14 +1,14 @@
 [labels.fr.module]
 name = "Facturation"
-summary = "Factures clients avec un cycle de vie brouillon, comptabilisée et annulée."
+summary = "Factures clients avec un cycle de vie : brouillon, validée, annulée."
 
 [labels.fr.model.invoice]
-name = "Facture"
+name = "Facture client"
 plural = "Factures clients"
-description = "Une facture client ; aucune action ne remet une facture comptabilisée en brouillon ni ne l’annule"
+description = "Une facture client ; aucune action ne remet en brouillon ni n’annule une facture validée"
 
 [labels.fr.model.invoice.guard]
-message = "Une facture comptabilisée ne peut pas être modifiée."
+message = "Une facture validée ne peut pas être modifiée."
 
 [labels.fr.model.invoice.field.sale_order_id]
 label = "Commande client"
@@ -16,52 +16,52 @@ description = "Identifiant de la commande client d’origine"
 
 [labels.fr.model.invoice.field.state]
 label = "Statut"
-description = "Cycle de vie : brouillon, comptabilisée ou annulée"
+description = "Cycle de vie : brouillon, validée ou annulée"
 
 [labels.fr.model.invoice.field.state.options]
 draft = "Brouillon"
-posted = "Comptabilisée"
+posted = "Validée"
 cancelled = "Annulée"
 
 [labels.fr.model.invoice.field.total_minor]
 label = "Total"
-description = "Total de la facture en plus petite unité monétaire, somme des lignes"
+description = "Total de la facture dans la plus petite unité de la devise, somme des lignes"
 
 [labels.fr.model.invoice.field.number]
 label = "Numéro"
-description = "Numéro d’une série annuelle sans rupture, par exemple INV-2026-00042, attribué à la comptabilisation"
+description = "Numéro d’une série annuelle sans rupture, par exemple INV-2026-00042, attribué à la validation"
 
 [labels.fr.model.invoice.field.issue_date]
 label = "Date d’émission"
-description = "Date à laquelle la facture est émise (YYYY-MM-DD)"
+description = "Date d’émission de la facture (AAAA-MM-JJ)"
 
 [labels.fr.model.invoice.field.due_date]
 label = "Date d’échéance"
-description = "Date à laquelle le paiement est dû (YYYY-MM-DD) ; pas avant la date d’émission"
+description = "Date à laquelle le paiement est dû (AAAA-MM-JJ) ; jamais avant la date d’émission"
 
 [labels.fr.model.invoice.field.our_reference]
 label = "Notre référence"
 description = "Notre référence imprimée sur la facture, texte libre"
 
 [labels.fr.model.invoice.field.their_reference]
-label = "Votre référence"
+label = "Référence du client"
 description = "Référence du client imprimée sur la facture, texte libre"
 
 [labels.fr.model.invoice.action.post]
-label = "Comptabiliser"
-description = "Comptabilise une facture en brouillon et lui attribue le numéro suivant de la série"
-confirm = "Valider cette facture ? Elle reçoit son numéro et ne pourra plus être modifiée."
+label = "Valider"
+description = "Valide une facture en brouillon et lui attribue le numéro suivant de la série"
+confirm = "Valider cette facture ? Elle reçoit son numéro et ne pourra plus être modifiée."
 done = "Facture validée"
 
 [labels.fr.model.invoice.action.cancel]
 label = "Annuler"
 description = "Annule une facture en brouillon"
-confirm = "Annuler ce brouillon de facture ?"
+confirm = "Annuler ce brouillon de facture ?"
 done = "Facture annulée"
 
 [labels.fr.model.invoice.field.party_id]
-label = "Tiers"
-description = "Identifiant du tiers client"
+label = "Client"
+description = "Le client facturé"
 
 [labels.fr.model.invoice.field.currency]
 label = "Devise"
@@ -90,11 +90,11 @@ description = "Quantité facturée"
 
 [labels.fr.model.invoice_line.field.unit_price_minor]
 label = "Prix unitaire"
-description = "Prix d’une unité en plus petite unité monétaire"
+description = "Prix d’une unité dans la plus petite unité de la devise"
 
 [labels.fr.model.invoice_line.field.amount_minor]
 label = "Montant"
-description = "Montant de la ligne en plus petite unité monétaire : quantité multipliée par le prix unitaire"
+description = "Montant de la ligne dans la plus petite unité de la devise : quantité multipliée par le prix unitaire"
 
 [labels.fr.model.invoice.section.invoice]
 label = "Facture"

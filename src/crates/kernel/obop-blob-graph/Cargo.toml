@@ -1,0 +1,22 @@
+[package]
+name = "obop-blob-graph"
+version.workspace = true
+description = "Uploaded files in a SharePoint library or a OneDrive for Business: a BlobBytes store over Microsoft Graph"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+# The stand-in for Microsoft Graph, for tests of other crates.
+test-support = []
+
+[dependencies]
+obop-storage.workspace = true
+serde_json = "1"
+ureq = "3"
+url = "2.5.8"
+
+[lints]
+workspace = true

@@ -68,6 +68,14 @@ for p in /app/ /api/platform/signup /openapi.json; do
   req GET "$p"
   is "$p is not served" "$(status)" 404
 done
+# So no page leads there: the build leaves the buttons out (OBOP_SITE_SIGNUP=0).
+for p in / /de/ /pricing/ /index.md; do
+  req GET "$p"
+  is "$p status" "$(status)" 200
+  lacks "$p leads to no sign-up app" "$B" '/app/["#)]'
+done
+req GET /
+has "the first button of the home page" "$B" 'class="btn large primary" href="/docs/getting-started/"'
 # The forum's and the status page's addresses lead to the pages that describe them, or are gone.
 for p in /community "/community/?lang=de"; do
   req GET "$p"

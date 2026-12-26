@@ -4,6 +4,7 @@
 
 use crate::engine::{Engine, crud, seq};
 use crate::{Dispatcher, Value, guards};
+use obop_blob_route::Routed;
 use obop_registry::{FieldDef, FieldKind, ModelDef, Module, is_valid_date};
 use obop_storage::blob::{Blobs, Catalog};
 use obop_storage::{Backend, Fields};
@@ -15,6 +16,8 @@ pub struct Store {
     pub(crate) backend: Arc<dyn Backend>,
     /// Images and files held by records (D60); the metadata lives in `backend`.
     pub(crate) blobs: Arc<dyn Blobs>,
+    /// Where the bytes of `blobs` go: the server's own store until places are attached (D113).
+    routes: Arc<Routed>,
 }
 
 impl Default for Store {
@@ -34,15 +37,16 @@ impl Store {
     }
 
     /// Open `memory:`, `sqlite://PATH` or `postgres://...`. Blob bytes go to `OBOP_BLOB_STORE`
-    /// (`gdrive://<folder id>`) or `OBOP_BLOB_DIR` when set (not both), else beside a SQLite file
-    /// (`<file>.blobs`), else into the database (PostgreSQL), or memory for an in-memory
-    /// database (D60).
+    /// (`s3://<bucket>` or `gdrive://<folder id>`) or `OBOP_BLOB_DIR` when set (not both), else
+    /// beside a SQLite file (`<file>.blobs`), else into the database (PostgreSQL), or memory for
+    /// an in-memory database (D60).
     pub fn open(url: &str) -> Result<Self, String> {
         let backend = obop_storage::open(url)?;
-        let bytes = obop_blob_gdrive::open_configured(url)?;
+        let routes = Arc::new(Routed::new(obop_blob_select::open_configured(url)?));
         Ok(Self {
-            blobs: Arc::new(Catalog::new(backend.clone(), bytes)),
+            blobs: Arc::new(Catalog::new(backend.clone(), routes.clone())),
             backend,
+            routes,
         })
     }
 
@@ -50,15 +54,22 @@ impl Store {
     /// held in memory. For tests and tools that supply the backend themselves.
     pub fn over(backend: Arc<dyn Backend>) -> Self {
         let bytes = obop_storage::blob::open_bytes("memory:", None).expect("memory bytes");
+        let routes = Arc::new(Routed::new(bytes));
         Self {
-            blobs: Arc::new(Catalog::new(backend.clone(), bytes)),
+            blobs: Arc::new(Catalog::new(backend.clone(), routes.clone())),
             backend,
+            routes,
         }
     }
 
     /// The blob store (images and files).
     pub fn blobs(&self) -> Arc<dyn Blobs> {
         self.blobs.clone()
+    }
+
+    /// The bytes behind [`Store::blobs`], for the places an administrator connects (D113).
+    pub fn routes(&self) -> Arc<Routed> {
+        self.routes.clone()
     }
 
     /// Use another blob store (a different byte backend, a scanner).

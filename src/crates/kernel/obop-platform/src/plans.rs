@@ -13,7 +13,7 @@ pub struct Plan {
     pub price_eur: u32,
     /// How many instances an account on this plan may hold.
     pub instances: usize,
-    /// The AI allowance, in USD per budget period.
+    /// The AI allowance, in USD a month (`BUDGET_DURATION`).
     pub ai_cap_usd: u32,
     /// The cap in millions of tokens at the blended price of the default model.
     pub approx_tokens_m: u32,
@@ -22,6 +22,13 @@ pub struct Plan {
     pub rpm: u32,
 }
 
+/// The `plan` of an instance that nobody pays for: the free trial (`crate::trial`). It is not a
+/// row of [`PLANS`]: it has no price, no AI allowance and no subscription, and it ends.
+pub const TRIAL: &str = "trial";
+
+/// What the proxy is asked for. LiteLLM does not count 30 days: such a budget starts again on the
+/// first of each month at 00:00 UTC, so people are told "a month" (docs/DEPLOY.md, "The month of
+/// the allowance").
 pub const BUDGET_DURATION: &str = "30d";
 /// The blended price of the default model (Haiku 5.5, 4:1 in:out), USD per million tokens, in
 /// cents, to turn spend into the "about N tokens" the person sees.
@@ -64,9 +71,17 @@ pub fn plan(id: &str) -> Option<&'static Plan> {
     PLANS.iter().find(|p| p.id == id)
 }
 
+/// The currency of every price of the table, as Stripe writes it.
+pub const CURRENCY: &str = "eur";
+
 impl Plan {
     pub fn default_model(&self) -> &'static str {
         self.models[0]
+    }
+
+    /// The price of a month in cents.
+    pub fn cents(&self) -> i64 {
+        i64::from(self.price_eur) * 100
     }
 
     pub fn to_json(&self) -> J {

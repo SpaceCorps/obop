@@ -160,7 +160,8 @@ const BUNDLED_MODELS: [&str; 41] = [
 /// Names the scan finds in a place where a table goes that are no table. `show_history` is the field
 /// of a signing request, read with `req.get(HISTORY_FLAG)`: a map lookup with one argument, which the
 /// storage's `Tracking::get(model)` has too, so the scan cannot tell them apart; so is
-/// `allow_self_approval`, the expense setting read with `x.get(KEY)`. The other six are
+/// `allow_self_approval`, the expense setting read with `x.get(KEY)`. `account`, `activity`, `company`,
+/// `customer`, `document`, `invoice_customer`, `invoiced_entry`, `journal`, `project`, `time_entry` and `voucher` are
 /// the tables of an imported accounting file (the Open Accounting Schema import keeps a ledger of what
 /// it has imported, by its own table and the id in the file: `cx.done("voucher", ..)`, with a
 /// parameter called `table`); they are no table of the database. `swap` is the label that the
@@ -171,16 +172,21 @@ const BUNDLED_MODELS: [&str; 41] = [
 /// is the switch of the instance's brand, a field of its row, read with `row.get(SWITCH)` (S2). Adding
 /// a name here says it is no table; a name that the scan no longer finds is a failure, like the other
 /// lists.
-const NOT_TABLES: [&str; 10] = [
+const NOT_TABLES: [&str; 15] = [
     "account",
+    "activity",
     "allow_self_approval",
     "company",
     "customer",
     "document",
     "hide_product_docs",
+    "invoice_customer",
+    "invoiced_entry",
     "journal",
+    "project",
     "show_history",
     "swap",
+    "time_entry",
     "voucher",
 ];
 
@@ -208,6 +214,17 @@ fn is_screaming(s: &str) -> bool {
 /// The crate a path belongs to (`kernel/obop-x/src/lib.rs` is in `kernel/obop-x`).
 fn crate_of(path: &str) -> &str {
     path.split_once("/src/").map_or(path, |(c, _)| c)
+}
+
+/// Whether every Rust file of the crate `c` lies in its `tests` folder: a sibling that tests another
+/// crate through its public functions and holds no code of the program, so the scan has nothing to
+/// read there. A crate of which `files` has nothing at all is not one of these.
+fn holds_only_tests(files: &BTreeMap<String, String>, c: &str) -> bool {
+    let (own, tests) = (format!("{c}/"), format!("{c}/tests/"));
+    let mut files = files.keys().filter(|path| path.starts_with(&own));
+    files.next().is_some_and(|first| {
+        first.starts_with(&tests) && files.all(|path| path.starts_with(&tests))
+    })
 }
 
 /// The module a file is: `kernel/obop-x/src/model.rs` is `model`, `.../model/mod.rs` too.
@@ -1530,7 +1547,8 @@ fn the_calls_of_a_source_are_read_with_their_arguments() {
 
 /// The scan reads every crate: a crate that spells no listed name could drop out of the tree and
 /// nothing else would notice. (The tree is read from `crates/`; each crate is a directory with a
-/// `Cargo.toml`, and the files of its tests and of test modules are left out.)
+/// `Cargo.toml`, and the files of its tests and of test modules are left out, so a crate that holds
+/// nothing but tests has none to read.)
 #[test]
 fn the_scan_reads_at_least_one_file_of_every_crate() {
     let files = source_tree();
@@ -1557,6 +1575,7 @@ fn the_scan_reads_at_least_one_file_of_every_crate() {
     let unread: Vec<&String> = crates
         .iter()
         .filter(|c| !lexed.keys().any(|path| crate_of(path) == c.as_str()))
+        .filter(|c| !holds_only_tests(&files, c))
         .collect();
     assert!(
         unread.is_empty(),
@@ -1598,4 +1617,19 @@ fn a_table_on_no_list_is_reported_and_a_listed_one_is_not() {
     assert!(stale.contains(&"ecommerce_order".to_string()), "{stale:?}");
     assert!(!stale.contains(&"website_page".to_string()), "{stale:?}");
     assert!(stale.contains(&"show_history".to_string()), "{stale:?}");
+}
+
+#[test]
+fn a_crate_of_tests_alone_is_told_from_one_that_dropped_out_of_the_tree() {
+    let files = tree(&[
+        ("kernel/a/src/lib.rs", "fn f() {}"),
+        ("kernel/a/tests/a.rs", "fn f() {}"),
+        ("kernel/a-tests/tests/a.rs", "fn f() {}"),
+        ("kernel/b-tests/build.rs", "fn main() {}"),
+        ("kernel/b-tests/tests/b.rs", "fn f() {}"),
+    ]);
+    assert!(holds_only_tests(&files, "kernel/a-tests"));
+    for c in ["kernel/a", "kernel/b-tests", "kernel/gone"] {
+        assert!(!holds_only_tests(&files, c), "{c}");
+    }
 }

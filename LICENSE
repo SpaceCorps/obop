@@ -4,6 +4,34 @@
 
    TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
+   In short: you can use OBOP, or custom obop instances to run your own business.
+   You can not use OBOP source code to build any other ERP/one-business-one-platform products,
+   competitor products or sell OBOP at some other name.
+
+   It is completely fine to sell custom versions of Obop, as long as it is mentioned
+   that Obop is used as base.
+
+   Obop comes with built-in modules and marketplace. Some of those are owned and
+   maintained by Obop, and also fall within intellectual property rights, but you may
+   modify this in a way that better fits your needs. Modules, Plugins and Expansions
+   created by third-party sides do not count as intellectual property of Obop.
+
+   https://github.com/SpaceCorps/obop 
+
+   You can not use this for building competitor products, or for
+   improving competitor products, as we keep access to the repository
+   free, and no strings attached way of hosting this yourself, with full
+   access to all features with full flexibility - and we need a way of
+   protecting the product.
+
+   You don't get watermaks, you don't send any "non-optional" data to us, 
+   and have full freedom of customization within the product. If you have any suggestions for
+   improvements or ideas on what OBOP should be, just open an issue on GitHub
+   with your thoughts, and the community will look at it.
+   
+   Intelectual property rights - the repository's code - remain to this
+   repository and the repository owner.
+
    1. Definitions.
 
       "License" shall mean the terms and conditions for use, reproduction,
@@ -186,7 +214,7 @@
       same "printed page" as the copyright notice for easier
       identification within third-party archives.
 
-   Copyright [yyyy] [name of copyright owner]
+   Copyright 2027 SpaceCorps Technology AB
 
    Licensed under the Apache License, Version 2.0 (the "License");
    you may not use this file except in compliance with the License.

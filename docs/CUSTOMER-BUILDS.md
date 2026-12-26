@@ -262,6 +262,22 @@ Before 1.0 the native API is not one of obop's public contracts and has no depre
 4. Build and run your tests, including the three kit checks. A compile error or a refused build says what moved.
 5. If your module needs a change, change `native_api()` only after you have checked the module against the new API.
 
+### When obop takes a name of yours
+
+A new version of obop can bring a built-in module with an id or a model name that one of your modules has: 0.2.4 took the ids `ai` and `files` and the model names `ai`, `ai_session`, `ai_message`, `file_place` and `sso_grant`. Your build is then refused, whether the module is on or optional and off, with a line that names the module and this section. `obop serve`, `obop migrate`, `obop modules check` and `obop modules sql provision` all say it before they change anything. The prefix of a route tree is refused in the same way when a model has it (`/api/ai/` is the assistant's now).
+
+`obop migrate` and `obop modules sql provision` did not look at the names before: they would make the schema of such a module and run its steps, although no start would accept the build.
+
+A module cannot change its name in place, because its records are kept under its model names. Move while you are still on the pin you came from, which has room for both names:
+
+1. Add the module to the build a second time under a new id, with new model names, permission groups and route prefix. Both are on.
+2. Copy the records through commands, as docs/DEPLOY.md, "When a new version takes a name of yours", says for a package. Records get new ids.
+3. A module that owns SQL has a new, empty schema `mod_<new id>` after `obop modules sql provision` and `obop migrate run`. Copy its tables as the owner role, in SQL. Its old schema stays until you drop it, and docs/DEPLOY.md, "Module SQL", "Taking a module out", has the statements for that.
+4. Give people the new permission groups and tell the callers of your routes the new prefix.
+5. Take the old module out of the build, then move the pin.
+
+To avoid the next clash, begin the id of a module with your own name (`example_visits`, not `visits`).
+
 ## 8. What the kit does not do
 
 - It starts no server and no process. A route is checked by its binding, not by a request.

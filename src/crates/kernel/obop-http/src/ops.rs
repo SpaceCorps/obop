@@ -9,6 +9,7 @@
 //! of them can be shadowed.
 
 use super::HttpState;
+use super::plane_counts::{self, PlaneGauges};
 use axum::{
     body::Body,
     extract::{ConnectInfo, Request, State},
@@ -36,6 +37,10 @@ const READY_TTL: Duration = Duration::from_secs(2);
 const READY_TIMEOUT: Duration = Duration::from_secs(3);
 /// The session count and queue depth read many rows; scrapes share one reading this long.
 const GAUGE_TTL: Duration = Duration::from_secs(15);
+/// How long the last reading of a control plane's records is served while they cannot be read. A
+/// full connection pool passes, and an alert that waits for a number to stay high begins to wait
+/// again when the number is gone for one scrape.
+const GAUGE_KEPT: Duration = Duration::from_secs(300);
 /// A metrics token shorter than this is refused at start-up.
 pub const MIN_TOKEN_LEN: usize = 16;
 
@@ -306,11 +311,12 @@ pub(crate) async fn storage_faults(req: Request, next: Next) -> Response {
         }
         return resp;
     };
-    // The two addresses of the Microsoft sign-in are reached by a navigation of the browser and
-    // answer every failure with a redirect that names it (`#oidc_error=busy`, or the return page
+    // The two addresses of the Microsoft sign-in, and the three of "Continue with Google" on the
+    // control plane, are reached by a navigation of the browser and answer every failure with a
+    // redirect that names it (`#oidc_error=busy`, `#google_error=unavailable`, or the return page
     // of an app's flow): that redirect is kept, so the person lands on the sign-in page and not on
-    // a JSON body (N19). Their success needs a write that committed, so a fault without a commit
-    // always comes with a failure redirect here.
+    // a JSON body (N19). Their success needs a write that worked, so a fault without a commit
+    // always comes with a failure redirect here, or with a start whose counter was not read.
     if is_sign_in_navigation(&path) && resp.status().is_redirection() {
         FAULT_ANSWERS[fault_index(fault)][1].fetch_add(1, Relaxed);
         return no_store(resp);
@@ -320,9 +326,17 @@ pub(crate) async fn storage_faults(req: Request, next: Next) -> Response {
     replacement(fault, applied, &path, &resp)
 }
 
-/// The addresses of the Microsoft sign-in that a browser navigates to (D91).
+/// The addresses of the Microsoft sign-in (D91) and of the control plane's Google sign-in that a
+/// browser navigates to.
 fn is_sign_in_navigation(path: &str) -> bool {
-    matches!(path, "/api/auth/oidc/start" | "/api/auth/oidc/callback")
+    matches!(
+        path,
+        "/api/auth/oidc/start"
+            | "/api/auth/oidc/callback"
+            | "/api/platform/google/start"
+            | "/api/platform/google/confirm"
+            | "/api/platform/google/callback"
+    )
 }
 
 fn no_store(mut r: Response) -> Response {
@@ -914,22 +928,46 @@ fn render_rest(s: &HttpState, mut t: String) -> String {
     t
 }
 
-/// The metrics of the control plane (`obop platform serve`, I6): who may read them and the HTTP
-/// counters of its router.
+/// The metrics of the control plane (`obop platform serve`, I6): who may read them, the HTTP
+/// counters of its router and the last reading of its records.
 pub struct PlaneOps {
     ops: Ops,
+    gauges: Mutex<Option<(Instant, PlaneGauges)>>,
 }
 
 impl PlaneOps {
     pub fn new(access: MetricsAccess) -> Arc<Self> {
         let ops = Ops::new();
         ops.set_access(access);
-        Arc::new(PlaneOps { ops })
+        Arc::new(PlaneOps {
+            ops,
+            gauges: Mutex::new(None),
+        })
+    }
+
+    /// What the records say, read at most every [`GAUGE_TTL`] however often it is scraped. While
+    /// they cannot be read the last reading stands for [`GAUGE_KEPT`]; then the series are absent.
+    fn gauges(&self, read: impl FnOnce() -> Option<PlaneGauges>) -> Option<PlaneGauges> {
+        let held = self
+            .gauges
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let younger = |than: Duration| {
+            held.as_ref()
+                .filter(|(at, _)| at.elapsed() < than)
+                .map(|(_, g)| g.clone())
+        };
+        if let Some(g) = younger(GAUGE_TTL) {
+            return Some(g);
+        }
+        let Some(g) = read() else {
+            return younger(GAUGE_KEPT);
+        };
+        *self.gauges.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), g.clone()));
+        Some(g)
     }
 }
-
-/// Whether the control plane's database answers (`PlatformApi::ready`).
-pub(crate) type PlaneReady = Arc<dyn Fn() -> Result<(), String> + Send + Sync>;
 
 /// Counts the control plane's responses, as [`track`] does for an instance.
 pub(crate) async fn plane_track(
@@ -944,10 +982,11 @@ pub(crate) async fn plane_track(
 }
 
 /// `GET /metrics` of the control plane: build, uptime, the HTTP counters, whether its database
-/// answers (`ready`) and the connection pools of the process. The same access rule as an
-/// instance (`OBOP_METRICS_TOKEN`, or a direct loopback caller on a loopback bind).
+/// answers, the connection pools of the process and what the control plane counts about its own
+/// work (D116, `plane_counts`). The same access rule as an instance (`OBOP_METRICS_TOKEN`, or a
+/// direct loopback caller on a loopback bind).
 pub(crate) async fn plane_metrics(
-    State((p, ready)): State<(Arc<PlaneOps>, PlaneReady)>,
+    State((p, api)): State<(Arc<PlaneOps>, Arc<dyn super::PlatformApi>)>,
     req: Request,
 ) -> Response {
     let access = p
@@ -960,8 +999,9 @@ pub(crate) async fn plane_metrics(
         Verdict::Allowed => {
             let body = super::blocking(move || {
                 let mut t = render_process(&p.ops);
-                render_db_up(&mut t, || ready());
+                render_db_up(&mut t, || api.ready());
                 render_pools(&mut t);
+                t += &plane_counts::text(api.counts().as_ref(), p.gauges(|| api.gauges()).as_ref());
                 t
             })
             .await;
@@ -1168,6 +1208,9 @@ mod tests {
             .route("/page", page)
             .route("/api/auth/oidc/callback", busy_redirect.clone())
             .route("/api/auth/oidc/start", busy_redirect.clone())
+            .route("/api/platform/google/callback", busy_redirect.clone())
+            .route("/api/platform/google/start", busy_redirect.clone())
+            .route("/api/platform/google/confirm", busy_redirect.clone())
             .route("/api/redirect_busy", busy_redirect)
             .layer(axum::middleware::from_fn(storage_faults));
         (flaky, db, router)
@@ -1313,7 +1356,13 @@ mod tests {
 
         // The Microsoft sign-in's callback is a navigation that answers its failure with a
         // redirect naming it: the redirect is kept (N19), and an ordinary route's is not.
-        for path in ["/api/auth/oidc/callback", "/api/auth/oidc/start"] {
+        for path in [
+            "/api/auth/oidc/callback",
+            "/api/auth/oidc/start",
+            "/api/platform/google/callback",
+            "/api/platform/google/start",
+            "/api/platform/google/confirm",
+        ] {
             let (s, h, body) = call(&r, "GET", path).await;
             assert_eq!(s, StatusCode::SEE_OTHER, "{path}: {body}");
             assert_eq!(h["location"], "/#oidc_error=busy");
@@ -1517,6 +1566,28 @@ mod tests {
             classify(true, Err(Fault::Unavailable.message("cannot reach"))),
             Ready::No("database unreachable")
         );
+    }
+
+    #[test]
+    fn the_last_reading_of_the_records_stands_for_a_while_when_they_cannot_be_read() {
+        let p = PlaneOps::new(MetricsAccess::Disabled);
+        let reading = |n| PlaneGauges {
+            key_changes_waiting: n,
+            ..PlaneGauges::default()
+        };
+        let make_older = |secs: u64| {
+            let mut held = p.gauges.lock().unwrap();
+            let at = Instant::now().checked_sub(Duration::from_secs(secs));
+            held.as_mut().unwrap().0 = at.unwrap();
+        };
+        assert_eq!(p.gauges(|| None), None, "nothing was ever read");
+        assert_eq!(p.gauges(|| Some(reading(1))), Some(reading(1)));
+        assert_eq!(p.gauges(|| panic!("read again at once")), Some(reading(1)));
+        make_older(60);
+        assert_eq!(p.gauges(|| None), Some(reading(1)), "the store is busy");
+        assert_eq!(p.gauges(|| Some(reading(2))), Some(reading(2)));
+        make_older(301);
+        assert_eq!(p.gauges(|| None), None, "too old to be true");
     }
 
     #[test]

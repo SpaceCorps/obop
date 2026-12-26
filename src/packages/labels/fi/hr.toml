@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Henkilöstö"
-description = "Työntekijät, osastot ja poissaolopyynnöt. Henkilötiedot on luokiteltu tiukasti: palkka, pankkitili ja henkilötunnus näkyvät vain esihenkilöille, terveys- ja ammattiliittotiedot vain erityisryhmälle. Työntekijä näkee ja jättää vain omat pyyntönsä; hr.manager näkee kaikki."
+description = "Työntekijät, osastot ja poissaolopyynnöt. Henkilötiedot on luokiteltu tiukasti: palkka, pankkitili ja henkilötunnus näkyvät vain pääkäyttäjille, terveys- ja ammattiliittotiedot vain erityisryhmälle. Työntekijä näkee ja jättää vain omat poissaolopyyntönsä; hr.manager näkee kaikki."
 summary = "Työntekijät, osastot ja poissaolopyynnöt; palkka- ja terveystiedot näkyvät vain oikeille ryhmille."
 
 [labels.fi.model.hr_department]
@@ -50,17 +50,17 @@ label = "Esihenkilö"
 description = "Henkilön esihenkilö"
 
 [labels.fi.model.hr_employee.field.hired_on]
-label = "Palkattu"
-description = "Työsuhteen ensimmäinen päivä (YYYY-MM-DD)"
+label = "Työsuhde alkoi"
+description = "Työsuhteen ensimmäinen päivä (VVVV-KK-PP)"
 
 [labels.fi.model.hr_employee.field.contract_type]
 label = "Sopimustyyppi"
-description = "Työsopimuksen tyyppi: vakituinen, määräaikainen, urakoitsija, harjoittelija"
+description = "Työsopimuksen tyyppi: vakituinen, määräaikainen, toimeksisaaja, harjoittelija"
 
 [labels.fi.model.hr_employee.field.contract_type.options]
 permanent = "Vakituinen"
 fixed_term = "Määräaikainen"
-contractor = "Urakoitsija"
+contractor = "Toimeksisaaja"
 intern = "Harjoittelija"
 
 [labels.fi.model.hr_employee.field.private_email]
@@ -77,7 +77,7 @@ description = "Yksityinen kotiosoite"
 
 [labels.fi.model.hr_employee.field.birth_date]
 label = "Syntymäaika"
-description = "Syntymäaika (YYYY-MM-DD)"
+description = "Syntymäaika (VVVV-KK-PP)"
 
 [labels.fi.model.hr_employee.field.national_id]
 label = "Henkilötunnus"
@@ -88,11 +88,11 @@ label = "Hätäyhteyshenkilö"
 description = "Hätätilanteessa soitettavan henkilön nimi ja puhelinnumero"
 
 [labels.fi.model.hr_employee.field.salary]
-label = "Palkka"
-description = "Bruttovuosipalkka (valuutan pienin yksikkö, esimerkiksi sentit)"
+label = "Vuosipalkka"
+description = "Vuosipalkka bruttona (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.hr_employee.field.bank_iban]
-label = "Pankkitilin IBAN"
+label = "Pankkitili (IBAN)"
 description = "Pankkitili, jolle palkka maksetaan"
 
 [labels.fi.model.hr_employee.field.union_member]
@@ -100,12 +100,12 @@ label = "Ammattiliiton jäsen"
 description = "Onko henkilö ammattiliiton jäsen"
 
 [labels.fi.model.hr_employee.field.work_permit_expiry]
-label = "Työlupa voimassa"
-description = "Työluvan voimassaolon päättymispäivä, ei-kansalaisille (YYYY-MM-DD)"
+label = "Työluvan päättymispäivä"
+description = "Päivä, jona ulkomaan kansalaisen työlupa päättyy (VVVV-KK-PP)"
 
 [labels.fi.model.hr_employee.field.health_note]
-label = "Terveystieto"
-description = "Työpaikan kannalta merkityksellinen terveydentila tai vamma"
+label = "Terveystiedot"
+description = "Työn kannalta merkityksellinen terveydentila tai vamma"
 
 [labels.fi.model.hr_employee.field.state]
 label = "Tila"
@@ -123,9 +123,9 @@ done = "Työntekijä on nyt aktiivinen"
 
 [labels.fi.model.hr_employee.action.offboard]
 label = "Päätä työsuhde"
-description = "Päätä työsuhdetietue; peruttavissa vain henkilöstöhallinnon päätöksellä"
-confirm = "Päätetäänkö tämän työntekijän työsuhde? Tietue ja sen tiedot säilyvät, eikä mikään vaihe palauta sitä."
-done = "Työntekijän työsuhde on päättynyt"
+description = "Merkitse työsuhde päättyneeksi; merkinnän voi kumota vain henkilöstöhallinnon päätöksellä"
+confirm = "Merkitäänkö tämän työntekijän työsuhde päättyneeksi? Tietue ja sen tiedot säilyvät, eikä mikään toiminto palauta sitä."
+done = "Työsuhde merkitty päättyneeksi"
 
 [labels.fi.model.hr_leave_request]
 name = "Poissaolopyyntö"
@@ -149,15 +149,15 @@ other = "Muu"
 
 [labels.fi.model.hr_leave_request.field.start_on]
 label = "Alkaa"
-description = "Poissaolon ensimmäinen päivä (YYYY-MM-DD)"
+description = "Poissaolon ensimmäinen päivä (VVVV-KK-PP)"
 
 [labels.fi.model.hr_leave_request.field.end_on]
 label = "Päättyy"
-description = "Poissaolon viimeinen päivä (YYYY-MM-DD)"
+description = "Poissaolon viimeinen päivä (VVVV-KK-PP)"
 
 [labels.fi.model.hr_leave_request.field.days]
-label = "Päivät"
-description = "Pyydetyt työpäivät"
+label = "Työpäivät"
+description = "Pyydettyjen työpäivien määrä"
 
 [labels.fi.model.hr_leave_request.field.reason]
 label = "Syy"
@@ -182,28 +182,28 @@ approved = "Hyväksytty"
 refused = "Hylätty"
 
 [labels.fi.model.hr_leave_request.action.request]
-label = "Pyydä"
-description = "Lähetä pyyntö esihenkilölle"
+label = "Lähetä hyväksyttäväksi"
+description = "Lähetä pyyntö pääkäyttäjän hyväksyttäväksi"
 done = "Lähetetty hyväksyttäväksi"
 
 [labels.fi.model.hr_leave_request.action.approve]
 label = "Hyväksy"
-description = "Hyväksy pyydetty vapaa (vain esihenkilö)"
+description = "Hyväksy pyydetty poissaolo (vain pääkäyttäjä)"
 done = "Poissaolo hyväksytty"
 
 [labels.fi.model.hr_leave_request.action.refuse]
 label = "Hylkää"
-description = "Hylkää pyydetty vapaa (vain esihenkilö)"
-confirm = "Hylätäänkö tämä poissaolohakemus?"
+description = "Hylkää pyydetty poissaolo (vain pääkäyttäjä)"
+confirm = "Hylätäänkö tämä poissaolopyyntö?"
 done = "Poissaolo hylätty"
 
 [labels.fi.model.hr_employee.field.photo]
 label = "Valokuva"
-description = "Henkilön valokuva (PNG, JPEG, WebP tai GIF; metatiedot, kuten sijainti, poistetaan latauksessa). Henkilötieto: ei koskaan julkinen"
+description = "Henkilön valokuva (PNG, JPEG, WebP tai GIF; metatiedot, kuten sijainti, poistetaan, kun kuva ladataan palveluun). Henkilötieto: ei koskaan julkinen"
 
 [labels.fi.model.hr_leave_request.field.requested_by]
 label = "Pyytäjä"
-description = "Käyttäjänimi, jolle pyyntö kuuluu, vain palvelimen asettama (lähetetty arvo hylätään): työntekijän obop-käyttäjä, jos hänellä on sellainen, muuten pyynnön jättävä henkilö, ja uudelleen, kun muutos siirtää pyynnön toiselle työntekijälle. Vain hän ja hr.manager näkevät pyynnön"
+description = "Käyttäjätunnus, jolle pyyntö kuuluu. Vain palvelin asettaa sen (lähetetty arvo hylätään): työntekijän käyttäjätunnus, jos hänellä on sellainen, muuten pyynnön jättäjän. Se asetetaan uudelleen, kun pyyntö siirretään toiselle työntekijälle. Vain tämä käyttäjä ja ryhmä hr.manager näkevät pyynnön"
 
 [labels.fi.model.hr_leave_request.action.request.assert.dates_in_order]
 message = "Poissaolon viimeinen päivä on ennen sen ensimmäistä päivää"
@@ -223,7 +223,7 @@ description = "Työntekijä, joka johtaa osastoa"
 
 [labels.fi.model.hr_employee.field.user]
 label = "obop-käyttäjä"
-description = "Henkilön obop-käyttäjänimi (kirjautumistunnus), jos hänellä on sellainen: tälle työntekijälle jätetyt poissaolot kuuluvat tälle käyttäjälle, ja tämän käyttäjän uusi poissaolopyyntö alkaa tästä työntekijästä"
+description = "Henkilön käyttäjätunnus obopissa, jos hänellä on sellainen: työntekijälle kirjatut poissaolot kuuluvat tälle käyttäjälle, ja käyttäjän uuden poissaolopyynnön työntekijäksi tulee tämä henkilö. Yksi käyttäjätunnus kuuluu enintään yhdelle työntekijälle"
 
 [labels.fi.model.hr_employee.filter.active]
 label = "Aktiiviset"
@@ -250,13 +250,13 @@ label = "Työ"
 label = "Työsuhde"
 
 [labels.fi.model.hr_employee.section.private]
-label = "Yksityinen"
+label = "Yksityiset tiedot"
 
 [labels.fi.model.hr_employee.section.pay]
 label = "Palkka"
 
 [labels.fi.model.hr_employee.section.sensitive]
-label = "Arkaluonteinen"
+label = "Arkaluonteiset tiedot"
 
 [labels.fi.model.hr_leave_request.section.leave]
 label = "Poissaolo"

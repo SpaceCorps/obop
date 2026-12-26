@@ -104,6 +104,17 @@ impl Runtime {
             item("agreements", "warn", "Agreement not recorded for some providers in use", "Record the data processing agreement under the provider policy. While it is missing, personal data (even pseudonymised) is not sent when the instance requires it.".into(), missing)
         });
 
+        // The assistant has no connection, so it is asked for apart (D117).
+        if let Some(s) = self.assistant().filter(|s| s.on) {
+            use crate::assistant::{Refusal, agreement_recorded, authorise};
+            let to = s.host.as_deref().unwrap_or("the AI service");
+            items.push(match authorise(&*self.backend, &s) {
+                Err(why) if !matches!(why, Refusal::StoreBusy(_)) => item("assistant", "info", "The AI assistant is stopped by the policy", format!("It sends nothing: {why}."), vec![]),
+                _ if agreement_recorded(&*self.backend) => item("assistant", "ok", "An agreement is recorded for the AI assistant", format!("What people write to the assistant, and what it reads for them, goes to {to}. Recording the agreement does not check it."), vec![]),
+                _ => item("assistant", "warn", "No agreement is recorded for the AI assistant", format!("What people write to the assistant, and what it reads for them, goes to {to}. Record the data processing agreement in the catalogue, under the policy of \"{}\". Until a policy is saved there the assistant works without one; a saved policy without an agreement stops it while the instance requires one.", crate::assistant::NAME), vec![]),
+            });
+        }
+
         let no_retention: Vec<_> = conns
             .iter()
             .filter(|(c, _)| c.retention_days <= 0)

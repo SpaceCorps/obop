@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Tableaux de bord"
-description = "Tableaux de bord et leurs tuiles, stockés comme données pour qu’une interface les affiche. Un tableau de bord reste privé à son propriétaire et à dashboards.manager tant qu’il n’est pas partagé. Une tuile définit son type, le modèle lu, le champ de mesure, l’agrégation, le regroupement, la période, un filtre et une position. Le package ne stocke que la définition et ne calcule rien."
-summary = "Tableaux de bord et tuiles stockés comme données, que le back-office affiche en indicateurs, graphiques et tableaux."
+description = "Tableaux de bord et leurs tuiles, enregistrés comme données pour qu’une interface les affiche. Un tableau de bord n’est visible que par son propriétaire et par dashboards.manager tant qu’il n’est pas partagé. Une tuile définit son type, le modèle lu, le champ de mesure, l’agrégation, le regroupement, la période, un filtre et une position. Le paquet enregistre la définition et ne calcule rien."
+summary = "Tableaux de bord et tuiles, que le back-office affiche sous forme d’indicateurs, de graphiques et de tableaux."
 
 [labels.fr.model.dashboards_dashboard]
 name = "Tableau de bord"
@@ -14,7 +14,7 @@ description = "Titre du tableau de bord, par exemple Vue d’ensemble des ventes
 
 [labels.fr.model.dashboards_dashboard.field.owner]
 label = "Propriétaire"
-description = "Nom d’utilisateur de la personne à qui appartient le tableau de bord ; par défaut la personne qui le crée"
+description = "Nom d’utilisateur de la personne à qui appartient le tableau de bord ; par défaut la personne qui le crée"
 
 [labels.fr.model.dashboards_dashboard.field.description]
 label = "Description"
@@ -22,11 +22,11 @@ description = "Ce que montre le tableau de bord et pour qui"
 
 [labels.fr.model.dashboards_dashboard.field.shared]
 label = "Partagé"
-description = "Indique si toute personne autorisée à lire les tableaux de bord le voit (avec ses tuiles), ou seulement le propriétaire et dashboards.manager ; le serveur l’applique"
+description = "Indique si toute personne autorisée à lire les tableaux de bord le voit (avec ses tuiles), ou seulement le propriétaire et dashboards.manager ; le serveur l’applique"
 
 [labels.fr.model.dashboards_dashboard.field.position]
 label = "Position"
-description = "Ordre parmi les tableaux de bord, le plus petit d’abord"
+description = "Ordre parmi les tableaux de bord, du plus petit au plus grand"
 
 [labels.fr.model.dashboards_widget]
 name = "Tuile"
@@ -43,7 +43,7 @@ description = "Titre de la tuile, par exemple Commandes payées"
 
 [labels.fr.model.dashboards_widget.field.kind]
 label = "Type"
-description = "Mode d’affichage de la tuile : kpi, bar, line, pie, table"
+description = "Mode d’affichage de la tuile : indicateur, barres, courbe, secteurs ou tableau"
 
 [labels.fr.model.dashboards_widget.field.kind.options]
 kpi = "Indicateur"
@@ -58,11 +58,11 @@ description = "Modèle lu par la tuile, par exemple sale_order"
 
 [labels.fr.model.dashboards_widget.field.measure_field]
 label = "Champ de mesure"
-description = "Champ à agréger : un champ numérique ou monétaire du modèle ; vide pour un comptage"
+description = "Champ à agréger : un champ numérique ou monétaire du modèle ; vide pour compter les enregistrements"
 
 [labels.fr.model.dashboards_widget.field.aggregate]
 label = "Agrégation"
-description = "Façon de combiner les enregistrements : count ou sum"
+description = "Façon de combiner les enregistrements : nombre ou somme"
 
 [labels.fr.model.dashboards_widget.field.aggregate.options]
 count = "Nombre"
@@ -74,7 +74,7 @@ description = "Champ selon lequel découper le résultat (champ de sélection, d
 
 [labels.fr.model.dashboards_widget.field.period]
 label = "Période"
-description = "Si group_by est une date ou une date et heure : la période par laquelle ses valeurs sont comptées (jour, semaine, semaine ISO, mois ou année) ; vide signifie mois"
+description = "Si le regroupement porte sur une date ou une date et heure : la période de regroupement (jour, semaine, semaine ISO, mois ou année) ; vide signifie mois"
 
 [labels.fr.model.dashboards_widget.field.period.options]
 day = "Jour"
@@ -85,8 +85,8 @@ year = "Année"
 
 [labels.fr.model.dashboards_widget.field.filter]
 label = "Filtre"
-description = "Objet JSON associant des noms de champs à des valeurs exactes que les enregistrements doivent respecter, par exemple state=paid ; vide signifie tous les enregistrements"
+description = "Objet JSON associant des noms de champs aux valeurs exactes que les enregistrements doivent avoir, par exemple le champ state avec la valeur paid ; vide signifie tous les enregistrements"
 
 [labels.fr.model.dashboards_widget.field.position]
 label = "Position"
-description = "Ordre de la tuile sur le tableau de bord, le plus petit d’abord"
+description = "Ordre de la tuile sur le tableau de bord, du plus petit au plus grand"

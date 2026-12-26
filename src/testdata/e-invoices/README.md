@@ -7,7 +7,7 @@ Test data for reading EN 16931 e-invoices (XRechnung and Peppol BIS Billing 3.0)
 | `own/` | obop's own invoices, all **fictitious**: German XRechnung in CII and UBL, valid and broken (01 to 09, EUR), and Swedish Peppol BIS Billing 3.0 in UBL (10 to 12, SEK) | Apache-2.0 | yes |
 | `kosit/` | KoSIT XRechnung testsuite `v2026-08-31`: 48 of the 72 business cases, the ones under 100 KB, in UBL (`*_ubl.xml`) and CII (`*_uncefact.xml`) | Apache-2.0 (`kosit/LICENSE`, attribution in `NOTICE`) | yes, unchanged copies |
 | `target/e-invoice-samples/cen/` | CEN/TC 434 validation artefacts `validation-1.3.17`: 32 examples in UBL and CII | EUPL-1.2 (copyleft, not on the `deny.toml` allow-list) | no, fetched |
-| `target/e-invoice-samples/peppol/` | OpenPeppol BIS Billing 3.0 `3.0.22`: 26 examples and snippets | unclear: no licence file, README note or header found at this tag, so this is a question for counsel | no, fetched |
+| `target/e-invoice-samples/peppol/` | OpenPeppol BIS Billing 3.0 `3.1.0`: 26 examples and snippets | unclear: no licence file, README note or header found at this tag, so this is a question for counsel | no, fetched |
 
 ZUGFeRD / Factur-X samples (for example those of the Mustang project) are PDFs with the XML inside; they are chosen with #6, which takes the XML out of the PDF.
 

@@ -157,6 +157,14 @@ impl Vault {
         }
     }
 
+    /// How many bytes the values take, with their tokens and the names of their records.
+    pub fn size(&self) -> usize {
+        self.by_token
+            .iter()
+            .map(|(token, e)| token.len() + e.label.len() + e.value.len() + e.record.len())
+            .sum()
+    }
+
     /// Whether tokens were added or erased since the vault was loaded or marked clean.
     pub fn is_dirty(&self) -> bool {
         self.dirty

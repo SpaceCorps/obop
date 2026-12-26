@@ -173,9 +173,10 @@ The existing kernel crates continue to expose their public entry points. Pick th
 | Commands | `command-api` holds values, principals and provider contracts. `command-query`, `command-validation`, `command-brand` and `command-sign` handle queries, field checks, branding and signing utilities. `commands` owns dispatch and transactions. |
 | Storage | `storage-records` defines records, `storage-pool` manages connections, `storage-query` handles query expressions and `storage-modules` handles module SQL. `storage` implements the backends. |
 | Transport | `cli` handles conversion, development principals and output. `http-routes`, `http-session`, `http-openapi` and `http-signing` support the router in `http`. |
-| Identity and external services | `auth-protocols` verifies identity protocols. `connector-core` owns connector policies, queues and credentials. `outbound` handles network requests. |
+| Identity and external services | `auth-protocols` verifies identity protocols. `connector-core` owns connector policies, queues and credentials. `outbound` handles network requests. `stripe-read` says what an answer of Stripe means, for `platform`. |
 | Packages and operations | `pkg-manifest` parses and validates packages. `pkg-catalog` resolves dependencies. `migration-sql` handles DDL and SQL checks. `backup` reads and writes backups, and `backup-schedule` manages schedules and retention. `ops-testkit` provides a fault-injecting store for tests only. |
 | Website and community | `site-render` and `community-render` render pages. `community-data` handles community persistence. |
+| In-app agent | `agent` runs the turns of the assistant. `fair-queue` decides who is next when many people wait for a few places. |
 
 Run library tests with commands such as `cargo test --locked -p obop-pkg-manifest`. Select a cross-crate suite with `cargo test --locked -p obop-storage --test conformance`, `cargo test --locked -p obop-http --test guards` or `cargo test --locked -p obop-commands --test dispatcher`.
 

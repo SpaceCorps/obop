@@ -619,7 +619,7 @@ impl Auth {
     ) -> Result<(), MfaError> {
         let actor = admin_name(admin)?;
         // An approved proposal of an agent runs as `alice/agent`, which may not disable `alice`.
-        let user = actor.strip_suffix("/agent").unwrap_or(actor);
+        let user = obop_commands::account_of(actor);
         self.set_disabled_as(actor, Some(user), target, disabled)
     }
 
@@ -746,6 +746,11 @@ impl Auth {
         let mut patch = Fields::new();
         patch.insert("password_hash".into(), J::from(hash));
         patch.insert("must_change_password".into(), J::Bool(true));
+        // An account that an outside sign-in made (`external.rs`) has a password from here on, and
+        // both ways in. Left as it was, the reset would say it worked and the password would not.
+        if user["passwordless"].as_bool() == Some(true) {
+            patch.insert("passwordless".into(), J::Bool(false));
+        }
         bump_epoch(&mut patch, self.now());
         self.put(&target, &patch)?;
         let ch = Change::new(&target, "password_reset", actor, "temporary password set");

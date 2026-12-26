@@ -5,6 +5,7 @@
 use super::*;
 use obop_commands::{CallError, Principal, Surface, Value, Vault};
 use obop_connectors::catalog::providers;
+use obop_connectors::net::Outbound;
 use obop_connectors::webhook::{self, Scheme};
 use obop_connectors::{Config, SecretBox};
 use obop_registry::FieldKind as FieldKindForTest;
@@ -26,6 +27,11 @@ fn env() -> Env {
 }
 
 fn env_on(s: Store) -> Env {
+    env_with(s, Outbound::Open)
+}
+
+/// An instance over the store `s` that may call out, or may not (D117).
+fn env_with(s: Store, outbound: Outbound) -> Env {
     let d = Arc::new(Dispatcher::new());
     base::register(&d, &s);
     crm::register(&d, &s);
@@ -37,6 +43,7 @@ fn env_on(s: Store) -> Env {
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            outbound,
         },
         providers(),
         None,
@@ -853,6 +860,57 @@ fn the_privacy_preview_shows_the_real_payload_and_each_treatment() {
     assert!(err(&e, &nobody, "privacy_preview.render", json!({"provider": "webhook_out", "target_model": "party", "field_allowlist": json!({"party": ["name"]}).to_string()})).contains("may not read"));
 }
 
+/// The preview reads the record as a person does, so that it shows what would be sent, and takes
+/// its policy from the caller or from a connection. Neither may make it show an agent a value that
+/// the agent is not shown anywhere else (D40).
+#[test]
+fn the_privacy_preview_shows_an_agent_no_more_than_the_record_does() {
+    let e = env();
+    let party = seed_party(&e);
+    enable(&e, "webhook_out", true);
+    // What the agent is shown of the record: a token for the name and no tax identifier at all.
+    let shown = ok(&e, &sam_agent(), "party.get", json!({"id": party}));
+    assert_ne!(shown["name"], json!("Ada Example"));
+    assert!(shown.get("tax_id").is_none(), "{shown}");
+    let secrets = [
+        "Ada Example",
+        "ada@example.test",
+        "DE000000000",
+        "Prefers invoices",
+    ];
+    let fields = json!({"party": ["name", "email", "tax_id", "notes"]}).to_string();
+    let allow = json!({
+        "fields": {"party.name": "allow", "party.email": "allow", "party.tax_id": "allow",
+                   "party.notes": "allow"},
+    });
+    // A policy of the caller's own that sends everything as it is, with the acknowledgement the
+    // sensitive class needs; for the record that is named and for the first one.
+    let mut with_ack = allow.clone();
+    with_ack["acks"] = json!([{"class": "financial", "text": "assessed for this test, thirty characters or more"}]);
+    let named = json!({"provider": "webhook_out", "target_model": "party", "record_id": party,
+                       "field_allowlist": fields, "policy": with_ack.to_string()});
+    let mut first = named.clone();
+    first.as_object_mut().unwrap().remove("record_id");
+    // The policy that a person saved on a connection of theirs, previewed by that person's agent.
+    let conn = ok(
+        &e,
+        &sam(),
+        "connection.create",
+        json!({"name": "Hook", "provider": "webhook_out",
+               "config": json!({"url": "https://hooks.example.com/in"}).to_string(),
+               "field_allowlist": fields, "policy": allow.to_string()}),
+    );
+    let saved = json!({"connection": conn["id"], "target_model": "party", "record_id": party});
+    for input in [named, first, saved] {
+        let person = ok(&e, &sam(), "privacy_preview.render", input.clone()).to_string();
+        assert!(person.contains("Ada Example"), "{person}");
+        let agent = ok(&e, &sam_agent(), "privacy_preview.render", input).to_string();
+        for s in secrets {
+            assert!(!agent.contains(s), "{s}: {agent}");
+        }
+    }
+}
+
 #[test]
 fn connectors_cannot_touch_their_own_records_or_the_platforms_and_secrets_cannot_be_allowlisted() {
     let e = env();
@@ -969,6 +1027,7 @@ fn an_inbound_webhook_met_by_a_busy_store_is_not_swallowed_and_its_retry_is_appl
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            ..Config::default()
         },
         providers(),
         None,
@@ -1697,6 +1756,7 @@ fn a_host_list_the_store_could_not_give_at_start_lifts_nothing() {
         Config {
             allow_loopback: true,
             public_url: None,
+            ..Config::default()
         },
         providers(),
         None,
@@ -1777,6 +1837,7 @@ fn an_erasure_the_worker_could_not_finish_is_noted_and_done_again_at_the_next_ti
         Config {
             allow_loopback: true,
             public_url: None,
+            ..Config::default()
         },
         providers(),
         None,
@@ -1956,6 +2017,7 @@ fn a_store_that_refuses_a_lookup_does_not_dead_letter_a_queued_delivery() {
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            ..Config::default()
         },
         providers(),
         None,
@@ -2002,6 +2064,7 @@ fn a_retention_run_that_cannot_read_what_it_decides_on_deletes_nothing_and_is_re
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            ..Config::default()
         },
         providers(),
         None,
@@ -2043,6 +2106,7 @@ fn another_process(e: &Env) -> Arc<Runtime> {
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            ..Config::default()
         },
         providers(),
         None,
@@ -2390,6 +2454,247 @@ fn a_link_the_server_failed_to_write_is_not_taken_for_one_that_was_already_there
     );
 }
 
+/// D117: an instance that is a free trial calls nobody. What is set up is kept, every step that
+/// would call out is refused with the reason, and what only answers or stays here goes on.
+#[test]
+fn a_free_trial_calls_no_other_service_and_says_why() {
+    const WHY: &str = "not in a free trial";
+    let store = Store::new();
+    let r = Receiver::new(200);
+    // An instance that may call out has a connection that works, and one that pulls.
+    let open = env_on(store.clone());
+    let party = seed_party(&open);
+    for p in ["webhook_out", "rest_api_pull", "webhook_in", "csv_export"] {
+        enable(&open, p, true);
+    }
+    let hook = ok(
+        &open,
+        &admin(),
+        "connection.create",
+        json!({"name": "Billing hook", "provider": "webhook_out",
+               "config": json!({"url": r.url(), "events": "party.update"}).to_string(),
+               "credentials": json!({"signing_secret": SECRET}).to_string(),
+               "field_allowlist": json!({"party": ["name"]}).to_string()}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    give_basis(&open, &admin(), &hook);
+    ok(&open, &admin(), "connection.connect", json!({"id": hook}));
+    open.rt.handle_event("party.update", &party);
+    assert!(r.wait(1), "an event reaches the receiver");
+    let pull = ok(
+        &open,
+        &admin(),
+        "connection.create",
+        json!({"name": "Leads", "provider": "rest_api_pull",
+               "config": json!({"url": r.url(), "target_model": "lead", "interval_minutes": "5"}).to_string(),
+               "field_allowlist": json!({"lead": ["title"]}).to_string()}),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    give_basis(&open, &admin(), &pull);
+    ok(&open, &admin(), "connection.connect", json!({"id": pull}));
+    let state = |e: &Env| ok(e, &admin(), "egress_policy.list", json!({}))[0]["outbound"].clone();
+    assert_eq!(state(&open), "on");
+    let heard = r.count();
+    assert_eq!(heard, 1);
+
+    // The same records in a server that was started as a trial.
+    let e = env_with(store.clone(), Outbound::Trial);
+    assert_eq!(state(&e), "trial");
+    for (id, cmd) in [
+        (&hook, "connection.sync"),
+        (&hook, "connection.test"),
+        (&pull, "connection.sync"),
+        (&pull, "connection.test"),
+    ] {
+        let m = err(&e, &admin(), cmd, json!({"id": id}));
+        assert!(m.starts_with(WHY), "{cmd}: {m}");
+    }
+    // An event and the schedule reach nobody either, and the flow log says why.
+    e.rt.handle_event("party.update", &party);
+    e.rt.tick(obop_connectors::util::now() + 86_400);
+    assert_eq!(r.count(), heard, "the receiver heard nothing");
+    let log = ok(&e, &admin(), "data_flow_log.list", json!({}));
+    assert!(
+        log.as_array().unwrap().iter().any(|f| {
+            f["outcome"] == "refused" && f["reason"].as_str().is_some_and(|w| w.starts_with(WHY))
+        }),
+        "{log}"
+    );
+    // A new connection can be prepared, with its address, and not switched on.
+    let draft = make_connection(&e, &admin(), &r, json!({"party": ["name"]}));
+    give_basis(&e, &admin(), &draft);
+    let m = err(&e, &admin(), "connection.connect", json!({"id": draft}));
+    assert!(m.starts_with(WHY), "{m}");
+    // Nobody is sent to a provider to sign in.
+    let google = ok(
+        &e,
+        &admin(),
+        "connection.create",
+        json!({"name": "Drive", "provider": "google_drive", "owner_scope": "instance"}),
+    );
+    let m = err(
+        &e,
+        &admin(),
+        "connection.oauth_start",
+        json!({"id": google["id"]}),
+    );
+    assert!(m.starts_with(WHY), "{m}");
+    // The switch belongs to whoever runs the server.
+    let m = err(
+        &e,
+        &admin(),
+        "egress_policy.update",
+        json!({"id": "instance", "outbound": "on"}),
+    );
+    assert!(m.contains("outbound"), "{m}");
+    assert_eq!(state(&e), "trial");
+    // A file made here and a receiver of webhooks call nobody.
+    for (name, provider, extra) in [
+        ("Customer file", "csv_export", json!({"party": ["name"]})),
+        ("Form", "webhook_in", json!({"lead": ["title"]})),
+    ] {
+        let c = ok(
+            &e,
+            &admin(),
+            "connection.create",
+            json!({"name": name, "provider": provider,
+                   "config": if provider == "webhook_in" { json!({"target_model": "lead"}) } else { json!({}) }.to_string(),
+                   "credentials": if provider == "webhook_in" { json!({"signing_secret": SECRET}) } else { json!({}) }.to_string(),
+                   "field_allowlist": extra.to_string()}),
+        );
+        let id = c["id"].as_str().unwrap();
+        give_basis(&e, &admin(), id);
+        ok(&e, &admin(), "connection.connect", json!({"id": id}));
+    }
+    assert_eq!(r.count(), heard);
+
+    // The trial was paid for: the next start may call out, and the draft connects and delivers.
+    let paid = env_on(store);
+    ok(&paid, &admin(), "connection.connect", json!({"id": draft}));
+    ok(&paid, &admin(), "connection.sync", json!({"id": draft}));
+    assert_eq!(r.count(), heard + 1);
+}
+
+/// Z22, D117: the assistant's model service has no connection, and it is in every place that lists
+/// what leaves the instance: the catalogue, the records of processing, the checklist and the log.
+#[test]
+fn the_assistants_model_service_is_listed_with_the_other_recipients() {
+    use obop_connectors::assistant::{self, Sent, Service};
+    let e = env();
+    let entry = || {
+        ok(
+            &e,
+            &admin(),
+            "connector_provider.get",
+            json!({"id": assistant::PROVIDER}),
+        )
+    };
+    let checklist = || -> Option<(String, String)> {
+        let c = ok(&e, &admin(), "egress_policy.checklist", json!({}));
+        let c: J = serde_json::from_str(c["result"].as_str().unwrap()).unwrap();
+        let items = c["items"].as_array().unwrap();
+        let i = items.iter().find(|i| i["id"] == "assistant")?;
+        let text = |k: &str| i[k].as_str().unwrap().to_string();
+        Some((text("status"), text("detail")))
+    };
+    // The server is set to no model service: the entry is there, and nothing else says a word.
+    assert_eq!(
+        (&entry()["engine"], &entry()["enabled"]),
+        (&json!("ai_model"), &json!(false))
+    );
+    assert_eq!(
+        ok(&e, &admin(), "processing_register.list", json!({})),
+        json!([])
+    );
+    assert_eq!(checklist(), None);
+    // It is set to one. Nobody saved a policy: the assistant works, and what is missing is said.
+    e.rt.describe_assistant(Arc::new(|| {
+        Some(Service {
+            host: Some("models.example.test".into()),
+            in_eu: false,
+            on: true,
+        })
+    }));
+    assert_eq!(entry()["enabled"], true);
+    let (status, detail) = checklist().unwrap();
+    assert_eq!(status, "warn");
+    assert!(detail.contains("models.example.test"), "{detail}");
+    let row = || ok(&e, &admin(), "processing_register.list", json!({}))[0].clone();
+    assert_eq!(row()["provider"], "ai_model");
+    assert!(
+        row()["recipient"]
+            .as_str()
+            .unwrap()
+            .contains("models.example.test")
+    );
+    assert_eq!(
+        (&row()["state"], &row()["agreement_recorded"]),
+        (&json!("connected"), &json!("no"))
+    );
+    for c in obop_connectors::register::COLUMNS {
+        assert!(
+            c == "connection" || row().get(c).is_some(),
+            "{c} is missing"
+        );
+    }
+    let csv = ok(&e, &admin(), "processing_register.export_csv", json!({}));
+    assert!(csv["csv"].as_str().unwrap().contains("models.example.test"));
+    // An administrator records the agreement and the basis, and may switch it off.
+    let policy = ok(
+        &e,
+        &admin(),
+        "provider_policy.create",
+        json!({"provider": "ai_model", "enabled": true, "dpa_recorded": true, "legal_basis": "contract"}),
+    );
+    assert_eq!(checklist().unwrap().0, "ok");
+    assert_eq!(
+        (&row()["legal_basis"], &row()["agreement_recorded"]),
+        (&json!("contract"), &json!("yes"))
+    );
+    ok(
+        &e,
+        &admin(),
+        "provider_policy.update",
+        json!({"id": policy["id"], "enabled": false}),
+    );
+    assert_eq!(entry()["enabled"], false);
+    assert_eq!(row()["state"], "paused");
+    let (status, detail) = checklist().unwrap();
+    assert_eq!(status, "info");
+    assert!(detail.contains("switched the AI service off"), "{detail}");
+    // Nothing connects to it: neither an administrator nor a person.
+    for p in [admin(), sam()] {
+        let m = err(
+            &e,
+            &p,
+            "connection.create",
+            json!({"name": "x", "provider": "ai_model"}),
+        );
+        assert!(m.contains("nothing to connect"), "{m}");
+    }
+    // The row of a turn is the person's own to read, and an administrator's.
+    let sent = Sent {
+        what: vec!["message".into(), "lead.list".into()],
+        results: 1,
+        hash: "ab".into(),
+    };
+    assistant::leaves(&*e.s.backend(), "sam", None, &sent).unwrap();
+    for (p, rows) in [(admin(), 1), (sam(), 1), (ann(), 0)] {
+        let l = ok(&e, &p, "data_flow_log.list", json!({}));
+        assert_eq!(l.as_array().unwrap().len(), rows, "{l}");
+        if rows == 1 {
+            assert_eq!(
+                (&l[0]["model"], &l[0]["fields_sent"]),
+                (&json!("ai_message"), &json!("message,lead.list"))
+            );
+        }
+    }
+}
+
 #[test]
 fn csv_export_goes_through_the_same_policy() {
     let e = env();
@@ -2639,6 +2944,7 @@ fn stripe_takes_form_encoded_customers_and_signed_events_through_one_connection(
         Config {
             allow_loopback: true,
             public_url: None,
+            ..Config::default()
         },
         all,
         None,
@@ -2741,6 +3047,7 @@ fn docuseal_gets_a_submission_with_the_key_header_and_reports_back_with_a_shared
         Config {
             allow_loopback: true,
             public_url: None,
+            ..Config::default()
         },
         providers(),
         None,
@@ -3226,6 +3533,7 @@ fn slack_env_on(s: Store) -> Env {
         Config {
             allow_loopback: true,
             public_url: Some("http://127.0.0.1:8080".into()),
+            ..Config::default()
         },
         all,
         None,
@@ -3943,7 +4251,11 @@ fn a_name_that_fails_the_read_check_signs_a_slack_message_as_the_default() {
 fn the_provider_is_picked_from_the_catalogue_and_a_wrong_one_names_the_choices() {
     let m = module();
     let ids: Vec<&str> = providers().iter().map(|p| p.id).collect();
-    for model in ["provider_policy", "connection"] {
+    // Nobody connects the assistant's service (D117): the server's settings name it.
+    let mut connectable = ids.clone();
+    connectable.retain(|id| *id != obop_connectors::assistant::PROVIDER);
+    assert_eq!(connectable.len() + 1, ids.len());
+    for (model, ids) in [("provider_policy", ids), ("connection", connectable)] {
         let f = m
             .models
             .iter()
@@ -4024,6 +4336,7 @@ fn env_native() -> Env {
         Config {
             allow_loopback: true,
             public_url: None,
+            ..Config::default()
         },
         vec![native_provider()],
     )
@@ -4182,4 +4495,42 @@ fn an_app_only_connection_takes_one_tenant_guid_and_keeps_its_secret_sealed() {
                "note": "The directory is the operator's own."}),
     );
     ok(&e, &admin(), "connection.connect", json!({"id": id}));
+}
+
+/// A bucket for uploaded files (D113) sends no records, so it connects without a field
+/// allowlist. The legal basis and the provider policy are asked for as for any other service.
+#[test]
+fn a_file_storage_connects_without_fields_but_not_without_a_basis() {
+    let e = env();
+    enable(&e, "s3_storage", false);
+    let c = ok(
+        &e,
+        &admin(),
+        "connection.create",
+        json!({"name": "Bucket", "provider": "s3_storage", "owner_scope": "instance",
+               "config": json!({"endpoint": "https://s3.example.com", "bucket": "b"}).to_string(),
+               "credentials": json!({"access_key_id": "a", "secret_access_key": "s"}).to_string()}),
+    );
+    let id = c["id"].as_str().unwrap();
+    let no = err(&e, &admin(), "connection.connect", json!({"id": id}));
+    assert!(no.contains("legal basis"), "{no}");
+    give_basis(&e, &admin(), id);
+    ok(&e, &admin(), "connection.connect", json!({"id": id}));
+}
+
+#[test]
+fn bulk_create_makes_no_connection_or_consent_that_create_refuses() {
+    let e = env();
+    // The provider is not enabled for people: neither command makes the connection.
+    let row = json!({"name": "planted", "provider": "webhook_out", "owner_scope": "instance"});
+    let one = err(&e, &ann(), "connection.create", row.clone());
+    let bulk = err(&e, &ann(), "connection.bulk_create", json!({"rows": [row]}));
+    assert!(bulk.contains(&one), "{one} / {bulk}");
+    let consent = json!({"rows": [{"purpose": "x", "legal_basis": "consent"}]});
+    let m = err(&e, &ann(), "consent.bulk_create", consent);
+    assert!(m.contains("is not available"), "{m}");
+    for model in ["connection", "consent"] {
+        let id = format!("{model}.list");
+        assert_eq!(ok(&e, &admin(), &id, json!({})), json!([]));
+    }
 }

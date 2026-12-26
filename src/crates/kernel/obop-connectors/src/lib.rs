@@ -14,6 +14,7 @@
 //! - [`fetch`]: byte fetch for photos and media, kept in the blob store (D101, N4).
 //! - [`secretbox`]: sealing secrets at rest.
 //! - [`catalog`]: the provider catalogue, with honest maturity.
+//! - [`assistant`]: the in-app assistant, which has no connection, as a flow of the instance.
 //! - [`runtime`]: the pieces wired together over the dispatcher and the store.
 //!
 //! It provides technical controls that support GDPR compliance. It is not legal advice and it is
@@ -27,6 +28,8 @@ pub mod drive;
 pub mod egress;
 pub mod fetch;
 pub mod ingress;
+/// The in-app assistant, which has no connection, as a flow of the instance (D117).
+pub use obop_assistant_flow as assistant;
 pub use obop_connector_core::{model, oauth, policy, queue, secretbox, util, webhook};
 pub use obop_outbound::net;
 pub mod pull;

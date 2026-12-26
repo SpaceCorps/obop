@@ -24,7 +24,7 @@ use obop_registry::{FieldKind, ModelDef, Round};
 use obop_storage::Fields;
 use obop_values::{Decimal, Instant};
 use serde_json::Value as J;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -33,6 +33,9 @@ pub(crate) type Lookup<'a> = &'a dyn Fn(&str) -> Option<Arc<ModelDef>>;
 
 /// How deep computed fields may refer to other computed fields and aggregates may nest models.
 const MAX_DEPTH: usize = 8;
+/// The bytes of computed text one pass may build. Past it, the computed texts of the rest of the
+/// pass are empty: a list of many records, each repeating long texts, would fill the memory.
+const MAX_PASS_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
 /// A stored value as the expression language sees it. The kind matters for decimals and
 /// instants, which are stored as text but compute as numbers and points in time (D72); a value
@@ -158,6 +161,8 @@ fn where_view(def: &ModelDef, row: &Fields) -> Fields {
     view
 }
 
+const TOO_MUCH_TEXT: &str = "the computed texts of this read are too long together";
+
 pub(crate) struct Computer<'a> {
     reads: &'a dyn Reads,
     lookup: Lookup<'a>,
@@ -171,6 +176,11 @@ pub(crate) struct Computer<'a> {
     /// only the children it may see, and a `sum` of no child is empty (Q195). Off, a total is what
     /// it was before D105, whoever reads.
     db_totals: bool,
+    /// The instant of the call and its day in the platform zone, for `now()` (D88 Decision 7):
+    /// set only for the assertions of an action (`Computer::clock`).
+    clock: Option<(i64, &'a str)>,
+    /// What is left of [`MAX_PASS_TEXT_BYTES`].
+    text_left: Cell<usize>,
 }
 
 struct RecEnv<'a, 'b> {
@@ -178,7 +188,9 @@ struct RecEnv<'a, 'b> {
     def: &'b ModelDef,
     id: &'b str,
     rec: &'b Fields,
-    memo: RefCell<HashMap<String, V>>,
+    /// The computed fields of this record already evaluated, a failure too: a field that others
+    /// repeat is worked out once.
+    memo: RefCell<HashMap<String, Result<V, String>>>,
     /// Computed fields being evaluated, to refuse a cycle that slipped past the gate.
     busy: RefCell<Vec<String>>,
 }
@@ -186,6 +198,33 @@ struct RecEnv<'a, 'b> {
 impl Env for RecEnv<'_, '_> {
     fn wide(&self) -> bool {
         self.def.ext.typed.is_some()
+    }
+
+    /// The clock as the field reads it: the instant for a `datetime` field, its day in the
+    /// platform zone for a `date` field (a typed model's date as its order key, as `field` reads
+    /// one). The gate lets `now()` be compared with no other kind.
+    fn now(&self, name: &str) -> Result<V, String> {
+        let Some((micros, today)) = self.c.clock else {
+            return Err("now() is known only to the assertions of an action".into());
+        };
+        let kind = self
+            .def
+            .fields
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| &f.kind);
+        match kind {
+            Some(FieldKind::Datetime) => Ok(V::Instant(i128::from(micros))),
+            Some(FieldKind::Date) => Ok(to_v_in(
+                self.wide(),
+                kind,
+                Some(&J::String(today.to_string())),
+            )),
+            _ => Err(format!(
+                "now() is compared with a date or datetime field, and {}.{name} is neither",
+                self.def.name
+            )),
+        }
     }
 
     fn field(&self, name: &str) -> Result<V, String> {
@@ -201,23 +240,28 @@ impl Env for RecEnv<'_, '_> {
             ));
         };
         if let Some(v) = self.memo.borrow().get(name) {
-            return Ok(v.clone());
+            return v.clone();
         }
         if self.busy.borrow().iter().any(|b| b == name) {
             return Err(format!("{}.{name} depends on itself", self.def.name));
         }
         self.busy.borrow_mut().push(name.to_string());
-        let v = expr::eval_in(&c.expr, self, context_of(kind));
+        let spent =
+            matches!(kind, FieldKind::Text | FieldKind::LongText) && self.c.text_left.get() == 0;
+        let v = if spent {
+            Err(TOO_MUCH_TEXT.to_string())
+        } else {
+            expr::eval_in(&c.expr, self, context_of(kind)).and_then(|v| self.c.keep(v))
+        };
         self.busy.borrow_mut().pop();
-        let v = v?;
         // Every reader sees the value the record shows: a computed decimal is rounded to its
         // own scale and mode before another field, an assertion or an effect reads it.
-        let v = match kind {
+        let v = v.map(|v| match kind {
             FieldKind::Decimal { .. } => to_v(Some(kind), Some(&from_v(kind, v))),
             _ => v,
-        };
+        });
         self.memo.borrow_mut().insert(name.to_string(), v.clone());
-        Ok(v)
+        v
     }
 
     fn aggregate(
@@ -337,7 +381,30 @@ impl<'a> Computer<'a> {
             grouped: RefCell::new(HashMap::new()),
             actor: None,
             db_totals: false,
+            clock: None,
+            text_left: Cell::new(MAX_PASS_TEXT_BYTES),
         }
+    }
+
+    /// Count the bytes of a computed text against the pass's budget.
+    fn keep(&self, v: V) -> Result<V, String> {
+        if let V::Text(t) = &v {
+            match self.text_left.get().checked_sub(t.len()) {
+                Some(left) => self.text_left.set(left),
+                None => {
+                    self.text_left.set(0);
+                    return Err(TOO_MUCH_TEXT.to_string());
+                }
+            }
+        }
+        Ok(v)
+    }
+
+    /// The instant `now()` reads, in microseconds, and its day in the platform zone
+    /// (`YYYY-MM-DD`): for the assertions of an action (D88 Decision 7).
+    pub fn clock(mut self, micros: i64, today: &'a str) -> Self {
+        self.clock = Some((micros, today));
+        self
     }
 
     /// Whether D105 Decision 8 is on (`OBOP_CHILD_TOTALS_IN_DATABASE`): a `sum` of no child is
@@ -523,6 +590,53 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.clone()))
             .collect()
+    }
+
+    /// A model whose computed texts repeat one another: each level is twenty times the one before.
+    fn chain() -> Arc<ModelDef> {
+        fn twenty(of: &str) -> String {
+            format!("concat({})", [of; 20].join(","))
+        }
+        let (order, _) = defs();
+        let mut m = (*order).clone();
+        m.name = "t_chain";
+        m.fields = vec![
+            f("seed"),
+            f("c1").computed(&twenty("seed")),
+            f("c2").computed(&twenty("c1")),
+            f("c3").computed(&twenty("c2")),
+            f("n").kind(FieldKind::Number).computed("1 + 1"),
+        ];
+        Arc::new(m)
+    }
+
+    #[test]
+    fn computed_texts_do_not_grow_without_bound() {
+        let chain = chain();
+        let lookup = |_: &str| None;
+        let b = obop_storage::open("memory:").unwrap();
+        let reads = Plain(&*b);
+        let text = |r: &Fields, k: &str| r[k].as_str().map(str::len);
+        // A single value past what a text may hold is empty; the ones under it are whole.
+        let mut r = rec(&[("seed", "x".repeat(1000).into())]);
+        Computer::new(&reads, &lookup, false).fill(&chain, "1", &mut r);
+        assert_eq!(text(&r, "c1"), Some(20_000));
+        assert_eq!(text(&r, "c2"), Some(400_000));
+        assert_eq!(r["c3"], J::Null, "8 MB is more than a text holds");
+        // A whole pass builds only so many bytes, however many records it has; numbers are still
+        // computed.
+        let computer = Computer::new(&reads, &lookup, false);
+        computer.text_left.set(50_000);
+        let mut rows: Vec<(String, Fields)> = (0..4)
+            .map(|i| (i.to_string(), rec(&[("seed", "x".repeat(10).into())])))
+            .collect();
+        computer.fill_all(&chain, &mut rows);
+        let (first, last) = (&rows[0].1, &rows[3].1);
+        assert_eq!(text(first, "c1"), Some(200));
+        assert_eq!(text(first, "c2"), Some(4_000));
+        assert_eq!(last["c1"], J::Null);
+        assert_eq!(last["c3"], J::Null);
+        assert_eq!(last["n"], J::from(2));
     }
 
     #[test]

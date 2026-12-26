@@ -67,6 +67,12 @@ pub(crate) fn make_provisioner(
                 instance_domain: std::env::var("OBOP_INSTANCE_DOMAIN")
                     .ok()
                     .filter(|d| !d.trim().is_empty()),
+                other_services: std::env::var("OBOP_SLIPLANE_OTHER_SERVICES")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(|id| id.trim().to_string())
+                    .filter(|id| !id.is_empty())
+                    .collect(),
             };
             let cell = sliplane::PgCell {
                 admin_url: env("OBOP_CELL_ADMIN_URL")?,
@@ -111,23 +117,34 @@ pub(super) fn platform_serve(
     // recovers half-made instances starts: its first pass already needs it.
     platform.configure_from_env(addr).map_err(|e| fail(&e))?;
     // The public forum (/community) and status page (/status), with their background checker.
-    let community =
-        obop_community::Community::open(obop_community::Config::from_env(), auth, backend.clone())
-            .map_err(|e| fail(&format!("cannot open the community data: {e}")))?;
-    let interval = std::env::var("OBOP_STATUS_INTERVAL_SECS")
-        .ok()
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .unwrap_or(60)
-        .max(5);
-    community.spawn_checker(
-        status_probes(
-            backend,
-            addr,
-            static_dir.is_some(),
-            provisioner.unwrap_or("local"),
-        ),
-        std::time::Duration::from_secs(interval),
-    );
+    // `OBOP_COMMUNITY=0` leaves both out: a forum is an open sign-up of its own to moderate, and
+    // the status page names the instances that do not answer (OR-53).
+    let community = if community_on(std::env::var("OBOP_COMMUNITY").ok().as_deref()) {
+        let community = obop_community::Community::open(
+            obop_community::Config::from_env(),
+            auth,
+            backend.clone(),
+        )
+        .map_err(|e| fail(&format!("cannot open the community data: {e}")))?;
+        let interval = std::env::var("OBOP_STATUS_INTERVAL_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(60)
+            .max(5);
+        community.spawn_checker(
+            status_probes(
+                backend,
+                addr,
+                static_dir.is_some(),
+                provisioner.unwrap_or("local"),
+            ),
+            std::time::Duration::from_secs(interval),
+        );
+        obop_http::community::router(community, o.trust_proxy)
+    } else {
+        eprintln!("platform: the forum and the status page are off (OBOP_COMMUNITY=0)");
+        obop_http::community::off()
+    };
     // /metrics of the control plane: the same rule as an instance (I6, D67).
     let metrics =
         obop_http::ops::MetricsAccess::from_env(is_loopback(addr)).map_err(|e| fail(&e))?;
@@ -135,12 +152,23 @@ pub(super) fn platform_serve(
         Arc::new(obop_platform::Api(platform)),
         static_dir,
         metrics,
-        obop_http::community::router(community),
+        community,
     );
     eprintln!("obop platform listening on http://{addr}");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     rt.block_on(obop_http::serve(addr, router))
         .map_err(|e| fail(&format!("error: {e}")))
+}
+
+/// Whether `platform serve` runs the forum and the status page: yes unless `OBOP_COMMUNITY` is
+/// `0`, `off`, `false` or `no` (any case). Anything else, and not set, leaves them on, as before.
+pub(crate) fn community_on(setting: Option<&str>) -> bool {
+    !setting.is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        )
+    })
 }
 
 /// The status page's checks for `platform serve`: website (only when a static site is served),

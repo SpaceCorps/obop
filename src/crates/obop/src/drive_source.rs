@@ -63,6 +63,8 @@ impl Source {
             token_url: c.token_url,
             retry_pause: Duration::from_millis(500),
             max_attempts: 4,
+            shared_drive: None,
+            readable: false,
         })?);
         *slot = Some((key, b.clone()));
         Ok(b)

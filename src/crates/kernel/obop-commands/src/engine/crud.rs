@@ -616,7 +616,7 @@ pub(crate) fn create_in(
     }
     let held = f.clone();
     unit.insert(def.name, id, f)?;
-    seq::check_unique(&*unit, &look)?;
+    seq::check_unique(&*unit, &look, actor)?;
     Ok(held)
 }
 
@@ -706,6 +706,8 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
         implied::answer(implied::not_mixed(&steps, !patch.is_empty()));
         return Ok(Value::Null);
     }
+    // What the server writes and the caller does not read in clear is not compared (D40).
+    hints::leave_unread(&actor, def, &mut patch, &[])?;
     // A computed or numbered field may be sent back unchanged (a form saves the whole record);
     // any other value is refused.
     let system: Vec<String> = patch
@@ -790,7 +792,7 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
             f.insert(own.to_string(), value);
             unit.merge(model, &rid, f)?;
         }
-        seq::check_unique(&unit, &look)?;
+        seq::check_unique(&unit, &look, &actor)?;
     }
     if steps.is_empty() {
         if !edited {
@@ -1023,8 +1025,9 @@ fn act(
             return Err(hints::need_message(def, cmd, n));
         }
     }
-    let mut patch = run_action(eng, actor, unit, def, cmd, id, 0)?;
-    seq::check_unique(unit, &look)?;
+    let call_now = obop_command_api::input::now_of(input);
+    let mut patch = run_action(eng, actor, unit, def, cmd, id, 0, call_now)?;
+    seq::check_unique(unit, &look, actor)?;
     // The answer names what the move changed, the stamped fields included.
     for (k, v) in stamped {
         patch.entry(k).or_insert(v);

@@ -1,5 +1,5 @@
 pub const USAGE: &str = "usage: obop <command>
-  --version                                     the name, the core version and the commit the build was made from: obop 0.2.3 (abcdef012345)
+  --version                                     the name, the core version and the commit the build was made from: obop 0.2.4 (abcdef012345)
   modules labels TARGET LANG                    a label template (every translatable text, English values) for a module, bundled package or FILE
   modules check [--complete] [--catalog] [FILE...]
                                                 the install gate over linked modules, or over package files (no database):
@@ -213,7 +213,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 list the obop_ix_ indexes that no installed model wants, and drop them with --yes
   storage check [--db URL] [--plane NAME] [--strict]
                                                 WAL archiving, TLS and durability settings of the PostgreSQL host; age of the last
-                                                verified backup, its off-host copy and its drill; the storage-encryption attestation
+                                                verified backup, its off-host copy and its drill; the storage-encryption attestation;
+                                                with OBOP_BLOB_STORE=s3://BUCKET (or gdrive://...) that uploaded files can be kept there
   storage drive-authorize [--scope drive.file|drive.readonly|drive]
                                                 get the refresh token for uploaded files on Google Drive (OBOP_GDRIVE_CLIENT_ID and
                                                 OBOP_GDRIVE_CLIENT_SECRET set): prints a link, waits for the browser on a loopback
@@ -237,6 +238,10 @@ pub const USAGE: &str = "usage: obop <command>
   platform release list | withdraw V            the releases instances read at /api/releases
   platform register-instance SLUG --url URL [--external-id ID] [--image REF] [--token-stdin]
   platform update-token SLUG [--revoke]         register an instance this control plane did not create, or issue a new update token
+  platform delete-account EMAIL [--yes] [--db URL]
+                                                delete an account of the control plane for good, with its instances and their data;
+                                                without --yes it only says what would go. The running control plane takes the
+                                                instances down first, then the account goes; run it again to see what is left
   platform upgrade-instances --image TAG [--only SLUG] [--dry-run] [--db URL] [--provisioner sliplane]
                                                 move every running instance to a published image, one at a time, each after the
                                                 previous one is healthy; stops at the first failure. TAG is a commit tag
@@ -248,7 +253,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 OBOP_SECRET_KEY_PREVIOUS); safe while serving, resumable
   connectors purge                              remove flow logs and runs older than their retention (also done daily by serve)
                                                 OBOP_SECRET_KEY encrypts connection credentials; OBOP_PUBLIC_URL is the address webhooks and
-                                                OAuth redirects use; OBOP_CONNECTORS_ALLOW_LOOPBACK=1 allows loopback targets (tests only)
+                                                OAuth redirects use; OBOP_CONNECTORS_ALLOW_LOOPBACK=1 allows loopback targets (tests only);
+                                                OBOP_CONNECTORS_OUTBOUND=off stops mail, webhooks and connections of this server
   site seed                                     fill an empty instance with an invented demo shop and blog
   site set KEY VALUE | site show                set or list the site settings (title, accent, default_lang ...)
   mcp [--token TOKEN]                           MCP server on stdio (token or OBOP_TOKEN)
@@ -256,7 +262,8 @@ pub const USAGE: &str = "usage: obop <command>
       [--allow-broken-chain] [--db URL] [--token TOKEN]
                                                 import an open-accounting-sweden SQLite file (docs/spec/accounting-se.md 5): company,
                                                 accounts, vouchers with entries (drafts, original series and number in `reference`),
-                                                customers and receipts (SHA-256 checked). --post then runs the real post action as you
+                                                customers, receipts (SHA-256 checked), projects and tracked time. --post also closes the
+                                                issued invoices under their own numbers and runs the real post action as you
                                                 (needs accounting.approver; an agent is refused) in OAS order and checks the trial
                                                 balance against OAS. --dry-run lists what would happen and every skipped table; a
                                                 re-run only adds what is missing. CLI-only operator command
@@ -316,6 +323,10 @@ pub const USAGE: &str = "usage: obop <command>
                                                 cursor (limit is the page size, default 1000); the last line is
                                                 _stream_end N (with denied, and next_since for updated_since), and
                                                 output without it was cut or failed
+  login --url https://HOST [--user NAME] [--as-me] [--token-stdin]
+                                                Sign in to a running instance. Stores a scoped agent token
+                                                (--as-me keeps your own session). Then `whoami`, `logout`,
+                                                `remote commands [TEXT]` and `remote call MODEL COMMAND KEY=VALUE`
   upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size

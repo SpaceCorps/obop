@@ -1,7 +1,7 @@
 [labels.de.module]
 name = "Buchhaltung"
-description = "Kontenplan, Journale, Steuersätze, Buchungen mit Soll- und Haben-Zeilen, Geschäftsjahre, Perioden und Kontoauszugszeilen. Beträge in der kleinsten Währungseinheit. Gebucht wird nur bei gleicher Summe Soll und Haben, mit lückenloser Jahresnummer. Codes sind eindeutig. Buchen und Abschließen brauchen eine menschliche Genehmigung (accounting.approver); Agenten dürfen nur vorschlagen."
-summary = "Kontenplan, Journale, Steuern, Perioden und Buchungen. Buchen und Abschließen brauchen eine menschliche Genehmigung."
+description = "Kontenplan, Journale, Steuersätze, Buchungen mit Soll- und Habenzeilen, Geschäftsjahre, Perioden und Banktransaktionen. Beträge in der kleinsten Währungseinheit. Gebucht wird nur, wenn Soll und Haben gleich sind, mit lückenloser Nummer je Jahr. Kontonummern und Kürzel sind eindeutig. Buchen und Abschließen muss eine Person genehmigen (accounting.approver); Agenten dürfen nur vorschlagen."
+summary = "Kontenplan, Journale, Steuern, Perioden und Buchungen. Buchen und Abschließen muss eine Person genehmigen."
 
 [labels.de.model.accounting_account]
 name = "Konto"
@@ -9,7 +9,7 @@ plural = "Kontenplan"
 description = "Ein Konto des Kontenplans"
 
 [labels.de.model.accounting_account.field.code]
-label = "Code"
+label = "Kontonummer"
 description = "Kontonummer wie im Kontenplan, zum Beispiel 400000; keine zwei Konten haben dieselbe"
 
 [labels.de.model.accounting_account.field.name]
@@ -29,17 +29,17 @@ liability_payable = "Verbindlichkeiten"
 liability_current = "Kurzfristige Verbindlichkeiten"
 liability_non_current = "Langfristige Verbindlichkeiten"
 equity = "Eigenkapital"
-income = "Erlöse"
-income_other = "Sonstige Erlöse"
-expense = "Aufwand"
-expense_direct_cost = "Direkte Kosten"
+income = "Erträge"
+income_other = "Sonstige Erträge"
+expense = "Aufwendungen"
+expense_direct_cost = "Umsatzkosten"
 
 [labels.de.model.accounting_account.field.reconcile]
 label = "Abgleichbar"
 description = "Ob offene Posten dieses Kontos abgeglichen werden können (Forderungen, Verbindlichkeiten, Bankverrechnung)"
 
 [labels.de.model.accounting_account.field.deprecated]
-label = "Veraltet"
+label = "Gesperrt"
 description = "Ob das Konto für neue Buchungen gesperrt ist"
 
 [labels.de.model.accounting_account.field.note]
@@ -53,22 +53,22 @@ description = "Ein Journal, das Buchungen einer Art zusammenfasst (Verkauf, Eink
 
 [labels.de.model.accounting_journal.field.name]
 label = "Name"
-description = "Name des Journals, zum Beispiel Kundenrechnungen"
+description = "Name des Journals, zum Beispiel Ausgangsrechnungen"
 
 [labels.de.model.accounting_journal.field.code]
-label = "Code"
-description = "Kurzcode des Journals, zum Beispiel INV; keine zwei Journale haben denselben"
+label = "Kürzel"
+description = "Kürzel des Journals, zum Beispiel INV; keine zwei Journale haben dasselbe"
 
 [labels.de.model.accounting_journal.field.kind]
 label = "Art"
-description = "Was das Journal erfasst: Verkauf, Einkauf, Kasse, Bank, Allgemein"
+description = "Was das Journal erfasst: Verkauf, Einkauf, Kasse, Bank, Sonstiges"
 
 [labels.de.model.accounting_journal.field.kind.options]
 sale = "Verkauf"
 purchase = "Einkauf"
 cash = "Kasse"
 bank = "Bank"
-general = "Allgemein"
+general = "Sonstiges"
 
 [labels.de.model.accounting_journal.field.default_account_id]
 label = "Standardkonto"
@@ -76,7 +76,7 @@ description = "Standardkonto für Buchungen dieses Journals (bei einem Bankjourn
 
 [labels.de.model.accounting_journal.field.currency]
 label = "Währung"
-description = "Währungscode des Journals nach ISO 4217, zum Beispiel EUR; leer bedeutet die Firmenwährung"
+description = "Währungscode des Journals nach ISO 4217, zum Beispiel EUR; leer bedeutet die Währung des Unternehmens"
 
 [labels.de.model.accounting_journal.field.active]
 label = "Aktiv"
@@ -92,20 +92,20 @@ label = "Name"
 description = "Bezeichnung der Steuer, zum Beispiel 20 % USt Verkauf"
 
 [labels.de.model.accounting_tax.field.rate_bp]
-label = "Satz (BP)"
-description = "Satz in Basispunkten: 2000 bedeutet 20,00 Prozent, 550 bedeutet 5,50 Prozent"
+label = "Steuersatz"
+description = "Steuersatz in Basispunkten: 2000 bedeutet 20,00 Prozent, 550 bedeutet 5,50 Prozent"
 
 [labels.de.model.accounting_tax.field.scope]
 label = "Geltungsbereich"
 description = "Wo die Steuer gilt: Verkauf, Einkauf, keiner"
 
 [labels.de.model.accounting_tax.field.scope.options]
-sales = "Verkäufe"
-purchases = "Einkäufe"
-none = "Keine"
+sales = "Verkauf"
+purchases = "Einkauf"
+none = "Keiner"
 
 [labels.de.model.accounting_tax.field.price_included]
-label = "Preis inkl. Steuer"
+label = "Im Preis enthalten"
 description = "Ob die Preise diese Steuer bereits enthalten"
 
 [labels.de.model.accounting_tax.field.tax_account_id]
@@ -130,11 +130,11 @@ description = "Bezeichnung des Geschäftsjahres, zum Beispiel GJ2026"
 
 [labels.de.model.accounting_fiscal_year.field.start_on]
 label = "Beginn"
-description = "Erster Tag des Geschäftsjahres (YYYY-MM-DD)"
+description = "Erster Tag des Geschäftsjahres (JJJJ-MM-TT)"
 
 [labels.de.model.accounting_fiscal_year.field.end_on]
 label = "Ende"
-description = "Letzter Tag des Geschäftsjahres (YYYY-MM-DD)"
+description = "Letzter Tag des Geschäftsjahres (JJJJ-MM-TT)"
 
 [labels.de.model.accounting_fiscal_year.field.state]
 label = "Status"
@@ -146,13 +146,13 @@ closed = "Abgeschlossen"
 
 [labels.de.model.accounting_fiscal_year.action.close]
 label = "Abschließen"
-description = "Das Geschäftsjahr abschließen, sodass darin nichts mehr gebucht wird (nur Genehmigende)"
+description = "Das Geschäftsjahr abschließen, sodass darin nichts mehr gebucht wird (nur Genehmiger)"
 confirm = "Dieses Geschäftsjahr abschließen? Es kann nicht mehr geändert werden, bis es wieder geöffnet wird."
 done = "Geschäftsjahr abgeschlossen"
 
 [labels.de.model.accounting_fiscal_year.action.reopen]
 label = "Wieder öffnen"
-description = "Ein abgeschlossenes Geschäftsjahr zur Korrektur wieder öffnen (nur Genehmigende)"
+description = "Ein abgeschlossenes Geschäftsjahr zur Korrektur wieder öffnen (nur Genehmiger)"
 confirm = "Dieses abgeschlossene Geschäftsjahr wieder öffnen?"
 done = "Geschäftsjahr wieder geöffnet"
 
@@ -174,11 +174,11 @@ description = "Bezeichnung der Periode, zum Beispiel 2026-03"
 
 [labels.de.model.accounting_period.field.start_on]
 label = "Beginn"
-description = "Erster Tag der Periode (YYYY-MM-DD)"
+description = "Erster Tag der Periode (JJJJ-MM-TT)"
 
 [labels.de.model.accounting_period.field.end_on]
 label = "Ende"
-description = "Letzter Tag der Periode (YYYY-MM-DD)"
+description = "Letzter Tag der Periode (JJJJ-MM-TT)"
 
 [labels.de.model.accounting_period.field.state]
 label = "Status"
@@ -190,23 +190,23 @@ closed = "Abgeschlossen"
 
 [labels.de.model.accounting_period.action.close]
 label = "Abschließen"
-description = "Die Periode für weitere Buchungen sperren (nur Genehmigende)"
-confirm = "Diese Periode abschließen? Buchungen mit Datum darin können nicht mehr gebucht oder geändert werden."
+description = "Die Periode für weitere Buchungen sperren (nur Genehmiger)"
+confirm = "Diese Periode abschließen? Buchungen, deren Datum in der Periode liegt, können nicht mehr gebucht oder geändert werden."
 done = "Periode abgeschlossen"
 
 [labels.de.model.accounting_period.action.reopen]
 label = "Wieder öffnen"
-description = "Eine abgeschlossene Periode wieder öffnen (nur Genehmigende)"
-confirm = "Diese Periode wieder öffnen? Buchungsentwürfe mit Datum darin können wieder geändert und gebucht werden."
+description = "Eine abgeschlossene Periode wieder öffnen (nur Genehmiger)"
+confirm = "Diese Periode wieder öffnen? Buchungsentwürfe, deren Datum in der Periode liegt, können wieder geändert und gebucht werden."
 done = "Periode wieder geöffnet"
 
 [labels.de.model.accounting_move]
 name = "Buchung"
 plural = "Buchungen"
-description = "Eine Journalbuchung: eine datierte Menge von Soll- und Haben-Zeilen in einem Journal"
+description = "Eine Buchung: datierte Soll- und Habenzeilen in einem Journal"
 
 [labels.de.model.accounting_move.guard]
-message = "Gebuchte, stornierte und umgekehrte Buchungen sowie Buchungen in einer abgeschlossenen Periode können nicht geändert werden. Kehren Sie eine gebuchte Buchung um, um sie zu korrigieren."
+message = "Gebuchte, verworfene und stornierte Buchungen sowie Buchungen mit Datum in einer abgeschlossenen Periode können nicht geändert werden. Stornieren Sie eine gebuchte Buchung, um sie zu korrigieren."
 
 [labels.de.model.accounting_move.field.journal_id]
 label = "Journal"
@@ -214,19 +214,19 @@ description = "Das Journal, zu dem die Buchung gehört"
 
 [labels.de.model.accounting_move.field.date]
 label = "Datum"
-description = "Buchungsdatum (YYYY-MM-DD)"
+description = "Buchungsdatum (JJJJ-MM-TT)"
 
 [labels.de.model.accounting_move.field.number]
 label = "Nummer"
-description = "Buchungsnummer wie JE/2026/00042, wird beim Buchen aus einer lückenlosen Serie vergeben, die jedes Jahr neu beginnt"
+description = "Buchungsnummer wie JE/2026/00042, wird beim Buchen aus einem lückenlosen Nummernkreis vergeben, der jedes Jahr neu beginnt"
 
 [labels.de.model.accounting_move.field.reference]
 label = "Referenz"
 description = "Externe Referenz, zum Beispiel die Rechnungsnummer des Lieferanten"
 
 [labels.de.model.accounting_move.field.partner_id]
-label = "Geschäftspartner"
-description = "Der Geschäftspartner, um den es in der Buchung geht"
+label = "Kontakt"
+description = "Der Kontakt, um den es in der Buchung geht"
 
 [labels.de.model.accounting_move.field.narration]
 label = "Buchungstext"
@@ -234,51 +234,51 @@ description = "Freitextnotiz zur Buchung"
 
 [labels.de.model.accounting_move.field.state]
 label = "Status"
-description = "Buchungsstatus: Entwurf, gebucht, storniert, Storno gebucht"
+description = "Buchungsstatus: Entwurf, gebucht, verworfen, storniert"
 
 [labels.de.model.accounting_move.field.state.options]
 draft = "Entwurf"
 posted = "Gebucht"
-cancelled = "Storniert"
-reversed = "Storno gebucht"
+cancelled = "Verworfen"
+reversed = "Storniert"
 
 [labels.de.model.accounting_move.action.post]
 label = "Buchen"
-description = "Eine Buchung ins Hauptbuch buchen und nummerieren (nur Genehmiger; abgelehnt ohne Betrag oder wenn Soll und Haben nicht gleich sind)"
-confirm = "Diese Buchung buchen? Sie erhält ihre Nummer und kann nicht mehr geändert werden."
-done = "Buchung gebucht"
+description = "Einen Buchungsentwurf ins Hauptbuch buchen und nummerieren (nur Genehmiger; abgelehnt ohne Betrag oder wenn Soll und Haben nicht gleich sind)"
+confirm = "Diesen Entwurf buchen? Die Buchung erhält ihre Nummer und kann nicht mehr geändert werden."
+done = "Entwurf gebucht"
 
 [labels.de.model.accounting_move.action.cancel]
-label = "Stornieren"
-description = "Eine Buchung im Entwurf stornieren, die nie gebucht wurde"
-confirm = "Diesen Buchungsentwurf stornieren?"
-done = "Buchung storniert"
+label = "Entwurf verwerfen"
+description = "Einen Buchungsentwurf verwerfen, der nie gebucht wurde"
+confirm = "Diesen Buchungsentwurf verwerfen?"
+done = "Buchungsentwurf verworfen"
 
 [labels.de.model.accounting_move.action.reverse]
-label = "Storno buchen"
-description = "Eine gebuchte Buchung als storniert kennzeichnen und die Gegenbuchung als Entwurf anlegen, den eine genehmigende Person bucht (nur Genehmigende)"
-confirm = "Diese Buchung stornieren? Ein Entwurf mit den Gegenzeilen wird angelegt, den eine genehmigende Person bucht."
+label = "Stornieren"
+description = "Eine gebuchte Buchung als storniert kennzeichnen und die Gegenbuchung als Entwurf anlegen, den ein Genehmiger bucht (nur Genehmiger)"
+confirm = "Diese Buchung stornieren? Die Gegenbuchung wird als Entwurf angelegt, den ein Genehmiger bucht."
 done = "Buchung storniert; die Gegenbuchung ist ein Entwurf"
 
 [labels.de.model.accounting_move_line]
 name = "Buchungszeile"
 plural = "Buchungszeilen"
-description = "Eine Soll- oder Haben-Zeile einer Journalbuchung"
+description = "Eine Soll- oder Habenzeile einer Buchung"
 
 [labels.de.model.accounting_move_line.guard]
-message = "Die Zeilen einer gebuchten, stornierten oder umgekehrten Buchung oder einer Buchung in einer abgeschlossenen Periode können nicht geändert werden."
+message = "Die Zeilen einer gebuchten, verworfenen oder stornierten Buchung oder einer Buchung mit Datum in einer abgeschlossenen Periode können nicht geändert werden."
 
 [labels.de.model.accounting_move_line.field.move_id]
 label = "Buchung"
-description = "Die Journalbuchung, zu der die Zeile gehört"
+description = "Die Buchung, zu der die Zeile gehört"
 
 [labels.de.model.accounting_move_line.field.account_id]
 label = "Konto"
 description = "Das Konto, auf das die Zeile gebucht wird"
 
 [labels.de.model.accounting_move_line.field.partner_id]
-label = "Geschäftspartner"
-description = "Der Geschäftspartner, um den es in der Zeile geht"
+label = "Kontakt"
+description = "Der Kontakt, um den es in der Zeile geht"
 
 [labels.de.model.accounting_move_line.field.label]
 label = "Bezeichnung"
@@ -286,11 +286,11 @@ description = "Beschreibung der Zeile"
 
 [labels.de.model.accounting_move_line.field.debit]
 label = "Soll"
-description = "Sollbetrag in der kleinsten Währungseinheit; 0, wenn die Zeile ein Haben ist"
+description = "Sollbetrag in der kleinsten Währungseinheit; 0 bei einer Habenzeile"
 
 [labels.de.model.accounting_move_line.field.credit]
 label = "Haben"
-description = "Habenbetrag in der kleinsten Währungseinheit; 0, wenn die Zeile ein Soll ist"
+description = "Habenbetrag in der kleinsten Währungseinheit; 0 bei einer Sollzeile"
 
 [labels.de.model.accounting_move_line.field.tax_id]
 label = "Steuer"
@@ -298,26 +298,26 @@ description = "Steuer der Zeile, falls vorhanden"
 
 [labels.de.model.accounting_move_line.field.due_on]
 label = "Fällig am"
-description = "Fälligkeitsdatum bei Forderungs- und Verbindlichkeitszeilen (YYYY-MM-DD)"
+description = "Fälligkeitsdatum bei Forderungs- und Verbindlichkeitszeilen (JJJJ-MM-TT)"
 
 [labels.de.model.accounting_bank_statement_line]
-name = "Kontoauszugszeile"
-plural = "Kontoauszugszeilen"
+name = "Banktransaktion"
+plural = "Banktransaktionen"
 description = "Eine Zeile eines Kontoauszugs, die auf die Zuordnung zu Buchungen wartet"
 
 [labels.de.model.accounting_bank_statement_line.guard]
-message = "Eine abgeglichene Banktransaktion kann nicht geändert werden. Eine Führungskraft kann den Abgleich zuerst rückgängig machen."
+message = "Eine abgeglichene Banktransaktion kann nicht geändert werden. Ein Manager kann den Abgleich zuerst aufheben."
 
 [labels.de.model.accounting_bank_statement_line.field.journal_id]
-label = "Journal"
+label = "Bankjournal"
 description = "Das Bankjournal, zu dem der Kontoauszug gehört"
 
 [labels.de.model.accounting_bank_statement_line.field.date]
 label = "Datum"
-description = "Buchungsdatum bei der Bank (YYYY-MM-DD)"
+description = "Buchungsdatum bei der Bank (JJJJ-MM-TT)"
 
 [labels.de.model.accounting_bank_statement_line.field.label]
-label = "Bezeichnung"
+label = "Verwendungszweck"
 description = "Verwendungszweck oder Beschreibung, wie die Bank sie meldet"
 
 [labels.de.model.accounting_bank_statement_line.field.amount]
@@ -325,27 +325,27 @@ label = "Betrag"
 description = "Betrag in der kleinsten Währungseinheit; positiv für Eingänge, negativ für Ausgänge"
 
 [labels.de.model.accounting_bank_statement_line.field.counterparty_name]
-label = "Name Gegenpartei"
-description = "Name von Zahler oder Empfänger, wie die Bank ihn meldet"
+label = "Auftraggeber/Empfänger"
+description = "Name des Auftraggebers oder Empfängers, wie die Bank ihn meldet"
 
 [labels.de.model.accounting_bank_statement_line.field.counterparty_iban]
-label = "IBAN Gegenpartei"
-description = "IBAN von Zahler oder Empfänger"
+label = "IBAN Auftraggeber/Empfänger"
+description = "IBAN des Auftraggebers oder Empfängers"
 
 [labels.de.model.accounting_bank_statement_line.field.move_line_id]
-label = "Buchungszeile"
-description = "Die Buchungszeile, der diese Kontoauszugszeile zugeordnet wurde"
+label = "Zugeordnete Buchungszeile"
+description = "Die Buchungszeile, der diese Banktransaktion zugeordnet wurde"
 
 [labels.de.model.accounting_bank_statement_line.field.settles_line_id]
-label = "Beglichener offener Posten"
-description = "Der offene Forderungs- oder Verbindlichkeitsposten, den diese Zahlung begleicht; zwei Banktransaktionen können nicht denselben Posten begleichen"
+label = "Ausgeglichener offener Posten"
+description = "Der offene Forderungs- oder Verbindlichkeitsposten, den diese Zahlung ausgleicht; zwei Banktransaktionen können nicht denselben Posten ausgleichen"
 
 [labels.de.model.accounting_bank_statement_line.field.state]
 label = "Status"
 description = "Zuordnungsstatus: nicht zugeordnet, zugeordnet, abgeglichen"
 
 [labels.de.model.accounting_bank_statement_line.field.state.options]
-unmatched = "Nicht zugeordnet"
+unmatched = "Zuzuordnen"
 matched = "Zugeordnet"
 reconciled = "Abgeglichen"
 
@@ -356,19 +356,19 @@ done = "Zugeordnet"
 
 [labels.de.model.accounting_bank_statement_line.action.reconcile]
 label = "Abgleichen"
-description = "Eine zugeordnete Zeile abgleichen (nur Führungskräfte)"
-confirm = "Diese Banktransaktion abgleichen? Sie kann nicht geändert werden, bis eine Führungskraft den Abgleich aufhebt."
+description = "Eine zugeordnete Zeile abgleichen (nur Manager)"
+confirm = "Diese Banktransaktion abgleichen? Sie kann nicht geändert werden, bis ein Manager den Abgleich aufhebt."
 done = "Abgeglichen"
 
 [labels.de.model.accounting_bank_statement_line.action.unmatch]
 label = "Zuordnung aufheben"
-description = "Eine falsche Zuordnung rückgängig machen"
+description = "Eine falsche Zuordnung rückgängig machen; der ausgeglichene Posten ist wieder offen"
 confirm = "Diese Zuordnung aufheben?"
 done = "Zuordnung aufgehoben"
 
 [labels.de.model.accounting_bank_statement_line.action.unreconcile]
 label = "Abgleich aufheben"
-description = "Einen falschen Abgleich rückgängig machen; die Zeile ist wieder zugeordnet und kann geändert werden (nur Führungskräfte)"
+description = "Einen falschen Abgleich rückgängig machen; die Zeile ist wieder zugeordnet und kann geändert werden (nur Manager)"
 confirm = "Den Abgleich dieser Banktransaktion aufheben? Sie ist wieder zugeordnet und kann wieder geändert werden."
 done = "Abgleich aufgehoben"
 
@@ -381,7 +381,7 @@ label = "Summe Haben"
 description = "Summe der Habenbeträge der Buchungszeilen (kleinste Währungseinheit)"
 
 [labels.de.model.accounting_move.action.post.assert.has_amount]
-message = "Die Buchung hat keinen Betrag: vor dem Buchen Soll- und Haben-Zeilen hinzufügen"
+message = "Die Buchung hat keinen Betrag: Erfassen Sie Soll- und Habenzeilen, bevor Sie sie buchen"
 
 [labels.de.model.accounting_move.action.post.assert.balanced]
 message = "Die Buchung ist nicht ausgeglichen: Summe Soll und Summe Haben müssen gleich sein"
@@ -390,23 +390,23 @@ message = "Die Buchung ist nicht ausgeglichen: Summe Soll und Summe Haben müsse
 message = "Wählen Sie die Buchungszeile, zu der diese Banktransaktion gehört"
 
 [labels.de.model.accounting_fiscal_year.rule.ends_after_start]
-message = "Das Geschäftsjahr endet, bevor es beginnt: Legen Sie einen letzten Tag am oder nach dem ersten Tag fest"
+message = "Das Geschäftsjahr endet, bevor es beginnt: Der letzte Tag darf nicht vor dem ersten liegen"
 
 [labels.de.model.accounting_period.rule.ends_after_start]
-message = "Die Periode endet, bevor sie beginnt: Legen Sie einen letzten Tag am oder nach dem ersten Tag fest"
+message = "Die Periode endet, bevor sie beginnt: Der letzte Tag darf nicht vor dem ersten liegen"
 
 [labels.de.model.accounting_fiscal_year.rule.no_overlapping_years]
-message = "Ein anderes Geschäftsjahr umfasst bereits einige dieser Tage: Beginnen Sie dieses nach dessen letztem Tag"
+message = "Ein anderes Geschäftsjahr umfasst bereits einige dieser Tage: Lassen Sie dieses nach dessen letztem Tag beginnen"
 
 [labels.de.model.accounting_period.rule.no_overlapping_periods]
-message = "Eine andere Periode umfasst bereits einige dieser Tage: Beginnen Sie diese nach deren letztem Tag"
+message = "Eine andere Periode umfasst bereits einige dieser Tage: Lassen Sie diese nach deren letztem Tag beginnen"
 
 [labels.de.model.accounting_move_line.field.settled]
-label = "Beglichen"
-description = "Ob eine Banktransaktion diesen Forderungs- oder Verbindlichkeitsposten begleicht (ihr settles_line_id nennt ihn); berechnet, daher zeigt es auch eine gebuchte Zeile"
+label = "Ausgeglichen"
+description = "Ob eine Banktransaktion diesen Forderungs- oder Verbindlichkeitsposten ausgleicht (ihr Feld settles_line_id nennt ihn); berechnet, daher auch bei einer gebuchten Zeile zu sehen"
 
 [labels.de.model.accounting_account.filter.reconcilable]
-label = "Abstimmbar"
+label = "Abgleichbar"
 
 [labels.de.model.accounting_account.filter.in_use]
 label = "In Verwendung"

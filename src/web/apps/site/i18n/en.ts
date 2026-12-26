@@ -24,6 +24,8 @@ export const en: Messages = {
     breadcrumb: "Breadcrumb",
     home: "obop, home",
     startFree: "Get started",
+    tryFree: "Try it free",
+    signIn: "Sign in",
     search: "Search",
     searchPlaceholder: "Search the site",
     searchEmpty: "No results. Try fewer or different words.",
@@ -53,6 +55,7 @@ export const en: Messages = {
   nav: [
     { label: "Apps", href: "/apps/" },
     { label: "Platform", href: "/platform/" },
+    { label: "Assistant", href: "/assistant/" },
     { label: "Marketplace", href: "/marketplace/" },
     { label: "Docs", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
@@ -65,6 +68,7 @@ export const en: Messages = {
         links: [
           { label: "Apps", href: "/apps/" },
           { label: "Platform", href: "/platform/" },
+          { label: "AI assistant", href: "/assistant/" },
           { label: "Marketplace", href: "/marketplace/" },
           { label: "Pricing", href: "/pricing/" },
           { label: "Changelog", href: "/changelog/" },
@@ -156,6 +160,20 @@ export const en: Messages = {
         body: "The change is made only when a person says yes.",
       },
     ],
+    assistantTitle: "An AI assistant in the back office",
+    assistantBody:
+      "Ask about your records in plain words, or say what should be created or changed. The assistant uses the same commands as you do, with your permissions and never more.",
+    assistantTicks: [
+      "You choose one of four levels, from read only to full",
+      "Every change waits for a person until you choose a level that allows more, and it can never approve one itself",
+      "It cannot reach users, keys, sign-in or the HR app",
+      "It needs an AI model: on your own server you connect one with your own key; the free trial has none",
+    ],
+    assistantCta: "What the assistant does",
+    assistantAlt:
+      "The assistant in the back office. A person asks which leads are still open and gets a list of four with their total. Then the person asks for a new lead for a café, and a card says that this change is waiting for approval.",
+    assistantCaption:
+      "The real back office with sample data. The answers in this picture come from a script, not from an AI model.",
     marketTitle: "Install what you need. Upload what you build.",
     marketBody:
       "Admins add modules in a click from the marketplace, or upload their own package. A module describes its models, fields and workflow in one file, and instantly gets the API, the agent tools, the permissions and the privacy rules like everything else.",
@@ -180,8 +198,8 @@ export const en: Messages = {
       "The obop server is written in Rust and runs on SQLite or PostgreSQL. Run it yourself with Docker, or build it from source. Each business has its own database, and the data is yours.",
     openPoints: [
       {
-        title: "Hosting, planned",
-        body: "SpaceCorps plans a free sandbox with sample data only, and paid hosting on dedicated servers. Neither is offered yet.",
+        title: "Try it hosted",
+        body: "Try obop on a SpaceCorps server for free: a trial instance with no card needed, deleted when the trial ends. It is for trying obop, not for real data. Paid hosting on dedicated servers is planned and not offered yet.",
       },
       {
         title: "Self-hosted",
@@ -213,7 +231,7 @@ export const en: Messages = {
       },
       {
         q: "Where does my data live?",
-        a: "On the server where you run obop: each business has its own database, SQLite to try it out and PostgreSQL for real use. Hosting by SpaceCorps is not offered yet. Records are stored as JSON documents until the schema manager exists.",
+        a: "On the server where you run obop: each business has its own database, SQLite to try it out and PostgreSQL for real use. If you use the free trial, your trial instance runs on a SpaceCorps server until the trial ends, and it is for trying obop, not for real data. Paid hosting by SpaceCorps is not offered yet. Records are stored as JSON documents until the schema manager exists.",
       },
       {
         q: "How do AI agents work with obop?",
@@ -279,7 +297,7 @@ export const en: Messages = {
     faq: [
       {
         q: "Am I charged anything today?",
-        a: "No. obop is free, and hosting for others is not offered yet. When it is, we will announce it here and nothing will be charged without your consent.",
+        a: "No. obop is free, and so is the trial on obop.dev, which needs no card. Paid hosting for others is not offered yet. When it is, we will announce it here and nothing will be charged without your consent.",
       },
       {
         q: "Why is hosting priced by server and not by user?",

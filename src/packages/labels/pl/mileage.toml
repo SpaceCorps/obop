@@ -1,23 +1,24 @@
 [labels.pl.module]
 name = "Kilometrówka"
-description = "Przejazdy nagrane w aplikacji Mileage, sprawdzane i potwierdzane w panelu administracyjnym. Serwer liczy dystans; liczą się tylko potwierdzone przejazdy."
-summary = "Nagrane przejazdy, sprawdzone na serwerze i potwierdzone przez recenzenta."
+description = "Przejazdy nagrane w aplikacji Mileage, weryfikowane i potwierdzane w panelu obop. Dystans liczy serwer; liczą się tylko potwierdzone przejazdy."
+summary = "Nagrane przejazdy, sprawdzone na serwerze i potwierdzone przez weryfikatora."
 
 [labels.pl.model.mileage_trip]
 name = "Przejazd"
-description = "Przejazd nagrany przez kierowcę: dystans, stan i sprawdzenie"
+plural = "Przejazdy"
+description = "Przejazd nagrany przez kierowcę: dystans, status i wynik weryfikacji"
 
 [labels.pl.model.mileage_trip.field.client_trip_id]
 label = "ID przejazdu z aplikacji"
-description = "Identyfikator utworzony przez aplikację przy starcie (UUIDv7); unikalny dla kierowcy, dzięki niemu aplikacja odnajduje przejazd"
+description = "Identyfikator utworzony przez aplikację, gdy kierowca nacisnął Start (losowy UUID w wersji 4, a nie 7, która zawiera czas); unikalny dla kierowcy, dzięki niemu aplikacja odnajduje swój przejazd"
 
 [labels.pl.model.mileage_trip.field.driver]
 label = "Kierowca"
-description = "Login osoby, która nagrała przejazd; serwer wstawia wywołującego"
+description = "Login osoby, która nagrała przejazd; serwer wpisuje login wywołującego"
 
 [labels.pl.model.mileage_trip.field.vehicle]
 label = "Pojazd"
-description = "Pojazd użyty w przejeździe, tak jak nazywa go kierowca (tablica lub nazwa)"
+description = "Pojazd użyty w przejeździe, tak jak nazywa go kierowca (numer rejestracyjny lub nazwa)"
 
 [labels.pl.model.mileage_trip.field.purpose]
 label = "Cel"
@@ -34,129 +35,130 @@ description = "Kiedy kierowca nacisnął Start, według zegara telefonu"
 
 [labels.pl.model.mileage_trip.field.ended_at]
 label = "Koniec"
-description = "Kiedy kierowca nacisnął Stop; gdy aplikacja go nie podała, czas ostatniego przyjętego punktu"
+description = "Kiedy kierowca nacisnął Stop; gdy aplikacja nie podała tego czasu, używany jest czas ostatniego przyjętego punktu"
 
 [labels.pl.model.mileage_trip.field.distance_m]
 label = "Dystans (m)"
-description = "Dystans w metrach, liczony przez serwer z przyjętych punktów po zakończeniu; nigdy nie bierze się go od klienta"
+description = "Dystans w metrach, policzony przez serwer z przyjętych punktów po zakończeniu przejazdu; nigdy nie pochodzi z aplikacji"
 
 [labels.pl.model.mileage_trip.field.expected_points]
-label = "Oczekiwane punkty"
-description = "Ile punktów urządzenie wysłało dla tego przejazdu; kierowca ustawia to przed zakończeniem"
+label = "Oczekiwana liczba punktów"
+description = "Ile punktów urządzenie wysłało dla tego przejazdu; kierowca ustawia to przed zakończeniem przejazdu"
 
 [labels.pl.model.mileage_trip.field.last_seq]
-label = "Ostatni nr kolejny"
-description = "Numer kolejny ostatniego punktu zapisanego przez urządzenie; kierowca ustawia go przed zakończeniem"
+label = "Nr ostatniego punktu"
+description = "Numer kolejny ostatniego punktu zapisanego przez urządzenie; kierowca ustawia go przed zakończeniem przejazdu"
 
 [labels.pl.model.mileage_trip.field.point_count]
 label = "Liczba punktów"
 description = "Ile punktów zapisano dla tego przejazdu"
 
 [labels.pl.model.mileage_trip.field.max_seq]
-label = "Największy nr kolejny"
+label = "Najwyższy nr punktu"
 description = "Najwyższy numer kolejny wśród zapisanych punktów"
 
 [labels.pl.model.mileage_trip.field.integrity]
-label = "Integralność"
-description = "Znaczniki ustawione przy zakończeniu: seq_gap, speed_jump, low_accuracy, before_start i reanchor z liczbą; puste, gdy ślad jest czysty"
+label = "Kontrola śladu"
+description = "Znaczniki ustawione przy zakończeniu przejazdu: seq_gap, speed_jump, low_accuracy, before_start i reanchor z liczbą wystąpień; puste, gdy ślad jest czysty"
 
 [labels.pl.model.mileage_trip.field.start_lat]
-label = "Start (szer.)"
+label = "Początek: szer. geogr."
 description = "Szerokość geograficzna pierwszego przyjętego punktu, ustawiana przez serwer"
 
 [labels.pl.model.mileage_trip.field.start_lon]
-label = "Start (dł.)"
+label = "Początek: dł. geogr."
 description = "Długość geograficzna pierwszego przyjętego punktu, ustawiana przez serwer"
 
 [labels.pl.model.mileage_trip.field.end_lat]
-label = "Cel (szer.)"
-description = "Szerokość geograficzna ostatniego przyjętego punktu, ustawiana przez serwer; aplikacja może zatrzymać się przed ostatnim przesłaniem, więc koniec nie pochodzi od niej"
+label = "Koniec: szer. geogr."
+description = "Szerokość geograficzna ostatniego przyjętego punktu, ustawiana przez serwer; aplikacja może się zatrzymać przed ostatnim przesłaniem danych, więc koniec nie pochodzi z niej"
 
 [labels.pl.model.mileage_trip.field.end_lon]
-label = "Cel (dł.)"
+label = "Koniec: dł. geogr."
 description = "Długość geograficzna ostatniego przyjętego punktu, ustawiana przez serwer"
 
 [labels.pl.model.mileage_trip.field.discard_reason]
 label = "Powód anulowania"
-description = "Dlaczego kierowca anuluje przejazd; zapisywany przed anulowaniem"
+description = "Dlaczego kierowca anuluje przejazd; wpisywany przed anulowaniem"
 
 [labels.pl.model.mileage_trip.field.reject_reason]
 label = "Powód odrzucenia"
-description = "Dlaczego recenzent odrzuca przejazd; zapisywany podczas sprawdzania, czyszczony przy ponownym przesłaniu"
+description = "Dlaczego weryfikator odrzuca przejazd; wpisywany w czasie weryfikacji, przed odrzuceniem; czyszczony, gdy kierowca prześle przejazd ponownie"
 
 [labels.pl.model.mileage_trip.field.reviewed_by]
-label = "Sprawdził"
-description = "Login recenzenta, który potwierdził lub odrzucił przejazd, albo osoby, która zatwierdziła propozycję agenta"
+label = "Zweryfikowany przez"
+description = "Login weryfikatora, który potwierdził lub odrzucił przejazd, albo osoby, która zatwierdziła taką propozycję agenta"
 
 [labels.pl.model.mileage_trip.field.confirmed_at]
-label = "Potwierdzono"
-description = "Kiedy przejazd potwierdzono, ustawiane przez Potwierdź; miesiąc tej chwili w strefie platformy to miesiąc, w którym przejazd się liczy"
+label = "Data potwierdzenia"
+description = "Kiedy przejazd potwierdzono, ustawiane przez akcję „Potwierdź”; miesiąc tej chwili w strefie czasowej platformy to miesiąc, do którego liczy się przejazd"
 
 [labels.pl.model.mileage_trip.field.reviewable]
-label = "Do sprawdzenia"
-description = "Prawda, gdy przejazd jest w sprawdzaniu, potwierdzony lub odrzucony, a jego cel nie jest prywatny: przejazdy, które widzi recenzent"
+label = "Widoczny dla weryfikatora"
+description = "Tak, gdy przejazd jest w weryfikacji, potwierdzony lub odrzucony, a jego cel nie jest prywatny: takie przejazdy widzi weryfikator"
 
 [labels.pl.model.mileage_trip.field.state]
-label = "Stan"
-description = "Cykl: nagrywanie, zakończony, w sprawdzaniu, potwierdzony, odrzucony lub anulowany; zmienia się tylko przez akcje"
+label = "Status"
+description = "Cykl życia: nagrywany, zakończony, w weryfikacji, potwierdzony, odrzucony lub anulowany; zmienia się tylko przez akcje"
 
 [labels.pl.model.mileage_trip.field.state.options]
-recording = "Nagrywanie"
+recording = "Nagrywany"
 ended = "Zakończony"
-in_review = "W sprawdzaniu"
+in_review = "W weryfikacji"
 confirmed = "Potwierdzony"
 rejected = "Odrzucony"
 discarded = "Anulowany"
 
 [labels.pl.model.mileage_trip.action.end]
 label = "Zakończ"
-description = "Zakończ trwający przejazd, gdy dotarły wszystkie punkty: serwer liczy dystans z przyjętych punktów"
+description = "Kończy nagrywany przejazd, gdy dotarły wszystkie punkty: serwer liczy dystans z przyjętych punktów"
 
 [labels.pl.model.mileage_trip.action.submit]
 label = "Prześlij"
-description = "Wyślij zakończony przejazd do sprawdzenia"
-done = "Wysłano do weryfikacji"
+description = "Przesyła zakończony przejazd do weryfikacji"
+done = "Przesłano do weryfikacji"
 
 [labels.pl.model.mileage_trip.action.confirm]
 label = "Potwierdź"
-description = "Potwierdź przejazd w sprawdzaniu; od teraz się liczy. Recenzent nie może potwierdzić własnego przejazdu"
-confirm = "Potwierdzić ten przejazd? Od teraz się liczy i żadna akcja tego nie cofnie."
+description = "Potwierdza przejazd w weryfikacji; od tej chwili przejazd się liczy. Weryfikator nie może potwierdzić własnego przejazdu"
+confirm = "Potwierdzić ten przejazd? Od tej chwili będzie się liczyć i żadna akcja tego nie cofnie."
 done = "Przejazd potwierdzony"
 
 [labels.pl.model.mileage_trip.action.reject]
 label = "Odrzuć"
-description = "Odrzuć przejazd w sprawdzaniu; najpierw wpisz powód odrzucenia. Recenzent nie może odrzucić własnego przejazdu"
+description = "Odrzuca przejazd w weryfikacji; najpierw wpisz powód odrzucenia. Weryfikator nie może odrzucić własnego przejazdu"
 done = "Przejazd odrzucony"
 
 [labels.pl.model.mileage_trip.action.reopen]
 label = "Otwórz ponownie"
-description = "Przywróć odrzucony przejazd do zakończonego, aby kierowca mógł go poprawić i przesłać ponownie"
+description = "Przywraca odrzuconemu przejazdowi status „Zakończony”, aby kierowca mógł go poprawić i przesłać ponownie"
 
 [labels.pl.model.mileage_trip.action.discard]
 label = "Anuluj"
-description = "Anuluj własny przejazd trwający, zakończony lub odrzucony; najpierw wpisz powód. Anulowany przejazd nigdy się nie liczy"
-done = "Przejazd odrzucony"
+description = "Anuluje własny przejazd, który jest nagrywany, zakończony lub odrzucony; najpierw wpisz powód anulowania. Anulowany przejazd nigdy się nie liczy"
+done = "Przejazd anulowany"
 
 [labels.pl.model.mileage_trip.action.discard_stuck]
-label = "Anuluj zawieszony"
-description = "Anuluj jako administrator przejazd zawieszony w nagrywaniu lub zakończeniu"
-confirm = "Odrzucić ten zablokowany przejazd? Nigdy nie zostanie policzony."
-done = "Przejazd odrzucony"
+label = "Anuluj zawieszony przejazd"
+description = "Anuluje jako administrator przejazd, który utknął ze statusem „Nagrywany” lub „Zakończony”"
+confirm = "Anulować ten zawieszony przejazd? Nigdy nie zostanie policzony."
+done = "Przejazd anulowany"
 
 [labels.pl.model.mileage_point]
-name = "Punkt"
+name = "Punkt GPS"
+plural = "Punkty GPS"
 description = "Jedna zapisana pozycja przejazdu; zapisana raz, nigdy nie zmieniana"
 
 [labels.pl.model.mileage_point.field.trip]
 label = "Przejazd"
-description = "Przejazd, do którego należy punkt (jego identyfikator serwera)"
+description = "Przejazd, do którego należy punkt (jego identyfikator na serwerze)"
 
 [labels.pl.model.mileage_point.field.seq]
 label = "Nr kolejny"
 description = "Pozycja punktu w przejeździe, liczona przez urządzenie; unikalna w przejeździe"
 
 [labels.pl.model.mileage_point.field.recorded_at]
-label = "Zapisano"
+label = "Czas zapisu"
 description = "Kiedy telefon zapisał pozycję"
 
 [labels.pl.model.mileage_point.field.lat]
@@ -186,10 +188,10 @@ label = "Przejazd"
 label = "Weryfikacja"
 
 [labels.pl.model.mileage_trip.section.discard]
-label = "Odrzucenie"
+label = "Anulowanie"
 
 [labels.pl.model.mileage_trip.section.recorded_by_the_app]
 label = "Zapisane przez aplikację"
 
 [labels.pl.model.mileage_trip.filter.to_review]
-label = "Do sprawdzenia"
+label = "Do weryfikacji"

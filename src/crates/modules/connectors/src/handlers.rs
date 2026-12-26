@@ -1,7 +1,7 @@
 //! Handlers: what each command does, over the shared runtime.
 
 use obop_commands::query::Query;
-use obop_commands::{Dispatcher, Store, Value};
+use obop_commands::{Dispatcher, PrincipalKind, Store, Value, mode_for};
 use obop_connectors::Runtime;
 use obop_connectors::catalog::Provider;
 use obop_connectors::model::*;
@@ -9,7 +9,7 @@ use obop_connectors::policy::{Policy, Why};
 use obop_connectors::util::{bool_of, iso, now, str_of};
 use obop_registry::Module;
 use obop_storage::Fields;
-use obop_types::DataClass;
+use obop_types::{DataClass, MaskMode};
 use serde_json::{Map, Value as J, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -74,7 +74,12 @@ fn virtual_model(d: &Dispatcher, m: &Module, model: &'static str, rows: Rows) {
 }
 
 fn provider_fields(rt: &Runtime, p: &Provider) -> Fields {
-    let pp = provider_policy(&*rt.backend, p.id).unwrap_or_default();
+    let own = provider_policy(&*rt.backend, p.id);
+    // The assistant asks its service until an administrator says otherwise (D117).
+    let asked = own.is_none()
+        && p.engine == obop_connectors::Engine::AiModel
+        && rt.assistant().is_some_and(|s| s.on);
+    let pp = own.unwrap_or_default();
     let j = |v: J| v;
     let mut f = Fields::new();
     let mut put = |k: &str, v: J| {
@@ -102,7 +107,7 @@ fn provider_fields(rt: &Runtime, p: &Provider) -> Fields {
         "oauth_scopes",
         j(p.oauth.as_ref().map_or("", |o| o.scopes).into()),
     );
-    put("enabled", j(pp.enabled.into()));
+    put("enabled", j((pp.enabled || asked).into()));
     put("users_may_use", j(pp.users_may_use.into()));
     put("dpa_recorded", j(pp.dpa_recorded.into()));
     if !pp.legal_basis.is_empty() {
@@ -126,6 +131,8 @@ fn instance_fields(rt: &Runtime) -> Result<Fields, String> {
         "default_retention_days".into(),
         p.default_retention_days.into(),
     );
+    // Not a setting of the instance: the server was started with it (D117).
+    f.insert("outbound".into(), rt.egress.outbound().as_str().into());
     Ok(f)
 }
 
@@ -163,6 +170,7 @@ fn precheck_connect(rt: &Runtime, c: &Connection, p: &Provider) -> Result<(), St
     if p.engine == obop_connectors::Engine::None {
         return Err(format!("{} is a definition only; nothing runs yet", p.name));
     }
+    rt.egress.may_call(p).map_err(|r| r.to_string())?;
     let pp = provider_policy(&*rt.backend, p.id).filter(|x| x.enabled);
     let Some(pp) = pp else {
         return Err(format!(
@@ -213,6 +221,11 @@ fn precheck_connect(rt: &Runtime, c: &Connection, p: &Provider) -> Result<(), St
                 uncovered.join(", ")
             ));
         }
+        return Ok(());
+    }
+    // A place for uploaded files (D113) takes no record fields: what goes there is decided by
+    // choosing it under File storage.
+    if p.engine == obop_connectors::Engine::Storage {
         return Ok(());
     }
     let models: Vec<&String> = c
@@ -513,10 +526,34 @@ fn render(rt: &Runtime, input: &Value) -> Result<Value, String> {
             .map_err(|_| format!("you may not read that {model} record"))?;
         r.value.to_json().as_object().cloned().into_iter().collect()
     };
-    let (plan, out) = rt
+    let (plan, mut out) = rt
         .egress
         .preview(&conn, &provider, model, &rows)
         .map_err(|r| r.to_string())?;
+    // The record was read as a person reads it, to show what would be sent, and the policy is the
+    // caller's or a connection's. An agent is shown no more here than of the record itself (D40):
+    // a field it is denied is left out, and one it is shown masked stands only as a treatment made
+    // it, never as it is.
+    if a.agent {
+        for row in &mut out {
+            for f in &plan.fields {
+                match mode_for(PrincipalKind::Agent, f.class, f.personal) {
+                    MaskMode::Allow => {}
+                    MaskMode::Deny => {
+                        row.remove(&f.name);
+                    }
+                    MaskMode::Mask | MaskMode::Redact => {
+                        if f.decision.treatment == obop_connectors::Treatment::Allow
+                            && let Some(v) = row.get_mut(&f.name)
+                            && !v.is_null()
+                        {
+                            *v = J::from("[masked]");
+                        }
+                    }
+                }
+            }
+        }
+    }
     let table: Vec<J> = plan
         .fields
         .iter()

@@ -73,6 +73,48 @@
   font-size: var(--text-2xl);
   margin-block-end: 0.2rem;
 }
+/* The first claim, where the claims beside the form are not drawn (a phone, below). */
+.auth-free {
+  display: none;
+  margin-block-end: 0.2rem;
+  font-weight: var(--weight-medium);
+}
+/* The terms and the privacy notice, in the middle of a sentence: seen to be links (WCAG 1.4.1). */
+.auth .hint a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* "Continue with Google": a link that looks like the other buttons, as wide as the form. */
+.auth a.btn,
+.auth a.btn:hover {
+  text-decoration: none;
+}
+.google-btn {
+  inline-size: 100%;
+}
+.auth-wait {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.google-mark {
+  flex: none;
+}
+/* "or" between the Google button and the form, a rule on each side. */
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-subtle);
+  font-size: var(--text-sm);
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px solid var(--border);
+}
 
 /* ---------- Instances ---------- */
 .shell {
@@ -102,22 +144,33 @@
   margin-inline: auto;
   padding: var(--space-6) var(--space-5) var(--space-16);
 }
+/* As wide as its words, so the ring of a focus that a step puts there goes round them. */
 .p-head h2 {
+  inline-size: fit-content;
   font-size: var(--text-3xl);
   letter-spacing: -0.03em;
-  margin-block-end: 0.25rem;
+  margin-block-end: var(--space-2);
 }
+/* One line, like the row of an instance: the form under it is what a person with none came for, and
+   its first field stays in view. */
 .p-empty {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 0.35rem;
-  padding: var(--space-10) var(--space-5);
-  text-align: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+.p-empty .empty-art {
+  flex: none;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  margin: 0;
+  border-radius: var(--radius-lg);
 }
 .p-empty-title {
-  font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
+}
+.instances[hidden] {
+  display: none;
 }
 .instances {
   display: flex;
@@ -138,8 +191,18 @@
   align-items: center;
   gap: var(--space-4);
 }
+/* The link to the back office is drawn as a button: no underline, not even on hover. */
+.inst-main a.btn,
+.inst-main a.btn:hover {
+  text-decoration: none;
+}
+/* The text asks for room (14rem) before it grows, so that on a phone the buttons wrap under it
+   instead of squeezing it to a few letters a line. */
 .inst-text {
-  flex: 1;
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: 0.2rem;
   min-inline-size: 0;
 }
 .inst-title {
@@ -148,9 +211,8 @@
   align-items: center;
   gap: 0.6rem;
 }
-.inst-title strong {
+.inst-title h3 {
   font-size: var(--text-md);
-  font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
 }
 .inst-text .hint a {
@@ -261,7 +323,8 @@
   .auth-brand {
     display: none;
   }
-  .auth-logo {
+  .auth-logo,
+  .auth-free {
     display: block;
   }
 }
@@ -286,6 +349,12 @@
   }
   .inst-main {
     flex-wrap: wrap;
+  }
+  /* Logo, language, Security and Sign out do not fit in one row of a phone: the page scrolled
+     sideways. The second row ends where the first one does. */
+  .p-top {
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 }
 
@@ -319,10 +388,14 @@
   align-items: flex-start;
   gap: var(--space-3);
 }
+/* Three cards side by side from a tablet on: 13rem is what its width leaves each of them. */
 .plan-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
   gap: var(--space-3);
+}
+.plan-picker > .hint {
+  margin-block-start: var(--space-3);
 }
 .plan-card {
   position: relative;
@@ -366,6 +439,50 @@
     color: Highlight;
   }
 }
+/* The dialog in which a plan is chosen for a free trial. */
+.trial-upgrade {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* The end of an account: its entry below the two-factor settings, and the dialog that asks. */
+.account-end-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block-start: var(--space-6);
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--border);
+}
+.account-end-entry h3,
+.account-end-entry p {
+  margin: 0;
+}
+.account-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.account-end p,
+.account-end ul {
+  margin: 0;
+}
+.account-end ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-inline-start: var(--space-5);
+}
+.account-end li {
+  overflow-wrap: anywhere;
+}
+.account-end .google-btn {
+  inline-size: auto;
+}
+/* The trial said alone, where there is no plan to choose: a card that is not a control. */
+.plan-card.trial-alone {
+  cursor: auto;
+}
 .plan-card input {
   position: absolute;
   opacity: 0;
@@ -394,9 +511,17 @@
 .autonomy-title {
   font-weight: var(--weight-semibold);
 }
+/* The accent of text and not of fills: beside the darker one a browser draws the rest of the track
+   white in the dark theme, which then looks like the chosen part. High enough for a finger. */
 .autonomy-range {
   inline-size: 100%;
-  accent-color: var(--accent-fill);
+  block-size: 1.5rem;
+  accent-color: var(--accent-ink);
+}
+@media (pointer: coarse) {
+  .autonomy-range {
+    block-size: 2.75rem;
+  }
 }
 .autonomy-range:focus-visible {
   outline: 2px solid var(--focus);

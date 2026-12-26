@@ -7,7 +7,7 @@ Written 2026-10-24. Nothing here contains secrets; secrets are listed by name an
 
 obop is an open-source, Odoo-class business platform (Rust backend, Vite+ and pnpm frontend). Product: sign up, get your own instance, install modules (marketplace, upload, builder), everything reachable by UI, REST, MCP and CLI with permissions, masking and approvals. Live: `https://obop.dev` (site + sign-up) served by the control plane `obop-platform.sliplane.app`.
 
-Repo: `https://github.com/SpaceCorps/obop`. Branches: `main` (work) and `deploy` (what Sliplane builds; always push the same commit to both).
+Repo: `https://github.com/SpaceCorps/obop`. Branch: `main`. (`deploy` is what Sliplane built until the autumn of 2026; obop.dev no longer reads it.)
 
 ## 2. New laptop setup
 
@@ -47,15 +47,11 @@ Known flakes (rerun alone before assuming a regression): `obop-community` multi-
 
 ## 5. Deploying the platform (control plane, site, sign-up)
 
-```bash
-git push origin main main:deploy
-source ~/.zshrc     # for SLIPLANE_API_KEY
-sliplane services deploy --project-id project_2x9d8q51m9lt --service-id service_tvbw6ovb644e -a spacecorps
-```
-
-Sliplane builds the `deploy` branch with the root `Dockerfile` (about 20 minutes). Check `sliplane services get ...` for `status: live`, then `curl -s -o /dev/null -w '%{http_code}' https://obop-platform.sliplane.app/openapi.json` and a page that only exists in the new build. The control plane has no `/api/health`; use `/`, `/status` or `/openapi.json`.
+See [DEPLOY.md](DEPLOY.md), "Putting it on obop.dev (Sliplane)" and "The daily posts go live by themselves". The control plane has no `/api/health`; use `/readyz`.
 
 Customer instances are separate Sliplane services (`obop-<slug>`) created by the control plane, each with its own Postgres database in the shared cell (`obop-postgres.internal`). They do **not** update when the platform is redeployed: recreate them or use `obop platform upgrade-instances --image TAG [--only SLUG] [--dry-run]` (never run against live Sliplane yet; try one instance first). Whether Sliplane can switch a repository-built service to an image is unverified.
+
+With D114 to D119 (PROPOSED, tried against stand-ins only): the control plane's Sliplane key needs `secrets:read`; nothing pages anyone until the operator loads `src/deploy/control-plane.rules.yml` into a monitoring system (a scraper from outside needs `OBOP_METRICS_TOKEN`) or sets `OBOP_PLATFORM_ALERT_URL` (no replacement for the rules: it cannot say that the control plane is down); after the first start, look in the log for a service named like an instance that belongs to none; an `eu_only` instance needs `OBOP_AI_EU=1` for its assistant; and after a rollback to an image from before D118, check the assistant's autonomy level, which the old image reads from its old place.
 
 ## 6. Releases
 

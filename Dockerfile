@@ -43,6 +43,11 @@ COPY src/design ./design
 COPY docs/MODULES.md /docs/MODULES.md
 # The website reports the core version, which is the workspace version in Cargo.toml (D55).
 COPY src/Cargo.toml ./Cargo.toml
+# The website built into the image names no forum: a control plane runs without one unless it is
+# started with OBOP_COMMUNITY on, and then the image is built with --build-arg OBOP_SITE_FORUM=1 (the
+# sitemap index and robots.txt then name /community/sitemap.xml). docs/DEPLOY.md "The free trial".
+ARG OBOP_SITE_FORUM=0
+ENV OBOP_SITE_FORUM=${OBOP_SITE_FORUM}
 RUN corepack prepare pnpm@12.6.0 --activate \
  && pnpm install --frozen-lockfile --filter '!@obop/mileage-app' --filter '!@obop/host-app' --filter '!@obop/ui-native' --filter '!@obop/storybook' \
  && OBOP_ADMIN_BASE=/admin/ pnpm --filter @obop/backoffice exec vp build \
@@ -52,10 +57,11 @@ RUN corepack prepare pnpm@12.6.0 --activate \
 
 FROM debian:stable-slim AS cli
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
-# The Sliplane CLI (SpaceCorps/Sliplane-Cli v1.0.0, linux x86_64), pinned by checksum.
-RUN curl -fsSL -o /tmp/sl.tgz https://github.com/SpaceCorps/Sliplane-Cli/releases/download/v1.0.0/sliplane-v1.0.0-x86_64-unknown-linux-musl.tar.gz \
- && echo "cf63711036544a7d3232b96a2e0eba96645e9bb78260fbb0245daeac04df0999  /tmp/sl.tgz" | sha256sum -c - \
- && tar -xzf /tmp/sl.tgz -C /tmp && mv /tmp/sliplane-v1.0.0-x86_64-unknown-linux-musl/sliplane /usr/local/bin/sliplane
+# The Sliplane CLI (SpaceCorps/Sliplane-Cli v1.4.0, linux x86_64), pinned by checksum. 1.3.0 is the
+# first that reads an instance's secrets from a file and not from its command line (D117).
+RUN curl -fsSL -o /tmp/sl.tgz https://github.com/SpaceCorps/Sliplane-Cli/releases/download/v1.4.0/sliplane-v1.4.0-x86_64-unknown-linux-musl.tar.gz \
+ && echo "c83b7a144dfc64682ff525146e5096eb2f88ee3107a3967dd6ec1b80d128b1b0  /tmp/sl.tgz" | sha256sum -c - \
+ && tar -xzf /tmp/sl.tgz -C /tmp && mv /tmp/sliplane-v1.4.0-x86_64-unknown-linux-musl/sliplane /usr/local/bin/sliplane
 
 FROM debian:stable-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*

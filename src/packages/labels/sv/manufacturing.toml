@@ -1,41 +1,41 @@
 [labels.sv.module]
 name = "Tillverkning"
-description = "Stycklistor och tillverkningsorder med flödet utkast, bekräftad, pågår och klar. En order listar komponenterna den förbrukar; när ordern avslutas skapas de lagerrörelser som tar komponenterna ur lager på produktionsplatsen och lägger in den färdiga produkten där. Klara och avbrutna order är låsta."
+description = "Stycklistor och tillverkningsorder med flödet utkast, bekräftad, pågår och klar. En order listar komponenterna den förbrukar; när ordern slutförs skapas de lagerrörelser som tar komponenterna ur lager på tillverkningsplatsen och lägger in den färdiga produkten där. Klara och annullerade order är låsta."
 summary = "Stycklistor och tillverkningsorder med flödet utkast, bekräftad, pågår och klar."
 
 [labels.sv.model.manufacturing_bom]
 name = "Stycklista"
 plural = "Stycklistor"
-description = "Ett recept: komponenterna som behövs för att tillverka en produkt"
+description = "De komponenter som behövs för att tillverka en produkt"
 
 [labels.sv.model.manufacturing_bom.field.product_id]
 label = "Produkt"
-description = "Färdigprodukten som receptet tillverkar"
+description = "Den färdiga produkt som stycklistan ger"
 
 [labels.sv.model.manufacturing_bom.field.name]
 label = "Namn"
-description = "Receptets namn, till exempel Standardmontering"
+description = "Stycklistans namn, till exempel Standardmontering"
 
 [labels.sv.model.manufacturing_bom.field.quantity]
-label = "Antal"
-description = "Antal enheter färdigprodukt som en tillverkningsomgång ger"
+label = "Antal per omgång"
+description = "Antal färdiga produkter som en tillverkningsomgång ger"
 
 [labels.sv.model.manufacturing_bom.field.instructions]
 label = "Instruktioner"
-description = "Monteringsanvisningar för verkstadsgolvet"
+description = "Monteringsanvisningar för verkstaden"
 
 [labels.sv.model.manufacturing_bom.field.active]
 label = "Aktiv"
-description = "Om receptet kan användas för nya order"
+description = "Om stycklistan kan användas för nya order"
 
 [labels.sv.model.manufacturing_bom_line]
-name = "Stycklisterad"
+name = "Komponent"
 plural = "Komponenter"
 description = "En komponent i en stycklista"
 
 [labels.sv.model.manufacturing_bom_line.field.bom_id]
 label = "Stycklista"
-description = "Receptet som komponenten tillhör"
+description = "Stycklistan som komponenten tillhör"
 
 [labels.sv.model.manufacturing_bom_line.field.component_id]
 label = "Komponent"
@@ -48,34 +48,34 @@ description = "Antal enheter av komponenten som används per omgång"
 [labels.sv.model.manufacturing_order]
 name = "Tillverkningsorder"
 plural = "Tillverkningsorder"
-description = "En instruktion att tillverka ett antal av en produkt"
+description = "Ett uppdrag att tillverka ett visst antal av en produkt"
 
 [labels.sv.model.manufacturing_order.guard]
-message = "En klar eller avbruten tillverkningsorder kan inte ändras."
+message = "En klar eller annullerad tillverkningsorder kan inte ändras."
 
 [labels.sv.model.manufacturing_order.field.number]
 label = "Nummer"
-description = "Ordernummer som MO-00042, tilldelas när ordern skapas"
+description = "Ordernummer, till exempel MO-00042; tilldelas när ordern skapas"
 
 [labels.sv.model.manufacturing_order.field.bom_id]
 label = "Stycklista"
-description = "Receptet som ska följas"
+description = "Stycklistan som ska följas"
 
 [labels.sv.model.manufacturing_order.field.quantity]
 label = "Antal"
-description = "Antal enheter färdigprodukt som ska tillverkas"
+description = "Antal färdiga produkter som ska tillverkas"
 
 [labels.sv.model.manufacturing_order.field.planned_on]
-label = "Planerat datum"
+label = "Planerad start"
 description = "Datum då tillverkningen ska starta (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.manufacturing_order.field.deadline]
-label = "Tidsfrist"
+label = "Deadline"
 description = "Datum då varorna behövs (ÅÅÅÅ-MM-DD)"
 
 [labels.sv.model.manufacturing_order.field.responsible]
 label = "Ansvarig"
-description = "Namn på personen som leder omgången"
+description = "Namn på den som ansvarar för tillverkningen"
 
 [labels.sv.model.manufacturing_order.field.state]
 label = "Status"
@@ -90,50 +90,50 @@ cancelled = "Annullerad"
 
 [labels.sv.model.manufacturing_order.action.confirm]
 label = "Bekräfta"
-description = "Bekräfta en order i utkast så att tillverkningen kan planeras; den behöver den färdiga produkten, en produktionsplats och minst en komponentrad"
+description = "Bekräfta ett orderutkast så att tillverkningen kan planeras; ordern behöver den färdiga produkten, en tillverkningsplats och minst en komponentrad"
 done = "Ordern bekräftad"
 
 [labels.sv.model.manufacturing_order.action.confirm.assert.has_product]
-message = "Välj den färdiga produkten först: när ordern slutförs läggs den i lager på produktionsplatsen"
+message = "Välj den färdiga produkten först: när ordern slutförs läggs den i lager på tillverkningsplatsen"
 
 [labels.sv.model.manufacturing_order.action.confirm.assert.has_location]
-message = "Välj produktionsplatsen först: när ordern slutförs tas komponenterna ut och produkten läggs in där"
+message = "Välj tillverkningsplatsen först: när ordern slutförs tas komponenterna ut och produkten läggs in där"
 
 [labels.sv.model.manufacturing_order.action.confirm.assert.has_components]
-message = "Lägg till komponenterna först: en order utan komponenter flyttar inget lager när den slutförs"
+message = "Lägg till komponenterna först: en order utan komponenter skapar inga lagerrörelser när den slutförs"
 
 [labels.sv.model.manufacturing_order.action.start]
 label = "Starta"
 description = "Starta tillverkningen av en bekräftad order"
-done = "Produktionen startad"
+done = "Tillverkningen startad"
 
 [labels.sv.model.manufacturing_order.action.finish]
-label = "Avsluta"
-description = "Markera tillverkningen som avslutad: med en produktionsplats skapas en lagerrörelse i utkast per komponent som tar den därifrån och en som lägger in den färdiga produkten där, med ordernumret som ursprung, för lagret att validera (kräver gruppen inventory.user)"
-confirm = "Markera produktionen som klar? Lagerförflyttningar tar ut komponenterna och lägger in den färdiga produkten på produktionsplatsen. En klar order kan inte längre ändras."
-done = "Produktionen klar"
+label = "Slutför"
+description = "Markera tillverkningen som klar: med en tillverkningsplats skapas ett utkast till lagerrörelse per komponent som tar den därifrån och ett som lägger in den färdiga produkten där, med ordernumret som källdokument; lagret bekräftar dem (kräver gruppen inventory.user)"
+confirm = "Markera tillverkningen som klar? Lagerrörelser tar ut komponenterna och lägger in den färdiga produkten på tillverkningsplatsen. En klar order kan inte längre ändras."
+done = "Tillverkningen klar"
 
 [labels.sv.model.manufacturing_order.action.cancel]
 label = "Annullera"
 description = "Annullera en order som inte har bekräftats"
-confirm = "Avbryta den här ordern?"
-done = "Ordern avbruten"
+confirm = "Annullera den här ordern?"
+done = "Ordern annullerad"
 
 [labels.sv.model.manufacturing_order.field.product_id]
 label = "Produkt"
 description = "Den färdiga produkt som tillverkas; hämtas från stycklistan när den inte anges"
 
 [labels.sv.model.manufacturing_order.field.location_id]
-label = "Produktionsplats"
-description = "Produktionsplatsen: när ordern avslutas skapas de lagerrörelser som tar komponenterna härifrån och lägger den färdiga produkten här; tomt skapar inga rörelser"
+label = "Tillverkningsplats"
+description = "Tillverkningsplatsen: när ordern slutförs skapas de lagerrörelser som tar komponenterna härifrån och lägger den färdiga produkten här; tomt skapar inga rörelser"
 
 [labels.sv.model.manufacturing_order_line]
-name = "Orderkomponent"
-plural = "Orderkomponenter"
+name = "Komponent"
+plural = "Komponenter"
 description = "En komponent som en tillverkningsorder förbrukar, med antalet för hela ordern"
 
 [labels.sv.model.manufacturing_order_line.guard]
-message = "Komponenterna i en klar eller avbruten tillverkningsorder kan inte ändras."
+message = "Komponenterna i en klar eller annullerad tillverkningsorder kan inte ändras."
 
 [labels.sv.model.manufacturing_order_line.field.order_id]
 label = "Tillverkningsorder"

@@ -31,11 +31,24 @@ fn person(name: &'static str, desc: &'static str, g: &'static str) -> F {
 /// The provider of a setting or a connection: one of the catalogue ids, so every surface offers
 /// the catalogue to pick from (GitHub issue 108) and stores the id, as before.
 fn provider(desc: &'static str, g: &'static str) -> F {
-    let ids: Vec<&'static str> = obop_connectors::catalog::providers()
+    sel(
+        "provider",
+        desc,
+        g,
+        &ids(&obop_connectors::catalog::providers()),
+    )
+}
+fn ids(providers: &[obop_connectors::catalog::Provider]) -> Vec<&'static str> {
+    providers.iter().map(|p| p.id).collect()
+}
+/// The providers a connection can be made to: all but the assistant's model service, which the
+/// server's settings name (D117).
+fn connectable(providers: &[obop_connectors::catalog::Provider]) -> Vec<&'static str> {
+    providers
         .iter()
+        .filter(|p| p.engine != obop_connectors::Engine::AiModel)
         .map(|p| p.id)
-        .collect();
-    sel("provider", desc, g, &ids)
+        .collect()
 }
 fn class(name: &'static str, desc: &'static str, c: DataClass, g: &'static str) -> F {
     F::new(name, desc, c, false, g).kind(FieldKind::LongText)
@@ -50,7 +63,7 @@ pub const CATEGORIES: [&str; 6] = [
     "automation",
 ];
 pub const MATURITY: [&str; 3] = ["working", "generic_adapter", "definition_only"];
-pub const ENGINES: [&str; 8] = [
+pub const ENGINES: [&str; 10] = [
     "webhook_out",
     "webhook_in",
     "rest_pull",
@@ -58,6 +71,8 @@ pub const ENGINES: [&str; 8] = [
     "browse",
     "mail",
     "native",
+    "storage",
+    "ai_model",
     "none",
 ];
 pub const AUTH_KINDS: [&str; 8] = [
@@ -149,7 +164,13 @@ pub fn models() -> Vec<ModelDef> {
             access: None,
             fields: vec![
                 t("name", "A name that tells you what the connection is for", USER).required(),
-                provider("Id of the provider from the catalogue", USER).required(),
+                sel(
+                    "provider",
+                    "Id of the provider from the catalogue",
+                    USER,
+                    &connectable(&obop_connectors::catalog::providers()),
+                )
+                .required(),
                 sel("owner_scope", "Whether the connection belongs to the instance or to one person", USER, &["instance", "user"]).required(),
                 person("owner_user", "The person who owns the connection", USER),
                 t("owner_groups", "Permission groups the owner held when the connection was last changed", ADMIN),
@@ -247,8 +268,8 @@ pub fn models() -> Vec<ModelDef> {
             write_group: ADMIN,
             access: None,
             fields: vec![
-                F::new("connection", "The connection the flow belongs to", NoClass, false, USER).reference("connection").required(),
-                person("owner_user", "Owner of the connection", USER),
+                F::new("connection", "The connection the flow belongs to; empty for a question to the AI model service, which has none", NoClass, false, USER).reference("connection"),
+                person("owner_user", "Owner of the connection, or the person whose question went to the AI model service", USER),
                 t("at", "When it happened", USER),
                 sel("direction", "Whether data went out or came in", USER, &["outbound", "inbound"]),
                 t("model", "The model the records belong to", USER),
@@ -307,6 +328,13 @@ pub fn models() -> Vec<ModelDef> {
                 flag("require_dpa", "Personal data, even pseudonymised, only goes to providers whose agreement is recorded", ADMIN),
                 t("host_allowlist", "Hosts connections may reach, comma separated; empty means no extra restriction", ADMIN),
                 num("default_retention_days", "Retention for logs of connections that no longer exist", ADMIN),
+                sel(
+                    "outbound",
+                    "Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial",
+                    ADMIN,
+                    &["on", "trial", "off"],
+                )
+                .readonly(),
                 long("result", "Output of the last command (checklist, purge); never stored", ADMIN),
             ],
             commands: vec![
@@ -345,12 +373,14 @@ fn person_free(name: &'static str, desc: &'static str, g: &'static str) -> F {
 /// Let the provider fields offer the providers `providers` (the runtime's): the catalogue in a
 /// server, the catalogue and a stand-in in a test that runs one (GitHub issue 108).
 pub fn offer_providers(m: &mut Module, providers: &[obop_connectors::catalog::Provider]) {
-    let ids: Vec<&'static str> = providers.iter().map(|p| p.id).collect();
     for model in m.models.iter_mut() {
-        if model.name == "provider_policy" || model.name == "connection" {
-            for f in model.fields.iter_mut().filter(|f| f.name == "provider") {
-                *f = f.clone().select(&ids);
-            }
+        let offered = match model.name {
+            "provider_policy" => ids(providers),
+            "connection" => connectable(providers),
+            _ => continue,
+        };
+        for f in model.fields.iter_mut().filter(|f| f.name == "provider") {
+            *f = f.clone().select(&offered);
         }
     }
 }

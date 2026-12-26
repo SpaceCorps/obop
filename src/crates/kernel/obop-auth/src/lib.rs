@@ -15,6 +15,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod account;
 mod admin;
+mod erase;
+mod external;
 mod mfa;
 mod oauth;
 pub mod oidc;
@@ -22,10 +24,12 @@ mod passkey;
 pub mod seal;
 pub mod service;
 mod setup;
+mod source_limit;
 pub use obop_auth_protocols::{totp, webauthn};
 
 pub use account::{MIN_PASSWORD_CHARS, suggest_temporary_password};
 pub use admin::{ImportOutcome, ImportRow, clean_groups};
+pub use external::{EXTERNAL_TABLE, ExternalError};
 pub use mfa::{AuthConfig, EVENT_TABLE};
 pub use passkey::{CHALLENGE_SECS, MAX_PASSKEYS, PASSKEY_TABLE, ceremony_site_ok};
 pub use setup::{
@@ -39,6 +43,11 @@ const LOCKOUT: Duration = Duration::from_secs(60);
 pub struct Auth {
     backend: Arc<dyn Backend>,
     hasher: Argon2<'static>,
+    /// The hash a sign-in for a name without a password is checked against, made once, so that
+    /// such a check costs what a real one does and no more.
+    dummy_hash: std::sync::OnceLock<String>,
+    /// The password checks this process is running for the sign-in routes (`source_limit`).
+    checks: source_limit::Gate,
     config: AuthConfig,
     fake_now: AtomicU64,
     /// The authority Microsoft sign-in trusts: `None` is Microsoft's own (D91); a loopback
@@ -91,6 +100,20 @@ pub(crate) fn bump_epoch(patch: &mut Fields, now: u64) {
     patch.insert("epoch_at".into(), J::from(now));
 }
 
+/// The names an account may have: letters, digits and `. _ - @`, as the sign-up of a person with
+/// a password and the sign-in with an outside identity both make them.
+pub fn account_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-@".contains(c))
+}
+
+/// Whether the store refused an insert because the record is there already.
+pub(crate) fn is_duplicate_error(e: &str) -> bool {
+    e.contains("duplicate") || e.contains("UNIQUE") || e.contains("unique")
+}
+
 fn str_list(v: &J) -> Vec<String> {
     v.as_array()
         .map(|a| {
@@ -111,6 +134,8 @@ impl Auth {
         Self {
             backend,
             hasher: Argon2::default(),
+            dummy_hash: std::sync::OnceLock::new(),
+            checks: source_limit::Gate::default(),
             config,
             fake_now: AtomicU64::new(0),
             oidc_authority: std::sync::RwLock::new(oidc::authority_from_env()),
@@ -154,11 +179,7 @@ impl Auth {
         groups: &[String],
     ) -> Result<(), String> {
         let name = username.trim().to_lowercase();
-        if name.is_empty()
-            || !name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "._-@".contains(c))
-        {
+        if !account_name_ok(&name) {
             return Err("username must be letters, digits or . _ - @".into());
         }
         if password.chars().count() < 12 {
@@ -171,7 +192,7 @@ impl Auth {
         );
         f.insert("groups".into(), json!(groups));
         self.backend.insert("auth_user", &name, &f).map_err(|e| {
-            if e.contains("duplicate") || e.contains("UNIQUE") || e.contains("unique") {
+            if is_duplicate_error(&e) {
                 format!("user {name} exists")
             } else {
                 e
@@ -469,7 +490,7 @@ impl Auth {
                 p.device = Some(device.to_string());
             }
             Some("agent") => {
-                p.id = format!("{owner}/agent");
+                p.id = format!("{owner}{}", obop_commands::AGENT_OF);
                 p.kind = PrincipalKind::Agent;
                 p.scopes = Some(str_list(&t["scopes"]).into_iter().collect());
             }
@@ -652,6 +673,15 @@ impl Authenticator for Auth {
         }
     }
 
+    fn login_step_from(
+        &self,
+        source: &str,
+        username: &str,
+        password: &str,
+    ) -> Result<LoginOutcome, String> {
+        self.login_step_limited(source, username, password)
+    }
+
     fn login_step(&self, username: &str, password: &str) -> Result<LoginOutcome, String> {
         self.login_step_impl(username, password)
     }
@@ -796,6 +826,10 @@ mod device_tests;
 #[cfg(test)]
 mod epoch_tests;
 #[cfg(test)]
+mod erase_tests;
+#[cfg(test)]
+mod external_tests;
+#[cfg(test)]
 mod lockout_tests;
 #[cfg(test)]
 mod mfa_tests;
@@ -809,6 +843,8 @@ mod service_tests;
 mod setup_tests;
 #[cfg(test)]
 mod signin_fault_tests;
+#[cfg(test)]
+mod source_limit_tests;
 
 #[cfg(test)]
 mod tests {

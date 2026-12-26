@@ -1,7 +1,7 @@
 # Snapshot of crates/modules/connectors/src/meta.rs (built-in).
 [module]
 id = "connectors"
-version = "0.2.3"
+version = "0.2.4"
 name = "Connectors"
 description = "Connect external systems and let people connect their own accounts, with the controls that support GDPR compliance built in."
 summary = "Connect other systems with a recorded legal basis, field allowlists, signed webhooks and OAuth."
@@ -56,6 +56,8 @@ options = [
   "browse",
   "mail",
   "native",
+  "storage",
+  "ai_model",
   "none",
 ]
 
@@ -208,6 +210,9 @@ options = [
   "docuseal",
   "github_webhook",
   "google_drive",
+  "s3_storage",
+  "microsoft_files",
+  "ai_model",
   "google_oauth",
   "microsoft_oauth",
   "postmark",
@@ -322,6 +327,8 @@ options = [
   "docuseal",
   "github_webhook",
   "google_drive",
+  "s3_storage",
+  "microsoft_files",
   "google_oauth",
   "microsoft_oauth",
   "postmark",
@@ -668,15 +675,14 @@ write_group = "connectors.admin"
 
 [[model.field]]
 name = "connection"
-description = "The connection the flow belongs to"
+description = "The connection the flow belongs to; empty for a question to the AI model service, which has none"
 class = "none"
 kind = "ref"
 to = "connection"
-required = true
 
 [[model.field]]
 name = "owner_user"
-description = "Owner of the connection"
+description = "Owner of the connection, or the person whose question went to the AI model service"
 class = "internal"
 personal_data = true
 
@@ -879,6 +885,13 @@ name = "default_retention_days"
 description = "Retention for logs of connections that no longer exist"
 class = "none"
 kind = "number"
+
+[[model.field]]
+name = "outbound"
+description = "Whether this instance may send mail, call webhooks and connect to other services; set by whoever runs the server, and off in a free trial"
+class = "none"
+kind = "select"
+options = ["on", "trial", "off"]
 
 [[model.field]]
 name = "result"

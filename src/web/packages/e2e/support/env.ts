@@ -43,9 +43,12 @@ export function fakeModelBinary(platform: NodeJS.Platform = process.platform): s
   return existsSync(bin) ? bin : null;
 }
 
-/** The core version under test: the workspace version in Cargo.toml (D55). */
+/**
+ * The core version under test: the workspace version in Cargo.toml (D55). A build that is told apart
+ * from others on the same machine carries build metadata ("0.2.4+name"), which no version compares by.
+ */
 const [coreMajor, coreMinor, corePatch] = (() => {
-  const m = /^version = "(\d+)\.(\d+)\.(\d+)"/m.exec(
+  const m = /^version = "(\d+)\.(\d+)\.(\d+)(?:\+[\w.-]+)?"/m.exec(
     readFileSync(resolve(workspace, "Cargo.toml"), "utf8"),
   );
   if (!m) throw new Error("no workspace version in Cargo.toml");
@@ -245,6 +248,59 @@ export const brand = {
 } as const;
 export const brandUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_BRAND_PORT}`;
 export const platformUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLATFORM_PORT}`;
+/** The control plane that offers the free trial and nothing to buy (OR-53). */
+export const trialUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
+/**
+ * The control plane that offers "Continue with Google" against a stand-in for Google
+ * (tests/google.spec.ts): the OAuth client it is given and the two servers. The stand-in is
+ * `support/google.ts`; the client id has the shape Google's has and the secret is a throwaway.
+ */
+export const google = {
+  clientId: "e2e-client-0001.apps.googleusercontent.com",
+  clientSecret: "e2e-google-client-secret-0001",
+} as const;
+export const googleUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
+export const googleIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
+/**
+ * The control plane that sells plans against a stand-in for Stripe (tests/pay.spec.ts, D114): the
+ * settings it is given and the two servers. The stand-in is `support/stripe.ts`; the values have the
+ * shape of Stripe's test mode and are throwaways.
+ */
+export const stripe = {
+  secretKey: "sk_test_e2e",
+  webhookSecret: "whsec_e2e",
+  prices: { solo: "price_e2e_solo", team: "price_e2e_team", business: "price_e2e_business" },
+} as const;
+export const payUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PAY_PORT}`;
+export const stripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
+/**
+ * The control plane that offers the free trial beside plans that can be bought
+ * (tests/trial-plan.spec.ts, D115), and the stand-in for Stripe of its own that it asks.
+ */
+export const plansUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_PORT}`;
+export const plansStripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_STRIPE_PORT}`;
+/**
+ * The control plane that is paid through Stripe and buys the AI keys of its instances from an
+ * llmproxy (tests/paid.spec.ts, D110), and what the operator would have set up for it: Stripe's keys
+ * and its three monthly prices, and the master key of the proxy. The stand-ins are
+ * `support/paid-stripe.ts` and `support/llmproxy.ts`. Every value is made up; the key and the secret have
+ * the prefixes of Stripe's test mode, which is what the control plane reads the mode from.
+ */
+export const paidStripe = {
+  secretKey: "sk_test_e2e_stand_in",
+  webhookSecret: "whsec_e2e_stand_in",
+  currency: "eur",
+  /** In cents, as Stripe counts. */
+  prices: {
+    solo: { id: "price_e2eSolo", name: "obop Solo", amount: 1900 },
+    team: { id: "price_e2eTeam", name: "obop Team", amount: 4900 },
+    business: { id: "price_e2eBusiness", name: "obop Business", amount: 12900 },
+  },
+} as const;
+export const llmProxy = { masterKey: "e2e-llmproxy-master-key" } as const;
+export const paidUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PAID_PORT}`;
+export const paidStripeUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_PAID_STRIPE_PORT}`;
+export const llmProxyUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_LLMPROXY_PORT}`;
 /** A small marketplace the specs fill (D63): packages the app instance can update to. */
 export const marketUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_MARKET_PORT}`;
 export const marketDir = () => join(process.env.OBOP_E2E_DIR ?? "", "market");

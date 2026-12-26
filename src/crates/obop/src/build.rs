@@ -44,6 +44,11 @@ pub(crate) fn module_login_from_env() -> Option<String> {
 /// nowhere else.
 const OPTIONAL_MODULES_ENV: &str = "OBOP_OPTIONAL_MODULES";
 
+/// What a customer's module is told to do when a name of it is one of obop's own: a new version of
+/// obop can bring a module, as 0.2.4 brought `ai` and `files`. Only a build of the version before
+/// has both the old name and a new one side by side, which is what copying the records needs.
+const TAKEN_REMEDY: &str = "stay on the version of obop you came from until your module has a name of its own and its records are copied (docs/CUSTOMER-BUILDS.md, \"When obop takes a name of yours\")";
+
 /// A compiled-in module and whether it is switched on only by name.
 #[derive(Clone)]
 struct Entry {
@@ -930,6 +935,45 @@ impl Build {
         Ok(())
     }
 
+    /// No module of this build, on or off, has the id or a model name of one of obop's own
+    /// modules or a name the program keeps. [`Build::register_native`] finds a clash too, but it
+    /// runs late: a start opens the module SQL pool before it, and `obop migrate` and `obop
+    /// modules sql provision` make no app at all, so without this they made the schema and ran the
+    /// steps of a module that no start would accept. Needs no database.
+    pub(crate) fn check_names(&self) -> Result<(), BuildError> {
+        if self.modules.is_empty() {
+            return Ok(());
+        }
+        let own = crate::app::own_modules();
+        let names: BTreeSet<&str> = own
+            .iter()
+            .flat_map(|m| m.models.iter().map(|x| x.name))
+            .chain(obop_registry::RESERVED_MODELS)
+            .chain(obop_registry::INTERNAL_TABLES)
+            .collect();
+        for e in &self.modules {
+            let m = e.module.module();
+            if m.meta.origin == Origin::FirstParty {
+                // `register_native` says why that is refused.
+                continue;
+            }
+            let why = if own.iter().any(|o| o.id == m.id) {
+                format!(
+                    "another module already has this id: it is a built-in module of this version of obop; {TAKEN_REMEDY}"
+                )
+            } else if let Some(x) = m.models.iter().find(|x| names.contains(x.name)) {
+                format!(
+                    "the model {} is already taken by another module or by the program: this version of obop has it; {TAKEN_REMEDY}",
+                    x.name
+                )
+            } else {
+                continue;
+            };
+            return Err(BuildError::new(format!("module {}: {why}", m.id)));
+        }
+        Ok(())
+    }
+
     /// The lines of `--version` after the first one. A stock build has none, so its output is what
     /// it always was. A customer build names itself, the native API of this obop, and each module
     /// with its version, origin, author and licence.
@@ -998,6 +1042,7 @@ impl Build {
         jobs: &StoreSource,
     ) -> Result<Registered, BuildError> {
         self.check()?;
+        self.check_names()?;
         let built_in: Vec<String> = modules.iter().map(|m| m.id.clone()).collect();
         let on_ids = self.switched_on(&built_in)?;
         let d: &Arc<Dispatcher> = &ctx.dispatcher;

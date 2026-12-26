@@ -1,7 +1,7 @@
 [labels.fr.module]
 name = "Achats"
-description = "Fournisseurs, commandes d’achat et lignes de commande avec un flux brouillon, envoyée, confirmée, reçue et annulée. Une commande a un numéro issu d’une série, son total est la somme de ses lignes, et la réception des marchandises crée un mouvement de stock en brouillon par ligne à l’emplacement de réception (l’entrepôt les valide)."
-summary = "Fournisseurs, commandes d’achat et lignes de commande avec un flux brouillon, envoyée, confirmée, reçue."
+description = "Fournisseurs, commandes fournisseurs et lignes de commande, avec les statuts brouillon, envoyée, confirmée, reçue et annulée. Une commande a un numéro tiré d’une série, son total est la somme de ses lignes, et la réception des marchandises crée, pour chaque ligne, un mouvement de stock en brouillon à l’emplacement de réception (l’entrepôt les valide)."
+summary = "Fournisseurs, commandes fournisseurs et lignes de commande, du brouillon à la réception."
 
 [labels.fr.model.purchase_vendor]
 name = "Fournisseur"
@@ -9,11 +9,11 @@ plural = "Fournisseurs"
 description = "Les conditions d’achat d’un contact chez qui vous achetez"
 
 [labels.fr.model.purchase_vendor.field.party_id]
-label = "Tiers"
-description = "La fiche contact du fournisseur"
+label = "Contact"
+description = "L’enregistrement de contact du fournisseur"
 
 [labels.fr.model.purchase_vendor.field.vendor_reference]
-label = "Référence fournisseur"
+label = "Notre numéro de client"
 description = "Votre numéro de client chez ce fournisseur"
 
 [labels.fr.model.purchase_vendor.field.payment_terms_days]
@@ -33,28 +33,28 @@ label = "Actif"
 description = "Indique si vous achetez toujours chez ce fournisseur"
 
 [labels.fr.model.purchase_order]
-name = "Commande"
-plural = "Commandes d’achat"
+name = "Commande fournisseur"
+plural = "Commandes fournisseurs"
 description = "Une demande faite à un fournisseur de livrer des biens ou des services"
 
 [labels.fr.model.purchase_order.guard]
 message = "Une commande reçue ou annulée ne peut pas être modifiée, sauf ses notes."
 
 [labels.fr.model.purchase_order.field.reference]
-label = "Référence fournisseur"
+label = "Devis / référence du fournisseur"
 description = "Numéro de devis ou de référence du fournisseur pour cette commande, le cas échéant"
 
 [labels.fr.model.purchase_order.field.vendor_id]
 label = "Fournisseur"
-description = "Le fournisseur auprès duquel on commande"
+description = "Le fournisseur auprès duquel la commande est passée"
 
 [labels.fr.model.purchase_order.field.ordered_on]
-label = "Commandé le"
-description = "Date à laquelle la commande a été passée (YYYY-MM-DD)"
+label = "Date de commande"
+description = "Date à laquelle la commande a été passée (AAAA-MM-JJ)"
 
 [labels.fr.model.purchase_order.field.expected_on]
-label = "Prévu le"
-description = "Date à laquelle la marchandise est attendue (YYYY-MM-DD)"
+label = "Livraison prévue"
+description = "Date à laquelle la marchandise est attendue (AAAA-MM-JJ)"
 
 [labels.fr.model.purchase_order.field.currency]
 label = "Devise"
@@ -62,7 +62,7 @@ description = "Code de devise ISO 4217, par exemple EUR"
 
 [labels.fr.model.purchase_order.field.total]
 label = "Total"
-description = "Total de la commande : somme des montants des lignes (plus petite unité monétaire, par exemple en centimes)"
+description = "Total de la commande : somme des montants des lignes (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.purchase_order.field.notes]
 label = "Notes"
@@ -82,36 +82,36 @@ cancelled = "Annulée"
 [labels.fr.model.purchase_order.action.send]
 label = "Envoyer"
 description = "Envoie une commande en brouillon au fournisseur comme demande de prix"
-done = "Marqué comme envoyé"
+done = "Commande marquée comme envoyée"
 
 [labels.fr.model.purchase_order.action.confirm]
 label = "Confirmer"
 description = "Engage la commande auprès du fournisseur (responsable uniquement)"
-confirm = "Confirmer cette commande auprès du fournisseur ?"
+confirm = "Confirmer cette commande auprès du fournisseur ?"
 done = "Commande confirmée"
 
 [labels.fr.model.purchase_order.action.receive]
 label = "Réceptionner"
-description = "Enregistre l’arrivée des marchandises : un mouvement de stock en brouillon est créé par ligne, à valider par l’entrepôt (exige le groupe inventory.user)"
-confirm = "Réceptionner les marchandises ? Avec un emplacement de réception défini, un mouvement de stock brouillon est créé pour chaque ligne et l'entrepôt le valide ; la commande ne pourra plus être modifiée."
+description = "Enregistre l’arrivée des marchandises : pour chaque ligne, un mouvement de stock en brouillon est créé à l’emplacement de réception, à valider par l’entrepôt, pour la quantité reçue si elle est indiquée, sinon pour la quantité commandée ; les mouvements portent le numéro de la commande comme document d’origine (nécessite le groupe inventory.user)"
+confirm = "Réceptionner les marchandises ? Si un emplacement de réception est indiqué, un mouvement de stock en brouillon est créé pour chaque ligne, à valider par l’entrepôt. La commande ne pourra plus être modifiée."
 done = "Commande reçue"
 
 [labels.fr.model.purchase_order.action.cancel]
 label = "Annuler"
 description = "Annule une commande qui n’a pas encore été envoyée"
-confirm = "Annuler cette commande ?"
+confirm = "Annuler cette commande ?"
 done = "Commande annulée"
 
 [labels.fr.model.purchase_order_line]
-name = "Ligne de commande"
-plural = "Lignes de commande"
-description = "Un produit ou un service d’une commande d’achat"
+name = "Ligne de commande fournisseur"
+plural = "Lignes de commande fournisseur"
+description = "Un produit ou un service d’une commande fournisseur"
 
 [labels.fr.model.purchase_order_line.guard]
 message = "Les lignes d’une commande reçue ou annulée ne peuvent pas être modifiées."
 
 [labels.fr.model.purchase_order_line.field.order_id]
-label = "Commande"
+label = "Commande fournisseur"
 description = "La commande à laquelle appartient la ligne"
 
 [labels.fr.model.purchase_order_line.field.product_id]
@@ -123,32 +123,32 @@ label = "Description"
 description = "Libellé à l’attention du fournisseur s’il diffère du nom du produit"
 
 [labels.fr.model.purchase_order_line.field.quantity]
-label = "Quantité"
+label = "Quantité commandée"
 description = "Unités commandées"
 
 [labels.fr.model.purchase_order_line.field.unit_price]
 label = "Prix unitaire"
-description = "Prix convenu par unité (plus petite unité monétaire, par exemple en centimes)"
+description = "Prix convenu par unité (dans la plus petite unité de la devise, par exemple en centimes)"
 
 [labels.fr.model.purchase_order_line.field.received_quantity]
 label = "Quantité reçue"
-description = "Unités réellement arrivées, si elles diffèrent de la commande ; vide signifie que la quantité commandée est arrivée. À renseigner avant la réception de la commande"
+description = "Unités réellement arrivées, si elles diffèrent de la commande ; vide signifie que la quantité commandée est arrivée. À renseigner avant la réception de la commande"
 
 [labels.fr.model.purchase_order.field.number]
 label = "Numéro"
-description = "Numéro de commande d’achat tel que PO-00042, attribué à la création de la commande"
+description = "Numéro de commande fournisseur tel que PO-00042, attribué à la création de la commande"
 
 [labels.fr.model.purchase_order.field.receive_location_id]
 label = "Emplacement de réception"
-description = "Où les marchandises doivent être reçues ; la réception de la commande crée les mouvements de stock vers cet emplacement"
+description = "Où les marchandises doivent être reçues ; la réception de la commande crée les mouvements de stock vers cet emplacement"
 
 [labels.fr.model.purchase_order_line.field.amount]
 label = "Montant"
-description = "Montant de la ligne : quantité multipliée par le prix unitaire (plus petite unité monétaire)"
+description = "Montant de la ligne : quantité multipliée par le prix unitaire (dans la plus petite unité de la devise)"
 
 [labels.fr.model.purchase_order_line.field.receipt_quantity]
 label = "Quantité à réceptionner"
-description = "Unités que la réception met en stock : la quantité reçue si elle est indiquée, sinon la quantité commandée"
+description = "Unités que la réception met en stock : la quantité reçue si elle est indiquée, sinon la quantité commandée"
 
 [labels.fr.model.purchase_order.filter.to_send]
 label = "À envoyer"

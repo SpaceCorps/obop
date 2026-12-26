@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 obop-cli.workspace = true
+obop-remote.workspace = true
 obop-types.workspace = true
 obop-brand.workspace = true
 obop-registry.workspace = true
@@ -24,6 +25,9 @@ obop-oauth.workspace = true
 obop-pkg.workspace = true
 obop-storage.workspace = true
 obop-blob-gdrive.workspace = true
+obop-blob-route.workspace = true
+obop-blob-select.workspace = true
+obop-files-module.workspace = true
 obop-migrate.workspace = true
 obop-ops.workspace = true
 obop-keys.workspace = true

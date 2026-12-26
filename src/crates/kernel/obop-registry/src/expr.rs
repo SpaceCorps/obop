@@ -15,7 +15,7 @@
 //! mul    := unary ( ("*" | "/") unary )*
 //! unary  := "-" unary | primary
 //! primary:= INTEGER | DECIMAL | "text" | true | false | field | "(" or ")"
-//!         | if(or, or, or) | concat(or, ...) | is_set(field)
+//!         | if(or, or, or) | concat(or, ...) | is_set(field) | now()
 //!         | sum(child.field) | min(child.field) | max(child.field) | count(child)
 //! child  := name [ "[" ref_field "]" ]
 //! ```
@@ -38,6 +38,15 @@
 //! literal that is a valid RFC 3339 instant (`signed_at < "2026-01-01T00:00:00Z"`); they do not
 //! compare with dates or other text, and have no arithmetic.
 //!
+//! *The clock (D88 Decision 7, amendment of 2026-12-23).* `now()` is the instant of the call,
+//! one for the whole call: the dispatcher reads it once in `call` and once again in `approve`, and
+//! a client cannot send it. Only an action's assertion may read it, for now (`check_assertion`;
+//! model rules follow in D88 slice 2), and only compared with a `date` or `datetime` field of the
+//! record (`day <= now()`), because a date is text in this language and the field's kind decides
+//! what is compared: a `datetime` field with the instant itself, a `date` field with that
+//! instant's calendar day in the platform zone (D72, `OBOP_ZONE`). A field named `now` stays a
+//! field; only `now()` is the clock.
+//!
 //! *Display conditions.* The `when` of `shows_option_of` (a field attribute) is evaluated by the
 //! back office in the browser, never by the server, so it may use only the part of the language
 //! the browser implements: see `check_display_subset`.
@@ -58,6 +67,9 @@ pub struct AggRef<'a> {
 
 /// The source of an expression is at most this many characters.
 pub const MAX_LEN: usize = 400;
+/// The most bytes of text a `concat` may build. A chain of computed fields that repeat each other
+/// grows without bound otherwise; a text field holds at most 1,000,000 characters.
+pub const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_NODES: usize = 80;
 const MAX_DEPTH: usize = 12;
 
@@ -180,6 +192,10 @@ pub enum Expr {
     /// evaluates for that person may read it (`readonly_when`, parsed by `Expr::parse_viewer`); the
     /// server never evaluates one, and every other expression refuses it when it is parsed.
     User,
+    /// `now()`: the instant of the call (D88 Decision 7). Parsed everywhere, so that the install
+    /// gate can say where it may be used; only an action's assertion may read it
+    /// (`check_assertion`), compared with a `date` or `datetime` field.
+    Now,
 }
 
 // ---- lexing and parsing -------------------------------------------------------------------
@@ -591,10 +607,16 @@ impl Parser {
                         self.expect_op(")")?;
                         Ok(Expr::Concat(parts))
                     }
+                    // A field named `now` stays a field: only the call is the clock.
+                    "now" if matches!(self.peek(), Some(Tok::Op("("))) => {
+                        self.pos += 1;
+                        self.expect_op(")")?;
+                        Ok(Expr::Now)
+                    }
                     _ => {
                         if matches!(self.peek(), Some(Tok::Op("("))) {
                             return Err(format!(
-                                "unknown function `{name}` (the functions are sum, min, max, count, if, concat and is_set)"
+                                "unknown function `{name}` (the functions are sum, min, max, count, if, concat, is_set and now)"
                             ));
                         }
                         Ok(Expr::Field(name))
@@ -662,6 +684,25 @@ impl Expr {
             _ => {}
         });
         v
+    }
+
+    /// The fields of [`Expr::fields`] whose value the expression reads: not one that it only asks
+    /// about with `is_set`, which says no more than that there is a value.
+    pub fn values_read(&self) -> Vec<&str> {
+        let mut v = Vec::new();
+        self.walk(&mut |e| {
+            if let Expr::Field(f) = e {
+                v.push(f.as_str());
+            }
+        });
+        v
+    }
+
+    /// Whether the expression reads the clock (`now()`) outside an aggregate's `where`.
+    pub fn reads_now(&self) -> bool {
+        let mut seen = false;
+        self.walk(&mut |e| seen |= matches!(e, Expr::Now));
+        seen
     }
 
     /// The aggregates of the expression.
@@ -810,8 +851,43 @@ fn comparable(ta: Ty, tb: Ty, a: &Expr, b: &Expr, wide: bool) -> bool {
         || (instant_text(tb, a) && ta == Ty::Text)
 }
 
-/// Type-check `e` in `scope` and return its type.
+/// The refusal of `now()` outside an action's assertion.
+const NOW_ONLY_IN_ASSERTIONS: &str =
+    "now() can be used only in the assertions of an action (model rules get it later, D88 slice 2)";
+
+/// The refusal of `now()` in an assertion, other than compared with a date or datetime field.
+const NOW_COMPARED_WITH_A_FIELD: &str =
+    "now() must be compared with a date or datetime field of the record, as in `day <= now()`";
+
+/// Type-check `e` in `scope` and return its type. `now()` is refused: only an action's assertion
+/// may read the clock (`check_assertion`).
 pub fn check(e: &Expr, scope: &Scope<'_>) -> Result<Ty, String> {
+    check_in(e, scope, false)
+}
+
+/// `check` for an action's assertion, which may also compare `now()` with a `date` or `datetime`
+/// field of the record (D88 Decision 7, amendment of 2026-12-23). The field's kind decides what
+/// `now()` is (the instant, or its day in the platform zone), so any other operand is refused.
+pub fn check_assertion(e: &Expr, scope: &Scope<'_>) -> Result<Ty, String> {
+    check_in(e, scope, true)
+}
+
+/// A field `now()` is compared with: a `date` or `datetime` field of the record.
+fn clock_field(scope: &Scope<'_>, name: &str) -> Result<(), String> {
+    scope.field_ty(name)?;
+    match scope.model.fields.iter().find(|f| f.name == name) {
+        Some(f) if matches!(f.kind, FieldKind::Date | FieldKind::Datetime) => Ok(()),
+        Some(f) => Err(format!(
+            "now() is compared with a date or datetime field; {}.{name} is a {} field",
+            scope.model.name,
+            f.kind.name()
+        )),
+        None => Err(format!("{} has no field `{name}`", scope.model.name)),
+    }
+}
+
+fn check_in(e: &Expr, scope: &Scope<'_>, clock: bool) -> Result<Ty, String> {
+    let check = |e: &Expr, scope: &Scope<'_>| check_in(e, scope, clock);
     let want = |t: Ty, got: Ty, what: &str| -> Result<(), String> {
         if t == got {
             Ok(())
@@ -837,6 +913,8 @@ pub fn check(e: &Expr, scope: &Scope<'_>) -> Result<Ty, String> {
         Expr::Field(f) => scope.field_ty(f),
         Expr::IsSet(f) => scope.field_ty(f).map(|_| Ty::Bool),
         Expr::User => Ok(Ty::Text),
+        Expr::Now if clock => Err(NOW_COMPARED_WITH_A_FIELD.into()),
+        Expr::Now => Err(NOW_ONLY_IN_ASSERTIONS.into()),
         Expr::Neg(a) => {
             let t = check(a, scope)?;
             number(t, "the operand of `-`")?;
@@ -847,6 +925,17 @@ pub fn check(e: &Expr, scope: &Scope<'_>) -> Result<Ty, String> {
             Ok(Ty::Bool)
         }
         Expr::Bin(op, a, b) => {
+            // `field <op> now()`: the one shape in which an assertion reads the clock.
+            if clock
+                && matches!(
+                    op,
+                    BinOp::Eq | BinOp::Ne | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
+                )
+                && let (Expr::Field(f), Expr::Now) | (Expr::Now, Expr::Field(f)) = (&**a, &**b)
+            {
+                clock_field(scope, f)?;
+                return Ok(Ty::Bool);
+            }
             let (ta, tb) = (check(a, scope)?, check(b, scope)?);
             match op {
                 BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => {
@@ -910,7 +999,12 @@ pub fn check(e: &Expr, scope: &Scope<'_>) -> Result<Ty, String> {
                     lookup: scope.lookup,
                     allow_computed: scope.allow_computed,
                 };
-                if check(w, &inner).map_err(|e| format!("where: {e}"))? != Ty::Bool {
+                // The clock is compared with a field of the record, never of a child: a `where`
+                // may also be lowered to SQL (D105), which has no `now()`.
+                if clock && w.reads_now() {
+                    return Err(format!("where: {NOW_COMPARED_WITH_A_FIELD}"));
+                }
+                if check_in(w, &inner, false).map_err(|e| format!("where: {e}"))? != Ty::Bool {
                     return Err("where must be a comparison or other true/false expression".into());
                 }
             }
@@ -985,6 +1079,7 @@ pub fn check_display_subset(e: &Expr, model: &ModelDef) -> Result<(), String> {
         Expr::Dec(d) => refuse(&format!("the decimal number {d}")),
         Expr::Field(f) | Expr::IsSet(f) => field(f),
         Expr::User => Ok(()),
+        Expr::Now => refuse("`now()`"),
         Expr::Neg(_) => refuse("a minus sign"),
         Expr::Not(a) => check_display_subset(a, model),
         Expr::Bin(op, a, b) => match op {
@@ -1107,6 +1202,12 @@ pub trait Env {
     fn user(&self) -> Result<V, String> {
         Err("`$user` is only known to the browser".into())
     }
+    /// `now()` as `field` reads it (D88 Decision 7): the instant of the call for a `datetime`
+    /// field, its calendar day in the platform zone for a `date` field. Only the evaluation of an
+    /// action's assertions knows the call, so the default refuses.
+    fn now(&self, _field: &str) -> Result<V, String> {
+        Err("now() is known only to the assertions of an action".into())
+    }
     /// The record is one of a typed model (D104, OR-47 (e)): its dates and instants hold
     /// PostgreSQL's whole range, `infinity` included, so a text that an instant is compared with
     /// is read as one. No other model's does.
@@ -1145,6 +1246,8 @@ pub fn eval_in(e: &Expr, env: &dyn Env, ctx: DecCtx) -> Result<V, String> {
         Expr::Bool(b) => V::Bool(*b),
         Expr::Field(f) => env.field(f)?,
         Expr::User => env.user()?,
+        // The gate lets `now()` through only compared with a field (below).
+        Expr::Now => return Err(NOW_COMPARED_WITH_A_FIELD.into()),
         Expr::IsSet(f) => V::Bool(match env.field(f)? {
             V::Null => false,
             V::Text(s) => !s.is_empty(),
@@ -1163,8 +1266,13 @@ pub fn eval_in(e: &Expr, env: &dyn Env, ctx: DecCtx) -> Result<V, String> {
             if *op == BinOp::Or {
                 return Ok(V::Bool(ev(a)?.truthy() || ev(b)?.truthy()));
             }
-            let (x, y) = (ev(a)?, ev(b)?);
             let arithmetic = matches!(op, BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div);
+            // The clock as the field it is compared with reads it.
+            let (x, y) = match (&**a, &**b) {
+                (Expr::Field(f), Expr::Now) if !arithmetic => (env.field(f)?, env.now(f)?),
+                (Expr::Now, Expr::Field(f)) if !arithmetic => (env.now(f)?, env.field(f)?),
+                _ => (ev(a)?, ev(b)?),
+            };
             if arithmetic && (x.is_dec() || y.is_dec()) {
                 let (p, q) = (x.dec()?, y.dec()?);
                 let r = match op {
@@ -1218,6 +1326,11 @@ pub fn eval_in(e: &Expr, env: &dyn Env, ctx: DecCtx) -> Result<V, String> {
             let mut s = String::new();
             for p in parts {
                 s.push_str(&ev(p)?.text());
+                if s.len() > MAX_TEXT_BYTES {
+                    return Err(format!(
+                        "concat would build a text of more than {MAX_TEXT_BYTES} bytes"
+                    ));
+                }
             }
             V::Text(s)
         }
@@ -1367,6 +1480,16 @@ mod tests {
     }
 
     #[test]
+    fn a_concat_builds_no_text_past_the_limit() {
+        let mut r = rec();
+        r.0.insert("half", V::Text("x".repeat(MAX_TEXT_BYTES / 2)));
+        let at_limit = run("concat(half, half)", &r).unwrap();
+        assert_eq!(at_limit, V::Text("x".repeat(MAX_TEXT_BYTES)));
+        let e = run("concat(half, half, \"y\")", &r).unwrap_err();
+        assert!(e.contains("more than"), "{e}");
+    }
+
+    #[test]
     fn functions() {
         let r = rec();
         assert_eq!(run("sum(lines.amount)", &r), Ok(V::Int(35)));
@@ -1491,6 +1614,11 @@ mod tests {
     }
 
     fn typed(src: &str) -> Result<Ty, String> {
+        typed_as(src, false)
+    }
+
+    /// `typed`, as the gate checks an action's assertion (`check_assertion`) or anything else.
+    fn typed_as(src: &str, assertion: bool) -> Result<Ty, String> {
         let (p, l) = models();
         let lookup = move |n: &str| match n {
             "t_move" => Some(p.clone()),
@@ -1499,14 +1627,117 @@ mod tests {
         };
         let (p, _) = models();
         let e = Expr::parse(src)?;
-        check(
-            &e,
-            &Scope {
-                model: &p,
-                lookup: &lookup,
-                allow_computed: true,
-            },
-        )
+        let scope = Scope {
+            model: &p,
+            lookup: &lookup,
+            allow_computed: true,
+        };
+        if assertion {
+            check_assertion(&e, &scope)
+        } else {
+            check(&e, &scope)
+        }
+    }
+
+    /// D88 Decision 7 (amendment of 2026-12-23): `now()` is parsed everywhere, read only by an
+    /// action's assertion, and only compared with a date or datetime field of the record.
+    #[test]
+    fn now_is_read_by_an_assertion_against_a_date_or_datetime_field_only() {
+        // The call is the clock; a field named `now` stays a field.
+        assert_eq!(Expr::parse("now()"), Ok(Expr::Now));
+        assert_eq!(Expr::parse("now"), Ok(Expr::Field("now".into())));
+        assert!(Expr::parse("now(1)").is_err());
+        for src in [
+            "due <= now()",
+            "now() > due",
+            "seen == now()",
+            "seen < now()",
+        ] {
+            assert_eq!(typed_as(src, true), Ok(Ty::Bool), "{src}");
+        }
+        assert_eq!(typed_as("!is_set(due) || due <= now()", true), Ok(Ty::Bool));
+        for (src, want) in [
+            (
+                "title <= now()",
+                "now() is compared with a date or datetime field; t_move.title is a text field",
+            ),
+            (
+                "n < now()",
+                "now() is compared with a date or datetime field; t_move.n is a number field",
+            ),
+            ("ghost < now()", "t_move has no field `ghost`"),
+            (
+                "now() == now()",
+                "now() must be compared with a date or datetime field",
+            ),
+            (
+                "now() > \"2026-01-01\"",
+                "now() must be compared with a date or datetime field",
+            ),
+            ("if(ok, now(), seen) > seen", "now() must be compared"),
+            ("now() + 1 > n", "now() must be compared"),
+            (
+                "count(t_move_line[move_id] where label <= now()) > 0",
+                "where: now() must be compared",
+            ),
+        ] {
+            let e = typed_as(src, true).unwrap_err();
+            assert!(e.contains(want), "{src}: {e}");
+        }
+        // Anywhere but an assertion: a computed field, an effect's `when`, a model rule.
+        for src in ["due <= now()", "seen < now()"] {
+            let e = typed_as(src, false).unwrap_err();
+            assert!(
+                e.contains("now() can be used only in the assertions of an action"),
+                "{src}: {e}"
+            );
+        }
+        // And never by the browser.
+        let (p, _) = models();
+        let e = check_display_subset(&Expr::parse("due <= now()").unwrap(), &p).unwrap_err();
+        assert!(e.contains("`now()` cannot be used"), "{e}");
+    }
+
+    /// The field's kind decides what `now()` is: the environment hands the clock as the field
+    /// it is compared with reads it, and an environment that knows no call refuses.
+    #[test]
+    fn now_is_evaluated_as_the_field_it_is_compared_with_reads_it() {
+        struct Clock;
+        impl Env for Clock {
+            fn field(&self, name: &str) -> Result<V, String> {
+                Ok(match name {
+                    "due" => V::Text("2026-04-01".into()),
+                    "seen" => V::Instant(1_000),
+                    _ => V::Null,
+                })
+            }
+            fn aggregate(
+                &self,
+                _: AggFn,
+                _: &str,
+                _: Option<&str>,
+                _: Option<&str>,
+                _: Option<&Expr>,
+            ) -> Result<V, String> {
+                Err("none".into())
+            }
+            fn now(&self, field: &str) -> Result<V, String> {
+                Ok(match field {
+                    "seen" => V::Instant(1_000),
+                    _ => V::Text("2026-04-01".into()),
+                })
+            }
+        }
+        let ev = |src: &str, env: &dyn Env| eval(&Expr::parse(src).unwrap(), env);
+        assert_eq!(ev("due <= now()", &Clock), Ok(V::Bool(true)));
+        assert_eq!(ev("now() > due", &Clock), Ok(V::Bool(false)));
+        assert_eq!(ev("seen <= now()", &Clock), Ok(V::Bool(true)));
+        assert_eq!(ev("seen < now()", &Clock), Ok(V::Bool(false)));
+        // Unset is before every day and every instant, as everywhere in the language.
+        assert_eq!(ev("unset <= now()", &Clock), Ok(V::Bool(true)));
+        assert_eq!(ev("unset >= now()", &Clock), Ok(V::Bool(false)));
+        // An environment that knows no call has no clock: the evaluation fails, closed.
+        assert!(ev("due <= now()", &rec()).is_err());
     }
 
     #[test]

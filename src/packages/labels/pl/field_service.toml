@@ -1,7 +1,7 @@
 [labels.pl.module]
 name = "Serwis terenowy"
-description = "Zlecenia u klientów wykonywane przez technika na miejscu: zaplanowane, w drodze, w toku, wykonane lub anulowane. Zlecenie zapisuje klienta, miejsce, technika, planowany dzień i początek (minuty od północy), użyte części oraz to, czy klient musi potwierdzić wykonanie podpisem. Adres miejsca i dane kontaktowe to dane osobowe. Wymaga pakietów Kadry i Produkty."
-summary = "Zlecenia u klientów wykonywane na miejscu przez technika, z użytymi częściami i znacznikiem potwierdzenia przez klienta."
+description = "Zlecenia u klientów wykonywane na miejscu przez technika: zaplanowane, w drodze, w toku, wykonane lub anulowane. Zlecenie obejmuje klienta, miejsce, technika, planowany dzień i początek (minuty od północy), użyte części oraz to, czy klient musi podpisać odbiór prac. Adres miejsca i dane kontaktowe to dane osobowe. Wymaga pakietów Kadry i Produkty."
+summary = "Zlecenia u klientów wykonywane na miejscu przez technika, z użytymi częściami i odbiorem prac przez klienta."
 
 [labels.pl.model.field_service_job]
 name = "Zlecenie"
@@ -9,7 +9,7 @@ plural = "Zlecenia"
 description = "Zlecenie wykonywane u klienta na miejscu"
 
 [labels.pl.model.field_service_job.guard]
-message = "Zakończonego lub anulowanego zlecenia nie można zmienić. Zaplanuj zamiast tego zlecenie uzupełniające."
+message = "Wykonanego lub anulowanego zlecenia nie można zmienić. Zamiast tego zaplanuj kolejne zlecenie."
 
 [labels.pl.model.field_service_job.field.name]
 label = "Nazwa"
@@ -21,15 +21,15 @@ description = "Klient, którego dotyczy zlecenie"
 
 [labels.pl.model.field_service_job.field.site_name]
 label = "Nazwa miejsca"
-description = "Nazwa miejsca, na przykład Magazyn główny"
+description = "Nazwa miejsca prac, na przykład Magazyn główny"
 
 [labels.pl.model.field_service_job.field.site_address]
 label = "Adres miejsca"
-description = "Adres, pod którym wykonywane są prace; często dom prywatny"
+description = "Adres, pod którym wykonywane są prace; często jest to czyjś dom"
 
 [labels.pl.model.field_service_job.field.site_city]
 label = "Miejscowość"
-description = "Miejscowość, w której znajduje się miejsce prac"
+description = "Miejscowość, w której wykonywane są prace"
 
 [labels.pl.model.field_service_job.field.site_postcode]
 label = "Kod pocztowy"
@@ -37,7 +37,7 @@ description = "Kod pocztowy miejsca prac"
 
 [labels.pl.model.field_service_job.field.site_country]
 label = "Kraj"
-description = "Kraj, w którym znajduje się miejsce prac"
+description = "Kraj, w którym wykonywane są prace"
 
 [labels.pl.model.field_service_job.field.site_contact_name]
 label = "Osoba kontaktowa na miejscu"
@@ -66,20 +66,20 @@ label = "Opis"
 description = "Co trzeba zrobić i co zgłosił klient"
 
 [labels.pl.model.field_service_job.field.scheduled_on]
-label = "Data planowana"
-description = "Planowany dzień wizyty (YYYY-MM-DD)"
+label = "Dzień"
+description = "Planowany dzień wizyty (RRRR-MM-DD)"
 
 [labels.pl.model.field_service_job.field.scheduled_start_minute]
-label = "Planowany początek (min)"
+label = "Początek"
 description = "Planowany początek w minutach od północy (540 oznacza 09:00)"
 
 [labels.pl.model.field_service_job.field.planned_minutes]
-label = "Planowany czas (min)"
+label = "Planowany czas"
 description = "Planowany czas trwania w minutach"
 
 [labels.pl.model.field_service_job.field.signature_required]
 label = "Wymagany podpis"
-description = "Czy klient musi podpisać odbiór prac, zanim zostaną uznane za wykonane"
+description = "Czy klient musi podpisać odbiór prac, zanim zlecenie zostanie uznane za wykonane"
 
 [labels.pl.model.field_service_job.field.signed_by]
 label = "Podpisane przez"
@@ -87,7 +87,7 @@ description = "Imię i nazwisko osoby, która podpisała odbiór prac"
 
 [labels.pl.model.field_service_job.field.signed_on]
 label = "Data podpisania"
-description = "Dzień podpisania odbioru przez klienta (YYYY-MM-DD)"
+description = "Dzień podpisania odbioru przez klienta (RRRR-MM-DD)"
 
 [labels.pl.model.field_service_job.field.work_report]
 label = "Protokół prac"
@@ -106,19 +106,19 @@ cancelled = "Anulowane"
 
 [labels.pl.model.field_service_job.action.depart]
 label = "Jestem w drodze"
-description = "Technik jest w drodze"
+description = "Odnotowuje, że technik jest w drodze"
 done = "W drodze"
 
 [labels.pl.model.field_service_job.action.start]
 label = "Rozpocznij pracę"
-description = "Technik dotarł na miejsce i rozpoczął pracę"
+description = "Odnotowuje, że technik dotarł na miejsce i rozpoczął pracę"
 done = "Rozpoczęto pracę"
 
 [labels.pl.model.field_service_job.action.complete]
 label = "Zakończ zlecenie"
-description = "Kończy zlecenie; gdy wymagany jest podpis, najpierw zapisz podpisującego i datę podpisania"
-confirm = "Zakończyć to zlecenie? Zakończonego zlecenia nie można już zmienić."
-done = "Zlecenie wykonane"
+description = "Kończy zlecenie; gdy wymagany jest podpis, najpierw wpisz, kto i kiedy podpisał odbiór"
+confirm = "Zakończyć to zlecenie? Wykonanego zlecenia nie można już zmienić."
+done = "Zakończono zlecenie"
 
 [labels.pl.model.field_service_job.action.cancel]
 label = "Anuluj"
@@ -131,7 +131,7 @@ plural = "Części"
 description = "Część lub produkt użyty przy zleceniu"
 
 [labels.pl.model.field_service_part.guard]
-message = "Części zakończonego lub anulowanego zlecenia nie można zmienić."
+message = "Części z wykonanego lub anulowanego zlecenia nie można zmienić."
 
 [labels.pl.model.field_service_part.field.job_id]
 label = "Zlecenie"
@@ -147,14 +147,14 @@ description = "Ile sztuk użyto"
 
 [labels.pl.model.field_service_part.field.unit_price]
 label = "Cena jednostkowa"
-description = "Cena za sztukę naliczona klientowi (w jednostkach podrzędnych waluty, np. grosze)"
+description = "Cena za sztukę, którą płaci klient (w najmniejszych jednostkach waluty, np. groszach); gdy jej nie podasz, cena katalogowa produktu"
 
 [labels.pl.model.field_service_part.field.note]
 label = "Notatka"
 description = "Uwaga o części, na przykład numer seryjny"
 
 [labels.pl.model.field_service_job.action.complete.assert.signed]
-message = "Klient musi najpierw odebrać to zlecenie: wpisz, kto podpisał i kiedy"
+message = "Klient musi najpierw podpisać odbiór prac: wpisz, kto i kiedy podpisał"
 
 [labels.pl.model.field_service_job.section.job]
 label = "Zlecenie"
@@ -163,16 +163,16 @@ label = "Zlecenie"
 label = "Klient i miejsce"
 
 [labels.pl.model.field_service_job.section.schedule]
-label = "Harmonogram"
+label = "Termin"
 
 [labels.pl.model.field_service_job.section.sign_off]
-label = "Odbiór"
+label = "Odbiór prac"
 
 [labels.pl.model.field_service_job.section.report]
-label = "Deklaracja"
+label = "Protokół"
 
 [labels.pl.model.field_service_job.filter.today]
 label = "Dzisiaj"
 
 [labels.pl.model.field_service_job.filter.not_done]
-label = "Nieukończone"
+label = "Niewykonane"

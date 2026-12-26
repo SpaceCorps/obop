@@ -38,7 +38,13 @@ describe("the re-authentication form", () => {
           heading="Remove passkey"
           submitLabel="Remove"
           onSubmit={async () => () =>
-            passkeyMessage({ kind: "server", status: 403, code: "invalid_password", message: "" })
+            passkeyMessage({
+              ok: false,
+              kind: "server",
+              status: 403,
+              code: "invalid_password",
+              message: "",
+            })
           }
           onCancel={() => {}}
         />,

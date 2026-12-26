@@ -1,4 +1,4 @@
-//! Stripe subscriptions for the hosted plans (D110, `docs/spec/hosted-ai.md` section 2).
+//! Stripe subscriptions for the hosted plans (D110, D114, `docs/spec/hosted-ai.md` section 2).
 //!
 //! - Calls go through the connectors' one hardened egress client, to Stripe's host only. The
 //!   secret key is sent as a bearer header and never logged or put into an error.
@@ -9,6 +9,9 @@
 //!   `timestamp.body`, five minutes either way, constant time) before the body is read as JSON.
 //!   The HMAC key is the whole `whsec_...` string as typed (it is not base64-decoded). Replays
 //!   are the caller's to ignore by event id.
+//! - An event only says where to look (D114): what is read from it is which page, subscription or
+//!   instance it is about, and never what state that was in. The state is asked of Stripe when the
+//!   event is applied (`Billing::session`, `Billing::subscription`).
 //! - A refused webhook writes one `ALERT obop-platform: stripe webhook refused (<reason>)` line
 //!   to stderr: the reason class only, never the body, a header or a secret.
 //! - Nothing Stripe says in an error reaches a customer: the callers log it and answer with a
@@ -18,12 +21,15 @@
 //! against a local stand-in that speaks the same shapes. Stripe test mode only, until the owner
 //! says otherwise.
 
+pub mod fake;
+
 use crate::alerts;
+pub use fake::{Call, FAKE_WEBHOOK_SECRET, FakeStripe, Upgrade};
 use obop_connectors::net::{Client, Request};
 use obop_connectors::webhook::{self, Scheme, VerifyError};
 use obop_http::platform_billing::HookError;
+use obop_stripe_read::{Bill, Invoice, Page, Price, Session, Standing, Subscription};
 use serde_json::Value as J;
-use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckoutRequest {
@@ -31,6 +37,13 @@ pub struct CheckoutRequest {
     pub plan: &'static str,
     pub success_url: String,
     pub cancel_url: String,
+    /// What Stripe tells two requests for the same page apart from two pages by: the same text
+    /// gives the same page for a day, whatever became of it. Stripe refuses it for a request that
+    /// says anything else than the first one did, `expires_at` included.
+    pub key: String,
+    /// When the page stops taking a payment (seconds since the epoch), 30 minutes to 24 hours from
+    /// now by Stripe's rule; `None` leaves it to Stripe, which means 24 hours.
+    pub expires_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,38 +52,26 @@ pub struct Checkout {
     pub url: String,
 }
 
-/// What a verified webhook says, reduced to what the platform acts on.
+/// What a verified webhook is about. It carries no state on purpose: Stripe sends events late,
+/// twice and in any order, so what a thing was when the event was made decides nothing (D114).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    /// `checkout.session.completed`, or `checkout.session.async_payment_succeeded` (a bank debit
-    /// that went through later), which is the same thing with `paid` true.
-    CheckoutCompleted {
+    /// A Checkout page of ours was finished (`checkout.session.completed`), or the delayed
+    /// payment behind it came through (`async_payment_succeeded`) or did not
+    /// (`async_payment_failed`, which is `failed`).
+    Page {
         instance: String,
+        session: String,
         customer: String,
         subscription: String,
-        /// The session's `payment_status` is `paid` or `no_payment_required`. A delayed method
-        /// (a bank debit) completes the session as `unpaid`; the instance then waits.
-        paid: bool,
+        failed: bool,
     },
-    /// `checkout.session.async_payment_failed`: a delayed payment did not go through.
-    CheckoutPaymentFailed {
-        instance: String,
-    },
-    InvoicePaid {
+    /// Something happened to a subscription, or to an invoice of it.
+    Subscription {
         subscription: String,
-        period_end: Option<u64>,
-    },
-    PaymentFailed {
-        subscription: String,
-    },
-    SubscriptionDeleted {
-        subscription: String,
-    },
-    SubscriptionUpdated {
-        subscription: String,
-        /// The plan its price stands for, when the price is one of ours.
-        plan: Option<String>,
-        period_end: Option<u64>,
+        /// For `invoice.paid`: when the money came. A payment stays one whatever happens after
+        /// it, and one that came for a subscription that was over has to be given back.
+        money_at: Option<u64>,
     },
     /// Signed and well formed, but not one of ours to act on.
     Ignored,
@@ -85,9 +86,6 @@ pub enum Kind {
 pub struct Event {
     pub id: String,
     pub kind: Kind,
-    /// Stripe's `created` (seconds since the epoch), when the event carries it. Events can
-    /// arrive in any order; the platform keeps the newest one it applied to an instance.
-    pub created: Option<u64>,
 }
 
 /// Which Stripe the secret key belongs to.
@@ -112,14 +110,31 @@ impl Mode {
     }
 }
 
+/// What the control plane asks of Stripe. `None` where Stripe does not know the thing asked for.
 pub trait Billing: Send + Sync {
+    /// Make a Checkout page for the plan's price.
     fn checkout(&self, r: &CheckoutRequest) -> Result<Checkout, String>;
+    /// The Checkout page `id` as it is now.
+    fn session(&self, id: &str) -> Result<Option<Session>, String>;
+    /// End the Checkout page `id`, so that nobody can pay on it, and say what it is then: expired,
+    /// or finished when somebody was faster.
+    fn expire(&self, id: &str) -> Result<Option<Session>, String>;
+    /// The subscription `id` as it is now, with its newest invoice and the newest one that was
+    /// paid.
+    fn subscription(&self, id: &str) -> Result<Option<Subscription>, String>;
     fn portal(&self, customer: &str, return_url: &str) -> Result<String, String>;
-    /// Put the subscription on the price of `plan`. A move to a dearer plan is invoiced and paid
-    /// at once or it does not happen; a move to a cheaper one is credited at the next invoice.
+    /// Ask for the price of `plan`. A dearer plan is invoiced at once: a card that pays has the
+    /// new price at once, one that needs the person to do something leaves the change waiting at
+    /// Stripe with an invoice to pay, and a bank debit has the new price with its money still on
+    /// the way. A cheaper plan is credited at the next invoice. What became of it is read with
+    /// [`Billing::subscription`]: this answers only whether Stripe took the request.
     fn change_plan(&self, subscription: &str, plan: &str) -> Result<(), String>;
     /// End the subscription now; one that is already gone is fine.
     fn cancel(&self, subscription: &str) -> Result<(), String>;
+    /// What the configured price of `plan` is set to.
+    fn price(&self, plan: &str) -> Result<Option<Price>, String>;
+    /// The plan whose configured price has the id `price`.
+    fn plan_of(&self, price: &str) -> Option<&'static str>;
     /// Check the signature of a webhook on the raw body, then read it.
     fn verify(
         &self,
@@ -176,12 +191,23 @@ fn s(v: &J) -> String {
     v.as_str().unwrap_or("").to_string()
 }
 
+/// An id that may stand in an address of Stripe's API. The ids come from Stripe itself and hold
+/// nothing else; a text that does is not asked for.
+fn part(id: &str) -> Result<&str, String> {
+    let fits = !id.is_empty()
+        && id.len() <= 255
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    fits.then_some(id)
+        .ok_or_else(|| "that is not an id of Stripe".to_string())
+}
+
 /// The three price ids must each look like a Stripe price (`price_` and letters, digits or
 /// underscores) and must be three different ones: a repeated or swapped id sells one plan at
 /// another's price and maps every renewal of one plan to the other (audit BIL10, SGN7). The
-/// message names the three variables and never a value. What each price costs is Stripe's to
-/// say and is not asked here: the operator checks in the Dashboard that they are EUR 19, 49 and
-/// 129 a month (docs/DEPLOY.md, "Operator steps").
+/// message names the three variables and never a value. What each price costs is asked of Stripe
+/// after the start (`crate::prices`).
 fn check_price_ids(prices: &[(String, String)]) -> Result<(), String> {
     let ids: Vec<&str> = crate::plans::PLANS
         .iter()
@@ -269,18 +295,18 @@ impl Stripe {
         Mode::of_key(&self.secret_key)
     }
 
-    fn price(&self, plan: &str) -> Option<&str> {
+    fn price_id(&self, plan: &str) -> Option<&str> {
         self.prices
             .iter()
             .find(|(p, _)| p == plan)
             .map(|(_, v)| v.as_str())
     }
 
-    fn plan_of_price(&self, price: &str) -> Option<String> {
-        self.prices
-            .iter()
-            .find(|(_, v)| v == price)
-            .map(|(p, _)| p.clone())
+    /// A page of Stripe's that a person may be sent to: `https`, or the stand-in on this machine
+    /// when that is what the control plane was pointed at.
+    fn is_page(&self, url: &str) -> bool {
+        const HERE: &str = "http://127.0.0.1:";
+        url.starts_with("https://") || (self.base.starts_with(HERE) && url.starts_with(HERE))
     }
 
     fn call(
@@ -335,47 +361,114 @@ impl Stripe {
             )),
         }
     }
-}
 
-fn subscription_of_invoice(o: &J) -> String {
-    // Older API versions put it on the invoice, newer ones under `parent`.
-    let a = s(&o["subscription"]);
-    if !a.is_empty() {
-        return a;
+    /// The thing at `path`, or `None` when Stripe does not know it.
+    fn get(&self, path: &str) -> Result<Option<J>, String> {
+        match self.call("GET", path, &[], None)? {
+            (404, _) => Ok(None),
+            r => self.ok(r).map(Some),
+        }
     }
-    s(&o["parent"]["subscription_details"]["subscription"])
-}
 
-fn period_end_of_invoice(o: &J) -> Option<u64> {
-    o["lines"]["data"][0]["period"]["end"].as_u64()
+    /// The subscription with its newest invoice, and with its payment method when `method` asks
+    /// for it (a restricted key may not be allowed to read that, and only a change of plan needs
+    /// it).
+    fn read_subscription(&self, id: &str, method: bool) -> Result<Option<Subscription>, String> {
+        let mut path = format!(
+            "/v1/subscriptions/{}?expand%5B%5D=latest_invoice",
+            part(id)?
+        );
+        if method {
+            path.push_str("&expand%5B%5D=default_payment_method");
+        }
+        let Some(v) = self.get(&path)? else {
+            return Ok(None);
+        };
+        let mut sub =
+            Subscription::read(&v).ok_or("Stripe's answer was not a subscription".to_string())?;
+        if let Some(i) = sub.invoice.as_mut() {
+            i.url = i.url.take().filter(|u| self.is_page(u));
+        }
+        Ok(Some(sub))
+    }
 }
 
 impl Billing for Stripe {
     fn checkout(&self, r: &CheckoutRequest) -> Result<Checkout, String> {
-        let price = self.price(r.plan).ok_or("no Stripe price for this plan")?;
-        let key = format!("obop-checkout-{}", r.instance_id);
-        let v = self.ok(self.call(
-            "POST",
-            "/v1/checkout/sessions",
-            &[
-                ("mode", "subscription"),
-                ("line_items[0][price]", price),
-                ("line_items[0][quantity]", "1"),
-                ("success_url", &r.success_url),
-                ("cancel_url", &r.cancel_url),
-                ("client_reference_id", &r.instance_id),
-                ("metadata[instance]", &r.instance_id),
-                ("metadata[plan]", r.plan),
-                ("subscription_data[metadata][instance]", &r.instance_id),
-                ("subscription_data[metadata][plan]", r.plan),
-            ],
-            Some(&key),
-        )?)?;
+        let price = self
+            .price_id(r.plan)
+            .ok_or("no Stripe price for this plan")?;
+        let expires = r.expires_at.map(|t| t.to_string());
+        let mut form = vec![
+            ("mode", "subscription"),
+            ("line_items[0][price]", price),
+            ("line_items[0][quantity]", "1"),
+            ("success_url", r.success_url.as_str()),
+            ("cancel_url", r.cancel_url.as_str()),
+            ("client_reference_id", r.instance_id.as_str()),
+            ("metadata[instance]", r.instance_id.as_str()),
+            ("metadata[plan]", r.plan),
+            (
+                "subscription_data[metadata][instance]",
+                r.instance_id.as_str(),
+            ),
+            ("subscription_data[metadata][plan]", r.plan),
+        ];
+        if let Some(t) = &expires {
+            form.push(("expires_at", t.as_str()));
+        }
+        let v = self.ok(self.call("POST", "/v1/checkout/sessions", &form, Some(&r.key))?)?;
         let (id, url) = (s(&v["id"]), s(&v["url"]));
-        if !id.starts_with("cs_") || !url.starts_with("https://") {
+        if !id.starts_with("cs_") || !self.is_page(&url) {
             return Err("Stripe's answer was not a Checkout Session".into());
         }
         Ok(Checkout { id, url })
+    }
+
+    fn session(&self, id: &str) -> Result<Option<Session>, String> {
+        let Some(v) = self.get(&format!("/v1/checkout/sessions/{}", part(id)?))? else {
+            return Ok(None);
+        };
+        let mut page =
+            Session::read(&v).ok_or("Stripe's answer was not a Checkout Session".to_string())?;
+        page.url = page.url.filter(|u| self.is_page(u));
+        Ok(Some(page))
+    }
+
+    fn expire(&self, id: &str) -> Result<Option<Session>, String> {
+        let path = format!("/v1/checkout/sessions/{}/expire", part(id)?);
+        match self.call("POST", &path, &[], None)? {
+            (404, _) => Ok(None),
+            (200..=299, v) => Session::read(&v)
+                .map(Some)
+                .ok_or_else(|| "Stripe's answer was not a Checkout Session".to_string()),
+            // Only an open page can be expired: Stripe refuses one that was finished or has run
+            // out. What it is instead is worth knowing, because a finished page was paid.
+            refused => match self.session(id)? {
+                Some(page) if page.page == Page::Open => {
+                    self.ok(refused)?;
+                    Err("Stripe did not expire an open Checkout page".into())
+                }
+                other => Ok(other),
+            },
+        }
+    }
+
+    fn subscription(&self, id: &str) -> Result<Option<Subscription>, String> {
+        let Some(mut sub) = self.read_subscription(id, false)? else {
+            return Ok(None);
+        };
+        if sub.asks_for_the_paid_one() {
+            let path = format!(
+                "/v1/invoices?subscription={}&status=paid&limit=1",
+                part(id)?
+            );
+            sub.paid = self
+                .get(&path)?
+                .and_then(|v| Invoice::read(&v["data"][0]))
+                .filter(|i| i.bill == Bill::Paid);
+        }
+        Ok(Some(sub))
     }
 
     fn portal(&self, customer: &str, return_url: &str) -> Result<String, String> {
@@ -386,63 +479,101 @@ impl Billing for Stripe {
             None,
         )?)?;
         let url = s(&v["url"]);
-        if !url.starts_with("https://") {
+        if !self.is_page(&url) {
             return Err("Stripe's answer was not a portal session".into());
         }
         Ok(url)
     }
 
     fn change_plan(&self, subscription: &str, plan: &str) -> Result<(), String> {
-        let price = self.price(plan).ok_or("no Stripe price for this plan")?;
+        let price = self.price_id(plan).ok_or("no Stripe price for this plan")?;
         let target = crate::plans::plan(plan).ok_or("no such plan")?;
-        let path = format!("/v1/subscriptions/{subscription}");
-        let cur = self.ok(self.call("GET", &path, &[], None)?)?;
-        let item = s(&cur["items"]["data"][0]["id"]);
-        if item.is_empty() {
+        let cur = self
+            .read_subscription(subscription, true)?
+            .ok_or("Stripe does not know the subscription")?;
+        if cur.item.is_empty() {
             return Err("the subscription has no item to change".into());
         }
+        match &cur.pending {
+            // The same change waits for its payment already: it is paid on the invoice it has.
+            Some(p) if p.price == price => return Ok(()),
+            None if cur.price.id == price => return Ok(()),
+            // Another change waits. The one asked for now takes its place: Stripe voids the
+            // invoice of the change that is replaced.
+            _ => {}
+        }
         // A dearer plan (or one the subscription is not on yet as far as we can tell) is invoiced
-        // at once and must be paid at once: `error_if_incomplete` makes Stripe refuse the whole
-        // change when the payment does not go through, so the allowance is never raised ahead of
-        // the money (audit BIL4, PRX8). A cheaper plan is credited at the next invoice.
+        // at once (audit BIL4, PRX8). With a card the change waits at Stripe until that invoice is
+        // paid (`pending_if_incomplete`), so a card that wants the person's authentication, or is
+        // declined, leaves an invoice to pay on Stripe's own page and the old price in place. A
+        // bank debit cannot wait like that: its price changes at once and its money comes days
+        // later (`allow_incomplete`). In both cases the allowance rises only when the invoice
+        // that charges for the new price is paid (`crate::settle`). A cheaper plan is credited at
+        // the next invoice.
         let dearer = self
-            .plan_of_price(&s(&cur["items"]["data"][0]["price"]["id"]))
-            .and_then(|p| crate::plans::plan(&p))
+            .plan_of(&cur.price.id)
+            .and_then(crate::plans::plan)
             .is_none_or(|now| target.price_eur > now.price_eur);
         let mut form = vec![
-            ("items[0][id]", item.as_str()),
+            ("items[0][id]", cur.item.as_str()),
             ("items[0][price]", price),
             ("metadata[plan]", plan),
+            ("expand[]", "latest_invoice"),
         ];
-        if dearer {
+        if cur.price.id == price {
+            // Back to the plan it is on: the change that waited is dropped, nothing is charged.
+            form.push(("proration_behavior", "none"));
+        } else if dearer {
             form.push(("proration_behavior", "always_invoice"));
-            form.push(("payment_behavior", "error_if_incomplete"));
+            form.push((
+                "payment_behavior",
+                if cur.by_debit() {
+                    "allow_incomplete"
+                } else {
+                    "pending_if_incomplete"
+                },
+            ));
         } else {
             form.push(("proration_behavior", "create_prorations"));
         }
+        let path = format!("/v1/subscriptions/{}", part(subscription)?);
         let done = self.ok(self.call("POST", &path, &form, None)?)?;
-        // The answer is the updated subscription: only a change it shows is a change made.
-        let confirmed = done["items"]["data"].as_array().is_some_and(|items| {
-            items
-                .iter()
-                .any(|i| s(&i["id"]) == item && s(&i["price"]["id"]) == price)
+        // The answer is the updated subscription: only a change it shows, made or waiting, was
+        // taken.
+        let shows = Subscription::read(&done).is_some_and(|now| {
+            now.price.id == price || now.pending.is_some_and(|p| p.price == price)
         });
-        if !confirmed {
+        if !shows {
             return Err("Stripe did not confirm the new price".into());
         }
         Ok(())
     }
 
     fn cancel(&self, subscription: &str) -> Result<(), String> {
-        match self.call(
-            "DELETE",
-            &format!("/v1/subscriptions/{subscription}"),
-            &[],
-            None,
-        )? {
-            (404, _) => Ok(()),
-            r => self.ok(r).map(|_| ()),
+        let path = format!("/v1/subscriptions/{}", part(subscription)?);
+        match self.call("DELETE", &path, &[], None)? {
+            (404, _) | (200..=299, _) => Ok(()),
+            // One that ended by itself meanwhile needs no end.
+            refused => match self.read_subscription(subscription, false)? {
+                Some(s) if s.standing() != Standing::Ended => self.ok(refused).map(|_| ()),
+                _ => Ok(()),
+            },
         }
+    }
+
+    fn price(&self, plan: &str) -> Result<Option<Price>, String> {
+        let id = self.price_id(plan).ok_or("no Stripe price for this plan")?;
+        let Some(v) = self.get(&format!("/v1/prices/{}", part(id)?))? else {
+            return Ok(None);
+        };
+        Price::read(&v)
+            .map(Some)
+            .ok_or_else(|| "Stripe's answer was not a price".to_string())
+    }
+
+    fn plan_of(&self, price: &str) -> Option<&'static str> {
+        let (plan, _) = self.prices.iter().find(|(_, v)| v == price)?;
+        crate::plans::plan(plan).map(|p| p.id)
     }
 
     fn verify(
@@ -473,7 +604,7 @@ impl Billing for Stripe {
 }
 
 impl Stripe {
-    /// The event a body that passed the signature check carries, reduced to what we act on.
+    /// What a body that passed the signature check is about.
     fn read(&self, body: &[u8]) -> Result<Event, HookError> {
         let v: J = serde_json::from_slice(body).map_err(|_| HookError::Malformed)?;
         let id = v["id"]
@@ -481,7 +612,6 @@ impl Stripe {
             .filter(|i| !i.is_empty() && i.len() <= 100)
             .ok_or(HookError::Malformed)?
             .to_string();
-        let created = v["created"].as_u64();
         // An event of the other Stripe (a test event reaching a live key, or the reverse) is
         // someone's mix-up of keys, not ours to act on: answer it, change nothing, say so.
         if let (Some(live), Some(mode)) = (v["livemode"].as_bool(), self.mode())
@@ -491,7 +621,6 @@ impl Stripe {
             return Ok(Event {
                 id,
                 kind: Kind::WrongMode,
-                created,
             });
         }
         let o = &v["data"]["object"];
@@ -500,11 +629,8 @@ impl Stripe {
             "checkout.session.completed"
             | "checkout.session.async_payment_succeeded"
             | "checkout.session.async_payment_failed" => {
-                let (instance, customer, subscription) = (
-                    s(&o["client_reference_id"]),
-                    s(&o["customer"]),
-                    s(&o["subscription"]),
-                );
+                let instance = s(&o["client_reference_id"]);
+                let subscription = s(&o["subscription"]);
                 if o["mode"].as_str().is_some_and(|m| m != "subscription") {
                     // A one-off payment is not a hosted plan.
                     Kind::Ignored
@@ -516,187 +642,49 @@ impl Stripe {
                         "ignored a Checkout Session that is not ours (no instance reference)",
                     );
                     Kind::Ignored
-                } else if ty == "checkout.session.async_payment_failed" {
-                    Kind::CheckoutPaymentFailed { instance }
-                } else if subscription.is_empty() {
-                    return Err(HookError::Malformed);
                 } else {
-                    Kind::CheckoutCompleted {
+                    let failed = ty == "checkout.session.async_payment_failed";
+                    if subscription.is_empty() && !failed {
+                        return Err(HookError::Malformed);
+                    }
+                    Kind::Page {
                         instance,
-                        customer,
+                        session: s(&o["id"]),
+                        customer: s(&o["customer"]),
                         subscription,
-                        // A bank debit completes the session as `unpaid`; the money follows in
-                        // `async_payment_succeeded` (or the first `invoice.paid`).
-                        paid: ty == "checkout.session.async_payment_succeeded"
-                            || matches!(
-                                o["payment_status"].as_str(),
-                                Some("paid" | "no_payment_required")
-                            ),
+                        failed,
                     }
                 }
             }
-            "invoice.paid" => match subscription_of_invoice(o) {
+            "invoice.paid"
+            | "invoice.payment_failed"
+            | "invoice.payment_action_required"
+            | "invoice.voided"
+            | "invoice.marked_uncollectible" => match Invoice::subscription(o) {
                 sub if sub.is_empty() => Kind::Ignored,
-                subscription => Kind::InvoicePaid {
+                subscription => Kind::Subscription {
                     subscription,
-                    period_end: period_end_of_invoice(o),
+                    // The invoice says when; the event itself is made at that moment too.
+                    money_at: (ty == "invoice.paid" && o["amount_paid"].as_i64() != Some(0))
+                        .then(|| Invoice::paid_at(o).or(v["created"].as_u64()))
+                        .flatten(),
                 },
             },
-            "invoice.payment_failed" => match subscription_of_invoice(o) {
-                sub if sub.is_empty() => Kind::Ignored,
-                subscription => Kind::PaymentFailed { subscription },
-            },
-            "customer.subscription.deleted" => match s(&o["id"]) {
+            "customer.subscription.updated"
+            | "customer.subscription.deleted"
+            | "customer.subscription.paused"
+            | "customer.subscription.resumed"
+            | "customer.subscription.pending_update_applied"
+            | "customer.subscription.pending_update_expired" => match s(&o["id"]) {
                 sub if sub.is_empty() => return Err(HookError::Malformed),
-                subscription => Kind::SubscriptionDeleted { subscription },
-            },
-            "customer.subscription.updated" => match s(&o["id"]) {
-                sub if sub.is_empty() => return Err(HookError::Malformed),
-                subscription => Kind::SubscriptionUpdated {
+                subscription => Kind::Subscription {
                     subscription,
-                    plan: self.plan_of_price(&s(&o["items"]["data"][0]["price"]["id"])),
-                    period_end: o["current_period_end"]
-                        .as_u64()
-                        .or_else(|| o["items"]["data"][0]["current_period_end"].as_u64()),
+                    money_at: None,
                 },
             },
             _ => Kind::Ignored,
         };
-        Ok(Event { id, kind, created })
-    }
-}
-
-/// What the fake Stripe was asked, for tests.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Call {
-    Checkout(CheckoutRequest),
-    Portal(String, String),
-    ChangePlan(String, String),
-    Cancel(String),
-}
-
-/// A Stripe that records calls and checks signatures like the real one (same scheme, a known
-/// secret). For tests.
-pub struct FakeStripe {
-    pub calls: Mutex<Vec<Call>>,
-    pub fail: Mutex<Option<String>>,
-    inner: Stripe,
-}
-
-/// The fake's signing secret has the shape of a real one (`whsec_` and 64 hexadecimal
-/// characters, which is also valid base64): a verifier that decoded it would not hold, and every
-/// test of the control plane would say so. `FakeStripe::signed` is pinned to a value computed
-/// outside Rust in `the_fake_signs_like_stripe_so_every_platform_test_goes_through_the_real_key_path`.
-pub const FAKE_WEBHOOK_SECRET: &str =
-    "whsec_9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c5b4a39281706f5e4d3c2b1a0";
-
-/// HMAC-SHA256 as RFC 2104 writes it, over `sha2` only: the test double signs with this and not
-/// with anything the verifier uses, so a wrong key derivation cannot sign and verify the same
-/// (audit BIL9).
-fn hmac_sha256(key: &[u8], message: &[u8]) -> Vec<u8> {
-    use sha2::{Digest, Sha256};
-    let mut block = [0u8; 64];
-    if key.len() > block.len() {
-        block[..32].copy_from_slice(&Sha256::digest(key));
-    } else {
-        block[..key.len()].copy_from_slice(key);
-    }
-    let inner = Sha256::new()
-        .chain_update(block.map(|b| b ^ 0x36))
-        .chain_update(message)
-        .finalize();
-    Sha256::new()
-        .chain_update(block.map(|b| b ^ 0x5c))
-        .chain_update(inner)
-        .finalize()
-        .to_vec()
-}
-
-impl FakeStripe {
-    pub fn new() -> FakeStripe {
-        Self::with_key("sk_test_fake")
-    }
-
-    /// A fake whose secret key is `secret_key` (the mode of the key is what a webhook's
-    /// `livemode` is compared with).
-    pub fn with_key(secret_key: &str) -> FakeStripe {
-        let prices = crate::plans::PLANS
-            .iter()
-            .map(|p| (p.id.to_string(), format!("price_{}", p.id)))
-            .collect();
-        FakeStripe {
-            calls: Mutex::default(),
-            fail: Mutex::default(),
-            inner: Stripe::new(
-                Client::new(Default::default()),
-                "https://api.stripe.com",
-                secret_key,
-                FAKE_WEBHOOK_SECRET,
-                prices,
-                "https://obop.test",
-            )
-            .unwrap(),
-        }
-    }
-
-    fn rec(&self, c: Call) -> Result<(), String> {
-        if let Some(e) = self.fail.lock().unwrap().clone() {
-            return Err(e);
-        }
-        self.calls.lock().unwrap().push(c);
-        Ok(())
-    }
-
-    pub fn calls(&self) -> Vec<Call> {
-        self.calls.lock().unwrap().clone()
-    }
-
-    /// A signed webhook body and its `Stripe-Signature` header value: HMAC-SHA256 of
-    /// `timestamp.body` with the whole secret string as the key, computed here and not by the
-    /// verifier's helpers.
-    pub fn signed(body: &str, ts: u64) -> String {
-        let mac = hmac_sha256(
-            FAKE_WEBHOOK_SECRET.as_bytes(),
-            format!("{ts}.{body}").as_bytes(),
-        );
-        format!("t={ts},v1={}", obop_keys::hex(&mac))
-    }
-}
-
-impl Default for FakeStripe {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Billing for FakeStripe {
-    fn checkout(&self, r: &CheckoutRequest) -> Result<Checkout, String> {
-        self.rec(Call::Checkout(r.clone()))?;
-        Ok(Checkout {
-            id: format!("cs_test_{}", r.instance_id.len()),
-            url: format!("https://checkout.stripe.test/c/{}", r.instance_id),
-        })
-    }
-    fn portal(&self, customer: &str, return_url: &str) -> Result<String, String> {
-        self.rec(Call::Portal(customer.into(), return_url.into()))?;
-        Ok(format!("https://billing.stripe.test/p/{customer}"))
-    }
-    fn change_plan(&self, sub: &str, plan: &str) -> Result<(), String> {
-        self.rec(Call::ChangePlan(sub.into(), plan.into()))
-    }
-    fn cancel(&self, sub: &str) -> Result<(), String> {
-        self.rec(Call::Cancel(sub.into()))
-    }
-    fn verify(
-        &self,
-        header: &dyn Fn(&str) -> Option<String>,
-        body: &[u8],
-        now: u64,
-    ) -> Result<Event, HookError> {
-        self.inner.verify(header, body, now)
-    }
-    fn public_url(&self) -> String {
-        self.inner.public_url()
+        Ok(Event { id, kind })
     }
 }
 
@@ -730,6 +718,13 @@ mod tests {
         json!({"id": format!("evt_{kind}"), "type": kind, "data": {"object": object}}).to_string()
     }
 
+    fn about(subscription: &str, money_at: Option<u64>) -> Kind {
+        Kind::Subscription {
+            subscription: subscription.into(),
+            money_at,
+        }
+    }
+
     fn check(f: &FakeStripe, body: &str, ts: u64, now: u64) -> Result<Event, HookError> {
         let sig = FakeStripe::signed(body, ts);
         f.verify(
@@ -754,6 +749,8 @@ mod tests {
                 plan: "team",
                 success_url: "https://obop.test/app/?paid=1".into(),
                 cancel_url: "https://obop.test/app/".into(),
+                key: "obop-checkout-inst-1".into(),
+                expires_at: None,
             })
             .unwrap();
         assert_eq!(c.id, "cs_test_1");
@@ -777,6 +774,39 @@ mod tests {
             assert!(body.contains(want), "{want} in {body}");
         }
         assert!(!body.contains("email") && !body.contains('@'));
+        assert!(!body.contains("expires_at"), "Stripe's own 24 hours");
+    }
+
+    #[test]
+    fn each_page_of_a_trial_is_a_call_of_its_own_and_says_when_it_closes() {
+        let (port, seen) = serve(|_| {
+            (
+                200,
+                r#"{"id":"cs_test_1","url":"https://checkout.stripe.com/c/pay/cs_test_1"}"#.into(),
+            )
+        });
+        let st = real(port);
+        for page in [1, 2] {
+            st.checkout(&CheckoutRequest {
+                instance_id: "inst-1".into(),
+                plan: "solo",
+                success_url: "https://obop.test/app/".into(),
+                cancel_url: "https://obop.test/app/".into(),
+                key: format!("obop-checkout-inst-1-{page}"),
+                expires_at: Some(1_800_003_600),
+            })
+            .unwrap();
+        }
+        let seen = seen.lock().unwrap().clone();
+        // With one key for both, Stripe would answer the second with the first page (or refuse it,
+        // when the plan is another one).
+        for (n, req) in seen.iter().enumerate() {
+            let head = req.to_lowercase();
+            let key = format!("idempotency-key: obop-checkout-inst-1-{}\r\n", n + 1);
+            assert!(head.contains(&key), "{head}");
+            assert!(req.contains("expires_at=1800003600"), "{req}");
+        }
+        assert_eq!(seen.len(), 2);
     }
 
     #[test]
@@ -785,10 +815,7 @@ mod tests {
             if req.starts_with("POST /v1/billing_portal/sessions") {
                 (200, r#"{"url":"https://billing.stripe.com/p/x"}"#.into())
             } else if req.starts_with("GET /v1/subscriptions/sub_1") {
-                (
-                    200,
-                    r#"{"items":{"data":[{"id":"si_9","price":{"id":"price_team"}}]}}"#.into(),
-                )
+                (200, on("price_team"))
             } else if req.starts_with("POST /v1/subscriptions/sub_1") {
                 // The updated subscription, on the price that was asked for.
                 let price = req
@@ -796,12 +823,7 @@ mod tests {
                     .nth(1)
                     .and_then(|r| r.split('&').next())
                     .unwrap_or("");
-                (
-                    200,
-                    format!(
-                        r#"{{"items":{{"data":[{{"id":"si_9","price":{{"id":"{price}"}}}}]}}}}"#
-                    ),
-                )
+                (200, on(price))
             } else if req.starts_with("DELETE") {
                 (
                     404,
@@ -825,6 +847,167 @@ mod tests {
         assert!(real(port).change_plan("sub_1", "nope").is_err());
     }
 
+    /// A subscription on `price`, as Stripe answers it.
+    fn on(price: &str) -> String {
+        json!({"id": "sub_1", "status": "active", "items": {"data": [{"id": "si_9", "price": {"id": price}}]}})
+            .to_string()
+    }
+
+    #[test]
+    fn a_subscription_that_ended_by_itself_counts_as_cancelled_and_one_that_did_not_is_an_error() {
+        // Whatever Stripe answers a cancel of a subscription that is over: it is asked what the
+        // subscription is, or the debt would be tried for ever (Z45).
+        for (status, ok) in [
+            ("canceled", true),
+            ("incomplete_expired", true),
+            ("active", false),
+        ] {
+            let (port, _) = serve(move |req| {
+                if req.starts_with("DELETE") {
+                    (
+                        400,
+                        r#"{"error":{"message":"it cannot be canceled"}}"#.into(),
+                    )
+                } else {
+                    (200, json!({"id": "sub_1", "status": status}).to_string())
+                }
+            });
+            assert_eq!(real(port).cancel("sub_1").is_ok(), ok, "{status}");
+        }
+    }
+
+    #[test]
+    fn a_page_is_read_and_expired_and_one_that_was_finished_is_told_as_it_is() {
+        let page = |status: &str, url: J| {
+            json!({"id": "cs_test_1", "status": status, "url": url, "customer": "cus_1", "subscription": "sub_1"}).to_string()
+        };
+        // Open: its address is given, and only one of Stripe's.
+        for (url, given) in [
+            ("https://checkout.stripe.com/c/pay/cs_test_1", true),
+            ("http://evil.example/pay", false),
+        ] {
+            let (port, seen) = serve(move |_| (200, page("open", json!(url))));
+            let s = real(port).session("cs_test_1").unwrap().unwrap();
+            assert_eq!((s.page, s.url.is_some()), (Page::Open, given), "{url}");
+            assert!(seen.lock().unwrap()[0].starts_with("GET /v1/checkout/sessions/cs_test_1 "));
+        }
+        // Expired by the call.
+        let (port, seen) = serve(move |_| (200, page("expired", J::Null)));
+        let s = real(port).expire("cs_test_1").unwrap().unwrap();
+        assert_eq!(s.page, Page::Expired);
+        assert!(
+            seen.lock().unwrap()[0].starts_with("POST /v1/checkout/sessions/cs_test_1/expire ")
+        );
+        // Stripe refuses to expire what is not open: what it is instead is the answer, and a page
+        // that was finished names the subscription it made.
+        for (status, want) in [
+            ("complete", Some(Page::Complete)),
+            ("expired", Some(Page::Expired)),
+            ("open", None),
+        ] {
+            let (port, _) = serve(move |req| {
+                if req.starts_with("POST") {
+                    (400, r#"{"error":{"message":"Only Checkout Sessions with a status in [\"open\"] can be expired."}}"#.into())
+                } else {
+                    (200, page(status, J::Null))
+                }
+            });
+            let got = real(port).expire("cs_test_1");
+            match want {
+                Some(p) => {
+                    let s = got.unwrap().unwrap();
+                    assert_eq!((s.page, s.subscription.as_str()), (p, "sub_1"), "{status}");
+                }
+                None => assert!(got.is_err(), "still open: nothing was closed"),
+            }
+        }
+        // One Stripe does not know is no page at all.
+        let (port, _) = serve(|_| (404, r#"{"error":{"message":"No such session"}}"#.into()));
+        assert_eq!(real(port).session("cs_test_1").unwrap(), None);
+        assert_eq!(real(port).expire("cs_test_1").unwrap(), None);
+        // A text that is no id never gets into an address.
+        let (port, seen) = serve(|_| (200, "{}".into()));
+        for bad in ["", "cs/../../customers", "cs_1?x=1", "cs_1 "] {
+            assert!(real(port).session(bad).is_err(), "{bad:?}");
+            assert!(real(port).expire(bad).is_err(), "{bad:?}");
+            assert!(real(port).subscription(bad).is_err(), "{bad:?}");
+            assert!(real(port).cancel(bad).is_err(), "{bad:?}");
+        }
+        assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_subscription_is_read_with_its_newest_invoice_and_the_newest_paid_one() {
+        // Its newest invoice is paid: one question.
+        let (port, seen) = serve(|_| {
+            (
+                200,
+                json!({"id": "sub_1", "status": "active", "latest_invoice": {"id": "in_1", "status": "paid"}}).to_string(),
+            )
+        });
+        let s = real(port).subscription("sub_1").unwrap().unwrap();
+        assert_eq!(s.standing(), Standing::Paid);
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 1);
+        assert!(
+            seen[0].starts_with("GET /v1/subscriptions/sub_1?expand%5B%5D=latest_invoice "),
+            "{}",
+            seen[0]
+        );
+        // It is not: what was paid last is asked for too.
+        let (port, seen) = serve(|req| {
+            if req.starts_with("GET /v1/invoices") {
+                let paid = json!({"id": "in_1", "status": "paid", "lines": {"data": [{"amount": 1900, "price": {"id": "price_solo"}}]}});
+                (200, json!({"data": [paid]}).to_string())
+            } else {
+                (
+                    200,
+                    json!({"id": "sub_1", "status": "active", "latest_invoice": {"id": "in_2", "status": "open", "hosted_invoice_url": "https://invoice.stripe.com/i/2"}}).to_string(),
+                )
+            }
+        });
+        let s = real(port).subscription("sub_1").unwrap().unwrap();
+        assert_eq!(s.paid.unwrap().id, "in_1");
+        assert_eq!(
+            s.invoice.unwrap().url.as_deref(),
+            Some("https://invoice.stripe.com/i/2")
+        );
+        assert!(
+            seen.lock().unwrap()[1]
+                .starts_with("GET /v1/invoices?subscription=sub_1&status=paid&limit=1 ")
+        );
+        // One Stripe does not know, and an answer that is none.
+        let (port, _) = serve(|_| {
+            (
+                404,
+                r#"{"error":{"message":"No such subscription"}}"#.into(),
+            )
+        });
+        assert_eq!(real(port).subscription("sub_1").unwrap(), None);
+        let (port, _) = serve(|_| (200, "{}".into()));
+        assert!(real(port).subscription("sub_1").is_err());
+        let (port, _) = serve(|_| (500, "{}".into()));
+        assert!(real(port).subscription("sub_1").is_err());
+    }
+
+    #[test]
+    fn a_price_is_asked_for_by_the_id_of_its_plan() {
+        let (port, seen) = serve(|_| {
+            (
+                200,
+                json!({"id": "price_team", "active": true, "currency": "eur", "unit_amount": 4900, "recurring": {"interval": "month", "interval_count": 1, "usage_type": "licensed"}}).to_string(),
+            )
+        });
+        let p = real(port).price("team").unwrap().unwrap();
+        assert!(p.unlike(4900, "eur").is_empty());
+        assert!(seen.lock().unwrap()[0].starts_with("GET /v1/prices/price_team "));
+        assert!(real(port).price("gold").is_err());
+        assert_eq!(real(port).plan_of("price_team"), Some("team"));
+        assert_eq!(real(port).plan_of("price_other"), None);
+        let (port, _) = serve(|_| (404, "{}".into()));
+        assert_eq!(real(port).price("team").unwrap(), None);
+    }
+
     /// The form body of the `n`th request the stand-in saw.
     fn body_of(seen: &std::sync::Mutex<Vec<String>>, n: usize) -> String {
         seen.lock().unwrap()[n]
@@ -835,34 +1018,57 @@ mod tests {
     }
 
     #[test]
-    fn a_dearer_plan_is_invoiced_and_paid_at_once_or_not_at_all_and_a_cheaper_one_is_credited() {
+    fn a_dearer_plan_is_invoiced_at_once_and_waits_for_its_payment_and_a_cheaper_one_is_credited() {
         // Audit BIL4, PRX8. The answer of the update is the subscription: it carries the price.
-        let reply = |price: &'static str| {
+        fn sub(price: &str, method: &str, pending: Option<&str>) -> String {
+            let mut v: J = serde_json::from_str(&on(price)).unwrap();
+            v["default_payment_method"] = json!({"type": method});
+            if let Some(p) = pending {
+                v["pending_update"] = json!({"expires_at": 1_800_000_000u64, "subscription_items": [{"id": "si_9", "price": {"id": p}}]});
+            }
+            v.to_string()
+        }
+        let reply = |before: String, after: String| {
             move |req: &str| {
-                if req.starts_with("GET /v1/subscriptions/sub_1") {
-                    (
-                        200,
-                        r#"{"items":{"data":[{"id":"si_9","price":{"id":"price_team"}}]}}"#
-                            .to_string(),
-                    )
-                } else {
-                    (
-                        200,
-                        format!(
-                            r#"{{"items":{{"data":[{{"id":"si_9","price":{{"id":"{price}"}}}}]}}}}"#
-                        ),
-                    )
-                }
+                (
+                    200,
+                    if req.starts_with("GET") {
+                        before.clone()
+                    } else {
+                        after.clone()
+                    },
+                )
             }
         };
-        // Team to Business: invoiced now, and the change fails when the payment does.
-        let (port, seen) = serve(reply("price_business"));
+        let team = || sub("price_team", "card", None);
+        // Team to Business by card: invoiced now, and the change waits at Stripe until that
+        // invoice is paid. It was paid at once here.
+        let (port, seen) = serve(reply(team(), sub("price_business", "card", None)));
         real(port).change_plan("sub_1", "business").unwrap();
         let up = body_of(&seen, 1);
         assert!(up.contains("proration_behavior=always_invoice"), "{up}");
-        assert!(up.contains("payment_behavior=error_if_incomplete"), "{up}");
+        assert!(
+            up.contains("payment_behavior=pending_if_incomplete"),
+            "{up}"
+        );
+        // The card wants the person: the answer is on the old price and shows the change that
+        // waits. Stripe took the request.
+        let (port, _) = serve(reply(
+            team(),
+            sub("price_team", "card", Some("price_business")),
+        ));
+        real(port).change_plan("sub_1", "business").unwrap();
+        // A bank debit cannot wait like that: the price changes and its money is on the way.
+        let (port, seen) = serve(reply(
+            sub("price_team", "sepa_debit", None),
+            sub("price_business", "sepa_debit", None),
+        ));
+        real(port).change_plan("sub_1", "business").unwrap();
+        let up = body_of(&seen, 1);
+        assert!(up.contains("proration_behavior=always_invoice"), "{up}");
+        assert!(up.contains("payment_behavior=allow_incomplete"), "{up}");
         // Team to Solo: a credit at the next invoice, no immediate charge to fail.
-        let (port, seen) = serve(reply("price_solo"));
+        let (port, seen) = serve(reply(team(), sub("price_solo", "card", None)));
         real(port).change_plan("sub_1", "solo").unwrap();
         let down = body_of(&seen, 1);
         assert!(
@@ -871,28 +1077,35 @@ mod tests {
         );
         assert!(!down.contains("payment_behavior"), "{down}");
         // A subscription on a price that is none of ours counts as a dearer move.
-        let (port, seen) = serve(|req| {
-            if req.starts_with("GET") {
-                (
-                    200,
-                    r#"{"items":{"data":[{"id":"si_9","price":{"id":"price_old"}}]}}"#.to_string(),
-                )
-            } else {
-                (
-                    200,
-                    r#"{"items":{"data":[{"id":"si_9","price":{"id":"price_solo"}}]}}"#.to_string(),
-                )
-            }
-        });
+        let (port, seen) = serve(reply(
+            sub("price_old", "card", None),
+            sub("price_solo", "card", None),
+        ));
         real(port).change_plan("sub_1", "solo").unwrap();
-        assert!(body_of(&seen, 1).contains("payment_behavior=error_if_incomplete"));
-        // Stripe refuses (402: the card did not pay): the change did not happen.
+        assert!(body_of(&seen, 1).contains("payment_behavior=pending_if_incomplete"));
+        // The same change asked for twice, while it waits or after it was made, is asked of
+        // Stripe once: a second one would void the invoice the person is about to pay.
+        for before in [
+            sub("price_team", "card", Some("price_business")),
+            sub("price_business", "card", None),
+        ] {
+            let (port, seen) = serve(reply(before, "{}".into()));
+            real(port).change_plan("sub_1", "business").unwrap();
+            assert_eq!(seen.lock().unwrap().len(), 1);
+        }
+        // Back to the plan it is on: the change that waits is dropped and nothing is charged.
+        let (port, seen) = serve(reply(
+            sub("price_team", "card", Some("price_business")),
+            team(),
+        ));
+        real(port).change_plan("sub_1", "team").unwrap();
+        let back = body_of(&seen, 1);
+        assert!(back.contains("proration_behavior=none"), "{back}");
+        assert!(back.contains("price%5D=price_team"), "{back}");
+        // Stripe refuses: the change did not happen.
         let (port, _) = serve(|req| {
             if req.starts_with("GET") {
-                (
-                    200,
-                    r#"{"items":{"data":[{"id":"si_9","price":{"id":"price_team"}}]}}"#.to_string(),
-                )
+                (200, on("price_team"))
             } else {
                 (
                     402,
@@ -901,8 +1114,8 @@ mod tests {
             }
         });
         assert!(real(port).change_plan("sub_1", "business").is_err());
-        // An answer that does not show the new price is no confirmation.
-        let (port, _) = serve(reply("price_team"));
+        // An answer that shows the new price neither made nor waiting is no confirmation.
+        let (port, _) = serve(reply(team(), team()));
         assert_eq!(
             real(port).change_plan("sub_1", "business").unwrap_err(),
             "Stripe did not confirm the new price"
@@ -1012,13 +1225,7 @@ mod tests {
             let sig = format!("t={GOLDEN_TS},v1={v1}");
             let h = |n: &str| (n == "stripe-signature").then(|| sig.clone());
             let ev = st.verify(&h, GOLDEN_BODY.as_bytes(), GOLDEN_TS).unwrap();
-            assert_eq!(
-                ev.kind,
-                Kind::SubscriptionDeleted {
-                    subscription: "sub_golden".into()
-                },
-                "{secret}"
-            );
+            assert_eq!(ev.kind, about("sub_golden", None), "{secret}");
             // One character of the body, or of the secret, and it is refused.
             assert_eq!(
                 st.verify(
@@ -1095,9 +1302,7 @@ mod tests {
         let now = 1_800_000_000;
         assert_eq!(
             check(&f, &body, now, now).unwrap().kind,
-            Kind::SubscriptionDeleted {
-                subscription: "sub_1".into()
-            }
+            about("sub_1", None)
         );
         // Wrong signature, tampered body, stale timestamp, no header.
         let sig = FakeStripe::signed(&body, now);
@@ -1132,61 +1337,51 @@ mod tests {
     }
 
     #[test]
-    fn events_are_read_in_both_invoice_shapes() {
+    fn events_say_where_to_look_in_both_invoice_shapes_and_only_a_payment_carries_its_time() {
         let f = FakeStripe::new();
         let now = 1_800_000_000;
-        let old = ev(
-            "invoice.paid",
-            json!({"subscription": "sub_1", "lines": {"data": [{"period": {"end": 1_802_000_000u64}}]}}),
+        let read = |body: &str| check(&f, body, now, now).unwrap().kind;
+        let paid = |o: J| {
+            read(&json!({"id": "evt_p", "type": "invoice.paid", "created": 1_799_999_000u64, "data": {"object": o}}).to_string())
+        };
+        // The time of the payment is the invoice's own; an invoice that does not say it was paid
+        // at the time of the event. An invoice of nothing brought no money.
+        assert_eq!(
+            paid(
+                json!({"subscription": "sub_1", "status_transitions": {"paid_at": 1_799_998_000u64}})
+            ),
+            about("sub_1", Some(1_799_998_000))
         );
         assert_eq!(
-            check(&f, &old, now, now).unwrap().kind,
-            Kind::InvoicePaid {
-                subscription: "sub_1".into(),
-                period_end: Some(1_802_000_000)
-            }
+            paid(json!({"parent": {"subscription_details": {"subscription": "sub_1"}}})),
+            about("sub_1", Some(1_799_999_000))
         );
-        let new = ev(
+        assert_eq!(
+            paid(json!({"subscription": "sub_1", "amount_paid": 0})),
+            about("sub_1", None)
+        );
+        for ty in [
             "invoice.payment_failed",
-            json!({"parent": {"subscription_details": {"subscription": "sub_2"}}}),
-        );
-        assert_eq!(
-            check(&f, &new, now, now).unwrap().kind,
-            Kind::PaymentFailed {
-                subscription: "sub_2".into()
-            }
-        );
-        let done = ev(
-            "checkout.session.completed",
-            json!({"client_reference_id": "inst-1", "customer": "cus_1", "subscription": "sub_1", "mode": "subscription", "payment_status": "paid"}),
-        );
-        assert_eq!(
-            check(&f, &done, now, now).unwrap().kind,
-            Kind::CheckoutCompleted {
-                instance: "inst-1".into(),
-                customer: "cus_1".into(),
-                subscription: "sub_1".into(),
-                paid: true
-            }
-        );
-        let upd = ev(
+            "invoice.payment_action_required",
+            "invoice.voided",
+            "invoice.marked_uncollectible",
+        ] {
+            let o = json!({"parent": {"subscription_details": {"subscription": "sub_2"}}, "status_transitions": {"paid_at": 5}});
+            assert_eq!(read(&ev(ty, o)), about("sub_2", None), "{ty}");
+        }
+        // What a subscription event says the state was is not even read.
+        for ty in [
             "customer.subscription.updated",
-            json!({"id": "sub_1", "items": {"data": [{"price": {"id": "price_business"}}]}, "current_period_end": 5}),
-        );
-        assert_eq!(
-            check(&f, &upd, now, now).unwrap().kind,
-            Kind::SubscriptionUpdated {
-                subscription: "sub_1".into(),
-                plan: Some("business".into()),
-                period_end: Some(5)
-            }
-        );
-        assert_eq!(
-            check(&f, &ev("charge.refunded", json!({})), now, now)
-                .unwrap()
-                .kind,
-            Kind::Ignored
-        );
+            "customer.subscription.deleted",
+            "customer.subscription.paused",
+            "customer.subscription.resumed",
+            "customer.subscription.pending_update_applied",
+            "customer.subscription.pending_update_expired",
+        ] {
+            let o = json!({"id": "sub_1", "status": "active", "items": {"data": [{"price": {"id": "price_business"}}]}, "current_period_end": 5});
+            assert_eq!(read(&ev(ty, o)), about("sub_1", None), "{ty}");
+        }
+        assert_eq!(read(&ev("charge.refunded", json!({}))), Kind::Ignored);
     }
 
     #[test]
@@ -1234,52 +1429,39 @@ mod tests {
     }
 
     #[test]
-    fn the_payment_status_of_a_session_says_whether_it_is_paid() {
+    fn a_finished_page_names_its_instance_customer_and_subscription_and_not_whether_it_was_paid() {
         let f = FakeStripe::new();
         let now = 1_800_000_000;
         let read = |ty: &str, status: Option<&str>| {
-            let mut o = json!({"client_reference_id": "inst-1", "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"});
+            let mut o = json!({"id": "cs_test_1", "client_reference_id": "inst-1", "customer": "cus_1", "subscription": "sub_1", "mode": "subscription"});
             if let Some(s) = status {
                 o["payment_status"] = json!(s);
             }
             check(&f, &ev(ty, o), now, now).unwrap().kind
         };
-        let completed = |paid| Kind::CheckoutCompleted {
+        let page = |failed| Kind::Page {
             instance: "inst-1".into(),
+            session: "cs_test_1".into(),
             customer: "cus_1".into(),
             subscription: "sub_1".into(),
-            paid,
+            failed,
         };
-        let ty = "checkout.session.completed";
-        assert_eq!(read(ty, Some("paid")), completed(true));
-        assert_eq!(read(ty, Some("no_payment_required")), completed(true));
-        assert_eq!(read(ty, Some("unpaid")), completed(false));
-        assert_eq!(read(ty, Some("something_new")), completed(false));
-        assert_eq!(read(ty, None), completed(false));
-        // A bank debit that came through later is paid whatever else the object says.
+        // Whether the money is there is asked of Stripe and never taken from the event.
+        for status in [
+            Some("paid"),
+            Some("no_payment_required"),
+            Some("unpaid"),
+            None,
+        ] {
+            assert_eq!(read("checkout.session.completed", status), page(false));
+        }
         assert_eq!(
             read("checkout.session.async_payment_succeeded", Some("paid")),
-            completed(true)
+            page(false)
         );
         assert_eq!(
             read("checkout.session.async_payment_failed", Some("unpaid")),
-            Kind::CheckoutPaymentFailed {
-                instance: "inst-1".into()
-            }
+            page(true)
         );
-    }
-
-    #[test]
-    fn an_event_carries_the_time_stripe_made_it() {
-        let f = FakeStripe::new();
-        let now = 1_800_000_000;
-        let with = json!({"id": "evt_t", "type": "charge.refunded", "created": 1_799_999_000u64, "data": {"object": {}}}).to_string();
-        let without =
-            json!({"id": "evt_t", "type": "charge.refunded", "data": {"object": {}}}).to_string();
-        assert_eq!(
-            check(&f, &with, now, now).unwrap().created,
-            Some(1_799_999_000)
-        );
-        assert_eq!(check(&f, &without, now, now).unwrap().created, None);
     }
 }

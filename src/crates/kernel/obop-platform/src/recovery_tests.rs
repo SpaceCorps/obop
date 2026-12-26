@@ -110,7 +110,12 @@ fn pay(r: &Rig, name: &str) -> String {
     pay_as(r, &r.tok, name)
 }
 
-/// The same for the account that holds `tok`.
+/// The Checkout page made for an instance.
+fn page(r: &Rig, id: &str) -> String {
+    r.stripe.page_of(id).unwrap().id
+}
+
+/// The same as [`pay`] for the account that holds `tok`.
 fn pay_as(r: &Rig, tok: &str, name: &str) -> String {
     let (i, url) =
         r.p.create_instance_with(tok, name, "solo", 2, true)
@@ -120,7 +125,8 @@ fn pay_as(r: &Rig, tok: &str, name: &str) -> String {
         &r.p,
         name,
         &json!({"id": format!("evt_{name}"), "type": "checkout.session.completed",
-            "data": {"object": {"client_reference_id": i.id, "customer": format!("cus_{name}"),
+            "data": {"object": {"id": page(r, &i.id), "client_reference_id": i.id,
+                "customer": format!("cus_{name}"),
                 "subscription": format!("sub_{name}"), "mode": "subscription",
                 "payment_status": "paid"}}})
         .to_string(),
@@ -1099,6 +1105,11 @@ fn a_set_up_that_is_suspended_between_two_attempts_makes_no_second_key_and_no_se
     until("the first attempt asks the provisioner", || {
         *r.fake.create_calls.lock().unwrap() == 1
     });
+    // An account that signs in with Google chose a password for the instance: the record holds its
+    // hash for the attempts to come.
+    let mut chosen = Fields::new();
+    chosen.insert("admin_hash".into(), J::from("$argon2id$chosen"));
+    r.p.backend.update(TABLE, &id, &chosen).unwrap();
     // The subscription ends while the attempt is on its way.
     deliver(
         &r.p,
@@ -1108,6 +1119,8 @@ fn a_set_up_that_is_suspended_between_two_attempts_makes_no_second_key_and_no_se
         .to_string(),
     );
     assert_eq!(status(&r.p, &id), "suspended");
+    // There are none to come, so it is gone at once: a process that stops here leaves no hash.
+    assert_eq!(rec(&r.p, &id)["admin_hash"], "");
     // The attempt fails, as it would have failed anyway; the next one must not be made.
     *gate = Some("no capacity".into());
     drop(gate);
@@ -1320,7 +1333,8 @@ fn unpaid_checkout(r: &Rig, name: &str) -> String {
         &r.p,
         name,
         &json!({"id": format!("evt_{name}_checkout"), "type": "checkout.session.completed",
-            "data": {"object": {"client_reference_id": i.id, "customer": format!("cus_{name}"),
+            "data": {"object": {"id": page(r, &i.id), "client_reference_id": i.id,
+                "customer": format!("cus_{name}"),
                 "subscription": format!("sub_{name}"), "mode": "subscription",
                 "payment_status": "unpaid"}}})
         .to_string(),
@@ -1721,9 +1735,9 @@ fn an_event_never_overwrites_a_delete_that_started_after_it_was_read() {
             );
         }
     }
-    // The handlers read the record at least twice before they write (the copy that finds the
-    // instance, and the one the write rests on), so each case has two windows or more.
-    assert!(windows >= 8, "only {windows} windows were tried");
+    // The handler reads the record once before it writes (what Stripe says is written with one
+    // compare-and-set that rests on that copy), so each case has one window.
+    assert!(windows >= 4, "only {windows} windows were tried");
 }
 
 #[test]
@@ -1912,12 +1926,23 @@ fn stripe_says(p: &Arc<Platform>, tag: &str, ty: &str, object: J) {
     );
 }
 
+/// Stripe gave up on the invoices of the subscription: it is unpaid, and comes back when it is
+/// paid. (A cancelled one never does.)
 fn sub_ends(p: &Arc<Platform>, name: &str, tag: &str) {
     stripe_says(
         p,
         tag,
-        "customer.subscription.deleted",
-        json!({"id": format!("sub_{name}")}),
+        "customer.subscription.updated",
+        json!({"id": format!("sub_{name}"), "status": "unpaid"}),
+    );
+}
+
+fn sub_late(p: &Arc<Platform>, name: &str, tag: &str) {
+    stripe_says(
+        p,
+        tag,
+        "invoice.payment_failed",
+        json!({"subscription": format!("sub_{name}")}),
     );
 }
 
@@ -1930,12 +1955,14 @@ fn sub_paid(p: &Arc<Platform>, name: &str, tag: &str) {
     );
 }
 
+/// The subscription moved to another price, and the invoice for it was paid.
 fn sub_plan(p: &Arc<Platform>, name: &str, tag: &str, price: &str) {
     stripe_says(
         p,
         tag,
         "customer.subscription.updated",
-        json!({"id": format!("sub_{name}"), "items": {"data": [{"price": {"id": price}}]}}),
+        json!({"id": format!("sub_{name}"), "items": {"data": [{"price": {"id": price}}]}, "latest_invoice":
+            {"id": format!("in_{tag}"), "status": "paid", "lines": {"data": [{"amount": 100, "price": {"id": price}}]}}}),
     );
 }
 
@@ -2095,19 +2122,23 @@ fn a_plan_change_over_a_pending_delete_never_gives_up_the_delete() {
 #[test]
 fn two_writers_whose_calls_are_both_refused_leave_the_block_and_the_reconciler_pays_it() {
     each_backend(|name, r| {
-        // The block is on its way (and refused) when a plan change is written.
+        // The block is on its way (and refused) when a plan change is written: an instance that
+        // has not paid goes on and has its AI held back (at once here), and moves to a cheaper
+        // plan in that very moment.
         let hooked = Hooked::on(&r);
+        r.p.set_past_due_ai_days(0);
         let id = running_instance(&r);
+        sub_plan(&r.p, "acme-shop", "plan1", "price_business");
         refuse(&r, "block");
         refuse(&r, "update");
         let p = r.p.clone();
         hooked.before("block", move || {
-            sub_plan(&p, "acme-shop", "plan1", "price_business")
+            sub_plan(&p, "acme-shop", "plan2", "price_team")
         });
-        sub_ends(&r.p, "acme-shop", "end1");
+        sub_late(&r.p, "acme-shop", "late1");
         let f = rec(&r.p, &id);
-        assert_eq!(f["status"], "suspended", "{name}");
-        assert_eq!(f["plan"], "business", "{name}");
+        assert_eq!(f["status"], "past_due", "{name}");
+        assert_eq!(f["plan"], "team", "{name}");
         assert_eq!(
             owed(&r, &id),
             "block",
@@ -2116,7 +2147,7 @@ fn two_writers_whose_calls_are_both_refused_leave_the_block_and_the_reconciler_p
         recover_proxy(&r);
         assert_eq!(r.p.reconcile_keys(), 1, "{name}");
         // The key is blocked, and the update that would have opened nothing was never needed.
-        assert_eq!(key_calls(&r), ["block"], "{name}");
+        assert_eq!(key_calls(&r), ["update", "block"], "{name}");
         assert_eq!(owed(&r, &id), "", "{name}");
     });
 }
@@ -2380,9 +2411,8 @@ fn a_key_stored_while_the_end_of_the_subscription_is_applied_is_blocked_too() {
         );
         assert_eq!(owed(&r, &i.id), "", "key stored after read {after}");
     }
-    // The handler reads the record at least twice before it writes (the copy that finds the
-    // instance, and the one the write rests on).
-    assert!(windows >= 2, "only {windows} windows were tried");
+    // The handler reads the record once before it writes: the copy the write rests on.
+    assert!(windows >= 1, "no window was tried");
 }
 
 #[test]
@@ -2406,5 +2436,358 @@ fn a_block_is_written_only_while_the_instance_is_still_suspended() {
         assert_eq!(after.len(), before.len() + 1, "{name}: {after:?}");
         assert_eq!(after.last(), Some(&"block"), "{name}");
         assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+// ---- Z46: two processes on one database ----------------------------------------------------------
+
+/// The last thing the proxy was told about whether the key is open.
+fn last_said(r: &Rig) -> &'static str {
+    key_calls(r)
+        .into_iter()
+        .rfind(|c| *c != "update")
+        .unwrap_or("nothing")
+}
+
+#[test]
+fn a_change_another_process_writes_during_a_call_reaches_the_proxy_after_that_call() {
+    each_backend(|name, r| {
+        let id = running_instance(&r);
+        sub_ends(&r.p, "acme-shop", "end1");
+        let hooked = Hooked::on(&r);
+        let other = restarted(&r);
+        // The customer pays again, and this process opens the key. While that call is on its way,
+        // the subscription ends for good, and Stripe tells the other process.
+        hooked.before("unblock", move || sub_ends(&other, "acme-shop", "end2"));
+        sub_paid(&r.p, "acme-shop", "paid1");
+        assert_eq!(
+            key_calls(&r),
+            ["block", "update", "unblock", "block"],
+            "{name}: a key that is not paid for must not stay open"
+        );
+        assert_eq!(status(&r.p, &id), "suspended", "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+        assert_eq!(num(&r.p, &id, "ai_lease_until"), 0, "{name}: let go of");
+    });
+}
+
+#[test]
+fn a_holder_that_was_held_up_for_longer_than_its_lease_has_the_right_state_said_again() {
+    each_backend(|name, r| {
+        r.p.set_clock(T0);
+        let id = running_instance(&r);
+        sub_ends(&r.p, "acme-shop", "end1");
+        let fence = num(&r.p, &id, "ai_fence");
+        let hooked = Hooked::on(&r);
+        let other = restarted(&r);
+        // This process is stopped in the middle of opening the key. Its lease runs out, and
+        // another one takes the key over and blocks it. Then this one goes on, and its old call
+        // arrives last.
+        let late = other.clone();
+        hooked.before("unblock", move || {
+            late.set_clock(T0 + keys::KEY_LEASE_SECS);
+            sub_ends(&late, "acme-shop", "end2");
+        });
+        sub_paid(&r.p, "acme-shop", "paid1");
+        assert_eq!(
+            key_calls(&r),
+            ["block", "update", "block", "unblock", "block"],
+            "{name}: the late call is not the last word"
+        );
+        assert_eq!(owed(&r, &id), "", "{name}");
+        // Three holds since: this one, the other process, and the one that said it again.
+        assert_eq!(num(&r.p, &id, "ai_fence"), fence + 3, "{name}");
+
+        // The other way round: a late block does not shut a key that was paid for.
+        let late = other.clone();
+        r.p.set_clock(T0 + 1000);
+        sub_paid(&r.p, "acme-shop", "paid2");
+        assert_eq!(last_said(&r), "unblock", "{name}");
+        hooked.before("block", move || {
+            late.set_clock(T0 + 1000 + keys::KEY_LEASE_SECS);
+            sub_paid(&late, "acme-shop", "paid3");
+        });
+        sub_ends(&r.p, "acme-shop", "end3");
+        assert_eq!(status(&r.p, &id), "running", "{name}");
+        assert_eq!(last_said(&r), "unblock", "{name}: {:?}", key_calls(&r));
+        assert_eq!(owed(&r, &id), "", "{name}");
+    });
+}
+
+#[test]
+fn a_holder_that_lost_its_lease_does_not_undo_a_change_that_is_still_waiting() {
+    let r = rig(RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = running_instance(&r);
+    let hooked = Hooked::on(&r);
+    // The other process takes the key over and the proxy refuses its call: the block waits.
+    // What the late holder has said again is that block and not the state before it.
+    let (p, same) = (r.p.clone(), id.clone());
+    hooked.before("update", move || {
+        p.patch(
+            &same,
+            &[
+                ("status", J::from("suspended")),
+                ("ai_sync", J::from("block")),
+                ("ai_sync_gen", J::from(40u64)),
+                ("ai_sync_since", J::from(T0 - 9)),
+                ("ai_fence", J::from(90u64)),
+            ],
+        )
+        .unwrap();
+    });
+    sub_plan(&r.p, "acme-shop", "plan1", "price_team");
+    assert_eq!(key_calls(&r), ["update"], "the key is held by the other");
+    assert_eq!(owed(&r, &id), "block");
+    assert_eq!(num(&r.p, &id, "ai_sync_gen"), 41, "owed as a new change");
+    assert_eq!(num(&r.p, &id, "ai_sync_since"), T0 - 9, "since then");
+    // The other process died: the block is applied when its lease has run out.
+    r.p.set_clock(T0 + keys::KEY_LEASE_SECS - 1);
+    assert_eq!(r.p.reconcile_keys(), 0);
+    r.p.set_clock(T0 + keys::KEY_LEASE_SECS);
+    assert_eq!(r.p.reconcile_keys(), 1);
+    assert_eq!(key_calls(&r), ["update", "block"]);
+    assert_eq!(owed(&r, &id), "");
+    assert_eq!(num(&r.p, &id, "ai_fence"), 91);
+}
+
+#[test]
+fn the_one_that_comes_second_leaves_the_key_and_the_lease_to_the_first() {
+    use obop_storage::testing::Flaky;
+    let (flaky, backend) = Flaky::memory();
+    let r = rig_on(backend, RetryPolicy::instant());
+    r.p.set_clock(T0);
+    let id = running_instance(&r);
+    r.p.patch(
+        &id,
+        &[
+            ("ai_sync", J::from("block")),
+            ("ai_sync_gen", J::from(1u64)),
+        ],
+    )
+    .unwrap();
+    // Two processes find the key free at the same moment and want the same number. The other
+    // one's write comes first.
+    let (same, fence) = (id.clone(), num(&r.p, &id, "ai_fence") + 1);
+    let until = T0 + keys::KEY_LEASE_SECS;
+    flaky.before_the_next_apply(Box::new(move |inner| {
+        let mut f = Fields::new();
+        f.insert("ai_fence".into(), J::from(fence));
+        f.insert("ai_lease_until".into(), J::from(until));
+        inner.update(TABLE, &same, &f).unwrap();
+    }));
+    assert!(!r.p.apply_key(&id));
+    assert!(key_calls(&r).is_empty(), "{:?}", key_calls(&r));
+    assert_eq!(num(&r.p, &id, "ai_fence"), fence);
+    assert_eq!(num(&r.p, &id, "ai_lease_until"), until, "it still holds it");
+}
+
+#[test]
+fn a_plan_that_changes_while_the_key_is_being_made_is_the_plan_of_the_key() {
+    each_backend(|name, r| {
+        let hooked = Hooked::on(&r);
+        let p = r.p.clone();
+        // Stripe tells of the new plan while the key is being made with the old one: there is no
+        // key yet whose limits the event could change.
+        hooked.before("generate", move || {
+            sub_plan(&p, "acme-shop", "plan1", "price_team")
+        });
+        let id = running_instance(&r);
+        assert_eq!(rec(&r.p, &id)["plan"], "team", "{name}");
+        let team = plans::plan("team").unwrap();
+        let limits: Vec<llmproxy::KeyLimits> = r
+            .proxy
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                ProxyCall::Update(_, l) => Some(l),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(limits, [r.p.key_limits(team)], "{name}");
+        assert_eq!(owed(&r, &id), "", "{name}");
+        let made = r.fake.created.lock().unwrap();
+        let ai = made[0].ai.as_ref().unwrap();
+        assert_eq!(
+            (ai.plan.as_str(), ai.model.as_str()),
+            ("team", team.default_model()),
+            "{name}: the instance is started with the plan it has"
+        );
+    });
+}
+
+#[test]
+fn what_the_person_is_told_meanwhile_is_not_written_over_when_the_subscription_is_ended() {
+    each_backend(|name, r| {
+        let (i, _) =
+            r.p.create_instance_with(&r.tok, "acme-shop", "business", 2, true)
+                .unwrap();
+        let gave_up = [
+            ("status", J::from("failed")),
+            ("error", J::from(SETUP_FAILED_CANCELLING)),
+            ("stripe_subscription", J::from("sub_1")),
+            ("billing_sync", J::from("cancel")),
+        ];
+        // While Stripe is asked, the person deletes the instance.
+        let (p, id) = (r.p.clone(), i.id.clone());
+        r.stripe.after_the_next("cancel", move || {
+            p.patch(
+                &id,
+                &[("status", J::from("deleting")), ("error", J::from(""))],
+            )
+            .unwrap();
+        });
+        r.p.patch(&i.id, &gave_up).unwrap();
+        assert!(r.p.cancel_subscription(&i.id));
+        let f = rec(&r.p, &i.id);
+        assert_eq!(
+            (&f["error"], &f["status"]),
+            (&J::from(""), &J::from("deleting")),
+            "{name}"
+        );
+        assert_eq!(
+            (&f["billing_sync"], &f["stripe_subscription"]),
+            (&J::from(""), &J::from(""))
+        );
+        // With nothing in between, the sentence that is no longer true goes.
+        r.p.patch(&i.id, &gave_up).unwrap();
+        assert!(r.p.cancel_subscription(&i.id));
+        assert_eq!(rec(&r.p, &i.id)["error"], SETUP_FAILED_REFUNDED, "{name}");
+    });
+}
+
+#[test]
+fn a_payment_that_waits_for_the_end_of_its_subscription_starts_nothing_and_is_to_be_refunded() {
+    each_backend(|name, r| {
+        let (i, _) =
+            r.p.create_instance_with(&r.tok, "one-shop", "business", 2, true)
+                .unwrap();
+        let page = r.stripe.page_of(&i.id).unwrap().id;
+        assert!(r.stripe.finish(&page, "sub_one-shop", false));
+        r.stripe
+            .tell("sub_one-shop", |s| s.status = "incomplete".into());
+        // The delayed payment failed, so the subscription is to be ended.
+        r.p.patch(
+            &i.id,
+            &[
+                ("stripe_subscription", J::from("sub_one-shop")),
+                ("billing_sync", J::from("cancel")),
+            ],
+        )
+        .unwrap();
+        // The customer pays the open invoice while Stripe is being asked, and the event of it is
+        // here before Stripe's answer is.
+        let (p, stripe) = (r.p.clone(), r.stripe.clone());
+        r.stripe.after_the_next("cancel", move || {
+            stripe.bill("sub_one-shop", obop_stripe_read::Bill::Paid);
+            sub_paid(&p, "one-shop", "too-late");
+        });
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}");
+        let f = rec(&r.p, &i.id);
+        assert_eq!(f["status"], "awaiting_payment", "{name}: nothing is set up");
+        assert_eq!(f["stripe_subscription"], "", "{name}");
+        assert_eq!(f["refund_due"], true, "{name}");
+        assert!(r.fake.created.lock().unwrap().is_empty(), "{name}");
+        let said = r.p.alerts();
+        assert_eq!(said.len(), 1, "{name}: {said:?}");
+        assert!(said[0].contains("refund due"), "{name}: {said:?}");
+        assert!(said[0].contains(&i.id), "{name}: {said:?}");
+    });
+}
+
+#[test]
+fn a_deletion_that_fails_is_an_alert_each_time_it_fails() {
+    let r = rig(RetryPolicy::instant());
+    let id = running_instance(&r);
+    let counted = |p: &Platform| {
+        let all = p.counts().alerts;
+        all.iter().find(|(w, _)| *w == "deletion_failed").unwrap().1
+    };
+    for n in 1..=2 {
+        *r.fake.delete_fail.lock().unwrap() = Some("the provider refused".into());
+        r.p.delete_instance(&r.tok, &id).unwrap();
+        until("the deletion ends", || counted(&r.p) == n);
+        idle(&r.p, &id);
+        assert_eq!(status(&r.p, &id), "failed");
+    }
+    let said = r.p.alerts();
+    assert!(
+        said.iter().all(|l| l.contains("could not be deleted")),
+        "{said:?}"
+    );
+    // The one that works says nothing.
+    *r.fake.delete_fail.lock().unwrap() = None;
+    r.p.delete_instance(&r.tok, &id).unwrap();
+    until("deleted", || status(&r.p, &id) == "deleted");
+    idle(&r.p, &id);
+    assert_eq!(counted(&r.p), 2);
+}
+
+#[test]
+fn a_subscription_that_is_paid_for_at_the_last_moment_is_not_cancelled() {
+    each_backend(|name, r| {
+        // Two instances whose delayed payment failed: both subscriptions are to be ended.
+        let waiting = |slug: &str| {
+            let (i, _) =
+                r.p.create_instance_with(&r.tok, slug, "business", 2, true)
+                    .unwrap();
+            let page = r.stripe.page_of(&i.id).unwrap().id;
+            let sub = format!("sub_{slug}");
+            assert!(r.stripe.finish(&page, &sub, false));
+            r.stripe.tell(&sub, |s| s.status = "incomplete".into());
+            r.p.patch(
+                &i.id,
+                &[
+                    ("stripe_subscription", J::from(sub)),
+                    ("billing_sync", J::from("cancel")),
+                ],
+            )
+            .unwrap();
+            i.id
+        };
+        let ids = [
+            ("one-shop", waiting("one-shop")),
+            ("two-shop", waiting("two-shop")),
+        ];
+        // While Stripe is asked to end the first of them, the money for the other one arrives. The
+        // list of what is owed was read before that.
+        let paid = Arc::new(std::sync::Mutex::new(None::<&'static str>));
+        let (p, stripe, seen) = (r.p.clone(), r.stripe.clone(), paid.clone());
+        r.stripe.after_the_next("cancel", move || {
+            let ended = stripe.calls().into_iter().find_map(|c| match c {
+                StripeCall::Cancel(s) => Some(s),
+                _ => None,
+            });
+            let other = ["one-shop", "two-shop"]
+                .into_iter()
+                .find(|n| ended.as_deref() != Some(&format!("sub_{n}")))
+                .unwrap();
+            let sub = format!("sub_{other}");
+            stripe.tell(&sub, |s| s.status = "active".into());
+            stripe.bill(&sub, obop_stripe_read::Bill::Paid);
+            sub_paid(&p, other, "paid");
+            *seen.lock().unwrap() = Some(other);
+        });
+        assert_eq!(r.p.reconcile_keys(), 1, "{name}: one of the two");
+        let paid = paid.lock().unwrap().unwrap();
+        let ended: Vec<String> = r
+            .stripe
+            .calls()
+            .into_iter()
+            .filter_map(|c| match c {
+                StripeCall::Cancel(s) => Some(s),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ended.len(), 1, "{name}: {ended:?}");
+        assert_ne!(ended[0], format!("sub_{paid}"), "{name}: it was just paid");
+        for (slug, id) in &ids {
+            if *slug == paid {
+                until("running", || status(&r.p, id) == "running");
+                idle(&r.p, id);
+            } else {
+                assert_eq!(status(&r.p, id), "awaiting_payment", "{name}");
+            }
+        }
     });
 }

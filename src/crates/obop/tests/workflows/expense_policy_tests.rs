@@ -311,9 +311,16 @@ fn the_person_who_submitted_a_claim_for_a_colleague_cannot_approve_it() {
 
 #[test]
 fn a_claim_submitted_through_the_person_s_own_agent_cannot_be_approved_by_that_person() {
+    // An agent token of theirs, and the assistant inside obop (D118).
+    for name in ["root/agent", "root/assistant"] {
+        a_claim_submitted_by_an_agent_of_root(name);
+    }
+}
+
+fn a_claim_submitted_by_an_agent_of_root(name: &str) {
     let a = app();
     let groups = ["expenses.user", "expenses.manager"];
-    let agent = Principal::agent("root/agent", &groups, &groups);
+    let agent = Principal::agent(name, &groups, &groups);
     let id = call(
         &a,
         &agent,
@@ -331,7 +338,7 @@ fn a_claim_submitted_through_the_person_s_own_agent_cannot_be_approved_by_that_p
         .get("expenses_expense", &id)
         .unwrap()
         .unwrap();
-    assert_eq!(stored["submitted_by"], "root/agent", "{stored:?}");
+    assert_eq!(stored["submitted_by"], name, "{stored:?}");
     let e = refused(call(
         &a,
         &manager("root"),

@@ -21,7 +21,7 @@ A token has a label, and its owner sees their tokens and can revoke each one und
 
 - Use environment variables or a secret store. Never commit a token, paste it into a chat, or put it in a prompt.
 - In an MCP client config, reference the environment where the client allows it (`${env:OBOP_TOKEN}`, `${input:...}`) so the file holds no secret.
-- Agent tokens do not expire. A leaked one works until its owner revokes it; it also stops working while its owner's account is disabled, and for good when the account is offboarded.
+- Agent tokens do not expire, except those of an account linked to a Microsoft sign-in, which end after 90 days. A leaked one works until its owner revokes it; it also stops working while its owner's account is disabled, and for good when the account is offboarded.
 
 ## If a token leaks
 

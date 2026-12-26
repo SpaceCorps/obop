@@ -1,0 +1,66 @@
+# Machine-drafted labels of the built-in File storage module (D113). The native-speaker review is the gate.
+
+[labels.fi.module]
+name = "Tiedostojen tallennus"
+description = "Missä palveluun ladatut kuvat ja tiedostot säilytetään: obopissa, yhdistetyssä Google Drivessa, Microsoft 365 -sivustossa vai S3-säilössä."
+summary = "Valitse, missä palveluun ladatut tiedostot säilytetään: obop, Google Drive, Microsoft 365 tai S3-säilö."
+
+[labels.fi.model.file_place]
+name = "Tallennuspaikka"
+plural = "Tallennuspaikat"
+description = "Paikka, jossa palveluun ladatut tiedostot voidaan säilyttää: obopin oma tallennustila, yhdistetty Google Drive, Microsoft 365 -sivusto tai S3-säilö"
+
+[labels.fi.model.file_place.field.name]
+label = "Nimi"
+description = "Paikan nimi"
+
+[labels.fi.model.file_place.field.kind]
+label = "Tyyppi"
+description = "Mikä paikka on"
+
+[labels.fi.model.file_place.field.kind.options]
+obop = "obop"
+google_drive = "Google Drive"
+microsoft = "Microsoft 365"
+s3 = "S3-säilö"
+
+[labels.fi.model.file_place.field.state]
+label = "Tila"
+description = "Voiko sinne tallentaa tiedostoja nyt"
+
+[labels.fi.model.file_place.field.state.options]
+ready = "Valmis"
+not_connected = "Ei yhdistetty"
+error = "Ongelma"
+
+[labels.fi.model.file_place.field.detail]
+label = "Tiedot"
+description = "Tili ja Drive, sivusto tai säilö"
+
+[labels.fi.model.file_place.field.in_use]
+label = "Käytössä"
+description = "Uudet tiedostot säilytetään täällä"
+
+[labels.fi.model.file_place.field.older_files]
+label = "Vanhempia tiedostoja täällä"
+description = "Täällä voi vielä olla tiedostoja ajalta ennen vaihtoa"
+
+[labels.fi.model.file_place.field.moved]
+label = "Siirretty"
+description = "move_files-komennon tulos: tämän kutsun siirtämät tiedostot"
+
+[labels.fi.model.file_place.field.left]
+label = "Siirtämättä"
+description = "move_files-komennon tulos: vielä siirrettävät tiedostot; kutsu uudelleen, kunnes tässä on 0"
+
+[labels.fi.model.file_place.action.check]
+label = "Tarkista"
+description = "Tallenna paikkaan pieni testitiedosto, lue se takaisin ja poista se"
+
+[labels.fi.model.file_place.action.use]
+label = "Säilytä tiedostot täällä"
+description = "Säilytä uudet tiedostot tästä lähtien tässä paikassa, kun se on tarkistettu. Vanhempia tiedostoja voi yhä lukea siellä, missä ne ovat"
+
+[labels.fi.model.file_place.action.move_files]
+label = "Siirrä vanhemmat tiedostot tänne"
+description = "Tuo vanhemmat tiedostot tähän paikkaan, jonka on oltava käytössä. Toimii joitakin sekunteja ja kertoo, montako on jäljellä"

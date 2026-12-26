@@ -140,6 +140,8 @@ fn module(p: &str) -> Module {
             ),
             model(p, "gated", vec![f("code").unique(), f("note")], vec![]),
             model(p, "wrapped", vec![f("code").unique(), f("note")], vec![]),
+            model(p, "kept", vec![f("code").unique()], vec![]),
+            model(p, "batched", vec![f("code").unique()], vec![]),
         ],
         ..Module::default()
     }
@@ -186,6 +188,10 @@ fn rig_for(store: Store) -> Rig {
             Value::Map(m) if m.get("note") == Some(&Value::text("nope")) => {
                 Err("this module refuses to create a nope".into())
             }
+            Value::Map(m) if m.get("note") == Some(&Value::text("needs approval")) => Ok(Verdict {
+                approval: true,
+                ..Verdict::default()
+            }),
             _ => Ok(Verdict::default()),
         }),
     );
@@ -199,6 +205,9 @@ fn rig_for(store: Store) -> Rig {
         &format!("{p}_wrapped.update"),
         Box::new(|_, input, next| next(input)),
     );
+    for c in ["kept.create", "batched.create", "batched.bulk_create"] {
+        d.around(&format!("{p}_{c}"), Box::new(|_, input, next| next(input)));
+    }
     Rig { d, store, p }
 }
 
@@ -1282,6 +1291,76 @@ fn a_model_whose_single_command_is_wrapped_refuses_the_bulk_command() {
             m(vec![("ids", Value::List(vec![t(&id)]))]),
         );
         assert_eq!(int(&out, "deleted"), 1);
+    });
+}
+
+#[test]
+fn bulk_create_refuses_the_rows_that_create_would_refuse() {
+    each_rig(|r| {
+        let call = |mode: &str| {
+            m(vec![
+                ("mode", t(mode)),
+                (
+                    "rows",
+                    rows(vec![
+                        vec![("code", t("G1"))],
+                        vec![("code", t("G2")), ("note", t("nope"))],
+                    ]),
+                ),
+            ])
+        };
+        let e = r.refused(&ann(), "gated", "bulk_create", call("all_or_nothing"));
+        assert!(e.contains("row 2: this module refuses to create"), "{e}");
+        assert_eq!(r.count("gated"), 0);
+        let out = r.ok(&ann(), "gated", "bulk_create", call("partial"));
+        assert_eq!((int(&out, "created"), r.count("gated")), (1, 1));
+        // A `create` that a module wrapped cannot be stood in for: the bulk command is refused.
+        let one = |code: &str| m(vec![("rows", rows(vec![vec![("code", t(code))]]))]);
+        let e = r.refused(&ann(), "kept", "bulk_create", one("K1"));
+        assert!(
+            e.contains("is not available") && e.contains("kept.create"),
+            "{e}"
+        );
+        assert_eq!(r.count("kept"), 0);
+        // Unless the module wraps `bulk_create` as well, and so answers for its rows.
+        let out = r.ok(&ann(), "batched", "bulk_create", one("B1"));
+        assert_eq!(int(&out, "created"), 1);
+    });
+}
+
+#[test]
+fn a_service_account_cannot_write_in_bulk_what_needs_a_persons_approval() {
+    // D102 Decision 9: nobody can approve for a service, so the single command refuses it, and
+    // so does each row of a bulk call.
+    each_rig(|r| {
+        let service = Principal::service(
+            &format!("service:nightly-{}", uuid::Uuid::now_v7().simple()),
+            &[U, MGR],
+            obop_commands::ServiceLimits {
+                bulk_per_minute: 12,
+                ..obop_commands::ServiceLimits::default()
+            },
+        );
+        let made = r.ok(&ann(), "gated", "create", m(vec![("code", t("S0"))]));
+        let id = match field(&made, "id") {
+            Value::Text(i) => i.to_string(),
+            other => panic!("{other:?}"),
+        };
+        let asks = ("note", t("needs approval"));
+        for (command, row) in [
+            ("bulk_create", vec![("code", t("S1")), asks.clone()]),
+            ("bulk_upsert", vec![("id", t(&id)), asks.clone()]),
+        ] {
+            let e = r.refused(
+                &service,
+                "gated",
+                command,
+                m(vec![("rows", rows(vec![row]))]),
+            );
+            assert!(e.contains("needs a person's approval"), "{command}: {e}");
+        }
+        assert_eq!(r.count("gated"), 1);
+        assert!(r.stored("gated", &id).get("note").is_none());
     });
 }
 

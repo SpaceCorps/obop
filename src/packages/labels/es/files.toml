@@ -1,0 +1,66 @@
+# Machine-drafted labels of the built-in File storage module (D113). The native-speaker review is the gate.
+
+[labels.es.module]
+name = "Almacenamiento de archivos"
+description = "Dónde se guardan las imágenes y los archivos subidos: en obop, en el Google Drive conectado, en un sitio de Microsoft 365 o en un bucket de S3."
+summary = "Elige dónde se guardan los archivos subidos: obop, Google Drive, Microsoft 365 o un bucket de S3."
+
+[labels.es.model.file_place]
+name = "Lugar de almacenamiento"
+plural = "Lugares de almacenamiento"
+description = "Un lugar donde se pueden guardar los archivos subidos: el almacenamiento propio de obop, el Google Drive conectado, un sitio de Microsoft 365 o un bucket de S3"
+
+[labels.es.model.file_place.field.name]
+label = "Nombre"
+description = "Cómo se llama el lugar"
+
+[labels.es.model.file_place.field.kind]
+label = "Tipo"
+description = "Qué es el lugar"
+
+[labels.es.model.file_place.field.kind.options]
+obop = "obop"
+google_drive = "Google Drive"
+microsoft = "Microsoft 365"
+s3 = "Bucket de S3"
+
+[labels.es.model.file_place.field.state]
+label = "Estado"
+description = "Indica si ahora se pueden guardar archivos allí"
+
+[labels.es.model.file_place.field.state.options]
+ready = "Listo"
+not_connected = "Sin conectar"
+error = "Error"
+
+[labels.es.model.file_place.field.detail]
+label = "Detalles"
+description = "La cuenta y la unidad, el sitio o el bucket"
+
+[labels.es.model.file_place.field.in_use]
+label = "En uso"
+description = "Los archivos nuevos se guardan aquí"
+
+[labels.es.model.file_place.field.older_files]
+label = "Archivos anteriores aquí"
+description = "Aquí puede haber todavía archivos de antes de un cambio"
+
+[labels.es.model.file_place.field.moved]
+label = "Movidos"
+description = "Resultado de move_files: archivos movidos en esta llamada"
+
+[labels.es.model.file_place.field.left]
+label = "Por mover"
+description = "Resultado de move_files: archivos que quedan por mover; repite la llamada hasta que sea 0"
+
+[labels.es.model.file_place.action.check]
+label = "Comprobar"
+description = "Guardar un pequeño archivo de prueba en el lugar, leerlo y eliminarlo"
+
+[labels.es.model.file_place.action.use]
+label = "Guardar archivos aquí"
+description = "Guardar los archivos nuevos en este lugar desde ahora, tras comprobarlo. Los anteriores se pueden seguir leyendo donde están"
+
+[labels.es.model.file_place.action.move_files]
+label = "Mover aquí los archivos anteriores"
+description = "Traer los archivos anteriores a este lugar, que debe ser el que está en uso. Trabaja unos segundos e indica cuántos quedan"

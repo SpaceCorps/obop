@@ -44,13 +44,36 @@ pub struct App {
     route_trees: std::sync::Mutex<Vec<obop_http::routes::RouteTree>>,
 }
 
+/// obop's own modules, in the order they register. A new version can add one, so this is also what
+/// a customer build is held against before anything of it runs (`Build::check_names`).
+pub(crate) fn own_modules() -> Vec<Module> {
+    vec![
+        base::module(),
+        product::module(),
+        crm::module(),
+        sales::module(),
+        invoicing::module(),
+        mileage::module(),
+        ::connectors::module(),
+        obop_mail::module(),
+        obop_jobs_module::module(),
+        obop_files_module::module(),
+        obop_agent::module(),
+        obop_pkg::admin_module(),
+    ]
+}
+
+/// Why a route tree may not have its prefix: a model answers at `/api/<prefix>/`.
+fn prefix_refusal(prefix: &str) -> String {
+    format!(
+        "route tree {prefix:?}: a model has this name, so the model route would never be reached for it. Give the tree another prefix, or stay on the version of obop you came from until its callers use the new one (docs/CUSTOMER-BUILDS.md, \"When obop takes a name of yours\")"
+    )
+}
+
 /// Keep a tree's prefix from every model and make its pass-through targets known (D102 R1, R3).
 fn declare_tree(d: &Dispatcher, tree: &obop_http::routes::RouteTree) -> Result<(), String> {
     if d.has_model(&tree.prefix) {
-        return Err(format!(
-            "route tree {:?}: a model has this name, so the model route would never be reached for it",
-            tree.prefix
-        ));
+        return Err(prefix_refusal(&tree.prefix));
     }
     d.reserve_model_names(std::slice::from_ref(&tree.prefix));
     // The routes an upstream service can answer (D102 R3): known in every process of the build,
@@ -103,6 +126,7 @@ impl App {
     /// checks its roles before any module is registered.
     pub fn with_build(store: Store, build: &Build) -> Result<Self, BuildError> {
         build.check()?;
+        build.check_names()?;
         let sql = build.open_module_sql(&store)?;
         Self::assemble(store, build, sql, None)
     }
@@ -168,12 +192,21 @@ impl App {
             .map_err(|e| BuildError::new(format!("a provider of the build: {e}")))?
         };
         ::connectors::register(&d, &store, &connectors);
+        // Where uploaded files are kept follows what is connected (D113).
+        let places = obop_files_module::FilePlaces::new(connectors.clone());
+        store.routes().attach(places.clone());
+        obop_files_module::register(&d, &store, &places, &store.routes());
         let mail = obop_mail::Mail::new(connectors.clone(), obop_mail::Config::from_env());
         mail.register(&d, &store);
         let jobs = obop_jobs_module::Jobs::new();
         obop_jobs_module::register(&d, &store, &jobs);
         let agent = obop_agent::Agent::from_env();
         obop_agent::register(&d, &store, &agent);
+        // The connectors list the assistant's model service with the other recipients (D117).
+        connectors.describe_assistant({
+            let (agent, backend) = (agent.clone(), store.backend());
+            Arc::new(move || agent.service(&*backend))
+        });
         obop_finance::register(&d, &store);
         // The shop's payments reuse the connectors' hardened egress client and read the Stripe
         // keys from the instance's own sealed `stripe` connection.
@@ -187,21 +220,10 @@ impl App {
         payments.install();
         // The module record lists the providers the runtime has, as the commands that
         // `::connectors::register` bound offer them (the same list for the stock build).
-        let mut connectors_module = ::connectors::module();
-        ::connectors::meta::offer_providers(&mut connectors_module, connectors.providers());
-        let mut modules = vec![
-            base::module(),
-            product::module(),
-            crm::module(),
-            sales::module(),
-            invoicing::module(),
-            mileage::module(),
-            connectors_module,
-            obop_mail::module(),
-            obop_jobs_module::module(),
-            obop_agent::module(),
-            obop_pkg::admin_module(),
-        ];
+        let mut modules = own_modules();
+        for m in modules.iter_mut().filter(|m| m.id == "connectors") {
+            ::connectors::meta::offer_providers(m, connectors.providers());
+        }
         // The native modules of a customer build: after the built-in ones and before the
         // installer, so that its clash and dependency checks cover them (D98 Decision 4).
         let ctx = Ctx::new(d.clone(), store.clone(), connectors.clone());
@@ -223,9 +245,7 @@ impl App {
         }
         for prefix in &kept_prefixes {
             if d.has_model(prefix) {
-                return Err(BuildError::new(format!(
-                    "route tree {prefix:?}: a model has this name, so the model route would never be reached for it"
-                )));
+                return Err(BuildError::new(prefix_refusal(prefix)));
             }
         }
         d.reserve_model_names(&kept_prefixes);

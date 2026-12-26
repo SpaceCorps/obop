@@ -272,7 +272,13 @@ pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     ) || (first_word == Some("platform")
         && matches!(
             second_word,
-            Some("upgrade-instances" | "release" | "register-instance" | "update-token")
+            Some(
+                "upgrade-instances"
+                    | "release"
+                    | "register-instance"
+                    | "update-token"
+                    | "delete-account"
+            )
         ))
     {
         apply_address_rule(&addresses_of(args));
@@ -284,6 +290,13 @@ pub fn dispatch(args: &[String], build: &crate::Build) -> Option<ExitCode> {
     if first == "platform" && args.get(1).map(String::as_str) == Some("upgrade-instances") {
         let mut rest: Vec<String> = args[2..].to_vec();
         return Some(upgrade_instances(&mut rest).map_or_else(|c| c, |()| ExitCode::SUCCESS));
+    }
+    if first == "platform" && args.get(1).map(String::as_str) == Some("delete-account") {
+        let mut rest: Vec<String> = args[2..].to_vec();
+        return Some(
+            crate::account_end_cmd::delete_account(&mut rest)
+                .map_or_else(|c| c, |()| ExitCode::SUCCESS),
+        );
     }
     if !matches!(
         first,
@@ -422,9 +435,29 @@ pub(crate) fn blob_catalog(
     backend: &std::sync::Arc<dyn obop_storage::Backend>,
     url: &str,
 ) -> Result<obop_storage::blob::Catalog, ExitCode> {
-    let bytes = obop_blob_gdrive::open_configured(url)
+    let bytes = obop_blob_select::open_configured(url)
         .map_err(|e| fail(&format!("cannot open the uploaded files: {e}")))?;
-    Ok(obop_storage::blob::Catalog::new(backend.clone(), bytes))
+    let routes = obop_blob_route::Routed::new(bytes);
+    // The places connected in obop (D113), so that a backup has the files that are in them. With
+    // none in use the server's key is not needed, as before.
+    let settings = backend
+        .list(obop_files_module::SETTINGS)
+        .map_err(|e| fail(&format!("cannot read where the uploaded files are: {e}")))?;
+    if !settings.is_empty() {
+        let secrets = obop_connectors::SecretBox::open_for(backend)
+            .map_err(|e| fail(&format!("cannot open the uploaded files: {e}")))?;
+        let rt = obop_connectors::Runtime::new(
+            backend.clone(),
+            std::sync::Arc::new(obop_commands::Dispatcher::new()),
+            secrets,
+            obop_connectors::Config::from_env(),
+        );
+        routes.attach(obop_files_module::FilePlaces::new(rt));
+    }
+    Ok(obop_storage::blob::Catalog::new(
+        backend.clone(),
+        std::sync::Arc::new(routes),
+    ))
 }
 
 fn secrets_cmd(args: &mut Vec<String>) -> Exit {

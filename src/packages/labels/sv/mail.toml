@@ -2,13 +2,13 @@
 
 [labels.sv.module]
 name = "E-post"
-description = "Utgående e-post: e-postservrar (SMTP-reläer och leverantörers API:er via kopplingarna), mallar på sju språk, en kö med nya försök och en leveranslogg som aldrig visar texten."
-summary = "Skicka e-post via ditt eget SMTP-relä eller en leverantör, med mallar och leveranslogg."
+description = "Utgående e-post: e-postservrar (SMTP-reläer och leverantörers API:er via Kopplingar), mallar på sju språk, en kö som försöker igen och en utskickslogg som aldrig visar texten."
+summary = "Skicka e-post via ditt eget SMTP-relä eller en leverantör, med mallar och utskickslogg."
 
 [labels.sv.model.outbound_mail]
 name = "Utgående e-post"
-plural = "Leveranser"
-description = "Ett utgående meddelande: kön och leveransloggen. Visar aldrig texten"
+plural = "Utskick"
+description = "Ett utgående meddelande: kön och utskicksloggen. Visar aldrig texten"
 
 [labels.sv.model.outbound_mail.field.kind]
 label = "Typ"
@@ -24,7 +24,7 @@ description = "Kopiemottagare, kommaseparerade"
 
 [labels.sv.model.outbound_mail.field.bcc]
 label = "Hemlig kopia"
-description = "Mottagare av hemlig kopia, kommaseparerade; aldrig i ett huvud"
+description = "Mottagare av hemlig kopia, kommaseparerade; syns aldrig i meddelandehuvudet"
 
 [labels.sv.model.outbound_mail.field.reply_to]
 label = "Svar till"
@@ -76,14 +76,14 @@ cancelled = "Avbrutet"
 
 [labels.sv.model.outbound_mail.field.attempts]
 label = "Försök"
-description = "Leveransförsök hittills"
+description = "Sändningsförsök hittills"
 
 [labels.sv.model.outbound_mail.field.next_attempt_at]
 label = "Nästa försök"
 description = "När det försöks nästa gång"
 
 [labels.sv.model.outbound_mail.field.queued_at]
-label = "Köad"
+label = "Köat"
 description = "När det köades"
 
 [labels.sv.model.outbound_mail.field.sent_at]
@@ -100,7 +100,7 @@ description = "Serverns eller leverantörens svar på det mottagna meddelandet"
 
 [labels.sv.model.outbound_mail.field.message_id]
 label = "Message-ID"
-description = "Huvudet Message-ID, samma vid varje försök"
+description = "Meddelandehuvudet Message-ID, detsamma vid varje försök"
 
 [labels.sv.model.outbound_mail.field.related_model]
 label = "Relaterad modell"
@@ -119,8 +119,8 @@ label = "Reserverad till"
 description = "Arbetsprocessens reservation, i sekunder sedan 1970"
 
 [labels.sv.model.outbound_mail.field.due]
-label = "Förfaller"
-description = "När det ska göras, i sekunder sedan 1970"
+label = "Ska skickas"
+description = "När det ska skickas, i sekunder sedan 1970"
 
 [labels.sv.model.outbound_mail.action.send]
 label = "Skicka"
@@ -130,21 +130,21 @@ done = "Meddelandet har köats"
 [labels.sv.model.outbound_mail.action.retry]
 label = "Skicka igen"
 description = "Köa ett misslyckat meddelande igen, försök från noll"
-done = "Köad igen"
+done = "Köat igen"
 
 [labels.sv.model.outbound_mail.action.cancel]
 label = "Avbryt"
 description = "Avbryt ett köat meddelande; dess text raderas"
-done = "Avbruten"
+done = "Avbrutet"
 
 [labels.sv.model.outbound_mail.action.process]
-label = "Skicka förfallna"
+label = "Skicka väntande"
 description = "Skicka meddelandena som ska skickas nu (arbetsprocessen gör det med några sekunders mellanrum)"
 
 [labels.sv.model.mail_server]
 name = "E-postserver"
 plural = "E-postservrar"
-description = "En väg ut för e-post: ett SMTP-relä eller en leverantör via en koppling"
+description = "En väg ut för e-post: ett SMTP-relä eller en leverantör via en anslutning i Kopplingar"
 
 [labels.sv.model.mail_server.field.name]
 label = "Namn"
@@ -152,7 +152,7 @@ description = "Ett namn som skiljer servrarna åt"
 
 [labels.sv.model.mail_server.field.kind]
 label = "Skickar via"
-description = "smtp (ett relä) eller provider (ett API via en koppling)"
+description = "smtp (ett relä) eller provider (ett API via en anslutning i Kopplingar)"
 
 [labels.sv.model.mail_server.field.kind.options]
 smtp = "SMTP-relä"
@@ -171,7 +171,7 @@ label = "Meddelandetyper"
 description = "Meddelandetyper servern skickar, kommaseparerade (till exempel invoice, password_reset); tomt betyder alla"
 
 [labels.sv.model.mail_server.field.host]
-label = "Värd"
+label = "Värdnamn"
 description = "SMTP: reläets värdnamn"
 
 [labels.sv.model.mail_server.field.port]
@@ -197,15 +197,15 @@ description = "SMTP: användarnamn; tomt betyder ingen inloggning"
 
 [labels.sv.model.mail_server.field.password]
 label = "Lösenord"
-description = "SMTP: lösenord; endast skrivbart, lagras krypterat, returneras aldrig"
+description = "SMTP: lösenord; endast för inmatning, lagras krypterat, returneras aldrig"
 
 [labels.sv.model.mail_server.field.password_set]
 label = "Lösenord sparat"
 description = "SMTP: om ett lösenord är sparat"
 
 [labels.sv.model.mail_server.field.connection]
-label = "Koppling"
-description = "Leverantör: kopplingen som skickar"
+label = "Anslutning"
+description = "Leverantör: anslutningen i Kopplingar som skickar"
 
 [labels.sv.model.mail_server.field.from_address]
 label = "Avsändaradress"

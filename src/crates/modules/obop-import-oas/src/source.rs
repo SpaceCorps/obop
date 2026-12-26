@@ -88,8 +88,6 @@ pub struct Oas {
     pub documents: Vec<Document>,
     /// Every user table with its row count, in name order.
     pub tables: BTreeMap<String, i64>,
-    /// Invoices per status, for the skipped-table report.
-    pub invoices_by_status: BTreeMap<String, i64>,
 }
 
 pub fn open(path: &Path) -> Result<Connection, String> {
@@ -310,19 +308,6 @@ pub fn read(conn: &Connection) -> Result<Oas, String> {
     } else {
         vec![]
     };
-    let mut invoices_by_status = BTreeMap::new();
-    if has_table(conn, "invoice") {
-        let mut s = conn
-            .prepare("SELECT status, COUNT(*) FROM invoice GROUP BY status")
-            .map_err(err("invoice"))?;
-        let rows = s
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
-            .map_err(err("invoice"))?;
-        for row in rows {
-            let (st, n) = row.map_err(err("invoice"))?;
-            invoices_by_status.insert(st, n);
-        }
-    }
     Ok(Oas {
         company,
         accounts,
@@ -330,7 +315,6 @@ pub fn read(conn: &Connection) -> Result<Oas, String> {
         customers,
         documents,
         tables,
-        invoices_by_status,
     })
 }
 

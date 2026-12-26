@@ -32,10 +32,10 @@ test.describe("in German", () => {
         resolution: "Neu gestartet",
       });
       await page.reload();
-      await panel.getByRole("button", { name: /^Ticket: Abschließen/ }).click();
+      await panel.getByRole("button", { name: /^Ticket schließen/ }).click();
       const ask = page.getByRole("alertdialog");
       await expect(ask).toContainText("Dieses Ticket endgültig schließen?");
-      await ask.getByRole("button", { name: /Abschließen/ }).click();
+      await ask.getByRole("button", { name: /^Ticket schließen/ }).click();
       await expect(page.getByText("Ticket geschlossen")).toBeVisible();
     } finally {
       if (!had) await api.post("/api/module/uninstall", { id: "helpdesk" }, root);

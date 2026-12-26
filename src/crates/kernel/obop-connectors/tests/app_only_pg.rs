@@ -120,6 +120,7 @@ fn a_renewal_holds_no_connection_of_the_pool() {
         Config {
             public_url: None,
             allow_loopback: true,
+            ..Config::default()
         },
         vec![p],
         Some(Client::new(ClientConfig {

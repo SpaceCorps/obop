@@ -1,20 +1,20 @@
 [labels.fi.module]
-name = "Tietämys"
-description = "Wiki: ylätason artikkelin kautta puuksi järjestetyt artikkelit luonnos-, julkaistu- ja arkistoitu-kulussa, näkyvyysasetus ja tunnisteet. Näkyvyys on käyttöliittymän ja ihmisten noudatettava merkintä; alustalla ei ole vielä rivikohtaisia oikeuksia, joten kaikki Tietämys-ryhmien jäsenet voivat lukea kaikki artikkelit."
-summary = "Wiki: puuksi järjestetyt artikkelit luonnos-, julkaistu- ja arkistoitu-kulussa, näkyvyysasetus ja tunnisteet."
+name = "Tietopankki"
+description = "Wiki: artikkelit, jotka järjestyvät puuksi yläartikkelin mukaan, sekä tila (luonnos, julkaistu, arkistoitu), näkyvyys ja avainsanat. Näkyvyys on vain merkintä, jota käyttöliittymän ja ihmisten pitää noudattaa: alustalla ei ole vielä rivikohtaisia oikeuksia, joten kaikki Tietopankki-ryhmien jäsenet voivat lukea kaikki artikkelit."
+summary = "Wiki: puuksi järjestetyt artikkelit luonnoksesta julkaistuun ja arkistoituun sekä näkyvyys ja avainsanat."
 
 [labels.fi.model.knowledge_article]
 name = "Artikkeli"
 plural = "Artikkelit"
-description = "Tietämyskannan artikkeli"
+description = "Tietopankin artikkeli"
 
 [labels.fi.model.knowledge_article.field.title]
 label = "Otsikko"
 description = "Artikkelin otsikko"
 
 [labels.fi.model.knowledge_article.field.parent_id]
-label = "Ylätaso"
-description = "Artikkeli, jonka alle tämä sijoitetaan; tyhjä ylimmän tason artikkelille"
+label = "Yläartikkeli"
+description = "Artikkeli, jonka alla tämä on; tyhjä, jos artikkeli on ylimmällä tasolla"
 
 [labels.fi.model.knowledge_article.field.body]
 label = "Sisältö"
@@ -30,20 +30,20 @@ workspace = "Työtila"
 public = "Julkinen"
 
 [labels.fi.model.knowledge_article.field.tags]
-label = "Tunnisteet"
-description = "Pilkulla erotetut tunnisteet, esimerkiksi perehdytys,henkilöstö"
+label = "Avainsanat"
+description = "Pilkuilla erotetut avainsanat, esimerkiksi perehdytys,henkilöstö"
 
 [labels.fi.model.knowledge_article.field.author_name]
-label = "Kirjoittajan nimi"
-description = "Kirjoittajan nimi"
+label = "Kirjoittaja"
+description = "Artikkelin kirjoittajan nimi"
 
 [labels.fi.model.knowledge_article.field.sequence]
 label = "Järjestys"
-description = "Järjestys samalla tasolla olevien artikkelien joukossa, pienin ensin"
+description = "Järjestys saman tason artikkelien joukossa, pienin ensin"
 
 [labels.fi.model.knowledge_article.field.published_on]
 label = "Julkaistu"
-description = "Päivä, jona artikkeli julkaistiin (YYYY-MM-DD)"
+description = "Päivä, jona artikkeli julkaistiin (VVVV-KK-PP)"
 
 [labels.fi.model.knowledge_article.field.state]
 label = "Tila"
@@ -56,18 +56,18 @@ archived = "Arkistoitu"
 
 [labels.fi.model.knowledge_article.action.publish]
 label = "Julkaise"
-description = "Julkaise artikkeli (vain esihenkilö)"
+description = "Julkaise artikkeli (vain pääkäyttäjä)"
 done = "Artikkeli on julkaistu"
 
 [labels.fi.model.knowledge_article.action.unpublish]
-label = "Peru julkaisu"
+label = "Peruuta julkaisu"
 description = "Palauta artikkeli luonnokseksi"
 done = "Artikkeli on taas luonnos"
 
 [labels.fi.model.knowledge_article.action.archive]
 label = "Arkistoi"
 description = "Arkistoi vanhentunut artikkeli"
-confirm = "Arkistoidaanko tämä artikkeli? Mikään vaihe ei palauta sitä."
+confirm = "Arkistoidaanko tämä artikkeli? Mikään toiminto ei palauta sitä."
 done = "Artikkeli on arkistoitu"
 
 [labels.fi.model.knowledge_article.section.article]

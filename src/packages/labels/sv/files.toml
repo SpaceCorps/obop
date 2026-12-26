@@ -1,0 +1,66 @@
+# Machine-drafted labels of the built-in File storage module (D113). The native-speaker review is the gate.
+
+[labels.sv.module]
+name = "Fillagring"
+description = "Var uppladdade bilder och filer sparas: i obop, i den anslutna Google Drive, på en Microsoft 365-webbplats eller i en S3-bucket."
+summary = "Välj var uppladdade filer sparas: obop, Google Drive, Microsoft 365 eller en S3-bucket."
+
+[labels.sv.model.file_place]
+name = "Lagringsplats"
+plural = "Lagringsplatser"
+description = "En plats där uppladdade filer kan sparas: obops egen lagring, den anslutna Google Drive, en Microsoft 365-webbplats eller en S3-bucket"
+
+[labels.sv.model.file_place.field.name]
+label = "Namn"
+description = "Vad platsen heter"
+
+[labels.sv.model.file_place.field.kind]
+label = "Typ"
+description = "Vad platsen är"
+
+[labels.sv.model.file_place.field.kind.options]
+obop = "obop"
+google_drive = "Google Drive"
+microsoft = "Microsoft 365"
+s3 = "S3-bucket"
+
+[labels.sv.model.file_place.field.state]
+label = "Status"
+description = "Om filer kan sparas där nu"
+
+[labels.sv.model.file_place.field.state.options]
+ready = "Redo"
+not_connected = "Inte ansluten"
+error = "Problem"
+
+[labels.sv.model.file_place.field.detail]
+label = "Detaljer"
+description = "Kontot och enheten, webbplatsen eller bucketen"
+
+[labels.sv.model.file_place.field.in_use]
+label = "Används"
+description = "Nya filer sparas här"
+
+[labels.sv.model.file_place.field.older_files]
+label = "Äldre filer här"
+description = "Filer från tiden före ett byte kan finnas kvar här"
+
+[labels.sv.model.file_place.field.moved]
+label = "Flyttade"
+description = "Resultat av move_files: filer som detta anrop flyttade"
+
+[labels.sv.model.file_place.field.left]
+label = "Kvar att flytta"
+description = "Resultat av move_files: filer som återstår att flytta; anropa igen tills det står 0"
+
+[labels.sv.model.file_place.action.check]
+label = "Kontrollera"
+description = "Spara en liten testfil på platsen, läs tillbaka den och ta bort den"
+
+[labels.sv.model.file_place.action.use]
+label = "Spara filer här"
+description = "Spara nya filer på denna plats från och med nu, efter en kontroll. Äldre filer går att läsa där de ligger"
+
+[labels.sv.model.file_place.action.move_files]
+label = "Flytta äldre filer hit"
+description = "Ta med äldre filer till denna plats, som måste vara den som används. Arbetar några sekunder och säger hur många som är kvar"

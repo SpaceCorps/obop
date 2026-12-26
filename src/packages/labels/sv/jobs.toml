@@ -2,7 +2,7 @@
 
 [labels.sv.module]
 name = "Jobb"
-description = "Köat och schemalagt arbete: scheman i en tidszon som lägger ett jobb i en kö vid varje tidpunkt, exakt en gång, oavsett hur många processer som kör en schemaläggare."
+description = "Köat och schemalagt arbete: scheman i en tidszon som lägger ett jobb i en kö vid varje tidpunkt, en enda gång oavsett hur många processer som kör en schemaläggare."
 summary = "Scheman för bakgrundsarbete: cron eller var N:e minut, i en namngiven tidszon, med en regel för missade körningar."
 
 [labels.sv.model.schedule]
@@ -19,8 +19,8 @@ label = "Kö"
 description = "Kön som jobben läggs i"
 
 [labels.sv.model.schedule.field.kind]
-label = "Slag"
-description = "Jobbens slag"
+label = "Typ"
+description = "Jobbens typ"
 
 [labels.sv.model.schedule.field.timetable]
 label = "Tidtabell"
@@ -32,15 +32,15 @@ description = "IANA-tidszonen som en cron-tidtabell läses i, till exempel Europ
 
 [labels.sv.model.schedule.field.missed]
 label = "Missade körningar"
-description = "Vad som händer med tidpunkter som förföll när inget kördes: skip kastar dem (den sista körs ändå om den är högst nådetiden sen), catch_up körs en gång för den sista"
+description = "Vad som händer med tidpunkter som passerade när inget kördes: skip hoppar över dem (den senaste körs ändå om den ligger inom fristen), catch_up kör en gång för den senaste"
 
 [labels.sv.model.schedule.field.missed.options]
-skip = "Kasta"
+skip = "Hoppa över"
 catch_up = "Ta igen en gång"
 
 [labels.sv.model.schedule.field.grace_seconds]
-label = "Nådetid"
-description = "Vid skip: hur sen den sista förfallna tidpunkten får vara och ändå köras, i sekunder (standard 60, högst 86400)"
+label = "Frist (sekunder)"
+description = "Vid skip: hur försenad den senaste tidpunkten får vara och ändå köras, i sekunder (standard 60, högst 86 400)"
 
 [labels.sv.model.schedule.field.payload]
 label = "Innehåll"
@@ -93,11 +93,11 @@ description = "Låt ett pausat schema köra igen från sin nästa tidpunkt efter
 [labels.sv.model.queue]
 name = "Kö"
 plural = "Köer"
-description = "En kö för bakgrundsjobb: hur många som väntar, körs, är klara och döda, och om uthämtningen är pausad. En kö finns när ett jobb nämner den; en posts id är dess namn"
+description = "En kö för bakgrundsjobb: hur många som väntar, körs, är klara och har misslyckats, och om hämtningen är pausad. En kö finns när ett jobb använder den; en posts id är dess namn"
 
 [labels.sv.model.queue.field.name]
 label = "Namn"
-description = "Könamnet"
+description = "Köns namn"
 
 [labels.sv.model.queue.field.paused]
 label = "Pausad"
@@ -117,90 +117,90 @@ description = "Jobb som väntar på att köras"
 
 [labels.sv.model.queue.field.running]
 label = "Pågår"
-description = "Jobb som en arbetare håller just nu"
+description = "Jobb som en arbetsprocess håller i just nu"
 
 [labels.sv.model.queue.field.done]
 label = "Klara"
 description = "Jobb som blev klara"
 
 [labels.sv.model.queue.field.dead]
-label = "Döda"
-description = "Döda brev: jobb vars omförsök tog slut eller som misslyckades för gott. Väck ett till liv från jobbet"
+label = "Misslyckade"
+description = "Jobb vars omförsök tog slut eller som misslyckades för gott. Kör om ett sådant från jobbet"
 
 [labels.sv.model.queue.field.oldest_queued]
 label = "Äldsta väntande"
-description = "När det äldsta väntande jobbet förfaller; ett datum långt tillbaka betyder att kön ligger efter"
+description = "När det äldsta väntande jobbet skulle ha körts; ett datum långt tillbaka betyder att kön ligger efter"
 
 [labels.sv.model.queue.action.pause]
 label = "Pausa"
-description = "Stoppa uthämtning från en kö; orsaken sparas. Jobb kommer fortfarande in och pågående jobb blir klara"
+description = "Sluta hämta jobb från en kö; orsaken sparas. Nya jobb tas emot och pågående jobb blir klara"
 
 [labels.sv.model.queue.action.resume]
 label = "Återuppta"
-description = "Låt en pausad kö hämtas från igen"
+description = "Börja hämta jobb från en pausad kö igen"
 
 [labels.sv.model.job]
 name = "Jobb"
 plural = "Jobb"
-description = "En enhet bakgrundsarbete: en kö, ett slag, ett innehåll och ett tillstånd. Skapas av kod och av scheman, aldrig för hand. En posts id är jobbets id"
+description = "En enhet bakgrundsarbete: en kö, en typ, ett innehåll och en status. Skapas av kod och av scheman, aldrig för hand. En posts id är jobbets id"
 
 [labels.sv.model.job.field.queue]
 label = "Kö"
 description = "Kön som jobbet ligger i"
 
 [labels.sv.model.job.field.kind]
-label = "Slag"
-description = "Vad jobbet gör: slaget som en hanterare är registrerad för"
+label = "Typ"
+description = "Vad jobbet gör: typen som en hanterare är registrerad för"
 
 [labels.sv.model.job.field.state]
-label = "Tillstånd"
-description = "queued väntar på sin tid, running hålls av en arbetare, done är klart, dead misslyckades för gott eller fick slut på omförsök"
+label = "Status"
+description = "queued väntar på sin tid, running körs av en arbetsprocess, done är klart, dead misslyckades för gott eller fick slut på omförsök"
 
 [labels.sv.model.job.field.state.options]
 queued = "Väntar"
 running = "Pågår"
 done = "Klart"
-dead = "Dött"
+dead = "Misslyckat"
 
 [labels.sv.model.job.field.priority]
 label = "Prioritet"
 description = "Högre körs först"
 
 [labels.sv.model.job.field.run_at]
-label = "Förfaller"
-description = "När jobbet förfaller"
+label = "Ska köras"
+description = "När jobbet ska köras"
 
 [labels.sv.model.job.field.attempts]
 label = "Försök"
 description = "Försök som startats hittills"
 
 [labels.sv.model.job.field.failures]
-label = "Misslyckanden"
-description = "Misslyckade försök sedan senaste framsteg eller väckelse"
+label = "Misslyckade försök"
+description = "Misslyckade försök sedan senaste framsteg eller omkörning"
 
 [labels.sv.model.job.field.max_attempts]
-label = "Flest försök"
-description = "Hur många misslyckade försök som slutar i ett dött brev"
+label = "Högsta antal försök"
+description = "Efter hur många misslyckade försök jobbet räknas som misslyckat"
 
 [labels.sv.model.job.field.fence]
-label = "Stängsel"
-description = "Räknar jobbets uthämtningar; en innehavares skrivningar anger stängslet den fick"
+label = "Spärrnummer"
+description = "Räknar hur många gånger jobbet har hämtats; den som håller jobbet anger sitt spärrnummer när den skriver"
 
 [labels.sv.model.job.field.lease_owner]
-label = "Hålls av"
-description = "Arbetaren som håller jobbet"
+label = "Körs av"
+description = "Arbetsprocessen som håller jobbet"
 
 [labels.sv.model.job.field.lease_until]
-label = "Hyran slutar"
-description = "När innehavarens hyra går ut om den inte förnyas"
+label = "Reserverat till"
+description = "När reservationen går ut om den inte förnyas"
 
 [labels.sv.model.job.field.last_error]
 label = "Senaste fel"
 description = "Varför det senaste misslyckade försöket misslyckades"
 
 [labels.sv.model.job.field.dead_reason]
-label = "Orsak till döden"
-description = "Varför jobbet är dött"
+label = "Orsak till misslyckandet"
+description = "Varför jobbet misslyckades för gott"
 
 [labels.sv.model.job.field.key]
 label = "Idempotensnyckel"
@@ -220,8 +220,8 @@ description = "När jobbet senast ändrades"
 
 [labels.sv.model.job.field.finished_at]
 label = "Avslutat"
-description = "När jobbet blev klart eller dött"
+description = "När jobbet blev klart eller misslyckades"
 
 [labels.sv.model.job.action.revive]
-label = "Väck till liv"
-description = "Lägg ett dött jobb tillbaka i sin kö, förfallet nu, med en ny felbudget"
+label = "Kör igen"
+description = "Lägg tillbaka ett misslyckat jobb i sin kö så att det körs nu, med nya försök"

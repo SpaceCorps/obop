@@ -23,14 +23,14 @@ This page describes what the code does today. For how to report a problem, see [
 
 ## Data you hold
 
-obop stores what your business enters in the database of your instance, wherever you run it; the bytes of uploaded files sit in a directory, a Google Drive folder or, on PostgreSQL by default, the database. SpaceCorps does not host obop for other people yet. See [Privacy](/privacy/) for what this website collects.
+obop stores what your business enters in the database of your instance, wherever you run it; the bytes of uploaded files sit in a directory, a Google Drive folder or, on PostgreSQL by default, the database. A free trial instance on a SpaceCorps server is for trying obop, not for real data, and is deleted when the trial ends; paid hosting is not offered yet. See [Privacy](/privacy/) for what this website and the trial collect.
 
 ## What is not built yet
 
 Honest list, so you can decide:
 
 - **No general audit trail of reads and changes to business records** yet, and no general marking of who or which agent changed a record. A security log of events such as account, sign-in, security-setting and module events exists, and it holds reviewer and administrator reads of mileage routes.
-- **No command to revoke a single agent token** and no expiry. An agent token works until its owner is removed. An app connected through the browser sign-in can be revoked under Customize, Security, Connected apps.
+- **No way for an administrator to revoke a single agent token of another person**, and no end date that you can set on a token. Each person revokes their own tokens under Customize, Security, Agent tokens. An administrator can disable or offboard an account, which stops all of its tokens. Only an account linked to a Microsoft sign-in is different: its tokens end by themselves after 90 days. An app connected through the browser sign-in can be revoked by its owner under Customize, Security, Connected apps.
 - **Row rules in some apps only.** Everywhere, access is by model and field group. Some apps (for example Expenses, Timesheets, HR leave requests, Documents and Dashboards) also limit which records a person sees; CRM, Sales and Invoicing do not. A rule covers whole records, not fields.
 - **No database-level encryption of records.** obop encrypts what it controls. Two-factor seeds of authenticator apps are sealed under `OBOP_SECRET_KEY` (rotated with `obop secrets rotate`), and without that key an authenticator app cannot be set up (passkeys need no server key). Without it, connection credentials are sealed under a key generated into the same database. Backups are sealed only when `OBOP_SECRET_KEY` or `OBOP_BACKUP_KEY` is set. The database itself must sit on encrypted storage that you provide; `obop storage attest` records who attested that.
 - **No point-in-time recovery**, and a control plane does not switch on scheduled backups of the instances it creates. Self-hosted instances have `obop backup` and `OBOP_BACKUP_SCHEDULE`; obop does not run point-in-time recovery itself.
