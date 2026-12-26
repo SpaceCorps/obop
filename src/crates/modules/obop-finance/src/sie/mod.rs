@@ -73,6 +73,26 @@ pub(crate) fn call(env: Env<'_>, p: &Principal, cmd: &str, input: J) -> Result<J
     }
 }
 
+/// A yes or no input such as `dry_run`, as the APIs and the command line send it: `true`, `1`
+/// and `yes` in any case are yes; `false`, `0`, `no` and a value that is left out are no.
+/// Anything else is refused: a call that asked for nothing to be written must not write because
+/// its word was not understood (docs/ISSUES.md Q9).
+pub(crate) fn yes_no(v: Option<&Value>, name: &str) -> Result<bool, String> {
+    let refused =
+        || format!("{name} must be true or false (also yes, no, 1 or 0); nothing was written");
+    match v {
+        None | Some(Value::Null) => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(Value::Int(n @ (0 | 1))) => Ok(*n == 1),
+        Some(Value::Text(t)) => match t.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" => Ok(true),
+            "false" | "0" | "no" => Ok(false),
+            _ => Err(refused()),
+        },
+        _ => Err(refused()),
+    }
+}
+
 const RATE_LIMIT_TEXT: &str = "too many bulk imports";
 
 /// `bulk_create` with an optional source key (`table` and one id per row). With `wait` a rate

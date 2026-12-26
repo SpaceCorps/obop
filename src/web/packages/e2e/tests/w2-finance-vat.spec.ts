@@ -117,16 +117,18 @@ test.describe("Accounting Sweden: the VAT return", () => {
       await ret.getByRole("button", { name: "Compute from ledger" }).click();
       await expect(page.locator(".toast").filter({ hasText: "Computed from" })).toBeVisible();
       await expect(ret.locator(".vat-49")).toContainText("VAT to pay");
-      await expect(ret.locator(".vat-49-amount")).toContainText("2,500.00");
+      // The return is in whole kronor.
+      await expect(ret.locator(".vat-49-amount")).toContainText("2,500");
+      await expect(ret.locator(".vat-49-amount")).not.toContainText("2,500.00");
       const row05 = ret
         .locator(".vat-row")
         .filter({ has: page.locator(".vat-box-no", { hasText: /^05$/ }) });
-      await expect(row05).toContainText("10,000.00");
+      await expect(row05).toContainText("10,000");
       await expect(row05).toContainText("SEK");
       const row10 = ret
         .locator(".vat-row")
         .filter({ has: page.locator(".vat-box-no", { hasText: /^10$/ }) });
-      await expect(row10).toContainText("2,500.00");
+      await expect(row10).toContainText("2,500");
       await expect(row10).toContainText("Unverified");
 
       // What the page shows is what the server holds.

@@ -864,9 +864,11 @@ function ChildSection(props: SectionProps) {
                         const next = e.relatedTarget as Node | null;
                         if (next && e.currentTarget.contains(next)) return;
                         if (sheet === key) return;
-                        // A dialog opened from the row ("Create and edit…" in its picker) keeps it.
-                        if (next instanceof Element && next.closest('[role="dialog"], .overlay'))
-                          return;
+                        // A dialog opened from the row ("Create and edit…" in its picker) keeps it;
+                        // the dialog the row sits in (the record panel as a sheet) does not.
+                        const dialog =
+                          next instanceof Element && next.closest('[role="dialog"], .overlay');
+                        if (dialog && !dialog.contains(e.currentTarget)) return;
                         // A new line nobody typed in (Enter on the last row opened it) goes away.
                         if (freshKey(key) && !s.touched.has(key)) revert(key);
                         else void commit(key, false);

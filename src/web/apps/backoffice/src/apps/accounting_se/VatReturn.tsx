@@ -3,7 +3,9 @@
 // the company's currency, and "Compute from ledger" while the report is a draft. It reads with
 // `accounting_se_vat_box.search`, `accounting_se_vat_report_line.search` and
 // `accounting_se_company.search`, and computes with `vat_computation.compute` (an agent may only
-// dry-run it). UNVERIFIED, as the package is: the page says so.
+// dry-run it). UNVERIFIED, as the package is: the page says so. The return is filed in whole
+// kronor, the öre dropped (SFF 2011:1261 22 kap. 1 §): each box is shown so, box 49 is worked out
+// from those whole boxes, and the exact ledger amount stands beside them in small print.
 import { useEffect, useState } from "react";
 import { Button, Icon, Notice, fmt, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
@@ -36,6 +38,28 @@ export function untaxedCodes(codes: readonly Row[]): string[] {
     .map((c) => String(c.code ?? ""))
     .filter(Boolean)
     .sort();
+}
+
+/** A box of the return: whole kronor in minor units, the öre dropped toward zero. */
+export function wholeKronor(minor: number): number {
+  return Math.trunc(minor / 100) * 100 || 0;
+}
+
+/** Box 49 from the whole boxes: the output boxes less the input boxes. */
+export function box49(lines: readonly Row[]): number {
+  const boxes = new Map<string, { kind: string; sum: number }>();
+  for (const l of lines) {
+    const id = String(l.box_id ?? "");
+    const had = boxes.get(id) ?? { kind: String(l.kind ?? ""), sum: 0 };
+    had.sum += typeof l.amount === "number" ? l.amount : 0;
+    boxes.set(id, had);
+  }
+  let total = 0;
+  for (const { kind, sum } of boxes.values()) {
+    if (kind === "output") total += wholeKronor(sum);
+    else if (kind === "input") total -= wholeKronor(sum);
+  }
+  return total;
 }
 
 function sectionTitle(k: SectionKey): string {
@@ -77,6 +101,8 @@ export function VatReturnPanel({ row }: RecordExtProps) {
   const [reload, setReload] = useState(0);
   /** The server's reasons why the last compute was refused, one per line. */
   const [problems, setProblems] = useState<string[]>([]);
+  /** The server's remarks on the last computation. */
+  const [notes, setNotes] = useState<string[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -116,9 +142,19 @@ export function VatReturnPanel({ row }: RecordExtProps) {
   }, [d.token, row.id, row.company_id, reload, d.mutations]);
 
   const draft = row.state === "draft";
-  const toPay = typeof row.vat_to_pay === "number" ? row.vat_to_pay : 0;
+  const exact = typeof row.vat_to_pay === "number" ? row.vat_to_pay : 0;
+  const toPay = data ? box49(data.lines) : wholeKronor(exact);
   // One sign convention on the whole screen, the form's: box 49 below zero is VAT to get back.
   const money = (minor: number) => fmt.money(minor, data?.currency ?? "SEK");
+  const kronor = (minor: number) =>
+    fmt
+      .number(wholeKronor(minor) / 100, {
+        style: "currency",
+        currency: data?.currency ?? "SEK",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      })
+      .replace("-", "−");
   const codesHref = href({ app: "accounting_se", model: CODE });
 
   async function compute() {
@@ -126,6 +162,7 @@ export function VatReturnPanel({ row }: RecordExtProps) {
     const r = await call(d.token, "vat_computation.compute", { report: row.id });
     setBusy(false);
     setProblems([]);
+    setNotes([]);
     if (r.kind === "error" && r.message.startsWith("not computed: ")) {
       // The configuration is not complete: say what, beside the button, not in a passing toast.
       setProblems(
@@ -137,7 +174,8 @@ export function VatReturnPanel({ row }: RecordExtProps) {
       return;
     }
     if (r.kind === "ok") {
-      const v = r.value as { moves?: number; lines?: unknown[] };
+      const v = r.value as { moves?: number; lines?: unknown[]; notes?: unknown[] };
+      setNotes((v.notes ?? []).map(String));
       d.notify(
         t("Computed from {moves} posted entries: {boxes} boxes filled.", {
           moves: fmt.integer(v.moves ?? 0),
@@ -175,7 +213,14 @@ export function VatReturnPanel({ row }: RecordExtProps) {
             </p>
           </div>
         </div>
-        <strong className="vat-49-amount tabular">{money(toPay)}</strong>
+        <div>
+          <strong className="vat-49-amount tabular">{kronor(toPay)}</strong>
+          {exact !== toPay && (
+            <small className="hint block tabular">
+              {t("Exact amount in the ledger: {amount}", { amount: money(exact) })}
+            </small>
+          )}
+        </div>
       </div>
 
       {draft && data && data.untaxed.length > 0 && problems.length === 0 && (
@@ -222,6 +267,15 @@ export function VatReturnPanel({ row }: RecordExtProps) {
           <a className="btn vat-fix" href={codesHref}>
             {t("Open VAT codes")}
           </a>
+        </Notice>
+      )}
+      {draft && notes.length > 0 && (
+        <Notice tone="info" title={t("Notes on this computation")}>
+          <ul className="vat-problems">
+            {notes.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
         </Notice>
       )}
       {draft && (
@@ -276,7 +330,10 @@ export function VatReturnPanel({ row }: RecordExtProps) {
                       className={`vat-amount tabular${b.filled ? "" : " vat-none"}`}
                       title={b.vouchers || undefined}
                     >
-                      {b.filled ? money(b.amount) : "—"}
+                      {b.filled ? kronor(b.box === "49" ? toPay : b.amount) : "—"}
+                      {b.filled && b.box !== "49" && b.amount !== wholeKronor(b.amount) && (
+                        <small className="hint block">{money(b.amount)}</small>
+                      )}
                     </span>
                   </li>
                 ))}

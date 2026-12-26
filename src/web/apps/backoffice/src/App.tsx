@@ -3,6 +3,7 @@ import { describeFor, setInstanceDefaults, t, tx, useI18n, type ToastAction } fr
 import {
   call,
   discardSsoReturn,
+  getInstanceCurrency,
   meta,
   readSettings,
   restorePlace,
@@ -202,9 +203,11 @@ export function App() {
     if (hideDocs !== undefined) setProductDocsHidden(hideDocs);
     // The instance language is loaded before the first screen, so it is drawn in that language and
     // not first in the browser's (D12). A catalogue that fails to load leaves the language as it is.
+    // The currency is the server's (D95): the operator's `OBOP_CURRENCY`, else the one chosen in
+    // the instance settings, else EUR. The screens never decide it by themselves.
     await setInstanceDefaults({
       language: settingsRead.language,
-      currency: settingsRead.currency,
+      currency: getInstanceCurrency() || settingsRead.currency,
     }).catch(() => {});
     if (!sessions.live(at)) {
       // Put back the defaults of the sign-in screen that the stale read just replaced.

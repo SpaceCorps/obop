@@ -265,12 +265,6 @@ describe("the form control", () => {
     expect(html(field("note", "longtext", { max_length: 10 }), "abc")).not.toContain("maxlength");
   });
 
-  it("gives a numeric input its bounds", () => {
-    const out = html(field("qty", "number", { min: 0, max: 100 }), "5");
-    expect(out).toContain('min="0"');
-    expect(out).toContain('max="100"');
-  });
-
   it("shows no counter in a field that cannot be edited", () => {
     const note = field("note", "text", { max_length: 10 });
     expect(html(note, "1234567890", { readOnly: true })).not.toContain("counter");

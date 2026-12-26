@@ -416,6 +416,24 @@ fn a_lost_item_that_turns_up_goes_back_to_stock() {
 }
 
 #[test]
+fn the_item_list_has_a_shortcut_to_lost_items() {
+    let module = obop_pkg::Manifest::parse(&package())
+        .unwrap()
+        .to_module()
+        .unwrap();
+    let items = module
+        .models
+        .iter()
+        .find(|m| m.name == "equipment_item")
+        .expect("the item model");
+    let lost = items
+        .ui()
+        .and_then(|ui| ui.filters.iter().find(|f| f.label == "Lost"))
+        .expect("a Lost filter");
+    assert_eq!(lost.filter.source, "state = lost");
+}
+
+#[test]
 fn a_retired_item_cannot_be_assigned() {
     let (app, id, ann) = laptop_and_ann();
     ok(
@@ -612,4 +630,33 @@ fn an_agent_hands_out_an_item_without_approval() {
     )
     .unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(get(&app, &id)["state"], "assigned");
+}
+
+/// The holder of an item in repair who has left does not get it back: another one is named.
+#[test]
+fn a_repaired_item_is_not_given_back_to_an_employee_who_has_left() {
+    let (app, id, ann) = assigned_to_ann();
+    ok(
+        &app,
+        &user(),
+        "equipment_item.pick_up_for_repair",
+        json!({"id": id}),
+    );
+    ok(&app, &admin(), "hr_employee.offboard", json!({"id": ann}));
+    let e = run(
+        &app,
+        &user(),
+        "equipment_item.return_to_holder",
+        json!({"id": id}),
+    )
+    .expect_err("given back to an offboarded employee");
+    assert!(e.contains("ref_not_allowed"), "{e}");
+    assert_eq!(get(&app, &id)["state"], "in_repair");
+    ok(
+        &app,
+        &user(),
+        "equipment_item.back_to_stock",
+        json!({"id": id}),
+    );
+    assert_eq!(get(&app, &id)["state"], "in_stock");
 }

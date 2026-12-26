@@ -1,6 +1,6 @@
 [module]
 id = "equipment"
-version = "0.1.0"
+version = "0.1.2"
 name = "Equipment"
 description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat. Needs the Human Resources package."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost; a history of every handover; receipts that add items with their prices, a log of every price set or corrected; software tools and who has a seat."
+changelog = "0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools and who has a seat. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -109,7 +109,7 @@ write_group = "equipment.manager"
   group = "equipment.manager"
   required = true
   min_length = 1
-  default = "EUR"
+  default = "$instance.currency"
 
   [[model.field]]
   name = "yearly_loss_percent"
@@ -174,6 +174,10 @@ write_group = "equipment.manager"
   label = "In repair"
   where = "state = in_repair"
 
+  [[model.ui.filter]]
+  label = "Lost"
+  where = "state = lost"
+
   [[model.field]]
   name = "number"
   description = "Asset number such as EQ-00042, given by obop when the item is added"
@@ -224,6 +228,19 @@ write_group = "equipment.manager"
   class = "internal"
   kind = "ref"
   to = "equipment_assignment"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # Return to holder compares it with the holder: another employee means a new handover.
+  [[model.field]]
+  name = "handed_to_id"
+  description = "The employee of the handover the item is out on now"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
   readonly = true
 
     [model.field.ui]
@@ -429,7 +446,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { current_assignment_id = "$created.handover", hour = "12:00" }
+    set = { current_assignment_id = "$created.handover", handed_to_id = "$self.holder_id", hour = "12:00" }
 
   [[model.action]]
   name = "take_back"
@@ -452,7 +469,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
   [[model.action]]
   name = "take_back_damaged"
@@ -474,7 +491,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00", return_condition = "$null", damage = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00", return_condition = "$null", damage = "$null" }
 
   [[model.action]]
   name = "send_to_repair"
@@ -500,7 +517,7 @@ write_group = "equipment.manager"
 
   [[model.action]]
   name = "return_to_holder"
-  description = "Give a repaired item back to the employee who held it"
+  description = "Give a repaired item back to its holder, or to another employee as a new handover"
   field = "state"
   from = "in_repair"
   to = "assigned"
@@ -509,7 +526,33 @@ write_group = "equipment.manager"
 
     [model.action.ui]
     primary = true
-    done = "The item is back with its holder"
+    # Asked for, so that the server checks it again: a holder who has left is refused, and the
+    # call may name another. The hour counts only then.
+    needs = ["holder_id", "hour"]
+    done = "The item is handed back"
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    when = "holder_id != handed_to_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_assignment"
+    as = "handover"
+    when = "holder_id != handed_to_id"
+    map = { item_id = "$self.id", employee_id = "$self.holder_id", handed_over_on = "$today", handed_over_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "set"
+    when = "holder_id != handed_to_id"
+    set = { current_assignment_id = "$created.handover", handed_to_id = "$self.holder_id" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { hour = "12:00" }
 
   [[model.action]]
   name = "back_to_stock"
@@ -531,7 +574,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
   [[model.action]]
   name = "retire"
@@ -581,7 +624,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null", current_assignment_id = "$null", hour = "12:00" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
   # The one way to a price outside a receipt: the item, its receipt line and the log change together.
   [[model.action]]

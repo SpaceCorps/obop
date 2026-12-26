@@ -72,6 +72,7 @@ const TILE: Record<string, [number, number, number]> = {
   helpdesk: [0.58, 0.18, 25],
   fleet: [0.55, 0.12, 235],
   inventory: [0.56, 0.1, 78],
+  equipment: [0.54, 0.13, 318],
   purchase: [0.56, 0.17, 345],
   manufacturing: [0.58, 0.15, 38],
   hr: [0.56, 0.16, 355],
