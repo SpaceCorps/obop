@@ -1119,6 +1119,15 @@ impl Idp {
             Idp::Google => "Google",
         }
     }
+
+    /// A line of the security log about a sign-in: the log tells the two providers apart by the
+    /// prefix of a line about Google (D125).
+    fn line(self, why: &str) -> String {
+        match self {
+            Idp::Microsoft => why.to_string(),
+            Idp::Google => format!("Google: {why}"),
+        }
+    }
 }
 
 /// Where a sign-in came in: the back office's own page (the one-time code and its cookie), or the
@@ -1228,7 +1237,7 @@ impl Auth {
                 name,
                 "oidc_refused",
                 "-",
-                "the account was disabled before the sign-in finished",
+                &idp.line("the account was disabled before the sign-in finished"),
             );
             return Err(MfaError::Expired);
         }
@@ -1237,18 +1246,14 @@ impl Auth {
                 name,
                 "oidc_refused",
                 "-",
-                "the credentials of the account changed before the sign-in finished",
+                &idp.line("the credentials of the account changed before the sign-in finished"),
             );
             return Err(MfaError::Expired);
         }
         // The binding and the provider as they are now, not as they were when the identity was
         // looked at.
         if let Some(why) = self.binding_holds(idp, name, link_id)? {
-            let why = match idp {
-                Idp::Google => format!("Google: {why}"),
-                Idp::Microsoft => why.to_string(),
-            };
-            self.event(name, "oidc_refused", "-", &why);
+            self.event(name, "oidc_refused", "-", &idp.line(why));
             return Err(MfaError::Expired);
         }
         // The first sign-in on a binding is what lets an administrator make the account
@@ -1427,6 +1432,11 @@ impl SsoApi for Auth {
         // worth nothing: a link that carries a code to someone else signs that person in as the
         // one who made the link.
         let held = rec["binder"].as_str().unwrap_or("");
+        let idp = if rec["provider"].as_str() == Some("google") {
+            Idp::Google
+        } else {
+            Idp::Microsoft
+        };
         if binder.len() < MIN_BINDER
             || !crate::totp::ct_eq(held.as_bytes(), binder_hash(binder).as_bytes())
         {
@@ -1434,17 +1444,14 @@ impl SsoApi for Auth {
                 &name,
                 "oidc_refused",
                 "-",
-                "the one-time code was presented by another browser than the one that signed in",
+                &idp.line(
+                    "the one-time code was presented by another browser than the one that signed in",
+                ),
             );
             return Err(MfaError::Expired);
         }
         let pending: Epoch = rec["epoch"].as_str().map(String::from);
         let mfa = rec["mfa"].as_bool() == Some(true);
-        let idp = if rec["provider"].as_str() == Some("google") {
-            Idp::Google
-        } else {
-            Idp::Microsoft
-        };
         let out = self.finish_sign_in(
             idp,
             &name,
@@ -1749,11 +1756,16 @@ impl SsoApi for Auth {
         self.google_verify_impl(id_token, jwks, nonce)
     }
 
-    fn google_begin(&self, identity: &GoogleSsoIdentity, binder: &str) -> Result<String, SsoError> {
+    fn google_begin(
+        &self,
+        identity: &GoogleSsoIdentity,
+        binder: &str,
+        source: &str,
+    ) -> Result<String, SsoError> {
         if binder.len() < MIN_BINDER {
             return Err(invalid("the browser secret of the sign-in is missing"));
         }
-        let found = self.google_account_of(identity)?;
+        let found = self.google_account_of(identity, source)?;
         // Google says nothing about a second factor: the account's own is asked.
         self.mint_code(Idp::Google, &found, false, binder)
     }

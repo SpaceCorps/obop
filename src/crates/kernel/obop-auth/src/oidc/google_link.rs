@@ -27,11 +27,12 @@
 //!   (which gives the account a password again).
 
 use super::{Found, PROVIDER_TABLE, SECRET_PURPOSE, open};
+use crate::account::owed_notes;
 use crate::webauthn::sha256;
 use crate::{Auth, Change, Epoch, bump_epoch, epoch_of, hex, str_list};
 use obop_commands::{
-    ADMIN_GROUP, GoogleSsoChange, GoogleSsoIdentity, GoogleSsoLeg, GoogleSsoProvider, MfaError,
-    SsoEndpoints, SsoError, SsoLeg,
+    ADMIN_GROUP, AnonLine, GoogleSsoChange, GoogleSsoIdentity, GoogleSsoLeg, GoogleSsoProvider,
+    MfaError, SsoApi, SsoEndpoints, SsoError, SsoLeg,
 };
 use obop_storage::{Fields, Op};
 use serde_json::{Value as J, json};
@@ -50,6 +51,8 @@ const MAX_CLIENT_ID: usize = 200;
 const MAX_SECRET: usize = 200;
 /// Who the log names for what a sign-in does by itself (`:` is not allowed in a user name).
 const SIGN_IN_ACTOR: &str = "sso:sign-in";
+/// The note on an account that its sessions are still to be ended after the first pin.
+const PIN_OWED: &str = "google_pin";
 
 fn unavailable(e: impl ToString) -> SsoError {
     SsoError::Unavailable(e.to_string())
@@ -681,22 +684,39 @@ impl Auth {
         SsoError::Refused(why.to_string())
     }
 
+    /// A refusal that no account can be named under. Anybody with a Google account can cause one
+    /// (with an External audience), so it is written as every such line: once per source in ten
+    /// minutes and at most `ANON_LINES_PER_HOUR` an hour for all sources together.
+    fn google_refuse_stranger(&self, source: &str, why: &str) -> SsoError {
+        SsoApi::audit_throttled(
+            self,
+            source,
+            "oidc_refused",
+            AnonLine::Begin,
+            &format!("Google: {why}"),
+        );
+        SsoError::Refused(why.to_string())
+    }
+
     /// The account a verified Google identity may sign in as, pinning the identity to it at the
     /// first sign-in. Every refusal is written to the log and is `Refused`.
     pub(super) fn google_account_of(
         &self,
         identity: &GoogleSsoIdentity,
+        source: &str,
     ) -> Result<Found, SsoError> {
         let Some(r) = self.google_record()? else {
-            return Err(self.google_refuse("-", "Google sign-in is not configured"));
+            return Err(self.google_refuse_stranger(source, "Google sign-in is not configured"));
         };
         let v = view(&r);
         if !v.enabled {
-            return Err(self.google_refuse("-", "Google sign-in was switched off meanwhile"));
+            return Err(
+                self.google_refuse_stranger(source, "Google sign-in was switched off meanwhile")
+            );
         }
         if !domain_allowed(&v.allowed_domains, identity.hosted_domain.as_deref()) {
-            return Err(self.google_refuse(
-                "-",
+            return Err(self.google_refuse_stranger(
+                source,
                 &format!(
                     "{} is not of an allowed Google Workspace domain",
                     identity.email
@@ -709,9 +729,39 @@ impl Auth {
             .get(GOOGLE_LINK_TABLE, &id)
             .map_err(unavailable)?
         {
-            return self.google_found(identity, &id, &J::Object(link));
+            let link = J::Object(link);
+            // A first sign-in that removed a temporary password and could not end its sessions.
+            self.google_finish_pin(link["user"].as_str().unwrap_or(""))?;
+            return self.google_found(identity, &id, &link);
         }
-        self.google_pin(identity, &id)
+        self.google_pin(identity, &id, source)
+    }
+
+    /// End the sessions that the first pin still owes (`google_pin` removed a temporary password
+    /// and the revocation was refused). Takes the account lock only when something is owed.
+    fn google_finish_pin(&self, user: &str) -> Result<(), SsoError> {
+        match self.user_record(user) {
+            Ok(u) if owed_notes(&u).contains_key(PIN_OWED) => {}
+            // No account is `google_found`'s to refuse.
+            Ok(_) | Err(MfaError::NotFound) => return Ok(()),
+            Err(e) => return Err(of_mfa(e)),
+        }
+        let _g = self.mfa_guard().map_err(of_mfa)?;
+        self.google_finish_pin_locked(user)
+    }
+
+    /// [`Auth::google_finish_pin`] for a caller that holds the account lock.
+    fn google_finish_pin_locked(&self, user: &str) -> Result<(), SsoError> {
+        let ch = Change::new(
+            user,
+            "oidc_bind",
+            SIGN_IN_ACTOR,
+            "temporary password removed",
+        );
+        match self.finish_owed(user, PIN_OWED, &ch) {
+            Ok(_) | Err(MfaError::NotFound) => Ok(()),
+            Err(e) => Err(of_mfa(e)),
+        }
     }
 
     /// A connected identity: the account as it is now.
@@ -735,11 +785,16 @@ impl Auth {
         if flag(&u, "sso_only") {
             return Err(self.google_refuse(&user, "the account signs in with Microsoft only"));
         }
-        // The address is only shown: keep it up to date, and never match on it again.
-        if link["email"].as_str() != Some(identity.email.as_str()) {
+        // The address is only shown: keep it up to date, and never match on it again. The domain
+        // is what the exchange checks the allowed domains against, so it is the one of this token.
+        let hd = identity.hosted_domain.as_deref();
+        if link["email"].as_str() != Some(identity.email.as_str()) || link["hd"].as_str() != hd {
             let mut p = Fields::new();
             p.insert("email".into(), J::from(identity.email.as_str()));
-            let _ = self.backend.update(GOOGLE_LINK_TABLE, id, &p);
+            p.insert("hd".into(), hd.map_or(J::Null, J::from));
+            self.backend
+                .update(GOOGLE_LINK_TABLE, id, &p)
+                .map_err(unavailable)?;
         }
         Ok(Found {
             user,
@@ -749,7 +804,12 @@ impl Auth {
     }
 
     /// The first sign-in of a waiting connection: every rule of D125, then the pin, in one batch.
-    fn google_pin(&self, identity: &GoogleSsoIdentity, id: &str) -> Result<Found, SsoError> {
+    fn google_pin(
+        &self,
+        identity: &GoogleSsoIdentity,
+        id: &str,
+        source: &str,
+    ) -> Result<Found, SsoError> {
         let waiting = pending_key(&identity.email);
         let nobody = || format!("no account waits for the Google address {}", identity.email);
         if self
@@ -758,7 +818,7 @@ impl Auth {
             .map_err(unavailable)?
             .is_none()
         {
-            return Err(self.google_refuse("-", &nobody()));
+            return Err(self.google_refuse_stranger(source, &nobody()));
         }
         let _g = self.mfa_guard().map_err(of_mfa)?;
         // Another server pinned it while this one waited for the lock.
@@ -767,7 +827,9 @@ impl Auth {
             .get(GOOGLE_LINK_TABLE, id)
             .map_err(unavailable)?
         {
-            return self.google_found(identity, id, &J::Object(link));
+            let link = J::Object(link);
+            self.google_finish_pin_locked(link["user"].as_str().unwrap_or(""))?;
+            return self.google_found(identity, id, &link);
         }
         let Some(pending) = self
             .backend
@@ -775,7 +837,7 @@ impl Auth {
             .map_err(unavailable)?
             .map(J::Object)
         else {
-            return Err(self.google_refuse("-", &nobody()));
+            return Err(self.google_refuse_stranger(source, &nobody()));
         };
         let user = pending["user"].as_str().unwrap_or("").to_string();
         let now = self.now();
@@ -856,6 +918,8 @@ impl Auth {
             p.insert("passwordless".into(), J::Bool(true));
             p.insert("must_change_password".into(), J::Bool(false));
             bump_epoch(&mut p, now);
+            // In the same batch: if ending the sessions below is refused, the next sign-in does it.
+            p.extend(self.owed_patch(&user, PIN_OWED, None).map_err(of_mfa)?);
             ops.push(Op::Merge {
                 model: "auth_user".into(),
                 id: user.clone(),
@@ -891,6 +955,7 @@ impl Auth {
             );
             self.revoke_user_sessions(&user, None, &ch)
                 .map_err(of_mfa)?;
+            self.clear_owed(&user, PIN_OWED);
         }
         let epoch: Epoch = epoch_of(&self.user_record(&user).map_err(of_mfa)?);
         Ok(Found {

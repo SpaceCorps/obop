@@ -3633,7 +3633,7 @@
   "The password and passkeys of {user} are refused from now on. Their sessions and phone sign-ins end.": "machine-drafted",
   "The secret's Value, not its Secret ID. It is stored encrypted and never shown again.": "machine-drafted",
   "{user} can use the password again and must choose a new one at the next sign-in.": "machine-drafted",
-  "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only.": "machine-drafted",
+  "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only. Phone apps and apps connected through MCP have no Google button: for those, use Reset password and let the person choose a password.": "machine-drafted",
   "Copy it from the Overview page of the app registration at Microsoft (Directory (tenant) ID). It looks like 00000000-0000-0000-0000-000000000000.": "machine-drafted",
   "Copy it from the same Overview page (Application (client) ID). It looks like 00000000-0000-0000-0000-000000000000.": "machine-drafted",
   "Copy it from the person's page in the Microsoft Entra admin centre (Users, the person, Object ID). It looks like 00000000-0000-0000-0000-000000000000.": "machine-drafted",

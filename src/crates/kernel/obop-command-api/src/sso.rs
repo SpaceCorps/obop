@@ -428,7 +428,8 @@ pub trait SsoApi: Send + Sync {
     /// The first line past the ceiling of a group says so, and the first line of its next hour
     /// says how many were not written. `source` is the caller's address as the HTTP layer buckets
     /// it (an IPv6 address by its /64). `detail` must be a fixed text: nothing the caller sent
-    /// goes into it, except a word out of a fixed set.
+    /// goes into it, except a word out of a fixed set, or the address of a verified id token that
+    /// no account can be named under (Google, D125).
     fn audit_throttled(&self, source: &str, kind: &str, line: AnonLine, detail: &str);
 
     // ---- administration (an administrator whose session is whole; agents only propose) ----
@@ -594,11 +595,14 @@ pub trait SsoApi: Send + Sync {
 
     /// A verified Google identity asks to sign in: as [`SsoApi::begin`], and the first sign-in of
     /// a connection pins the identity to its account. The one-time code is spent by
-    /// [`SsoApi::exchange`].
+    /// [`SsoApi::exchange`]. `source` is the caller's address as for
+    /// [`SsoApi::audit_throttled`]: the refusals of an identity that no account waits for are
+    /// counted against it.
     fn google_begin(
         &self,
         _identity: &GoogleSsoIdentity,
         _binder: &str,
+        _source: &str,
     ) -> Result<String, SsoError> {
         Err(no_google())
     }

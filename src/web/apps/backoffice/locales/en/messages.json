@@ -263,7 +263,7 @@
   "{user} can now sign in with Google.": "{user} can now sign in with Google.",
   "{user} can sign in again.": "{user} can sign in again.",
   "{user} can use the password again and must choose a new one at the next sign-in.": "{user} can use the password again and must choose a new one at the next sign-in.",
-  "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only.": "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only.",
+  "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only. Phone apps and apps connected through MCP have no Google button: for those, use Reset password and let the person choose a password.": "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only. Phone apps and apps connected through MCP have no Google button: for those, use Reset password and let the person choose a password.",
   "{user} is bound to Microsoft.": "{user} is bound to Microsoft.",
   "{user} is disabled and signed out.": "{user} is disabled and signed out.",
   "{user} is disconnected from Google.": "{user} is disconnected from Google.",

@@ -519,7 +519,7 @@ export function GoogleDialog({
             person.must_change_password && (
               <p className="hint">
                 {t(
-                  "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only.",
+                  "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only. Phone apps and apps connected through MCP have no Google button: for those, use Reset password and let the person choose a password.",
                   { user: person.name },
                 )}
               </p>

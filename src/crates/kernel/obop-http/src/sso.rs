@@ -1199,37 +1199,44 @@ fn callback_blocking(s: &HttpState, parts: &Parts) -> Response {
     let clear_flow = set_cookie(&flow_cookie(state), "", 0, secure_of(&redirect_uri));
     // The browser that comes back must be the one that left.
     let verifier = cookie_value(&parts.headers, &flow_cookie(state)).unwrap_or_default();
+    let google = flow["provider"].as_str() == Some("google");
     if verifier.is_empty()
         || !ct_eq(
             &hash_of(&verifier),
             flow["verifier_hash"].as_str().unwrap_or(""),
         )
     {
-        api.audit_throttled(
-            &ip,
+        let mut refusal = Refusal::new(
+            "failed",
             "oidc_refused",
             AnonLine::Browser,
-            "the browser that came back is not the one that began the sign-in",
+            "the browser that came back is not the one that began the sign-in".into(),
         );
-        return end.fail("failed", &[clear_flow]);
+        if google {
+            refusal = refusal.of_google();
+        }
+        return end.fail(refusal.log(api, &ip), &[clear_flow]);
     }
     if let Some(err) = pair(&pairs, "error") {
         let mut answer = provider_answer(err);
-        if flow["provider"].as_str() == Some("google") {
+        if google {
             answer = answer.of_google();
         }
         return end.fail(answer.log(api, &ip), &[clear_flow]);
     }
     let Some(code) = pair(&pairs, "code").filter(|c| !c.is_empty() && c.len() <= 4096) else {
-        api.audit_throttled(
-            &ip,
+        let mut refusal = Refusal::new(
+            "failed",
             "oidc_refused",
             AnonLine::NoCode,
-            "the provider's redirect carried no code",
+            "the provider's redirect carried no code".into(),
         );
-        return end.fail("failed", &[clear_flow]);
+        if google {
+            refusal = refusal.of_google();
+        }
+        return end.fail(refusal.log(api, &ip), &[clear_flow]);
     };
-    if flow["provider"].as_str() == Some("google") {
+    if google {
         return google_ending(
             s,
             api,
@@ -1317,7 +1324,7 @@ fn google_ending(
         Err(r) => return back(s, r.of_google().log(api, ip), &[clear_flow]),
     };
     let done = hex(&random::<32>());
-    match api.google_begin(&identity, &done) {
+    match api.google_begin(&identity, &done, ip) {
         Ok(one_time) => with_cookies(
             see_other(&format!("{}#oidc={one_time}", s.sso_return())),
             &[

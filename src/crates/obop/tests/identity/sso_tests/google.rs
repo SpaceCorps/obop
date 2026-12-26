@@ -167,7 +167,10 @@ impl Google {
 // ---- helpers ------------------------------------------------------------------------------------
 
 async fn google_world(microsoft: bool, domains: &[&str]) -> (World, Google) {
-    let w = world(microsoft).await;
+    with_google(world(microsoft).await, domains)
+}
+
+fn with_google(w: World, domains: &[&str]) -> (World, Google) {
     let g = Google::start();
     w.auth.set_google_base_for_test(&g.base());
     let mut change = GoogleSsoChange::of(G_CLIENT);
@@ -218,6 +221,22 @@ async fn password_status(w: &World, user: &str, password: &str) -> (u16, J) {
         json!({"username": user, "password": password}),
     )
     .await
+}
+
+/// An account whose temporary password nobody changed.
+fn add_newcomer(w: &World, name: &str, temporary: &str) {
+    let groups = ["base.user".to_string()];
+    w.auth
+        .operator_create_user(
+            &NewUser {
+                name,
+                password: Some(temporary),
+                groups: &groups,
+                must_change_password: true,
+            },
+            &groups,
+        )
+        .unwrap();
 }
 
 fn account(w: &World, name: &str) -> J {
@@ -554,4 +573,305 @@ async fn google_commands_are_an_administrators_and_disconnecting_ends_sessions()
     failed(&start, "unavailable");
     let (s, b) = post(r, Some(&boss), "/api/google_sign_in/clear", json!({})).await;
     assert_eq!(s, 200, "{b}");
+}
+
+#[tokio::test]
+async fn google_follows_an_account_that_moves_to_another_domain() {
+    let (w, g) = google_world(false, &["old.test"]).await;
+    w.auth.operator_google_bind("bob", "bob@old.test").unwrap();
+    let mut bob = Who {
+        sub: "sub-bob",
+        email: "bob@old.test",
+        hd: Some("old.test"),
+    };
+    google_in(&w, &g, &bob).await;
+    let mut change = GoogleSsoChange::of(G_CLIENT);
+    change.allowed_domains = Some(vec!["new.test".into()]);
+    w.auth.operator_google_configure(&change).unwrap();
+    google_refused(&w, &g, &bob, "allowed Google Workspace domain").await;
+    bob.email = "bob@new.test";
+    bob.hd = Some("new.test");
+    assert!(google_in(&w, &g, &bob).await["token"].is_string());
+    // With every account allowed again, one that left the Workspace signs in too.
+    change.allowed_domains = Some(Vec::new());
+    w.auth.operator_google_configure(&change).unwrap();
+    bob.hd = None;
+    assert!(google_in(&w, &g, &bob).await["token"].is_string());
+}
+
+#[tokio::test]
+async fn google_writes_the_refusals_of_strangers_once_in_a_while() {
+    let (w, g) = google_world(false, &[DOMAIN]).await;
+    w.keep_throttle();
+    for (sub, email) in [
+        ("sub-1", "first@example.test"),
+        ("sub-2", "second@example.test"),
+        ("sub-3", "third@example.test"),
+    ] {
+        let mut jar = Jar::default();
+        let back = google_back(&w, &g, &mut jar, &who(sub, email)).await;
+        failed(&back, "failed");
+    }
+    let lines = w.events("oidc_refused");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].starts_with("Google: no account waits for the Google address first@example.test"),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test]
+async fn google_names_itself_in_every_refusal_of_its_sign_in() {
+    let (w, g) = google_world(false, &[DOMAIN]).await;
+    w.auth
+        .operator_google_bind("bob", "bob@example.test")
+        .unwrap();
+    let bob = who("sub-bob", "bob@example.test");
+    let google = |why: &str| {
+        let lines = w.events("oidc_refused");
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.starts_with("Google: ") && l.contains(why)),
+            "no line saying {why:?}: {lines:?}"
+        );
+    };
+
+    // Another browser comes back, and one comes back with neither a code nor an error.
+    let mut jar = Jar::default();
+    w.forget_throttle();
+    let s = w
+        .send("GET", "/api/auth/oidc/start?provider=google", &jar, None)
+        .await;
+    jar.absorb(&s);
+    let uri = g.authorize(&s.location(), &bob);
+    failed(&w.callback(&mut Jar::default(), &uri).await, "failed");
+    google("the browser that came back");
+    let s = w
+        .send("GET", "/api/auth/oidc/start?provider=google", &jar, None)
+        .await;
+    jar.absorb(&s);
+    let state = pairs(s.location().split_once('?').unwrap().1)["state"].clone();
+    let uri = format!("/api/auth/oidc/callback?state={state}");
+    failed(&w.callback(&mut jar, &uri).await, "failed");
+    google("carried no code");
+
+    // Another browser spends the one-time code.
+    let back = google_back(&w, &g, &mut jar, &bob).await;
+    let ex = w.exchange(&mut Jar::default(), &code_of(&back)).await;
+    assert_eq!(ex.status, 401, "{}", ex.body);
+    google("another browser than the one that signed in");
+
+    // Disabled between the callback and the exchange.
+    let back = google_back(&w, &g, &mut jar, &bob).await;
+    w.auth.operator_set_disabled("bob", true).unwrap();
+    let ex = w.exchange(&mut jar, &code_of(&back)).await;
+    assert_eq!(ex.status, 401, "{}", ex.body);
+    google("disabled before the sign-in finished");
+    w.auth.operator_set_disabled("bob", false).unwrap();
+
+    // The credentials changed between the callback and the exchange.
+    let back = google_back(&w, &g, &mut jar, &bob).await;
+    w.auth
+        .operator_set_groups(
+            "bob",
+            &["base.user".to_string(), "platform.admin".to_string()],
+            &["base.user".to_string(), "platform.admin".to_string()],
+        )
+        .unwrap();
+    let ex = w.exchange(&mut jar, &code_of(&back)).await;
+    assert_eq!(ex.status, 401, "{}", ex.body);
+    google("credentials of the account changed");
+
+    assert!(
+        w.events("oidc_refused")
+            .iter()
+            .all(|l| l.starts_with("Google: ")),
+        "{:?}",
+        w.events("oidc_refused")
+    );
+}
+
+#[tokio::test]
+async fn google_ends_at_the_next_sign_in_the_sessions_the_first_one_could_not() {
+    use obop_storage::testing::{Flaky, Mode};
+    const TEMP: &str = "a temporary password 1";
+    let (flaky, backend) = Flaky::memory();
+    let app = App::with_store(obop_commands::Store::over(backend));
+    let w = world_on(app, false, AuthConfig::insecure_dev(), None).await;
+    let (w, g) = with_google(w, &[DOMAIN]);
+    add_newcomer(&w, "nina", TEMP);
+    let (s, b) = password_status(&w, "nina", TEMP).await;
+    assert_eq!(s, 200, "{b}");
+    let early = b["token"].as_str().unwrap().to_string();
+    w.auth
+        .operator_google_bind("nina", "nina@example.test")
+        .unwrap();
+    let nina = who("sub-nina", "nina@example.test");
+
+    // The pin is written and ending the old session is refused.
+    flaky.refuse_model("auth_token", Mode::Updates);
+    let mut jar = Jar::default();
+    let back = google_back(&w, &g, &mut jar, &nina).await;
+    assert!(
+        back.location().starts_with("/#oidc_error="),
+        "{}",
+        back.location()
+    );
+    flaky.allow_models();
+    assert_eq!(account(&w, "nina")["passwordless"], true);
+    assert!(account(&w, "nina")["sessions_owed"]["google_pin"].is_object());
+
+    let token = google_in(&w, &g, &nina).await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (s, _) = send(&w.router, "GET", Some(&early), "/api/meta", json!({})).await;
+    assert_eq!(s, 401, "the session of the temporary password is ended");
+    let (s, _) = send(&w.router, "GET", Some(&token), "/api/meta", json!({})).await;
+    assert_eq!(s, 200);
+    assert!(account(&w, "nina")["sessions_owed"].is_null());
+}
+
+#[tokio::test]
+async fn google_guards_keep_a_way_in_for_administrators() {
+    const TEMP: &str = "a temporary password 1";
+    let (w, g) = google_world(true, &[DOMAIN]).await;
+    ada_sso_only(&w).await;
+    add_newcomer(&w, "nina", TEMP);
+    w.auth
+        .operator_google_bind("nina", "nina@example.test")
+        .unwrap();
+    let nina = who("sub-nina", "nina@example.test");
+    let token = google_in(&w, &g, &nina).await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // nina gets a second factor and becomes an administrator, without a password.
+    let (s, b) = post(&w.router, Some(&token), "/api/auth/mfa/begin", json!({})).await;
+    assert_eq!(s, 200, "{b}");
+    let secret = obop_auth::totp::base32_decode(b["secret"].as_str().unwrap()).unwrap();
+    let (s, b) = post(
+        &w.router,
+        Some(&token),
+        "/api/auth/mfa/confirm",
+        json!({"code": obop_auth::totp::code_for_step(&secret, obop_auth::totp::step_at(T0))}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let known = ["base.user".to_string(), "platform.admin".to_string()];
+    w.auth
+        .operator_set_groups("nina", &known[1..], &known)
+        .unwrap();
+    let mut jar = Jar::default();
+    let back = google_back(&w, &g, &mut jar, &nina).await;
+    let ex = w.exchange(&mut jar, &code_of(&back)).await;
+    assert_eq!(ex.json()["mfa_required"], true, "{}", ex.body);
+    let (s, b) = post(
+        &w.router,
+        None,
+        "/api/auth/login/mfa",
+        json!({
+            "mfa_token": ex.json()["mfa_token"],
+            "code": obop_auth::totp::code_for_step(&secret, obop_auth::totp::step_at(T0) + 1),
+        }),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    let admin = b["token"].as_str().unwrap().to_string();
+
+    // nina cannot take away her own way in.
+    for (uri, body) in [
+        (
+            "/api/google_sign_in/configure",
+            json!({"client_id": G_CLIENT, "enabled": false}),
+        ),
+        ("/api/google_sign_in/clear", json!({})),
+        ("/api/user_account/unbind_google", json!({"id": "nina"})),
+    ] {
+        let (s, b) = post(&w.router, Some(&admin), uri, body).await;
+        assert_eq!(s, 400, "{uri}: {b}");
+        assert!(b.to_string().contains("no password"), "{uri}: {b}");
+    }
+
+    // She does not count as an administrator who can sign in without Google: with root3 gone,
+    // root1 is the only other one beside root2.
+    let boss = first_step(&w.router, "boss").await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    w.auth.operator_set_disabled("root3", true).unwrap();
+    let (s, b) = post(
+        &w.router,
+        Some(&boss),
+        "/api/auth/users/root2/disable",
+        json!({}),
+    )
+    .await;
+    assert_ne!(s, 200, "{b}");
+    assert!(b.to_string().contains("fewer than 2"), "{b}");
+
+    // Nor as the last administrator.
+    for name in ["root1", "root2"] {
+        w.auth.operator_set_disabled(name, true).unwrap();
+    }
+    let e = w.auth.operator_set_disabled("boss", true).unwrap_err();
+    assert!(e.contains("last enabled administrator"), "{e}");
+    assert!(e.contains("sign in with Google"), "{e}");
+}
+
+#[tokio::test]
+async fn google_refuses_the_first_sign_in_of_an_administrator_with_a_temporary_password() {
+    let (w, g) = google_world(false, &[DOMAIN]).await;
+    let boss = first_step(&w.router, "boss").await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // root1 has a second factor; its password is now one an administrator handed out.
+    let (s, b) = post(
+        &w.router,
+        Some(&boss),
+        "/api/auth/users/root1/reset-password",
+        json!({"password": "a temporary password 1"}),
+    )
+    .await;
+    assert_eq!(s, 200, "{b}");
+    w.auth
+        .operator_google_bind("root1", "root1@example.test")
+        .unwrap();
+    google_refused(
+        &w,
+        &g,
+        &who("sub-root1", "root1@example.test"),
+        "choose their own password",
+    )
+    .await;
+    assert_ne!(account(&w, "root1")["passwordless"], true);
+}
+
+#[tokio::test]
+async fn google_commands_are_not_a_members() {
+    let (w, _g) = google_world(false, &[DOMAIN]).await;
+    let bob = first_step(&w.router, "bob").await["token"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    for (uri, body) in [
+        ("/api/google_sign_in/list", json!({})),
+        (
+            "/api/google_sign_in/configure",
+            json!({"client_id": G_CLIENT, "enabled": false}),
+        ),
+        ("/api/google_sign_in/clear", json!({})),
+        (
+            "/api/user_account/bind_google",
+            json!({"id": "ada", "email": "bob@example.test"}),
+        ),
+        ("/api/user_account/unbind_google", json!({"id": "ada"})),
+    ] {
+        let (s, b) = post(&w.router, Some(&bob), uri, body).await;
+        assert_eq!(s, 404, "{uri}: {b}");
+    }
+    let status = w.auth.operator_google_status().unwrap();
+    assert_eq!(status["provider"]["enabled"], true, "{status}");
 }

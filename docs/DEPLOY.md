@@ -1907,12 +1907,13 @@ The button "Sign in with Google" appears on the sign-in page once it is on.
 **3. Connect people.** In People, the column "Google" says "Not connected", "Waiting for first sign-in" or the connected address. Click it, type the person's Google Workspace or Gmail address and choose "Connect" (`obop admin sso google bind alice alice@example.com`, or `POST /api/user_account/bind_google` with `{"id","email"}`). The person signs in with the Google button within 14 days; that first sign-in ties the account to that one Google account.
 
 - A new person: add them in People (the temporary password need not be passed on), then connect them. If they never changed that password, it is removed at their first Google sign-in: they sign in with Google only. To give them a password, use "Reset password".
+- **Phone apps and MCP clients (Claude and others) have no Google button.** Their sign-in pages take a password, a passkey or Microsoft, and an account without a password cannot add a passkey. A person whose temporary password was removed can use them only after an administrator has used "Reset password" and the person has signed in to the back office and chosen a password.
 - **Your own account, or another administrator's:** turn on an authenticator app or a passkey first, and choose your own password. An administrator without both is refused, and the security log says why.
 - A person with a second factor is still asked for it after Google.
 - An account that signs in with Microsoft only cannot use Google.
 - The agent tokens of a connected account end after 90 days (the ones it has get that end at the first sign-in).
 
-**If someone cannot sign in**, the security log (`oidc_refused`, the note begins "Google:") says why. The browser only ever gets one general sentence.
+**If someone cannot sign in**, the security log (`oidc_refused`, the note begins "Google:") says why. The browser only ever gets one general sentence. A refusal that names no account (no connection waits for the address, the domain is not allowed) is written at most once per network address in ten minutes and 60 times an hour in all, because anybody with a Google account can cause it.
 
 **Turning it off.** The switch or "Remove" in the same section asks first and says how many people have no password. An administrator whose own account has no password cannot turn it off. Removing a person's connection ("Disconnect") ends their sessions; give a person without a password a temporary one with "Reset password".
 
