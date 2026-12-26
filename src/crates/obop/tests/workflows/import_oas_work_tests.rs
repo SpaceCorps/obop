@@ -676,14 +676,23 @@ fn time_freed_by_a_credit_made_in_obop_is_not_billed_again_by_a_rerun() {
             "{text}"
         );
     }
-    // Billed anew, the link stays where the user put it.
+    // Billed anew, with the entry that was never billed, the links stay where the user put them.
+    let time = recs(&f.app, "timesheets_entry");
+    for action in ["submit", "approve"] {
+        run(
+            &f,
+            &format!("timesheets_entry.{action}"),
+            json!({"id": entry(&time, 2).0}),
+        );
+    }
     let bill = run(
         &f,
         "time_billing.create_invoice",
         json!({"project": "Platform", "from": "2025-07-01", "to": "2025-07-31"}),
     );
-    assert_eq!(bill["entries"], 1);
+    assert_eq!(bill["entries"], 2);
     let billed = recs(&f.app, "time_billing");
+    assert!(billed.iter().all(|(_, l)| l["invoice_id"] != f2.as_str()));
     let text = ok(import(
         f.destination(),
         &Principal::user("root-third", &[ADMIN_GROUP]),
@@ -692,7 +701,6 @@ fn time_freed_by_a_credit_made_in_obop_is_not_billed_again_by_a_rerun() {
     ))
     .to_string();
     assert_eq!(recs(&f.app, "time_billing"), billed, "{text}");
-    assert_ne!(billed[0].1["invoice_id"], J::from(f2.as_str()));
 }
 
 fn patch(v: J) -> serde_json::Map<String, J> {
