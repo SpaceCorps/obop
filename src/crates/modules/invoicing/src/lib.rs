@@ -1,13 +1,18 @@
 //! `invoicing`: customer invoices. Posting is irreversible, so agents may only propose it.
 //!
 //! An invoice has lines; its total is their sum. Posting needs a positive total and gives the
-//! invoice the next number of a gapless yearly series (D56, D57).
+//! invoice the next number of a gapless yearly series (D56, D57). A sale order is billed once
+//! (D122): the rules that hold an order to that are here, since this module depends on sales.
 
-use obop_commands::{Dispatcher, Store, Value};
+use obop_commands::{Dispatcher, Principal, Store, Value, Verdict};
 use obop_registry::{
-    CommandDef, FieldDef as F, FieldKind, Guard, ModelDef, ModelUi, Module, ModuleMeta, Reset,
+    CommandDef, Effect, FieldDef as F, FieldKind, Guard, ModelDef, ModelUi, Module, ModuleMeta,
+    Reset,
 };
+use obop_types::DataClass;
 use obop_types::DataClass::None as NoClass;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::{Arc, Mutex};
 
 pub fn module() -> Module {
     let m = Module {
@@ -29,6 +34,15 @@ pub fn module() -> Module {
                         "invoicing.user",
                     )
                     .reference("sale_order"),
+                    F::new(
+                        "credit_of",
+                        "On a credit invoice: the invoice it credits, set when the credit is made",
+                        NoClass,
+                        false,
+                        "invoicing.user",
+                    )
+                    .reference("invoice")
+                    .readonly(),
                     F::new(
                         "party_id",
                         "Customer party id",
@@ -74,7 +88,7 @@ pub fn module() -> Module {
                     .assign_on("post"),
                     F::new(
                         "issue_date",
-                        "Date the invoice is issued (YYYY-MM-DD)",
+                        "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                         NoClass,
                         false,
                         "invoicing.user",
@@ -102,6 +116,24 @@ pub fn module() -> Module {
                         false,
                         "invoicing.user",
                     ),
+                    // The content of an issued invoice stays as issued, whatever becomes of the
+                    // contact: posting keeps a copy of these.
+                    F::new(
+                        "customer_name",
+                        "The customer's name as it was when the invoice was posted; a posted invoice prints it",
+                        DataClass::PublicDirectory,
+                        true,
+                        "invoicing.user",
+                    )
+                    .readonly(),
+                    F::new(
+                        "customer_tax_id",
+                        "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it",
+                        DataClass::Financial,
+                        true,
+                        "invoicing.user",
+                    )
+                    .readonly(),
                 ],
                 commands: vec![
                     CommandDef::new(
@@ -114,9 +146,17 @@ pub fn module() -> Module {
                         "total_minor != 0",
                         "Add at least one line with an amount before posting the invoice (a credit invoice has a negative total).",
                     )
+                    // An invoice without an issue date gets the day it is posted (below), so a
+                    // due date is not before that day either.
                     .assertion_msg(
-                        "!is_set(due_date) || !is_set(issue_date) || due_date >= issue_date",
+                        "!is_set(due_date) || if(is_set(issue_date), due_date >= issue_date, due_date >= now())",
                         "Set a due date on or after the issue date before posting the invoice.",
+                    )
+                    // The date of issue is part of an invoice, and a posted one is frozen: it is
+                    // set now or never.
+                    .effect(
+                        Effect::set_self("invoice", &[("issue_date", "$today")])
+                            .when("!is_set(issue_date)"),
                     )
                     .approval()
                     .primary()
@@ -158,6 +198,9 @@ pub fn module() -> Module {
                         "our_reference",
                         "their_reference",
                         "sale_order_id",
+                        "credit_of",
+                        "customer_name",
+                        "customer_tax_id",
                     ]
                     .map(String::from)
                     .to_vec(),
@@ -225,6 +268,7 @@ pub fn module() -> Module {
                     .kind(FieldKind::Money)
                     .required()
                     .fill_from("product_id.list_price_minor")
+                    .currency_from("invoice_id.currency")
                     .aggregate("none"),
                     F::new(
                         "amount_minor",
@@ -234,7 +278,8 @@ pub fn module() -> Module {
                         "invoicing.user",
                     )
                     .kind(FieldKind::Money)
-                    .computed("quantity * unit_price_minor"),
+                    .computed("quantity * unit_price_minor")
+                    .currency_from("invoice_id.currency"),
                 ],
                 commands: vec![],
                 ext: Default::default(),
@@ -282,6 +327,430 @@ pub fn register(d: &Dispatcher, store: &Store) {
     for command in ["post", "cancel"] {
         d.register_transition(&m, "invoice", command, store);
     }
+    tie_orders(d, &m.id, store);
+    keep_customer(d, &m.id, store);
+    let st = store.clone();
+    d.add_guard(
+        &m.id,
+        "invoice.update",
+        true,
+        Box::new(move |_, input| {
+            keep_currency(&st, input)?;
+            Ok(Verdict::default())
+        }),
+    );
+}
+
+/// The lines of an invoice are priced in its currency (D122): the currency of a draft with
+/// lines is not changed. (A posted or cancelled invoice is frozen anyway.)
+fn keep_currency(store: &Store, input: &Value) -> Result<(), String> {
+    let Value::Map(m) = input else { return Ok(()) };
+    let Some(Value::Text(id)) = m.get("id") else {
+        return Ok(());
+    };
+    let new = match m.get("currency") {
+        Some(Value::Text(t)) => t.as_str(),
+        Some(Value::Null) => "",
+        // Left out, or a value the write refuses anyway.
+        _ => return Ok(()),
+    };
+    let Some(invoice) = row(store, "invoice", id)? else {
+        return Ok(());
+    };
+    let old = word(&invoice, "currency");
+    // A credit note keeps the currency of the invoice it credits: its own rule says so.
+    if word(&invoice, "state") != "draft"
+        || !word(&invoice, "credit_of").is_empty()
+        || old.is_empty()
+        || new == old
+    {
+        return Ok(());
+    }
+    if !rows_where(store, "invoice_line", "invoice_id", id)?.is_empty() {
+        return Err(
+            "the currency of an invoice with lines cannot be changed, since its prices are in it; delete the lines first (nothing was written)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// A record of the store, its values as commands see them.
+type Row = BTreeMap<String, Value>;
+
+fn row(store: &Store, model: &str, id: &str) -> Result<Option<Row>, String> {
+    let found = store.backend().get(model, id).map_err(|e| e.to_string())?;
+    Ok(found.map(|f| {
+        f.iter()
+            .map(|(k, v)| (k.clone(), Value::from_json(v)))
+            .collect()
+    }))
+}
+
+/// The records of `model` whose `field` is `value`.
+fn rows_where(
+    store: &Store,
+    model: &str,
+    field: &str,
+    value: &str,
+) -> Result<Vec<(String, Row)>, String> {
+    let found = store
+        .backend()
+        .find(model, field, &Value::text(value).to_json())
+        .map_err(|e| e.to_string())?;
+    Ok(found
+        .into_iter()
+        .map(|(id, f)| {
+            let row = f.iter().map(|(k, v)| (k.clone(), Value::from_json(v)));
+            (id, row.collect())
+        })
+        .collect())
+}
+
+fn word<'a>(row: &'a Row, field: &str) -> &'a str {
+    match row.get(field) {
+        Some(Value::Text(t)) => t,
+        _ => "",
+    }
+}
+
+fn amount(row: &Row, field: &str) -> i64 {
+    match row.get(field) {
+        Some(Value::Int(n)) => *n,
+        _ => 0,
+    }
+}
+
+/// The sum of the lines of the invoice `id`.
+fn total(store: &Store, id: &str) -> Result<i64, String> {
+    rows_where(store, "invoice_line", "invoice_id", id)?
+        .iter()
+        .try_fold(0i64, |sum, (_, l)| {
+            amount(l, "quantity")
+                .checked_mul(amount(l, "unit_price_minor"))
+                .and_then(|a| sum.checked_add(a))
+        })
+        .ok_or_else(|| "the invoice total overflows".into())
+}
+
+/// What the invoices of a sale order bill.
+struct OrderInvoices {
+    /// Draft invoices of the order, credit notes left out.
+    drafts: Vec<String>,
+    /// The numbers of the posted invoices that are still billed; empty when the posted invoices
+    /// and credit notes add up to nothing in every currency.
+    billed: Vec<String>,
+}
+
+/// The invoices that name the order, and the credit notes of those that were made before a
+/// credit note kept the order (found by the credit link).
+fn order_invoices(store: &Store, order: &str) -> Result<OrderInvoices, String> {
+    let mut all = rows_where(store, "invoice", "sale_order_id", order)?;
+    let mut credited = BTreeSet::new();
+    let mut unnamed = Vec::new();
+    for (id, _) in &all {
+        for (_, link) in rows_where(store, "invoice_credit", "original_id", id)? {
+            let note = word(&link, "credit_invoice_id");
+            let Some(n) = row(store, "invoice", note)? else {
+                continue;
+            };
+            if word(&n, "state") == "posted" {
+                credited.insert(id.clone());
+            }
+            if word(&n, "sale_order_id").is_empty() {
+                unnamed.push((note.to_string(), n));
+            }
+        }
+    }
+    all.extend(unnamed);
+    let mut drafts = Vec::new();
+    let mut sums: BTreeMap<String, i64> = BTreeMap::new();
+    let mut open = Vec::new();
+    let mut posted = Vec::new();
+    for (id, f) in &all {
+        match word(f, "state") {
+            "draft"
+                if word(f, "credit_of").is_empty()
+                    && rows_where(store, "invoice_credit", "credit_invoice_id", id)?.is_empty() =>
+            {
+                drafts.push(id.clone())
+            }
+            "posted" => {
+                let sum = total(store, id)?;
+                let of = sums.entry(word(f, "currency").to_string()).or_default();
+                *of = of.checked_add(sum).ok_or("the order total overflows")?;
+                let number = match word(f, "number") {
+                    "" => id.clone(),
+                    n => n.to_string(),
+                };
+                if sum > 0 && !credited.contains(id) {
+                    open.push(number.clone());
+                }
+                posted.push(number);
+            }
+            _ => {}
+        }
+    }
+    let billed = match sums.values().all(|s| *s == 0) {
+        true => Vec::new(),
+        false if open.is_empty() => posted,
+        false => open,
+    };
+    Ok(OrderInvoices { drafts, billed })
+}
+
+/// Why an order is not confirmed (again): it is billed already, or a draft invoice waits.
+fn confirmable(store: &Store, order: &str) -> Result<(), String> {
+    let found = order_invoices(store, order)?;
+    if !found.billed.is_empty() {
+        return Err(format!(
+            "the order is still billed by invoice {}; credit it before confirming the order again (nothing was written)",
+            found.billed.join(", ")
+        ));
+    }
+    if !found.drafts.is_empty() {
+        return Err(
+            "the order still has a draft invoice; cancel it before confirming the order again (nothing was written)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Why an order is not cancelled, else what cancelling it also needs: its drafts go with it.
+fn cancellable(store: &Store, p: &Principal, order: &str) -> Result<Verdict, String> {
+    let found = order_invoices(store, order)?;
+    if !found.billed.is_empty() {
+        return Err(format!(
+            "the order is still billed by invoice {}; credit it before cancelling the order (nothing was written)",
+            found.billed.join(", ")
+        ));
+    }
+    let mut verdict = Verdict::default();
+    if !found.drafts.is_empty() {
+        if !p.allows("invoicing.user") {
+            return Err(
+                "cancelling this order cancels its draft invoice, which needs the invoicing.user group (nothing was written)"
+                    .into(),
+            );
+        }
+        verdict.requires.push("invoicing.user");
+    }
+    Ok(verdict)
+}
+
+/// Why the invoice a call posts is not posted: its sale order is cancelled.
+fn postable(store: &Store, input: &Value) -> Result<(), String> {
+    let Value::Map(m) = input else { return Ok(()) };
+    let Some(Value::Text(id)) = m.get("id") else {
+        return Ok(());
+    };
+    let Some(invoice) = row(store, "invoice", id)? else {
+        return Ok(());
+    };
+    if word(&invoice, "state") != "draft" {
+        return Ok(());
+    }
+    let order = match m.get("sale_order_id") {
+        Some(Value::Text(t)) => t.as_str(),
+        Some(_) => "",
+        None => word(&invoice, "sale_order_id"),
+    };
+    let Some(order) = row(store, "sale_order", order)? else {
+        return Ok(());
+    };
+    if word(&order, "state") == "cancelled" && total(store, id)? > 0 {
+        return Err(
+            "the order of this invoice is cancelled, so it is not posted; cancel the invoice (nothing was written)"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// The id a call names when it moves the record's state to `to`: the action, or an `update`
+/// that sets the state on a record that is not there yet.
+fn moves_to<'a>(
+    store: &Store,
+    model: &str,
+    update: bool,
+    to: &str,
+    input: &'a Value,
+) -> Result<Option<&'a str>, String> {
+    let Value::Map(m) = input else {
+        return Ok(None);
+    };
+    let Some(Value::Text(id)) = m.get("id") else {
+        return Ok(None);
+    };
+    if update {
+        if !matches!(m.get("state"), Some(Value::Text(s)) if s == to) {
+            return Ok(None);
+        }
+        if row(store, model, id)?.is_some_and(|r| word(&r, "state") == to) {
+            return Ok(None);
+        }
+    }
+    Ok(Some(id))
+}
+
+/// An order is billed once (D122): it is not confirmed again or cancelled while it is billed,
+/// cancelling it cancels its draft invoices, and a draft of a cancelled order is not posted.
+fn tie_orders(d: &Dispatcher, module: &str, store: &Store) {
+    // The orders a call is about to cancel, for the observer that cancels their drafts.
+    let cancels: Arc<Mutex<HashSet<String>>> = Arc::default();
+    for (command, update) in [("sale_order.confirm", false), ("sale_order.update", true)] {
+        let st = store.clone();
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |_, input| {
+                if let Some(order) = moves_to(&st, "sale_order", update, "confirmed", input)? {
+                    confirmable(&st, order)?;
+                }
+                Ok(Verdict::default())
+            }),
+        );
+    }
+    for (command, update) in [("sale_order.cancel", false), ("sale_order.update", true)] {
+        let (st, marks) = (store.clone(), cancels.clone());
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |p, input| {
+                let Some(order) = moves_to(&st, "sale_order", update, "cancelled", input)? else {
+                    return Ok(Verdict::default());
+                };
+                let verdict = cancellable(&st, p, order)?;
+                marks
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .insert(order.to_string());
+                Ok(verdict)
+            }),
+        );
+    }
+    for (command, update) in [("invoice.post", false), ("invoice.update", true)] {
+        let st = store.clone();
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |_, input| {
+                if moves_to(&st, "invoice", update, "posted", input)?.is_some() {
+                    postable(&st, input)?;
+                }
+                Ok(Verdict::default())
+            }),
+        );
+    }
+    let st = store.clone();
+    d.observe(
+        module,
+        Box::new(move |id, _, input, _| {
+            if id != "sale_order.cancel" && id != "sale_order.update" {
+                return;
+            }
+            let Value::Map(m) = input else { return };
+            let Some(Value::Text(order)) = m.get("id") else {
+                return;
+            };
+            if !cancels
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(order)
+            {
+                return;
+            }
+            if let Err(e) = cancel_drafts(&st, order) {
+                eprintln!(
+                    "the order was cancelled but its draft invoice could not be: {e}; cancel the draft invoice"
+                );
+            }
+        }),
+    );
+}
+
+/// A posted invoice keeps the name and the VAT number its customer had when it was posted, so that
+/// renaming the contact, or erasing it, does not change an issued invoice. A guard marks the draft
+/// that a call takes to posted; an observer copies the two after the post succeeded. An invoice
+/// posted before keeps none, and prints the contact.
+fn keep_customer(d: &Dispatcher, module: &str, store: &Store) {
+    let posting: Arc<Mutex<HashSet<String>>> = Arc::default();
+    for (command, update) in [("invoice.post", false), ("invoice.update", true)] {
+        let (st, marks) = (store.clone(), posting.clone());
+        d.add_guard(
+            module,
+            command,
+            true,
+            Box::new(move |_, input| {
+                if let Some(id) = moves_to(&st, "invoice", update, "posted", input)? {
+                    let mut marks = marks.lock().unwrap_or_else(|e| e.into_inner());
+                    marks.insert(id.to_string());
+                }
+                Ok(Verdict::default())
+            }),
+        );
+    }
+    let st = store.clone();
+    d.observe(
+        module,
+        Box::new(move |id, _, input, _| {
+            if id != "invoice.post" && id != "invoice.update" {
+                return;
+            }
+            let Value::Map(m) = input else { return };
+            let Some(Value::Text(invoice)) = m.get("id") else {
+                return;
+            };
+            let mut marks = posting.lock().unwrap_or_else(|e| e.into_inner());
+            if !marks.remove(invoice) {
+                return;
+            }
+            drop(marks);
+            if let Err(e) = copy_customer(&st, invoice) {
+                eprintln!(
+                    "the invoice was posted but its customer's name could not be kept on it: {e}"
+                );
+            }
+        }),
+    );
+}
+
+/// Copy the customer's name and VAT number onto the posted invoice `id`.
+fn copy_customer(store: &Store, id: &str) -> Result<(), String> {
+    let Some(invoice) = row(store, "invoice", id)? else {
+        return Ok(());
+    };
+    // (A mark left by a call that failed: that invoice is still a draft.)
+    if word(&invoice, "state") != "posted" {
+        return Ok(());
+    }
+    let Some(party) = row(store, "party", word(&invoice, "party_id"))? else {
+        return Ok(());
+    };
+    let kept = [("customer_name", "name"), ("customer_tax_id", "tax_id")]
+        .into_iter()
+        .map(|(to, from)| {
+            let v = party.get(from).cloned().unwrap_or(Value::Null);
+            (to.to_string(), v)
+        })
+        .collect();
+    store.update("invoice", id, kept)
+}
+
+/// The draft invoices of a cancelled order go with it.
+fn cancel_drafts(store: &Store, order: &str) -> Result<(), String> {
+    if !row(store, "sale_order", order)?.is_some_and(|o| word(&o, "state") == "cancelled") {
+        return Ok(());
+    }
+    for id in order_invoices(store, order)?.drafts {
+        let cancelled = BTreeMap::from([("state".to_string(), Value::text("cancelled"))]);
+        store.update("invoice", &id, cancelled)?;
+    }
+    Ok(())
 }
 
 /// A demo draft invoice for `order_id` with one line. Written straight into the store, as

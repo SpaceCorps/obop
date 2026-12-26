@@ -1,6 +1,6 @@
 [module]
 id = "accounting"
-version = "0.7.0"
+version = "0.7.1"
 name = "Accounting"
 description = "Chart of accounts, journals, tax rates, journal entries with debit and credit lines, fiscal years and periods, and bank statement lines. Amounts are money fields in minor currency units and tax rates are numbers in basis points (2000 means 20.00 percent). An entry shows its total debit and total credit, and posting is refused unless they are equal; a posted entry gets the next number of a gapless yearly series. Tax amounts are still entered by whoever books the entry. Account and journal codes are unique. Posting an entry and closing a period or fiscal year need a human approval and the stricter accounting.approver group; agents may only propose them."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["finance"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "overview"
-changelog = "0.7.0: the stored field reconciled of a journal item is removed. Nothing ever set it, so it only misled: whether an item is paid is the computed field settled, which the filters Open items, Overdue and Due in 30 days already read. Open items now also lists the other journal items that no bank transaction settles (revenue, tax and bank lines, not only receivable and payable items) until a follow-up narrows it again. The update deletes its stored values (always false or empty) and cannot be rolled back. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: reversing a posted entry also creates its opposite entry as a draft in the same journal, dated today, with debit and credit swapped, for an approver to post. 0.6.0: a manager can undo the reconciliation of a bank transaction (Undo reconciliation, behind a confirm); the line goes back to matched and can be changed again. 0.5.1: two fiscal years, or two periods, can no longer cover the same day: a new or moved one that overlaps another is refused (one already stored stays until it is moved). 0.5.0: A journal item that a bank transaction settles is marked settled, and the filters Open items, Overdue and Due in 30 days leave it out, so the overdue count of the overview no longer counts paid invoices. A bank transaction that pays an open invoice or bill item records that item (settles_line_id), and no two transactions may settle the same item, so a paid item is not offered or booked twice; paying an invoice through its proposal records its receivable item too, and undoing a match empties it again. Journal entries are frozen once posted, cancelled or reversed, and so are their lines and every entry dated in a closed period; closed periods and fiscal years are frozen until they are reopened. An entry with no amount is no longer posted, and a bank transaction is matched only to a journal item that is named. English business names, list, card and form hints, and defaults (today, debit and credit 0, active). Inactive journals and taxes are no longer offered for new entries; journals and taxes whose active flag was never set become active."
+changelog = "0.7.1: Open items, Overdue and Due in 30 days list only what is still to be paid: not the lines of cancelled or reversed entries, of a credited invoice, of the payments that settle an item, or of accounts that keep no open items. The journal items report sums only what is in the ledger. A journal item carries the status of its entry. Entries cancelled or reversed before the update drop out of them too; the other side of a payment, credit or reversal made before, and an item credited before, stay listed. An account closed to new postings takes no new journal line. A closed fiscal year takes no entry dated in it, also where no period covers the day, and neither a period nor a year is closed while an entry dated in it is not posted; a period lies inside its fiscal year. A bank transaction is matched only to a line of its bank account with the same amount that no other transaction names, reconciled only once that entry is posted, and a booked one is changed, deleted or unmatched only by Undo booking; an entry a transaction names is not cancelled, and not reversed while it is reconciled. 0.7.0: the stored field reconciled of a journal item is removed. Nothing ever set it, so it only misled: whether an item is paid is the computed field settled, which the filters Open items, Overdue and Due in 30 days already read. Open items now also lists the other journal items that no bank transaction settles (revenue, tax and bank lines, not only receivable and payable items) until a follow-up narrows it again. The update deletes its stored values (always false or empty) and cannot be rolled back. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: reversing a posted entry also creates its opposite entry as a draft in the same journal, dated today, with debit and credit swapped, for an approver to post. 0.6.0: a manager can undo the reconciliation of a bank transaction (Undo reconciliation, behind a confirm); the line goes back to matched and can be changed again. 0.5.1: two fiscal years, or two periods, can no longer cover the same day: a new or moved one that overlaps another is refused (one already stored stays until it is moved). 0.5.0: A journal item that a bank transaction settles is marked settled, and the filters Open items, Overdue and Due in 30 days leave it out, so the overdue count of the overview no longer counts paid invoices. A bank transaction that pays an open invoice or bill item records that item (settles_line_id), and no two transactions may settle the same item, so a paid item is not offered or booked twice; paying an invoice through its proposal records its receivable item too, and undoing a match empties it again. Journal entries are frozen once posted, cancelled or reversed, and so are their lines and every entry dated in a closed period; closed periods and fiscal years are frozen until they are reopened. An entry with no amount is no longer posted, and a bank transaction is matched only to a journal item that is named. English business names, list, card and form hints, and defaults (today, debit and credit 0, active). Inactive journals and taxes are no longer offered for new entries; journals and taxes whose active flag was never set become active."
 
 [module.dependencies]
 base = "^0.2"
@@ -274,7 +274,7 @@ write_group = "accounting.manager"
 
     [model.action.ui]
     primary = true
-    confirm = "Close this fiscal year? It can no longer be changed until it is reopened."
+    confirm = "Close this fiscal year? Entries dated in it can no longer be posted or changed until it is reopened."
     done = "Fiscal year closed"
 
   [[model.action]]
@@ -574,7 +574,7 @@ write_group = "accounting.user"
     kind = "create"
     model = "accounting_move_line"
     for_each = "lines"
-    map = { move_id = "$created.reversal", account_id = "$line.account_id", partner_id = "$line.partner_id", label = "$line.label", debit = "$line.credit", credit = "$line.debit", tax_id = "$line.tax_id" }
+    map = { move_id = "$created.reversal", account_id = "$line.account_id", partner_id = "$line.partner_id", label = "$line.label", debit = "$line.credit", credit = "$line.debit", tax_id = "$line.tax_id", settles_line_id = "$line.id" }
 
 [[model]]
 name = "accounting_move_line"
@@ -590,7 +590,7 @@ write_group = "accounting.user"
   default_view = "list"
   menu = "reporting"
   menu_order = 1
-  report = { rows = "account_id", measure = "debit" }
+  report = { rows = "account_id", measure = "ledger_debit" }
 
   [[model.ui.filter]]
   label = "Open items"
@@ -623,6 +623,7 @@ write_group = "accounting.user"
   kind = "ref"
   to = "accounting_account"
   required = true
+  ref_filter = "deprecated = false"
 
   [[model.field]]
   name = "partner_id"
@@ -671,11 +672,98 @@ write_group = "accounting.user"
     warn_before_days = 7
 
   [[model.field]]
-  name = "settled"
-  description = "Whether a bank transaction settles this receivable or payable item (its settles_line_id names it); computed, so a posted line shows it too"
+  name = "entry_state"
+  description = "Status of the line's journal entry, kept with the entry: draft, posted, cancelled, reversed"
+  class = "none"
+  kind = "select"
+  options = ["draft", "posted", "cancelled", "reversed"]
+  readonly = true
+  fill_from = "move_id.state"
+
+    [model.field.ui]
+    tones = { posted = "ok", cancelled = "neutral", reversed = "neutral" }
+
+  [[model.field]]
+  name = "account_type"
+  description = "Type of the line's account, kept with the account"
+  class = "none"
+  kind = "select"
+  options = ["asset_receivable", "asset_cash", "asset_current", "asset_fixed", "liability_payable", "liability_current", "liability_non_current", "equity", "income", "income_other", "expense", "expense_direct_cost"]
+  readonly = true
+  fill_from = "account_id.account_type"
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "account_reconcile"
+  description = "Whether the line's account is reconciled, kept with the account"
   class = "none"
   kind = "bool"
-  computed = "count(accounting_bank_statement_line[settles_line_id]) > 0"
+  readonly = true
+  fill_from = "account_id.reconcile"
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "settles_line_id"
+  description = "The item this line pays or takes back: set on the counter line of a bank payment, of a credit and of a reversal"
+  class = "none"
+  kind = "ref"
+  to = "accounting_move_line"
+  readonly = true
+
+  [[model.field]]
+  name = "credited_by_line_id"
+  description = "The line of a credit's entry that takes this line back"
+  class = "none"
+  kind = "ref"
+  to = "accounting_move_line"
+  readonly = true
+
+  [[model.field]]
+  name = "credited_state"
+  description = "Status of the entry that takes this line back, kept with that entry: draft, posted, cancelled, reversed"
+  class = "none"
+  kind = "select"
+  options = ["draft", "posted", "cancelled", "reversed"]
+  readonly = true
+  fill_from = "credited_by_line_id.entry_state"
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "keeps_open_items"
+  description = "Whether the line's account keeps open items: a receivable, a payable or a reconciled account"
+  class = "none"
+  kind = "bool"
+  computed = '!is_set(account_type) || account_type == "asset_receivable" || account_type == "liability_payable" || account_reconcile'
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "settled"
+  description = "Whether nothing is open on this line: it is paid or taken back, pays or takes back another item, its entry is cancelled or reversed, or its account keeps no open items"
+  class = "none"
+  kind = "bool"
+  computed = 'entry_state == "cancelled" || entry_state == "reversed" || is_set(settles_line_id) || credited_state == "draft" || credited_state == "posted" || !keeps_open_items || count(accounting_bank_statement_line[settles_line_id]) > 0'
+
+  [[model.field]]
+  name = "ledger_debit"
+  description = "The debit amount when the entry is posted or reversed, so in the ledger; else 0"
+  class = "financial"
+  kind = "money"
+  computed = 'if(entry_state == "posted" || entry_state == "reversed", debit, 0)'
+
+  [[model.field]]
+  name = "ledger_credit"
+  description = "The credit amount when the entry is posted or reversed, so in the ledger; else 0"
+  class = "financial"
+  kind = "money"
+  computed = 'if(entry_state == "posted" || entry_state == "reversed", credit, 0)'
 
 [[model]]
 name = "accounting_bank_statement_line"
@@ -817,7 +905,7 @@ write_group = "accounting.user"
 
   [[model.action]]
   name = "unmatch"
-  description = "Undo a match that was wrong; the item the transaction settled is open again"
+  description = "Undo a match made by hand; a booked transaction is taken back with Undo booking"
   field = "state"
   from = "matched"
   to = "unmatched"
@@ -847,6 +935,30 @@ model = "accounting_tax"
 field = "active"
 value = true
 description = "Taxes whose active flag was never set become active, so they are still offered for new lines"
+
+[[migration]]
+from = "<0.7.1"
+op = "fill_from"
+model = "accounting_move_line"
+field = "entry_state"
+source = "move_id.state"
+description = "Journal items made before take the status of their entry, so that drafts, cancelled and reversed ones are told apart"
+
+[[migration]]
+from = "<0.7.1"
+op = "fill_from"
+model = "accounting_move_line"
+field = "account_type"
+source = "account_id.account_type"
+description = "Journal items made before take the type of their account"
+
+[[migration]]
+from = "<0.7.1"
+op = "fill_from"
+model = "accounting_move_line"
+field = "account_reconcile"
+source = "account_id.reconcile"
+description = "Journal items made before take the reconcile flag of their account"
 
 [[migration]]
 from = "<0.7.0"

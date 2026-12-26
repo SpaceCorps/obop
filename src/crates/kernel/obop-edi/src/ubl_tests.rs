@@ -110,6 +110,7 @@ fn sample_02_reads_every_term() {
             with_vat: dec("1142.40"),
             prepaid: None,
             rounding: None,
+            third_party_payments: vec![],
             due_payable: dec("1142.40"),
         }
     );
@@ -383,6 +384,75 @@ fn with_vat_currency(vat_currency: &str, amount: &str) -> String {
     )
 }
 
+// ---- the VAT breakdown belongs to the VAT total in the invoice currency ---------------------------
+
+/// Sample 02 (EUR, 960.00 at 19%) with SEK as VAT accounting currency (BT-6). `second` is the
+/// taxable amount that the SEK total lists; without it that total has no list.
+fn two_vat_totals(first: bool, second: Option<&str>) -> String {
+    let open = "<cac:TaxTotal>";
+    let close = "</cac:TaxTotal>";
+    let start = S02.find(open).unwrap();
+    let end = S02.find(close).unwrap() + close.len();
+    let eur = &S02[start..end];
+    let subtotals = eur.find("<cac:TaxSubtotal>").unwrap();
+    let bare = format!("{}{close}", &eur[..subtotals]);
+    let sek = second.map_or(bare.clone(), |taxable| eur.replace("960.00", taxable));
+    format!(
+        "{}{}{}{}",
+        &S02[..start],
+        if first { eur } else { &bare },
+        sek.replace("\"EUR\"", "\"SEK\""),
+        &S02[end..]
+    )
+    .replace(
+        "</cbc:DocumentCurrencyCode>",
+        "</cbc:DocumentCurrencyCode><cbc:TaxCurrencyCode>SEK</cbc:TaxCurrencyCode>",
+    )
+}
+
+/// CEN compares each VAT group with the invoice lines, so it refuses a list with converted amounts
+/// (BR-S-08 and the same rule of the other categories).
+#[test]
+fn a_second_vat_breakdown_with_converted_amounts_is_refused() {
+    assert!(read_str(&two_vat_totals(true, None)).is_ok());
+    let e = read_str(&two_vat_totals(true, Some("10560.00"))).unwrap_err();
+    assert_eq!(
+        e.to_string(),
+        "BG-23 VAT breakdown \"10560.00\" is not valid: it belongs to the VAT total in SEK; \
+         VAT per rate must be in the invoice currency EUR"
+    );
+}
+
+/// CEN accepts a second list with the same amounts, and allows a difference of less than 1.00 to
+/// the lines on each side. Only the first list is read.
+#[test]
+fn a_second_vat_breakdown_with_the_same_amounts_is_left_out() {
+    let own = read_str(S02).unwrap().vat_breakdown;
+    for taxable in ["960.00", "961.99", "958.01"] {
+        let inv = read_str(&two_vat_totals(true, Some(taxable))).unwrap();
+        assert_eq!(inv.vat_breakdown, own, "{taxable}");
+    }
+    for taxable in ["962.00", "958.00"] {
+        assert!(
+            read_str(&two_vat_totals(true, Some(taxable))).is_err(),
+            "{taxable}"
+        );
+    }
+    // With BT-6 equal to BT-5 the first total is BT-110, and the breakdown is its own.
+    let xml = two_vat_totals(true, Some("10560.00")).replace("SEK", "EUR");
+    assert_eq!(read_str(&xml).unwrap().vat_breakdown, own);
+}
+
+#[test]
+fn a_vat_breakdown_only_in_another_currency_is_refused() {
+    let e = read_str(&two_vat_totals(false, Some("10560.00"))).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("BG-23 VAT breakdown in the invoice currency"),
+        "{e}"
+    );
+}
+
 #[test]
 fn bt_6_is_read_and_absent_by_default() {
     assert_eq!(read_str(S02).unwrap().vat_accounting_currency, None);
@@ -451,4 +521,92 @@ fn a_billing_reference_without_an_invoice_is_refused() {
     }
     let read = read_str(&with_references(invoice)).unwrap();
     assert_eq!(read.preceding_invoice.as_deref(), Some("BB-1"));
+}
+
+// ---- Third-party payments (XRechnung extension) -------------------------------------------------
+
+/// Sample 02 as an XRechnung extension file with `payments` before its `cac:TaxTotal`.
+fn extension_with(payments: &str) -> String {
+    let s = edit(
+        S02,
+        "kosit:xrechnung_3.0</cbc:CustomizationID>",
+        "kosit:xrechnung_3.0#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0</cbc:CustomizationID>",
+    );
+    with_payments(&s, payments)
+}
+
+fn with_payments(xml: &str, payments: &str) -> String {
+    xml.replacen("<cac:TaxTotal>", &format!("{payments}<cac:TaxTotal>"), 1)
+}
+
+fn payment(currency: &str, amount: &str) -> String {
+    format!(
+        "<cac:PrepaidPayment><cbc:ID>x</cbc:ID><cbc:PaidAmount{currency}>{amount}</cbc:PaidAmount><cbc:InstructionID>y</cbc:InstructionID></cac:PrepaidPayment>"
+    )
+}
+
+const EUR: &str = " currencyID=\"EUR\"";
+
+fn paid(amount: Option<&str>, currency: Option<&str>) -> ThirdPartyPayment {
+    ThirdPartyPayment {
+        amount: amount.map(dec),
+        currency: currency.map(str::to_owned),
+    }
+}
+
+#[test]
+fn third_party_payments_of_an_extension_file_are_read_in_file_order() {
+    let two = format!("{}{}", payment(EUR, "19.96"), payment(EUR, "10.00"));
+    let inv = read_str(&extension_with(&two)).unwrap();
+    assert_eq!(inv.format, Format::XrechnungUbl);
+    assert_eq!(
+        inv.totals.third_party_payments,
+        [
+            paid(Some("19.96"), Some("EUR")),
+            paid(Some("10.00"), Some("EUR"))
+        ]
+    );
+    // They are not part of another total.
+    assert_eq!(inv.totals.prepaid, None);
+    let none = read_str(&extension_with("")).unwrap();
+    assert_eq!(none.totals.third_party_payments, []);
+}
+
+/// Outside the extension `cac:PrepaidPayment` is no term of EN 16931 (CEN only warns about it,
+/// UBL-CR-470), so it does not count.
+#[test]
+fn a_prepaid_payment_outside_the_extension_is_not_a_third_party_payment() {
+    let xml = with_payments(S02, &payment(EUR, "19.96"));
+    assert_eq!(read_str(&xml).unwrap().totals.third_party_payments, []);
+}
+
+/// A payment without an amount, without a currency or in another currency breaks a rule of KoSIT
+/// (BR-DEX-11, BR-DEX-14). It is read as it stands, so that the invoice can still be shown.
+#[test]
+fn a_third_party_payment_that_breaks_a_rule_is_read_as_it_stands() {
+    let read_one = |xml: &str| {
+        let inv = read_str(&extension_with(xml)).unwrap();
+        assert_eq!(inv.totals.third_party_payments.len(), 1);
+        inv.totals.third_party_payments[0].clone()
+    };
+    let without = "<cac:PrepaidPayment><cbc:ID>x</cbc:ID></cac:PrepaidPayment>";
+    assert_eq!(read_one(without), paid(None, None));
+    assert_eq!(read_one(&payment(EUR, " ")), paid(None, Some("EUR")));
+    for blank in ["", " currencyID=\"\"", " currencyID=\" \""] {
+        let read = read_one(&payment(blank, "10.00"));
+        assert_eq!(read, paid(Some("10.00"), None), "{blank:?}");
+    }
+    assert_eq!(
+        read_one(&payment(" currencyID=\"USD\"", "10.00")),
+        paid(Some("10.00"), Some("USD"))
+    );
+}
+
+/// Like every other amount, one that is no number cannot be recorded.
+#[test]
+fn a_third_party_payment_that_is_no_number_is_refused() {
+    let two = format!("{}{}", payment(EUR, "19.96"), payment(EUR, "10,00"));
+    let e = read_str(&extension_with(&two)).unwrap_err().to_string();
+    let start = "BT-DEX-002 third party payment amount (payment 2) \"10,00\" is not valid: ";
+    assert!(e.starts_with(start), "{e}");
 }

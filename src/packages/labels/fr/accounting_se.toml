@@ -376,3 +376,16 @@ label = "Non vérifiées"
 
 [labels.fr.model.accounting_se_vat_code.filter.unverified]
 label = "Non vérifiés"
+
+[labels.fr.model.accounting_se_vat_report.field.computed_on]
+label = "Calculé le"
+description = "Jour du dernier calcul des lignes à partir du grand livre ; un tel rapport n’est proposé et approuvé qu’avec les chiffres que le grand livre donne encore"
+
+[labels.fr.model.accounting_se_vat_report.rule.ends_after_start]
+message = "Le rapport se termine avant de commencer : le dernier jour ne peut pas précéder le premier"
+
+[labels.fr.model.accounting_se_vat_box.guard]
+message = "Une case de TVA vérifiée ne peut pas être modifiée. Retirez d’abord la vérification, modifiez-la et vérifiez-la à nouveau."
+
+[labels.fr.model.accounting_se_vat_code.guard]
+message = "Un code TVA vérifié ne peut pas être modifié, seulement désactivé. Retirez d’abord la vérification, modifiez-le et vérifiez-le à nouveau."
