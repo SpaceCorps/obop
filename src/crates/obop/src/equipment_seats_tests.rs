@@ -1,9 +1,13 @@
 //! Equipment: software tools and who has a seat.
 //!
-//! - A manager enters a tool once, with the number of seats that are paid for, and gives them to people.
+//! - A manager enters a tool once: its price for all seats, how it is billed and how many seats are paid
+//!   for. The cost of a seat is the price over all seats, used or not, per month.
+//! - A seat is given to one employee and follows that cost, also when it changes, unless a manager sets a
+//!   price for this person. Prices that do not add up to the total are allowed and shown as a warning.
 //! - No more seats are given out than are paid for, and one person has one open seat in a tool.
 //! - A seat starts and ends today. It keeps its person, tool and days, and an ended one frees its place.
-//! - Everybody with the app sees who has a seat; how many are paid for is for managers.
+//! - Seats nobody has are shown as a cost of their own.
+//! - Everybody with the app sees who has a seat; prices are for managers.
 
 use crate::app::App;
 use obop_commands::{ADMIN_GROUP, Principal, Surface, Value, Vault};
@@ -98,6 +102,10 @@ fn person(app: &App, name: &str) -> J {
 }
 
 fn tool(app: &App, seats: i64) -> J {
+    priced(app, 100_000, seats, "monthly")
+}
+
+fn priced(app: &App, price: i64, seats: i64, billing: &str) -> J {
     let vendor = ok(
         app,
         &admin(),
@@ -110,7 +118,8 @@ fn tool(app: &App, seats: i64) -> J {
         app,
         &manager(),
         "equipment_software_tool.create",
-        json!({"name": "Team chat", "category_id": cat, "vendor_id": vendor, "seats": seats}),
+        json!({"name": "Team chat", "category_id": cat, "vendor_id": vendor, "total_price": price,
+               "currency": "SEK", "billing": billing, "seats": seats}),
     )["id"]
         .clone()
 }
@@ -214,6 +223,7 @@ fn a_seat_starts_and_ends_today_and_is_then_kept() {
     refused(&app, &manager(), "equipment_software_seat.end", id.clone());
     refused(&app, &manager(), "equipment_software_seat.delete", id);
     for change in [
+        json!({"id": seat["id"], "own_price": 5}),
         json!({"id": seat["id"], "state": "active"}),
         json!({"id": seat["id"], "employee_id": person(&app, "Bo")}),
     ] {
@@ -272,7 +282,11 @@ fn an_agent_gives_a_seat() {
         "equipment_software_tool.give_seat",
         json!({"id": chat, "employee_id": person(&app, "Ann")}),
     );
-    assert_eq!(see(&app, &chat)["used_seats"], 1);
+    let t = see(&app, &chat);
+    assert_eq!(
+        (&t["used_seats"], &t["used_cost"]),
+        (&json!(1), &json!(10_000))
+    );
 }
 
 #[test]
@@ -315,6 +329,11 @@ fn a_tool_is_cancelled_once_its_seats_are_ended() {
         "equipment_software_tool.cancel",
         id.clone(),
     );
+    let t = see(&app, &chat);
+    assert_eq!(
+        (&t["monthly_cost"], &t["unused_cost"]),
+        (&json!(0), &json!(0))
+    );
     give(&app, &chat, &person(&app, "Bo")).expect_err("a seat in a cancelled tool");
     refused(
         &app,
@@ -327,7 +346,7 @@ fn a_tool_is_cancelled_once_its_seats_are_ended() {
 }
 
 #[test]
-fn a_tool_needs_a_subscription_category_and_a_seat() {
+fn a_tool_needs_a_subscription_category_a_price_and_a_seat() {
     let app = app();
     let cat = software(&app);
     let laptops = ok(
@@ -337,12 +356,17 @@ fn a_tool_needs_a_subscription_category_and_a_seat() {
         json!({"name": "Laptop", "kind": "device", "asset_threshold": 1}),
     )["id"]
         .clone();
-    let good = json!({"name": "Chat", "category_id": cat, "seats": 1});
+    let good = json!({"name": "Chat", "category_id": cat, "total_price": 100, "seats": 1});
     for (field, bad) in [
         ("name", J::Null),
         ("category_id", laptops),
+        ("total_price", J::Null),
+        ("total_price", json!(-1)),
         ("seats", json!(0)),
         ("seats", J::Null),
+        ("billing", json!("weekly")),
+        ("currency", json!("XQZ")),
+        ("currency", json!("")),
     ] {
         let mut input = good.clone();
         input[field] = bad;
@@ -352,17 +376,29 @@ fn a_tool_needs_a_subscription_category_and_a_seat() {
 }
 
 #[test]
-fn a_user_sees_who_has_a_seat_but_not_how_many_are_paid_for() {
+fn a_user_sees_who_has_a_seat_but_no_price() {
     let app = app();
     let chat = tool(&app, 10);
     let seat = give(&app, &chat, &person(&app, "Ann")).unwrap();
     let t = get(&app, &user(), "equipment_software_tool", &chat);
     assert_eq!(t["used_seats"], 1);
-    for f in ["seats", "free_seats"] {
+    for f in [
+        "total_price",
+        "currency",
+        "seats",
+        "free_seats",
+        "seat_price",
+        "used_cost",
+        "unused_cost",
+        "monthly_cost",
+        "price_difference",
+        "price_warning",
+    ] {
         assert_eq!(t[f], J::Null, "a user sees {f}: {t}");
     }
     let s = get(&app, &user(), "equipment_software_seat", &seat["id"]);
     assert_eq!(s["employee_id"], seat["employee_id"]);
+    assert_eq!(s["price_source"], J::Null, "{s}");
     for (cmd, input) in [
         (
             "equipment_software_tool.give_seat",
@@ -388,6 +424,152 @@ fn fewer_paid_seats_than_used_show_as_too_many() {
         "equipment_software_tool.update",
         json!({"id": chat, "seats": 2}),
     );
-    assert_eq!(see(&app, &chat)["free_seats"], -1);
+    let t = see(&app, &chat);
+    assert_eq!(
+        (&t["free_seats"], &t["unused_cost"]),
+        (&json!(-1), &json!(0))
+    );
+    // Three seats at 500.00 for a total of 1,000.00.
+    assert_eq!(t["price_difference"], 50_000);
     give(&app, &chat, &person(&app, "Late")).expect_err("a seat beyond the paid ones");
+}
+
+#[test]
+fn a_seat_costs_the_price_over_all_seats_and_empty_ones_show() {
+    let app = app();
+    // 1,000.00 for 10 seats, 8 of them used.
+    let chat = tool(&app, 10);
+    for n in 0..8 {
+        let seat = give(&app, &chat, &person(&app, &format!("Person {n}"))).unwrap();
+        assert_eq!(seat["own_price"], J::Null);
+        assert_eq!(seat["price_source"], "Follows the tool");
+    }
+    let t = see(&app, &chat);
+    assert_eq!(t["seat_price"], 10_000);
+    assert_eq!((&t["used_seats"], &t["free_seats"]), (&json!(8), &json!(2)));
+    assert_eq!(t["used_cost"], 80_000);
+    assert_eq!(t["unused_cost"], 20_000);
+    assert_eq!(t["monthly_cost"], 100_000);
+}
+
+#[test]
+fn a_yearly_price_is_shown_per_month() {
+    let app = app();
+    let chat = priced(&app, 1_200_000, 10, "yearly");
+    let t = see(&app, &chat);
+    assert_eq!(t["monthly_cost"], 100_000);
+    assert_eq!(t["seat_price"], 10_000);
+    assert_eq!(t["unused_cost"], 100_000);
+}
+
+#[test]
+fn a_manager_changes_the_price_of_one_person() {
+    let app = app();
+    let chat = tool(&app, 10);
+    let ann = give(&app, &chat, &person(&app, "Ann")).unwrap();
+    give(&app, &chat, &person(&app, "Bo")).unwrap();
+    ok(
+        &app,
+        &manager(),
+        "equipment_software_seat.update",
+        json!({"id": ann["id"], "own_price": 15_000}),
+    );
+    let t = see(&app, &chat);
+    assert_eq!(t["used_cost"], 25_000);
+    assert_eq!(t["seat_price"], 10_000);
+    refused(
+        &app,
+        &manager(),
+        "equipment_software_seat.update",
+        json!({"id": ann["id"], "own_price": -1}),
+    );
+}
+
+#[test]
+fn seats_follow_the_tool_unless_a_manager_set_a_price() {
+    let app = app();
+    let chat = tool(&app, 10);
+    let ann = give(&app, &chat, &person(&app, "Ann")).unwrap();
+    give(&app, &chat, &person(&app, "Bo")).unwrap();
+    let price = |p: J| {
+        let input = json!({"id": ann["id"], "own_price": p});
+        ok(&app, &manager(), "equipment_software_seat.update", input)
+    };
+    assert_eq!(price(json!(15_000))["price_source"], "Own price");
+    // The total doubles: Bo follows, Ann keeps the price set for her.
+    let input = json!({"id": chat, "total_price": 200_000});
+    ok(&app, &manager(), "equipment_software_tool.update", input);
+    assert_eq!(see(&app, &chat)["used_cost"], 15_000 + 20_000);
+    // More seats for the same total.
+    let input = json!({"id": chat, "seats": 20});
+    ok(&app, &manager(), "equipment_software_tool.update", input);
+    assert_eq!(see(&app, &chat)["used_cost"], 15_000 + 10_000);
+    // Emptied, her seat follows again; a free seat is a price too.
+    assert_eq!(price(J::Null)["price_source"], "Follows the tool");
+    assert_eq!(see(&app, &chat)["used_cost"], 20_000);
+    assert_eq!(price(json!(0))["price_source"], "Own price");
+    assert_eq!(see(&app, &chat)["used_cost"], 10_000);
+}
+
+#[test]
+fn prices_that_do_not_add_up_to_the_total_show_a_warning() {
+    let app = app();
+    let chat = tool(&app, 10);
+    let ann = give(&app, &chat, &person(&app, "Ann")).unwrap();
+    let bo = give(&app, &chat, &person(&app, "Bo")).unwrap();
+    let check = |difference: i64, words: &str| {
+        let t = see(&app, &chat);
+        assert_eq!(t["price_difference"], difference, "{t}");
+        let warning = t["price_warning"].as_str().unwrap_or("");
+        assert_eq!(warning.is_empty(), words.is_empty(), "{t}");
+        assert!(warning.contains(words), "{t}");
+    };
+    let price = |seat: &J, p: i64| {
+        let input = json!({"id": seat["id"], "own_price": p});
+        ok(&app, &manager(), "equipment_software_seat.update", input);
+    };
+    check(0, "");
+    price(&ann, 15_000);
+    check(5_000, "exceed the total");
+    price(&bo, 5_000);
+    check(0, "");
+    price(&bo, 2_000);
+    check(-3_000, "below the total");
+    // An ended seat no longer counts.
+    for seat in [&ann, &bo] {
+        let input = json!({"id": seat["id"]});
+        ok(&app, &manager(), "equipment_software_seat.end", input);
+    }
+    check(0, "");
+}
+
+#[test]
+fn rounding_and_a_cancelled_tool_give_no_warning() {
+    let app = app();
+    for (price, seats, billing) in [
+        (100_000, 3, "monthly"),
+        (100_000, 7, "yearly"),
+        (1, 999, "monthly"),
+        (0, 5, "monthly"),
+    ] {
+        let t = priced(&app, price, seats, billing);
+        give(&app, &t, &person(&app, "Ann")).unwrap();
+        assert_eq!(see(&app, &t)["price_difference"], 0, "{price} {seats}");
+    }
+    // 333.34 + 333.33 + 333.33: exact, although a third is rounded.
+    let t = tool(&app, 3);
+    for own in [33_334, 33_333, 33_333] {
+        let seat = give(&app, &t, &person(&app, &format!("P{own}"))).unwrap();
+        let input = json!({"id": seat["id"], "own_price": own});
+        ok(&app, &manager(), "equipment_software_seat.update", input);
+    }
+    assert_eq!(see(&app, &t)["price_difference"], 0);
+    let empty = tool(&app, 3);
+    ok(
+        &app,
+        &manager(),
+        "equipment_software_tool.cancel",
+        json!({"id": empty}),
+    );
+    assert_eq!(see(&app, &empty)["price_difference"], 0);
 }
