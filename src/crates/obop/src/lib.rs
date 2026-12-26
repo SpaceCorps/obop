@@ -63,6 +63,8 @@ mod equipment_history_tests;
 #[cfg(test)]
 mod equipment_items_tests;
 #[cfg(test)]
+mod equipment_purchases_tests;
+#[cfg(test)]
 mod equipment_tests;
 mod erase_cmd;
 #[cfg(test)]

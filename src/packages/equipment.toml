@@ -2,7 +2,7 @@
 id = "equipment"
 version = "0.1.0"
 name = "Equipment"
-description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Needs the Human Resources package."
+description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Needs the Human Resources package."
 author = "SpaceCorps"
 summary = "Company devices, who holds them, and their categories."
 license = "Apache-2.0"
@@ -13,10 +13,11 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost; a history of every handover."
+changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost; a history of every handover; receipts that add items with their prices."
 
 [module.dependencies]
 hr = ">=0.2, <1"
+base = "^0.2"
 
 [[model]]
 name = "equipment_category"
@@ -38,7 +39,7 @@ write_group = "equipment.manager"
 
   [[model.ui.section]]
   label = "Accounting"
-  fields = ["asset_threshold", "currency"]
+  fields = ["asset_threshold", "currency", "yearly_loss_percent"]
 
   [[model.ui.filter]]
   label = "In use"
@@ -53,6 +54,11 @@ write_group = "equipment.manager"
   key = "subscription_has_no_threshold"
   expr = 'kind != "subscription" || !is_set(asset_threshold)'
   message = "A subscription category has no asset threshold: leave it empty"
+
+  [[model.rule]]
+  key = "subscription_loses_no_value"
+  expr = 'kind != "subscription" || !is_set(yearly_loss_percent)'
+  message = "A subscription category has no yearly loss: leave it empty"
 
   [[model.field]]
   name = "name"
@@ -105,6 +111,18 @@ write_group = "equipment.manager"
   min_length = 1
   default = "EUR"
 
+  [[model.field]]
+  name = "yearly_loss_percent"
+  description = "How much of its remaining value a device in this category loses each year, in whole percent. An item copies it when it is added; a change here does not reach the items already there"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  min = 0
+  max = 100
+
+    [model.field.ui]
+    aggregate = "none"
+
 [[model]]
 name = "equipment_item"
 description = "One device the company owns, numbered by obop, and who holds it"
@@ -129,6 +147,10 @@ write_group = "equipment.manager"
   [[model.ui.section]]
   label = "Holder"
   fields = ["holder_id"]
+
+  [[model.ui.section]]
+  label = "Price"
+  fields = ["price", "currency", "bought_on", "yearly_loss_percent", "first_year_loss", "purchase_line_id"]
 
   [[model.child]]
   model = "equipment_assignment"
@@ -231,6 +253,91 @@ write_group = "equipment.manager"
   description = "What is worn or damaged on the item being taken back"
   class = "internal"
   kind = "longtext"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # The form shows computed amounts at its top, so the price people read is computed from this one.
+  [[model.field]]
+  name = "set_price"
+  description = "The price as recorded; written by Record"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  min = 0
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the price, for example EUR or SEK; the receipt's"
+  class = "none"
+  group = "equipment.manager"
+  default = "$instance.currency"
+  readonly = true
+
+  [[model.field]]
+  name = "bought_on"
+  description = "The day the item was bought"
+  class = "internal"
+  kind = "date"
+  group = "equipment.manager"
+
+  [[model.field]]
+  name = "yearly_loss_percent"
+  description = "How much of its remaining value the item loses each year, in whole percent; the category's unless changed here"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  min = 0
+  max = 100
+  fill_from = "category_id.yearly_loss_percent"
+
+    [model.field.ui]
+    aggregate = "none"
+
+  # Each later year loses the same percentage of what is left; counting those years needs date
+  # arithmetic, which a computed field does not have.
+  [[model.field]]
+  name = "first_year_loss"
+  description = "What the item loses in its first year: the yearly percentage of its price. Each later year loses that percentage of what is left"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = "set_price * yearly_loss_percent / 100"
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "price"
+  description = "What the item cost before VAT, from its receipt"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = "set_price"
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "purchase_line_id"
+  description = "The receipt line the item was bought on; written when the receipt is recorded"
+  class = "internal"
+  kind = "ref"
+  to = "equipment_purchase_line"
+  group = "equipment.manager"
+  readonly = true
+
+  [[model.field]]
+  name = "receipt_currency"
+  description = "The currency of the receipt the item came from"
+  class = "none"
+  group = "equipment.manager"
   readonly = true
 
     [model.field.ui]
@@ -547,3 +654,186 @@ write_group = "equipment.user"
   description = "Anything worth keeping about the handover, for example what came with the item"
   class = "internal"
   kind = "longtext"
+
+[[model]]
+name = "equipment_purchase"
+description = "One receipt or invoice for devices; recording it adds an item for each of its lines"
+read_group = "equipment.manager"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{number}"
+  subtitle = "{vendor_id} · {bought_on}"
+  list = ["number", "vendor_id", "bought_on", "transaction_id", "total_before_vat", "state"]
+  quick_create = ["vendor_id", "bought_on"]
+  order = "number desc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 2
+
+  [[model.ui.section]]
+  label = "Receipt"
+  fields = ["number", "vendor_id", "bought_on", "receipt"]
+
+  [[model.ui.section]]
+  label = "Payment"
+  fields = ["payment_method", "transaction_id", "currency", "total_before_vat"]
+
+  [[model.child]]
+  model = "equipment_purchase_line"
+  via = "purchase_id"
+  shape = "lines"
+
+  # The lines and the currency are kept as recorded: the items were made from them.
+  [model.guard]
+  immutable_when = ["recorded"]
+  mutable_fields = ["vendor_id", "bought_on", "payment_method", "transaction_id", "receipt"]
+  message = "A recorded receipt keeps its lines and currency."
+
+  [[model.ui.filter]]
+  label = "To record"
+  where = "state = draft"
+
+  [[model.field]]
+  name = "number"
+  description = "Receipt number such as EQP-2026-0001, given by obop; the series starts again each year"
+  class = "none"
+  kind = "sequence"
+  format = "EQP-{year}-{seq:04}"
+  reset = "year"
+
+  [[model.field]]
+  name = "vendor_id"
+  description = "The contact the devices were bought from"
+  class = "internal"
+  kind = "ref"
+  to = "party"
+  required = true
+
+  [[model.field]]
+  name = "bought_on"
+  description = "The day on the receipt"
+  class = "internal"
+  kind = "date"
+  required = true
+  default = "today"
+
+  [[model.field]]
+  name = "payment_method"
+  description = "How it was paid: company_card, bank_transfer or personal_card"
+  class = "internal"
+  kind = "select"
+  options = ["company_card", "bank_transfer", "personal_card"]
+
+  [[model.field]]
+  name = "transaction_id"
+  description = "The transaction or invoice number on the receipt; one vendor's number is entered once"
+  class = "internal"
+  unique = true
+  unique_with = ["vendor_id"]
+
+  [[model.field]]
+  name = "receipt"
+  description = "A photo or PDF of the receipt"
+  class = "financial"
+  kind = "file"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the prices, for example EUR or SEK"
+  class = "none"
+  required = true
+  min_length = 1
+  default = "$instance.currency"
+
+  [[model.field]]
+  name = "total_before_vat"
+  description = "The sum of the lines, before VAT"
+  class = "financial"
+  kind = "money"
+  computed = "sum(lines.unit_price)"
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "state"
+  description = "Where the receipt is: draft, or recorded once its items are added"
+  class = "none"
+  kind = "select"
+  options = ["draft", "recorded"]
+
+    [model.field.ui]
+    tones = { draft = "warn", recorded = "ok" }
+
+  [[model.action]]
+  name = "record"
+  description = "Record the receipt and add one item to stock for each of its lines"
+  field = "state"
+  from = "draft"
+  to = "recorded"
+  assert = [{ expr = "count(lines) > 0", message = "Add at least one line first: each line becomes an item." }]
+
+    [model.action.ui]
+    primary = true
+    confirm = "Record this receipt? One item is added to stock for each line."
+    done = "The items are in stock"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_item"
+    for_each = "lines"
+    map = { name = "$line.description", category_id = "$line.category_id", set_price = "$line.unit_price", currency = "$self.currency", receipt_currency = "$self.currency", bought_on = "$self.bought_on", purchase_line_id = "$line.id" }
+
+# One line is one device: recording adds one item per line, so three laptops are three lines.
+[[model]]
+name = "equipment_purchase_line"
+description = "One device on a receipt"
+read_group = "equipment.manager"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{description}"
+  subtitle = "{purchase_id}"
+  list = ["description", "category_id", "unit_price"]
+  default_view = "list"
+  menu = "hidden"
+
+  [model.guard]
+  children_of = "purchase_id"
+  message = "The lines of a recorded receipt are kept."
+
+  [[model.field]]
+  name = "purchase_id"
+  description = "The receipt the line is on"
+  class = "none"
+  kind = "ref"
+  to = "equipment_purchase"
+  required = true
+
+  [[model.field]]
+  name = "description"
+  description = "What was bought, for example MacBook Pro 14; the name of the item"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "category_id"
+  description = "The device category of the item; only active device categories can be chosen"
+  class = "none"
+  kind = "ref"
+  to = "equipment_category"
+  required = true
+  ref_filter = "kind = device && active = true"
+
+  [[model.field]]
+  name = "unit_price"
+  description = "The price of this one device before VAT, as entered from the receipt"
+  class = "financial"
+  kind = "money"
+  required = true
+  min = 0
+
+    [model.field.ui]
+    currency_from = "purchase_id.currency"
