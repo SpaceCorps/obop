@@ -1076,6 +1076,8 @@ function LineCard(p: {
               )}
               {rest.map((f) => (
                 <span key={f.name}>
+                  {/* A second amount beside the price says what it is (a corrected price). */}
+                  {f.kind === "money" && <span className="dim">{fieldTitle(f)} </span>}
                   <Cell field={f} value={values[f.name]} link={false} currency={currency} />
                 </span>
               ))}
