@@ -324,12 +324,12 @@ describe("which cards a section shows and which it folds", () => {
       "website: Page translation",
     ])
       expect(speaks, name).toContain(name);
-    expect(speaks, "cards that speak of approval, proposing or an AI agent").toHaveLength(19);
+    expect(speaks, "cards that speak of approval, proposing or an AI agent").toHaveLength(23);
     expect(notDone, "cards that say what they do not do").toBe(14);
     // The language loop ran for every card of either kind, in every language, and not for the first
-    // kind only: 4 cards are of both kinds, so the cards of either kind are 19 + 14 - 4. A card that is
+    // kind only: 4 cards are of both kinds, so the cards of either kind are 23 + 14 - 4. A card that is
     // added or lost moves these numbers.
-    expect(either, "cards of either kind").toBe(29);
+    expect(either, "cards of either kind").toBe(33);
     expect(checked, "checks of a card of either kind in a language").toBe(either * locales.length);
   });
 
@@ -375,7 +375,8 @@ describe("which cards a section shows and which it folds", () => {
       "Publish",
       "Unpublish",
     ]);
-    expect(at("hr", "actions")).toEqual([5, 0]);
+    // HR adds withdraw and cancel of leave (hr 0.6.0); the cancel is marked, and all are open.
+    expect(at("hr", "actions")).toEqual([7, 0]);
     // Fleet: Retire and Suspend are marked (the approval mark, and "By itself, this does not stop the
     // driver being assigned a vehicle"), and the first three others are open beside them (fleet 0.3.2
     // adds Send to workshop and Back in service after Retire).
@@ -392,12 +393,20 @@ describe("which cards a section shows and which it folds", () => {
     expect(at("email_marketing", "actions")).toEqual([5, 0]);
     // The other pages whose cards say what they do not do keep all their cards open.
     for (const [id, section, n] of [
-      ["purchase", "actions", 4],
-      ["planning", "actions", 3],
+      ["planning", "actions", 4],
       ["appointments", "actions", 4],
       ["email_marketing", "models", 3],
     ] as const)
       expect(at(id, section), `${id} ${section}`).toEqual([n, 0]);
+    // Purchase: Send, Confirm and Cancel confirmed are marked, Receive is open beside them, and the
+    // two steps that cancel an order nothing was committed to are folded.
+    expect(at("purchase", "actions")).toEqual([4, 2]);
+    expect(titles(splitCards(view("purchase").actions).shown)).toEqual([
+      "Send",
+      "Confirm",
+      "Receive",
+      "Cancel confirmed",
+    ]);
     // Connectors and Accounting have many cards and grow with their packages, so their numbers come
     // from the rule (the marked cards and the room after them), not from literals that a new action
     // of the package breaks (docs/ISSUES.md U71). They do fold: a long run is held to the room.
@@ -416,8 +425,8 @@ describe("which cards a section shows and which it folds", () => {
       expect(at(id, section)[1], `${id} ${section} folds`).toBeGreaterThan(0);
     }
     // The two apps whose Submit and Approve cards speak of approval: nothing is folded, as before.
-    expect(at("timesheets", "actions")).toEqual([3, 0]);
-    expect(at("expenses", "actions")).toEqual([4, 0]);
+    expect(at("timesheets", "actions")).toEqual([5, 0]);
+    expect(at("expenses", "actions")).toEqual([5, 0]);
     // The room: three others while fewer than three cards are marked, one other from three marked
     // cards on. No page opens with more cards than the marked ones and that room.
     for (const a of apps)
@@ -459,8 +468,8 @@ describe("which cards a section shows and which it folds", () => {
 });
 
 describe("the app's own list of keys to keep (`AppCopy.keep`), read in every branch of the card view", () => {
-  // Expenses has a model, "expenses_expense", and four actions: approve and pay have words of their
-  // own in data/apps.ts, submit and refuse have not. A synthetic copy of it gets the cards and the
+  // Expenses has a model, "expenses_expense", and five actions: approve and pay have words of their
+  // own in data/apps.ts, submit, refuse and withdraw have not. A synthetic copy of it gets the cards and the
   // list each test needs, so each of the four places that read the list is run on its own.
   const expenses = app("expenses");
   const synthetic = (cards: App["cards"], keep: string[]): App => ({ ...expenses, cards, keep });

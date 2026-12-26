@@ -486,7 +486,7 @@ fn the_tree_list_and_plan_commands_run() {
     assert!(modules_plan(&o, "nope").is_err());
     let app = App::new();
     let t = app.installer.tree(Some("timesheets")).unwrap();
-    assert!(t.contains("timesheets 0.4.3"), "{t}");
+    assert!(t.contains("timesheets 0.5.0"), "{t}");
     assert!(
         t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.2]"),
         "{t}"
@@ -494,7 +494,7 @@ fn the_tree_list_and_plan_commands_run() {
     let t = app.installer.tree(Some("field_service")).unwrap();
     assert!(t.contains("base ^0.2  [built in, core 0.2.4]"), "{t}");
     assert!(
-        t.contains("hr >=0.2, <1  [not installed, marketplace offers 0.5.1]"),
+        t.contains("hr >=0.2, <1  [not installed, marketplace offers 0.6.0]"),
         "{t}"
     );
 }

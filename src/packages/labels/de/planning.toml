@@ -93,6 +93,15 @@ label = "Bestätigen"
 description = "Der Mitarbeiter bestätigt, dass er die Schicht arbeitet"
 done = "Bestätigt"
 
+[labels.de.model.planning_shift.guard]
+message = "Eine bestätigte Schicht kann nicht geändert oder gelöscht werden: Öffnen Sie sie zuerst wieder und lassen Sie sie erneut bestätigen"
+
+[labels.de.model.planning_shift.action.reopen]
+label = "Wieder öffnen"
+description = "Die Bestätigung einer Schicht zurücknehmen, um sie zu ändern; danach wird sie erneut bestätigt"
+confirm = "Diese bestätigte Schicht wieder öffnen? Sie muss erneut bestätigt werden."
+done = "Wieder geöffnet"
+
 [labels.de.model.planning_shift.rule.ends_after_start]
 message = "Die Schicht endet, bevor sie beginnt: Wählen Sie eine Endzeit nach der Startzeit"
 

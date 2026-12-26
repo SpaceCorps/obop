@@ -5,8 +5,9 @@
 import { msgx } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row, ServerFilter } from "./api.ts";
 import { encodeState, type Cond } from "./query.ts";
-import { nextActions, stateFieldOf, summable, isIdLike } from "./presentation.ts";
+import { nextActions, stateFieldOf, isIdLike, toneOf } from "./presentation.ts";
 import { governedNames } from "./workflow.ts";
+import { DUE, EXPIRY } from "./filters.ts";
 
 /** The governed status field of a model (a select an action moves), or undefined. */
 export function statusOf(model: ModelMeta): FieldMeta | undefined {
@@ -17,20 +18,25 @@ export function statusOf(model: ModelMeta): FieldMeta | undefined {
 /**
  * The states in which a record still waits for someone: those from which an action moves it on
  * (the forward step nextActions would make the primary button). A record that is done, posted,
- * won, lost or cancelled has no such step, so it is not open.
+ * won, lost or cancelled has no such step, so it is not open: a step that starts from any state
+ * ("Mark won") is none out of a bad end.
  */
 export function openStates(model: ModelMeta): string[] {
   const s = statusOf(model);
   if (!s) return [];
-  return (s.options ?? []).filter(
-    (v) => !!nextActions(model, { id: "", [s.name]: v } as Row).primary,
-  );
+  return (s.options ?? []).filter((v) => {
+    const p = nextActions(model, { id: "", [s.name]: v } as Row).primary;
+    return !!p && (p.from === v || toneOf(s, v, model) !== "bad");
+  });
 }
 
-/** A date by which a record should be done (due_on, deadline, expires_on, expected_on, ...). */
-const DUE = /^(due_on|due_date|deadline|expires_on|valid_until|expected_on|close_on|end_on)$/;
+/**
+ * A date by which a record should be done (due_on, deadline, expected_on, ...), else one at which
+ * it expires. The last day of a period (`end_on`) is neither: a holiday that is over is not late.
+ */
 export function dueFieldOf(model: ModelMeta): FieldMeta | undefined {
-  return model.fields.find((f) => f.kind === "date" && DUE.test(f.name));
+  const dates = model.fields.filter((f) => f.kind === "date");
+  return dates.find((f) => DUE.test(f.name)) ?? dates.find((f) => EXPIRY.test(f.name));
 }
 
 /**
@@ -50,14 +56,6 @@ export function personFieldOf(model: ModelMeta): FieldMeta | undefined {
 export function mainDateOf(model: ModelMeta): FieldMeta | undefined {
   const dates = model.fields.filter((f) => f.kind === "date" && !isIdLike(f));
   return dates.find((f) => f.required) ?? dates[0];
-}
-
-/** The money field an overview sums: the first one that adds up (not a price or a rate). */
-export function mainMoneyOf(model: ModelMeta): FieldMeta | undefined {
-  return (
-    model.fields.find((f) => f.kind === "money" && !f.computed && summable(f, model)) ??
-    model.fields.find((f) => f.kind === "money" && summable(f, model))
-  );
 }
 
 /** Today in the browser's zone, `YYYY-MM-DD`. */
@@ -86,6 +84,7 @@ export type QuickFilter = {
 const LABELS = {
   open: msgx("filter", "Open"),
   overdue: msgx("filter", "Overdue"),
+  expired: msgx("filter", "Expired"),
   mine: msgx("filter", "Mine"),
   month: msgx("filter", "This month"),
 };
@@ -112,11 +111,13 @@ export function quickFilters(model: ModelMeta, user: string, day = today()): Qui
   if (s && open.length && open.length < (s.options?.length ?? 0))
     out.push({ key: "open", label: LABELS.open, facets: openFacet, filter: openFilter });
   const due = dueFieldOf(model);
-  if (due && openFacet.length) {
+  // Where a draft is the only open state, a date that has passed says nothing is overdue (posting
+  // an invoice does not pay it, so the list of its open records cannot say it is).
+  if (due && openFacet.length && !(open.length === 1 && open[0] === "draft")) {
     const max = dayBefore(day);
     out.push({
       key: "overdue",
-      label: LABELS.overdue,
+      label: EXPIRY.test(due.name) ? LABELS.expired : LABELS.overdue,
       facets: [...openFacet, { op: "range", f: due.name, max }],
       filter: [...openFilter, { field: due.name, op: "lte", value: max }],
     });

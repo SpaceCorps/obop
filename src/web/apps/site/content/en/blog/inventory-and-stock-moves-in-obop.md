@@ -5,7 +5,7 @@ date: "2026-12-25"
 author: "obop"
 ---
 
-Inventory in obop is built on one rule: a quantity changes only because a stock move says so. You cannot type a new number into a stock record. This post explains the four records of the Inventory package, how a move works, who may confirm it, how counting is done, and what is not modelled. The package is version 0.6.2 and marked beta.
+Inventory in obop is built on one rule: a quantity changes only because a stock move says so. You cannot type a new number into a stock record. This post explains the four records of the Inventory package, how a move works, who may confirm it, how counting is done, and what is not modelled. The package is version 0.8.0 and marked beta.
 
 ## What does the Inventory package contain?
 

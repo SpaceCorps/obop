@@ -40,7 +40,7 @@ const FINAL_STATE: &[(&str, &str)] = &[
     ("fleet_vehicle_service", "done"),
     ("helpdesk_ticket", "closed"),
     ("hr_employee", "offboarded"),
-    ("hr_leave_request", "approved"),
+    ("hr_leave_request", "cancelled"),
     ("inventory_move", "done"),
     ("manufacturing_order", "done"),
     ("projects_milestone", "reached"),
@@ -128,6 +128,13 @@ fn state_field(model: &str) -> String {
         .unwrap_or_else(|| "state".to_string())
 }
 
+/// The models whose records hold a stretch of a day.
+const TIMED: [&str; 3] = [
+    "venue_bookings_booking",
+    "appointments_appointment",
+    "planning_shift",
+];
+
 static UNIQUE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
 
 /// Builds sample records from field metadata, creating referenced records first.
@@ -199,6 +206,9 @@ impl Maker<'_> {
                     0 => "1".to_string(),
                     n => format!("1.{}", "5".repeat(usize::from(n))),
                 }),
+                // A job that asks for a signature is completed only once the customer has signed,
+                // which the sign action records; the walk below completes it without one.
+                "bool" if f.name == "signature_required" => Value::Bool(false),
                 // An account closed to new postings takes no journal line (its `ref_filter`).
                 "bool" => Value::Bool(f.name != "deprecated"),
                 "numeric" => Value::text("1.50"),
@@ -280,10 +290,11 @@ impl Maker<'_> {
         }
         // The evidence fields of a signature request belong to the signer door; only an
         // administrator writes them by hand.
-        // venue_bookings: end_minute must be greater than start_minute (end > start).
-        if model == "venue_bookings_booking"
+        // Bookings, appointments and shifts end after they start (end > start).
+        if TIMED.contains(&model)
             && let Value::Map(m) = &mut input
         {
+            m.insert("start_minute".to_string(), Value::Int(1));
             m.insert("end_minute".to_string(), Value::Int(2));
         }
         let p = if self.pkg_models.contains(model) && model != "sign_request" {
@@ -310,8 +321,9 @@ impl Maker<'_> {
             fields.remove("document_id");
             fields.remove("document_file");
         }
-        // venue_bookings: end_minute must be greater than start_minute (end > start).
-        if model == "venue_bookings_booking" {
+        // Bookings, appointments and shifts end after they start (end > start).
+        if TIMED.contains(&model) {
+            fields.insert("start_minute".to_string(), Value::Int(1));
             fields.insert("end_minute".to_string(), Value::Int(2));
         }
         // A transaction is matched only to a line of its bank account with its amount, once, and

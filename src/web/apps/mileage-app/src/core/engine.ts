@@ -564,7 +564,11 @@ export function createEngine({
       if (identity !== undefined && identity() !== started) return;
       // The purpose follows the server once the phone has nothing of it left to send.
       const settled = t.origin === "server" || t.endDone;
+      // A submitted trip the server holds as ended or rejected again is back with the driver: a
+      // reviewer rejected it, or reopened it, and it can be corrected and submitted again.
+      const back = t.submitDone && (server.state === "ended" || server.state === "rejected");
       await store.patchTrip(clientTripId, {
+        ...(back ? { submitRequested: false, submitDone: false } : {}),
         ...fromServer(server),
         ...(settled && server.purpose !== null ? { purpose: server.purpose } : {}),
       });

@@ -12,6 +12,9 @@ label = "Make and model"
 label = "VIN"
 
 [labels.en.model.fleet_vehicle.field.odometer_km]
+label = "Odometer entered (km)"
+
+[labels.en.model.fleet_vehicle.field.odometer_now_km]
 label = "Odometer (km)"
 
 [labels.en.model.fleet_vehicle.field.driver]

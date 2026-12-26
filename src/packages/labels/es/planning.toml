@@ -93,6 +93,15 @@ label = "Confirmar"
 description = "El empleado confirma que trabajará el turno"
 done = "Turno confirmado"
 
+[labels.es.model.planning_shift.guard]
+message = "Un turno confirmado no se puede modificar ni eliminar: reábrelo primero y haz que se confirme de nuevo"
+
+[labels.es.model.planning_shift.action.reopen]
+label = "Reabrir"
+description = "Retirar la confirmación de un turno para modificarlo; después se confirma de nuevo"
+confirm = "¿Reabrir este turno confirmado? Habrá que confirmarlo de nuevo."
+done = "Reabierto"
+
 [labels.es.model.planning_shift.rule.ends_after_start]
 message = "El turno termina antes de empezar: indica una hora de fin posterior a la de inicio"
 

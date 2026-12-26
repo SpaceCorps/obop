@@ -6,13 +6,14 @@ import { useEffect, useState } from "react";
 import { Badge, fmt, t } from "@obop/ui";
 import { search } from "../../api.ts";
 import { useData } from "../../data.tsx";
-import { encodeState } from "../../query.ts";
 import { Button, Icon } from "../../ui.tsx";
-import { mayValidate, MOVE, settleMoves } from "./moves.ts";
+import { mayValidate, MOVE, movesLink, ofDocument, settleMoves, type SourceKind } from "./moves.ts";
 import "../supply.css";
 
 export function SourceMoves(p: {
   origin: string;
+  /** The kind of moves the document makes: other moves that quote its number are not counted. */
+  kind: SourceKind;
   /** The sentence once every move is done (`{count}` is the number of units moved). */
   doneText: (units: string) => string;
   /** The words of the link (`{count}` is the number of moves). */
@@ -30,7 +31,7 @@ export function SourceMoves(p: {
       limit: 500,
     }).then((r) => {
       if (!live || "error" in r) return;
-      const of = (s: string) => r.rows.filter((m) => m.state === s);
+      const of = (s: string) => r.rows.filter((m) => m.state === s && ofDocument(m, p.kind));
       setCounts({
         done: of("done").length,
         draft: of("draft").length,
@@ -40,16 +41,16 @@ export function SourceMoves(p: {
     return () => {
       live = false;
     };
-  }, [d.token, p.origin, d.mutations, move]);
+  }, [d.token, p.origin, p.kind, d.mutations, move]);
   if (!counts || counts.done + counts.draft === 0) return null;
-  const st = encodeState({ facets: [{ op: "is", f: "origin", v: [p.origin] }], group: [] });
-  const href = d.linkTo(MOVE, { st });
+  const href = movesLink(d.linkTo, p.origin);
   async function validate() {
     setBusy(true);
-    const { waiting } = await settleMoves(d.run, d.token, move, p.origin);
+    const { waiting, unread } = await settleMoves(d.run, d.token, move, p.origin, p.kind);
     await d.changed(MOVE);
     setBusy(false);
-    if (waiting === 0) d.notify(t("Stock updated"), "ok");
+    if (unread) d.notify(t("The stock moves could not be read; try again."), "error");
+    else if (waiting === 0) d.notify(t("Stock updated"), "ok");
   }
   return (
     <div className={`sup-receipts${counts.draft ? " sup-waiting" : ""}`} role="note">

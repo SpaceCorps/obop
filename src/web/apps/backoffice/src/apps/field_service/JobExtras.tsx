@@ -1,8 +1,11 @@
 // Field Service on a job: the customer's sign-off and the printed job report.
-// - "Customer signs" (a job in progress that needs a sign-off and has none): the customer types
-//   their name and taps Sign, which writes `signed_by` and `signed_on` (today) with one
-//   `field_service_job.update`. The state is not touched: Complete stays its own action, and the
-//   server refuses it while the sign-off is missing (the `signed` assertion of `complete`).
+// - "Customer signs" (a job in progress that needs a sign-off and has none): the customer sees the
+//   report, the parts and their total, types their name and taps Sign, which runs
+//   `field_service_job.sign` with `signed_by`. The server stamps the day and fixes the job, its
+//   parts and its report; "Complete job" then runs `field_service_job.close`, and "Change after
+//   signing" (`take_back`) removes the signature. `complete` is refused while a required sign-off
+//   is missing (its `signed` assertion). "Change after signing" is the record panel's own button:
+//   /api/meta lists an action only to who may run it, so only a field service manager sees it.
 // - "Print report": the job, the site, the parts used, the work report and the sign-off on paper
 //   (a PrintSheet, shown on paper only). It reads `field_service_part.search`.
 import { useEffect, useState } from "react";
@@ -11,7 +14,7 @@ import { call, type Row } from "../../api.ts";
 import { notifySent } from "../../approvals/sent.ts";
 import { useData } from "../../data.tsx";
 import type { RecordExtProps } from "../../extensions.ts";
-import { formatDate, isoDate, money, optionLabel } from "../../format.ts";
+import { companyDay, formatDate, money, optionLabel } from "../../format.ts";
 import { clockText, shownNumber } from "../../inputs/display.ts";
 import { actionConfirm, actionDone, actionTitle } from "../../labels.ts";
 import { serverMessage } from "../../serverMessage.ts";
@@ -23,24 +26,21 @@ import "./field_service.css";
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-/** The customer signs the job off: name and today's date. */
+/** The customer signs the job off: what they sign for, their name and today's date. */
 export function SignOff({ row, busy }: RecordExtProps) {
   const d = useData();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [working, setWorking] = useState(false);
-  if (!needsSignature(row) || !d.models.get(JOB)?.model.can_update) return null;
+  const cmd = d.models.get(JOB)?.model.actions.find((c) => c.id === `${JOB}.sign`);
+  if (!needsSignature(row) || !cmd) return null;
 
   const sign = async () => {
     const who = name.trim();
     if (!who) return;
     setWorking(true);
     try {
-      const r = await d.run(`${JOB}.update`, {
-        id: row.id,
-        signed_by: who,
-        signed_on: isoDate(new Date()),
-      });
+      const r = await d.run(cmd.id, { id: row.id, signed_by: who });
       if (r.kind === "ok") {
         setOpen(false);
         d.notify(t("Signed by {name}", { name: who }), "ok");
@@ -97,6 +97,7 @@ export function SignOff({ row, busy }: RecordExtProps) {
           >
             <p className="fs-sign-job">{str(row.name)}</p>
             {str(row.work_report) && <p className="fs-sign-report">{str(row.work_report)}</p>}
+            <SignedParts job={row.id} />
             <Input
               label={t("Name of the person signing")}
               value={name}
@@ -106,8 +107,9 @@ export function SignOff({ row, busy }: RecordExtProps) {
             />
             <p className="hint">
               {t("By signing, the customer confirms that the work was done on {date}.", {
-                date: formatDate(isoDate(new Date())),
-              })}
+                date: formatDate(companyDay()),
+              })}{" "}
+              {t("After signing, the job, its parts and its report stay as they are.")}
             </p>
           </form>
         </Dialog>
@@ -183,6 +185,53 @@ function useParts(job: string): Row[] {
   return rows;
 }
 
+/** The parts of the job and their total, as the customer signs for them. */
+function PartsTable({ parts }: { parts: Row[] }) {
+  const d = useData();
+  const total = parts.reduce((s, p) => s + num(p.quantity) * num(p.unit_price), 0);
+  return (
+    <table>
+      <thead>
+        <tr>
+          <th>{t("Part")}</th>
+          <th className="num">{t("Quantity")}</th>
+          <th className="num">{t("Unit price")}</th>
+          <th className="num">{t("Amount")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {parts.map((p) => (
+          <tr key={p.id}>
+            <td>
+              {d.refText("product", str(p.product_id))}
+              {str(p.note) && ` (${str(p.note)})`}
+            </td>
+            <td className="num">{num(p.quantity)}</td>
+            <td className="num">{money(num(p.unit_price))}</td>
+            <td className="num">{money(num(p.quantity) * num(p.unit_price))}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr>
+          <th colSpan={3}>{t("Total")}</th>
+          <td className="num">{money(total)}</td>
+        </tr>
+      </tfoot>
+    </table>
+  );
+}
+
+/** The parts in the sign dialog; nothing while the job has none. */
+function SignedParts({ job }: { job: string }) {
+  const parts = useParts(job);
+  return parts.length ? (
+    <div className="fs-sign-parts">
+      <PartsTable parts={parts} />
+    </div>
+  ) : null;
+}
+
 /** The job report as it prints: hidden on screen, the only thing on paper. */
 export function JobReport({ row }: RecordExtProps) {
   const d = useData();
@@ -191,7 +240,6 @@ export function JobReport({ row }: RecordExtProps) {
   const stateField = model?.fields.find((f) => f.name === "state");
   const customer = str(row.customer_id) ? d.refText("party", str(row.customer_id)) : "";
   const tech = str(row.technician_id) ? d.refText("hr_employee", str(row.technician_id)) : "";
-  const total = parts.reduce((s, p) => s + num(p.quantity) * num(p.unit_price), 0);
   const start = clockText(row.scheduled_start_minute);
   const length = shownNumber("duration_minutes", row.planned_minutes);
   return (
@@ -243,37 +291,7 @@ export function JobReport({ row }: RecordExtProps) {
           <h2>{t("Work done")}</h2>
           <p className="fs-print-text">{str(row.work_report) || "—"}</p>
         </section>
-        {parts.length > 0 && (
-          <table>
-            <thead>
-              <tr>
-                <th>{t("Part")}</th>
-                <th className="num">{t("Quantity")}</th>
-                <th className="num">{t("Unit price")}</th>
-                <th className="num">{t("Amount")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {parts.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    {d.refText("product", str(p.product_id))}
-                    {str(p.note) && ` (${str(p.note)})`}
-                  </td>
-                  <td className="num">{num(p.quantity)}</td>
-                  <td className="num">{money(num(p.unit_price))}</td>
-                  <td className="num">{money(num(p.quantity) * num(p.unit_price))}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th colSpan={3}>{t("Total")}</th>
-                <td className="num">{money(total)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        )}
+        {parts.length > 0 && <PartsTable parts={parts} />}
         <section className="fs-print-sign">
           <h2>{t("Customer sign-off")}</h2>
           {str(row.signed_by) ? (

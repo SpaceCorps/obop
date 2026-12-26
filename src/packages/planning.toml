@@ -1,6 +1,6 @@
 [module]
 id = "planning"
-version = "0.3.3"
+version = "0.4.0"
 name = "Planning"
 description = "Shifts for employees, with roles and shift templates. A template only records a name, a role and times: no action creates a shift from it. A shift has a day and a start and end in minutes since midnight (0 to 1439; 540 is 09:00). A shift with no employee is an open shift. Workflow: open, published, confirmed by the employee. Needs the Human Resources package."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["planning", "shifts", "rota"]
 categories = ["people"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.3.1: a shift that ends before it starts, and a shift of an employee who already has one at an overlapping time on that day. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Shifts, shown on the calendar and coloured by employee; roles and templates sit under Configuration. Start and end read as times of day and are never added up, and a time outside 00:00 to 23:59 is refused. A shift can be given only to an employee who has not left. The first state reads Not published."
+changelog = "Refused since 0.4.0: a change or deletion of a confirmed shift, apart from its title, role and note (a planner reopens it with Reopen, and it is confirmed again), and a shift of no length. Refused since 0.3.1: a shift that ends before it starts, and a shift of an employee who already has one at an overlapping time on that day. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Shifts, shown on the calendar and coloured by employee; roles and templates sit under Configuration. Start and end read as times of day and are never added up, and a time outside 00:00 to 23:59 is refused. A shift can be given only to an employee who has not left. The first state reads Not published."
 home = "planning_shift"
 
 [module.dependencies]
@@ -125,9 +125,16 @@ write_group = "planning.manager"
   label = "Coming up"
   where = "work_date >= today"
 
+  # What the employee confirmed stays (M153); to change it, reopen it and confirm it again.
+  [model.guard]
+  immutable_when = ["confirmed"]
+  mutable_fields = ["name", "role_id", "note"]
+  exit_to = [{ to = "published", action = "reopen" }]
+  message = "A confirmed shift cannot be changed or deleted: reopen it first, and have it confirmed again"
+
   [[model.rule]]
   key = "ends_after_start"
-  expr = "end_minute >= start_minute"
+  expr = "end_minute > start_minute"
   message = "The shift ends before it starts: set an end time after the start"
 
   [model.no_overlap]
@@ -235,3 +242,14 @@ write_group = "planning.manager"
   [model.action.ui]
   primary = true
   done = "Confirmed"
+
+  [[model.action]]
+  name = "reopen"
+  description = "Take back the confirmation of a shift to change it; it is then confirmed again"
+  field = "state"
+  from = "confirmed"
+  to = "published"
+  group = "planning.manager"
+  [model.action.ui]
+  confirm = "Reopen this confirmed shift? It has to be confirmed again."
+  done = "Reopened"

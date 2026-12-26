@@ -204,6 +204,7 @@ export function PivotView(p: ViewProps) {
     cfg.col === "" ? undefined : (parseDim(cfg.col, dims) ?? defaultCols(model, dims));
   const colD = colPick && rowD && colPick.field.name !== rowD.field.name ? colPick : undefined;
   const [sort, setSort] = useState<Sort>(null);
+  const [onlyCur, setOnlyCur] = useState<string | undefined>();
   const lk = useTitleLookup();
   const set = (patch: Partial<PivotCfg>) => p.setState({ ...p.state, pivot: { ...cfg, ...patch } });
 
@@ -227,7 +228,9 @@ export function PivotView(p: ViewProps) {
 
   if (!rowD || !mx) return <p className="hint pad">{t("Nothing to group these records by.")}</p>;
 
-  const curs = mx.currencies;
+  // All currencies side by side, the company's first; or one of them, picked above the table.
+  const every = mx.currencies;
+  const curs = onlyCur !== undefined && every.includes(onlyCur) ? [onlyCur] : every;
   const split = curs.length > 1;
   const value = (c: Cell | undefined) => cellValue(m, c);
   const show = (c: Cell | undefined, cur: string | undefined) =>
@@ -271,6 +274,25 @@ export function PivotView(p: ViewProps) {
           />
         )}
         <MeasurePicker opts={opts} value={m} onChange={(measure) => set({ measure })} />
+        {every.length > 1 && (
+          <>
+            <span className="hint">
+              {t("{count, plural, one {# currency} other {# currencies}}", {
+                count: every.length,
+              })}
+            </span>
+            <span className="switcher small" role="group" aria-label={t("Currency")}>
+              <button aria-pressed={curs === every} onClick={() => setOnlyCur(undefined)}>
+                {t("All")}
+              </button>
+              {every.map((c) => (
+                <button key={c ?? ""} aria-pressed={c === onlyCur} onClick={() => setOnlyCur(c)}>
+                  {c}
+                </button>
+              ))}
+            </span>
+          </>
+        )}
       </div>
       {report.mixed && (
         <p className="notice-bar" role="status">
@@ -354,7 +376,11 @@ export function PivotView(p: ViewProps) {
                 {rowKeys.map((r) => (
                   <tr key={r || "none"}>
                     <th scope="row">
-                      <button className="cellbtn" onClick={() => drill(r, null)}>
+                      <button
+                        className="cellbtn"
+                        title={rowLabel(r)}
+                        onClick={() => drill(r, null)}
+                      >
                         {rowLabel(r)}
                       </button>
                     </th>

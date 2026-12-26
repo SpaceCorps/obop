@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Zeiterfassung"
-description = "Auf Projektaufgaben verwendete Zeit, in Minuten erfasst, mit Kennzeichen für Abrechenbarkeit und einem Genehmigungsschritt. Genehmigen und Ablehnen eines Eintrags muss eine Person bestätigen; Agenten dürfen es nur vorschlagen. Benötigt das Paket Projekte. Mitarbeiter sehen und bearbeiten nur die eigenen Einträge; timesheets.manager sieht alle."
+description = "Auf Projektaufgaben verwendete Zeit, in Minuten erfasst, mit Kennzeichen für Abrechenbarkeit und einem Genehmigungsschritt. Genehmigen, Ablehnen und Wiederöffnen eines Eintrags muss eine Person bestätigen; Agenten dürfen es nur vorschlagen. Benötigt das Paket Projekte. Mitarbeiter sehen und bearbeiten nur die eigenen Einträge; timesheets.manager sieht alle."
 summary = "Auf Projektaufgaben verwendete Zeit in Minuten, mit Kennzeichen für Abrechenbarkeit und Genehmigungsschritt."
 
 [labels.de.model.timesheets_entry]
@@ -9,7 +9,7 @@ plural = "Zeiteinträge"
 description = "Zeit, die eine Person an einem Tag für eine Aufgabe aufgewendet hat"
 
 [labels.de.model.timesheets_entry.guard]
-message = "Ein genehmigter Zeiteintrag kann nicht geändert werden. Bitten Sie einen Manager, einen Korrektureintrag zu erfassen."
+message = "Ein eingereichter oder genehmigter Zeiteintrag kann nicht geändert werden. Ziehen Sie einen eingereichten Eintrag zurück oder bitten Sie einen Manager, einen genehmigten wieder zu öffnen."
 
 [labels.de.model.timesheets_entry.field.task_id]
 label = "Aufgabe"
@@ -56,13 +56,24 @@ done = "Zur Genehmigung eingereicht"
 [labels.de.model.timesheets_entry.action.approve]
 label = "Genehmigen"
 description = "Einen eingereichten Eintrag genehmigen (nur Manager)"
-confirm = "Diesen Zeiteintrag genehmigen? Er kann danach nicht mehr geändert werden."
+confirm = "Diesen Zeiteintrag genehmigen? Er kann danach erst wieder geändert werden, wenn ein Manager ihn wieder öffnet."
 done = "Genehmigt"
 
 [labels.de.model.timesheets_entry.action.reject]
 label = "Ablehnen"
 description = "Einen eingereichten Eintrag zurück auf Entwurf setzen (nur Manager)"
 done = "Zurück auf Entwurf gesetzt"
+
+[labels.de.model.timesheets_entry.action.withdraw]
+label = "Zurückziehen"
+description = "Einen eingereichten Eintrag zum Korrigieren wieder zum Entwurf machen"
+done = "Zurück auf Entwurf gesetzt"
+
+[labels.de.model.timesheets_entry.action.reopen]
+label = "Wieder öffnen"
+description = "Einen genehmigten Eintrag zum Korrigieren wieder zum Entwurf machen (nur Manager); eine Rechnung, die ihn schon abrechnet, wird nicht geändert"
+confirm = "Diesen genehmigten Eintrag zum Korrigieren wieder öffnen? Eine Rechnung, die ihn schon abrechnet, wird nicht geändert: Stornieren Sie auch diese Rechnung oder schreiben Sie sie gut."
+done = "Als Entwurf wieder geöffnet"
 
 [labels.de.model.timesheets_entry.filter.mine]
 label = "Meine"

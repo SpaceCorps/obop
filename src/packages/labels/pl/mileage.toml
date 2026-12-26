@@ -195,3 +195,6 @@ label = "Zapisane przez aplikację"
 
 [labels.pl.model.mileage_trip.filter.to_review]
 label = "Do weryfikacji"
+
+[labels.pl.model.mileage_trip.filter.confirmed]
+label = "Potwierdzone"

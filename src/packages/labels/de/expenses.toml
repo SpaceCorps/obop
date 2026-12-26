@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Spesen"
-description = "Spesenabrechnungen mit dem Ablauf Entwurf, eingereicht, genehmigt und bezahlt. Bezahlen ist eine eigene Berechtigung. Genehmigen, Ablehnen und Bezahlen muss eine Person bestätigen; Agenten schlagen es nur vor. Belege als Foto oder Scan; genehmigte, bezahlte und abgelehnte Abrechnungen sind gesperrt. Jahresnummern; Mitarbeiter sehen nur eigene Abrechnungen, Manager und Finanzen alle."
+description = "Spesenabrechnungen mit dem Ablauf Entwurf, eingereicht, genehmigt und bezahlt. Bezahlen ist eine eigene Berechtigung. Genehmigen, Ablehnen und Bezahlen muss eine Person bestätigen; Agenten schlagen es nur vor. Belege als Foto oder Scan; eingereichte, genehmigte, bezahlte und abgelehnte Abrechnungen sind gesperrt. Jahresnummern; Mitarbeiter sehen nur eigene Abrechnungen, Manager und Finanzen alle."
 summary = "Spesenabrechnungen von Mitarbeitern mit dem Ablauf Entwurf, eingereicht, genehmigt und bezahlt."
 
 [labels.de.model.expenses_expense]
@@ -9,7 +9,7 @@ plural = "Spesenabrechnungen"
 description = "Ein Betrag, den ein Mitarbeiter für das Unternehmen ausgegeben hat und erstattet haben möchte"
 
 [labels.de.model.expenses_expense.guard]
-message = "Bei einer genehmigten, bezahlten oder abgelehnten Spesenabrechnung lassen sich nur noch der Beleg und die Zahlungsangaben ändern."
+message = "Bei einer eingereichten, genehmigten, bezahlten oder abgelehnten Spesenabrechnung lassen sich nur noch der Beleg und die Zahlungsangaben ändern. Ziehen Sie eine eingereichte Abrechnung zurück, um sie zu korrigieren."
 
 [labels.de.model.expenses_expense.field.description]
 label = "Beschreibung"
@@ -75,6 +75,11 @@ label = "Einreichen"
 description = "Die Abrechnung zur Genehmigung einreichen"
 done = "Zur Genehmigung eingereicht"
 
+[labels.de.model.expenses_expense.action.withdraw]
+label = "Zurückziehen"
+description = "Eine eingereichte Abrechnung zum Korrigieren wieder zum Entwurf machen"
+done = "Spesenabrechnung zurückgezogen"
+
 [labels.de.model.expenses_expense.action.approve]
 label = "Genehmigen"
 description = "Eine eingereichte Abrechnung genehmigen (nur Manager)"
@@ -120,3 +125,6 @@ label = "Zu genehmigen"
 
 [labels.de.model.expenses_expense.filter.to_pay]
 label = "Zu zahlen"
+
+[labels.de.model.expenses_expense.filter.not_refused]
+label = "Nicht abgelehnt"

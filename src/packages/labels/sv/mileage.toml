@@ -195,3 +195,6 @@ label = "Registrerat av appen"
 
 [labels.sv.model.mileage_trip.filter.to_review]
 label = "Att granska"
+
+[labels.sv.model.mileage_trip.filter.confirmed]
+label = "Bekräftade"

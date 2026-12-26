@@ -41,9 +41,10 @@ registerAppPages("field_service", {
     hasJobs(app.module.models) && narrow() ? href({ app: app.id, model: MY_DAY }) : undefined,
 });
 
-// Complete is drawn by CompleteJob, so that it is not offered next to "Customer signs".
+// Complete is drawn by CompleteJob, so that it is not offered next to "Customer signs", which is
+// drawn by SignOff (the generic `sign` button would ask for the name without showing the parts).
 registerRecordExtension(JOB, {
   actions: [SignOff, CompleteJob, PrintJob],
   panels: [JobReport],
-  overrides: [`${JOB}.complete`],
+  overrides: [`${JOB}.complete`, `${JOB}.sign`],
 });

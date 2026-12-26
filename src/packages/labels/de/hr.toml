@@ -173,13 +173,14 @@ description = "Verweis auf das ärztliche Attest, falls vorhanden"
 
 [labels.de.model.hr_leave_request.field.state]
 label = "Status"
-description = "Antragsstatus: Entwurf, beantragt, genehmigt, abgelehnt"
+description = "Antragsstatus: Entwurf, beantragt, genehmigt, abgelehnt, storniert"
 
 [labels.de.model.hr_leave_request.field.state.options]
 draft = "Entwurf"
 requested = "Beantragt"
 approved = "Genehmigt"
 refused = "Abgelehnt"
+cancelled = "Storniert"
 
 [labels.de.model.hr_leave_request.action.request]
 label = "Beantragen"
@@ -196,6 +197,20 @@ label = "Ablehnen"
 description = "Eine beantragte Abwesenheit ablehnen (nur Manager)"
 confirm = "Diesen Abwesenheitsantrag ablehnen?"
 done = "Abwesenheit abgelehnt"
+
+[labels.de.model.hr_leave_request.guard]
+message = "Ein gesendeter, genehmigter oder abgelehnter Antrag kann nicht geändert werden. Ziehen Sie einen gesendeten zurück; genehmigte Abwesenheit storniert ein Manager."
+
+[labels.de.model.hr_leave_request.action.withdraw]
+label = "Zurückziehen"
+description = "Einen gesendeten Antrag zur Korrektur zurücknehmen, bevor entschieden ist"
+done = "Zurück im Entwurf"
+
+[labels.de.model.hr_leave_request.action.cancel]
+label = "Abwesenheit stornieren"
+description = "Genehmigte Abwesenheit stornieren, die nicht genommen wird (nur Manager)"
+confirm = "Diese genehmigte Abwesenheit stornieren?"
+done = "Abwesenheit storniert"
 
 [labels.de.model.hr_employee.field.photo]
 label = "Foto"

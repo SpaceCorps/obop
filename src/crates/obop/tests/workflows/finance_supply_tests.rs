@@ -591,7 +591,7 @@ fn a_purchase_line_takes_the_cost_and_a_received_order_is_frozen() {
         &app,
         &buyer,
         "purchase_order.update",
-        json!({"id": po, "expected_on": "2026-10-01"}),
+        json!({"id": po, "currency": "SEK"}),
         "immutable_record",
     );
     ok(
@@ -607,6 +607,142 @@ fn a_purchase_line_takes_the_cost_and_a_received_order_is_frozen() {
         json!({"id": line, "quantity": 30}),
         "immutable_record",
     );
+}
+
+/// A confirmed order is what was approved: nothing that changes what is owed can be edited, and
+/// only a purchase manager cancels it (an agent proposes). The expected day, the receiving place
+/// and the units that arrived stay open.
+#[test]
+fn a_confirmed_purchase_order_is_fixed_and_an_order_can_be_cancelled_before_it_is_received() {
+    let app = app_with(&["inventory", "purchase"]);
+    let root = admin();
+    let product = id(&ok(
+        &app,
+        &root,
+        "product.create",
+        json!({"name": "Rope", "cost_minor": 100}),
+    ));
+    let party = id(&ok(
+        &app,
+        &root,
+        "party.create",
+        json!({"name": "Seil GmbH"}),
+    ));
+    let vendor = id(&ok(
+        &app,
+        &root,
+        "purchase_vendor.create",
+        json!({ "party_id": party }),
+    ));
+    // An order of 100 ropes, taken as far as the actions say.
+    let order = |actions: &[&str]| {
+        let po = id(&ok(
+            &app,
+            &root,
+            "purchase_order.create",
+            json!({ "vendor_id": vendor }),
+        ));
+        let line = id(&ok(
+            &app,
+            &root,
+            "purchase_order_line.create",
+            json!({"order_id": po, "product_id": product, "quantity": 100}),
+        ));
+        for action in actions {
+            ok(
+                &app,
+                &root,
+                &format!("purchase_order.{action}"),
+                json!({ "id": po }),
+            );
+        }
+        (po, line)
+    };
+
+    let (po, line) = order(&["send", "confirm"]);
+    for (cmd, input) in [
+        (
+            "purchase_order_line.update",
+            json!({"id": line, "quantity": 200}),
+        ),
+        (
+            "purchase_order_line.update",
+            json!({"id": line, "unit_price": 200}),
+        ),
+        (
+            "purchase_order_line.create",
+            json!({"order_id": po, "product_id": product, "quantity": 50}),
+        ),
+        ("purchase_order_line.delete", json!({ "id": line })),
+        (
+            "purchase_order.update",
+            json!({"id": po, "currency": "USD"}),
+        ),
+    ] {
+        refused(&app, &root, cmd, input, "immutable_record");
+    }
+    assert!(run(&app, &root, "purchase_order.delete", json!({ "id": po })).is_err());
+    let dock = location(&app, "receiving");
+    ok(
+        &app,
+        &root,
+        "purchase_order.update",
+        json!({"id": po, "expected_on": "2026-10-01", "receive_location_id": dock}),
+    );
+    ok(
+        &app,
+        &root,
+        "purchase_order_line.update",
+        json!({"id": line, "received_quantity": 90}),
+    );
+    assert_eq!(get(&app, &root, "purchase_order", &po)["total"], 10_000);
+
+    // Cancelling a confirmed order is a manager's step, and an agent only proposes it.
+    let groups: &[&str] = &["purchase.user", "purchase.manager"];
+    let bot = Principal::agent("bot", groups, groups);
+    refused(
+        &app,
+        &bot,
+        "purchase_order.cancel_confirmed",
+        json!({ "id": po }),
+        "ApprovalRequired",
+    );
+    let buyer = user("bea", &["purchase.user"]);
+    assert!(
+        run(
+            &app,
+            &buyer,
+            "purchase_order.cancel_confirmed",
+            json!({ "id": po })
+        )
+        .is_err()
+    );
+    let done = ok(
+        &app,
+        &root,
+        "purchase_order.cancel_confirmed",
+        json!({ "id": po }),
+    );
+    assert_eq!(done["state"], "cancelled");
+    assert_eq!(get(&app, &root, "purchase_order", &po)["received_total"], 0);
+
+    // A sent order is cancelled too, and an update of the state takes the action of its state.
+    let (sent, _) = order(&["send"]);
+    let done = ok(
+        &app,
+        &buyer,
+        "purchase_order.cancel_sent",
+        json!({ "id": sent }),
+    );
+    assert_eq!(done["state"], "cancelled");
+    let (confirmed, _) = order(&["send", "confirm"]);
+    let done = ok(
+        &app,
+        &root,
+        "purchase_order.update",
+        json!({"id": confirmed, "state": "cancelled"}),
+    );
+    assert_eq!(done["state"], "cancelled");
 }
 
 #[test]
@@ -700,25 +836,14 @@ fn a_manufacturing_order_makes_one_run_and_a_done_order_is_frozen() {
         "manufacturing_order_line.create",
         json!({"order_id": mo, "component_id": product, "quantity": 1}),
     );
-    // Without a finished product, finishing would take the components out and put nothing in.
-    ok(
+    // The bill of materials is one of the order's product, so the product cannot be emptied
+    // under it: finishing always has a product to put into stock.
+    refused(
         &app,
         &lead,
         "manufacturing_order.update",
         json!({"id": mo, "product_id": null}),
-    );
-    refused(
-        &app,
-        &lead,
-        "manufacturing_order.confirm",
-        json!({ "id": mo }),
-        "Choose the finished product first",
-    );
-    ok(
-        &app,
-        &lead,
-        "manufacturing_order.update",
-        json!({"id": mo, "product_id": product}),
+        "ref_not_allowed",
     );
     for action in ["confirm", "start", "finish"] {
         ok(
@@ -996,7 +1121,12 @@ fn a_short_delivery_receives_what_arrived_and_the_moves_name_the_order() {
         json!({"id": short, "received_quantity": 7}),
     );
     assert_eq!(line["receipt_quantity"], 7);
+    assert_eq!(get(&app, &root, "purchase_order", &po)["received_total"], 0);
     ok(&app, &root, "purchase_order.receive", json!({ "id": po }));
+    // The order shows what was ordered and, beside it, what the goods that came are worth.
+    let received = get(&app, &root, "purchase_order", &po);
+    assert_eq!(received["total"], 6600);
+    assert_eq!(received["received_total"], 5700);
     let moves = ok(
         &app,
         &root,
@@ -1024,6 +1154,242 @@ fn a_short_delivery_receives_what_arrived_and_the_moves_name_the_order() {
     }
     assert_eq!(on_hand(&app, &product, &dock), 7);
     assert_eq!(on_hand(&app, &other, &dock), 4);
+}
+
+/// A purchasing fixture: the product, its vendor and a receiving location.
+struct Supply {
+    app: App,
+    product: String,
+    vendor: String,
+    dock: String,
+}
+
+fn supply() -> Supply {
+    let app = app_with(&["inventory", "purchase"]);
+    let root = admin();
+    let product = id(&ok(
+        &app,
+        &root,
+        "product.create",
+        json!({"name": "Gloves", "cost_minor": 200}),
+    ));
+    let party = id(&ok(
+        &app,
+        &root,
+        "party.create",
+        json!({"name": "PSA GmbH"}),
+    ));
+    let vendor = id(&ok(
+        &app,
+        &root,
+        "purchase_vendor.create",
+        json!({ "party_id": party }),
+    ));
+    let dock = location(&app, "receiving");
+    Supply {
+        app,
+        product,
+        vendor,
+        dock,
+    }
+}
+
+impl Supply {
+    fn ok(&self, cmd: &str, input: J) -> J {
+        ok(&self.app, &admin(), cmd, input)
+    }
+
+    /// A confirmed order with a line per quantity: its id and number.
+    fn order(&self, quantities: &[i64]) -> (String, String, Vec<String>) {
+        let po = self.ok(
+            "purchase_order.create",
+            json!({"vendor_id": self.vendor, "receive_location_id": self.dock}),
+        );
+        let number = po["number"].as_str().unwrap().to_string();
+        let po = id(&po);
+        let lines = quantities
+            .iter()
+            .map(|q| {
+                id(&self.ok(
+                    "purchase_order_line.create",
+                    json!({"order_id": po, "product_id": self.product, "quantity": q}),
+                ))
+            })
+            .collect();
+        for action in ["send", "confirm"] {
+            self.ok(&format!("purchase_order.{action}"), json!({ "id": po }));
+        }
+        (po, number, lines)
+    }
+
+    /// A draft receipt made by hand, with the order's number as its source document.
+    fn receipt(&self, number: &str, quantity: i64) -> String {
+        id(&self.ok(
+            "inventory_move.create",
+            json!({"product_id": self.product, "quantity": quantity, "kind": "receipt",
+                "to_location_id": self.dock, "origin": number}),
+        ))
+    }
+
+    /// The draft moves of the number: (id, kind, quantity).
+    fn drafts(&self, number: &str) -> Vec<(String, String, i64)> {
+        let found = self.ok(
+            "inventory_move.search",
+            json!({"filter": [{"field": "origin", "op": "eq", "value": number},
+                {"field": "state", "op": "eq", "value": "draft"}]}),
+        );
+        found["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                (
+                    id(m),
+                    m["kind"].as_str().unwrap_or_default().to_string(),
+                    m["quantity"].as_i64().unwrap(),
+                )
+            })
+            .collect()
+    }
+
+    fn validate_receipts(&self, number: &str) {
+        for (mv, kind, _) in self.drafts(number) {
+            if kind == "receipt" {
+                self.ok("inventory_move.validate", json!({ "id": mv }));
+            }
+        }
+    }
+
+    fn on_hand(&self) -> i64 {
+        on_hand(&self.app, &self.product, &self.dock)
+    }
+
+    fn line(&self, line: &str) -> J {
+        get(&self.app, &admin(), "purchase_order_line", line)["received_quantity"].clone()
+    }
+}
+
+/// A delivery the warehouse already booked under the order's number is not booked again when the
+/// order is received, and a draft that waits to book more than arrived stops the receipt.
+#[test]
+fn receiving_books_only_what_no_receipt_of_the_order_books_yet() {
+    let s = supply();
+    // 4 came earlier and were booked by hand; a write-off that quotes the number is no receipt.
+    let (po, number, _) = s.order(&[10]);
+    let early = s.receipt(&number, 4);
+    s.ok("inventory_move.validate", json!({ "id": early }));
+    let scrap = id(&s.ok(
+        "inventory_move.create",
+        json!({"product_id": s.product, "quantity": 1, "kind": "scrap",
+            "from_location_id": s.dock, "origin": number}),
+    ));
+    s.ok("purchase_order.receive", json!({ "id": po }));
+    let waiting = s.drafts(&number);
+    assert!(
+        waiting.contains(&(scrap.clone(), "scrap".to_string(), 1)),
+        "{waiting:?}"
+    );
+    let receipts: Vec<i64> = waiting
+        .iter()
+        .filter(|(_, kind, _)| kind == "receipt")
+        .map(|(_, _, q)| *q)
+        .collect();
+    assert_eq!(receipts, [6]);
+    s.validate_receipts(&number);
+    assert_eq!(s.on_hand(), 10);
+
+    // A draft for the whole delivery: nothing new is booked.
+    let (po, number, _) = s.order(&[10]);
+    let draft = s.receipt(&number, 10);
+    s.ok("purchase_order.receive", json!({ "id": po }));
+    assert_eq!(s.drafts(&number), [(draft, "receipt".to_string(), 10)]);
+    s.validate_receipts(&number);
+    assert_eq!(s.on_hand(), 20);
+
+    // More waiting than arrived: refused, and nothing changes.
+    let (po, number, _) = s.order(&[10]);
+    s.receipt(&number, 12);
+    let e = run(
+        &s.app,
+        &admin(),
+        "purchase_order.receive",
+        json!({ "id": po }),
+    )
+    .unwrap_err();
+    assert!(e.contains("waits to book more"), "{e}");
+    assert_eq!(
+        get(&s.app, &admin(), "purchase_order", &po)["state"],
+        "confirmed"
+    );
+}
+
+/// What the warehouse books in is what the received order says, and what it is worth.
+#[test]
+fn a_warehouse_correction_of_a_receipt_is_written_to_the_order_lines() {
+    let s = supply();
+    let (po, number, lines) = s.order(&[6, 4]);
+    s.ok("purchase_order.receive", json!({ "id": po }));
+    // Of the four, one came: the warehouse corrects that draft before validating.
+    let mut drafts = s.drafts(&number);
+    drafts.sort_by_key(|(_, _, q)| *q);
+    s.ok(
+        "inventory_move.update",
+        json!({"id": drafts[0].0, "quantity": 1}),
+    );
+    s.validate_receipts(&number);
+    assert_eq!(s.on_hand(), 7);
+    assert_eq!(s.line(&lines[0]), J::Null);
+    assert_eq!(s.line(&lines[1]), json!(1));
+    let order = get(&s.app, &admin(), "purchase_order", &po);
+    assert_eq!(order["received_total"], 1400);
+    assert_eq!(order["total"], 2000);
+
+    // A receipt that is cancelled brought nothing.
+    let (po, number, lines) = s.order(&[5]);
+    s.ok("purchase_order.receive", json!({ "id": po }));
+    let drafts = s.drafts(&number);
+    s.ok("inventory_move.cancel", json!({ "id": drafts[0].0 }));
+    assert_eq!(s.line(&lines[0]), json!(0));
+    assert_eq!(
+        get(&s.app, &admin(), "purchase_order", &po)["received_total"],
+        0
+    );
+}
+
+/// A done move says on which day the goods moved: the day it was validated unless another day was
+/// given before, never a day to come. The planned day stays the plan.
+#[test]
+fn a_done_move_says_the_day_the_goods_moved() {
+    let s = supply();
+    let mv = |done_on: Option<&str>| {
+        let mut body = json!({"product_id": s.product, "quantity": 10, "kind": "receipt",
+            "to_location_id": s.dock, "scheduled_on": "2026-12-01"});
+        if let Some(day) = done_on {
+            body["done_on"] = json!(day);
+        }
+        id(&s.ok("inventory_move.create", body))
+    };
+    let done_on = |id: &str| {
+        let m = get(&s.app, &admin(), "inventory_move", id);
+        assert_eq!(m["scheduled_on"], "2026-12-01");
+        m["done_on"].clone()
+    };
+    let stamped = mv(None);
+    s.ok("inventory_move.validate", json!({ "id": stamped }));
+    assert_eq!(done_on(&stamped), json!(TODAY));
+    let given = mv(Some("2026-09-10"));
+    s.ok("inventory_move.validate", json!({ "id": given }));
+    assert_eq!(done_on(&given), json!("2026-09-10"));
+    let ahead = mv(Some("2026-09-15"));
+    let e = run(
+        &s.app,
+        &admin(),
+        "inventory_move.validate",
+        json!({ "id": ahead }),
+    )
+    .unwrap_err();
+    assert!(e.contains("cannot be in the future"), "{e}");
+    assert_eq!(s.on_hand(), 20);
 }
 
 #[test]

@@ -299,19 +299,26 @@ tr:hover .refgo,
 }
 /* A total wider than its column (amounts in several currencies) reaches into the empty footer cell
    before it, where the totals line has room, instead of ending in an ellipsis. */
-.list tfoot td.agg {
+.list td.agg {
   overflow: visible;
 }
-.list tfoot td.agg > .sums {
+.list td.agg > .sums {
   display: flex;
   inline-size: 100%;
 }
-/* Totals in several currencies: one line each. */
+/* Totals in several currencies (MoneySums): one line each when opened, else the company's
+   currency and a button for the others on one line. */
 .sums {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 0.1rem;
+}
+.sums.one {
+  flex-flow: row wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  column-gap: 0.5rem;
 }
 .inline-edit {
   display: flex;
@@ -478,7 +485,7 @@ tr:hover .refgo,
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding-block: 0;
+  padding-block: var(--space-1);
   padding-inline-end: var(--space-4);
 }
 .listview.phone .gbtn {

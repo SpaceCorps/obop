@@ -198,3 +198,55 @@ describe("the footer", () => {
     expect(container.querySelector("tfoot")).toBeNull();
   });
 });
+
+describe("totals in several currencies", () => {
+  const inCurrencies = (currencies: string[]): Row[] =>
+    currencies.map((currency, i) => ({
+      id: `m${i}`,
+      title: `Deal ${i}`,
+      customer_id: "p1",
+      currency,
+      amount_minor: 100,
+    }));
+  const cell = () => container.querySelector<HTMLElement>('tfoot td[data-f="amount_minor"]')!;
+  const lines = (within: HTMLElement) =>
+    [...within.querySelectorAll<HTMLElement>(".sums > span:not(.sr-only)")].map((s) =>
+      s.textContent!.replace(/\u00a0/g, " "),
+    );
+
+  it("shows both of two", async () => {
+    await mount({ rows: inCurrencies(["EUR", "SEK"]) });
+    expect(lines(cell())).toEqual(["€1.00", "SEK 1.00"]);
+    expect(cell().querySelector("button")).toBeNull();
+  });
+
+  it("shows the company's of eight on one line, and the others when asked", async () => {
+    await setInstanceDefaults({ currency: "SEK" });
+    const eight = ["EUR", "EUR", "GBP", "DKK", "SEK", "PLN", "USD", "CHF", "JPY"];
+    await mount({ rows: inCurrencies(eight) });
+    expect(lines(cell())).toEqual(["SEK 1.00"]);
+    // Out of sight is not gone: every subtotal stays in the text of the cell.
+    expect(cell().textContent).toContain("€2.00");
+    expect(cell().textContent).toContain("CHF");
+    const more = cell().querySelector<HTMLButtonElement>("button")!;
+    expect(more.textContent).toBe("+7 more currencies");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    await click(more);
+    expect(lines(cell())).toHaveLength(8);
+    expect(more.textContent).toBe("Show fewer");
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("folds them in the head of a group too, without folding the group", async () => {
+    await mount({
+      rows: inCurrencies(["EUR", "SEK", "NOK"]),
+      state: { ...emptyState(), group: ["customer_id"] },
+    });
+    const head = container.querySelector<HTMLElement>("tbody tr.ghead td.agg")!;
+    expect(lines(head)).toEqual(["€1.00"]);
+    const shown = container.querySelectorAll("tbody tr").length;
+    await click(head.querySelector("button")!);
+    expect(lines(head)).toHaveLength(3);
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(shown);
+  });
+});

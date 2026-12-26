@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Ostot"
-description = "Toimittajat, ostotilaukset ja tilausrivit luonnoksesta vastaanottoon tai peruutukseen. Tilaus saa numeron sarjasta, ja sen loppusumma on rivien summa. Tavaroiden vastaanotto luo jokaisesta rivistä luonnoksen varastotapahtumaksi vastaanottopaikkaan, ja varasto vahvistaa ne."
+description = "Toimittajat, ostotilaukset ja tilausrivit luonnoksesta vastaanottoon tai peruutukseen. Tilaus saa numeron sarjasta, ja sen loppusumma on rivien summa. Vahvistettua tilausta ei muuteta. Vastaanotto luo riveistä varastotapahtumien luonnokset (varasto vahvistaa ne), ja vastaanotettu tilaus näyttää saapuneiden tavaroiden arvon."
 summary = "Toimittajat, ostotilaukset ja tilausrivit luonnoksesta tavaroiden vastaanottoon."
 
 [labels.fi.model.purchase_vendor]
@@ -38,7 +38,7 @@ plural = "Ostotilaukset"
 description = "Pyyntö toimittajalle toimittaa tavaroita tai palveluja"
 
 [labels.fi.model.purchase_order.guard]
-message = "Vastaanotettua tai peruutettua tilausta ei voi muuttaa, vain sen muistiinpanoja."
+message = "Vahvistettua, vastaanotettua tai peruutettua tilausta ei voi muuttaa, paitsi muistiinpanoja, odotettua saapumispäivää ja vastaanottopaikkaa."
 
 [labels.fi.model.purchase_order.field.reference]
 label = "Toimittajan tarjous tai viite"
@@ -61,7 +61,7 @@ label = "Valuutta"
 description = "ISO 4217 -valuuttakoodi, esimerkiksi EUR"
 
 [labels.fi.model.purchase_order.field.total]
-label = "Yhteensä"
+label = "Tilattu summa"
 description = "Tilauksen loppusumma: rivien summa (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.purchase_order.field.notes]
@@ -87,7 +87,7 @@ done = "Merkitty lähetetyksi"
 [labels.fi.model.purchase_order.action.confirm]
 label = "Vahvista"
 description = "Vahvista tilaus toimittajalle sitovasti (vain pääkäyttäjä)"
-confirm = "Vahvistetaanko tämä tilaus toimittajalle?"
+confirm = "Vahvistetaanko tämä tilaus toimittajalle? Sen jälkeen sitä ei voi muuttaa; korjaa peruuttamalla."
 done = "Tilaus vahvistettu"
 
 [labels.fi.model.purchase_order.action.receive]
@@ -108,7 +108,7 @@ plural = "Ostotilausrivit"
 description = "Yksi ostotilauksen tuote tai palvelu"
 
 [labels.fi.model.purchase_order_line.guard]
-message = "Vastaanotetun tai peruutetun tilauksen rivejä ei voi muuttaa."
+message = "Vahvistetun, vastaanotetun tai peruutetun tilauksen rivejä ei voi muuttaa, paitsi saapunutta määrää."
 
 [labels.fi.model.purchase_order_line.field.order_id]
 label = "Ostotilaus"
@@ -132,7 +132,7 @@ description = "Sovittu yksikköhinta (valuutan pienimmässä yksikössä, esimer
 
 [labels.fi.model.purchase_order_line.field.received_quantity]
 label = "Vastaanotettu"
-description = "Saapunut määrä, jos se on pienempi tai suurempi kuin tilattu; tyhjä tarkoittaa, että tilattu määrä saapui. Kirjoita se ennen tilauksen vastaanottoa"
+description = "Saapunut määrä, jos se on pienempi tai suurempi kuin tilattu; tyhjä tarkoittaa, että tilattu määrä saapui. Kirjoita se, kun tavarat saapuvat"
 
 [labels.fi.model.purchase_order.field.number]
 label = "Numero"
@@ -158,3 +158,23 @@ label = "Vastaanotettavat"
 
 [labels.fi.model.purchase_order.filter.late]
 label = "Myöhässä"
+
+[labels.fi.model.purchase_order.field.received_total]
+label = "Vastaanotettu arvo"
+description = "Saapuneiden tavaroiden arvo: saapunut määrä kertaa sovittu hinta; 0, kunnes tilaus on vastaanotettu"
+
+[labels.fi.model.purchase_order.action.cancel_sent]
+label = "Peruuta"
+description = "Peruuta lähetetty tilaus, jota ei ole vahvistettu"
+confirm = "Peruutetaanko tämä tilaus?"
+done = "Tilaus peruutettu"
+
+[labels.fi.model.purchase_order.action.cancel_confirmed]
+label = "Peruuta"
+description = "Peruuta vahvistettu tilaus, jonka tavarat eivät saapuneet (vain pääkäyttäjä)"
+confirm = "Peruutetaanko tämä vahvistettu tilaus? Kerro myös toimittajalle: täältä ei lähetetä mitään."
+done = "Tilaus peruutettu"
+
+[labels.fi.model.purchase_order_line.field.received_amount]
+label = "Saapuneiden arvo"
+description = "Saapunut määrä kertaa yksikköhinta (valuutan pienimmässä yksikössä)"

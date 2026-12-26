@@ -1,6 +1,6 @@
 [labels.fr.module]
 name = "Interventions"
-description = "Interventions sur site chez des clients, réalisées par un technicien : planifiée, en route, en cours, terminée ou annulée. Une intervention enregistre le client, le site, le technicien, le jour et l’heure de début prévus, les pièces utilisées et si le client doit signer. L’adresse et le contact du site sont des données personnelles. Nécessite les paquets Ressources humaines et Produits."
+description = "Interventions sur site chez des clients, réalisées par un technicien : planifiée, en route, en cours, signée, terminée ou annulée. Une intervention enregistre le client, le site, le technicien, le jour et l’heure de début prévus, les pièces utilisées et si le client doit signer. L’adresse et le contact du site sont des données personnelles. Nécessite les paquets Ressources humaines et Produits."
 summary = "Interventions sur site chez des clients, réalisées par un technicien, avec les pièces utilisées et la signature du client."
 
 [labels.fr.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Interventions"
 description = "Une intervention sur site pour un client"
 
 [labels.fr.model.field_service_job.guard]
-message = "Une intervention terminée ou annulée ne peut pas être modifiée. Planifiez plutôt une intervention de suivi."
+message = "Une intervention signée, terminée ou annulée ne peut pas être modifiée. Un responsable des interventions peut retirer la signature d’une intervention signée avec « Modifier après signature » ; pour une intervention terminée, planifiez une intervention de suivi."
 
 [labels.fr.model.field_service_job.field.name]
 label = "Nom"
@@ -87,7 +87,7 @@ description = "Nom de la personne qui a validé les travaux"
 
 [labels.fr.model.field_service_job.field.signed_on]
 label = "Signé le"
-description = "Jour où le client a validé les travaux (AAAA-MM-JJ)"
+description = "Jour où le client a validé les travaux (AAAA-MM-JJ), fixé à la signature"
 
 [labels.fr.model.field_service_job.field.work_report]
 label = "Rapport d’intervention"
@@ -95,12 +95,13 @@ description = "Ce qui a été fait, rédigé par le technicien"
 
 [labels.fr.model.field_service_job.field.state]
 label = "Statut"
-description = "Statut de l’intervention : planifiée, en route, en cours, terminée, annulée"
+description = "Statut de l’intervention : planifiée, en route, en cours, signée, terminée, annulée"
 
 [labels.fr.model.field_service_job.field.state.options]
 scheduled = "Planifiée"
 en_route = "En route"
 in_progress = "En cours"
+signed = "Signée"
 done = "Terminée"
 cancelled = "Annulée"
 
@@ -116,9 +117,26 @@ done = "Travail commencé"
 
 [labels.fr.model.field_service_job.action.complete]
 label = "Terminer l’intervention"
-description = "Termine l’intervention ; si une signature est requise, indiquez d’abord qui a signé et à quelle date"
+description = "Termine l’intervention ; si une signature est requise, le client signe d’abord"
 confirm = "Terminer cette intervention ? Une intervention terminée ne peut plus être modifiée."
 done = "Intervention terminée"
+
+[labels.fr.model.field_service_job.action.sign]
+label = "Le client signe"
+description = "Le client valide les travaux avec son nom : l’intervention, ses pièces et son compte rendu ne changent plus ensuite ; un agent ne fait que le proposer"
+done = "Signée"
+
+[labels.fr.model.field_service_job.action.close]
+label = "Terminer l’intervention"
+description = "Termine une intervention signée par le client"
+confirm = "Terminer cette intervention ? Une intervention terminée ne peut plus être modifiée."
+done = "Intervention terminée"
+
+[labels.fr.model.field_service_job.action.take_back]
+label = "Modifier après signature"
+description = "Un responsable des interventions remet une intervention signée en cours pour la modifier : la signature est retirée et le client signe de nouveau ; un agent ne fait que le proposer"
+confirm = "Modifier cette intervention signée ? La signature du client est retirée et il doit signer de nouveau."
+done = "Signature retirée"
 
 [labels.fr.model.field_service_job.action.cancel]
 label = "Annuler"
@@ -131,7 +149,7 @@ plural = "Pièces"
 description = "Une pièce ou un produit utilisé lors d’une intervention"
 
 [labels.fr.model.field_service_part.guard]
-message = "Les pièces d’une intervention terminée ou annulée ne peuvent pas être modifiées."
+message = "Les pièces d’une intervention signée, terminée ou annulée ne peuvent pas être modifiées."
 
 [labels.fr.model.field_service_part.field.job_id]
 label = "Intervention"
@@ -154,7 +172,7 @@ label = "Note"
 description = "Remarque sur la pièce, par exemple le numéro de série"
 
 [labels.fr.model.field_service_job.action.complete.assert.signed]
-message = "Le client doit d’abord valider cette intervention : indiquez qui a signé et à quelle date"
+message = "Le client doit d’abord valider cette intervention : utilisez « Le client signe »"
 
 [labels.fr.model.field_service_job.section.job]
 label = "Intervention"

@@ -1,6 +1,6 @@
 [labels.fr.module]
 name = "Notes de frais"
-description = "Notes de frais : brouillon, soumise, approuvée, payée. Le paiement est un droit distinct ; approuver, refuser et payer exigent l’accord d’une personne, les agents proposent. Justificatif en photo ou scan. Une note approuvée, payée ou refusée n’est plus modifiable, sauf justificatif et paiement. Numéro annuel. Un employé ne voit et ne modifie que ses notes ; responsables et finance voient tout."
+description = "Notes de frais : brouillon, soumise, approuvée, payée. Le paiement est un droit distinct ; approuver, refuser et payer exigent l’accord d’une personne, les agents proposent. Justificatif en photo ou scan. Une note soumise ou traitée n’est plus modifiable, sauf justificatif et paiement. Numéro annuel. Un employé ne voit et ne modifie que ses notes ; responsables et finance voient tout."
 summary = "Notes de frais des employés, du brouillon au remboursement : soumission, approbation et paiement."
 
 [labels.fr.model.expenses_expense]
@@ -9,7 +9,7 @@ plural = "Notes de frais"
 description = "Un montant qu’un employé a dépensé pour l’entreprise et dont il demande le remboursement"
 
 [labels.fr.model.expenses_expense.guard]
-message = "Une note de frais approuvée, payée ou refusée ne peut pas être modifiée, sauf son justificatif et les détails du paiement."
+message = "Une note de frais soumise, approuvée, payée ou refusée ne peut pas être modifiée, sauf son justificatif et les détails du paiement. Retirez une note soumise pour la corriger."
 
 [labels.fr.model.expenses_expense.field.description]
 label = "Description"
@@ -75,6 +75,11 @@ label = "Soumettre"
 description = "Soumet la note pour approbation"
 done = "Soumise pour approbation"
 
+[labels.fr.model.expenses_expense.action.withdraw]
+label = "Retirer"
+description = "Remet une note soumise en brouillon pour la corriger"
+done = "Note de frais retirée"
+
 [labels.fr.model.expenses_expense.action.approve]
 label = "Approuver"
 description = "Approuve une note soumise (responsable uniquement)"
@@ -120,3 +125,6 @@ label = "À approuver"
 
 [labels.fr.model.expenses_expense.filter.to_pay]
 label = "À payer"
+
+[labels.fr.model.expenses_expense.filter.not_refused]
+label = "Non refusées"

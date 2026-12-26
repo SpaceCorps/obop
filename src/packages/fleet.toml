@@ -1,6 +1,6 @@
 [module]
 id = "fleet"
-version = "0.3.5"
+version = "0.4.0"
 name = "Fleet"
 description = "Vehicles, drivers and service history for a small fleet. Tracks status and service records; it does not compute running costs or fuel use. A driver's status and licence expiry are only recorded: nothing checks them, not even when a driver is assigned to a vehicle."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["supply-chain"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "fleet_vehicle"
-changelog = "0.3.5: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.4: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Clearer screens: the app opens on Vehicles, with business names (Drivers, Services, VIN, Odometer), list and card columns, saved filters, licence expiry warnings and a cost total on services. A vehicle can now be sent to the workshop and brought back, so the Maintenance column is used. A new service takes the vehicle's odometer reading when none is given. An active driver whose licence expires within 30 days, or has expired, is now marked amber or red, and the Fleet home lists the licences and services that need attention."
+changelog = "0.4.0: a vehicle shows its last known odometer reading, the higher of the one entered on it and those of its finished services; a new service no longer copies the vehicle's reading of the day it was entered (enter the reading of the service, or leave it empty). Readings stored before are kept. 0.3.6: the services open without the cancelled jobs (filter Not cancelled), so their totals and report leave out work that is not invoiced. 0.3.5: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.4: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Clearer screens: the app opens on Vehicles, with business names (Drivers, Services, VIN, Odometer), list and card columns, saved filters, licence expiry warnings and a cost total on services. A vehicle can now be sent to the workshop and brought back, so the Maintenance column is used. A new service takes the vehicle's odometer reading when none is given. An active driver whose licence expires within 30 days, or has expired, is now marked amber or red, and the Fleet home lists the licences and services that need attention."
 
 [[model]]
 name = "fleet_vehicle"
@@ -24,8 +24,8 @@ write_group = "fleet.manager"
   [model.ui]
   title = "{plate}"
   subtitle = "{model}"
-  list = ["plate", "model", "driver_id", "fuel", "odometer_km", "state"]
-  card = ["plate", "model", "driver_id", "fuel", "odometer_km"]
+  list = ["plate", "model", "driver_id", "fuel", "odometer_now_km", "state"]
+  card = ["plate", "model", "driver_id", "fuel", "odometer_now_km"]
   quick_create = ["plate", "model", "fuel"]
   order = "plate asc"
   default_view = "kanban"
@@ -71,9 +71,19 @@ write_group = "fleet.manager"
 
   [[model.field]]
   name = "odometer_km"
-  description = "Last known odometer reading in kilometres"
+  description = "Odometer reading in kilometres entered on the vehicle"
   class = "none"
   kind = "number"
+
+    [model.field.ui]
+    aggregate = "none"
+
+  [[model.field]]
+  name = "odometer_now_km"
+  description = "Last known odometer reading in kilometres: the higher of the one entered on the vehicle and those of its finished services"
+  class = "none"
+  kind = "number"
+  computed = 'if(odometer_km >= max(fleet_vehicle_service.odometer_km where state == "done"), odometer_km, max(fleet_vehicle_service.odometer_km where state == "done"))'
 
     [model.field.ui]
     aggregate = "none"
@@ -279,6 +289,7 @@ write_group = "fleet.user"
   menu_order = 3
   calendar = { start = "service_on", color = "state" }
   report = { rows = "vehicle_id", cols = "kind", measure = "cost" }
+  default_filter = "Not cancelled"
 
   [[model.ui.filter]]
   label = "Planned"
@@ -287,6 +298,10 @@ write_group = "fleet.user"
   [[model.ui.filter]]
   label = "Done"
   where = "state = done"
+
+  [[model.ui.filter]]
+  label = "Not cancelled"
+  where = "state != cancelled"
 
   [[model.field]]
   name = "vehicle_id"
@@ -317,7 +332,6 @@ write_group = "fleet.user"
   description = "Odometer reading in kilometres when serviced"
   class = "none"
   kind = "number"
-  fill_from = "vehicle_id.odometer_km"
 
     [model.field.ui]
     aggregate = "none"

@@ -3,7 +3,8 @@
 // (`inventory_move.create` then `inventory_move.validate`, the calls an agent makes). Moving or
 // scrapping shows what is on hand where the goods leave, starts there when one place holds the
 // most, and asks once more before the stock there would go below zero (allowed, as the package
-// says, but rarely meant).
+// says, but rarely meant). A product kept in lots gets a lot field: a move without a lot touches only
+// the stock without one, so a lot is named, never guessed.
 import { useEffect, useMemo, useState } from "react";
 import { fmt, t, useWorded } from "@obop/ui";
 import { search, type FieldMeta } from "../../api.ts";
@@ -58,10 +59,12 @@ const FIELDS: Record<Kind, string[]> = {
   scrap: ["product_id", "quantity", "from_location_id"],
 };
 
-/** Units of `product` per location, summed over its lots; locations of kind scrap are left out. */
-function useStockOf(product: string): Map<string, number> | null {
+type Stock = { location: string; lot: string; quantity: number };
+
+/** The stock items of `product`: the units per location and lot. */
+function useStockOf(product: string): Stock[] | null {
   const d = useData();
-  const [stock, setStock] = useState<{ product: string; at: Map<string, number> } | null>(null);
+  const [stock, setStock] = useState<{ product: string; rows: Stock[] } | null>(null);
   useEffect(() => {
     if (!product) return;
     let live = true;
@@ -70,18 +73,25 @@ function useStockOf(product: string): Map<string, number> | null {
       limit: 500,
     }).then((r) => {
       if (!live || "error" in r) return;
-      const at = new Map<string, number>();
-      for (const i of r.rows) {
-        const loc = String(i.location_id ?? "");
-        at.set(loc, (at.get(loc) ?? 0) + Number(i.quantity ?? 0));
-      }
-      setStock({ product, at });
+      const rows = r.rows.map((i) => ({
+        location: String(i.location_id ?? ""),
+        lot: String(i.lot ?? ""),
+        quantity: Number(i.quantity ?? 0),
+      }));
+      setStock({ product, rows });
     });
     return () => {
       live = false;
     };
   }, [d.token, product]);
-  return product && stock?.product === product ? stock.at : null;
+  return product && stock?.product === product ? stock.rows : null;
+}
+
+/** Units per location, summed over the lots. */
+function perLocation(rows: readonly Stock[]): Map<string, number> {
+  const at = new Map<string, number>();
+  for (const s of rows) at.set(s.location, (at.get(s.location) ?? 0) + s.quantity);
+  return at;
 }
 
 export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
@@ -100,12 +110,15 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
   const productField = fields.find((f) => f.name === "product_id");
   const product = productField ? String(values.product_id ?? "") : "";
   const leaves = p.kind !== "receipt";
-  const stock = useStockOf(leaves ? product : "");
+  const stock = useStockOf(product);
   const scrapAt = new Set(locations.filter((l) => l.kind === "scrap").map((l) => l.id));
   // Where the product is: the most first, scrap left out.
-  const held = stock
-    ? [...stock].filter(([loc, n]) => n > 0 && !scrapAt.has(loc)).sort((a, b) => b[1] - a[1])
-    : [];
+  const held =
+    leaves && stock
+      ? [...perLocation(stock)]
+          .filter(([loc, n]) => n > 0 && !scrapAt.has(loc))
+          .sort((a, b) => b[1] - a[1])
+      : [];
   // The locations a kind starts with; the person may pick others. Goods leave from where most of
   // them are.
   const preset: Record<string, string> = {
@@ -123,9 +136,24 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
   const from = fromField ? String(value(fromField) ?? "") : "";
   const qtyField = fields.find((f) => f.name === "quantity");
   const qty = qtyField ? Number(value(qtyField)) : NaN;
-  const there = leaves && stock && from ? (stock.get(from) ?? 0) : null;
+  // The lots that lie where the goods leave. The choice holds for this product and place only.
+  const lotField = move?.fields.find((f) => f.name === "lot");
+  const lots =
+    leaves && from
+      ? [
+          ...new Set((stock ?? []).filter((s) => s.lot && s.location === from).map((s) => s.lot)),
+        ].sort((a, b) => a.localeCompare(b))
+      : [];
+  const [lotValue, setLotValue] = useState<{ at: string; lot: string }>({ at: "", lot: "" });
+  const lotKey = `${product}|${from}`;
+  const lot = lotField && lots.includes(lotValue.lot) && lotValue.at === lotKey ? lotValue.lot : "";
+  const lotThere = (name: string) =>
+    (stock ?? [])
+      .filter((s) => s.location === from && s.lot === name)
+      .reduce((n, s) => n + s.quantity, 0);
+  const there = leaves && stock && from ? lotThere(lot) : null;
   const over = there !== null && Number.isFinite(qty) && qty > 0 && qty > there;
-  const overKey = `${product}|${from}|${qty}`;
+  const overKey = `${product}|${from}|${lot}|${qty}`;
 
   async function submit() {
     const body: Record<string, unknown> = { kind: p.kind };
@@ -138,6 +166,7 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
     }
     if (typeof body.quantity === "number" && body.quantity <= 0)
       errs.quantity = t("Enter a quantity above zero");
+    if (lot) body.lot = lot;
     if (body.from_location_id && body.from_location_id === body.to_location_id)
       errs.to_location_id = t("Choose another location than where it leaves");
     setErrors(errs);
@@ -233,6 +262,28 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
             </div>
           );
         })}
+        {lotField && lots.length > 0 && (
+          <div className="field">
+            <label className="flabel" htmlFor="mv-lot">
+              {fieldTitle(lotField)}
+            </label>
+            <select
+              id="mv-lot"
+              className="input"
+              value={lot}
+              onChange={(e) => setLotValue({ at: lotKey, lot: e.currentTarget.value })}
+            >
+              <option value="">
+                {t("Without a lot")} ({fmt.integer(lotThere(""))})
+              </option>
+              {lots.map((name) => (
+                <option key={name} value={name}>
+                  {name} ({fmt.integer(lotThere(name))})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         {over && (
           <p role="alert" className="sup-note sup-short">
             <Icon name="warning" size={16} />

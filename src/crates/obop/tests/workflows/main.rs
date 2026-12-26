@@ -18,6 +18,7 @@ mod model_tests;
 mod payments_tests;
 mod people_collab_hints_tests;
 mod pos_cash_tests;
+mod records_hold_tests;
 mod sie_tests;
 mod stock_count_tests;
 mod time_billing_tests;

@@ -1,6 +1,6 @@
 [labels.pl.module]
 name = "Serwis terenowy"
-description = "Zlecenia u klientów wykonywane na miejscu przez technika: zaplanowane, w drodze, w toku, wykonane lub anulowane. Zlecenie obejmuje klienta, miejsce, technika, planowany dzień i początek (minuty od północy), użyte części oraz to, czy klient musi podpisać odbiór prac. Adres miejsca i dane kontaktowe to dane osobowe. Wymaga pakietów Kadry i Produkty."
+description = "Zlecenia u klientów wykonywane na miejscu przez technika: zaplanowane, w drodze, w toku, podpisane, wykonane lub anulowane. Zlecenie obejmuje klienta, miejsce, technika, planowany dzień i początek (minuty od północy), użyte części oraz to, czy klient musi podpisać odbiór prac. Adres miejsca i dane kontaktowe to dane osobowe. Wymaga pakietów Kadry i Produkty."
 summary = "Zlecenia u klientów wykonywane na miejscu przez technika, z użytymi częściami i odbiorem prac przez klienta."
 
 [labels.pl.model.field_service_job]
@@ -9,7 +9,7 @@ plural = "Zlecenia"
 description = "Zlecenie wykonywane u klienta na miejscu"
 
 [labels.pl.model.field_service_job.guard]
-message = "Wykonanego lub anulowanego zlecenia nie można zmienić. Zamiast tego zaplanuj kolejne zlecenie."
+message = "Podpisanego, wykonanego lub anulowanego zlecenia nie można zmienić. Kierownik serwisu terenowego może usunąć podpis z podpisanego zlecenia za pomocą „Zmień po podpisie”; dla wykonanego zaplanuj kolejne zlecenie."
 
 [labels.pl.model.field_service_job.field.name]
 label = "Nazwa"
@@ -87,7 +87,7 @@ description = "Imię i nazwisko osoby, która podpisała odbiór prac"
 
 [labels.pl.model.field_service_job.field.signed_on]
 label = "Data podpisania"
-description = "Dzień podpisania odbioru przez klienta (RRRR-MM-DD)"
+description = "Dzień podpisania odbioru przez klienta (RRRR-MM-DD), ustawiany przy podpisie"
 
 [labels.pl.model.field_service_job.field.work_report]
 label = "Protokół prac"
@@ -95,12 +95,13 @@ description = "Opis wykonanych prac sporządzony przez technika"
 
 [labels.pl.model.field_service_job.field.state]
 label = "Status"
-description = "Status zlecenia: zaplanowane, w drodze, w toku, wykonane, anulowane"
+description = "Status zlecenia: zaplanowane, w drodze, w toku, podpisane, wykonane, anulowane"
 
 [labels.pl.model.field_service_job.field.state.options]
 scheduled = "Zaplanowane"
 en_route = "W drodze"
 in_progress = "W toku"
+signed = "Podpisane"
 done = "Wykonane"
 cancelled = "Anulowane"
 
@@ -116,9 +117,26 @@ done = "Rozpoczęto pracę"
 
 [labels.pl.model.field_service_job.action.complete]
 label = "Zakończ zlecenie"
-description = "Kończy zlecenie; gdy wymagany jest podpis, najpierw wpisz, kto i kiedy podpisał odbiór"
+description = "Kończy zlecenie; gdy wymagany jest podpis, najpierw podpisuje klient"
 confirm = "Zakończyć to zlecenie? Wykonanego zlecenia nie można już zmienić."
 done = "Zakończono zlecenie"
+
+[labels.pl.model.field_service_job.action.sign]
+label = "Klient podpisuje"
+description = "Klient podpisuje odbiór prac swoim nazwiskiem: zlecenie, jego części i raport pozostają potem bez zmian; agent może to tylko zaproponować"
+done = "Podpisano"
+
+[labels.pl.model.field_service_job.action.close]
+label = "Zakończ zlecenie"
+description = "Kończy zlecenie podpisane przez klienta"
+confirm = "Zakończyć to zlecenie? Wykonanego zlecenia nie można już zmienić."
+done = "Zakończono zlecenie"
+
+[labels.pl.model.field_service_job.action.take_back]
+label = "Zmień po podpisie"
+description = "Kierownik serwisu terenowego cofa podpisane zlecenie do realizacji, aby je zmienić: podpis zostaje usunięty i klient podpisuje ponownie; agent może to tylko zaproponować"
+confirm = "Zmienić to podpisane zlecenie? Podpis klienta zostanie usunięty i klient musi podpisać ponownie."
+done = "Usunięto podpis"
 
 [labels.pl.model.field_service_job.action.cancel]
 label = "Anuluj"
@@ -131,7 +149,7 @@ plural = "Części"
 description = "Część lub produkt użyty przy zleceniu"
 
 [labels.pl.model.field_service_part.guard]
-message = "Części z wykonanego lub anulowanego zlecenia nie można zmienić."
+message = "Części z podpisanego, wykonanego lub anulowanego zlecenia nie można zmienić."
 
 [labels.pl.model.field_service_part.field.job_id]
 label = "Zlecenie"
@@ -154,7 +172,7 @@ label = "Notatka"
 description = "Uwaga o części, na przykład numer seryjny"
 
 [labels.pl.model.field_service_job.action.complete.assert.signed]
-message = "Klient musi najpierw podpisać odbiór prac: wpisz, kto i kiedy podpisał"
+message = "Klient musi najpierw podpisać odbiór prac: użyj „Klient podpisuje”"
 
 [labels.pl.model.field_service_job.section.job]
 label = "Zlecenie"

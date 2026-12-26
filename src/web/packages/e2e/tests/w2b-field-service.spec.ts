@@ -3,8 +3,8 @@ import { expect, test, type Api } from "../support/fixtures.ts";
 // Field Service (wave 2, field): a technician's day on a phone from start to finish. The app opens
 // on My day with today's job, On my way, Start work, the customer signs on the job, Complete job,
 // and the printed job report carries the sign-off. Every step is a command: the job's actions
-// `depart`, `start` and `complete`, and `field_service_job.update` for the sign-off; the server
-// refuses `complete` while a required sign-off is missing.
+// `depart`, `start`, `sign` for the sign-off and `close`; the server refuses `complete` while a
+// required sign-off is missing.
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const today = () => {
@@ -109,9 +109,10 @@ test.describe("Field Service: a technician's day on a phone", () => {
         await card.getByRole("button", { name: "Get signature" }).click();
         // While the sign-off is missing, "Customer signs" is the one primary action of the job:
         // Complete is not offered beside it.
-        const signs = page.getByRole("button", { name: "Customer signs" });
-        await expect(signs).toBeVisible();
+        // (The board behind the record offers the same step on its card.)
         const record = page.getByRole("dialog", { name: "Job record" });
+        const signs = record.getByRole("button", { name: "Customer signs", exact: true });
+        await expect(signs).toBeVisible();
         await expect(record.getByRole("button", { name: /^Complete/ })).toHaveCount(0);
         await signs.click();
         const dialog = page.getByRole("dialog", { name: "Sign off the work" });
@@ -138,7 +139,8 @@ test.describe("Field Service: a technician's day on a phone", () => {
         const done = await api.run("root", "field_service_job.get", { id: job.id });
         expect(done.state).toBe("done");
         expect(done.signed_by).toBe("Jens Moeller");
-        expect(done.signed_on).toBe(today());
+        // The server writes the day of the signature, in the instance's zone (UTC here).
+        expect(done.signed_on).toBe(new Date().toISOString().slice(0, 10));
       } finally {
         if (!linked.rows[0])
           await api.post(

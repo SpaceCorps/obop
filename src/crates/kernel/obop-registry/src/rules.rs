@@ -1135,6 +1135,9 @@ fn check_effect(
                     if m.is_empty() {
                         return Err(format!("{what}: match is empty"));
                     }
+                    if m.iter().all(|(_, s)| matches!(s, Src::Const(Lit::Null))) {
+                        return Err(format!("{what}: match needs a value besides $null"));
+                    }
                     ctx.mapping(&target, &what, m)?;
                     if *create_missing {
                         for f2 in &target.fields {

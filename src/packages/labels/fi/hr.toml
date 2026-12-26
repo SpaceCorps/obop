@@ -173,13 +173,14 @@ description = "Viite lääkärintodistukseen, jos sellainen on"
 
 [labels.fi.model.hr_leave_request.field.state]
 label = "Tila"
-description = "Pyynnön tila: luonnos, pyydetty, hyväksytty, hylätty"
+description = "Pyynnön tila: luonnos, pyydetty, hyväksytty, hylätty, peruttu"
 
 [labels.fi.model.hr_leave_request.field.state.options]
 draft = "Luonnos"
 requested = "Pyydetty"
 approved = "Hyväksytty"
 refused = "Hylätty"
+cancelled = "Peruttu"
 
 [labels.fi.model.hr_leave_request.action.request]
 label = "Lähetä hyväksyttäväksi"
@@ -196,6 +197,20 @@ label = "Hylkää"
 description = "Hylkää pyydetty poissaolo (vain pääkäyttäjä)"
 confirm = "Hylätäänkö tämä poissaolopyyntö?"
 done = "Poissaolo hylätty"
+
+[labels.fi.model.hr_leave_request.guard]
+message = "Lähetettyä, hyväksyttyä tai hylättyä pyyntöä ei voi muuttaa. Vedä lähetetty takaisin; hyväksytyn poissaolon peruu pääkäyttäjä."
+
+[labels.fi.model.hr_leave_request.action.withdraw]
+label = "Vedä takaisin"
+description = "Ota lähetetty pyyntö takaisin korjattavaksi ennen päätöstä"
+done = "Palautettu luonnokseksi"
+
+[labels.fi.model.hr_leave_request.action.cancel]
+label = "Peru poissaolo"
+description = "Peru hyväksytty poissaolo, jota ei pidetä (vain pääkäyttäjä)"
+confirm = "Perutaanko tämä hyväksytty poissaolo?"
+done = "Poissaolo peruttu"
 
 [labels.fi.model.hr_employee.field.photo]
 label = "Valokuva"

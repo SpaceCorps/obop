@@ -157,6 +157,46 @@ async fn rest_a_trip_walks_from_the_phone_to_a_confirmed_total() {
     assert_eq!(groups[0]["count"], 1);
 }
 
+/// A start corrected after the trip ended is measured from the same points, as `end` would have
+/// measured it from that start.
+#[tokio::test]
+async fn rest_a_corrected_start_is_measured_again_from_the_points() {
+    let rig = rig(false);
+    people(&rig);
+    let r = &rig.r;
+    let ann = token(r, "driver_ann").await;
+    let trip = make_trip(r, &ann, "0192f000-0000-7000-8000-00000000a007").await;
+    assert_eq!(send_points(r, &ann, &trip, 1, 10).await.0, 200);
+    let end = json!({"id": trip, "expected_points": 10, "last_seq": 10});
+    assert_eq!(act(r, &ann, "end", end).await.0, 200);
+    let update = |body: J| post(r, Some(&ann), "/api/mileage_trip/update", body);
+
+    let early = json!({"id": trip, "ended_at": "2026-10-15T08:00:00Z"});
+    let (s, b) = update(early).await;
+    assert_eq!((s, &b["code"]), (400, &json!("assertion_failed")), "{b}");
+
+    let (s, b) = update(json!({"id": trip, "started_at": "2026-10-15T09:00:40Z"})).await;
+    assert_eq!(s, 200, "{b}");
+    let shown = |b: &J| {
+        ["distance_m", "integrity", "start_lat"]
+            .map(|k| b["value"][k].as_str().unwrap().to_string())
+    };
+    assert_eq!(shown(&b), ["88.96", "before_start:5", "52.0012000"], "{b}");
+
+    // A start past the whole drive leaves nothing to review; correcting it gives the drive back.
+    let after = json!({"id": trip, "started_at": "2026-10-15T09:01:30Z",
+                       "ended_at": "2026-10-15T09:02:00Z"});
+    let (s, b) = update(after).await;
+    assert_eq!((s, &b["value"]["distance_m"]), (200, &json!("0.00")), "{b}");
+    let (s, b) = act(r, &ann, "submit", json!({"id": trip})).await;
+    assert_eq!(s, 400, "{b}");
+    assert_eq!(state_of(r, &ann, &trip).await, "ended");
+    let (s, b) = update(json!({"id": trip, "started_at": "2026-10-15T09:00:00Z"})).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(shown(&b), ["200.15", "", "52.0002000"], "{b}");
+    assert_eq!(act(r, &ann, "submit", json!({"id": trip})).await.0, 200);
+}
+
 #[tokio::test]
 async fn rest_another_driver_cannot_reach_a_trip_by_any_command() {
     let rig = rig(false);
@@ -388,4 +428,106 @@ async fn the_module_and_its_fields_are_described_for_the_install_gate_and_the_pr
             .len()
             > 10
     );
+}
+
+/// `obop import timeline FILE ...` as a person runs it, on a database of its own.
+fn timeline(file: &std::path::Path, args: &[&str]) -> std::process::Command {
+    let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_obop"));
+    c.args(["import", "timeline"])
+        .arg(file)
+        .args(args)
+        .env_remove("OBOP_SECRET_KEY")
+        .env_remove("OBOP_ZONE");
+    c
+}
+
+/// A folder with a Timeline export of one drive north from Stockholm, one point a minute, from
+/// `day` at `hour` (a time at +01:00).
+fn export(name: &str, day: &str, hour: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let dir = std::env::temp_dir().join(format!("obop-timeline-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let at = |minute: u32| format!("{day}T{hour}:{minute:02}:00.000+01:00");
+    let path: Vec<J> = (30..40)
+        .map(|m| {
+            let lat = 59.30 + 0.01 * f64::from(m - 30);
+            json!({"point": format!("{lat:.7}°, 18.0000000°"), "time": at(m)})
+        })
+        .collect();
+    let drive = json!({
+        "startTime": at(30),
+        "endTime": at(40),
+        "activity": {
+            "start": {"latLng": "59.3000000°, 18.0000000°"},
+            "end": {"latLng": "59.3900000°, 18.0000000°"},
+            "topCandidate": {"type": "IN_PASSENGER_VEHICLE", "probability": 0.9},
+        },
+    });
+    let lines = json!({"startTime": at(30), "endTime": at(40), "timelinePath": path});
+    let file = dir.join("Timeline.json");
+    std::fs::write(
+        &file,
+        json!({"semanticSegments": [drive, lines]}).to_string(),
+    )
+    .unwrap();
+    (dir, file)
+}
+
+#[test]
+fn the_timeline_import_finishes_a_drive_a_cut_off_run_left_recording() {
+    use std::io::BufRead;
+    let (dir, file) = export("cut", "2026-10-27", "09");
+    let url = format!("sqlite://{}", dir.join("obop.db").display());
+    let args = ["--db", url.as_str(), "--token", "dev-admin", "--dev-auth"];
+
+    // One bulk call a minute: the trip is made, its points are not. The run is stopped there.
+    let mut first = timeline(&file, &args)
+        .env("OBOP_BULK_PER_MINUTE", "1")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let lines = std::io::BufReader::new(first.stderr.take().unwrap()).lines();
+    let mut heard = Vec::new();
+    let waits = lines.map_while(Result::ok).any(|l| {
+        heard.push(l);
+        heard
+            .last()
+            .is_some_and(|l| l.contains("waiting 61 seconds"))
+    });
+    first.kill().ok();
+    first.wait().unwrap();
+    assert!(
+        waits,
+        "the limit is waited out, not reported as the end of the import: {heard:?}"
+    );
+
+    let second = timeline(&file, &args)
+        .env("OBOP_BULK_PER_MINUTE", "0")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&second.stdout);
+    assert!(said.contains("imported 1 trip(s)"), "{said}");
+    let store = obop_commands::Store::open(&url).unwrap();
+    let trips = store
+        .backend()
+        .find("mileage_trip", "state", &J::from("ended"))
+        .unwrap();
+    assert_eq!(trips.len(), 1, "{trips:?}");
+    drop(store);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn the_timeline_import_cuts_days_in_the_company_time_zone() {
+    // Half past midnight on New Year's Day in Stockholm is still the old year in UTC.
+    let (dir, file) = export("zone", "2027-01-01", "00");
+    let out = timeline(&file, &["--since", "2027-01-01", "--dry-run"])
+        .env("OBOP_ZONE", "Europe/Stockholm")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&out.stdout);
+    let failed = String::from_utf8_lossy(&out.stderr);
+    assert!(said.contains("1 drive(s) in the file"), "{said}{failed}");
+    assert!(said.contains("2027-01-01"), "{said}");
+    std::fs::remove_dir_all(dir).ok();
 }

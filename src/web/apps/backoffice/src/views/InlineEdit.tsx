@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import type { FieldMeta, Row } from "../api.ts";
 import { fromEdit, sameAsStored, toEdit, type Edit } from "../edit.ts";
 import { FieldInput } from "../fields.tsx";
-import { rowCurrency } from "../format.ts";
 
 /**
  * A cell turned into an input: Enter saves, Escape cancels, a select or switch saves when changed.
@@ -14,14 +13,15 @@ import { rowCurrency } from "../format.ts";
 export function InlineEdit(props: {
   field: FieldMeta;
   row: Row;
+  /** The currency of the field's amount (`currencyOf`): the record's, or its journal's or company's. */
+  currency: string | undefined;
   update: (id: string, patch: Record<string, unknown>) => Promise<Wording | null>;
   done: () => void;
   /** Saved: go on to the next (1) or previous (-1) editable cell of the row. */
   advance?: (dir: 1 | -1) => void;
   optionState?: (option: string) => { disabled: boolean; title?: string };
 }) {
-  const { field: f, row } = props;
-  const currency = rowCurrency(row);
+  const { field: f, row, currency } = props;
   const [value, setValue] = useState<Edit>(() => toEdit(f, row[f.name], currency));
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
