@@ -140,12 +140,14 @@ aside.record.appr-panel {
   padding-block-start: var(--space-3);
   border-block-start: 1px solid var(--border);
 }
-.appr-change dt {
+.appr-change dt,
+.appr-fact dt {
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
 }
-.appr-change dd {
+.appr-change dd,
+.appr-fact dd {
   margin: 0.1rem 0 0;
   overflow-wrap: break-word;
 }

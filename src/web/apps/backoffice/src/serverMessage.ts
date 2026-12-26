@@ -336,6 +336,270 @@ const GUARD_RULES: Rule[] = [
         { account: m[1]! },
       ),
   ],
+  // An invoice or a booking journal in another currency than the books (invoice_posting).
+  [
+    /^the invoice is in ([A-Z]{3}) and the books are kept in ([A-Z]{3}); amounts are not converted/,
+    (m) =>
+      t(
+        "The invoice is in {currency} and the books are kept in {home}. Amounts are not converted: book it by hand in {home}.",
+        { currency: m[1]!, home: m[2]! },
+      ),
+  ],
+  [
+    /^the journal (.+) is in ([A-Z]{3}) and the books are kept in ([A-Z]{3}); choose a journal/,
+    (m) =>
+      t(
+        "The journal {journal} is in {currency} and the books are kept in {home}. Choose a journal without a currency.",
+        { journal: m[1]!, currency: m[2]!, home: m[3]! },
+      ),
+  ],
+  // Entries that no longer stand, open items and payments (invoice_posting, invoice_credit,
+  // bank_matching).
+  [
+    /^the invoice's entry was reversed and its opposite entry is not posted yet; post it, then book/,
+    () =>
+      t(
+        "The invoice's entry was reversed, and the opposite entry is not posted yet. Post it, then book the invoice again.",
+      ),
+  ],
+  [
+    /^the invoice's entry was reversed and its opposite entry is not posted yet; post it before/,
+    () =>
+      t(
+        "The invoice's entry was reversed, and the opposite entry is not posted yet. Post it before matching a payment.",
+      ),
+  ],
+  [
+    /^the move \S+ of the invoice was reversed; nothing to reverse/,
+    () =>
+      t(
+        "The invoice's entry was reversed, so there is nothing to credit. Once the opposite entry is posted, book the invoice again and credit that.",
+      ),
+  ],
+  [
+    /^the payment of this invoice was booked to another account without a journal entry/,
+    () =>
+      t(
+        "The payment of this invoice was booked without a journal entry for the invoice. Undo that booking first (Match transactions), or the sale counts twice.",
+      ),
+  ],
+  [
+    /^this invoice is already matched to a bank line/,
+    () => t("This invoice is already matched to a bank transaction."),
+  ],
+  [
+    /^the item to settle belongs to a cancelled or reversed entry/,
+    () => t("The item to pay belongs to a cancelled or reversed entry."),
+  ],
+  [
+    /^the (?:item to settle|invoice) is in ([A-Z]{3}) and this payment in ([A-Z]{3});/,
+    (m) =>
+      t(
+        "What this pays is in {currency} and the payment in {home}. Amounts are not converted, so a payment is matched in one currency only.",
+        { currency: m[1]!, home: m[2]! },
+      ),
+  ],
+  [
+    /^the account (.+) keeps no open items to pay:/,
+    (m) =>
+      t(
+        "Account {account} keeps no open items. Only items on receivable, payable and reconciled accounts are paid.",
+        { account: m[1]! },
+      ),
+  ],
+  [
+    /^this payment settles an item on account (.+), so it is booked to that account/,
+    (m) =>
+      t("This payment pays an item on account {account}, so book it to that account.", {
+        account: m[1]!,
+      }),
+  ],
+  [
+    /^the bank journal (.+) is in ([A-Z]{3}) and the books are kept in ([A-Z]{3});/,
+    (m) =>
+      t(
+        "The bank journal {journal} is in {currency} and the books are kept in {home}. Amounts are not converted: book this transaction by hand in {home}.",
+        { journal: m[1]!, currency: m[2]!, home: m[3]! },
+      ),
+  ],
+  [
+    /^the entry of this booking is posted; reverse it/,
+    () =>
+      t(
+        "The entry of this booking is posted. Reverse it, post the opposite entry, then undo the booking.",
+      ),
+  ],
+  [
+    /^the entry of this booking is reversed, but its opposite entry is not posted yet/,
+    () =>
+      t(
+        "The entry of this booking is reversed, but the opposite entry is not posted yet. Post it, then undo the booking.",
+      ),
+  ],
+  // A price is not carried into another currency, and priced lines keep their currency (D122).
+  [
+    /^\S+: the price to copy is in (\S+) and this record is in (\S+); give the price/,
+    (m) =>
+      t("The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.", {
+        from: m[1]!,
+        to: m[2]!,
+      }),
+  ],
+  [
+    /^the currency of an order with lines cannot be changed/,
+    () =>
+      t(
+        "The currency of an order with lines cannot be changed, since its prices are in it. Delete the lines first.",
+      ),
+  ],
+  [
+    /^the currency of an invoice with lines cannot be changed/,
+    () =>
+      t(
+        "The currency of an invoice with lines cannot be changed, since its prices are in it. Delete the lines first.",
+      ),
+  ],
+  // Moving a task with approved time that is not billed (time_billing).
+  [
+    /^this task has (\S+) h of approved time that is not billed;/,
+    (m) =>
+      t(
+        "This task has {hours} h of approved time that is not billed yet. Only someone who may approve time can move it to another project.",
+        { hours: m[1]! },
+      ),
+  ],
+  // An order is billed once (invoicing).
+  [
+    /^the order is still billed by invoice (.+?); credit it before cancelling the order/,
+    (m) =>
+      t("The order is still billed by invoice {numbers}. Credit it before cancelling the order.", {
+        numbers: m[1]!,
+      }),
+  ],
+  [
+    /^the order is still billed by invoice (.+?); credit it before confirming the order again/,
+    (m) =>
+      t(
+        "The order is still billed by invoice {numbers}. Credit it before confirming the order again.",
+        { numbers: m[1]! },
+      ),
+  ],
+  [
+    /^the order still has a draft invoice/,
+    () => t("The order still has a draft invoice. Cancel it before confirming the order again."),
+  ],
+  [
+    /^the order of this invoice is cancelled/,
+    () => t("The order of this invoice is cancelled, so it is not posted. Cancel the invoice."),
+  ],
+  [
+    /^cancelling this order cancels its draft invoice/,
+    () =>
+      t("Cancelling this order cancels its draft invoice too, so it needs access to Invoicing."),
+  ],
+  // Credit notes, their entries and the entries they take back (invoice_credit).
+  [
+    /^the lines of a credit note follow the invoice it credits/,
+    () =>
+      t(
+        "The lines of a credit note follow the invoice it credits. To change them, cancel the note and credit the invoice again.",
+      ),
+  ],
+  [
+    /^a credit note keeps the customer, currency and order/,
+    () => t("A credit note keeps the customer, currency and order of the invoice it credits."),
+  ],
+  [
+    /^the credit note no longer matches invoice (\S+); cancel it/,
+    (m) =>
+      t(
+        "The credit note no longer matches invoice {number}. Cancel it and credit the invoice again.",
+        {
+          number: m[1]!,
+        },
+      ),
+  ],
+  [
+    /^the entry of this credit note was cancelled or is gone/,
+    () =>
+      t(
+        "The entry of this credit note is cancelled or gone. Cancel the note and credit the invoice again.",
+      ),
+  ],
+  [
+    /^the entry of this credit note is posted; reverse it/,
+    () =>
+      t("The entry of this credit note is posted. Reverse it and post the opposite entry first."),
+  ],
+  [
+    /^cancel the credit note instead/,
+    () => t("Cancel the credit note instead of deleting it. That cancels its draft entry too."),
+  ],
+  [
+    /^the time invoice (\S+) billed is billed again on invoice (\S+);/,
+    (m) =>
+      t(
+        "The time that invoice {number} billed is billed again on invoice {other}. Cancel that invoice first.",
+        { number: m[1]!, other: m[2]! },
+      ),
+  ],
+  [
+    /^this entry takes back invoice (\S+) for a credit note that is not posted/,
+    (m) =>
+      t("This entry takes back invoice {number}. Post the credit note first.", { number: m[1]! }),
+  ],
+  [
+    /^the credit note of this entry was cancelled or is gone/,
+    () => t("The credit note of this entry is cancelled or gone. Cancel this entry instead."),
+  ],
+  [
+    /^credit note (\S+) does not match invoice (\S+), so its entry is not posted/,
+    (m) =>
+      t(
+        "Credit note {note} does not match invoice {number}, so its entry is not posted. Correct the books with an entry of your own.",
+        { note: m[1]!, number: m[2]! },
+      ),
+  ],
+  [
+    /^the sale of invoice (\S+) is not in the books any more/,
+    (m) =>
+      t("Invoice {number} is not in the books any more. Cancel this entry instead.", {
+        number: m[1]!,
+      }),
+  ],
+  [
+    /^post the entry of invoice (\S+) first/,
+    (m) => t("Post the entry of invoice {number} first.", { number: m[1]! }),
+  ],
+  [
+    /^this entry does not take back the entry of invoice (\S+):/,
+    (m) =>
+      t(
+        "This entry does not take back the entry of invoice {number}: its debit and credit totals differ.",
+        { number: m[1]! },
+      ),
+  ],
+  [
+    /^credit note (\S+) takes this entry back already/,
+    (m) =>
+      t(
+        "Credit note {number} takes this entry back already, so it is neither reversed nor cancelled.",
+        {
+          number: m[1]!,
+        },
+      ),
+  ],
+  [
+    /^a draft credit note takes this entry back already/,
+    () => t("A draft credit note takes this entry back already. Cancel the note first."),
+  ],
+  [
+    /^this is the entry of credit note (\S+); it cannot be cancelled/,
+    (m) =>
+      t("This is the entry of credit note {number}. It stays while the note stands.", {
+        number: m[1]!,
+      }),
+  ],
   // Bill time (time_billing.create_invoice) by a person without its groups: words, not group ids.
   [
     /^billing time needs the \S+ and \S+ groups/,
@@ -347,6 +611,21 @@ const GUARD_RULES: Rule[] = [
   [
     /^no approved, billable, unbilled time entries of this project in the period$/,
     () => t("There is no approved, billable time to bill in this period."),
+  ],
+  [
+    /^(\d+) billable time entries of this project in the period are not approved;/,
+    (m) =>
+      t(
+        "{count, plural, one {# billable time entry in this period is not approved. Approve it or take Billable off it.} other {# billable time entries in this period are not approved. Approve them or take Billable off them.}}",
+        { count: Number(m[1]) },
+      ),
+  ],
+  [
+    /^time entry \S+ has no positive minutes;/,
+    () =>
+      t(
+        "A time entry in this period has less than no time. Correct it or take Billable off it first.",
+      ),
   ],
 ];
 

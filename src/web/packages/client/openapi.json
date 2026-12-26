@@ -1077,8 +1077,20 @@
       "invoice": {
         "description": "A customer invoice; no action takes a posted invoice back to draft or cancels it",
         "properties": {
+          "credit_of": {
+            "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+            "type": "string"
+          },
           "currency": {
             "description": "ISO 4217 currency code",
+            "type": "string"
+          },
+          "customer_name": {
+            "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+            "type": "string"
+          },
+          "customer_tax_id": {
+            "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
             "type": "string"
           },
           "due_date": {
@@ -1087,7 +1099,7 @@
             "type": "string"
           },
           "issue_date": {
-            "description": "Date the invoice is issued (YYYY-MM-DD)",
+            "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
             "format": "date",
             "type": "string"
           },
@@ -2478,6 +2490,11 @@
       "sale_order": {
         "description": "A quotation or confirmed order for a customer",
         "properties": {
+          "confirmed_on": {
+            "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+            "format": "date",
+            "type": "string"
+          },
           "currency": {
             "description": "ISO 4217 currency code",
             "type": "string"
@@ -2493,6 +2510,11 @@
           },
           "party_id": {
             "description": "Customer party id",
+            "type": "string"
+          },
+          "quote_date": {
+            "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+            "format": "date",
             "type": "string"
           },
           "state": {
@@ -6814,7 +6836,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. Refused when the move is posted (reverse it), the line is reconciled or the move is in a closed period. dry_run writes nothing; an agent may only dry-run",
+        "summary": "Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. A move that was reversed and whose opposite entry is posted stays as it is. Refused when the move is posted (reverse it and post the opposite entry first), the line is reconciled or a draft move is in a closed period. dry_run writes nothing; an agent may only dry-run",
         "tags": [
           "bank_matching"
         ]
@@ -17439,8 +17461,22 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "credit_of": {
+                          "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_name": {
+                          "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_tax_id": {
+                          "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                           "maxLength": 2048,
                           "type": "string"
                         },
@@ -17450,7 +17486,7 @@
                           "type": "string"
                         },
                         "issue_date": {
-                          "description": "Date the invoice is issued (YYYY-MM-DD)",
+                          "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                           "format": "date",
                           "type": "string"
                         },
@@ -17924,8 +17960,22 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "credit_of": {
+                          "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_name": {
+                          "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
+                        "customer_tax_id": {
+                          "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                           "maxLength": 2048,
                           "type": "string"
                         },
@@ -17938,7 +17988,7 @@
                           "type": "string"
                         },
                         "issue_date": {
-                          "description": "Date the invoice is issued (YYYY-MM-DD)",
+                          "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                           "format": "date",
                           "type": "string"
                         },
@@ -18294,8 +18344,22 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "credit_of": {
+                    "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_name": {
+                    "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_tax_id": {
+                    "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -18305,7 +18369,7 @@
                     "type": "string"
                   },
                   "issue_date": {
-                    "description": "Date the invoice is issued (YYYY-MM-DD)",
+                    "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                     "format": "date",
                     "type": "string"
                   },
@@ -19270,8 +19334,22 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "credit_of": {
+                    "description": "On a credit invoice: the invoice it credits, set when the credit is made",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_name": {
+                    "description": "The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
+                  "customer_tax_id": {
+                    "description": "The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all)",
                     "maxLength": 2048,
                     "type": "string"
                   },
@@ -19284,7 +19362,7 @@
                     "type": "string"
                   },
                   "issue_date": {
-                    "description": "Date the invoice is issued (YYYY-MM-DD)",
+                    "description": "Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty",
                     "format": "date",
                     "type": "string"
                   },
@@ -47042,6 +47120,11 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "confirmed_on": {
+                          "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                          "format": "date",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
                           "maxLength": 2048,
@@ -47053,6 +47136,11 @@
                         },
                         "party_id": {
                           "description": "Customer party id",
+                          "type": "string"
+                        },
+                        "quote_date": {
+                          "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                          "format": "date",
                           "type": "string"
                         },
                         "state": {
@@ -47507,6 +47595,11 @@
                   "rows": {
                     "items": {
                       "properties": {
+                        "confirmed_on": {
+                          "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                          "format": "date",
+                          "type": "string"
+                        },
                         "currency": {
                           "description": "ISO 4217 currency code",
                           "maxLength": 2048,
@@ -47521,6 +47614,11 @@
                         },
                         "party_id": {
                           "description": "Customer party id",
+                          "type": "string"
+                        },
+                        "quote_date": {
+                          "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                          "format": "date",
                           "type": "string"
                         },
                         "state": {
@@ -47981,6 +48079,11 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "confirmed_on": {
+                    "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                    "format": "date",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
                     "maxLength": 2048,
@@ -47992,6 +48095,11 @@
                   },
                   "party_id": {
                     "description": "Customer party id",
+                    "type": "string"
+                  },
+                  "quote_date": {
+                    "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                    "format": "date",
                     "type": "string"
                   },
                   "state": {
@@ -48936,6 +49044,11 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "confirmed_on": {
+                    "description": "Date the order was confirmed (YYYY-MM-DD), printed on the confirmation",
+                    "format": "date",
+                    "type": "string"
+                  },
                   "currency": {
                     "description": "ISO 4217 currency code",
                     "maxLength": 2048,
@@ -48950,6 +49063,11 @@
                   },
                   "party_id": {
                     "description": "Customer party id",
+                    "type": "string"
+                  },
+                  "quote_date": {
+                    "description": "Date of the quotation (YYYY-MM-DD), printed on it; today unless given",
+                    "format": "date",
                     "type": "string"
                   },
                   "state": {
@@ -55120,7 +55238,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Build a SIE 4 file of the posted moves of one year (give year). Returns content_base64 (CP437 bytes), filename, sha256 and counts",
+        "summary": "Build a SIE 4 file of the posted moves of one fiscal year (give year, and start_on when several years start in it). Returns content_base64 (CP437 bytes), filename, sha256 and counts",
         "tags": [
           "sie_exchange"
         ]
@@ -60003,7 +60121,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft or when a code or box is missing. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft",
+        "summary": "Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft, when its days are no period, or when an amount cannot be placed in a box. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft",
         "tags": [
           "vat_computation"
         ]

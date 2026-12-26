@@ -147,7 +147,7 @@ closed = "Clôturé"
 [labels.fr.model.accounting_fiscal_year.action.close]
 label = "Clôturer"
 description = "Clôture l’exercice : plus aucune écriture n’y sera validée (approbateur uniquement)"
-confirm = "Clôturer cet exercice ? Il ne pourra plus être modifié tant qu’il n’est pas rouvert."
+confirm = "Clôturer cet exercice ? Les écritures datées dans cet exercice ne pourront plus être comptabilisées ni modifiées tant qu’il n’est pas rouvert."
 done = "Exercice clôturé"
 
 [labels.fr.model.accounting_fiscal_year.action.reopen]
@@ -300,6 +300,68 @@ description = "Taxe portée par la ligne, le cas échéant"
 label = "Date d’échéance"
 description = "Date d’échéance des lignes clients et fournisseurs (AAAA-MM-JJ)"
 
+[labels.fr.model.accounting_move_line.field.entry_state]
+label = "Statut de l’écriture"
+description = "Statut de l’écriture de la ligne, tenu avec l’écriture : brouillon, validée, annulée, extournée"
+
+[labels.fr.model.accounting_move_line.field.entry_state.options]
+draft = "Brouillon"
+posted = "Validée"
+cancelled = "Annulée"
+reversed = "Extournée"
+
+[labels.fr.model.accounting_move_line.field.account_type]
+label = "Type de compte"
+description = "Type du compte de la ligne, tenu avec le compte"
+
+[labels.fr.model.accounting_move_line.field.account_reconcile]
+label = "Compte lettrable"
+description = "Indique si le compte de la ligne est lettré, tenu avec le compte"
+
+[labels.fr.model.accounting_move_line.field.settles_line_id]
+label = "Solde le poste"
+description = "Le poste que cette ligne paie ou annule : renseigné sur la contrepartie d’un paiement bancaire, d’un avoir et d’une extourne"
+
+[labels.fr.model.accounting_move_line.field.ledger_debit]
+label = "Débit au grand livre"
+description = "Montant au débit quand l’écriture est validée ou extournée, donc au grand livre ; sinon 0"
+
+[labels.fr.model.accounting_move_line.field.ledger_credit]
+label = "Crédit au grand livre"
+description = "Montant au crédit quand l’écriture est validée ou extournée, donc au grand livre ; sinon 0"
+
+[labels.fr.model.accounting_move_line.field.credited_by_line_id]
+label = "Annulé par l’avoir"
+description = "La ligne de l’écriture d’un avoir qui annule cette ligne"
+
+[labels.fr.model.accounting_move_line.field.credited_state]
+label = "Statut de l’avoir"
+description = "Statut de l’écriture qui annule cette ligne, tenu avec cette écriture : brouillon, validée, annulée, extournée"
+
+[labels.fr.model.accounting_move_line.field.credited_state.options]
+draft = "Brouillon"
+posted = "Validée"
+cancelled = "Annulée"
+reversed = "Extournée"
+
+[labels.fr.model.accounting_move_line.field.account_type.options]
+asset_receivable = "Créances clients"
+asset_cash = "Trésorerie"
+asset_current = "Actif circulant"
+asset_fixed = "Immobilisations"
+liability_payable = "Dettes fournisseurs"
+liability_current = "Passif courant"
+liability_non_current = "Passif non courant"
+equity = "Capitaux propres"
+income = "Produits"
+income_other = "Autres produits"
+expense = "Charges"
+expense_direct_cost = "Coût des ventes"
+
+[labels.fr.model.accounting_move_line.field.keeps_open_items]
+label = "Tient des postes ouverts"
+description = "Indique si le compte de la ligne tient des postes ouverts : un compte client, fournisseur ou lettré"
+
 [labels.fr.model.accounting_bank_statement_line]
 name = "Transaction bancaire"
 plural = "Transactions bancaires"
@@ -362,7 +424,7 @@ done = "Rapprochement validé"
 
 [labels.fr.model.accounting_bank_statement_line.action.unmatch]
 label = "Annuler le rapprochement"
-description = "Annule un rapprochement erroné ; le poste que la transaction réglait est de nouveau ouvert"
+description = "Annule un rapprochement fait à la main ; une transaction comptabilisée se retire avec « Annuler la comptabilisation »"
 confirm = "Annuler ce rapprochement ?"
 done = "Rapprochement annulé"
 
@@ -403,7 +465,7 @@ message = "Une autre période couvre déjà certains de ces jours : commencez c
 
 [labels.fr.model.accounting_move_line.field.settled]
 label = "Réglée"
-description = "Indique si une transaction bancaire règle ce poste client ou fournisseur (son settles_line_id le désigne) ; calculé, donc affiché aussi sur une ligne validée"
+description = "Indique que plus rien n’est ouvert sur la ligne : elle est réglée ou annulée, règle ou annule elle-même un autre poste, son écriture est annulée ou extournée, ou son compte ne tient pas de postes ouverts"
 
 [labels.fr.model.accounting_account.filter.reconcilable]
 label = "Lettrables"

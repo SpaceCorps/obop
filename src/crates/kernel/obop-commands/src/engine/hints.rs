@@ -5,6 +5,8 @@
 //!
 //! - A default or a `fill_from` applies only to a field the write leaves out (a value the caller
 //!   sends, `null` included, is the caller's).
+//! - A price is not copied as the same number into a record of another currency (D122): the
+//!   caller gives it. The record says its currency by `currency_from` or a `currency` field.
 //! - `fill_from` copies a value only when the caller could read it in clear: the field's group,
 //!   the record's visibility and the masking of its data class (D40). Otherwise the field stays
 //!   empty, exactly as if the source were empty, so the answer is no oracle for what it holds.
@@ -26,7 +28,7 @@ use super::{Actor, Engine, civil};
 use crate::errors::{code, coded};
 use obop_masking::{PrincipalKind, mode_for};
 use obop_registry::ui::{CmpOp, DefaultLit, DefaultSpec, Filter, FilterValue, open_state_field};
-use obop_registry::{CommandDef, FieldDef, ModelDef};
+use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef};
 use obop_storage::Fields;
 use obop_types::{DataClass, MaskMode};
 use serde_json::Value as J;
@@ -106,19 +108,51 @@ pub(crate) fn fill_in(cx: &FillCtx<'_>, def: &ModelDef, f: &mut Fields) -> R<()>
     for (k, v) in defaults {
         f.insert(k.to_string(), v);
     }
-    for fd in &def.fields {
-        let Some(h) = &fd.hints else { continue };
-        let Some(p) = &h.fill_from else { continue };
-        let Some(via) = &p.via else { continue };
-        if f.contains_key(fd.name) || is_unset(f.get(via.as_str())) {
-            continue;
-        }
-        let owner = def.access.as_ref().and_then(|a| a.own) == Some(fd.name);
-        if let Some(v) = copied(cx, def, via, &p.field, f, owner)? {
-            f.insert(fd.name.to_string(), v);
+    // Money comes last: the currency it is compared with may itself be filled.
+    for money in [false, true] {
+        for fd in &def.fields {
+            if (fd.kind == FieldKind::Money) != money {
+                continue;
+            }
+            let Some(h) = &fd.hints else { continue };
+            let Some(p) = &h.fill_from else { continue };
+            let Some(via) = &p.via else { continue };
+            if f.contains_key(fd.name) || is_unset(f.get(via.as_str())) {
+                continue;
+            }
+            let owner = def.access.as_ref().and_then(|a| a.own) == Some(fd.name);
+            if let Some(v) = copied(cx, def, via, &p.field, f, owner, Some(fd))? {
+                f.insert(fd.name.to_string(), v);
+            }
         }
     }
     Ok(())
+}
+
+/// The currency of the money field `fd` of the record `f` of `def`: what its `currency_from`
+/// path leads to, else the record's own `currency`, else the instance currency.
+fn money_currency(cx: &FillCtx<'_>, def: &ModelDef, fd: &FieldDef, f: &Fields) -> R<String> {
+    let path = fd
+        .hints
+        .as_ref()
+        .and_then(|h| h.ui.currency_from.as_deref());
+    let text = |r: &Fields, k: &str| r.get(k).and_then(J::as_str).map(str::to_string);
+    let value = match path.and_then(|p| p.split_once('.')) {
+        None => text(f, path.unwrap_or("currency")),
+        Some((via, of)) => {
+            let to = def.fields.iter().find(|x| x.name == via);
+            match (
+                to.and_then(|x| x.kind.target()),
+                f.get(via).and_then(J::as_str),
+            ) {
+                (Some(to), Some(id)) => cx.reads.get(to, id)?.and_then(|r| text(&r, of)),
+                _ => None,
+            }
+        }
+    };
+    Ok(value
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| cx.eng.currency_in(cx.reads)))
 }
 
 /// The owner (the model's `access.own` field) that its `fill_from` gives again when an update
@@ -153,7 +187,7 @@ pub(crate) fn refill_owner(
     let copied = if is_unset(after.get(via.as_str())) {
         None
     } else {
-        copied(cx, def, via, &p.field, after, true)?
+        copied(cx, def, via, &p.field, after, true, None)?
     };
     let v = copied.or_else(|| (!cx.actor.id.is_empty()).then(|| J::from(cx.actor.id.clone())));
     Ok(v.map(|v| (own.to_string(), v)))
@@ -236,7 +270,7 @@ fn default_value(cx: &FillCtx<'_>, fd: &FieldDef, d: &DefaultSpec) -> R<Option<J
         DefaultSpec::Literal(DefaultLit::Bool(b)) => Some(J::from(*b)),
         DefaultSpec::Today(n) => Some(J::from(add_days(cx.today, *n))),
         DefaultSpec::User => (!cx.actor.id.is_empty()).then(|| J::from(cx.actor.id.clone())),
-        DefaultSpec::InstanceCurrency => Some(J::from(cx.eng.currency())),
+        DefaultSpec::InstanceCurrency => Some(J::from(cx.eng.currency_in(cx.reads))),
         DefaultSpec::Open(m) => {
             let Some(target) = (cx.look)(m) else {
                 return Ok(None);
@@ -271,6 +305,7 @@ fn copied(
     field: &str,
     f: &Fields,
     owner: bool,
+    into: Option<&FieldDef>,
 ) -> R<Option<J>> {
     let Some(to) = def
         .fields
@@ -309,6 +344,30 @@ fn copied(
         Computer::new(cx.reads, cx.look, false)
             .for_reader(cx.eng, cx.actor)
             .fill(&target, id, &mut rec);
+    }
+    // A record that says nothing of a currency of its own is filled as before: there is nothing
+    // to compare with.
+    let says_currency = |x: &FieldDef| {
+        x.hints
+            .as_ref()
+            .is_some_and(|h| h.ui.currency_from.is_some())
+            || def.fields.iter().any(|c| c.name == "currency")
+    };
+    if let Some(into) = into.filter(|x| x.kind == FieldKind::Money && says_currency(x))
+        && src.kind == FieldKind::Money
+        && rec.get(field).is_some_and(|v| !v.is_null())
+    {
+        let from = money_currency(cx, &target, src, &rec)?;
+        let to = money_currency(cx, def, into, f)?;
+        if from != to {
+            if into.required {
+                return Err(format!(
+                    "{}.{}: the price to copy is in {from} and this record is in {to}; give the price in {to} (nothing was written)",
+                    def.name, into.name
+                ));
+            }
+            return Ok(None);
+        }
     }
     Ok(rec.get(field).filter(|v| !v.is_null()).cloned())
 }
@@ -468,6 +527,18 @@ pub(crate) fn check_ref_filters(
     after: &Fields,
     changed: Option<&Fields>,
 ) -> R<()> {
+    check_ref_filters_but(cx, def, after, changed, &[])
+}
+
+/// As [`check_ref_filters`], but a reference in `kept`, as `(model, id)`, is not held to its
+/// filter (`Dispatcher::create_copy_checked`).
+pub(crate) fn check_ref_filters_but(
+    cx: &FillCtx<'_>,
+    def: &ModelDef,
+    after: &Fields,
+    changed: Option<&Fields>,
+    kept: &[(&str, &str)],
+) -> R<()> {
     for fd in &def.fields {
         let Some(rf) = fd.hints.as_ref().and_then(|h| h.ref_filter.as_ref()) else {
             continue;
@@ -485,6 +556,9 @@ pub(crate) fn check_ref_filters(
             continue;
         }
         let Some(to) = fd.kind.target() else { continue };
+        if kept.iter().any(|(m, i)| *m == to && *i == id.as_str()) {
+            continue;
+        }
         let Some(target) = (cx.look)(to) else {
             continue;
         };
