@@ -13,7 +13,7 @@ ZUGFeRD / Factur-X samples (for example those of the Mustang project) are PDFs w
 
 ## What the official samples prove
 
-Every official file is read, except three CEN CII examples that declare ZUGFeRD 1.0 COMFORT (`urn:ferd:CrossIndustryDocument:invoice:1p0:comfort`), which is not EN 16931; the test lists them with that reason. Each file that is read must keep the syntax of its set and satisfy BR-CO-10, BR-CO-13, BR-CO-15 and BR-CO-16 on the record the reader returns. BR-CO-16 is not checked for the XRechnung extension, which adds third-party payments (BG-DEX-09) to the amount due.
+Every official file is read, except three CEN CII examples that declare ZUGFeRD 1.0 COMFORT (`urn:ferd:CrossIndustryDocument:invoice:1p0:comfort`), which is not EN 16931; the test lists them with that reason. Each file that is read must keep the syntax of its set and satisfy BR-CO-10, BR-CO-13, BR-CO-15 and BR-CO-16 on the record the reader returns. For the XRechnung extension BR-DEX-09 takes the place of BR-CO-16: it adds the third-party payments (BT-DEX-002) to the amount due.
 
 ## The fetched sets
 

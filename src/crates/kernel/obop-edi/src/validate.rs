@@ -7,23 +7,25 @@
 //! XML itself (schema, code lists) and the duplicate check are separate steps
 //! (singhabhiav-21/obop#7).
 //!
-//! Rules checked so far: BR-CO-10, BR-CO-13, BR-CO-15, BR-CO-25.
+//! [`rules`] lists the rules checked so far. BR-DEX-10 and BR-DEX-12 (XRechnung extension) need
+//! the identifier and description of a third-party payment, which are not read yet.
 //!
 //! A rule that compares an amount of the invoice with a sum rounds the sum to two decimals
 //! first and leaves the amount given as it is, like CEN's validation artefacts
-//! (`round(sum * 100) div 100`). CEN's UBL and CII files differ in a few cases, which the rules
-//! below do not tell apart yet; each rule says where.
+//! (`round(sum * 100) div 100`). CEN's UBL and CII files differ in a few cases; each rule
+//! follows the file of the invoice's syntax and says where they differ.
 //!
 //! A rule is never skipped. When its amounts are too large or too precise to compute with (a
 //! `Decimal` holds 38 digits, and the reader accepts amounts that long), the rule is reported as
 //! a fatal finding that says so.
 
-use crate::model::EInvoice;
+use crate::model::{EInvoice, Syntax};
 use obop_values::{Decimal, Round};
 use std::fmt;
 
 /// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
-/// refused. Warnings (BR-CO-25, some Peppol rules, a very large file) are shown but do not
+/// refused. Warnings (BR-CO-25, BR-CO-15 when a CII file did not add its VAT, BR-CO-16 in a CII
+/// file of the XRechnung extension, some Peppol rules, a very large file) are shown but do not
 /// refuse it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
@@ -71,13 +73,41 @@ impl fmt::Display for Finding {
     }
 }
 
+/// One check: it adds a finding for each rule of its own that the invoice breaks.
+type Check = fn(&EInvoice, &mut Vec<Finding>);
+
+/// Every check with the rules it can report, in the order they run. A new rule is added here and
+/// nowhere else: [`validate`] runs this table and [`rules`] lists it.
+const CHECKS: &[(&[&str], Check)] = &[
+    (&["BR-CO-10"], br_co_10),
+    (&["BR-CO-13"], br_co_13),
+    (&["BR-CO-15"], br_co_15),
+    (&["BR-CO-16", "BR-DEX-09"], amount_due),
+    (
+        &["BR-DEX-11", "BR-DEX-13", "BR-DEX-14"],
+        third_party_payments,
+    ),
+    (&["BR-CO-25"], br_co_25),
+];
+
+/// The rules that [`validate`] checks, in the order they run. BR-DEX rules apply only to a UBL
+/// file of the XRechnung extension. The list grows with each rule added; a rule that is not in it
+/// is not checked.
+pub fn rules() -> impl Iterator<Item = &'static str> {
+    CHECKS.iter().flat_map(|(rules, _)| rules.iter().copied())
+}
+
 /// Every rule `invoice` breaks, in the order of the rules; empty when it breaks none.
 pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
     let mut out = Vec::new();
-    br_co_10(invoice, &mut out);
-    br_co_13(invoice, &mut out);
-    br_co_15(invoice, &mut out);
-    br_co_25(invoice, &mut out);
+    for (rules, check) in CHECKS {
+        let before = out.len();
+        check(invoice, &mut out);
+        debug_assert!(
+            out[before..].iter().all(|f| rules.contains(&f.rule)),
+            "a check reported a rule that CHECKS does not list for it"
+        );
+    }
     out
 }
 
@@ -164,23 +194,21 @@ fn br_co_10(inv: &EInvoice, out: &mut Vec<Finding>) {
 /// allowances (BT-107) + document charges (BT-108), the sum rounded to two decimals. A missing
 /// BT-107 or BT-108 counts as zero.
 ///
-/// With neither BT-107 nor BT-108, CEN's UBL rule compares BT-109 with BT-106 as written and its
-/// CII rule rounds BT-106 first. This rule does not look at `EInvoice::format` yet and accepts
-/// either in both syntaxes, so it is more lenient than CEN when BT-106 has more than two decimals.
+/// With neither BT-107 nor BT-108, CEN's UBL rule compares BT-109 with BT-106 as written, and its
+/// CII rule rounds BT-106 first.
 fn br_co_13(inv: &EInvoice, out: &mut Vec<Finding>) {
     let t = &inv.totals;
     let given = t.without_vat;
     let bare = t.allowance_total.is_none() && t.charge_total.is_none();
-    if bare && t.line_net_total.compare(given).is_eq() {
-        return; // equal as written: nothing to compute
-    }
+    let as_written = inv.format.syntax() == Syntax::Ubl || t.line_net_total.scale() <= 2;
+    let computed = if bare && as_written {
+        Some(t.line_net_total) // nothing to add or round, so nothing can overflow
+    } else {
+        sub(t.line_net_total, t.allowance_total)
+            .and_then(|d| add(d, t.charge_total))
+            .and_then(round2)
+    };
     let (allowances, charges) = (or_zero(t.allowance_total), or_zero(t.charge_total));
-    let computed = t
-        .line_net_total
-        .checked_sub(allowances)
-        .and_then(|d| d.checked_add(charges))
-        .ok()
-        .and_then(round2);
     let terms = ["BT-109", "BT-106", "BT-107", "BT-108"];
     compare(out, "BR-CO-13", &terms, given, computed, |computed| {
         format!(
@@ -191,25 +219,206 @@ fn br_co_13(inv: &EInvoice, out: &mut Vec<Finding>) {
 }
 
 /// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110), the sum
-/// rounded to two decimals. A missing BT-110 counts as zero. Values are compared, not their
-/// written scale.
+/// rounded to two decimals. Values are compared, not their written scale. The invoice has exactly
+/// one VAT total in its currency (BT-5): BT-110, and a second one when BT-6 equals BT-5.
 ///
-/// This rule does not look at `EInvoice::format` yet, and differs from CEN's files in two cases.
-/// CEN's UBL rule needs exactly one VAT total in the invoice currency, so it refuses a missing
-/// BT-110, which passes here. CEN's CII rule also accepts BT-112 = BT-109 whatever BT-110 is,
-/// which is refused here when BT-110 is not zero.
+/// CEN's CII rule also holds when BT-112 equals BT-109 as written, whatever the VAT totals are.
+/// When there is VAT to add, obop then gives a warning that CEN does not give.
 fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
     let t = &inv.totals;
     let given = t.with_vat;
     let vat = or_zero(t.vat_total);
-    let computed = t.without_vat.checked_add(vat).ok().and_then(round2);
+    let cii = inv.format.syntax() == Syntax::Cii;
+    let same_totals = cii && given.compare(t.without_vat).is_eq();
+    if same_totals && vat.compare(Decimal::zero(2)).is_eq() {
+        return;
+    }
+
+    let two = t.vat_total_accounting.is_some()
+        && inv.vat_accounting_currency.as_ref() == Some(&inv.currency);
+    let wrong_count = if two {
+        Some("are two VAT totals")
+    } else if t.vat_total.is_none() && !cii {
+        Some("is no VAT total")
+    } else {
+        None
+    };
+    if let Some(count) = wrong_count.filter(|_| !same_totals) {
+        out.push(Finding {
+            rule: "BR-CO-15",
+            severity: Severity::Fatal,
+            message: format!("there {count} in the invoice currency {}", inv.currency),
+            amounts: None,
+            terms: vec!["BT-110", "BT-5"],
+        });
+        return;
+    }
+
+    let computed = match t.vat_total {
+        Some(vat) => add(t.without_vat, Some(vat)).and_then(round2),
+        None => Some(t.without_vat), // CII only, compared as written
+    };
     let terms = ["BT-112", "BT-109", "BT-110"];
+    let before = out.len();
     compare(out, "BR-CO-15", &terms, given, computed, |computed| {
         format!(
             "total with VAT is {given} but net {} + VAT {vat} = {computed}",
             t.without_vat
         )
     });
+    if same_totals {
+        for finding in &mut out[before..] {
+            finding.severity = Severity::Warning;
+        }
+    }
+}
+
+/// `a - b` or `a + b`, where a missing `b` leaves `a` as it is, without arithmetic that could
+/// overflow. `None` when the result does not fit.
+fn sub(a: Decimal, b: Option<Decimal>) -> Option<Decimal> {
+    b.map_or(Some(a), |b| a.checked_sub(b).ok())
+}
+
+fn add(a: Decimal, b: Option<Decimal>) -> Option<Decimal> {
+    b.map_or(Some(a), |b| a.checked_add(b).ok())
+}
+
+/// The amount due (BT-115), by one of two rules.
+///
+/// BR-CO-16: BT-115 = total with VAT (BT-112) - paid amount (BT-113) + rounding amount (BT-114).
+/// CEN's CII rule compares the amounts exactly. Its UBL rule rounds to two decimals, but only
+/// where BT-113 or BT-114 is given, and with BT-114 it compares BT-115 - BT-114 with the rest.
+///
+/// BR-DEX-09 (KoSIT) takes its place in a UBL file of the XRechnung extension: third-party
+/// payments (BT-DEX-002) are added, and both sides are always rounded.
+///
+/// In a CII file of that extension a mismatch is a warning. KoSIT defines no third-party payments
+/// for CII, so the reader cannot see whether the difference is one; the user has to say. This is
+/// more lenient than the official rules on purpose: BR-CO-16 is fatal in CEN's CII file, and
+/// KoSIT replaces it only for UBL.
+fn amount_due(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let t = &inv.totals;
+    let given = t.due_payable;
+    let ubl = inv.format.syntax() == Syntax::Ubl;
+    let extension = inv.is_xrechnung_extension();
+    let dex_09 = ubl && extension;
+    let third_party = if dex_09 {
+        t.third_party_payments
+            .iter()
+            .filter_map(|p| p.amount)
+            .try_fold(Decimal::zero(2), |sum, amount| sum.checked_add(amount).ok())
+    } else {
+        None
+    };
+
+    // Both rules say BT-115 - BT-114 = BT-112 - BT-113 (+ payments). They differ in which side is
+    // rounded.
+    let round_if = |on: bool, x: Option<Decimal>| if on { x.and_then(round2) } else { x };
+    let mut net = sub(t.with_vat, t.prepaid);
+    if dex_09 {
+        net = net.zip(third_party).and_then(|(n, s)| add(n, Some(s)));
+    }
+    let net = round_if(dex_09 || (ubl && t.prepaid.is_some()), net);
+    let due = round_if(
+        dex_09 || (ubl && t.rounding.is_some()),
+        sub(given, t.rounding),
+    );
+    let holds = net.zip(due).map(|(n, d)| n.compare(d).is_eq());
+    let computed = net.and_then(|n| add(n, t.rounding));
+    if holds == Some(true) {
+        return;
+    }
+
+    let mut rule = "BR-CO-16";
+    let mut terms = vec!["BT-115", "BT-112", "BT-113", "BT-114"];
+    if dex_09 {
+        rule = "BR-DEX-09";
+        terms.push("BT-DEX-002");
+    }
+    let mut finding = Finding {
+        rule,
+        severity: Severity::Fatal,
+        message: UNCHECKED.to_owned(),
+        amounts: None,
+        terms,
+    };
+    if let (Some(_), Some(computed)) = (holds, computed) {
+        let (paid, rounding) = (or_zero(t.prepaid), or_zero(t.rounding));
+        let third_party =
+            third_party.map_or(String::new(), |s| format!(" + third-party payments {s}"));
+        finding.message = format!(
+            "amount due is {given} but total with VAT {} - paid {paid} + rounding {rounding}{third_party} = {computed}",
+            t.with_vat
+        );
+        finding.amounts = Some(Amounts {
+            term: "BT-115",
+            given,
+            computed,
+        });
+        if computed.compare(given).is_eq() {
+            // CEN's UBL rule with a rounding amount only: the side it rounds can never equal a
+            // total with VAT of more than two decimals.
+            finding.message = format!(
+                "amount due {given} cannot be matched: total with VAT {} has more than two decimals",
+                t.with_vat
+            );
+            finding.amounts = None;
+        }
+        if extension && !ubl {
+            finding.severity = Severity::Warning;
+            finding.message.push_str(
+                "; this invoice uses the XRechnung extension, so check whether it collects a \
+                 payment for another company",
+            );
+        }
+    }
+    out.push(finding);
+}
+
+/// BR-DEX-11, BR-DEX-13 and BR-DEX-14 (KoSIT, XRechnung extension): each third-party payment has an
+/// amount (BT-DEX-002), of at most two decimals as written, in the invoice currency (BT-5). The
+/// amount due adds up the amounts that are there, so without these rules a payment that cannot
+/// count would go unnoticed. KoSIT checks these three for an invoice only; here a credit note with
+/// such a payment is checked too.
+fn third_party_payments(inv: &EInvoice, out: &mut Vec<Finding>) {
+    for (i, payment) in inv.totals.third_party_payments.iter().enumerate() {
+        let n = i + 1;
+        let mut fatal = |rule, message, terms| {
+            out.push(Finding {
+                rule,
+                severity: Severity::Fatal,
+                message,
+                amounts: None,
+                terms,
+            });
+        };
+        match payment.amount {
+            None => fatal(
+                "BR-DEX-11",
+                format!("third-party payment {n} has no amount"),
+                vec!["BT-DEX-002"],
+            ),
+            Some(amount) if amount.scale() > 2 => fatal(
+                "BR-DEX-13",
+                format!("third-party payment {n} is {amount}, with more than two decimals"),
+                vec!["BT-DEX-002"],
+            ),
+            Some(_) => {}
+        }
+        let currency = match payment.currency.as_deref() {
+            Some(currency) if currency == inv.currency => continue,
+            Some(currency) => format!(
+                "is in {currency} but the invoice currency is {}",
+                inv.currency
+            ),
+            None => "has no currency".to_owned(),
+        };
+        fatal(
+            "BR-DEX-14",
+            format!("third-party payment {n} {currency}"),
+            vec!["BT-DEX-002", "BT-5"],
+        );
+    }
 }
 
 /// BR-CO-25: when the amount due (BT-115) is positive, a payment due date (BT-9) or payment

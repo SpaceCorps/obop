@@ -147,6 +147,19 @@ use std::sync::Arc;
 
 type Exit = Result<(), ExitCode>;
 
+/// `obop e_document validate FILE`: check an e-invoice file. It opens no database and needs no
+/// token: the file is the caller's own. The exit code is 1 when there are errors.
+fn e_document_validate(file: &str) -> Exit {
+    let bytes = std::fs::read(file).map_err(|e| fail(&format!("cannot read {file}: {e}")))?;
+    let report = obop_finance::e_document::check(&bytes);
+    print!("{report}");
+    if report.ok() {
+        Ok(())
+    } else {
+        Err(ExitCode::FAILURE)
+    }
+}
+
 fn fail(msg: &str) -> ExitCode {
     eprintln!("{msg}");
     ExitCode::FAILURE
@@ -457,6 +470,8 @@ pub fn run(build: Build) -> ExitCode {
                 allow_straight_line: has("--allow-straight-line"),
             },
         ),
+        ["e_document", "validate", file] => e_document_validate(file),
+        ["e_document", ..] => Err(fail("usage: obop e_document validate FILE")),
         ["sie", "export"] => match sie_year {
             Some(year) => sie::export_cli(
                 &opts,

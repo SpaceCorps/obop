@@ -71,6 +71,56 @@ test.describe("lines inside the form", () => {
     );
   });
 
+  for (const [shape, width] of [
+    ["the table", 1400],
+    ["the sheet of a phone", 390],
+  ] as const)
+    test(`a quantity with a decimal comma or point is refused as typed, in ${shape}`, async ({
+      page,
+      signIn,
+      api,
+      uid,
+    }) => {
+      const customer = await api.create("root", "party", { name: uid("Comma customer") });
+      const order = await api.create("root", "sale_order", { party_id: customer.id });
+      const line = await api.create("root", "sale_order_line", {
+        order_id: order.id,
+        description: uid("Half a day"),
+        quantity: 1,
+        unit_price_minor: 50000,
+      });
+      const stored = async () =>
+        (await api.run("root", "sale_order_line.get", { id: line.id })).quantity;
+
+      await page.setViewportSize({ width, height: 900 });
+      await signIn("root", `/sales/sale_order?id=${order.id}&full=1`);
+      const phone = width < 600;
+      if (phone) await page.getByRole("button", { name: "Edit line 1" }).click();
+      const sheet = page.getByRole("dialog", { name: line.description });
+      const box = phone ? sheet.getByLabel("Quantity") : page.getByLabel("Quantity, line 1");
+      // Key by key: `fill` cannot put a comma where the browser would drop it.
+      const save = async (text: string) => {
+        await box.click();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.type(text);
+        await expect(box).toHaveValue(text);
+        if (phone) await sheet.getByRole("button", { name: "Save" }).click();
+        else await page.keyboard.press("Enter");
+      };
+      const refusal = page.locator(".toast").filter({ hasText: "Quantity must be a whole number" });
+
+      for (const text of ["2,5", "2.5"]) {
+        await save(text);
+        // The mark goes with the first key and comes back with the refusal.
+        await expect(box).toHaveAttribute("aria-invalid", "true");
+        await expect(refusal.last()).toBeVisible();
+        await expect(box).toHaveValue(text);
+        expect(await stored()).toBe(1);
+      }
+      await save("3");
+      await expect.poll(stored).toBe(3);
+    });
+
   test("a line is changed and deleted in place, and the total follows", async ({
     page,
     signIn,
@@ -120,4 +170,55 @@ test.describe("lines inside the form", () => {
     await expect(panel.locator(".rec-figures")).toContainText(/1,?500\.00/);
     await expect(lines.locator(".lines-count")).toHaveText("1");
   });
+});
+
+// With the mouse there is no Enter: the line is saved when the focus leaves its row. Up to 64rem
+// wide the record panel is itself a dialog (a sheet), and leaving the row for another part of it
+// must save the line all the same; only a dialog opened from the row keeps it open.
+test.describe("lines picked with the mouse", () => {
+  for (const { width, height, role } of [
+    { width: 1440, height: 900, role: "complementary" },
+    { width: 1024, height: 768, role: "dialog" },
+  ] as const) {
+    test(`at ${width} px, a line picked with the mouse is saved when the focus leaves it`, async ({
+      page,
+      signIn,
+      api,
+      uid,
+    }) => {
+      await page.setViewportSize({ width, height });
+      const customer = await api.create("root", "party", { name: uid("Mouse customer") });
+      const flour = uid("Mouse flour");
+      await api.create("root", "product", { name: flour, list_price_minor: 3450 });
+
+      // Opened as a page (what "New" does), where the lines are a table.
+      await signIn("root", "/sales/sale_order?id=new&full=1");
+      const panel = page.getByRole(role, { name: "Quotation / Order record" });
+      await panel.getByLabel("Customer").click();
+      await page.getByRole("option", { name: customer.name }).click();
+      const lines = linesOf(panel);
+      await lines.getByRole("button", { name: "Add a line" }).click();
+      await expect(lines.locator("table")).toBeVisible();
+      await page.getByRole("option", { name: flour }).click();
+      // An empty part of the form: the focus goes to the panel.
+      await lines.getByRole("heading", { name: "Order lines" }).click();
+
+      await expect(lines.locator(".lines-count")).toHaveText("1");
+      await expect(lines.locator("tfoot")).toContainText("€34.50");
+      const order = (await api.list("root", "sale_order")).find((o) => o.party_id === customer.id);
+      const saved = async () =>
+        (await api.list("root", "sale_order_line")).filter((l) => l.order_id === order.id);
+      expect((await saved()).map((l) => [l.description, l.quantity, l.unit_price_minor])).toEqual([
+        [flour, 1, 3450],
+      ]);
+
+      // A new line nobody typed in goes away when the focus leaves it, and nothing is sent.
+      await lines.getByRole("button", { name: "Add a line" }).click();
+      await expect(page.getByRole("option", { name: flour })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await lines.getByRole("heading", { name: "Order lines" }).click();
+      await expect(lines.locator("tbody tr")).toHaveCount(1);
+      expect(await saved()).toHaveLength(1);
+    });
+  }
 });

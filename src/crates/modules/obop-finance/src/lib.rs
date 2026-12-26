@@ -4,6 +4,7 @@
 
 mod bank_matching;
 mod company_settings;
+pub mod e_document;
 mod expense_policy;
 mod invoice_credit;
 mod invoice_posting;
