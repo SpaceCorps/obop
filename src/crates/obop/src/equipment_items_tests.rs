@@ -416,6 +416,24 @@ fn a_lost_item_that_turns_up_goes_back_to_stock() {
 }
 
 #[test]
+fn the_item_list_has_a_shortcut_to_lost_items() {
+    let module = obop_pkg::Manifest::parse(&package())
+        .unwrap()
+        .to_module()
+        .unwrap();
+    let items = module
+        .models
+        .iter()
+        .find(|m| m.name == "equipment_item")
+        .expect("the item model");
+    let lost = items
+        .ui()
+        .and_then(|ui| ui.filters.iter().find(|f| f.label == "Lost"))
+        .expect("a Lost filter");
+    assert_eq!(lost.filter.source, "state = lost");
+}
+
+#[test]
 fn a_retired_item_cannot_be_assigned() {
     let (app, id, ann) = laptop_and_ann();
     ok(

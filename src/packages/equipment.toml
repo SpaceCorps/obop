@@ -142,6 +142,10 @@ write_group = "equipment.manager"
   label = "In repair"
   where = "state = in_repair"
 
+  [[model.ui.filter]]
+  label = "Lost"
+  where = "state = lost"
+
   [[model.field]]
   name = "number"
   description = "Asset number such as EQ-00042, given by obop when the item is added"
