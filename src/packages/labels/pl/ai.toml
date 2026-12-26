@@ -175,7 +175,7 @@ description = "Czy poziom ustawiła osoba (false: to wartość domyślna)"
 
 [labels.pl.model.ai.field.disabled_modules]
 label = "Wyłączone moduły"
-description = "configure: identyfikatory modułów, z których agent nie korzysta, jako lista lub tekst z przecinkami, puste dla żadnego; status: moduły, z których nie korzysta"
+description = "configure: identyfikatory modułów, do których nie sięga żaden agent, jako lista lub tekst z przecinkami, puste dla żadnego; status: wyłączone moduły"
 
 [labels.pl.model.ai.field.levels]
 label = "Poziomy"
@@ -199,7 +199,7 @@ description = "Ustawia poziom autonomii: podaj level, od 0 do 3. Wymaga platform
 
 [labels.pl.model.ai.action.configure]
 label = "Skonfiguruj agenta"
-description = "Konfiguruje agenta dla całej instancji: enabled (true lub false), model (jeden z modeli z ai.status, pusty dla domyślnego) i disabled_modules (moduły, z których agent nie korzysta). To, czego nie podano, zostaje bez zmian; poziom ustawia autonomy_set. Odpowiada tak jak status. Wymaga platform.admin, tylko dla osób"
+description = "Skonfiguruj AI dla instancji: enabled, model, disabled_modules, allowed_groups, module_levels i external_level. Pominięte zostaje bez zmian; poziom ma własne polecenie, autonomy_set. Odpowiada jak status. Wymaga platform.admin, tylko dla osoby"
 
 [labels.pl.model.ai_session.field.deleted_messages]
 label = "Usunięte wiadomości"
@@ -236,3 +236,31 @@ description = "stop: tak, gdy trwała tura czatu i ma się zatrzymać; nie, gdy 
 [labels.pl.model.ai.action.stop]
 label = "Zatrzymaj"
 description = "Zatrzymuje turę, która trwa w Twoim czacie: podaj session. Agent nie zaczyna nic więcej, trwające zapytanie do modelu nie jest oczekiwane, a czat mówi, że go zatrzymano i co zmieniono do tej chwili; zmiany pozostają. Zwraca session i stopping (false, gdy żadna tura nie trwała). Tylko dla osób"
+
+[labels.pl.model.ai.field.allowed_groups]
+label = "Dozwolone grupy"
+description = "configure: kto może korzystać z AI: null lub pusty tekst oznacza wszystkich, w przeciwnym razie grupy uprawnień, których członkowie mogą, jako lista lub tekst z przecinkami (administratorzy mogą zawsze; pusta lista: tylko administratorzy). Dotyczy to także ich tokenów agentów i połączonych aplikacji AI; status, dla administratora: to samo"
+
+[labels.pl.model.ai.field.module_levels]
+label = "Poziomy aplikacji"
+description = "configure: aplikacje trzymane ostrzej niż poziom, obiekt z identyfikatorem modułu i liczbą od 0 do 3, null dla żadnej. Aplikacja może tylko ograniczać; status, dla administratora: to samo"
+
+[labels.pl.model.ai.field.external_level]
+label = "Agenci zewnętrzni"
+description = "configure: co mogą robić agenci spoza aplikacji (tokeny i połączone aplikacje AI): null lub \"token\" oznacza to, na co pozwala każdy token, \"off\" albo poziom od 0 do 3; status, dla administratora: to samo"
+
+[labels.pl.model.ai.field.apps]
+label = "Aplikacje"
+description = "reach: dla każdej aplikacji, co asystent i tokeny agentów mogłyby tam w ogóle robić (czytać, edytować, działać)"
+
+[labels.pl.model.ai.field.never]
+label = "Nigdy"
+description = "reach: modele i aplikacje, których asystent nigdy nie dostaje, bez względu na ustawienia"
+
+[labels.pl.model.ai.action.reach]
+label = "Pokaż zasięg"
+description = "Co agenci mogliby robić w każdej aplikacji i czego asystent nigdy nie dostaje. Wymaga platform.admin, tylko dla osoby"
+
+[labels.pl.model.ai.field.settings_error]
+label = "Błąd ustawień"
+description = "status, dla administratora: nie można odczytać zapisanego ustawienia o tym, kto może korzystać z AI lub co mogą agenci; żaden agent nic nie robi, dopóki nie zostanie ustawione ponownie"

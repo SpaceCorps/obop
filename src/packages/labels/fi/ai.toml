@@ -175,7 +175,7 @@ description = "Onko henkilö asettanut tason (false: se on oletus)"
 
 [labels.fi.model.ai.field.disabled_modules]
 label = "Poissuljetut moduulit"
-description = "configure: niiden moduulien tunnukset, joihin agentti ei koske, luettelona tai pilkuilla erotettuna tekstinä, tyhjä jos ei mitään; status: moduulit, joihin se ei koske"
+description = "configure: niiden moduulien tunnukset, joihin yksikään agentti ei pääse, luettelona tai pilkuin erotettuna tekstinä, tyhjä jos ei yhtään; status: pois käytöstä olevat moduulit"
 
 [labels.fi.model.ai.field.levels]
 label = "Tasot"
@@ -199,7 +199,7 @@ description = "Aseta autonomiataso: anna level, 0–3. Vaatii platform.admin-oik
 
 [labels.fi.model.ai.action.configure]
 label = "Määritä agentti"
-description = "Määritä agentti koko instanssille: enabled (true tai false), model (jokin ai.status-vastauksen malleista, tyhjä oletukselle) ja disabled_modules (moduulit, joihin se ei koske). Pois jätetty pysyy ennallaan; tason asettaa autonomy_set. Vastaa kuten status. Vaatii platform.admin-oikeuden, vain henkilöille"
+description = "Määritä instanssin tekoäly: enabled, model, disabled_modules, allowed_groups, module_levels ja external_level. Pois jätetty pysyy ennallaan; tasolla on oma komentonsa, autonomy_set. Vastaa kuten status. Vaatii platform.admin-oikeuden, vain henkilölle"
 
 [labels.fi.model.ai_session.field.deleted_messages]
 label = "Poistetut viestit"
@@ -236,3 +236,31 @@ description = "stop: tosi, jos keskustelun vuoro oli käynnissä ja se pysäytet
 [labels.fi.model.ai.action.stop]
 label = "Pysäytä"
 description = "Pysäytä oman keskustelusi käynnissä oleva vuoro: anna session. Agentti ei aloita mitään uutta, käynnissä olevaa mallikutsua ei odoteta, ja keskustelu kertoo, että pysäytit sen ja mitä siihen mennessä oli muutettu; tehdyt muutokset jäävät voimaan. Palauttaa session ja stopping (epätosi, jos vuoroa ei ollut käynnissä). Vain henkilöille"
+
+[labels.fi.model.ai.field.allowed_groups]
+label = "Sallitut ryhmät"
+description = "configure: kuka saa käyttää tekoälyä: null tai tyhjä teksti tarkoittaa kaikkia, muuten käyttöoikeusryhmät, joiden jäsenet saavat, luettelona tai pilkuin erotettuna tekstinä (ylläpitäjät saavat aina; tyhjä luettelo: vain ylläpitäjät). Tämä koskee myös heidän agenttitunnisteitaan ja yhdistettyjä tekoälysovelluksiaan; status, ylläpitäjälle: sama"
+
+[labels.fi.model.ai.field.module_levels]
+label = "Sovelluskohtaiset tasot"
+description = "configure: tasoa tiukemmin rajatut sovellukset, objekti moduulin tunnuksesta lukuun 0–3, null jos ei yhtään. Sovellus voi vain rajoittaa; status, ylläpitäjälle: sama"
+
+[labels.fi.model.ai.field.external_level]
+label = "Ulkoiset agentit"
+description = "configure: mitä sovelluksen ulkopuoliset agentit (tunnisteet ja yhdistetyt tekoälysovellukset) saavat tehdä: null tai \"token\" tarkoittaa, mitä kukin tunniste sallii, \"off\" tai taso 0–3; status, ylläpitäjälle: sama"
+
+[labels.fi.model.ai.field.apps]
+label = "Sovellukset"
+description = "reach: mitä avustaja ja agenttitunnisteet voisivat kussakin sovelluksessa ylipäätään tehdä (lukea, muokata, toimia)"
+
+[labels.fi.model.ai.field.never]
+label = "Ei koskaan"
+description = "reach: mallit ja sovellukset, joita avustaja ei koskaan saa, asetuksista riippumatta"
+
+[labels.fi.model.ai.action.reach]
+label = "Näytä ulottuvuus"
+description = "Mitä agentit voisivat tehdä kussakin sovelluksessa ja mitä avustaja ei koskaan saa. Vaatii platform.admin-oikeuden, vain henkilölle"
+
+[labels.fi.model.ai.field.settings_error]
+label = "Asetusvirhe"
+description = "status, ylläpitäjälle: tallennettua asetusta siitä, kuka saa käyttää tekoälyä tai mitä agentit saavat tehdä, ei voi lukea; yksikään agentti ei tee mitään ennen kuin se asetetaan uudelleen"

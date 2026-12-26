@@ -1,5 +1,8 @@
 //! The agent's switches: the environment (`OBOP_AI*`, set by the operator or the control plane)
-//! and the stored settings `ai.enabled`, `ai.autonomy`, `ai.model` and `ai.disabled_modules`.
+//! and the stored settings `ai.enabled`, `ai.autonomy`, `ai.model`, `ai.disabled_modules` and, for
+//! who may use AI and what agents may do (D124), `ai.allowed_groups`, `ai.module_levels` and
+//! `ai.external_level`. A value of the last four that cannot be read is an error and never "nothing
+//! is set": nothing an agent does goes through until an administrator has set it again.
 //!
 //! The stored ones have a row of their own in the settings table (`obop_setting/ai`, D118), as the
 //! company settings have, and only the commands `ai.configure` and `ai.autonomy_set` write it. They
@@ -8,8 +11,10 @@
 //! the agent on again. That key is read until the first change and never written.
 
 use crate::places::{DEFAULT_TURNS, MAX_TURNS};
+use obop_agent_policy::Rules;
 use obop_storage::{Backend, Fields};
 use serde_json::{Map, Value as J};
+use std::collections::BTreeMap;
 
 /// The four stops of the autonomy slider (spec D110 section 4), by number.
 pub const LEVELS: [(&str, &str); 4] = [
@@ -216,7 +221,7 @@ impl Config {
 
 /// Said by `ai.status` when the stored `ai.model` is not in the instance's list: the default is
 /// used instead. It names no model, so a name that someone typed is not echoed.
-pub const MODEL_NOT_ALLOWED: &str = "The model that was chosen for this instance is not one it may use any more, so the default model is used. An administrator can choose another in Customize, AI.";
+pub const MODEL_NOT_ALLOWED: &str = "The model that was chosen for this instance is not one it may use any more, so the default model is used. An administrator can choose another in Customize, AI agents.";
 
 /// The model of a turn, and why it is not the one that was chosen, when that is so.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -231,10 +236,141 @@ pub struct AiSettings {
     pub enabled: bool,
     pub level: u8,
     pub level_stored: bool,
+    /// The apps no agent reaches.
     pub disabled_modules: Vec<String>,
+    /// Who may use AI: `None` is everyone; a list is the people who hold one of its groups, and
+    /// administrators always (an empty list: administrators only).
+    pub allowed_groups: Option<Vec<String>>,
+    /// The apps held tighter than the instance's level, by module id.
+    pub module_levels: BTreeMap<String, u8>,
+    /// What agents outside the app (tokens, connected AI apps) may do.
+    pub external: External,
     /// `ai.model` as stored, before it is held to the allowed list ([`Config::model_in_use`]): a
     /// plan can lose a model after it was chosen.
     pub model: Option<String>,
+}
+
+/// What agents outside the app may do.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum External {
+    /// Whatever their scopes and the commands' approval say, as before D124.
+    #[default]
+    AsToken,
+    /// Nothing at all.
+    Off,
+    /// No more than a level of the slider.
+    Level(u8),
+}
+
+impl External {
+    /// The value as the settings store it; `None` is stored as no key.
+    pub fn stored(self) -> Option<J> {
+        match self {
+            Self::AsToken => None,
+            Self::Off => Some(J::from("off")),
+            Self::Level(n) => Some(J::from(n)),
+        }
+    }
+}
+
+/// Said to a person who may not use AI, and to an agent of theirs.
+pub const NO_ACCESS: &str =
+    "An administrator has not given your account access to the AI assistant.";
+/// Said to an agent outside the app while they are switched off.
+pub const AGENTS_OFF: &str =
+    "Agents are switched off on this instance (Customize, AI agents, External agents).";
+
+impl AiSettings {
+    /// Whether a person who holds `held` may use AI, the assistant and agents of their own.
+    pub fn may_use<'a>(&self, held: impl IntoIterator<Item = &'a str>) -> bool {
+        obop_agent_policy::may_use(
+            held,
+            obop_commands::ADMIN_GROUP,
+            self.allowed_groups.as_deref(),
+        )
+    }
+
+    /// The rules of the assistant in the app.
+    pub fn assistant_rules(&self) -> Rules {
+        Rules {
+            level: Some(self.level),
+            app_levels: self.module_levels.clone(),
+            apps_off: self.disabled_modules.iter().cloned().collect(),
+        }
+    }
+
+    /// The rules of an agent outside the app, or why it may do nothing.
+    pub fn external_rules(&self) -> Result<Rules, String> {
+        let level = match self.external {
+            External::Off => return Err(AGENTS_OFF.into()),
+            External::AsToken => None,
+            External::Level(n) => Some(n),
+        };
+        Ok(Rules {
+            level,
+            ..self.assistant_rules()
+        })
+    }
+}
+
+/// The keys that say who may use AI and what agents may do: read strictly.
+const RESTRICTIONS: [&str; 4] = [
+    "allowed_groups",
+    "module_levels",
+    "external_level",
+    "disabled_modules",
+];
+
+fn unreadable(key: &str) -> String {
+    format!(
+        "the stored setting {key} of the AI agents cannot be read, so no agent does anything until an administrator sets it again (ai.configure)"
+    )
+}
+
+/// A list of names, or nothing.
+fn names(ai: &Map<String, J>, key: &str) -> Result<Option<Vec<String>>, String> {
+    match ai.get(key) {
+        None | Some(J::Null) => Ok(None),
+        Some(J::Array(a)) => a
+            .iter()
+            .map(|v| v.as_str().map(String::from).ok_or_else(|| unreadable(key)))
+            .collect::<Result<_, _>>()
+            .map(Some),
+        Some(_) => Err(unreadable(key)),
+    }
+}
+
+fn level_of(v: &J) -> Option<u8> {
+    v.as_u64()
+        .and_then(|n| u8::try_from(n).ok())
+        .filter(|n| *n <= 3)
+}
+
+fn app_levels(ai: &Map<String, J>) -> Result<BTreeMap<String, u8>, String> {
+    let key = "module_levels";
+    match ai.get(key) {
+        None | Some(J::Null) => Ok(BTreeMap::new()),
+        Some(J::Object(o)) => o
+            .iter()
+            .map(|(m, v)| {
+                level_of(v)
+                    .map(|n| (m.clone(), n))
+                    .ok_or_else(|| unreadable(key))
+            })
+            .collect(),
+        Some(_) => Err(unreadable(key)),
+    }
+}
+
+fn external(ai: &Map<String, J>) -> Result<External, String> {
+    let key = "external_level";
+    match ai.get(key) {
+        None | Some(J::Null) => Ok(External::AsToken),
+        Some(J::String(s)) if s == "off" => Ok(External::Off),
+        Some(v) => level_of(v)
+            .map(External::Level)
+            .ok_or_else(|| unreadable(key)),
+    }
 }
 
 const MODEL: &str = "obop_setting";
@@ -268,7 +404,7 @@ pub fn in_the_shared_object(b: &dyn Backend) -> Result<Option<J>, String> {
 
 /// The settings as stored: their own row once there is one, and until the first change what the
 /// instance settings say.
-fn stored(b: &dyn Backend) -> Result<Map<String, J>, String> {
+pub(crate) fn stored(b: &dyn Backend) -> Result<Map<String, J>, String> {
     if let Some(own) = own(b)? {
         return Ok(own);
     }
@@ -305,7 +441,7 @@ pub struct Change {
 pub fn update(b: &dyn Backend, cfg: &Config, patch: &Map<String, J>) -> Result<Change, String> {
     let _held = lock(b)?;
     let mut all = stored(b)?;
-    let before = parsed(&all, cfg);
+    let before = for_the_log(&all, cfg)?;
     for (k, v) in patch {
         if v.is_null() {
             all.remove(k);
@@ -316,7 +452,7 @@ pub fn update(b: &dyn Backend, cfg: &Config, patch: &Map<String, J>) -> Result<C
     put(b, &all)?;
     Ok(Change {
         before,
-        after: parsed(&all, cfg),
+        after: for_the_log(&all, cfg)?,
     })
 }
 
@@ -332,37 +468,54 @@ pub fn adopt(b: &dyn Backend) -> Result<(), String> {
     Ok(())
 }
 
-fn parsed(ai: &Map<String, J>, cfg: &Config) -> AiSettings {
-    let level = ai
-        .get("autonomy")
-        .and_then(J::as_u64)
-        .and_then(|n| u8::try_from(n).ok())
-        .filter(|n| *n <= 3);
-    AiSettings {
+/// The settings as a change reads them: a restriction that cannot be read is left out, so that
+/// the change that sets it right can be made and said.
+fn for_the_log(ai: &Map<String, J>, cfg: &Config) -> Result<AiSettings, String> {
+    if let Ok(s) = parsed(ai, cfg) {
+        return Ok(s);
+    }
+    let mut plain = ai.clone();
+    for k in RESTRICTIONS {
+        plain.remove(k);
+    }
+    parsed(&plain, cfg)
+}
+
+pub(crate) fn parsed(ai: &Map<String, J>, cfg: &Config) -> Result<AiSettings, String> {
+    let level = ai.get("autonomy").and_then(level_of);
+    Ok(AiSettings {
         enabled: ai.get("enabled").and_then(J::as_bool).unwrap_or(true),
         level: level.unwrap_or(cfg.default_level),
         level_stored: level.is_some(),
-        disabled_modules: ai
-            .get("disabled_modules")
-            .and_then(J::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
+        disabled_modules: names(ai, "disabled_modules")?.unwrap_or_default(),
+        allowed_groups: names(ai, "allowed_groups")?,
+        module_levels: app_levels(ai)?,
+        external: external(ai)?,
         model: ai
             .get("model")
             .and_then(J::as_str)
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty()),
+    })
+}
+
+/// The settings for the administrator who sets them right: what can be read, and why the rest
+/// cannot. Nothing is decided by this answer; [`read`] is what every refusal asks.
+pub fn read_for_admin(
+    backend: &dyn Backend,
+    cfg: &Config,
+) -> Result<(AiSettings, Option<String>), String> {
+    let ai = stored(backend)?;
+    match parsed(&ai, cfg) {
+        Ok(s) => Ok((s, None)),
+        Err(why) => Ok((for_the_log(&ai, cfg)?, Some(why))),
     }
 }
 
 /// The settings now. A refused read is the error, never the default (a fault must not switch the
 /// agent on at a level the person did not choose).
 pub fn read(backend: &dyn Backend, cfg: &Config) -> Result<AiSettings, String> {
-    Ok(parsed(&stored(backend)?, cfg))
+    parsed(&stored(backend)?, cfg)
 }
 
 /// A stored name in a line of the security log: a model's or a module's name and nothing else that
@@ -390,6 +543,37 @@ impl Change {
             }
         };
         let model = |s: &AiSettings| s.model.as_deref().map_or("the default".into(), named);
+        let who = |s: &AiSettings| match &s.allowed_groups {
+            None => "everyone".to_string(),
+            Some(g) if g.is_empty() => "administrators only".to_string(),
+            Some(g) => {
+                let names: Vec<String> = g.iter().take(20).map(|x| named(x)).collect();
+                match g.len() > names.len() {
+                    true => format!("{} and more", names.join(", ")),
+                    false => names.join(", "),
+                }
+            }
+        };
+        let levels = |s: &AiSettings| {
+            if s.module_levels.is_empty() {
+                return "none".to_string();
+            }
+            let mut names: Vec<String> = s
+                .module_levels
+                .iter()
+                .take(20)
+                .map(|(m, n)| format!("{}={n}", named(m)))
+                .collect();
+            if s.module_levels.len() > names.len() {
+                names.push("more".into());
+            }
+            names.join(", ")
+        };
+        let outside = |s: &AiSettings| match s.external {
+            External::AsToken => "as each token allows".to_string(),
+            External::Off => "off".to_string(),
+            External::Level(n) => format!("level {n}"),
+        };
         let mut out = Vec::new();
         if before.enabled != after.enabled {
             out.push(format!(
@@ -399,6 +583,27 @@ impl Change {
         }
         if before.model != after.model {
             out.push(format!("model from {} to {}", model(before), model(after)));
+        }
+        if before.allowed_groups != after.allowed_groups {
+            out.push(format!(
+                "who may use AI from {} to {}",
+                who(before),
+                who(after)
+            ));
+        }
+        if before.module_levels != after.module_levels {
+            out.push(format!(
+                "levels of apps from {} to {}",
+                levels(before),
+                levels(after)
+            ));
+        }
+        if before.external != after.external {
+            out.push(format!(
+                "external agents from {} to {}",
+                outside(before),
+                outside(after)
+            ));
         }
         if before.disabled_modules != after.disabled_modules {
             out.push(format!(
