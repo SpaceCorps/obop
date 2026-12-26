@@ -78,13 +78,15 @@ test("a project without a customer or a rate has them asked in words, not by fie
   for (const id of ["projects", "timesheets"])
     if (!had.has(id)) await api.run("root", "marketplace_listing.install", { id });
   try {
+    // Made before the page opens: the picker lists the contacts it has loaded, and for a name it
+    // does not know its first option is "Create", which selects only after a save.
+    const customer = await api.create("root", "party", { name: uid("Werft") });
     const project = await api.create("root", "projects_project", { name: uid("Bare") });
     await signIn("root", `/projects/projects_project?id=${project.id}`);
     await page.getByRole("button", { name: "Bill time" }).click();
     const dialog = page.getByRole("dialog", { name: "Bill time" });
     await dialog.getByRole("button", { name: "Preview" }).click();
     await expect(dialog).toContainText("Choose the customer to bill");
-    const customer = await api.create("root", "party", { name: uid("Werft") });
     await dialog.getByRole("combobox", { name: "Customer" }).fill(customer.name);
     await page.getByRole("option", { name: customer.name }).first().click();
     await dialog.getByRole("button", { name: "Preview" }).click();

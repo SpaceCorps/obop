@@ -59,6 +59,8 @@ mod connectors_tests;
 mod drive_admin_tests;
 mod drive_source;
 #[cfg(test)]
+mod equipment_history_tests;
+#[cfg(test)]
 mod equipment_items_tests;
 #[cfg(test)]
 mod equipment_tests;
