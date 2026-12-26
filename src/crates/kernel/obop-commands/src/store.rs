@@ -292,6 +292,28 @@ impl Dispatcher {
         )
     }
 
+    /// `create_checked` for records that copy others, such as the credit of an invoice: a
+    /// reference in `kept`, as `(model, id)`, is one the copied records have already, so its
+    /// `ref_filter` (what may be picked for something new) is not asked of it again. Every other
+    /// check holds.
+    pub fn create_copy_checked(
+        &self,
+        store: &Store,
+        p: &crate::Principal,
+        records: &[(&str, String, Value)],
+        extra: Vec<obop_storage::Op>,
+        kept: &[(&str, &str)],
+    ) -> Result<(), String> {
+        crud::create_all_checked(
+            &self.engine(store),
+            &crate::engine::Actor::of(p),
+            records,
+            extra,
+            true,
+            kept,
+        )
+    }
+
     /// The checks of `create_checked` for `records` without writing anything: `Ok` when
     /// `create_checked` would accept them as the store is now (a guard that plans a later write).
     pub fn check_created(
@@ -306,6 +328,7 @@ impl Dispatcher {
             records,
             Vec::new(),
             false,
+            &[],
         )
     }
 

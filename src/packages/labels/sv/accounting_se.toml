@@ -376,3 +376,16 @@ label = "Overifierade"
 
 [labels.sv.model.accounting_se_vat_code.filter.unverified]
 label = "Overifierade"
+
+[labels.sv.model.accounting_se_vat_report.field.computed_on]
+label = "Beräknad den"
+description = "Dagen då raderna senast beräknades ur huvudboken; en sådan rapport föreslås och godkänns bara med de siffror som huvudboken fortfarande ger"
+
+[labels.sv.model.accounting_se_vat_report.rule.ends_after_start]
+message = "Rapporten slutar innan den börjar: sista dagen får inte ligga före den första"
+
+[labels.sv.model.accounting_se_vat_box.guard]
+message = "En verifierad momsruta kan inte ändras. Dra först tillbaka verifieringen, ändra den och kontrollera den igen."
+
+[labels.sv.model.accounting_se_vat_code.guard]
+message = "En verifierad momskod kan inte ändras, bara inaktiveras. Dra först tillbaka verifieringen, ändra den och kontrollera den igen."

@@ -54,7 +54,7 @@ obop sie export --year 2026 --out 2026.se
 obop sie import 2026.se --dry-run
 ```
 
-Export takes the posted moves of the fiscal year that starts in that year, or else the calendar year. It writes the file and prints counts and a SHA-256 hash. The company name and organisation number come from the Swedish company record when the package is installed. For a sole trader the organisation number is a personal identity number, so the file then holds personal data.
+Export takes the posted moves of the fiscal year that starts in that year, or else twelve months from the start month in the company record. It writes the file and prints counts and a SHA-256 hash. The company name and organisation number come from the Swedish company record when the package is installed. For a sole trader the organisation number is a personal identity number, so the file then holds personal data.
 
 Import parses the file first. An unbalanced voucher, a duplicate series and number, or a voucher on an account the file does not declare is refused before anything is written. Each voucher becomes a draft move with the series and number kept in `reference`, for example `A17`. New accounts need a confirmed type, taken from the file's `#KTYP` or from the class of the account number. A re-run creates nothing, and after a real run the totals per account are compared with the file. A difference fails the run.
 
