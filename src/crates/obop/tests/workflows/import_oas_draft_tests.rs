@@ -211,6 +211,9 @@ fn drafts_go_into_their_own_journal_are_linked_and_never_posted() {
     ));
     let journals = recs(&f.app, "accounting_journal");
     let journal = &by(&journals, "code", "OASDRAFT").0;
+    for (_, j) in &journals {
+        assert_eq!(j["currency"], "SEK", "{j:?}");
+    }
     let moves = recs(&f.app, "accounting_move");
     assert_eq!(moves.len(), 7);
     for n in 1..=3 {
@@ -337,6 +340,12 @@ fn an_edited_draft_entry_stops_its_approval_and_a_cancelled_one_is_replaced() {
         "accounting_move_line.update",
         json!({"id": line, "debit": 700}),
     );
+    // Still pending: the edit is reported and the run goes on.
+    let text = ok(import(f.destination(), &later(), &f.oas, &carry(&f))).to_string();
+    assert!(
+        text.contains("the entry OAS-DRAFT-2 has other lines than OAS draft 2"),
+        "{text}"
+    );
     approve(&f, 2);
     let p = problems(import(f.destination(), &later(), &f.oas, &opts(&f.docs)));
     assert!(p.contains("lines of that entry were changed"), "{p}");
@@ -347,6 +356,89 @@ fn an_edited_draft_entry_stops_its_approval_and_a_cancelled_one_is_replaced() {
     let moves = recs(&f.app, "accounting_move");
     assert_eq!(moves.len(), 8);
     assert_ne!(by(&moves, "reference", "A4").0, entry);
+}
+
+#[test]
+fn the_invoice_link_leaves_a_cancelled_or_reversed_draft_entry_for_the_voucher() {
+    for reverse in [false, true] {
+        let f = draft_fix();
+        ok(import(
+            f.destination(),
+            &admin(),
+            &f.oas,
+            &carry_and_post(&f),
+        ));
+        let entry = move_of_invoice(&f, "F2").unwrap();
+        if reverse {
+            call(&f, "accounting_move.post", json!({"id": entry}));
+            call(&f, "accounting_move.reverse", json!({"id": entry}));
+        } else {
+            call(&f, "accounting_move.cancel", json!({"id": entry}));
+        }
+        approve(&f, 1);
+        ok(import(
+            f.destination(),
+            &later(),
+            &f.oas,
+            &carry_and_post(&f),
+        ));
+        let moves = recs(&f.app, "accounting_move");
+        let voucher = by(&moves, "reference", "A4").0.clone();
+        assert_ne!(voucher, entry);
+        assert_eq!(move_of_invoice(&f, "F2"), Some(voucher), "{reverse}");
+    }
+}
+
+#[test]
+fn a_draft_of_a_sale_that_obop_booked_already_gets_a_warning() {
+    let f = draft_fix();
+    let post = Options {
+        post: true,
+        ..opts(&f.docs)
+    };
+    ok(import(f.destination(), &admin(), &f.oas, &post));
+    // The accountant books F2 in obop, then the drafts are carried.
+    let accounts = recs(&f.app, "accounting_account");
+    let vat = by(&accounts, "code", "2002").0.clone();
+    call(
+        &f,
+        "accounting_tax.create",
+        json!({"name": "Test tax", "rate_bp": 2500, "scope": "sales", "tax_account_id": vat}),
+    );
+    call(
+        &f,
+        "invoice_posting.create_move",
+        json!({"invoice": "F2", "journal": "A", "receivable_account": "1002",
+               "revenue_account": "3001", "tax": "Test tax", "date": "2025-06-01"}),
+    );
+    let booked = move_of_invoice(&f, "F2").unwrap();
+    let text = ok(import(
+        f.destination(),
+        &later(),
+        &f.oas,
+        &carry_and_post(&f),
+    ))
+    .to_string();
+    assert!(
+        text.contains("WARNING: OAS draft 1 (Faktura F2 Kund Tva): the sale of invoice F2 is already booked in obop"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("linked to its draft entry, which is not books until approved: F2"),
+        "{text}"
+    );
+    let moves = recs(&f.app, "accounting_move");
+    let narration = by(&moves, "reference", "OAS-DRAFT-1").1["narration"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(narration.contains("do not post both"), "{narration}");
+    assert_eq!(move_of_invoice(&f, "F2"), Some(booked));
+    // A cancelled draft entry is no second booking any more.
+    let entry = by(&moves, "reference", "OAS-DRAFT-1").0.clone();
+    call(&f, "accounting_move.cancel", json!({"id": entry}));
+    let text = ok(import(f.destination(), &admin(), &f.oas, &carry(&f))).to_string();
+    assert!(!text.contains("do not post both"), "{text}");
 }
 
 #[test]
@@ -391,15 +483,26 @@ fn the_report_says_when_invoices_are_in_another_currency_than_the_instance() {
         dry_run: true,
         ..opts(&f.docs)
     };
-    let text = ok(import(f.destination(), &admin(), &f.oas, &dry)).to_string();
+    let note = || ok(import(f.destination(), &admin(), &f.oas, &dry)).to_string();
+    let text = note();
     assert!(
-        text.contains("invoices in SEK, but the currency of this instance is EUR"),
+        text.contains("invoices in SEK; on this instance the currency set in Customize is EUR and OBOP_CURRENCY is EUR"),
         "{text}"
     );
-    assert!(text.contains("OBOP_CURRENCY decides"), "{text}");
+    // The server default alone does not change what the web app shows.
     f.app.dispatcher.set_currency("SEK").unwrap();
-    let text = ok(import(f.destination(), &admin(), &f.oas, &dry)).to_string();
-    assert!(!text.contains("OBOP_CURRENCY"), "{text}");
+    let text = note();
+    assert!(
+        text.contains("the currency set in Customize is EUR and OBOP_CURRENCY is SEK"),
+        "{text}"
+    );
+    call(
+        &f,
+        "setting.update",
+        json!({"id": "instance", "value": "{\"currency\":\"SEK\"}"}),
+    );
+    let text = note();
+    assert!(!text.contains("invoices in SEK"), "{text}");
 }
 
 /// The sample file with a fixed-price project, and projects and timesheets installed from

@@ -36,6 +36,8 @@ pub(crate) struct Plan<'a> {
     pub adopt: BTreeMap<i64, String>,
     /// Draft id -> the number of the invoice its credit note reverses although nothing booked it.
     unbooked: BTreeMap<i64, String>,
+    /// Draft id -> what to say when the sale it books is booked in obop by another entry.
+    twice: BTreeMap<i64, String>,
 }
 
 impl Plan<'_> {
@@ -54,6 +56,9 @@ impl Plan<'_> {
         );
         if let Some(original) = self.unbooked.get(&d.id) {
             let _ = write!(s, "\nWARNING: {}", unbooked_warning(original));
+        }
+        if let Some(warning) = self.twice.get(&d.id) {
+            let _ = write!(s, "\nWARNING: {warning}");
         }
         s
     }
@@ -242,10 +247,28 @@ pub(crate) fn plan<'a>(
         }
     }
     let credits = work_import::unbooked_credits(oas, work);
+    let elsewhere = work_import::booked_elsewhere(cx, oas, work);
     for d in &oas.drafts {
         let is_new = out.new.iter().any(|n| n.id == d.id);
-        if !is_new && cx.done(TABLE, &d.id.to_string()).is_none() {
+        let entry = cx.done(TABLE, &d.id.to_string()).map(|x| x.0.clone());
+        if !is_new && entry.is_none() {
             continue;
+        }
+        // An entry somebody cancelled or reversed cannot book the sale a second time.
+        let live = entry.is_none_or(|e| matches!(state(cx, &e).as_str(), "draft" | "posted"));
+        if live
+            && let Some(sale) = work
+                .invoices
+                .iter()
+                .filter(|i| i.ledger_draft == Some(d.id))
+                .find_map(|i| elsewhere.get(&i.id))
+        {
+            let warning = format!("{}; do not post both", sale.describe());
+            notes.push(format!(
+                "WARNING: OAS draft {} ({}): {warning}",
+                d.id, d.description
+            ));
+            out.twice.insert(d.id, warning);
         }
         for (account, ..) in &d.lines {
             if !known.contains(account) {
@@ -297,12 +320,14 @@ pub(crate) fn row(cx: &Ctx<'_>, oas: &Oas, pl: &Plan<'_>) -> Option<Row> {
     })
 }
 
-/// Compare the carried drafts with the file. An entry somebody posted or cancelled in obop is a
-/// note; a draft entry whose amounts differ, or a draft without an entry under `--drafts`, fails
-/// the run.
+/// Compare the carried drafts with the file. An entry somebody posted, cancelled or edited in obop
+/// is a note (none of it is books, and an approval in OAS is checked before it takes over). An
+/// entry this run made with other amounts, or a draft without an entry under `--drafts`, fails the
+/// run.
 pub(crate) fn verify(
     cx: &Ctx<'_>,
     oas: &Oas,
+    pl: &Plan<'_>,
     opts: &Options,
     notes: &mut Vec<String>,
 ) -> Result<Option<String>, String> {
@@ -331,11 +356,20 @@ pub(crate) fn verify(
         }
         kept += 1;
         let got = entries.get(entry).unwrap_or(&none);
-        if *hash == d.hash && *got != Sums::of_file(&d.lines) {
+        if *hash != d.hash || *got == Sums::of_file(&d.lines) {
+            continue;
+        }
+        if pl.new.iter().any(|n| n.id == d.id) {
             diffs.push(format!(
                 "OAS draft {}: the entry {} has other lines",
                 d.id,
                 reference(d.id)
+            ));
+        } else {
+            notes.push(format!(
+                "the entry {} has other lines than OAS draft {} (changed in obop?): it keeps them; if OAS approves the draft, the run stops until the lines are the same or the entry is cancelled",
+                reference(d.id),
+                d.id
             ));
         }
     }

@@ -591,18 +591,35 @@ fn match_parties(cx: &Ctx<'_>, oas: &Oas, notes: &mut Vec<String>) -> HashMap<i6
     out
 }
 
-/// Say that amounts without a currency of their own show in the instance currency.
+/// The currency of the OAS ledger, which the journals this import creates are given.
+const LEDGER_CURRENCY: &str = "SEK";
+
+/// The currency the web app shows an amount in that has none of its own: the one set in Customize
+/// (the instance settings), EUR when none is set.
+fn shown_currency(app: Destination<'_>) -> String {
+    app.store
+        .backend()
+        .get("obop_setting", "instance")
+        .ok()
+        .flatten()
+        .and_then(|f| serde_json::from_str::<J>(f.get("value")?.as_str()?).ok())
+        .and_then(|v| v["currency"].as_str().map(String::from))
+        .filter(|c| !c.is_empty())
+        .unwrap_or_else(|| "EUR".into())
+}
+
+/// Say where amounts without a currency of their own get one from.
 fn currency_note(app: Destination<'_>, work: &work::Work, notes: &mut Vec<String>) {
-    let home = app.dispatcher.currency();
+    let (shown, server) = (shown_currency(app), app.dispatcher.currency());
     let other: BTreeSet<&str> = work
         .invoices
         .iter()
         .map(|i| i.currency.as_str())
-        .filter(|c| *c != home)
+        .filter(|c| *c != shown || *c != server)
         .collect();
     if !other.is_empty() {
         notes.push(format!(
-            "the file has invoices in {}, but the currency of this instance is {home}. An invoice keeps its own currency; journal entries and project money have none and show in the instance currency, without conversion. OBOP_CURRENCY decides how amounts show: set it for the server and for this command",
+            "the file has invoices in {}; on this instance the currency set in Customize is {shown} and OBOP_CURRENCY is {server}. An invoice keeps its own currency, and the journals this import creates are set to {LEDGER_CURRENCY}, which their entries show. Amounts with no currency of their own (lists of journal items such as Open items, project rates and budgets, journals obop had already) show in the currency set in Customize, without conversion: set it there. OBOP_CURRENCY does not change what the web app shows; it sets server defaults, such as whether the hourly rate of a project is carried, so set it for the server and for this command",
             other.into_iter().collect::<Vec<_>>().join(", ")
         ));
     }
@@ -1054,7 +1071,7 @@ pub fn import(
         let mut all = books;
         for more in [
             work_import::verify(&cx, &work_plan)?,
-            drafts::verify(&cx, &oas, opts, &mut rep.notes)?,
+            drafts::verify(&cx, &oas, &prepared.drafts, opts, &mut rep.notes)?,
         ]
         .into_iter()
         .flatten()
@@ -1326,7 +1343,7 @@ fn run(
         } else {
             new_journals.push((
                 (*s).to_string(),
-                json!({"name": format!("OAS series {s}"), "code": s, "kind": "general", "active": true}),
+                json!({"name": format!("OAS series {s}"), "code": s, "kind": "general", "currency": LEDGER_CURRENCY, "active": true}),
             ));
             r.new += 1;
         }
@@ -1349,7 +1366,7 @@ fn run(
         } else {
             new_journals.push((
                 drafts::JOURNAL_KEY.into(),
-                json!({"name": drafts::JOURNAL_NAME, "code": drafts::JOURNAL_CODE, "kind": "general", "active": true}),
+                json!({"name": drafts::JOURNAL_NAME, "code": drafts::JOURNAL_CODE, "kind": "general", "currency": LEDGER_CURRENCY, "active": true}),
             ));
         }
     }

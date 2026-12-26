@@ -143,6 +143,73 @@ fn voucher_of(oas: &Oas, i: &Invoice, customer: &str) -> Option<i64> {
     hits.next().is_none().then_some(id)
 }
 
+/// A sale that obop booked by an entry of its own, apart from the OAS voucher or draft of it.
+pub(crate) struct Elsewhere {
+    invoice: String,
+    entry: String,
+    state: String,
+}
+
+impl Elsewhere {
+    pub fn describe(&self) -> String {
+        format!(
+            "the sale of invoice {} is already booked in obop by the entry {} ({})",
+            self.invoice, self.entry, self.state
+        )
+    }
+}
+
+/// The invoices with a ledger draft or a voucher whose link is a live entry that is neither, so
+/// that carrying or importing the OAS one books the sale a second time: invoice id -> that entry.
+pub(crate) fn booked_elsewhere(cx: &Ctx<'_>, oas: &Oas, work: &Work) -> BTreeMap<i64, Elsewhere> {
+    let customers: HashMap<i64, &str> = oas
+        .customers
+        .iter()
+        .map(|c| (c.id, c.name.as_str()))
+        .collect();
+    let backend = cx.app.store.backend();
+    work.invoices
+        .iter()
+        .filter(|i| i.issued)
+        .filter_map(|i| {
+            let (record, _) = cx.done("invoice", &i.id.to_string())?;
+            let link = backend.get("invoice_posting", record).ok().flatten()?;
+            let entry = link.get("move_id")?.as_str()?;
+            let state = cx.text("accounting_move", entry, "state");
+            if !matches!(state.as_str(), "draft" | "posted") {
+                return None;
+            }
+            let name = customers.get(&i.customer).copied().unwrap_or_default();
+            let voucher = voucher_of(oas, i, name);
+            if voucher.is_none() && i.ledger_draft.is_none() {
+                return None;
+            }
+            let of_file = |table: &str, id: Option<i64>| {
+                id.and_then(|id| cx.done(table, &id.to_string()))
+                    .is_some_and(|x| x.0 == entry)
+            };
+            if of_file("voucher", voucher) || of_file(drafts::TABLE, i.ledger_draft) {
+                return None;
+            }
+            let shown = [
+                cx.text("accounting_move", entry, "number"),
+                cx.text("accounting_move", entry, "reference"),
+            ]
+            .into_iter()
+            .find(|s| !s.is_empty())
+            .unwrap_or_else(|| entry.to_string());
+            Some((
+                i.id,
+                Elsewhere {
+                    invoice: i.label(),
+                    entry: shown,
+                    state,
+                },
+            ))
+        })
+        .collect()
+}
+
 /// The credit-note drafts whose original invoice nothing booked, not as a voucher and not as a
 /// pending draft: draft id -> the original's number.
 pub(crate) fn unbooked_credits(oas: &Oas, work: &Work) -> BTreeMap<i64, String> {
@@ -227,6 +294,7 @@ fn plan_invoices<'a>(
         .filter(|i| i.issued)
         .map(|i| i.id)
         .collect();
+    let elsewhere = booked_elsewhere(cx, oas, work);
     for i in work.invoices.iter().filter(|i| i.issued) {
         let label = i.label();
         let mut bad = |m: String| problems.push(format!("invoice {label}: {m}"));
@@ -281,7 +349,15 @@ fn plan_invoices<'a>(
         match voucher_of(oas, i, name) {
             Some(v) => {
                 out.vouchers.insert(i.id, v);
+                if let Some(sale) = elsewhere.get(&i.id) {
+                    notes.push(format!(
+                        "WARNING: {}, and its OAS voucher books it too: keep one of the two entries (cancel or reverse the other)",
+                        sale.describe()
+                    ));
+                }
             }
+            // Booked in obop already; a pending draft of it is warned about with the drafts.
+            None if elsewhere.contains_key(&i.id) => {}
             None if draft.is_some() => on_draft.push(label),
             None => unbooked.push(label),
         }
@@ -966,12 +1042,16 @@ fn move_of(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice) -> Option<String> {
     .then(|| id.clone())
 }
 
-/// Whether `entry` is a carried draft that was cancelled, so a link to it may move on.
+/// Whether a link to `entry` may move on: the entry is gone, or it is a carried draft that was
+/// cancelled or reversed.
 fn dropped_draft(cx: &Ctx<'_>, entry: &str) -> bool {
-    cx.ledger
-        .iter()
-        .any(|((table, _), (id, _))| table == drafts::TABLE && id == entry)
-        && cx.text("accounting_move", entry, "state") == "cancelled"
+    let state = cx.text("accounting_move", entry, "state");
+    state.is_empty()
+        || (matches!(state.as_str(), "cancelled" | "reversed")
+            && cx
+                .ledger
+                .iter()
+                .any(|((table, _), (id, _))| table == drafts::TABLE && id == entry))
 }
 
 /// Link an invoice of an earlier run to its voucher, when OAS approved the ledger draft only
