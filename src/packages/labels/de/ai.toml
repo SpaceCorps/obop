@@ -172,7 +172,7 @@ description = "Ob eine Person die Stufe gesetzt hat (false: es ist der Standard)
 
 [labels.de.model.ai.field.disabled_modules]
 label = "Deaktivierte Module"
-description = "configure: die IDs der Module, die der Agent nicht verwendet, als Liste oder als Text mit Kommas, leer für keine; status: die Module, die er nicht verwendet"
+description = "configure: die IDs der Module, die kein Agent erreicht, als Liste oder als Text mit Kommas, leer für keine; status: die abgeschalteten Module"
 
 [labels.de.model.ai.field.levels]
 label = "Stufen"
@@ -196,7 +196,7 @@ description = "Die Autonomiestufe festlegen: level angeben, 0 bis 3. Erfordert p
 
 [labels.de.model.ai.action.configure]
 label = "Agenten einrichten"
-description = "Den Agenten für die ganze Instanz einrichten: enabled (true oder false), model (eines der Modelle aus ai.status, leer für den Standard) und disabled_modules (Module, die er nicht verwendet). Was fehlt, bleibt, wie es ist; die Stufe setzt autonomy_set. Antwortet wie status. Erfordert platform.admin, nur für Personen"
+description = "KI für die Instanz einrichten: enabled, model, disabled_modules, allowed_groups, module_levels und external_level. Was fehlt, bleibt, wie es ist; die Stufe setzt autonomy_set. Antwortet wie status. Erfordert platform.admin, nur für Personen"
 
 [labels.de.model.ai_session.field.deleted_messages]
 label = "Gelöschte Nachrichten"
@@ -233,3 +233,31 @@ description = "stop: true, wenn ein Durchlauf des Chats lief und angehalten wird
 [labels.de.model.ai.action.stop]
 label = "Anhalten"
 description = "Den laufenden Durchlauf eines eigenen Chats anhalten: session angeben. Der Agent beginnt nichts Neues, auf eine laufende Anfrage an das Modell wird nicht gewartet, und der Chat sagt, dass Sie angehalten haben und was bis dahin geändert wurde; Geändertes bleibt geändert. Liefert session und stopping (false, wenn kein Durchlauf lief). Nur für Personen"
+
+[labels.de.model.ai.field.allowed_groups]
+label = "Erlaubte Gruppen"
+description = "configure: wer KI nutzen darf: null oder ein leerer Text für alle, sonst die Berechtigungsgruppen, deren Inhaber es dürfen, als Liste oder als Text mit Kommas (Administratoren dürfen immer; eine leere Liste: nur Administratoren). Das gilt auch für ihre Agenten-Token und verbundenen KI-Apps; status, für Administratoren: dasselbe"
+
+[labels.de.model.ai.field.module_levels]
+label = "Stufen je App"
+description = "configure: Apps, die strenger gehalten werden als die Stufe, ein Objekt aus Modul-ID und 0 bis 3, null für keine. Eine App kann nur einschränken; status, für Administratoren: dasselbe"
+
+[labels.de.model.ai.field.external_level]
+label = "Externe Agenten"
+description = "configure: was Agenten außerhalb der App (Token und verbundene KI-Apps) tun dürfen: null oder \"token\" für das, was jedes Token erlaubt, \"off\" oder eine Stufe von 0 bis 3; status, für Administratoren: dasselbe"
+
+[labels.de.model.ai.field.apps]
+label = "Anwendungen"
+description = "reach: je App, was der Assistent und Agenten-Token dort überhaupt tun könnten (lesen, bearbeiten, handeln)"
+
+[labels.de.model.ai.field.never]
+label = "Nie erreichbar"
+description = "reach: die Modelle und Apps, die der Assistent nie bekommt, was auch immer eingestellt ist"
+
+[labels.de.model.ai.action.reach]
+label = "Reichweite anzeigen"
+description = "Was Agenten in jeder App tun könnten und was der Assistent nie bekommt. Erfordert platform.admin, nur für Personen"
+
+[labels.de.model.ai.field.settings_error]
+label = "Fehler in den Einstellungen"
+description = "status, für Administratoren: eine gespeicherte Einstellung dazu, wer KI nutzen darf oder was Agenten tun dürfen, ist nicht lesbar; kein Agent tut etwas, bis sie neu gesetzt ist"

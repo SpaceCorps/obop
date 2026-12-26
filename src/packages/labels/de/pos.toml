@@ -14,7 +14,7 @@ description = "Name der Kasse oder des Ladens, zum Beispiel Laden Hauptstraße"
 
 [labels.de.model.pos_config.field.currency]
 label = "Währung"
-description = "Währungscode nach ISO 4217, zum Beispiel EUR; ohne Angabe die Währung der Instanz"
+description = "Währungscode nach ISO 4217 der Kasse: die Währung der Instanz, in der die Produktpreise gelten"
 
 [labels.de.model.pos_config.field.receipt_header]
 label = "Belegkopf"
@@ -47,6 +47,10 @@ message = "Eine abgeschlossene Sitzung kann nicht geändert werden; nur in ihrer
 [labels.de.model.pos_session.field.config_id]
 label = "Kasse"
 description = "Die Verkaufsstelle, zu der die Sitzung gehört"
+
+[labels.de.model.pos_session.field.currency]
+label = "Währung"
+description = "Währungscode nach ISO 4217 der Beträge, von der Kasse übernommen"
 
 [labels.de.model.pos_session.field.cashier]
 label = "Kassierer"
@@ -109,6 +113,10 @@ message = "Ein bezahlter, erstatteter oder stornierter Verkauf kann nicht geänd
 label = "Sitzung"
 description = "Die Sitzung, in der der Verkauf erfolgte; ohne Angabe die eine offene Sitzung"
 
+[labels.de.model.pos_order.field.currency]
+label = "Währung"
+description = "Währungscode nach ISO 4217 der Beträge, von der Kasse übernommen"
+
 [labels.de.model.pos_order.field.receipt_number]
 label = "Belegnummer"
 description = "Auf dem Beleg gedruckte Nummer wie R-2026-000042: ein lückenloser Nummernkreis, der jedes Jahr neu beginnt; wird beim Anlegen des Verkaufs vergeben"
@@ -123,7 +131,7 @@ description = "Der Kunde, falls er erfasst wurde"
 
 [labels.de.model.pos_order.field.tax_total]
 label = "Steuerbetrag"
-description = "In der Gesamtsumme enthaltene Steuer (kleinste Währungseinheit)"
+description = "In der Gesamtsumme enthaltene Steuer, aus den Positionen berechnet; leer, solange eine Position keinen Steuersatz hat, außer bei Verkäufen von vorher, die den von Hand erfassten Betrag behalten (kleinste Währungseinheit)"
 
 [labels.de.model.pos_order.field.total]
 label = "Gesamt"
@@ -155,7 +163,7 @@ confirm = "Diesen Verkauf stornieren? Er behält seine Belegnummer und kann dana
 
 [labels.de.model.pos_order.action.refund]
 label = "Erstatten"
-description = "Einen bezahlten Verkauf dem Kunden erstatten (nur Manager)"
+description = "Einen bezahlten Verkauf dem Kunden erstatten (nur Manager); erzeugt je Position eine Lagerbewegung zurück im Entwurf, die das Lager bucht, wenn die Ware zurück ist, oder storniert, wenn nicht (braucht die Gruppe inventory.user)"
 confirm = "Diesen Verkauf dem Kunden erstatten?"
 done = "Verkauf erstattet"
 
@@ -207,6 +215,10 @@ message = "Die Zahlungen eines bezahlten, erstatteten oder stornierten Verkaufs 
 label = "Verkauf"
 description = "Der Verkauf, für den die Zahlung erfolgt"
 
+[labels.de.model.pos_payment.field.currency]
+label = "Währung"
+description = "Währungscode nach ISO 4217 der Beträge, von der Kasse übernommen"
+
 [labels.de.model.pos_payment.field.method]
 label = "Zahlungsart"
 description = "Wie der Kunde bezahlt hat: bar, Karte, Überweisung, Gutschein, Sonstiges"
@@ -237,6 +249,9 @@ description = "Woher die Ware den Bestand verlässt; das Bezahlen erzeugt die La
 [labels.de.model.pos_order.action.pay.assert.covered]
 message = "Die Zahlungen decken die Summe des Verkaufs nicht: Erfassen Sie eine Zahlung für den Rest"
 
+[labels.de.model.pos_order.action.pay.assert.not_negative]
+message = "Ein Verkauf kann kein Geld auszahlen: Erstatten Sie den Verkauf, den er zurücknimmt"
+
 [labels.de.model.pos_config.field.stock_location_id]
 label = "Lagerort"
 description = "Woher die an dieser Kasse verkaufte Ware den Bestand verlässt; ihre Sitzungen und Verkäufe übernehmen ihn, und das Bezahlen erzeugt dann die Lagerbewegungen"
@@ -266,3 +281,30 @@ label = "Kassensturz"
 
 [labels.de.model.pos_session.filter.open]
 label = "Offen"
+
+[labels.de.model.pos_config.field.tax_rate_bp]
+label = "Steuersatz"
+description = "In den Preisen dieser Kasse enthaltener Steuersatz in Basispunkten: 2500 bedeutet 25,00 Prozent; ab jetzt eröffnete Sitzungen übernehmen ihn, und jede darin verkaufte Position"
+
+[labels.de.model.pos_order.field.entered_tax_total]
+label = "Von Hand erfasste Steuer"
+description = "Von Hand erfasste Steuer eines Verkaufs aus der Zeit, bevor die Steuer aus den Positionen berechnet wurde (kleinste Währungseinheit)"
+
+[labels.de.model.pos_order_line.field.tax_rate_bp]
+label = "Steuersatz"
+description = "Im Preis enthaltener Steuersatz in Basispunkten: 2500 bedeutet 25,00 Prozent; ohne Angabe der Steuersatz der Sitzung des Verkaufs"
+
+[labels.de.model.pos_order_line.field.tax]
+label = "Steuer"
+description = "In der Positionssumme enthaltene Steuer zum Steuersatz der Position (kleinste Währungseinheit); leer ohne Steuersatz"
+
+[labels.de.model.pos_session.action.close.assert.no_open_sales]
+message = "Diese Sitzung hat noch offene Verkäufe: Schließen Sie sie ab oder stornieren Sie sie, bevor Sie die Sitzung abschließen"
+
+[labels.de.model.pos_session.field.tax_rate_bp]
+label = "Steuersatz"
+description = "Im Preis enthaltener Steuersatz in Basispunkten, beim Eröffnen der Sitzung von der Kasse übernommen; die darin verkauften Positionen übernehmen ihn"
+
+[labels.de.model.pos_order.field.tax_rate_bp]
+label = "Steuersatz"
+description = "Steuersatz der Sitzung in Basispunkten; eine Position übernimmt ihn, sofern sie keinen eigenen angibt"

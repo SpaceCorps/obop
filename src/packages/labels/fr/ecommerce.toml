@@ -144,11 +144,11 @@ description = "Transporteur qui livre, par exemple DHL"
 
 [labels.fr.model.ecommerce_shipping_method.field.price]
 label = "Prix"
-description = "Prix de la livraison (dans la plus petite unité de la devise)"
+description = "Prix de livraison dans la devise de la boutique (plus petite unité monétaire)"
 
 [labels.fr.model.ecommerce_shipping_method.field.free_over]
 label = "Livraison gratuite au-delà de"
-description = "Total de commande au-delà duquel la livraison est gratuite (dans la plus petite unité de la devise) ; vide signifie jamais"
+description = "Montant de commande, dans la devise de la boutique, à partir duquel la livraison est offerte (plus petite unité monétaire) ; vide signifie jamais"
 
 [labels.fr.model.ecommerce_shipping_method.field.delivery_days]
 label = "Délai de livraison (jours)"
@@ -177,7 +177,7 @@ fixed = "Montant fixe"
 
 [labels.fr.model.ecommerce_discount_code.field.value]
 label = "Valeur"
-description = "Réduction : en points de base pour un pourcentage (1000 correspond à 10,00 %), dans la plus petite unité de la devise pour un montant fixe"
+description = "Réduction : points de base pour un pourcentage (1000 = 10,00 %), plus petite unité de la devise de la boutique pour un montant fixe"
 
 [labels.fr.model.ecommerce_discount_code.field.starts_on]
 label = "Date de début"
@@ -197,7 +197,7 @@ description = "Combien de fois il a été utilisé. La boutique compte une utili
 
 [labels.fr.model.ecommerce_discount_code.field.minimum_order]
 label = "Montant minimum de commande"
-description = "Total de commande à partir duquel le code s’applique (dans la plus petite unité de la devise)"
+description = "Plus petite commande à laquelle le code s’applique, dans la devise de la boutique (plus petite unité monétaire)"
 
 [labels.fr.model.ecommerce_discount_code.field.active]
 label = "Actif"
@@ -487,6 +487,10 @@ fake = "Démo (aucun argent)"
 [labels.fr.model.ecommerce_order_line.field.discount_amount]
 label = "Réduction"
 description = "Part de la réduction de la commande qui revient à cette ligne (dans la plus petite unité de la devise)"
+
+[labels.fr.model.ecommerce_order_line.field.reserved_quantity]
+label = "Retiré du stock"
+description = "Unités que la boutique a retirées du stock pour cette ligne au moment de la commande ; une commande annulée ou impayée rend exactement celles-ci"
 
 [labels.fr.model.ecommerce_order_line.field.tax_name]
 label = "Taxe"

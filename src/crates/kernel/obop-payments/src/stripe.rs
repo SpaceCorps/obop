@@ -53,6 +53,44 @@ fn form(pairs: &[(String, String)]) -> Vec<u8> {
         .into_bytes()
 }
 
+// Stripe's smallest unit is not obop's for three currencies (docs.stripe.com/currencies). obop
+// counts ISO 4217 minor units; Stripe takes ISK and UGX with two decimals although they have none
+// (5 ISK is 500), and MGA with none although it has two.
+
+/// `amount` of obop's minor units of `currency` as Stripe counts it.
+fn to_stripe(amount: i64, currency: &str) -> Result<i64, ProviderError> {
+    let reject = |why: &str| Err(ProviderError::Rejected(why.into()));
+    match currency.to_ascii_uppercase().as_str() {
+        "ISK" | "UGX" => match amount.checked_mul(100) {
+            Some(a) => Ok(a),
+            None => reject("the amount is too large for Stripe"),
+        },
+        // Refused and not rounded: the buyer pays what the order says or nothing.
+        "MGA" if amount % 100 != 0 => {
+            reject("Stripe takes whole ariary only, and this amount has a fraction")
+        }
+        "MGA" => Ok(amount / 100),
+        _ => Ok(amount),
+    }
+}
+
+/// An amount Stripe reports, in obop's minor units of `currency`.
+fn from_stripe(amount: i64, currency: &str) -> i64 {
+    match currency.to_ascii_uppercase().as_str() {
+        "ISK" | "UGX" => amount / 100,
+        "MGA" => amount.saturating_mul(100),
+        _ => amount,
+    }
+}
+
+/// The amount of a session or an event in obop's units, when it names its currency.
+fn amount_of(v: &J) -> Option<i64> {
+    Some(from_stripe(
+        v["amount_total"].as_i64()?,
+        v["currency"].as_str()?,
+    ))
+}
+
 fn clip(s: &str) -> String {
     s.chars()
         .filter(|c| !c.is_control())
@@ -148,7 +186,7 @@ impl PaymentProvider for Stripe {
             ),
             p(
                 "line_items[0][price_data][unit_amount]",
-                &r.amount.to_string(),
+                &to_stripe(r.amount, &r.currency)?.to_string(),
             ),
             p("line_items[0][price_data][product_data][name]", &r.title),
             p("metadata[payment_id]", &r.payment_id),
@@ -183,13 +221,14 @@ impl PaymentProvider for Stripe {
         let obj = &v["data"]["object"];
         let outcome = match kind {
             "checkout.session.completed" => match obj["payment_status"].as_str() {
-                Some("paid" | "no_payment_required") => Outcome::Paid,
+                Some("paid" | "no_payment_required") => Some(Outcome::Paid),
                 // An asynchronous method (a bank debit) completes later with its own event.
+                Some("unpaid") => None,
                 _ => return Ok(vec![]),
             },
-            "checkout.session.async_payment_succeeded" => Outcome::Paid,
-            "checkout.session.async_payment_failed" => Outcome::Failed,
-            "checkout.session.expired" => Outcome::Expired,
+            "checkout.session.async_payment_succeeded" => Some(Outcome::Paid),
+            "checkout.session.async_payment_failed" => Some(Outcome::Failed),
+            "checkout.session.expired" => Some(Outcome::Expired),
             _ => return Ok(vec![]),
         };
         let (Some(id), Some(ext)) = (id, obj["id"].as_str().filter(|s| session_id_ok(s))) else {
@@ -199,12 +238,16 @@ impl PaymentProvider for Stripe {
             id: id.to_string(),
             external_id: ext.to_string(),
             outcome,
-            amount: obj["amount_total"].as_i64(),
+            amount: amount_of(obj),
             currency: obj["currency"].as_str().map(str::to_uppercase),
         }])
     }
 
     fn fetch_status(&self, external_id: &str) -> Result<Status, ProviderError> {
+        self.progress(external_id).map(|(status, _)| status)
+    }
+
+    fn progress(&self, external_id: &str) -> Result<(Status, bool), ProviderError> {
         if !session_id_ok(external_id) {
             return Err(ProviderError::Rejected("not a Checkout Session id".into()));
         }
@@ -214,11 +257,13 @@ impl PaymentProvider for Stripe {
             &[],
             None,
         )?;
-        Ok(Status {
+        let under_way = v["status"] == "complete" && v["payment_status"] == "unpaid";
+        let status = Status {
             outcome: Self::outcome_of(&v),
-            amount: v["amount_total"].as_i64(),
+            amount: amount_of(&v),
             currency: v["currency"].as_str().map(str::to_uppercase),
-        })
+        };
+        Ok((status, under_way))
     }
 
     fn refund(
@@ -242,16 +287,35 @@ impl PaymentProvider for Stripe {
             .ok_or_else(|| {
                 ProviderError::Rejected("the session has no payment to refund".into())
             })?;
+        let currency = s["currency"]
+            .as_str()
+            .ok_or_else(|| ProviderError::Rejected("the session names no currency".into()))?;
+        let asked = to_stripe(amount, currency)?;
+        // The charge is the whole of this payment. If Stripe holds another amount (a charge made
+        // while obop counted its units differently), a refund of the recorded one would return a
+        // part, or ask for more than there is, and call the order refunded.
+        if s["amount_total"]
+            .as_i64()
+            .is_some_and(|charged| charged != asked)
+        {
+            return Err(ProviderError::Rejected(
+                "Stripe charged another amount than the order records: refund it in the Stripe \
+                 dashboard"
+                    .into(),
+            ));
+        }
         let form = vec![
             ("payment_intent".to_string(), pi.to_string()),
-            ("amount".to_string(), amount.to_string()),
+            ("amount".to_string(), asked.to_string()),
             ("reason".to_string(), "requested_by_customer".to_string()),
         ];
         let v = self.call("POST", "/v1/refunds", &form, Some(key))?;
         match (v["id"].as_str(), v["status"].as_str()) {
             (Some(id), Some("succeeded" | "pending")) => Ok(RefundDone {
                 id: id.to_string(),
-                amount: v["amount"].as_i64().unwrap_or(amount),
+                amount: v["amount"]
+                    .as_i64()
+                    .map_or(amount, |a| from_stripe(a, currency)),
             }),
             _ => Err(ProviderError::Rejected(
                 "the refund was not accepted".into(),

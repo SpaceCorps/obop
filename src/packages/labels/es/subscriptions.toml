@@ -69,6 +69,19 @@ description = "Fecha en que toca la próxima factura (AAAA-MM-DD), introducida a
 label = "Importe recurrente"
 description = "Importe facturado en cada periodo tras los descuentos (en la unidad mínima de la moneda, por ejemplo céntimos); si no se indica otro, el precio del plan"
 
+[labels.es.model.subscriptions_subscription.field.interval]
+label = "Periodicidad"
+description = "Con qué frecuencia se factura el importe recurrente: mensual, trimestral, anual; si no se indica, la del plan"
+
+[labels.es.model.subscriptions_subscription.field.interval.options]
+monthly = "Mensual"
+quarterly = "Trimestral"
+yearly = "Anual"
+
+[labels.es.model.subscriptions_subscription.field.monthly_amount]
+label = "Importe al mes"
+description = "El importe recurrente llevado a un mes: el de un trimestre dividido entre 3, el de un año entre 12 (unidad mínima de la moneda)"
+
 [labels.es.model.subscriptions_subscription.field.currency]
 label = "Moneda"
 description = "Código de moneda ISO 4217, por ejemplo EUR; si no se indica otra, la moneda de la instancia"

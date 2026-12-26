@@ -75,6 +75,14 @@ description = "Dokąd prowadzi pozycja: przyjazny adres strony poprzedzony ukoś
 label = "Pozycja nadrzędna"
 description = "Pozycja, pod którą znajduje się ta pozycja; puste dla pozycji na najwyższym poziomie"
 
+[labels.pl.model.website_menu_item.field.placement]
+label = "Położenie"
+description = "Gdzie pojawia się pozycja: w menu u góry każdej strony czy w stopce; puste oznacza menu"
+
+[labels.pl.model.website_menu_item.field.placement.options]
+menu = "Menu główne"
+footer = "Stopka"
+
 [labels.pl.model.website_menu_item.field.sequence]
 label = "Kolejność"
 description = "Kolejność wśród pozycji tego samego poziomu, od najmniejszej liczby"

@@ -23,6 +23,8 @@ pub struct MenuItem {
     pub label: String,
     pub url: String,
     pub new_window: bool,
+    /// Listed in the footer of every page instead of the main menu.
+    pub footer: bool,
 }
 
 pub struct Ctx<'a> {
@@ -345,7 +347,9 @@ fn head(ctx: &Ctx, page: &Page) -> String {
 
 fn nav(ctx: &Ctx, page: &Page) -> String {
     let mut items: Vec<(String, String, bool)> = Vec::new();
-    if ctx.menu.is_empty() {
+    // A menu made only of footer entries leaves the main menu as it is without any.
+    let top: Vec<&MenuItem> = ctx.menu.iter().filter(|m| !m.footer).collect();
+    if top.is_empty() {
         if ctx.caps.shop {
             items.push((ctx.t("nav.shop").into(), "/shop".into(), false));
         }
@@ -356,7 +360,7 @@ fn nav(ctx: &Ctx, page: &Page) -> String {
             items.push((ctx.t("nav.contact").into(), "/contact".into(), false));
         }
     } else {
-        for m in &ctx.menu {
+        for m in top {
             items.push((m.label.clone(), m.url.clone(), m.new_window));
         }
     }
@@ -441,6 +445,31 @@ fn footer(ctx: &Ctx, page: &Page) -> String {
         ));
     }
     h.push_str("</p></div>\n");
+    let links: Vec<&MenuItem> = ctx.menu.iter().filter(|m| m.footer).collect();
+    if !links.is_empty() {
+        h.push_str(&format!(
+            "<nav aria-label=\"{0}\"><h2>{0}</h2><ul>",
+            esc(ctx.t("footer.links"))
+        ));
+        for m in links {
+            let href = if m.url.starts_with('/') {
+                ctx.lpath(&m.url)
+            } else {
+                m.url.clone()
+            };
+            h.push_str(&format!(
+                "<li><a href=\"{}\"{}>{}</a></li>",
+                esc(&href),
+                if m.new_window {
+                    " target=\"_blank\" rel=\"noopener\""
+                } else {
+                    ""
+                },
+                esc(&m.label)
+            ));
+        }
+        h.push_str("</ul></nav>\n");
+    }
     if !ctx.s.social.is_empty() {
         h.push_str(&format!("<div><h2>{}</h2><ul>", esc(ctx.t("nav.social"))));
         for (label, url) in &ctx.s.social {

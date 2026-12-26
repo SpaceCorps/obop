@@ -37,7 +37,7 @@ _Chat history_ lists your chats. You can search, rename, archive and delete them
 
 ## Choose how much it may do alone
 
-You need the permission of an administrator (`platform.admin`). Open _Customize, AI_, move the slider and choose _Save_. The button beside the message field opens the same slider; there a choice counts when you press _Set for everyone_. _Full_ is asked about first, in both places.
+You need the permission of an administrator (`platform.admin`). Open _Customize, AI agents_, move the slider and choose _Save_. The button beside the message field opens the same slider; there a choice counts when you press _Set for everyone_. _Full_ is asked about first, in both places.
 
 There is one level for the whole instance, so it counts for everybody. A change made with the slider is written to the security log.
 
@@ -56,7 +56,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_KEY`          | The key for that address. obop never shows it or writes it to a log.                                                                                                                                                                                                        | The assistant says _AI is not set up_.                     |
 | `OBOP_AI_EU`           | `1` says that the model service, and everything behind it, keeps the data in the EU. obop cannot check it: it is your own statement. It only matters when _EU only_ is switched on in the app _Connectors_.                                                                 | With _EU only_ on, the assistant sends nothing.            |
 | `OBOP_AI_MODEL`        | The name of the model.                                                                                                                                                                                                                                                      | The first of `OBOP_AI_MODELS`, or else `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`       | A list of model names with commas between them, at most 16. An administrator can then choose one of them under _Customize, AI_.                                                                                                                                             | Only the one model                                         |
+| `OBOP_AI_MODELS`       | A list of model names with commas between them, at most 16. An administrator can then choose one of them under _Customize, AI agents_.                                                                                                                                      | Only the one model                                         |
 | `OBOP_AI_AUTONOMY`     | The level until an administrator chooses one: `0` Read only, `1` Read and draft, `2` Assistant, `3` Full.                                                                                                                                                                   | `2`                                                        |
 | `OBOP_AI`              | `off` takes the assistant out of the instance. No screen can switch it on again.                                                                                                                                                                                            | The assistant is there.                                    |
 | `OBOP_AI_TURNS`        | How many answers the whole instance works on at once, from 1 to 64. A question that finds no free place waits for one for up to 30 seconds.                                                                                                                                 | `32`                                                       |
@@ -67,7 +67,7 @@ OBOP_AI_KEY=your-key
 
 ## Switch it off
 
-An administrator switches it off for everybody under _Customize, AI_ with _Turn the AI assistant on_. The button in the top bar is gone then. On the server, `OBOP_AI=off` does the same.
+An administrator switches it off for everybody under _Customize, AI agents_ with _Turn the AI assistant on_. The button in the top bar is gone then. On the server, `OBOP_AI=off` does the same.
 
 ## Limits
 

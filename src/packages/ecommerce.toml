@@ -1,6 +1,6 @@
 [module]
 id = "ecommerce"
-version = "0.6.2"
+version = "0.7.0"
 name = "eCommerce"
 description = "An online shop: categories, product listings with translations, shipping methods, discount codes, web orders with lines and a fulfilment flow of pending, paid, shipped, delivered, cancelled and refunded. When the instance runs with the public site enabled, visitors browse the published listings and place orders without an account; the server prices every order from the published listing and never trusts the browser. Orders take stock off the listing at checkout, apply discount codes and tax rates on the server, and are paid by bank transfer, by card through Stripe Checkout or in a local demo mode; the payment record, the provider reference and refunds are kept with the order. Refunds need a human approval from a manager; agents may only propose them. Customer name, email and addresses are personal data and are never public. Needs the Products package."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["shop", "orders", "storefront"]
 categories = ["sales"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact."
+changelog = "0.7.0: delivery prices, free-delivery limits and the values and minimums of discount codes are amounts of the shop's currency and are never applied to a cart in another one; order lines are shown in their order's currency and record the units taken from stock, so that a cancelled order gives back exactly those; the lines, delivery method, country, total and currency of a placed order and the figures of a payment are no longer typed over. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact."
 home = "ecommerce_order"
 
 [module.dependencies]
@@ -372,7 +372,7 @@ write_group = "ecommerce.manager"
 
   [[model.field]]
   name = "price"
-  description = "Delivery price (minor currency units)"
+  description = "Delivery price in the shop's currency (minor currency units)"
   class = "none"
   kind = "money"
   required = true
@@ -381,7 +381,7 @@ write_group = "ecommerce.manager"
 
   [[model.field]]
   name = "free_over"
-  description = "Order total above which delivery is free (minor currency units); empty means never"
+  description = "Order total above which delivery is free, in the shop's currency (minor currency units); empty means never"
   class = "none"
   kind = "money"
   [model.field.ui]
@@ -436,7 +436,7 @@ write_group = "ecommerce.manager"
 
   [[model.field]]
   name = "value"
-  description = "Reduction: basis points for percent (1000 is 10.00 percent), minor currency units for fixed"
+  description = "Reduction: basis points for percent (1000 is 10.00 percent), minor units of the shop's currency for fixed"
   class = "none"
   kind = "number"
   required = true
@@ -474,7 +474,7 @@ write_group = "ecommerce.manager"
 
   [[model.field]]
   name = "minimum_order"
-  description = "Smallest order total the code applies to (minor currency units)"
+  description = "Smallest order total the code applies to, in the shop's currency (minor currency units)"
   class = "none"
   kind = "money"
   [model.field.ui]
@@ -977,18 +977,32 @@ write_group = "ecommerce.user"
   required = true
   [model.field.ui]
   aggregate = "none"
+  currency_from = "order_id.currency"
 
   [[model.field]]
   name = "subtotal"
   description = "Line total (minor currency units, entered not computed)"
   class = "none"
   kind = "money"
+  [model.field.ui]
+  currency_from = "order_id.currency"
 
   [[model.field]]
   name = "discount_amount"
   description = "Part of the order discount that falls on this line (minor currency units)"
   class = "none"
   kind = "money"
+  [model.field.ui]
+  currency_from = "order_id.currency"
+
+  [[model.field]]
+  name = "reserved_quantity"
+  description = "Units the shop took from stock for this line when the order was placed; a cancelled or unpaid order gives back exactly these"
+  class = "none"
+  kind = "number"
+  readonly = true
+  [model.field.ui]
+  aggregate = "none"
 
   [[model.field]]
   name = "tax_name"
@@ -1009,6 +1023,8 @@ write_group = "ecommerce.user"
   description = "Tax on this line, included in the prices or added on top (minor currency units)"
   class = "none"
   kind = "money"
+  [model.field.ui]
+  currency_from = "order_id.currency"
 
 [[model]]
 name = "ecommerce_payment"

@@ -212,3 +212,13 @@ label = "Cancelar"
 description = "Cancelar la inscripción de un asistente esperado"
 confirm = "¿Cancelar la inscripción de este asistente?"
 done = "Inscripción cancelada"
+
+[labels.es.model.events_programme_item.field.event_state]
+label = "Estado del evento"
+description = "Estado del evento al que pertenece el punto del programa; los de un evento cancelado ya no ocupan ningún espacio"
+
+[labels.es.model.events_programme_item.field.event_state.options]
+draft = "Borrador"
+announced = "Anunciado"
+done = "Finalizado"
+cancelled = "Cancelado"

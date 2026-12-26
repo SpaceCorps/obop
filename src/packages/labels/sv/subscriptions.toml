@@ -69,6 +69,19 @@ description = "Datum då nästa faktura ska skickas (ÅÅÅÅ-MM-DD), anges för
 label = "Återkommande belopp"
 description = "Belopp som faktureras varje intervall efter rabatter (valutans minsta enhet, till exempel öre); planens pris om inget anges"
 
+[labels.sv.model.subscriptions_subscription.field.interval]
+label = "Intervall"
+description = "Hur ofta det återkommande beloppet faktureras: månadsvis, kvartalsvis, årsvis; utan uppgift som i planen"
+
+[labels.sv.model.subscriptions_subscription.field.interval.options]
+monthly = "Månadsvis"
+quarterly = "Kvartalsvis"
+yearly = "Årsvis"
+
+[labels.sv.model.subscriptions_subscription.field.monthly_amount]
+label = "Belopp per månad"
+description = "Det återkommande beloppet omräknat till en månad: ett kvartalsbelopp delat med 3, ett årsbelopp med 12 (valutans minsta enhet)"
+
 [labels.sv.model.subscriptions_subscription.field.currency]
 label = "Valuta"
 description = "Valutakod enligt ISO 4217, till exempel SEK; instansens valuta om inget anges"

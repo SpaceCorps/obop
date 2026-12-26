@@ -217,3 +217,13 @@ label = "Anuluj"
 description = "Anuluje zgłoszenie oczekiwanego uczestnika"
 confirm = "Anulować zgłoszenie tego uczestnika?"
 done = "Anulowano"
+
+[labels.pl.model.events_programme_item.field.event_state]
+label = "Status wydarzenia"
+description = "Status wydarzenia, do którego należy punkt programu; punkty anulowanego wydarzenia nie zajmują już przestrzeni"
+
+[labels.pl.model.events_programme_item.field.event_state.options]
+draft = "Wersja robocza"
+announced = "Ogłoszone"
+done = "Zakończone"
+cancelled = "Anulowane"

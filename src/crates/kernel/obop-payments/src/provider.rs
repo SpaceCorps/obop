@@ -54,7 +54,9 @@ pub struct Event {
     /// The provider's id of the event: the same notification delivered twice has the same id.
     pub id: String,
     pub external_id: String,
-    pub outcome: Outcome,
+    /// `None`: the buyer finished the page and the money is under way (a bank debit). Not an end:
+    /// the payment stays open and the order waits for it.
+    pub outcome: Option<Outcome>,
     pub amount: Option<i64>,
     pub currency: Option<String>,
 }
@@ -113,6 +115,12 @@ pub trait PaymentProvider: Send + Sync {
     /// Ask the provider what became of a payment (used when the buyer comes back, and when a
     /// notification may have been missed).
     fn fetch_status(&self, external_id: &str) -> Result<Status, ProviderError>;
+
+    /// The status, and whether the money is under way: the buyer finished the page (so it cannot
+    /// be paid again) and a bank has not confirmed the payment yet.
+    fn progress(&self, external_id: &str) -> Result<(Status, bool), ProviderError> {
+        Ok((self.fetch_status(external_id)?, false))
+    }
 
     /// Give `amount` back. `key` makes the call safe to repeat: the same key never refunds
     /// twice.

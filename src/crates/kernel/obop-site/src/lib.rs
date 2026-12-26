@@ -128,7 +128,11 @@ impl Site {
             return (c.settings.clone(), c.menu.clone(), c.css.clone());
         }
         let read = self.api.site_settings_read();
-        let s = Arc::new(Settings::from_map(&read.site));
+        let mut s = Settings::from_map(&read.site);
+        if settings::named_currency(&read.site).is_none() {
+            s.shop_currency = self.unnamed_shop_currency();
+        }
+        let s = Arc::new(s);
         let (menu, menu_read) = self.load_menu();
         let css = assets::css(&s.accent);
         let version = layout::css_version(&css);
@@ -150,6 +154,29 @@ impl Site {
         (s, menu, css)
     }
 
+    /// The currency of a shop whose settings name none: the one every published listing names, else
+    /// the instance's (D61 amendment). Delivery prices and the amounts of codes are in it.
+    fn unnamed_shop_currency(&self) -> String {
+        let instance = self.api.instance_currency();
+        if !self.api.is_readable("ecommerce_listing") {
+            return instance;
+        }
+        let Ok((rows, total)) = self.api.list("ecommerce_listing", &[], Some(5000), 0) else {
+            return instance;
+        };
+        let first = rows.first().map(|r| r.text("currency").to_string());
+        match first {
+            Some(c)
+                if total <= rows.len()
+                    && settings::currency_ok(&c)
+                    && rows.iter().all(|r| r.text("currency") == c) =>
+            {
+                c
+            }
+            _ => instance,
+        }
+    }
+
     /// The visible menu items, and whether the menu was read. A shop that publishes no menu has an
     /// empty menu, and that is an answer (`true`); a menu that is published and could not be read
     /// is empty too, and is not (`false`), so that [`Site::refresh`] does not keep it.
@@ -169,6 +196,7 @@ impl Site {
                     label: label.to_string(),
                     url: url.to_string(),
                     new_window: r.flag("new_window"),
+                    footer: r.text("placement") == "footer",
                 })
             })
             .collect();

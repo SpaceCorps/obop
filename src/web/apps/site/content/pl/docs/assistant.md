@@ -37,7 +37,7 @@ _Historia czatów_ zawiera listę Twoich czatów. Możesz je przeszukiwać, arch
 
 ## Wybierz, ile może zrobić sam
 
-Potrzebujesz uprawnienia administratora (`platform.admin`). Otwórz aplikację _Dostosowanie_, a w niej sekcję _AI_, przesuń suwak i wybierz _Zapisz_. Przycisk obok pola wiadomości otwiera ten sam suwak; wybór w tym miejscu działa dopiero po naciśnięciu _Ustaw dla wszystkich_. Przed poziomem _Pełny_ w obu miejscach trzeba potwierdzić.
+Potrzebujesz uprawnienia administratora (`platform.admin`). Otwórz aplikację _Dostosowanie_, a w niej sekcję _Agenci AI_, przesuń suwak i wybierz _Zapisz_. Przycisk obok pola wiadomości otwiera ten sam suwak; wybór w tym miejscu działa dopiero po naciśnięciu _Ustaw dla wszystkich_. Przed poziomem _Pełny_ w obu miejscach trzeba potwierdzić.
 
 Jest jeden poziom dla całej instancji, więc dotyczy wszystkich. Zmiana zrobiona suwakiem trafia do dziennika bezpieczeństwa.
 
@@ -56,7 +56,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_KEY`          | Klucz do tego adresu. obop nigdy go nie pokazuje i nie zapisuje w żadnym dzienniku.                                                                                                                                                                                                     | Asystent pokazuje _AI nie jest skonfigurowane_.                  |
 | `OBOP_AI_EU`           | `1` oznacza, że usługa modelu i wszystko, co za nią stoi, przechowuje dane w UE. obop nie może tego sprawdzić: to twoje własne oświadczenie. Ma to znaczenie tylko wtedy, gdy w aplikacji _Konektory_ włączone jest _Tylko UE_.                                                         | Przy włączonym _Tylko UE_ asystent niczego nie wysyła.           |
 | `OBOP_AI_MODEL`        | Nazwa modelu.                                                                                                                                                                                                                                                                           | Pierwszy z `OBOP_AI_MODELS`, a bez tej listy `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`       | Lista nazw modeli oddzielonych przecinkami, najwyżej 16. Administrator może wtedy wybrać jeden z nich w aplikacji _Dostosowanie_, w sekcji _AI_.                                                                                                                                        | Tylko ten jeden model                                            |
+| `OBOP_AI_MODELS`       | Lista nazw modeli oddzielonych przecinkami, najwyżej 16. Administrator może wtedy wybrać jeden z nich w aplikacji _Dostosowanie_, w sekcji _Agenci AI_.                                                                                                                                 | Tylko ten jeden model                                            |
 | `OBOP_AI_AUTONOMY`     | Poziom, dopóki administrator żadnego nie wybierze: `0` Tylko odczyt, `1` Odczyt i przygotowywanie, `2` Asystent, `3` Pełny.                                                                                                                                                             | `2`                                                              |
 | `OBOP_AI`              | `off` usuwa asystenta z instancji. Żaden ekran nie może go z powrotem włączyć.                                                                                                                                                                                                          | Asystent jest dostępny.                                          |
 | `OBOP_AI_TURNS`        | Nad iloma odpowiedziami cała instancja pracuje jednocześnie, od 1 do 64. Pytanie, dla którego nie ma wolnego miejsca, czeka na nie najwyżej 30 sekund.                                                                                                                                  | `32`                                                             |
@@ -67,7 +67,7 @@ OBOP_AI_KEY=your-key
 
 ## Wyłącz go
 
-Administrator wyłącza go dla wszystkich w aplikacji _Dostosowanie_, w sekcji _AI_, przełącznikiem _Włącz asystenta AI_. Przycisk na górnym pasku wtedy znika. Na serwerze to samo robi `OBOP_AI=off`.
+Administrator wyłącza go dla wszystkich w aplikacji _Dostosowanie_, w sekcji _Agenci AI_, przełącznikiem _Włącz asystenta AI_. Przycisk na górnym pasku wtedy znika. Na serwerze to samo robi `OBOP_AI=off`.
 
 ## Limity
 

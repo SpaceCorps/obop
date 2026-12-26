@@ -1459,6 +1459,7 @@ version = "0.2.4"
 name = "obop-agent"
 version = "0.2.4"
 dependencies = [
+ "obop-agent-policy",
  "obop-commands",
  "obop-connectors",
  "obop-fair-queue",
@@ -1472,6 +1473,10 @@ dependencies = [
  "serde_json",
  "uuid",
 ]
+
+[[package]]
+name = "obop-agent-policy"
+version = "0.2.4"
 
 [[package]]
 name = "obop-alert-hook"
@@ -1682,6 +1687,7 @@ name = "obop-commands"
 version = "0.2.4"
 dependencies = [
  "icu_locale",
+ "obop-agent-policy",
  "obop-blob-route",
  "obop-blob-select",
  "obop-command-api",

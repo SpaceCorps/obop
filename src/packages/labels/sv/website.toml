@@ -75,6 +75,14 @@ description = "Vart valet leder: en sidas slug som börjar med snedstreck, eller
 label = "Ligger under"
 description = "Valet som det här ligger under; tomt för ett val på översta nivån"
 
+[labels.sv.model.website_menu_item.field.placement]
+label = "Placering"
+description = "Var posten visas: i menyn högst upp på varje sida eller i sidfoten; tomt betyder menyn"
+
+[labels.sv.model.website_menu_item.field.placement.options]
+menu = "Huvudmeny"
+footer = "Sidfot"
+
 [labels.sv.model.website_menu_item.field.sequence]
 label = "Ordningsföljd"
 description = "Ordning bland val på samma nivå, lägst först"
