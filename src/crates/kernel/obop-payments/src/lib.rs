@@ -13,6 +13,11 @@
 //!   stored amount and currency.
 //! - **Every state change is a compare-and-set** (`Backend::apply`), so two deliveries racing
 //!   for one payment leave it in one state and the order is marked paid once.
+//! - **A bank debit is under way, not unpaid.** A page that is finished while the bank has not
+//!   confirmed yet holds its order (up to 30 days) and is not offered again.
+//! - **Paid by hand asks first.** Marking a Stripe order paid asks Stripe whether it was paid there;
+//!   if not, the page is closed and money that still arrives on it is returned. A payment whose
+//!   money did not go through the provider is refunded by hand.
 //! - **Not paid means given back.** An order whose payment fails, expires, is cancelled or is
 //!   never paid returns its units to the listings and its discount use to the code, once.
 //! - **Refunds** run inside the order's `refund` and `refund_delivered` actions (a wrapper on
@@ -70,6 +75,16 @@ const LINE: &str = "ecommerce_order_line";
 const LISTING: &str = "ecommerce_listing";
 /// Minutes before the provider's page stops taking payment. Stripe's minimum is 30.
 const SESSION_MINUTES: u64 = 31;
+/// How long an order waits for money that is under way. A bank debit (SEPA) can take days or,
+/// rarely, weeks to be confirmed.
+const BANK_HOLD_SECS: u64 = 30 * 86_400;
+/// Event ids written by obop itself on a payment: staff recorded it as paid; the same after Stripe
+/// said that its page had not been paid (money that arrives on it later is a second payment); that
+/// second payment was returned; the money is under way until this time.
+const BY_HAND: &str = "by-hand";
+const BY_HAND_UNPAID: &str = "by-hand:unpaid";
+const EXTRA_RETURNED: &str = "extra-returned:";
+const PROCESSING_UNTIL: &str = "processing-until:";
 const EVENTS_KEPT: usize = 50;
 /// The start of the error of a refund whose money went back and whose record was refused.
 const MONEY_RETURNED: &str = "the money was returned";
@@ -183,6 +198,94 @@ fn events_of(f: &Fields) -> Vec<String> {
 
 fn text<'a>(f: &'a Fields, k: &str) -> &'a str {
     f.get(k).and_then(J::as_str).unwrap_or("")
+}
+
+/// Whether the money a provider reports is the money of payment `p`.
+fn same_money(p: &Fields, amount: Option<i64>, currency: Option<&str>) -> bool {
+    let stored = p.get("amount").and_then(J::as_i64);
+    let cur = text(p, "currency");
+    !amount.is_some_and(|a| Some(a) != stored)
+        && !currency.is_some_and(|c| !cur.is_empty() && !c.eq_ignore_ascii_case(cur))
+}
+
+/// The time a payment that is under way is waited for, when the record says one.
+fn bank_deadline(events: &[String]) -> Option<u64> {
+    events
+        .iter()
+        .find_map(|e| e.strip_prefix(PROCESSING_UNTIL)?.parse().ok())
+}
+
+/// What Stripe said about the page of an order's open payment, before staff record it as paid.
+enum ByHand {
+    /// Stripe has the money: it is that payment.
+    PaidThere,
+    /// Stripe has not: the page is closed, and money that still arrives on it is a second payment.
+    NotPaidThere,
+    /// Nothing at Stripe to ask about (another method, or the connection is gone).
+    Elsewhere,
+}
+
+fn input_text(input: &Value, field: &str) -> Option<String> {
+    match input {
+        Value::Map(m) => match m.get(field) {
+            Some(Value::Text(t)) => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Whether the write gives one of `fields` of `model` another value than the record has. A field
+/// that is empty both ways (absent, null or "") is not changed. A value an agent chose for a field
+/// it is not shown in clear is not compared with the stored one (D40): it counts as a change, or
+/// the answer would say whether it is the stored value.
+fn changes(model: &str, input: &Value, stored: &Fields, fields: &[&str]) -> bool {
+    let Value::Map(m) = input else {
+        return false;
+    };
+    let empty = |v: &J| v.is_null() || v.as_str() == Some("");
+    fields.iter().any(|f| {
+        m.get(*f).is_some_and(|v| {
+            let (v, was) = (v.to_json(), stored.get(*f).cloned().unwrap_or(J::Null));
+            obop_commands::sent_in_clear(model, f) || (v != was && !(empty(&v) && empty(&was)))
+        })
+    })
+}
+
+/// The orders the rows of a `bulk_create` of lines name (`rows` or `csv`).
+fn orders_named(input: &Value) -> Vec<String> {
+    let Value::Map(m) = input else {
+        return Vec::new();
+    };
+    let mut ids = Vec::new();
+    if let Some(Value::List(rows)) = m.get("rows") {
+        ids.extend(rows.iter().filter_map(|r| input_text(r, "order_id")));
+    }
+    if let Some(Value::Text(text)) = m.get("csv")
+        && let Ok(table) = obop_commands::csv::parse(text.as_bytes(), obop_commands::csv::MAX_ROWS)
+        && let Some(at) = table.headers.iter().position(|h| h == "order_id")
+    {
+        // A reference cell is read without the spaces around it, so it is looked up that way.
+        ids.extend(
+            table
+                .rows
+                .iter()
+                .filter_map(|r| r.get(at).map(|c| c.trim().to_string())),
+        );
+    }
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
+/// A refusal in the language of the request (D52), for the texts staff see.
+fn say(texts: [&str; 7]) -> String {
+    let lang = obop_commands::locale::language().unwrap_or("en");
+    let i = ["en", "de", "fr", "pl", "fi", "sv", "es"]
+        .iter()
+        .position(|l| *l == lang)
+        .unwrap_or(0);
+    texts[i].to_string()
 }
 
 impl Payments {
@@ -393,23 +496,29 @@ impl Payments {
             }
             return Ok(Applied::Duplicate);
         }
+        let state = text(&p, "state").to_string();
+        // Money on the page of a payment staff recorded by other means is a second payment.
+        if outcome == Outcome::Paid
+            && text(&p, "provider") == "stripe"
+            && matches!(state.as_str(), "succeeded" | "refunded")
+            && seen.iter().any(|e| e == BY_HAND_UNPAID)
+            && !seen.iter().any(|e| e.starts_with(EXTRA_RETURNED))
+        {
+            if !same_money(&p, amount, currency) {
+                return Ok(Applied::Ignored);
+            }
+            return self.return_second_payment(id, &p, seen, event_id);
+        }
         // A payment that was given up (cancelled, expired, failed) can still receive money: the
         // buyer paid a page that was closed too late. That is a payment to return, not to lose.
-        let state = text(&p, "state").to_string();
         let late = outcome == Outcome::Paid
             && matches!(state.as_str(), "cancelled" | "expired" | "failed");
         if state != "open" && !late {
             return Ok(Applied::Ignored);
         }
         // A payment for another amount or in another currency is not this payment.
-        if outcome == Outcome::Paid {
-            let stored = p.get("amount").and_then(J::as_i64);
-            let cur = text(&p, "currency");
-            if amount.is_some_and(|a| Some(a) != stored)
-                || currency.is_some_and(|c| !cur.is_empty() && !c.eq_ignore_ascii_case(cur))
-            {
-                return Ok(Applied::Ignored);
-            }
+        if outcome == Outcome::Paid && !same_money(&p, amount, currency) {
+            return Ok(Applied::Ignored);
         }
         seen.push(event_id.to_string());
         if seen.len() > EVENTS_KEPT {
@@ -443,6 +552,95 @@ impl Payments {
             Outcome::Paid => needed(|| self.after_paid(&order, id))?,
             _ => needed(|| self.cancel_order(&order))?,
         }
+        Ok(Applied::Done)
+    }
+
+    /// The money of the payment `id` is under way (a bank debit): the payment stays open, the
+    /// order is held until the bank's time is over, and the buyer is not sent back to the page to
+    /// pay again. Safe to repeat.
+    pub fn under_way(&self, id: &str, event_id: &str) -> Result<Applied, String> {
+        let Some(p) = self.backend.get(PAYMENT, id)? else {
+            return Ok(Applied::Ignored);
+        };
+        if text(&p, "state") != "open" {
+            return Ok(Applied::Ignored);
+        }
+        let mut seen = events_of(&p);
+        let repeat = seen.iter().any(|e| e == event_id);
+        let until = bank_deadline(&seen).unwrap_or_else(|| {
+            let until = now() + BANK_HOLD_SECS;
+            seen.push(format!("{PROCESSING_UNTIL}{until}"));
+            until
+        });
+        if !repeat {
+            seen.push(event_id.to_string());
+            if seen.len() > EVENTS_KEPT {
+                seen.remove(0);
+            }
+            let mut patch = Fields::new();
+            patch.insert("event_ids".into(), json!(json!(seen).to_string()));
+            patch.insert("checkout_url".into(), json!(""));
+            match self.backend.apply_checked(&[Op::Patch {
+                model: PAYMENT.into(),
+                id: id.into(),
+                patch,
+                expect: vec![("state".into(), json!("open"))],
+            }]) {
+                Ok(()) => {}
+                Err(ApplyError::Conflict { .. }) => return Ok(Applied::Duplicate),
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        let order = text(&p, "order_id").to_string();
+        needed(|| self.hold_order(&order, until))?;
+        Ok(match repeat {
+            true => Applied::Duplicate,
+            false => Applied::Done,
+        })
+    }
+
+    /// Keep a pending order's reservation until `until` at least.
+    fn hold_order(&self, order: &str, until: u64) -> Result<(), String> {
+        let Some(o) = self.order(order)? else {
+            return Ok(());
+        };
+        let held = o.get("reserved_until").and_then(J::as_u64).unwrap_or(0);
+        if text(&o, "state") != "pending" || held >= until {
+            return Ok(());
+        }
+        let patch = Fields::from_iter([("reserved_until".to_string(), json!(until))]);
+        match self.backend.apply_checked(&[Op::Patch {
+            model: ORDER.into(),
+            id: order.into(),
+            patch,
+            expect: vec![("state".into(), json!("pending"))],
+        }]) {
+            Ok(()) | Err(ApplyError::Conflict { .. }) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Return money that arrived on the page of a payment staff had recorded by other means, and
+    /// say so on the record. Safe to repeat: the provider is given a fixed key.
+    fn return_second_payment(
+        &self,
+        id: &str,
+        p: &Fields,
+        mut seen: Vec<String>,
+        event_id: &str,
+    ) -> Result<Applied, String> {
+        let provider = self
+            .provider(text(p, "provider"))
+            .ok_or("the payment provider is not available")?;
+        let amount = p.get("amount").and_then(J::as_i64).unwrap_or(0);
+        let done = provider
+            .refund(text(p, "external_id"), amount, &format!("extra-{id}"))
+            .map_err(|e| e.to_string())?;
+        fault::external_change();
+        seen.push(event_id.to_string());
+        seen.push(format!("{EXTRA_RETURNED}{}", done.id));
+        let patch = Fields::from_iter([("event_ids".to_string(), json!(json!(seen).to_string()))]);
+        needed(|| self.backend.update(PAYMENT, id, &patch).map(|_| ()))?;
         Ok(Applied::Done)
     }
 
@@ -523,20 +721,23 @@ impl Payments {
             if text(&l, "order_id") != order_id {
                 continue;
             }
-            let (listing, qty) = (
-                text(&l, "listing_id").to_string(),
-                l.get("quantity").and_then(J::as_i64).unwrap_or(0),
-            );
+            let listing = text(&l, "listing_id").to_string();
+            // What the checkout took is written on the line; a line from before that is read as it
+            // is now, with the listing's present policy.
+            let taken = l.get("reserved_quantity").and_then(J::as_i64);
+            let qty = taken.unwrap_or_else(|| l.get("quantity").and_then(J::as_i64).unwrap_or(0));
             if listing.is_empty() || qty <= 0 {
                 continue;
             }
             let Some(rec) = self.backend.get(LISTING, &listing)? else {
                 continue;
             };
-            if matches!(
-                text(&rec, "stock_policy"),
-                "block_when_out" | "allow_backorder"
-            ) {
+            if taken.is_some()
+                || matches!(
+                    text(&rec, "stock_policy"),
+                    "block_when_out" | "allow_backorder"
+                )
+            {
                 ops.push(Op::add(LISTING, &listing, "stock_quantity", qty));
             }
         }
@@ -583,22 +784,32 @@ impl Payments {
             "succeeded" => {}
             other => return Err(format!("a payment that is {other} cannot be refunded")),
         }
-        let provider = self
-            .provider(text(&p, "provider"))
-            .ok_or("the payment provider is not available")?;
         let amount = p.get("amount").and_then(J::as_i64).unwrap_or(0);
-        self.refund_calls
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let done = provider
-            .refund(
-                text(&p, "external_id"),
+        let done = if self.nothing_at_provider(&p)? {
+            // Money that did not go through the provider is returned by hand, as a bank
+            // transfer is (D62); nothing is asked of the provider.
+            RefundDone {
+                id: format!("by-hand-refund-{payment_id}"),
                 amount,
-                &format!("refund-{payment_id}"),
-            )
-            .map_err(|e| e.to_string())?;
-        // From here the money is back with the buyer: that happened outside the store and cannot
-        // be taken back, so a refusal of the next step makes this request a partial one.
-        fault::external_change();
+            }
+        } else {
+            let provider = self
+                .provider(text(&p, "provider"))
+                .ok_or("the payment provider is not available")?;
+            self.refund_calls
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let done = provider
+                .refund(
+                    text(&p, "external_id"),
+                    amount,
+                    &format!("refund-{payment_id}"),
+                )
+                .map_err(|e| e.to_string())?;
+            // From here the money is back with the buyer: that happened outside the store and
+            // cannot be taken back, so a refusal of the next step makes this request a partial one.
+            fault::external_change();
+            done
+        };
         let mut patch = Fields::new();
         patch.insert("state".into(), json!("refunded"));
         patch.insert("refund_id".into(), json!(done.id));
@@ -622,6 +833,32 @@ impl Payments {
         })
     }
 
+    /// Whether the money of a payment did not go through its provider, so there is nothing there
+    /// to return: nothing was charged (a total of zero), or staff recorded it as paid and Stripe
+    /// has no payment for it.
+    fn nothing_at_provider(&self, p: &Fields) -> Result<bool, String> {
+        if p.get("amount").and_then(J::as_i64) == Some(0) {
+            return Ok(true);
+        }
+        if text(p, "provider") != "stripe" {
+            return Ok(false);
+        }
+        let events = events_of(p);
+        if events.iter().any(|e| e == BY_HAND_UNPAID) {
+            return Ok(true);
+        }
+        if !events.iter().any(|e| e == BY_HAND) {
+            return Ok(false);
+        }
+        // Recorded by hand without asking (before D62 asked): Stripe says whether it has the money.
+        let external = text(p, "external_id");
+        let Some(provider) = self.provider("stripe").filter(|_| !external.is_empty()) else {
+            return Ok(true);
+        };
+        let (status, under_way) = provider.progress(external).map_err(|e| e.to_string())?;
+        Ok(!under_way && status.outcome != Some(Outcome::Paid))
+    }
+
     // ---- polling and sweeping --------------------------------------------------------------
 
     fn poll(&self, id: &str, p: &Fields) {
@@ -635,11 +872,17 @@ impl Payments {
         if external.is_empty() {
             return;
         }
-        if let Ok(Status {
+        let Ok((status, under_way)) = provider.progress(external) else {
+            return;
+        };
+        if under_way {
+            let _ = self.under_way(id, &format!("poll:{external}:under-way"));
+        }
+        if let Status {
             outcome: Some(o),
             amount,
             currency,
-        }) = provider.fetch_status(external)
+        } = status
         {
             let _ = self.apply(
                 id,
@@ -691,6 +934,18 @@ impl Payments {
                 Err(_) => continue,
                 Ok(Some((pid, p))) => {
                     self.poll(&pid, &p);
+                    // Money under way holds its order longer (`apply`).
+                    match self.order(id) {
+                        Err(_) => continue,
+                        Ok(Some(o))
+                            if o.get("reserved_until")
+                                .and_then(J::as_u64)
+                                .is_some_and(|until| until >= t) =>
+                        {
+                            continue;
+                        }
+                        Ok(_) => {}
+                    }
                     let Ok(Some(p)) = self.backend.get(PAYMENT, &pid) else {
                         continue;
                     };
@@ -782,6 +1037,139 @@ impl Payments {
 
     /// Wrap the order actions that touch money or stock. Call once after the dispatcher exists;
     /// the wrappers stay in place when the ecommerce package is installed, removed or updated.
+    /// Whether the shop placed this order: the checkout writes `placed_on`, which nobody types.
+    fn placed(&self, order_id: &str) -> Result<bool, String> {
+        Ok(self
+            .order(order_id)?
+            .is_some_and(|o| !text(&o, "placed_on").is_empty()))
+    }
+
+    /// The stored record a write of `model` names by id, if there is one.
+    fn stored(&self, model: &str, input: &Value) -> Result<Option<Fields>, String> {
+        match input_text(input, "id") {
+            Some(id) => Ok(self.backend.get(model, &id)?),
+            None => Ok(None),
+        }
+    }
+
+    /// The totals of an order the shop placed were computed once and are what the buyer pays: what
+    /// they are made of is not typed over afterwards (D61).
+    fn check_placed_order(&self, input: &Value) -> Result<(), String> {
+        let Some(o) = self.stored(ORDER, input)? else {
+            return Ok(());
+        };
+        if !text(&o, "placed_on").is_empty()
+            && changes(
+                ORDER,
+                input,
+                &o,
+                &["shipping_method_id", "country", "total", "currency"],
+            )
+        {
+            return Err(say([
+                "This order was placed in the shop: its delivery, country, total and currency cannot be changed. Cancel or refund it and place a new one.",
+                "Diese Bestellung wurde im Shop aufgegeben: Versandart, Land, Summe und Währung lassen sich nicht ändern. Stornieren oder erstatten Sie sie und legen Sie eine neue an.",
+                "Cette commande a été passée dans la boutique : livraison, pays, total et devise ne peuvent pas être modifiés. Annulez-la ou remboursez-la et passez-en une nouvelle.",
+                "To zamówienie złożono w sklepie: nie można zmienić dostawy, kraju, kwoty ani waluty. Anuluj je lub zwróć pieniądze i złóż nowe.",
+                "Tämä tilaus tehtiin verkkokaupassa: toimitusta, maata, summaa ja valuuttaa ei voi muuttaa. Peruuta tai hyvitä se ja tee uusi.",
+                "Ordern lades i butiken: leveranssätt, land, summa och valuta kan inte ändras. Avbryt eller återbetala den och lägg en ny.",
+                "Este pedido se hizo en la tienda: no se pueden cambiar el envío, el país, el total ni la moneda. Anúlalo o reembólsalo y haz uno nuevo.",
+            ]));
+        }
+        Ok(())
+    }
+
+    /// The lines of an order the shop placed stay as they were ordered.
+    fn check_placed_lines(&self, command: &str, input: &Value) -> Result<(), String> {
+        const MONEY: [&str; 11] = [
+            "order_id",
+            "listing_id",
+            "product_id",
+            "quantity",
+            "unit_price",
+            "subtotal",
+            "discount_amount",
+            "tax_name",
+            "tax_rate_bp",
+            "tax_amount",
+            "reserved_quantity",
+        ];
+        let line = self.stored(LINE, input)?;
+        let refused = match command {
+            "create" => match input_text(input, "order_id") {
+                Some(o) => self.placed(&o)?,
+                None => false,
+            },
+            "bulk_create" => {
+                let mut any = false;
+                for o in orders_named(input) {
+                    any |= self.placed(&o)?;
+                }
+                any
+            }
+            "delete" => match &line {
+                Some(l) => self.placed(text(l, "order_id"))?,
+                None => false,
+            },
+            _ => match &line {
+                Some(l) if changes(LINE, input, l, &MONEY) => {
+                    self.placed(text(l, "order_id"))?
+                        || match input_text(input, "order_id") {
+                            Some(o) => self.placed(&o)?,
+                            None => false,
+                        }
+                }
+                _ => false,
+            },
+        };
+        if refused {
+            return Err(say([
+                "This order was placed in the shop: its lines cannot be changed. Cancel or refund it and place a new one.",
+                "Diese Bestellung wurde im Shop aufgegeben: Ihre Positionen lassen sich nicht ändern. Stornieren oder erstatten Sie sie und legen Sie eine neue an.",
+                "Cette commande a été passée dans la boutique : ses lignes ne peuvent pas être modifiées. Annulez-la ou remboursez-la et passez-en une nouvelle.",
+                "To zamówienie złożono w sklepie: nie można zmieniać jego pozycji. Anuluj je lub zwróć pieniądze i złóż nowe.",
+                "Tämä tilaus tehtiin verkkokaupassa: sen rivejä ei voi muuttaa. Peruuta tai hyvitä se ja tee uusi.",
+                "Ordern lades i butiken: raderna kan inte ändras. Avbryt eller återbetala den och lägg en ny.",
+                "Este pedido se hizo en la tienda: no se pueden cambiar sus líneas. Anúlalo o reembólsalo y haz uno nuevo.",
+            ]));
+        }
+        Ok(())
+    }
+
+    /// What a payment says it is for, and how much, is what the provider was asked: it is written
+    /// once. What was returned is written by the server too, except on a payment taken by hand,
+    /// where staff write down a refund made at the bank.
+    fn check_payment_edit(&self, input: &Value) -> Result<(), String> {
+        const FIXED: [&str; 7] = [
+            "order_id",
+            "provider",
+            "external_id",
+            "checkout_url",
+            "amount",
+            "currency",
+            "event_ids",
+        ];
+        const RETURNED: [&str; 2] = ["refund_id", "refunded_amount"];
+        match self.stored(PAYMENT, input)? {
+            Some(p)
+                if changes(PAYMENT, input, &p, &FIXED)
+                    || (text(&p, "provider") != "manual"
+                        && changes(PAYMENT, input, &p, &RETURNED)) =>
+            {
+                Err(say([
+                    "A payment's order, provider, reference, amounts and currency cannot be changed after it is created. Cancel it and record a new one.",
+                    "Bestellung, Anbieter, Referenz, Beträge und Währung einer Zahlung lassen sich nach dem Anlegen nicht ändern. Brechen Sie sie ab und erfassen Sie eine neue.",
+                    "La commande, le prestataire, la référence, les montants et la devise d’un paiement ne peuvent pas être modifiés après sa création. Annulez-le et enregistrez-en un nouveau.",
+                    "Zamówienia, dostawcy, numeru, kwot ani waluty płatności nie można zmienić po jej utworzeniu. Anuluj ją i zapisz nową.",
+                    "Maksun tilausta, palveluntarjoajaa, viitettä, summia ja valuuttaa ei voi muuttaa luomisen jälkeen. Peruuta se ja kirjaa uusi.",
+                    "En betalnings order, leverantör, referens, belopp och valuta kan inte ändras efter att den skapats. Avbryt den och registrera en ny.",
+                    "El pedido, el proveedor, la referencia, los importes y la moneda de un pago no se pueden cambiar después de crearlo. Anúlalo y registra uno nuevo.",
+                ]))
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn install(self: &Arc<Self>) {
         let order_id = |i: &Value| match i {
             Value::Map(m) => match m.get("id") {
@@ -837,14 +1225,39 @@ impl Payments {
                 Ok(out)
             }),
         );
-        // Marked paid by hand (a bank transfer arrived): the payment record follows.
+        // Marked paid by hand (a bank transfer arrived): Stripe is asked first whether the buyer
+        // paid there, then the payment record follows.
+        // What a placed order and a payment are made of is not typed over. Screens stay when the
+        // package is installed again, and they refuse the bulk writes that would skip them.
+        let me = self.clone();
+        d.screen(
+            "ecommerce_order.update",
+            Box::new(move |_, input| me.check_placed_order(input).map(|()| None)),
+        );
+        for command in ["create", "bulk_create", "update", "delete"] {
+            let me = self.clone();
+            d.screen(
+                &format!("ecommerce_order_line.{command}"),
+                Box::new(move |_, input| me.check_placed_lines(command, input).map(|()| None)),
+            );
+        }
+        let me = self.clone();
+        d.screen(
+            "ecommerce_payment.update",
+            Box::new(move |_, input| me.check_payment_edit(input).map(|()| None)),
+        );
         let me = self.clone();
         d.around(
             "ecommerce_order.mark_paid",
             Box::new(move |_, input, inner| {
+                let id = order_id(input);
+                let at_stripe = match &id {
+                    Some(id) => me.before_by_hand(id)?,
+                    None => ByHand::Elsewhere,
+                };
                 let out = inner(input)?;
-                if let Some(id) = order_id(input) {
-                    needed(|| me.settle_by_hand(&id))?;
+                if let Some(id) = &id {
+                    needed(|| me.settle_by_hand(id, &at_stripe))?;
                 }
                 Ok(out)
             }),
@@ -937,15 +1350,65 @@ impl Payments {
         }
     }
 
-    fn settle_by_hand(&self, order: &str) -> Result<(), String> {
+    /// Ask Stripe about the page of an order's open payment before staff record it as paid.
+    fn before_by_hand(&self, order: &str) -> Result<ByHand, String> {
+        let Some((_, p)) = self.payment_of_order(order)? else {
+            return Ok(ByHand::Elsewhere);
+        };
+        let external = text(&p, "external_id");
+        if text(&p, "state") != "open" || text(&p, "provider") != "stripe" || external.is_empty() {
+            return Ok(ByHand::Elsewhere);
+        }
+        let Some(provider) = self.provider("stripe") else {
+            return Ok(ByHand::Elsewhere);
+        };
+        let Ok((status, under_way)) = provider.progress(external) else {
+            return Err(say([
+                "Stripe could not be asked whether the buyer has paid on its page, so the order was not marked paid. Try again in a moment.",
+                "Stripe konnte nicht gefragt werden, ob der Käufer auf der Stripe-Seite bezahlt hat; die Bestellung wurde deshalb nicht als bezahlt markiert. Bitte gleich noch einmal versuchen.",
+                "Impossible de demander à Stripe si l’acheteur a payé sur sa page : la commande n’a donc pas été marquée comme payée. Réessayez dans un instant.",
+                "Nie udało się zapytać Stripe, czy kupujący zapłacił na stronie płatności, więc zamówienie nie zostało oznaczone jako opłacone. Spróbuj ponownie za chwilę.",
+                "Stripeltä ei voitu kysyä, onko ostaja maksanut maksusivulla, joten tilausta ei merkitty maksetuksi. Yritä hetken kuluttua uudelleen.",
+                "Det gick inte att fråga Stripe om köparen har betalat på betalsidan, så beställningen markerades inte som betald. Försök igen om en stund.",
+                "No se pudo preguntar a Stripe si el comprador ha pagado en su página, así que el pedido no se marcó como pagado. Vuelve a intentarlo en un momento.",
+            ]));
+        };
+        if under_way {
+            return Err(say([
+                "The buyer’s bank payment is on its way. The order is marked paid when the money arrives; cancel the order to give it up.",
+                "Die Bankzahlung des Käufers ist unterwegs. Die Bestellung wird als bezahlt markiert, sobald das Geld eingeht; stornieren Sie die Bestellung, um sie aufzugeben.",
+                "Le paiement bancaire de l’acheteur est en cours. La commande sera marquée comme payée à la réception de l’argent ; annulez-la pour y renoncer.",
+                "Płatność bankowa kupującego jest w drodze. Zamówienie zostanie oznaczone jako opłacone po otrzymaniu pieniędzy; anuluj zamówienie, aby z niego zrezygnować.",
+                "Ostajan pankkimaksu on matkalla. Tilaus merkitään maksetuksi, kun rahat saapuvat; peruuta tilaus, jos haluat luopua siitä.",
+                "Köparens bankbetalning är på väg. Beställningen markeras som betald när pengarna kommer in; avbryt beställningen för att släppa den.",
+                "El pago bancario del comprador está en camino. El pedido se marcará como pagado cuando llegue el dinero; cancela el pedido para renunciar a él.",
+            ]));
+        }
+        Ok(match status.outcome {
+            Some(Outcome::Paid) if same_money(&p, status.amount, status.currency.as_deref()) => {
+                ByHand::PaidThere
+            }
+            _ => ByHand::NotPaidThere,
+        })
+    }
+
+    /// Record an open payment of an order as succeeded after staff marked the order paid, and
+    /// close a page at Stripe that was not paid.
+    fn settle_by_hand(&self, order: &str, at_stripe: &ByHand) -> Result<(), String> {
         let Some((pid, p)) = self.payment_of_order(order)? else {
             return Ok(());
         };
         if text(&p, "state") != "open" {
             return Ok(());
         }
+        let external = text(&p, "external_id");
         let mut seen = events_of(&p);
-        seen.push("by-hand".into());
+        seen.push(match at_stripe {
+            // As a poll that sees the payment would record it: a later notification repeats it.
+            ByHand::PaidThere => format!("poll:{external}:{:?}", Outcome::Paid),
+            ByHand::NotPaidThere => BY_HAND_UNPAID.into(),
+            ByHand::Elsewhere => BY_HAND.into(),
+        });
         let mut patch = Fields::new();
         patch.insert("state".into(), json!("succeeded"));
         patch.insert("event_ids".into(), json!(json!(seen).to_string()));
@@ -955,9 +1418,17 @@ impl Payments {
             patch,
             expect: vec![("state".into(), json!("open"))],
         }]) {
-            Ok(()) | Err(ApplyError::Conflict { .. }) => Ok(()),
-            Err(e) => Err(e.to_string()),
+            Ok(()) => {}
+            Err(ApplyError::Conflict { .. }) => return Ok(()),
+            Err(e) => return Err(e.to_string()),
         }
+        if matches!(at_stripe, ByHand::NotPaidThere)
+            && let Some(provider) = self.provider("stripe")
+        {
+            // Best effort: money that still arrives on the page is returned (`apply`).
+            let _ = provider.expire(external);
+        }
+        Ok(())
     }
 
     // ---- webhooks --------------------------------------------------------------------------
@@ -1002,7 +1473,13 @@ impl Payments {
                     return HookReply::Retry;
                 }
             };
-            match self.apply(&pid, &ev.id, ev.outcome, ev.amount, ev.currency.as_deref()) {
+            let applied = match ev.outcome {
+                Some(outcome) => {
+                    self.apply(&pid, &ev.id, outcome, ev.amount, ev.currency.as_deref())
+                }
+                None => self.under_way(&pid, &ev.id),
+            };
+            match applied {
                 Ok(Applied::Done) => reply = reply_max(reply, HookReply::Done),
                 Ok(Applied::Duplicate) => reply = reply_max(reply, HookReply::Duplicate),
                 Ok(Applied::Ignored) => {}

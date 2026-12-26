@@ -175,7 +175,10 @@ export function buildAccess(
         by(String(x[2]), String(y[2]))
       );
     };
-    let base = groups.filter((g) => count(reads, g) > 0).sort(cmp(reads))[0];
+    // Never the manager group while another reads something, however many models only managers
+    // read: choosing User must not hand out `<id>.manager`.
+    const readers = groups.filter((g) => count(reads, g) > 0).sort(cmp(reads));
+    let base = readers.find((g) => g !== manager) ?? readers[0];
     base ??= groups.includes(`${app.id}.user`)
       ? `${app.id}.user`
       : (groups.find((g) => g !== manager) ?? groups[0]!);

@@ -217,3 +217,13 @@ label = "Peruuta"
 description = "Peruuta osallistujan ilmoittautuminen ennen saapumista"
 confirm = "Peruutetaanko tämän osallistujan ilmoittautuminen?"
 done = "Peruutettu"
+
+[labels.fi.model.events_programme_item.field.event_state]
+label = "Tapahtuman tila"
+description = "Tapahtuman tila, johon ohjelmakohta kuuluu; peruutetun tapahtuman ohjelmakohdat eivät enää varaa tilaa"
+
+[labels.fi.model.events_programme_item.field.event_state.options]
+draft = "Luonnos"
+announced = "Julkaistu"
+done = "Pidetty"
+cancelled = "Peruutettu"

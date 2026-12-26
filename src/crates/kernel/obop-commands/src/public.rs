@@ -212,6 +212,21 @@ impl PublicApi {
         self.d.public_spec(model)
     }
 
+    /// The instance's currency (D95): the one list prices are in.
+    pub fn instance_currency(&self) -> String {
+        self.d.currency()
+    }
+
+    /// The day now (`YYYY-MM-DD`) in the instance's time zone (D72).
+    pub fn today(&self) -> String {
+        let micros = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX));
+        obop_values::Instant::from_micros(micros)
+            .map(|now| self.d.zones().today(now))
+            .unwrap_or_default()
+    }
+
     pub fn is_readable(&self, model: &str) -> bool {
         self.spec(model).is_some_and(|s| s.read.is_some())
     }

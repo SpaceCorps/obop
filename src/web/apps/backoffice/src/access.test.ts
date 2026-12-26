@@ -145,6 +145,23 @@ describe("the ladder", () => {
     expect(l.manage).toBe("helpdesk.manager");
   });
 
+  it("never takes the manager group for the base while another group reads something", () => {
+    // Equipment: managers alone read as many models (receipts, prices) as everybody does.
+    const equipment: ModuleLike = {
+      id: "equipment",
+      name: "Equipment",
+      groups: ["equipment.user", "equipment.manager"],
+      contents: {
+        models: [
+          model("item", "equipment.user", "equipment.manager"),
+          model("receipt", "equipment.manager", "equipment.manager"),
+          model("price_change", "equipment.manager", "equipment.manager"),
+        ],
+      },
+    };
+    const [l] = buildAccess([equipment], [{ id: "equipment", name: "Equipment" }]).ladders;
+    expect([l!.base, l!.manage]).toEqual(["equipment.user", "equipment.manager"]);
+  });
   it("finds the manager group by name when no model is written through it", () => {
     const l = ladder("pos");
     expect(l.base).toBe("pos.user");

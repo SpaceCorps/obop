@@ -1,8 +1,8 @@
 [module]
 id = "equipment"
-version = "0.1.1"
+version = "0.1.2"
 name = "Equipment"
-description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost. Needs the Human Resources package."
+description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat and what the seats cost per month. Needs the Human Resources package."
 author = "SpaceCorps"
 summary = "Company devices, who holds them, and their categories."
 license = "Apache-2.0"
@@ -13,10 +13,11 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
+base = "^0.2"
 
 [[model]]
 name = "equipment_category"
@@ -38,7 +39,7 @@ write_group = "equipment.manager"
 
   [[model.ui.section]]
   label = "Accounting"
-  fields = ["asset_threshold", "currency"]
+  fields = ["asset_threshold", "currency", "yearly_loss_percent"]
 
   [[model.ui.filter]]
   label = "In use"
@@ -53,6 +54,11 @@ write_group = "equipment.manager"
   key = "subscription_has_no_threshold"
   expr = 'kind != "subscription" || !is_set(asset_threshold)'
   message = "A subscription category has no asset threshold: leave it empty"
+
+  [[model.rule]]
+  key = "subscription_loses_no_value"
+  expr = 'kind != "subscription" || !is_set(yearly_loss_percent)'
+  message = "A subscription category has no yearly loss: leave it empty"
 
   [[model.field]]
   name = "name"
@@ -105,6 +111,18 @@ write_group = "equipment.manager"
   min_length = 1
   default = "$instance.currency"
 
+  [[model.field]]
+  name = "yearly_loss_percent"
+  description = "How much of its remaining value a device in this category loses each year, in whole percent. An item copies it when it is added; a change here does not reach the items already there"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  min = 0
+  max = 100
+
+    [model.field.ui]
+    aggregate = "none"
+
 [[model]]
 name = "equipment_item"
 description = "One device the company owns, numbered by obop, and who holds it"
@@ -129,6 +147,20 @@ write_group = "equipment.manager"
   [[model.ui.section]]
   label = "Holder"
   fields = ["holder_id"]
+
+  [[model.ui.section]]
+  label = "Price"
+  fields = ["price", "currency", "bought_on", "price_status", "yearly_loss_percent", "first_year_loss", "purchase_line_id"]
+
+  [[model.child]]
+  model = "equipment_assignment"
+  via = "item_id"
+  shape = "lines"
+
+  [[model.child]]
+  model = "equipment_price_change"
+  via = "item_id"
+  shape = "lines"
 
   [[model.ui.filter]]
   label = "In stock"
@@ -191,6 +223,193 @@ write_group = "equipment.manager"
   readonly = true
 
   [[model.field]]
+  name = "current_assignment_id"
+  description = "The handover the item is out on now; empty while nobody holds it"
+  class = "internal"
+  kind = "ref"
+  to = "equipment_assignment"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # Return to holder compares it with the holder: another employee means a new handover.
+  [[model.field]]
+  name = "handed_to_id"
+  description = "The employee of the handover the item is out on now"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # The next three are asked for by an action, copied to the handover and then reset.
+  [[model.field]]
+  name = "hour"
+  description = "The hour of the handover or the return being recorded; 12:00 unless another is chosen"
+  class = "none"
+  kind = "select"
+  options = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+  default = "12:00"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "return_condition"
+  description = "The condition of the item being taken back when it is not good: worn or damaged"
+  class = "none"
+  kind = "select"
+  options = ["worn", "damaged"]
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "damage"
+  description = "What is worn or damaged on the item being taken back"
+  class = "internal"
+  kind = "longtext"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # The form shows computed amounts at its top, so the price people read is computed from this one.
+  [[model.field]]
+  name = "set_price"
+  description = "The price as recorded or corrected; written by Record and Correct price"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  min = 0
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the price, for example EUR or SEK; changed with Correct price"
+  class = "none"
+  group = "equipment.manager"
+  default = "$instance.currency"
+  readonly = true
+
+  [[model.field]]
+  name = "bought_on"
+  description = "The day the item was bought"
+  class = "internal"
+  kind = "date"
+  group = "equipment.manager"
+
+  [[model.field]]
+  name = "yearly_loss_percent"
+  description = "How much of its remaining value the item loses each year, in whole percent; the category's unless changed here"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  min = 0
+  max = 100
+  fill_from = "category_id.yearly_loss_percent"
+
+    [model.field.ui]
+    aggregate = "none"
+
+  # Each later year loses the same percentage of what is left; counting those years needs date
+  # arithmetic, which a computed field does not have.
+  [[model.field]]
+  name = "first_year_loss"
+  description = "What the item loses in its first year: the yearly percentage of its price. Each later year loses that percentage of what is left"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = "set_price * yearly_loss_percent / 100"
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "price"
+  description = "What the item cost before VAT; from its receipt, or set with Correct price"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = "set_price"
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "purchase_line_id"
+  description = "The receipt line the item was bought on; written when the receipt is recorded"
+  class = "internal"
+  kind = "ref"
+  to = "equipment_purchase_line"
+  group = "equipment.manager"
+  readonly = true
+
+  # Correct price asks for the next two, copies them to the price log and then empties them.
+  [[model.field]]
+  name = "new_price"
+  description = "The right price before VAT"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  min = 0
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "reason"
+  description = "Why the price is set or corrected"
+  class = "internal"
+  group = "equipment.manager"
+  min_length = 1
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # Correct price writes the new currency over the old one before the log is made.
+  [[model.field]]
+  name = "set_currency"
+  description = "The currency of the price before a correction, for the price log"
+  class = "none"
+  group = "equipment.manager"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "receipt_currency"
+  description = "The currency of the receipt the item came from; a correction keeps it"
+  class = "none"
+  group = "equipment.manager"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "price_status"
+  description = "Whether the price was ever set or corrected by hand: as_added, corrected"
+  class = "internal"
+  kind = "select"
+  options = ["as_added", "corrected"]
+  group = "equipment.manager"
+
+  [[model.field]]
   name = "notes"
   description = "Free notes about the item, for example its condition"
   class = "internal"
@@ -216,12 +435,22 @@ write_group = "equipment.manager"
 
     [model.action.ui]
     primary = true
-    needs = ["holder_id"]
+    needs = ["holder_id", "hour"]
     done = "The item is handed out"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_assignment"
+    as = "handover"
+    map = { item_id = "$self.id", employee_id = "$self.holder_id", handed_over_on = "$today", handed_over_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { current_assignment_id = "$created.handover", handed_to_id = "$self.holder_id", hour = "12:00" }
 
   [[model.action]]
   name = "take_back"
-  description = "Take an item back from its holder into stock"
+  description = "Take an item in good condition back from its holder into stock"
   field = "state"
   from = "assigned"
   to = "in_stock"
@@ -229,11 +458,40 @@ write_group = "equipment.manager"
 
     [model.action.ui]
     primary = true
+    needs = ["hour"]
     done = "The item is back in stock"
 
     [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour", return_condition = "good" }
+
+    [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
+
+  [[model.action]]
+  name = "take_back_damaged"
+  description = "Take a worn or damaged item back from its holder into stock, with a description of the damage"
+  field = "state"
+  from = "assigned"
+  to = "in_stock"
+  group = "equipment.user"
+
+    [model.action.ui]
+    needs = ["hour", "return_condition", "damage"]
+    done = "The item is back in stock"
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour", return_condition = "$self.return_condition", damage = "$self.damage" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00", return_condition = "$null", damage = "$null" }
 
   [[model.action]]
   name = "send_to_repair"
@@ -259,7 +517,7 @@ write_group = "equipment.manager"
 
   [[model.action]]
   name = "return_to_holder"
-  description = "Give a repaired item back to the employee who held it"
+  description = "Give a repaired item back to its holder, or to another employee as a new handover"
   field = "state"
   from = "in_repair"
   to = "assigned"
@@ -269,9 +527,32 @@ write_group = "equipment.manager"
     [model.action.ui]
     primary = true
     # Asked for, so that the server checks it again: a holder who has left is refused, and the
-    # call may name another.
-    needs = ["holder_id"]
-    done = "The item is back with its holder"
+    # call may name another. The hour counts only then.
+    needs = ["holder_id", "hour"]
+    done = "The item is handed back"
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    when = "holder_id != handed_to_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_assignment"
+    as = "handover"
+    when = "holder_id != handed_to_id"
+    map = { item_id = "$self.id", employee_id = "$self.holder_id", handed_over_on = "$today", handed_over_hour = "$self.hour" }
+
+    [[model.action.effect]]
+    kind = "set"
+    when = "holder_id != handed_to_id"
+    set = { current_assignment_id = "$created.handover", handed_to_id = "$self.holder_id" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { hour = "12:00" }
 
   [[model.action]]
   name = "back_to_stock"
@@ -282,11 +563,18 @@ write_group = "equipment.manager"
   group = "equipment.user"
 
     [model.action.ui]
+    needs = ["hour"]
     done = "The item is back in stock"
 
     [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour" }
+
+    [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
   [[model.action]]
   name = "retire"
@@ -325,8 +613,866 @@ write_group = "equipment.manager"
   group = "equipment.user"
 
     [model.action.ui]
+    needs = ["hour"]
     done = "The item is back in stock"
 
     [[model.action.effect]]
+    kind = "update"
+    model = "equipment_assignment"
+    ref = "current_assignment_id"
+    set = { returned_on = "$today", returned_hour = "$self.hour" }
+
+    [[model.action.effect]]
     kind = "set"
-    set = { holder_id = "$null" }
+    set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
+
+  # The one way to a price outside a receipt: the item, its receipt line and the log change together.
+  [[model.action]]
+  name = "correct_price"
+  description = "Set or correct the price of an item, with a reason; the change is kept in the price log"
+  field = "price_status"
+  to = "corrected"
+  group = "equipment.manager"
+  assert = [{ expr = "!is_set(receipt_currency) || currency == receipt_currency", message = "The price is on a receipt in another currency: keep the currency of the receipt." }]
+
+    [model.action.ui]
+    needs = ["new_price", "currency", "reason"]
+    confirm = "Set the right price before VAT. The old price, your name and the reason are kept in the price log."
+    done = "The price is changed and logged"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_price_change"
+    map = { item_id = "$self.id", old_price = "$self.set_price", old_currency = "$self.set_currency", new_price = "$self.new_price", currency = "$self.currency", reason = "$self.reason", changed_by = "$caller", changed_at = "$now" }
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "equipment_purchase_line"
+    ref = "purchase_line_id"
+    set = { corrected_price = "$self.new_price" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { set_price = "$self.new_price", set_currency = "$self.currency", new_price = "$null", reason = "$null" }
+
+# Written by the actions of equipment_item. Those actions write as the person who runs them, so the
+# write group is the users' own; the readonly fields, the rule and the guard keep hands off.
+[[model]]
+name = "equipment_assignment"
+description = "One handover of an item to an employee: who had it, from when to when"
+read_group = "equipment.user"
+write_group = "equipment.user"
+
+  [model.ui]
+  title = "{item_id}"
+  subtitle = "{employee_id}"
+  list = ["item_id", "employee_id", "handed_over_on", "handed_over_hour", "returned_on", "returned_hour", "return_condition"]
+  order = "handed_over_on desc, handed_over_hour desc"
+  default_view = "list"
+  menu = "reporting"
+
+  [[model.ui.section]]
+  label = "Handover"
+  fields = ["item_id", "employee_id", "handed_over_on", "handed_over_hour", "returned_on", "returned_hour", "return_condition", "damage", "note"]
+
+  [[model.ui.filter]]
+  label = "Still out"
+  where = "returned_on = null"
+
+  [[model.ui.filter]]
+  label = "Returned"
+  where = "returned_on != null"
+
+  [model.guard]
+  mutable_fields = ["returned_on", "returned_hour", "return_condition", "damage", "note"]
+  message = "The history of an item is kept as it happened. Only the condition, the damage and the note can be changed."
+
+  [[model.rule]]
+  key = "recorded_by_assign"
+  expr = "is_set(item_id) && is_set(handed_over_on)"
+  message = "A handover is recorded by assigning an item, not by hand"
+
+  [[model.rule]]
+  key = "returned_after_handover"
+  expr = "!is_set(returned_on) || returned_on > handed_over_on || (returned_on == handed_over_on && returned_hour >= handed_over_hour)"
+  message = "An item cannot come back before it was handed over: choose a later hour"
+
+  [[model.rule]]
+  key = "damage_is_described"
+  expr = 'return_condition != "worn" && return_condition != "damaged" || is_set(damage)'
+  message = "Describe what is worn or damaged"
+
+  [[model.rule]]
+  key = "only_damage_is_described"
+  expr = 'return_condition == "worn" || return_condition == "damaged" || !is_set(damage)'
+  message = "Only a worn or damaged item has a description of the damage"
+
+  [[model.field]]
+  name = "item_id"
+  description = "The item that was handed out"
+  class = "none"
+  kind = "ref"
+  to = "equipment_item"
+  readonly = true
+
+  [[model.field]]
+  name = "employee_id"
+  description = "The employee who got the item"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  readonly = true
+
+  [[model.field]]
+  name = "handed_over_on"
+  description = "The day the employee got the item"
+  class = "none"
+  kind = "date"
+  readonly = true
+
+  [[model.field]]
+  name = "handed_over_hour"
+  description = "The hour the employee got the item"
+  class = "none"
+  kind = "select"
+  options = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+  readonly = true
+
+  [[model.field]]
+  name = "returned_on"
+  description = "The day the item came back; empty while the employee still has it"
+  class = "none"
+  kind = "date"
+  readonly = true
+
+  [[model.field]]
+  name = "returned_hour"
+  description = "The hour the item came back"
+  class = "none"
+  kind = "select"
+  options = ["00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+  readonly = true
+
+  [[model.field]]
+  name = "return_condition"
+  description = "The condition of the item when it came back: good, worn or damaged"
+  class = "none"
+  kind = "select"
+  options = ["good", "worn", "damaged"]
+
+    [model.field.ui]
+    tones = { good = "ok", worn = "warn", damaged = "bad" }
+
+  [[model.field]]
+  name = "damage"
+  description = "What was worn or damaged when the item came back; required then, and empty for a good one"
+  class = "internal"
+  kind = "longtext"
+
+  [[model.field]]
+  name = "note"
+  description = "Anything worth keeping about the handover, for example what came with the item"
+  class = "internal"
+  kind = "longtext"
+
+[[model]]
+name = "equipment_purchase"
+description = "One receipt or invoice for devices; recording it adds an item for each of its lines"
+read_group = "equipment.manager"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{number}"
+  subtitle = "{vendor_id} · {bought_on}"
+  list = ["number", "vendor_id", "bought_on", "transaction_id", "total_before_vat", "state"]
+  quick_create = ["vendor_id", "bought_on"]
+  order = "number desc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 2
+
+  [[model.ui.section]]
+  label = "Receipt"
+  fields = ["number", "vendor_id", "bought_on", "receipt"]
+
+  [[model.ui.section]]
+  label = "Payment"
+  fields = ["payment_method", "transaction_id", "currency", "total_before_vat"]
+
+  [[model.child]]
+  model = "equipment_purchase_line"
+  via = "purchase_id"
+  shape = "lines"
+
+  # The lines and the currency are kept as recorded; a wrong price is put right with Correct price.
+  [model.guard]
+  immutable_when = ["recorded"]
+  mutable_fields = ["vendor_id", "bought_on", "payment_method", "transaction_id", "receipt"]
+  message = "A recorded receipt keeps its lines and currency. Use Correct price on the item to change a price."
+
+  [[model.ui.filter]]
+  label = "To record"
+  where = "state = draft"
+
+  [[model.field]]
+  name = "number"
+  description = "Receipt number such as EQP-2026-0001, given by obop; the series starts again each year"
+  class = "none"
+  kind = "sequence"
+  format = "EQP-{year}-{seq:04}"
+  reset = "year"
+
+  [[model.field]]
+  name = "vendor_id"
+  description = "The contact the devices were bought from"
+  class = "internal"
+  kind = "ref"
+  to = "party"
+  required = true
+
+  [[model.field]]
+  name = "bought_on"
+  description = "The day on the receipt"
+  class = "internal"
+  kind = "date"
+  required = true
+  default = "today"
+
+  [[model.field]]
+  name = "payment_method"
+  description = "How it was paid: company_card, bank_transfer or personal_card"
+  class = "internal"
+  kind = "select"
+  options = ["company_card", "bank_transfer", "personal_card"]
+
+  [[model.field]]
+  name = "transaction_id"
+  description = "The transaction or invoice number on the receipt; one vendor's number is entered once"
+  class = "internal"
+  unique = true
+  unique_with = ["vendor_id"]
+
+  [[model.field]]
+  name = "receipt"
+  description = "A photo or PDF of the receipt"
+  class = "financial"
+  kind = "file"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the prices, for example EUR or SEK"
+  class = "none"
+  required = true
+  min_length = 1
+  default = "$instance.currency"
+
+  [[model.field]]
+  name = "total_before_vat"
+  description = "The sum of the lines, before VAT"
+  class = "financial"
+  kind = "money"
+  computed = "sum(lines.price)"
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "state"
+  description = "Where the receipt is: draft, or recorded once its items are added"
+  class = "none"
+  kind = "select"
+  options = ["draft", "recorded"]
+
+    [model.field.ui]
+    tones = { draft = "warn", recorded = "ok" }
+
+  [[model.action]]
+  name = "record"
+  description = "Record the receipt and add one item to stock for each of its lines"
+  field = "state"
+  from = "draft"
+  to = "recorded"
+  assert = [{ expr = "count(lines) > 0", message = "Add at least one line first: each line becomes an item." }]
+
+    [model.action.ui]
+    primary = true
+    confirm = "Record this receipt? One item is added to stock for each line."
+    done = "The items are in stock"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_item"
+    for_each = "lines"
+    map = { name = "$line.description", category_id = "$line.category_id", set_price = "$line.unit_price", currency = "$self.currency", set_currency = "$self.currency", receipt_currency = "$self.currency", bought_on = "$self.bought_on", purchase_line_id = "$line.id" }
+
+# One line is one device: recording adds one item per line, so three laptops are three lines.
+[[model]]
+name = "equipment_purchase_line"
+description = "One device on a receipt"
+read_group = "equipment.manager"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{description}"
+  subtitle = "{purchase_id}"
+  list = ["description", "category_id", "unit_price", "corrected_price"]
+  default_view = "list"
+  menu = "hidden"
+
+  [model.guard]
+  children_of = "purchase_id"
+  mutable_fields = ["corrected_price"]
+  message = "The lines of a recorded receipt are kept. Use Correct price on the item to change a price."
+
+  [[model.field]]
+  name = "purchase_id"
+  description = "The receipt the line is on"
+  class = "none"
+  kind = "ref"
+  to = "equipment_purchase"
+  required = true
+
+  [[model.field]]
+  name = "description"
+  description = "What was bought, for example MacBook Pro 14; the name of the item"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "category_id"
+  description = "The device category of the item; only active device categories can be chosen"
+  class = "none"
+  kind = "ref"
+  to = "equipment_category"
+  required = true
+  ref_filter = "kind = device && active = true"
+
+  [[model.field]]
+  name = "unit_price"
+  description = "The price of this one device before VAT, as entered from the receipt"
+  class = "financial"
+  kind = "money"
+  required = true
+  min = 0
+
+    [model.field.ui]
+    currency_from = "purchase_id.currency"
+
+  [[model.field]]
+  name = "corrected_price"
+  description = "The right price, when the one entered was wrong; written by Correct price on the item"
+  class = "financial"
+  kind = "money"
+  min = 0
+  readonly = true
+
+    [model.field.ui]
+    currency_from = "purchase_id.currency"
+
+  [[model.field]]
+  name = "price"
+  description = "The price that counts: the corrected one, or else the one entered"
+  class = "financial"
+  kind = "money"
+  computed = "if(is_set(corrected_price), corrected_price, unit_price)"
+
+    [model.field.ui]
+    hidden = true
+
+# Written by Correct price on equipment_item, as the manager who runs it; never edited or deleted.
+[[model]]
+name = "equipment_price_change"
+description = "One price set or corrected: which item, the old and the new price, why, by whom and when"
+read_group = "equipment.manager"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{item_id}"
+  subtitle = "{changed_by}"
+  list = ["item_id", "old_price", "new_price", "reason", "changed_by", "changed_at"]
+  order = "changed_at desc"
+  default_view = "list"
+  menu = "reporting"
+
+  [model.guard]
+  append_only = true
+  message = "The price log is kept as it happened."
+
+  [[model.rule]]
+  key = "logged_by_correct_price"
+  expr = "is_set(item_id)"
+  message = "A price change is logged by Correct price on the item, not by hand"
+
+  [[model.field]]
+  name = "item_id"
+  description = "The item whose price changed"
+  class = "none"
+  kind = "ref"
+  to = "equipment_item"
+  readonly = true
+
+  [[model.field]]
+  name = "old_price"
+  description = "The price before; empty when the item had none"
+  class = "financial"
+  kind = "money"
+  readonly = true
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "old_currency"
+
+  [[model.field]]
+  name = "old_currency"
+  description = "ISO 4217 currency code of the old price; empty when the item had none"
+  class = "none"
+  readonly = true
+
+  [[model.field]]
+  name = "new_price"
+  description = "The price after"
+  class = "financial"
+  kind = "money"
+  readonly = true
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the new price"
+  class = "none"
+  readonly = true
+
+  [[model.field]]
+  name = "reason"
+  description = "Why the price was set or corrected"
+  class = "internal"
+  readonly = true
+
+  [[model.field]]
+  name = "changed_by"
+  description = "Who changed it"
+  class = "internal"
+  personal_data = true
+  readonly = true
+
+  [[model.field]]
+  name = "changed_at"
+  description = "When it was changed"
+  class = "internal"
+  kind = "datetime"
+  readonly = true
+
+# A tool the company pays for. The seats under it say who uses it; every cost is shown per month.
+[[model]]
+name = "equipment_software_tool"
+description = "Software the company pays for: the price for all its seats, how many are paid for and how many are used"
+read_group = "equipment.user"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{name}"
+  subtitle = "{price_warning} | {vendor_id}"
+  list = ["name", "price_warning", "used_seats", "seats", "unused_cost", "state", "vendor_id", "monthly_cost"]
+  quick_create = ["name", "category_id", "total_price", "seats"]
+  order = "name asc"
+  default_view = "list"
+  menu = "main"
+  menu_order = 3
+
+  [[model.ui.section]]
+  label = "Tool"
+  fields = ["name", "category_id", "vendor_id"]
+
+  [[model.ui.section]]
+  label = "Seats"
+  fields = ["seats", "used_seats", "free_seats"]
+
+  [[model.ui.section]]
+  label = "Price"
+  fields = ["total_price", "currency", "billing", "price_warning", "price_difference", "used_cost", "seat_price", "unused_cost", "monthly_cost"]
+
+  [[model.child]]
+  model = "equipment_software_seat"
+  via = "tool_id"
+  shape = "lines"
+
+  [[model.ui.filter]]
+  label = "Active"
+  where = "state = active"
+
+  [[model.ui.filter]]
+  label = "Unused seats"
+  where = "state = active && free_seats > 0"
+
+  [[model.ui.filter]]
+  label = "Prices do not match"
+  where = "price_difference != 0"
+
+  [[model.field]]
+  name = "name"
+  description = "What the tool is called"
+  class = "none"
+  required = true
+  min_length = 1
+
+  [[model.field]]
+  name = "category_id"
+  description = "The subscription category of the tool"
+  class = "none"
+  kind = "ref"
+  to = "equipment_category"
+  required = true
+  ref_filter = "kind = subscription && active = true"
+
+  [[model.field]]
+  name = "vendor_id"
+  description = "The contact the tool is bought from"
+  class = "internal"
+  kind = "ref"
+  to = "party"
+
+  [[model.field]]
+  name = "total_price"
+  description = "The price for all seats together before VAT, each time it is billed"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  required = true
+  min = 0
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the prices, for example EUR or SEK"
+  class = "none"
+  group = "equipment.manager"
+  required = true
+  min_length = 1
+  default = "$instance.currency"
+
+  [[model.field]]
+  name = "billing"
+  description = "How often the price is billed: monthly, yearly"
+  class = "internal"
+  kind = "select"
+  group = "equipment.manager"
+  options = ["monthly", "yearly"]
+  default = "monthly"
+
+  [[model.field]]
+  name = "seats"
+  description = "How many seats are paid for, used or not"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  required = true
+  min = 1
+
+  [[model.field]]
+  name = "used_seats"
+  description = "How many people have a seat now"
+  class = "internal"
+  kind = "number"
+  computed = 'count(equipment_software_seat where state == "active")'
+
+  [[model.field]]
+  name = "free_seats"
+  description = "Seats paid for that nobody has; below zero when more people have a seat than are paid for"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  computed = "seats - count(equipment_software_seat where is_set(open_seat))"
+
+  # A seat without a price of its own follows the tool: it counts at the price of a seat.
+  [[model.field]]
+  name = "used_cost"
+  description = "What the seats in use cost per month"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'sum(equipment_software_seat.own_price where is_set(open_seat)) + count(equipment_software_seat where is_set(open_seat) && !is_set(own_price)) * seat_price'
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  # Up to one cent for each seat is rounding, not a difference.
+  [[model.field]]
+  name = "price_difference"
+  description = "How far the seats, used and unused, are above the monthly cost of the tool; below zero when they are under it"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'if(paying && (used_cost + unused_cost - monthly_cost > seats || monthly_cost - used_cost - unused_cost > seats), used_cost + unused_cost - monthly_cost, 0)'
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "price_warning"
+  description = "Says so when the prices of the seats do not add up to the price of the tool"
+  class = "financial"
+  group = "equipment.manager"
+  computed = 'if(price_difference > 0, "⚠ Seats exceed the total", if(price_difference < 0, "⚠ Seats below the total", ""))'
+
+  [[model.field]]
+  name = "seat_price"
+  description = "What one seat costs per month: the price over all seats, used or not. A seat follows it unless a manager sets a price for the person"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'total_price / (seats * if(billing == "yearly", 12, 1))'
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "unused_cost"
+  description = "What the seats nobody has cost per month"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'if(paying && free_seats > 0, free_seats * seat_price, 0)'
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "monthly_cost"
+  description = "What the tool costs per month, all seats together"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'if(paying, total_price / if(billing == "yearly", 12, 1), 0)'
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  # Give a seat asks for it, writes it on the seat and then empties it.
+  [[model.field]]
+  name = "employee_id"
+  description = "Who gets the seat"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  group = "equipment.manager"
+  ref_filter = "state != offboarded"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # The state again, for managers only: a cost may read only what the people who see it may read.
+  [[model.field]]
+  name = "paying"
+  description = "Whether the tool is paid for now; written by Cancel and Reopen"
+  class = "none"
+  kind = "bool"
+  group = "equipment.manager"
+  default = true
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "state"
+  description = "Whether the tool is paid for: active, cancelled"
+  class = "none"
+  kind = "select"
+  options = ["active", "cancelled"]
+
+    [model.field.ui]
+    tones = { active = "ok", cancelled = "neutral" }
+
+  # Without a `from`, so that it stays available: it leads where the tool already is.
+  [[model.action]]
+  name = "give_seat"
+  description = "Give one employee a seat from today; it follows the price of the tool"
+  field = "state"
+  to = "active"
+  assert = [
+    { expr = "paying", message = "The tool is cancelled: reopen it first." },
+    { expr = "free_seats > 0", message = "Every seat that is paid for is used: end a seat, or raise the number of seats." },
+  ]
+
+    [model.action.ui]
+    primary = true
+    needs = ["employee_id"]
+    confirm = "The seat starts today and follows the price of the tool. Set a price on the seat if this person's costs more or less."
+    done = "The seat is given"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_software_seat"
+    map = { tool_id = "$self.id", employee_id = "$self.employee_id" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { employee_id = "$null" }
+
+  [[model.action]]
+  name = "cancel"
+  description = "Stop paying for the tool; its seats must be ended first"
+  field = "state"
+  from = "active"
+  to = "cancelled"
+  assert = [{ expr = "used_seats == 0", message = "People still have a seat: end their seats first." }]
+
+    [model.action.ui]
+    confirm = "Cancel this tool? Its past seats are kept. This does not cancel it with the vendor."
+    done = "The tool is cancelled"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { paying = false }
+
+  [[model.action]]
+  name = "reopen"
+  description = "Pay for a cancelled tool again"
+  field = "state"
+  from = "cancelled"
+  to = "active"
+
+    [model.action.ui]
+    done = "The tool is active again"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { paying = true }
+
+# One person's seat in a tool, made by Give a seat. An ended seat stays as it was.
+[[model]]
+name = "equipment_software_seat"
+description = "One employee's seat in a tool: what it costs per month, and from when to when"
+read_group = "equipment.user"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{employee_id}"
+  subtitle = "{tool_id}"
+  list = ["employee_id", "tool_id", "price_source", "own_price", "started_on", "ended_on", "state"]
+  order = "started_on desc"
+  default_view = "list"
+  menu = "reporting"
+
+  [[model.ui.section]]
+  label = "Seat"
+  fields = ["employee_id", "tool_id", "price_source", "own_price"]
+
+  [[model.ui.section]]
+  label = "Dates"
+  fields = ["started_on", "ended_on"]
+
+  [model.guard]
+  immutable_when = ["ended"]
+  message = "An ended seat is kept as it was. Give the person a new seat instead."
+
+  [[model.rule]]
+  key = "given_by_the_tool"
+  expr = "is_set(tool_id)"
+  message = "A seat is given with Give a seat on the tool, not by hand"
+
+  [[model.ui.filter]]
+  label = "Active"
+  where = "state = active"
+
+  [[model.field]]
+  name = "employee_id"
+  description = "Who has the seat"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "hr_employee"
+  readonly = true
+
+  [[model.field]]
+  name = "tool_id"
+  description = "The tool the seat is in"
+  class = "none"
+  kind = "ref"
+  to = "equipment_software_tool"
+  readonly = true
+
+  [[model.field]]
+  name = "own_price"
+  description = "What this person's seat costs per month, when it differs. Empty: the seat follows the price of the tool"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  min = 0
+
+    [model.field.ui]
+    currency_from = "tool_id.currency"
+
+  [[model.field]]
+  name = "price_source"
+  description = "Whether the seat follows the price of the tool or has a price set by a manager"
+  class = "financial"
+  group = "equipment.manager"
+  computed = 'if(is_set(own_price), "Own price", "Follows the tool")'
+
+  [[model.field]]
+  name = "started_on"
+  description = "The day the seat was given"
+  class = "internal"
+  kind = "date"
+  default = "today"
+  readonly = true
+
+  [[model.field]]
+  name = "ended_on"
+  description = "The day the seat was ended"
+  class = "internal"
+  kind = "date"
+  readonly = true
+
+  # Emptied when the seat ends, so that a person has one open seat in a tool and may get another later.
+  # The costs of the tool count the seats where it is set.
+  [[model.field]]
+  name = "open_seat"
+  description = "Set while the seat is open"
+  class = "none"
+  group = "equipment.manager"
+  default = "open"
+  readonly = true
+  unique = true
+  unique_with = ["tool_id", "employee_id"]
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "state"
+  description = "Whether the person has the seat: active, ended"
+  class = "none"
+  kind = "select"
+  options = ["active", "ended"]
+
+    [model.field.ui]
+    tones = { active = "ok", ended = "neutral" }
+
+  [[model.action]]
+  name = "end"
+  description = "End the seat today; it becomes free for somebody else"
+  field = "state"
+  from = "active"
+  to = "ended"
+
+    [model.action.ui]
+    confirm = "End this seat today? The record is kept. This does not remove the person in the tool itself."
+    done = "The seat is free"
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { ended_on = "$today", open_seat = "$null" }

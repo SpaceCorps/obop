@@ -16,13 +16,14 @@ import {
   IconButton,
   Input,
   Notice,
+  getCurrency,
   Segmented,
   Skeleton,
   Textarea,
   compareText,
   t,
 } from "@obop/ui";
-import { call, type Reply, type Row } from "../../api.ts";
+import { call, getInstanceCurrency, type Reply, type Row } from "../../api.ts";
 import { BlobThumb } from "../../BlobFields.tsx";
 import type { App } from "../../Chrome.tsx";
 import { useData, useRows } from "../../data.tsx";
@@ -57,6 +58,8 @@ const PRODUCT = "product";
 /** Which open session this browser tab works in (a per-viewer convenience). */
 const PICKED = "pos-register-session";
 const CART = "pos-register-cart:";
+/** A sale of the session that may be paid: neither its payment nor its cancelling got an answer. */
+const HELD = "pos-register-held:";
 
 const NARROW = "(max-width: 64rem)";
 
@@ -78,6 +81,33 @@ function writeStore(key: string, value: string | null) {
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+
+/**
+ * The currency product prices are in: the one the server works in (`currency` of `/api/meta`, D95),
+ * which a new till takes. The screens may show another one, the choice under Customize; that one is
+ * used only while the server has not said.
+ */
+const priceCurrency = () => getInstanceCurrency() || getCurrency();
+
+/**
+ * The currency of a till that cannot sell: nothing converts product prices into it. A new till
+ * always has the price currency; an older one may have another.
+ */
+function foreignCurrency(config: Row | undefined): string | null {
+  const c = str(config?.currency);
+  return c && c !== priceCurrency() ? c : null;
+}
+
+function ForeignTill(p: { till: string }) {
+  return (
+    <Notice tone="warning">
+      {t(
+        "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.",
+        { till: p.till, prices: priceCurrency() },
+      )}
+    </Notice>
+  );
+}
 
 /** The text of a reply that is not a success, for a toast. */
 function failure(r: Reply): string {
@@ -159,6 +189,7 @@ function OpenRegister(p: {
   const [till, setTill] = useState<string>(free[0]?.id ?? "");
   const chosen = tills.find((c) => c.id === till);
   const cur = str(chosen?.currency) || undefined;
+  const foreign = foreignCurrency(chosen);
   const [cash, setCash] = useState<string>("");
   const [busy, setBusy] = useState(false);
   // The server proposes what the drawer holds: what was counted when the till last closed, the
@@ -265,12 +296,13 @@ function OpenRegister(p: {
               error={cash && minor === null ? t("Enter an amount") : undefined}
               hint={t("Count the drawer before the first sale.")}
             />
+            {foreign && <ForeignTill till={foreign} />}
             <Button
               variant="primary"
               size="lg"
               className="pos-wide"
               loading={busy}
-              disabled={!chosen || minor === null}
+              disabled={!chosen || minor === null || foreign !== null}
               onClick={() => void openIt()}
             >
               {t("Open register")}
@@ -303,6 +335,14 @@ type Done = {
   change: number;
 };
 
+function heldSale(session: string): Done | null {
+  try {
+    return JSON.parse(readStore(HELD + session) ?? "null") as Done | null;
+  } catch {
+    return null;
+  }
+}
+
 function Terminal(p: {
   session: Row;
   config: Row | undefined;
@@ -315,6 +355,7 @@ function Terminal(p: {
   const products = useRows(PRODUCT);
   const narrow = useMedia(NARROW);
   const cur = str(p.config?.currency) || undefined;
+  const foreign = foreignCurrency(p.config);
   const cartKey = CART + p.session.id;
   const [cart, setCartState] = useState<CartLine[]>(() => {
     try {
@@ -425,74 +466,78 @@ function Terminal(p: {
           </Button>
         </div>
       </header>
-      <div className="pos-main">
-        <section className="pos-catalog" aria-label={t("Products")}>
-          <div className="pos-search">
-            <Icon name="search" size={18} />
-            <input
-              ref={search}
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              onKeyDown={onSearchKey}
-              placeholder={t("Search products or scan a code")}
-              aria-label={t("Search products or scan a code")}
-              enterKeyHint="go"
-              autoComplete="off"
-            />
-          </div>
-          {!products.loaded ? (
-            <Skeleton rows={4} cols={3} />
-          ) : products.error ? (
-            <Notice tone="danger">{serverMessage(products.error)}</Notice>
-          ) : shown.length === 0 ? (
-            <EmptyState
-              icon="search"
-              title={q ? t("No product matches") : t("No products yet")}
-              hint={q ? t("Try another word or code.") : undefined}
-            />
-          ) : (
-            <ul className="pos-grid">
-              {shown.map((x) => {
-                const inCart = cart
-                  .filter((l) => l.product === x.id)
-                  .reduce((s, l) => s + l.qty, 0);
-                return (
-                  <li key={x.id}>
-                    <button
-                      type="button"
-                      className="pos-tile"
-                      data-added={added === x.id || undefined}
-                      onClick={() => add(x)}
-                      aria-label={t("Add {product}, {price}", {
-                        product: x.name,
-                        price: money(x.price, cur),
-                      })}
-                    >
-                      <span className="pos-tile-img" aria-hidden="true">
-                        {x.image ? (
-                          <BlobThumb id={x.image} alt="" size={88} />
-                        ) : (
-                          <span className="pos-tile-ph">{x.name.slice(0, 2)}</span>
-                        )}
-                      </span>
-                      <span className="pos-tile-name">{x.name}</span>
-                      <span className="pos-tile-price">{money(x.price, cur)}</span>
-                      {inCart > 0 && (
-                        <span className="pos-tile-count" aria-hidden="true">
-                          {inCart}
+      {foreign ? (
+        <ForeignTill till={foreign} />
+      ) : (
+        <div className="pos-main">
+          <section className="pos-catalog" aria-label={t("Products")}>
+            <div className="pos-search">
+              <Icon name="search" size={18} />
+              <input
+                ref={search}
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={onSearchKey}
+                placeholder={t("Search products or scan a code")}
+                aria-label={t("Search products or scan a code")}
+                enterKeyHint="go"
+                autoComplete="off"
+              />
+            </div>
+            {!products.loaded ? (
+              <Skeleton rows={4} cols={3} />
+            ) : products.error ? (
+              <Notice tone="danger">{serverMessage(products.error)}</Notice>
+            ) : shown.length === 0 ? (
+              <EmptyState
+                icon="search"
+                title={q ? t("No product matches") : t("No products yet")}
+                hint={q ? t("Try another word or code.") : undefined}
+              />
+            ) : (
+              <ul className="pos-grid">
+                {shown.map((x) => {
+                  const inCart = cart
+                    .filter((l) => l.product === x.id)
+                    .reduce((s, l) => s + l.qty, 0);
+                  return (
+                    <li key={x.id}>
+                      <button
+                        type="button"
+                        className="pos-tile"
+                        data-added={added === x.id || undefined}
+                        onClick={() => add(x)}
+                        aria-label={t("Add {product}, {price}", {
+                          product: x.name,
+                          price: money(x.price, cur),
+                        })}
+                      >
+                        <span className="pos-tile-img" aria-hidden="true">
+                          {x.image ? (
+                            <BlobThumb id={x.image} alt="" size={88} />
+                          ) : (
+                            <span className="pos-tile-ph">{x.name.slice(0, 2)}</span>
+                          )}
                         </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-        {!narrow && <aside className="pos-cart">{cartPanel}</aside>}
-      </div>
-      {narrow && (
+                        <span className="pos-tile-name">{x.name}</span>
+                        <span className="pos-tile-price">{money(x.price, cur)}</span>
+                        {inCart > 0 && (
+                          <span className="pos-tile-count" aria-hidden="true">
+                            {inCart}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+          {!narrow && <aside className="pos-cart">{cartPanel}</aside>}
+        </div>
+      )}
+      {narrow && !foreign && (
         <div className="pos-dock">
           <button
             type="button"
@@ -720,14 +765,39 @@ function PaySheet(p: {
 
   const finish = async (all: Tender[], change: number) => {
     setBusy(true);
+    const stateOf = async (id: string) => rowOf(await call(d.token, "pos_order.get", { id }));
+    const unsure = () =>
+      d.notify(
+        t(
+          "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.",
+        ),
+        "error",
+      );
     try {
+      const held = heldSale(p.session.id);
+      if (held) {
+        await d.run("pos_order.cancel", { id: held.order.id });
+        const now = await stateOf(held.order.id);
+        if (!now || str(now.state) === "draft") return unsure();
+        writeStore(HELD + p.session.id, null);
+        if (str(now.state) === "paid") return p.onDone({ ...held, order: now });
+      }
       const made = await d.run("pos_order.create", { session_id: p.session.id });
       const order = rowOf(made);
       if (!order) return d.notify(failure(made), "error");
-      const undo = async (why: string) => {
+      const undo = async (why: string, sale?: Done) => {
         // The receipt number is gapless, so a sale that could not be completed is cancelled, not
-        // deleted: the number stays accounted for.
-        await d.run("pos_order.cancel", { id: order.id });
+        // deleted: the number stays accounted for. A sale that was paid (only the answer was lost)
+        // cannot be cancelled: then it is done.
+        const c = await d.run("pos_order.cancel", { id: order.id });
+        if (sale && c.kind !== "ok") {
+          const now = await stateOf(order.id);
+          if (str(now?.state) === "paid") return p.onDone({ ...sale, order: now! });
+          if (!now || str(now.state) === "draft") {
+            writeStore(HELD + p.session.id, JSON.stringify(sale));
+            return unsure();
+          }
+        }
         d.notify(why, "error");
       };
       for (const l of p.lines) {
@@ -735,6 +805,8 @@ function PaySheet(p: {
           order_id: order.id,
           product_id: l.product,
           quantity: l.qty,
+          // The price the cashier and the customer saw, also when the list price changed since.
+          unit_price: l.price,
           discount_bp: l.discountBp,
         });
         if (r.kind !== "ok") return undo(failure(r));
@@ -757,7 +829,8 @@ function PaySheet(p: {
         if (r.kind !== "ok") return undo(failure(r));
       }
       const paidReply = await d.run("pos_order.pay", { id: order.id });
-      if (paidReply.kind !== "ok") return undo(failure(paidReply));
+      if (paidReply.kind !== "ok")
+        return undo(failure(paidReply), { order, lines: p.lines, tenders: final, change });
       const after = rowOf(await call(d.token, "pos_order.get", { id: order.id })) ?? order;
       p.onDone({ order: after, lines: p.lines, tenders: final, change });
     } finally {
@@ -930,6 +1003,8 @@ function Receipt(p: {
 function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string }) {
   const { order, lines, tenders, change } = p.done;
   const header = str(p.config?.receipt_header);
+  // The change is given back from the last cash payment; the others were kept whole.
+  const changeAt = tenders.map((x) => x.method).lastIndexOf("cash");
   return (
     <>
       {header && <pre className="pos-receipt-head">{header}</pre>}
@@ -962,7 +1037,7 @@ function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string
             <tr key={`t${i}`}>
               <th scope="row">{METHODS.find((m) => m.value === x.method)?.label() ?? x.method}</th>
               <td className="tabular">
-                {money(x.amount + (x.method === "cash" ? change : 0), p.currency)}
+                {money(x.amount + (i === changeAt ? change : 0), p.currency)}
               </td>
             </tr>
           ))}
@@ -978,7 +1053,7 @@ function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string
   );
 }
 
-/** Count the drawer and close the session: the count first, then the close action on its own. */
+/** Count the drawer and close the session, once none of its sales is unfinished. */
 function CloseDialog(p: {
   session: Row;
   currency?: string;
@@ -994,31 +1069,52 @@ function CloseDialog(p: {
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // Sales that were never finished: the session closes only without them.
+  const [unfinished, setUnfinished] = useState<Row[]>([]);
+  const [reload, setReload] = useState(0);
   useEffect(() => {
     let live = true;
+    const sales = (state: string, limit: number) =>
+      call(d.token, "pos_order.search", {
+        filter: [
+          { field: "session_id", op: "eq", value: p.session.id },
+          { field: "state", op: "eq", value: state },
+        ],
+        limit,
+      });
     void (async () => {
-      const [s, orders] = await Promise.all([
+      const [s, paid, drafts] = await Promise.all([
         call(d.token, `${SESSION}.get`, { id: p.session.id }),
-        call(d.token, "pos_order.search", {
-          filter: [
-            { field: "session_id", op: "eq", value: p.session.id },
-            { field: "state", op: "eq", value: "paid" },
-          ],
-          limit: 1,
-        }),
+        sales("paid", 1),
+        sales("draft", 100),
       ]);
       if (!live || s.kind !== "ok") return;
       const row = s.value as Row;
-      const exp = num(row.expected_cash);
       setOpening(num(row.opening_cash));
-      setExpected(exp);
-      setCounted(majorString(exp, p.currency));
-      setCount(orders.kind === "ok" ? num((orders.value as { total?: number }).total) : 0);
+      setExpected(num(row.expected_cash));
+      setCount(paid.kind === "ok" ? num((paid.value as { total?: number }).total) : 0);
+      setUnfinished(drafts.kind === "ok" ? ((drafts.value as { rows?: Row[] }).rows ?? []) : []);
     })();
     return () => {
       live = false;
     };
-  }, [d.token, p.session.id, p.currency]);
+  }, [d.token, p.session.id, reload]);
+
+  const cancelUnfinished = async () => {
+    setBusy(true);
+    try {
+      for (const o of unfinished) {
+        const r = await d.run("pos_order.cancel", { id: o.id });
+        if (r.kind !== "ok") {
+          d.notify(failure(r), "error");
+          break;
+        }
+      }
+    } finally {
+      setBusy(false);
+      setReload((n) => n + 1);
+    }
+  };
   const cashSales = expected === null ? null : expected - opening;
   const closing = parseMoney(counted, p.currency);
   const diff = closing === null || expected === null ? null : closing - expected;
@@ -1031,17 +1127,20 @@ function CloseDialog(p: {
     if (noteMissing) return setTried(true);
     setBusy(true);
     try {
-      // The count is an update of its own; the state moves only through the close action.
-      const body: Record<string, unknown> = { id: p.session.id, closing_cash: closing };
+      // One write: the count is kept only when the session closes, and moving the state runs
+      // the close action with its group and its approval.
+      const body: Record<string, unknown> = {
+        id: p.session.id,
+        closing_cash: closing,
+        state: "closed",
+      };
       if (note.trim()) body.note = note.trim();
-      const u = await d.run(`${SESSION}.update`, body);
-      if (u.kind !== "ok") return d.notify(failure(u), "error");
-      const c = await d.run(`${SESSION}.close`, { id: p.session.id });
-      if (c.kind === "approval") {
-        d.notify(t("The count is saved. A manager approves the closing."), "info");
+      const r = await d.run(`${SESSION}.update`, body);
+      if (r.kind === "approval") {
+        d.notify(t("A manager approves the closing."), "info");
         return p.onClose();
       }
-      if (c.kind !== "ok") return d.notify(failure(c), "error");
+      if (r.kind !== "ok") return d.notify(failure(r), "error");
       d.notify(t("Register closed"), "ok");
       p.onClosed();
     } finally {
@@ -1062,7 +1161,7 @@ function CloseDialog(p: {
           <Button
             variant="primary"
             loading={busy}
-            disabled={closing === null || cashSales === null}
+            disabled={closing === null || cashSales === null || unfinished.length > 0}
             onClick={() => void closeIt()}
           >
             {t("Close register")}
@@ -1092,8 +1191,24 @@ function CloseDialog(p: {
               <dd className="tabular">{money(expected ?? 0, p.currency)}</dd>
             </div>
           </dl>
+          {unfinished.length > 0 && (
+            <Notice
+              tone="warning"
+              title={t("Finish or cancel these sales before closing")}
+              action={
+                <Button size="sm" loading={busy} onClick={() => void cancelUnfinished()}>
+                  {t("Cancel unfinished sales")}
+                </Button>
+              }
+            >
+              {unfinished
+                .map((o) => `${str(o.receipt_number)} (${money(num(o.total), p.currency)})`)
+                .join(", ")}
+            </Notice>
+          )}
           <Input
             label={t("Cash counted")}
+            hint={t("Count the drawer and type the amount.")}
             inputMode="decimal"
             value={counted}
             onChange={(e) => setCounted(e.target.value)}

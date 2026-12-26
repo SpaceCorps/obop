@@ -1738,6 +1738,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-commerce-money-tests"
+version = "0.2.4"
+dependencies = [
+ "base",
+ "obop-commands",
+ "obop-connectors",
+ "obop-finance",
+ "obop-payments",
+ "obop-pkg",
+ "obop-registry",
+ "obop-site",
+ "obop-site-render",
+ "obop-storage",
+ "obop-values",
+ "product",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "obop-community"
 version = "0.2.4"
 dependencies = [

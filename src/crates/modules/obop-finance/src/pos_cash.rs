@@ -1,6 +1,9 @@
-//! The opening cash a till proposes (docs/ISSUES.md Q16): the cash counted when the till last
-//! closed, else the till's usual opening cash. The server decides it, so the command line, REST,
-//! MCP and the register screen get the same answer:
+//! The till's rules on the server: the opening cash it proposes, one open session at a time, no
+//! payment into a session that is closed, and the drawer a cash refund comes out of.
+//!
+//! The opening cash a till proposes (docs/ISSUES.md Q16) is the cash counted when the till last
+//! closed; when that close was not counted, or the till never closed, its usual opening cash. The
+//! server decides it, so the command line, REST, MCP and the register screen get the same answer:
 //!
 //! - `pos_opening.propose` (`config`: the till's id) says what a new session of the till opens
 //!   with and where it comes from;
@@ -11,6 +14,9 @@
 //! 0.6.0); a session closed before that has only its closing day, and comes after every session
 //! with an instant on an earlier day; two old sessions closed on one day are ordered by their id
 //! (the order they were opened in).
+//!
+//! A till has one drawer, so only one of its sessions is open at a time, and a sale of a closed
+//! session is not paid any more: its cash would be counted in no drawer.
 //!
 //! A cash refund of a sale whose session is already closed (U8, pos 0.7.0) is paid out of the
 //! drawer of the session open at the sale's till at that moment: the refund records that session
@@ -38,7 +44,7 @@ pub fn module() -> Module {
         description: "What a new session of a till opens with".into(),
         models: vec![ModelDef {
             name: MODEL,
-            description: "`propose` says what a new session of a till (config: its id) opens with: the cash counted when the till last closed, else the till's usual opening cash. pos_session.create without opening_cash uses the same amount",
+            description: "`propose` says what a new session of a till (config: its id) opens with: the cash counted when the till last closed, or the till's usual opening cash when that close was not counted or the till never closed. pos_session.create without opening_cash uses the same amount",
             read_group: GROUP,
             write_group: GROUP,
             access: None,
@@ -65,7 +71,7 @@ pub fn module() -> Module {
             ],
             commands: vec![CommandDef::new(
                 "propose",
-                "The opening cash a new session of the till (config) gets when none is given: the closing cash of its last closed session, else the till's default_opening_cash",
+                "The opening cash a new session of the till (config) gets when none is given: the cash counted at its last close; when that close was not counted, or the till never closed, the till's default_opening_cash",
                 GROUP,
             )],
             ext: Default::default(),
@@ -84,13 +90,10 @@ pub fn propose(
     config: &str,
 ) -> Result<(Option<i64>, &'static str, String), String> {
     let sessions = b.list("pos_session").map_err(|e| e.to_string())?;
+    // The latest close, counted or not: an older count is not what the drawer holds now (M168).
     let last = sessions
         .iter()
-        .filter(|(_, f)| {
-            text(f, "config_id") == config
-                && text(f, "state") == "closed"
-                && f.get("closing_cash").and_then(J::as_i64).is_some()
-        })
+        .filter(|(_, f)| text(f, "config_id") == config && text(f, "state") == "closed")
         .max_by(|(ia, a), (ib, b)| {
             // The day first (an instant starts with its day), then the instant, then the id.
             let day = |f: &Fields| {
@@ -103,12 +106,10 @@ pub fn propose(
             };
             (day(a), text(a, "closed_at"), ia).cmp(&(day(b), text(b, "closed_at"), ib))
         });
-    if let Some((id, f)) = last {
-        return Ok((
-            f.get("closing_cash").and_then(J::as_i64),
-            "last_close",
-            id.clone(),
-        ));
+    if let Some((id, f)) = last
+        && let Some(counted) = f.get("closing_cash").and_then(J::as_i64)
+    {
+        return Ok((Some(counted), "last_close", id.clone()));
     }
     let till = b.get("pos_config", config).map_err(|e| e.to_string())?;
     match till.and_then(|f| f.get("default_opening_cash").and_then(J::as_i64)) {
@@ -155,17 +156,50 @@ pub fn refund_session(b: &dyn Backend, order: &str) -> Result<Option<String>, St
         return Ok(None);
     }
     let till = text(&session, "config_id");
-    let open: Vec<String> = b
-        .find("pos_session", "config_id", &J::from(till.as_str()))
-        .map_err(|e| e.to_string())?
+    let open: Vec<String> = open_sessions(b, &till)?
         .into_iter()
-        .filter(|(_, s)| text(s, "state") == "open")
         .map(|(id, _)| id)
         .collect();
     match open.as_slice() {
         [one] => Ok(Some(one.clone())),
         [] => Err("This sale was paid in cash in a session that is closed, and no session is open at its till to pay the refund out of. Open a session at the till, then refund the sale.".into()),
         _ => Err("Several sessions are open at this till, so the refund cannot tell which drawer pays it out. Close all but one, then refund the sale.".into()),
+    }
+}
+
+/// The sessions of a till that are open.
+fn open_sessions(b: &dyn Backend, till: &str) -> Result<Vec<(String, Fields)>, String> {
+    Ok(b.find("pos_session", "config_id", &J::from(till))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|(_, s)| text(s, "state") == "open")
+        .collect())
+}
+
+/// Refuse to open a second session of a till: it has one drawer, and each session would expect the
+/// cash in it (M167). The call that asks holds the write lock, so two registers cannot both pass.
+fn refuse_second_session(b: &dyn Backend, till: &str) -> Result<(), String> {
+    match open_sessions(b, till)?.first() {
+        Some((_, s)) => Err(format!(
+            "This till already has an open session, opened on {}. Close it before opening another one.",
+            text(s, "opened_on")
+        )),
+        None => Ok(()),
+    }
+}
+
+/// A sale of a closed session is not paid any more (M166): the session has counted its drawer, so
+/// the cash would be in no session's drawer.
+fn refuse_closed_session(b: &dyn Backend, order: &str) -> Result<(), String> {
+    let Some(o) = b.get("pos_order", order).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    let session = b
+        .get("pos_session", &text(&o, "session_id"))
+        .map_err(|e| e.to_string())?;
+    match session {
+        Some(s) if text(&s, "state") == "closed" => Err("The session of this sale is closed, so the sale cannot be paid. Cancel it and ring it up again in an open session.".into()),
+        _ => Ok(()),
     }
 }
 
@@ -225,11 +259,23 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
     );
     let b = store.backend();
     d.around(
+        "pos_order.pay",
+        Box::new(move |_, input, inner| {
+            refuse_closed_session(&*b, &input_text(input, "id"))?;
+            inner(input)
+        }),
+    );
+    let b = store.backend();
+    d.around(
         "pos_session.create",
         Box::new(move |_, input, inner| {
             let config = input_text(input, "config_id");
+            if config.is_empty() {
+                return inner(input);
+            }
+            refuse_second_session(&*b, &config)?;
             let given = matches!(input, Value::Map(m) if m.contains_key("opening_cash"));
-            if given || config.is_empty() {
+            if given {
                 return inner(input);
             }
             match propose(&*b, &config)? {

@@ -69,6 +69,19 @@ description = "Datum, an dem die nächste Rechnung ansteht (JJJJ-MM-TT), von Han
 label = "Wiederkehrender Betrag"
 description = "Pro Intervall nach Rabatten abgerechneter Betrag (kleinste Währungseinheit, z. B. Cent); ohne Angabe der Preis des Tarifs"
 
+[labels.de.model.subscriptions_subscription.field.interval]
+label = "Abrechnungsintervall"
+description = "Wie oft der wiederkehrende Betrag abgerechnet wird: monatlich, vierteljährlich, jährlich; ohne Angabe wie im Tarif"
+
+[labels.de.model.subscriptions_subscription.field.interval.options]
+monthly = "Monatlich"
+quarterly = "Vierteljährlich"
+yearly = "Jährlich"
+
+[labels.de.model.subscriptions_subscription.field.monthly_amount]
+label = "Betrag pro Monat"
+description = "Der wiederkehrende Betrag auf einen Monat umgerechnet: ein Quartalsbetrag geteilt durch 3, ein Jahresbetrag durch 12 (kleinste Währungseinheit)"
+
 [labels.de.model.subscriptions_subscription.field.currency]
 label = "Währung"
 description = "Währungscode nach ISO 4217, zum Beispiel EUR; ohne Angabe die Währung der Instanz"

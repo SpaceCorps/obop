@@ -14,6 +14,7 @@ import {
   parseNumber,
   separators,
 } from "../index.ts";
+import ISO_DECIMALS from "./currency-decimals.fixtures.json";
 
 const LOCALES = [...new Set([...Object.values(LANG_INFO).map((l) => l.format), ...REGIONS])];
 const AMOUNTS = [0, 1, 5, 99, 100, 1250, 12345, 100000, 123456789, 99999999999, -1250, -5];
@@ -31,6 +32,30 @@ describe("minor units", () => {
     expect(currencyExponent("EUR")).toBe(2);
     expect(currencyExponent("JPY")).toBe(0);
     expect(currencyExponent("BHD")).toBe(3);
+  });
+
+  // The list is shared with the shop (obop-commerce-money-tests): ISO 4217, whatever the browser says.
+  it("counts the decimals of ISO 4217 for every currency the server accepts", () => {
+    const wrong = Object.entries(ISO_DECIMALS).flatMap(([digits, codes]) =>
+      codes
+        .split(" ")
+        .filter((c) => currencyExponent(c) !== Number(digits))
+        .map((c) => `${c}: ${currencyExponent(c)} not ${digits}`),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("reads and writes the same minor units in a currency the browser shows without decimals", () => {
+    for (const loc of LOCALES) {
+      for (const cur of ["HUF", "COP", "IQD", "ISK", "CLF"]) {
+        for (const minor of AMOUNTS) {
+          expect(parseMoney(moneyInputText(minor, cur, loc), cur, loc)?.minor, cur).toBe(minor);
+          expect(parseMoney(formatMoney(minor, cur, loc), cur, loc)?.minor, cur).toBe(minor);
+        }
+      }
+    }
+    expect(parseMoney("5000", "HUF", "hu-HU")?.minor).toBe(500000);
+    expect(formatMoney(500000, "HUF", "en-US")).toContain("5,000.00");
   });
 });
 

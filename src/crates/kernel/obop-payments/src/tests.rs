@@ -1023,7 +1023,7 @@ fn security_the_stripe_provider_accepts_a_signature_stripe_computed_for_a_real_s
     assert_eq!(events.len(), 1);
     assert_eq!(
         (events[0].external_id.as_str(), events[0].outcome),
-        ("cs_golden_1", Outcome::Paid)
+        ("cs_golden_1", Some(Outcome::Paid))
     );
     // The same shape with one character changed, or the body changed after signing: refused.
     let other = REAL_SHAPE.replace("cdef0123456789abcdef", "cdef0123456789abcdee");
@@ -1136,7 +1136,10 @@ fn security_unsigned_forged_stale_and_mismatched_notifications_change_nothing() 
         total,
         "unpaid",
     );
-    assert_ne!(e.hook(&unpaid, now, SECRET), HookReply::Done);
+    // A bank debit under way: understood, and nothing is paid.
+    assert_eq!(e.hook(&unpaid, now, SECRET), HookReply::Done);
+    assert_eq!(e.order_state(&oid), "pending");
+    assert_eq!(e.payment_of(&oid)["state"], "open");
     // Not JSON at all, signed.
     assert_ne!(e.hook("not json", now, SECRET), HookReply::Done);
     // An unknown provider, and providers that take no webhooks.

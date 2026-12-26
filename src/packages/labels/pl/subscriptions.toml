@@ -69,6 +69,19 @@ description = "Data wystawienia następnej faktury (RRRR-MM-DD), wpisywana ręcz
 label = "Kwota cykliczna"
 description = "Kwota naliczana w każdym okresie po rabatach (w najmniejszych jednostkach waluty, np. groszach); gdy jej nie podasz, cena planu"
 
+[labels.pl.model.subscriptions_subscription.field.interval]
+label = "Okres rozliczeniowy"
+description = "Jak często rozlicza się kwotę cykliczną: co miesiąc, co kwartał lub co rok; jeśli nie podano, jak w planie"
+
+[labels.pl.model.subscriptions_subscription.field.interval.options]
+monthly = "Miesięczny"
+quarterly = "Kwartalny"
+yearly = "Roczny"
+
+[labels.pl.model.subscriptions_subscription.field.monthly_amount]
+label = "Kwota miesięczna"
+description = "Kwota cykliczna w przeliczeniu na miesiąc: kwartalna podzielona przez 3, roczna przez 12 (najmniejsza jednostka waluty)"
+
 [labels.pl.model.subscriptions_subscription.field.currency]
 label = "Waluta"
 description = "Kod waluty ISO 4217, na przykład PLN; gdy go nie podasz, waluta instancji"

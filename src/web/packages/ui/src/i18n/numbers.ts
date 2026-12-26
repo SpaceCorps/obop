@@ -32,13 +32,25 @@ export function df(locale: string, o: Intl.DateTimeFormatOptions): Intl.DateTime
   return f;
 }
 
-/** Decimal digits of a currency (2 for EUR, 0 for JPY, 3 for BHD). */
-export function currencyExponent(currency: string, locale = "en"): number {
-  try {
-    return nf(locale, { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    return 2;
-  }
+/**
+ * The currencies whose ISO 4217 minor unit is not two (list one). A stored amount is an integer of
+ * minor units, so this is data, not a matter of display: the browser's own numbers (CLDR) differ
+ * from it for HUF, COP, IDR, IQD and more, and change between browser versions. The shop has the same
+ * table (`minor_digits` in obop-site-render); currency-decimals.fixtures.json holds both.
+ */
+const DECIMALS: ReadonlyMap<string, number> = new Map(
+  (
+    [
+      [0, "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX UYI VND VUV XAF XOF XPF"],
+      [3, "BHD IQD JOD KWD LYD OMR TND"],
+      [4, "CLF UYW"],
+    ] as const
+  ).flatMap(([digits, codes]) => codes.split(" ").map((c) => [c, digits] as const)),
+);
+
+/** Decimal digits of a currency (2 for EUR, 0 for JPY, 3 for BHD): its ISO 4217 minor unit. */
+export function currencyExponent(currency: string, _locale = "en"): number {
+  return DECIMALS.get(currency.toUpperCase()) ?? 2;
 }
 
 /** Separators of a locale, from CLDR through Intl. */
@@ -76,7 +88,13 @@ export function formatMoney(minor: unknown, currency: string, locale: string): s
   try {
     // The true minus sign (U+2212) for a negative amount in every locale, as the tables write it,
     // not the hyphen most locales format with (Q14); parseMoney reads both.
-    return nf(locale, { style: "currency", currency })
+    return nf(locale, {
+      style: "currency",
+      currency,
+      // The amount's own decimals, not the number the browser commonly shows.
+      minimumFractionDigits: exp,
+      maximumFractionDigits: exp,
+    })
       .formatToParts(minorToDecimal(Math.trunc(n), exp) as unknown as number)
       .map((p) => (p.type === "minusSign" ? "−" : p.value))
       .join("");

@@ -1026,9 +1026,14 @@ export type NextActions = {
 
 const shortName = (a: Command) => a.id.slice(a.id.indexOf(".") + 1);
 
+/** Whether `a` leads where the record is already, and would only repeat itself. */
+const isThere = (a: Command, at: string) =>
+  !!a.to && a.to === at && !(isEmpty(a.from) && a.ui?.needs?.length);
+
 /**
  * The actions valid for `row` now: those without a `from`, or whose `from` is the record's state,
- * and that do not lead where the record already is. One entry per `ui.group` (the first valid
+ * and that do not lead where the record already is. One without a `from` that asks for something
+ * (`ui.needs`) stays: it can run again with another answer. One entry per `ui.group` (the first valid
  * variant). Danger actions (cancel, refuse, reject, mark_lost, discard, erase, revoke, retire, or
  * `ui.danger`, or a move to a bad state) go apart. The primary is `ui.primary`, else the first
  * move forward: to a later option that is not a bad state.
@@ -1040,14 +1045,14 @@ export function nextActions(model: ModelMeta, row: Row): NextActions {
     if (hiddenForRecord(model, a, row) || notForRecord(model, a, row)) return false;
     const f = a.field ? fieldOf(model, a.field) : undefined;
     const at = f ? String(row[f.name] ?? "") : "";
-    return !(f && a.from && a.from !== at) && !(f && a.to && a.to === at);
+    return !(f && a.from && a.from !== at) && !(f && isThere(a, at));
   };
   for (const a of model.actions) {
     if (hiddenForRecord(model, a, row)) continue;
     const f = a.field ? fieldOf(model, a.field) : undefined;
     const at = f ? String(row[f.name] ?? "") : "";
     if (f && a.from && a.from !== at) continue;
-    if (f && a.to && a.to === at) continue;
+    if (f && isThere(a, at)) continue;
     const g = a.ui?.group;
     if (g) {
       if (groups.has(g)) continue;

@@ -1,6 +1,6 @@
 [module]
 id = "events"
-version = "0.2.0"
+version = "0.2.1"
 name = "Events"
 description = "Events of any kind with a programme and an attendee list: create an event, build its programme of items with presenters and spaces, keep the attendee list, and check people in at the door. Categories and spaces are data the manager adds."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["events", "scheduling", "attendees"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
+changelog = "0.2.1: the spaces of a cancelled event are free again: its programme items know that their event is cancelled and no longer hold a space (events cancelled before are freed at the update). 0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
 home = "events_event"
 
 # ── events_category ──────────────────────────────────────────────────────────
@@ -194,6 +194,12 @@ write_group = "events.manager"
     primary = true
     done = "Announced"
 
+    [[model.action.effect]]
+    kind = "update"
+    model = "events_programme_item"
+    children = true
+    set = { event_state = "announced" }
+
   [[model.action]]
   name = "mark_done"
   description = "Mark an announced event as done"
@@ -204,6 +210,12 @@ write_group = "events.manager"
     primary = true
     confirm = "Mark this event as done?"
     done = "Done"
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "events_programme_item"
+    children = true
+    set = { event_state = "done" }
 
   [[model.action]]
   name = "cancel_draft"
@@ -216,6 +228,12 @@ write_group = "events.manager"
     confirm = "Cancel this event? It can no longer be changed afterwards."
     done = "Cancelled"
 
+    [[model.action.effect]]
+    kind = "update"
+    model = "events_programme_item"
+    children = true
+    set = { event_state = "cancelled" }
+
   [[model.action]]
   name = "cancel_announced"
   description = "Cancel an event that was already announced"
@@ -226,6 +244,12 @@ write_group = "events.manager"
     danger = true
     confirm = "Cancel this event? It can no longer be changed afterwards."
     done = "Cancelled"
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "events_programme_item"
+    children = true
+    set = { event_state = "cancelled" }
 
 # ── events_programme_item ────────────────────────────────────────────────────
 
@@ -258,7 +282,8 @@ write_group = "events.manager"
   key = ["space_id"]
   start = "starts_at"
   end = "ends_at"
-  ignore_states = []
+  state_field = "event_state"
+  ignore_states = ["cancelled"]
   message = "The space is already in use at that time"
 
   [[model.field]]
@@ -268,6 +293,17 @@ write_group = "events.manager"
   kind = "ref"
   to = "events_event"
   required = true
+
+  [[model.field]]
+  name = "event_state"
+  description = "Status of the event this item belongs to; the items of a cancelled event take no space"
+  class = "none"
+  kind = "select"
+  options = ["draft", "announced", "done", "cancelled"]
+  readonly = true
+  fill_from = "event_id.state"
+    [model.field.ui]
+    tones = { draft = "neutral", announced = "info", done = "ok", cancelled = "neutral" }
 
   [[model.field]]
   name = "title"
@@ -430,3 +466,10 @@ write_group = "events.manager"
     danger = true
     confirm = "Cancel this attendee entry?"
     done = "Cancelled"
+
+[[migration]]
+from = "<0.2.1"
+op = "fill_from"
+model = "events_programme_item"
+field = "event_state"
+source = "event_id.state"

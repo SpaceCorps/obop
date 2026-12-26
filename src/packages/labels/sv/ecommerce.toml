@@ -144,11 +144,11 @@ description = "Transportören som levererar, till exempel DHL"
 
 [labels.sv.model.ecommerce_shipping_method.field.price]
 label = "Pris"
-description = "Fraktpris (valutans minsta enhet)"
+description = "Fraktpris i butikens valuta (minsta valutaenhet)"
 
 [labels.sv.model.ecommerce_shipping_method.field.free_over]
 label = "Fri frakt över"
-description = "Ordersumma över vilken frakten är gratis (valutans minsta enhet); tomt betyder aldrig"
+description = "Ordersumma i butikens valuta över vilken frakten är gratis (minsta valutaenhet); tomt betyder aldrig"
 
 [labels.sv.model.ecommerce_shipping_method.field.delivery_days]
 label = "Leveranstid (dagar)"
@@ -177,7 +177,7 @@ fixed = "Fast belopp"
 
 [labels.sv.model.ecommerce_discount_code.field.value]
 label = "Värde"
-description = "Rabatten: baspunkter för procent (1000 är 10,00 procent), valutans minsta enhet för fast belopp"
+description = "Rabatt: baspunkter för procent (1000 är 10,00 %), minsta enhet i butikens valuta för fast belopp"
 
 [labels.sv.model.ecommerce_discount_code.field.starts_on]
 label = "Startdatum"
@@ -197,7 +197,7 @@ description = "Hur många gånger den har använts. Butiken räknar en användni
 
 [labels.sv.model.ecommerce_discount_code.field.minimum_order]
 label = "Minsta ordervärde"
-description = "Lägsta ordersumma som koden gäller för (valutans minsta enhet)"
+description = "Minsta order som koden gäller för, i butikens valuta (minsta valutaenhet)"
 
 [labels.sv.model.ecommerce_discount_code.field.active]
 label = "Aktiv"
@@ -487,6 +487,10 @@ fake = "Demo (inga pengar)"
 [labels.sv.model.ecommerce_order_line.field.discount_amount]
 label = "Rabatt"
 description = "Den del av orderns rabatt som faller på den här raden (valutans minsta enhet)"
+
+[labels.sv.model.ecommerce_order_line.field.reserved_quantity]
+label = "Tagna ur lagret"
+description = "Enheter som butiken tog ur lagret för den här raden när ordern lades; en avbruten eller obetald order lämnar tillbaka just dessa"
 
 [labels.sv.model.ecommerce_order_line.field.tax_name]
 label = "Momsens namn"

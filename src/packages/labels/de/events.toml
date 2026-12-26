@@ -212,3 +212,13 @@ label = "Teilnahme absagen"
 description = "Die Teilnahme eines erwarteten Teilnehmers absagen"
 confirm = "Diese Teilnahme absagen?"
 done = "Abgesagt"
+
+[labels.de.model.events_programme_item.field.event_state]
+label = "Status der Veranstaltung"
+description = "Status der Veranstaltung, zu der der Programmpunkt gehört; die Programmpunkte einer abgesagten Veranstaltung belegen keinen Raum mehr"
+
+[labels.de.model.events_programme_item.field.event_state.options]
+draft = "Entwurf"
+announced = "Angekündigt"
+done = "Abgeschlossen"
+cancelled = "Abgesagt"
