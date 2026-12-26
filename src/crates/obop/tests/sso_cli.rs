@@ -676,3 +676,57 @@ fn the_open_sign_in_and_the_grant_list_on_the_command_line_and_after_a_restore()
     let s = ok(obop(&url, &["admin", "sso", "status"], None));
     assert!(s.contains("break-glass administrators"), "{s}");
 }
+
+#[test]
+fn google_is_configured_connected_shown_and_removed_from_the_command_line() {
+    const ID: &str = "e2e-client-0001.apps.googleusercontent.com";
+    let dir = Dir::new("google");
+    let url = dir.url();
+    ok(obop(
+        &url,
+        &["admin", "create", "ada", "--groups", "base.user"],
+        Some("a long enough password 1\n"),
+    ));
+    assert!(ok(obop(&url, &["admin", "sso", "google", "status"], None)).contains("not configured"));
+    assert!(
+        refused(obop(&url, &["admin", "sso", "google", "configure"], None)).contains("--client-id")
+    );
+    let out = ok(obop(
+        &url,
+        &[
+            "admin",
+            "sso",
+            "google",
+            "configure",
+            "--client-id",
+            ID,
+            "--domains",
+            "example.test",
+            "--secret-stdin",
+        ],
+        Some(&format!("{SECRET}\n")),
+    ));
+    assert!(
+        out.contains("enabled") && out.contains("example.test"),
+        "{out}"
+    );
+    assert!(!out.contains(SECRET), "{out}");
+    ok(obop(
+        &url,
+        &["admin", "sso", "google", "bind", "ada", "ada@example.test"],
+        None,
+    ));
+    let status = ok(obop(&url, &["admin", "sso", "google", "status"], None));
+    for want in [ID, "secret stored", "waiting", "ada@example.test"] {
+        assert!(status.contains(want), "{want}: {status}");
+    }
+    assert!(!status.contains(SECRET), "{status}");
+    ok(obop(
+        &url,
+        &["admin", "sso", "google", "unbind", "ada"],
+        None,
+    ));
+    ok(obop(&url, &["admin", "sso", "google", "clear"], None));
+    assert!(ok(obop(&url, &["admin", "sso", "google", "status"], None)).contains("not configured"));
+    assert!(refused(obop(&url, &["admin", "sso", "google", "nonsense"], None)).contains("usage"));
+}

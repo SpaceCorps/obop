@@ -54,6 +54,8 @@ pub struct Auth {
     /// address stands in for it in tests (`OBOP_OIDC_TEST_AUTHORITY`, honoured only together with
     /// `OBOP_CONNECTORS_ALLOW_LOOPBACK`).
     oidc_authority: std::sync::RwLock<Option<String>>,
+    /// The stand-in for Google of a development instance (D125); `None`: Google itself.
+    google_test_base: std::sync::RwLock<Option<String>>,
     /// The groups of the first administrator made on the set-up page (`enable_setup`); unset: the
     /// page is off.
     setup_groups: std::sync::OnceLock<Vec<String>>,
@@ -139,6 +141,7 @@ impl Auth {
             config,
             fake_now: AtomicU64::new(0),
             oidc_authority: std::sync::RwLock::new(oidc::authority_from_env()),
+            google_test_base: std::sync::RwLock::new(oidc::google_link::test_base_from_env()),
             setup_groups: std::sync::OnceLock::new(),
         }
     }
@@ -156,6 +159,7 @@ impl Auth {
             // A test chooses its authority (`set_oidc_authority_for_test`); the environment of the
             // process that runs the tests does not.
             oidc_authority: std::sync::RwLock::new(None),
+            google_test_base: std::sync::RwLock::new(None),
             ..Self::with_config(backend, config)
         }
     }
@@ -574,7 +578,9 @@ impl Auth {
                 other => format!("{other:?}"),
             })?
             .is_some();
-        let ttl = bound.then_some(oidc::MICROSOFT_AGENT_TOKEN_SECS);
+        // And the same for one connected to a Google account (D125).
+        let google = self.google_connected(&owner.id)?.is_some();
+        let ttl = (bound || google).then_some(oidc::MICROSOFT_AGENT_TOKEN_SECS);
         let token = self.issue(&owner.id, "agent", scopes, label, ttl)?;
         // The account is looked at again once the token is written (K19): a disable or an
         // offboarding that listed the tokens of the account before this one was written did not
@@ -595,10 +601,11 @@ impl Auth {
         }
         // The log says what the token may do and how the right to give it was held; never the token.
         let mut detail = format!("label {label:?}; scopes {}", scopes.join(", "));
-        if bound {
+        if bound || google {
             detail.push_str(&format!(
-                "; ends in {} days (the account signs in with Microsoft)",
-                oidc::MICROSOFT_AGENT_TOKEN_SECS / 86_400
+                "; ends in {} days (the account signs in with {})",
+                oidc::MICROSOFT_AGENT_TOKEN_SECS / 86_400,
+                if bound { "Microsoft" } else { "Google" }
             ));
         }
         if !through_admin.is_empty() {

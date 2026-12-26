@@ -22,6 +22,9 @@ export const PORT_VARIABLES = [
   // (tests/google.spec.ts).
   "OBOP_E2E_GOOGLE_PORT",
   "OBOP_E2E_GIDP_PORT",
+  // The instance of tests/google-sso.spec.ts (Sign in with Google, D125) and its stand-in.
+  "OBOP_E2E_GSSO_PORT",
+  "OBOP_E2E_GSSOIDP_PORT",
   // The control plane that sells plans and the stand-in for Stripe it asks (tests/pay.spec.ts).
   "OBOP_E2E_PAY_PORT",
   "OBOP_E2E_STRIPE_PORT",

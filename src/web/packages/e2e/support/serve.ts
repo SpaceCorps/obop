@@ -20,6 +20,8 @@ import {
   fakeModelBinary,
   google,
   googleIdpUrl,
+  gssoIdpUrl,
+  gssoUrl,
   googleUrl,
   llmProxy,
   llmProxyUrl,
@@ -107,6 +109,25 @@ if (kind === "gidp") {
   const server = startGoogle(
     Number(process.env.OBOP_E2E_GIDP_PORT),
     `${googleUrl()}/api/platform/google/callback`,
+  );
+  const stop = () => {
+    server.close();
+    server.closeAllConnections();
+  };
+  const stopped = register(dir, kind, stop);
+  server.on("close", () => {
+    stopped();
+    process.exit(0);
+  });
+  for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, stop);
+  await new Promise(() => {});
+}
+
+// The stand-in for Google of the instance of tests/google-sso.spec.ts (D125).
+if (kind === "gssoidp") {
+  const server = startGoogle(
+    Number(process.env.OBOP_E2E_GSSOIDP_PORT),
+    `${gssoUrl()}/api/auth/oidc/callback`,
   );
   const stop = () => {
     server.close();
@@ -301,6 +322,23 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   ];
   extraEnv.OBOP_PUBLIC_URL = `http://127.0.0.1:${process.env.OBOP_E2E_SSOADMIN_PORT}`;
   extraEnv.OBOP_OIDC_TEST_AUTHORITY = `http://127.0.0.1:${process.env.OBOP_E2E_IDP_PORT}`;
+} else if (kind === "gsso") {
+  // Sign in with Google on an instance (tests/google-sso.spec.ts, D125): an administrator and a
+  // person, nothing set up, and the stand-in for Google as its Google.
+  const db = `sqlite://${join(dir, "gsso.sqlite")}`;
+  for (const u of [sso.users.root1, sso.users.bea])
+    run(["admin", "create", u.name, "--groups", u.groups, "--db", db], `${u.password}\n`);
+  args = [
+    "serve",
+    "--addr",
+    `127.0.0.1:${process.env.OBOP_E2E_GSSO_PORT}`,
+    "--db",
+    db,
+    "--static",
+    backofficeDist,
+  ];
+  extraEnv.OBOP_PUBLIC_URL = gssoUrl();
+  extraEnv.OBOP_GOOGLE_TEST_BASE = gssoIdpUrl();
 } else if (kind === "ai") {
   // The AI assistant (tests/ai-panel.spec.ts, D110): an instance that is given a model, the scripted
   // `fake_anthropic` on loopback (plain http to loopback is allowed by OBOP_CONNECTORS_ALLOW_LOOPBACK,
@@ -559,7 +597,7 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   ];
 } else
   throw new Error(
-    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|stripe|shop|platform|trial|google|pay|plans|paid|market",
+    "usage: serve.ts app|passkeys|language|brand|sso|ssoadmin|ai|idp|gidp|gsso|gssoidp|stripe|shop|platform|trial|google|pay|plans|paid|market",
   );
 
 // Connectors: the specs run a receiver on loopback, which is refused unless the operator allows it.

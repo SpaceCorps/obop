@@ -92,7 +92,7 @@ const BUILT_FORMAT: &str = "{kind}_failed";
 
 /// Kinds that reach a writer through a constant, a `match` arm or a variable, with the file that
 /// holds the literal.
-const VIA: [(&str, &str); 20] = [
+const VIA: [(&str, &str); 17] = [
     ("plan_proposed", "kernel/obop-commands/src/plans.rs"),
     ("plan_approved", "kernel/obop-commands/src/plans.rs"),
     ("plan_rejected", "kernel/obop-commands/src/plans.rs"),
@@ -114,12 +114,6 @@ const VIA: [(&str, &str); 20] = [
     ("device_renamed", "kernel/obop-command-api/src/devices.rs"),
     ("device_revoked", "kernel/obop-command-api/src/devices.rs"),
     ("mileage_route_read", "modules/mileage/src/audit.rs"),
-    (
-        "oidc_provider_configured",
-        "kernel/obop-auth/src/oidc/mod.rs",
-    ),
-    ("oidc_provider_cleared", "kernel/obop-auth/src/oidc/mod.rs"),
-    ("oidc_bind", "kernel/obop-auth/src/oidc/mod.rs"),
     ("oidc_cancelled", "kernel/obop-auth/src/oidc/mod.rs"),
     // A `match` arm, written in the batch of the update (UB14).
     (

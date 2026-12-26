@@ -10,7 +10,7 @@
 // the request fails a spec instead of surprising a person.
 //
 // The person who "signs in" is chosen by the spec before the browser is sent: `GET /control?email=
-// &sub=&verified=0|1&mode=approve|deny&fault=` sets who the next authorization is for and what it
+// &sub=&verified=0|1&mode=approve|deny&fault=&hd=` sets who the next authorization is for and what it
 // does (`deny` is a person who says no; `fault` makes the id token wrong in one way: `nonce`,
 // `aud`, `expired` or `signature`). `GET /control/last` says what the last requests asked for, with
 // no secret in it. Nothing here reaches a network beyond loopback. Test code only.
@@ -46,12 +46,21 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 type Fault = "" | "nonce" | "aud" | "expired" | "signature";
 /** Who the next authorization is for, and what it does. */
-type Next = { email: string; sub: string; verified: boolean; approve: boolean; fault: Fault };
+/** `hd` is the Google Workspace domain of the account; empty (a personal account): no such claim. */
+type Next = {
+  email: string;
+  sub: string;
+  verified: boolean;
+  approve: boolean;
+  fault: Fault;
+  hd: string;
+};
 type Issued = {
   email: string;
   sub: string;
   verified: boolean;
   fault: Fault;
+  hd: string;
   nonce: string;
   challenge: string;
   redirectUri: string;
@@ -70,6 +79,7 @@ export function startGoogle(port: number, redirectUri: string) {
     verified: true,
     approve: true,
     fault: "",
+    hd: "",
   };
   // What the control plane asked for, for the specs; never a secret or a code.
   const last: {
@@ -95,6 +105,7 @@ export function startGoogle(port: number, redirectUri: string) {
       nonce: i.fault === "nonce" ? `${i.nonce}-another-flow` : i.nonce,
       iat: now,
       exp: i.fault === "expired" ? now - 3600 : now + 3600,
+      ...(i.hd ? { hd: i.hd } : {}),
     };
     const input = `${b64url(JSON.stringify(header))}.${b64url(JSON.stringify(claims))}`;
     const signer = i.fault === "signature" ? other : privateKey;
@@ -115,6 +126,7 @@ export function startGoogle(port: number, redirectUri: string) {
           verified: q.has("verified") ? q.get("verified") === "1" : next.verified,
           approve: q.has("mode") ? q.get("mode") !== "deny" : next.approve,
           fault: q.has("fault") ? ((q.get("fault") ?? "") as Fault) : next.fault,
+          hd: q.get("hd") ?? next.hd,
         };
         return json(res, 200, next);
       }
@@ -170,6 +182,7 @@ export function startGoogle(port: number, redirectUri: string) {
             sub: next.sub,
             verified: next.verified,
             fault: next.fault,
+            hd: next.hd,
             nonce: q.get("nonce")!,
             challenge: q.get("code_challenge")!,
             redirectUri,

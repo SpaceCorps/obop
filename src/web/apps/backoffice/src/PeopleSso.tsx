@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FocusEvent } from "react";
 import { Button, Checkbox, ConfirmDialog, Dialog, Input, t, useWorded } from "@obop/ui";
 import { call } from "./api.ts";
+import type { GoogleState } from "./GoogleAdmin.tsx";
 import { Refusal } from "./Refusal.tsx";
 import type { Notify } from "./SecurityAccount.tsx";
 import { serverMessage } from "./serverMessage.ts";
@@ -317,6 +318,289 @@ export function MicrosoftDialog({
             </p>
             {own && <p>{t("This is your own account: you are signed out at once.")}</p>}
             {/* Here and not as the question's own `error`, so that it takes the focus. */}
+            {error && <Refusal message={error} />}
+          </div>
+        </ConfirmDialog>
+      )}
+    </>
+  );
+}
+
+/* People: one person's Google sign-in (D125). Connect the account to the person's Google address
+   (`user_account.bind_google`) or disconnect it (`unbind_google`). The connection is completed by
+   the person's first sign-in with Google; the server decides every rule. */
+
+/** What the People list knows of a person's Google connection. */
+export type PersonGoogle = {
+  name: string;
+  admin?: boolean;
+  mfa_enabled?: boolean;
+  must_change_password?: boolean;
+  sso_only?: boolean;
+  /** `connected`, `waiting`, `expired`, or nothing. */
+  google_state?: string | null;
+  google_email?: string | null;
+  /** The account has no password of its own. */
+  passwordless?: boolean;
+};
+
+const ADDRESS = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+export function GoogleDialog({
+  token,
+  person,
+  google,
+  me,
+  notify,
+  onClose,
+  onDone,
+  onSignedOut,
+}: {
+  token: string;
+  person: PersonGoogle;
+  google: GoogleState;
+  me?: string;
+  notify: Notify;
+  onClose: () => void;
+  onDone: () => void;
+  onSignedOut?: () => void;
+}) {
+  const state = person.google_state ?? "";
+  const connected = state === "connected";
+  const waiting = state === "waiting";
+  const [email, setEmail] = useState(person.google_email ?? "");
+  const [asked, setAsked] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useWorded();
+  const [confirm, setConfirm] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const reasonId = useId();
+  const inflight = useRef(false);
+  const own = !!me && me.trim().toLowerCase() === person.name.trim().toLowerCase();
+  const set = google.kind === "set";
+  const emailError =
+    asked && !ADDRESS.test(email.trim()) ? t("Enter the person's Google address.") : undefined;
+  useEffect(() => {
+    if (attempt > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [attempt]);
+
+  async function run(
+    command: string,
+    body: object,
+    done: string,
+    failed: () => string,
+    endsOwnSessions = false,
+  ): Promise<boolean> {
+    if (inflight.current) return false;
+    inflight.current = true;
+    setBusy(true);
+    setError(null);
+    const r = await call(token, `user_account.${command}`, { id: person.name, ...body });
+    inflight.current = false;
+    setBusy(false);
+    if (r.kind === "ok") {
+      notify(done);
+      if (own && endsOwnSessions && onSignedOut) onSignedOut();
+      else onDone();
+      return true;
+    }
+    setError(() => refusal(r, failed));
+    return false;
+  }
+
+  async function connect() {
+    setAsked(true);
+    if (!ADDRESS.test(email.trim())) {
+      setAttempt((a) => a + 1);
+      return;
+    }
+    const ok = await run(
+      "bind_google",
+      { email: email.trim() },
+      t("{user} can now sign in with Google.", { user: person.name }),
+      () => t("Could not connect the account."),
+    );
+    if (ok) onClose();
+  }
+
+  async function disconnect() {
+    const ok = await run(
+      "unbind_google",
+      {},
+      t("{user} is disconnected from Google.", { user: person.name }),
+      () => t("Could not disconnect the account."),
+      // A connection still waiting ends no session.
+      connected,
+    );
+    setConfirm(false);
+    if (ok) onClose();
+  }
+
+  const title = t("Google sign-in for {user}", { user: person.name });
+  const simple = (words: string) => (
+    <Dialog
+      title={title}
+      size="md"
+      onClose={onClose}
+      footer={<Button onClick={onClose}>{t("Close")}</Button>}
+    >
+      <p>{words}</p>
+    </Dialog>
+  );
+
+  // Nothing to connect to: the client comes first. (A connection that is there stays manageable.)
+  if (!state && !set)
+    return simple(
+      google.kind === "none"
+        ? t("Set up Google sign-in first.")
+        : google.kind === "loading"
+          ? t("Loading…")
+          : t("Google sign-in could not be loaded. Try again."),
+    );
+  if (!state && person.sso_only)
+    return simple(t("This account signs in with Microsoft only, so it cannot use Google."));
+
+  if (!connected)
+    return (
+      <Dialog
+        title={title}
+        size="md"
+        onClose={busy ? () => {} : onClose}
+        footer={
+          <>
+            <Button onClick={onClose} disabled={busy}>
+              {t("Cancel")}
+            </Button>
+            {(waiting || state === "expired") && (
+              <Button disabled={busy} onClick={() => void disconnect()}>
+                {t("Remove connection")}
+              </Button>
+            )}
+            <Button variant="primary" loading={busy} onClick={() => void connect()}>
+              {waiting || state === "expired" ? t("Connect again") : t("Connect")}
+            </Button>
+          </>
+        }
+      >
+        <form
+          ref={form}
+          className="stack"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void connect();
+          }}
+        >
+          {waiting && <p>{t("Waiting for the first sign-in with Google.")}</p>}
+          {state === "expired" && (
+            <p>{t("The connection waited too long for a first sign-in. Connect again.")}</p>
+          )}
+          <Input
+            label={t("Google address")}
+            type="email"
+            hint={t(
+              "The person's Google Workspace or Gmail address. They sign in with the Google button within 14 days; after that the connection is pinned to that Google account.",
+            )}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={emailError}
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
+          {person.admin ? (
+            <p className="hint">
+              {t(
+                "An administrator needs a second factor and a password of their own before the first Google sign-in.",
+              )}
+            </p>
+          ) : (
+            person.must_change_password && (
+              <p className="hint">
+                {t(
+                  "{user} has not changed the temporary password. It is removed at their first Google sign-in, and they then sign in with Google only. Phone apps and apps connected through MCP have no Google button: for those, use Reset password and let the person choose a password.",
+                  { user: person.name },
+                )}
+              </p>
+            )
+          )}
+          {error && <Refusal message={error} />}
+        </form>
+      </Dialog>
+    );
+
+  // The administrator's own account without a password: disconnecting would lock them out.
+  const locked = own && person.passwordless === true;
+  return (
+    <>
+      <Dialog
+        title={title}
+        size="md"
+        onClose={busy ? () => {} : onClose}
+        footer={
+          <Button onClick={onClose} disabled={busy}>
+            {t("Close")}
+          </Button>
+        }
+      >
+        <div className="stack">
+          <p className="sso-bound">
+            {t("Connected to {email}", { email: person.google_email ?? "" })}
+          </p>
+          {person.passwordless && (
+            <p className="hint">
+              {t(
+                "This account has no password and signs in with Google. To give it a password, use Reset password.",
+              )}
+            </p>
+          )}
+          <div className="actionrow">
+            <Button
+              disabled={busy || locked}
+              aria-describedby={locked ? reasonId : undefined}
+              onClick={() => {
+                setError(null);
+                setConfirm(true);
+              }}
+            >
+              {t("Disconnect")}
+            </Button>
+          </div>
+          {locked && (
+            <p className="hint" id={reasonId}>
+              {t(
+                "Your account has no password, so another administrator must set you a temporary one before you disconnect Google.",
+              )}
+            </p>
+          )}
+        </div>
+      </Dialog>
+      {confirm && (
+        <ConfirmDialog
+          title={t("Disconnect {user} from Google?", { user: person.name })}
+          confirmLabel={t("Disconnect")}
+          busy={busy}
+          onConfirm={() => void disconnect()}
+          onClose={() => {
+            setConfirm(false);
+            setError(null);
+          }}
+        >
+          <div className="stack">
+            <p>
+              {t(
+                "Their sessions and phone sign-ins end. Agent tokens and connected apps stay valid until the end date each one already has.",
+              )}
+            </p>
+            <p>
+              {person.passwordless
+                ? t(
+                    "The account has no password. Afterwards use Reset password, or the person cannot sign in.",
+                  )
+                : t("Their password still works.")}
+            </p>
+            {own && <p>{t("This is your own account: you are signed out at once.")}</p>}
             {error && <Refusal message={error} />}
           </div>
         </ConfirmDialog>

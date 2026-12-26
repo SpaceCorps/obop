@@ -450,6 +450,8 @@ impl Auth {
             ));
         }
         let u = self.user_record(name)?;
+        // An account that signs in with Google and never chose a password has none to change.
+        self.refuse_without_password(name)?;
         // A Microsoft-only account has no password to change (the hash that is left is not
         // accepted by `password_ok`); say so instead of "wrong password".
         if u["sso_only"].as_bool() == Some(true) {
@@ -583,6 +585,8 @@ impl Auth {
                 }
             }
         }
+        // Who is connected to, or waiting for, a Google account (D125).
+        let google = self.google_states();
         let mut users: Vec<J> = self
             .backend
             .list("auth_user")
@@ -594,6 +598,9 @@ impl Auth {
                     "sso_oid": bound.get(&name),
                     "sso_email": profile.get(&name).map(|p| p.0.clone()).unwrap_or(J::Null),
                     "sso_name": profile.get(&name).map(|p| p.1.clone()).unwrap_or(J::Null),
+                    "google_state": google.get(&name).map(|g| g.0),
+                    "google_email": google.get(&name).map(|g| g.1.as_str()),
+                    "passwordless": u.get("passwordless").and_then(J::as_bool) == Some(true),
                     "name": name,
                     "groups": str_list(&u["groups"]),
                     "admin": str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP),

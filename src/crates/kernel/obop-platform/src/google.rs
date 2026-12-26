@@ -48,7 +48,9 @@
 //! operator, is in `docs/DEPLOY.md` "Continue with Google, on the sign-up app".
 
 use crate::{Platform, address_bucket, keyed_ref};
-use obop_auth::oidc::google::{Expect, GoogleIdentity, Reason, verify_google_token};
+use obop_auth::oidc::google::{
+    AUTHORIZE, CERTS, Expect, GoogleIdentity, Reason, TOKEN, verify_google_token,
+};
 use obop_auth::oidc::verify::Jwks;
 use obop_auth::webauthn::{b64url, sha256};
 use obop_auth::{ExternalError, account_name_ok};
@@ -65,10 +67,6 @@ use std::time::Duration;
 
 /// The name of the provider in the records of `Auth` (`auth_external`).
 pub const PROVIDER: &str = "google";
-
-const AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const TOKEN: &str = "https://oauth2.googleapis.com/token";
-const CERTS: &str = "https://www.googleapis.com/oauth2/v3/certs";
 
 /// The store keys of the rows that live a few minutes, before the hash of their secret.
 const FLOW: &str = "platform.google.flow:";

@@ -729,6 +729,7 @@ impl Auth {
             }
             return Err(MfaError::Invalid("two-factor is not on".into()));
         }
+        self.refuse_without_password(name)?;
         if !self.password_ok(name, password)? {
             self.record_failure(name).map_err(MfaError::Unavailable)?;
             return Err(MfaError::BadPassword);
@@ -892,7 +893,14 @@ impl MfaApi for Auth {
         // Turning it off, and making new recovery codes, asks for the password. An account that an
         // outside sign-in made has none (`external.rs`): it could turn this on and never off again,
         // and a lost phone would lock its owner out for good.
-        if u["passwordless"].as_bool() == Some(true) {
+        // An account that signs in with Google and has no password (D125) is the exception: an
+        // administrator can reset its second factor, and the policy may demand one of it.
+        if u["passwordless"].as_bool() == Some(true)
+            && self
+                .google_connected(name)
+                .map_err(MfaError::Unavailable)?
+                .is_none()
+        {
             return Err(MfaError::Invalid(
                 "this account has no password of its own, so two-factor cannot be managed here; turn it on where you sign in"
                     .into(),
@@ -999,6 +1007,7 @@ impl MfaApi for Auth {
         {
             return Err(MfaError::Invalid("two-factor is not on".into()));
         }
+        self.refuse_without_password(name)?;
         if !self.password_ok(name, password)? {
             self.record_failure(name).map_err(MfaError::Unavailable)?;
             return Err(MfaError::BadPassword);

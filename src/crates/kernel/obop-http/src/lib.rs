@@ -99,6 +99,8 @@ pub struct HttpState {
     default_language: std::sync::OnceLock<&'static str>,
     /// What this process remembers of the Microsoft sign-in provider (D91): caches only.
     sso: sso::Cache,
+    /// The same for Google (D125): its keys, so the two key sets do not push each other out.
+    google: sso::Cache,
     /// Where the browser is sent after the Microsoft round trip: the root of this origin, or the
     /// back office's own address under a public site. Set by the composition root, never by a
     /// request.
@@ -171,6 +173,7 @@ impl HttpState {
             ops: ops::Ops::new(),
             default_language: std::sync::OnceLock::new(),
             sso: sso::Cache::default(),
+            google: sso::Cache::default(),
             sso_return: std::sync::OnceLock::new(),
             sign_origin_log: sign::OriginLog::default(),
             routes: std::sync::OnceLock::new(),

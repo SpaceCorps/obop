@@ -771,6 +771,70 @@ description = "Indica si un inicio de sesión con Microsoft basta para un admini
 label = "Configurar el inicio de sesión abierto"
 description = "Cambiar el inicio de sesión abierto: auto_create (requiere dos administradores que inicien sesión localmente con un segundo factor), allowed_domains (si está vacío, no se admite a nadie), default_groups y trust_idp_for_admins. Lo que no se indica conserva su valor. Se rechaza para agentes"
 
+[labels.es.model.user_account.field.email]
+label = "Dirección de Google"
+description = "Entrada de bind_google: la dirección de la cuenta de Google de la persona"
+
+[labels.es.model.user_account.field.google_email]
+label = "Cuenta de Google conectada"
+description = "La dirección de Google a la que la cuenta está conectada o que está esperando; vacía si no hay ninguna"
+
+[labels.es.model.user_account.field.google_state]
+label = "Conexión con Google"
+description = "La conexión con Google: connected, waiting (esperando el primer inicio de sesión), expired (esperó demasiado) o vacía"
+
+[labels.es.model.user_account.field.passwordless]
+label = "Sin contraseña"
+description = "Si la cuenta no tiene contraseña propia: inicia sesión con Google u otro proveedor hasta que un administrador le ponga una contraseña temporal"
+
+[labels.es.model.user_account.action.bind_google]
+label = "Conectar con Google"
+description = "Conectar una cuenta existente con la dirección de Google de una persona para que pueda iniciar sesión con Google. Indique id y email. El primer inicio de sesión con esa dirección en un plazo de 14 días completa la conexión; entonces se elimina una contraseña temporal que nunca se haya cambiado. No crea ninguna cuenta ni concede permisos"
+
+[labels.es.model.user_account.action.unbind_google]
+label = "Desconectar de Google"
+description = "Desconectar una cuenta de Google y cerrar sus sesiones. Una cuenta sin contraseña necesita entonces una contraseña temporal para iniciar sesión. Indique id"
+
+[labels.es.model.google_sign_in]
+name = "Inicio de sesión con Google"
+description = "Iniciar sesión con Google: el cliente OAuth con el que inician sesión las personas conectadas a una cuenta de Google. Solo lo cambian los administradores, nunca un agente"
+
+[labels.es.model.google_sign_in.field.client_id]
+label = "ID de cliente"
+description = "El ID del cliente OAuth de Google"
+
+[labels.es.model.google_sign_in.field.client_secret]
+label = "Secreto de cliente"
+description = "Entrada de configure: el secreto del cliente OAuth de Google, guardado sellado con el secreto del servidor. Nunca se muestra"
+
+[labels.es.model.google_sign_in.field.enabled]
+label = "Activado"
+description = "Si la página de inicio de sesión ofrece «Iniciar sesión con Google»"
+
+[labels.es.model.google_sign_in.field.secret_set]
+label = "Secreto guardado"
+description = "Si hay un secreto de cliente guardado"
+
+[labels.es.model.google_sign_in.field.allowed_domains]
+label = "Dominios permitidos"
+description = "Los dominios de Google Workspace que pueden iniciar sesión, separados por comas; vacío permite cualquier cuenta de Google conectada"
+
+[labels.es.model.google_sign_in.field.modified_at]
+label = "Modificado el"
+description = "Cuándo se cambió la configuración por última vez"
+
+[labels.es.model.google_sign_in.field.last_editor]
+label = "Modificado por"
+description = "Quién la cambió por última vez"
+
+[labels.es.model.google_sign_in.action.configure]
+label = "Configurar"
+description = "Definir el cliente OAuth de Google. Indique client_id (aplicación web, terminado en .apps.googleusercontent.com) y la primera vez client_secret. Si no se indican, se conservan enabled (activado la primera vez) y allowed_domains (dominios de Workspace separados por comas; vacío permite toda cuenta conectada). Las cuentas se conectan con user_account.bind_google. Se rechaza a los agentes"
+
+[labels.es.model.google_sign_in.action.clear]
+label = "Quitar"
+description = "Quitar la configuración del inicio de sesión con Google. Las conexiones se conservan. Las cuentas sin contraseña propia no pueden entonces iniciar sesión hasta que se configure de nuevo o un administrador les ponga una contraseña temporal. Se rechaza a los agentes"
+
 [labels.es.model.sso_grant]
 name = "Asignación del inicio de sesión con Microsoft"
 description = "La lista de asignaciones del inicio de sesión abierto con Microsoft: los grupos que recibe cada dirección. Decide los grupos que ha dado, al instante y en cada inicio de sesión; los grupos asignados a mano no se tocan nunca. Solo la cambian los administradores; un agente solo puede proponer un cambio"
