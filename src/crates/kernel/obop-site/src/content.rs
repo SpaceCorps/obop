@@ -741,10 +741,7 @@ impl Site {
                 let server = BTreeMap::from([
                     ("form_name".to_string(), Value::text("contact")),
                     ("source_page".to_string(), Value::text("contact")),
-                    (
-                        "submitted_on".to_string(),
-                        Value::text(&crate::i18n::today()),
-                    ),
+                    ("submitted_on".to_string(), Value::text(&self.api.today())),
                 ]);
                 let sub = Submission {
                     model: "website_form_submission".into(),

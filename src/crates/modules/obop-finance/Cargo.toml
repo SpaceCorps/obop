@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 obop-account-types.workspace = true
 obop-commands.workspace = true
+obop-edi.workspace = true
 obop-registry.workspace = true
 obop-sie.workspace = true
 obop-storage.workspace = true

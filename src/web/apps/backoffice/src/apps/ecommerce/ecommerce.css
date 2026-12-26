@@ -1,0 +1,40 @@
+/* Shop settings (ShopSettings.tsx): a column of cards as wide as a form. */
+.shop-settings-form {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: 40rem;
+}
+.shop-settings-card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+.shop-settings-card h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.shop-settings-methods {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.shop-settings-methods legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+  font-weight: var(--weight-semibold);
+}
+.shop-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 40rem) {
+  .shop-settings .home-head,
+  .shop-settings .home-body {
+    padding-inline: var(--space-4);
+  }
+  .shop-settings-actions .btn {
+    inline-size: 100%;
+  }
+}

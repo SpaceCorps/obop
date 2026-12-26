@@ -8,17 +8,21 @@
 //! Only a person (a signed-in user with no narrowing token) may use these commands; an agent or
 //! a phone's token is refused, and the agent's own tool list leaves the module out.
 
+use crate::catalogue;
 use crate::chat;
 use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
 use crate::places::Places;
-use crate::settings::{self, AiSettings, Config, LEVELS};
+use crate::settings::{self, AiSettings, Config, LEVELS, NO_ACCESS};
 use crate::stop::{self, Stoppable};
 use crate::turn::{self, Caps, NewMessage, RecordError, Status, TurnInput};
 use crate::vault::{self, Restorer};
 use crate::words;
+use obop_agent_policy::{Effect, Rules, effect_of};
+use obop_commands::errors;
 use obop_commands::{
-    ADMIN_GROUP, ANY_GROUP, Actor, Around, Dispatcher, Principal, Store, Value, Vault, audit,
+    ADMIN_GROUP, ANY_GROUP, ASSISTANT_OF, Actor, AgentGate, Around, Dispatcher, NoRules, Principal,
+    Store, Surface, Value, Vault, audit,
 };
 use obop_connectors::assistant::{Service, authorise};
 use obop_masking::{restore_json, restore_text};
@@ -190,7 +194,7 @@ fn message_model() -> ModelDef {
 fn ai_model() -> ModelDef {
     ModelDef {
         name: AI,
-        description: "The agent of the instance: talk to it, ask whether it is on, and see or set how much it may do (the autonomy level, 0 to 3). It uses the same commands as the person, nothing more",
+        description: "The agent of the instance: talk to it, ask whether it is on, see or set how much it may do (the autonomy level, 0 to 3), and say who may use AI and what agents may reach. It uses the same commands as the person, nothing more",
         read_group: ANY_GROUP,
         write_group: ANY_GROUP,
         access: None,
@@ -221,7 +225,13 @@ fn ai_model() -> ModelDef {
             t("label", "The name of the level: Read only, Read and draft, Assistant or Full").readonly(),
             t("description", "What the level lets the agent do").readonly(),
             t("stored", "Whether a person set the level (false: it is the default)").kind(FieldKind::Bool).readonly(),
-            t("disabled_modules", "configure: the ids of the modules the agent leaves alone, a list or a text with commas, empty for none; status: the modules it leaves alone").kind(FieldKind::Json),
+            t("disabled_modules", "configure: the ids of the modules no agent reaches, a list or a text with commas, empty for none; status: the modules that are off").kind(FieldKind::Json),
+            t("allowed_groups", "configure: who may use AI: null or an empty text for everyone, else the permission groups whose holders may, a list or a text with commas (administrators always may; an empty list: administrators only). It also holds for their agent tokens and connected AI apps; status, for an administrator: the same").kind(FieldKind::Json),
+            t("module_levels", "configure: apps held tighter than the level, an object of module id to 0 to 3, null for none. An app can only restrict: Read only, Read and draft or Assistant proposes or refuses more; status, for an administrator: the same").kind(FieldKind::Json),
+            t("external_level", "configure: what agents outside the app (tokens and connected AI apps) may do: null or \"token\" for whatever each token allows, \"off\", or a level from 0 to 3; status, for an administrator: the same").kind(FieldKind::Json),
+            t("settings_error", "status, for an administrator: a stored setting of who may use AI or of what agents may do cannot be read, so no agent does anything until it is set again").readonly(),
+            t("apps", "reach: for each app, what the assistant and agent tokens could do there at all (read, edit, act)").kind(FieldKind::Json).readonly(),
+            t("never", "reach: the models and apps the assistant never gets, whatever is set").kind(FieldKind::Json).readonly(),
             t("levels", "autonomy_get: the four levels with their labels and descriptions").kind(FieldKind::Json).readonly(),
         ],
         commands: vec![
@@ -257,7 +267,13 @@ fn ai_model() -> ModelDef {
             .of_model(),
             CommandDef::new(
                 "configure",
-                "Set up the agent for the whole instance: enabled (true or false), model (one of the models of ai.status, or empty for the default) and disabled_modules (the modules it leaves alone). What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
+                "Set up AI for the instance: enabled, model, disabled_modules, allowed_groups, module_levels and external_level. What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
+                ADMIN_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "reach",
+                "What agents could do in each app, and what the assistant never gets. Needs platform.admin, a person only",
                 ADMIN_GROUP,
             )
             .of_model(),
@@ -513,10 +529,52 @@ fn with_default_order(x: &mut M, field: &str, dir: &str) {
     }
 }
 
+/// The rules of the stored settings for every agent call of the dispatcher (D124).
+struct Gate {
+    b: Arc<dyn Backend>,
+    agent: Arc<Agent>,
+}
+
+impl AgentGate for Gate {
+    fn rules(&self, p: &Principal) -> Result<Rules, NoRules> {
+        let stored = settings::stored(&*self.b).map_err(NoRules::Unread)?;
+        let s = settings::parsed(&stored, &self.agent.cfg).map_err(NoRules::Refused)?;
+        // The groups the person holds, not what a token's scopes leave of them: who may use AI is
+        // said about the person the agent acts for.
+        if !s.may_use(p.groups.iter().map(String::as_str)) {
+            return Err(NoRules::Refused(NO_ACCESS.into()));
+        }
+        if p.id.ends_with(ASSISTANT_OF) {
+            Ok(s.assistant_rules())
+        } else {
+            s.external_rules().map_err(NoRules::Refused)
+        }
+    }
+}
+
+/// Whether the caller, a person, may use AI as the settings stand now.
+fn may_use(s: &AiSettings, who: &Actor) -> bool {
+    who.admin || s.may_use(who.groups.iter().map(String::as_str))
+}
+
+/// The same, read now: what a chat command asks before it starts or changes a chat.
+fn check_access(b: &dyn Backend, cfg: &Config, input: &Value) -> Result<(), String> {
+    let s = settings::read(b, cfg)?;
+    if may_use(&s, &Actor::from_input(input)) {
+        Ok(())
+    } else {
+        Err(errors::coded(errors::code::DENIED, NO_ACCESS))
+    }
+}
+
 /// Bind the commands of the module. `store` is the record store; the dispatcher is held weakly.
 pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
     let m = module();
     let backend = store.backend();
+    d.set_agent_gate(Arc::new(Gate {
+        b: backend.clone(),
+        agent: agent.clone(),
+    }));
     let defs: BTreeMap<&str, ModelDef> = m.models.iter().map(|x| (x.name, x.clone())).collect();
     // The two indexes that find a chat's rows and a person's chats (the unique rules above).
     chat::ensure_indexes(&*backend, &m.models);
@@ -597,13 +655,14 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             }),
         );
     }
-    let b = backend.clone();
+    let (b, a) = (backend.clone(), agent.clone());
     d.register_with_actor(
         &m,
         SESSION,
         "create",
         Box::new(move |input| {
             let owner = caller_id(input)?;
+            check_access(&*b, &a.cfg, input)?;
             let x = map(input)?;
             if !matches!(x.get("title"), None | Some(Value::Null | Value::Text(_))) {
                 return Err(format!(
@@ -628,7 +687,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             Ok(with_id(&id, &f))
         }),
     );
-    let (b, w) = (backend.clone(), Arc::downgrade(d));
+    let (b, w, a) = (backend.clone(), Arc::downgrade(d), agent.clone());
     d.register_with_actor(
         &m,
         SESSION,
@@ -636,6 +695,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         Box::new(move |input| {
             let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let owner = caller_id(input)?;
+            check_access(&*b, &a.cfg, input)?;
             let x = map(input)?;
             let id = txt(x, "id").to_string();
             owned(&*b, SESSION, &id, &owner)?;
@@ -781,7 +841,22 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
 
     // ---- the agent -----------------------------------------------------------------------
     let (b, a) = (backend.clone(), agent.clone());
-    d.register_with_actor(&m, AI, "status", Box::new(move |_| status(&*b, &a)));
+    d.register_with_actor(
+        &m,
+        AI,
+        "status",
+        Box::new(move |input| status(&*b, &a, &Actor::from_input(input))),
+    );
+    let w = Arc::downgrade(d);
+    d.register_with_actor(
+        &m,
+        AI,
+        "reach",
+        Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
+            Ok(reach(&d, &Actor::from_input(input)))
+        }),
+    );
     let (b, a) = (backend.clone(), agent.clone());
     d.register_with_actor(
         &m,
@@ -831,7 +906,10 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         Box::new(move |input| {
             let d = w.upgrade().ok_or("the dispatcher is gone")?;
             let who = Actor::from_input(input);
-            let patch = asked_for(&d, &a.cfg, map(input)?)?;
+            // What can be read of the settings: a stored name that is gone from the instance may
+            // stay, also while another setting is being set right.
+            let now = settings::read_for_admin(&*b, &a.cfg).ok().map(|(s, _)| s);
+            let patch = asked_for(&d, &a.cfg, now.as_ref(), map(input)?)?;
             let done = settings::update(&*b, &a.cfg, &patch)?;
             let said = done.said();
             if !said.is_empty() {
@@ -844,7 +922,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                     &said,
                 );
             }
-            status(&*b, &a)
+            status(&*b, &a, &who)
         }),
     );
     let b = backend.clone();
@@ -896,6 +974,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "ai.autonomy_get",
         "ai.autonomy_set",
         "ai.configure",
+        "ai.reach",
         "ai.send",
         "ai.stop",
     ] {
@@ -907,8 +986,14 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
     d.mark_waits_outside("ai.send");
 }
 
-/// What `ai.configure` was asked to change, as the settings store it.
-fn asked_for(d: &Dispatcher, cfg: &Config, x: &M) -> Result<serde_json::Map<String, J>, String> {
+/// What `ai.configure` was asked to change, as the settings store it. `now` is what is stored (none
+/// when it cannot be read): a group or app that is stored and gone from the instance may stay.
+fn asked_for(
+    d: &Dispatcher,
+    cfg: &Config,
+    now: Option<&AiSettings>,
+    x: &M,
+) -> Result<serde_json::Map<String, J>, String> {
     let mut patch = serde_json::Map::new();
     for (k, v) in x.iter().filter(|(k, _)| !k.starts_with('_')) {
         let to = match (k.as_str(), v) {
@@ -925,22 +1010,114 @@ fn asked_for(d: &Dispatcher, cfg: &Config, x: &M) -> Result<serde_json::Map<Stri
                     cfg.models.join(", ")
                 ));
             }
-            ("disabled_modules", v) => modules_named(d, v)?,
+            ("disabled_modules", v) => {
+                let kept: Vec<&str> = now.map_or_else(Vec::new, |s| {
+                    s.disabled_modules.iter().map(String::as_str).collect()
+                });
+                modules_named(d, &kept, v)?
+            }
+            ("allowed_groups", v) => groups_named(d, now, &v.to_json())?,
+            ("module_levels", v) => levels_named(d, now, &v.to_json())?,
+            ("external_level", v) => external_named(&v.to_json())?,
             _ => {
-                return Err("ai.configure takes enabled, model and disabled_modules; the level is set with ai.autonomy_set".into());
+                return Err("ai.configure takes enabled, model, disabled_modules, allowed_groups, module_levels and external_level; the level is set with ai.autonomy_set".into());
             }
         };
         patch.insert(k.clone(), to);
     }
     if patch.is_empty() {
-        return Err("say what to change: enabled, model or disabled_modules".into());
+        return Err(
+            "say what to change: enabled, model, disabled_modules, allowed_groups, module_levels or external_level"
+                .into(),
+        );
     }
     Ok(patch)
 }
 
+/// A name as it is echoed back in a refusal.
+fn short(name: &str) -> String {
+    name.chars().take(60).collect()
+}
+
+/// `allowed_groups` as given: nothing for everyone, else the groups, each once, sorted. A group no
+/// app of the instance names is refused, or nobody could be given it.
+fn groups_named(d: &Dispatcher, now: Option<&AiSettings>, v: &J) -> Result<J, String> {
+    let not_groups = || "allowed_groups is a list of permission groups, or null for everyone";
+    let given: Vec<&str> = match v {
+        J::Null => return Ok(J::Null),
+        J::String(t) if t.trim().is_empty() => return Ok(J::Null),
+        J::String(t) => t.split(',').collect(),
+        J::Array(l) => l
+            .iter()
+            .map(|x| x.as_str().ok_or_else(not_groups))
+            .collect::<Result<_, _>>()?,
+        _ => return Err(not_groups().into()),
+    };
+    let there = d.known_groups();
+    let stored = now.and_then(|s| s.allowed_groups.as_ref());
+    let mut groups = std::collections::BTreeSet::new();
+    for g in given.into_iter().map(str::trim).filter(|s| !s.is_empty()) {
+        if !there.iter().any(|x| x == g) && !stored.is_some_and(|s| s.iter().any(|x| x == g)) {
+            return Err(format!(
+                "this instance has no permission group {:?}",
+                short(g)
+            ));
+        }
+        groups.insert(g);
+    }
+    Ok(json!(groups))
+}
+
+/// `module_levels` as given: module id to a level, or nothing.
+fn levels_named(d: &Dispatcher, now: Option<&AiSettings>, v: &J) -> Result<J, String> {
+    let not_levels =
+        || "module_levels is an object of module id to a level from 0 to 3, or null".to_string();
+    let given = match v {
+        J::Null => return Ok(J::Null),
+        J::String(t) if t.trim().is_empty() => return Ok(J::Null),
+        J::Object(o) => o,
+        _ => return Err(not_levels()),
+    };
+    let there = d.module_ids();
+    let mut out = serde_json::Map::new();
+    for (id, level) in given {
+        if !there.iter().any(|m| m == id) && !now.is_some_and(|s| s.module_levels.contains_key(id))
+        {
+            return Err(format!("this instance has no module {:?}", short(id)));
+        }
+        let n = level.as_u64().filter(|n| *n <= 3).ok_or_else(not_levels)?;
+        out.insert(id.clone(), J::from(n));
+    }
+    Ok(if out.is_empty() {
+        J::Null
+    } else {
+        J::Object(out)
+    })
+}
+
+/// `external_level` as given: nothing or "token" for as each token allows, "off", or a level.
+fn external_named(v: &J) -> Result<J, String> {
+    let wrong = || {
+        "external_level is null or \"token\" (as each token allows), \"off\", or a level from 0 to 3"
+            .to_string()
+    };
+    let level = |n: u64| (n <= 3).then(|| J::from(n)).ok_or_else(wrong);
+    match v {
+        J::Null => Ok(J::Null),
+        J::String(t) => match t.trim() {
+            "" | "token" => Ok(J::Null),
+            "off" => Ok(J::from("off")),
+            n => n.parse().map_err(|_| wrong()).and_then(level),
+        },
+        J::Number(n) => n.as_u64().ok_or_else(wrong).and_then(level),
+        _ => Err(wrong()),
+    }
+}
+
 /// The ids of modules in a list or in a text with commas, each once. An id that no module of the
-/// instance has is refused: a slip would leave the module that was meant open to the agent.
-fn modules_named(d: &Dispatcher, v: &Value) -> Result<J, String> {
+/// instance has is refused: a slip would leave the module that was meant open to the agent. One that
+/// is stored (`kept`) may stay after its module is gone.
+fn modules_named(d: &Dispatcher, kept: &[&str], v: &Value) -> Result<J, String> {
     let not_ids = || "disabled_modules is a list of module ids".to_string();
     let given: Vec<&str> = match v {
         Value::Null => Vec::new(),
@@ -957,9 +1134,8 @@ fn modules_named(d: &Dispatcher, v: &Value) -> Result<J, String> {
     let there = d.module_ids();
     let mut ids: Vec<&str> = Vec::new();
     for id in given.into_iter().map(str::trim).filter(|s| !s.is_empty()) {
-        if !there.iter().any(|m| m == id) {
-            let short: String = id.chars().take(60).collect();
-            return Err(format!("this instance has no module {short:?}"));
+        if !there.iter().any(|m| m == id) && !kept.contains(&id) {
+            return Err(format!("this instance has no module {:?}", short(id)));
         }
         if !ids.contains(&id) {
             ids.push(id);
@@ -1017,8 +1193,21 @@ fn usable(a: &Agent, s: &settings::AiSettings) -> (bool, &'static str) {
     (true, "")
 }
 
-fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
-    let s = settings::read(b, &a.cfg)?;
+fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
+    let (s, unread) = if who.admin {
+        settings::read_for_admin(b, &a.cfg)?
+    } else {
+        (settings::read(b, &a.cfg)?, None)
+    };
+    if !may_use(&s, who) {
+        // Nothing of the model, the plan or the spending is for someone who may not use it.
+        let mut v = level_json(s.level);
+        v["stored"] = J::from(s.level_stored);
+        v["enabled"] = J::from(false);
+        v["configured"] = J::from(a.llm().is_some());
+        v["reason"] = J::from(NO_ACCESS);
+        return Ok(Value::from_json(&v));
+    }
     let (ok, reason) = usable(a, &s);
     let choice = a.cfg.model_in_use(s.model.as_deref());
     let mut v = level_json(s.level);
@@ -1032,6 +1221,15 @@ fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
     v["model_note"] = choice.note.map_or(J::Null, J::from);
     v["plan"] = a.cfg.plan.clone().map_or(J::Null, J::from);
     v["disabled_modules"] = json!(s.disabled_modules);
+    if who.admin {
+        v["allowed_groups"] = json!(s.allowed_groups);
+        v["module_levels"] = json!(s.module_levels);
+        v["external_level"] = s.external.stored().unwrap_or(J::Null);
+        // A restriction that cannot be read: no agent does anything until it is set again.
+        if let Some(why) = unread {
+            v["settings_error"] = J::from(why);
+        }
+    }
     // What the proxy says of the key's allowance. Asked only when the agent is usable and the
     // instance's data-flow policy lets a call go to the proxy; the answer is kept for a minute, and
     // a proxy that does not answer gives null, never an error (ABU5).
@@ -1042,6 +1240,39 @@ fn status(b: &dyn Backend, a: &Agent) -> Result<Value, String> {
         .and_then(|l| l.allowance())
         .map_or(J::Null, |al| al.to_json());
     Ok(Value::from_json(&v))
+}
+
+/// What agents could do in each app (before any level or setting), for the page that sets them.
+fn reach(d: &Dispatcher, who: &Actor) -> Value {
+    let admin = Principal::user(&who.id, &[ADMIN_GROUP]);
+    // Read, edit, act: for the assistant and for agent tokens (which reach what their scopes name).
+    let mut apps: BTreeMap<String, [[bool; 3]; 2]> = BTreeMap::new();
+    for c in d.catalog(Surface::Mcp, &admin) {
+        let Some((model, _)) = c.id.split_once('.') else {
+            continue;
+        };
+        if model == obop_commands::plans::MODEL || d.is_person_only(&c.id) {
+            continue;
+        }
+        let module = d.model_owner(model).unwrap_or_default();
+        let kind = match effect_of(&c.id, c.needs_approval) {
+            Effect::Read => 0,
+            Effect::Draft => 1,
+            Effect::Commit => 2,
+        };
+        let assistant = !catalogue::excluded(model, &module, c.permission_group, &[]);
+        let row = apps.entry(module).or_default();
+        row[0][kind] |= assistant;
+        row[1][kind] = true;
+    }
+    let kinds = |k: [bool; 3]| json!({"read": k[0], "edit": k[1], "act": k[2]});
+    let apps: Vec<J> = apps
+        .into_iter()
+        .map(|(id, [assistant, agents])| {
+            json!({"id": id, "assistant": kinds(assistant), "agents": kinds(agents)})
+        })
+        .collect();
+    Value::from_json(&json!({"apps": apps, "never": catalogue::never()}))
 }
 
 fn notice_answer(status: &str, notice: &str) -> Value {
@@ -1095,8 +1326,12 @@ fn note_row(outcome: &turn::Outcome) -> NewMessage {
 type Ready = (AiSettings, Arc<dyn Llm>);
 
 /// Whether a turn may run now, or the answer that says why not.
-fn ready(b: &dyn Backend, a: &Agent, who: &str) -> Result<Result<Ready, Value>, String> {
+fn ready(b: &dyn Backend, a: &Agent, person: &Actor) -> Result<Result<Ready, Value>, String> {
+    let who = person.id.as_str();
     let s = settings::read(b, &a.cfg)?;
+    if !may_use(&s, person) {
+        return Ok(Err(notice_answer("disabled", NO_ACCESS)));
+    }
     let (ok, reason) = usable(a, &s);
     let Some(llm) = a.llm().filter(|_| ok) else {
         let status = if a.cfg.off || !s.enabled {
@@ -1126,7 +1361,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
         return Err(format!("text has 1 to {MAX_TEXT_CHARS} characters"));
     }
-    if let Err(answer) = ready(b, a, &who.id)? {
+    if let Err(answer) = ready(b, a, &who)? {
         return Ok(answer);
     }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
@@ -1163,7 +1398,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         return Ok(notice_answer("busy", words::BUSY_INSTANCE.now()));
     };
     // Read after the wait: what an administrator switched off or lowered meanwhile holds.
-    let (s, llm) = match ready(b, a, &who.id)? {
+    let (s, llm) = match ready(b, a, &who)? {
         Ok(x) => x,
         Err(answer) => return Ok(answer),
     };
@@ -1200,6 +1435,10 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     // Asked before each call: the place of the turn is renewed, and the policies are read again.
     let gate = || {
         place.renew();
+        // Taken away while the turn runs: no further call to the model.
+        if !may_use(&settings::read(b, &a.cfg)?, &who) {
+            return Err(NO_ACCESS.to_string());
+        }
         flow.gate()
     };
     let shown = chat::Shown::default();
@@ -1239,6 +1478,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             person: &person,
             level: s.level,
             disabled: &s.disabled_modules,
+            app_levels: Some(&s.module_levels),
             history,
             earlier_plans: &earlier_plans,
             user_text: text,

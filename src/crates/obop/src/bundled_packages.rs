@@ -834,8 +834,12 @@ fn new_apps_separate_duties_on_the_steps_that_matter() {
             "{cmd} refused, state unchanged"
         );
         // The action's own group is enough: a D95 `set` effect that stamps the record the
-        // action runs on is part of the action, not a write under the model's write group.
-        let allowed = Principal::user("a", &[group]);
+        // action runs on is part of the action, not a write under the model's write group. A
+        // refunded sale also writes the goods' way back, a stock move, under the stock group (as
+        // paying does).
+        let stock = (cmd == "pos_order.refund").then_some("inventory.user");
+        let groups: Vec<&str> = [group].into_iter().chain(stock).collect();
+        let allowed = Principal::user("a", &groups);
         call(&app, &allowed, &cmd, by_id(&rec)).unwrap_or_else(|e| panic!("{cmd}: {e:?}"));
     }
 }

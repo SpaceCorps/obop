@@ -1,0 +1,15 @@
+[package]
+name = "obop-agent-policy-tests"
+description = "The tests of obop-agent-policy, through its public functions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+obop-agent-policy.workspace = true
+
+[lints]
+workspace = true

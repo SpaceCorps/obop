@@ -5,6 +5,8 @@
 
 mod shared;
 pub use shared::Shared;
+mod agent_gate;
+pub use agent_gate::{AgentGate, NOT_ALLOWED_HERE, NoRules};
 use shared::{Pending, Plans, Receipts};
 
 pub use obop_command_api::{
@@ -326,6 +328,9 @@ pub struct Dispatcher {
     route_targets: Arc<std::sync::RwLock<Vec<route_owner::RouteTarget>>>,
     /// Every route of every route tree the build declared, for `route_owner.status` (D102 R5).
     route_facts: Arc<std::sync::RwLock<Vec<route_owner::RouteFacts>>>,
+    /// What the instance lets agents do (D124, `agent_gate`); unset, they are held by their groups
+    /// and the commands' approval only.
+    agent_gate: std::sync::RwLock<Option<Arc<dyn AgentGate>>>,
 }
 
 /// What the route trees (D102 R1) need to know about a command before they bind a route to it.
@@ -691,12 +696,14 @@ impl Dispatcher {
     /// person-only command is no command at all to anyone else.
     pub fn commands_outside_meta(&self, surface: Surface, p: &Principal) -> Vec<CommandInfo> {
         self.sync();
+        let ruled = self.agent_rules(p);
         let cmds = self.commands.read().unwrap();
         let never = self.never.read().unwrap();
         let visible = |c: &Registered| {
             on_surface(c.surfaces, surface)
                 && c.permits(p)
                 && (!c.is_person_only() || p.is_person())
+                && self.agent_sees(&ruled, c)
         };
         // A command of group `*` that the kind of token can never use is left out, as from the
         // catalogues (L17).
@@ -736,6 +743,7 @@ impl Dispatcher {
     pub fn meta(&self, surface: Surface, p: &Principal) -> Vec<ModuleInfo> {
         let actor = engine::Actor::of(p);
         self.sync();
+        let ruled = self.agent_rules(p);
         let cmds = self.commands.read().unwrap();
         let models = self.models.read().unwrap();
         let order = self.order.read().unwrap();
@@ -743,6 +751,7 @@ impl Dispatcher {
             on_surface(c.surfaces, surface)
                 && c.permits(p)
                 && (!c.is_person_only() || p.is_person())
+                && self.agent_sees(&ruled, c)
         };
         // Whether the caller may see the target of a `shows_option_of` (K27).
         let sees_target = |s: &obop_registry::ShowsOption| {
@@ -1887,6 +1896,7 @@ impl Dispatcher {
     /// Command ids the principal may call on `surface`: what MCP `tools/list` and CLI help show.
     /// A command of group `*` that the kind of token can never use is left out (L17).
     pub fn visible(&self, surface: Surface, p: &Principal) -> Vec<String> {
+        let ruled = self.agent_rules(p);
         let cmds = self.commands.read().unwrap();
         let mut v: Vec<_> = cmds
             .iter()
@@ -1895,6 +1905,7 @@ impl Dispatcher {
                     && c.permits(p)
                     && (!c.is_person_only() || p.is_person())
                     && devices::usable(id, p)
+                    && self.agent_sees(&ruled, c)
             })
             .map(|(id, _)| id.clone())
             .collect();
@@ -1985,6 +1996,16 @@ impl Dispatcher {
         if let Some(why) = c.read_only_refusal(p) {
             return Err(CallError::Handler(why));
         }
+        // What the instance lets agents do (D124): asked for every call of an agent, the reads of
+        // its plans included, before anything is read or changed. A refusal ends the call; an
+        // answer of "propose" sends it to the approvals inbox like a command that needs approval.
+        let force_proposal = match self.agent_rules(p) {
+            None => force_proposal,
+            Some(rules) => {
+                self.gate_call(&c, rules, input)? == obop_agent_policy::Verdict::Propose
+                    || force_proposal
+            }
+        };
         // The plans (D97): run here, never proposed, never a plan themselves.
         if c.native {
             return self.plan_call(p, vault, id, input);

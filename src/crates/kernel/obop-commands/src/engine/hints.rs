@@ -345,8 +345,8 @@ fn copied(
             .for_reader(cx.eng, cx.actor)
             .fill(&target, id, &mut rec);
     }
-    // A record that says nothing of a currency of its own (a till session takes the currency of
-    // its point of sale) is filled as before: there is nothing to compare with.
+    // A record that says nothing of a currency of its own is filled as before: there is nothing
+    // to compare with.
     let says_currency = |x: &FieldDef| {
         x.hints
             .as_ref()

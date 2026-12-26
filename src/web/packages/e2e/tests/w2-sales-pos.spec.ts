@@ -11,6 +11,9 @@ async function withPos(api: Api, run: () => Promise<void>) {
   expect(r.status, JSON.stringify(r.json)).toBe(200);
   try {
     // A till left open by an earlier test would be offered for resuming; close every open one.
+    // A session closes only when none of its sales is unfinished.
+    for (const o of await api.list("root", "pos_order"))
+      if (o.state === "draft") await api.run("root", "pos_order.cancel", { id: o.id });
     for (const s of await api.list("root", "pos_session"))
       if (s.state === "open") await api.run("root", "pos_session.close", { id: s.id });
     await run();
@@ -22,7 +25,6 @@ async function withPos(api: Api, run: () => Promise<void>) {
 async function tillAndProduct(api: Api, uid: (p: string) => string) {
   const till = await api.create("root", "pos_config", {
     name: uid("Till"),
-    currency: "EUR",
     default_opening_cash: 15000,
   });
   // Only this till may be offered: retire the others an earlier test made.
@@ -98,7 +100,8 @@ test.describe("point of sale register", () => {
       await receipt.getByRole("button", { name: "New sale" }).click();
       await page.getByRole("button", { name: "Close register" }).click();
       const close = page.getByRole("dialog", { name: "Close the register" });
-      await expect(close.getByLabel("Cash counted")).toHaveValue("150.00");
+      // The count is typed, never filled in.
+      await expect(close.getByLabel("Cash counted")).toHaveValue("");
       // A difference closes only with a note that explains it.
       await close.getByLabel("Cash counted").fill("140.00");
       await expect(close).toContainText("€10.00 is missing from the drawer.");

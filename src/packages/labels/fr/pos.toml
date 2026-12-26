@@ -14,7 +14,7 @@ description = "Nom de la caisse ou du magasin, par exemple Boutique de la rue pr
 
 [labels.fr.model.pos_config.field.currency]
 label = "Devise"
-description = "Code de devise ISO 4217, par exemple EUR ; à défaut, la devise de l’instance"
+description = "Code de devise ISO 4217 de la caisse : la devise de l’instance, celle des prix des produits"
 
 [labels.fr.model.pos_config.field.receipt_header]
 label = "En-tête du ticket"
@@ -47,6 +47,10 @@ message = "Une session clôturée ne peut pas être modifiée ; seule sa note p
 [labels.fr.model.pos_session.field.config_id]
 label = "Caisse"
 description = "La caisse à laquelle appartient la session"
+
+[labels.fr.model.pos_session.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des montants, repris de la caisse"
 
 [labels.fr.model.pos_session.field.cashier]
 label = "Caissier"
@@ -109,6 +113,10 @@ message = "Une vente payée, remboursée ou annulée ne peut pas être modifiée
 label = "Session"
 description = "La session pendant laquelle la vente a été faite ; à défaut, la seule session ouverte"
 
+[labels.fr.model.pos_order.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des montants, repris de la caisse"
+
 [labels.fr.model.pos_order.field.receipt_number]
 label = "Numéro de ticket"
 description = "Numéro imprimé sur le ticket, tel que R-2026-000042 : une série sans rupture qui repart chaque année, attribuée à la création de la vente"
@@ -123,7 +131,7 @@ description = "Le client, s’il a été identifié"
 
 [labels.fr.model.pos_order.field.tax_total]
 label = "Total des taxes"
-description = "Taxes comprises dans le total (dans la plus petite unité de la devise)"
+description = "Taxes comprises dans le total, calculées à partir des lignes ; vide tant qu’une ligne n’a pas de taux, sauf pour les ventes antérieures, qui gardent le montant saisi à la main (dans la plus petite unité de la devise)"
 
 [labels.fr.model.pos_order.field.total]
 label = "Total"
@@ -155,7 +163,7 @@ confirm = "Annuler cette vente ? Elle garde son numéro de ticket et ne pourra 
 
 [labels.fr.model.pos_order.action.refund]
 label = "Rembourser"
-description = "Rembourse une vente payée au client (responsable uniquement)"
+description = "Rembourse une vente payée au client (responsable uniquement) ; crée par ligne un mouvement de stock de retour en brouillon, que l’entrepôt valide quand la marchandise est revenue ou annule sinon (nécessite le groupe inventory.user)"
 confirm = "Rembourser cette vente au client ?"
 done = "Vente remboursée"
 
@@ -207,6 +215,10 @@ message = "Les paiements d’une vente payée, remboursée ou annulée ne peuven
 label = "Vente"
 description = "La vente concernée par le paiement"
 
+[labels.fr.model.pos_payment.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des montants, repris de la caisse"
+
 [labels.fr.model.pos_payment.field.method]
 label = "Mode de paiement"
 description = "Comment le client a payé : espèces, carte, virement bancaire, bon d’achat, autre"
@@ -237,6 +249,9 @@ description = "L’emplacement d’où sortent les marchandises ; le paiement c
 [labels.fr.model.pos_order.action.pay.assert.covered]
 message = "Les paiements ne couvrent pas le total de la vente : ajoutez un paiement pour le reste"
 
+[labels.fr.model.pos_order.action.pay.assert.not_negative]
+message = "Une vente ne peut pas verser d’argent : remboursez la vente qu’elle annule"
+
 [labels.fr.model.pos_config.field.stock_location_id]
 label = "Emplacement de stock"
 description = "L’emplacement d’où sortent les marchandises vendues à cette caisse ; ses sessions et ses ventes le reprennent, et le paiement d’une vente crée alors les mouvements de stock"
@@ -266,3 +281,30 @@ label = "Comptage de caisse"
 
 [labels.fr.model.pos_session.filter.open]
 label = "Ouvertes"
+
+[labels.fr.model.pos_config.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe compris dans les prix de cette caisse, en points de base : 2500 signifie 25,00 pour cent ; les sessions ouvertes à partir de maintenant le reprennent, ainsi que chaque ligne qu’on y vend"
+
+[labels.fr.model.pos_order.field.entered_tax_total]
+label = "Taxe saisie à la main"
+description = "Taxe saisie à la main sur une vente faite avant que la taxe soit calculée à partir des lignes (dans la plus petite unité de la devise)"
+
+[labels.fr.model.pos_order_line.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe compris dans le prix, en points de base : 2500 signifie 25,00 pour cent ; sans indication, le taux de la session de la vente"
+
+[labels.fr.model.pos_order_line.field.tax]
+label = "Taxe"
+description = "Taxe comprise dans le total de la ligne à son taux (dans la plus petite unité de la devise) ; vide sans taux"
+
+[labels.fr.model.pos_session.action.close.assert.no_open_sales]
+message = "Des ventes de cette session ne sont pas terminées : terminez-les ou annulez-les avant de clôturer"
+
+[labels.fr.model.pos_session.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe compris dans les prix, en points de base, repris de la caisse à l’ouverture de la session ; les lignes vendues dans la session le reprennent"
+
+[labels.fr.model.pos_order.field.tax_rate_bp]
+label = "Taux de taxe"
+description = "Taux de taxe de la session, en points de base ; une ligne le reprend sauf si elle en indique un autre"

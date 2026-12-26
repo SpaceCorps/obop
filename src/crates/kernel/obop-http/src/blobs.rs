@@ -75,13 +75,20 @@ pub async fn upload(
             .dispatcher
             .blob_service()
             .map_or(0, |svc| svc.max_upload(&t2));
-        Ok::<_, AuthRejection>((p, max))
+        // An upload is a write with no command: an agent that the settings for AI agents let change
+        // nothing in this app puts no file there either (D124).
+        let model = t2.split('.').next().unwrap_or_default();
+        let refused = s2.dispatcher.agent_may_change(&p, model).err();
+        Ok::<_, AuthRejection>((p, max, refused))
     })
     .await;
-    let (principal, max) = match prep {
+    let (principal, max, refused) = match prep {
         Ok(x) => x,
         Err(r) => return r.into_response(),
     };
+    if let Some(why) = refused {
+        return error(StatusCode::FORBIDDEN, &why);
+    }
     if max == 0 {
         return blob_error(BlobError::Bad(
             "field must name an image or file field as model.field".into(),

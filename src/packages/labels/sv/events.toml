@@ -217,3 +217,13 @@ label = "Avboka"
 description = "Avboka en väntad deltagare"
 confirm = "Avboka den här deltagaren?"
 done = "Avbokad"
+
+[labels.sv.model.events_programme_item.field.event_state]
+label = "Evenemangets status"
+description = "Status för evenemanget som programpunkten hör till; ett inställt evenemangs programpunkter upptar inte längre någon lokal"
+
+[labels.sv.model.events_programme_item.field.event_state.options]
+draft = "Utkast"
+announced = "Offentliggjort"
+done = "Avslutat"
+cancelled = "Inställt"

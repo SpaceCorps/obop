@@ -75,6 +75,14 @@ description = "Adónde lleva el elemento: un slug de página que empieza por una
 label = "Elemento superior"
 description = "El elemento bajo el que está anidado este; vacío para un elemento de primer nivel"
 
+[labels.es.model.website_menu_item.field.placement]
+label = "Ubicación"
+description = "Dónde aparece la entrada: en el menú de la parte superior de cada página o en el pie de página; vacío significa el menú"
+
+[labels.es.model.website_menu_item.field.placement.options]
+menu = "Menú principal"
+footer = "Pie de página"
+
 [labels.es.model.website_menu_item.field.sequence]
 label = "Orden"
 description = "Orden entre los elementos del mismo nivel, de menor a mayor"

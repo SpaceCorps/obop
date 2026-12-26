@@ -2,8 +2,6 @@
 //! Records carry their own translations (see the `*_translation` models); this table is only the
 //! text the site itself writes.
 
-use crate::util;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Lang {
     En,
@@ -128,6 +126,7 @@ pub const CATALOGUE: &[(&str, [&str; 7])] = &[
     ("nav.breadcrumb", ["Breadcrumb", "Navigationspfad", "Fil d’Ariane", "Ścieżka nawigacji", "Murupolku", "Länkstig", "Ruta de navegación"]),
     ("nav.social", ["Follow us", "Folgen Sie uns", "Suivez-nous", "Obserwuj nas", "Seuraa meitä", "Följ oss", "Síguenos"]),
     ("footer.md", ["Read this page as Markdown", "Diese Seite als Markdown lesen", "Lire cette page en Markdown", "Ta strona w formacie Markdown", "Lue tämä sivu Markdownina", "Läs sidan som Markdown", "Leer esta página en Markdown"]),
+    ("footer.links", ["Information", "Informationen", "Informations", "Informacje", "Tietoa", "Information", "Información"]),
     ("footer.feed", ["Blog feed", "Blog-Feed", "Flux du blog", "Kanał bloga", "Blogin syöte", "Bloggflöde", "Canal Atom del blog"]),
     ("footer.prices", ["Prices include tax.", "Preise inklusive Steuern.", "Prix TTC.", "Ceny zawierają podatek.", "Hinnat sisältävät veron.", "Priserna inkluderar moms.", "Los precios incluyen impuestos."]),
     ("home.browse", ["Browse the shop", "Zum Shop", "Voir la boutique", "Przejdź do sklepu", "Selaa kauppaa", "Utforska butiken", "Ver la tienda"]),
@@ -189,7 +188,12 @@ pub const CATALOGUE: &[(&str, [&str; 7])] = &[
     ("co.address", ["Delivery address", "Lieferadresse", "Adresse de livraison", "Adres dostawy", "Toimitusosoite", "Leveransadress", "Dirección de entrega"]),
     ("co.shipping", ["Delivery method", "Versandart", "Mode de livraison", "Sposób dostawy", "Toimitustapa", "Leveranssätt", "Método de envío"]),
     ("co.honeypot", ["Leave this field empty", "Dieses Feld leer lassen", "Laissez ce champ vide", "Zostaw to pole puste", "Jätä tämä kenttä tyhjäksi", "Lämna det här fältet tomt", "Deja este campo vacío"]),
-    ("co.submit", ["Place order", "Zahlungspflichtig bestellen", "Passer la commande", "Zamawiam z obowiązkiem zapłaty", "Tilaa ja maksa", "Slutför köp", "Realizar pedido"]),
+    // The button says that ordering obliges to pay (Directive 2011/83/EU, article 8(2)). The
+    // wording is a draft for counsel.
+    ("co.submit", ["Order with obligation to pay", "Zahlungspflichtig bestellen", "Commander avec obligation de paiement", "Zamawiam z obowiązkiem zapłaty", "Tilaa maksuvelvollisuudella", "Beställ med betalningsskyldighet", "Pedido con obligación de pago"]),
+    ("co.terms", ["Terms and conditions", "Allgemeine Geschäftsbedingungen", "Conditions générales de vente", "Regulamin", "Toimitusehdot", "Köpvillkor", "Condiciones de venta"]),
+    ("co.privacy", ["Privacy policy", "Datenschutzerklärung", "Politique de confidentialité", "Polityka prywatności", "Tietosuojaseloste", "Integritetspolicy", "Política de privacidad"]),
+    ("co.withdrawal", ["Right of withdrawal", "Widerrufsbelehrung", "Droit de rétractation", "Prawo odstąpienia od umowy", "Peruuttamisoikeus", "Ångerrätt", "Derecho de desistimiento"]),
     ("co.required", ["required", "Pflichtfeld", "obligatoire", "wymagane", "pakollinen", "obligatoriskt", "obligatorio"]),
     ("co.errors", ["Please fix the following", "Bitte korrigieren Sie Folgendes", "Veuillez corriger ce qui suit", "Popraw następujące błędy", "Korjaa seuraavat kohdat", "Rätta till följande", "Corrige lo siguiente"]),
     ("err.email", ["Enter a valid email address.", "Geben Sie eine gültige E-Mail-Adresse ein.", "Saisissez une adresse e-mail valide.", "Podaj prawidłowy adres e-mail.", "Anna kelvollinen sähköpostiosoite.", "Ange en giltig e-postadress.", "Introduce una dirección de correo electrónico válida."]),
@@ -201,7 +205,8 @@ pub const CATALOGUE: &[(&str, [&str; 7])] = &[
     ("err.quantity", ["Quantities must be whole numbers from 1 to 99.", "Mengen müssen ganze Zahlen von 1 bis 99 sein.", "Les quantités doivent être des nombres entiers compris entre 1 et 99.", "Ilości muszą być liczbami całkowitymi od 1 do 99.", "Määrien on oltava kokonaislukuja väliltä 1–99.", "Antalet måste vara ett heltal från 1 till 99.", "Las cantidades deben ser números enteros del 1 al 99."]),
     ("err.unavailable", ["An item in your cart is no longer available: {name}.", "Ein Artikel in Ihrem Warenkorb ist nicht mehr verfügbar: {name}.", "Un article de votre panier n’est plus disponible : {name}.", "Pozycja w koszyku nie jest już dostępna: {name}.", "Ostoskorissasi oleva tuote ei ole enää saatavilla: {name}.", "En vara i varukorgen är inte längre tillgänglig: {name}.", "Un artículo de tu carrito ya no está disponible: {name}."]),
     ("err.stock", ["Not enough stock for {name}.", "Von {name} ist nicht genug auf Lager.", "Stock insuffisant pour {name}.", "Za mało sztuk na stanie: {name}.", "Tuotetta {name} ei ole tarpeeksi varastossa.", "Det finns inte tillräckligt många av {name} i lager.", "No hay suficiente stock de {name}."]),
-    ("err.currency", ["All items in one order must use the same currency.", "Alle Artikel einer Bestellung müssen dieselbe Währung haben.", "Tous les articles d’une même commande doivent être dans la même devise.", "Wszystkie pozycje zamówienia muszą być w tej samej walucie.", "Kaikkien tilauksen tuotteiden hintojen on oltava samassa valuutassa.", "Alla varor i en beställning måste ha samma valuta.", "Todos los artículos de un pedido deben usar la misma moneda."]),
+    ("err.currency_item", ["All items in one order must use the same currency: {name} is priced in another one. Remove it or order it separately.", "Alle Artikel einer Bestellung müssen dieselbe Währung haben: {name} hat eine andere. Entfernen Sie den Artikel oder bestellen Sie ihn separat.", "Tous les articles d’une même commande doivent être dans la même devise : {name} est dans une autre. Retirez-le ou commandez-le séparément.", "Wszystkie pozycje zamówienia muszą być w tej samej walucie: {name} jest w innej. Usuń tę pozycję lub zamów ją osobno.", "Kaikkien tilauksen tuotteiden hintojen on oltava samassa valuutassa: {name} on hinnoiteltu toisessa. Poista se tai tilaa se erikseen.", "Alla varor i en beställning måste ha samma valuta: {name} har en annan. Ta bort den eller beställ den separat.", "Todos los artículos de un pedido deben usar la misma moneda: {name} tiene otra. Quítalo o pídelo por separado."]),
+    ("err.delivery_currency", ["We cannot work out delivery for items priced in {currency}. Please contact us to order them.", "Für Artikel in {currency} können wir die Lieferkosten nicht berechnen. Bitte kontaktieren Sie uns, um sie zu bestellen.", "Nous ne pouvons pas calculer la livraison d’articles en {currency}. Contactez-nous pour les commander.", "Nie możemy obliczyć kosztu dostawy produktów w walucie {currency}. Skontaktuj się z nami, aby je zamówić.", "Emme voi laskea toimitusmaksua tuotteille, joiden valuutta on {currency}. Ota meihin yhteyttä tilataksesi ne.", "Vi kan inte räkna ut frakten för varor prissatta i {currency}. Kontakta oss för att beställa dem.", "No podemos calcular el envío de artículos en {currency}. Contáctanos para pedirlos."]),
     ("err.too_many", ["Your cart has too many different items.", "Ihr Warenkorb enthält zu viele verschiedene Artikel.", "Votre panier contient trop d’articles différents.", "W koszyku jest zbyt wiele różnych pozycji.", "Ostoskorissasi on liian monta eri tuotetta.", "Det är för många olika varor i varukorgen.", "Tu carrito tiene demasiados artículos distintos."]),
     ("err.shipping", ["Choose a delivery method.", "Wählen Sie eine Versandart.", "Choisissez un mode de livraison.", "Wybierz sposób dostawy.", "Valitse toimitustapa.", "Välj ett leveranssätt.", "Elige un método de envío."]),
     ("err.csrf", ["Your session expired. Please reload the page and try again.", "Ihre Sitzung ist abgelaufen. Bitte laden Sie die Seite neu und versuchen Sie es erneut.", "Votre session a expiré. Rechargez la page et réessayez.", "Sesja wygasła. Odśwież stronę i spróbuj ponownie.", "Istuntosi on vanhentunut. Lataa sivu uudelleen ja yritä uudelleen.", "Din session har gått ut. Ladda om sidan och försök igen.", "Tu sesión ha caducado. Recarga la página e inténtalo de nuevo."]),
@@ -455,11 +460,15 @@ fn decimal_sep(lang: Lang) -> &'static str {
     if lang == Lang::En { "." } else { "," }
 }
 
-/// Digits after the decimal point for a currency (ISO 4217 minor unit).
+/// Digits after the decimal point for a currency: its ISO 4217 minor unit (list one), which is what
+/// a stored amount of minor units means. The back office has the same table
+/// (`web/packages/ui/src/i18n/numbers.ts`); `currency-decimals.fixtures.json` beside it holds both.
 pub fn minor_digits(currency: &str) -> u32 {
     match currency {
-        "JPY" | "KRW" | "VND" | "CLP" | "ISK" | "UGX" | "XAF" | "XOF" | "PYG" | "RWF" => 0,
-        "BHD" | "KWD" | "OMR" | "JOD" | "TND" | "IQD" | "LYD" => 3,
+        "BIF" | "CLP" | "DJF" | "GNF" | "ISK" | "JPY" | "KMF" | "KRW" | "PYG" | "RWF" | "UGX"
+        | "UYI" | "VND" | "VUV" | "XAF" | "XOF" | "XPF" => 0,
+        "BHD" | "IQD" | "JOD" | "KWD" | "LYD" | "OMR" | "TND" => 3,
+        "CLF" | "UYW" => 4,
         _ => 2,
     }
 }
@@ -530,11 +539,6 @@ pub fn fmt_money(lang: Lang, minor: i64, currency: &str) -> String {
     } else {
         format!("{sign}{num}\u{a0}{sym}")
     }
-}
-
-/// Today as `YYYY-MM-DD` (UTC).
-pub fn today() -> String {
-    util::iso_date(util::now())
 }
 
 #[cfg(test)]

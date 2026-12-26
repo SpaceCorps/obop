@@ -30,27 +30,9 @@ const FOUND_NAMES: usize = 15;
 /// The longest answer of `obop__meta` for one module before its fields are left out.
 const MODULE_CHARS: usize = 12_000;
 
-/// What a command does to the business, as far as the autonomy levels care.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Effect {
-    /// Reads: get, list, search, history.
-    Read,
-    /// Creates or edits a record; nothing is posted, sent or paid by it.
-    Draft,
-    /// Everything else: an action (post, confirm, send), a delete, anything that needs approval.
-    Commit,
-}
-
-/// The effect of the command `id` (`model.command`). A command that is not known to be a read or
-/// a draft is a commit: the safe reading.
-pub fn effect_of(id: &str, needs_approval: bool) -> Effect {
-    let cmd = id.split_once('.').map_or("", |(_, c)| c);
-    match cmd {
-        "get" | "list" | "search" | "history" => Effect::Read,
-        "create" | "update" | "bulk_create" | "bulk_upsert" if !needs_approval => Effect::Draft,
-        _ => Effect::Commit,
-    }
-}
+/// What a command does to the business, and how a level answers it: one rule for the assistant and
+/// for agents outside the app (`obop-agent-policy`, D124).
+pub use obop_agent_policy::{Effect, Rules, Verdict, effect_of};
 
 /// Models whose commands the agent never gets, at any level: people and access, keys and tokens,
 /// sign-in providers, devices, the security log, connections (they hold secrets), billing, and the
@@ -86,6 +68,19 @@ fn model_excluded(model: &str, module: &str) -> bool {
         || matches!(module, "hr" | "payroll")
 }
 
+/// What the assistant never gets, whatever any setting says, for `ai.reach`: the models and apps
+/// that are left out by name. Besides these, every command behind an administrative or approving
+/// group is left out (see [`excluded`]).
+pub fn never() -> J {
+    json!({
+        "models": EXCLUDED_MODELS,
+        "model_prefixes": ["billing", "hr_", "payroll"],
+        "model_parts": ["credit_scor"],
+        "apps": ["hr", "payroll"],
+        "groups": "administrative and approving groups",
+    })
+}
+
 /// Whether the agent may never use the command: its model is excluded, the group it needs is
 /// administrative or approving, or the person turned its module off.
 ///
@@ -104,21 +99,13 @@ pub fn excluded(model: &str, module: &str, group: &str, disabled: &[String]) -> 
 
 /// Whether the level offers an effect at all.
 pub fn offers(level: u8, e: Effect) -> bool {
-    match level {
-        0 => e == Effect::Read,
-        1 => e != Effect::Commit,
-        _ => true,
-    }
+    obop_agent_policy::verdict(level, e) != Verdict::Refuse
 }
 
 /// Whether a call of this effect is turned into a proposal at the level, whatever the command
 /// says: at level 2 every change, at level 3 what commits, sends or pays.
 pub fn proposes(level: u8, e: Effect) -> bool {
-    match level {
-        2 => e != Effect::Read,
-        3 => e == Effect::Commit,
-        _ => false,
-    }
+    obop_agent_policy::verdict(level, e) == Verdict::Propose
 }
 
 /// One tool as the model sees it, and what the agent knows about it.
@@ -126,6 +113,8 @@ pub fn proposes(level: u8, e: Effect) -> bool {
 pub struct Offered {
     pub id: String,
     pub effect: Effect,
+    /// The app (module) of the command, which may be held tighter than the instance (D124).
+    pub module: String,
     /// For the `update` of a model that has governed state fields (D48: a field that is the target
     /// of an action, such as a lead's `stage`): their names. An update that names one of them is an
     /// action, not an edit (see [`Offered::effect_of_call`]); empty for every other command.
@@ -169,12 +158,26 @@ pub struct Catalogue {
     pub tools: Vec<J>,
     /// More tools than the model is given at once: it gets `search_tools` and `call_tool`.
     pub two_step: bool,
+    /// What the level and the apps allow (D124): each call is asked about again with its own
+    /// effect (an `update` that moves a status is a commit).
+    pub rules: Rules,
     /// The modules and models the agent may read, for `obop__meta`.
     modules: Vec<ModuleInfo>,
 }
 
-/// Build the catalogue of `person` at `level`.
+/// Build the catalogue of `person` at `level`, with the modules of `disabled` left alone.
 pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String]) -> Catalogue {
+    let rules = Rules {
+        apps_off: disabled.iter().cloned().collect(),
+        ..Rules::at(level)
+    };
+    build_with(d, person, rules)
+}
+
+/// Build the catalogue of `person` under `rules`: the level of the instance and what each app
+/// allows on top of it.
+pub fn build_with(d: &Dispatcher, person: &Principal, rules: Rules) -> Catalogue {
+    let disabled: Vec<String> = rules.apps_off.iter().cloned().collect();
     let mut by_name: BTreeMap<String, Offered> = BTreeMap::new();
     let mut said: BTreeMap<String, (&'static str, bool, bool)> = BTreeMap::new();
     let mut scopes: BTreeSet<String> = BTreeSet::new();
@@ -183,7 +186,7 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
             continue;
         };
         let module = d.model_owner(model).unwrap_or_default();
-        if excluded(model, &module, c.permission_group, disabled) {
+        if excluded(model, &module, c.permission_group, &disabled) {
             continue;
         }
         // The plan commands are not the agent's to use except `plan.get` (its own proposals).
@@ -191,7 +194,7 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
             continue;
         }
         let effect = effect_of(&c.id, c.needs_approval);
-        if !offers(level, effect) {
+        if rules.verdict(&module, effect) == Verdict::Refuse {
             continue;
         }
         if c.permission_group != obop_commands::ANY_GROUP {
@@ -214,6 +217,7 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
             Offered {
                 id: c.id.clone(),
                 effect,
+                module,
                 governed,
             },
         );
@@ -270,7 +274,7 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
         );
         // A level that offers no actions does not show a status as a field to set: the call
         // would be refused (see `Offered::effect_of_call`).
-        if !offers(level, Effect::Commit)
+        if rules.verdict(&o.module, Effect::Commit) == Verdict::Refuse
             && let Some(props) = tool["input_schema"]["properties"].as_object_mut()
         {
             for g in &o.governed {
@@ -286,6 +290,7 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
         offered,
         tools,
         two_step,
+        rules,
         modules,
     }
 }

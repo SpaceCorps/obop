@@ -682,9 +682,9 @@ pub(crate) fn order_url(ctx: &Ctx, token: &str) -> String {
     }
 }
 
-/// `W20261016-K7Q2ZD`: the date and six random characters, so order numbers do not reveal how
-/// many orders there are.
-pub(crate) fn order_number() -> String {
+/// `W20261016-K7Q2ZD`: the day of the order and six random characters, so order numbers do not
+/// reveal how many orders there are.
+pub(crate) fn order_number(day: &str) -> String {
     const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     let r = random_token();
     let rnd: String = (0..6)
@@ -693,7 +693,7 @@ pub(crate) fn order_number() -> String {
             ALPHABET[(b as usize) % ALPHABET.len()] as char
         })
         .collect();
-    format!("W{}-{rnd}", i18n::today().replace('-', ""))
+    format!("W{}-{rnd}", day.replace('-', ""))
 }
 
 pub(crate) fn qpath(base: &str, keep: &[(&str, String)], page: usize) -> String {

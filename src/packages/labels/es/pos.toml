@@ -14,7 +14,7 @@ description = "Nombre de la caja o la tienda, por ejemplo Tienda de la calle May
 
 [labels.es.model.pos_config.field.currency]
 label = "Moneda"
-description = "Código de moneda ISO 4217, por ejemplo EUR; si no se indica otra, la moneda de la instancia"
+description = "Código de moneda ISO 4217 de la caja: la moneda de la instancia, en la que están los precios de los productos"
 
 [labels.es.model.pos_config.field.receipt_header]
 label = "Encabezado del tique"
@@ -47,6 +47,10 @@ message = "Una sesión cerrada no se puede modificar; solo su nota puede aún ex
 [labels.es.model.pos_session.field.config_id]
 label = "Caja"
 description = "El punto de venta al que pertenece la sesión"
+
+[labels.es.model.pos_session.field.currency]
+label = "Moneda"
+description = "Código de moneda ISO 4217 de los importes, tomado de la caja"
 
 [labels.es.model.pos_session.field.cashier]
 label = "Cajero"
@@ -109,6 +113,10 @@ message = "Una venta pagada, reembolsada o anulada no se puede modificar. Reemb�
 label = "Sesión"
 description = "La sesión en la que se hizo la venta; si no se indica, la única sesión abierta"
 
+[labels.es.model.pos_order.field.currency]
+label = "Moneda"
+description = "Código de moneda ISO 4217 de los importes, tomado de la caja"
+
 [labels.es.model.pos_order.field.receipt_number]
 label = "Número de tique"
 description = "Número impreso en el tique, como R-2026-000042: una serie correlativa que empieza de nuevo cada año; se asigna al crear la venta"
@@ -123,7 +131,7 @@ description = "El cliente, si se identificó"
 
 [labels.es.model.pos_order.field.tax_total]
 label = "Total de impuestos"
-description = "Impuestos incluidos en el total (en la unidad mínima de la moneda)"
+description = "Impuestos incluidos en el total, calculados a partir de las líneas; vacío mientras una línea no tenga tipo, salvo en las ventas anteriores, que conservan la cifra introducida a mano (en la unidad mínima de la moneda)"
 
 [labels.es.model.pos_order.field.total]
 label = "Total"
@@ -155,7 +163,7 @@ confirm = "¿Anular esta venta? Conserva su número de tique y después ya no se
 
 [labels.es.model.pos_order.action.refund]
 label = "Reembolsar"
-description = "Reembolsar al cliente una venta pagada (solo responsables)"
+description = "Reembolsar al cliente una venta pagada (solo responsables); crea por línea un movimiento de stock de vuelta en borrador, que el almacén valida cuando la mercancía ha vuelto o cancela si no (requiere el grupo inventory.user)"
 confirm = "¿Reembolsar esta venta al cliente?"
 done = "Venta reembolsada"
 
@@ -207,6 +215,10 @@ message = "Los pagos de una venta pagada, reembolsada o anulada no se pueden mod
 label = "Venta"
 description = "La venta a la que corresponde el pago"
 
+[labels.es.model.pos_payment.field.currency]
+label = "Moneda"
+description = "Código de moneda ISO 4217 de los importes, tomado de la caja"
+
 [labels.es.model.pos_payment.field.method]
 label = "Método de pago"
 description = "Cómo pagó el cliente: efectivo, tarjeta, transferencia bancaria, vale, otro"
@@ -237,6 +249,9 @@ description = "La ubicación de la que salen del stock los productos; al cobrar 
 [labels.es.model.pos_order.action.pay.assert.covered]
 message = "Los pagos no cubren el total de la venta: añade un pago por el resto"
 
+[labels.es.model.pos_order.action.pay.assert.not_negative]
+message = "Una venta no puede pagar dinero al cliente: reembolsa la venta que anula"
+
 [labels.es.model.pos_config.field.stock_location_id]
 label = "Ubicación de stock"
 description = "La ubicación de la que salen del stock los productos vendidos en esta caja; sus sesiones y ventas la toman, y al cobrar una venta se crean los movimientos de stock"
@@ -266,3 +281,30 @@ label = "Arqueo de caja"
 
 [labels.es.model.pos_session.filter.open]
 label = "Abiertas"
+
+[labels.es.model.pos_config.field.tax_rate_bp]
+label = "Tipo impositivo"
+description = "Tipo impositivo incluido en los precios de esta caja, en puntos básicos: 2500 significa 25,00 por ciento; las sesiones que se abran a partir de ahora lo toman, igual que cada línea vendida en ellas"
+
+[labels.es.model.pos_order.field.entered_tax_total]
+label = "Impuesto introducido a mano"
+description = "Impuesto introducido a mano en una venta hecha antes de que el impuesto se calculara a partir de las líneas (en la unidad mínima de la moneda)"
+
+[labels.es.model.pos_order_line.field.tax_rate_bp]
+label = "Tipo impositivo"
+description = "Tipo impositivo incluido en el precio, en puntos básicos: 2500 significa 25,00 por ciento; si no se indica, el de la sesión de la venta"
+
+[labels.es.model.pos_order_line.field.tax]
+label = "Impuesto"
+description = "Impuesto incluido en el total de la línea a su tipo (en la unidad mínima de la moneda); vacío sin tipo"
+
+[labels.es.model.pos_session.action.close.assert.no_open_sales]
+message = "Hay ventas de esta sesión sin terminar: complétalas o cancélalas antes de cerrar"
+
+[labels.es.model.pos_session.field.tax_rate_bp]
+label = "Tipo impositivo"
+description = "Tipo impositivo incluido en los precios, en puntos básicos, tomado de la caja al abrir la sesión; las líneas vendidas en la sesión lo toman"
+
+[labels.es.model.pos_order.field.tax_rate_bp]
+label = "Tipo impositivo"
+description = "Tipo impositivo de la sesión, en puntos básicos; una línea lo toma si no indica otro"

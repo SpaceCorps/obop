@@ -19,6 +19,8 @@ use serde_json::{Value as J, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+mod access;
+
 struct World {
     r: axum::Router,
     app: App,
@@ -2302,6 +2304,7 @@ async fn a_turn_stops_at_its_step_cap() {
             person: &person,
             level: 0,
             disabled: &[],
+            app_levels: None,
             history: vec![],
             earlier_plans: &[],
             user_text: "loop",
@@ -2401,7 +2404,7 @@ async fn status_and_the_autonomy_setting_have_the_documented_shape_and_rules() {
     .await;
     let agent = a["token"].as_str().unwrap().to_string();
     // The answer is the one for a command that is not there, word for word (B8 holds it for all
-    // thirteen commands and every kind of caller: `the_chat_commands_answer_as_nothing_...`).
+    // these commands and every kind of caller: `the_chat_commands_answer_as_nothing_...`).
     let (_, nothing) = post(&w.r, Some(&agent), "/api/nothing/list", json!({})).await;
     for path in [
         "/api/ai/send",
@@ -2894,6 +2897,7 @@ async fn a_chat_holds_a_bounded_amount_of_personal_data() {
             person: &person,
             level: 3,
             disabled: &[],
+            app_levels: None,
             history: vec![],
             earlier_plans: &[],
             user_text: "who is it?",
@@ -3083,6 +3087,8 @@ fn the_lease_the_lock_and_the_index_of_a_chat_hold_on_postgresql() {
 #[tokio::test]
 async fn a_turn_changes_a_bounded_number_of_records_at_once() {
     let w = world();
+    // The instance is at Full: the dispatcher holds every call to the stored level (D124).
+    w.level(3);
     let person = Principal::user("ada", &["crm.user", "base.user"]);
     let caps = obop_agent::Caps {
         max_writes: 2,
@@ -3103,6 +3109,7 @@ async fn a_turn_changes_a_bounded_number_of_records_at_once() {
                 person: &person,
                 level: 3,
                 disabled: &[],
+                app_levels: None,
                 history: vec![],
                 earlier_plans: &[],
                 user_text: "make leads",
@@ -3385,7 +3392,8 @@ async fn an_old_copy_of_the_instance_settings_puts_nothing_of_the_assistant_back
         assert_eq!(v["disabled_modules"], json!(["crm"]), "{b}");
     };
     set(&answer);
-    let (_, status) = w.ask("ada", "/api/ai/status", json!({})).await;
+    // Asked by an administrator too: only one is told who may use AI (D124).
+    let (_, status) = w.ask("root", "/api/ai/status", json!({})).await;
     assert_eq!(
         status, answer,
         "ai.configure answers what ai.status answers"
@@ -4227,12 +4235,13 @@ async fn the_documents_of_the_chat_commands_say_what_the_handlers_take() {
 
 // ---- who can reach the chat commands, and what the agent is offered (B8 of the wave-2 review) ------
 
-/// The fourteen commands of the agent's own module: `ai` and the models `ai_session` and
+/// The commands of the agent's own module: `ai` and the models `ai_session` and
 /// `ai_message`. They are the commands of a person and of nobody else, on every surface.
-const CHAT_COMMANDS: [&str; 14] = [
+const CHAT_COMMANDS: [&str; 15] = [
     "ai.autonomy_get",
     "ai.autonomy_set",
     "ai.configure",
+    "ai.reach",
     "ai.send",
     "ai.status",
     "ai_message.get",
@@ -4341,7 +4350,7 @@ async fn the_assistant_proposes_under_its_own_name_and_an_older_chat_keeps_its_p
 }
 
 /// API9 and PRV6 at the dispatcher, with no HTTP in the way: the catalogues of the three surfaces
-/// show the fourteen commands to a person and to nobody else, and a call from any other kind of
+/// show these commands to a person and to nobody else, and a call from any other kind of
 /// caller is answered as for a command that does not exist (`UnknownCommand`, never `Forbidden`,
 /// so that it does not say the command is there). The other kinds hold the same groups as the
 /// person, so the kind of the caller is the only difference: an agent token, a user token narrowed
@@ -4424,6 +4433,7 @@ async fn the_chat_commands_are_on_every_surface_for_a_person_and_for_no_other_ca
             "autonomy_get",
             "autonomy_set",
             "configure",
+            "reach",
             "send",
             "status",
             "stop"
@@ -4535,7 +4545,7 @@ async fn mcp_tools(
 
 /// API9 and PRV6 over the doors, with real credentials: a person's session, an agent token, an
 /// agent token with an administrator's groups, a narrowed token, the token of a phone app, the
-/// token of a connected MCP client (OAuth), a service key and nobody. The thirteen commands answer
+/// token of a connected MCP client (OAuth), a service key and nobody. These commands answer
 /// as a command that does not exist (the 404 that `/api/nothing/list` gets, the MCP error "unknown
 /// tool") to every kind of caller whose door is open to it, the door of the others is shut (401),
 /// and only the person has them, in the REST catalogue, in the OpenAPI document and in `tools/list`.
@@ -4586,7 +4596,7 @@ async fn the_chat_commands_answer_as_nothing_to_every_caller_but_a_person() {
         .unwrap();
     let key = crate::service_account::account_with_key(r, &root, "robot", "base.user").await;
 
-    // REST. A person gets an answer from each of the thirteen, whatever it is; the callers whose
+    // REST. A person gets an answer from each of them, whatever it is; the callers whose
     // door is open get the 404 of a command that is not there, word for word; the OAuth client's
     // token is refused on `/api` altogether and nobody at all gets a 401.
     for id in CHAT_COMMANDS {
