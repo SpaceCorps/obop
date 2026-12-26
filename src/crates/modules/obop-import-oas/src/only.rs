@@ -11,13 +11,16 @@
 //! - An invoice is made as in a full run. No voucher is imported here: an invoice whose sale OAS
 //!   booked is linked to the voucher's entry when obop holds it already (as `sie import` of the
 //!   same books makes it). Without it, it is linked to the draft entry of its ledger draft when
-//!   that is carried, and a later run moves the link to the voucher once obop holds it. Otherwise
-//!   it gets no link and is named in the report. The report says that billed time is not linked.
+//!   that is carried, and a later run moves the link to the voucher once obop holds it, unless
+//!   something is booked against the draft. Otherwise it gets no link and is named in the report.
+//!   Which voucher is an invoice's, and what obop holds of it, is in `books.rs`. The report says
+//!   that billed time is not linked.
 //! - The invoices, and the parties they need, are made only with `--post`, as in a full run.
 //! - A carried draft that OAS approved since is not taken over: that writes a voucher.
 //! - The check of the trial balance in a full run needs every voucher in the import map, so a note
 //!   says instead whether the posted entries of obop add up to the balance of the file.
 
+use crate::books::{self, Books, Held, Link};
 use crate::source::{self, Customer};
 use crate::work::Work;
 use crate::{Ctx, Have, Oas, Options, Report, Row, drafts, existing, move_lines, work_import};
@@ -164,9 +167,14 @@ pub(crate) fn import(
         }
     }
     // After the drafts, which must not take these entries for ones a full run made.
+    let (mut held, mut books) = (vec![], None);
     if only.invoices() {
-        match held_vouchers(&mut cx, oas, work) {
-            Ok(held) => held_notes(&cx, work, &held, opts.post, &mut rep.notes),
+        let read = Books::read(&cx).and_then(|b| {
+            held = held_vouchers(&mut cx, oas, work, &b)?;
+            Ok(b)
+        });
+        match read {
+            Ok(b) => books = Some(b),
             Err(e) => problems.push(e),
         }
     }
@@ -180,7 +188,9 @@ pub(crate) fn import(
         &mut rep.notes,
     );
     let parties = if only.invoices() {
-        invoice_notes(&cx, oas, work, &plan, opts, &mut rep.notes);
+        if let Some(books) = &books {
+            invoice_notes(&cx, oas, work, &plan, opts, books, &mut rep.notes);
+        }
         parties(&cx, oas, &plan, opts, &mut problems, &mut rep.notes)
     } else {
         unlinked_note(&cx, oas, work, &dp, &mut rep.notes);
@@ -192,7 +202,14 @@ pub(crate) fn import(
     }
     let mut planned = Report::default();
     rows(&cx, oas, only, &dp, &parties, &mut planned);
+    // What the held vouchers do to the links, told as done only when this run writes them.
+    let written = opts.post && !opts.dry_run && problems.is_empty();
+    let link_notes = held_notes(&cx, work, &held, written).unwrap_or_else(|e| {
+        problems.push(e);
+        vec![]
+    });
     if !problems.is_empty() || opts.dry_run {
+        rep.notes.extend(link_notes);
         rep.rows.append(&mut planned.rows);
         work_import::dry_rows(&cx, work, &plan, have_work, opts, &mut rep);
         rep.problems = problems;
@@ -217,6 +234,7 @@ pub(crate) fn import(
         rep.problems.push(e);
         return Err(rep);
     }
+    rep.notes.extend(link_notes);
     rep.rows.splice(0..0, planned.rows);
     let checked = work_import::verify(&cx, &plan).and_then(|invoices| {
         Ok([
@@ -328,8 +346,8 @@ fn check_accounts(cx: &Ctx<'_>, oas: &Oas, dp: &drafts::Plan<'_>, problems: &mut
     }
 }
 
-/// The voucher of an issued invoice that obop holds as an entry.
-struct Held {
+/// An issued invoice whose voucher obop holds as an entry.
+struct Linked {
     invoice: i64,
     label: String,
     voucher: String,
@@ -351,35 +369,39 @@ fn standing_link(cx: &Ctx<'_>, invoice: i64) -> Option<String> {
 }
 
 /// What the held vouchers do to the links: an invoice without a standing link gets one, and one on
-/// the unposted draft of its own sale moves to the voucher's entry, both with `--post`. An invoice
-/// that stays where it is (linked already, or booked apart, which is warned about) is not named.
-fn held_notes(cx: &Ctx<'_>, work: &Work, held: &[Held], post: bool, notes: &mut Vec<String>) {
-    let (mut links, mut moves) = (vec![], vec![]);
+/// the unposted draft of its own sale moves to the voucher's entry unless something is booked
+/// against that draft; `written` says that this run does it. An invoice that stays where it is
+/// (linked already, or booked apart, which is warned about) is not named.
+fn held_notes(
+    cx: &Ctx<'_>,
+    work: &Work,
+    held: &[Linked],
+    written: bool,
+) -> Result<Vec<String>, String> {
+    let (mut links, mut moves, mut tied) = (vec![], vec![], vec![]);
     for h in held {
         let of = format!("{} (voucher {})", h.label, h.voucher);
+        let Some(i) = work.invoices.iter().find(|i| i.id == h.invoice) else {
+            continue;
+        };
         match standing_link(cx, h.invoice) {
             None => links.push(of),
-            Some(old)
-                if old != h.entry
-                    && work
-                        .invoices
-                        .iter()
-                        .find(|i| i.id == h.invoice)
-                        .is_some_and(|i| work_import::unposted_draft_of(cx, i, &old)) =>
-            {
-                moves.push(of);
-            }
-            Some(_) => {}
+            Some(old) => match books::link_change(cx, i, &old, &h.entry, true)? {
+                Link::Move => moves.push(of),
+                Link::Tied => tied.push(of),
+                Link::Keep => {}
+            },
         }
     }
+    let mut notes = vec![];
     if !links.is_empty() {
         notes.push(format!(
             "the sale of {} invoice(s) is in obop already, as the entry of its voucher (same journal, reference, date and lines), {} {}",
             links.len(),
-            if post {
+            if written {
                 "so the invoice is linked to it:"
             } else {
-                "and with --post the invoice is linked to it:"
+                "and a run with --post links the invoice to it:"
             },
             links.join(", ")
         ));
@@ -388,48 +410,44 @@ fn held_notes(cx: &Ctx<'_>, work: &Work, held: &[Held], post: bool, notes: &mut 
         notes.push(format!(
             "{} invoice(s) are on the entry of their unapproved draft, but obop holds their voucher now: {} {}; cancel the draft entries{}, posting one would book the sale twice",
             moves.len(),
-            if post {
+            if written {
                 "their link moves to the voucher's entry:"
             } else {
-                "with --post their link moves to the voucher's entry:"
+                "a run with --post moves their link to the voucher's entry:"
             },
             moves.join(", "),
-            if post { "" } else { " after that" }
+            if written { "" } else { " once it has moved" }
         ));
     }
+    if !tied.is_empty() {
+        notes.push(format!(
+            "{} invoice(s) stay on the entry of their unapproved draft although obop holds their voucher, because a bank transaction or a payment made in obop is booked against that entry: do not post it; take the payment or the match back, run this again with --only invoices,drafts --post, and then cancel the draft entry: {}",
+            tied.len(),
+            tied.join(", ")
+        ));
+    }
+    Ok(notes)
 }
 
-/// The sale vouchers of the issued invoices that obop holds already, as `sie import` of the same
-/// books makes them: one entry in the journal of the series, with the reference, the date and the
-/// lines of the voucher, that still stands. They go into the ledger of this run only, so that their
-/// invoices are linked as a full run links them; the import map is left alone. Returns what was
-/// found, for the report.
-fn held_vouchers(cx: &mut Ctx<'_>, oas: &Oas, work: &Work) -> Result<Vec<Held>, String> {
+/// The sale vouchers of the issued invoices that obop holds already ([`Books::of`]). They go into
+/// the ledger of this run only, so that their invoices are linked as a full run links them; the
+/// import map is left alone. Returns what was found, for the report.
+fn held_vouchers(
+    cx: &mut Ctx<'_>,
+    oas: &Oas,
+    work: &Work,
+    books: &Books,
+) -> Result<Vec<Linked>, String> {
     let customers: HashMap<i64, &str> = oas
         .customers
         .iter()
         .map(|c| (c.id, c.name.as_str()))
         .collect();
-    let journals = existing(cx.app, "accounting_journal", "code");
-    let mut moves: HashMap<(String, String), Vec<(String, String)>> = HashMap::new();
-    for (id, f) in cx
-        .app
-        .store
-        .backend()
-        .list("accounting_move")
-        .map_err(|e| e.to_string())?
-    {
-        let text = |k: &str| f.get(k).and_then(J::as_str).unwrap_or_default().to_string();
-        moves
-            .entry((text("journal_id"), text("reference")))
-            .or_default()
-            .push((id, text("date")));
-    }
-    let sums = drafts::entry_sums(cx)?;
     let (mut found, mut held) = (vec![], vec![]);
     for i in work.invoices.iter().filter(|i| i.issued) {
         let name = customers.get(&i.customer).copied().unwrap_or_default();
-        let Some(v) = work_import::voucher_of(oas, i, name)
+        let Some(v) = books::sale(cx, oas, i, name)
+            .one()
             .and_then(|id| oas.vouchers.iter().find(|v| v.id == id))
         else {
             continue;
@@ -437,22 +455,9 @@ fn held_vouchers(cx: &mut Ctx<'_>, oas: &Oas, work: &Work) -> Result<Vec<Held>, 
         if cx.done("voucher", &v.id.to_string()).is_some() {
             continue;
         }
-        let Some(journal) = journals.get(&v.series) else {
-            continue;
-        };
-        let want = drafts::Sums::of_file(&v.lines);
-        let mut entries = moves
-            .get(&(journal.clone(), v.reference()))
-            .into_iter()
-            .flatten()
-            .filter(|(id, date)| {
-                *date == v.event_date && sums.get(id) == Some(&want) && work_import::stands(cx, id)
-            });
-        // More than one such entry cannot be told apart, and then none is taken.
-        if let (Some((entry, _)), None) = (entries.next(), entries.next()) {
-            let entry = entry.clone();
+        if let Held::Entry(entry) = books.of(cx, v) {
             held.push((v.id.to_string(), entry.clone(), v.hash.clone()));
-            found.push(Held {
+            found.push(Linked {
                 invoice: i.id,
                 label: i.label(),
                 voucher: v.reference(),
@@ -559,13 +564,15 @@ fn invoice_notes(
     work: &Work,
     plan: &work_import::Plan<'_>,
     opts: &Options,
+    books: &Books,
     notes: &mut Vec<String>,
 ) {
     if plan.invoices.is_empty() {
         return;
     }
-    // The invoices whose voucher obop does not hold: on a draft until it does, or nowhere.
-    let (mut booked, mut waiting) = (vec![], vec![]);
+    // The invoices whose voucher obop does not hold: on a draft until it does, or nowhere; and
+    // those it holds in a way the importer cannot tell apart.
+    let (mut booked, mut waiting, mut unclear) = (vec![], vec![], vec![]);
     for i in &plan.invoices {
         let Some(v) = plan.vouchers.get(&i.id) else {
             continue;
@@ -577,6 +584,10 @@ fn invoice_notes(
             continue;
         };
         let of = format!("{} (voucher {})", i.label(), voucher.reference());
+        if books.of(cx, voucher) == Held::Unclear {
+            unclear.push(of);
+            continue;
+        }
         let carried = i
             .ledger_draft
             .and_then(|d| cx.done(drafts::TABLE, &d.to_string()))
@@ -586,11 +597,20 @@ fn invoice_notes(
             // Booked apart, or on its posted draft: the notes of the drafts say so.
             (Some(_), _) | (None, Some("posted")) => {}
             (None, Some("draft")) => waiting.push(of),
-            (None, _) if opts.drafts && oas.drafts.iter().any(|d| Some(d.id) == i.ledger_draft) => {
+            (None, None)
+                if opts.drafts && oas.drafts.iter().any(|d| Some(d.id) == i.ledger_draft) =>
+            {
                 waiting.push(of);
             }
             (None, _) => booked.push(of),
         }
+    }
+    if !unclear.is_empty() {
+        notes.push(format!(
+            "WARNING: {} invoice(s) are booked in OAS by a voucher that obop holds another way (an entry of its number with another date or other lines, more than one, or one that books nothing): check the books before anything else; do not book them in obop, and where one is linked to its draft entry, neither post nor cancel that entry: {}",
+            unclear.len(),
+            unclear.join(", ")
+        ));
     }
     if !waiting.is_empty() {
         notes.push(format!(
@@ -602,7 +622,7 @@ fn invoice_notes(
     }
     if !booked.is_empty() {
         notes.push(format!(
-            "WARNING: {} invoice(s) are booked in OAS by a voucher whose entry obop does not hold (none, or more than one, with that journal, reference, date and lines), so they get no link to it and show as not booked; do not book them in obop (Book to ledger, or invoice_posting.create_move, which bank matching asks for when an invoice has no move, would book a sale twice): {}",
+            "WARNING: {} invoice(s) are booked in OAS by a voucher whose entry obop does not hold (none with that journal and number), so they get no link to it and show as not booked; do not book them in obop (Book to ledger, or invoice_posting.create_move, which bank matching asks for when an invoice has no move, would book a sale twice): {}",
             booked.len(),
             booked.join(", ")
         ));

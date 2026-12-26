@@ -35,6 +35,7 @@
 //! file. The importer used to keep a private table `oas_import_map`; a run adopts its rows into
 //! the shared map ([`adopt_legacy`]) and removes them from the private table.
 
+mod books;
 mod drafts;
 mod only;
 mod source;

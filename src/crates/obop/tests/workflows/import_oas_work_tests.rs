@@ -629,6 +629,23 @@ fn a_credit_in_the_file_does_not_come_on_top_of_one_made_in_obop() {
             let text = ok(import(f.destination(), &later(), &f.oas, &post(&f))).to_string();
             assert!(text.contains("the sale is taken back twice"), "{text}");
             assert_eq!(marks(&f), taken, "obop's credit keeps its items");
+            // Once its entry is taken out of the books, nothing is said of it.
+            run(&f, "accounting_move.reverse", json!({"id": own["move_id"]}));
+            let moves = recs(&f.app, "accounting_move");
+            let number = moves
+                .iter()
+                .find(|m| m.0 == own["move_id"].as_str().unwrap())
+                .unwrap()
+                .1["number"]
+                .clone();
+            let opposite = by(&moves, "reference", number.as_str().unwrap()).0.clone();
+            run(&f, "accounting_move.post", json!({"id": opposite}));
+            let dry = Options {
+                dry_run: true,
+                ..post(&f)
+            };
+            let text = ok(import(f.destination(), &admin(), &f.oas, &dry)).to_string();
+            assert!(!text.contains("the sale is taken back twice"), "{text}");
             continue;
         }
         let before = work_counts(&f);

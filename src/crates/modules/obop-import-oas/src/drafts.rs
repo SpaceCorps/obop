@@ -3,8 +3,9 @@
 //! later, its voucher takes over the entry, so that nothing is booked twice. That part, and the
 //! checks, also run without `--drafts` for what an earlier run carried.
 
+use crate::books::{self, Books, Held};
 use crate::source::{self, Draft, Line, Voucher};
-use crate::work::Work;
+use crate::work::{Invoice, Work};
 use crate::{Ctx, Oas, Options, Row, existing, work_import};
 use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -17,6 +18,8 @@ pub(crate) const JOURNAL_KEY: &str = TABLE;
 pub(crate) const JOURNAL_CODE: &str = "OASDRAFT";
 pub(crate) const JOURNAL_NAME: &str = "OAS unapproved drafts";
 const REFERENCE: &str = "OAS-DRAFT-";
+/// Said wherever the report asks to take an entry out of the books.
+pub(crate) const FIRST: &str = " (after taking back anything booked against it)";
 
 pub(crate) fn reference(id: i64) -> String {
     format!("{REFERENCE}{id}")
@@ -135,92 +138,72 @@ fn state(cx: &Ctx<'_>, entry: &str) -> String {
 }
 
 /// What to do about a carried draft that OAS has approved, in a run that writes no voucher.
-/// `of_invoice`: the draft is the sale of an invoice, whose link moves to the voucher's entry once
-/// obop holds it and the run is made with `--post`.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "one note, from what the plan holds"
-)]
+/// `invoice`: the draft is the sale of an invoice, and whether its voucher is this one, so that the
+/// invoice's link follows it (`--only invoices,drafts --post` moves it).
 fn approved_elsewhere(
     cx: &Ctx<'_>,
     v: &Voucher,
     draft: i64,
     entry: &str,
-    taken: &HashSet<(String, String)>,
-    sums: &HashMap<String, Sums>,
-    of_invoice: bool,
+    books: &Books,
+    invoice: Option<bool>,
 ) -> String {
     let (name, voucher) = (reference(draft), v.reference());
     let posted = state(cx, entry) == "posted";
-    let journal = cx
-        .done("journal", &v.series)
-        .map(|x| x.0.clone())
-        .or_else(|| {
-            existing(cx.app, "accounting_journal", "code")
-                .get(&v.series)
-                .cloned()
-        });
-    // The voucher's entry as `sie import` of the books makes it, and that still stands.
-    let held = journal.as_ref().is_some_and(|j| {
-        let want = Sums::of_file(&v.lines);
-        cx.app
-            .store
-            .backend()
-            .find("accounting_move", "reference", &J::from(voucher.as_str()))
-            .unwrap_or_default()
-            .iter()
-            .any(|(id, f)| {
-                let text = |k: &str| f.get(k).and_then(J::as_str).unwrap_or_default();
-                text("journal_id") == j
-                    && text("date") == v.event_date
-                    && sums.get(id) == Some(&want)
-                    && work_import::stands(cx, id)
-            })
-    });
-    let referenced = journal.is_some_and(|j| taken.contains(&(j, voucher.clone())));
     let advice = if cx.ledger.keys().any(|(table, _)| table == "voucher") {
         format!("run once without --only, which gives the entry {name} to the voucher")
-    } else if held && posted {
-        let follow = if of_invoice {
-            ", then run this import again with --post so that the invoice follows the one that stays"
-        } else {
-            ""
-        };
-        format!(
-            "the entry {name} and the voucher {voucher} are both in the books: reverse one of the two{follow}"
-        )
-    } else if held {
-        let after = if of_invoice {
-            " (after this import has run with --post, which moves the invoice to the voucher)"
-        } else {
-            ""
-        };
-        format!(
-            "obop has voucher {voucher} already: cancel the entry {name}{after}, posting it would book it twice"
-        )
-    } else if referenced {
-        let next = if posted {
-            format!("the entry {name} is posted and stands for the sale")
-        } else {
-            format!("check it before you cancel the entry {name}")
-        };
-        format!(
-            "obop's entry {voucher} is not that voucher (another date or other lines, or it books nothing): {next}"
-        )
-    } else if posted {
-        format!(
-            "the entry {name} is posted and stands for it: do not import voucher {voucher} on top of it"
-        )
-    } else if of_invoice {
-        format!(
-            "obop has no voucher {voucher}: import it with the books, run this import again with --post, then cancel the entry {name}"
-        )
     } else {
-        format!(
-            "obop has no voucher {voucher}: import it with the books, then cancel the entry {name}"
-        )
+        match books.of(cx, v) {
+            Held::Entry(_) if posted => format!(
+                "the entry {name} and the voucher {voucher} are both in the books: reverse one of the two, keeping the one an invoice is linked to{FIRST}"
+            ),
+            Held::Entry(_) => match invoice {
+                Some(false) => format!(
+                    "obop has voucher {voucher} already: do not post the entry {name}; its invoice is not matched to that voucher, so leave the entry while the invoice is linked to it"
+                ),
+                Some(true) => format!(
+                    "obop has voucher {voucher} already: cancel the entry {name}{FIRST} once its invoice is on the voucher (--only invoices,drafts --post moves it), posting it would book it twice"
+                ),
+                None => format!(
+                    "obop has voucher {voucher} already: cancel the entry {name}{FIRST}, posting it would book it twice"
+                ),
+            },
+            Held::Unclear => {
+                let next = if posted {
+                    format!(
+                        "the entry {name} is posted: if one of them books the sale too, reverse one of the two{FIRST}"
+                    )
+                } else {
+                    format!("neither post nor cancel the entry {name} before that")
+                };
+                format!(
+                    "obop's entry {voucher} is not that voucher (another date or other lines, more than one, or it books nothing): check the books; {next}"
+                )
+            }
+            Held::Missing if posted => format!(
+                "the entry {name} is posted and stands for it: do not import voucher {voucher} on top of it"
+            ),
+            Held::Missing => match invoice {
+                Some(true) => format!(
+                    "obop has no voucher {voucher}: import it with the books, run this import again with --only invoices,drafts --post, then cancel the entry {name}{FIRST}"
+                ),
+                Some(false) => format!(
+                    "obop has no voucher {voucher}: import it with the books; its invoice is not matched to that voucher, so do not post the entry {name}, and leave it while the invoice is linked to it"
+                ),
+                None => format!(
+                    "obop has no voucher {voucher}: import it with the books, then cancel the entry {name}{FIRST}"
+                ),
+            },
+        }
     };
     format!("OAS draft {draft} was approved in OAS as voucher {voucher}; {advice}")
+}
+
+/// The issued invoice of the file whose ledger draft is `draft`.
+fn of_draft(work: &Work, draft: i64) -> Option<&Invoice> {
+    work.invoices
+        .iter()
+        .find(|i| i.issued && i.ledger_draft == Some(draft))
 }
 
 /// `(OAS draft id, entry, content hash)` of every carried draft, by id.
@@ -251,6 +234,29 @@ pub(crate) fn plan<'a>(
     let mut out = Plan::default();
     let in_file: HashMap<i64, &Draft> = oas.drafts.iter().map(|d| (d.id, d)).collect();
     let carried = carried(cx);
+    // Contents of drafts that left the file whose approval cannot be told apart: neither is taken
+    // over, and one note says what to do.
+    let unsure: BTreeMap<&str, books::Alike<'_>> = carried
+        .iter()
+        .filter(|(id, ..)| !in_file.contains_key(id))
+        .map(|(_, _, hash)| (hash.as_str(), books::alike(cx, oas, hash)))
+        .filter(|(_, a)| {
+            a.unsure() && matches!(state(cx, a.drafts[0].1).as_str(), "draft" | "posted")
+        })
+        .collect();
+    let told: HashSet<&str> = unsure
+        .values()
+        .flat_map(|a| a.drafts.iter().map(|(_, entry)| *entry))
+        .collect();
+    for a in unsure.values() {
+        let ids: Vec<String> = a.drafts.iter().map(|(id, _)| id.to_string()).collect();
+        let vouchers: Vec<String> = a.vouchers.iter().map(|v| v.reference()).collect();
+        notes.push(format!(
+            "OAS drafts {} are no longer in the file and have the content of the voucher(s) {}, so obop cannot tell which of them was approved: check in OAS, cancel the entry of each rejected one{FIRST} (reverse it if it is posted), and run the import again",
+            ids.join(" and "),
+            vouchers.join(" and ")
+        ));
+    }
     // The entries that are a voucher already, or become one in this run.
     let mut vouched: HashSet<String> = cx
         .ledger
@@ -259,19 +265,32 @@ pub(crate) fn plan<'a>(
         .map(|(_, (entry, _))| entry.clone())
         .collect();
     if !carried.is_empty() {
-        let entries = match entry_sums(cx) {
-            Ok(e) => e,
+        let read = entry_sums(cx).and_then(|sums| {
+            // Only a run that writes no voucher asks what obop holds of one.
+            let books = opts.only.map(|_| Books::read(cx)).transpose()?;
+            Ok((sums, books))
+        });
+        let (entries, books) = match read {
+            Ok(x) => x,
             Err(e) => {
                 problems.push(e);
                 return out;
             }
         };
+        let customers: HashMap<i64, &str> = oas
+            .customers
+            .iter()
+            .map(|c| (c.id, c.name.as_str()))
+            .collect();
         for v in &oas.vouchers {
             if cx.done("voucher", &v.id.to_string()).is_some() {
                 continue;
             }
             let hash =
                 source::content_hash(&v.event_date, &v.description, &v.counterparty, &v.lines);
+            if unsure.contains_key(hash.as_str()) {
+                continue;
+            }
             // Only a draft that left the file can have been approved.
             let Some((id, entry, _)) = carried.iter().find(|(id, entry, h)| {
                 *h == hash
@@ -282,14 +301,13 @@ pub(crate) fn plan<'a>(
                 continue;
             };
             // `--only` writes no voucher, so it takes nothing over.
-            if opts.only.is_some() {
-                let of_invoice = work
-                    .invoices
-                    .iter()
-                    .any(|i| i.issued && i.ledger_draft == Some(*id));
-                notes.push(approved_elsewhere(
-                    cx, v, *id, entry, taken, &entries, of_invoice,
-                ));
+            if let Some(books) = &books {
+                let sale = of_draft(work, *id);
+                let invoice = sale.map(|i| {
+                    let name = customers.get(&i.customer).copied().unwrap_or_default();
+                    books::sale(cx, oas, i, name).one() == Some(v.id)
+                });
+                notes.push(approved_elsewhere(cx, v, *id, entry, books, invoice));
                 vouched.insert(entry.clone());
                 continue;
             }
@@ -322,16 +340,38 @@ pub(crate) fn plan<'a>(
                     reference(*id)
                 ));
             }
-        } else if !vouched.contains(entry) {
+        } else if !vouched.contains(entry) && !told.contains(entry.as_str()) {
+            let approved = oas.vouchers.iter().find(|v| {
+                source::content_hash(&v.event_date, &v.description, &v.counterparty, &v.lines)
+                    == *hash
+            });
             match state(cx, entry).as_str() {
-                "draft" => notes.push(format!(
-                    "OAS draft {id} is no longer in the file and no voucher has its content (rejected in OAS?): cancel the entry {} yourself; the importer neither cancels nor deletes it",
-                    reference(*id)
-                )),
-                "posted" => notes.push(format!(
-                    "the entry {} is posted in obop, but the file has neither OAS draft {id} nor a voucher with its content: reverse it if OAS rejected it",
-                    reference(*id)
-                )),
+                "draft" => {
+                    let gone = match approved {
+                        Some(v) => format!(
+                            "OAS draft {id} has the content of voucher {} (approved in OAS?)",
+                            v.reference()
+                        ),
+                        None => format!(
+                            "OAS draft {id} is no longer in the file and no voucher has its content (rejected in OAS?)"
+                        ),
+                    };
+                    notes.push(format!(
+                        "{gone}: cancel the entry {} yourself{FIRST}; the importer neither cancels nor deletes it",
+                        reference(*id)
+                    ));
+                }
+                "posted" => notes.push(match approved {
+                    None => format!(
+                        "the entry {} is posted in obop, but the file has neither OAS draft {id} nor a voucher with its content: reverse it{FIRST} if OAS rejected it",
+                        reference(*id)
+                    ),
+                    Some(v) => format!(
+                        "the entry {} is posted in obop, and voucher {} has its content: if both are in the books, reverse one of the two{FIRST}",
+                        reference(*id),
+                        v.reference()
+                    ),
+                }),
                 "reversed" if work_import::stands(cx, entry) => notes.push(format!(
                     "WARNING: the entry {} was reversed, but its opposite entry is not posted, so it still stands in the books: post the opposite entry (if OAS approved the draft as a voucher, it is booked twice until then), then run again with --post",
                     reference(*id)
@@ -366,7 +406,7 @@ pub(crate) fn plan<'a>(
             ));
         }
     }
-    let credits = work_import::unbooked_credits(oas, work);
+    let credits = work_import::unbooked_credits(cx, oas, work);
     let elsewhere = work_import::booked_elsewhere(cx, oas, work);
     for d in &oas.drafts {
         let is_new = out.new.iter().any(|n| n.id == d.id);
@@ -487,9 +527,14 @@ pub(crate) fn verify(
             ));
         } else {
             notes.push(format!(
-                "the entry {} has other lines than OAS draft {} (changed in obop?): it keeps them; if OAS approves the draft, the run stops until the lines are the same or the entry is cancelled",
+                "the entry {} has other lines than OAS draft {} (changed in obop?): it keeps them; if OAS approves the draft, {} until the lines are the same or the entry is cancelled",
                 reference(d.id),
-                d.id
+                d.id,
+                if opts.only.is_some() {
+                    "a run without --only stops"
+                } else {
+                    "the run stops"
+                }
             ));
         }
     }

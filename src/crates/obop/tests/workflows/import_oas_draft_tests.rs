@@ -461,6 +461,69 @@ fn following_the_warning_about_a_sale_booked_twice_moves_the_link_to_the_voucher
     }
 }
 
+/// OAS credits F2 by K3, whose draft 4 it approves as it does F2's.
+pub(crate) fn credit_f2(f: &Fix) {
+    Connection::open(&f.oas)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO draft VALUES (4, '2025-06-05', 'Kreditfaktura K3 Kund Tva', 'Kund Tva', 'agent', '2025-06-05T08:00:00Z');
+             INSERT INTO draft_line(draft_id, account, debit, credit, vat_code) VALUES
+               (4, 1002, 0, 125000, NULL), (4, 3001, 100000, 0, 'S25'), (4, 2002, 25000, 0, NULL);
+             INSERT INTO invoice(id, series, number, customer_id, status, issue_date, due_date, vat_rate, ledger_draft_id)
+               VALUES (13, 'K', 3, 2, 'issued', '2025-06-05', '2025-06-05', 25, 4);
+             INSERT INTO invoice_line VALUES (13, 13, 'Work', 100, 'h', 100000);
+             INSERT INTO invoice_credit VALUES (13, 10);",
+        )
+        .unwrap();
+}
+
+/// OAS credits a sale that obop booked itself, and approves both: the file's credit note takes back
+/// the voucher's entry, so the entry made in obop can be taken back as the report says.
+#[test]
+fn a_credited_sale_that_obop_booked_too_can_be_taken_back() {
+    for reverse in [false, true] {
+        let f = draft_fix();
+        f.app.dispatcher.set_currency("SEK").unwrap();
+        let post = Options {
+            post: true,
+            ..opts(&f.docs)
+        };
+        ok(import(f.destination(), &admin(), &f.oas, &post));
+        book_f2(&f);
+        let own = move_of_invoice(&f, "F2").unwrap();
+        if reverse {
+            call(&f, "accounting_move.post", json!({"id": own}));
+        }
+        credit_f2(&f);
+        approve(&f, 1);
+        approve(&f, 4);
+        let text = ok(import(f.destination(), &later(), &f.oas, &post)).to_string();
+        assert!(text.contains("take back the entry made in obop"), "{text}");
+        assert_eq!(move_of_invoice(&f, "F2"), Some(own.clone()));
+        if reverse {
+            call(&f, "accounting_move.reverse", json!({"id": own}));
+            post_opposite(&f, &own);
+        } else {
+            call(&f, "accounting_move.cancel", json!({"id": own}));
+        }
+        let text = ok(import(
+            f.destination(),
+            &Principal::user("root-third", &[ADMIN_GROUP]),
+            &f.oas,
+            &post,
+        ))
+        .to_string();
+        let voucher = by(&recs(&f.app, "accounting_move"), "reference", "A4")
+            .0
+            .clone();
+        assert_eq!(
+            move_of_invoice(&f, "F2"),
+            Some(voucher),
+            "{reverse}: {text}"
+        );
+    }
+}
+
 /// Book F2 in obop, with a tax of its own.
 fn book_f2(f: &Fix) {
     let accounts = recs(&f.app, "accounting_account");
@@ -644,4 +707,152 @@ fn a_fixed_price_goes_into_the_description_or_is_listed_as_not_carried() {
         )),
         "{text}"
     );
+}
+
+/// A full run with two drafts of the same content of which OAS approved one: which entry became the
+/// voucher cannot be told, so neither is taken over, and nothing asks to reverse the voucher.
+#[test]
+fn a_full_run_takes_over_neither_of_two_drafts_of_the_same_content() {
+    let f = draft_fix();
+    f.app.dispatcher.set_currency("SEK").unwrap();
+    Connection::open(&f.oas)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO draft VALUES (5, '2025-06-02', 'Bank fee', 'Testbank', 'agent', '2025-06-02T09:00:00Z');
+             INSERT INTO draft_line(draft_id, account, debit, credit, vat_code) VALUES
+               (5, 4001, 500, 0, NULL), (5, 1001, 0, 500, NULL);",
+        )
+        .unwrap();
+    ok(import(
+        f.destination(),
+        &admin(),
+        &f.oas,
+        &carry_and_post(&f),
+    ));
+    approve(&f, 2);
+    Connection::open(&f.oas)
+        .unwrap()
+        .execute_batch("DELETE FROM draft_line WHERE draft_id = 5; DELETE FROM draft WHERE id = 5;")
+        .unwrap();
+    let text = ok(import(
+        f.destination(),
+        &later(),
+        &f.oas,
+        &carry_and_post(&f),
+    ))
+    .to_string();
+    assert!(
+        text.contains(
+            "OAS drafts 2 and 5 are no longer in the file and have the content of the voucher(s) A4"
+        ),
+        "{text}"
+    );
+    let moves = recs(&f.app, "accounting_move");
+    for reference in ["A4", "OAS-DRAFT-2", "OAS-DRAFT-5"] {
+        by(&moves, "reference", reference);
+    }
+    let rejected = by(&moves, "reference", "OAS-DRAFT-5").0.clone();
+    call(&f, "accounting_move.cancel", json!({"id": rejected}));
+    let text = ok(import(
+        f.destination(),
+        &Principal::user("root-third", &[ADMIN_GROUP]),
+        &f.oas,
+        &carry_and_post(&f),
+    ))
+    .to_string();
+    assert!(
+        text.contains("OAS draft 2 has the content of voucher A4")
+            && !text.contains("cannot tell which of them was approved"),
+        "{text}"
+    );
+}
+
+/// OAS credits a sale that obop booked itself, and approves the credit before the sale. The file's
+/// credit note then stands on obop's entry, so the report asks for a run with `--post` first, which
+/// moves it to the voucher.
+#[test]
+fn a_credit_approved_before_the_sale_is_moved_off_the_obop_entry_first() {
+    let f = draft_fix();
+    f.app.dispatcher.set_currency("SEK").unwrap();
+    let post = Options {
+        post: true,
+        ..opts(&f.docs)
+    };
+    ok(import(f.destination(), &admin(), &f.oas, &post));
+    book_f2(&f);
+    let own = move_of_invoice(&f, "F2").unwrap();
+    credit_f2(&f);
+    approve(&f, 4);
+    ok(import(f.destination(), &later(), &f.oas, &post));
+    approve(&f, 1);
+    let dry = Options {
+        dry_run: true,
+        ..post.clone()
+    };
+    let text = ok(import(
+        f.destination(),
+        &Principal::user("root-third", &[ADMIN_GROUP]),
+        &f.oas,
+        &dry,
+    ))
+    .to_string();
+    assert!(
+        text.contains("run this import with --post first, then take back the entry made in obop"),
+        "{text}"
+    );
+    ok(import(
+        f.destination(),
+        &Principal::user("root-fourth", &[ADMIN_GROUP]),
+        &f.oas,
+        &post,
+    ));
+    call(&f, "accounting_move.cancel", json!({"id": own}));
+    let text = ok(import(
+        f.destination(),
+        &Principal::user("root-fifth", &[ADMIN_GROUP]),
+        &f.oas,
+        &post,
+    ))
+    .to_string();
+    let moves = recs(&f.app, "accounting_move");
+    let voucher = by(&moves, "reference", "A5").0.clone();
+    assert_eq!(move_of_invoice(&f, "F2"), Some(voucher), "{text}");
+}
+
+/// A credit of part of the sale marks no item, so it keeps no entry: the second booking of the sale
+/// that obop made can be taken back as the report says.
+#[test]
+fn a_partial_credit_of_the_file_keeps_no_second_booking_of_the_sale() {
+    let f = draft_fix();
+    f.app.dispatcher.set_currency("SEK").unwrap();
+    let post = Options {
+        post: true,
+        ..opts(&f.docs)
+    };
+    ok(import(f.destination(), &admin(), &f.oas, &post));
+    book_f2(&f);
+    let own = move_of_invoice(&f, "F2").unwrap();
+    credit_f2(&f);
+    Connection::open(&f.oas)
+        .unwrap()
+        .execute_batch(
+            "UPDATE invoice_line SET unit_price = 50000 WHERE invoice_id = 13;
+             UPDATE draft_line SET debit = debit / 2, credit = credit / 2 WHERE draft_id = 4;",
+        )
+        .unwrap();
+    approve(&f, 1);
+    approve(&f, 4);
+    let text = ok(import(f.destination(), &later(), &f.oas, &post)).to_string();
+    assert!(text.contains("take back the entry made in obop"), "{text}");
+    call(&f, "accounting_move.cancel", json!({"id": own}));
+    let text = ok(import(
+        f.destination(),
+        &Principal::user("root-third", &[ADMIN_GROUP]),
+        &f.oas,
+        &post,
+    ))
+    .to_string();
+    let moves = recs(&f.app, "accounting_move");
+    let voucher = by(&moves, "reference", "A4").0.clone();
+    assert_eq!(move_of_invoice(&f, "F2"), Some(voucher), "{text}");
 }
