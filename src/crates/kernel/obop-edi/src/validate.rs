@@ -14,9 +14,8 @@
 //!
 //! A rule that compares an amount of the invoice with a sum rounds the sum to two decimals
 //! first and leaves the amount given as it is, like CEN's validation artefacts
-//! (`round(sum * 100) div 100`). CEN's UBL and CII files differ in a few cases. BR-CO-13 and
-//! BR-CO-15 do not tell them apart yet, and say where. The amount due does, and says what it
-//! rounds.
+//! (`round(sum * 100) div 100`). CEN's UBL and CII files differ in a few cases; each rule
+//! follows the file of the invoice's syntax and says where they differ.
 //!
 //! A rule is never skipped. When its amounts are too large or too precise to compute with (a
 //! `Decimal` holds 38 digits, and the reader accepts amounts that long), the rule is reported as
@@ -27,8 +26,9 @@ use obop_values::{Decimal, Round};
 use std::fmt;
 
 /// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
-/// refused. Warnings (BR-CO-25, BR-CO-16 in a CII file of the XRechnung extension, some Peppol
-/// rules, a very large file) are shown but do not refuse it.
+/// refused. Warnings (BR-CO-25, BR-CO-15 when a CII file did not add its VAT, BR-CO-16 in a CII
+/// file of the XRechnung extension, some Peppol rules, a very large file) are shown but do not
+/// refuse it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Severity {
     Fatal,
@@ -170,23 +170,21 @@ fn br_co_10(inv: &EInvoice, out: &mut Vec<Finding>) {
 /// allowances (BT-107) + document charges (BT-108), the sum rounded to two decimals. A missing
 /// BT-107 or BT-108 counts as zero.
 ///
-/// With neither BT-107 nor BT-108, CEN's UBL rule compares BT-109 with BT-106 as written and its
-/// CII rule rounds BT-106 first. This rule does not look at `EInvoice::format` yet and accepts
-/// either in both syntaxes, so it is more lenient than CEN when BT-106 has more than two decimals.
+/// With neither BT-107 nor BT-108, CEN's UBL rule compares BT-109 with BT-106 as written, and its
+/// CII rule rounds BT-106 first.
 fn br_co_13(inv: &EInvoice, out: &mut Vec<Finding>) {
     let t = &inv.totals;
     let given = t.without_vat;
     let bare = t.allowance_total.is_none() && t.charge_total.is_none();
-    if bare && t.line_net_total.compare(given).is_eq() {
-        return; // equal as written: nothing to compute
-    }
+    let as_written = inv.format.syntax() == Syntax::Ubl || t.line_net_total.scale() <= 2;
+    let computed = if bare && as_written {
+        Some(t.line_net_total) // nothing to add or round, so nothing can overflow
+    } else {
+        sub(t.line_net_total, t.allowance_total)
+            .and_then(|d| add(d, t.charge_total))
+            .and_then(round2)
+    };
     let (allowances, charges) = (or_zero(t.allowance_total), or_zero(t.charge_total));
-    let computed = t
-        .line_net_total
-        .checked_sub(allowances)
-        .and_then(|d| d.checked_add(charges))
-        .ok()
-        .and_then(round2);
     let terms = ["BT-109", "BT-106", "BT-107", "BT-108"];
     compare(out, "BR-CO-13", &terms, given, computed, |computed| {
         format!(
@@ -197,25 +195,58 @@ fn br_co_13(inv: &EInvoice, out: &mut Vec<Finding>) {
 }
 
 /// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110), the sum
-/// rounded to two decimals. A missing BT-110 counts as zero. Values are compared, not their
-/// written scale.
+/// rounded to two decimals. Values are compared, not their written scale. The invoice has exactly
+/// one VAT total in its currency (BT-5): BT-110, and a second one when BT-6 equals BT-5.
 ///
-/// This rule does not look at `EInvoice::format` yet, and differs from CEN's files in two cases.
-/// CEN's UBL rule needs exactly one VAT total in the invoice currency, so it refuses a missing
-/// BT-110, which passes here. CEN's CII rule also accepts BT-112 = BT-109 whatever BT-110 is,
-/// which is refused here when BT-110 is not zero.
+/// CEN's CII rule also holds when BT-112 equals BT-109 as written, whatever the VAT totals are.
+/// When there is VAT to add, obop then gives a warning that CEN does not give.
 fn br_co_15(inv: &EInvoice, out: &mut Vec<Finding>) {
     let t = &inv.totals;
     let given = t.with_vat;
     let vat = or_zero(t.vat_total);
-    let computed = t.without_vat.checked_add(vat).ok().and_then(round2);
+    let cii = inv.format.syntax() == Syntax::Cii;
+    let same_totals = cii && given.compare(t.without_vat).is_eq();
+    if same_totals && vat.compare(Decimal::zero(2)).is_eq() {
+        return;
+    }
+
+    let two = t.vat_total_accounting.is_some()
+        && inv.vat_accounting_currency.as_ref() == Some(&inv.currency);
+    let wrong_count = if two {
+        Some("are two VAT totals")
+    } else if t.vat_total.is_none() && !cii {
+        Some("is no VAT total")
+    } else {
+        None
+    };
+    if let Some(count) = wrong_count.filter(|_| !same_totals) {
+        out.push(Finding {
+            rule: "BR-CO-15",
+            severity: Severity::Fatal,
+            message: format!("there {count} in the invoice currency {}", inv.currency),
+            amounts: None,
+            terms: vec!["BT-110", "BT-5"],
+        });
+        return;
+    }
+
+    let computed = match t.vat_total {
+        Some(vat) => add(t.without_vat, Some(vat)).and_then(round2),
+        None => Some(t.without_vat), // CII only, compared as written
+    };
     let terms = ["BT-112", "BT-109", "BT-110"];
+    let before = out.len();
     compare(out, "BR-CO-15", &terms, given, computed, |computed| {
         format!(
             "total with VAT is {given} but net {} + VAT {vat} = {computed}",
             t.without_vat
         )
     });
+    if same_totals {
+        for finding in &mut out[before..] {
+            finding.severity = Severity::Warning;
+        }
+    }
 }
 
 /// `a - b` or `a + b`, where a missing `b` leaves `a` as it is, without arithmetic that could

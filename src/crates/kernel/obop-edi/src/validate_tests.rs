@@ -362,19 +362,35 @@ fn br_co_13_rounds_the_sum_to_two_decimals_like_cen() {
     );
 }
 
-/// With neither allowances nor charges, CEN's UBL rule compares BT-109 with BT-106 exactly and
-/// its CII rule rounds BT-106 first. validate() does not look at the format yet, so it accepts
-/// what either accepts.
+/// With neither BT-107 nor BT-108, CEN's UBL rule compares BT-109 with BT-106 as written, and its
+/// CII rule rounds BT-106 first.
 #[test]
-fn br_co_13_without_allowances_or_charges_accepts_what_either_cen_rule_accepts() {
-    let three = |without_vat: &str| {
-        let mut inv = with_totals(None, None, without_vat);
-        inv.totals.line_net_total = dec("1000.004");
-        inv
-    };
-    assert_eq!(rule(&three("1000.004"), "BR-CO-13"), vec![]); // exactly equal (UBL)
-    assert_eq!(rule(&three("1000.00"), "BR-CO-13"), vec![]); // equal once rounded (CII)
-    assert_eq!(rule(&three("1000.01"), "BR-CO-13").len(), 1);
+fn br_co_13_without_allowances_or_charges_follows_cen_in_each_syntax() {
+    // (BT-106, BT-109, holds in UBL, holds in CII)
+    let cases = [
+        ("1000.00", "1000.00", true, true),
+        ("1000.00", "1000.000", true, true),
+        ("1000.004", "1000.004", true, false),
+        ("1000.004", "1000.00", false, true),
+        ("1000.005", "1000.01", false, true),
+        ("-1000.005", "-1000.00", false, true),
+        ("1000.00", "1000.01", false, false),
+    ];
+    for (lines, total, ubl, cii) in cases {
+        for (syntax, xml, holds) in [("UBL", S10, ubl), ("CII", S01, cii)] {
+            let mut inv = read(xml.as_bytes()).unwrap();
+            inv.totals.allowance_total = None;
+            inv.totals.charge_total = None;
+            inv.totals.line_net_total = dec(lines);
+            inv.totals.without_vat = dec(total);
+            let found = rule(&inv, "BR-CO-13");
+            assert_eq!(
+                found.is_empty(),
+                holds,
+                "{syntax} {lines} {total}: {found:?}"
+            );
+        }
+    }
 }
 
 // ---- A rule that cannot be computed is a fatal finding, never silence ---------------------------
@@ -472,7 +488,8 @@ fn no_amount_rule_is_skipped_when_nothing_can_be_computed() {
     inv.totals.allowance_total = Some(dec("1"));
     inv.totals.without_vat = huge;
     inv.totals.vat_total = Some(huge);
-    inv.totals.with_vat = huge;
+    // Not equal to the total without VAT, which CEN's CII rule accepts without arithmetic.
+    inv.totals.with_vat = dec(&"8".repeat(38));
     // At two decimals, subtracting the paid amount needs 40 digits.
     inv.totals.prepaid = Some(dec("1.00"));
     let findings = validate(&inv);
@@ -800,4 +817,98 @@ fn a_file_with_a_bad_third_party_payment_reads_and_is_not_valid() {
         .map(|f| f.to_string())
         .collect();
     assert_eq!(found, ["BR-DEX-11: third-party payment 1 has no amount"]);
+}
+
+// ---- BR-CO-15 in each syntax --------------------------------------------------------------------
+
+/// The record of `xml` with a total without VAT, a VAT total and a total with VAT.
+fn with_vat_totals(xml: &str, without: &str, vat: Option<&str>, with: &str) -> EInvoice {
+    let mut inv = read(xml.as_bytes()).unwrap();
+    inv.totals.without_vat = dec(without);
+    inv.totals.vat_total = vat.map(dec);
+    inv.totals.with_vat = dec(with);
+    inv
+}
+
+/// CEN's UBL rule needs exactly one VAT total in the invoice currency; its CII rule does not when
+/// the two totals are equal.
+#[test]
+fn br_co_15_without_a_vat_total_follows_cen_in_each_syntax() {
+    let ubl = with_vat_totals(S10, "1000.00", None, "1000.00");
+    let terms = vec!["BT-110", "BT-5"];
+    assert_eq!(
+        rule(&ubl, "BR-CO-15"),
+        vec![Finding {
+            rule: "BR-CO-15",
+            severity: Severity::Fatal,
+            message: "there is no VAT total in the invoice currency SEK".to_owned(),
+            amounts: None,
+            terms: terms.clone(),
+        }]
+    );
+    let cii = with_vat_totals(S01, "1000.00", None, "1000.00");
+    assert_eq!(rule(&cii, "BR-CO-15"), vec![]);
+    let cii = with_vat_totals(S01, "1000.00", None, "1190.00");
+    assert!(rule(&cii, "BR-CO-15")[0].is_fatal());
+    // Compared as written, not rounded.
+    let cii = with_vat_totals(S01, "1000.004", None, "1000.004");
+    assert_eq!(rule(&cii, "BR-CO-15"), vec![]);
+    let cii = with_vat_totals(S01, "1000.004", None, "1000.00");
+    assert!(rule(&cii, "BR-CO-15")[0].is_fatal());
+}
+
+/// BT-6 equal to BT-5 gives two VAT totals in the invoice currency, and CEN allows one.
+#[test]
+fn br_co_15_refuses_two_vat_totals_in_the_invoice_currency() {
+    for xml in [S10, S01] {
+        let mut inv = with_vat_totals(xml, "1000.00", Some("190.00"), "1190.00");
+        inv.totals.vat_total_accounting = Some(dec("190.00"));
+        inv.vat_accounting_currency = Some("DKK".to_owned());
+        assert_eq!(rule(&inv, "BR-CO-15"), vec![]);
+        inv.vat_accounting_currency = Some(inv.currency.clone());
+        let found = rule(&inv, "BR-CO-15");
+        assert_eq!(found.len(), 1);
+        assert!(found[0].is_fatal());
+        assert_eq!(
+            found[0].message,
+            format!(
+                "there are two VAT totals in the invoice currency {}",
+                inv.currency
+            )
+        );
+    }
+}
+
+/// CEN's CII rule accepts a total with VAT that equals the one without, whatever the VAT is. obop
+/// accepts it too, and warns.
+#[test]
+fn br_co_15_in_cii_warns_when_the_vat_was_not_added() {
+    let cii = with_vat_totals(S01, "1000.00", Some("190.00"), "1000.00");
+    assert_eq!(
+        rule(&cii, "BR-CO-15"),
+        vec![Finding {
+            rule: "BR-CO-15",
+            severity: Severity::Warning,
+            message: "total with VAT is 1000.00 but net 1000.00 + VAT 190.00 = 1190.00".to_owned(),
+            amounts: Some(Amounts {
+                term: "BT-112",
+                given: dec("1000.00"),
+                computed: dec("1190.00"),
+            }),
+            terms: vec!["BT-112", "BT-109", "BT-110"],
+        }]
+    );
+    let ubl = with_vat_totals(S10, "1000.00", Some("190.00"), "1000.00");
+    assert!(rule(&ubl, "BR-CO-15")[0].is_fatal());
+    // The totals are equal, so CEN accepts them even when the sum cannot be computed.
+    let huge = "9".repeat(38);
+    let found = rule(
+        &with_vat_totals(S01, &huge, Some("1.00"), &huge),
+        "BR-CO-15",
+    );
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].severity, Severity::Warning);
+    // No VAT to add: nothing to warn about, also with more than two decimals.
+    let cii = with_vat_totals(S01, "1000.004", Some("0.00"), "1000.004");
+    assert_eq!(rule(&cii, "BR-CO-15"), vec![]);
 }
