@@ -1,6 +1,6 @@
 [module]
 id = "website"
-version = "0.5.2"
+version = "0.6.0"
 name = "Website"
 description = "Content for a public website: pages with a slug and a draft, published, archived flow, navigation menu items, blog posts with a byline and a publish date, translations of both, and the form submissions visitors send in. When the instance runs with the public site enabled it serves the published content to visitors as a server-rendered website with SEO and no login; only the fields marked public are ever visible to them. Publishing makes content public and needs a human approval, agents may only propose it. Senders are personal data and are never public."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["website", "cms", "blog", "seo"]
 categories = ["marketing"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "0.5.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on an overview; pages and posts link to where they are seen on the site, and their content is edited as Markdown. Publishing a page or a post dates it today when it has no date yet. The menu is shown as a tree, and the newest form submissions come first. An archived page or post can no longer be changed."
+changelog = "0.6.0: a menu entry can be placed in the footer of every page instead of the menu at the top (empty keeps it in the menu), for pages such as the terms, the privacy policy and the right of withdrawal. 0.5.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on an overview; pages and posts link to where they are seen on the site, and their content is edited as Markdown. Publishing a page or a post dates it today when it has no date yet. The menu is shown as a tree, and the newest form submissions come first. An archived page or post can no longer be changed."
 home = "overview"
 
 [[model]]
@@ -160,7 +160,7 @@ write_group = "website.manager"
   [model.ui]
   title = "{label}"
   subtitle = "{url}"
-  list = ["label", "url", "parent_id", "sequence", "visible", "new_window"]
+  list = ["label", "url", "parent_id", "placement", "sequence", "visible", "new_window"]
   quick_create = ["label", "url"]
   order = "sequence asc, label asc"
   default_view = "tree"
@@ -170,7 +170,7 @@ write_group = "website.manager"
   [model.public]
   read = true
   published_field = "visible"
-  fields = ["label", "url", "sequence", "new_window"]
+  fields = ["label", "url", "sequence", "new_window", "placement"]
   order_by = "sequence"
 
   [[model.field]]
@@ -191,6 +191,14 @@ write_group = "website.manager"
   class = "none"
   kind = "ref"
   to = "website_menu_item"
+
+  [[model.field]]
+  name = "placement"
+  description = "Where the entry appears: in the menu at the top of every page, or in the footer; empty means the menu"
+  class = "none"
+  kind = "select"
+  options = ["menu", "footer"]
+  default = "menu"
 
   [[model.field]]
   name = "sequence"

@@ -89,7 +89,7 @@ The event and its programme items use `datetime` start and end fields, so an ite
 | Rule | How | State |
 |---|---|---|
 | An event or an item ends after it starts | `[[model.rule]]` comparing two `datetime` fields | **Confirmed.** An instant compares with an instant (D88, expression language). |
-| Two items cannot use one space at the same time | `[model.no_overlap]` with `key = ["space_id"]`, `start` and `end` as `datetime` | **Confirmed.** `no_overlap` takes number, date or datetime. |
+| Two items cannot use one space at the same time | `[model.no_overlap]` with `key = ["space_id"]`, `start` and `end` as `datetime`, and `state_field = "event_state"` with `ignore_states = ["cancelled"]`: each item carries the status of its event, so a cancelled event gives its spaces back | **Confirmed.** `no_overlap` takes number, date or datetime. |
 | A done or cancelled event, its programme and its attendees are frozen | `[model.guard]` on the event; `children_of = "event_id"` on items and attendees | **Built.** `obop-commands/src/engine/frozen.rs`. The freeze covers the event, its programme and its attendee list. |
 | Expected and arrived people on the event | Computed fields: `sum(events_attendee.party_size where state != "cancelled")`. The full model name is required because `events_attendee` does not start with the parent's name `events_event`. | **Confirmed.** A computed sum over a child model with a `where` clause is expressible in X1. |
 | A party size of at least 1 | `[[model.rule]]` on the attendee | Built (D88 first slice). |
@@ -150,7 +150,7 @@ Each story is written from the chat (the user asks the assistant); criteria that
 **E5. Build the programme.** (xavidiaz/obop#14) As a manager, I ask "Add a talk *Why Rust* by Anna Berg in Hall A from 18:00 to 18:45", so that the programme says who is on, where and when.
 - Given an event, when I add an item with a title, a presenter, a space, a start and an end, then it appears on the event's programme.
 - When I ask "What is on the programme?", then the items are listed by start, with title, presenter, space, start and end.
-- Given an item in Hall A from 18:00 to 18:45, when I add another in Hall A from 18:30 to 19:00, then it is refused with "The space is already in use at that time"; one from 18:45 (back to back) or in another space is accepted.
+- Given an item in Hall A from 18:00 to 18:45, when I add another in Hall A from 18:30 to 19:00, then it is refused with "The space is already in use at that time"; one from 18:45 (back to back) or in another space is accepted. A *cancelled* event's items no longer hold their space (its items are kept as they were).
 - Given an item that ends at or before its start, then it is refused.
 
 **E6. Keep the attendee list.** (xavidiaz/obop#15) As a manager, I ask "Put Lisa Ek plus two on the list", so that the door knows who is expected.
@@ -216,7 +216,7 @@ Details may change during the build.
 - Event state: `draft → announced → done`; `draft → cancelled` and `announced → cancelled` (`cancel_draft`, `cancel_announced`). `[model.guard] immutable_when = ["done", "cancelled"]`. `mark_done` and both cancel actions carry a `ui.confirm` question.
 - Programme item and attendee: `[model.guard] children_of = "event_id"` (built; `obop-commands/src/engine/frozen.rs`).
 - Attendee state: `expected → checked_in` (`check_in`, group `events.door`), `expected → cancelled` (`cancel`, group `events.manager`); `checked_in` and `cancelled` are frozen.
-- Rules: `ends_after_start` on the event and the item (datetime comparison confirmed); `party_size_positive` on the attendee; `[model.no_overlap]` on the item with `key = ["space_id"]`, `start = "starts_at"`, `end = "ends_at"` (datetime confirmed).
+- Rules: `ends_after_start` on the event and the item (datetime comparison confirmed); `party_size_positive` on the attendee; `[model.no_overlap]` on the item with `key = ["space_id"]`, `start = "starts_at"`, `end = "ends_at"` (datetime confirmed), `state_field = "event_state"`, `ignore_states = ["cancelled"]`. `event_state` is a read-only copy of the event's status: filled when the item is made and set on every item by `announce`, `mark_done` and both cancel actions.
 - Computed: `expected_people` is `sum(events_attendee.party_size where state != "cancelled")`; `arrived_people` is `sum(events_attendee.party_size where state == "checked_in")`. The full model name `events_attendee` is required (the child name does not start with the parent's `events_event`).
 - `ref_filter` keeps inactive categories and spaces out of new records.
 - Masking: attendee name, email and phone are `personal_data`, masked for agents (D40). `presenter_name` is class `none`, as a performer's name in venue-bookings: it is on a programme and the assistant needs it.

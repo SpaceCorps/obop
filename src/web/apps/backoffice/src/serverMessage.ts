@@ -630,6 +630,24 @@ const GUARD_RULES: Rule[] = [
 ];
 
 const RULES: Rule[] = [
+  // The till (obop-finance `pos_cash.rs`).
+  [
+    /^This till already has an open session, opened on (.*)\. Close it before opening another one\.$/,
+    (m) =>
+      t(
+        "This till already has an open session, opened on {date}. Close it before opening another one.",
+        {
+          date: formatDate(m[1]!),
+        },
+      ),
+  ],
+  [
+    /^The session of this sale is closed, so the sale cannot be paid\. Cancel it and ring it up again in an open session\.$/,
+    () =>
+      t(
+        "The session of this sale is closed, so the sale cannot be paid. Cancel it and ring it up again in an open session.",
+      ),
+  ],
   // The switch for mail, webhooks and connections (obop-outbound `switch.rs`, D117).
   [
     /^not in a free trial: mail, webhooks and connections to other services are switched off$/,

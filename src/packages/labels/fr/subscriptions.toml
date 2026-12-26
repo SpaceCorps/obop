@@ -69,6 +69,19 @@ description = "Date de la prochaine facture (AAAA-MM-JJ), saisie à la main : a
 label = "Montant récurrent"
 description = "Montant facturé à chaque période après remises (dans la plus petite unité de la devise, par exemple en centimes) ; à défaut, le prix de la formule"
 
+[labels.fr.model.subscriptions_subscription.field.interval]
+label = "Périodicité"
+description = "Fréquence de facturation du montant récurrent : mensuelle, trimestrielle, annuelle ; à défaut, celle de la formule"
+
+[labels.fr.model.subscriptions_subscription.field.interval.options]
+monthly = "Mensuelle"
+quarterly = "Trimestrielle"
+yearly = "Annuelle"
+
+[labels.fr.model.subscriptions_subscription.field.monthly_amount]
+label = "Montant par mois"
+description = "Le montant récurrent ramené à un mois : celui d’un trimestre divisé par 3, celui d’une année par 12 (plus petite unité de la devise)"
+
 [labels.fr.model.subscriptions_subscription.field.currency]
 label = "Devise"
 description = "Code de devise ISO 4217, par exemple EUR ; à défaut, la devise de l’instance"

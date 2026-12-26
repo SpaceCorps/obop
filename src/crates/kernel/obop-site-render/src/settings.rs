@@ -72,6 +72,12 @@ pub struct Settings {
     pub default_country: String,
     /// Days an order paid by bank transfer holds its stock before it is cancelled.
     pub payment_hold_days: u32,
+    /// The terms and conditions, linked above the order button: `https://...` or a path here.
+    pub terms_url: Option<String>,
+    /// The privacy policy, linked above the order button.
+    pub privacy_url: Option<String>,
+    /// The right of withdrawal, linked above the order button.
+    pub withdrawal_url: Option<String>,
     /// The artwork of the instance brand, when it has one: what `/favicon.svg` and `/favicon.ico`
     /// answer instead of the shop's own tile. Not a `site.*` key an owner can set.
     pub favicon: Option<Favicon>,
@@ -121,6 +127,9 @@ impl Default for Settings {
             payment_instructions: String::new(),
             default_country: String::new(),
             payment_hold_days: 7,
+            terms_url: None,
+            privacy_url: None,
+            withdrawal_url: None,
             favicon: None,
         }
     }
@@ -165,6 +174,13 @@ fn clean_url(u: &str) -> bool {
             .any(|c| c.is_control() || c.is_whitespace() || "\"'<>`\\".contains(c))
 }
 
+/// A link the site may put on a page: an https URL without credentials, or a path on this site.
+fn link_ok(u: &str) -> bool {
+    clean_url(u)
+        && ((u.starts_with("https://") && !u.contains('@'))
+            || (u.starts_with('/') && !u.starts_with("//")))
+}
+
 /// An https origin such as `https://shop.example.com` (optionally with a port), no path.
 pub fn origin_ok(u: &str) -> bool {
     let Some(rest) = u
@@ -185,15 +201,20 @@ pub fn currency_ok(c: &str) -> bool {
     c.len() == 3 && c.chars().all(|c| c.is_ascii_uppercase())
 }
 
+/// The currency the settings name, if they name a usable one. A shop that names none sells in the
+/// one its listings name, else in the instance's currency (the public site decides).
+pub fn named_currency(m: &Map<String, J>) -> Option<String> {
+    text(m, "shop_currency", 3)
+        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| currency_ok(c))
+}
+
 impl Settings {
     pub fn from_map(m: &Map<String, J>) -> Settings {
         let d = Settings::default();
         let title = text(m, "title", 80).unwrap_or(d.title);
-        let logo_url = text(m, "logo_url", 500).filter(|u| {
-            clean_url(u)
-                && ((u.starts_with("https://") && !u.contains("@"))
-                    || (u.starts_with('/') && !u.starts_with("//")))
-        });
+        let logo_url = text(m, "logo_url", 500).filter(|u| link_ok(u));
+        let link = |k: &str| text(m, k, 500).filter(|u| link_ok(u));
         let social = match m.get("social") {
             Some(J::Object(o)) => {
                 o.iter()
@@ -239,10 +260,7 @@ impl Settings {
                 .filter(|u| origin_ok(u)),
             noindex: flag(m, "noindex").unwrap_or(false),
             security_contact,
-            shop_currency: text(m, "shop_currency", 3)
-                .map(|c| c.to_ascii_uppercase())
-                .filter(|c| currency_ok(c))
-                .unwrap_or(d.shop_currency),
+            shop_currency: named_currency(m).unwrap_or(d.shop_currency),
             shop_page_size: m
                 .get("shop_page_size")
                 .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
@@ -261,6 +279,9 @@ impl Settings {
                 .get("payment_hold_days")
                 .and_then(|v| v.as_u64().or_else(|| v.as_str()?.parse().ok()))
                 .map_or(d.payment_hold_days, |n| n.clamp(1, 60) as u32),
+            terms_url: link("terms_url"),
+            privacy_url: link("privacy_url"),
+            withdrawal_url: link("withdrawal_url"),
             favicon: m.get(SITE_FAVICON_KEY).and_then(Favicon::from_value),
             title,
         }
@@ -320,13 +341,17 @@ pub fn parse_value(key: &str, raw: &str) -> Result<J, String> {
             }
         }
         "logo_url" => {
-            if clean_url(raw)
-                && ((raw.starts_with("https://") && !raw.contains('@'))
-                    || (raw.starts_with('/') && !raw.starts_with("//")))
-            {
+            if link_ok(raw) {
                 Ok(J::String(raw.into()))
             } else {
                 Err("logo_url must be an https URL or a /path".into())
+            }
+        }
+        "terms_url" | "privacy_url" | "withdrawal_url" => {
+            if raw.is_empty() || link_ok(raw) {
+                Ok(J::String(raw.into()))
+            } else {
+                Err(format!("{key} must be an https URL or a /path, or empty"))
             }
         }
         "security_contact" => {
@@ -386,6 +411,18 @@ pub fn parse_value(key: &str, raw: &str) -> Result<J, String> {
 
 /// The keys the site understands, with a one-line description (for `obop site set` and the docs).
 pub const KEYS: &[(&str, &str)] = &[
+    (
+        "terms_url",
+        "https URL or /path of the terms and conditions, linked above the order button",
+    ),
+    (
+        "privacy_url",
+        "https URL or /path of the privacy policy, linked above the order button",
+    ),
+    (
+        "withdrawal_url",
+        "https URL or /path of the right of withdrawal, linked above the order button",
+    ),
     (
         "enabled",
         "true or false; false takes the public site offline (503)",
