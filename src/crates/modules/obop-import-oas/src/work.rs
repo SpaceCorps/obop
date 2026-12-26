@@ -19,6 +19,8 @@ pub struct Project {
     pub hourly: Option<i64>,
     /// A rate that is not an hourly one (a fixed price); obop has no field for it.
     pub fixed: bool,
+    /// The fixed price in minor units, when one is set.
+    pub price: Option<i64>,
     pub currency: String,
 }
 
@@ -91,6 +93,8 @@ pub struct Invoice {
     pub snapshot: String,
     /// The invoice this one credits. OAS stores the lines of a credit note as positive amounts.
     pub credits: Option<i64>,
+    /// The ledger draft OAS proposed when it issued the invoice.
+    pub ledger_draft: Option<i64>,
     pub lines: Vec<InvoiceLine>,
 }
 
@@ -123,10 +127,12 @@ impl Invoice {
             .map_err(|_| "the VAT overflows".into())
     }
 
-    /// The name on the invoice, when a snapshot of the customer was saved.
-    pub fn customer_name(&self) -> Option<String> {
+    /// A detail of the customer as printed (`name`, `vat_number`), when a snapshot of the
+    /// customer was saved and holds one.
+    pub fn printed(&self, field: &str) -> Option<String> {
         let v: serde_json::Value = serde_json::from_str(&self.snapshot).ok()?;
-        Some(v.get("name")?.as_str()?.to_string())
+        let text = v.get(field)?.as_str()?;
+        (!text.is_empty()).then(|| text.to_string())
     }
 
     /// Everything that is fixed once the invoice is issued.
@@ -234,6 +240,7 @@ pub fn read(conn: &Connection) -> Result<Work, String> {
                         archived: r.get::<_, i64>(3)? != 0,
                         hourly: (kind == "hourly" && rate > 0).then_some(rate),
                         fixed: kind == "fixed",
+                        price: (kind == "fixed" && rate > 0).then_some(rate),
                         currency: r.get(6)?,
                     })
                 })?
@@ -337,6 +344,7 @@ pub fn read(conn: &Connection) -> Result<Work, String> {
             ("created_by", "''"),
             ("issued_by", "''"),
             ("issued_at", "''"),
+            ("ledger_draft_id", "0"),
         ],
     );
     out.invoices = conn
@@ -345,6 +353,7 @@ pub fn read(conn: &Connection) -> Result<Work, String> {
             s.query_map([], |r| {
                 let id: i64 = r.get(0)?;
                 let number: i64 = r.get(2)?;
+                let draft: i64 = r.get(16)?;
                 Ok(Invoice {
                     id,
                     series: r.get(1)?,
@@ -364,6 +373,7 @@ pub fn read(conn: &Connection) -> Result<Work, String> {
                     issued_at: r.get(15)?,
                     snapshot: snapshots.get(&id).cloned().unwrap_or_default(),
                     credits: credits.get(&id).copied(),
+                    ledger_draft: (draft > 0).then_some(draft),
                     lines: lines.get(&id).cloned().unwrap_or_default(),
                 })
             })?

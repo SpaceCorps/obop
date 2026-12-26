@@ -265,15 +265,20 @@ pub const USAGE: &str = "usage: obop <command>
   site seed                                     fill an empty instance with an invented demo shop and blog
   site set KEY VALUE | site show                set or list the site settings (title, accent, default_lang ...)
   mcp [--token TOKEN]                           MCP server on stdio (token or OBOP_TOKEN)
-  import oas --from OAS.db [--documents DIR] [--dry-run] [--post] [--default-account-types | --account-types FILE]
-      [--allow-broken-chain] [--db URL] [--token TOKEN]
+  import oas --from OAS.db [--documents DIR] [--dry-run] [--post] [--drafts] [--only LIST]
+      [--default-account-types | --account-types FILE] [--allow-broken-chain] [--db URL] [--token TOKEN]
                                                 import an open-accounting-sweden SQLite file (docs/spec/accounting-se.md 5): company,
                                                 accounts, vouchers with entries (drafts, original series and number in `reference`),
                                                 customers, receipts (SHA-256 checked), projects and tracked time. --post also closes the
                                                 issued invoices under their own numbers and runs the real post action as you
                                                 (needs accounting.approver; an agent is refused) in OAS order and checks the trial
-                                                balance against OAS. --dry-run lists what would happen and every skipped table; a
-                                                re-run only adds what is missing. CLI-only operator command
+                                                balance against OAS. --drafts carries the unapproved ledger drafts as draft entries of
+                                                journal OASDRAFT, never posted. --only invoices,drafts writes just these into an instance
+                                                that has the books already (imported another way, as with `sie import`): accounts are matched
+                                                by code and no voucher, account, company, project, time or document is written; invoices need
+                                                --post and are linked to their voucher's entry when obop holds the same one. --dry-run lists
+                                                what would happen and every skipped table; a re-run only adds what is missing. CLI-only
+                                                operator command
   e_document validate FILE                      check an e-invoice file (XRechnung or Peppol BIS Billing 3.0, in UBL or CII): lists the
                                                 errors and warnings and the rules that were checked (not yet every rule of EN 16931).
                                                 No database, no token; exit code 1 when there are errors

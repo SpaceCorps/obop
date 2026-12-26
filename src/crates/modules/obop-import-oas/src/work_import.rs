@@ -7,12 +7,16 @@
 //! - *Issued invoices* keep their legal number. `invoice.post` would give each one a new number of
 //!   obop's own series and book it a second time, so an invoice is created as a draft through the
 //!   commands and then closed here, in one batch: posted, its OAS number, the link to its imported
-//!   voucher, the credit link and the original as OAS held it ([`ORIGINAL_MODEL`]). That is a
-//!   posting, so it happens only with `--post`; without it the invoices, and the time they
-//!   billed, wait and the report says so.
+//!   voucher, the credit link and the original as OAS held it ([`ORIGINAL_MODEL`]). Because
+//!   `invoice.post` is not run, the batch also sets what it and `invoice_credit.create` would have
+//!   kept on the invoice (D122): the customer's name and VAT number as OAS printed them, and
+//!   `credit_of`. That is a posting, so it happens only with `--post`; without it the invoices,
+//!   and the time they billed, wait and the report says so.
 
+use crate::books::{self, Link, Sale};
 use crate::work::{Entry, Invoice, Project, QUANTITY_SCALE, Work};
-use crate::{Ctx, Oas, Options, Report, Row, nonempty, obj};
+use crate::{Ctx, Oas, Only, Options, Report, Row, drafts, nonempty, obj};
+use obop_commands::ModuleInfo;
 use obop_storage::{Fields, Op};
 use obop_values::Instant;
 use serde_json::{Value as J, json};
@@ -20,23 +24,35 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 /// The invoice as OAS held it, for what `invoice` has no field for (VAT rate and amounts,
-/// service date, notes, units, the customer as printed). The id is the obop invoice's.
+/// service date, notes, units, the printed address of the customer). The id is the obop invoice's.
 pub const ORIGINAL_MODEL: &str = "oas_invoice_original";
 
 /// The longest day `timesheets_entry.minutes` takes.
 const MAX_MINUTES: i64 = 1440;
 
 pub(crate) struct Have {
-    invoicing: bool,
+    pub(crate) invoicing: bool,
     time: bool,
+    /// `projects_project` has a `description`.
+    description: bool,
+    /// A journal item can name the item it takes back (D123).
+    offsets: bool,
 }
 
 impl Have {
-    pub fn of(models: &HashSet<String>) -> Self {
+    pub fn of(models: &HashSet<String>, meta: &[ModuleInfo]) -> Self {
         let all = |ms: &[&str]| ms.iter().all(|m| models.contains(*m));
+        let has = |model: &str, field: &str| {
+            meta.iter()
+                .flat_map(|m| &m.models)
+                .filter(|m| m.name == model)
+                .any(|m| m.fields.iter().any(|f| f.name == field))
+        };
         Self {
             invoicing: all(&["invoice", "invoice_line"]),
             time: all(&["projects_project", "projects_task", "timesheets_entry"]),
+            description: has("projects_project", "description"),
+            offsets: has("accounting_move_line", "credited_by_line_id"),
         }
     }
 }
@@ -57,9 +73,13 @@ pub(crate) struct Plan<'a> {
     time: Vec<Timed<'a>>,
     /// Entries of invoices that are not imported (yet): held back, or they could be billed twice.
     waiting: usize,
-    invoices: Vec<&'a Invoice>,
+    /// The issued invoices of the file.
+    pub(crate) invoices: Vec<&'a Invoice>,
     /// The voucher of each invoice (invoice id, voucher id).
-    vouchers: HashMap<i64, i64>,
+    pub(crate) vouchers: HashMap<i64, i64>,
+    /// `--only` takes no projects and no time, so the report of the check says nothing of it.
+    time_left_out: bool,
+    offsets: bool,
 }
 
 /// Rounded to whole minutes, half up.
@@ -115,24 +135,156 @@ fn time_of<'a>(cx: &Ctx<'_>, e: &'a Entry) -> Result<Timed<'a>, String> {
     })
 }
 
-/// The voucher OAS made of an invoice. The approved draft leaves no link in OAS, so the voucher is
-/// recognised by the text and date OAS gave it and by the amount of the invoice.
-fn voucher_of(oas: &Oas, i: &Invoice, customer: &str) -> Option<i64> {
-    let kind = if i.credits.is_some() {
-        "Kreditfaktura"
-    } else {
-        "Faktura"
-    };
-    let name = i.customer_name().unwrap_or_else(|| customer.to_string());
-    let want = format!("{kind} {} {name}", i.label());
-    let gross = i.net().ok()?.checked_add(i.vat().ok()?)?.abs();
-    let mut hits = oas.vouchers.iter().filter(|v| {
-        v.description == want
-            && v.event_date == i.issue_date
-            && v.lines.iter().map(|l| l.1).sum::<i64>() == gross
-    });
-    let id = hits.next()?.id;
-    hits.next().is_none().then_some(id)
+/// A sale that obop booked by an entry of its own, apart from the OAS voucher or draft of it.
+pub(crate) struct Elsewhere {
+    invoice: String,
+    /// How the report names the entry.
+    entry: String,
+    state: String,
+}
+
+impl Elsewhere {
+    pub fn describe(&self) -> String {
+        let state = match self.state.as_str() {
+            "reversed" => "reversed, but its opposite entry is not posted",
+            other => other,
+        };
+        format!(
+            "the sale of invoice {} is already booked in obop by the entry {} ({state})",
+            self.invoice, self.entry
+        )
+    }
+}
+
+/// Whether the entry still stands in the books, as booking and crediting read it (D122): a draft
+/// or posted one, or a reversed one whose opposite entry is not posted yet. A cancelled or deleted
+/// one, and a reversed one that is offset, books nothing.
+pub(crate) fn stands(cx: &Ctx<'_>, entry: &str) -> bool {
+    let text = |field: &str| cx.text("accounting_move", entry, field);
+    match text("state").as_str() {
+        "" | "cancelled" => false,
+        "reversed" => {
+            // The opposite entry names the reversed one by its number, in the same journal.
+            let (number, journal) = (text("number"), text("journal_id"));
+            let opposite = cx
+                .app
+                .store
+                .backend()
+                .find("accounting_move", "reference", &J::from(number.as_str()))
+                .unwrap_or_default();
+            number.is_empty()
+                || !opposite.iter().any(|(_, o)| {
+                    let is = |k: &str, v: &str| o.get(k).and_then(J::as_str) == Some(v);
+                    is("state", "posted") && is("journal_id", &journal)
+                })
+        }
+        _ => true,
+    }
+}
+
+/// The credit notes that were made in obop, not imported from the file, of the invoice record
+/// `original` and still take it back: (their id, their entry).
+fn own_credits(cx: &Ctx<'_>, original: &str) -> Vec<(String, String)> {
+    let imported: HashSet<&str> = cx
+        .ledger
+        .iter()
+        .filter(|((table, _), _)| table == "invoice")
+        .map(|(_, (id, _))| id.as_str())
+        .collect();
+    cx.app
+        .store
+        .backend()
+        .find("invoice_credit", "original_id", &J::from(original))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(_, f)| {
+            let text = |k: &str| f.get(k).and_then(J::as_str).unwrap_or_default();
+            let note = text("credit_invoice_id");
+            if imported.contains(note) {
+                return None;
+            }
+            let state = cx.text("invoice", note, "state");
+            (!matches!(state.as_str(), "" | "cancelled") || stands(cx, text("move_id")))
+                .then(|| (note.to_string(), text("move_id").to_string()))
+        })
+        .collect()
+}
+
+/// The invoices with a ledger draft or a voucher whose link is a live entry that is neither, so
+/// that carrying or importing the OAS one books the sale a second time: invoice id -> that entry.
+pub(crate) fn booked_elsewhere(cx: &Ctx<'_>, oas: &Oas, work: &Work) -> BTreeMap<i64, Elsewhere> {
+    let customers: HashMap<i64, &str> = oas
+        .customers
+        .iter()
+        .map(|c| (c.id, c.name.as_str()))
+        .collect();
+    let backend = cx.app.store.backend();
+    work.invoices
+        .iter()
+        .filter(|i| i.issued)
+        .filter_map(|i| {
+            let (record, _) = cx.done("invoice", &i.id.to_string())?;
+            let link = backend.get("invoice_posting", record).ok().flatten()?;
+            let entry = link.get("move_id")?.as_str()?;
+            if !stands(cx, entry) {
+                return None;
+            }
+            let state = cx.text("accounting_move", entry, "state");
+            let name = customers.get(&i.customer).copied().unwrap_or_default();
+            let voucher = books::sale(cx, oas, i, name).one();
+            if voucher.is_none() && i.ledger_draft.is_none() {
+                return None;
+            }
+            let of_file = |table: &str, id: Option<i64>| {
+                id.and_then(|id| cx.done(table, &id.to_string()))
+                    .is_some_and(|x| x.0 == entry)
+            };
+            if of_file("voucher", voucher) || of_file(drafts::TABLE, i.ledger_draft) {
+                return None;
+            }
+            let shown = [
+                cx.text("accounting_move", entry, "number"),
+                cx.text("accounting_move", entry, "reference"),
+            ]
+            .into_iter()
+            .find(|s| !s.is_empty())
+            .unwrap_or_else(|| entry.to_string());
+            Some((
+                i.id,
+                Elsewhere {
+                    invoice: i.label(),
+                    entry: shown,
+                    state,
+                },
+            ))
+        })
+        .collect()
+}
+
+/// The credit-note drafts whose original invoice nothing booked, not as a voucher and not as a
+/// pending draft: draft id -> the original's number.
+pub(crate) fn unbooked_credits(cx: &Ctx<'_>, oas: &Oas, work: &Work) -> BTreeMap<i64, String> {
+    let pending: HashSet<i64> = oas.drafts.iter().map(|d| d.id).collect();
+    let customers: HashMap<i64, &str> = oas
+        .customers
+        .iter()
+        .map(|c| (c.id, c.name.as_str()))
+        .collect();
+    work.invoices
+        .iter()
+        .filter(|i| i.issued)
+        .filter_map(|i| {
+            let draft = i.ledger_draft.filter(|d| pending.contains(d))?;
+            let original = work.invoices.iter().find(|o| Some(o.id) == i.credits)?;
+            let name = customers
+                .get(&original.customer)
+                .copied()
+                .unwrap_or_default();
+            let booked = books::sale(cx, oas, original, name) != Sale::None
+                || original.ledger_draft.is_some_and(|d| pending.contains(&d));
+            (!booked).then(|| (draft, original.label()))
+        })
+        .collect()
 }
 
 /// Sort the rows of the file. Problems stop the run before anything is written; notes do not.
@@ -152,12 +304,14 @@ pub(crate) fn plan<'a>(
         waiting: 0,
         invoices: vec![],
         vouchers: HashMap::new(),
+        time_left_out: opts.only.is_some(),
+        offsets: have.offsets,
     };
-    if have.invoicing {
+    if have.invoicing && opts.only.is_none_or(Only::invoices) {
         plan_invoices(cx, oas, work, opts, &mut out, problems, notes);
     }
-    if have.time {
-        plan_time(cx, work, opts, &mut out, problems, notes);
+    if have.time && opts.only.is_none() {
+        plan_time(cx, work, have, opts, &mut out, problems, notes);
     }
     out
 }
@@ -183,13 +337,21 @@ fn plan_invoices<'a>(
             "{drafts} draft invoice(s) are not imported: issue or delete them in OAS and run again, or write them in obop"
         ));
     }
-    let mut unbooked = vec![];
+    // Invoices with no entry at all, apart from the credit notes and the credited ones.
+    let (mut unbooked, mut credit_unbooked, mut credited_unbooked) = (vec![], vec![], vec![]);
+    // Invoices whose booking is only a draft that is (or becomes) a draft entry, or that wait for
+    // OAS to approve a draft that obop has no live entry of.
+    let (mut on_draft, mut unlinked, mut awaiting) = (vec![], vec![], vec![]);
+    // Invoices that more than one voucher of the file could be the sale of.
+    let mut ambiguous = vec![];
+    let backend = cx.app.store.backend();
     let issued: HashSet<i64> = work
         .invoices
         .iter()
         .filter(|i| i.issued)
         .map(|i| i.id)
         .collect();
+    let elsewhere = booked_elsewhere(cx, oas, work);
     for i in work.invoices.iter().filter(|i| i.issued) {
         let label = i.label();
         let mut bad = |m: String| problems.push(format!("invoice {label}: {m}"));
@@ -230,25 +392,166 @@ fn plan_invoices<'a>(
             ),
             None => {}
         }
-        match voucher_of(oas, i, name) {
-            Some(v) => {
-                out.vouchers.insert(i.id, v);
+        // One invoice gets one credit: the file's must not come on top of one made in obop.
+        let finished = cx
+            .done("invoice", &i.id.to_string())
+            .is_some_and(|(id, _)| cx.text("invoice", id, "state") == "posted");
+        if !finished
+            && let Some((original, _)) = i.credits.and_then(|o| cx.done("invoice", &o.to_string()))
+        {
+            let of = cx.text("invoice", original, "number");
+            for (note, entry) in own_credits(cx, original) {
+                if cx.text("invoice", &note, "state") == "posted" {
+                    // Nothing is taken back twice once its entry was taken out of the books.
+                    if stands(cx, &entry) {
+                        let own = cx.text("invoice", &note, "number");
+                        notes.push(format!(
+                            "WARNING: invoice {label}: obop has posted a credit note of its own ({own}) for {of}, so the sale is taken back twice: reverse the entry of {own} and post the opposite entry (post the entry itself first if it is still a draft)"
+                        ));
+                    }
+                    continue;
+                }
+                let m = format!(
+                    "obop has credited {of} itself (a credit note that is not posted), and one invoice gets one credit: cancel that credit note (or its entry, if the note is cancelled already) and run again"
+                );
+                if opts.post {
+                    bad(m);
+                } else {
+                    notes.push(format!("WARNING: invoice {label}: {m}"));
+                }
             }
-            None => unbooked.push(label),
+        }
+        let pending = i
+            .ledger_draft
+            .is_some_and(|d| oas.drafts.iter().any(|x| x.id == d));
+        // Whether the draft's carried entry still stands as a draft or posted one.
+        let carried = i
+            .ledger_draft
+            .and_then(|d| cx.done(drafts::TABLE, &d.to_string()))
+            .map(|(entry, _)| {
+                matches!(
+                    cx.text("accounting_move", entry, "state").as_str(),
+                    "draft" | "posted"
+                )
+            });
+        // The draft is a live entry, or becomes one in this run.
+        let draft = carried.unwrap_or(opts.drafts && pending);
+        if !opts.post
+            && draft
+            && let Some((id, _)) = cx.done("invoice", &i.id.to_string())
+            && backend.get("invoice_posting", id).ok().flatten().is_none()
+        {
+            unlinked.push(label.clone());
+        }
+        match books::sale(cx, oas, i, name) {
+            Sale::One(v) => {
+                out.vouchers.insert(i.id, v);
+                if let Some(sale) = elsewhere.get(&i.id) {
+                    // With `--only` the voucher is written only when the books hold it already.
+                    let held = opts.only.is_none() || cx.done("voucher", &v.to_string()).is_some();
+                    let advice = match oas.vouchers.iter().find(|x| x.id == v) {
+                        Some(voucher) if !held => format!(
+                            "OAS booked it by voucher {}, which obop does not hold: do not import that voucher on top of this entry, and if the books hold it already with another date or other lines, keep only one of the two",
+                            voucher.reference()
+                        ),
+                        // A run with `--post` first moves what the import booked against the entry.
+                        _ => format!(
+                            "its OAS voucher books it too: {}take back the entry made in obop (cancel it, or reverse it and post the opposite entry){}, then run this import again with --post, which moves the invoice to the voucher's entry; do not book it in between. If a posted credit note made in obop takes it back, keep that entry and reverse the voucher's entry instead",
+                            if opts.post && !opts.dry_run {
+                                ""
+                            } else {
+                                "run this import with --post first, then "
+                            },
+                            drafts::FIRST
+                        ),
+                    };
+                    notes.push(format!("WARNING: {}, and {advice}", sale.describe()));
+                }
+            }
+            Sale::Several => ambiguous.push(label),
+            // Booked in obop already; a pending draft of it is warned about with the drafts.
+            Sale::None if elsewhere.contains_key(&i.id) => {}
+            Sale::None if draft => on_draft.push(label),
+            Sale::None if pending => awaiting.push(label),
+            Sale::None if i.credits.is_some() => credit_unbooked.push(label),
+            Sale::None => match work
+                .invoices
+                .iter()
+                .find(|c| c.issued && c.credits == Some(i.id))
+            {
+                Some(credit) => {
+                    credited_unbooked.push(format!("{label} (credited by {})", credit.label()));
+                }
+                None => unbooked.push(label),
+            },
         }
         out.invoices.push(i);
     }
     if !unbooked.is_empty() {
+        let check = if opts.only.is_some() {
+            ". Before booking one in obop, check that the books do not hold its sale already"
+        } else {
+            ""
+        };
         notes.push(format!(
-            "{} issued invoice(s) have no voucher in the file (the OAS ledger draft was not approved, or its text was changed), so they are imported without a journal entry: {}",
+            "{} issued invoice(s) have no voucher in the file (the OAS ledger draft was not approved, or its text was changed), so they are imported without a journal entry: {}{check}. Book to ledger uses the company's VAT code, not the rate on the invoice",
             unbooked.len(),
             unbooked.join(", ")
         ));
     }
+    if !ambiguous.is_empty() {
+        notes.push(format!(
+            "for {} invoice(s) the voucher of the sale cannot be told (more than one fits, or their drafts have the same content), so obop links them to no voucher: do not book them in obop, and where one is linked to its draft entry, check in OAS which voucher is its sale before you post or cancel that entry: {}",
+            ambiguous.len(),
+            ambiguous.join(", ")
+        ));
+    }
+    if !awaiting.is_empty() {
+        notes.push(format!(
+            "{} issued invoice(s) wait for OAS to approve their ledger draft, and obop has no live entry of that draft ({} carries the drafts, and a cancelled one is not carried again): do not book them in obop, and enter no reversal for a credit note among them: {}",
+            awaiting.len(),
+            if opts.only.is_some() {
+                "--only invoices,drafts"
+            } else {
+                "--drafts"
+            },
+            awaiting.join(", ")
+        ));
+    }
+    if !credited_unbooked.is_empty() {
+        notes.push(format!(
+            "{} credited invoice(s) are imported without a journal entry: do not book them, a booking would count a sale that was taken back; where the books hold the reversal of one but not its sale, enter that sale as an entry of your own: {}",
+            credited_unbooked.len(),
+            credited_unbooked.join(", ")
+        ));
+    }
+    if !credit_unbooked.is_empty() {
+        notes.push(format!(
+            "{} credit note(s) are imported without a journal entry, and obop books none on its own: if the books hold the sale but not its reversal, enter the reversal as an entry of your own: {}",
+            credit_unbooked.len(),
+            credit_unbooked.join(", ")
+        ));
+    }
+    if !on_draft.is_empty() {
+        notes.push(format!(
+            "{} issued invoice(s) have only an unapproved ledger draft: with --post they are linked to its draft entry, which is not books until approved: {}",
+            on_draft.len(),
+            on_draft.join(", ")
+        ));
+    }
+    if !unlinked.is_empty() {
+        notes.push(format!(
+            "imported invoice(s) not linked to their carried draft entry yet (run with --post to link them, and do not book them in obop): {}",
+            unlinked.join(", ")
+        ));
+    }
     if !out.invoices.is_empty() {
         notes.push(format!(
-            "invoices keep their OAS number; the VAT rate and amounts, service date, notes, units and the customer as printed have no field on an obop invoice and are kept in {ORIGINAL_MODEL}. Keep the OAS file or the printed invoices: they are the originals"
+            "invoices keep their OAS number and the customer's name and VAT number as printed; the VAT rate and amounts, service date, notes, units and the printed address have no field on an obop invoice and are kept in {ORIGINAL_MODEL}. Keep the OAS file or the printed invoices: they are the originals"
         ));
+        notes.push(
+            "OAS does not record which invoice a payment was for, so a paid invoice and its receivable item still list as open (Open items) and bank matching offers it: do not book again a payment that an imported voucher books. Imported items have no due date, so no overdue list shows them".into(),
+        );
         if opts.post && !cx.p.allows("invoicing.manager") {
             problems.push(
                 "--post also closes the imported invoices, which needs the invoicing.manager group"
@@ -258,9 +561,63 @@ fn plan_invoices<'a>(
     }
 }
 
+/// What a fixed price is called in the description of a project.
+fn fixed_price(p: &Project) -> Option<String> {
+    let price = p.price?;
+    Some(format!(
+        "Fixed price: {}.{:02} {}",
+        price / 100,
+        price % 100,
+        p.currency
+    ))
+}
+
+/// Fixed prices go into the description of the projects this import creates; the ones that
+/// cannot are listed.
+fn fixed_notes(cx: &Ctx<'_>, work: &Work, have: &Have, notes: &mut Vec<String>) {
+    let fixed: Vec<&Project> = work.projects.iter().filter(|p| p.fixed).collect();
+    if fixed.is_empty() {
+        return;
+    }
+    let goes = if have.description {
+        "it is written in the description of each project this import creates, and "
+    } else {
+        ""
+    };
+    notes.push(format!(
+        "{} project(s) have a fixed price, which obop has no field for: {goes}their time is not billable",
+        fixed.len()
+    ));
+    let names = crate::existing(cx.app, "projects_project", "name");
+    for p in fixed {
+        let Some(line) = fixed_price(p) else { continue };
+        let record = cx
+            .done("project", &p.id.to_string())
+            .map(|x| x.0.clone())
+            .or_else(|| names.get(&p.name).cloned());
+        let why = match record {
+            Some(id)
+                if cx
+                    .text("projects_project", &id, "description")
+                    .contains(&line) =>
+            {
+                continue;
+            }
+            Some(_) => "the project is in obop already and is not changed",
+            None if have.description => continue,
+            None => "projects here have no description",
+        };
+        notes.push(format!(
+            "not carried: project {}, {line} ({why}); write it down in obop yourself",
+            p.name
+        ));
+    }
+}
+
 fn plan_time<'a>(
     cx: &Ctx<'_>,
     work: &'a Work,
+    have: &Have,
     opts: &Options,
     out: &mut Plan<'a>,
     problems: &mut Vec<String>,
@@ -366,12 +723,7 @@ fn plan_time<'a>(
             "time that is not invoiced arrives as drafts: submit and approve it in obop before it can be billed".into(),
         );
     }
-    let fixed = work.projects.iter().filter(|p| p.fixed).count();
-    if fixed > 0 {
-        notes.push(format!(
-            "{fixed} project(s) have a fixed price, which obop has no field for: not copied, and their time is not billable"
-        ));
-    }
+    fixed_notes(cx, work, have, notes);
     if opts.post
         && !cx.p.allows("timesheets.manager")
         && out.time.iter().any(|t| t.e.invoice.is_some())
@@ -412,7 +764,7 @@ pub(crate) fn dry_rows(
             }
         }
     };
-    if !work.projects.is_empty() || !work.entries.is_empty() {
+    if opts.only.is_none() && (!work.projects.is_empty() || !work.entries.is_empty()) {
         let mut p = row("project", "projects_project");
         let mut t = row("activity", "projects_task");
         let mut e = row("time_entry", "timesheets_entry");
@@ -446,7 +798,7 @@ pub(crate) fn dry_rows(
         }
         rep.rows.extend([p, t, e]);
     }
-    if !work.invoices.is_empty() {
+    if !work.invoices.is_empty() && opts.only.is_none_or(Only::invoices) {
         let mut r = row("invoice+line", "invoice(+_line)");
         if !have.invoicing {
             r.note = "invoicing not installed: skipped".into();
@@ -483,7 +835,7 @@ pub(crate) fn run(
     opts: &Options,
     rep: &mut Report,
 ) -> Result<(), String> {
-    if !work.invoices.is_empty() {
+    if !work.invoices.is_empty() && opts.only.is_none_or(Only::invoices) {
         let mut r = row("invoice+line", "invoice(+_line)");
         if !have.invoicing {
             r.note = "invoicing not installed: skipped".into();
@@ -494,8 +846,11 @@ pub(crate) fn run(
         }
         rep.rows.push(r);
     }
+    if opts.only.is_some() {
+        return Ok(());
+    }
     if have.time {
-        let finish = projects(cx, pl, rep)?;
+        let finish = projects(cx, pl, have, rep)?;
         time(cx, pl, opts, rep)?;
         // A finished project takes no tasks and no time, so it is closed last.
         for id in finish {
@@ -510,7 +865,12 @@ pub(crate) fn run(
 }
 
 /// Returns the projects to finish once their time is in.
-fn projects(cx: &mut Ctx<'_>, pl: &Plan<'_>, rep: &mut Report) -> Result<Vec<String>, String> {
+fn projects(
+    cx: &mut Ctx<'_>,
+    pl: &Plan<'_>,
+    have: &Have,
+    rep: &mut Report,
+) -> Result<Vec<String>, String> {
     let mut r = row("project", "projects_project");
     let names = crate::existing(cx.app, "projects_project", "name");
     let parties: HashMap<String, String> = crate::existing(cx.app, "party", "name")
@@ -544,14 +904,24 @@ fn projects(cx: &mut Ctx<'_>, pl: &Plan<'_>, rep: &mut Report) -> Result<Vec<Str
                 }
                 Some(rate) => {
                     let _ = write!(text, "\nHourly rate: {rate} minor units {}", p.currency);
+                    let kept = if have.description {
+                        "the rate is only in the description"
+                    } else {
+                        "the rate is not carried"
+                    };
                     rep.notes.push(format!(
-                        "project {}: its rate is in {}, this instance uses {home}; the rate is only in the description",
+                        "project {}: its rate is in {}, this instance uses {home}; {kept}",
                         p.name, p.currency
                     ));
                 }
                 None => {}
             }
-            m.insert("description".into(), json!(text));
+            if let Some(line) = fixed_price(p) {
+                let _ = write!(text, "\n{line}");
+            }
+            if have.description {
+                m.insert("description".into(), json!(text));
+            }
             new.push((p, nonempty(m)));
             r.new += 1;
         }
@@ -642,11 +1012,17 @@ fn time(cx: &mut Ctx<'_>, pl: &Plan<'_>, opts: &Options, rep: &mut Report) -> Re
     let mut ops = vec![];
     let mut linked = 0;
     let mut freed = 0;
+    let mut left = 0;
     let mut billed = vec![];
     let ours: HashSet<String> = pl
         .invoices
         .iter()
         .filter_map(|i| Some(cx.done("invoice", &i.id.to_string())?.0.clone()))
+        .collect();
+    // A credit made in obop freed their time, to be billed again: it is not linked back.
+    let credited: HashSet<&String> = ours
+        .iter()
+        .filter(|id| !own_credits(cx, id).is_empty())
         .collect();
     for t in &pl.time {
         let Some((eid, _)) = cx.done("time_entry", &t.e.id.to_string()) else {
@@ -661,6 +1037,10 @@ fn time(cx: &mut Ctx<'_>, pl: &Plan<'_>, opts: &Options, rep: &mut Report) -> Re
             },
             None => String::new(),
         };
+        if credited.contains(&want) {
+            left += 1;
+            continue;
+        }
         if !want.is_empty() {
             billed.push(eid.clone());
         }
@@ -668,16 +1048,24 @@ fn time(cx: &mut Ctx<'_>, pl: &Plan<'_>, opts: &Options, rep: &mut Report) -> Re
             continue;
         }
         if !link.is_empty() {
-            // OAS frees the time of an invoice when its credit note is issued. A link to an
-            // invoice that was made in obop is not ours to change.
-            if !opts.post || !ours.contains(&link) {
+            // A link to an invoice that was cancelled or is gone bills nothing and is taken over
+            // (D122). Else: OAS frees the time of an invoice when its credit note is issued, and
+            // a link to an invoice that was made in obop is not ours to change.
+            let dead = !want.is_empty()
+                && matches!(
+                    cx.text("invoice", &link, "state").as_str(),
+                    "" | "cancelled"
+                );
+            if !dead && (!opts.post || !ours.contains(&link)) {
                 continue;
             }
             ops.push(Op::Delete {
                 model: "time_billing".into(),
                 id: eid.clone(),
             });
-            freed += 1;
+            if !dead {
+                freed += 1;
+            }
         }
         if !want.is_empty() {
             ops.push(Op::Insert {
@@ -705,6 +1093,12 @@ fn time(cx: &mut Ctx<'_>, pl: &Plan<'_>, opts: &Options, rep: &mut Report) -> Re
     r.note = format!("{linked} linked to their invoice this run");
     if freed > 0 {
         let _ = write!(r.note, ", {freed} freed from a credited one");
+    }
+    if left > 0 {
+        rep.notes.push(format!(
+            "{left} time entr{} of an invoice that was credited in obop: left as obop has them (free to bill again, or billed anew), not linked back",
+            if left == 1 { "y" } else { "ies" }
+        ));
     }
     rep.rows.push(r);
     Ok(())
@@ -818,32 +1212,257 @@ fn invoices(cx: &mut Ctx<'_>, pl: &Plan<'_>, r: &mut Row) -> Result<(), String> 
     for i in &pl.invoices {
         if let Some((id, _)) = cx.done("invoice", &i.id.to_string()) {
             link_late_voucher(cx, pl, i, id)?;
+            // An earlier run closed it without them.
+            let patch = kept(cx, i, id)?;
+            if !patch.is_empty() && cx.text("invoice", id, "state") == "posted" {
+                cx.app.store.backend().apply(&[Op::Merge {
+                    model: "invoice".into(),
+                    id: id.clone(),
+                    patch,
+                }])?;
+            }
+        }
+    }
+    if pl.offsets {
+        // Before the file's credit notes: what a credit made in obop takes back stays with it.
+        for i in &pl.invoices {
+            if let Some((id, _)) = cx.done("invoice", &i.id.to_string()) {
+                follow_credit(cx, i, id)?;
+            }
+        }
+        for i in &pl.invoices {
+            if let Some(o) = i.credits
+                && let Some((original, _)) = cx.done("invoice", &o.to_string())
+                && let Some((note, _)) = cx.done("invoice", &i.id.to_string())
+            {
+                // The voucher OAS booked the sale by, once obop holds its entry.
+                let voucher = pl
+                    .vouchers
+                    .get(&o)
+                    .and_then(|v| cx.done("voucher", &v.to_string()))
+                    .map(|x| x.0.as_str());
+                offset_lines(cx, original, note, voucher)?;
+            }
         }
     }
     Ok(())
 }
 
-/// The imported move of an invoice's voucher.
+/// What a posted invoice keeps on itself (D122), which `invoice.post` and `invoice_credit.create`
+/// set and the import does not run: the customer's name and VAT number as OAS saved them when it
+/// issued the invoice, and for a credit note the invoice it credits. Only what the record lacks.
+fn kept(cx: &Ctx<'_>, i: &Invoice, id: &str) -> Result<Fields, String> {
+    let mut out = Fields::new();
+    if cx.text("invoice", id, "customer_name").is_empty()
+        && let Some(name) = i.printed("name")
+    {
+        out.insert("customer_name".into(), J::from(name));
+        if let Some(vat) = i.printed("vat_number") {
+            out.insert("customer_tax_id".into(), J::from(vat));
+        }
+    }
+    if let Some(o) = i.credits
+        && cx.text("invoice", id, "credit_of").is_empty()
+    {
+        let (original, _) = cx
+            .done("invoice", &o.to_string())
+            .ok_or("the invoice it credits was not imported")?;
+        out.insert("credit_of".into(), J::from(original.as_str()));
+    }
+    Ok(out)
+}
+
+/// Mark the items of a credit note's entry as taking back those of the invoice it credits, as
+/// `invoice_credit.create` does (D123), so that neither side is listed as an open item. The sale is
+/// that of `voucher` when obop holds it, whatever entry the invoice is linked to, except a carried
+/// draft that was posted: the link stays on it, and the report says to reverse the voucher's entry.
+fn offset_lines(
+    cx: &Ctx<'_>,
+    original: &str,
+    note: &str,
+    voucher: Option<&str>,
+) -> Result<(), String> {
+    let backend = cx.app.store.backend();
+    // A standing entry and its state.
+    let standing = |entry: Option<String>| {
+        entry.and_then(|e| {
+            let state = cx.text("accounting_move", &e, "state");
+            matches!(state.as_str(), "draft" | "posted").then_some((e, state))
+        })
+    };
+    let entry_of = |invoice: &str| -> Result<Option<(String, String)>, String> {
+        let link = backend.get("invoice_posting", invoice)?;
+        Ok(standing(link.and_then(|l| {
+            Some(l.get("move_id")?.as_str()?.to_string())
+        })))
+    };
+    let linked = entry_of(original)?;
+    let kept = linked.as_ref().is_some_and(|(entry, state)| {
+        state == "posted"
+            && cx
+                .ledger
+                .iter()
+                .any(|((table, _), (e, _))| table == drafts::TABLE && e == entry)
+    });
+    let sale = match standing(voucher.map(String::from)) {
+        Some(sale) if !kept => Some(sale),
+        _ => linked,
+    };
+    let (Some((sale, _)), Some((back, state))) = (sale, entry_of(note)?) else {
+        return Ok(());
+    };
+    mark_items(cx, &sale, &back, &state)
+}
+
+/// Mark the items of the entry `back`, whose state is `state`, as taking back those of the entry
+/// `sale`.
+fn mark_items(cx: &Ctx<'_>, sale: &str, back: &str, state: &str) -> Result<(), String> {
+    let backend = cx.app.store.backend();
+    let items = |entry: &str| backend.find("accounting_move_line", "move_id", &J::from(entry));
+    let (sale, mut back) = (items(sale)?, items(back)?);
+    let ours: HashSet<String> = back.iter().map(|(id, _)| id.clone()).collect();
+    // The marks of carried drafts are the import's own, which a later run moves to the vouchers.
+    let carried: HashSet<&str> = cx
+        .ledger
+        .iter()
+        .filter(|((table, _), _)| table == drafts::TABLE)
+        .map(|(_, (entry, _))| entry.as_str())
+        .collect();
+    let amount = |f: &Fields, k: &str| f.get(k).and_then(J::as_i64).unwrap_or(0);
+    let mut ops = vec![];
+    for (sold, line) in sale {
+        // A credit made in obop that still stands has taken this item back: its mark stays.
+        let by = line.get("credited_by_line_id").and_then(J::as_str);
+        if let Some(by) = by.filter(|by| !ours.contains(*by))
+            && let Some(other) = backend.get("accounting_move_line", by)?
+            && let Some(entry) = other.get("move_id").and_then(J::as_str)
+            && !carried.contains(entry)
+            && stands(cx, entry)
+        {
+            continue;
+        }
+        let Some(n) = back.iter().position(|(_, c)| {
+            c.get("account_id") == line.get("account_id")
+                && amount(c, "debit") == amount(&line, "credit")
+                && amount(c, "credit") == amount(&line, "debit")
+        }) else {
+            continue;
+        };
+        let (taken, credit) = back.remove(n);
+        if line.get("credited_by_line_id").and_then(J::as_str) == Some(taken.as_str())
+            && credit.get("settles_line_id").and_then(J::as_str) == Some(sold.as_str())
+        {
+            continue;
+        }
+        ops.push(Op::Merge {
+            model: "accounting_move_line".into(),
+            id: taken.clone(),
+            patch: fields(json!({"settles_line_id": sold})),
+        });
+        ops.push(Op::Merge {
+            model: "accounting_move_line".into(),
+            id: sold,
+            patch: fields(json!({"credited_by_line_id": taken, "credited_state": state})),
+        });
+    }
+    if !ops.is_empty() {
+        backend.apply(&ops)?;
+    }
+    Ok(())
+}
+
+/// Move the marks of a credit made in obop to the entry of the invoice record `record`, when the
+/// link has left the carried draft the credit was made against: that draft is to be cancelled, and
+/// the credit has to take back the items of the entry that stays.
+fn follow_credit(cx: &Ctx<'_>, i: &Invoice, record: &str) -> Result<(), String> {
+    let Some((draft, _)) = i
+        .ledger_draft
+        .and_then(|d| cx.done(drafts::TABLE, &d.to_string()))
+    else {
+        return Ok(());
+    };
+    let backend = cx.app.store.backend();
+    let sale = backend
+        .get("invoice_posting", record)?
+        .and_then(|l| Some(l.get("move_id")?.as_str()?.to_string()))
+        .filter(|sale| sale != draft && stands(cx, sale));
+    let Some(sale) = sale else {
+        return Ok(());
+    };
+    let lines = |entry: &str| backend.find("accounting_move_line", "move_id", &J::from(entry));
+    let of_draft: HashSet<String> = lines(draft)?.into_iter().map(|(id, _)| id).collect();
+    for back in books::own_credit_entries(cx, record)? {
+        let taken_from_draft = lines(&back)?.iter().any(|(_, l)| {
+            l.get("settles_line_id")
+                .and_then(J::as_str)
+                .is_some_and(|line| of_draft.contains(line))
+        });
+        let state = cx.text("accounting_move", &back, "state");
+        if taken_from_draft && matches!(state.as_str(), "draft" | "posted") {
+            mark_items(cx, &sale, &back, &state)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether `entry` is the carried entry of the invoice's own ledger draft and still a draft.
+pub(crate) fn unposted_draft_of(cx: &Ctx<'_>, i: &Invoice, entry: &str) -> bool {
+    i.ledger_draft
+        .and_then(|d| cx.done(drafts::TABLE, &d.to_string()))
+        .is_some_and(|(e, _)| e == entry)
+        && cx.text("accounting_move", entry, "state") == "draft"
+}
+
+/// The imported move of an invoice: its voucher's, else the draft entry of its ledger draft.
 fn move_of(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice) -> Option<String> {
-    let v = pl.vouchers.get(&i.id)?;
-    cx.done("voucher", &v.to_string()).map(|x| x.0.clone())
+    // The voucher OAS booked it by, once obop holds its entry. With `--only` it may not yet, and
+    // then the carried draft stands for the sale until it does ([`link_late_voucher`]).
+    if let Some((id, _)) = pl
+        .vouchers
+        .get(&i.id)
+        .and_then(|v| cx.done("voucher", &v.to_string()))
+    {
+        return Some(id.clone());
+    }
+    let (id, _) = cx.done(drafts::TABLE, &i.ledger_draft?.to_string())?;
+    matches!(
+        cx.text("accounting_move", id, "state").as_str(),
+        "draft" | "posted"
+    )
+    .then(|| id.clone())
 }
 
 /// Link an invoice of an earlier run to its voucher, when OAS approved the ledger draft only
-/// afterwards. An invoice that has a move already, also one booked in obop, is left alone.
+/// afterwards. An invoice whose entry stands, also one booked in obop, is left alone, except the
+/// unposted carried draft of its own sale once obop holds the voucher's entry: the draft is then
+/// cancelled, and the link must not go with it. That draft keeps the link while something is booked
+/// against it ([`books::link_change`]). A link to an entry that books nothing moves on.
 fn link_late_voucher(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), String> {
     let Some(mid) = move_of(cx, pl, i) else {
         return Ok(());
     };
     let backend = cx.app.store.backend();
-    if backend.get("invoice_posting", id)?.is_some() {
-        return Ok(());
+    let mut ops = vec![];
+    if let Some(link) = backend.get("invoice_posting", id)? {
+        let old = link.get("move_id").and_then(J::as_str).unwrap_or_default();
+        let voucher = pl
+            .vouchers
+            .get(&i.id)
+            .and_then(|v| cx.done("voucher", &v.to_string()));
+        let to_voucher = voucher.is_some_and(|(e, _)| *e == mid);
+        if books::link_change(cx, i, old, &mid, to_voucher)? != Link::Move {
+            return Ok(());
+        }
+        ops.push(Op::Delete {
+            model: "invoice_posting".into(),
+            id: id.into(),
+        });
     }
-    let mut ops = vec![Op::Insert {
+    ops.push(Op::Insert {
         model: "invoice_posting".into(),
         id: id.into(),
         fields: fields(json!({"invoice_id": id, "move_id": mid})),
-    }];
+    });
     if i.credits.is_some() && backend.get("invoice_credit", id)?.is_some() {
         ops.push(Op::Merge {
             model: "invoice_credit".into(),
@@ -864,11 +1483,13 @@ fn close(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), Strin
     };
     let snapshot: J = serde_json::from_str(&i.snapshot).unwrap_or_default();
     let units: Vec<&str> = i.lines.iter().map(|l| l.unit.as_str()).collect();
+    let mut patch = fields(json!({"state": "posted", "number": i.label()}));
+    patch.extend(kept(cx, i, id)?);
     let mut ops = vec![
         Op::Merge {
             model: "invoice".into(),
             id: id.into(),
-            patch: fields(json!({"state": "posted", "number": i.label()})),
+            patch,
         },
         insert(
             ORIGINAL_MODEL,
@@ -949,9 +1570,11 @@ pub(crate) fn verify(cx: &Ctx<'_>, pl: &Plan<'_>) -> Result<Option<String>, Stri
                 t.e.id, t.minutes
             ));
         }
+        // The time of an invoice credited in obop is obop's to link.
         if let Some(i) = t.e.invoice
             && let Some((iid, _)) = cx.done("invoice", &i.to_string())
             && cx.text("time_billing", id, "invoice_id") != *iid
+            && own_credits(cx, iid).is_empty()
         {
             diffs.push(format!(
                 "time entry {} is not linked to its invoice",
@@ -972,13 +1595,20 @@ pub(crate) fn verify(cx: &Ctx<'_>, pl: &Plan<'_>) -> Result<Option<String>, Stri
         return Ok(None);
     }
     let totals: Vec<String> = totals.iter().map(|(c, n)| format!("{n} {c}")).collect();
-    Ok(Some(format!(
-        "{count} invoice(s) equal OAS (net {} in minor units); {entries} time entr{} equal OAS ({total} minutes)",
+    let mut line = format!(
+        "{count} invoice(s) equal OAS (net {} in minor units)",
         if totals.is_empty() {
             "0".into()
         } else {
             totals.join(", ")
-        },
-        if entries == 1 { "y" } else { "ies" }
-    )))
+        }
+    );
+    if !pl.time_left_out {
+        let _ = write!(
+            line,
+            "; {entries} time entr{} equal OAS ({total} minutes)",
+            if entries == 1 { "y" } else { "ies" }
+        );
+    }
+    Ok(Some(line))
 }

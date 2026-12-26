@@ -236,6 +236,15 @@ fn booked_entry_state(
     Ok(String::new())
 }
 
+/// Whether the invoice is a credit note. The customer owes nothing on it, also when it has an entry
+/// of its own in `invoice_posting`, as an imported one has.
+fn credit_note(invoice_id: &str, invoice: &Fields, credits: &[(String, Fields)]) -> bool {
+    !text(invoice, "credit_of").is_empty()
+        || credits
+            .iter()
+            .any(|(_, l)| text(l, "credit_invoice_id") == invoice_id)
+}
+
 /// Whether a credit still takes the invoice back.
 fn credited(env: Env<'_>, credits: &[(String, Fields)], invoice_id: &str) -> Result<bool, String> {
     let b = env.store.backend();
@@ -382,9 +391,12 @@ pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
         {
             continue;
         }
-        // What is credited is owed no longer, and an invoice whose entry was reversed takes no
-        // payment until it is booked again.
-        if credited(env, &credits, &id)? || booked_entry_state(env, &posting, &id)? == "reversed" {
+        // A credit note and what is credited are not owed, and an invoice whose entry was reversed
+        // takes no payment until it is booked again.
+        if credit_note(&id, &inv, &credits)
+            || credited(env, &credits, &id)?
+            || booked_entry_state(env, &posting, &id)? == "reversed"
+        {
             continue;
         }
         let entry = live_move(env, &posting, &id)?;
@@ -660,6 +672,12 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         }
         let posting = list(env, "invoice_posting").unwrap_or_default();
         let credits = list(env, "invoice_credit").unwrap_or_default();
+        if credit_note(&iid, &inv, &credits) {
+            return Err(
+                "this is a credit note: the customer owes nothing on it, so no money in pays it (nothing was written)"
+                    .into(),
+            );
+        }
         if credited(env, &credits, &iid)? {
             return Err(say(
                 [

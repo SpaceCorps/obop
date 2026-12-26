@@ -20,7 +20,9 @@
 //! new credit and bills the freed time to the invoice again; its entry is posted only after the
 //! note and after the entry it takes back; and the entry it takes back is neither reversed nor
 //! cancelled while the credit stands. A link made by the import of another system (its id is the
-//! credit invoice's) records what that system booked and is not held to these rules.
+//! credit invoice's) records what that system booked: its entry is posted without these rules, it
+//! keeps from being reversed or cancelled only an entry whose items its own entry takes back, and a
+//! draft that the import carried from that system (never in its books) can be cancelled.
 //!
 //! When the original was built by `time_billing`, its link rows are deleted so the entries can be
 //! billed again. An agent may only dry-run. UNVERIFIED against Swedish rules.
@@ -155,6 +157,37 @@ pub(crate) fn link_of_note(b: &dyn Backend, iid: &str) -> Result<Option<(String,
 /// The state of the invoice `id`, None when it is gone.
 fn invoice_state(b: &dyn Backend, id: &str) -> Result<Option<String>, String> {
     Ok(get(b, "invoice", id)?.map(|f| text(&f, "state")))
+}
+
+/// The number of the credit note that takes the invoice `iid` back, when one does.
+pub(crate) fn credit_of_original(b: &dyn Backend, iid: &str) -> Result<Option<String>, String> {
+    for (_, link) in find(b, MODEL, "original_id", iid)? {
+        if credit_stands(b, &link)? {
+            return Ok(Some(number_of(b, &text(&link, "credit_invoice_id"))?));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether the entry `mid` is a draft that the import of open-accounting-sweden carried from a
+/// draft there (`obop import oas --drafts`): working state, never in the books.
+fn carried_draft(b: &dyn Backend, mid: &str) -> Result<bool, String> {
+    Ok(get(b, "accounting_move", mid)?.is_some_and(|m| {
+        text(&m, "state") == "draft" && text(&m, "reference").starts_with("OAS-DRAFT-")
+    }))
+}
+
+/// Whether a line of the entry `credit` settles an item of the entry `mid`.
+fn takes_back(b: &dyn Backend, credit: &str, mid: &str) -> Result<bool, String> {
+    for (_, line) in find(b, "accounting_move_line", "move_id", credit)? {
+        let sold = text(&line, "settles_line_id");
+        if !sold.is_empty()
+            && get(b, "accounting_move_line", &sold)?.is_some_and(|l| text(&l, "move_id") == mid)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The number of an invoice as a message names it (its id while it has none).
@@ -822,7 +855,15 @@ pub(crate) fn credit_stands(b: &dyn Backend, link: &Fields) -> Result<bool, Stri
 fn entry_withdrawal(b: &dyn Backend, mid: &str) -> Result<(), String> {
     for (_, posting) in find(b, "invoice_posting", "move_id", mid)? {
         let original = text(&posting, "invoice_id");
-        for (_, link) in find(b, MODEL, "original_id", &original)? {
+        for (lid, link) in find(b, MODEL, "original_id", &original)? {
+            // A link of an import records what the other system booked, and keeps only an entry
+            // whose items its own entry takes back. A draft of the import was never in the books,
+            // so withdrawing it takes nothing out.
+            if lid == text(&link, "credit_invoice_id")
+                && (carried_draft(b, mid)? || !takes_back(b, &text(&link, "move_id"), mid)?)
+            {
+                continue;
+            }
             let taken = text(&link, "move_id");
             if taken.is_empty() || !entry_stands(b, &taken)? {
                 continue;
@@ -850,8 +891,12 @@ fn entry_withdrawal(b: &dyn Backend, mid: &str) -> Result<(), String> {
 /// May the entry `mid` be cancelled: not the entry of a posted credit note, which nothing could
 /// make again.
 fn credit_entry_cancel(b: &dyn Backend, mid: &str) -> Result<(), String> {
-    for (_, link) in find(b, MODEL, "move_id", mid)? {
+    for (lid, link) in find(b, MODEL, "move_id", mid)? {
         let note = text(&link, "credit_invoice_id");
+        // A draft of an import was never in the books; nothing has to make it again.
+        if lid == note && carried_draft(b, mid)? {
+            continue;
+        }
         if invoice_state(b, &note)?.as_deref() == Some("posted") {
             return Err(format!(
                 "this is the entry of credit note {}; it cannot be cancelled while the note stands",
