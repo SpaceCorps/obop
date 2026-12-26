@@ -147,9 +147,39 @@ use std::sync::Arc;
 
 type Exit = Result<(), ExitCode>;
 
+/// `obop e_document validate FILE`: check an e-invoice file. It opens no database and needs no
+/// token: the file is the caller's own. The exit code is 1 when there are errors.
+fn e_document_validate(file: &str) -> Exit {
+    let bytes = std::fs::read(file).map_err(|e| fail(&format!("cannot read {file}: {e}")))?;
+    let report = obop_finance::e_document::check(&bytes);
+    print!("{report}");
+    if report.ok() {
+        Ok(())
+    } else {
+        Err(ExitCode::FAILURE)
+    }
+}
+
 fn fail(msg: &str) -> ExitCode {
     eprintln!("{msg}");
     ExitCode::FAILURE
+}
+
+/// `obop login|logout|whoami|remote`: see `obop-remote`.
+fn remote(args: &[String]) -> ExitCode {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let done = obop_remote::config_dir()
+        .and_then(|dir| obop_remote::run(&words, &dir, &mut obop_remote::Terminal));
+    match done {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// The whole `obop` command line: reads the arguments and the environment of this process, does
@@ -161,6 +191,13 @@ pub fn run(build: Build) -> ExitCode {
     // Operator commands that work on a whole database: migrate, backup, restore, secrets.
     if let Some(code) = ops::dispatch(&args, &build) {
         return code;
+    }
+    // The commands that are a client of a running instance have their own flags and no database.
+    if matches!(
+        args.first().map(String::as_str),
+        Some("login" | "logout" | "whoami" | "remote")
+    ) {
+        return remote(&args);
     }
     let args = ops::take_migrate_flags(args);
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -447,6 +484,8 @@ pub fn run(build: Build) -> ExitCode {
                 allow_straight_line: has("--allow-straight-line"),
             },
         ),
+        ["e_document", "validate", file] => e_document_validate(file),
+        ["e_document", ..] => Err(fail("usage: obop e_document validate FILE")),
         ["sie", "export"] => match sie_year {
             Some(year) => sie::export_cli(
                 &opts,

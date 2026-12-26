@@ -1,6 +1,6 @@
 [module]
 id = "equipment"
-version = "0.1.0"
+version = "0.1.1"
 name = "Equipment"
 description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost. Needs the Human Resources package."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -103,7 +103,7 @@ write_group = "equipment.manager"
   group = "equipment.manager"
   required = true
   min_length = 1
-  default = "EUR"
+  default = "$instance.currency"
 
 [[model]]
 name = "equipment_item"
@@ -141,6 +141,10 @@ write_group = "equipment.manager"
   [[model.ui.filter]]
   label = "In repair"
   where = "state = in_repair"
+
+  [[model.ui.filter]]
+  label = "Lost"
+  where = "state = lost"
 
   [[model.field]]
   name = "number"
@@ -264,6 +268,9 @@ write_group = "equipment.manager"
 
     [model.action.ui]
     primary = true
+    # Asked for, so that the server checks it again: a holder who has left is refused, and the
+    # call may name another.
+    needs = ["holder_id"]
     done = "The item is back with its holder"
 
   [[model.action]]

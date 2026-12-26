@@ -245,7 +245,7 @@ pub(crate) fn plan<'a>(
                 .is_some_and(|s| *s != Sums::of_file(&v.lines))
             {
                 problems.push(format!(
-                    "{} is the approval of the carried draft {}, but the lines of that entry were changed in obop: restore them, or cancel the entry (reverse it if it is posted), and run again",
+                    "{} is the approval of the carried draft {}, but the lines of that entry were changed in obop: restore them, or cancel the entry (if it is posted, reverse it and post the opposite entry), and run again",
                     v.reference(),
                     reference(*id)
                 ));
@@ -277,6 +277,10 @@ pub(crate) fn plan<'a>(
                 )),
                 "posted" => notes.push(format!(
                     "the entry {} is posted in obop, but the file has neither OAS draft {id} nor a voucher with its content: reverse it if OAS rejected it",
+                    reference(*id)
+                )),
+                "reversed" if work_import::stands(cx, entry) => notes.push(format!(
+                    "WARNING: the entry {} was reversed, but its opposite entry is not posted, so it still stands in the books: post the opposite entry (if OAS approved the draft as a voucher, it is booked twice until then), then run again with --post",
                     reference(*id)
                 )),
                 _ => {}
@@ -317,8 +321,8 @@ pub(crate) fn plan<'a>(
         if !is_new && entry.is_none() {
             continue;
         }
-        // An entry somebody cancelled or reversed cannot book the sale a second time.
-        let live = entry.is_none_or(|e| matches!(state(cx, &e).as_str(), "draft" | "posted"));
+        // An entry that books nothing any more cannot book the sale a second time.
+        let live = entry.is_none_or(|e| work_import::stands(cx, &e));
         if live
             && let Some(sale) = work
                 .invoices

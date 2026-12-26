@@ -670,35 +670,33 @@ const NO_ACCOUNTING: &str =
 /// The currency of the OAS ledger, which the journals this import creates are given.
 const LEDGER_CURRENCY: &str = "SEK";
 
-/// The currency the web app shows an amount in that has none of its own: the one set in Customize
-/// (the instance settings), EUR when none is set.
-fn shown_currency(app: Destination<'_>) -> String {
-    app.store
-        .backend()
-        .get("obop_setting", "instance")
-        .ok()
-        .flatten()
-        .and_then(|f| serde_json::from_str::<J>(f.get("value")?.as_str()?).ok())
-        .and_then(|v| v["currency"].as_str().map(String::from))
-        .filter(|c| !c.is_empty())
-        .unwrap_or_else(|| "EUR".into())
-}
-
-/// Say where amounts without a currency of their own get one from.
-fn currency_note(app: Destination<'_>, work: &work::Work, notes: &mut Vec<String>) {
-    let (shown, server) = (shown_currency(app), app.dispatcher.currency());
-    let other: BTreeSet<&str> = work
+/// Say what to set when the books of this instance are not kept in the currency of the file.
+/// Nothing is converted, and booking and bank matching refuse another currency (D122).
+fn currency_note(app: Destination<'_>, oas: &Oas, work: &work::Work, notes: &mut Vec<String>) {
+    let books = app.dispatcher.currency();
+    let mut other: BTreeSet<&str> = work
         .invoices
         .iter()
         .map(|i| i.currency.as_str())
-        .filter(|c| *c != shown || *c != server)
+        .filter(|c| *c != books)
         .collect();
-    if !other.is_empty() {
-        notes.push(format!(
-            "the file has invoices in {}; on this instance the currency set in Customize is {shown} and OBOP_CURRENCY is {server}. An invoice keeps its own currency, and the journals this import creates are set to {LEDGER_CURRENCY}, which their entries show. Amounts with no currency of their own (lists of journal items such as Open items, project rates and budgets, journals obop had already) show in the currency set in Customize, without conversion: set it there. OBOP_CURRENCY does not change what the web app shows; it sets server defaults, such as whether the hourly rate of a project is carried, so set it for the server and for this command",
-            other.into_iter().collect::<Vec<_>>().join(", ")
-        ));
+    if books != LEDGER_CURRENCY && !oas.vouchers.is_empty() {
+        other.insert(LEDGER_CURRENCY);
     }
+    if other.is_empty() {
+        return;
+    }
+    let mut note = format!(
+        "the file has amounts in {}, and the books of this instance are kept in {books} (OBOP_CURRENCY, else the currency set in Customize, else EUR). Nothing is converted: an invoice keeps its own currency, amounts with none of their own show in {books}, and booking an invoice or matching a bank transaction in another currency is refused",
+        other.into_iter().collect::<Vec<_>>().join(", ")
+    );
+    if books != LEDGER_CURRENCY {
+        let _ = write!(
+            note,
+            ". The ledger of the file is in {LEDGER_CURRENCY}, and so are the journals this import creates: set the currency to {LEDGER_CURRENCY} before you book or match anything (in Customize, or OBOP_CURRENCY for the server and for this command)"
+        );
+    }
+    notes.push(note);
 }
 
 /// Read the files of the receipts and check each hash and size against the file; the problems.
@@ -989,7 +987,7 @@ pub fn import(
     if oas.customers.iter().any(has_details) {
         rep.notes.push(DETAILS_NOTE.into());
     }
-    currency_note(app, &work, &mut rep.notes);
+    currency_note(app, &oas, &work, &mut rep.notes);
 
     // ---- preflight ------------------------------------------------------------------------
     let mut problems: Vec<String> = vec![];

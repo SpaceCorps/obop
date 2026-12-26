@@ -269,8 +269,12 @@ pub const USAGE: &str = "usage: obop <command>
                                                 journal OASDRAFT, never posted. --only invoices,drafts writes just these into an instance
                                                 that has the books already (imported another way, as with `sie import`): accounts are matched
                                                 by code and no voucher, account, company, project, time or document is written; invoices need
-                                                --post and get no link to a voucher. --dry-run lists what would happen and every skipped
-                                                table; a re-run only adds what is missing. CLI-only operator command
+                                                --post and are linked to their voucher's entry when obop holds the same one. --dry-run lists
+                                                what would happen and every skipped table; a re-run only adds what is missing. CLI-only
+                                                operator command
+  e_document validate FILE                      check an e-invoice file (XRechnung or Peppol BIS Billing 3.0, in UBL or CII): lists the
+                                                errors and warnings and the rules that were checked (not yet every rule of EN 16931).
+                                                No database, no token; exit code 1 when there are errors
   sie export --year YYYY [--out FILE] [--db URL] [--token TOKEN]
                                                 write a SIE 4 file (CP437) of the posted moves of the fiscal year that starts in
                                                 YYYY (calendar year if there is none), with the company of accounting_se_company
@@ -327,6 +331,10 @@ pub const USAGE: &str = "usage: obop <command>
                                                 cursor (limit is the page size, default 1000); the last line is
                                                 _stream_end N (with denied, and next_since for updated_since), and
                                                 output without it was cut or failed
+  login --url https://HOST [--user NAME] [--as-me] [--token-stdin]
+                                                Sign in to a running instance. Stores a scoped agent token
+                                                (--as-me keeps your own session). Then `whoami`, `logout`,
+                                                `remote commands [TEXT]` and `remote call MODEL COMMAND KEY=VALUE`
   upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size

@@ -82,6 +82,7 @@ fn sample_01_reads_every_term() {
             with_vat: dec("1190.00"),
             prepaid: None,
             rounding: None,
+            third_party_payments: vec![],
             due_payable: dec("1190.00"),
         }
     );

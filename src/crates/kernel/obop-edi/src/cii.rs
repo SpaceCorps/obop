@@ -240,6 +240,7 @@ fn totals(
         with_vat: req_decimal(get("GrandTotalAmount", BT112)?, BT112)?,
         prepaid: opt_decimal(get("TotalPrepaidAmount", BT113)?, BT113)?,
         rounding: opt_decimal(get("RoundingAmount", BT114)?, BT114)?,
+        third_party_payments: Vec::new(),
         due_payable: req_decimal(get("DuePayableAmount", BT115)?, BT115)?,
     })
 }
