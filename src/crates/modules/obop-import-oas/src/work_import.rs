@@ -355,7 +355,8 @@ fn plan_invoices<'a>(
             "{drafts} draft invoice(s) are not imported: issue or delete them in OAS and run again, or write them in obop"
         ));
     }
-    let mut unbooked = vec![];
+    // Invoices with no entry at all, apart from the credit notes and the credited ones.
+    let (mut unbooked, mut credit_unbooked, mut credited_unbooked) = (vec![], vec![], vec![]);
     // Invoices whose booking is only a draft that is (or becomes) a draft entry.
     let (mut on_draft, mut unlinked) = (vec![], vec![]);
     let backend = cx.app.store.backend();
@@ -447,16 +448,32 @@ fn plan_invoices<'a>(
             Some(v) => {
                 out.vouchers.insert(i.id, v);
                 if let Some(sale) = elsewhere.get(&i.id) {
-                    notes.push(format!(
-                        "WARNING: {}, and its OAS voucher books it too: take back the entry made in obop (cancel it, or reverse it and post the opposite entry)",
-                        sale.describe()
-                    ));
+                    // With `--only` the voucher is written only when the books hold it already.
+                    let held = opts.only.is_none() || cx.done("voucher", &v.to_string()).is_some();
+                    let advice = match oas.vouchers.iter().find(|x| x.id == v) {
+                        Some(voucher) if !held => format!(
+                            "OAS booked it by voucher {}, which obop does not hold: do not import that voucher on top of this entry (if the books hold it with another date or other lines, take back the entry made in obop instead)",
+                            voucher.reference()
+                        ),
+                        _ => "its OAS voucher books it too: take back the entry made in obop (cancel it, or reverse it and post the opposite entry)".into(),
+                    };
+                    notes.push(format!("WARNING: {}, and {advice}", sale.describe()));
                 }
             }
             // Booked in obop already; a pending draft of it is warned about with the drafts.
             None if elsewhere.contains_key(&i.id) => {}
             None if draft.is_some() => on_draft.push(label),
-            None => unbooked.push(label),
+            None if i.credits.is_some() => credit_unbooked.push(label),
+            None => match work
+                .invoices
+                .iter()
+                .find(|c| c.issued && c.credits == Some(i.id))
+            {
+                Some(credit) => {
+                    credited_unbooked.push(format!("{label} (credited by {})", credit.label()));
+                }
+                None => unbooked.push(label),
+            },
         }
         out.invoices.push(i);
     }
@@ -467,9 +484,23 @@ fn plan_invoices<'a>(
             ""
         };
         notes.push(format!(
-            "{} issued invoice(s) have no voucher in the file (the OAS ledger draft was not approved, or its text was changed), so they are imported without a journal entry: {}{check}",
+            "{} issued invoice(s) have no voucher in the file (the OAS ledger draft was not approved, or its text was changed), so they are imported without a journal entry: {}{check}. Book to ledger uses the company's VAT code, not the rate on the invoice",
             unbooked.len(),
             unbooked.join(", ")
+        ));
+    }
+    if !credited_unbooked.is_empty() {
+        notes.push(format!(
+            "{} credited invoice(s) are imported without a journal entry: do not book them, a booking would count a sale that was taken back (obop refuses it): {}",
+            credited_unbooked.len(),
+            credited_unbooked.join(", ")
+        ));
+    }
+    if !credit_unbooked.is_empty() {
+        notes.push(format!(
+            "{} credit note(s) are imported without a journal entry, and obop books none on its own: if the books hold the sale but not its reversal, enter the reversal as an entry of your own: {}",
+            credit_unbooked.len(),
+            credit_unbooked.join(", ")
         ));
     }
     if !on_draft.is_empty() {
@@ -490,7 +521,7 @@ fn plan_invoices<'a>(
             "invoices keep their OAS number and the customer's name and VAT number as printed; the VAT rate and amounts, service date, notes, units and the printed address have no field on an obop invoice and are kept in {ORIGINAL_MODEL}. Keep the OAS file or the printed invoices: they are the originals"
         ));
         notes.push(
-            "OAS does not record which invoice a payment was for, so a paid invoice and its receivable item still list as open (Open items, Overdue) and bank matching offers it: do not book again a payment that an imported voucher books".into(),
+            "OAS does not record which invoice a payment was for, so a paid invoice and its receivable item still list as open (Open items) and bank matching offers it: do not book again a payment that an imported voucher books. Imported items have no due date, so no overdue list shows them".into(),
         );
         if opts.post && !cx.p.allows("invoicing.manager") {
             problems.push(
@@ -1219,6 +1250,13 @@ fn offset_lines(cx: &Ctx<'_>, original: &str, note: &str) -> Result<(), String> 
     let items = |entry: &str| backend.find("accounting_move_line", "move_id", &J::from(entry));
     let (sale, mut back) = (items(&sale)?, items(&back)?);
     let ours: HashSet<String> = back.iter().map(|(id, _)| id.clone()).collect();
+    // The marks of carried drafts are the import's own, which a later run moves to the vouchers.
+    let carried: HashSet<&str> = cx
+        .ledger
+        .iter()
+        .filter(|((table, _), _)| table == drafts::TABLE)
+        .map(|(_, (entry, _))| entry.as_str())
+        .collect();
     let amount = |f: &Fields, k: &str| f.get(k).and_then(J::as_i64).unwrap_or(0);
     let mut ops = vec![];
     for (sold, line) in sale {
@@ -1227,6 +1265,7 @@ fn offset_lines(cx: &Ctx<'_>, original: &str, note: &str) -> Result<(), String> 
         if let Some(by) = by.filter(|by| !ours.contains(*by))
             && let Some(other) = backend.get("accounting_move_line", by)?
             && let Some(entry) = other.get("move_id").and_then(J::as_str)
+            && !carried.contains(entry)
             && stands(cx, entry)
         {
             continue;
@@ -1261,12 +1300,24 @@ fn offset_lines(cx: &Ctx<'_>, original: &str, note: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// Whether `entry` is the carried entry of the invoice's own ledger draft and still a draft.
+pub(crate) fn unposted_draft_of(cx: &Ctx<'_>, i: &Invoice, entry: &str) -> bool {
+    i.ledger_draft
+        .and_then(|d| cx.done(drafts::TABLE, &d.to_string()))
+        .is_some_and(|(e, _)| e == entry)
+        && cx.text("accounting_move", entry, "state") == "draft"
+}
+
 /// The imported move of an invoice: its voucher's, else the draft entry of its ledger draft.
 fn move_of(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice) -> Option<String> {
-    // An invoice with a voucher is booked there. A full run imports the voucher first; with
-    // `--only` it may not be imported, and the invoice then gets no link at all.
-    if let Some(v) = pl.vouchers.get(&i.id) {
-        return cx.done("voucher", &v.to_string()).map(|(id, _)| id.clone());
+    // The voucher OAS booked it by, once obop holds its entry. With `--only` it may not yet, and
+    // then the carried draft stands for the sale until it does ([`link_late_voucher`]).
+    if let Some((id, _)) = pl
+        .vouchers
+        .get(&i.id)
+        .and_then(|v| cx.done("voucher", &v.to_string()))
+    {
+        return Some(id.clone());
     }
     let (id, _) = cx.done(drafts::TABLE, &i.ledger_draft?.to_string())?;
     matches!(
@@ -1277,8 +1328,9 @@ fn move_of(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice) -> Option<String> {
 }
 
 /// Link an invoice of an earlier run to its voucher, when OAS approved the ledger draft only
-/// afterwards. An invoice whose entry stands, also one booked in obop, is left alone; a link to an
-/// entry that books nothing moves on.
+/// afterwards. An invoice whose entry stands, also one booked in obop, is left alone, except the
+/// unposted carried draft of its own sale once obop holds the voucher's entry: the draft is then
+/// cancelled, and the link must not go with it. A link to an entry that books nothing moves on.
 fn link_late_voucher(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), String> {
     let Some(mid) = move_of(cx, pl, i) else {
         return Ok(());
@@ -1287,7 +1339,12 @@ fn link_late_voucher(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Resu
     let mut ops = vec![];
     if let Some(link) = backend.get("invoice_posting", id)? {
         let old = link.get("move_id").and_then(J::as_str).unwrap_or_default();
-        if old == mid || stands(cx, old) {
+        let voucher = pl
+            .vouchers
+            .get(&i.id)
+            .and_then(|v| cx.done("voucher", &v.to_string()));
+        let to_voucher = voucher.is_some_and(|(e, _)| *e == mid) && unposted_draft_of(cx, i, old);
+        if old == mid || (stands(cx, old) && !to_voucher) {
             return Ok(());
         }
         ops.push(Op::Delete {

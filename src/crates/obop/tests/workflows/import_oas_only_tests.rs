@@ -234,6 +234,11 @@ fn load_books(app: &App, vouchers: &[Booked]) {
 /// The instance of the task: books, company, customers, projects and time are there; the issued
 /// invoices and the unapproved drafts are not. `customers` are the parties that were loaded.
 fn loaded(customers: &[&str]) -> Fix {
+    loaded_with(customers, &BOOKED)
+}
+
+/// `loaded`, with `vouchers` as the books.
+fn loaded_with(customers: &[&str], vouchers: &[Booked]) -> Fix {
     let f = draft_fix();
     Connection::open(&f.oas)
         .unwrap()
@@ -246,7 +251,7 @@ fn loaded(customers: &[&str]) -> Fix {
             .install(&Bundled.fetch(id).unwrap(), "marketplace", "test")
             .unwrap_or_else(|e| panic!("{id}: {e}"));
     }
-    load_books(app, &BOOKED);
+    load_books(app, vouchers);
     let p = loader();
     call(
         app,
@@ -324,14 +329,15 @@ fn a_dry_run_says_what_it_would_add_and_leaves_out_and_writes_nothing() {
         "left out by --only: no projects or time",
         "left out by --only: billed time is not linked to its invoice",
         "left out by --only: no receipts",
-        "booked in OAS by a voucher that --only does not import",
-        "F1 (voucher A2)",
+        "the sale of 1 invoice(s) is in obop already, as the entry of its voucher",
+        "so the invoice is linked to it: F1 (voucher A2)",
         "tracked time is not linked to the invoices",
         "OAS billed 2 time entries on them",
         "the posted entries in obop add up to the trial balance of OAS",
     ] {
         assert!(text.contains(want), "{want}: {text}");
     }
+    assert!(!text.contains("whose entry obop does not hold"), "{text}");
     assert!(!text.contains("account type mapping"), "{text}");
     assert_eq!(row(&text, "customer"), Some((0, 2, 0)), "{text}");
     assert_eq!(row(&text, "draft journal"), Some((1, 0, 0)), "{text}");
@@ -372,7 +378,7 @@ fn it_adds_the_invoices_and_drafts_alone_and_a_second_run_adds_nothing() {
             ("accounting_move_line", 8),
             ("invoice", 4),
             ("invoice_line", 4),
-            ("invoice_posting", 2),
+            ("invoice_posting", 3),
             ("invoice_credit", 1),
             ("oas_invoice_original", 4),
             // Four invoices, three drafts, their journal and the two matched customers.
@@ -395,7 +401,7 @@ fn it_adds_the_invoices_and_drafts_alone_and_a_second_run_adds_nothing() {
         );
     }
     // The drafts are draft entries of their own journal; the invoices with a draft are linked to
-    // it, the others (F1 has a voucher, F3 a rejected draft) to nothing.
+    // it, F1 to the entry of its voucher that obop holds, and F3 (a rejected draft) to nothing.
     let journal = by(app, "accounting_journal", "code", "OASDRAFT").0;
     let entry = |reference: &str| {
         let (id, m) = by(app, "accounting_move", "reference", reference);
@@ -403,7 +409,8 @@ fn it_adds_the_invoices_and_drafts_alone_and_a_second_run_adds_nothing() {
         assert_eq!(m["journal_id"], journal.as_str());
         id
     };
-    assert_eq!(link_of(app, "F1"), None);
+    let a2 = by(app, "accounting_move", "reference", "A2").0;
+    assert_eq!(link_of(app, "F1"), Some(a2));
     assert_eq!(link_of(app, "F2"), Some(entry("OAS-DRAFT-1")));
     assert_eq!(link_of(app, "F3"), None);
     assert_eq!(link_of(app, "K2"), Some(entry("OAS-DRAFT-3")));
@@ -443,6 +450,98 @@ fn it_adds_the_invoices_and_drafts_alone_and_a_second_run_adds_nothing() {
         "{second}"
     );
     assert_eq!(row(&second, "invoice+line"), Some((0, 0, 4)), "{second}");
+}
+
+/// F1 and its credit note K1 are both booked in the books, so both are linked to their entries and
+/// the credit's lines take back the invoice's, as after a full run.
+#[test]
+fn a_credited_invoice_is_linked_to_its_entries_and_neither_stays_open() {
+    let f = loaded(&["Kund Ett", "Kund Tva"]);
+    let app = &f.app;
+    Connection::open(&f.oas)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO invoice(id, series, number, customer_id, status, issue_date, due_date, vat_rate)
+               VALUES (3, 'K', 1, 1, 'issued', '2025-02-04', '2025-02-04', 25);
+             INSERT INTO invoice_line VALUES (3, 3, 'Consulting', 1000, 'h', 100000);
+             INSERT INTO invoice_credit VALUES (3, 1);",
+        )
+        .unwrap();
+    let books = balance(app);
+    let text = ok(import(
+        f.destination(),
+        &admin(),
+        &f.oas,
+        &only(Only::Invoices, true),
+    ))
+    .to_string();
+    assert!(
+        text.contains("the sale of 2 invoice(s) is in obop already")
+            && text.contains("F1 (voucher A2)")
+            && text.contains("K1 (voucher A3)"),
+        "{text}"
+    );
+    assert_eq!(balance(app), books, "nothing is booked");
+    let entry = |reference| by(app, "accounting_move", "reference", reference).0;
+    assert_eq!(link_of(app, "F1"), Some(entry("A2")));
+    assert_eq!(link_of(app, "K1"), Some(entry("A3")));
+    let receivable = by(app, "accounting_account", "code", "1002").0;
+    let item = |reference| {
+        let mv = entry(reference);
+        recs(app, "accounting_move_line")
+            .into_iter()
+            .find(|(_, l)| l["move_id"] == mv.as_str() && l["account_id"] == receivable.as_str())
+            .unwrap()
+    };
+    let (sold, sale) = item("A2");
+    let (taken, credit) = item("A3");
+    assert_eq!(sale["credited_by_line_id"], taken.as_str());
+    assert_eq!(credit["settles_line_id"], sold.as_str());
+    let after = snapshot(app);
+    let text = ok(import(
+        f.destination(),
+        &another("root-second"),
+        &f.oas,
+        &only(Only::Invoices, true),
+    ))
+    .to_string();
+    assert_eq!(snapshot(app), after, "a second run adds nothing: {text}");
+}
+
+/// Books that hold A2 with other lines, or not at all: F1 gets no link, and the report warns that
+/// obop will offer to book it.
+#[test]
+fn an_invoice_whose_voucher_entry_differs_is_not_linked_and_the_report_warns() {
+    let other: [Booked; 3] = [
+        BOOKED[0],
+        (
+            "A",
+            "2",
+            (2, 3),
+            "Faktura F1 Kund Ett",
+            &[(1002, 1_000_000), (3001, -1_000_000)],
+        ),
+        BOOKED[3],
+    ];
+    for vouchers in [&other[..], &[BOOKED[0], BOOKED[3]][..]] {
+        let f = loaded_with(&["Kund Ett", "Kund Tva"], vouchers);
+        let app = &f.app;
+        let text = ok(import(
+            f.destination(),
+            &admin(),
+            &f.oas,
+            &only(Only::Invoices, true),
+        ))
+        .to_string();
+        assert!(
+            text.contains(
+                "WARNING: 1 invoice(s) are booked in OAS by a voucher whose entry obop does not hold"
+            ) && text.contains("Book to ledger")
+                && !text.contains("is in obop already, as the entry of its voucher"),
+            "{text}"
+        );
+        assert_eq!(link_of(app, "F1"), None);
+    }
 }
 
 #[test]
@@ -715,6 +814,190 @@ fn a_carried_draft_that_oas_approved_is_not_taken_over() {
     ))
     .to_string();
     assert!(!text.contains("was approved in OAS"), "{text}");
+}
+
+/// Gives F3 a pending ledger draft, as F2 and K2 have.
+fn draft_for_f3(f: &Fix) {
+    Connection::open(&f.oas)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO draft VALUES (4, '2025-06-03', 'Faktura F3 Kund Tva', 'Kund Tva', 'agent', '2025-06-03T08:00:00Z');
+             INSERT INTO draft_line(draft_id, account, debit, credit, vat_code) VALUES
+               (4, 1002, 62500, 0, NULL), (4, 3001, 0, 50000, 'S25'), (4, 2002, 0, 12500, NULL);
+             UPDATE invoice SET ledger_draft_id = 4 WHERE id = 11;",
+        )
+        .unwrap();
+}
+
+/// What `invoice_posting.create_move` of the invoice refuses with.
+fn booking_refusal(app: &App, number: &str) -> String {
+    let e = app
+        .dispatcher
+        .call(
+            Surface::Cli,
+            &loader(),
+            &mut Vault::new(),
+            "invoice_posting.create_move",
+            &Value::from_json(&json!({"invoice": number})),
+        )
+        .expect_err("booking must be refused");
+    format!("{e:?}")
+}
+
+/// OAS approves the drafts of a sale and of its credit. Until the books hold the vouchers the
+/// links stay on the drafts; then they move to the vouchers, and the drafts can be cancelled.
+#[test]
+fn approved_drafts_move_their_links_to_the_vouchers_and_can_be_cancelled() {
+    let f = loaded(&["Kund Ett", "Kund Tva"]);
+    let app = &f.app;
+    draft_for_f3(&f);
+    let carry = only(Only::InvoicesAndDrafts, true);
+    ok(import(f.destination(), &admin(), &f.oas, &carry));
+    let entry = |reference: &str| by(app, "accounting_move", "reference", reference).0;
+    assert_eq!(link_of(app, "F3"), Some(entry("OAS-DRAFT-4")));
+    assert_eq!(link_of(app, "K2"), Some(entry("OAS-DRAFT-3")));
+
+    approve(&f, 4);
+    approve(&f, 3);
+    let text = ok(import(
+        f.destination(),
+        &another("root-second"),
+        &f.oas,
+        &carry,
+    ))
+    .to_string();
+    assert!(
+        text.contains("booked in OAS by a voucher that obop does not hold yet")
+            && text.contains("F3 (voucher A4), K2 (voucher A5)")
+            && !text.contains("whose entry obop does not hold"),
+        "{text}"
+    );
+    assert_eq!(link_of(app, "F3"), Some(entry("OAS-DRAFT-4")));
+
+    load_books(
+        app,
+        &[
+            (
+                "A",
+                "4",
+                (6, 3),
+                "Faktura F3 Kund Tva",
+                &[(1002, 62_500), (3001, -50_000), (2002, -12_500)],
+            ),
+            (
+                "A",
+                "5",
+                (6, 4),
+                "Kreditfaktura K2 Kund Tva",
+                &[(1002, -62_500), (3001, 50_000), (2002, 12_500)],
+            ),
+        ],
+    );
+    let text = ok(import(
+        f.destination(),
+        &another("root-third"),
+        &f.oas,
+        &carry,
+    ))
+    .to_string();
+    assert!(
+        text.contains("their link moves to the voucher's entry: F3 (voucher A4), K2 (voucher A5)"),
+        "{text}"
+    );
+    assert_eq!(link_of(app, "F3"), Some(entry("A4")));
+    assert_eq!(link_of(app, "K2"), Some(entry("A5")));
+    assert_eq!(
+        recs(app, "invoice_credit")[0].1["move_id"],
+        entry("A5").as_str()
+    );
+    let receivable = by(app, "accounting_account", "code", "1002").0;
+    let item = |reference: &str| {
+        let mv = entry(reference);
+        recs(app, "accounting_move_line")
+            .into_iter()
+            .find(|(_, l)| l["move_id"] == mv.as_str() && l["account_id"] == receivable.as_str())
+            .unwrap()
+    };
+    let (sold, sale) = item("A4");
+    let (taken, note) = item("A5");
+    assert_eq!(sale["credited_by_line_id"], taken.as_str());
+    assert_eq!(note["settles_line_id"], sold.as_str());
+
+    for draft in ["OAS-DRAFT-4", "OAS-DRAFT-3"] {
+        call(
+            app,
+            &loader(),
+            "accounting_move.cancel",
+            json!({"id": entry(draft)}),
+        );
+    }
+    let after = snapshot(app);
+    let text = ok(import(
+        f.destination(),
+        &another("root-fourth"),
+        &f.oas,
+        &carry,
+    ))
+    .to_string();
+    assert_eq!(snapshot(app), after, "a later run adds nothing: {text}");
+}
+
+/// F3 has no entry and is credited by K2, so obop refuses to book it.
+#[test]
+fn a_credited_invoice_without_an_entry_is_not_booked() {
+    let f = loaded(&["Kund Ett", "Kund Tva"]);
+    let app = &f.app;
+    let text = ok(import(
+        f.destination(),
+        &admin(),
+        &f.oas,
+        &only(Only::InvoicesAndDrafts, true),
+    ))
+    .to_string();
+    assert!(
+        text.contains("do not book them") && text.contains("F3 (credited by K2)"),
+        "{text}"
+    );
+    let refusal = booking_refusal(app, "F3");
+    assert!(refusal.contains("was credited by K2"), "{refusal}");
+}
+
+/// OAS rejects the drafts of a sale and of its credit: both draft entries can be cancelled, though
+/// the credit note is posted, and the sale is still not booked.
+#[test]
+fn rejected_drafts_of_a_credited_sale_can_be_cancelled() {
+    let f = loaded(&["Kund Ett", "Kund Tva"]);
+    let app = &f.app;
+    draft_for_f3(&f);
+    let carry = only(Only::InvoicesAndDrafts, true);
+    ok(import(f.destination(), &admin(), &f.oas, &carry));
+    Connection::open(&f.oas)
+        .unwrap()
+        .execute_batch("DELETE FROM draft_line WHERE draft_id IN (3, 4); DELETE FROM draft WHERE id IN (3, 4);")
+        .unwrap();
+    let text = ok(import(
+        f.destination(),
+        &another("root-second"),
+        &f.oas,
+        &carry,
+    ))
+    .to_string();
+    assert!(
+        text.contains("cancel the entry OAS-DRAFT-3")
+            && text.contains("cancel the entry OAS-DRAFT-4"),
+        "{text}"
+    );
+    for draft in ["OAS-DRAFT-4", "OAS-DRAFT-3"] {
+        let entry = by(app, "accounting_move", "reference", draft).0;
+        call(
+            app,
+            &loader(),
+            "accounting_move.cancel",
+            json!({"id": entry}),
+        );
+    }
+    let refusal = booking_refusal(app, "F3");
+    assert!(refusal.contains("was credited by K2"), "{refusal}");
 }
 
 #[test]

@@ -712,9 +712,11 @@ fn a_voucher_that_comes_after_its_invoice_is_linked_by_the_next_run() {
     )
     .unwrap();
     let rep = ok(import(f.destination(), &admin(), &f.oas, &post(&f)));
+    let text = rep.to_string();
     assert!(
-        rep.to_string().contains("without a journal entry: K1, F2"),
-        "{rep}"
+        text.contains("without a journal entry: F2")
+            && text.contains("enter the reversal as an entry of your own: K1"),
+        "{text}"
     );
     assert_eq!(recs(&f.app, "invoice_posting").len(), 1);
     c.execute_batch(

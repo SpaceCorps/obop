@@ -87,7 +87,7 @@ fn unbooked_warning(original: &str) -> String {
 
 /// The lines of one entry: (debit, credit) by account code, and how many lines.
 #[derive(Debug, Default, PartialEq)]
-struct Sums(BTreeMap<String, (i64, i64)>, usize);
+pub(crate) struct Sums(BTreeMap<String, (i64, i64)>, usize);
 
 impl Sums {
     fn add(&mut self, account: String, debit: i64, credit: i64) {
@@ -97,7 +97,7 @@ impl Sums {
         self.1 += 1;
     }
 
-    fn of_file(lines: &[Line]) -> Self {
+    pub(crate) fn of_file(lines: &[Line]) -> Self {
         let mut s = Self::default();
         for (account, debit, credit, _) in lines {
             s.add(account.to_string(), *debit, *credit);
@@ -107,7 +107,7 @@ impl Sums {
 }
 
 /// What obop holds, by entry.
-fn entry_sums(cx: &Ctx<'_>) -> Result<HashMap<String, Sums>, String> {
+pub(crate) fn entry_sums(cx: &Ctx<'_>) -> Result<HashMap<String, Sums>, String> {
     let backend = cx.app.store.backend();
     let code_of: HashMap<String, String> = existing(cx.app, "accounting_account", "code")
         .into_iter()
@@ -135,12 +135,20 @@ fn state(cx: &Ctx<'_>, entry: &str) -> String {
 }
 
 /// What to do about a carried draft that OAS has approved, in a run that writes no voucher.
+/// `of_invoice`: the draft is the sale of an invoice, whose link moves to the voucher's entry once
+/// obop holds it and the run is made with `--post`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one note, from what the plan holds"
+)]
 fn approved_elsewhere(
     cx: &Ctx<'_>,
     v: &Voucher,
     draft: i64,
     entry: &str,
     taken: &HashSet<(String, String)>,
+    sums: &HashMap<String, Sums>,
+    of_invoice: bool,
 ) -> String {
     let (name, voucher) = (reference(draft), v.reference());
     let posted = state(cx, entry) == "posted";
@@ -152,21 +160,60 @@ fn approved_elsewhere(
                 .get(&v.series)
                 .cloned()
         });
+    // The voucher's entry as `sie import` of the books makes it, and that still stands.
+    let held = journal.as_ref().is_some_and(|j| {
+        let want = Sums::of_file(&v.lines);
+        cx.app
+            .store
+            .backend()
+            .find("accounting_move", "reference", &J::from(voucher.as_str()))
+            .unwrap_or_default()
+            .iter()
+            .any(|(id, f)| {
+                let text = |k: &str| f.get(k).and_then(J::as_str).unwrap_or_default();
+                text("journal_id") == j
+                    && text("date") == v.event_date
+                    && sums.get(id) == Some(&want)
+                    && work_import::stands(cx, id)
+            })
+    });
+    let referenced = journal.is_some_and(|j| taken.contains(&(j, voucher.clone())));
     let advice = if cx.ledger.keys().any(|(table, _)| table == "voucher") {
         format!("run once without --only, which gives the entry {name} to the voucher")
-    } else if journal.is_some_and(|j| taken.contains(&(j, voucher.clone()))) {
-        if posted {
-            format!(
-                "the entry {name} and the voucher {voucher} are both in the books: reverse one of the two"
-            )
+    } else if held && posted {
+        let follow = if of_invoice {
+            ", then run this import again with --post so that the invoice follows the one that stays"
         } else {
-            format!(
-                "obop has voucher {voucher} already: cancel the entry {name}, posting it would book it twice"
-            )
-        }
+            ""
+        };
+        format!(
+            "the entry {name} and the voucher {voucher} are both in the books: reverse one of the two{follow}"
+        )
+    } else if held {
+        let after = if of_invoice {
+            " (after this import has run with --post, which moves the invoice to the voucher)"
+        } else {
+            ""
+        };
+        format!(
+            "obop has voucher {voucher} already: cancel the entry {name}{after}, posting it would book it twice"
+        )
+    } else if referenced {
+        let next = if posted {
+            format!("the entry {name} is posted and stands for the sale")
+        } else {
+            format!("check it before you cancel the entry {name}")
+        };
+        format!(
+            "obop's entry {voucher} is not that voucher (another date or other lines, or it books nothing): {next}"
+        )
     } else if posted {
         format!(
             "the entry {name} is posted and stands for it: do not import voucher {voucher} on top of it"
+        )
+    } else if of_invoice {
+        format!(
+            "obop has no voucher {voucher}: import it with the books, run this import again with --post, then cancel the entry {name}"
         )
     } else {
         format!(
@@ -236,7 +283,13 @@ pub(crate) fn plan<'a>(
             };
             // `--only` writes no voucher, so it takes nothing over.
             if opts.only.is_some() {
-                notes.push(approved_elsewhere(cx, v, *id, entry, taken));
+                let of_invoice = work
+                    .invoices
+                    .iter()
+                    .any(|i| i.issued && i.ledger_draft == Some(*id));
+                notes.push(approved_elsewhere(
+                    cx, v, *id, entry, taken, &entries, of_invoice,
+                ));
                 vouched.insert(entry.clone());
                 continue;
             }

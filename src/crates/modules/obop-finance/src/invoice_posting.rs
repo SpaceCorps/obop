@@ -436,6 +436,11 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
             "this invoice already has a move; one invoice gets one (nothing was written)".into()
         });
     }
+    if let Some(note) = crate::invoice_credit::credit_of_original(b, &iid)? {
+        return Err(format!(
+            "this invoice was credited by {note}, so it is not booked: a booking would count a sale that was taken back (nothing was written)"
+        ));
+    }
     let date = if i.date.is_empty() {
         text(&inv, "issue_date")
     } else {
