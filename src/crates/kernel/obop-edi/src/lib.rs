@@ -47,7 +47,7 @@ mod vat_totals;
 mod xml;
 
 pub use error::ReadError;
-pub use model::{Date, EInvoice, Format, Line, Party, Totals, VatGroup};
+pub use model::{Date, EInvoice, Format, Line, Party, ThirdPartyPayment, Totals, VatGroup};
 pub use prescan::{ATTRIBUTES_LIMIT, DEPTH_LIMIT, NAMESPACES_LIMIT};
 pub use validate::{Amounts, Finding, Severity, validate};
 
