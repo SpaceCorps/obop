@@ -55,11 +55,12 @@ const SENTENCES: [written: string, said: string][] = [
     "Data flows could not be checked just now, so nothing was sent to the AI service. This is temporary: try again in a minute.",
     "The AI service's address is not on this instance's list of allowed hosts.",
     "The AI assistant is switched off on this instance.",
+    "An administrator has not given your account access to the AI assistant.",
     "The assistant is already working on several of your chats. Wait for one to finish, then send this again.",
     "The assistant is still answering your last message in this chat. Wait for it to finish, then send this again.",
     "This chat was made before chats kept their own placeholders, so it can be read here but not continued. Start a new chat.",
     "You stopped this answer.",
-    "The model that was chosen for this instance is not one it may use any more, so the default model is used. An administrator can choose another in Customize, AI.",
+    "The model that was chosen for this instance is not one it may use any more, so the default model is used. An administrator can choose another in Customize, AI agents.",
   ].map((s): [string, string] => [s, s]),
 ];
 

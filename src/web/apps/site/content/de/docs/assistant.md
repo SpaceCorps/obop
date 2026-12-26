@@ -37,7 +37,7 @@ Der _Chatverlauf_ listet Ihre Chats auf. Sie können sie durchsuchen, umbenennen
 
 ## Wählen, wie viel er allein tun darf
 
-Sie brauchen die Berechtigung eines Administrators (`platform.admin`). Öffnen Sie _Anpassen, KI_, verschieben Sie den Regler und wählen Sie _Speichern_. Die Schaltfläche neben dem Nachrichtenfeld öffnet denselben Regler; eine Auswahl dort gilt erst mit _Für alle festlegen_. Vor _Voll_ wird an beiden Stellen nachgefragt.
+Sie brauchen die Berechtigung eines Administrators (`platform.admin`). Öffnen Sie _Anpassen, KI-Agenten_, verschieben Sie den Regler und wählen Sie _Speichern_. Die Schaltfläche neben dem Nachrichtenfeld öffnet denselben Regler; eine Auswahl dort gilt erst mit _Für alle festlegen_. Vor _Voll_ wird an beiden Stellen nachgefragt.
 
 Es gibt eine Stufe für die ganze Instanz, sie gilt also für alle. Eine Änderung mit dem Regler steht im Sicherheitsprotokoll.
 
@@ -56,7 +56,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_KEY`          | Der Schlüssel für diese Adresse. obop zeigt ihn nie an und schreibt ihn in kein Protokoll.                                                                                                                                                                                                                | Der Assistent meldet _KI ist nicht eingerichtet_.         |
 | `OBOP_AI_EU`           | `1` sagt, dass der Modelldienst und alles dahinter die Daten in der EU behält. obop kann das nicht prüfen: Es ist Ihre eigene Angabe. Es zählt nur, wenn in der App _Konnektoren_ _Nur EU_ eingeschaltet ist.                                                                                             | Mit _Nur EU_ sendet der Assistent nichts.                 |
 | `OBOP_AI_MODEL`        | Der Name des Modells.                                                                                                                                                                                                                                                                                     | Der erste aus `OBOP_AI_MODELS`, sonst `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`       | Eine Liste von Modellnamen, durch Kommas getrennt, höchstens 16. Ein Administrator kann dann unter _Anpassen, KI_ eines davon wählen.                                                                                                                                                                     | Nur das eine Modell                                       |
+| `OBOP_AI_MODELS`       | Eine Liste von Modellnamen, durch Kommas getrennt, höchstens 16. Ein Administrator kann dann unter _Anpassen, KI-Agenten_ eines davon wählen.                                                                                                                                                             | Nur das eine Modell                                       |
 | `OBOP_AI_AUTONOMY`     | Die Stufe, bis ein Administrator eine wählt: `0` Nur lesen, `1` Lesen und entwerfen, `2` Assistent, `3` Voll.                                                                                                                                                                                             | `2`                                                       |
 | `OBOP_AI`              | `off` nimmt den Assistenten aus der Instanz heraus. Keine Seite im Backoffice kann ihn wieder einschalten.                                                                                                                                                                                                | Der Assistent ist da.                                     |
 | `OBOP_AI_TURNS`        | An wie vielen Antworten die ganze Instanz gleichzeitig arbeitet, von 1 bis 64. Eine Frage, für die kein Platz frei ist, wartet bis zu 30 Sekunden auf einen.                                                                                                                                              | `32`                                                      |
@@ -67,7 +67,7 @@ OBOP_AI_KEY=your-key
 
 ## Ausschalten
 
-Ein Administrator schaltet ihn unter _Anpassen, KI_ mit _KI-Assistent einschalten_ für alle aus. Die Schaltfläche in der oberen Leiste ist dann weg. Auf dem Server bewirkt `OBOP_AI=off` dasselbe.
+Ein Administrator schaltet ihn unter _Anpassen, KI-Agenten_ mit _KI-Assistent einschalten_ für alle aus. Die Schaltfläche in der oberen Leiste ist dann weg. Auf dem Server bewirkt `OBOP_AI=off` dasselbe.
 
 ## Grenzen
 
