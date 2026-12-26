@@ -570,7 +570,7 @@ pub(crate) fn create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
     let actor = Actor::from_input(input);
     let mut unit = eng.unit();
     let id = unit.new_id(def)?;
-    let held = create_in(eng, &mut unit, def, &actor, input, &id)?;
+    let held = create_in(eng, &mut unit, def, &actor, input, &id, &[])?;
     commit(eng, unit)?;
     crate::blobs::hold_created(&eng.store, def, &id, &held, &actor.caller);
     row_after_commit(eng, def, &id, &held, &actor)
@@ -587,6 +587,7 @@ pub(crate) fn create_in(
     actor: &Actor,
     input: &Value,
     id: &str,
+    kept: &[(&str, &str)],
 ) -> R<Fields> {
     let given = declared_fields(def, input)?;
     crate::blobs::check_write_groups(def, &mut given.keys(), actor)?;
@@ -609,7 +610,7 @@ pub(crate) fn create_in(
     default_governed(def, &mut f);
     own_default(def, &mut f, actor);
     check_fields(&*unit, &look, actor, def, &f, true)?;
-    hints::check_ref_filters(&cx, def, &f, None)?;
+    hints::check_ref_filters_but(&cx, def, &f, None, kept)?;
     seq::assign(unit, def, &mut f, None, eng.now())?;
     if let Some(why) = creator_blocked(&Gate::new(&*unit, &look, actor), def, &f) {
         return Err(why);
@@ -630,7 +631,7 @@ pub(crate) fn create_all(
     records: &[(&str, String, Value)],
     extra: Vec<obop_storage::Op>,
 ) -> R<()> {
-    create_all_checked(eng, actor, records, extra, true)
+    create_all_checked(eng, actor, records, extra, true, &[])
 }
 
 /// As `create_all`; with `write` false every check runs and the unit is dropped uncommitted, so
@@ -641,6 +642,7 @@ pub(crate) fn create_all_checked(
     records: &[(&str, String, Value)],
     extra: Vec<obop_storage::Op>,
     write: bool,
+    kept: &[(&str, &str)],
 ) -> R<()> {
     let mut unit = eng.unit();
     for (model, id, input) in records {
@@ -654,7 +656,7 @@ pub(crate) fn create_all_checked(
                 def.name, def.write_group
             ));
         }
-        create_in(eng, &mut unit, &def, actor, input, id)?;
+        create_in(eng, &mut unit, &def, actor, input, id, kept)?;
     }
     if !write {
         return Ok(());
@@ -1023,6 +1025,22 @@ fn act(
         let rec = Gate::new(&*unit, &look, actor).load(def, id)?;
         if let Some(n) = hints::need_missing(cmd, &rec) {
             return Err(hints::need_message(def, cmd, n));
+        }
+        // What the action needs must still be pickable, also when the call leaves it as it is:
+        // a repaired item is not given back to an employee who has left.
+        let needed: Fields = (cmd.ui.iter().flat_map(|u| &u.needs))
+            .map(|n| (n.clone(), serde_json::Value::Null))
+            .collect();
+        if !needed.is_empty() {
+            let today = hints::today(eng);
+            let cx = FillCtx {
+                eng,
+                reads: &*unit,
+                look: &look,
+                actor,
+                today: &today,
+            };
+            hints::check_ref_filters(&cx, def, &rec, Some(&needed))?;
         }
     }
     let call_now = obop_command_api::input::now_of(input);

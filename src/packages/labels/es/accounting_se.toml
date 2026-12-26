@@ -376,3 +376,16 @@ label = "Sin verificar"
 
 [labels.es.model.accounting_se_vat_code.filter.unverified]
 label = "Sin verificar"
+
+[labels.es.model.accounting_se_vat_report.field.computed_on]
+label = "Calculado el"
+description = "Día en que las líneas se calcularon por última vez a partir del mayor; un informe así solo se propone y aprueba con las cifras que el mayor sigue dando"
+
+[labels.es.model.accounting_se_vat_report.rule.ends_after_start]
+message = "El informe termina antes de empezar: el último día no puede ser anterior al primero"
+
+[labels.es.model.accounting_se_vat_box.guard]
+message = "Una casilla de IVA verificada no se puede cambiar. Quite primero la verificación, cámbiela y vuelva a comprobarla."
+
+[labels.es.model.accounting_se_vat_code.guard]
+message = "Un código de IVA verificado no se puede cambiar, solo desactivar. Quite primero la verificación, cámbielo y vuelva a comprobarlo."

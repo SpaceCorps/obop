@@ -1,5 +1,7 @@
 import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import {
+  getInstanceCurrency,
+  meta,
   resetDamagedSettings,
   updateSettings,
   type AppLayout,
@@ -321,7 +323,9 @@ const CURRENCIES = [
 function LanguageSection({ settings, isAdmin, token, onSettings, notify }: Props) {
   const i18n = useI18n();
   const id = useId();
-  const [currency, setCurrency] = useState(settings.currency ?? "EUR");
+  // What the server uses now (D95), which is what a new record gets.
+  const [currency, setCurrency] = useState(getInstanceCurrency() || settings.currency || "EUR");
+  const currencies = CURRENCIES.includes(currency) ? CURRENCIES : [...CURRENCIES, currency];
   const names = new Intl.DisplayNames([isPseudo(i18n.lang) ? "en" : i18n.lang], {
     type: "currency",
   });
@@ -350,7 +354,7 @@ function LanguageSection({ settings, isAdmin, token, onSettings, notify }: Props
           value={currency}
           onChange={(e) => setCurrency(e.target.value)}
         >
-          {CURRENCIES.map((c) => (
+          {currencies.map((c) => (
             <option key={c} value={c}>
               {c} · {names.of(c)}
             </option>
@@ -371,8 +375,20 @@ function LanguageSection({ settings, isAdmin, token, onSettings, notify }: Props
               }));
               if (r.kind === "ok") {
                 onSettings(r.settings);
-                await setInstanceDefaults({ language: r.settings.language, currency });
-                notify(t("Set as the default for everyone"));
+                // Ask the server what it uses now: its operator may have fixed the currency.
+                await meta(token);
+                const used = getInstanceCurrency() || currency;
+                await setInstanceDefaults({ language: r.settings.language, currency: used });
+                if (used === currency) notify(t("Set as the default for everyone"));
+                else {
+                  setCurrency(used);
+                  notify(
+                    t("The server is set up to use {currency}, so the currency did not change.", {
+                      currency: used,
+                    }),
+                    "info",
+                  );
+                }
               } else notify(t("Could not save"), "error");
             }}
           >

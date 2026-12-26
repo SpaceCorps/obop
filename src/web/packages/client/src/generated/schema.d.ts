@@ -564,7 +564,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. Refused when the move is posted (reverse it), the line is reconciled or the move is in a closed period. dry_run writes nothing; an agent may only dry-run */
+        /** Take back the booking of a bank statement line (bank_line) in one step: the draft move is cancelled, the line is unmatched and no longer settles an item, and the link is deleted, so the invoice can be paid again. A move that was reversed and whose opposite entry is posted stays as it is. Refused when the move is posted (reverse it and post the opposite entry first), the line is reconciled or a draft move is in a closed period. dry_run writes nothing; an agent may only dry-run */
         post: operations["bank_matching.unbook"];
         delete?: never;
         options?: never;
@@ -5416,7 +5416,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Build a SIE 4 file of the posted moves of one year (give year). Returns content_base64 (CP437 bytes), filename, sha256 and counts */
+        /** Build a SIE 4 file of the posted moves of one fiscal year (give year, and start_on when several years start in it). Returns content_base64 (CP437 bytes), filename, sha256 and counts */
         post: operations["sie_exchange.export"];
         delete?: never;
         options?: never;
@@ -6013,7 +6013,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft or when a code or box is missing. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft */
+        /** Compute a draft VAT report (give report, an id or a name) from the posted moves of its period by the VAT codes and boxes you created. Replaces the lines of that report; refused when it is not a draft, when its days are no period, or when an amount cannot be placed in a box. dry_run shows the lines and writes nothing. An agent may only dry-run. The result is UNVERIFIED and stays a draft */
         post: operations["vat_computation.compute"];
         delete?: never;
         options?: never;
@@ -6531,8 +6531,14 @@ export interface components {
         };
         /** @description A customer invoice; no action takes a posted invoice back to draft or cancels it */
         invoice: {
+            /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+            credit_of?: string;
             /** @description ISO 4217 currency code */
             currency?: string;
+            /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+            customer_name?: string;
+            /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+            customer_tax_id?: string;
             /**
              * Format: date
              * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -6540,7 +6546,7 @@ export interface components {
             due_date?: string;
             /**
              * Format: date
-             * @description Date the invoice is issued (YYYY-MM-DD)
+             * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
              */
             issue_date?: string;
             /** @description Number from a gapless yearly series, such as INV-2026-00042, assigned when posted (a number the system assigns; read-only) */
@@ -7284,6 +7290,11 @@ export interface components {
         };
         /** @description A quotation or confirmed order for a customer */
         sale_order: {
+            /**
+             * Format: date
+             * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+             */
+            confirmed_on?: string;
             /** @description ISO 4217 currency code */
             currency?: string;
             /** @description The CRM lead the quotation was made for; its customer unless one is given */
@@ -7292,6 +7303,11 @@ export interface components {
             readonly number?: string;
             /** @description Customer party id */
             party_id?: string;
+            /**
+             * Format: date
+             * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+             */
+            quote_date?: string;
             /**
              * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
              * @enum {string}
@@ -15805,8 +15821,14 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                        credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
+                        /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                        customer_name?: string;
+                        /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                        customer_tax_id?: string;
                         /**
                          * Format: date
                          * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -15814,7 +15836,7 @@ export interface operations {
                         due_date?: string;
                         /**
                          * Format: date
-                         * @description Date the invoice is issued (YYYY-MM-DD)
+                         * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                          */
                         issue_date?: string;
                         /** @description Our reference printed on the invoice (Var referens), free text */
@@ -16039,8 +16061,14 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                        credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
+                        /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                        customer_name?: string;
+                        /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                        customer_tax_id?: string;
                         /**
                          * Format: date
                          * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -16049,7 +16077,7 @@ export interface operations {
                         id?: string;
                         /**
                          * Format: date
-                         * @description Date the invoice is issued (YYYY-MM-DD)
+                         * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                          */
                         issue_date?: string;
                         /** @description Our reference printed on the invoice (Var referens), free text */
@@ -16246,8 +16274,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                    credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
+                    /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                    customer_name?: string;
+                    /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                    customer_tax_id?: string;
                     /**
                      * Format: date
                      * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -16255,7 +16289,7 @@ export interface operations {
                     due_date?: string;
                     /**
                      * Format: date
-                     * @description Date the invoice is issued (YYYY-MM-DD)
+                     * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                      */
                     issue_date?: string;
                     /** @description Our reference printed on the invoice (Var referens), free text */
@@ -16798,8 +16832,14 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /** @description On a credit invoice: the invoice it credits, set when the credit is made */
+                    credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
+                    /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
+                    customer_name?: string;
+                    /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
+                    customer_tax_id?: string;
                     /**
                      * Format: date
                      * @description Date the payment is due (YYYY-MM-DD); not before the issue date
@@ -16808,7 +16848,7 @@ export interface operations {
                     id: string;
                     /**
                      * Format: date
-                     * @description Date the invoice is issued (YYYY-MM-DD)
+                     * @description Date the invoice is issued (YYYY-MM-DD); posting sets today when it is empty
                      */
                     issue_date?: string;
                     /** @description Our reference printed on the invoice (Var referens), free text */
@@ -31992,12 +32032,22 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /**
+                         * Format: date
+                         * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                         */
+                        confirmed_on?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
                         /** @description The CRM lead the quotation was made for; its customer unless one is given */
                         lead_id?: string;
                         /** @description Customer party id */
                         party_id?: string;
+                        /**
+                         * Format: date
+                         * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                         */
+                        quote_date?: string;
                         /**
                          * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                          * @enum {string}
@@ -32212,6 +32262,11 @@ export interface operations {
                     /** @enum {string} */
                     mode?: "all_or_nothing" | "partial";
                     rows?: {
+                        /**
+                         * Format: date
+                         * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                         */
+                        confirmed_on?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
                         id?: string;
@@ -32219,6 +32274,11 @@ export interface operations {
                         lead_id?: string;
                         /** @description Customer party id */
                         party_id?: string;
+                        /**
+                         * Format: date
+                         * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                         */
+                        quote_date?: string;
                         /**
                          * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                          * @enum {string}
@@ -32483,12 +32543,22 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: date
+                     * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                     */
+                    confirmed_on?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
                     /** @description The CRM lead the quotation was made for; its customer unless one is given */
                     lead_id?: string;
                     /** @description Customer party id */
                     party_id?: string;
+                    /**
+                     * Format: date
+                     * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                     */
+                    quote_date?: string;
                     /**
                      * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                      * @enum {string}
@@ -33021,6 +33091,11 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * Format: date
+                     * @description Date the order was confirmed (YYYY-MM-DD), printed on the confirmation
+                     */
+                    confirmed_on?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
                     id: string;
@@ -33028,6 +33103,11 @@ export interface operations {
                     lead_id?: string;
                     /** @description Customer party id */
                     party_id?: string;
+                    /**
+                     * Format: date
+                     * @description Date of the quotation (YYYY-MM-DD), printed on it; today unless given
+                     */
+                    quote_date?: string;
                     /**
                      * @description Lifecycle: draft, confirmed or cancelled (moves only through the model's actions)
                      * @enum {string}
