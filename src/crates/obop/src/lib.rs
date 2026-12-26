@@ -201,6 +201,10 @@ pub fn run(build: Build) -> ExitCode {
     let (oas_from, args) = take_opt(&args, "--from");
     let (oas_documents, args) = take_opt(&args, "--documents");
     let (oas_types, args) = take_opt(&args, "--account-types");
+    // A forgotten list must never turn `--only` into a full import, so that the flag is there is
+    // kept apart from its value.
+    let only_flags = args.iter().filter(|a| **a == "--only").count();
+    let (oas_only, args) = take_opt(&args, "--only");
     let (tl_vehicle, args) = take_opt(&args, "--vehicle");
     let (tl_since, args) = take_opt(&args, "--since");
     let (sie_year, args) = take_opt(&args, "--year");
@@ -266,6 +270,12 @@ pub fn run(build: Build) -> ExitCode {
             .unwrap_or_else(|| "/admin".into()),
         build,
     };
+    // Here `--only` belongs to `import oas` alone (`platform upgrade-instances` has one of its own
+    // and is handled above).
+    if only_flags > 0 && !matches!(args.as_slice(), ["import", "oas"]) {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
     let result = match args.as_slice() {
         [] | ["--version"] => {
             // The commit is set by build.rs (the environment, else git, else "unknown").
@@ -406,6 +416,9 @@ pub fn run(build: Build) -> ExitCode {
         ["site", "show"] => site_show(&opts),
         ["site", "set", key, value] => site_set(&opts, key, value),
         ["import", "oas"] => match oas_from {
+            Some(_) if only_flags > 1 => Err(fail(
+                "usage: --only is given once, with its list: --only invoices,drafts",
+            )),
             Some(from) => import_oas::run_cli(
                 &opts,
                 &import_oas::Args {
@@ -417,10 +430,11 @@ pub fn run(build: Build) -> ExitCode {
                     allow_broken_chain: has("--allow-broken-chain"),
                     default_account_types: has("--default-account-types"),
                     account_types: oas_types,
+                    only: (only_flags > 0).then(|| oas_only.unwrap_or_default()),
                 },
             ),
             None => Err(fail(
-                "usage: obop import oas --from OAS.db [--documents DIR] [--dry-run] [--post] [--drafts]",
+                "usage: obop import oas --from OAS.db [--documents DIR] [--dry-run] [--post] [--drafts] [--only invoices,drafts]",
             )),
         },
         ["import", "timeline", file] => import_timeline::run_cli(

@@ -258,7 +258,7 @@ pub const USAGE: &str = "usage: obop <command>
   site seed                                     fill an empty instance with an invented demo shop and blog
   site set KEY VALUE | site show                set or list the site settings (title, accent, default_lang ...)
   mcp [--token TOKEN]                           MCP server on stdio (token or OBOP_TOKEN)
-  import oas --from OAS.db [--documents DIR] [--dry-run] [--post] [--drafts]
+  import oas --from OAS.db [--documents DIR] [--dry-run] [--post] [--drafts] [--only LIST]
       [--default-account-types | --account-types FILE] [--allow-broken-chain] [--db URL] [--token TOKEN]
                                                 import an open-accounting-sweden SQLite file (docs/spec/accounting-se.md 5): company,
                                                 accounts, vouchers with entries (drafts, original series and number in `reference`),
@@ -266,8 +266,11 @@ pub const USAGE: &str = "usage: obop <command>
                                                 issued invoices under their own numbers and runs the real post action as you
                                                 (needs accounting.approver; an agent is refused) in OAS order and checks the trial
                                                 balance against OAS. --drafts carries the unapproved ledger drafts as draft entries of
-                                                journal OASDRAFT, never posted. --dry-run lists what would happen and every skipped table; a
-                                                re-run only adds what is missing. CLI-only operator command
+                                                journal OASDRAFT, never posted. --only invoices,drafts writes just these into an instance
+                                                that has the books already (imported another way, as with `sie import`): accounts are matched
+                                                by code and no voucher, account, company, project, time or document is written; invoices need
+                                                --post and get no link to a voucher. --dry-run lists what would happen and every skipped
+                                                table; a re-run only adds what is missing. CLI-only operator command
   sie export --year YYYY [--out FILE] [--db URL] [--token TOKEN]
                                                 write a SIE 4 file (CP437) of the posted moves of the fiscal year that starts in
                                                 YYYY (calendar year if there is none), with the company of accounting_se_company

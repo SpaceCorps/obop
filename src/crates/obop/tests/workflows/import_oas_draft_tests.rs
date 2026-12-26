@@ -13,7 +13,7 @@ type Rec = (String, serde_json::Map<String, J>);
 
 /// The sample file with the full OAS draft tables and three unapproved drafts: of invoice F2, of
 /// a bank fee, and of credit note K2 for invoice F3, whose own draft OAS had rejected.
-fn draft_fix() -> Fix {
+pub(crate) fn draft_fix() -> Fix {
     let f = fix();
     let c = Connection::open(&f.oas).unwrap();
     c.execute_batch(
@@ -45,7 +45,7 @@ fn draft_fix() -> Fix {
 }
 
 /// What OAS `approve` does: the draft becomes the next voucher of series A, and is deleted.
-fn approve(f: &Fix, draft: i64) {
+pub(crate) fn approve(f: &Fix, draft: i64) {
     let c = Connection::open(&f.oas).unwrap();
     let (date, description, counterparty): (String, String, String) = c
         .query_row(

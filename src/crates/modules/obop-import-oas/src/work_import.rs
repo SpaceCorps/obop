@@ -12,7 +12,7 @@
 //!   billed, wait and the report says so.
 
 use crate::work::{Entry, Invoice, Project, QUANTITY_SCALE, Work};
-use crate::{Ctx, Oas, Options, Report, Row, drafts, nonempty, obj};
+use crate::{Ctx, Oas, Only, Options, Report, Row, drafts, nonempty, obj};
 use obop_commands::ModuleInfo;
 use obop_storage::{Fields, Op};
 use obop_values::Instant;
@@ -28,7 +28,7 @@ pub const ORIGINAL_MODEL: &str = "oas_invoice_original";
 const MAX_MINUTES: i64 = 1440;
 
 pub(crate) struct Have {
-    invoicing: bool,
+    pub(crate) invoicing: bool,
     time: bool,
     /// `projects_project` has a `description`.
     description: bool,
@@ -65,9 +65,12 @@ pub(crate) struct Plan<'a> {
     time: Vec<Timed<'a>>,
     /// Entries of invoices that are not imported (yet): held back, or they could be billed twice.
     waiting: usize,
-    invoices: Vec<&'a Invoice>,
+    /// The issued invoices of the file.
+    pub(crate) invoices: Vec<&'a Invoice>,
     /// The voucher of each invoice (invoice id, voucher id).
-    vouchers: HashMap<i64, i64>,
+    pub(crate) vouchers: HashMap<i64, i64>,
+    /// `--only` takes no projects and no time, so the report of the check says nothing of it.
+    time_left_out: bool,
 }
 
 /// Rounded to whole minutes, half up.
@@ -253,11 +256,12 @@ pub(crate) fn plan<'a>(
         waiting: 0,
         invoices: vec![],
         vouchers: HashMap::new(),
+        time_left_out: opts.only.is_some(),
     };
-    if have.invoicing {
+    if have.invoicing && opts.only.is_none_or(Only::invoices) {
         plan_invoices(cx, oas, work, opts, &mut out, problems, notes);
     }
-    if have.time {
+    if have.time && opts.only.is_none() {
         plan_time(cx, work, have, opts, &mut out, problems, notes);
     }
     out
@@ -364,8 +368,13 @@ fn plan_invoices<'a>(
         out.invoices.push(i);
     }
     if !unbooked.is_empty() {
+        let check = if opts.only.is_some() {
+            ". Before booking one in obop, check that the books do not hold its sale already"
+        } else {
+            ""
+        };
         notes.push(format!(
-            "{} issued invoice(s) have no voucher in the file (the OAS ledger draft was not approved, or its text was changed), so they are imported without a journal entry: {}",
+            "{} issued invoice(s) have no voucher in the file (the OAS ledger draft was not approved, or its text was changed), so they are imported without a journal entry: {}{check}",
             unbooked.len(),
             unbooked.join(", ")
         ));
@@ -599,7 +608,7 @@ pub(crate) fn dry_rows(
             }
         }
     };
-    if !work.projects.is_empty() || !work.entries.is_empty() {
+    if opts.only.is_none() && (!work.projects.is_empty() || !work.entries.is_empty()) {
         let mut p = row("project", "projects_project");
         let mut t = row("activity", "projects_task");
         let mut e = row("time_entry", "timesheets_entry");
@@ -633,7 +642,7 @@ pub(crate) fn dry_rows(
         }
         rep.rows.extend([p, t, e]);
     }
-    if !work.invoices.is_empty() {
+    if !work.invoices.is_empty() && opts.only.is_none_or(Only::invoices) {
         let mut r = row("invoice+line", "invoice(+_line)");
         if !have.invoicing {
             r.note = "invoicing not installed: skipped".into();
@@ -670,7 +679,7 @@ pub(crate) fn run(
     opts: &Options,
     rep: &mut Report,
 ) -> Result<(), String> {
-    if !work.invoices.is_empty() {
+    if !work.invoices.is_empty() && opts.only.is_none_or(Only::invoices) {
         let mut r = row("invoice+line", "invoice(+_line)");
         if !have.invoicing {
             r.note = "invoicing not installed: skipped".into();
@@ -680,6 +689,9 @@ pub(crate) fn run(
             waiting_note(cx, pl, &mut r);
         }
         rep.rows.push(r);
+    }
+    if opts.only.is_some() {
+        return Ok(());
     }
     if have.time {
         let finish = projects(cx, pl, have, rep)?;
@@ -1027,12 +1039,10 @@ fn invoices(cx: &mut Ctx<'_>, pl: &Plan<'_>, r: &mut Row) -> Result<(), String> 
 
 /// The imported move of an invoice: its voucher's, else the draft entry of its ledger draft.
 fn move_of(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice) -> Option<String> {
-    let voucher = pl
-        .vouchers
-        .get(&i.id)
-        .and_then(|v| cx.done("voucher", &v.to_string()));
-    if let Some((id, _)) = voucher {
-        return Some(id.clone());
+    // An invoice with a voucher is booked there. A full run imports the voucher first; with
+    // `--only` it may not be imported, and the invoice then gets no link at all.
+    if let Some(v) = pl.vouchers.get(&i.id) {
+        return cx.done("voucher", &v.to_string()).map(|(id, _)| id.clone());
     }
     let (id, _) = cx.done(drafts::TABLE, &i.ledger_draft?.to_string())?;
     matches!(
@@ -1205,13 +1215,20 @@ pub(crate) fn verify(cx: &Ctx<'_>, pl: &Plan<'_>) -> Result<Option<String>, Stri
         return Ok(None);
     }
     let totals: Vec<String> = totals.iter().map(|(c, n)| format!("{n} {c}")).collect();
-    Ok(Some(format!(
-        "{count} invoice(s) equal OAS (net {} in minor units); {entries} time entr{} equal OAS ({total} minutes)",
+    let mut line = format!(
+        "{count} invoice(s) equal OAS (net {} in minor units)",
         if totals.is_empty() {
             "0".into()
         } else {
             totals.join(", ")
-        },
-        if entries == 1 { "y" } else { "ies" }
-    )))
+        }
+    );
+    if !pl.time_left_out {
+        let _ = write!(
+            line,
+            "; {entries} time entr{} equal OAS ({total} minutes)",
+            if entries == 1 { "y" } else { "ies" }
+        );
+    }
+    Ok(Some(line))
 }

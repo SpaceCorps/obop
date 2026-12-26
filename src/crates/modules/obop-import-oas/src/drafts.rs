@@ -3,10 +3,10 @@
 //! later, its voucher takes over the entry, so that nothing is booked twice. That part, and the
 //! checks, also run without `--drafts` for what an earlier run carried.
 
-use crate::source::{self, Draft, Line};
+use crate::source::{self, Draft, Line, Voucher};
 use crate::work::Work;
 use crate::{Ctx, Oas, Options, Row, existing, work_import};
-use serde_json::Value as J;
+use serde_json::{Value as J, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write as _;
 
@@ -25,6 +25,21 @@ pub(crate) fn reference(id: i64) -> String {
 /// Whether an entry still has the reference the importer gave it as a draft.
 pub(crate) fn is_reference(text: &str) -> bool {
     text.starts_with(REFERENCE)
+}
+
+/// The journal the drafts are carried into, when it has to be made.
+pub(crate) fn journal_fields() -> J {
+    json!({"name": JOURNAL_NAME, "code": JOURNAL_CODE, "kind": "general", "currency": crate::LEDGER_CURRENCY, "active": true})
+}
+
+/// The entry of one new draft in journal `journal`, as a row of `bulk_create`.
+pub(crate) fn move_item(pl: &Plan<'_>, d: &Draft, journal: &str) -> (String, String, J) {
+    (
+        d.id.to_string(),
+        d.hash.clone(),
+        json!({"journal_id": journal, "date": d.event_date,
+               "reference": reference(d.id), "narration": pl.narration(d)}),
+    )
 }
 
 /// What a run does about drafts.
@@ -119,6 +134,48 @@ fn state(cx: &Ctx<'_>, entry: &str) -> String {
     cx.text("accounting_move", entry, "state")
 }
 
+/// What to do about a carried draft that OAS has approved, in a run that writes no voucher.
+fn approved_elsewhere(
+    cx: &Ctx<'_>,
+    v: &Voucher,
+    draft: i64,
+    entry: &str,
+    taken: &HashSet<(String, String)>,
+) -> String {
+    let (name, voucher) = (reference(draft), v.reference());
+    let posted = state(cx, entry) == "posted";
+    let journal = cx
+        .done("journal", &v.series)
+        .map(|x| x.0.clone())
+        .or_else(|| {
+            existing(cx.app, "accounting_journal", "code")
+                .get(&v.series)
+                .cloned()
+        });
+    let advice = if cx.ledger.keys().any(|(table, _)| table == "voucher") {
+        format!("run once without --only, which gives the entry {name} to the voucher")
+    } else if journal.is_some_and(|j| taken.contains(&(j, voucher.clone()))) {
+        if posted {
+            format!(
+                "the entry {name} and the voucher {voucher} are both in the books: reverse one of the two"
+            )
+        } else {
+            format!(
+                "obop has voucher {voucher} already: cancel the entry {name}, posting it would book it twice"
+            )
+        }
+    } else if posted {
+        format!(
+            "the entry {name} is posted and stands for it: do not import voucher {voucher} on top of it"
+        )
+    } else {
+        format!(
+            "obop has no voucher {voucher}: import it with the books, then cancel the entry {name}"
+        )
+    };
+    format!("OAS draft {draft} was approved in OAS as voucher {voucher}; {advice}")
+}
+
 /// `(OAS draft id, entry, content hash)` of every carried draft, by id.
 fn carried(cx: &Ctx<'_>) -> Vec<(i64, String, String)> {
     let mut out: Vec<_> = cx
@@ -177,6 +234,12 @@ pub(crate) fn plan<'a>(
             }) else {
                 continue;
             };
+            // `--only` writes no voucher, so it takes nothing over.
+            if opts.only.is_some() {
+                notes.push(approved_elsewhere(cx, v, *id, entry, taken));
+                vouched.insert(entry.clone());
+                continue;
+            }
             if entries
                 .get(entry)
                 .is_some_and(|s| *s != Sums::of_file(&v.lines))
