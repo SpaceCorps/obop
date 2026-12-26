@@ -912,3 +912,18 @@ fn br_co_15_in_cii_warns_when_the_vat_was_not_added() {
     let cii = with_vat_totals(S01, "1000.004", Some("0.00"), "1000.004");
     assert_eq!(rule(&cii, "BR-CO-15"), vec![]);
 }
+
+// ---- the list of rules --------------------------------------------------------------------------
+
+/// The list a user sees comes from the table that validate() runs, so a new rule is in it. That a
+/// check reports only rules it lists is asserted in validate() itself, in every test here.
+#[test]
+fn rules_lists_every_rule_once_in_the_order_they_run() {
+    let rules: Vec<_> = rules().collect();
+    assert_eq!(rules.first(), Some(&"BR-CO-10"));
+    assert!(rules.contains(&"BR-CO-25"), "{rules:?}");
+    let mut once = rules.clone();
+    once.sort_unstable();
+    once.dedup();
+    assert_eq!(once.len(), rules.len(), "{rules:?}");
+}

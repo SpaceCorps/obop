@@ -7,10 +7,8 @@
 //! XML itself (schema, code lists) and the duplicate check are separate steps
 //! (singhabhiav-21/obop#7).
 //!
-//! Rules checked so far: BR-CO-10, BR-CO-13, BR-CO-15, BR-CO-16, BR-CO-25, and for a UBL
-//! file of the XRechnung extension BR-DEX-09 (in place of BR-CO-16), BR-DEX-11, BR-DEX-13,
-//! BR-DEX-14. BR-DEX-10 and BR-DEX-12 need the identifier and description of a third-party payment,
-//! which are not read yet.
+//! [`rules`] lists the rules checked so far. BR-DEX-10 and BR-DEX-12 (XRechnung extension) need
+//! the identifier and description of a third-party payment, which are not read yet.
 //!
 //! A rule that compares an amount of the invoice with a sum rounds the sum to two decimals
 //! first and leaves the amount given as it is, like CEN's validation artefacts
@@ -75,15 +73,41 @@ impl fmt::Display for Finding {
     }
 }
 
+/// One check: it adds a finding for each rule of its own that the invoice breaks.
+type Check = fn(&EInvoice, &mut Vec<Finding>);
+
+/// Every check with the rules it can report, in the order they run. A new rule is added here and
+/// nowhere else: [`validate`] runs this table and [`rules`] lists it.
+const CHECKS: &[(&[&str], Check)] = &[
+    (&["BR-CO-10"], br_co_10),
+    (&["BR-CO-13"], br_co_13),
+    (&["BR-CO-15"], br_co_15),
+    (&["BR-CO-16", "BR-DEX-09"], amount_due),
+    (
+        &["BR-DEX-11", "BR-DEX-13", "BR-DEX-14"],
+        third_party_payments,
+    ),
+    (&["BR-CO-25"], br_co_25),
+];
+
+/// The rules that [`validate`] checks, in the order they run. BR-DEX rules apply only to a UBL
+/// file of the XRechnung extension. The list grows with each rule added; a rule that is not in it
+/// is not checked.
+pub fn rules() -> impl Iterator<Item = &'static str> {
+    CHECKS.iter().flat_map(|(rules, _)| rules.iter().copied())
+}
+
 /// Every rule `invoice` breaks, in the order of the rules; empty when it breaks none.
 pub fn validate(invoice: &EInvoice) -> Vec<Finding> {
     let mut out = Vec::new();
-    br_co_10(invoice, &mut out);
-    br_co_13(invoice, &mut out);
-    br_co_15(invoice, &mut out);
-    amount_due(invoice, &mut out);
-    third_party_payments(invoice, &mut out);
-    br_co_25(invoice, &mut out);
+    for (rules, check) in CHECKS {
+        let before = out.len();
+        check(invoice, &mut out);
+        debug_assert!(
+            out[before..].iter().all(|f| rules.contains(&f.rule)),
+            "a check reported a rule that CHECKS does not list for it"
+        );
+    }
     out
 }
 
