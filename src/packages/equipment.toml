@@ -2,7 +2,7 @@
 id = "equipment"
 version = "0.1.0"
 name = "Equipment"
-description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat. Needs the Human Resources package."
+description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat and what the seats cost per month. Needs the Human Resources package."
 author = "SpaceCorps"
 summary = "Company devices, who holds them, and their categories."
 license = "Apache-2.0"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost; a history of every handover; receipts that add items with their prices, a log of every price set or corrected; software tools and who has a seat."
+changelog = "0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost; a history of every handover; receipts that add items with their prices, a log of every price set or corrected; software tools with their seats and what they cost per month."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -1024,18 +1024,18 @@ write_group = "equipment.manager"
   kind = "datetime"
   readonly = true
 
-# A tool the company pays for. The seats under it say who uses it.
+# A tool the company pays for. The seats under it say who uses it; every cost is shown per month.
 [[model]]
 name = "equipment_software_tool"
-description = "Software the company pays for: how many seats are paid for and who uses them"
+description = "Software the company pays for: the price for all its seats, how many are paid for and how many are used"
 read_group = "equipment.user"
 write_group = "equipment.manager"
 
   [model.ui]
   title = "{name}"
-  subtitle = "{vendor_id}"
-  list = ["name", "vendor_id", "used_seats", "seats", "free_seats", "state"]
-  quick_create = ["name", "category_id", "seats"]
+  subtitle = "{price_warning} | {vendor_id}"
+  list = ["name", "price_warning", "used_seats", "seats", "unused_cost", "state", "vendor_id", "monthly_cost"]
+  quick_create = ["name", "category_id", "total_price", "seats"]
   order = "name asc"
   default_view = "list"
   menu = "main"
@@ -1049,6 +1049,10 @@ write_group = "equipment.manager"
   label = "Seats"
   fields = ["seats", "used_seats", "free_seats"]
 
+  [[model.ui.section]]
+  label = "Price"
+  fields = ["total_price", "currency", "billing", "price_warning", "price_difference", "used_cost", "seat_price", "unused_cost", "monthly_cost"]
+
   [[model.child]]
   model = "equipment_software_seat"
   via = "tool_id"
@@ -1061,6 +1065,10 @@ write_group = "equipment.manager"
   [[model.ui.filter]]
   label = "Unused seats"
   where = "state = active && free_seats > 0"
+
+  [[model.ui.filter]]
+  label = "Prices do not match"
+  where = "price_difference != 0"
 
   [[model.field]]
   name = "name"
@@ -1086,6 +1094,37 @@ write_group = "equipment.manager"
   to = "party"
 
   [[model.field]]
+  name = "total_price"
+  description = "The price for all seats together before VAT, each time it is billed"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  required = true
+  min = 0
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the prices, for example EUR or SEK"
+  class = "none"
+  group = "equipment.manager"
+  required = true
+  min_length = 1
+  default = "$instance.currency"
+
+  [[model.field]]
+  name = "billing"
+  description = "How often the price is billed: monthly, yearly"
+  class = "internal"
+  kind = "select"
+  group = "equipment.manager"
+  options = ["monthly", "yearly"]
+  default = "monthly"
+
+  [[model.field]]
   name = "seats"
   description = "How many seats are paid for, used or not"
   class = "internal"
@@ -1109,6 +1148,72 @@ write_group = "equipment.manager"
   group = "equipment.manager"
   computed = "seats - count(equipment_software_seat where is_set(open_seat))"
 
+  # A seat without a price of its own follows the tool: it counts at the price of a seat.
+  [[model.field]]
+  name = "used_cost"
+  description = "What the seats in use cost per month"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'sum(equipment_software_seat.own_price where is_set(open_seat)) + count(equipment_software_seat where is_set(open_seat) && !is_set(own_price)) * seat_price'
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  # Up to one cent for each seat is rounding, not a difference.
+  [[model.field]]
+  name = "price_difference"
+  description = "How far the seats, used and unused, are above the monthly cost of the tool; below zero when they are under it"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'if(paying && (used_cost + unused_cost - monthly_cost > seats || monthly_cost - used_cost - unused_cost > seats), used_cost + unused_cost - monthly_cost, 0)'
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "price_warning"
+  description = "Says so when the prices of the seats do not add up to the price of the tool"
+  class = "financial"
+  group = "equipment.manager"
+  computed = 'if(price_difference > 0, "⚠ Seats exceed the total", if(price_difference < 0, "⚠ Seats below the total", ""))'
+
+  [[model.field]]
+  name = "seat_price"
+  description = "What one seat costs per month: the price over all seats, used or not. A seat follows it unless a manager sets a price for the person"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'total_price / (seats * if(billing == "yearly", 12, 1))'
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "unused_cost"
+  description = "What the seats nobody has cost per month"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'if(paying && free_seats > 0, free_seats * seat_price, 0)'
+
+    [model.field.ui]
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "monthly_cost"
+  description = "What the tool costs per month, all seats together"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = 'if(paying, total_price / if(billing == "yearly", 12, 1), 0)'
+
+    [model.field.ui]
+    currency_from = "currency"
+
   # Give a seat asks for it, writes it on the seat and then empties it.
   [[model.field]]
   name = "employee_id"
@@ -1119,6 +1224,19 @@ write_group = "equipment.manager"
   to = "hr_employee"
   group = "equipment.manager"
   ref_filter = "state != offboarded"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # The state again, for managers only: a cost may read only what the people who see it may read.
+  [[model.field]]
+  name = "paying"
+  description = "Whether the tool is paid for now; written by Cancel and Reopen"
+  class = "none"
+  kind = "bool"
+  group = "equipment.manager"
+  default = true
   readonly = true
 
     [model.field.ui]
@@ -1137,18 +1255,18 @@ write_group = "equipment.manager"
   # Without a `from`, so that it stays available: it leads where the tool already is.
   [[model.action]]
   name = "give_seat"
-  description = "Give one employee a seat from today"
+  description = "Give one employee a seat from today; it follows the price of the tool"
   field = "state"
   to = "active"
   assert = [
-    { expr = "state == \"active\"", message = "The tool is cancelled: reopen it first." },
+    { expr = "paying", message = "The tool is cancelled: reopen it first." },
     { expr = "free_seats > 0", message = "Every seat that is paid for is used: end a seat, or raise the number of seats." },
   ]
 
     [model.action.ui]
     primary = true
     needs = ["employee_id"]
-    confirm = "The seat starts today."
+    confirm = "The seat starts today and follows the price of the tool. Set a price on the seat if this person's costs more or less."
     done = "The seat is given"
 
     [[model.action.effect]]
@@ -1172,6 +1290,10 @@ write_group = "equipment.manager"
     confirm = "Cancel this tool? Its past seats are kept. This does not cancel it with the vendor."
     done = "The tool is cancelled"
 
+    [[model.action.effect]]
+    kind = "set"
+    set = { paying = false }
+
   [[model.action]]
   name = "reopen"
   description = "Pay for a cancelled tool again"
@@ -1182,24 +1304,28 @@ write_group = "equipment.manager"
     [model.action.ui]
     done = "The tool is active again"
 
+    [[model.action.effect]]
+    kind = "set"
+    set = { paying = true }
+
 # One person's seat in a tool, made by Give a seat. An ended seat stays as it was.
 [[model]]
 name = "equipment_software_seat"
-description = "One employee's seat in a tool, from when to when"
+description = "One employee's seat in a tool: what it costs per month, and from when to when"
 read_group = "equipment.user"
 write_group = "equipment.manager"
 
   [model.ui]
   title = "{employee_id}"
   subtitle = "{tool_id}"
-  list = ["employee_id", "tool_id", "started_on", "ended_on", "state"]
+  list = ["employee_id", "tool_id", "price_source", "own_price", "started_on", "ended_on", "state"]
   order = "started_on desc"
   default_view = "list"
   menu = "reporting"
 
   [[model.ui.section]]
   label = "Seat"
-  fields = ["employee_id", "tool_id"]
+  fields = ["employee_id", "tool_id", "price_source", "own_price"]
 
   [[model.ui.section]]
   label = "Dates"
@@ -1236,6 +1362,24 @@ write_group = "equipment.manager"
   readonly = true
 
   [[model.field]]
+  name = "own_price"
+  description = "What this person's seat costs per month, when it differs. Empty: the seat follows the price of the tool"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  min = 0
+
+    [model.field.ui]
+    currency_from = "tool_id.currency"
+
+  [[model.field]]
+  name = "price_source"
+  description = "Whether the seat follows the price of the tool or has a price set by a manager"
+  class = "financial"
+  group = "equipment.manager"
+  computed = 'if(is_set(own_price), "Own price", "Follows the tool")'
+
+  [[model.field]]
   name = "started_on"
   description = "The day the seat was given"
   class = "internal"
@@ -1251,6 +1395,7 @@ write_group = "equipment.manager"
   readonly = true
 
   # Emptied when the seat ends, so that a person has one open seat in a tool and may get another later.
+  # The costs of the tool count the seats where it is set.
   [[model.field]]
   name = "open_seat"
   description = "Set while the seat is open"
