@@ -127,10 +127,12 @@ impl Invoice {
             .map_err(|_| "the VAT overflows".into())
     }
 
-    /// The name on the invoice, when a snapshot of the customer was saved.
-    pub fn customer_name(&self) -> Option<String> {
+    /// A detail of the customer as printed (`name`, `vat_number`), when a snapshot of the
+    /// customer was saved and holds one.
+    pub fn printed(&self, field: &str) -> Option<String> {
         let v: serde_json::Value = serde_json::from_str(&self.snapshot).ok()?;
-        Some(v.get("name")?.as_str()?.to_string())
+        let text = v.get(field)?.as_str()?;
+        (!text.is_empty()).then(|| text.to_string())
     }
 
     /// Everything that is fixed once the invoice is issued.

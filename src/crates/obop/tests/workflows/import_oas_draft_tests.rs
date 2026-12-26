@@ -392,6 +392,8 @@ fn the_invoice_link_leaves_a_cancelled_or_reversed_draft_entry_for_the_voucher()
 #[test]
 fn a_draft_of_a_sale_that_obop_booked_already_gets_a_warning() {
     let f = draft_fix();
+    // The invoices are in kronor, and obop books only the currency of its books (D122).
+    f.app.dispatcher.set_currency("SEK").unwrap();
     let post = Options {
         post: true,
         ..opts(&f.docs)
@@ -483,26 +485,23 @@ fn the_report_says_when_invoices_are_in_another_currency_than_the_instance() {
         dry_run: true,
         ..opts(&f.docs)
     };
-    let note = || ok(import(f.destination(), &admin(), &f.oas, &dry)).to_string();
-    let text = note();
+    let note = |f: &Fix| ok(import(f.destination(), &admin(), &f.oas, &dry)).to_string();
+    let text = note(&f);
     assert!(
-        text.contains("invoices in SEK; on this instance the currency set in Customize is EUR and OBOP_CURRENCY is EUR"),
+        text.contains("amounts in SEK, and the books of this instance are kept in EUR"),
         "{text}"
     );
-    // The server default alone does not change what the web app shows.
+    assert!(text.contains("set the currency to SEK before"), "{text}");
+    // Either way of setting the currency of the books will do (D95).
     f.app.dispatcher.set_currency("SEK").unwrap();
-    let text = note();
-    assert!(
-        text.contains("the currency set in Customize is EUR and OBOP_CURRENCY is SEK"),
-        "{text}"
-    );
+    assert!(!note(&f).contains("amounts in"), "{}", note(&f));
+    let chosen = fix();
     call(
-        &f,
+        &chosen,
         "setting.update",
         json!({"id": "instance", "value": "{\"currency\":\"SEK\"}"}),
     );
-    let text = note();
-    assert!(!text.contains("invoices in SEK"), "{text}");
+    assert!(!note(&chosen).contains("amounts in"), "{}", note(&chosen));
 }
 
 /// The sample file with a fixed-price project, and projects and timesheets installed from

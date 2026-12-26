@@ -63,7 +63,7 @@ The check compares per account debit and credit totals with the totals OAS compu
 <figcaption>Screenshot of the posted entries. We set the currency of the two imported journals to SEK before taking it.</figcaption>
 </figure>
 
-A note from our test: the imported journals had no currency. The list showed euro signs even though the instance was started with `OBOP_CURRENCY=SEK`. Setting the currency on each journal fixed the display. No amounts were converted.
+A note from our test: the journals we imported had no currency, so the list showed euro signs. The importer now sets SEK on the journals it creates. Keep the books of the instance in SEK too, with `OBOP_CURRENCY=SEK` or the currency in Customize: no amounts are converted, and obop refuses to book an invoice or match a bank transaction in another currency than that of the books. The report warns you when the two differ.
 
 ## Is the OAS hash chain kept?
 
@@ -77,7 +77,9 @@ Yes. Every record the importer makes has an entry in a shared import map, so a s
 
 Projects become obop projects, active or done, with the customer matched by name. An obop time entry belongs to a task, so each project gets one task for each activity that has time on it. Time is stored in whole minutes on the local day it started, with you as the worker. Running and deleted entries are not imported and are counted in the report. An entry longer than 1440 minutes stops the run. Time that was not invoiced arrives as a draft, to be submitted and approved like any other.
 
-Issued invoices and credit notes keep their OAS numbers, such as F12 and K7. They do not go through the normal `invoice.post` action, which would give them new numbers and book them a second time. The importer creates each draft and then closes it in one batch, only with `--post` and only if you hold `invoicing.manager`. Without that, invoices and the time they billed wait, and the report says so. A line with a fractional quantity becomes one unit at the line amount, with the original figures in its text. VAT rate, amounts, service date and notes, which an obop invoice has no field for, are kept in a separate record that has no page or command yet.
+Issued invoices and credit notes keep their OAS numbers, such as F12 and K7. They do not go through the normal `invoice.post` action, which would give them new numbers and book them a second time. The importer creates each draft and then closes it in one batch, only with `--post` and only if you hold `invoicing.manager`. Without that, invoices and the time they billed wait, and the report says so. A line with a fractional quantity becomes one unit at the line amount, with the original figures in its text. A posted invoice carries the customer's name and VAT number as OAS printed them, and a credit note names the invoice it credits. VAT rate, amounts, service date, notes and the printed address, which an obop invoice has no field for, are kept in a separate record that has no page or command yet.
+
+OAS does not record which invoice a payment was for. An invoice that was paid long ago therefore still lists as open in obop, and bank matching offers it, so do not book a payment again that an imported voucher already books.
 
 Afterwards the importer compares the number, state and net amount of every invoice, and the minutes and billing link of every time entry, with the file. A difference fails the run.
 
@@ -88,10 +90,10 @@ The report always lists it with row counts:
 - Employees and payroll.
 - Bank transactions and matches.
 - VAT configuration, which an approver enters and verifies in `accounting_se`.
-- Unapproved drafts, so approve them in OAS first.
+- Unapproved drafts, unless you add `--drafts`. They then arrive as draft entries in a journal of their own, which the importer never posts.
 - The audit log, user accounts and tokens.
 
-Correcting vouchers come in as ordinary entries with a note, not as reversal pairs. Customer organisation numbers and addresses go into notes, because the contact record has no fields for them. Invoices keep their OAS number and are posted only with `--post`. A closed fiscal year is not opened by the importer, and that case is untested. Rules on archiving and moving books between systems are unverified, so keep the OAS file and printed invoices as your originals. Read [what protects the books](/blog/books-protected-by-the-database/) and [backups and restore](/blog/backups-restore-and-migrations/) before you touch real data.
+Correcting vouchers come in as ordinary entries with a note, not as reversal pairs. A customer is matched to an existing contact only when exactly one contact and one OAS customer have exactly that name, and that contact is not changed. For the customers it creates, organisation numbers and addresses go into notes, because the contact record has no fields for them. Invoices keep their OAS number and are posted only with `--post`. A closed fiscal year is not opened by the importer, and that case is untested. Rules on archiving and moving books between systems are unverified, so keep the OAS file and printed invoices as your originals. Read [what protects the books](/blog/books-protected-by-the-database/) and [backups and restore](/blog/backups-restore-and-migrations/) before you touch real data.
 
 A short refresher on the check the importer makes is [The TRIAL BALANCE Explained by Accounting Stuff](https://www.youtube.com/watch?v=3_PfoTzSCQE). The file itself is a plain [SQLite](https://sqlite.org/fileformat2.html) database, opened read only.
 

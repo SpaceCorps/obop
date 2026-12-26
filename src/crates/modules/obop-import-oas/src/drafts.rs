@@ -182,7 +182,7 @@ pub(crate) fn plan<'a>(
                 .is_some_and(|s| *s != Sums::of_file(&v.lines))
             {
                 problems.push(format!(
-                    "{} is the approval of the carried draft {}, but the lines of that entry were changed in obop: restore them, or cancel the entry (reverse it if it is posted), and run again",
+                    "{} is the approval of the carried draft {}, but the lines of that entry were changed in obop: restore them, or cancel the entry (if it is posted, reverse it and post the opposite entry), and run again",
                     v.reference(),
                     reference(*id)
                 ));

@@ -7,9 +7,11 @@
 //! - *Issued invoices* keep their legal number. `invoice.post` would give each one a new number of
 //!   obop's own series and book it a second time, so an invoice is created as a draft through the
 //!   commands and then closed here, in one batch: posted, its OAS number, the link to its imported
-//!   voucher, the credit link and the original as OAS held it ([`ORIGINAL_MODEL`]). That is a
-//!   posting, so it happens only with `--post`; without it the invoices, and the time they
-//!   billed, wait and the report says so.
+//!   voucher, the credit link and the original as OAS held it ([`ORIGINAL_MODEL`]). Because
+//!   `invoice.post` is not run, the batch also sets what it and `invoice_credit.create` would have
+//!   kept on the invoice (D122): the customer's name and VAT number as OAS printed them, and
+//!   `credit_of`. That is a posting, so it happens only with `--post`; without it the invoices,
+//!   and the time they billed, wait and the report says so.
 
 use crate::work::{Entry, Invoice, Project, QUANTITY_SCALE, Work};
 use crate::{Ctx, Oas, Options, Report, Row, drafts, nonempty, obj};
@@ -21,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 /// The invoice as OAS held it, for what `invoice` has no field for (VAT rate and amounts,
-/// service date, notes, units, the customer as printed). The id is the obop invoice's.
+/// service date, notes, units, the printed address of the customer). The id is the obop invoice's.
 pub const ORIGINAL_MODEL: &str = "oas_invoice_original";
 
 /// The longest day `timesheets_entry.minutes` takes.
@@ -32,19 +34,24 @@ pub(crate) struct Have {
     time: bool,
     /// `projects_project` has a `description`.
     description: bool,
+    /// A journal item can name the item it takes back (D123).
+    offsets: bool,
 }
 
 impl Have {
     pub fn of(models: &HashSet<String>, meta: &[ModuleInfo]) -> Self {
         let all = |ms: &[&str]| ms.iter().all(|m| models.contains(*m));
+        let has = |model: &str, field: &str| {
+            meta.iter()
+                .flat_map(|m| &m.models)
+                .filter(|m| m.name == model)
+                .any(|m| m.fields.iter().any(|f| f.name == field))
+        };
         Self {
             invoicing: all(&["invoice", "invoice_line"]),
             time: all(&["projects_project", "projects_task", "timesheets_entry"]),
-            description: meta
-                .iter()
-                .flat_map(|m| &m.models)
-                .filter(|m| m.name == "projects_project")
-                .any(|m| m.fields.iter().any(|f| f.name == "description")),
+            description: has("projects_project", "description"),
+            offsets: has("accounting_move_line", "credited_by_line_id"),
         }
     }
 }
@@ -68,6 +75,7 @@ pub(crate) struct Plan<'a> {
     invoices: Vec<&'a Invoice>,
     /// The voucher of each invoice (invoice id, voucher id).
     vouchers: HashMap<i64, i64>,
+    offsets: bool,
 }
 
 /// Rounded to whole minutes, half up.
@@ -131,7 +139,7 @@ fn voucher_of(oas: &Oas, i: &Invoice, customer: &str) -> Option<i64> {
     } else {
         "Faktura"
     };
-    let name = i.customer_name().unwrap_or_else(|| customer.to_string());
+    let name = i.printed("name").unwrap_or_else(|| customer.to_string());
     let want = format!("{kind} {} {name}", i.label());
     let gross = i.net().ok()?.checked_add(i.vat().ok()?)?.abs();
     let mut hits = oas.vouchers.iter().filter(|v| {
@@ -253,6 +261,7 @@ pub(crate) fn plan<'a>(
         waiting: 0,
         invoices: vec![],
         vouchers: HashMap::new(),
+        offsets: have.offsets,
     };
     if have.invoicing {
         plan_invoices(cx, oas, work, opts, &mut out, problems, notes);
@@ -385,8 +394,11 @@ fn plan_invoices<'a>(
     }
     if !out.invoices.is_empty() {
         notes.push(format!(
-            "invoices keep their OAS number; the VAT rate and amounts, service date, notes, units and the customer as printed have no field on an obop invoice and are kept in {ORIGINAL_MODEL}. Keep the OAS file or the printed invoices: they are the originals"
+            "invoices keep their OAS number and the customer's name and VAT number as printed; the VAT rate and amounts, service date, notes, units and the printed address have no field on an obop invoice and are kept in {ORIGINAL_MODEL}. Keep the OAS file or the printed invoices: they are the originals"
         ));
+        notes.push(
+            "OAS does not record which invoice a payment was for, so a paid invoice and its receivable item still list as open (Open items, Overdue) and bank matching offers it: do not book again a payment that an imported voucher books".into(),
+        );
         if opts.post && !cx.p.allows("invoicing.manager") {
             problems.push(
                 "--post also closes the imported invoices, which needs the invoicing.manager group"
@@ -870,16 +882,24 @@ fn time(cx: &mut Ctx<'_>, pl: &Plan<'_>, opts: &Options, rep: &mut Report) -> Re
             continue;
         }
         if !link.is_empty() {
-            // OAS frees the time of an invoice when its credit note is issued. A link to an
-            // invoice that was made in obop is not ours to change.
-            if !opts.post || !ours.contains(&link) {
+            // A link to an invoice that was cancelled or is gone bills nothing and is taken over
+            // (D122). Else: OAS frees the time of an invoice when its credit note is issued, and
+            // a link to an invoice that was made in obop is not ours to change.
+            let dead = !want.is_empty()
+                && matches!(
+                    cx.text("invoice", &link, "state").as_str(),
+                    "" | "cancelled"
+                );
+            if !dead && (!opts.post || !ours.contains(&link)) {
                 continue;
             }
             ops.push(Op::Delete {
                 model: "time_billing".into(),
                 id: eid.clone(),
             });
-            freed += 1;
+            if !dead {
+                freed += 1;
+            }
         }
         if !want.is_empty() {
             ops.push(Op::Insert {
@@ -1020,7 +1040,101 @@ fn invoices(cx: &mut Ctx<'_>, pl: &Plan<'_>, r: &mut Row) -> Result<(), String> 
     for i in &pl.invoices {
         if let Some((id, _)) = cx.done("invoice", &i.id.to_string()) {
             link_late_voucher(cx, pl, i, id)?;
+            // An earlier run closed it without them.
+            let patch = kept(cx, i, id)?;
+            if !patch.is_empty() && cx.text("invoice", id, "state") == "posted" {
+                cx.app.store.backend().apply(&[Op::Merge {
+                    model: "invoice".into(),
+                    id: id.clone(),
+                    patch,
+                }])?;
+            }
         }
+    }
+    if pl.offsets {
+        for i in &pl.invoices {
+            if let Some(o) = i.credits
+                && let Some((original, _)) = cx.done("invoice", &o.to_string())
+                && let Some((note, _)) = cx.done("invoice", &i.id.to_string())
+            {
+                offset_lines(cx, original, note)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What a posted invoice keeps on itself (D122), which `invoice.post` and `invoice_credit.create`
+/// set and the import does not run: the customer's name and VAT number as OAS saved them when it
+/// issued the invoice, and for a credit note the invoice it credits. Only what the record lacks.
+fn kept(cx: &Ctx<'_>, i: &Invoice, id: &str) -> Result<Fields, String> {
+    let mut out = Fields::new();
+    if cx.text("invoice", id, "customer_name").is_empty()
+        && let Some(name) = i.printed("name")
+    {
+        out.insert("customer_name".into(), J::from(name));
+        if let Some(vat) = i.printed("vat_number") {
+            out.insert("customer_tax_id".into(), J::from(vat));
+        }
+    }
+    if let Some(o) = i.credits
+        && cx.text("invoice", id, "credit_of").is_empty()
+    {
+        let (original, _) = cx
+            .done("invoice", &o.to_string())
+            .ok_or("the invoice it credits was not imported")?;
+        out.insert("credit_of".into(), J::from(original.as_str()));
+    }
+    Ok(out)
+}
+
+/// Mark the items of a credit note's entry as taking back those of the invoice it credits, as
+/// `invoice_credit.create` does (D123), so that neither side is listed as an open item.
+fn offset_lines(cx: &Ctx<'_>, original: &str, note: &str) -> Result<(), String> {
+    let backend = cx.app.store.backend();
+    // The standing entry of an invoice and its state.
+    let entry_of = |invoice: &str| -> Result<Option<(String, String)>, String> {
+        let link = backend.get("invoice_posting", invoice)?;
+        let entry = link.and_then(|l| Some(l.get("move_id")?.as_str()?.to_string()));
+        Ok(entry.and_then(|e| {
+            let state = cx.text("accounting_move", &e, "state");
+            matches!(state.as_str(), "draft" | "posted").then_some((e, state))
+        }))
+    };
+    let (Some((sale, _)), Some((back, state))) = (entry_of(original)?, entry_of(note)?) else {
+        return Ok(());
+    };
+    let items = |entry: &str| backend.find("accounting_move_line", "move_id", &J::from(entry));
+    let (sale, mut back) = (items(&sale)?, items(&back)?);
+    let amount = |f: &Fields, k: &str| f.get(k).and_then(J::as_i64).unwrap_or(0);
+    let mut ops = vec![];
+    for (sold, line) in sale {
+        let Some(n) = back.iter().position(|(_, c)| {
+            c.get("account_id") == line.get("account_id")
+                && amount(c, "debit") == amount(&line, "credit")
+                && amount(c, "credit") == amount(&line, "debit")
+        }) else {
+            continue;
+        };
+        let (taken, credit) = back.remove(n);
+        if line.get("credited_by_line_id").and_then(J::as_str) == Some(taken.as_str())
+            && credit.get("settles_line_id").and_then(J::as_str) == Some(sold.as_str())
+        {
+            continue;
+        }
+        ops.push(Op::Merge {
+            model: "accounting_move_line".into(),
+            id: taken.clone(),
+            patch: fields(json!({"settles_line_id": sold})),
+        });
+        ops.push(Op::Merge {
+            model: "accounting_move_line".into(),
+            id: sold,
+            patch: fields(json!({"credited_by_line_id": taken, "credited_state": state})),
+        });
+    }
+    if !ops.is_empty() {
+        backend.apply(&ops)?;
     }
     Ok(())
 }
@@ -1097,11 +1211,13 @@ fn close(cx: &Ctx<'_>, pl: &Plan<'_>, i: &Invoice, id: &str) -> Result<(), Strin
     };
     let snapshot: J = serde_json::from_str(&i.snapshot).unwrap_or_default();
     let units: Vec<&str> = i.lines.iter().map(|l| l.unit.as_str()).collect();
+    let mut patch = fields(json!({"state": "posted", "number": i.label()}));
+    patch.extend(kept(cx, i, id)?);
     let mut ops = vec![
         Op::Merge {
             model: "invoice".into(),
             id: id.into(),
-            patch: fields(json!({"state": "posted", "number": i.label()})),
+            patch,
         },
         insert(
             ORIGINAL_MODEL,

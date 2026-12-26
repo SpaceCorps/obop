@@ -5,6 +5,7 @@ use crate::import_oas_tests::{Fix, admin, fix, ok, opts, problems, recs};
 use obop_commands::{ADMIN_GROUP, Principal, Surface, Value, Vault};
 use obop_import_oas::{ORIGINAL_MODEL, Options, import};
 use obop_pkg::{Bundled, Marketplace};
+use obop_storage::Op;
 use rusqlite::Connection;
 use serde_json::{Value as J, json};
 
@@ -25,7 +26,7 @@ fn work_fix() -> Fix {
              our_reference, your_reference, issued_by) VALUES
            (4, 'F', 2, 2, 'issued', '2025-07-31', '2025-08-30', 25, '2025-07-02', 'Thanks', 'Our Person', 'Their Person', 'admin');
          INSERT INTO invoice_line VALUES (3, 4, 'Development', 150, 'h', 90000), (4, 4, 'Licences', 200, 'st', 10000);
-         INSERT INTO invoice_customer VALUES (4, '{\"name\":\"Kund Tva\",\"address\":\"Gamla gatan 1\"}');
+         INSERT INTO invoice_customer VALUES (4, '{\"name\":\"Kund Tva AB (as printed)\",\"vat_number\":\"SE000000000001\",\"address\":\"Gamla gatan 1\"}');
          INSERT INTO project(id, name, archived, rate_type, rate) VALUES (2, 'Old job', 1, 'fixed', 500000);
          INSERT INTO time_entry(id, start_utc, end_utc, tz, activity, project_id, message, created_by, deleted_at) VALUES
            (3, '2025-07-04T08:00:00Z', NULL, 'Europe/Stockholm', 'building', 1, 'running', NULL, NULL),
@@ -90,6 +91,52 @@ const WORK_MODELS: &[&str] = &[
     ORIGINAL_MODEL,
 ];
 
+/// Every item of the credit note's entry takes back one of the invoice's, so that neither side is
+/// listed as an open item.
+fn offset(f: &Fix, sale: &str, credit: &str) {
+    let moves = recs(&f.app, "accounting_move");
+    let items = recs(&f.app, "accounting_move_line");
+    let of = |reference: &str| -> Vec<&Rec> {
+        let id = &by(&moves, "reference", reference).0;
+        items
+            .iter()
+            .filter(|(_, l)| l["move_id"] == id.as_str())
+            .collect()
+    };
+    let (sold, back) = (of(sale), of(credit));
+    assert_eq!((sold.len(), back.len()), (3, 3));
+    for (id, line) in sold {
+        let taken = line["credited_by_line_id"].as_str().unwrap();
+        assert_eq!(line["credited_state"], "posted");
+        let (_, other) = back.iter().find(|(i, _)| i == taken).unwrap();
+        assert_eq!(other["settles_line_id"], J::from(id.as_str()));
+        assert_eq!(other["account_id"], line["account_id"]);
+    }
+    let open = f
+        .app
+        .dispatcher
+        .call(
+            Surface::Cli,
+            &admin(),
+            &mut Vault::new(),
+            "accounting_move_line.search",
+            &Value::from_json(
+                &json!({"filter": [{"field": "settled", "op": "eq", "value": false}],
+                                      "limit": 1000}),
+            ),
+        )
+        .unwrap()
+        .value
+        .to_json();
+    for row in open["rows"].as_array().unwrap() {
+        assert!(
+            row["move_id"] != by(&moves, "reference", sale).0.as_str()
+                && row["move_id"] != by(&moves, "reference", credit).0.as_str(),
+            "{row}"
+        );
+    }
+}
+
 fn work_counts(f: &Fix) -> Vec<usize> {
     WORK_MODELS.iter().map(|m| recs(&f.app, m).len()).collect()
 }
@@ -137,6 +184,13 @@ fn issued_invoices_keep_their_number_and_are_neither_renumbered_nor_booked_twice
     assert_eq!(credit.len(), 1);
     assert_eq!(credit[0].1["original_id"], J::from(f1.0.as_str()));
     assert_eq!(credit[0].1["credit_invoice_id"], J::from(k1.0.as_str()));
+    // What `invoice.post` and the credit would have kept on the invoices: the customer as OAS
+    // printed it (F1 has no saved customer) and the invoice a credit note credits.
+    assert_eq!(f2.1["customer_name"], "Kund Tva AB (as printed)");
+    assert_eq!(f2.1["customer_tax_id"], "SE000000000001");
+    assert!(f1.1.get("customer_name").and_then(J::as_str).is_none());
+    assert_eq!(k1.1["credit_of"], J::from(f1.0.as_str()));
+    offset(&f, "A2", "A3");
     // Lines: whole quantities as they are, a fraction as one unit, a credit negative.
     let lines = recs(&f.app, "invoice_line");
     let of = |id: &str| -> Vec<(String, i64, i64)> {
@@ -409,6 +463,62 @@ fn time_freed_by_a_later_credit_note_in_oas_is_freed_in_obop() {
 }
 
 #[test]
+fn a_later_run_fills_in_what_an_earlier_import_left_off_its_invoices() {
+    let f = work_fix();
+    ok(import(f.destination(), &admin(), &f.oas, &post(&f)));
+    let inv = recs(&f.app, "invoice");
+    let (f2, k1) = (by(&inv, "number", "F2"), by(&inv, "number", "K1"));
+    let billed = recs(&f.app, "time_billing");
+    // As an earlier version left them; and one billed entry is linked to an invoice that is gone.
+    f.app
+        .store
+        .backend()
+        .apply(&[
+            Op::Merge {
+                model: "invoice".into(),
+                id: f2.0.clone(),
+                patch: patch(json!({"customer_name": null, "customer_tax_id": null})),
+            },
+            Op::Merge {
+                model: "invoice".into(),
+                id: k1.0.clone(),
+                patch: patch(json!({"credit_of": null})),
+            },
+            Op::Merge {
+                model: "time_billing".into(),
+                id: billed[0].0.clone(),
+                patch: patch(json!({"invoice_id": "no-such-invoice"})),
+            },
+        ])
+        .unwrap();
+    let rep = ok(import(f.destination(), &later(), &f.oas, &post(&f)));
+    let inv = recs(&f.app, "invoice");
+    assert_eq!(
+        by(&inv, "number", "F2").1["customer_name"],
+        "Kund Tva AB (as printed)",
+        "{rep}"
+    );
+    assert_eq!(
+        by(&inv, "number", "F2").1["customer_tax_id"],
+        "SE000000000001"
+    );
+    assert_eq!(
+        by(&inv, "number", "K1").1["credit_of"],
+        J::from(by(&inv, "number", "F1").0.as_str())
+    );
+    let mut now = recs(&f.app, "time_billing");
+    let mut before = billed.clone();
+    now.sort_by(|a, b| a.0.cmp(&b.0));
+    before.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(now, before, "{rep}");
+    assert!(!rep.to_string().contains("freed from"), "{rep}");
+}
+
+fn patch(v: J) -> serde_json::Map<String, J> {
+    v.as_object().unwrap().clone()
+}
+
+#[test]
 fn a_voucher_that_comes_after_its_invoice_is_linked_by_the_next_run() {
     let f = work_fix();
     let c = Connection::open(&f.oas).unwrap();
@@ -441,4 +551,5 @@ fn a_voucher_that_comes_after_its_invoice_is_linked_by_the_next_run() {
     assert_eq!(by(&links, "invoice_id", k1).1["move_id"], want);
     let credit = recs(&f.app, "invoice_credit");
     assert_eq!(by(&credit, "credit_invoice_id", k1).1["move_id"], want);
+    offset(&f, "A2", "A3");
 }
