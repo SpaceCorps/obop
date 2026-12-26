@@ -4114,10 +4114,10 @@ mod tests {
                 .unwrap_err()
                 .contains("already installed")
         );
-        let newer = fleet_at("0.4.0");
+        let newer = fleet_at("0.9.0");
         assert_eq!(
             inst.install(&newer, "upload", "r").unwrap().version,
-            "0.4.0"
+            "0.9.0"
         );
         assert!(
             inst.install(fleet, "upload", "r")
@@ -5279,7 +5279,7 @@ label = "Ota käyttöön"
                 .all(|f| f.labels.is_empty() && f.option_labels.is_empty())
         );
 
-        inst.install(&fleet_with_labels("0.4.0", FLEET_LABELS), "upload", "root")
+        inst.install(&fleet_with_labels("0.9.0", FLEET_LABELS), "upload", "root")
             .unwrap();
         let m = fleet_meta(&d);
         assert_eq!(m.name, "Fleet", "the English name stays the source");
