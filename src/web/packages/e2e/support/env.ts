@@ -259,6 +259,12 @@ export const google = {
   clientId: "e2e-client-0001.apps.googleusercontent.com",
   clientSecret: "e2e-google-client-secret-0001",
 } as const;
+/**
+ * The instance of tests/google-sso.spec.ts (Sign in with Google, D125) and the stand-in for Google it
+ * asks, a second `support/google.ts` with this instance's redirect address.
+ */
+export const gssoUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GSSO_PORT}`;
+export const gssoIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GSSOIDP_PORT}`;
 export const googleUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
 export const googleIdpUrl = () => `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
 /**

@@ -46,6 +46,7 @@ const EXCLUDED_MODELS: &[&str] = &[
     "device",
     "sso_provider",
     "sso_grant",
+    "google_sign_in",
     "oauth_client",
     "oauth_grant",
     "security_event",

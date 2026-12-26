@@ -19,7 +19,11 @@
 //!
 //! Nothing of the provider is kept but the binding: the id token is read and dropped (with the
 //! open sign-in on, the binding also keeps the admitted address and the name).
+//!
+//! Sign in with Google (D125, `google_link`) is a second provider with records and rules of its
+//! own; it shares the one-time code and the last step of a sign-in with the Microsoft one.
 
+pub mod google_link;
 pub mod open;
 /// The checks of a Google id token, for the control plane's sign-up app (`obop-platform`).
 pub use obop_auth_protocols::oidc::google;
@@ -37,8 +41,9 @@ use crate::mfa::SessionError;
 use crate::webauthn::sha256;
 use crate::{Auth, Change, Epoch, bump_epoch, epoch_of, hex, random_bytes, str_list};
 use obop_commands::{
-    ADMIN_GROUP, AnonGroup, AnonLine, LoginOutcome, MfaError, Principal, SsoApi, SsoEndpoints,
-    SsoError, SsoFlowSignIn, SsoIdentity, SsoLeg, SsoProvider,
+    ADMIN_GROUP, AnonGroup, AnonLine, GoogleSsoChange, GoogleSsoIdentity, GoogleSsoLeg,
+    GoogleSsoProvider, LoginOutcome, MfaError, Principal, SsoApi, SsoEndpoints, SsoError,
+    SsoFlowSignIn, SsoIdentity, SsoLeg, SsoProvider,
 };
 use obop_storage::Fields;
 use serde_json::{Value as J, json};
@@ -349,6 +354,14 @@ impl Auth {
                 n += self.end_agent_tokens_of(user)?;
             }
         }
+        // The same for the connected Google accounts (D125); a waiting one changes nothing.
+        for (id, link) in self.backend.list(google_link::GOOGLE_LINK_TABLE)? {
+            if id.starts_with("sub:")
+                && let Some(user) = link.get("user").and_then(J::as_str)
+            {
+                n += self.end_agent_tokens_of(user)?;
+            }
+        }
         Ok(n)
     }
 
@@ -373,6 +386,8 @@ impl Auth {
         str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
             && u["disabled"].as_bool() != Some(true)
             && u["sso_only"].as_bool() != Some(true)
+            // An account without a password depends on the provider that signs it in (D125).
+            && u["passwordless"].as_bool() != Some(true)
             // An administrator the grant list made depends on Microsoft (D106).
             && !open::managed_admin(u)
             && self.working_second_factor(name, u)
@@ -388,11 +403,21 @@ impl Auth {
                     && u.get("sso_only").and_then(J::as_bool) == Some(true)
             })
         });
+        let without = self.backend.list("auth_user").is_ok_and(|us| {
+            us.iter().any(|(_, u)| {
+                str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
+                    && u.get("disabled").and_then(J::as_bool) != Some(true)
+                    && u.get("passwordless").and_then(J::as_bool) == Some(true)
+            })
+        });
+        let mut note = String::new();
         if any {
-            " (administrators who sign in with Microsoft only are not counted: `obop admin sso only NAME off` gives one of them its password back)".into()
-        } else {
-            String::new()
+            note.push_str(" (administrators who sign in with Microsoft only are not counted: `obop admin sso only NAME off` gives one of them its password back)");
         }
+        if without {
+            note.push_str(" (administrators without a password, who sign in with Google, are not counted: set one a temporary password)");
+        }
+        note
     }
 
     /// How many enabled administrators other than `except` sign in without Microsoft only. The
@@ -412,6 +437,7 @@ impl Auth {
                     && str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
                     && u.get("disabled").and_then(J::as_bool) != Some(true)
                     && u.get("sso_only").and_then(J::as_bool) != Some(true)
+                    && u.get("passwordless").and_then(J::as_bool) != Some(true)
                     && !str_list(open::managed_of(u).unwrap_or(&J::Null))
                         .iter()
                         .any(|g| g == ADMIN_GROUP)
@@ -486,6 +512,7 @@ impl Auth {
                 && str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
                 && u["disabled"].as_bool() != Some(true)
                 && u["sso_only"].as_bool() != Some(true)
+                && u["passwordless"].as_bool() != Some(true)
                 && !open::managed_admin(&u)
                 && self.working_second_factor(&name, &u)
             {
@@ -514,7 +541,15 @@ impl Auth {
     /// clearing it stops a sign-in that is in the air from going on. (A `mfa_token` that was
     /// minted before lives its five minutes: unbinding ends it through the credential epoch, a
     /// switch-off or a clear does not, as on the web.)
-    fn binding_holds(&self, user: &str, link_id: &str) -> Result<Option<&'static str>, MfaError> {
+    fn binding_holds(
+        &self,
+        idp: Idp,
+        user: &str,
+        link_id: &str,
+    ) -> Result<Option<&'static str>, MfaError> {
+        if idp == Idp::Google {
+            return self.google_binding_holds(user, link_id);
+        }
         let link = self
             .backend
             .get(LINK_TABLE, link_id)
@@ -541,6 +576,32 @@ impl Auth {
     }
 
     // ---- the one-time code -----------------------------------------------------------------
+
+    /// The one-time code of a verified sign-in, bound to the browser that signed in.
+    fn mint_code(
+        &self,
+        idp: Idp,
+        found: &Found,
+        mfa: bool,
+        binder: &str,
+    ) -> Result<String, SsoError> {
+        let code = format!("obopsso_{}", hex(&random_bytes::<32>()));
+        let mut rec = json!({
+            "user": found.user,
+            "link": found.link,
+            "epoch": found.epoch,
+            "mfa": mfa,
+            "binder": binder_hash(binder),
+            "expires_at": self.now() + CODE_SECS,
+        });
+        if idp == Idp::Google {
+            rec["provider"] = J::from("google");
+        }
+        self.backend
+            .kv_put(&code_key(&code), &rec.to_string(), Some(CODE_SECS * 1000))
+            .map_err(unavailable)?;
+        Ok(code)
+    }
 
     fn code_take(&self, code: &str) -> Option<J> {
         let key = code_key(code);
@@ -1044,6 +1105,31 @@ fn describe_sso(e: SsoError) -> String {
     }
 }
 
+/// Which provider vouched for a sign-in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Idp {
+    Microsoft,
+    Google,
+}
+
+impl Idp {
+    fn name(self) -> &'static str {
+        match self {
+            Idp::Microsoft => "Microsoft",
+            Idp::Google => "Google",
+        }
+    }
+
+    /// A line of the security log about a sign-in: the log tells the two providers apart by the
+    /// prefix of a line about Google (D125).
+    fn line(self, why: &str) -> String {
+        match self {
+            Idp::Microsoft => why.to_string(),
+            Idp::Google => format!("Google: {why}"),
+        }
+    }
+}
+
 /// Where a sign-in came in: the back office's own page (the one-time code and its cookie), or the
 /// OAuth sign-in pages of a mobile app (the phone sign-in). Only the line in the log tells them
 /// apart.
@@ -1134,6 +1220,7 @@ impl Auth {
     /// session, a session limited to enrolment, or the demand for an obop second factor).
     fn finish_sign_in(
         &self,
+        idp: Idp,
         name: &str,
         pending: &Epoch,
         mfa: bool,
@@ -1150,7 +1237,7 @@ impl Auth {
                 name,
                 "oidc_refused",
                 "-",
-                "the account was disabled before the sign-in finished",
+                &idp.line("the account was disabled before the sign-in finished"),
             );
             return Err(MfaError::Expired);
         }
@@ -1159,26 +1246,33 @@ impl Auth {
                 name,
                 "oidc_refused",
                 "-",
-                "the credentials of the account changed before the sign-in finished",
+                &idp.line("the credentials of the account changed before the sign-in finished"),
             );
             return Err(MfaError::Expired);
         }
         // The binding and the provider as they are now, not as they were when the identity was
         // looked at.
-        if let Some(why) = self.binding_holds(name, link_id)? {
-            self.event(name, "oidc_refused", "-", why);
+        if let Some(why) = self.binding_holds(idp, name, link_id)? {
+            self.event(name, "oidc_refused", "-", &idp.line(why));
             return Err(MfaError::Expired);
         }
         // The first sign-in on a binding is what lets an administrator make the account
         // Microsoft-only. A refused write only means the administrator is asked to sign in again.
         // (A sign-in on the OAuth pages of a phone app counts: it is a real Microsoft sign-in.)
-        if let Ok(Some((id, _))) = self.link_of(name) {
-            let mut p = Fields::new();
-            p.insert(
-                "last_login_at".into(),
-                J::from(obop_commands::audit::rfc3339(self.now())),
-            );
-            let _ = self.backend.update(LINK_TABLE, &id, &p);
+        // A Google sign-in never stamps the Microsoft binding: that stamp is what lets an
+        // administrator make the account Microsoft-only.
+        match idp {
+            Idp::Google => self.google_stamp(link_id),
+            Idp::Microsoft => {
+                if let Ok(Some((id, _))) = self.link_of(name) {
+                    let mut p = Fields::new();
+                    p.insert(
+                        "last_login_at".into(),
+                        J::from(obop_commands::audit::rfc3339(self.now())),
+                    );
+                    let _ = self.backend.update(LINK_TABLE, &id, &p);
+                }
+            }
         }
         let sso_only = u["sso_only"].as_bool() == Some(true);
         // An administrator the grant list made (D106) who signs in with Microsoft only: the
@@ -1214,7 +1308,8 @@ impl Auth {
             "oidc_login",
             name,
             &format!(
-                "signed in with Microsoft{}; the provider {} a second factor{}{}",
+                "signed in with {}{}; the provider {} a second factor{}{}",
+                idp.name(),
                 match via {
                     Via::BackOffice => "",
                     Via::OAuthPages => " on the OAuth sign-in pages of an app",
@@ -1327,19 +1422,7 @@ impl SsoApi for Auth {
             return Err(invalid("the browser secret of the sign-in is missing"));
         }
         let found = self.account_of(identity)?;
-        let code = format!("obopsso_{}", hex(&random_bytes::<32>()));
-        let rec = json!({
-            "user": found.user,
-            "link": found.link,
-            "epoch": found.epoch,
-            "mfa": identity.mfa(),
-            "binder": binder_hash(binder),
-            "expires_at": self.now() + CODE_SECS,
-        });
-        self.backend
-            .kv_put(&code_key(&code), &rec.to_string(), Some(CODE_SECS * 1000))
-            .map_err(unavailable)?;
-        Ok(code)
+        self.mint_code(Idp::Microsoft, &found, identity.mfa(), binder)
     }
 
     fn exchange(&self, code: &str, binder: &str) -> Result<(String, LoginOutcome), MfaError> {
@@ -1349,6 +1432,11 @@ impl SsoApi for Auth {
         // worth nothing: a link that carries a code to someone else signs that person in as the
         // one who made the link.
         let held = rec["binder"].as_str().unwrap_or("");
+        let idp = if rec["provider"].as_str() == Some("google") {
+            Idp::Google
+        } else {
+            Idp::Microsoft
+        };
         if binder.len() < MIN_BINDER
             || !crate::totp::ct_eq(held.as_bytes(), binder_hash(binder).as_bytes())
         {
@@ -1356,13 +1444,16 @@ impl SsoApi for Auth {
                 &name,
                 "oidc_refused",
                 "-",
-                "the one-time code was presented by another browser than the one that signed in",
+                &idp.line(
+                    "the one-time code was presented by another browser than the one that signed in",
+                ),
             );
             return Err(MfaError::Expired);
         }
         let pending: Epoch = rec["epoch"].as_str().map(String::from);
         let mfa = rec["mfa"].as_bool() == Some(true);
         let out = self.finish_sign_in(
+            idp,
             &name,
             &pending,
             mfa,
@@ -1381,8 +1472,14 @@ impl SsoApi for Auth {
         let mfa = identity.mfa();
         // The epoch handed back is the one `finish_sign_in` compares (and `session_outcome`
         // compares again): never one read after it.
-        let outcome =
-            self.finish_sign_in(&found.user, &found.epoch, mfa, &found.link, Via::OAuthPages)?;
+        let outcome = self.finish_sign_in(
+            Idp::Microsoft,
+            &found.user,
+            &found.epoch,
+            mfa,
+            &found.link,
+            Via::OAuthPages,
+        )?;
         Ok(SsoFlowSignIn {
             user: found.user,
             outcome,
@@ -1433,7 +1530,7 @@ impl SsoApi for Auth {
             );
             return Err(MfaError::Expired);
         };
-        if let Some(why) = self.binding_holds(&name, &link_id)? {
+        if let Some(why) = self.binding_holds(Idp::Microsoft, &name, &link_id)? {
             self.event(&name, "oidc_refused", "-", why);
             return Err(MfaError::Expired);
         }
@@ -1611,5 +1708,65 @@ impl SsoApi for Auth {
     fn grants_apply(&self, admin: &Principal) -> Result<J, SsoError> {
         let (actor, _) = self.sso_admin(admin)?;
         self.grants_apply_as(actor)
+    }
+
+    fn google_offered(&self) -> bool {
+        self.google_offered_impl()
+    }
+
+    fn google_status(&self, admin: &Principal) -> Result<Option<GoogleSsoProvider>, SsoError> {
+        self.sso_admin(admin)?;
+        self.google_status_impl()
+    }
+
+    fn google_configure(
+        &self,
+        admin: &Principal,
+        change: &GoogleSsoChange,
+    ) -> Result<GoogleSsoProvider, SsoError> {
+        let (actor, account) = self.sso_admin(admin)?;
+        self.google_configure_as(actor, Some(account), change)
+    }
+
+    fn google_clear(&self, admin: &Principal) -> Result<(), SsoError> {
+        let (actor, account) = self.sso_admin(admin)?;
+        self.google_clear_as(actor, Some(account))
+    }
+
+    fn google_bind(&self, admin: &Principal, user: &str, email: &str) -> Result<J, SsoError> {
+        let (actor, _) = self.sso_admin(admin)?;
+        self.google_bind_as(actor, user, email)
+    }
+
+    fn google_unbind(&self, admin: &Principal, user: &str) -> Result<J, SsoError> {
+        let (actor, account) = self.sso_admin(admin)?;
+        self.google_unbind_as(actor, Some(account), user)
+    }
+
+    fn google_leg(&self) -> Result<Option<GoogleSsoLeg>, SsoError> {
+        self.google_leg_impl()
+    }
+
+    fn google_verify(
+        &self,
+        id_token: &str,
+        jwks: &[u8],
+        nonce: &str,
+    ) -> Result<GoogleSsoIdentity, SsoError> {
+        self.google_verify_impl(id_token, jwks, nonce)
+    }
+
+    fn google_begin(
+        &self,
+        identity: &GoogleSsoIdentity,
+        binder: &str,
+        source: &str,
+    ) -> Result<String, SsoError> {
+        if binder.len() < MIN_BINDER {
+            return Err(invalid("the browser secret of the sign-in is missing"));
+        }
+        let found = self.google_account_of(identity, source)?;
+        // Google says nothing about a second factor: the account's own is asked.
+        self.mint_code(Idp::Google, &found, false, binder)
     }
 }

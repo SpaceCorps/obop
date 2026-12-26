@@ -780,6 +780,70 @@ description = "Indique si une connexion Microsoft suffit pour un administrateur 
 label = "Configurer la connexion ouverte"
 description = "Modifie la connexion ouverte : auto_create (true : une première connexion crée un compte « Microsoft uniquement » ; il faut deux administrateurs locaux avec un second facteur), allowed_domains (domaines admis ; vide : personne), default_groups (groupes des comptes gérés), trust_idp_for_admins (true : Microsoft suffit pour un administrateur de la liste). Le reste garde sa valeur. Refusé aux agents"
 
+[labels.fr.model.user_account.field.email]
+label = "Adresse Google"
+description = "Entrée de bind_google : l’adresse du compte Google de la personne"
+
+[labels.fr.model.user_account.field.google_email]
+label = "Compte Google connecté"
+description = "L’adresse Google à laquelle le compte est connecté ou qu’il attend ; vide s’il n’y en a pas"
+
+[labels.fr.model.user_account.field.google_state]
+label = "Connexion Google"
+description = "La connexion Google : connected, waiting (en attente de la première connexion), expired (attente trop longue) ou vide"
+
+[labels.fr.model.user_account.field.passwordless]
+label = "Sans mot de passe"
+description = "Si le compte n’a pas de mot de passe propre : il se connecte avec Google ou un autre fournisseur jusqu’à ce qu’un administrateur lui donne un mot de passe temporaire"
+
+[labels.fr.model.user_account.action.bind_google]
+label = "Connecter à Google"
+description = "Connecter un compte existant à l’adresse Google d’une personne pour qu’elle puisse se connecter avec Google. Indiquez id et email. La première connexion avec cette adresse dans les 14 jours termine la liaison ; un mot de passe temporaire jamais modifié est alors supprimé. Ne crée aucun compte et n’accorde aucune permission"
+
+[labels.fr.model.user_account.action.unbind_google]
+label = "Déconnecter de Google"
+description = "Déconnecter un compte de Google et fermer ses sessions. Un compte sans mot de passe a alors besoin d’un mot de passe temporaire pour se connecter. Indiquez id"
+
+[labels.fr.model.google_sign_in]
+name = "Connexion avec Google"
+description = "Se connecter avec Google : le client OAuth avec lequel se connectent les personnes liées à un compte Google. Seuls les administrateurs le modifient, jamais un agent"
+
+[labels.fr.model.google_sign_in.field.client_id]
+label = "ID client"
+description = "L’ID client du client OAuth Google"
+
+[labels.fr.model.google_sign_in.field.client_secret]
+label = "Secret client"
+description = "Entrée de configure : le secret du client OAuth Google, conservé scellé avec le secret du serveur. Jamais affiché"
+
+[labels.fr.model.google_sign_in.field.enabled]
+label = "Activé"
+description = "Si la page de connexion propose « Se connecter avec Google »"
+
+[labels.fr.model.google_sign_in.field.secret_set]
+label = "Secret enregistré"
+description = "Si un secret client est enregistré"
+
+[labels.fr.model.google_sign_in.field.allowed_domains]
+label = "Domaines autorisés"
+description = "Les domaines Google Workspace autorisés à se connecter, séparés par des virgules ; vide autorise tout compte Google connecté"
+
+[labels.fr.model.google_sign_in.field.modified_at]
+label = "Modifié le"
+description = "Date de la dernière modification de la configuration"
+
+[labels.fr.model.google_sign_in.field.last_editor]
+label = "Modifié par"
+description = "Qui l’a modifiée en dernier"
+
+[labels.fr.model.google_sign_in.action.configure]
+label = "Configurer"
+description = "Définir le client OAuth Google. Indiquez client_id (application Web, finissant par .apps.googleusercontent.com) et, la première fois, client_secret. Sans valeur, enabled (activé la première fois) et allowed_domains (domaines Workspace séparés par des virgules ; vide autorise tout compte connecté) sont conservés. Les comptes se connectent avec user_account.bind_google. Refusé aux agents"
+
+[labels.fr.model.google_sign_in.action.clear]
+label = "Supprimer"
+description = "Supprimer la configuration de la connexion avec Google. Les liaisons restent. Les comptes sans mot de passe propre ne peuvent alors plus se connecter tant qu’elle n’est pas reconfigurée ou qu’un administrateur ne leur donne pas un mot de passe temporaire. Refusé aux agents"
+
 [labels.fr.model.sso_grant]
 name = "Attribution de la connexion Microsoft"
 plural = "Liste d’attribution de la connexion Microsoft"

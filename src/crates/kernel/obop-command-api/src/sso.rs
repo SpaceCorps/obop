@@ -4,8 +4,10 @@
 //! identity to an account, the one-time code and the session). Nothing here touches the network
 //! and nothing here mints a session: `obop-auth` is the only crate that does.
 //!
-//! The provider is Microsoft Entra, one tenant, pinned in the configuration. The id token is
-//! verified and dropped; no token of the provider is stored.
+//! Microsoft Entra is one tenant, pinned in the configuration. Google (D125, PROPOSED) is a second
+//! provider beside it, with a configuration and bindings of its own; its methods carry `google` in
+//! their names and do nothing in an identity provider that does not implement them. Either way the
+//! id token is verified and dropped; no token of a provider is stored.
 
 use crate::{LoginOutcome, MfaError, Principal};
 
@@ -275,6 +277,69 @@ pub struct SsoFlowSignIn {
     pub auth_time: Option<u64>,
 }
 
+/// The configuration of Google sign-in (D125), as an administrator sees it. The client secret is
+/// never part of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoogleSsoProvider {
+    pub client_id: String,
+    pub enabled: bool,
+    /// Whether a client secret is stored (sealed under `OBOP_SECRET_KEY`).
+    pub secret_set: bool,
+    /// The Google Workspace domains that may sign in (the `hd` claim). Empty: any Google account
+    /// that is connected.
+    pub allowed_domains: Vec<String>,
+    pub updated_at: Option<String>,
+    pub updated_by: Option<String>,
+}
+
+/// A change of the Google configuration: `None` keeps the stored value (the client id is always
+/// given; a first configuration needs a secret and is switched on).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GoogleSsoChange {
+    pub client_id: String,
+    pub client_secret: Option<String>,
+    pub enabled: Option<bool>,
+    pub allowed_domains: Option<Vec<String>>,
+}
+
+impl GoogleSsoChange {
+    /// A change that sets the client id and keeps everything else.
+    pub fn of(client_id: &str) -> Self {
+        Self {
+            client_id: client_id.to_string(),
+            ..Self::default()
+        }
+    }
+}
+
+/// What the browser leg needs to talk to Google: the settings with the secret opened, and the
+/// three addresses (Google's own, or a stand-in on loopback in tests).
+#[derive(Debug, Clone)]
+pub struct GoogleSsoLeg {
+    pub leg: SsoLeg,
+    pub endpoints: SsoEndpoints,
+}
+
+/// A verified Google identity: what an id token that passed every check says.
+#[derive(Clone, PartialEq, Eq)]
+pub struct GoogleSsoIdentity {
+    /// Google's `sub`: the identity of the account, never reused.
+    pub subject: String,
+    /// The address, lower case, confirmed by Google.
+    pub email: String,
+    /// The `hd` claim (the Workspace domain), absent for a personal account.
+    pub hosted_domain: Option<String>,
+}
+
+impl std::fmt::Debug for GoogleSsoIdentity {
+    /// Which claims are present, never their values.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GoogleSsoIdentity")
+            .field("hosted_domain", &self.hosted_domain.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 /// Why a step of the Microsoft sign-in did not go through. The person is told one thing for
 /// `Refused` and `UnknownKey`; the security log gets the reason.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -363,7 +428,8 @@ pub trait SsoApi: Send + Sync {
     /// The first line past the ceiling of a group says so, and the first line of its next hour
     /// says how many were not written. `source` is the caller's address as the HTTP layer buckets
     /// it (an IPv6 address by its /64). `detail` must be a fixed text: nothing the caller sent
-    /// goes into it, except a word out of a fixed set.
+    /// goes into it, except a word out of a fixed set, or the address of a verified id token that
+    /// no account can be named under (Google, D125).
     fn audit_throttled(&self, source: &str, kind: &str, line: AnonLine, detail: &str);
 
     // ---- administration (an administrator whose session is whole; agents only propose) ----
@@ -461,8 +527,91 @@ pub trait SsoApi: Send + Sync {
     fn grants_apply(&self, _admin: &Principal) -> Result<serde_json::Value, SsoError> {
         Err(no_open())
     }
+
+    // ---- Google (D125; an identity provider without it refuses) ----
+
+    /// Whether the Google button is offered: configured and enabled. A store that does not answer
+    /// is "no".
+    fn google_offered(&self) -> bool {
+        false
+    }
+
+    /// The Google settings (without the secret);
+    /// `None` when none is stored. For administrators.
+    fn google_status(&self, _admin: &Principal) -> Result<Option<GoogleSsoProvider>, SsoError> {
+        Err(no_google())
+    }
+
+    /// Store the Google settings.
+    fn google_configure(
+        &self,
+        _admin: &Principal,
+        _change: &GoogleSsoChange,
+    ) -> Result<GoogleSsoProvider, SsoError> {
+        Err(no_google())
+    }
+
+    /// Remove the Google settings (the connections stay).
+    fn google_clear(&self, _admin: &Principal) -> Result<(), SsoError> {
+        Err(no_google())
+    }
+
+    /// Connect the account `user` to the Google account with the address `email`: the first
+    /// verified sign-in with that address pins Google's `sub` to the account. Creates no account
+    /// and gives no permission.
+    fn google_bind(
+        &self,
+        _admin: &Principal,
+        _user: &str,
+        _email: &str,
+    ) -> Result<serde_json::Value, SsoError> {
+        Err(no_google())
+    }
+
+    /// Remove the Google connection of `user`.
+    fn google_unbind(
+        &self,
+        _admin: &Principal,
+        _user: &str,
+    ) -> Result<serde_json::Value, SsoError> {
+        Err(no_google())
+    }
+
+    /// The settings of an enabled Google sign-in with the secret opened, for the one HTTP leg.
+    /// `Ok(None)` when none is stored or it is not enabled.
+    fn google_leg(&self) -> Result<Option<GoogleSsoLeg>, SsoError> {
+        Ok(None)
+    }
+
+    /// Verify a Google id token against the key set and the `nonce` of the flow.
+    fn google_verify(
+        &self,
+        _id_token: &str,
+        _jwks: &[u8],
+        _nonce: &str,
+    ) -> Result<GoogleSsoIdentity, SsoError> {
+        Err(no_google())
+    }
+
+    /// A verified Google identity asks to sign in: as [`SsoApi::begin`], and the first sign-in of
+    /// a connection pins the identity to its account. The one-time code is spent by
+    /// [`SsoApi::exchange`]. `source` is the caller's address as for
+    /// [`SsoApi::audit_throttled`]: the refusals of an identity that no account waits for are
+    /// counted against it.
+    fn google_begin(
+        &self,
+        _identity: &GoogleSsoIdentity,
+        _binder: &str,
+        _source: &str,
+    ) -> Result<String, SsoError> {
+        Err(no_google())
+    }
 }
 
 fn no_open() -> SsoError {
     SsoError::Unavailable("this identity provider has no open sign-in".into())
+}
+
+fn no_google() -> SsoError {
+    SsoError::Unavailable("this identity provider has no Google sign-in".into())
 }

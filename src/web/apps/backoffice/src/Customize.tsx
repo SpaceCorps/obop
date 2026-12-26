@@ -108,6 +108,7 @@ const MODEL_TABS: Record<string, { tab: (typeof TABS)[number]["id"]; heading?: s
   device: { tab: "security", heading: msg("Devices") },
   security_event: { tab: "security", heading: msg("Security log") },
   sso_provider: { tab: "security" },
+  google_sign_in: { tab: "security" },
   module: { tab: "modules" },
   marketplace_listing: { tab: "modules" },
 };

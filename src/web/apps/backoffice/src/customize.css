@@ -293,16 +293,25 @@
 .sso-cell {
   white-space: nowrap;
 }
-/* With the Microsoft column the table has one column more. In a long language the groups give
-   way and the buttons of the last cell wrap under each other rather than leave the box. */
-.people-table.has-microsoft .group-cell {
+/* With a Microsoft or a Google column the table has a column more. In a long language the groups
+   give way and the buttons of the last cell wrap under each other rather than leave the box. */
+.people-table.has-microsoft .group-cell,
+.people-table.has-google .group-cell {
   max-width: 8rem;
 }
-.people-table.has-microsoft .actionrow {
+.people-table.has-microsoft .actionrow,
+.people-table.has-google .actionrow {
   flex-wrap: wrap;
 }
-.people-table.has-microsoft td:last-child {
+.people-table.has-microsoft td:last-child,
+.people-table.has-google td:last-child {
   white-space: normal;
+}
+/* A Google address is long: it wraps rather than push the table out of its box. */
+.people-table.has-google .sso-cell {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
 }
 @media (max-width: 40rem) {
   .sso-cell {

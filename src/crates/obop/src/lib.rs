@@ -249,6 +249,7 @@ pub fn run(build: Build) -> ExitCode {
     let (sie_year, args) = take_opt(&args, "--year");
     let (sso_tenant, args) = take_opt(&args, "--tenant");
     let (sso_client, args) = take_opt(&args, "--client-id");
+    let (sso_domains, args) = take_opt(&args, "--domains");
     let (up_field, args) = take_opt(&args, "--field");
     let (up_record, args) = take_opt(&args, "--record");
     let (up_type, args) = take_opt(&args, "--content-type");
@@ -407,6 +408,21 @@ pub fn run(build: Build) -> ExitCode {
                 has("--dry-run"),
             )
         }
+        ["admin", "sso", "google", "configure"] => accounts_cmd::google_configure(
+            &opts,
+            sso_client,
+            has("--secret-stdin"),
+            sso_domains,
+            match (has("--enabled"), has("--disabled")) {
+                (true, true) => {
+                    return fail("give --enabled or --disabled, not both");
+                }
+                (true, false) => Some(true),
+                (false, true) => Some(false),
+                (false, false) => None,
+            },
+        ),
+        ["admin", "sso", "google", words @ ..] => accounts_cmd::google(&opts, words),
         ["admin", "sso", "clear"] => accounts_cmd::sso_clear(&opts),
         ["admin", "sso", "set", setting, value] => accounts_cmd::sso_set(&opts, setting, value),
         ["admin", "sso", "grants", words @ ..] => {

@@ -771,6 +771,70 @@ description = "Ob eine Microsoft-Anmeldung für einen Administrator aus der Bere
 label = "Offene Anmeldung einstellen"
 description = "Die offene Anmeldung ändern: auto_create (neue Personen des Mandanten erhalten von selbst ein Konto; braucht zwei Administratoren mit lokaler Anmeldung und zweitem Faktor), allowed_domains (zugelassene Domänen; leer: niemand), default_groups (Gruppen jedes verwalteten Kontos), trust_idp_for_admins (Microsoft genügt für Administratoren der Berechtigungsliste). Der Rest bleibt. Für Agenten abgelehnt"
 
+[labels.de.model.user_account.field.email]
+label = "Google-Adresse"
+description = "Eingabe von bind_google: die Adresse des Google-Kontos der Person"
+
+[labels.de.model.user_account.field.google_email]
+label = "Verbundenes Google-Konto"
+description = "Die Google-Adresse, mit der das Konto verbunden ist oder auf die es wartet; leer, wenn es keine gibt"
+
+[labels.de.model.user_account.field.google_state]
+label = "Google-Verbindung"
+description = "Die Google-Verbindung: connected, waiting (wartet auf die erste Anmeldung), expired (zu lange gewartet) oder leer"
+
+[labels.de.model.user_account.field.passwordless]
+label = "Ohne Passwort"
+description = "Ob das Konto kein eigenes Passwort hat: Es meldet sich über Google oder einen anderen Anbieter an, bis ein Administrator ihm ein vorläufiges Passwort setzt"
+
+[labels.de.model.user_account.action.bind_google]
+label = "Mit Google verbinden"
+description = "Ein bestehendes Konto mit der Google-Adresse einer Person verbinden, damit sie sich mit Google anmelden kann. Angeben: id und email. Die erste Anmeldung mit dieser Adresse innerhalb von 14 Tagen schließt die Verbindung ab; ein nie geändertes vorläufiges Passwort wird dann entfernt. Legt kein Konto an und vergibt keine Berechtigung"
+
+[labels.de.model.user_account.action.unbind_google]
+label = "Von Google trennen"
+description = "Ein Konto von Google trennen und seine Sitzungen beenden. Ein Konto ohne Passwort braucht dann ein vorläufiges Passwort, um sich anzumelden. Angeben: id"
+
+[labels.de.model.google_sign_in]
+name = "Google-Anmeldung"
+description = "Mit Google anmelden: der OAuth-Client, mit dem sich Personen anmelden, die mit einem Google-Konto verbunden sind. Nur Administratoren ändern ihn, nie ein Agent"
+
+[labels.de.model.google_sign_in.field.client_id]
+label = "Client-ID"
+description = "Die Client-ID des Google-OAuth-Clients"
+
+[labels.de.model.google_sign_in.field.client_secret]
+label = "Client-Geheimnis"
+description = "Eingabe von configure: das Client-Geheimnis des Google-OAuth-Clients, versiegelt unter dem Server-Geheimnis gespeichert. Wird nie angezeigt"
+
+[labels.de.model.google_sign_in.field.enabled]
+label = "Aktiviert"
+description = "Ob die Anmeldeseite „Mit Google anmelden“ anbietet"
+
+[labels.de.model.google_sign_in.field.secret_set]
+label = "Geheimnis gespeichert"
+description = "Ob ein Client-Geheimnis gespeichert ist"
+
+[labels.de.model.google_sign_in.field.allowed_domains]
+label = "Zugelassene Domänen"
+description = "Die Google-Workspace-Domänen, die sich anmelden dürfen, durch Kommas getrennt; leer lässt jedes verbundene Google-Konto zu"
+
+[labels.de.model.google_sign_in.field.modified_at]
+label = "Geändert am"
+description = "Wann die Konfiguration zuletzt geändert wurde"
+
+[labels.de.model.google_sign_in.field.last_editor]
+label = "Zuletzt geändert von"
+description = "Wer sie zuletzt geändert hat"
+
+[labels.de.model.google_sign_in.action.configure]
+label = "Einrichten"
+description = "Den Google-OAuth-Client festlegen. Angeben: client_id (Web-Client, endet auf .apps.googleusercontent.com) und beim ersten Mal client_secret. Ohne Angabe bleiben enabled (beim ersten Mal ein) und allowed_domains (Workspace-Domänen, durch Kommas getrennt; leer erlaubt jedes verbundene Konto). Konten werden mit user_account.bind_google verbunden. Für Agenten abgelehnt"
+
+[labels.de.model.google_sign_in.action.clear]
+label = "Entfernen"
+description = "Die Konfiguration der Google-Anmeldung entfernen. Verbindungen bleiben. Konten ohne eigenes Passwort können sich dann nicht anmelden, bis die Anmeldung wieder eingerichtet ist oder ein Administrator ihnen ein vorläufiges Passwort setzt. Für Agenten abgelehnt"
+
 [labels.de.model.sso_grant]
 name = "Berechtigungsliste der Microsoft-Anmeldung"
 description = "Die Berechtigungsliste der offenen Microsoft-Anmeldung: die Gruppen, die jede Anmeldeadresse erhält. Sie bestimmt die von ihr vergebenen Gruppen der Konten, die die offene Anmeldung verwaltet, sofort und bei jeder Anmeldung; von Hand vergebene Gruppen bleiben unberührt. Nur Administratoren ändern sie; ein Agent kann eine Änderung nur vorschlagen"

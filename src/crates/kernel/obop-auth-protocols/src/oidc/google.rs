@@ -1,5 +1,5 @@
 //! The checks of an OpenID Connect id token from Google, for "Sign in with Google" on the control
-//! plane's sign-up app. The method is that of `verify` (Microsoft, D91): no storage and no
+//! plane's sign-up app and on an instance (D125). The method is that of `verify` (Microsoft, D91): no storage and no
 //! network, a compact JWS, RS256 only, the signature by `ring` first and the claims after it, and
 //! every function takes untrusted input and answers a plain reason. The shape, the header and the
 //! signature are the very code of the Microsoft check (`verify::verify_signature`), so the two
@@ -20,9 +20,11 @@
 //! 6. `email` is present and looks like one address, and `email_verified` is true. Only after
 //!    the token proved to be Google's and for this sign-in is a missing or false `email_verified`
 //!    reported as [`Reason::Unverified`], so the caller can tell the person why.
+//! 7. `hd`, when present, is read as the Google Workspace domain of the account (lower case). It
+//!    is absent for a personal account; a value that is not a domain reads as absent.
 //!
-//! The endpoints and the key set of Google (`accounts.google.com`, `oauth2.googleapis.com`,
-//! `www.googleapis.com`) are the caller's: this module never says where to go. The two issuer
+//! The addresses of Google ([`AUTHORIZE`], [`TOKEN`], [`CERTS`]) are constants here so that the
+//! control plane and an instance use one copy; this module itself never calls them. The two issuer
 //! spellings, the claim names and the `email_verified` claim are those of Google's documentation
 //! (general knowledge, not tried against Google from here).
 
@@ -32,6 +34,12 @@ use serde_json::Value as J;
 
 /// The issuer of every Google id token, in the two spellings Google documents.
 pub const ISSUERS: [&str; 2] = ["https://accounts.google.com", "accounts.google.com"];
+/// Google's authorization endpoint.
+pub const AUTHORIZE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+/// Google's token endpoint.
+pub const TOKEN: &str = "https://oauth2.googleapis.com/token";
+/// Google's key set (the keys that sign id tokens).
+pub const CERTS: &str = "https://www.googleapis.com/oauth2/v3/certs";
 /// The longest `sub` Google documents (255 ASCII characters).
 pub const MAX_SUBJECT: usize = 255;
 /// The longest address (RFC 5321).
@@ -56,6 +64,9 @@ pub struct GoogleIdentity {
     pub subject: String,
     /// The address, in lower case. Google said it had confirmed it.
     pub email: String,
+    /// The `hd` claim: the Google Workspace domain of the account, in lower case. `None` for a
+    /// personal account.
+    pub hosted_domain: Option<String>,
 }
 
 /// Why a token was not accepted. The text is for the security log, never shown to the person who
@@ -115,6 +126,17 @@ fn address(c: &J) -> Option<String> {
         return None;
     }
     Some(s.to_lowercase())
+}
+
+/// The `hd` claim, when it is a text that looks like a domain (at most 253 characters of
+/// letters, digits, hyphens and dots).
+fn hosted_domain(c: &J) -> Option<String> {
+    let s = c["hd"].as_str()?;
+    (!s.is_empty()
+        && s.len() <= 253
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.')))
+    .then(|| s.to_ascii_lowercase())
 }
 
 /// `email_verified` is `true`, or (as some of Google's documentation shows it) the text `"true"`.
@@ -180,5 +202,6 @@ fn claims(c: &J, exp: &Expect<'_>) -> Result<GoogleIdentity, Reason> {
     Ok(GoogleIdentity {
         subject: subject.to_string(),
         email,
+        hosted_domain: hosted_domain(c),
     })
 }

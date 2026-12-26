@@ -17,13 +17,14 @@ use serde_json::Value as J;
 
 /// The tables with rows that belong to one account, and the field that names it. The row of the
 /// account itself (`auth_user`) and the outside identity that made it go last, in one step.
-const ROWS: [(&str, &str); 6] = [
+const ROWS: [(&str, &str); 7] = [
     ("auth_token", "owner"),
     (MFA_TOKEN_TABLE, "user"),
     (PASSKEY_TABLE, "user"),
     (obop_commands::devices::MODEL, "user"),
     ("oauth_grant", "owner"),
     (oidc::LINK_TABLE, "user"),
+    (oidc::google_link::GOOGLE_LINK_TABLE, "user"),
 ];
 
 /// Take `name` out of the security log: a line about the account goes, and in a line about

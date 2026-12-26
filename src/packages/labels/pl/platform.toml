@@ -779,6 +779,70 @@ description = "Czy logowanie przez Microsoft wystarcza administratorowi z listy 
 label = "Ustaw otwarte logowanie"
 description = "Zmienia otwarte logowanie: auto_create (true wymaga dwóch administratorów logujących się lokalnie z drugim składnikiem), allowed_domains (dopuszczane domeny; puste: nikt), default_groups i trust_idp_for_admins. Czego nie podasz, zachowuje wartość. Niedostępne dla agentów"
 
+[labels.pl.model.user_account.field.email]
+label = "Adres Google"
+description = "Dane wejściowe bind_google: adres konta Google tej osoby"
+
+[labels.pl.model.user_account.field.google_email]
+label = "Połączone konto Google"
+description = "Adres Google, z którym konto jest połączone lub na który czeka; puste, gdy takiego nie ma"
+
+[labels.pl.model.user_account.field.google_state]
+label = "Połączenie z Google"
+description = "Połączenie z Google: connected, waiting (czeka na pierwsze logowanie), expired (czekało zbyt długo) lub puste"
+
+[labels.pl.model.user_account.field.passwordless]
+label = "Bez hasła"
+description = "Czy konto nie ma własnego hasła: loguje się przez Google lub innego dostawcę, dopóki administrator nie ustawi mu hasła tymczasowego"
+
+[labels.pl.model.user_account.action.bind_google]
+label = "Połącz z Google"
+description = "Połącz istniejące konto z adresem Google danej osoby, aby mogła logować się przez Google. Podaj id i email. Pierwsze logowanie tym adresem w ciągu 14 dni kończy łączenie; nigdy niezmienione hasło tymczasowe jest wtedy usuwane. Nie tworzy konta i nie nadaje uprawnień"
+
+[labels.pl.model.user_account.action.unbind_google]
+label = "Odłącz od Google"
+description = "Odłącz konto od Google i zakończ jego sesje. Konto bez hasła potrzebuje wtedy hasła tymczasowego, aby się zalogować. Podaj id"
+
+[labels.pl.model.google_sign_in]
+name = "Logowanie przez Google"
+description = "Logowanie przez Google: klient OAuth, przez który logują się osoby połączone z kontem Google. Zmieniają go tylko administratorzy, nigdy agent"
+
+[labels.pl.model.google_sign_in.field.client_id]
+label = "Identyfikator klienta"
+description = "Identyfikator klienta OAuth Google"
+
+[labels.pl.model.google_sign_in.field.client_secret]
+label = "Klucz tajny klienta"
+description = "Dane wejściowe configure: klucz tajny klienta OAuth Google, przechowywany zapieczętowany tajnym kluczem serwera. Nigdy nie jest pokazywany"
+
+[labels.pl.model.google_sign_in.field.enabled]
+label = "Włączone"
+description = "Czy strona logowania oferuje „Zaloguj się przez Google”"
+
+[labels.pl.model.google_sign_in.field.secret_set]
+label = "Klucz zapisany"
+description = "Czy klucz tajny klienta jest zapisany"
+
+[labels.pl.model.google_sign_in.field.allowed_domains]
+label = "Dozwolone domeny"
+description = "Domeny Google Workspace, z których można się logować, oddzielone przecinkami; puste dopuszcza każde połączone konto Google"
+
+[labels.pl.model.google_sign_in.field.modified_at]
+label = "Zmieniono"
+description = "Kiedy ostatnio zmieniono konfigurację"
+
+[labels.pl.model.google_sign_in.field.last_editor]
+label = "Ostatnio zmienił"
+description = "Kto ostatnio ją zmienił"
+
+[labels.pl.model.google_sign_in.action.configure]
+label = "Skonfiguruj"
+description = "Ustaw klienta Google OAuth. Podaj client_id (aplikacja internetowa, kończy się na .apps.googleusercontent.com), a za pierwszym razem client_secret. Niepodane enabled (za pierwszym razem włączone) i allowed_domains (domeny Workspace po przecinku; puste dopuszcza każde połączone konto) pozostają bez zmian. Konta łączy się poleceniem user_account.bind_google. Odrzucane dla agentów"
+
+[labels.pl.model.google_sign_in.action.clear]
+label = "Usuń"
+description = "Usuń konfigurację logowania przez Google. Połączenia pozostają. Konta bez własnego hasła nie mogą się wtedy zalogować, dopóki konfiguracja nie zostanie przywrócona lub administrator nie ustawi im hasła tymczasowego. Odrzucane dla agentów"
+
 [labels.pl.model.sso_grant]
 name = "Wpis listy uprawnień Microsoft"
 plural = "Lista uprawnień Microsoft"

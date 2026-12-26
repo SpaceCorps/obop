@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { EVENT_KINDS } from "./securityEvents.ts";
+import { EVENT_KINDS, eventWords } from "./securityEvents.ts";
 
 // The kinds of the security log are listed in the description of the `kind` field that the server
 // publishes in its OpenAPI document. A person reads the log to find out why a sign-in was refused,
@@ -86,5 +86,24 @@ describe("the kinds of the security log", () => {
     const device = listed.filter((k) => k.startsWith("device_"));
     expect(device.length).toBeGreaterThanOrEqual(4);
     for (const k of device) expect(EVENT_KINDS[k], `no label for ${k}`).toBeDefined();
+  });
+});
+
+describe("the lines about Google (D125)", () => {
+  const google = ["start", "login", "refused", "cancelled", "error", "bind", "unbind"];
+  const provider = ["provider_configured", "provider_cleared"];
+
+  it("says Google where the server's note does, and Microsoft otherwise", () => {
+    for (const k of [...google, ...provider].map((s) => `oidc_${s}`)) {
+      const note = k === "oidc_login" ? "signed in with Google" : "Google: a note";
+      expect(eventWords(k, note), k).toBeDefined();
+      expect(eventWords(k, note), k).not.toEqual(EVENT_KINDS[k]);
+      expect(eventWords(k, "a note"), k).toEqual(EVENT_KINDS[k]);
+    }
+  });
+
+  it("keeps the words of a kind that has none of its own for Google", () => {
+    expect(eventWords("oidc_sso_only", "Google: a note")).toEqual(EVENT_KINDS.oidc_sso_only);
+    expect(eventWords("no_such_kind", "Google: a note")).toBeUndefined();
   });
 });

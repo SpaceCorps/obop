@@ -19,7 +19,8 @@ import { levelWord } from "./accessText.ts";
 import { summarise, type Access } from "./access.ts";
 import { AppIcon, type App } from "./Chrome.tsx";
 import { MIN_PASSWORD, account, reason, type Failure, type Notify } from "./SecurityAccount.tsx";
-import { MicrosoftDialog } from "./PeopleSso.tsx";
+import { readGoogle, type GoogleState } from "./GoogleAdmin.tsx";
+import { GoogleDialog, MicrosoftDialog } from "./PeopleSso.tsx";
 import { Refusal } from "./Refusal.tsx";
 import { readSso, type SsoState } from "./SsoAdmin.tsx";
 
@@ -43,6 +44,11 @@ type Person = {
   sso_only?: boolean;
   /** The object id at Microsoft the account is bound to; absent when it is not bound. */
   sso_oid?: string | null;
+  /** The Google connection (D125): `connected`, `waiting`, `expired`, or nothing. */
+  google_state?: string | null;
+  google_email?: string | null;
+  /** The account has no password of its own. */
+  passwordless?: boolean;
 };
 
 function sortGroups(all: string[]): string[] {
@@ -369,7 +375,7 @@ export function PeopleSection({
   onTwoFactorReset?: () => void;
   /** Who is signed in: a change of their own Microsoft sign-in says so. */
   me?: string;
-  /** Changes when Microsoft sign-in was set up, changed or removed: the column follows. */
+  /** Changes when Microsoft or Google sign-in was set up, changed or removed: the columns follow. */
   refreshKey?: number;
   /** The server no longer knows this session (401), or an own change ended it: go to sign-in. */
   onSignedOut?: () => void;
@@ -377,6 +383,8 @@ export function PeopleSection({
   const id = useId();
   const [sso, setSso] = useState<SsoState>({ kind: "loading" });
   const [microsoft, setMicrosoft] = useState<string | null>(null);
+  const [google, setGoogle] = useState<GoogleState>({ kind: "loading" });
+  const [googleFor, setGoogleFor] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
   const [temp, setTemp] = useState("");
@@ -403,6 +411,7 @@ export function PeopleSection({
   useEffect(() => void load(), [load]);
   useEffect(() => {
     void readSso(token).then(setSso);
+    void readGoogle(token).then(setGoogle);
   }, [token, refreshKey]);
   const failed = (r: Failure) =>
     reason(r) || (r.status === 400 ? r.message : "") || t("Could not save");
@@ -473,6 +482,17 @@ export function PeopleSection({
   const microsoftShown =
     sso.kind === "set" || (people ?? []).some((p) => p.sso_oid || p.sso_only === true);
   const shownPerson = people?.find((p) => p.name === microsoft) ?? null;
+  // The same for Google.
+  const googleShown = google.kind === "set" || (people ?? []).some((p) => p.google_state);
+  const googlePerson = people?.find((p) => p.name === googleFor) ?? null;
+  const googleWords = (p: Person) =>
+    p.google_state === "connected"
+      ? (p.google_email ?? "")
+      : p.google_state === "waiting"
+        ? t("Waiting for first sign-in")
+        : p.google_state === "expired"
+          ? t("Expired")
+          : t("Not connected");
   return (
     <section className="stack" aria-labelledby={`${id}-h`}>
       <div className="people-head">
@@ -488,9 +508,13 @@ export function PeopleSection({
           caption={t("People")}
           dense
           stack
-          className={
-            microsoftShown ? "people-table stack-md has-microsoft" : "people-table stack-md"
-          }
+          className={[
+            "people-table stack-md",
+            microsoftShown ? "has-microsoft" : "",
+            googleShown ? "has-google" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
         >
           <thead>
             <tr>
@@ -500,6 +524,7 @@ export function PeopleSection({
               <th scope="col">{t("Sessions")}</th>
               <th scope="col">{t("Status")}</th>
               {microsoftShown && <th scope="col">{t("Microsoft")}</th>}
+              {googleShown && <th scope="col">{t("Google")}</th>}
               <th scope="col">
                 <span className="sr-only">{t("Actions")}</span>
               </th>
@@ -553,6 +578,22 @@ export function PeopleSection({
                       onClick={() => setMicrosoft(p.name)}
                     >
                       {p.sso_only ? t("Microsoft only") : p.sso_oid ? t("Bound") : t("Not bound")}
+                    </Button>
+                  </td>
+                )}
+                {googleShown && (
+                  <td data-label={t("Google")}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="sso-cell"
+                      aria-label={t("Google sign-in for {user}: {state}", {
+                        user: p.name,
+                        state: googleWords(p),
+                      })}
+                      onClick={() => setGoogleFor(p.name)}
+                    >
+                      {googleWords(p)}
                     </Button>
                   </td>
                 )}
@@ -717,6 +758,18 @@ export function PeopleSection({
           me={me}
           notify={notify}
           onClose={() => setMicrosoft(null)}
+          onDone={() => void load()}
+          onSignedOut={onSignedOut}
+        />
+      )}
+      {googlePerson && (
+        <GoogleDialog
+          token={token}
+          person={googlePerson}
+          google={google}
+          me={me}
+          notify={notify}
+          onClose={() => setGoogleFor(null)}
           onDone={() => void load()}
           onSignedOut={onSignedOut}
         />

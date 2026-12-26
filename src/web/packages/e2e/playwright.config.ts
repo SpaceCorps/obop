@@ -19,6 +19,8 @@ const ai = `http://127.0.0.1:${process.env.OBOP_E2E_AI_PORT}`;
 const trial = `http://127.0.0.1:${process.env.OBOP_E2E_TRIAL_PORT}`;
 const googlePlane = `http://127.0.0.1:${process.env.OBOP_E2E_GOOGLE_PORT}`;
 const googleIdp = `http://127.0.0.1:${process.env.OBOP_E2E_GIDP_PORT}`;
+const gsso = `http://127.0.0.1:${process.env.OBOP_E2E_GSSO_PORT}`;
+const gssoIdp = `http://127.0.0.1:${process.env.OBOP_E2E_GSSOIDP_PORT}`;
 const payPlane = `http://127.0.0.1:${process.env.OBOP_E2E_PAY_PORT}`;
 const stripe = `http://127.0.0.1:${process.env.OBOP_E2E_STRIPE_PORT}`;
 const plans = `http://127.0.0.1:${process.env.OBOP_E2E_PLANS_PORT}`;
@@ -204,6 +206,25 @@ export default defineConfig({
     {
       command: "node support/serve.ts google",
       url: `${googlePlane}/`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    // Sign in with Google on an instance, and its stand-in (tests/google-sso.spec.ts).
+    {
+      command: "node support/serve.ts gssoidp",
+      url: `${gssoIdp}/health`,
+      reuseExistingServer: false,
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: 60_000,
+    },
+    {
+      command: "node support/serve.ts gsso",
+      url: `${gsso}/`,
       reuseExistingServer: false,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       stdout: "pipe",

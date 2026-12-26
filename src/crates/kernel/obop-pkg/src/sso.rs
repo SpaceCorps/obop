@@ -15,7 +15,8 @@
 
 use crate::accounts::{acting, groups_of, input, s, text};
 use obop_commands::{
-    ADMIN_GROUP, Authenticator, Dispatcher, SsoApi, SsoError, SsoGrantRow, SsoOpenChange, Value,
+    ADMIN_GROUP, Authenticator, Dispatcher, GoogleSsoChange, SsoApi, SsoError, SsoGrantRow,
+    SsoOpenChange, Value,
 };
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef};
 use obop_types::DataClass;
@@ -85,6 +86,73 @@ pub(crate) fn msg(e: SsoError) -> String {
         SsoError::UnknownKey => "the signing key is not known".into(),
         SsoError::NotFound => "not allowed".into(),
     }
+}
+
+/// Registry metadata of the Google sign-in (D125, PROPOSED): the one OAuth client people sign in
+/// with through Google. Like `sso_provider` it has no records of its own.
+pub fn google_sign_in_model() -> ModelDef {
+    let f =
+        |name, description| FieldDef::new(name, description, DataClass::None, false, ADMIN_GROUP);
+    let configure = CommandDef::new(
+        "configure",
+        "Set the Google OAuth client people sign in with. Give client_id (of a web application client, ending in .apps.googleusercontent.com) and, the first time, client_secret; enabled keeps its stored value (a first configuration is switched on); allowed_domains (Google Workspace domains, separated by commas; empty allows every Google account that is connected) keeps its value when not given. Accounts are connected with user_account.bind_google. Refused for agents",
+        ADMIN_GROUP,
+    );
+    let clear = CommandDef::new(
+        "clear",
+        "Remove the Google sign-in configuration. Connections stay. Accounts without a password of their own cannot then sign in until it is configured again or an administrator sets them a temporary password. Refused for agents",
+        ADMIN_GROUP,
+    );
+    ModelDef {
+        name: "google_sign_in",
+        description: "Sign in with Google: the OAuth client people who are connected to a Google account sign in with. Changed only by administrators, never by an agent",
+        read_group: ADMIN_GROUP,
+        write_group: ADMIN_GROUP,
+        access: None,
+        fields: vec![
+            f("client_id", "The client id of the Google OAuth client"),
+            FieldDef::new(
+                "client_secret",
+                "Input of configure: the client secret of the Google OAuth client, kept sealed under the server secret. Never shown",
+                DataClass::Secret,
+                false,
+                ADMIN_GROUP,
+            ),
+            f(
+                "enabled",
+                "Whether the sign-in page offers Sign in with Google",
+            )
+            .kind(FieldKind::Bool),
+            f("secret_set", "Whether a client secret is stored").kind(FieldKind::Bool),
+            f(
+                "allowed_domains",
+                "The Google Workspace domains that may sign in, separated by commas; empty allows every connected Google account",
+            ),
+            f("modified_at", "When the configuration was last changed"),
+            f("last_editor", "Who changed it last"),
+        ],
+        commands: vec![configure, clear],
+        ext: Default::default(),
+    }
+}
+
+/// The row of the Google configuration, or `None` when none is stored.
+fn google_row(
+    auth: &dyn Authenticator,
+    admin: &obop_commands::Principal,
+) -> Result<Option<Value>, String> {
+    let Some(p) = api(auth)?.google_status(admin).map_err(msg)? else {
+        return Ok(None);
+    };
+    Ok(Some(Value::map([
+        ("id", s("google")),
+        ("client_id", s(&p.client_id)),
+        ("enabled", Value::Bool(p.enabled)),
+        ("secret_set", Value::Bool(p.secret_set)),
+        ("allowed_domains", Value::Text(p.allowed_domains.join(", "))),
+        ("modified_at", s(p.updated_at.as_deref().unwrap_or(""))),
+        ("last_editor", s(p.updated_by.as_deref().unwrap_or(""))),
+    ])))
 }
 
 /// Registry metadata of the grant list of the open sign-in (D106).
@@ -339,9 +407,18 @@ fn row(
 /// The command is a person's: it carries a client secret and decides who may sign in, so an agent
 /// does not run it, not even as an approved proposal.
 fn person_only(x: &std::collections::BTreeMap<String, Value>) -> Result<(), String> {
+    person_only_of("Microsoft", x)
+}
+
+fn person_only_of(
+    provider: &str,
+    x: &std::collections::BTreeMap<String, Value>,
+) -> Result<(), String> {
     let caller = text(x, "_caller").unwrap_or("");
     if obop_commands::account_of(caller) != caller {
-        return Err("the Microsoft sign-in configuration is changed by a person, not by an agent or a proposal of one".into());
+        return Err(format!(
+            "the {provider} sign-in configuration is changed by a person, not by an agent or a proposal of one"
+        ));
     }
     Ok(())
 }
@@ -401,6 +478,52 @@ pub(crate) fn register(d: &Arc<Dispatcher>, auth: Arc<dyn Authenticator>) {
             let admin = acting(auth, x)?;
             api(auth)?.clear(&admin).map_err(msg)?;
             Ok(Value::map([("id", s("provider"))]))
+        }),
+    );
+    let google = |cmd: &str, h: Handler| {
+        let a: Arc<dyn Authenticator> = auth.clone();
+        d.register(&m, "google_sign_in", cmd, Box::new(move |v| h(&*a, v)));
+    };
+    google(
+        "list",
+        Box::new(|auth, v| {
+            let admin = acting(auth, input(v)?)?;
+            Ok(Value::List(google_row(auth, &admin)?.into_iter().collect()))
+        }),
+    );
+    google(
+        "get",
+        Box::new(|auth, v| {
+            let admin = acting(auth, input(v)?)?;
+            google_row(auth, &admin)?.ok_or_else(|| "Google sign-in is not configured".to_string())
+        }),
+    );
+    google(
+        "configure",
+        Box::new(|auth, v| {
+            let x = input(v)?;
+            person_only_of("Google", x)?;
+            let admin = acting(auth, x)?;
+            let mut change = GoogleSsoChange::of(text(x, "client_id").ok_or("missing client_id")?);
+            change.client_secret = text(x, "client_secret").map(String::from);
+            change.enabled = flag_of(x, "enabled")?;
+            // Given and empty means every domain; not given keeps what is stored.
+            change.allowed_domains = match x.get("allowed_domains") {
+                Some(Value::Text(t)) if t.trim().is_empty() => Some(Vec::new()),
+                _ => csv_list(x, "allowed_domains")?,
+            };
+            api(auth)?.google_configure(&admin, &change).map_err(msg)?;
+            google_row(auth, &admin)?.ok_or_else(|| "the configuration was not stored".to_string())
+        }),
+    );
+    google(
+        "clear",
+        Box::new(|auth, v| {
+            let x = input(v)?;
+            person_only_of("Google", x)?;
+            let admin = acting(auth, x)?;
+            api(auth)?.google_clear(&admin).map_err(msg)?;
+            Ok(Value::map([("id", s("google"))]))
         }),
     );
     let regd = |model: &'static str, cmd: &str, h: GrantHandler| {

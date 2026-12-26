@@ -25,7 +25,8 @@ import type { App } from "./Chrome.tsx";
 import { PeopleSection } from "./People.tsx";
 import { ServiceAccountsSection } from "./ServiceAccounts.tsx";
 import { MicrosoftSignInSection } from "./SsoAdmin.tsx";
-import { EVENT_KINDS } from "./securityEvents.ts";
+import { GoogleSignInSection } from "./GoogleAdmin.tsx";
+import { eventWords } from "./securityEvents.ts";
 
 type Notify = (text: string, tone?: "ok" | "error" | "info") => void;
 
@@ -99,6 +100,12 @@ export function SecurityTab({
             onTwoFactorReset={() => setRefreshKey((k) => k + 1)}
           />
           <MicrosoftSignInSection
+            token={token}
+            notify={notify}
+            refreshKey={ssoKey}
+            onChanged={() => setSsoKey((k) => k + 1)}
+          />
+          <GoogleSignInSection
             token={token}
             notify={notify}
             refreshKey={ssoKey}
@@ -218,17 +225,18 @@ function EventLog({ token, refreshKey }: { token: string; refreshKey: number }) 
             </tr>
           </thead>
           <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}>
-                <td data-label={t("Time")}>{fmt.dateTime(String(r.at))}</td>
-                <td data-label={t("Person")}>{String(r.user)}</td>
-                <td className="cell-main">
-                  {EVENT_KINDS[String(r.kind)] ? t(EVENT_KINDS[String(r.kind)]!) : String(r.kind)}
-                </td>
-                <td data-label={t("Done by")}>{String(r.actor)}</td>
-                <td data-label={t("Note")}>{String(r.detail ?? "")}</td>
-              </tr>
-            ))}
+            {rows.map((r) => {
+              const words = eventWords(String(r.kind), String(r.detail ?? ""));
+              return (
+                <tr key={r.id}>
+                  <td data-label={t("Time")}>{fmt.dateTime(String(r.at))}</td>
+                  <td data-label={t("Person")}>{String(r.user)}</td>
+                  <td className="cell-main">{words ? t(words) : String(r.kind)}</td>
+                  <td data-label={t("Done by")}>{String(r.actor)}</td>
+                  <td data-label={t("Note")}>{String(r.detail ?? "")}</td>
+                </tr>
+              );
+            })}
           </tbody>
         </Table>
       )}
