@@ -417,8 +417,41 @@ fn the_customer_signs_a_job_and_what_was_signed_for_stays() {
         refused(&app, &root, &cmd, input, "immutable_record");
     }
 
+    // Only a field service manager removes a signature. A technician is refused, an agent acting
+    // for a technician too, and an agent acting for a manager only proposes it.
+    let groups = ["field_service.user", "field_service.manager"];
+    let tech = user("tom", &["field_service.user"]);
+    let tech_bot = Principal::agent("tom", &["field_service.user"], &["field_service.user"]);
+    let manager_bot = Principal::agent("mia", &groups, &groups);
+    for (who, refusal) in [
+        (&tech, "Forbidden"),
+        (&tech_bot, "Forbidden"),
+        (&manager_bot, "approval:"),
+    ] {
+        let input = json!({ "id": job });
+        refused(&app, who, "field_service_job.take_back", input, refusal);
+    }
+    // The screens draw the buttons `meta` lists, so a technician is not shown this one.
+    let offered = |who: &Principal| {
+        app.dispatcher
+            .meta(Surface::Rest, who)
+            .iter()
+            .flat_map(|module| &module.models)
+            .filter(|model| model.name == "field_service_job")
+            .flat_map(|model| &model.actions)
+            .any(|action| action.id == "field_service_job.take_back")
+    };
+    assert!(!offered(&tech));
+    assert!(offered(&user("mia", &groups)));
+    let kept = get(&app, &root, "field_service_job", &job);
+    assert_eq!(
+        (&kept["state"], &kept["signed_by"]),
+        (&json!("signed"), &json!("Ada Customer"))
+    );
+
     // A change takes the signature off; the customer signs what it has become.
-    act(&app, &root, "field_service_job.take_back", &job);
+    let manager = user("mia", &groups);
+    act(&app, &manager, "field_service_job.take_back", &job);
     let back = get(&app, &root, "field_service_job", &job);
     assert_eq!(back["state"], "in_progress");
     assert!(

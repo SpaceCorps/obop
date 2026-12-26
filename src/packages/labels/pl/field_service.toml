@@ -9,7 +9,7 @@ plural = "Zlecenia"
 description = "Zlecenie wykonywane u klienta na miejscu"
 
 [labels.pl.model.field_service_job.guard]
-message = "Podpisanego, wykonanego lub anulowanego zlecenia nie można zmienić. „Zmień po podpisie” usuwa podpis z podpisanego zlecenia; dla wykonanego zaplanuj kolejne zlecenie."
+message = "Podpisanego, wykonanego lub anulowanego zlecenia nie można zmienić. Kierownik serwisu terenowego może usunąć podpis z podpisanego zlecenia za pomocą „Zmień po podpisie”; dla wykonanego zaplanuj kolejne zlecenie."
 
 [labels.pl.model.field_service_job.field.name]
 label = "Nazwa"
@@ -134,7 +134,7 @@ done = "Zakończono zlecenie"
 
 [labels.pl.model.field_service_job.action.take_back]
 label = "Zmień po podpisie"
-description = "Cofa podpisane zlecenie do realizacji, aby je zmienić; podpis zostaje usunięty i klient podpisuje ponownie"
+description = "Kierownik serwisu terenowego cofa podpisane zlecenie do realizacji, aby je zmienić: podpis zostaje usunięty i klient podpisuje ponownie; agent może to tylko zaproponować"
 confirm = "Zmienić to podpisane zlecenie? Podpis klienta zostanie usunięty i klient musi podpisać ponownie."
 done = "Usunięto podpis"
 

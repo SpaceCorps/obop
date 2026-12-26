@@ -5,7 +5,7 @@ date: "2026-12-25"
 author: "obop"
 ---
 
-To track projects and timesheets in obop you use two packages: Projects holds the work, and Timesheets holds the hours spent on it. This post shows how to set up a project, log a week, get hours approved and turn billable time into a draft invoice. Both packages are marked beta: Projects is version 0.6.2 and Timesheets 0.4.3.
+To track projects and timesheets in obop you use two packages: Projects holds the work, and Timesheets holds the hours spent on it. This post shows how to set up a project, log a week, get hours approved and turn billable time into a draft invoice. Both packages are marked beta: Projects is version 0.6.2 and Timesheets 0.5.0.
 
 ## How are projects organised?
 
@@ -34,7 +34,7 @@ This adds permission groups for each. The [CLI reference](/docs/reference/cli/) 
 
 ## How do you log time?
 
-A time entry belongs to one task, one worker and one day, with a number of minutes, a billable flag and a description. An entry can be at most 1,440 minutes. The default worker is you and the default day is today. The package also has a field for internal cost rate, which only the cost viewer group may see.
+A time entry belongs to one task, one worker and one day, with a number of minutes, a billable flag and a description. An entry can be at most 1,440 minutes. The default worker is you, the default day is today, and a new entry is billable unless you switch that off. The package also has a field for internal cost rate, which only the cost viewer group may see.
 
 Entries open on a week grid: one line per task, a column per day, and hours typed into the cells. **Submit week** sends the drafts of the week for approval. See the [timesheets.toml](https://github.com/SpaceCorps/obop/blob/main/src/packages/timesheets.toml) file for every field. A general explanation of what a [timesheet](https://en.wikipedia.org/wiki/Timesheet) is for is on Wikipedia.
 
@@ -49,7 +49,7 @@ There is no timer in these packages. You type the time.
 
 A worker sees and edits only their own entries. A timesheet manager sees all of them. This rule is set in the package, not left to the screen. [Permission groups](/docs/concepts/permission-groups/) explains how groups work.
 
-An entry is draft, submitted or approved. Approve and reject need `timesheets.manager` and are approval actions. Reject sends the entry back to draft. An approved entry cannot be changed, so a correction is a new entry. An AI agent can draft entries and submit them, but it can only propose an approval or a rejection, and a person decides. That is the pattern in [how agents propose and people approve](/blog/how-obop-agents-propose-and-people-approve/) and the [approvals documentation](/docs/agents/approvals/).
+An entry is draft, submitted or approved. Approve and reject need `timesheets.manager` and are approval actions. Reject sends the entry back to draft. A submitted or approved entry cannot be changed. You take a submitted entry back with Withdraw, and a manager reopens an approved one to correct it, which leaves an invoice that already bills it as it is. An AI agent can draft entries and submit them, but it can only propose an approval, a rejection or a reopening, and a person decides. That is the pattern in [how agents propose and people approve](/blog/how-obop-agents-propose-and-people-approve/) and the [approvals documentation](/docs/agents/approvals/).
 
 The worker and assignee names are personal data, and the classes on those fields mean agents read them masked. [Data classes and masking](/docs/concepts/data-classes-and-masking/) and [the masking post](/blog/masking-personal-data-from-ai-agents/) have the details. Time records about people fall under the [GDPR](https://gdpr-info.eu/) if you operate in the EU, so tell your staff what you record.
 

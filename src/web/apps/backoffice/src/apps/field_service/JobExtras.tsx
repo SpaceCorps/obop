@@ -4,7 +4,8 @@
 //   `field_service_job.sign` with `signed_by`. The server stamps the day and fixes the job, its
 //   parts and its report; "Complete job" then runs `field_service_job.close`, and "Change after
 //   signing" (`take_back`) removes the signature. `complete` is refused while a required sign-off
-//   is missing (its `signed` assertion).
+//   is missing (its `signed` assertion). "Change after signing" is the record panel's own button:
+//   /api/meta lists an action only to who may run it, so only a field service manager sees it.
 // - "Print report": the job, the site, the parts used, the work report and the sign-off on paper
 //   (a PrintSheet, shown on paper only). It reads `field_service_part.search`.
 import { useEffect, useState } from "react";

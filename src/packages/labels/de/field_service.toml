@@ -9,7 +9,7 @@ plural = "Einsätze"
 description = "Ein Einsatz vor Ort bei einem Kunden"
 
 [labels.de.model.field_service_job.guard]
-message = "Ein unterschriebener, erledigter oder abgesagter Einsatz kann nicht geändert werden. „Nach Unterschrift ändern“ entfernt die Unterschrift eines unterschriebenen Einsatzes; für einen erledigten planen Sie einen Folgeeinsatz."
+message = "Ein unterschriebener, erledigter oder abgesagter Einsatz kann nicht geändert werden. Die Leitung des Außendienstes kann die Unterschrift eines unterschriebenen Einsatzes mit „Nach Unterschrift ändern“ entfernen; für einen erledigten planen Sie einen Folgeeinsatz."
 
 [labels.de.model.field_service_job.field.name]
 label = "Name"
@@ -134,7 +134,7 @@ done = "Einsatz erledigt"
 
 [labels.de.model.field_service_job.action.take_back]
 label = "Nach Unterschrift ändern"
-description = "Einen unterschriebenen Einsatz zum Ändern wieder in Bearbeitung nehmen; die Unterschrift wird entfernt und der Kunde unterschreibt erneut"
+description = "Die Leitung des Außendienstes nimmt einen unterschriebenen Einsatz zum Ändern wieder in Bearbeitung: die Unterschrift wird entfernt und der Kunde unterschreibt erneut; ein Agent schlägt es nur vor"
 confirm = "Diesen unterschriebenen Einsatz ändern? Die Unterschrift des Kunden wird entfernt, und er muss erneut unterschreiben."
 done = "Unterschrift entfernt"
 

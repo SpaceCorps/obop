@@ -324,12 +324,12 @@ describe("which cards a section shows and which it folds", () => {
       "website: Page translation",
     ])
       expect(speaks, name).toContain(name);
-    expect(speaks, "cards that speak of approval, proposing or an AI agent").toHaveLength(22);
+    expect(speaks, "cards that speak of approval, proposing or an AI agent").toHaveLength(23);
     expect(notDone, "cards that say what they do not do").toBe(14);
     // The language loop ran for every card of either kind, in every language, and not for the first
-    // kind only: 4 cards are of both kinds, so the cards of either kind are 22 + 14 - 4. A card that is
+    // kind only: 4 cards are of both kinds, so the cards of either kind are 23 + 14 - 4. A card that is
     // added or lost moves these numbers.
-    expect(either, "cards of either kind").toBe(32);
+    expect(either, "cards of either kind").toBe(33);
     expect(checked, "checks of a card of either kind in a language").toBe(either * locales.length);
   });
 

@@ -9,7 +9,7 @@ plural = "Työtehtävät"
 description = "Asiakkaan luona tehtävä työtehtävä"
 
 [labels.fi.model.field_service_job.guard]
-message = "Kuitattua, valmista tai peruutettua työtehtävää ei voi muuttaa. ”Muuta kuittauksen jälkeen” poistaa kuitatun tehtävän kuittauksen; valmiille tehtävälle tee uusi jatkotehtävä."
+message = "Kuitattua, valmista tai peruutettua työtehtävää ei voi muuttaa. Kenttäpalvelun esihenkilö voi poistaa kuitatun tehtävän kuittauksen toiminnolla ”Muuta kuittauksen jälkeen”; valmiille tehtävälle tee uusi jatkotehtävä."
 
 [labels.fi.model.field_service_job.field.name]
 label = "Nimi"
@@ -134,7 +134,7 @@ done = "Työtehtävä valmis"
 
 [labels.fi.model.field_service_job.action.take_back]
 label = "Muuta kuittauksen jälkeen"
-description = "Palauta kuitattu työtehtävä käynnissä olevaksi muuttamista varten; kuittaus poistetaan ja asiakas kuittaa uudelleen"
+description = "Kenttäpalvelun esihenkilö palauttaa kuitatun työtehtävän käynnissä olevaksi muuttamista varten: kuittaus poistetaan ja asiakas kuittaa uudelleen; agentti voi vain ehdottaa tätä"
 confirm = "Muutetaanko tätä kuitattua työtehtävää? Asiakkaan kuittaus poistetaan, ja asiakkaan on kuitattava uudelleen."
 done = "Kuittaus poistettu"
 

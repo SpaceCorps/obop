@@ -2469,7 +2469,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 *1. Time that was submitted or approved is fixed.* From `timesheets` 0.5.0 the person takes a submitted entry back (`withdraw`), and a manager reopens an approved one (`reopen`, an agent only proposes). The server does not refuse to reopen an entry that was billed already; the question the step asks says that the invoice stays as it is.
 
-*2. A signed job is what the customer signed for.* From `field_service` 0.4.0 the sign-off is the step `sign` to the status "signed": the job, its parts and its report are fixed from then on. `close` finishes it, and a field service manager can take it back before that.
+*2. A signed job is what the customer signed for.* From `field_service` 0.4.0 the sign-off is the step `sign` to the status "signed": the job, its parts and its report are fixed from then on. `close` finishes it. Before that a field service manager can take it back (`take_back`, which removes the signature): a technician is refused, so is an agent acting for one, an agent acting for a manager only proposes it, and a service account is refused, as for every step that needs approval.
 
 *3. Approved leave is cancelled, not rewritten.* From `hr` 0.6.0 a request that was asked for, approved, refused or cancelled keeps its days; the person withdraws an open one and an HR manager cancels an approved one into the new status "cancelled".
 
@@ -2485,7 +2485,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 **Open.** Two requests for leave by one person can still overlap: a model rule may not read personal data (D88), and the dates of leave are personal data.
 
-**Tests.** `crates/obop/tests/workflows/records_hold_tests.rs` and `crates/obop/tests/identity/mileage_tests.rs`; `companyDay.test.ts` and `apps/mileage/trips.test.ts` in the back office.
+**Tests.** `crates/obop/tests/workflows/records_hold_tests.rs` (the refused and proposed `take_back` among them) and `crates/obop/tests/identity/mileage_tests.rs`; `companyDay.test.ts` and `apps/mileage/trips.test.ts` in the back office.
 
 ## 3. Contradiction rulings
 

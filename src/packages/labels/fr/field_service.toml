@@ -9,7 +9,7 @@ plural = "Interventions"
 description = "Une intervention sur site pour un client"
 
 [labels.fr.model.field_service_job.guard]
-message = "Une intervention signée, terminée ou annulée ne peut pas être modifiée. « Modifier après signature » retire la signature d’une intervention signée ; pour une intervention terminée, planifiez une intervention de suivi."
+message = "Une intervention signée, terminée ou annulée ne peut pas être modifiée. Un responsable des interventions peut retirer la signature d’une intervention signée avec « Modifier après signature » ; pour une intervention terminée, planifiez une intervention de suivi."
 
 [labels.fr.model.field_service_job.field.name]
 label = "Nom"
@@ -134,7 +134,7 @@ done = "Intervention terminée"
 
 [labels.fr.model.field_service_job.action.take_back]
 label = "Modifier après signature"
-description = "Remet une intervention signée en cours pour la modifier ; la signature est retirée et le client signe de nouveau"
+description = "Un responsable des interventions remet une intervention signée en cours pour la modifier : la signature est retirée et le client signe de nouveau ; un agent ne fait que le proposer"
 confirm = "Modifier cette intervention signée ? La signature du client est retirée et il doit signer de nouveau."
 done = "Signature retirée"
 

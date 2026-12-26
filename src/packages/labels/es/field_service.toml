@@ -9,7 +9,7 @@ plural = "Trabajos"
 description = "Un trabajo in situ para un cliente"
 
 [labels.es.model.field_service_job.guard]
-message = "Un trabajo firmado, terminado o cancelado no se puede modificar. «Cambiar tras la firma» retira la firma de un trabajo firmado; para uno terminado, programa un trabajo de seguimiento."
+message = "Un trabajo firmado, terminado o cancelado no se puede modificar. Un responsable del servicio de campo puede retirar la firma de un trabajo firmado con «Cambiar tras la firma»; para uno terminado, programa un trabajo de seguimiento."
 
 [labels.es.model.field_service_job.field.name]
 label = "Nombre"
@@ -134,7 +134,7 @@ done = "Trabajo terminado"
 
 [labels.es.model.field_service_job.action.take_back]
 label = "Cambiar tras la firma"
-description = "Devolver un trabajo firmado a en curso para cambiarlo; la firma se retira y el cliente vuelve a firmar"
+description = "Un responsable del servicio de campo devuelve un trabajo firmado a en curso para cambiarlo: la firma se retira y el cliente vuelve a firmar; un agente solo lo propone"
 confirm = "¿Cambiar este trabajo firmado? La firma del cliente se retira y tiene que volver a firmar."
 done = "Firma retirada"
 

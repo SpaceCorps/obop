@@ -9,7 +9,7 @@ plural = "Uppdrag"
 description = "Ett uppdrag hos en kund"
 
 [labels.sv.model.field_service_job.guard]
-message = "Ett underskrivet, klart eller annullerat uppdrag kan inte ändras. ”Ändra efter underskrift” tar bort underskriften på ett underskrivet uppdrag; för ett klart uppdrag planerar du ett uppföljande uppdrag."
+message = "Ett underskrivet, klart eller annullerat uppdrag kan inte ändras. En ansvarig för fältservice kan ta bort underskriften på ett underskrivet uppdrag med ”Ändra efter underskrift”; för ett klart uppdrag planerar du ett uppföljande uppdrag."
 
 [labels.sv.model.field_service_job.field.name]
 label = "Namn"
@@ -134,7 +134,7 @@ done = "Uppdraget klart"
 
 [labels.sv.model.field_service_job.action.take_back]
 label = "Ändra efter underskrift"
-description = "Ta tillbaka ett underskrivet uppdrag till pågående för att ändra det; underskriften tas bort och kunden skriver under igen"
+description = "En ansvarig för fältservice tar tillbaka ett underskrivet uppdrag till pågående för att ändra det: underskriften tas bort och kunden skriver under igen; en agent kan bara föreslå det"
 confirm = "Ändra det här underskrivna uppdraget? Kundens underskrift tas bort och kunden måste skriva under igen."
 done = "Underskriften borttagen"
 

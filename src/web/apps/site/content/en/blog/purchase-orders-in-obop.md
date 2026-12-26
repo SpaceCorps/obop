@@ -5,7 +5,7 @@ date: "2026-12-25"
 author: "obop"
 ---
 
-A purchase order records what you asked a supplier for, at what price, and whether it arrived. The obop Purchase package covers that path from draft to received and hands the goods to Inventory. This post explains vendors, orders, the four actions, receiving, permissions and the limits. The package is version 0.4.4 and marked beta.
+A purchase order records what you asked a supplier for, at what price, and whether it arrived. The obop Purchase package covers that path from draft to received and hands the goods to Inventory. This post explains vendors, orders, the four actions, receiving, permissions and the limits. The package is version 0.5.0 and marked beta.
 
 ## What is in the Purchase package?
 
@@ -32,14 +32,14 @@ The line amount is quantity times unit price, and the order total is the sum of 
 
 ## What are the states of an order?
 
-An order moves through draft, sent, confirmed and received, or is cancelled. Each step is a named action:
+An order moves through draft, sent, confirmed and received, or is cancelled before it is received. Each step is a named action:
 
 - **send** marks a draft as sent to the vendor.
 - **confirm** commits to the order. It needs `purchase.manager` and an approval.
 - **receive** records that the goods arrived.
-- **cancel** drops a draft.
+- **cancel** drops a draft or a sent order. Cancelling a confirmed order needs `purchase.manager` and an approval.
 
-Note what send does not do. It marks the state and contacts nobody. You still email or print the order yourself. Confirm does not contact the vendor either. A sent order is a [request for quotation](https://en.wikipedia.org/wiki/Request_for_quotation) in the package's own wording. Only a draft can be cancelled, so think before sending.
+Note what send does not do. It marks the state and contacts nobody. You still email or print the order yourself. Confirm does not contact the vendor either. A sent order is a [request for quotation](https://en.wikipedia.org/wiki/Request_for_quotation) in the package's own wording. A confirmed order is what was approved: the order and its lines are no longer changed, except its notes, expected day, receiving location and the units that arrived.
 
 <figure>
 <img src="/blog/purchase-orders-in-obop/order.png" alt="Real screenshot of a confirmed purchase order on a local build, with its state steps, total, the Receive goods button, vendor, dates and receiving location." width="1200" height="750" style="max-width:100%;height:auto">
@@ -50,7 +50,7 @@ For a general introduction, the video [What is a purchase order? The PO process 
 
 ## What happens when you receive goods?
 
-If the order has a receiving location, receive creates one draft stock move for each line. Each move is marked as a receipt and carries the order number as its source document. The warehouse then validates the moves, and only then does the stock change. Without a receiving location, the order is marked received and no move is made.
+If the order has a receiving location, receive creates one draft stock move for each line. Units that a receipt with this order's number already books are not booked a second time. Each move is marked as a receipt and carries the order number as its source document. The warehouse then validates the moves, and only then does the stock change. Without a receiving location, the order is marked received and no move is made.
 
 <figure>
 <img src="/blog/purchase-orders-in-obop/receipt-move.png" alt="Real screenshot of a draft receipt stock move on a local build, created by receiving a purchase order, with destination Receiving dock and quantity 100." width="1200" height="750" style="max-width:100%;height:auto">
@@ -59,11 +59,11 @@ If the order has a receiving location, receive creates one draft stock move for 
 
 Receiving needs the right to create stock moves, so the user also needs `inventory.user`. Without it, the action is refused and the order stays confirmed. Validating a move needs `inventory.manager`, which can be a different person. That is a simple form of [separation of duties](https://en.wikipedia.org/wiki/Separation_of_duties), though only as good as your group assignments.
 
-If fewer or more units arrive, set the received quantity on the line before you receive. The stock move takes that number. An empty field means the ordered quantity arrived. There is one receipt per order: after receive, the order and its lines are frozen, and only the notes can change. A missing remainder needs a new order.
+If fewer or more units arrive, set the received quantity on the line before you receive. The stock move takes that number. An empty field means the ordered quantity arrived. An order is received once, so a missing remainder needs a new order. A received order shows the value of the goods that arrived beside the ordered total.
 
 ## Can an AI agent place orders?
 
-An agent with `purchase.user` can prepare drafts and lines, within its token scopes. Confirming is different. An agent only gets a plan for it, and a person approves before the order becomes confirmed. The same holds for validating stock moves. Sending and receiving are not marked as approval actions, so give an agent only the groups you want it to use.
+An agent with `purchase.user` can prepare drafts and lines, within its token scopes. Confirming is different. An agent only gets a plan for it, and a person approves before the order becomes confirmed. The same holds for cancelling a confirmed order and for validating stock moves. Sending and receiving are not marked as approval actions, so give an agent only the groups you want it to use.
 
 The reasoning is in [how agents propose and people approve](/blog/how-obop-agents-propose-and-people-approve/) and the [approvals documentation](/docs/agents/approvals/). Masking of personal data, described in [the masking post](/blog/masking-personal-data-from-ai-agents/) and the [docs](/docs/concepts/data-classes-and-masking/), covers the vendor's bank account. An agent can work over [MCP](/docs/agents/mcp/), [REST](/docs/agents/rest/) or the CLI. The [agent safety page](/docs/agents/safety/) is worth reading before you connect one.
 
