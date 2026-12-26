@@ -1,7 +1,7 @@
 ---
 title: "Company equipment register in obop: who holds which laptop, and its state"
 description: "The experimental obop Equipment package: who holds each device and who had it before, receipts with prices, software seats, approvals and what is still missing."
-date: "2026-12-23"
+date: "2026-12-26"
 author: "obop"
 ---
 
