@@ -6,7 +6,9 @@
 //! - A receipt without lines is not recorded, and a receipt is recorded once.
 //! - A line names an active device category.
 //! - The same transaction id is refused twice for one vendor. It may be left out.
-//! - The price of an item comes from its receipt and is not typed or edited by hand.
+//! - A price is set or corrected with Correct price only, which asks for a reason. It changes the item
+//!   and its receipt line together and writes who, when, the old and the new price in a log that nobody
+//!   edits or deletes. An item without a receipt gets its price the same way.
 //! - A recorded receipt keeps its lines and currency. Its other details can still be edited.
 //! - The link from an item to its receipt line is written by Record only.
 //! - Receipts and prices are for managers: a user sees neither.
@@ -645,4 +647,228 @@ fn a_loss_that_is_not_whole_is_rounded() {
         get(&app, &manager(), "equipment_item", cable)["first_year_loss"],
         33
     );
+}
+
+// Correct price and its log.
+
+fn correct(app: &App, p: &Principal, item: &J, price: i64, why: &str) -> Result<J, String> {
+    run(
+        app,
+        p,
+        "equipment_item.correct_price",
+        json!({"id": item, "new_price": price, "reason": why}),
+    )
+}
+
+#[test]
+fn a_corrected_price_changes_the_item_and_its_receipt_and_is_logged() {
+    let (app, id, mac) = recorded_mac();
+    correct(&app, &manager(), &mac, 2_100_000, "Typed wrong").unwrap();
+    correct(&app, &manager(), &mac, 2_200_000, "Wrong again").unwrap();
+    let now = get(&app, &manager(), "equipment_item", &mac);
+    assert_eq!(now["price"], 2_200_000);
+    assert_eq!(now["first_year_loss"], 220_000);
+    assert_eq!(
+        now["new_price"],
+        J::Null,
+        "the question is not reset: {now}"
+    );
+    assert_eq!(now["reason"], J::Null, "the question is not reset: {now}");
+    assert_eq!(
+        get(&app, &manager(), "equipment_purchase", &id)["total_before_vat"],
+        3_700_000
+    );
+    // The line keeps what was typed first beside the price that counts now.
+    let l = get(
+        &app,
+        &manager(),
+        "equipment_purchase_line",
+        &now["purchase_line_id"],
+    );
+    assert_eq!(
+        (&l["unit_price"], &l["price"]),
+        (&json!(2_000_000), &json!(2_200_000))
+    );
+
+    let mut log = rows(&app, &manager(), "equipment_price_change");
+    log.sort_by_key(|c| c["old_price"].as_i64());
+    assert_eq!(log.len(), 2);
+    for (c, old, new, why) in [
+        (&log[0], 2_000_000, 2_100_000, "Typed wrong"),
+        (&log[1], 2_100_000, 2_200_000, "Wrong again"),
+    ] {
+        assert_eq!(c["item_id"], mac);
+        assert_eq!(
+            (&c["old_price"], &c["new_price"]),
+            (&json!(old), &json!(new))
+        );
+        assert_eq!(c["reason"], why);
+        assert_eq!(
+            (&c["old_currency"], &c["currency"]),
+            (&json!("SEK"), &json!("SEK"))
+        );
+        assert_eq!(c["changed_by"], "mia");
+        assert!(
+            c["changed_at"].as_str().is_some_and(|t| t.ends_with('Z')),
+            "{c}"
+        );
+    }
+}
+
+#[test]
+fn a_correction_needs_a_reason_a_new_price_and_a_manager() {
+    let (app, _, mac) = recorded_mac();
+    for input in [
+        json!({"id": mac, "new_price": 5}),
+        json!({"id": mac, "new_price": 5, "reason": ""}),
+        json!({"id": mac, "reason": "Typo"}),
+        json!({"id": mac, "new_price": -5, "reason": "Typo"}),
+        // The receipt is in SEK.
+        json!({"id": mac, "new_price": 5, "currency": "EUR", "reason": "Typo"}),
+    ] {
+        refused(&app, &manager(), "equipment_item.correct_price", input);
+    }
+    correct(&app, &user(), &mac, 5, "Typo").expect_err("a user corrected a price");
+    assert_eq!(
+        get(&app, &manager(), "equipment_item", &mac)["price"],
+        2_000_000
+    );
+    assert!(rows(&app, &manager(), "equipment_price_change").is_empty());
+}
+
+#[test]
+fn the_price_log_is_written_by_the_action_and_kept() {
+    let (app, _, mac) = recorded_mac();
+    correct(&app, &manager(), &mac, 5, "Typo").unwrap();
+    let c = rows(&app, &manager(), "equipment_price_change")[0]["id"].clone();
+    for (cmd, input) in [
+        ("equipment_price_change.create", json!({})),
+        (
+            "equipment_price_change.create",
+            json!({"item_id": mac, "new_price": 9, "reason": "By hand"}),
+        ),
+        (
+            "equipment_price_change.update",
+            json!({"id": c, "reason": "Nicer"}),
+        ),
+        ("equipment_price_change.delete", json!({"id": c})),
+    ] {
+        refused(&app, &manager(), cmd, input.clone());
+        refused(&app, &admin(), cmd, input);
+    }
+    refused(&app, &user(), "equipment_price_change.list", json!({}));
+}
+
+#[test]
+fn an_agent_logs_the_real_old_price() {
+    let (app, _, mac) = recorded_mac();
+    let groups = [USER_GROUP, MANAGER_GROUP];
+    let agent = Principal::agent("bot", &groups, &groups);
+    correct(&app, &agent, &mac, 5, "Typo").unwrap();
+    let c = &rows(&app, &manager(), "equipment_price_change")[0];
+    assert_eq!(c["old_price"], 2_000_000);
+    assert!(
+        c["changed_by"]
+            .as_str()
+            .is_some_and(|w| w.starts_with("bot")),
+        "{c}"
+    );
+}
+
+#[test]
+fn a_price_is_corrected_wherever_the_item_is() {
+    let (app, _, mac) = recorded_mac();
+    ok(
+        &app,
+        &user(),
+        "equipment_item.send_to_repair",
+        json!({"id": mac}),
+    );
+    correct(&app, &manager(), &mac, 5, "Typo").unwrap();
+    let now = get(&app, &manager(), "equipment_item", &mac);
+    assert_eq!(
+        (&now["state"], &now["price"]),
+        (&json!("in_repair"), &json!(5))
+    );
+}
+
+#[test]
+fn a_wrong_currency_without_a_receipt_is_corrected_at_the_same_price() {
+    let app = app();
+    let cat = laptops(&app);
+    let id = ok(
+        &app,
+        &manager(),
+        "equipment_item.create",
+        json!({"name": "Old Mac", "category_id": cat}),
+    )["id"]
+        .clone();
+    for currency in ["EUR", "SEK"] {
+        ok(
+            &app,
+            &manager(),
+            "equipment_item.correct_price",
+            json!({"id": id, "new_price": 100, "currency": currency, "reason": "Set"}),
+        );
+    }
+    refused(
+        &app,
+        &manager(),
+        "equipment_item.correct_price",
+        json!({"id": id, "new_price": 100, "currency": "XQZ", "reason": "Set"}),
+    );
+    assert_eq!(
+        get(&app, &manager(), "equipment_item", &id)["currency"],
+        "SEK"
+    );
+    // The old price keeps the currency it was in.
+    let log = rows(&app, &manager(), "equipment_price_change");
+    assert_eq!(log.len(), 2);
+    let second = log.iter().find(|c| c["currency"] == "SEK").unwrap();
+    assert_eq!(
+        (&second["old_price"], &second["old_currency"]),
+        (&json!(100), &json!("EUR"))
+    );
+}
+
+#[test]
+fn a_corrected_price_is_not_typed_on_the_line() {
+    let (app, _, mac) = recorded_mac();
+    let l = get(&app, &manager(), "equipment_item", &mac)["purchase_line_id"].clone();
+    refused(
+        &app,
+        &manager(),
+        "equipment_purchase_line.update",
+        json!({"id": l, "corrected_price": 5}),
+    );
+    assert!(rows(&app, &manager(), "equipment_price_change").is_empty());
+}
+
+#[test]
+fn a_manager_types_a_price_on_an_item_without_a_receipt() {
+    let app = app();
+    let cat = laptops(&app);
+    let id = ok(
+        &app,
+        &manager(),
+        "equipment_item.create",
+        json!({"name": "Old Mac", "category_id": cat, "bought_on": "2024-05-02"}),
+    )["id"]
+        .clone();
+    ok(
+        &app,
+        &manager(),
+        "equipment_item.correct_price",
+        json!({"id": id, "new_price": 1_000_000, "currency": "SEK",
+               "reason": "Bought before obop"}),
+    );
+    let now = get(&app, &manager(), "equipment_item", &id);
+    assert_eq!(now["price"], 1_000_000);
+    assert_eq!(now["currency"], "SEK");
+    assert_eq!(now["purchase_line_id"], J::Null);
+    let log = rows(&app, &manager(), "equipment_price_change");
+    assert_eq!(log.len(), 1);
+    assert_eq!(log[0]["old_price"], J::Null);
+    assert_eq!(log[0]["new_price"], 1_000_000);
+    assert_eq!(log[0]["old_currency"], J::Null);
 }
