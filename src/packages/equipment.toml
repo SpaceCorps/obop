@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -150,10 +150,15 @@ write_group = "equipment.manager"
 
   [[model.ui.section]]
   label = "Price"
-  fields = ["price", "currency", "bought_on", "yearly_loss_percent", "first_year_loss", "purchase_line_id"]
+  fields = ["price", "currency", "bought_on", "price_status", "yearly_loss_percent", "first_year_loss", "purchase_line_id"]
 
   [[model.child]]
   model = "equipment_assignment"
+  via = "item_id"
+  shape = "lines"
+
+  [[model.child]]
+  model = "equipment_price_change"
   via = "item_id"
   shape = "lines"
 
@@ -278,7 +283,7 @@ write_group = "equipment.manager"
   # The form shows computed amounts at its top, so the price people read is computed from this one.
   [[model.field]]
   name = "set_price"
-  description = "The price as recorded; written by Record"
+  description = "The price as recorded or corrected; written by Record and Correct price"
   class = "financial"
   kind = "money"
   group = "equipment.manager"
@@ -291,7 +296,7 @@ write_group = "equipment.manager"
 
   [[model.field]]
   name = "currency"
-  description = "ISO 4217 currency code of the price, for example EUR or SEK; the receipt's"
+  description = "ISO 4217 currency code of the price, for example EUR or SEK; changed with Correct price"
   class = "none"
   group = "equipment.manager"
   default = "$instance.currency"
@@ -332,7 +337,7 @@ write_group = "equipment.manager"
 
   [[model.field]]
   name = "price"
-  description = "What the item cost before VAT, from its receipt"
+  description = "What the item cost before VAT; from its receipt, or set with Correct price"
   class = "financial"
   kind = "money"
   group = "equipment.manager"
@@ -350,15 +355,59 @@ write_group = "equipment.manager"
   group = "equipment.manager"
   readonly = true
 
+  # Correct price asks for the next two, copies them to the price log and then empties them.
   [[model.field]]
-  name = "receipt_currency"
-  description = "The currency of the receipt the item came from"
+  name = "new_price"
+  description = "The right price before VAT"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  min = 0
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "reason"
+  description = "Why the price is set or corrected"
+  class = "internal"
+  group = "equipment.manager"
+  min_length = 1
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # Correct price writes the new currency over the old one before the log is made.
+  [[model.field]]
+  name = "set_currency"
+  description = "The currency of the price before a correction, for the price log"
   class = "none"
   group = "equipment.manager"
   readonly = true
 
     [model.field.ui]
     hidden = true
+
+  [[model.field]]
+  name = "receipt_currency"
+  description = "The currency of the receipt the item came from; a correction keeps it"
+  class = "none"
+  group = "equipment.manager"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  [[model.field]]
+  name = "price_status"
+  description = "Whether the price was ever set or corrected by hand: as_added, corrected"
+  class = "internal"
+  kind = "select"
+  options = ["as_added", "corrected"]
+  group = "equipment.manager"
 
   [[model.field]]
   name = "notes"
@@ -577,6 +626,35 @@ write_group = "equipment.manager"
     kind = "set"
     set = { holder_id = "$null", current_assignment_id = "$null", handed_to_id = "$null", hour = "12:00" }
 
+  # The one way to a price outside a receipt: the item, its receipt line and the log change together.
+  [[model.action]]
+  name = "correct_price"
+  description = "Set or correct the price of an item, with a reason; the change is kept in the price log"
+  field = "price_status"
+  to = "corrected"
+  group = "equipment.manager"
+  assert = [{ expr = "!is_set(receipt_currency) || currency == receipt_currency", message = "The price is on a receipt in another currency: keep the currency of the receipt." }]
+
+    [model.action.ui]
+    needs = ["new_price", "currency", "reason"]
+    confirm = "Set the right price before VAT. The old price, your name and the reason are kept in the price log."
+    done = "The price is changed and logged"
+
+    [[model.action.effect]]
+    kind = "create"
+    model = "equipment_price_change"
+    map = { item_id = "$self.id", old_price = "$self.set_price", old_currency = "$self.set_currency", new_price = "$self.new_price", currency = "$self.currency", reason = "$self.reason", changed_by = "$caller", changed_at = "$now" }
+
+    [[model.action.effect]]
+    kind = "update"
+    model = "equipment_purchase_line"
+    ref = "purchase_line_id"
+    set = { corrected_price = "$self.new_price" }
+
+    [[model.action.effect]]
+    kind = "set"
+    set = { set_price = "$self.new_price", set_currency = "$self.currency", new_price = "$null", reason = "$null" }
+
 # Written by the actions of equipment_item. Those actions write as the person who runs them, so the
 # write group is the users' own; the readonly fields, the rule and the guard keep hands off.
 [[model]]
@@ -727,11 +805,11 @@ write_group = "equipment.manager"
   via = "purchase_id"
   shape = "lines"
 
-  # The lines and the currency are kept as recorded: the items were made from them.
+  # The lines and the currency are kept as recorded; a wrong price is put right with Correct price.
   [model.guard]
   immutable_when = ["recorded"]
   mutable_fields = ["vendor_id", "bought_on", "payment_method", "transaction_id", "receipt"]
-  message = "A recorded receipt keeps its lines and currency."
+  message = "A recorded receipt keeps its lines and currency. Use Correct price on the item to change a price."
 
   [[model.ui.filter]]
   label = "To record"
@@ -794,7 +872,7 @@ write_group = "equipment.manager"
   description = "The sum of the lines, before VAT"
   class = "financial"
   kind = "money"
-  computed = "sum(lines.unit_price)"
+  computed = "sum(lines.price)"
 
     [model.field.ui]
     currency_from = "currency"
@@ -826,7 +904,7 @@ write_group = "equipment.manager"
     kind = "create"
     model = "equipment_item"
     for_each = "lines"
-    map = { name = "$line.description", category_id = "$line.category_id", set_price = "$line.unit_price", currency = "$self.currency", receipt_currency = "$self.currency", bought_on = "$self.bought_on", purchase_line_id = "$line.id" }
+    map = { name = "$line.description", category_id = "$line.category_id", set_price = "$line.unit_price", currency = "$self.currency", set_currency = "$self.currency", receipt_currency = "$self.currency", bought_on = "$self.bought_on", purchase_line_id = "$line.id" }
 
 # One line is one device: recording adds one item per line, so three laptops are three lines.
 [[model]]
@@ -838,13 +916,14 @@ write_group = "equipment.manager"
   [model.ui]
   title = "{description}"
   subtitle = "{purchase_id}"
-  list = ["description", "category_id", "unit_price"]
+  list = ["description", "category_id", "unit_price", "corrected_price"]
   default_view = "list"
   menu = "hidden"
 
   [model.guard]
   children_of = "purchase_id"
-  message = "The lines of a recorded receipt are kept."
+  mutable_fields = ["corrected_price"]
+  message = "The lines of a recorded receipt are kept. Use Correct price on the item to change a price."
 
   [[model.field]]
   name = "purchase_id"
@@ -880,3 +959,110 @@ write_group = "equipment.manager"
 
     [model.field.ui]
     currency_from = "purchase_id.currency"
+
+  [[model.field]]
+  name = "corrected_price"
+  description = "The right price, when the one entered was wrong; written by Correct price on the item"
+  class = "financial"
+  kind = "money"
+  min = 0
+  readonly = true
+
+    [model.field.ui]
+    currency_from = "purchase_id.currency"
+
+  [[model.field]]
+  name = "price"
+  description = "The price that counts: the corrected one, or else the one entered"
+  class = "financial"
+  kind = "money"
+  computed = "if(is_set(corrected_price), corrected_price, unit_price)"
+
+    [model.field.ui]
+    hidden = true
+
+# Written by Correct price on equipment_item, as the manager who runs it; never edited or deleted.
+[[model]]
+name = "equipment_price_change"
+description = "One price set or corrected: which item, the old and the new price, why, by whom and when"
+read_group = "equipment.manager"
+write_group = "equipment.manager"
+
+  [model.ui]
+  title = "{item_id}"
+  subtitle = "{changed_by}"
+  list = ["item_id", "old_price", "new_price", "reason", "changed_by", "changed_at"]
+  order = "changed_at desc"
+  default_view = "list"
+  menu = "reporting"
+
+  [model.guard]
+  append_only = true
+  message = "The price log is kept as it happened."
+
+  [[model.rule]]
+  key = "logged_by_correct_price"
+  expr = "is_set(item_id)"
+  message = "A price change is logged by Correct price on the item, not by hand"
+
+  [[model.field]]
+  name = "item_id"
+  description = "The item whose price changed"
+  class = "none"
+  kind = "ref"
+  to = "equipment_item"
+  readonly = true
+
+  [[model.field]]
+  name = "old_price"
+  description = "The price before; empty when the item had none"
+  class = "financial"
+  kind = "money"
+  readonly = true
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "old_currency"
+
+  [[model.field]]
+  name = "old_currency"
+  description = "ISO 4217 currency code of the old price; empty when the item had none"
+  class = "none"
+  readonly = true
+
+  [[model.field]]
+  name = "new_price"
+  description = "The price after"
+  class = "financial"
+  kind = "money"
+  readonly = true
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "currency"
+
+  [[model.field]]
+  name = "currency"
+  description = "ISO 4217 currency code of the new price"
+  class = "none"
+  readonly = true
+
+  [[model.field]]
+  name = "reason"
+  description = "Why the price was set or corrected"
+  class = "internal"
+  readonly = true
+
+  [[model.field]]
+  name = "changed_by"
+  description = "Who changed it"
+  class = "internal"
+  personal_data = true
+  readonly = true
+
+  [[model.field]]
+  name = "changed_at"
+  description = "When it was changed"
+  class = "internal"
+  kind = "datetime"
+  readonly = true
