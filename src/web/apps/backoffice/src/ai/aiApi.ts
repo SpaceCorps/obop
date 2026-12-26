@@ -39,9 +39,33 @@ export type AiStatus = {
   reason?: string | null;
   /** Why the model in use is not the one that was chosen, in the server's words. */
   model_note?: string | null;
-  /** The modules the assistant leaves alone. */
+  /** The modules no agent reaches. */
   disabled_modules?: string[] | null;
+  // The rest is told to an administrator only (D124).
+  /** `null`: everyone may use AI; a list: only those who hold one of them, and administrators. */
+  allowed_groups?: string[] | null;
+  /** The apps held tighter than the level, by module id. */
+  module_levels?: Record<string, number> | null;
+  /** What agents from outside may do; `null`: as each token allows. */
+  external_level?: "off" | number | null;
+  /** A stored setting cannot be read, so no agent does anything until it is set again. */
+  settings_error?: string | null;
 };
+
+/** What `ai.configure` changes; what is left out stays as it is. */
+export type AiChange = {
+  enabled?: boolean;
+  model?: string;
+  disabled_modules?: string[];
+  allowed_groups?: string[] | null;
+  module_levels?: Record<string, number> | null;
+  external_level?: "token" | "off" | number;
+};
+
+/** What could be done in an app at all: read, edit records, run actions. */
+export type Kinds = { read: boolean; edit: boolean; act: boolean };
+/** `ai.reach`: each app, for the built-in assistant and for agents from outside. */
+export type AiReach = { apps: { id: string; assistant: Kinds; agents: Kinds }[] };
 
 /** A row of `ai_session.list|search|get|create`. */
 export type AiSession = {
@@ -83,7 +107,7 @@ export type AiMessage = {
 export type AiFail = { ok: false; status: number; code: string; error: string };
 export type AiReply<T> = { ok: true; value: T } | AiFail;
 
-const READS = new Set(["status", "list", "get", "search", "autonomy_get"]);
+const READS = new Set(["status", "list", "get", "search", "autonomy_get", "reach"]);
 
 async function post<T>(token: string, command: string, body: object = {}): Promise<AiReply<T>> {
   const [model, cmd] = command.split(".") as [string, string];
@@ -160,8 +184,10 @@ const toStatus = (s: RawStatus): AiStatus => ({
 });
 export const aiStatus = (token: string) => mapped(post<RawStatus>(token, "ai.status"), toStatus);
 /** `ai.configure` (administrators): what is left out stays as it is. Answers the new status. */
-export const aiConfigure = (token: string, change: { enabled?: boolean; model?: string }) =>
+export const aiConfigure = (token: string, change: AiChange) =>
   mapped(post<RawStatus>(token, "ai.configure", change), toStatus);
+/** `ai.reach` (administrators): what agents could do in each app. */
+export const aiReach = (token: string) => post<AiReach>(token, "ai.reach");
 
 const archivedIs = (archived: boolean) => [{ field: "archived", op: "eq", value: archived }];
 /** The most chats one page of the history holds; more are asked for with `offset`. */

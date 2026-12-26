@@ -175,7 +175,7 @@ description = "Indique si une personne a défini le niveau (false : c’est la 
 
 [labels.fr.model.ai.field.disabled_modules]
 label = "Modules désactivés"
-description = "configure : les identifiants des modules auxquels l’agent ne touche pas, une liste ou un texte avec des virgules, vide pour aucun ; status : les modules auxquels il ne touche pas"
+description = "configure : les identifiants des modules qu’aucun agent n’atteint, en liste ou en texte séparé par des virgules, vide pour aucun ; status : les modules désactivés"
 
 [labels.fr.model.ai.field.levels]
 label = "Niveaux"
@@ -199,7 +199,7 @@ description = "Définit le niveau d’autonomie : indiquez level, de 0 à 3. N�
 
 [labels.fr.model.ai.action.configure]
 label = "Configurer l’agent"
-description = "Configurer l’agent pour toute l’instance : enabled (true ou false), model (l’un des modèles de ai.status, vide pour celui par défaut) et disabled_modules (les modules auxquels il ne touche pas). Ce qui n’est pas indiqué reste tel quel ; le niveau se définit avec autonomy_set. Répond comme status. Nécessite platform.admin, réservé aux personnes"
+description = "Configurer l’IA de l’instance : enabled, model, disabled_modules, allowed_groups, module_levels et external_level. Ce qui est omis reste tel quel ; le niveau a sa commande, autonomy_set. Répond comme status. Nécessite platform.admin, réservé aux personnes"
 
 [labels.fr.model.ai_session.field.deleted_messages]
 label = "Messages supprimés"
@@ -236,3 +236,31 @@ description = "stop : vrai si un tour de la conversation était en cours et doi
 [labels.fr.model.ai.action.stop]
 label = "Arrêter"
 description = "Arrêter le tour en cours d’une de vos conversations : indiquez session. L’agent ne commence plus rien, un appel au modèle en cours n’est pas attendu, et la conversation dit que vous l’avez arrêté et ce qui avait été modifié ; ce qui a été modifié le reste. Renvoie session et stopping (faux si aucun tour n’était en cours). Réservé aux personnes"
+
+[labels.fr.model.ai.field.allowed_groups]
+label = "Groupes autorisés"
+description = "configure : qui peut utiliser l’IA : null ou un texte vide pour tout le monde, sinon les groupes d’autorisations dont les membres le peuvent, en liste ou en texte à virgules (les administrateurs toujours ; une liste vide : eux seuls). Vaut aussi pour leurs jetons d’agent et applications d’IA connectées ; status, pour un administrateur : la même chose"
+
+[labels.fr.model.ai.field.module_levels]
+label = "Niveaux par application"
+description = "configure : les applications tenues plus strictement que le niveau, un objet d’identifiant de module vers 0 à 3, null pour aucune. Une application ne peut que restreindre ; status, pour un administrateur : la même chose"
+
+[labels.fr.model.ai.field.external_level]
+label = "Agents externes"
+description = "configure : ce que peuvent faire les agents hors de l’application (jetons et applications d’IA connectées) : null ou \"token\" pour ce que chaque jeton permet, \"off\", ou un niveau de 0 à 3 ; status, pour un administrateur : la même chose"
+
+[labels.fr.model.ai.field.apps]
+label = "Applications"
+description = "reach : pour chaque application, ce que l’assistant et les jetons d’agent pourraient y faire (lire, modifier, agir)"
+
+[labels.fr.model.ai.field.never]
+label = "Jamais"
+description = "reach : les modèles et applications que l’assistant ne reçoit jamais, quel que soit le réglage"
+
+[labels.fr.model.ai.action.reach]
+label = "Voir la portée"
+description = "Ce que les agents pourraient faire dans chaque application, et ce que l’assistant ne reçoit jamais. Nécessite platform.admin, réservé aux personnes"
+
+[labels.fr.model.ai.field.settings_error]
+label = "Erreur de réglage"
+description = "status, pour un administrateur : un réglage enregistré sur qui peut utiliser l’IA ou sur ce que les agents peuvent faire est illisible ; aucun agent ne fait rien tant qu’il n’est pas défini de nouveau"

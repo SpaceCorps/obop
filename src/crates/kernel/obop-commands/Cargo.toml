@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-agent-policy.workspace = true
 obop-command-api.workspace = true
 obop-command-brand.workspace = true
 obop-command-query.workspace = true

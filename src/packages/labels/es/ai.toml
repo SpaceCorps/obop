@@ -172,7 +172,7 @@ description = "Indica si una persona fijó el nivel (false: es el predeterminado
 
 [labels.es.model.ai.field.disabled_modules]
 label = "Módulos desactivados"
-description = "configure: los identificadores de los módulos que el agente no toca, una lista o un texto con comas, vacío para ninguno; status: los módulos que no toca"
+description = "configure: los id de los módulos a los que no llega ningún agente, como lista o texto separado por comas, vacío para ninguno; status: los módulos desactivados"
 
 [labels.es.model.ai.field.levels]
 label = "Niveles"
@@ -196,7 +196,7 @@ description = "Fijar el nivel de autonomía: indica level, de 0 a 3. Requiere pl
 
 [labels.es.model.ai.action.configure]
 label = "Configurar el agente"
-description = "Configurar el agente para toda la instancia: enabled (true o false), model (uno de los modelos de ai.status, vacío para el predeterminado) y disabled_modules (los módulos que no toca). Lo que no se indica queda como está; el nivel se fija con autonomy_set. Responde como status. Requiere platform.admin, solo para personas"
+description = "Configurar la IA de la instancia: enabled, model, disabled_modules, allowed_groups, module_levels y external_level. Lo que se omite queda igual; el nivel tiene su comando, autonomy_set. Responde como status. Requiere platform.admin, solo para una persona"
 
 [labels.es.model.ai_session.field.deleted_messages]
 label = "Mensajes eliminados"
@@ -233,3 +233,31 @@ description = "stop: verdadero si había un turno del chat en curso y debe deten
 [labels.es.model.ai.action.stop]
 label = "Detener"
 description = "Detener el turno en curso de un chat tuyo: indica session. El agente no empieza nada más, no se espera a una llamada al modelo en curso, y el chat dice que tú lo detuviste y qué se había cambiado hasta entonces; lo cambiado sigue cambiado. Devuelve session y stopping (falso si no había ningún turno en curso). Solo para personas"
+
+[labels.es.model.ai.field.allowed_groups]
+label = "Grupos permitidos"
+description = "configure: quién puede usar la IA: null o un texto vacío para todos; si no, los grupos de permisos cuyos miembros pueden, como lista o texto separado por comas (los administradores siempre pueden; una lista vacía: solo administradores). También vale para sus tokens de agente y aplicaciones de IA conectadas; status, para un administrador: lo mismo"
+
+[labels.es.model.ai.field.module_levels]
+label = "Niveles por aplicación"
+description = "configure: aplicaciones con un límite más estricto que el nivel, un objeto de id de módulo a 0 a 3, null para ninguna. Una aplicación solo puede restringir; status, para un administrador: lo mismo"
+
+[labels.es.model.ai.field.external_level]
+label = "Agentes externos"
+description = "configure: lo que pueden hacer los agentes fuera de la aplicación (tokens y aplicaciones de IA conectadas): null o \"token\" para lo que permita cada token, \"off\" o un nivel de 0 a 3; status, para un administrador: lo mismo"
+
+[labels.es.model.ai.field.apps]
+label = "Aplicaciones"
+description = "reach: para cada aplicación, lo que el asistente y los tokens de agente podrían hacer en ella (leer, editar, actuar)"
+
+[labels.es.model.ai.field.never]
+label = "Nunca"
+description = "reach: los modelos y aplicaciones que el asistente nunca recibe, sea cual sea el ajuste"
+
+[labels.es.model.ai.action.reach]
+label = "Ver alcance"
+description = "Lo que los agentes podrían hacer en cada aplicación y lo que el asistente nunca recibe. Requiere platform.admin, solo para una persona"
+
+[labels.es.model.ai.field.settings_error]
+label = "Error de configuración"
+description = "status, para un administrador: no se puede leer un ajuste guardado sobre quién puede usar la IA o qué pueden hacer los agentes; ningún agente hace nada hasta que se vuelva a establecer"

@@ -174,7 +174,7 @@ description = "Om en person har ställt in nivån (false: det är standard)"
 
 [labels.sv.model.ai.field.disabled_modules]
 label = "Avstängda moduler"
-description = "configure: id för de moduler som agenten låter vara, en lista eller en text med kommatecken, tom för inga; status: modulerna som den låter vara"
+description = "configure: id för de moduler som ingen agent når, som lista eller text med kommatecken, tomt för inga; status: de avstängda modulerna"
 
 [labels.sv.model.ai.field.levels]
 label = "Nivåer"
@@ -198,7 +198,7 @@ description = "Ställ in nivån av självständighet: ange level, 0 till 3. Krä
 
 [labels.sv.model.ai.action.configure]
 label = "Ställ in agenten"
-description = "Ställ in agenten för hela instansen: enabled (true eller false), model (en av modellerna i ai.status, tom för standard) och disabled_modules (moduler som den låter vara). Det som utelämnas förblir som det är; nivån ställs in med autonomy_set. Svarar som status. Kräver platform.admin, endast personer"
+description = "Ställ in AI för instansen: enabled, model, disabled_modules, allowed_groups, module_levels och external_level. Det som utelämnas förblir som det är; nivån har ett eget kommando, autonomy_set. Svarar som status. Kräver platform.admin, endast för en person"
 
 [labels.sv.model.ai_session.field.deleted_messages]
 label = "Raderade meddelanden"
@@ -235,3 +235,31 @@ description = "stop: sant om en omgång i chatten pågick och ska stoppas; falsk
 [labels.sv.model.ai.action.stop]
 label = "Stoppa"
 description = "Stoppa omgången som pågår i en av dina chattar: ange session. Agenten börjar inget nytt, ett pågående anrop till modellen väntas inte in, och chatten säger att du stoppade den och vad som hade ändrats då; det som ändrats förblir ändrat. Returnerar session och stopping (falskt om ingen omgång pågick). Endast personer"
+
+[labels.sv.model.ai.field.allowed_groups]
+label = "Tillåtna grupper"
+description = "configure: vem som får använda AI: null eller en tom text för alla, annars de behörighetsgrupper vars medlemmar får, som lista eller text med kommatecken (administratörer får alltid; en tom lista: endast administratörer). Det gäller även deras agenttoken och anslutna AI-appar; status, för en administratör: detsamma"
+
+[labels.sv.model.ai.field.module_levels]
+label = "Nivåer per app"
+description = "configure: appar som hålls hårdare än nivån, ett objekt med modul-id och 0 till 3, null för inga. En app kan bara begränsa; status, för en administratör: detsamma"
+
+[labels.sv.model.ai.field.external_level]
+label = "Externa agenter"
+description = "configure: vad agenter utanför appen (token och anslutna AI-appar) får göra: null eller \"token\" för det varje token tillåter, \"off\" eller en nivå från 0 till 3; status, för en administratör: detsamma"
+
+[labels.sv.model.ai.field.apps]
+label = "Appar"
+description = "reach: för varje app, vad assistenten och agenttoken överhuvudtaget skulle kunna göra där (läsa, redigera, agera)"
+
+[labels.sv.model.ai.field.never]
+label = "Aldrig"
+description = "reach: de modeller och appar som assistenten aldrig får, vad som än är inställt"
+
+[labels.sv.model.ai.action.reach]
+label = "Visa räckvidd"
+description = "Vad agenter skulle kunna göra i varje app och vad assistenten aldrig får. Kräver platform.admin, endast för en person"
+
+[labels.sv.model.ai.field.settings_error]
+label = "Fel i inställningarna"
+description = "status, för en administratör: en sparad inställning om vem som får använda AI eller vad agenter får göra kan inte läsas; ingen agent gör något förrän den ställs in på nytt"

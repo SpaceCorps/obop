@@ -37,7 +37,7 @@ _Keskusteluhistoria_ luettelee keskustelusi. Voit hakea niistä, nimetä niitä 
 
 ## Valitse, mitä se saa tehdä yksin
 
-Tarvitset ylläpitäjän käyttöoikeuden (`platform.admin`). Avaa _Mukauta, Tekoäly_, siirrä liukusäädintä ja valitse _Tallenna_. Viestikentän vieressä oleva painike avaa saman säätimen; siinä tehty valinta tulee voimaan vasta, kun valitset _Aseta kaikille_. Ennen tasoa _Täysi_ kysytään vahvistus kummassakin paikassa.
+Tarvitset ylläpitäjän käyttöoikeuden (`platform.admin`). Avaa _Mukauta, Tekoälyagentit_, siirrä liukusäädintä ja valitse _Tallenna_. Viestikentän vieressä oleva painike avaa saman säätimen; siinä tehty valinta tulee voimaan vasta, kun valitset _Aseta kaikille_. Ennen tasoa _Täysi_ kysytään vahvistus kummassakin paikassa.
 
 Koko instanssilla on yksi taso, joten se koskee kaikkia. Liukusäätimellä tehty muutos kirjataan tietoturvalokiin.
 
@@ -56,7 +56,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_KEY`          | Avain tuohon osoitteeseen. obop ei koskaan näytä sitä eikä kirjoita sitä lokiin.                                                                                                                                                                                                                              | Avustaja ilmoittaa _Tekoälyä ei ole otettu käyttöön_.                |
 | `OBOP_AI_EU`           | `1` ilmoittaa, että mallipalvelu ja kaikki sen takana olevat säilyttävät tiedot EU:ssa. obop ei voi tarkistaa sitä: se on oma ilmoituksesi. Sillä on merkitystä vain, kun _Vain EU_ on päällä _Liittimet_-sovelluksessa.                                                                                      | Kun _Vain EU_ on päällä, avustaja ei lähetä mitään.                  |
 | `OBOP_AI_MODEL`        | Mallin nimi.                                                                                                                                                                                                                                                                                                  | Ensimmäinen muuttujasta `OBOP_AI_MODELS`, muuten `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`       | Mallien nimet pilkuilla erotettuna, enintään 16. Ylläpitäjä voi silloin valita niistä yhden kohdassa _Mukauta, Tekoäly_.                                                                                                                                                                                      | Vain tuo yksi malli                                                  |
+| `OBOP_AI_MODELS`       | Mallien nimet pilkuilla erotettuna, enintään 16. Ylläpitäjä voi silloin valita niistä yhden kohdassa _Mukauta, Tekoälyagentit_.                                                                                                                                                                               | Vain tuo yksi malli                                                  |
 | `OBOP_AI_AUTONOMY`     | Taso, kunnes ylläpitäjä valitsee jonkin: `0` Vain luku, `1` Luku ja luonnokset, `2` Avustaja, `3` Täysi.                                                                                                                                                                                                      | `2`                                                                  |
 | `OBOP_AI`              | `off` poistaa avustajan instanssista. Mikään näkymä ei voi ottaa sitä takaisin käyttöön.                                                                                                                                                                                                                      | Avustaja on käytössä.                                                |
 | `OBOP_AI_TURNS`        | Kuinka monta vastausta koko instanssi työstää yhtä aikaa, 1–64. Kysymys, jolle ei ole vapaata paikkaa, odottaa sitä enintään 30 sekuntia.                                                                                                                                                                     | `32`                                                                 |
@@ -67,7 +67,7 @@ OBOP_AI_KEY=your-key
 
 ## Kytke se pois
 
-Ylläpitäjä kytkee sen kaikilta pois kohdassa _Mukauta, Tekoäly_ kytkimellä _Ota tekoälyavustaja käyttöön_. Yläpalkin painike katoaa silloin. Palvelimella `OBOP_AI=off` tekee saman.
+Ylläpitäjä kytkee sen kaikilta pois kohdassa _Mukauta, Tekoälyagentit_ kytkimellä _Ota tekoälyavustaja käyttöön_. Yläpalkin painike katoaa silloin. Palvelimella `OBOP_AI=off` tekee saman.
 
 ## Rajat
 

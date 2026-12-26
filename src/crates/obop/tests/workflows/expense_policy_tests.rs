@@ -317,21 +317,32 @@ fn a_claim_submitted_through_the_person_s_own_agent_cannot_be_approved_by_that_p
     }
 }
 
+/// A change of an agent as it reaches the record: at once, or, for the assistant inside obop at its
+/// level (D124), as a plan that the person approves.
+fn by_the_agent(a: &App, agent: &Principal, command: &str, input: J) {
+    match call(a, agent, command, input) {
+        Ok(_) => {}
+        Err(CallError::ApprovalRequired { plan_id }) => {
+            call(a, &manager("root"), "plan.approve", json!({"id": plan_id})).unwrap();
+        }
+        Err(e) => panic!("{command}: {e:?}"),
+    }
+}
+
 fn a_claim_submitted_by_an_agent_of_root(name: &str) {
     let a = app();
     let groups = ["expenses.user", "expenses.manager"];
     let agent = Principal::agent(name, &groups, &groups);
-    let id = call(
+    by_the_agent(
         &a,
         &agent,
         "expenses_expense.create",
         json!({"description": "Hotel", "amount": 9900, "category": "lodging", "employee": "bob"}),
-    )
-    .unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    call(&a, &agent, "expenses_expense.submit", json!({"id": id})).unwrap();
+    );
+    let id = a.store.backend().list("expenses_expense").unwrap()[0]
+        .0
+        .clone();
+    by_the_agent(&a, &agent, "expenses_expense.submit", json!({"id": id}));
     let stored = a
         .store
         .backend()

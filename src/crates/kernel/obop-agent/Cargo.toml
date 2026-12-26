@@ -9,6 +9,7 @@ repository.workspace = true
 description = "The in-app agent (D110): an LLM that uses the command catalogue as the signed-in person, narrowed by an autonomy level, with chat sessions and history. REST, MCP and the CLI of its commands are generated from the registry"
 
 [dependencies]
+obop-agent-policy.workspace = true
 obop-types.workspace = true
 obop-registry.workspace = true
 obop-commands.workspace = true

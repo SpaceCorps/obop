@@ -10,6 +10,7 @@ use crate::stop::STOPPED_NOTICE;
 use obop_commands::{Dispatcher, Principal, Vault};
 use obop_masking::{first_embedded_token, restore_text};
 use serde_json::{Value as J, json};
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 /// How long a turn may run and how much it may use.
@@ -93,6 +94,8 @@ pub struct TurnInput<'a> {
     pub person: &'a Principal,
     pub level: u8,
     pub disabled: &'a [String],
+    /// The apps held tighter than `level` (D124), by module id; `None` when none is.
+    pub app_levels: Option<&'a BTreeMap<String, u8>>,
     /// Earlier user and assistant texts of the session, oldest first.
     pub history: Vec<(String, String)>,
     /// The proposals the chat already holds, by id: those from before the assistant had a principal
@@ -240,7 +243,7 @@ pub fn system_prompt(business: &str, level: u8) -> String {
     let (label, what) = crate::settings::LEVELS[usize::from(level.min(3))];
     let rule = match level {
         0 => {
-            "You can only read. If the person asks for a change, say that you are set to read only and explain what they can do themselves or how to give you more freedom (Customize, AI)."
+            "You can only read. If the person asks for a change, say that you are set to read only and explain what they can do themselves or how to give you more freedom (Customize, AI agents)."
         }
         1 => {
             "You can read, and create or edit draft records. You cannot post, send, pay, confirm or delete; say so when asked."
@@ -267,6 +270,9 @@ Rules you always keep:\n\
         crate::brief::GRAMMAR
     )
 }
+
+/// Added to the system prompt when an administrator holds some app tighter than the level.
+pub const APPS_RESTRICTED: &str = "An administrator holds some apps tighter than this level: a tool of such an app may be missing, or a change to it may be proposed or refused. The answer of a tool says what happened; do not say something was done when it was only proposed.";
 
 /// A tool's name as it is written into text that the model reads again (the attribute of a
 /// `<tool_result>` wrapper and the line `[Tool call NAME: ...]` of the replayed history): the
@@ -363,7 +369,12 @@ struct Run<'a> {
 
 /// The tools of a turn at a level; `run_turn` builds this itself, tests may look at it.
 pub fn catalogue_of(inp: &TurnInput<'_>) -> Catalogue {
-    catalogue::build(inp.dispatcher, inp.person, inp.level, inp.disabled)
+    let rules = catalogue::Rules {
+        app_levels: inp.app_levels.cloned().unwrap_or_default(),
+        apps_off: inp.disabled.iter().cloned().collect(),
+        ..catalogue::Rules::at(inp.level)
+    };
+    catalogue::build_with(inp.dispatcher, inp.person, rules)
 }
 
 /// Run one turn. `vault` is the chat's mask vault, loaded by the caller and saved by it afterwards
@@ -496,7 +507,11 @@ impl Run<'_> {
             }
             _ => messages.push(json!({"role": "user", "content": inp.user_text})),
         }
-        let system = system_prompt(inp.business, inp.level);
+        let mut system = system_prompt(inp.business, inp.level);
+        if self.cat.rules.restricts_apps() {
+            system.push_str("\n\n");
+            system.push_str(APPS_RESTRICTED);
+        }
         let tools = self.cat.for_model();
         // What the call sends besides the messages; the messages are counted as they grow.
         let fixed = length_of(&J::Array(tools.clone())) + system.chars().count() as u64;
@@ -829,14 +844,15 @@ impl Run<'_> {
         // What this call does: an `update` that names a status moves it, and moving a status is
         // its action, a commit (AGT1). Every way to a tool ends here: its own name, `call_tool`.
         let effect = offered.effect_of_call(&args);
-        if !catalogue::offers(self.inp.level, effect) {
+        let verdict = self.cat.rules.verdict(&offered.module, effect);
+        if verdict == catalogue::Verdict::Refuse {
             call.status = "refused".into();
             let why = if effect != offered.effect {
                 format!(
                     "{} is a status: moving it needs its action, which this level does not allow. Leave it out of the update to change the other fields",
                     offered.moves(&args).join(", ")
                 )
-            } else if self.inp.level == 0 {
+            } else if self.inp.level == 0 && !self.cat.rules.restricts_apps() {
                 "read only: nothing can be changed at this level".to_string()
             } else {
                 "this level does not allow that".to_string()
@@ -869,7 +885,7 @@ impl Run<'_> {
         }
         let (tool, args) = self.as_a_page(tool, args);
         call.changes = effect != catalogue::Effect::Read;
-        let propose = catalogue::proposes(self.inp.level, effect);
+        let propose = verdict == catalogue::Verdict::Propose;
         // A change that applies at once is counted against the turn's bound (ABU11): the call that
         // would pass it is not run, the others of the step may still read.
         let weight = if call.changes && !propose {

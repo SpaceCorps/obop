@@ -267,6 +267,9 @@ pub const USAGE: &str = "usage: obop <command>
                                                 (needs accounting.approver; an agent is refused) in OAS order and checks the trial
                                                 balance against OAS. --dry-run lists what would happen and every skipped table; a
                                                 re-run only adds what is missing. CLI-only operator command
+  e_document validate FILE                      check an e-invoice file (XRechnung or Peppol BIS Billing 3.0, in UBL or CII): lists the
+                                                errors and warnings and the rules that were checked (not yet every rule of EN 16931).
+                                                No database, no token; exit code 1 when there are errors
   sie export --year YYYY [--out FILE] [--db URL] [--token TOKEN]
                                                 write a SIE 4 file (CP437) of the posted moves of the fiscal year that starts in
                                                 YYYY (calendar year if there is none), with the company of accounting_se_company

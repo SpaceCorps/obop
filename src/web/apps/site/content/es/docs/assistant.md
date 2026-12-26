@@ -37,7 +37,7 @@ _Historial de chats_ enumera tus chats. Puedes buscar en ellos, renombrarlos, ar
 
 ## Elige cuánto puede hacer solo
 
-Necesitas el permiso de un administrador (`platform.admin`). Abre _Personalizar, IA_, mueve el control deslizante y elige _Guardar_. El botón junto al campo del mensaje abre el mismo control; lo que elijas ahí vale cuando pulsas _Establecer para todos_. Antes de _Total_ se pide confirmación en los dos sitios.
+Necesitas el permiso de un administrador (`platform.admin`). Abre _Personalizar, Agentes de IA_, mueve el control deslizante y elige _Guardar_. El botón junto al campo del mensaje abre el mismo control; lo que elijas ahí vale cuando pulsas _Establecer para todos_. Antes de _Total_ se pide confirmación en los dos sitios.
 
 Hay un solo nivel para toda la instancia, así que vale para todo el mundo. Un cambio hecho con el control deslizante se anota en el registro de seguridad.
 
@@ -56,7 +56,7 @@ OBOP_AI_KEY=your-key
 | `OBOP_AI_KEY`          | La clave para esa dirección. obop no la muestra nunca ni la escribe en ningún registro.                                                                                                                                                                                                | El asistente dice _La IA no está configurada_.              |
 | `OBOP_AI_EU`           | `1` indica que el servicio del modelo, y todo lo que haya detrás, conserva los datos en la UE. obop no puede comprobarlo: es una declaración tuya. Solo importa cuando _Solo UE_ está activado en la aplicación _Conectores_.                                                          | Con _Solo UE_, el asistente no envía nada.                  |
 | `OBOP_AI_MODEL`        | El nombre del modelo.                                                                                                                                                                                                                                                                  | El primero de `OBOP_AI_MODELS`, y si no `claude-sonnet-5-5` |
-| `OBOP_AI_MODELS`       | Una lista de nombres de modelos separados por comas, 16 como máximo. Un administrador puede entonces elegir uno de ellos en _Personalizar, IA_.                                                                                                                                        | Solo ese modelo                                             |
+| `OBOP_AI_MODELS`       | Una lista de nombres de modelos separados por comas, 16 como máximo. Un administrador puede entonces elegir uno de ellos en _Personalizar, Agentes de IA_.                                                                                                                             | Solo ese modelo                                             |
 | `OBOP_AI_AUTONOMY`     | El nivel hasta que un administrador elija uno: `0` Solo lectura, `1` Lectura y borradores, `2` Asistente, `3` Total.                                                                                                                                                                   | `2`                                                         |
 | `OBOP_AI`              | `off` quita el asistente de la instancia. Ninguna pantalla puede volver a activarlo.                                                                                                                                                                                                   | El asistente está ahí.                                      |
 | `OBOP_AI_TURNS`        | En cuántas respuestas trabaja a la vez toda la instancia, de 1 a 64. Una pregunta sin hueco libre espera uno como máximo 30 segundos.                                                                                                                                                  | `32`                                                        |
@@ -67,7 +67,7 @@ OBOP_AI_KEY=your-key
 
 ## Desactívalo
 
-Un administrador lo desactiva para todo el mundo en _Personalizar, IA_ con _Activar el asistente de IA_. Entonces desaparece el botón de la barra superior. En el servidor, `OBOP_AI=off` hace lo mismo.
+Un administrador lo desactiva para todo el mundo en _Personalizar, Agentes de IA_ con _Activar el asistente de IA_. Entonces desaparece el botón de la barra superior. En el servidor, `OBOP_AI=off` hace lo mismo.
 
 ## Límites
 
