@@ -72,8 +72,12 @@ async function show(
 const text = (selector: string) => container.querySelector(selector)?.textContent;
 
 describe("the dates of a card", () => {
-  const fields = [field("planned_on", { kind: "date" }), field("sent_on", { kind: "date" })];
-  const row = { id: "c", planned_on: "2026-12-24", sent_on: "2026-11-26" };
+  const fields = [
+    field("name", { required: true }),
+    field("planned_on", { kind: "date" }),
+    field("sent_on", { kind: "date" }),
+  ];
+  const row = { id: "c", name: "Autumn", planned_on: "2026-12-24", sent_on: "2026-11-26" };
 
   it("names every date after the first", async () => {
     await show(fields, row, { date: "planned_on", facts: ["sent_on"] });
@@ -105,10 +109,14 @@ describe("the colour of a card's date", () => {
 describe("the people on a card", () => {
   it("names a manager, and a second person, by their field", async () => {
     // "campaign" is the model the card is drawn for: a link to its own kind of record.
-    const reports = [field("job_title"), field("reports_to_id", { kind: "ref", to: "campaign" })];
+    const reports = [
+      field("name", { required: true }),
+      field("job_title"),
+      field("reports_to_id", { kind: "ref", to: "campaign" }),
+    ];
     await show(
       reports,
-      { id: "e", job_title: "Shop manager", reports_to_id: "h1" },
+      { id: "e", name: "Amélie", job_title: "Shop manager", reports_to_id: "h1" },
       { facts: ["job_title", "reports_to_id"] },
       { ctx: { refText: () => "Klara Brandt" } },
     );
@@ -134,5 +142,25 @@ describe("the next step on a card", () => {
     await show(fields, { id: "o", amount: 100 }, { money: "amount" }, { next });
     expect(container.querySelector(".kfoot")!.lastElementChild!.textContent).toBe("Confirm");
     expect(container.querySelector(".knext")!.className).toBe("btn small knext");
+  });
+});
+
+describe("a title that names the customer", () => {
+  const fields = [field("customer_id", { kind: "ref", to: "party" }), field("ref")];
+  const ctx = { refText: () => "Hotel Vier Jahreszeiten" };
+
+  it("is not repeated on the line below it", async () => {
+    await show(
+      fields,
+      { id: "i", customer_id: "p1", ref: "Order 12" },
+      {
+        subtitle: ["customer_id"],
+        facts: ["customer_id", "ref"],
+        titleTemplate: "Draft · {customer_id}",
+      },
+      { ctx },
+    );
+    expect(container.querySelector(".ksub")).toBeNull();
+    expect(text(".kfacts")).toBe("Order 12");
   });
 });

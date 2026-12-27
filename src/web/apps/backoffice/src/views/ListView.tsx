@@ -29,7 +29,7 @@ import {
 } from "../format.ts";
 import { dayInZone } from "../instants.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "../exportCsv.ts";
-import { fieldTitle, fieldTitleByName } from "../labels.ts";
+import { fieldTitle, fieldTitleByName, modelTitle } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
 import {
@@ -41,6 +41,7 @@ import {
   stateFieldOf,
   subtitleOf,
   templateFields,
+  titleChoices,
   titleOf,
   toneClassOf,
   type PresentCtx,
@@ -581,12 +582,26 @@ export function ListView(p: ViewProps) {
   /**
    * The first column, and the title of a phone card: the record's title (titleOf), or the column's
    * own value where the rest of the title has columns of its own. Never a link to another record.
+   * A record without the column's own value (a draft without its number) is named, in a table with
+   * the columns `beside`, by what none of them says, else by the model's name.
    */
-  function firstCell(row: Row, f: FieldMeta | undefined, asTitle = mode === "title"): ReactNode {
+  function firstCell(
+    row: Row,
+    f: FieldMeta | undefined,
+    asTitle = mode === "title",
+    beside: readonly FieldMeta[] = [],
+  ): ReactNode {
     const v = f ? row[f.name] : undefined;
+    const nameOfRow = () => {
+      const choices = titleChoices(model, row, ctx);
+      const said = (c: (typeof choices)[number]) =>
+        c.used.some((n) => beside.some((x) => x.name === n));
+      if (!f || !isEmpty(v) || !said(choices[0]!)) return titleOf(model, row, ctx);
+      return choices.find((c) => !said(c))?.text ?? modelTitle(model, ctx.moduleId ?? "");
+    };
     const text: ReactNode =
       asTitle || !f ? (
-        titleOf(model, row, ctx)
+        nameOfRow()
       ) : isEmpty(v) ? (
         ""
       ) : f.kind === "ref" && f.to ? (
@@ -1125,7 +1140,7 @@ export function ListView(p: ViewProps) {
                               }}
                             />
                           ) : ci === 0 ? (
-                            firstCell(it.row, f)
+                            firstCell(it.row, f, undefined, cols)
                           ) : (
                             cellValue(it.row, f)
                           )}

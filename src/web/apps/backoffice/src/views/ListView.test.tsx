@@ -463,3 +463,25 @@ describe("a card on a phone", () => {
     );
   });
 });
+
+describe("a draft without its number", () => {
+  const invoice: ModelMeta = {
+    ...model,
+    name: "invoice",
+    fields: [
+      field("number", { sequence: true }),
+      field("customer_id", { kind: "ref", to: "party" }),
+    ],
+    ui: { title: "{number} | Draft · {customer_id}", list: ["number", "customer_id"] },
+  };
+
+  it("does not say in its first column what the customer's column says", async () => {
+    await mount({ rows: [{ id: "i1", customer_id: "p1" }] }, invoice, [
+      { id: "deals", name: "Deals", models: [invoice] },
+      modules[1]!,
+    ]);
+    const cell = container.querySelector("tbody tr td[data-f='number'] .rowtitle")!;
+    expect(cell.textContent).toBe("Invoice");
+    expect(cell.className).toContain("dim");
+  });
+});

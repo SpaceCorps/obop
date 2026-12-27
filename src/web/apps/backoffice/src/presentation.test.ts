@@ -23,6 +23,7 @@ import {
   searchFieldsOf,
   subtitleOf,
   summable,
+  titleChoices,
   titleOf,
   toneClassOf,
   toneOf,
@@ -176,6 +177,14 @@ describe("titleOf", () => {
       refText,
     });
     expect(t).toBe(`Draft · Bank · ${short(`${Y}-11-14`)}`);
+  });
+  it("says which fields the winning alternative used, and no others", () => {
+    const hinted = { ...move, ui: { title: "{number} | Draft · {journal_id} · {date}" } };
+    const draft = row({ journal_id: "j1", date: `${Y}-11-14`, state: "draft" });
+    const [first] = titleChoices(hinted, draft, { refText });
+    expect(first!.used).toEqual(["journal_id", "date"]);
+    const numbered = titleChoices(hinted, { ...draft, number: "JE/1" }, { refText });
+    expect(numbered.map((c) => c.used)).toEqual([["number"], ["journal_id", "date"]]);
   });
   it("names a record by its main ref and date, never by its currency", () => {
     const t = titleOf(

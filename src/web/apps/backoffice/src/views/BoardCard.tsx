@@ -14,6 +14,8 @@ import {
   toneClassOf,
   type PresentCtx,
   stateFieldOf,
+  templateFields,
+  titleChoices,
 } from "../presentation.ts";
 import { Icon } from "../ui.tsx";
 import { shownNumber } from "../inputs/display.ts";
@@ -268,8 +270,17 @@ export function BoardCard(p: BoardCardProps) {
   const text = (n: string) => fillTemplate(model, row, `{${n}}`, ctx) ?? "";
   const masked = (n: string | undefined) => !!n && isMasked(row[n]);
 
+  // The refs and dates the title says ("Draft · Hotel Vier …") are not said again below it.
+  const said = new Set(
+    layout.titleTemplate && fillTemplate(model, row, layout.titleTemplate, ctx)
+      ? templateFields(layout.titleTemplate)
+      : titleChoices(model, row, ctx)[0]!.used,
+  );
+  const unsaid = (n: string) =>
+    !said.has(n) || !["ref", "date", "datetime"].includes(byName(n)?.kind ?? "");
   const who = whoNamer(model);
   const subtitle = layout.subtitle
+    .filter(unsaid)
     .map((n) => {
       if (masked(n)) return String(row[n]);
       const f = byName(n);
@@ -302,7 +313,7 @@ export function BoardCard(p: BoardCardProps) {
           text(dateF.name),
         )
       : "";
-  const facts = factsOf(layout.facts, byName, row, text, !!date, who);
+  const facts = factsOf(layout.facts.filter(unsaid), byName, row, text, !!date, who);
   const dueF = layout.dateEnd ? byName(layout.dateEnd) : dateF;
   // Whether the date still counts is the record's status, as in a list and the Overdue filter; a
   // finished column decides only where there is no status.

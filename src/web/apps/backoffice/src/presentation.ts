@@ -250,13 +250,28 @@ const titleText = (model: ModelMeta) =>
       !isPrivate(f),
   );
 
+type Title = { text: string; used: string[] };
+
+/** The alternatives of `ui.title` that `row` fills, each with the fields it says. */
+const filledTitles = (model: ModelMeta, row: Row, ctx: PresentCtx): Title[] =>
+  (model.ui?.title?.split("|") ?? []).flatMap((alt) => {
+    const text = fillTemplate(model, row, alt, ctx);
+    return text ? [{ text, used: templateFields(alt) }] : [];
+  });
+
+/**
+ * The names a record can be given, best first, each with the fields it says: every alternative of
+ * `ui.title` it fills, else the one made up for it. The first is titleOf's, without the path.
+ */
+export function titleChoices(model: ModelMeta, row: Row, ctx: PresentCtx = {}): Title[] {
+  const filled = filledTitles(model, row, ctx);
+  return filled.length ? filled : [titleParts(model, row, ctx)];
+}
+
 /** The title and the fields it was made of. */
-function titleParts(model: ModelMeta, row: Row, ctx: PresentCtx): { text: string; used: string[] } {
-  const hint = model.ui?.title;
-  if (hint) {
-    const text = fillTemplate(model, row, hint, ctx);
-    if (text) return { text, used: templateFields(hint) };
-  }
+function titleParts(model: ModelMeta, row: Row, ctx: PresentCtx): Title {
+  const [filled] = filledTitles(model, row, ctx);
+  if (filled) return filled;
   const code = fieldOf(model, "code");
   const name = fieldOf(model, "name");
   if (code && name && !isEmpty(row.code) && !isEmpty(row.name))
