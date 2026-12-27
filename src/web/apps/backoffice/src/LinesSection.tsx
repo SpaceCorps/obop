@@ -254,6 +254,7 @@ function ChildSection(props: SectionProps) {
       return g ? val(key, g) : undefined;
     },
     fill: () => {},
+    fillsPicks: true,
     held: (name) => s.held.get(key)?.[name],
     hold: (name, text) => hold(key, name, text),
   });
@@ -1455,6 +1456,7 @@ function LineSheet(p: {
       return g ? p.value(g) : undefined;
     },
     fill: () => {},
+    fillsPicks: true,
     held: (name) => p.held?.[name],
     hold: p.onHold,
   };

@@ -27,6 +27,8 @@ export type FieldFormApi = {
   peek: (name: string) => Edit | undefined;
   /** Set other fields as if the person had typed them (several at once, in one update). */
   fill: (values: Record<string, Edit>) => void;
+  /** The form fills what a pick brings itself (a line of a document): the picker leaves it alone. */
+  fillsPicks?: true;
   /** The text typed into this field's picker that picks no record yet (`hold`). */
   held?: (name: string) => string | undefined;
   /**

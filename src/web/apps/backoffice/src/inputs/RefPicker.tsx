@@ -402,7 +402,7 @@ export function RefPicker(p: RefPickerProps) {
   leaveRef.current = leave;
 
   function pick(rid: string) {
-    if (form && rid !== current) {
+    if (form && !form.fillsPicks && rid !== current) {
       const fills = fillsFor(form.model, field, target);
       if (fills.length) {
         const after = rowById(rid);

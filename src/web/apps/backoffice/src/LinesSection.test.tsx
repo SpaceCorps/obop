@@ -41,7 +41,13 @@ const line = model("purchase_order_line", [
   field("order_id", { kind: "ref", to: "purchase_order", required: true }),
   field("product_id", { kind: "ref", to: "product", required: true }),
   field("quantity", { kind: "number", required: true }),
-  field("unit_price_minor", { kind: "money", required: true }),
+  // As the packages declare a line's price.
+  field("unit_price_minor", {
+    kind: "money",
+    required: true,
+    fill_from: "product_id.list_price_minor",
+    ui: { currency_from: "order_id.currency" },
+  }),
   field("received_quantity", { kind: "number" }),
 ]);
 const modules: ModuleMeta[] = [
