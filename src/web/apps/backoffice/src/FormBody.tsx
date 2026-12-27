@@ -337,7 +337,7 @@ export function FormBody(p: FormBodyProps) {
         {s.personal && firstPersonal && (
           <p className="hint fsec-note">
             <Icon name="shield" size={13} />
-            {t("Contains personal data. Agents see it masked.")}
+            {t("Contains personal data. AI agents see it masked.")}
           </p>
         )}
         <Grid className="fgrid">{formOrder(s.fields).map(field)}</Grid>

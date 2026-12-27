@@ -408,3 +408,11 @@ it("draws a document's lines before its notes and what the system set (U142)", a
   expect(follows(lines, heading("Notes"))).toBe(true);
   expect(follows(lines, at(container.querySelector("textarea")))).toBe(true);
 });
+
+it("says it is AI agents that see personal data masked (U160, U204)", async () => {
+  const person = { ...invoice, fields: [field("email", { personal_data: true })], actions: [] };
+  await open(person, { id: "p1", email: "kim@example.com" });
+  expect(container.querySelector(".fsec-note")?.textContent).toBe(
+    "Contains personal data. AI agents see it masked.",
+  );
+});
