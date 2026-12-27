@@ -12,6 +12,7 @@
  *   has already set (a task's milestone is one of the task's project).
  * - an upload names an untitled record, and a slug follows the title until it is edited.
  */
+import { t } from "@obop/ui";
 import { createContext, useContext } from "react";
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import type { Edit } from "../edit.ts";
@@ -26,7 +27,18 @@ export type FieldFormApi = {
   peek: (name: string) => Edit | undefined;
   /** Set other fields as if the person had typed them (several at once, in one update). */
   fill: (values: Record<string, Edit>) => void;
+  /** The text typed into this field's picker that picks no record yet (`hold`). */
+  held?: (name: string) => string | undefined;
+  /**
+   * Keep such a text, or drop it (null). A form that holds one saves nothing until a record is
+   * chosen, so what was typed is never lost unsaid (U194). Without it a picker drops the text.
+   */
+  hold?: (name: string, text: string | null) => void;
 };
+
+/** Why a save waits: the text of a picker names no record yet. */
+export const notChosen = (name: string) =>
+  t("“{name}” is not chosen yet: pick it from the list or create it", { name });
 
 const FieldFormCtx = createContext<FieldFormApi | null>(null);
 

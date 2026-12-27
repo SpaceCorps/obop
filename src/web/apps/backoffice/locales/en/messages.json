@@ -2,6 +2,7 @@
   " Show records.": " Show records.",
   "“{label}” is still used by other records. Remove or change them first.": "“{label}” is still used by other records. Remove or change them first.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "“{name}” is an archived {model}. Restore it instead of making a second one?",
+  "“{name}” is not chosen yet: pick it from the list or create it": "“{name}” is not chosen yet: pick it from the list or create it",
   "“{part}” has no value": "“{part}” has no value",
   "“{part}” is not field operator value": "“{part}” is not field operator value",
   "“{part}” needs values after in": "“{part}” needs values after in",

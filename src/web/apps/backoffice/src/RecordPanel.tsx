@@ -20,6 +20,7 @@ import {
 } from "./edit.ts";
 import { recordExtensionOf, withoutOverridden } from "./extensions.ts";
 import { FormBody, flushLines, linesDirty, newLinesRegistry } from "./FormBody.tsx";
+import { notChosen } from "./inputs/form.ts";
 import { isMasked, isState, optionLabel, rowCurrency } from "./format.ts";
 import { actionDone, actionTitle, fieldTitle } from "./labels.ts";
 import { extendTrail, trailStore } from "./lastRecord.ts";
@@ -156,6 +157,18 @@ export function RecordPanel({
   const [invalid, setInvalid] = useState<Record<string, true>>({}); // failed the check at Save
   const [refused, setRefused] = useState<Record<string, string>>({}); // the server's words, by field
   const [error, setError] = useState<{ raw: string } | null>(null); // the server's words, for the form
+  // Text typed into a picker that picks no record yet: the save waits for a choice (U194).
+  const [held, setHeld] = useState<Record<string, string>>({});
+  const hold = (name: string, text: string | null) =>
+    setHeld((m) =>
+      text === null
+        ? name in m
+          ? without(m, name)
+          : m
+        : m[name] === text
+          ? m
+          : { ...m, [name]: text },
+    );
   const clearField = (name: string) => {
     setInvalid((m) => without(m, name));
     setRefused((m) => without(m, name));
@@ -238,7 +251,7 @@ export function RecordPanel({
     (f.name in draft &&
       (draft[f.name] !== baseline(f) ||
         (!!row && f.kind === "bool" && !sameAsStored(f, row[f.name], draft[f.name]!))));
-  const dirty = fields.some(changed);
+  const dirty = fields.some(changed) || Object.keys(held).length > 0;
   // Unsaved line edits count as unsaved changes: leaving asks first, and Save saves them too.
   const lines = useRef(newLinesRegistry()).current;
   const dirtyRef = useRef(dirty);
@@ -407,6 +420,8 @@ export function RecordPanel({
       // A value left as stored is not held to limits lowered since it was written (D90).
       (f) => !creating && !changed(f),
     );
+    for (const f of editable)
+      if (held[f.name] !== undefined) errs[f.name] = notChosen(held[f.name]!);
     setInvalid(Object.fromEntries(Object.keys(errs).map((name) => [name, true as const])));
     setRefused({});
     if (Object.keys(errs).length) {
@@ -673,6 +688,8 @@ export function RecordPanel({
           error={error}
           invalid={invalid}
           refused={refused}
+          held={held}
+          onHold={hold}
           value={value}
           masked={masked}
           changed={changed}
@@ -681,13 +698,17 @@ export function RecordPanel({
           fixed={fixed}
           editable={editable}
           locked={!!lock}
-          onEdit={(name, v) => setDraft((x) => ({ ...x, [name]: v }))}
+          onEdit={(name, v) => {
+            setDraft((x) => ({ ...x, [name]: v }));
+            hold(name, null);
+          }}
           clearField={clearField}
           onMove={(f, to) => void moveField(f, to)}
           onSubmit={() => void save()}
           onDiscard={() => {
             if (dirty) {
               setDraft({});
+              setHeld({});
               setInvalid({});
               setRefused({});
               setError(null);

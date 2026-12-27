@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // The lines of a document against a faked server: after a product is picked, what is typed next is
 // its quantity (U161: in the table the cursor goes to the quantity and not past it, in the line's
-// sheet it leaves the product box for it), and its price is not copied into a document of another
-// currency (M093, M023, M050).
+// sheet it leaves the product box for it), its price is not copied into a document of another
+// currency (M093, M023, M050), and a name typed in its picker is never dropped unsaid (U194).
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -212,5 +212,43 @@ describe("the price of a picked product", () => {
     expect(notified).toEqual([
       "The price to copy is in EUR, but this record is in SEK. Enter the price in SEK.",
     ]);
+  });
+});
+
+describe("a product typed into a line and not picked", () => {
+  /** Press somewhere else on the page, as a person does: the press first, then the focus. */
+  async function leaveTo(el: HTMLElement) {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await act(async () => el.focus());
+    await settle();
+  }
+  const elsewhere = () => {
+    const el = document.createElement("input");
+    document.body.append(el);
+    return el;
+  };
+
+  it("keeps the text and the line unsaved until one is chosen", async () => {
+    rows.product!.push({ id: "p2", name: "Brass bowl", list_price_minor: 995 });
+    await open();
+    await addLine();
+    const box = active();
+    await type("bras");
+    await leaveTo(elsewhere());
+    expect(box.value).toBe("bras");
+    expect(created).toEqual([]);
+    expect(notified).toEqual(["“bras” is not chosen yet: pick it from the list or create it"]);
+  });
+
+  it("picks the only match and leaves the focus where the person went", async () => {
+    await open();
+    await addLine();
+    await type("bras");
+    const out = elsewhere();
+    await leaveTo(out);
+    expect(created.map((c) => [c.product_id, c.quantity])).toEqual([["p1", 1]]);
+    expect(active()).toBe(out);
   });
 });

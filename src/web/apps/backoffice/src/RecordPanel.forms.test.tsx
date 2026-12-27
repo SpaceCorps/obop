@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The form of a record panel against a faked server: what an action's question does while the
-// server answers.
+// server answers, and what a save does with a name typed into a picker but not chosen.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -54,6 +54,8 @@ let root: Root;
 let notified: string[];
 /** What the server says to a command, by its path; anything else answers with an empty page. */
 let answers: Record<string, () => Response>;
+/** The bodies of the writes sent to the server, by path. */
+let writes: { path: string; body: unknown }[];
 
 const ok = (value: unknown) => () => new Response(JSON.stringify({ value }));
 const refused = (error: string) => () => new Response(JSON.stringify({ error }), { status: 400 });
@@ -63,10 +65,13 @@ beforeEach(async () => {
   await setLanguage("en", false);
   notified = [];
   answers = {};
+  writes = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string) => {
+    vi.fn(async (url: string, init?: RequestInit) => {
       const path = String(url).replace(/\?.*$/, "");
+      if (/\/(create|update)$/.test(path))
+        writes.push({ path, body: JSON.parse(String(init?.body ?? "{}")) });
       const answer = Object.entries(answers).find(([p]) => path.endsWith(p))?.[1];
       return answer ? answer() : new Response(JSON.stringify({ value: { rows: [], total: 0 } }));
     }),
@@ -89,8 +94,8 @@ const settle = async () => {
     });
 };
 
-async function open(model: ModelMeta, row: Row | null) {
-  const modules: ModuleMeta[] = [{ id: "m", name: "M", models: [model] }];
+async function open(model: ModelMeta, row: Row | null, others: ModelMeta[] = []) {
+  const modules: ModuleMeta[] = [{ id: "m", name: "M", models: [model, ...others] }];
   markActionOnly(modules);
   await act(async () => {
     root.render(
@@ -158,5 +163,100 @@ describe("an action that asks first", () => {
     await click(byText(question()!, "Post"));
     await until(() => !question());
     expect(question()).toBeNull();
+  });
+});
+
+describe("a name typed into a picker and not chosen", () => {
+  const partner: ModelMeta = {
+    ...invoice,
+    name: "partner",
+    fields: [field("name", { required: true })],
+    actions: [],
+  };
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [field("title", { required: true }), field("party_id", { kind: "ref", to: "partner" })],
+    actions: [],
+  };
+  const partners = [
+    { id: "a", name: "Zweirad Berlin" },
+    { id: "b", name: "Zweirad Hamburg" },
+  ];
+
+  const box = () => container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  const title = () => container.querySelector<HTMLInputElement>("#f-lead-title")!;
+  const create = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const fieldError = () => container.querySelector("#f-lead-party_id-err")?.textContent;
+
+  async function type(input: HTMLInputElement, text: string) {
+    await act(async () => {
+      input.focus();
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+  }
+  /** A click as a browser makes it: the press first, then the click. */
+  async function press(el: HTMLElement) {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await act(async () => {
+      el.focus();
+      el.click();
+    });
+    await settle();
+  }
+  async function key(el: HTMLElement, init: KeyboardEventInit) {
+    await act(async () => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+    });
+    await settle();
+  }
+
+  async function newLead() {
+    answers["/partner/search"] = ok({ rows: partners, total: 2 });
+    answers["/lead/create"] = ok({ id: "l1", title: "Bikes" });
+    await open(lead, null, [partner]);
+    await type(title(), "Bikes");
+    await until(() => !!box().placeholder.startsWith("Search"));
+  }
+
+  it("holds Create until a record is chosen, and keeps what was typed", async () => {
+    await newLead();
+    await type(box(), "Zweirad");
+    await press(create());
+    expect(writes).toEqual([]);
+    expect(box().value).toBe("Zweirad");
+    expect(fieldError()).toBe("“Zweirad” is not chosen yet: pick it from the list or create it");
+  });
+
+  it("holds Ctrl+S pressed in the picker too", async () => {
+    await newLead();
+    await type(box(), "Zweirad");
+    await key(box(), { key: "s", ctrlKey: true });
+    expect(writes).toEqual([]);
+    expect(box().value).toBe("Zweirad");
+    expect(fieldError()).toContain("is not chosen yet");
+  });
+
+  it("picks the one record of exactly that name when the picker is left", async () => {
+    await newLead();
+    await type(box(), "zweirad berlin");
+    await key(box(), { key: "Tab" });
+    expect(box().value).toBe("Zweirad Berlin");
+    await press(create());
+    expect(writes.map((w) => w.body)).toEqual([{ title: "Bikes", party_id: "a" }]);
+  });
+
+  it("drops the text at Escape", async () => {
+    await newLead();
+    await type(box(), "Zweirad");
+    await key(box(), { key: "Escape" });
+    expect(box().value).toBe("");
+    await press(create());
+    expect(writes.map((w) => w.body)).toEqual([{ title: "Bikes" }]);
   });
 });

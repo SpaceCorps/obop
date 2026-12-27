@@ -11,6 +11,7 @@ import { recordExtensionOf, type RecordSectionProps } from "./extensions.ts";
 import {
   Cell,
   FieldFormProvider,
+  notChosen,
   FieldInput,
   formOrder,
   PREFIXED_KINDS,
@@ -113,6 +114,9 @@ export type FormBodyProps = {
   /** Fields that failed the check at Save, and the server's words by field. */
   invalid: Record<string, true>;
   refused: Record<string, string>;
+  /** Text typed into pickers that picks no record yet, by field (`FieldFormApi.hold`). */
+  held: Record<string, string>;
+  onHold: (name: string, text: string | null) => void;
   value: (f: FieldMeta) => Edit;
   masked: (f: FieldMeta) => boolean;
   changed: (f: FieldMeta) => boolean;
@@ -200,8 +204,11 @@ export function FormBody(p: FormBodyProps) {
         </div>
       );
     }
+    const held = p.held[f.name];
     const err = p.invalid[f.name]
-      ? errorOf(fromEdit(f, value(f), currency, !creating && !p.changed(f)))
+      ? held !== undefined
+        ? notChosen(held)
+        : errorOf(fromEdit(f, value(f), currency, !creating && !p.changed(f)))
       : p.refused[f.name] !== undefined
         ? serverMessage(p.refused[f.name]!)
         : undefined;
@@ -310,6 +317,8 @@ export function FormBody(p: FormBodyProps) {
           fill: (values) => {
             for (const [name, v] of Object.entries(values)) p.onEdit(name, v);
           },
+          held: (name) => p.held[name],
+          hold: p.onHold,
         }}
       >
         {p.sections.map((s, si) => {

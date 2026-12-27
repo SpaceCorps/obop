@@ -5,6 +5,7 @@
   "Exact amount in the ledger: {amount}": "Tarkka summa pääkirjassa: {amount}",
   "“{label}” is still used by other records. Remove or change them first.": "”{label}” on yhä muiden tietueiden käytössä. Poista tai muuta ne ensin.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "”{name}” on arkistoitu ({model}). Palautetaanko se uuden luomisen sijaan?",
+  "“{name}” is not chosen yet: pick it from the list or create it": "”{name}” ei ole vielä valittu: valitse se luettelosta tai luo se",
   "Notes on this computation": "Huomautuksia tästä laskelmasta",
   "“{part}” has no value": "Kohdasta ”{part}” puuttuu arvo",
   "“{part}” is not field operator value": "”{part}” ei ole muodossa ”kenttä operaattori arvo”",

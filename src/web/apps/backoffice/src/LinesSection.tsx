@@ -30,7 +30,7 @@ import type { ChildMeta, FieldMeta, ModelMeta, Row, ServerOrder } from "./api.ts
 import { BlobThumb } from "./BlobFields.tsx";
 import { useData } from "./data.tsx";
 import { fromEdit, toEdit, type Edit } from "./edit.ts";
-import { Cell, FieldFormProvider, FieldInput, type FieldFormApi } from "./fields.tsx";
+import { Cell, FieldFormProvider, FieldInput, notChosen, type FieldFormApi } from "./fields.tsx";
 import type { LinesSlotProps } from "./FormBody.tsx";
 import { isEmpty, optionLabel } from "./format.ts";
 import { fieldTitle, modelTitle } from "./labels.ts";
@@ -136,6 +136,8 @@ type Lines = {
   invalid: Map<string, Set<string>>;
   /** The server's words, by row. */
   errors: Map<string, string>;
+  /** Text typed into a row's picker that picks no record yet, by row and field (U194). */
+  held: Map<string, Record<string, string>>;
   saving: Set<string>;
   /** Rows made here that the search has not returned yet. */
   created: Row[];
@@ -144,8 +146,11 @@ type Lines = {
   seq: number;
   /** New rows the person has typed in; an untouched new row is dropped when left. */
   touched: Set<string>;
-  /** The row (and column) that takes the focus after the next render. */
-  focus: { key: string; col?: number; select?: boolean } | null;
+  /**
+   * The row (and column) that takes the focus after the next render; `within`: only when the focus
+   * is still in that row (a pick made by leaving a picker leaves it where it went).
+   */
+  focus: { key: string; col?: number; select?: boolean; within?: boolean } | null;
 };
 
 const freshKey = (k: string) => k.startsWith("new-");
@@ -167,6 +172,7 @@ function ChildSection(props: SectionProps) {
     auto: new Map(),
     invalid: new Map(),
     errors: new Map(),
+    held: new Map(),
     saving: new Set(),
     created: [],
     deleted: new Set(),
@@ -247,19 +253,37 @@ function ChildSection(props: SectionProps) {
       return g ? val(key, g) : undefined;
     },
     fill: () => {},
+    held: (name) => s.held.get(key)?.[name],
+    hold: (name, text) => hold(key, name, text),
   });
+  /** A row's picker holds a text that picks no record (the row waits for a choice), or drops it. */
+  function hold(key: string, name: string, text: string | null) {
+    const now = s.held.get(key) ?? {};
+    if (text === null ? !(name in now) : now[name] === text) return;
+    const next = { ...now };
+    if (text === null) delete next[name];
+    else {
+      next[name] = text;
+      s.touched.add(key);
+    }
+    if (Object.keys(next).length) s.held.set(key, next);
+    else s.held.delete(key);
+    render();
+  }
   const changedFields = (key: string) => {
     const dr = s.drafts.get(key);
     return dr ? edits.filter((f) => f.name in dr && dr[f.name] !== base(key, f)) : [];
   };
-  const dirty = (key: string) => freshKey(key) || changedFields(key).length > 0;
+  const dirty = (key: string) => freshKey(key) || s.held.has(key) || changedFields(key).length > 0;
 
   // The panel asks whether a line edit is waiting (leaving, closing the tab) and saves it on Save.
   // An untouched new row (Enter opened it) is nothing to lose.
   const regKey = `${model.name}.${via}`;
   const pendingRows = () =>
-    [...new Set([...s.drafts.keys(), ...s.fresh])].filter(
-      (k) => (freshKey(k) ? s.touched.has(k) : changedFields(k).length > 0) && !s.saving.has(k),
+    [...new Set([...s.drafts.keys(), ...s.held.keys(), ...s.fresh])].filter(
+      (k) =>
+        (freshKey(k) ? s.touched.has(k) : s.held.has(k) || changedFields(k).length > 0) &&
+        !s.saving.has(k),
     );
   const regRef = useRef({ pendingRows, commit: (_k: string) => Promise.resolve(true) });
   regRef.current.pendingRows = pendingRows;
@@ -288,16 +312,19 @@ function ChildSection(props: SectionProps) {
     draft?: Record<string, Edit>;
     touched: boolean;
     auto?: Set<string>;
+    held?: Record<string, string>;
     madeHere: boolean;
   } | null>(null);
   const openSheet = (key: string, madeHere = false) => {
     const dr = s.drafts.get(key);
     const auto = s.auto.get(key);
+    const held = s.held.get(key);
     sheetSnap.current = {
       key,
       ...(dr ? { draft: { ...dr } } : {}),
       touched: s.touched.has(key),
       ...(auto ? { auto: new Set(auto) } : {}),
+      ...(held ? { held } : {}),
       madeHere,
     };
     setSheet(key);
@@ -313,6 +340,8 @@ function ChildSection(props: SectionProps) {
     else s.drafts.delete(key);
     if (snap.auto) s.auto.set(key, snap.auto);
     else s.auto.delete(key);
+    if (snap.held) s.held.set(key, snap.held);
+    else s.held.delete(key);
     if (snap.touched) s.touched.add(key);
     else s.touched.delete(key);
     s.invalid.delete(key);
@@ -391,6 +420,7 @@ function ChildSection(props: SectionProps) {
           }
           draft[name] = toEdit(g, value, currency);
           auto.add(name);
+          hold(key, name, null);
         }
       }
       s.auto.set(key, auto);
@@ -425,7 +455,7 @@ function ChildSection(props: SectionProps) {
                     numeric(fromEditNumber(g, now)) === 0)
                 );
               });
-        if (next > at) s.focus = { key, col: next, select: true };
+        if (next > at) s.focus = { key, col: next, select: true, within: true };
       }
     }
     s.drafts.set(key, draft);
@@ -440,6 +470,7 @@ function ChildSection(props: SectionProps) {
 
   function revert(key: string) {
     s.drafts.delete(key);
+    s.held.delete(key);
     s.auto.delete(key);
     s.invalid.delete(key);
     s.errors.delete(key);
@@ -503,6 +534,13 @@ function ChildSection(props: SectionProps) {
    */
   async function commit(key: string, explicit: boolean): Promise<boolean> {
     if (s.saving.has(key) || !parentId) return false;
+    const held = s.held.get(key);
+    if (held) {
+      s.invalid.set(key, new Set(Object.keys(held)));
+      d.notify(notChosen(Object.values(held)[0]!), "error");
+      render();
+      return false;
+    }
     const isNew = freshKey(key);
     if (!isNew && changedFields(key).length === 0) return true;
     const check = isNew ? edits : changedFields(key);
@@ -604,6 +642,7 @@ function ChildSection(props: SectionProps) {
       const el = scope.querySelector<HTMLElement>(
         "input:not([readonly]):not([type=hidden]), select:not(:disabled), textarea:not([readonly])",
       );
+      if (want.within && !row.contains(document.activeElement)) return;
       el?.focus();
       if (want.select && el instanceof HTMLInputElement) el.select();
     });
@@ -715,6 +754,8 @@ function ChildSection(props: SectionProps) {
       row={byId.get(sheetKey) ?? null}
       value={(f) => val(sheetKey, f)}
       invalid={s.invalid.get(sheetKey)}
+      held={s.held.get(sheetKey)}
+      onHold={(name, text) => hold(sheetKey, name, text)}
       error={s.errors.get(sheetKey)}
       editable={rowEditable(sheetKey)}
       deletable={rowDeletable(sheetKey) && !freshKey(sheetKey)}
@@ -1389,6 +1430,9 @@ function LineSheet(p: {
   row: Row | null;
   value: (f: FieldMeta) => Edit;
   invalid?: Set<string>;
+  /** Text typed into pickers of this line that picks no record yet, by field. */
+  held?: Record<string, string>;
+  onHold: (name: string, text: string | null) => void;
   error?: string;
   editable: boolean;
   deletable: boolean;
@@ -1410,6 +1454,8 @@ function LineSheet(p: {
       return g ? p.value(g) : undefined;
     },
     fill: () => {},
+    held: (name) => p.held?.[name],
+    hold: p.onHold,
   };
   // A new line starts in its first field (the product), after the dialog placed its focus.
   const fresh = p.row === null;
@@ -1429,7 +1475,8 @@ function LineSheet(p: {
     if (!qty) return;
     requestAnimationFrame(() => {
       const el = document.getElementById(`${base}-${qty.name}`);
-      if (el instanceof HTMLInputElement) {
+      // A pick made by leaving the picker (a press elsewhere) leaves the focus where it went.
+      if (el instanceof HTMLInputElement && form.current?.contains(document.activeElement)) {
         el.focus();
         el.select();
       }

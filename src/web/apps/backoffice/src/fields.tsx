@@ -45,7 +45,7 @@ import "./inputs/inputs.css";
 
 export { RefPicker } from "./inputs/RefPicker.tsx";
 export { shownNumber } from "./inputs/display.ts";
-export { FieldFormProvider, useFieldForm, type FieldFormApi } from "./inputs/form.ts";
+export { FieldFormProvider, notChosen, useFieldForm, type FieldFormApi } from "./inputs/form.ts";
 
 /** A value as it reads in a list, card or calendar chip. Principal-masked tokens keep their look. */
 export function Cell({

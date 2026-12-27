@@ -18,6 +18,7 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
+import { flushSync } from "react-dom";
 import { Dialog, getCurrency, inSentence, t } from "@obop/ui";
 import {
   ACTION_ONLY_MODELS,
@@ -177,7 +178,12 @@ export function RefPicker(p: RefPickerProps) {
   const input = useRef<HTMLInputElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const current = String(value);
-  const q = (query ?? "").trim();
+  // Text typed and left unpicked that the form holds (U194).
+  const kept = form?.held?.(field.name);
+  const q = (query ?? kept ?? "").trim();
+  // What was typed since the box was last left: the events that leave it run before a render.
+  const typed = useRef<string | null>(startHere ? start.text : null);
+  const leaveRef = useRef<() => void>(() => {});
 
   const ctx: PresentCtx = useMemo(
     () => ({
@@ -320,7 +326,7 @@ export function RefPicker(p: RefPickerProps) {
   useEffect(() => {
     if (!open) return;
     const on = (e: MouseEvent) => {
-      if (box.current && !e.composedPath().includes(box.current)) close();
+      if (box.current && !e.composedPath().includes(box.current)) leaveRef.current();
     };
     addEventListener("mousedown", on);
     return () => removeEventListener("mousedown", on);
@@ -346,11 +352,39 @@ export function RefPicker(p: RefPickerProps) {
       </p>
     );
 
+  /** The list closes and what was typed is dropped: a pick, Escape. */
   function close() {
+    typed.current = null;
+    form?.hold?.(field.name, null);
+    shut();
+  }
+
+  function shut() {
     setOpen(false);
     setQuery(null);
     setShowAll(false);
   }
+
+  /**
+   * The picker is left (focus elsewhere, a press outside, Tab). Typed text picks the record it
+   * names (its exact title, else the only match once the search has answered); else the form holds
+   * it and saves nothing until a record is chosen (U194). Where no form holds text (a filter, a
+   * cell edited in a list) it is dropped.
+   */
+  function leave() {
+    const text = typed.current?.trim();
+    typed.current = null;
+    if (text === undefined || !form?.hold) return shut();
+    if (!text) return close();
+    const exact = options.filter((o) => fold(o.title) === fold(text));
+    const answered = loaded && (!serverMode || remote?.q === q);
+    const match = exact.length ? exact : answered ? options : [];
+    // Not while a record is being made for the text: that one is picked.
+    if (match.length === 1 && !making && !stacked) return pick(match[0]!.id);
+    form.hold(field.name, text);
+    shut();
+  }
+  leaveRef.current = leave;
 
   function pick(rid: string) {
     if (form && rid !== current) {
@@ -575,13 +609,17 @@ export function RefPicker(p: RefPickerProps) {
       e.stopPropagation();
       close();
     } else if (e.key === "Tab") {
-      close();
+      leave();
       // A list cell's editor saves and moves on with Tab (InlineEdit): it must see the key too.
+      p.onKeyDown?.(e);
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      // Ctrl+S saves the form: the text is picked or held before the save reads it (U194).
+      flushSync(leave);
       p.onKeyDown?.(e);
     } else p.onKeyDown?.(e);
   };
 
-  const shown = open && query !== null ? query : current ? titleById(current) : "";
+  const shown = open && query !== null ? query : (kept ?? (current ? titleById(current) : ""));
   const fieldName = fieldTitle(field);
   const optionId = (i: number) => `${listId}-${i}`;
   const scopeNames = scoped.scope.map((f) => inSentence(fieldTitle(f))).join(", ");
@@ -615,9 +653,10 @@ export function RefPicker(p: RefPickerProps) {
         }}
         onClick={() => !readOnly && setOpen(true)}
         onBlur={(e) => {
-          if (!box.current?.contains(e.relatedTarget as Node | null)) close();
+          if (!box.current?.contains(e.relatedTarget as Node | null)) leave();
         }}
         onChange={(e) => {
+          typed.current = e.target.value;
           setQuery(e.target.value);
           setOpen(true);
         }}
