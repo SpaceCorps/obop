@@ -2145,6 +2145,7 @@
   "No service matches": "Ingen tjänst matchar",
   "No service to preview": "Ingen tjänst att förhandsvisa",
   "No shifts": "Inga pass",
+  "No shifts this week yet. Click a cell to add one for that person and day.": "Inga pass den här veckan än. Klicka i en ruta för att lägga till ett pass för den personen och dagen.",
   "no state": "ingen status",
   "No statement lines yet": "Inga banktransaktioner ännu",
   "No such {model} record": "Det finns ingen sådan post av typen {model}",

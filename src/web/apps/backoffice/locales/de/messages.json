@@ -2145,6 +2145,7 @@
   "No service matches": "Kein passender Dienst",
   "No service to preview": "Kein Dienst für die Vorschau",
   "No shifts": "Keine Schichten",
+  "No shifts this week yet. Click a cell to add one for that person and day.": "Noch keine Schichten in dieser Woche. Klicken Sie auf eine Zelle, um eine für diese Person und diesen Tag anzulegen.",
   "no state": "kein Status",
   "No statement lines yet": "Noch keine Banktransaktionen",
   "No such {model} record": "Datensatz nicht gefunden: {model}",

@@ -2145,6 +2145,7 @@
   "No service matches": "Aucun service ne correspond",
   "No service to preview": "Aucun service à prévisualiser",
   "No shifts": "Aucun créneau",
+  "No shifts this week yet. Click a cell to add one for that person and day.": "Aucun créneau cette semaine pour l’instant. Cliquez sur une case pour en ajouter un pour cette personne et ce jour.",
   "no state": "sans statut",
   "No statement lines yet": "Aucune ligne de relevé pour l’instant",
   "No such {model} record": "Enregistrement introuvable ({model})",

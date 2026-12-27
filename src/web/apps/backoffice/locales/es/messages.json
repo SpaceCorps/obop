@@ -2145,6 +2145,7 @@
   "No service matches": "Ningún servicio coincide",
   "No service to preview": "Ningún servicio que previsualizar",
   "No shifts": "Sin turnos",
+  "No shifts this week yet. Click a cell to add one for that person and day.": "Todavía no hay turnos esta semana. Haz clic en una celda para añadir uno para esa persona y ese día.",
   "no state": "sin estado",
   "No statement lines yet": "Aún no hay líneas de extracto",
   "No such {model} record": "No existe ese registro de tipo {model}",

@@ -2145,6 +2145,7 @@
   "No service matches": "Żadna usługa nie pasuje",
   "No service to preview": "Brak usługi do podglądu",
   "No shifts": "Brak zmian w grafiku",
+  "No shifts this week yet. Click a cell to add one for that person and day.": "W tym tygodniu nie ma jeszcze zmian. Kliknij komórkę, aby dodać zmianę dla tej osoby i dnia.",
   "no state": "brak statusu",
   "No statement lines yet": "Brak pozycji wyciągu",
   "No such {model} record": "Nie ma takiego rekordu: {model}",

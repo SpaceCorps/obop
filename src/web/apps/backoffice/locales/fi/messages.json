@@ -2145,6 +2145,7 @@
   "No service matches": "Mikään palvelu ei vastaa hakua",
   "No service to preview": "Ei palvelua esikatseltavaksi",
   "No shifts": "Ei työvuoroja",
+  "No shifts this week yet. Click a cell to add one for that person and day.": "Tällä viikolla ei ole vielä työvuoroja. Lisää vuoro kyseiselle henkilölle ja päivälle napsauttamalla solua.",
   "no state": "tila puuttuu",
   "No statement lines yet": "Ei vielä pankkitapahtumia",
   "No such {model} record": "Tietuetta ei löydy ({model})",
