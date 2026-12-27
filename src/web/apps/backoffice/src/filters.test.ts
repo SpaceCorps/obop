@@ -137,6 +137,22 @@ describe("quick filters", () => {
     expect(byKey("mine").conds).toEqual([{ op: "is", f: "assignee", v: ["ada"] }]);
     expect(byKey("archived").conds).toEqual([{ op: "bool", f: "active", v: false }]);
   });
+  it("names Open, Overdue and Mine with the words for records, not the verb on a button", async () => {
+    // "Open" is also the message of the button that opens something ("Öffnen" in German).
+    provideCatalogue("de", {
+      Open: "Öffnen",
+      "filter\u0004Open": "Offen",
+      "filter\u0004Overdue": "Überfällig",
+      "filter\u0004Mine": "Meine",
+    });
+    await setLanguage("de");
+    expect(quickFilters(ticket, ticket.fields, ctx).map((q) => q.label)).toEqual([
+      "Offen",
+      "Überfällig",
+      "Meine",
+      "Archived",
+    ]);
+  });
   it("Mine follows the owner the server knows, and needs a user", () => {
     const own = model("doc", [f("owner", "text"), f("assignee", "text")], {
       access: { own: "owner" },

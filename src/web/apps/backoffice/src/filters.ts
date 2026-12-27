@@ -17,7 +17,7 @@
  * A generated filter is plain conditions of query.ts, so the URL, favourites, the server query
  * (D49) and the chips need nothing new. A range is stored with the days it means when it is picked.
  */
-import { getLang, labelFor, msg, t } from "@obop/ui";
+import { getLang, labelFor, msg, t, tx } from "@obop/ui";
 import type { FieldMeta, ModelMeta } from "./api.ts";
 import { optionLabel } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
@@ -303,7 +303,8 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
     open && shown.has(open.field.name)
       ? { op: "is", f: open.field.name, v: open.states }
       : undefined;
-  if (openCond) out.push({ key: "open", label: t("Open"), conds: [openCond], kind: "open" });
+  if (openCond)
+    out.push({ key: "open", label: tx("filter", "Open"), conds: [openCond], kind: "open" });
   const due =
     fields.find((f) => isDate(f) && DUE.test(f.name)) ??
     fields.find((f) => isDate(f) && EXPIRY.test(f.name));
@@ -312,7 +313,7 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
   if (due && !drafts)
     out.push({
       key: "overdue",
-      label: EXPIRY.test(due.name) ? t("Expired") : t("Overdue"),
+      label: EXPIRY.test(due.name) ? tx("filter", "Expired") : tx("filter", "Overdue"),
       conds: [
         { op: "range", f: due.name, max: addDays(ctx.today, -1) },
         ...(openCond ? [openCond] : []),
@@ -326,7 +327,7 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
   if (person && ctx.user)
     out.push({
       key: "mine",
-      label: t("Mine"),
+      label: tx("filter", "Mine"),
       conds: [{ op: "is", f: person.name, v: [ctx.user] }],
       kind: "mine",
     });
