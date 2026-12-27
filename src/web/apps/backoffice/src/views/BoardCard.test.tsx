@@ -82,3 +82,22 @@ describe("the dates of a card", () => {
     expect(text(".kfacts")).toBe("Dec 24 · Sent on Nov 26");
   });
 });
+
+describe("the colour of a card's date", () => {
+  const fields = [
+    field("state", {
+      kind: "select",
+      options: ["draft", "published", "archived"],
+      ui: { tones: { published: "ok" } },
+    }),
+    field("expires_on", { kind: "date", ui: { warn_before_days: 30 } }),
+  ];
+  const row = (state: string) => ({ id: "d", state, expires_on: "2020-01-01" });
+
+  it("is red for a published record past its date, also where no step of it may be run", async () => {
+    await show(fields, row("published"), { date: "expires_on" }, { finished: true });
+    expect(text(".kdate.bad")).toBeTruthy();
+    await show(fields, row("archived"), { date: "expires_on" });
+    expect(container.querySelector(".kdate.bad")).toBeNull();
+  });
+});

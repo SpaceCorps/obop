@@ -100,3 +100,23 @@ describe("overdue", () => {
     expect(shown.map((q) => q.key)).toEqual(["open"]);
   });
 });
+
+describe("overdue records (U151)", () => {
+  const documents = model(
+    [
+      status(["draft", "published", "archived"], { published: "ok" }),
+      f("expires_on", "date", { ui: { warn_before_days: 30 } }),
+    ],
+    [act("publish", "state", "draft", "published")],
+  );
+
+  it("include a published document that expired, under Expired", () => {
+    const expired = quickFilters(documents, "ada", "2026-12-24").find((q) => q.key === "overdue")!;
+    expect(expired.filter).toContainEqual({
+      field: "state",
+      op: "in",
+      value: ["draft", "published"],
+    });
+    expect(expired.label).toContain("Expired");
+  });
+});

@@ -130,9 +130,10 @@ describe("quick filters", () => {
     expect(byKey("open").conds).toEqual([
       { op: "is", f: "state", v: ["new", "in_progress", "resolved"] },
     ]);
+    // A resolved ticket's deadline no longer counts, as its date in the list says.
     expect(byKey("overdue").conds).toEqual([
       { op: "range", f: "deadline", max: "2026-11-14" },
-      { op: "is", f: "state", v: ["new", "in_progress", "resolved"] },
+      { op: "is", f: "state", v: ["new", "in_progress"] },
     ]);
     expect(byKey("mine").conds).toEqual([{ op: "is", f: "assignee", v: ["ada"] }]);
     expect(byKey("archived").conds).toEqual([{ op: "bool", f: "active", v: false }]);
@@ -364,5 +365,55 @@ describe("defaultFilter", () => {
   it("is nothing for a reader who sees its field masked (an agent cannot filter on it)", () => {
     const masked = { ...leave, fields: leave.fields.map((x) => ({ ...x, masked: true })) };
     expect(defaultFilter(masked, masked.fields, { today: "2026-11-17" })).toBeNull();
+  });
+});
+
+describe("what is open or overdue does not depend on what a person may do (U151)", () => {
+  const documents = (actions: Command[]) =>
+    model(
+      "documents_document",
+      [
+        f("title", "text", { required: true }),
+        f("state", "select", {
+          options: ["draft", "published", "archived"],
+          governed: true,
+          ui: { tones: { published: "ok" } },
+        }),
+        f("expires_on", "date", { ui: { warn_before_days: 30 } }),
+      ],
+      { actions },
+    );
+  const manager = documents([
+    act("publish", "draft", "published"),
+    act("archive", "published", "archived"),
+  ]);
+  const employee = documents([act("publish", "draft", "published")]);
+  const expired = (m: ModelMeta) =>
+    quickFilters(m, m.fields, ctx).find((q) => q.kind === "overdue");
+
+  it("asks for drafts and published documents that expired, whoever asks", () => {
+    expect(expired(manager)?.label).toBe("Expired");
+    expect(expired(manager)?.conds).toEqual([
+      { op: "range", f: "expires_on", max: "2026-11-14" },
+      { op: "is", f: "state", v: ["draft", "published"] },
+    ]);
+    expect(expired(employee)?.conds).toEqual(expired(manager)?.conds);
+    expect(expired(documents([]))?.conds).toEqual(expired(manager)?.conds);
+  });
+
+  it("keeps a request open for the employee who asked", () => {
+    const leave = (actions: Command[]) =>
+      model(
+        "leave",
+        [
+          f("state", "select", {
+            options: ["draft", "requested", "approved", "refused"],
+            governed: true,
+          }),
+        ],
+        { actions },
+      );
+    const asks = leave([act("request", "draft", "requested")]);
+    expect(openStates(asks)?.states).toEqual(["draft", "requested"]);
   });
 });

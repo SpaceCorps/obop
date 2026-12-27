@@ -344,10 +344,31 @@ const SETTLED = new Set(["archived", "superseded", "discarded", "reversed"]);
 const IN_FORCE = new Set(["active", "running", "published", "available", "connected"]);
 
 /**
+ * Whether a record's date `f` still counts: a record whose status is settled (done, paid,
+ * cancelled, expired, archived) has no deadline left; a record in force (active, published) keeps
+ * it when the field declares `ui.warn_before_days`. Never a question of what a person may do, so
+ * that a list, a board and the ready-made filters answer alike for everyone.
+ */
+export function stillDue(model: ModelMeta, f: FieldMeta, row: Row): boolean {
+  const state = stateFieldOf(model);
+  if (!state) return true;
+  const s = String(row[state.name] ?? "");
+  const tone = toneOf(state, s, model);
+  const inForce = tone === "ok" && IN_FORCE.has(s) && f.ui?.warn_before_days != null;
+  return !((tone === "ok" && !inForce) || tone === "bad" || SETTLED.has(s));
+}
+
+/** The statuses in which the date `f` still counts (`stillDue`); null for a model without one. */
+export function dueStates(model: ModelMeta, f: FieldMeta): string[] | null {
+  const state = stateFieldOf(model);
+  if (!state?.options) return null;
+  return state.options.filter((s) => stillDue(model, f, { id: "", [state.name]: s } as Row));
+}
+
+/**
  * Whether a due-like date is past (`past`), close (`soon`: within `ui.warn_before_days`, default
- * 7 days), or neither. A record whose status is settled (done, paid, cancelled, expired, archived)
- * has no deadline left; a record in force (active, published) keeps it when the field declares
- * `ui.warn_before_days`. `today` is `YYYY-MM-DD` in the instance's zone; `now` an instant.
+ * 7 days), or neither; never on a record whose date no longer counts (`stillDue`). `today` is
+ * `YYYY-MM-DD` in the instance's zone; `now` an instant.
  */
 export function dueLevel(
   model: ModelMeta,
@@ -358,14 +379,7 @@ export function dueLevel(
 ): "past" | "soon" | null {
   if (!isDueLike(f)) return null;
   const v = row[f.name];
-  if (isEmpty(v) || typeof v !== "string") return null;
-  const state = stateFieldOf(model);
-  if (state) {
-    const s = String(row[state.name] ?? "");
-    const tone = toneOf(state, s, model);
-    const inForce = tone === "ok" && IN_FORCE.has(s) && f.ui?.warn_before_days != null;
-    if ((tone === "ok" && !inForce) || tone === "bad" || SETTLED.has(s)) return null;
-  }
+  if (isEmpty(v) || typeof v !== "string" || !stillDue(model, f, row)) return null;
   const days = f.ui?.warn_before_days ?? 7;
   if (f.kind === "datetime") {
     if (v < now) return "past";

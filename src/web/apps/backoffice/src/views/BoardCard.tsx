@@ -13,11 +13,13 @@ import {
   titleOf,
   toneClassOf,
   type PresentCtx,
+  stateFieldOf,
 } from "../presentation.ts";
 import { Icon } from "../ui.tsx";
 import { shownNumber } from "../inputs/display.ts";
 import { displayOf } from "../presentation.ts";
 import { dueTone, rangeEndOf, type BoardLayout } from "./board.ts";
+import { stillDue } from "./listLayout.ts";
 import { CardMenu, type CardMenuHandle } from "./CardMenu.tsx";
 
 /** What the presentation functions may ask the data layer: labels and cached rows of other models. */
@@ -271,13 +273,12 @@ export function BoardCard(p: BoardCardProps) {
         )
       : "";
   const facts = factsOf(layout.facts, byName, row, text, !!date);
+  const dueF = layout.dateEnd ? byName(layout.dateEnd) : dateF;
+  // Whether the date still counts is the record's status, as in a list and the Overdue filter; a
+  // finished column decides only where there is no status.
+  const finished = dueF && stateFieldOf(model) ? !stillDue(model, dueF, row) : p.finished;
   const late = date
-    ? dueTone(
-        layout.dateEnd ? byName(layout.dateEnd) : dateF,
-        layout.dateEnd ? row[layout.dateEnd] : row[dateF!.name],
-        localToday(),
-        p.finished,
-      )
+    ? dueTone(dueF, layout.dateEnd ? row[layout.dateEnd] : row[dateF!.name], localToday(), finished)
     : null;
   const overline = layout.overline && !isEmpty(row[layout.overline]) ? text(layout.overline) : "";
   const progressF = byName(layout.progress);
