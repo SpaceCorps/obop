@@ -11,9 +11,11 @@ const data = vi.hoisted(() => ({
   token: "t",
   mutations: 0,
   models: new Map([
-    ["projects_task", { model: { name: "projects_task", actions: [], fields: [] } }],
+    ["projects_task", { model: { name: "projects_task", actions: [] as object[], fields: [] } }],
   ]),
   linkTo: () => null,
+  run: vi.fn(),
+  notify: vi.fn(),
 }));
 vi.mock("../../data.tsx", () => ({ useData: () => data }));
 vi.mock("../../api.ts", async (original) => ({
@@ -56,5 +58,130 @@ describe("the progress of a project", () => {
     expect(text).toContain("83%");
     expect(text).toContain("500 of 600 tasks done");
     expect(text).not.toContain("Every task is done.");
+  });
+});
+
+/** A project panel that stays up: `again` draws it once more, as a write elsewhere would. */
+async function mounted(rows: () => unknown[]) {
+  vi.mocked(aggregate).mockResolvedValue({ groups: [], total: 0 } as never);
+  vi.mocked(search).mockImplementation((async () => ({ rows: rows(), total: 0 })) as never);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const props = { row: { id: "p1", state: "active" }, busy: false } as unknown as Parameters<
+    typeof ProjectPanel
+  >[0];
+  const draw = async () =>
+    act(async () => {
+      root.render(<ProjectPanel {...props} />);
+      await new Promise((done) => setTimeout(done, 0));
+    });
+  await draw();
+  return {
+    container,
+    again: async () => {
+      data.mutations++;
+      await draw();
+    },
+    close: () => {
+      act(() => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+const settle = () => act(async () => new Promise((done) => setTimeout(done, 0)));
+
+describe("adding a task from the project", () => {
+  const TASK_MODEL = { name: "projects_task", can_create: true, actions: [], fields: [] };
+
+  /** `d.run` answered by hand, in order. */
+  function answers() {
+    const calls: { title: string; answer: (r: unknown) => void }[] = [];
+    data.run.mockImplementation(
+      (_: string, body: { title: string }) =>
+        new Promise((answer) => calls.push({ title: body.title, answer })),
+    );
+    return calls;
+  }
+
+  async function type(input: HTMLInputElement, text: string) {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  const enter = async (input: HTMLInputElement) => act(async () => input.form!.requestSubmit());
+
+  it("keeps the box and takes the next titles while the first is still being saved", async () => {
+    data.models.set("projects_task", { model: TASK_MODEL });
+    const calls = answers();
+    const p = await mounted(() => []);
+    const input = p.container.querySelector<HTMLInputElement>(".prj-add input")!;
+    input.focus();
+    for (const title of ["a", "b", "c"]) {
+      await type(input, title);
+      await enter(input);
+      expect(input.value).toBe("");
+      expect(input.disabled).toBe(false);
+      expect(document.activeElement).toBe(input);
+    }
+    for (let i = 0; i < 3; i++) {
+      await act(async () => calls[i]!.answer({ kind: "ok" }));
+      await settle();
+    }
+    expect(calls.map((c) => c.title)).toEqual(["a", "b", "c"]);
+    p.close();
+  });
+
+  it("puts a refused title back, unless something else was typed meanwhile", async () => {
+    data.models.set("projects_task", { model: TASK_MODEL });
+    const calls = answers();
+    const p = await mounted(() => []);
+    const input = p.container.querySelector<HTMLInputElement>(".prj-add input")!;
+    await type(input, "first");
+    await enter(input);
+    await act(async () => calls[0]!.answer({ kind: "error", message: "no" }));
+    await settle();
+    expect(input.value).toBe("first");
+    await enter(input);
+    await type(input, "next");
+    await act(async () => calls[1]!.answer({ kind: "error", message: "no" }));
+    await settle();
+    expect(input.value).toBe("next");
+    p.close();
+  });
+
+  it("moves the focus to the next tick box when the ticked task leaves the list", async () => {
+    data.models.set("projects_task", {
+      model: {
+        ...TASK_MODEL,
+        actions: [{ id: "projects_task.complete_now", field: "state", from: "todo", to: "done" }],
+      },
+    });
+    data.run.mockResolvedValue({ kind: "ok" });
+    let rows = [
+      { id: "t1", title: "One", state: "todo" },
+      { id: "t2", title: "Two", state: "todo" },
+    ];
+    const p = await mounted(() => rows);
+    const box = (name: string) =>
+      p.container.querySelector<HTMLInputElement>(`input[aria-label="Mark ${name} as done"]`)!;
+    const tick = async (name: string) => {
+      box(name).focus();
+      await act(async () => box(name).click());
+      await settle();
+    };
+    await tick("One");
+    expect(box("One").disabled).toBe(false);
+    rows = rows.slice(1);
+    await p.again();
+    expect(document.activeElement).toBe(box("Two"));
+    await tick("Two");
+    rows = [];
+    await p.again();
+    expect(document.activeElement).toBe(p.container.querySelector(".prj-add input"));
+    p.close();
   });
 });
