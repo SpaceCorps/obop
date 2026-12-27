@@ -1,8 +1,10 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test, type Api } from "../support/fixtures.ts";
 
-// "Create and edit…" of a picker (inputs/RefPicker.tsx) opens a form above the record. When it closes,
-// the picker's list stays closed until the person asks for it.
+// "Create and edit…" of a picker (inputs/RefPicker.tsx) opens a form above the record. The form is
+// drawn elsewhere on the page but belongs to the picker, so what happens in it (its button turns
+// busy, its submit) must not count as leaving, or saving, the line the picker is in
+// (LinesSection.tsx). When it closes, the picker's list stays closed until the person asks for it.
 
 const panelOf = (page: Page, sheet = false) =>
   page.getByRole(sheet ? "dialog" : "complementary", { name: "Quotation / Order record" });
@@ -45,6 +47,46 @@ for (const { width, height, sheet } of [
 ])
   test.describe(`a line of a table, at ${width} px`, () => {
     test.use({ viewport: { width, height } });
+
+    test("Create puts the new product in the new line, which is saved once", async ({
+      page,
+      signIn,
+      api,
+      uid,
+    }) => {
+      const order = await newOrder(api, uid);
+      const name = uid("Made for a line");
+      await signIn("root", `/sales/sale_order?id=${order.id}&full=1`);
+      const lines = linesOf(panelOf(page, sheet));
+      const created = writes(page, "sale_order_line/create");
+      await lines.getByRole("button", { name: "Add a line" }).click();
+      const product = lines.getByLabel("Product, line 1");
+      await expect(product).toBeFocused();
+      const dialog = await createAndEdit(page, name, "product");
+      await dialog.getByLabel("Sales price").fill("24.90");
+      await dialog.getByRole("button", { name: "Create", exact: true }).click();
+
+      await expect(dialog).toHaveCount(0);
+      await expect(product).toHaveValue(name);
+      // As after any pick that leaves nothing to fill in: the focus stays, with nothing open.
+      await expect(product).toBeFocused();
+      await expect(openLists(page)).toHaveCount(0);
+      expect(created).toHaveLength(0);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await expect(lines.getByLabel("Quantity, line 1")).toBeFocused();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("3");
+      await lines.getByRole("heading", { name: "Order lines" }).click();
+
+      await expect(lines.locator("tfoot")).toContainText("€74.70");
+      const [made, ...more] = await order.products(name);
+      expect(more).toHaveLength(0);
+      expect(
+        (await order.lines()).map((l) => [l.product_id, l.quantity, l.unit_price_minor]),
+      ).toEqual([[made.id, 3, 2490]]);
+      expect(created).toHaveLength(1);
+    });
 
     for (const way of ["Discard", "Escape"])
       test(`${way} leaves the new line as it was, and the list closed`, async ({
@@ -141,6 +183,80 @@ for (const { width, height, sheet } of [
       expect(updated).toHaveLength(1);
     });
   });
+
+test.describe("a line in the sheet of a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("Create fills the new line, and only Add saves it", async ({ page, signIn, api, uid }) => {
+    const order = await newOrder(api, uid);
+    const name = uid("Made on a phone");
+    await signIn("root", `/sales/sale_order?id=${order.id}&full=1`);
+    const created = writes(page, "sale_order_line/create");
+    await page.getByRole("button", { name: "Add a line" }).click();
+    const sheet = page.getByRole("dialog", { name: "New line" });
+    const product = sheet.getByRole("combobox", { name: "Product" });
+    await expect(product).toBeFocused();
+    const form = await createAndEdit(page, name, "product");
+    await form.getByLabel("Sales price").fill("24.90");
+    await form.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.locator(".toast").filter({ hasText: "Product created" })).toBeVisible();
+    // The product's form is not the line's: the line was not checked. Counted now, without waiting:
+    // a toast goes away by itself.
+    expect(await page.locator(".toast.error").allInnerTexts()).toEqual([]);
+    await expect(form).toHaveCount(0);
+    await expect(product).toHaveValue(name);
+    await expect(product).toBeFocused();
+    await expect(openLists(page)).toHaveCount(0);
+    expect(created).toHaveLength(0);
+    await sheet.getByLabel("Quantity").fill("3");
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    const [made, ...more] = await order.products(name);
+    expect(more).toHaveLength(0);
+    expect((await order.lines()).map((l) => [l.product_id, l.quantity])).toEqual([[made.id, 3]]);
+    expect(created).toHaveLength(1);
+  });
+
+  test("the sheet of a saved line stays open after Create, Discard and Escape", async ({
+    page,
+    signIn,
+    api,
+    uid,
+  }) => {
+    const order = await newOrder(api, uid);
+    const line = await api.create("root", "sale_order_line", {
+      order_id: order.id,
+      description: uid("Kept text"),
+      quantity: 2,
+      unit_price_minor: 1000,
+    });
+    const name = uid("Made on a phone");
+    await signIn("root", `/sales/sale_order?id=${order.id}&full=1`);
+    const updated = writes(page, "sale_order_line/update");
+    await page.getByRole("button", { name: "Edit line 1" }).click();
+    const sheet = page.getByRole("dialog", { name: line.description });
+    const product = sheet.getByRole("combobox", { name: "Product" });
+    for (const way of ["Create", "Discard", "Escape"]) {
+      await product.click();
+      const form = await createAndEdit(page, name, "product");
+      if (way === "Escape") await page.keyboard.press("Escape");
+      else await form.getByRole("button", { name: way, exact: true }).click();
+      await expect(form).toHaveCount(0);
+      await expect(sheet).toBeVisible();
+      await expect(openLists(page)).toHaveCount(0);
+      await expect(product).toHaveValue(name);
+      expect(await order.products(name)).toHaveLength(1);
+    }
+    expect(updated).toHaveLength(0);
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await expect(sheet).toHaveCount(0);
+    const [made] = await order.products(name);
+    expect((await order.lines()).map((l) => [l.product_id, l.description])).toEqual([
+      [made.id, line.description],
+    ]);
+    expect(updated).toHaveLength(1);
+  });
+});
 
 test("the list of a picker outside the lines stays closed after the form too", async ({
   page,
