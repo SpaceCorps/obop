@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row } from "./api.ts";
 import { DataProvider, useData } from "./data.tsx";
+import { backoff } from "./net.ts";
 import { useRecord, useAskAgainAfterClose } from "./useServer.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,6 +45,8 @@ let holdNext: string | null;
 let asked: string[];
 let others: Row[];
 let down: boolean;
+/** The status every `get` answers while set. */
+let refused: number | null;
 
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
@@ -57,6 +60,7 @@ function fakeServer() {
       if (down) throw new TypeError("offline");
       const body = init?.body ? JSON.parse(String(init.body)) : {};
       if (path === `/api/${MODEL}/get`) {
+        if (refused) return json({ error: "refused" }, refused);
         if (holdNext === body.id) {
           holdNext = null;
           await new Promise<void>((resolve) => held.set(body.id, resolve));
@@ -111,6 +115,8 @@ beforeEach(() => {
   asked = [];
   others = [{ id: "o1", title: "One" }];
   down = false;
+  refused = null;
+  backoff.delays = [];
   shown = undefined;
   data = null;
   fakeServer();
@@ -176,7 +182,40 @@ describe("an open record is read from the server (U149)", () => {
     down = true;
     await open("a", [stale]);
     await settle();
+    expect(asked).toContain(`/api/${MODEL}/get`);
     expect(shown).toEqual(stale);
+  });
+
+  it("keeps the row on screen when the session has ended or the server is busy", async () => {
+    for (const status of [401, 429, 500]) {
+      refused = status;
+      await open("");
+      await open("a", [stale]);
+      await settle();
+      expect(shown).toEqual(stale);
+    }
+  });
+
+  it("keeps a record that is not on screen when it cannot be read again", async () => {
+    await open("a");
+    await settle();
+    expect(shown).toEqual(A);
+    // The window comes back after the network or the session is gone: the panel and its draft stay.
+    for (const fail of [() => (down = true), () => ((down = false), (refused = 401))]) {
+      fail();
+      asked = [];
+      await act(async () => data!.refreshAll());
+      await settle();
+      expect(asked).toContain(`/api/${MODEL}/get`);
+      expect(shown).toEqual(A);
+    }
+  });
+
+  it("says a record it never read is missing, whatever the refusal", async () => {
+    refused = 401;
+    await open("a");
+    await settle();
+    expect(shown).toBeNull();
   });
 
   it("shows nothing when the record on screen is gone", async () => {

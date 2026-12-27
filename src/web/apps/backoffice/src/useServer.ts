@@ -103,8 +103,8 @@ export function useAskAgainAfterClose(model: string, id: string): void {
  * them, the last row seen stays until the `get` answers: the page unmounts an open record panel
  * the moment this returns nothing, and a draft in it would be lost. What is kept, and when it is
  * forgotten, is in `lastRecord.ts`: when the route holds no record (the panel is closed, so a
- * record deleted from it is not shown again by Back) and when the `get` does not return it (gone,
- * no access, or failed). `fetched` is dropped when the route holds no record, and not otherwise: a
+ * record deleted from it is not shown again by Back) and when the `get` says it is gone (or fails
+ * before any row was seen). `fetched` is dropped when the route holds no record, and not otherwise: a
  * record fetched by its address, left for one that is on the page and opened again while it is not,
  * shows the row fetched before until its `get` answers.
  */
@@ -120,12 +120,12 @@ export function useRecord(model: string, id: string, onScreen: Row[]): Row | nul
     let live = true;
     void call(d.token, `${model}.get`, { id }).then((r) => {
       if (!live) return;
-      if (r.kind === "ok") setFetched({ id, row: r.value as Row, seen: have });
-      // A server that could not be asked says nothing about the record on screen.
-      else if (
-        !have ||
-        (r.kind === "error" && r.status >= 400 && r.status < 500 && r.status !== 429)
-      )
+      if (r.kind === "ok") return setFetched({ id, row: r.value as Row, seen: have });
+      // 400 (no such record) and 404 (hidden) say the record is gone. An ended session and a
+      // busy or unreachable server say nothing about it: a row already seen stays, and with it
+      // the open panel and what was typed in it.
+      const gone = r.kind === "error" && (r.status === 400 || r.status === 404);
+      if (gone || (!have && !remembered(last.current, model, id)))
         setFetched({ id, row: null, seen: have });
     });
     return () => {
