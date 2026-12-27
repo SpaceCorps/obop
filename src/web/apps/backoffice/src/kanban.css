@@ -363,6 +363,10 @@
 .kfoot .knext {
   align-self: center;
 }
+/* An amount with no step after it keeps to the end too, also when there is no date before it. */
+.kfoot .kmoney:last-child {
+  margin-inline-start: auto;
+}
 /* The ⋯ button ends the card's first line: shown on hover and focus with a mouse, always on touch. */
 .kmore-btn {
   display: inline-grid;

@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // What a card of a board says about its record.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
@@ -142,6 +144,19 @@ describe("the next step on a card", () => {
     await show(fields, { id: "o", amount: 100 }, { money: "amount" }, { next });
     expect(container.querySelector(".kfoot")!.lastElementChild!.textContent).toBe("Confirm");
     expect(container.querySelector(".knext")!.className).toBe("btn small knext");
+  });
+
+  it("leaves an amount without a date at the end of the card, unless the step stands there", async () => {
+    const css = readFileSync(join(import.meta.dirname, "../kanban.css"), "utf8");
+    const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+    const pushed = (el: Element) =>
+      rules.some((r) => r[2]!.includes("margin-inline-start: auto") && el.matches(r[1]!.trim()));
+    const money = () => container.querySelector(".kmoney")!;
+    await show(fields, { id: "o", amount: 100 }, { money: "amount" });
+    expect(pushed(money())).toBe(true);
+    await show(fields, { id: "o", amount: 100 }, { money: "amount" }, { next });
+    expect(pushed(money())).toBe(false);
+    expect(pushed(container.querySelector(".knext")!)).toBe(true);
   });
 });
 
