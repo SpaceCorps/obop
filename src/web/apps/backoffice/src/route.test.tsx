@@ -599,3 +599,171 @@ describe("two readers of the route: the shell and an open record (App.tsx, Recor
     expect(location.hash).toBe(now);
   });
 });
+
+describe("the history around a question (Navigation API)", () => {
+  // jsdom has a real history and no Navigation API. This is the part of it that route.ts uses, over
+  // jsdom's history: the entries in order, each with a key that it keeps in its state.
+  // records.spec.ts goes the same ways in a real browser.
+  const RECORD = "#/crm/party?id=one";
+  let entries: { key: string; hash: string }[];
+  let here: string;
+  let open: ((leave: boolean) => void)[];
+  let asked: number;
+  let untrack: () => void;
+
+  function navigationOverJsdom() {
+    const replaceState = history.replaceState.bind(history);
+    let made = 0;
+    const currentEntry = () => {
+      const key = (history.state as { key?: string } | null)?.key;
+      const at = entries.findIndex((e) => e.key === here);
+      if (key) {
+        here = key;
+      } else {
+        // A new entry: the browser drops what lay ahead and adds it after the one it left.
+        here = `entry-${++made}`;
+        replaceState({ key: here }, "");
+        entries = [...entries.slice(0, at + 1), { key: here, hash: "" }];
+      }
+      const entry = entries.find((e) => e.key === here)!;
+      entry.hash = location.hash;
+      return entry;
+    };
+    // An entry that is replaced keeps its key.
+    vi.spyOn(history, "replaceState").mockImplementation((_state, title, url) =>
+      replaceState({ key: currentEntry().key }, title, url),
+    );
+    const at = (key: string) => entries.findIndex((e) => e.key === key);
+    vi.stubGlobal("navigation", {
+      get currentEntry() {
+        return currentEntry();
+      },
+      entries: () => entries,
+      traverseTo(key: string) {
+        const moved = new Promise<void>((done) => {
+          const steps = at(key) - at(currentEntry().key);
+          if (!steps) return done();
+          addEventListener("popstate", () => done(), { once: true });
+          history.go(steps);
+        });
+        return { committed: moved, finished: moved };
+      },
+    });
+    currentEntry();
+    // It knows of every entry, whether or not route.ts asks.
+    const track = () => void currentEntry();
+    addEventListener("hashchange", track, true);
+    untrack = () => removeEventListener("hashchange", track, true);
+  }
+  /** The addresses in the history, and which of them is the current one. */
+  const places = () => {
+    const now = navigation.currentEntry!.key;
+    return entries.map((e) => (e.key === now ? `> ${e.hash}` : e.hash));
+  };
+  const wait = () =>
+    act(async () => {
+      await new Promise((done) => setTimeout(done, 30));
+    });
+  const press = async (move: () => void) => {
+    await act(async () => move());
+    await wait();
+  };
+  const answer = (leave: boolean) => press(() => open.pop()!(leave));
+
+  beforeEach(async () => {
+    entries = [];
+    here = "";
+    open = [];
+    asked = 0;
+    navigationOverJsdom();
+    nav.ask = () => {
+      asked++;
+      return new Promise((resolve) => open.push(resolve));
+    };
+    await press(() => (location.hash = "#/product/product"));
+    await press(() => (location.hash = "#/crm/lead"));
+    await press(() => (location.hash = RECORD));
+    entries = entries.slice(-3);
+    expect(places()).toEqual(["#/product/product", "#/crm/lead", `> ${RECORD}`]);
+    nav.dirty = () => true;
+  });
+  afterEach(() => {
+    untrack();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("after Leave and discard the next Back goes to the page before, not to the record", async () => {
+    await press(() => history.back());
+    expect(asked).toBe(1);
+    expect(places(), "the question changed the history").toEqual([
+      "#/product/product",
+      "#/crm/lead",
+      `> ${RECORD}`,
+    ]);
+    expect(text(), "moved before the answer").toBe("here");
+    await answer(true);
+    expect(places()).toEqual(["#/product/product", "> #/crm/lead", RECORD]);
+    expect(text()).toBe("elsewhere");
+    nav.dirty = null;
+    await press(() => history.back());
+    expect(places()).toEqual(["> #/product/product", "#/crm/lead", RECORD]);
+    expect(asked).toBe(1);
+  });
+
+  it("after Keep editing the next Back asks about the same page again", async () => {
+    await press(() => history.back());
+    await answer(false);
+    expect(places()).toEqual(["#/product/product", "#/crm/lead", `> ${RECORD}`]);
+    await press(() => history.back());
+    expect(asked).toBe(2);
+    await answer(true);
+    expect(places()).toEqual(["#/product/product", "> #/crm/lead", RECORD]);
+  });
+
+  it("a jump over two entries comes back to the record and then goes the whole way", async () => {
+    await press(() => history.go(-2));
+    expect(places()).toEqual(["#/product/product", "#/crm/lead", `> ${RECORD}`]);
+    await answer(true);
+    expect(places()).toEqual(["> #/product/product", "#/crm/lead", RECORD]);
+    expect(asked).toBe(1);
+  });
+
+  it("a link adds one entry, also when the person leaves", async () => {
+    await press(() => (location.hash = "#/crm/lead?view=kanban"));
+    const before = ["#/product/product", "#/crm/lead"];
+    expect(places()).toEqual([...before, `> ${RECORD}`, "#/crm/lead?view=kanban"]);
+    await answer(true);
+    expect(places()).toEqual([...before, RECORD, "> #/crm/lead?view=kanban"]);
+    expect(asked).toBe(1);
+  });
+
+  it("Back while a save is on its way goes to the page before once it is over", async () => {
+    let over!: () => void;
+    let saving: Promise<void> | null = new Promise<void>((done) => (over = done));
+    nav.dirty = () => !!saving;
+    nav.saving = () => saving;
+    await press(() => history.back());
+    expect(places()).toEqual(["#/product/product", "#/crm/lead", `> ${RECORD}`]);
+    await press(() => {
+      saving = null;
+      over();
+    });
+    expect(places()).toEqual(["#/product/product", "> #/crm/lead", RECORD]);
+    expect(asked).toBe(0);
+  });
+
+  it("go() during the way back to the record waits until it is there", async () => {
+    await act(async () => {
+      history.back();
+      // The save of a new record is over in that moment and puts the record in the address.
+      await new Promise<void>((done) =>
+        addEventListener("hashchange", () => done(), { once: true }),
+      );
+      nav.dirty = null;
+      go({ app: "crm", model: "party", id: "saved" }, { replace: true });
+    });
+    await wait();
+    expect(places()).toEqual(["#/product/product", "#/crm/lead", "> #/crm/party?id=saved"]);
+  });
+});
