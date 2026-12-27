@@ -65,11 +65,18 @@ test("a short delivery is received against the order and lands in stock", async 
     // Three pairs short.
     for (let i = 0; i < 3; i++) await glovesRow.getByRole("button", { name: "One less" }).click();
     await expect(glovesRow).toContainText("3 short");
+    // Receiving closes the order, so the dialog offers to order the rest again.
+    await expect(dialog).toContainText("3 units are missing. Receiving closes this order.");
+    await expect(
+      dialog.getByRole("checkbox", { name: "Order the missing 3 units again" }),
+    ).toBeChecked();
     await dialog.getByRole("button", { name: "Receive 11 units" }).click();
     await expect(
       page.locator(".toast").filter({ hasText: `${po.number} received: 11 units in stock` }),
     ).toBeVisible();
-    await expect(panel.locator(".sup-receipts")).toContainText("11 units received into stock");
+    await expect(panel.locator(".sup-receipts")).toContainText(
+      "11 of 14 units received, 3 missing",
+    );
     await expect(panel.getByRole("link", { name: "Receipts (2)" })).toBeVisible();
 
     // What the dialog did is what an agent does: the line says 7 arrived, the moves are done
@@ -90,7 +97,13 @@ test("a short delivery is received against the order and lands in stock", async 
     );
     expect(items.find((r) => r.product_id === gloves.id).quantity).toBe(7);
     expect(items.find((r) => r.product_id === goggles.id).quantity).toBe(4);
-    const after = (await api.list("root", "purchase_order")).find((o) => o.id === po.id);
-    expect(after.state).toBe("received");
+    const orders = await api.list("root", "purchase_order");
+    expect(orders.find((o) => o.id === po.id).state).toBe("received");
+    const rest = orders.find((o) => o.notes === `Rest of ${po.number}`);
+    expect(rest.state).toBe("draft");
+    const restLines = (await api.list("root", "purchase_order_line")).filter(
+      (l) => l.order_id === rest.id,
+    );
+    expect(restLines.map((l) => [l.product_id, l.quantity])).toEqual([[gloves.id, 3]]);
   });
 });
