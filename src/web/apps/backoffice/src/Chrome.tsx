@@ -616,7 +616,7 @@ export function Palette({
     // Apps, lists, new records and the places in Customize. An app without a tile has no rows.
     const all: Hit[] = [];
     for (const a of apps) {
-      if (!onLauncher(a)) continue;
+      if (a.id === AI_PAGE || !onLauncher(a)) continue;
       all.push({ key: `app-${a.id}`, title: a.name, hint: t("App"), to: appHref(a), app: a });
       if (NO_LISTS.has(a.id)) continue;
       const menu = appMenu(a.module);
