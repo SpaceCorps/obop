@@ -149,8 +149,8 @@ describe("settings the server holds and nobody can read", () => {
   });
 });
 
-describe("a theme that is tried out in Customize", () => {
-  it("stays when another setting is saved, and gives way when the instance gets another theme", async () => {
+describe("a theme chosen in Customize", () => {
+  it("is the person's own: it stays through other saves and another instance theme, until reset", async () => {
     const accent = () => document.documentElement.style.getPropertyValue("--accent-h");
     metaBody = ADMIN;
     history.replaceState(null, "", "/#/customize/theme");
@@ -162,16 +162,20 @@ describe("a theme that is tried out in Customize", () => {
     await act(async () => pick.click());
     const tried = accent();
     expect(tried).not.toBe(instance);
+    expect(JSON.parse(localStorage.getItem("obop-theme")!).accent).toBeTruthy();
     // The language of the instance is saved: nothing was said about the theme.
     await act(async () => button("Set instance default")!.click());
     await settle();
     expect(JSON.parse(stored)).toMatchObject({ currency: "EUR" });
     expect(accent()).toBe(tried);
-    // Another administrator's theme comes with the next save: the page follows it.
+    // Another administrator's theme comes with the next save: the person's own still wins.
     stored = JSON.stringify({ ...JSON.parse(stored), theme: { accent: "#0a7a3c" } });
     await act(async () => button("Set instance default")!.click());
     await settle();
+    expect(accent()).toBe(tried);
+    await act(async () => button("Reset mine")!.click());
     expect(accent()).not.toBe(tried);
+    expect(localStorage.getItem("obop-theme")).toBeNull();
   });
 
   it("is what everybody sees once it is set for everyone, whatever the person had saved before", async () => {
