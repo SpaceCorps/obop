@@ -18,7 +18,7 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { Dialog, inSentence, t } from "@obop/ui";
+import { Dialog, getCurrency, inSentence, t } from "@obop/ui";
 import {
   ACTION_ONLY_MODELS,
   search,
@@ -32,6 +32,7 @@ import { labelField, useData, useRows } from "../data.tsx";
 import { toEdit, type Edit } from "../edit.ts";
 import { visibleFields } from "../format.ts";
 import { fieldTitle, modelTitle } from "../labels.ts";
+import { foreignCurrency } from "../lines.ts";
 import {
   newDefaults,
   pickerSecondLine,
@@ -42,7 +43,15 @@ import {
 } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
-import { fillsFor, fillValues, meets, refConditions, useFieldForm, type RefCond } from "./form.ts";
+import {
+  fillsFor,
+  fillValues,
+  meets,
+  refConditions,
+  useFieldForm,
+  type Fill,
+  type RefCond,
+} from "./form.ts";
 import { useAnchored } from "./popover.ts";
 import { byName, existing, searchWord } from "./refFind.ts";
 
@@ -347,14 +356,40 @@ export function RefPicker(p: RefPickerProps) {
     if (form && rid !== current) {
       const fills = fillsFor(form.model, field, target);
       if (fills.length) {
-        const values = fillValues(fills, rowById(current), rowById(rid), form.peek, (f, v) =>
+        const after = rowById(rid);
+        const values = fillValues(fills, rowById(current), after, form.peek, (f, v) =>
           toEdit(f, v, p.currency),
         );
         onChange(rid);
+        leaveForeign(fills, values, after);
         if (Object.keys(values).length) form.fill(values);
       } else onChange(rid);
     } else onChange(rid);
     close();
+  }
+
+  /** Amounts are not copied into a record of another currency (D122): the person gives them. */
+  function leaveForeign(fills: Fill[], values: Record<string, Edit>, after: Row | undefined) {
+    // A currency the same pick fills is the one the amounts are compared with.
+    const into = String(values.currency || p.currency || getCurrency());
+    const from = foreignCurrency(target, after, into, { ...ctx, instanceCurrency: getCurrency() });
+    if (!from) return;
+    const own = form!.model.fields.some((x) => x.name === "currency");
+    const amounts = fills.filter(
+      ({ field: f }) => f.kind === "money" && f.name in values && (own || !!f.ui?.currency_from),
+    );
+    for (const { field: f } of amounts) {
+      if (form!.peek(f.name)) values[f.name] = "";
+      else delete values[f.name];
+    }
+    if (amounts.length)
+      d.notify(
+        t("The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.", {
+          from,
+          to: into,
+        }),
+        "info",
+      );
   }
 
   /** What a new record starts with: the typed name and the scope of the form. */

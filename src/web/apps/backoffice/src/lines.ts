@@ -14,7 +14,7 @@ import {
 } from "./api.ts";
 import { isEmpty } from "./format.ts";
 import { guardMessage } from "./labels.ts";
-import { isIdLike, stateFieldOf, summable } from "./presentation.ts";
+import { currencyOf, isIdLike, stateFieldOf, summable, type PresentCtx } from "./presentation.ts";
 import { initialOption, isGoverned } from "./workflow.ts";
 
 export type LineShape = "lines" | "list" | "images" | "translations";
@@ -316,6 +316,23 @@ export function fillsFor(opts: {
     if (f.kind === "money" && UNIT_PRICE.test(f.name) && price) out[f.name] = picked[price.name];
   }
   return out;
+}
+
+/**
+ * The currency of a picked record's amounts when a record whose amounts are in `into` cannot take
+ * them: amounts are not converted, so they are not copied across currencies (D122, as the server's
+ * fill). Undefined when they may be copied. `ctx` carries the instance's currency, which the
+ * amounts of a record that names none are in.
+ */
+export function foreignCurrency(
+  target: ModelMeta | undefined,
+  picked: Row | undefined,
+  into: string,
+  ctx: PresentCtx,
+): string | undefined {
+  if (!target || !picked) return undefined;
+  const from = currencyOf(picked, target, ctx);
+  return from && from !== into ? from : undefined;
 }
 
 /** Whether a guard freezes a record: its `immutable_when`, or `append_only`. */

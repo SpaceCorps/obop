@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row, ServerFilter } from "../api.ts";
 import { DataProvider } from "../data.tsx";
+import { FieldFormProvider } from "./form.ts";
 import type { Edit } from "../edit.ts";
 import { RefPicker } from "./RefPicker.tsx";
 
@@ -30,13 +31,17 @@ const model = (name: string, fields: FieldMeta[]): ModelMeta => ({
   fields,
   actions: [],
 });
-const product = model("product", [field("name", { required: true })]);
+const product = model("product", [
+  field("name", { required: true }),
+  field("list_price_minor", { kind: "money" }),
+]);
 const order = model("sale_order_line", [field("product_id", { kind: "ref", to: "product" })]);
 const modules: ModuleMeta[] = [{ id: "product", name: "Products", models: [product, order] }];
 
 let rows: Record<string, Row[]>;
 let sent: { command: string; body: Record<string, unknown> }[];
 let picked: Edit[];
+let notified: string[];
 let container: HTMLDivElement;
 let root: Root;
 
@@ -71,12 +76,13 @@ beforeEach(async () => {
   await setLanguage("en", false);
   rows = {
     product: [
-      { id: "p1", name: "Brass bell" },
+      { id: "p1", name: "Brass bell", list_price_minor: 1495 },
       { id: "p2", name: "Copper pan" },
     ],
   };
   sent = [];
   picked = [];
+  notified = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -130,7 +136,7 @@ async function show(start: Edit = "", autoFocus = false) {
         token="t"
         modules={modules}
         apps={[]}
-        notify={() => {}}
+        notify={(text) => notified.push(text)}
         confirm={async () => true}
         linkFor={() => null}
       >
@@ -244,5 +250,59 @@ describe("Create when a record of that name exists already", () => {
     await click("Create “Machines”");
     expect(sent).toEqual([{ command: "product/update", body: { id: "p9", active: true } }]);
     expect(picked.at(-1)).toBe("p9");
+  });
+});
+
+describe("the price a pick fills into a record", () => {
+  const quote = model("expense", [
+    field("currency"),
+    field("product_id", { kind: "ref", to: "product" }),
+    field("price_minor", { kind: "money", fill_from: "product_id.list_price_minor" }),
+  ]);
+  let filled: Record<string, Edit>[];
+
+  function Priced({ currency }: { currency: string }) {
+    const [value, setValue] = useState<Edit>("");
+    return (
+      <FieldFormProvider value={{ model: quote, peek: () => "", fill: (v) => filled.push(v) }}>
+        <RefPicker field={quote.fields[1]!} value={value} currency={currency} onChange={setValue} />
+      </FieldFormProvider>
+    );
+  }
+
+  async function pickBell(currency: string) {
+    filled = [];
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={modules}
+          apps={[]}
+          notify={(text) => notified.push(text)}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <Priced currency={currency} />
+        </DataProvider>,
+      );
+    });
+    await settle();
+    await focus();
+    await type("bras");
+    await press("Enter");
+  }
+
+  it("is copied in the same currency", async () => {
+    await pickBell("EUR");
+    expect(filled).toEqual([{ price_minor: "14.95" }]);
+    expect(notified).toEqual([]);
+  });
+
+  it("is left for the person in another currency, and says why", async () => {
+    await pickBell("SEK");
+    expect(filled).toEqual([]);
+    expect(notified).toEqual([
+      "The price to copy is in EUR, but this record is in SEK. Enter the price in SEK.",
+    ]);
   });
 });

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// After a product is picked in a document line, what is typed next is its quantity (U161): in the
-// table the cursor goes to the quantity and not past it to the next empty cell, and in the line's
-// sheet (a phone, the side panel) it leaves the product box for it.
+// The lines of a document against a faked server: after a product is picked, what is typed next is
+// its quantity (U161: in the table the cursor goes to the quantity and not past it, in the line's
+// sheet it leaves the product box for it), and its price is not copied into a document of another
+// currency (M093, M023, M050).
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -35,7 +36,7 @@ const product = model("product", [
   field("name", { required: true }),
   field("list_price_minor", { kind: "money" }),
 ]);
-const order = model("purchase_order", [field("note")]);
+const order = model("purchase_order", [field("note"), field("currency")]);
 const line = model("purchase_order_line", [
   field("order_id", { kind: "ref", to: "purchase_order", required: true }),
   field("product_id", { kind: "ref", to: "product", required: true }),
@@ -49,6 +50,7 @@ const modules: ModuleMeta[] = [
 
 let rows: Record<string, Row[]>;
 let created: Record<string, unknown>[];
+let notified: string[];
 let container: HTMLDivElement;
 let root: Root;
 
@@ -60,6 +62,7 @@ beforeEach(async () => {
     purchase_order_line: [],
   };
   created = [];
+  notified = [];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -99,21 +102,21 @@ const settle = async () => {
     });
 };
 
-async function open() {
+async function open(currency = "EUR") {
   await act(async () => {
     root.render(
       <DataProvider
         token="t"
         modules={modules}
         apps={[]}
-        notify={() => {}}
+        notify={(text) => notified.push(text)}
         confirm={async () => true}
         linkFor={() => null}
       >
         <LinesSection
           model={order}
           fields={order.fields}
-          row={{ id: "po1" }}
+          row={{ id: "po1", currency }}
           creating={false}
           canEdit
           busy={false}
@@ -184,5 +187,30 @@ describe("after a product is picked in a line", () => {
     await act(async () => save.click());
     await settle();
     expect(created.map((c) => [c.product_id, c.quantity])).toEqual([["p1", 2]]);
+  });
+});
+
+describe("the price of a picked product", () => {
+  const price = () =>
+    document.getElementById("ln-purchase_order_line-new-1-unit_price_minor") as HTMLInputElement;
+
+  it("is copied into a document of its own currency", async () => {
+    await open();
+    await addLine();
+    await type("bras");
+    await press("Enter");
+    expect(price().value).toBe("14.95");
+    expect(notified).toEqual([]);
+  });
+
+  it("is left for the person in a document of another currency, and says why", async () => {
+    await open("SEK");
+    await addLine();
+    await type("bras");
+    await press("Enter");
+    expect(price().value).toBe("");
+    expect(notified).toEqual([
+      "The price to copy is in EUR, but this record is in SEK. Enter the price in SEK.",
+    ]);
   });
 });

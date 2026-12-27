@@ -42,6 +42,7 @@ import {
   editableField,
   fillsFor,
   fitColumns,
+  foreignCurrency,
   isQuantity,
   lineColumns,
   lineDefaults,
@@ -346,10 +347,11 @@ function ChildSection(props: SectionProps) {
     s.errors.delete(key);
     if (f.kind === "ref" && f.to && typeof v === "string") {
       const picked = v ? d.store.peek(f.to)?.find((r) => r.id === v) : undefined;
+      const target = index.get(f.to);
       const fills = fillsFor({
         child: model,
         ref: f,
-        target: index.get(f.to),
+        target,
         picked,
         label: picked ? d.recordLabel(f.to, picked) : "",
       });
@@ -363,23 +365,46 @@ function ChildSection(props: SectionProps) {
         ? fillsFor({
             child: model,
             ref: f,
-            target: index.get(f.to),
+            target,
             picked: was,
             label: d.recordLabel(f.to, was),
           })
         : {};
+      // Amounts are not copied into a document of another currency: the person gives them (D122).
+      const foreign = foreignCurrency(target, picked, currency, ctx);
+      const wasForeign = foreignCurrency(target, was, currency, ctx);
+      let left = false;
       const auto = s.auto.get(key) ?? new Set<string>();
       for (const [name, value] of Object.entries(fills)) {
         const g = fieldOf(name);
         if (!g || !editableField(model, g, via)) continue;
         const now = name in draft ? draft[name]! : base(key, g);
-        const followed = name in wasFills && now === toEdit(g, wasFills[name], currency);
+        const money = g.kind === "money";
+        const followed =
+          !(money && wasForeign) && name in wasFills && now === toEdit(g, wasFills[name], currency);
         if (now === "" || now === false || auto.has(name) || followed) {
+          if (money && foreign) {
+            draft[name] = "";
+            auto.delete(name);
+            left = true;
+            continue;
+          }
           draft[name] = toEdit(g, value, currency);
           auto.add(name);
         }
       }
       s.auto.set(key, auto);
+      if (left)
+        d.notify(
+          t(
+            "The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.",
+            {
+              from: foreign!,
+              to: currency,
+            },
+          ),
+          "info",
+        );
       // In the table, a pick moves on to the line's quantity (it starts at 1, so it would never
       // count as empty), else to the next cell of the row still empty (a journal line's debit), its
       // text selected; a row the pick completed keeps the focus, for Enter.
