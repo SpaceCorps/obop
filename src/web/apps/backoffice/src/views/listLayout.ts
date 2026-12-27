@@ -11,6 +11,7 @@ import {
   listColumns,
   stateFieldOf,
   summable,
+  templateFields,
   titleFieldsOf,
   toneOf,
 } from "../presentation.ts";
@@ -62,10 +63,12 @@ export type CardRoles = {
   /** The amount on the right of the second line. */
   money?: FieldMeta;
   /**
-   * The candidates for the muted second line, best first: the number, the refs, the dates (a
-   * deadline first), then the other fields. `cardMeta` picks what a record has filled in.
+   * The candidates for the muted second line, best first: the number, the fields of the
+   * package's line under a title, the refs, the dates (a deadline first), then the other fields.
+   * `cardMeta` picks what a record has filled in.
    */
   number?: FieldMeta;
+  subtitle: FieldMeta[];
   refs: FieldMeta[];
   dates: FieldMeta[];
   others: FieldMeta[];
@@ -91,10 +94,14 @@ export function isDueLike(f: FieldMeta): boolean {
 export function cardRoles(model: ModelMeta, fields: FieldMeta[], rows: readonly Row[]): CardRoles {
   const ranked = listColumns(model, 100_000, { fields, rows });
   const stateName = stateFieldOf(model)?.name;
-  const state = fields.find((f) => f.name === stateName);
-  const title = ranked.find((f) => f !== state);
   const titleNames = new Set(titleFieldsOf(model));
-  if (title) titleNames.add(title.name);
+  // Without a state, a select with colours (a consent) is the badge.
+  const state =
+    fields.find((f) => f.name === stateName) ??
+    fields.find((f) => f.kind === "select" && f.ui?.tones && !titleNames.has(f.name));
+  const title = ranked.find((f) => f !== state);
+  // The title is made of the title fields, so another first column is still to be said.
+  if (title && !titleNames.size) titleNames.add(title.name);
   const rest = ranked.filter((f) => f !== state && !titleNames.has(f.name));
   const moneys = rest.filter((f) => f.kind === "money");
   // Without an amount, the number the record is about (hours, km, days) takes the amount's place.
@@ -108,11 +115,15 @@ export function cardRoles(model: ModelMeta, fields: FieldMeta[], rows: readonly 
     (f) => f !== money && f !== number && f.kind !== "ref" && !isDate(f) && f.kind !== "bool",
   );
   const image = fields.find((f) => f.kind === "image" && f.class !== "special_category");
+  const subtitle = [...new Set(templateFields(model.ui?.subtitle ?? ""))]
+    .filter((n) => !titleNames.has(n) && n !== state?.name && n !== money?.name)
+    .flatMap((n) => fields.find((f) => f.name === n) ?? []);
   return {
     ...(title ? { title } : {}),
     ...(state ? { state } : {}),
     ...(money ? { money } : {}),
     ...(number ? { number } : {}),
+    subtitle,
     refs,
     dates,
     others,
@@ -122,16 +133,19 @@ export function cardRoles(model: ModelMeta, fields: FieldMeta[], rows: readonly 
 }
 
 /**
- * The muted second line of one record's card, at most three parts: its number, its first ref that
- * is filled in, its first date that is filled in (a deadline first); a record with fewer than two
- * of those (a contact) shows its next filled fields instead.
+ * The muted second line of one record's card: its number, the fields of the package's line under a
+ * title, its first other ref that is filled in, its first date that is filled in (a deadline
+ * first); a record with fewer than two of those (a contact) shows its next filled fields instead.
  */
 export function cardMeta(roles: CardRoles, row: Row): FieldMeta[] {
   const set = (f: FieldMeta | undefined): f is FieldMeta => !!f && !isEmpty(row[f.name]);
-  const out = [roles.number, roles.refs.find(set), roles.dates.find(set)].filter(set);
+  const out = [...new Set([roles.number, ...roles.subtitle].filter(set))];
+  const unsaid = (f: FieldMeta) => set(f) && !out.includes(f);
+  for (const next of [roles.refs.find(unsaid), roles.dates.find(set)])
+    if (next && !out.includes(next)) out.push(next);
   for (const f of roles.others) {
     if (out.length >= 2) break;
-    if (set(f)) out.push(f);
+    if (unsaid(f)) out.push(f);
   }
   return out;
 }

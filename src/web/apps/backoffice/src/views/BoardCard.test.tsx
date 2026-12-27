@@ -1,0 +1,84 @@
+// @vitest-environment jsdom
+// What a card of a board says about its record.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
+import { provideCatalogue, setLanguage } from "@obop/ui";
+import type { FieldMeta, ModelMeta, Row } from "../api.ts";
+import type { BoardLayout } from "./board.ts";
+import { BoardCard, type BoardCardProps } from "./BoardCard.tsx";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const field = (name: string, extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name,
+  kind: "text",
+  description: "",
+  class: "none",
+  personal_data: false,
+  required: false,
+  ...extra,
+});
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(async () => {
+  provideCatalogue("en", {});
+  await setLanguage("en");
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+async function show(
+  fields: FieldMeta[],
+  row: Row,
+  layout: Partial<BoardLayout>,
+  over: Partial<BoardCardProps> = {},
+) {
+  const model: ModelMeta = {
+    name: "campaign",
+    description: "",
+    can_create: true,
+    can_update: true,
+    can_delete: true,
+    fields,
+    actions: [],
+  };
+  await act(async () => {
+    root.render(
+      <BoardCard
+        model={model}
+        fields={fields}
+        row={row}
+        layout={{ title: [], subtitle: [], badges: [], facts: [], ...layout }}
+        ctx={{}}
+        title="Autumn news"
+        selected={false}
+        draggable={false}
+        dragging={false}
+        menu={[]}
+        menuLabel="More"
+        onOpen={() => {}}
+        {...over}
+      />,
+    );
+  });
+}
+const text = (selector: string) => container.querySelector(selector)?.textContent;
+
+describe("the dates of a card", () => {
+  const fields = [field("planned_on", { kind: "date" }), field("sent_on", { kind: "date" })];
+  const row = { id: "c", planned_on: "2026-12-24", sent_on: "2026-11-26" };
+
+  it("names every date after the first", async () => {
+    await show(fields, row, { date: "planned_on", facts: ["sent_on"] });
+    expect(text(".kfacts")).toBe("Sent on Nov 26");
+    await show(fields, row, { facts: ["planned_on", "sent_on"] });
+    expect(text(".kfacts")).toBe("Dec 24 · Sent on Nov 26");
+  });
+});

@@ -151,13 +151,15 @@ function figureText(f: FieldMeta, v: unknown): string {
 /**
  * The facts of a card as short texts in hint order: text as it is, a number with its unit or its
  * field's name ("Quantity 3"), a yes as the field's name, a time of day with the end of its range
- * ("09:00–17:00"). Empty and masked values are left out.
+ * ("09:00–17:00"), and every date after the card's first with its name ("Sent on 26 Nov";
+ * `dated`: the card shows one already). Empty and masked values are left out.
  */
 function factsOf(
   names: readonly string[],
   byName: (n: string | undefined) => FieldMeta | undefined,
   row: Row,
   text: (n: string) => string,
+  dated: boolean,
 ): string[] {
   const fields = names.map(byName).filter((f): f is FieldMeta => !!f);
   const out: string[] = [];
@@ -180,7 +182,10 @@ function factsOf(
       continue;
     }
     const s = text(f.name);
-    if (s) out.push(s);
+    if (!s) continue;
+    const isDate = f.kind === "date" || f.kind === "datetime";
+    out.push(isDate && dated ? `${fieldTitle(f)} ${s}` : s);
+    dated ||= isDate;
   }
   return out;
 }
@@ -256,7 +261,6 @@ export function BoardCard(p: BoardCardProps) {
     !money && figureF && !isEmpty(row[figureF.name]) && !isMasked(row[figureF.name])
       ? figureText(figureF, row[figureF.name])
       : "";
-  const facts = factsOf(layout.facts, byName, row, text);
   const dateF = byName(layout.date);
   const date =
     dateF && !isEmpty(row[dateF.name]) && !isMasked(row[dateF.name])
@@ -266,6 +270,7 @@ export function BoardCard(p: BoardCardProps) {
           text(dateF.name),
         )
       : "";
+  const facts = factsOf(layout.facts, byName, row, text, !!date);
   const late = date
     ? dueTone(
         layout.dateEnd ? byName(layout.dateEnd) : dateF,

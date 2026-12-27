@@ -526,3 +526,40 @@ describe("what a list may be sorted by (#89, R13)", () => {
     );
   });
 });
+
+describe("what a phone card says", () => {
+  it("takes its title from the title fields, so another first column is still said", () => {
+    const attendee = model(
+      "events_attendee",
+      [f("event_id", "ref", { to: "events_event" }), f("name", "text", { required: true })],
+      { ui: { title: "{name}", list: ["event_id", "name"] } },
+    );
+    const r = cardRoles(attendee, attendee.fields, []);
+    expect(names(cardMeta(r, row({ event_id: "e1", name: "Ann" })))).toEqual(["event_id"]);
+  });
+
+  it("puts the package's subtitle first, then the reference and the date", () => {
+    const visit = model(
+      "visit",
+      [
+        f("title", "text", { required: true }),
+        f("resource_id", "ref", { to: "resource" }),
+        f("attendee_name", "text"),
+        f("contact_id", "ref", { to: "party" }),
+        f("day", "date", { required: true }),
+        f("consent", "select", { options: ["yes", "no"], ui: { tones: { yes: "ok" } } }),
+      ],
+      { ui: { title: "{title}", subtitle: "{attendee_name} · {resource_id}" } },
+    );
+    const r = cardRoles(visit, visit.fields, []);
+    // A select with colours is the badge where the model has no state.
+    expect(r.state?.name).toBe("consent");
+    const full = { title: "Fit", attendee_name: "Ann", resource_id: "r1", contact_id: "p1" };
+    expect(names(cardMeta(r, row({ ...full, day: "2026-12-12" })))).toEqual([
+      "attendee_name",
+      "resource_id",
+      "contact_id",
+      "day",
+    ]);
+  });
+});

@@ -20,6 +20,7 @@ import {
   decimalText,
   download,
   formatDate,
+  instantShort,
   instantText,
   isEmpty,
   isMasked,
@@ -68,6 +69,7 @@ import {
   measureColumn,
   type CardRoles,
 } from "./listLayout.ts";
+import { calendarSpec, clockOf } from "./calendarModel.ts";
 import type { ViewProps } from "./types.ts";
 
 type Item = { t: "group"; g: Group } | { t: "row"; row: Row; ri: number };
@@ -149,6 +151,12 @@ export function ListView(p: ViewProps) {
   }, [model, fields, width, rows, custom, stateName, d.lang]);
   const mode = firstColumnMode(model, cols);
   const roles = useMemo(() => cardRoles(model, fields, rows), [model, fields, rows]);
+  // The start time that goes with the day of a record ("12 Dec 2026, 09:30").
+  const when = useMemo(() => calendarSpec(model, fields), [model, fields]);
+  const clockFor = (r: Row, f: FieldMeta) => {
+    const v = when?.startMinute && f.name === when.start.name ? r[when.startMinute.name] : null;
+    return typeof v === "number" ? clockOf(v) : "";
+  };
   // A package line under the title that names two records ("Shelf A1 → Shop floor") says more on a
   // card than the first of them does.
   const twoRecordLine = useMemo(
@@ -320,7 +328,7 @@ export function ListView(p: ViewProps) {
     if (isEmpty(v)) return "";
     if (f.kind === "ref" && f.to) return d.refText(f.to, String(v));
     if (f.kind === "date") return formatDate(v);
-    if (f.kind === "datetime") return instantText(v);
+    if (f.kind === "datetime") return instantShort(v)?.text ?? instantText(v);
     if (f.kind === "money") return fmt.money(v, currencyFor(r));
     if (f.kind === "select") return optionLabel(String(v), f);
     return readText(f, r);
@@ -1040,6 +1048,7 @@ export function ListView(p: ViewProps) {
                         roles={roles}
                         title={firstCell(it.row, roles.title, true)}
                         route={twoRecordLine ? subtitleOf(model, it.row, ctx) : ""}
+                        clock={(f) => clockFor(it.row, f)}
                         text={(f) => shortText(f, it.row)}
                         money={(f) =>
                           f.kind === "money"
@@ -1293,8 +1302,10 @@ function PhoneCard(p: {
   row: Row;
   roles: CardRoles;
   title: ReactNode;
-  /** The package's line of two records, shown in place of the first of them. */
+  /** The package's line of two records, shown in place of them. */
   route: string;
+  /** The start time of the day in `f`, when the record has one. */
+  clock: (f: FieldMeta) => string;
   text: (f: FieldMeta) => string;
   money: (f: FieldMeta) => string;
   today: string;
@@ -1310,21 +1321,30 @@ function PhoneCard(p: {
     roles.namedMoney && f.kind === "money" ? `${fieldTitle(f)} ${text}` : text;
   const amount =
     roles.money && !isEmpty(row[roles.money.name]) ? named(roles.money, p.money(roles.money)) : "";
-  // In the second line a bare number says which it is: "Reorder level 50".
-  const inLine = (f: FieldMeta) =>
-    (f.kind === "number" || f.kind === "decimal") && !shownNumber(displayOf(f), row[f.name])
-      ? `${fieldTitle(f)} ${p.text(f)}`
-      : named(f, p.text(f));
-  const parts = meta.map((f) => ({
-    key: f.name,
-    node: <Due level={dueLevel(p.model, f, row, p.today)}>{inLine(f)}</Due>,
-  }));
+  // In the second line a bare number says which it is ("Reorder level 50"), and so does every
+  // date after the first ("Sent on 26 Nov 2026"); the day comes with its start time.
+  const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
+  const firstDate = meta.find(isDate);
+  const inLine = (f: FieldMeta) => {
+    if (isDate(f)) {
+      const at = p.clock(f);
+      const text = at ? `${p.text(f)}, ${at}` : p.text(f);
+      return f === firstDate ? text : `${fieldTitle(f)} ${text}`;
+    }
+    if ((f.kind === "number" || f.kind === "decimal") && !shownNumber(displayOf(f), row[f.name]))
+      return `${fieldTitle(f)} ${p.text(f)}`;
+    return named(f, p.text(f));
+  };
+  const routed = (f: FieldMeta) => !!p.route && f.kind === "ref" && roles.subtitle.includes(f);
+  const parts = meta
+    .filter((f) => !routed(f))
+    .map((f) => ({
+      key: f.name,
+      node: <Due level={dueLevel(p.model, f, row, p.today)}>{inLine(f)}</Due>,
+    }));
   if (p.route) {
-    const at = meta.findIndex((f) => f.kind === "ref");
-    parts.splice(at < 0 ? parts.length : at, at < 0 ? 0 : 1, {
-      key: "route",
-      node: <span>{p.route}</span>,
-    });
+    const at = meta.findIndex(routed);
+    parts.splice(at < 0 ? parts.length : at, 0, { key: "route", node: <span>{p.route}</span> });
   }
   return (
     <div className="lc">

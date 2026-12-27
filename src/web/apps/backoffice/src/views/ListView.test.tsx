@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { provideCatalogue, setInstanceDefaults, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row } from "../api.ts";
 import { DataProvider } from "../data.tsx";
+import { formatDate, instantShort } from "../format.ts";
 import { emptyState } from "../query.ts";
 import { ListView } from "./ListView.tsx";
 import type { ViewProps } from "./types.ts";
@@ -374,6 +375,41 @@ describe("a card on a phone", () => {
     })),
   );
   const cards = () => [...container.querySelectorAll(".lc-meta")].map((e) => e.textContent);
+
+  it("joins the start time to the date, names a later date and writes no seconds", async () => {
+    const visit: ModelMeta = {
+      ...model,
+      fields: [
+        field("title", { required: true }),
+        field("day", { kind: "date", required: true }),
+        field("start_minute", { kind: "number", ui: { display: "time_of_day" } }),
+        field("starts", { kind: "datetime" }),
+        field("sent_on", { kind: "date" }),
+      ],
+      ui: { title: "{title}", subtitle: "{day} · {sent_on} · {starts}" },
+    };
+    const starts = "2027-02-22T17:00:00Z";
+    await mount(
+      {
+        rows: [
+          {
+            id: "v1",
+            title: "Fit",
+            day: "2026-11-26",
+            start_minute: 570,
+            sent_on: "2026-12-24",
+            starts,
+          },
+        ],
+      },
+      visit,
+    );
+    const short = instantShort(starts)!.text;
+    expect(cards()).toEqual([
+      `${formatDate("2026-11-26")}, 09:30 · Sent on ${formatDate("2026-12-24")} · Starts ${short}`,
+    ]);
+    expect(cards()[0]).not.toContain(":00:00");
+  });
 
   it("says which number is which and groups its digits", async () => {
     const stock: ModelMeta = {
