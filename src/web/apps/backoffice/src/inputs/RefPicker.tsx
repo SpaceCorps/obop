@@ -190,6 +190,9 @@ export function RefPicker(p: RefPickerProps) {
   // What was typed since the box was last left: the events that leave it run before a render.
   const typed = useRef<string | null>(startHere ? start.text : null);
   const leaveRef = useRef<() => void>(() => {});
+  // The focus a form or a question gives its picker on opening keeps the list shut, so the
+  // question and its label stay in sight (U199). A cell edited in a list opens at once.
+  const quiet = useRef(!!p.autoFocus && !p.compact);
 
   const ctx: PresentCtx = useMemo(
     () => ({
@@ -682,6 +685,10 @@ export function RefPicker(p: RefPickerProps) {
           loaded ? t("Search {model}…", { model: inSentence(targetTitle) }) : t("Loading…")
         }
         onFocus={(e) => {
+          if (quiet.current) {
+            quiet.current = false;
+            return e.currentTarget.select();
+          }
           if (readOnly) return;
           setOpen(true);
           e.currentTarget.select();

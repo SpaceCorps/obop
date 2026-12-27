@@ -433,3 +433,20 @@ describe("Create when the name is not enough", () => {
     expect(notified).toEqual([]);
   }, 60_000);
 });
+
+describe("a picker the form focuses on opening", () => {
+  it("keeps its list shut until a key or a click asks for it", async () => {
+    await show("", true);
+    expect(document.activeElement).toBe(box());
+    expect(options()).toEqual([]);
+    await press("ArrowDown");
+    expect(options().length).toBeGreaterThan(0);
+  });
+
+  it("opens it at once for a person who goes there later", async () => {
+    await show("", true);
+    await act(async () => box().blur());
+    await focus();
+    expect(options().length).toBeGreaterThan(0);
+  });
+});
