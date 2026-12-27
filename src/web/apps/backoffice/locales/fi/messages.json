@@ -2438,7 +2438,6 @@
   "Outcome": "Tulos",
   "Over the limit of {max, plural, one {# character} other {# characters}}": "Yli rajan: {max, plural, one {# merkki} other {# merkkiä}}",
   "overdue": "myöhässä",
-  "Overdue": "Myöhässä",
   "Overview": "Yleiskatsaus",
   "Package health": "Pakettien tila",
   "Packages that are not loaded": "Paketit, jotka eivät ole latautuneet",

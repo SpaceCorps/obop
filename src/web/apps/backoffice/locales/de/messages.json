@@ -2438,7 +2438,6 @@
   "Outcome": "Ergebnis",
   "Over the limit of {max, plural, one {# character} other {# characters}}": "Über dem Limit von {max, plural, one {# Zeichen} other {# Zeichen}}",
   "overdue": "überfällig",
-  "Overdue": "Überfällig",
   "Overview": "Übersicht",
   "Package health": "Zustand der Pakete",
   "Packages that are not loaded": "Nicht geladene Pakete",

@@ -2449,7 +2449,6 @@
   "Outcome": "Outcome",
   "Over the limit of {max, plural, one {# character} other {# characters}}": "Over the limit of {max, plural, one {# character} other {# characters}}",
   "overdue": "overdue",
-  "Overdue": "Overdue",
   "Overview": "Overview",
   "Package health": "Package health",
   "Packages that are not loaded": "Packages that are not loaded",
