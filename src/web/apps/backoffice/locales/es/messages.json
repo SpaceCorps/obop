@@ -72,6 +72,8 @@
   "{count} entries: open the list to change them": "{count} registros: abre la lista para cambiarlos",
   "{count} extra": "{count} de más",
   "{count} failed": "Con error: {count}",
+  "{count} more above": "{count} más arriba",
+  "{count} more below": "{count} más abajo",
   "{count} of {max} characters": "{count} de {max} caracteres",
   "{count} of {max} characters: shorten it by {extra}.": "{count} de {max} caracteres: acórtalo en {extra}.",
   "{count} of {total} components are short at {location}.": "Faltan {count} de {total} componentes en {location}.",

@@ -188,8 +188,12 @@ export function CalendarView(p: ViewProps) {
   const label = (e: CalEvent) => cardTitle(model, e.row, layout, ctx);
   const tone = (e: CalEvent) =>
     spec.color ? toneClassOf(spec.color, String(e.row[spec.color.name] ?? ""), model) : "t-accent";
-  const text = (e: CalEvent, head = true) =>
-    e.startMin !== undefined && head ? `${clockOf(e.startMin)} ${label(e)}` : label(e);
+  const text = (e: CalEvent, head = true) => {
+    if (e.startMin === undefined || !head) return label(e);
+    // A night over midnight says when it ends as well.
+    const night = e.end > e.start ? `–${clockOf(e.endMin!)}` : "";
+    return `${clockOf(e.startMin)}${night} ${label(e)}`;
+  };
 
   const heading =
     mode === "month"

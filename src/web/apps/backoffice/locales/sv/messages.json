@@ -72,6 +72,8 @@
   "{count} entries: open the list to change them": "{count} registreringar: öppna listan för att ändra dem",
   "{count} extra": "{count} för många",
   "{count} failed": "{count} misslyckades",
+  "{count} more above": "{count} till ovanför",
+  "{count} more below": "{count} till nedanför",
   "{count} of {max} characters": "{count} av {max} tecken",
   "{count} of {max} characters: shorten it by {extra}.": "{count} av {max} tecken: korta med {extra}.",
   "{count} of {total} components are short at {location}.": "{count} av {total} komponenter räcker inte till på {location}.",

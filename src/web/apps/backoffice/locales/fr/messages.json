@@ -72,6 +72,8 @@
   "{count} entries: open the list to change them": "{count} saisies : ouvrez la liste pour les modifier",
   "{count} extra": "{count} en trop",
   "{count} failed": "{count} en échec",
+  "{count} more above": "{count} de plus au-dessus",
+  "{count} more below": "{count} de plus en dessous",
   "{count} of {max} characters": "{count} sur {max} caractères",
   "{count} of {max} characters: shorten it by {extra}.": "{count} sur {max} caractères : raccourcissez-le de {extra}.",
   "{count} of {total} components are short at {location}.": "{count} composants sur {total} manquent à l’emplacement {location}.",

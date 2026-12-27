@@ -72,6 +72,8 @@
   "{count} entries: open the list to change them": "{count} Einträge: in der Liste öffnen, um sie zu ändern",
   "{count} extra": "{count} zusätzlich",
   "{count} failed": "{count} fehlgeschlagen",
+  "{count} more above": "{count} weitere darüber",
+  "{count} more below": "{count} weitere darunter",
   "{count} of {max} characters": "{count} von {max} Zeichen",
   "{count} of {max} characters: shorten it by {extra}.": "{count} von {max} Zeichen: Kürzen Sie den Text um {extra}.",
   "{count} of {total} components are short at {location}.": "Für {count} von {total} Komponenten reicht der Bestand am Lagerort {location} nicht aus.",

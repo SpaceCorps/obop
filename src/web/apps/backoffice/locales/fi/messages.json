@@ -72,6 +72,8 @@
   "{count} entries: open the list to change them": "{count} tuntikirjausta: muuta niitä luettelossa",
   "{count} extra": "Ylimääräisiä: {count}",
   "{count} failed": "{count} epäonnistui",
+  "{count} more above": "{count} lisää yllä",
+  "{count} more below": "{count} lisää alla",
   "{count} of {max} characters": "{count} / {max} merkkiä",
   "{count} of {max} characters: shorten it by {extra}.": "{count} / {max} merkkiä: lyhennä tekstiä {extra} merkillä.",
   "{count} of {total} components are short at {location}.": "Varastopaikasta {location} puuttuu {count}/{total} komponenttia.",

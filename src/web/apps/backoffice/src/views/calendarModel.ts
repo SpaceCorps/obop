@@ -167,7 +167,14 @@ export function eventOf(spec: CalSpec, row: Row, zone = "UTC"): CalEvent | null 
     if (!s) return null;
     const e = spec.end ? wallOf(row[spec.end.name], zone) : null;
     // An end on a later day makes a bar across the days; on the same day, a block of the grid.
-    if (e && e.day > s.day) return { row, start: s.day, end: e.day };
+    // A night shorter than a day keeps its times: the week grid draws it as two blocks.
+    if (e && e.day > s.day) {
+      const night = dayNum(e.day) - dayNum(s.day) === 1 && e.min < s.min;
+      if (!night) return { row, start: s.day, end: e.day };
+      return e.min === 0
+        ? { row, start: s.day, end: s.day, startMin: s.min, endMin: 1440 }
+        : { row, start: s.day, end: e.day, startMin: s.min, endMin: e.min };
+    }
     const endMin = e && e.day === s.day && e.min > s.min ? e.min : Math.min(1440, s.min + 60);
     return { row, start: s.day, end: s.day, startMin: s.min, endMin };
   }
@@ -337,16 +344,30 @@ export function placeDay(
   return { placed, overflow };
 }
 
-/** The hours the grid opens on: from an hour before the first event to an hour after the last. */
-export function visibleHours(events: readonly CalEvent[]): { from: number; to: number } {
-  const timedEvs = events.filter((e) => e.startMin !== undefined);
-  if (!timedEvs.length) return { from: 8, to: 18 };
-  const first = Math.min(...timedEvs.map((e) => e.startMin!));
-  const last = Math.max(...timedEvs.map((e) => e.endMin!));
-  return {
-    from: Math.max(0, Math.min(8, Math.floor(first / 60) - 1)),
-    to: Math.min(24, Math.max(18, Math.ceil(last / 60) + 1)),
-  };
+/** A night over midnight as the two blocks a time grid draws: up to midnight, and from it. */
+export function byDay(ev: CalEvent): CalEvent[] {
+  if (ev.startMin === undefined || ev.end === ev.start) return [ev];
+  return [
+    { ...ev, end: ev.start, endMin: 1440 },
+    { ...ev, start: ev.end, startMin: 0 },
+  ];
+}
+
+/**
+ * The hour a grid that shows `height` hours opens a week at: an hour before its first event, or
+ * before the one from which most of its events fit; a week without events on the working day.
+ */
+export function openHour(events: readonly CalEvent[], height: number): number {
+  const at = events
+    .filter((e) => e.startMin !== undefined)
+    .sort((a, b) => a.startMin! - b.startMin!);
+  const latest = Math.max(0, 24 - height);
+  const fits = (h: number) =>
+    at.filter((e) => e.startMin! >= h * 60 && e.endMin! <= (h + height) * 60).length;
+  const hours = at.map((e) =>
+    Math.floor(Math.min(latest, Math.max(0, Math.floor(e.startMin! / 60) - 1))),
+  );
+  return hours.reduce((best, h) => (fits(h) > fits(best) ? h : best), hours[0] ?? 8);
 }
 
 /** Round minutes to the grid's step (15 minutes) and keep them inside the day. */
