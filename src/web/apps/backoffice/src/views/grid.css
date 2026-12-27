@@ -153,6 +153,13 @@
 .tsgrid .tsgrid-input.filled {
   font-weight: var(--weight-semibold);
 }
+/* Why the text of a cell was not taken, under its box (the box has the error border). */
+.tsgrid-why {
+  display: block;
+  color: var(--danger-ink);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
+}
 .tsgrid-locked {
   display: inline-flex;
   white-space: nowrap;
@@ -298,6 +305,7 @@
 }
 .tsgrid-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   min-block-size: 3.5rem;
@@ -305,6 +313,10 @@
 }
 .tsgrid-item + .tsgrid-item {
   border-block-start: 1px solid var(--border);
+}
+.tsgrid-item .tsgrid-why {
+  flex-basis: 100%;
+  text-align: end;
 }
 .tsgrid-item-text {
   flex: 1;

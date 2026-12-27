@@ -12,7 +12,7 @@
  * On a phone the week is a strip of seven days with their totals, and the lines of the chosen day
  * are a list with one large box each.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { fmt, t } from "@obop/ui";
 import { notifySent } from "../approvals/sent.ts";
 import { LOAD_LIMIT, getTime, search, type Command, type Row, type ServerFilter } from "../api.ts";
@@ -42,7 +42,10 @@ import {
 import type { ViewProps } from "./types.ts";
 import "./grid.css";
 
-type Committed = "saved" | "same" | "failed";
+/** What became of a typed cell: `why` says why its text was not taken. */
+type Committed = "saved" | "same" | { why: string };
+/** A cell whose text was not taken: what was typed, and why. */
+type Wrong = { text: string; why: string };
 
 const me = (): string => {
   try {
@@ -181,21 +184,33 @@ export function GridView(p: ViewProps) {
   // After "Add a line" the cursor goes into that line, so that what is typed next is its hours:
   // today's cell, else the first day of the week that takes typing; on a phone the chosen day.
   const root = useRef<HTMLDivElement>(null);
-  const [wanted, setWanted] = useState("");
+  const [wanted, setWanted] = useState<{ line: string; day?: string } | null>(null);
   useEffect(() => {
-    const line = grid?.lines.find((l) => l.key === wanted);
-    if (!line || !spec) return;
-    const day = phone
-      ? pickedDay
-      : ([today, ...days].find((d) => days.includes(d) && cellEditable(line.cells[d]!, spec)) ??
-        days[0]);
+    const line = grid?.lines.find((l) => l.key === wanted?.line);
+    if (!wanted || !line || !spec) return;
+    const day =
+      wanted.day ??
+      (phone
+        ? pickedDay
+        : ([today, ...days].find((d) => days.includes(d) && cellEditable(line.cells[d]!, spec)) ??
+          days[0]));
     const cell = [...root.current!.querySelectorAll<HTMLElement>("[data-line]")].find(
-      (el) => el.dataset.line === wanted && el.dataset.day === day,
+      (el) => el.dataset.line === line.key && el.dataset.day === day,
     );
     cell?.focus();
     cell?.scrollIntoView?.({ block: "nearest" });
-    setWanted("");
+    setWanted(null);
   }, [wanted, grid, spec, phone, pickedDay, today, days]);
+
+  // Cells whose text was not taken keep it, by line and day, until it is right or Escape.
+  const [wrong, setWrong] = useState<Record<string, Wrong>>({});
+  const markCell = (id: string, to: Wrong | null) =>
+    setWrong((w) => {
+      if (to) return { ...w, [id]: to };
+      if (!(id in w)) return w;
+      const { [id]: _, ...rest } = w;
+      return rest;
+    });
 
   if (!spec || !grid) {
     return (
@@ -223,13 +238,10 @@ export function GridView(p: ViewProps) {
   const commit = async (l: GridLine, day: string, text: string): Promise<Committed> => {
     const typed = text.trim();
     const minutes = typed === "" ? null : parseCellHours(typed);
-    if (typed !== "" && (minutes === null || minutes > 1440)) {
-      d.notify(t("Type hours as 8, 1.5 or 1:30, at most 24."), "error");
-      return "failed";
-    }
+    if (typed !== "" && (minutes === null || minutes > 1440))
+      return { why: t("Type hours as 8, 1.5 or 1:30, at most 24.") };
     const plan = cellPlan(l.cells[day] ?? [], minutes, spec);
-    if (plan.kind === "none") return "same";
-    if (plan.kind === "locked") return "failed";
+    if (plan.kind === "none" || plan.kind === "locked") return "same";
     setBusy(true);
     const m = p.model.name;
     const r =
@@ -244,19 +256,24 @@ export function GridView(p: ViewProps) {
           ? await d.run(`${m}.update`, { id: plan.id, [spec.value.name]: plan.minutes })
           : await d.run(`${m}.delete`, { id: plan.id });
     setBusy(false);
-    if (r.kind === "error") {
-      d.notify(serverMessage(r.message), "error");
-      return "failed";
-    }
+    if (r.kind === "error") return { why: serverMessage(r.message) };
     if (r.kind === "approval") {
       notifySent(d.notify, r.planId);
-      return "failed";
+      return "same";
     }
     return "saved";
   };
 
   const submitWeek = async () => {
     if (!submit || !drafts.length) return;
+    // The week is not sent without a cell that was not taken: the cursor goes to the first one.
+    for (const l of grid.lines)
+      for (const day of days)
+        if (wrong[`${l.key}|${day}`] && p.canUpdate && cellEditable(l.cells[day]!, spec)) {
+          setPicked(day);
+          setWanted({ line: l.key, day });
+          return;
+        }
     setBusy(true);
     let done = 0;
     let failed = "";
@@ -282,7 +299,7 @@ export function GridView(p: ViewProps) {
     setExtra((x) =>
       x.some((y) => y.ref === ref && y.owner === owner) ? x : [...x, { ref, owner }],
     );
-    setWanted(`${ref}|${owner}`);
+    setWanted({ line: `${ref}|${owner}` });
   };
 
   // Only for a person who can see others' entries (a manager); for the rest Everyone is Mine.
@@ -423,12 +440,15 @@ export function GridView(p: ViewProps) {
                 {ownerLine(l)}
               </div>
               <Cell
+                key={pickedDay}
                 line={l}
                 day={pickedDay}
                 spec={spec}
                 label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(pickedDay) })}
                 disabled={!p.canUpdate}
                 commit={commit}
+                wrong={wrong[`${l.key}|${pickedDay}`]}
+                mark={(to) => markCell(`${l.key}|${pickedDay}`, to)}
                 onOpen={p.onOpen}
               />
             </li>
@@ -490,6 +510,8 @@ export function GridView(p: ViewProps) {
                       label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(day) })}
                       disabled={!p.canUpdate}
                       commit={commit}
+                      wrong={wrong[`${l.key}|${day}`]}
+                      mark={(to) => markCell(`${l.key}|${day}`, to)}
                       onOpen={p.onOpen}
                     />
                   </td>
@@ -528,8 +550,11 @@ function Cell(p: {
   label: string;
   disabled: boolean;
   commit: (l: GridLine, day: string, text: string) => Promise<Committed>;
+  wrong: Wrong | undefined;
+  mark: (to: Wrong | null) => void;
   onOpen: (id: string) => void;
 }) {
+  const whyId = useId();
   const entries = p.line.cells[p.day] ?? [];
   const minutes = entries.reduce((n, r) => n + minutesOf(r, p.spec), 0);
   // Read as "7 h 45"; typed as "7:45" once the box has the focus.
@@ -580,6 +605,7 @@ function Cell(p: {
     const out = await p.commit(p.line, p.day, typed);
     saving.current = false;
     if (out !== "saved") setPending(null);
+    p.mark(typeof out === "object" ? { text: typed, why: out.why } : null);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
@@ -589,36 +615,49 @@ function Cell(p: {
       e.preventDefault();
       cancelled.current = true;
       setText(shown);
+      p.mark(null);
       setFocused(false);
       e.currentTarget.blur();
     }
   };
   return (
-    <input
-      className={`tsgrid-input num${minutes ? " filled" : ""}`}
-      type="text"
-      inputMode="decimal"
-      data-line={p.line.key}
-      data-day={p.day}
-      aria-label={p.label}
-      placeholder="0:00"
-      title={t("Hours: 8, 1.5 or 1:30")}
-      value={focused ? text : (pending ?? (minutes ? durationText(minutes) : ""))}
-      onFocus={(e) => {
-        setText(shown);
-        setFocused(true);
-        // Swap "1 h 30" for "1:30" and select it now, not after the next render: a render that
-        // changes the value drops the selection, and what is typed next would be appended.
-        const box = e.currentTarget;
-        box.value = shown;
-        box.select();
-      }}
-      onBlur={() => {
-        setFocused(false);
-        void save();
-      }}
-      onChange={(e) => setText(e.target.value)}
-      onKeyDown={onKey}
-    />
+    <>
+      <input
+        className={`tsgrid-input num${minutes ? " filled" : ""}`}
+        type="text"
+        inputMode="decimal"
+        data-line={p.line.key}
+        data-day={p.day}
+        aria-label={p.label}
+        aria-invalid={p.wrong ? true : undefined}
+        aria-describedby={p.wrong ? whyId : undefined}
+        placeholder="0:00"
+        title={t("Hours: 8, 1.5 or 1:30")}
+        value={
+          focused ? text : (pending ?? p.wrong?.text ?? (minutes ? durationText(minutes) : ""))
+        }
+        onFocus={(e) => {
+          const start = p.wrong?.text ?? shown;
+          setText(start);
+          setFocused(true);
+          // Swap "1 h 30" for "1:30" and select it now, not after the next render: a render that
+          // changes the value drops the selection, and what is typed next would be appended.
+          const box = e.currentTarget;
+          box.value = start;
+          box.select();
+        }}
+        onBlur={() => {
+          setFocused(false);
+          void save();
+        }}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={onKey}
+      />
+      {p.wrong && (
+        <span id={whyId} className="tsgrid-why">
+          {p.wrong.why}
+        </span>
+      )}
+    </>
   );
 }

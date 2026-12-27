@@ -75,12 +75,22 @@ const entry: ModelMeta = {
     field("state", { kind: "select", options: ["draft", "approved"] }),
     field("worker"),
   ],
-  actions: [],
+  actions: [
+    {
+      id: "timesheets_entry.submit",
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from: "draft",
+      to: "approved",
+    },
+  ],
   access: { own: "worker", sees_all: false },
 };
 
 let container: HTMLDivElement;
 let root: Root;
+const notify = vi.fn();
 
 async function mount(rows: Row[] = []) {
   const props = {
@@ -100,7 +110,7 @@ async function mount(rows: Row[] = []) {
         token="t"
         modules={[{ id: "timesheets", name: "Timesheets", models: [entry] }]}
         apps={[]}
-        notify={() => {}}
+        notify={notify}
         confirm={async () => true}
         linkFor={(name) => `#/x/${name}`}
       >
@@ -126,24 +136,28 @@ const enter = (text: string) =>
   });
 const focused = () => document.activeElement!.getAttribute("aria-label");
 
+const setUpGrid = async () => {
+  provideCatalogue("en", {});
+  await setLanguage("en");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-11T12:00:00Z")); // a Wednesday
+  sessionStorage.setItem("obop-user", "ada");
+  vi.mocked(call)
+    .mockReset()
+    .mockResolvedValue({ kind: "ok" } as never);
+  notify.mockReset();
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+};
+const tearDownGrid = async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+};
+
 describe("a line added to the week", () => {
-  beforeEach(async () => {
-    provideCatalogue("en", {});
-    await setLanguage("en");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-11-11T12:00:00Z")); // a Wednesday
-    sessionStorage.setItem("obop-user", "ada");
-    vi.mocked(call)
-      .mockReset()
-      .mockResolvedValue({ kind: "ok" } as never);
-    container = document.body.appendChild(document.createElement("div"));
-    root = createRoot(container);
-  });
-  afterEach(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-    vi.useRealTimers();
-  });
+  beforeEach(setUpGrid);
+  afterEach(tearDownGrid);
 
   it("has the cursor on today, so what is typed next is an entry of today", async () => {
     await mount();
@@ -199,5 +213,81 @@ describe("a line added to the week", () => {
     ]);
     await pick("t2");
     expect(focused()).toContain("Monday, November 9");
+  });
+});
+
+describe("a cell whose text was not taken", () => {
+  beforeEach(setUpGrid);
+  afterEach(tearDownGrid);
+  const line: Row = {
+    id: "e1",
+    task_id: "t2",
+    worked_on: "2026-11-09",
+    minutes: 60,
+    state: "draft",
+    worker: "ada",
+  };
+  const cell = (day: string) =>
+    container.querySelector<HTMLInputElement>(`input[data-day="2026-11-${day}"]`)!;
+  const typeInto = async (day: string, text: string) => {
+    await act(async () => cell(day).focus());
+    await enter(text);
+  };
+  const escape = () =>
+    act(async () => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+  const why = (day: string) =>
+    document.getElementById(cell(day).getAttribute("aria-describedby") ?? "")?.textContent;
+
+  it("keeps the text, is marked, says why beside itself and sends no note", async () => {
+    await mount([line]);
+    await typeInto("10", "abc");
+    expect(cell("10").value).toBe("abc");
+    expect(cell("10").getAttribute("aria-invalid")).toBe("true");
+    expect(why("10")).toBe("Type hours as 8, 1.5 or 1:30, at most 24.");
+    expect(notify).not.toHaveBeenCalled();
+    // Coming back finds what was typed; the right text takes the mark away.
+    await act(async () => cell("10").focus());
+    expect(cell("10").value).toBe("abc");
+    await enter("2");
+    expect(cell("10").getAttribute("aria-invalid")).toBeNull();
+    expect(why("10")).toBeUndefined();
+  });
+
+  it("Escape brings the stored value back", async () => {
+    await mount([line]);
+    await typeInto("09", "abc");
+    await act(async () => cell("09").focus());
+    await escape();
+    expect(cell("09").value).toBe("1 h");
+    expect(cell("09").getAttribute("aria-invalid")).toBeNull();
+    expect(vi.mocked(call)).not.toHaveBeenCalled();
+  });
+
+  it("keeps the text the server refused, with the server's words", async () => {
+    vi.mocked(call).mockResolvedValue({ kind: "error", message: "The week is closed" } as never);
+    await mount([line]);
+    await typeInto("10", "3");
+    expect(cell("10").value).toBe("3");
+    expect(why("10")).toBe("The week is closed");
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("holds Submit week back and takes the cursor there", async () => {
+    await mount([line]);
+    await typeInto("12", "abc");
+    const submit = [...container.querySelectorAll("button")].find((b) =>
+      b.textContent!.includes("week ("),
+    )!;
+    await act(async () => submit.click());
+    expect(vi.mocked(call)).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(cell("12"));
+    // Once it is put right, the week goes.
+    await enter("");
+    await act(async () => submit.click());
+    expect(vi.mocked(call).mock.calls.map((c) => c[1])).toEqual(["timesheets_entry.submit"]);
   });
 });
