@@ -11,6 +11,7 @@ import { recordExtensionOf, type RecordSectionProps } from "./extensions.ts";
 import {
   Cell,
   FieldFormProvider,
+  type FieldFormApi,
   notChosen,
   focusQuietly,
   FieldInput,
@@ -74,6 +75,9 @@ export async function flushLines(r: LinesRegistry | undefined): Promise<boolean>
   const out = await Promise.all([...r.flush.values()].map((f) => f()));
   return out.every(Boolean);
 }
+
+/** The groups that come after a document's lines. */
+const AFTER_LINES = new Set(["notes", "private", "sensitive", "system", "later"]);
 
 /** Where an app's sections go inside the form (extensions.ts `sections`); empty by default. */
 export function SectionSlot(p: RecordSectionProps) {
@@ -309,6 +313,71 @@ export function FormBody(p: FormBodyProps) {
     );
   };
 
+  // The inputs see the rest of the record: fill_from, the slug, a document named after its file.
+  const inputs: FieldFormApi = {
+    model,
+    record: row?.id ? String(row.id) : undefined,
+    peek: (name) => {
+      const f = fields.find((x) => x.name === name) ?? model.fields.find((x) => x.name === name);
+      return f ? value(f) : undefined;
+    },
+    fill: (values) => {
+      for (const [name, v] of Object.entries(values)) p.onEdit(name, v);
+    },
+    held: (name) => p.held[name],
+    hold: p.onHold,
+  };
+  const sections = p.sections.map((s, si) => {
+    const shown = s.fields.some(wrong) || (open[s.key] ?? (!s.collapsed || s.fields.some(asked)));
+    // The note about personal data is said once, in the first section that holds some.
+    const firstPersonal = p.sections.findIndex((x) => x.personal) === si;
+    const Grid = asList ? "dl" : "div";
+    const body = (
+      <>
+        {s.personal && firstPersonal && (
+          <p className="hint fsec-note">
+            <Icon name="shield" size={13} />
+            {t("Contains personal data. Agents see it masked.")}
+          </p>
+        )}
+        <Grid className="fgrid">{formOrder(s.fields).map(field)}</Grid>
+      </>
+    );
+    if (!s.label)
+      return (
+        <section key={s.key} className="fsec plain">
+          {body}
+        </section>
+      );
+    const head = `fsec-${model.name}-${s.key}`;
+    return (
+      <section key={s.key} className="fsec" aria-labelledby={head}>
+        <h3 className="fsec-head">
+          <button
+            type="button"
+            id={head}
+            aria-expanded={shown}
+            onClick={() => setOpen({ ...open, [s.key]: !shown })}
+          >
+            <Icon name={shown ? "chevron-down" : "chevron-right"} size={16} />
+            {s.label}
+            {!shown && (
+              <span className="hint fsec-count">
+                {t("{count, plural, one {# field} other {# fields}}", {
+                  count: s.fields.length,
+                })}
+              </span>
+            )}
+          </button>
+        </h3>
+        {shown && body}
+      </section>
+    );
+  });
+  // The lines of a document come before its notes and what the system set (U142).
+  const after = p.sections.findIndex((s) => AFTER_LINES.has(s.key));
+  const linesAt = after < 0 ? sections.length : after;
+
   return (
     <form
       ref={form}
@@ -322,81 +391,7 @@ export function FormBody(p: FormBodyProps) {
         if (p.dirty || creating) p.onSubmit();
       }}
     >
-      {/* The inputs see the rest of the record: fill_from, the slug, a document named after its file. */}
-      <FieldFormProvider
-        value={{
-          model,
-          record: row?.id ? String(row.id) : undefined,
-          peek: (name) => {
-            const f =
-              fields.find((x) => x.name === name) ?? model.fields.find((x) => x.name === name);
-            return f ? value(f) : undefined;
-          },
-          fill: (values) => {
-            for (const [name, v] of Object.entries(values)) p.onEdit(name, v);
-          },
-          held: (name) => p.held[name],
-          hold: p.onHold,
-        }}
-      >
-        {p.sections.map((s, si) => {
-          const shown =
-            s.fields.some(wrong) || (open[s.key] ?? (!s.collapsed || s.fields.some(asked)));
-          // The note about personal data is said once, in the first section that holds some.
-          const firstPersonal = p.sections.findIndex((x) => x.personal) === si;
-          const Grid = asList ? "dl" : "div";
-          const body = (
-            <>
-              {s.personal && firstPersonal && (
-                <p className="hint fsec-note">
-                  <Icon name="shield" size={13} />
-                  {t("Contains personal data. Agents see it masked.")}
-                </p>
-              )}
-              <Grid className="fgrid">{formOrder(s.fields).map(field)}</Grid>
-            </>
-          );
-          if (!s.label)
-            return (
-              <section key={s.key} className="fsec plain">
-                {body}
-              </section>
-            );
-          const head = `fsec-${model.name}-${s.key}`;
-          return (
-            <section key={s.key} className="fsec" aria-labelledby={head}>
-              <h3 className="fsec-head">
-                <button
-                  type="button"
-                  id={head}
-                  aria-expanded={shown}
-                  onClick={() => setOpen({ ...open, [s.key]: !shown })}
-                >
-                  <Icon name={shown ? "chevron-down" : "chevron-right"} size={16} />
-                  {s.label}
-                  {!shown && (
-                    <span className="hint fsec-count">
-                      {t("{count, plural, one {# field} other {# fields}}", {
-                        count: s.fields.length,
-                      })}
-                    </span>
-                  )}
-                </button>
-              </h3>
-              {shown && body}
-            </section>
-          );
-        })}
-        {/* An app's sections see the record being edited too (useFieldForm: peek and fill). */}
-        <SectionSlot
-          model={model}
-          fields={fields}
-          row={row}
-          creating={creating}
-          canEdit={canEdit}
-          busy={busy}
-        />
-      </FieldFormProvider>
+      <FieldFormProvider value={inputs}>{sections.slice(0, linesAt)}</FieldFormProvider>
       <LinesSlot
         model={model}
         fields={fields}
@@ -407,6 +402,18 @@ export function FormBody(p: FormBodyProps) {
         save={p.save}
         lines={p.lines}
       />
+      <FieldFormProvider value={inputs}>
+        {sections.slice(linesAt)}
+        {/* An app's sections see the record being edited too (useFieldForm: peek and fill). */}
+        <SectionSlot
+          model={model}
+          fields={fields}
+          row={row}
+          creating={creating}
+          canEdit={canEdit}
+          busy={busy}
+        />
+      </FieldFormProvider>
       {p.withheld.length > 0 && (
         <p
           className="hint withheld"

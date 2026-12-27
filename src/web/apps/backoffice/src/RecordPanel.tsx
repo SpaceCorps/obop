@@ -35,6 +35,7 @@ import {
   useScrollLock,
 } from "./media.ts";
 import {
+  childrenOf,
   indexModels,
   currencyOf,
   newDefaults,
@@ -302,6 +303,7 @@ export function RecordPanel({
       creating,
       row,
       state: statusField ? String(value(statusField)) : undefined,
+      lines: childrenOf(model, index).length > 0,
       filled: (f) => {
         const v = value(f);
         return v !== "" && v !== false;

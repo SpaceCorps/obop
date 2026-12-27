@@ -373,3 +373,38 @@ describe("the banner of a locked record", () => {
     expect(banner().querySelector("button")).toBeNull();
   });
 });
+
+it("draws a document's lines before its notes and what the system set (U142)", async () => {
+  const line: ModelMeta = {
+    name: "invoice_line",
+    description: "",
+    can_create: true,
+    can_update: true,
+    can_delete: true,
+    fields: [field("invoice_id", { kind: "ref", to: "invoice", required: true }), field("text")],
+    actions: [],
+  };
+  const withLines: ModelMeta = {
+    ...invoice,
+    fields: [
+      field("subject", { required: true }),
+      field("memo", { kind: "longtext" }),
+      field("number", { readonly: true }),
+    ],
+    actions: [],
+  };
+  await open(withLines, { id: "i1", subject: "Gloves", number: "INV-1" }, [line]);
+  await until(() => !!container.querySelector(".lines"));
+  const at = (el: Element | null | undefined) => {
+    expect(el).toBeTruthy();
+    return el!;
+  };
+  const lines = at(container.querySelector(".lines"));
+  const follows = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const heading = (name: string) =>
+    at([...container.querySelectorAll(".fsec-head button")].find((b) => b.textContent === name));
+  expect(follows(at(container.querySelector("input[type=text]")), lines)).toBe(true);
+  expect(follows(lines, heading("Notes"))).toBe(true);
+  expect(follows(lines, at(container.querySelector("textarea")))).toBe(true);
+});

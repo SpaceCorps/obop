@@ -105,6 +105,8 @@ export type SectionCtx = {
   state?: string;
   /** The value the form holds now, to tell an empty group from a filled one. */
   filled: (f: FieldMeta) => boolean;
+  /** The record has lines, which the form draws before its notes (FormBody.tsx). */
+  lines?: boolean;
 };
 
 /**
@@ -158,17 +160,22 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
   const now = rest.filter((f) => !later.has(f.name) || f.required);
   const waiting = rest.filter((f) => later.has(f.name) && !f.required);
 
+  const title = new Set(titleFieldsOf(model));
   if (out.length === 0 && now.length < SHORT_FORM) {
-    if (now.length)
+    // Where lines follow, a long text still gets the group Notes, which comes after them.
+    const notes = c.lines ? now.filter((f) => bucketOf(f, title) === "notes") : [];
+    const all = now.filter((f) => !notes.includes(f));
+    if (all.length)
+      out.push({ key: "all", label: "", fields: all, collapsed: false, personal: personal(all) });
+    if (notes.length)
       out.push({
-        key: "all",
-        label: "",
-        fields: now,
+        key: "notes",
+        label: BUCKET_LABEL.notes(),
+        fields: notes,
         collapsed: false,
-        personal: personal(now),
+        personal: personal(notes),
       });
   } else {
-    const title = new Set(titleFieldsOf(model));
     const groups = new Map<string, { label: string; fields: FieldMeta[]; bucket?: Bucket }>();
     for (const f of now) {
       const pre = PREFIXES.find(([re]) => re.test(f.name));
@@ -207,7 +214,6 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
   // customer and plan of a subscription, the till of a session) goes before the hinted sections.
   const main = out.findIndex((x, i) => i >= hinted && x.key === "main");
   if (hinted > 0 && main > 0) {
-    const title = new Set(titleFieldsOf(model));
     const m = out[main]!;
     if (m.fields.some((f) => title.has(f.name) || (f.required && f.kind === "ref"))) {
       out.splice(main, 1);

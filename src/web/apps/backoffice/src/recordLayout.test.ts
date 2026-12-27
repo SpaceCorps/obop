@@ -127,6 +127,23 @@ describe("sections", () => {
     expect(s.map((x) => x.label)).toEqual(["Prüfung", "Unknown"]);
   });
 
+  it("gives long texts their own Notes group where lines go between, short form or not (U142)", () => {
+    const m = model("sale_order", [
+      f("customer_id", "ref", { to: "party", required: true }),
+      f("note", "longtext"),
+      f("reference", "text"),
+    ]);
+    const of = (lines: boolean) =>
+      sectionsOf(m, m.fields, { creating: true, row: null, filled: () => false, lines }).map(
+        (s) => [s.label, s.fields.map((x) => x.name)],
+      );
+    expect(of(false)).toEqual([["", ["customer_id", "note", "reference"]]]);
+    expect(of(true)).toEqual([
+      ["", ["customer_id", "reference"]],
+      ["Notes", ["note"]],
+    ]);
+  });
+
   it("puts the fields an action asks for under More on a new record", () => {
     const reject: Command = {
       id: "trip.reject",
