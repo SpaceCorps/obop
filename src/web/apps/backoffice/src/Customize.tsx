@@ -408,11 +408,23 @@ function ThemeTab(props: Props) {
   const { settings, isAdmin, token, onSettings, notify, go } = props;
   const [theme, setTheme] = useState(() => resolveTheme(settings.theme));
   const colorId = useId();
-  const set = (patch: Theme) => {
+  // A choice is applied and kept at once, like the language below; "Reset mine" is the way back.
+  const set = (patch: Theme, say = true) => {
     const next = { ...theme, ...patch };
     setTheme(next);
     applyTheme(next); // live: the whole app changes as you pick
+    rememberTheme(next);
+    if (say) notify(t("Saved for you"));
   };
+  // The colour picker reports every step of a drag (`input`, which React's `onChange` hears) and
+  // says once, with its own `change`, that the colour is chosen.
+  const custom = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = custom.current!;
+    const chosen = () => notify(t("Saved for you"));
+    el.addEventListener("change", chosen);
+    return () => el.removeEventListener("change", chosen);
+  }, [notify]);
   return (
     <div className="two theme-tab">
       <div className="stack">
@@ -434,9 +446,10 @@ function ThemeTab(props: Props) {
             ))}
             <label className="swatch custom" title={t("Custom colour")}>
               <input
+                ref={custom}
                 type="color"
                 value={theme.accent}
-                onChange={(e) => set({ accent: e.target.value })}
+                onChange={(e) => set({ accent: e.target.value }, false)}
                 aria-label={t("Custom colour")}
               />
             </label>
@@ -482,12 +495,6 @@ function ThemeTab(props: Props) {
         </section>
         <LanguageSection {...props} />
         <div className="actionrow">
-          <Button
-            variant="primary"
-            onClick={() => (rememberTheme(theme), notify(t("Saved for you")))}
-          >
-            {t("Save for me")}
-          </Button>
           {isAdmin && (
             <Button
               onClick={async () => {

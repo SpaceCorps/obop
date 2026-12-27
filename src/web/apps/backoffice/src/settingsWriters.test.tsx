@@ -567,6 +567,41 @@ describe("Customize, Apps, the name of an app", () => {
   });
 });
 
+describe("Customize, Theme, my own colour", () => {
+  afterEach(() => localStorage.clear());
+
+  it("is kept the moment it is clicked, and says so, without a button to save", async () => {
+    const notify = vi.fn();
+    await openCustomize("theme", { notify });
+    await click(button("Green"));
+    const mine = JSON.parse(localStorage.getItem("obop-theme") ?? "{}") as { accent?: string };
+    expect(mine.accent).toBeTruthy();
+    expect(mine.accent).not.toBe("#6d3fd0");
+    expect(notify).toHaveBeenCalledWith("Saved for you");
+    expect(button("Save for me")).toBeUndefined();
+    expect(button("Reset mine")).toBeTruthy();
+  });
+
+  it("says it once for a colour picked in the colour picker, not at every step of a drag", async () => {
+    const notify = vi.fn();
+    await openCustomize("theme", { notify });
+    const colour = document.querySelector<HTMLInputElement>('input[type="color"]')!;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    for (const step of ["#111111", "#222222"]) {
+      await act(async () => {
+        set.call(colour, step);
+        colour.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    expect(JSON.parse(localStorage.getItem("obop-theme") ?? "{}")).toMatchObject({
+      accent: "#222222",
+    });
+    expect(notify).not.toHaveBeenCalled();
+    await act(async () => void colour.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Customize, Security, the sign-in policy", () => {
   it("keeps the AI switches and the other keys of a policy, and the one that was set elsewhere", async () => {
     const onSettings = vi.fn();
