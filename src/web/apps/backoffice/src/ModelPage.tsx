@@ -567,7 +567,7 @@ export function ModelPage({
           icon="sparkle"
           title={t("No {model} yet", { model: inSentence(plural) })}
           hint={
-            model.access
+            model.access && !model.access.sees_all
               ? t("You see only the records that are yours or shared with you.")
               : model.can_create
                 ? canImport
@@ -575,7 +575,9 @@ export function ModelPage({
                   : t("Create the first one to get started.")
                 : model.read_only
                   ? t("The app that owns these records has not published any yet.")
-                  : t("Records you create show up here.")
+                  : t(
+                      "Nobody has added one yet. You can see them here, but adding one needs another permission.",
+                    )
           }
           action={
             model.can_create
