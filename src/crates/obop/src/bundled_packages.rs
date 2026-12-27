@@ -135,6 +135,18 @@ const TIMED: [&str; 3] = [
     "planning_shift",
 ];
 
+/// The models of Equipment whose records only an action makes; `create` by hand is refused.
+const MADE_BY_AN_ACTION: [&str; 3] = [
+    "equipment_assignment",
+    "equipment_price_change",
+    "equipment_software_seat",
+];
+
+/// Packages whose actions are not walked on sample records here: an action of Equipment needs
+/// what an earlier one wrote (a holder, an open handover, a seat). `equipment_catalogue_tests`
+/// runs every one of them in order, and fails when the package declares one it does not run.
+const WALKED_ELSEWHERE: [&str; 1] = ["equipment"];
+
 static UNIQUE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
 
 /// Builds sample records from field metadata, creating referenced records first.
@@ -227,7 +239,22 @@ impl Maker<'_> {
                         assert!(!f.required, "{model}.{} refers to itself", f.name);
                         continue;
                     }
-                    Value::Text(self.record(to, open))
+                    // A software tool is in a subscription category; the shared sample category
+                    // is the first kind, a device one.
+                    if model == "equipment_software_tool" && f.name == "category_id" {
+                        let category = Value::map([
+                            ("name", Value::text("Design tools")),
+                            ("kind", Value::text("subscription")),
+                        ]);
+                        let made = "subscription category".to_string();
+                        if !self.made.contains_key(&made) {
+                            let id = self.create(to, category);
+                            self.made.insert(made.clone(), id);
+                        }
+                        Value::text(&self.made[&made])
+                    } else {
+                        Value::Text(self.record(to, open))
+                    }
                 }
                 "image" | "file" => {
                     // A real upload through the blob service, as the package's own user.
@@ -272,7 +299,8 @@ impl Maker<'_> {
     fn create(&self, model: &str, mut input: Value) -> String {
         // A signing link (and a link to the signed copy) is made by its own `create`, which mints the secret and takes only
         // the request: the sample (every field filled in) is written to the store instead.
-        if model == "sign_link" || model == "sign_copy_link" {
+        // The records only an action makes are written the same way.
+        if model == "sign_link" || model == "sign_copy_link" || MADE_BY_AN_ACTION.contains(&model) {
             let Value::Map(mut fields) = input else {
                 unreachable!()
             };
@@ -524,7 +552,7 @@ fn every_bundled_package_installs_and_every_model_and_action_works() {
                     "{name}: {e:?}"
                 );
             }
-            if model.action.is_empty() {
+            if model.action.is_empty() || WALKED_ELSEWHERE.contains(&id.as_str()) {
                 continue;
             }
 
@@ -710,8 +738,11 @@ fn platform_admin_uninstalls_and_reinstalls_every_package_without_losing_data() 
     for m in &manifests {
         for model in &m.model {
             mk.record(&model.name, &mut Vec::new());
-            counts.push((model.name.clone(), app.store.count(&model.name)));
         }
+    }
+    // Counted once all are made: a later sample may add another record of an earlier model.
+    for model in manifests.iter().flat_map(|m| &m.model) {
+        counts.push((model.name.clone(), app.store.count(&model.name)));
     }
     assert!(counts.iter().all(|(_, n)| *n >= 1));
 
@@ -1196,7 +1227,7 @@ fn every_label_file_passes_the_check_command() {
             }
         }
     }
-    assert_eq!(files.len(), 6 * 38);
+    assert_eq!(files.len(), 6 * 39);
     let refs: Vec<&str> = files.iter().map(String::as_str).collect();
     assert!(modules_check_files(&refs, true).is_ok());
 }
