@@ -56,6 +56,7 @@ let container: HTMLDivElement;
 let root: Root;
 let sent: [string, Record<string, unknown>][];
 let drafts: Row[];
+let refuseLine: string;
 const notify = vi.fn<(text: string, tone?: string, opts?: { action?: ToastAction }) => void>();
 
 beforeEach(async () => {
@@ -63,6 +64,7 @@ beforeEach(async () => {
   await setLanguage("en", false);
   sent = [];
   drafts = [];
+  refuseLine = "";
   notify.mockReset();
   vi.stubGlobal(
     "fetch",
@@ -76,11 +78,15 @@ beforeEach(async () => {
         return rows([{ id: "l0", order_id: "o0", product_id: "p1", unit_price: 750 }]);
       if (path === "purchase_order/search") {
         if (where.includes("draft")) return rows(drafts);
+        // A newer order of the product, to another vendor, was cancelled.
+        if (!where.includes("cancelled")) return rows([{ id: "o9", vendor_id: "v9" }]);
         return rows([{ id: "o0", vendor_id: "v1", ordered_on: "2026-01-05" }]);
       }
       if (path.endsWith("/search") || path.endsWith("/list")) return rows([]);
       sent.push([path, body]);
       if (path === "purchase_order/create") return ok({ id: "o1", number: "PO-00009" });
+      if (path === "purchase_order_line/create" && refuseLine)
+        return Response.json({ error: refuseLine }, { status: 400 });
       return ok({});
     }),
   );
@@ -151,6 +157,28 @@ describe("order more of a low item", () => {
     expect(notify).toHaveBeenLastCalledWith(expect.stringContaining("PO-00009"), "ok", {
       action: { label: "Open PO-00009", href: "#/purchase/purchase_order/o1" },
     });
+  });
+
+  it("keeps the one order a line was refused on, and links to it", async () => {
+    refuseLine = "unit_price is required";
+    await show(item);
+    await orderMore();
+    const press = async (name: string) => {
+      await act(async () => button(name)!.click());
+      for (let i = 0; i < 4; i++) await settle();
+    };
+    await press("Create draft order");
+    expect(document.body.querySelector('[role="alert"]')!.textContent).not.toBe("");
+    const link = [...document.body.querySelectorAll("a")].find(
+      (a) => a.textContent === "Open PO-00009",
+    );
+    expect(link?.getAttribute("href")).toBe("#/purchase/purchase_order/o1");
+    await press("Add to draft order");
+    expect(sent.map(([path]) => path)).toEqual([
+      "purchase_order/create",
+      "purchase_order_line/create",
+      "purchase_order_line/create",
+    ]);
   });
 
   it("adds the line to the vendor's open draft", async () => {

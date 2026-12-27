@@ -42,7 +42,11 @@ async function lastOrder(token: string, product: string): Promise<Last | null> {
   });
   if ("error" in lines || !lines.rows.length) return null;
   const orders = await search(token, ORDER, {
-    filter: [{ field: "id", op: "in", value: lines.rows.map((l) => String(l.order_id)) }],
+    filter: [
+      { field: "id", op: "in", value: lines.rows.map((l) => String(l.order_id)) },
+      // A cancelled order was never bought: its vendor is not the one last ordered from.
+      { field: "state", op: "ne", value: "cancelled" },
+    ],
     order: [{ field: "ordered_on", dir: "desc" }],
     limit: 1,
   });
@@ -68,6 +72,8 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   const [vendorEdit, setVendor] = useState<Edit | null>(null);
   const [placeEdit, setPlace] = useState<Edit | null>(null);
   const [draft, setDraft] = useState<Row | null>(null);
+  // The order whose line the server refused: the dialog links to it.
+  const [refused, setRefused] = useState<Row | null>(null);
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
 
@@ -87,6 +93,7 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   // The vendor's open draft for the same place (or one without a place yet) takes the line.
   useEffect(() => {
     setDraft(null);
+    setRefused(null);
     if (!vendorId) return;
     let live = true;
     void search(d.token, ORDER, {
@@ -121,6 +128,7 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
     }
     setBusy(true);
     setError("");
+    setRefused(null);
     const known = last?.vendor === who.value ? last : null;
     const fail = (m: string) => {
       setBusy(false);
@@ -139,6 +147,8 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
         return onClose();
       }
       order = made.value as Row;
+      // A refused line must not leave one more empty order behind with each try.
+      setDraft(order);
     }
     // The last price holds for the same vendor and currency; else the server fills the cost.
     const sameMoney = !order.currency || !known?.currency || order.currency === known.currency;
@@ -148,7 +158,10 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
       quantity: n,
       ...(known?.price != null && sameMoney ? { unit_price: known.price } : {}),
     });
-    if (line.kind === "error") return fail(line.message);
+    if (line.kind === "error") {
+      setRefused(order);
+      return fail(line.message);
+    }
     const number = String(order.number ?? "");
     const href = d.linkTo(ORDER, { id: order.id });
     d.notify(
@@ -162,6 +175,9 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
     );
     onClose();
   }
+
+  // The dialog has no price box: a line refused for one is added on the order itself.
+  const toRefused = refused && d.linkTo(ORDER, { id: refused.id });
 
   return (
     <Dialog
@@ -231,6 +247,11 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
           <p role="alert" className="error">
             {error}
           </p>
+        )}
+        {toRefused && (
+          <a href={toRefused} onClick={onClose}>
+            {t("Open {name}", { name: String(refused.number ?? "") })}
+          </a>
         )}
       </form>
     </Dialog>
