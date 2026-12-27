@@ -25,7 +25,7 @@ import {
   shortName,
   targetOf,
   titleReads,
-  unguard,
+  fromExport,
   type Look,
   type Problem,
   type Target,
@@ -127,8 +127,8 @@ export function ImportDialog({
   async function prepare(
     file: string,
   ): Promise<{ text: string; problems: Map<number, Problem> } | null> {
-    // The apostrophe an export of a list put before a formula is not part of the value.
-    const raw = unguard(file, model);
+    // An export of a list writes some values another way; read those back.
+    const raw = fromExport(file, model);
     const sheet = readSheet(raw);
     const wanted = lookupColumns(sheet, model);
     if (!sheet || wanted.length === 0) return { text: raw, problems: new Map() };

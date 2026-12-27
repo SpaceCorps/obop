@@ -12,6 +12,16 @@ import { emptyState } from "../query.ts";
 import { ListView } from "./ListView.tsx";
 import type { ViewProps } from "./types.ts";
 
+/** The files the list saved, instead of a download. */
+const saved = vi.hoisted(() => [] as string[]);
+vi.mock("../format.ts", async (original) => ({
+  ...(await original<typeof import("../format.ts")>()),
+  download: (_name: string, text: string) => {
+    saved.push(text);
+    return true;
+  },
+}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const field = (name: string, extra: Partial<FieldMeta> = {}): FieldMeta => ({
@@ -127,6 +137,7 @@ beforeEach(async () => {
   await setLanguage("en", false);
   await setInstanceDefaults({ currency: "EUR" });
   localStorage.clear();
+  saved.length = 0;
   onOpen = vi.fn();
   vi.stubGlobal(
     "fetch",
@@ -248,5 +259,45 @@ describe("totals in several currencies", () => {
     await click(head.querySelector("button")!);
     expect(lines(head)).toHaveLength(3);
     expect(container.querySelectorAll("tbody tr")).toHaveLength(shown);
+  });
+});
+
+describe("the CSV export", () => {
+  // Twelve text fields: far more than a list 1200 px wide has room for.
+  const wide: ModelMeta = {
+    ...model,
+    fields: Array.from({ length: 12 }, (_, i) => field(`column_${i + 1}`, {})),
+  };
+  const wideRows: Row[] = [{ id: "w1", column_1: "a", column_12: "z" }];
+  const exportAll = async () => {
+    await mount(
+      {
+        model: wide,
+        fields: wide.fields,
+        rows: wideRows,
+        total: 1,
+        fetchAll: async () => ({ rows: wideRows, total: 1, truncated: false, cancelled: false }),
+      },
+      wide,
+    );
+    await click(
+      [...container.querySelectorAll("button")].find(
+        (b) => b.getAttribute("aria-label") === "Export all as CSV",
+      )!,
+    );
+    return saved[0]!.replace(/^\uFEFF/, "").split("\r\n");
+  };
+
+  it("has every column of the list, also those the window has no room for", async () => {
+    const lines = await exportAll();
+    // The list itself cannot show them all.
+    expect(container.querySelectorAll("thead th").length).toBeLessThan(12);
+    expect(lines[0]!.split(",")).toHaveLength(12);
+    expect(lines[1]).toBe("a,,,,,,,,,,,z");
+  });
+
+  it("has the columns the person chose, when they chose some", async () => {
+    localStorage.setItem("obop-list-cols:deal", JSON.stringify(["column_3", "column_1"]));
+    expect(await exportAll()).toEqual(["Column 3,Column 1", ",a", ""]);
   });
 });

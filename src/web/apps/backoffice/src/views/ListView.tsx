@@ -18,7 +18,7 @@ import { useData } from "../data.tsx";
 import { readPref, writePref } from "../favorites.ts";
 import { download, formatDate, instantText, isEmpty, optionLabel, plainText } from "../format.ts";
 import { dayInZone } from "../instants.ts";
-import { loadCurrencySources, recordsCsv } from "../exportCsv.ts";
+import { exportColumns, loadCurrencySources, recordsCsv } from "../exportCsv.ts";
 import { fieldTitle, fieldTitleByName } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
@@ -320,8 +320,8 @@ export function ListView(p: ViewProps) {
           "info",
         );
     }
-    // A phone shows cards, not columns: its export has every column the desktop would show.
-    const out = phone ? listColumns(model, 100_000, { fields }) : cols;
+    // Never only the columns the window has room for (or none, on a phone, which shows cards).
+    const out = exportColumns(model, fields, custom);
     await loadCurrencySources(model, out, (m) => d.models.get(m)?.model, d.store);
     // Inside the phone host app no file was saved, and the app's notice has said so.
     if (!download(`${model.name}.csv`, recordsCsv(model, out, pick, ctx))) return;

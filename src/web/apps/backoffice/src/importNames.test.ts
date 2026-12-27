@@ -14,7 +14,7 @@ import {
   splice,
   targetOf,
   titleReads,
-  unguard,
+  fromExport,
   type Look,
   type Target,
 } from "./importNames.ts";
@@ -403,7 +403,7 @@ describe("importNames", () => {
   });
 });
 
-describe("unguard: the apostrophe an export put before a formula (D70) is taken off again", () => {
+describe("fromExport: what the CSV export writes, read back", () => {
   const m = model("lead", [
     field("title"),
     field("note", { kind: "longtext" }),
@@ -411,20 +411,34 @@ describe("unguard: the apostrophe an export put before a formula (D70) is taken 
     field("balance", { kind: "money" }),
   ]);
 
-  it("in the text columns only, quoted or not, and one apostrophe only", () => {
+  it("takes off the export's apostrophe (D70) in the text columns only, quoted or not", () => {
     const file =
       "title,note,party_id,balance\r\n" +
       `"'=HYPERLINK(""x"")",'+49 30 1,'@Bob Ltd,'-5\r\n` +
       "''=x,'quoted' text,plain,-5\r\n";
-    expect(unguard(file, m)).toBe(
+    expect(fromExport(file, m)).toBe(
       "title,note,party_id,balance\r\n" +
         `"=HYPERLINK(""x"")",+49 30 1,@Bob Ltd,'-5\r\n` +
         "'=x,'quoted' text,plain,-5\r\n",
     );
   });
 
+  it("reads a time of day as the minutes after midnight, in its columns only", () => {
+    const times = model("slot", [
+      field("start_minute", { kind: "number" }),
+      field("people", { kind: "number" }),
+      field("title"),
+    ]);
+    expect(
+      fromExport(
+        'start_minute,people,title\r\n" 09:30 ",09:30,09:30\r\n570,2,a\r\n24:00,1,b\r\n',
+        times,
+      ),
+    ).toBe("start_minute,people,title\r\n570,09:30,09:30\r\n570,2,a\r\n24:00,1,b\r\n");
+  });
+
   it("leaves a file the server refuses, and one with nothing to take off, as they are", () => {
     for (const text of ["title\r\n\"'=x", "title\r\nplain\r\n", ""])
-      expect(unguard(text, m)).toBe(text);
+      expect(fromExport(text, m)).toBe(text);
   });
 });

@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { provideCatalogue, setInstanceDefaults, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
-import { loadCurrencySources, recordsCsv } from "./exportCsv.ts";
+import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import type { PresentCtx } from "./presentation.ts";
 
 beforeEach(async () => {
@@ -108,6 +108,29 @@ describe("recordsCsv", () => {
     expect(recordsCsv(m, m.fields, [], { instanceCurrency: "EUR" })).toBe(
       "\uFEFF'=Sum,Currency\r\n",
     );
+  });
+
+  it("writes a time of day as the clock shows it, not as minutes after midnight", () => {
+    const slot = model("slot", [f("start_minute", "number"), f("people", "number")]);
+    const rows = [
+      { id: "1", start_minute: 570, people: 570 },
+      { id: "2", start_minute: 0, people: 2 },
+      // Not a time of one day: written as stored, so nothing is lost.
+      { id: "3", start_minute: 1440 },
+    ] as Row[];
+    expect(recordsCsv(slot, slot.fields, rows, {})).toBe(
+      "\uFEFFStart time,People\r\n09:30,570\r\n00:00,2\r\n1440,\r\n",
+    );
+  });
+
+  it("takes the columns the person chose, else every column of the list", () => {
+    const m = model("thing", [f("name", "text"), f("note", "text"), f("state", "text")]);
+    expect(exportColumns(m, m.fields, null).map((x) => x.name)).toEqual(["name", "note", "state"]);
+    expect(exportColumns(m, m.fields, ["state", "gone", "name"]).map((x) => x.name)).toEqual([
+      "state",
+      "name",
+    ]);
+    expect(exportColumns(m, m.fields, ["gone"])).toHaveLength(3);
   });
 
   it("loads the journal of a bank line before writing its amount", async () => {

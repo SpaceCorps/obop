@@ -4,8 +4,28 @@
 import { getCurrency, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
 import { csvCell, guardCell, hasWords, plainText } from "./format.ts";
+import { clockText } from "./inputs/display.ts";
 import { fieldTitle } from "./labels.ts";
-import { currencyOf, currencyUntold, type PresentCtx } from "./presentation.ts";
+import {
+  currencyOf,
+  currencyUntold,
+  displayOf,
+  listColumns,
+  type PresentCtx,
+} from "./presentation.ts";
+
+/**
+ * The columns of the file: those the person chose under Columns, else every column of the list,
+ * never only those the window has room for.
+ */
+export function exportColumns(
+  model: ModelMeta,
+  fields: FieldMeta[],
+  chosen: readonly string[] | null,
+): FieldMeta[] {
+  const own = (chosen ?? []).flatMap((n) => fields.find((f) => f.name === n) ?? []);
+  return own.length ? own : listColumns(model, 100_000, { fields });
+}
 
 /** Where an amount takes its currency from: a `ui.currency_from` path, "" for the record's own. */
 const sourceOf = (model: ModelMeta, f: FieldMeta): string =>
@@ -59,12 +79,11 @@ export function recordsCsv(
     const own: Column = {
       head: fieldTitle(f),
       cell: (r) => {
-        const text = plainText(
-          f,
-          r[f.name],
-          refText,
-          f.kind === "money" ? currencyFor(r, f) : undefined,
-        );
+        const v = r[f.name];
+        // Minutes after midnight are written as the clock shows them; anything else as stored.
+        if (displayOf(f) === "time_of_day" && typeof v === "number" && v >= 0 && v < 1440)
+          return clockText(v);
+        const text = plainText(f, v, refText, f.kind === "money" ? currencyFor(r, f) : undefined);
         return hasWords(f) ? guardCell(text) : text;
       },
     };
