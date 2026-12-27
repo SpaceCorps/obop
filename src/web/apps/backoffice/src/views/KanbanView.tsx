@@ -26,6 +26,7 @@ import { useData } from "../data.tsx";
 import { fromEdit, toEdit, type Edit } from "../edit.ts";
 import { readPref, writePref } from "../favorites.ts";
 import { isEmpty, isState } from "../format.ts";
+import { notChosen } from "../inputs/form.ts";
 import { actionDone, actionTitle, fieldTitle } from "../labels.ts";
 import { MoneySums } from "./MoneySums.tsx";
 import { PHONE_QUERY, useMedia } from "../media.ts";
@@ -220,6 +221,8 @@ type Quick = {
   key: string;
   values: Record<string, Edit>;
   errors: Record<string, string>;
+  /** Text typed into a picker that picks no record yet: no card is added meanwhile (U194). */
+  kept?: Record<string, string | undefined>;
   /** The server's refusal, worded when drawn so that it follows a language switch (D9). */
   error?: Wording;
   busy?: boolean;
@@ -555,6 +558,12 @@ export function KanbanView(p: ViewProps) {
     const plan = planFor(quick.key);
     const preset = presetFor(quick.key);
     const title = plan.fields.find((f) => f.kind === "text");
+    // A name typed into a picker and not picked is not left out of the card (U194).
+    const loose = plan.fields.find((f) => quick.kept?.[f.name]);
+    if (loose) {
+      const errors = { [loose.name]: notChosen(quick.kept![loose.name]!) };
+      return setQuick({ ...quick, errors, error: undefined });
+    }
     // Nothing typed at all: the form closes, as Escape would.
     if (plan.fields.every((f) => isEmpty(quick.values[f.name]) || quick.values[f.name] === false))
       return setQuick(null);
@@ -814,6 +823,12 @@ export function KanbanView(p: ViewProps) {
                     describedBy={err ? errId : undefined}
                     currency={quickCurrencyNow(quick)}
                     onChange={set}
+                    kept={quick.kept?.[f.name]}
+                    onKeep={(text) =>
+                      setQuick((q) =>
+                        q ? { ...q, kept: { ...q.kept, [f.name]: text ?? undefined } } : q,
+                      )
+                    }
                   />
                   {err && (
                     <small className="error" id={errId}>

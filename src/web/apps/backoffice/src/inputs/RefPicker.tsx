@@ -80,6 +80,12 @@ export type RefPickerProps = {
   compact?: boolean;
   /** The record's currency, for the amounts that picking fills in. */
   currency?: string;
+  /**
+   * Outside a record form (a board's quick card): the typed text that picks no record yet, and
+   * where to keep it (U194). A record form does this through its FieldFormApi.
+   */
+  kept?: string;
+  onKeep?: (text: string | null) => void;
 };
 
 type Item =
@@ -184,8 +190,9 @@ export function RefPicker(p: RefPickerProps) {
   const input = useRef<HTMLInputElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const current = String(value);
-  // Text typed and left unpicked that the form holds (U194).
-  const kept = form?.held?.(field.name);
+  // Text typed and left unpicked that the form holds, or whoever gave `onKeep` (U194).
+  const keep = p.onKeep ?? (form?.hold && ((text: string | null) => form.hold!(field.name, text)));
+  const kept = p.onKeep ? p.kept : form?.held?.(field.name);
   const q = (query ?? kept ?? "").trim();
   // What was typed since the box was last left: the events that leave it run before a render.
   const typed = useRef<string | null>(startHere ? start.text : null);
@@ -370,7 +377,7 @@ export function RefPicker(p: RefPickerProps) {
   /** The list closes and what was typed is dropped: a pick, Escape. */
   function close() {
     typed.current = null;
-    form?.hold?.(field.name, null);
+    keep?.(null);
     shut();
   }
 
@@ -383,20 +390,20 @@ export function RefPicker(p: RefPickerProps) {
   /**
    * The picker is left (focus elsewhere, a press outside, Tab). Typed text picks the record it
    * names (its exact title, else the only match once the search has answered); else the form holds
-   * it and saves nothing until a record is chosen (U194). Where no form holds text (a filter, a
+   * it and saves nothing until a record is chosen (U194). Where nothing holds text (a filter, a
    * cell edited in a list) it is dropped.
    */
   function leave() {
     const text = typed.current?.trim();
     typed.current = null;
-    if (text === undefined || !form?.hold) return shut();
+    if (text === undefined || !keep) return shut();
     if (!text) return close();
     const exact = options.filter((o) => fold(o.title) === fold(text));
     const answered = loaded && (!serverMode || remote?.q === q);
     const match = exact.length ? exact : answered ? options : [];
     // Not while a record is being made for the text: that one is picked.
     if (match.length === 1 && !making && !stacked) return pick(match[0]!.id);
-    form.hold(field.name, text);
+    keep(text);
     shut();
   }
   leaveRef.current = leave;
