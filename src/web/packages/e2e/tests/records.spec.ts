@@ -264,6 +264,6 @@ test.describe("inline edit in the list", () => {
     expect(stored?.contact_name).toBe("Edited Name");
     expect(stored?.expected_revenue_minor).toBe(1000);
     // The choice is kept for the next visit; turn it off again.
-    await page.getByRole("button", { name: "Edit in list" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
   });
 });
