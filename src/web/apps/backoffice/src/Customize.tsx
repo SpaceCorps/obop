@@ -414,7 +414,7 @@ function ThemeTab(props: Props) {
     const next = { ...theme, ...patch };
     setTheme(next);
     applyTheme(next); // live: the whole app changes as you pick
-    rememberTheme(next);
+    rememberTheme(patch);
     if (say) notify(t("Saved for you"));
   };
   // The colour picker reports every step of a drag (`input`, which React's `onChange` hears) and

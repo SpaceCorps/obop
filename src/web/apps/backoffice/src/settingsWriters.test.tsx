@@ -592,6 +592,17 @@ describe("Customize, Theme, my own colour", () => {
     expect(button("Reset mine")).toBeTruthy();
   });
 
+  it("keeps only what was chosen, so the rest goes on following the instance", async () => {
+    await openCustomize("theme", { notify: vi.fn() });
+    await click(button("Dark"));
+    expect(JSON.parse(localStorage.getItem("obop-theme") ?? "{}")).toEqual({ mode: "dark" });
+    await click(button("Green"));
+    expect(Object.keys(JSON.parse(localStorage.getItem("obop-theme") ?? "{}")).sort()).toEqual([
+      "accent",
+      "mode",
+    ]);
+  });
+
   it("says it once for a colour picked in the colour picker, not at every step of a drag", async () => {
     const notify = vi.fn();
     await openCustomize("theme", { notify });
