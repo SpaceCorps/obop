@@ -447,6 +447,23 @@ describe("nextActions", () => {
     expect(posted.primary).toBeUndefined();
     expect(posted.secondary.map((a) => a.id)).toEqual(["accounting_move.reverse"]);
   });
+  it("makes no action without a start state the button of a record that ended badly", () => {
+    const lead = model(
+      "lead",
+      [f("stage", "select", { options: ["new", "won", "lost"], ui: { tones: { lost: "bad" } } })],
+      {
+        actions: [
+          act("lead.mark_won", "stage", null, "won", { ui: { primary: true } }),
+          act("lead.reopen", "stage", "lost", "new"),
+        ],
+      },
+    );
+    expect(nextActions(lead, row({ stage: "new" })).primary?.id).toBe("lead.mark_won");
+    const lost = nextActions(lead, row({ stage: "lost" }));
+    expect(lost.primary).toBeUndefined();
+    // Still there, in the menu.
+    expect(lost.secondary.map((a) => a.id)).toEqual(["lead.mark_won", "lead.reopen"]);
+  });
   it("shows one entry per group and follows primary and danger hints", () => {
     const sub = model(
       "subscriptions_subscription",

@@ -1092,8 +1092,13 @@ export function nextActions(model: ModelMeta, row: Row): NextActions {
     const tone = toTone(a);
     return opts.indexOf(a.to) > from && tone !== "bad" && tone !== "neutral";
   };
+  // One without a `from` is no next step out of a bad end ("Mark won" on a lost lead): menu only.
+  const endedBadly = (a: Command) => {
+    const f = a.field ? fieldOf(model, a.field) : undefined;
+    return !!f && !a.from && toneOf(f, String(row[f.name] ?? ""), model) === "bad";
+  };
   // Never a step the server refuses for this record (it stays, greyed out with why).
-  const runnable = rest.filter((a) => !notForRecord(model, a, row));
+  const runnable = rest.filter((a) => !notForRecord(model, a, row) && !endedBadly(a));
   const primary = runnable.find((a) => a.ui?.primary) ?? runnable.find(forward);
   return { ...(primary ? { primary } : {}), secondary: rest.filter((a) => a !== primary), danger };
 }
