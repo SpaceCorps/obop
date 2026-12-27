@@ -1713,6 +1713,7 @@
   "Import {model} from a CSV file": "machine-drafted",
   "Import a CSV file": "machine-drafted",
   "Import a key by its hash": "machine-drafted",
+  "Import a statement": "machine-drafted",
   "Import from a CSV file": "machine-drafted",
   "Import into Documents": "machine-drafted",
   "Import the good rows and report the rest": "machine-drafted",

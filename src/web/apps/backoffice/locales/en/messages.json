@@ -1657,6 +1657,7 @@
   "Import {model} from a CSV file": "Import {model} from a CSV file",
   "Import a CSV file": "Import a CSV file",
   "Import a key by its hash": "Import a key by its hash",
+  "Import a statement": "Import a statement",
   "Import from a CSV file": "Import from a CSV file",
   "Import into Documents": "Import into Documents",
   "Import the good rows and report the rest": "Import the good rows and report the rest",

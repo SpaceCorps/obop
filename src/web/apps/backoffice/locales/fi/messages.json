@@ -1713,6 +1713,7 @@
   "Import {model} from a CSV file": "Tuo CSV-tiedostosta: {model}",
   "Import a CSV file": "Tuo CSV-tiedosto",
   "Import a key by its hash": "Tuo avain tiivisteen perusteella",
+  "Import a statement": "Tuo tiliote",
   "Import from a CSV file": "Tuo CSV-tiedostosta",
   "Import into Documents": "Tuo Asiakirjoihin",
   "Import the good rows and report the rest": "Tuo kelvolliset rivit ja luettele muut",

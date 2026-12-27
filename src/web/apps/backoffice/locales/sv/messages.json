@@ -1713,6 +1713,7 @@
   "Import {model} from a CSV file": "Importera {model} från en CSV-fil",
   "Import a CSV file": "Importera en CSV-fil",
   "Import a key by its hash": "Importera en nyckel via dess hash",
+  "Import a statement": "Importera ett kontoutdrag",
   "Import from a CSV file": "Importera från en CSV-fil",
   "Import into Documents": "Importera till Dokument",
   "Import the good rows and report the rest": "Importera de felfria raderna och rapportera resten",

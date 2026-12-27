@@ -1713,6 +1713,7 @@
   "Import {model} from a CSV file": "Importar {model} desde un archivo CSV",
   "Import a CSV file": "Importar un archivo CSV",
   "Import a key by its hash": "Importar una clave por su hash",
+  "Import a statement": "Importar un extracto",
   "Import from a CSV file": "Importar desde un archivo CSV",
   "Import into Documents": "Importar a Documentos",
   "Import the good rows and report the rest": "Importar las filas correctas e informar del resto",
