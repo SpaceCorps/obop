@@ -344,18 +344,19 @@
   color: var(--danger-ink);
 }
 .kmoney {
-  margin-inline-start: auto;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
+/* The next step is always at the end: after the date or the amount, or on a row of its own. */
 .knext {
-  align-self: flex-start;
-}
-.kfoot .knext.end {
+  align-self: flex-end;
   margin-inline-start: auto;
+}
+.kfoot .knext {
+  align-self: center;
 }
 /* The ⋯ button ends the card's first line: shown on hover and focus with a mouse, always on touch. */
 .kmore-btn {

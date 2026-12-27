@@ -125,3 +125,14 @@ describe("the people on a card", () => {
     expect(text(".kfacts")).toBe("Assignee jonas.weber");
   });
 });
+
+describe("the next step on a card", () => {
+  const fields = [field("amount", { kind: "money" }), field("due_on", { kind: "date" })];
+  const next = { label: "Confirm", run: () => {}, busy: false };
+
+  it("stands at the end of the foot, after the amount, whatever else is there", async () => {
+    await show(fields, { id: "o", amount: 100 }, { money: "amount" }, { next });
+    expect(container.querySelector(".kfoot")!.lastElementChild!.textContent).toBe("Confirm");
+    expect(container.querySelector(".knext")!.className).toBe("btn small knext");
+  });
+});

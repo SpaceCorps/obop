@@ -322,7 +322,7 @@ export function BoardCard(p: BoardCardProps) {
   const nextButton = p.next ? (
     <button
       type="button"
-      className={`btn small knext${date && !money ? " end" : ""}`}
+      className="btn small knext"
       disabled={p.next.busy}
       data-needs-approval={p.next.approval || undefined}
       onClick={(e) => {
@@ -457,14 +457,14 @@ export function BoardCard(p: BoardCardProps) {
               {date}
             </span>
           )}
-          {/* The next step shares the line with the date or the amount; with both it gets its own. */}
-          {nextButton && !(date && (money || figure)) && nextButton}
           {money && <span className="kmoney amount">{money}</span>}
           {figure && (
             <span className="kmoney amount kfigure" title={fieldTitle(figureF!)}>
               {figure}
             </span>
           )}
+          {/* The next step shares the line with the date or the amount; with both it gets its own. */}
+          {nextButton && !(date && (money || figure)) && nextButton}
         </div>
       )}
       {nextButton && date && (money || figure) && nextButton}
