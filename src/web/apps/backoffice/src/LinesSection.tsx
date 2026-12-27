@@ -42,6 +42,7 @@ import {
   editableField,
   fillsFor,
   fitColumns,
+  isQuantity,
   lineColumns,
   lineDefaults,
   lineFrozen,
@@ -379,18 +380,26 @@ function ChildSection(props: SectionProps) {
         }
       }
       s.auto.set(key, auto);
-      // In the table, a pick moves on to the next cell of the row still empty (a journal line's
-      // debit), its text selected; a row the pick completed keeps the focus, for Enter.
+      // In the table, a pick moves on to the line's quantity (it starts at 1, so it would never
+      // count as empty), else to the next cell of the row still empty (a journal line's debit), its
+      // text selected; a row the pick completed keeps the focus, for Enter.
       if (v && !cards) {
         const at = fit.shown.indexOf(f);
-        const next = fit.shown.findIndex((g, i) => {
-          if (i <= at || !editableField(model, g, via)) return false;
-          const now = g.name in draft ? draft[g.name]! : base(key, g);
-          return (
-            now === "" ||
-            ((g.kind === "money" || g.kind === "number") && numeric(fromEditNumber(g, now)) === 0)
-          );
-        });
+        const qty = fit.shown.findIndex(
+          (g, i) => i > at && isQuantity(g) && editableField(model, g, via),
+        );
+        const next =
+          qty > at
+            ? qty
+            : fit.shown.findIndex((g, i) => {
+                if (i <= at || !editableField(model, g, via)) return false;
+                const now = g.name in draft ? draft[g.name]! : base(key, g);
+                return (
+                  now === "" ||
+                  ((g.kind === "money" || g.kind === "number") &&
+                    numeric(fromEditNumber(g, now)) === 0)
+                );
+              });
         if (next > at) s.focus = { key, col: next, select: true };
       }
     }
@@ -1388,6 +1397,19 @@ function LineSheet(p: {
     );
     return () => cancelAnimationFrame(id);
   }, [fresh]);
+  // A picked product: what is typed next is its quantity, not a new search (U161).
+  const toQuantity = (picked: FieldMeta) => {
+    const at = p.fields.indexOf(picked);
+    const qty = p.fields.find((g, i) => i > at && isQuantity(g) && editableField(model, g, via));
+    if (!qty) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`${base}-${qty.name}`);
+      if (el instanceof HTMLInputElement) {
+        el.focus();
+        el.select();
+      }
+    });
+  };
   return (
     <Dialog
       title={p.title}
@@ -1443,7 +1465,10 @@ function LineSheet(p: {
                     value={p.value(f)}
                     currency={p.currency}
                     invalid={p.invalid?.has(f.name)}
-                    onChange={(v) => p.onChange(f, v)}
+                    onChange={(v) => {
+                      p.onChange(f, v);
+                      if (f.kind === "ref" && v) toQuantity(f);
+                    }}
                   />
                 </FieldFormProvider>
               ) : (

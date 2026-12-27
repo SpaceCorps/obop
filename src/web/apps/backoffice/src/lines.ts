@@ -50,6 +50,13 @@ export function editableField(model: ModelMeta, f: FieldMeta, via: string): bool
   );
 }
 
+/**
+ * The quantity of a line: a required number named like one ("received_quantity" is optional, so it
+ * is not). A new line starts it at 1, and after a pick it is what is typed next (U161).
+ */
+export const isQuantity = (f: FieldMeta): boolean =>
+  f.kind === "number" && !!f.required && /(^|_)(quantity|qty)$/.test(f.name);
+
 /** Kinds that never become a column: they are edited in the sheet. */
 const SHEET_ONLY = new Set(["longtext", "image", "file", "datetime"]);
 
@@ -248,7 +255,7 @@ export function lineDefaults(opts: {
     const same = parent.fields.find((p) => p.name === f.name && p.kind === f.kind);
     if (parentRow && same && f.kind === "ref" && same.to === f.to && !isEmpty(parentRow[f.name]))
       out[f.name] = parentRow[f.name];
-    if (f.kind === "number" && f.required && /(^|_)(quantity|qty)$/.test(f.name)) out[f.name] = 1;
+    if (isQuantity(f)) out[f.name] = 1;
     if (f.kind === "select" && f.required && f.options?.length && !(f.name in out))
       out[f.name] = initialOption(f);
   }
