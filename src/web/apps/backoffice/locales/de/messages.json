@@ -226,6 +226,7 @@
   "{name} created": "{name} angelegt",
   "{name} done": "{name}: ausgeführt",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "{name} kehrt zu Version {version} zurück. Felder, die durch das Update umbenannt wurden, erhalten ihren alten Namen zurück. Datensätze und Felder, die das Update hinzugefügt hat, bleiben in der Datenbank; die ältere Version ignoriert sie.",
+  "{name} has its own name again": "{name} hat wieder den eigenen Namen",
   "{name} is disabled: its keys do not work.": "{name} ist deaktiviert: Seine Schlüssel funktionieren nicht.",
   "{name} is retired and its keys are revoked for good.": "{name} ist stillgelegt und seine Schlüssel sind endgültig widerrufen.",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "{name}: Der Bestand am Lagerort {location} reicht nicht aus. Wenn Sie abschließen, fällt er dort unter null. Trotzdem abschließen?",

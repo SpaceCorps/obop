@@ -230,6 +230,7 @@
   "{name} created": "{name} created",
   "{name} done": "{name} done",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.",
+  "{name} has its own name again": "{name} has its own name again",
   "{name} is disabled: its keys do not work.": "{name} is disabled: its keys do not work.",
   "{name} is retired and its keys are revoked for good.": "{name} is retired and its keys are revoked for good.",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?",

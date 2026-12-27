@@ -114,7 +114,7 @@ export function buildApps(modules: ModuleMeta[], settings: Settings, isAdmin: bo
     .filter((m) => m.id !== "platform")
     .map((m) => {
       // A name an admin typed is kept as typed; the module's own name is translated.
-      const name = layout.names?.[m.id] ?? appTitle(m);
+      const name = layout.names?.[m.id]?.trim() || appTitle(m);
       // The tile colour and glyph come from the English name so they do not change with the language.
       return { id: m.id, name, color: appColor(m.id, layout.colors?.[m.id], m.name), module: m };
     });

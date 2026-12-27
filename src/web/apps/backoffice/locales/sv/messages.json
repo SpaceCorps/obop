@@ -226,6 +226,7 @@
   "{name} created": "{name} har skapats",
   "{name} done": "{name}: klart",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "{name} återställs till version {version}. Fält som döptes om av uppdateringen får tillbaka sina gamla namn. Poster och fält som uppdateringen lade till finns kvar i databasen; den äldre versionen ignorerar dem.",
+  "{name} has its own name again": "{name} har sitt eget namn igen",
   "{name} is disabled: its keys do not work.": "{name} är inaktiverat: dess nycklar fungerar inte.",
   "{name} is retired and its keys are revoked for good.": "{name} är avvecklat och dess nycklar är återkallade för gott.",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "{name} räcker inte till på {location}. Om du slutför hamnar saldot där under noll. Slutföra ändå?",

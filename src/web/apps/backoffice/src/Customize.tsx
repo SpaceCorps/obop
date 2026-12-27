@@ -10,6 +10,8 @@ import {
   type Theme,
 } from "./api.ts";
 import { AppIcon, type App } from "./Chrome.tsx";
+import { appTitle } from "./labels.ts";
+import { onLauncher } from "./nav.ts";
 import { DetailPanel } from "./modules/DetailPanel.tsx";
 import { ModulesPage } from "./modules/ModulesPage.tsx";
 import type { ModulesRoute } from "./modules/types.ts";
@@ -39,6 +41,7 @@ import {
   Skeleton,
   Switch,
   Tabs,
+  compareText,
   fmt,
   isPseudo,
   msg,
@@ -574,7 +577,7 @@ function ThemeTab(props: Props) {
  * is what React's `onChange` hears) and says once, with its own `change`, that the choice is made:
  * the steps are only shown, and the choice is saved.
  */
-function AppColour({ app, onChoose }: { app: App; onChoose: (color: string) => Promise<void> }) {
+function AppColour({ app, onChoose }: { app: App; onChoose: (color: string) => Promise<unknown> }) {
   const [shown, setShown] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const choose = useRef(onChoose);
@@ -603,7 +606,15 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
   // What is typed in a name field and not yet saved, by app. The field shows the app's name
   // otherwise, so it follows the language, a reset of the launcher and a rename saved elsewhere.
   const [typed, setTyped] = useState<Record<string, string>>({});
-  const real = apps.filter((a) => a.id !== "customize");
+  // An app that is not on the launcher (D95) has no row: it has no tile to name or hide.
+  const real = apps.filter((a) => a.id !== "customize" && onLauncher(a));
+  // The order the tab was opened with, so a renamed app does not move away under the person's hands.
+  // The arrows and a reset change it.
+  const [order, setOrder] = useState(() => real.map((a) => a.id));
+  const rows = [
+    ...order.flatMap((id) => real.filter((a) => a.id === id)),
+    ...real.filter((a) => !order.includes(a.id)),
+  ];
   const layout = settings.apps ?? {};
   const hidden = new Set(layout.hidden ?? []);
   // A change is made to the layout the server holds when it is saved, not to the one drawn here.
@@ -611,13 +622,38 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
     const r = await updateSettings(token, (fresh) => ({ apps: change(fresh.apps ?? {}) }));
     if (r.kind === "ok") onSettings(r.settings);
     else notify(t("Could not save"), "error");
+    return r.kind === "ok";
   };
-  const move = (i: number, d: number) => {
-    const ids = real.map((a) => a.id);
+  const move = async (i: number, d: number) => {
+    const ids = rows.map((a) => a.id);
     const j = i + d;
     if (j < 0 || j >= ids.length) return;
     [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-    void save((l) => ({ ...l, order: ids }));
+    if (await save((l) => ({ ...l, order: ids }))) setOrder(ids);
+  };
+  const reset = async () => {
+    if (!(await save(() => ({})))) return;
+    // The launcher's own order is by name (buildApps).
+    const byName = [...real].sort((a, b) => compareText(appTitle(a.module), appTitle(b.module)));
+    setOrder(byName.map((a) => a.id));
+  };
+  const forget = (id: string) =>
+    setTyped((m) => Object.fromEntries(Object.entries(m).filter(([other]) => other !== id)));
+  // The name is trimmed; an empty one, or the app's own name, takes the own name back.
+  const rename = async (a: App, value: string) => {
+    const own = appTitle(a.module);
+    const name = value.trim() || own;
+    if (name !== a.name) {
+      const saved = await save((l) => {
+        const names = { ...l.names };
+        if (name === own) delete names[a.id];
+        else names[a.id] = name;
+        return { ...l, names };
+      });
+      if (saved) notify(name === own ? t("{name} has its own name again", { name }) : t("Saved"));
+    }
+    // Kept until the save is answered, so the field does not flash the old name.
+    forget(a.id);
   };
   if (!isAdmin)
     return (
@@ -631,21 +667,17 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
         {t("Order, rename, recolour or hide the apps everyone sees in the launcher.")}
       </p>
       <ul className="rows">
-        {real.map((a, i) => (
+        {rows.map((a, i) => (
           <li key={a.id} className="row app-row">
             <AppIcon app={a} size={36} />
             <input
               value={typed[a.id] ?? a.name}
               aria-label={t("Name of {name}", { name: a.name })}
               onChange={(e) => setTyped((m) => ({ ...m, [a.id]: e.target.value }))}
-              onBlur={async (e) => {
-                const name = e.target.value;
-                if (name !== a.name)
-                  await save((l) => ({ ...l, names: { ...l.names, [a.id]: name } }));
-                // Kept until the save is answered, so the field does not flash the old name.
-                setTyped((m) =>
-                  Object.fromEntries(Object.entries(m).filter(([id]) => id !== a.id)),
-                );
+              onBlur={(e) => void rename(a, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.currentTarget.blur();
+                else if (e.key === "Escape") forget(a.id);
               }}
             />
             <AppColour
@@ -680,14 +712,14 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
               size="sm"
               icon="arrow-down"
               onClick={() => move(i, 1)}
-              disabled={i === real.length - 1}
+              disabled={i === rows.length - 1}
               aria-label={t("Move {name} down", { name: a.name })}
             />
           </li>
         ))}
       </ul>
       <div>
-        <Button onClick={() => save(() => ({}))}>{t("Reset the launcher")}</Button>
+        <Button onClick={reset}>{t("Reset the launcher")}</Button>
       </div>
     </div>
   );

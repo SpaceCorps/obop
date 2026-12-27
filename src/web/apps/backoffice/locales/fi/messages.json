@@ -226,6 +226,7 @@
   "{name} created": "{name} luotu",
   "{name} done": "Tehty: {name}",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "{name} palaa versioon {version}. Päivityksen uudelleen nimeämät kentät saavat vanhat nimensä takaisin. Päivityksen lisäämät tietueet ja kentät jäävät tietokantaan; vanhempi versio ei käytä niitä.",
+  "{name} has its own name again": "{name} käyttää taas omaa nimeään",
   "{name} is disabled: its keys do not work.": "{name} on poistettu käytöstä: sen avaimet eivät toimi.",
   "{name} is retired and its keys are revoked for good.": "{name} on lopetettu pysyvästi, ja sen avaimet on mitätöity.",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "Varastopaikassa {location} ei ole riittävästi: {name}. Jos tilaus merkitään valmiiksi, varastosaldo menee siellä alle nollan. Merkitäänkö silti valmiiksi?",

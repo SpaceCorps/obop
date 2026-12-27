@@ -226,6 +226,7 @@
   "{name} created": "{name} : enregistrement créé",
   "{name} done": "{name} : effectué",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "{name} revient à la version {version}. Les champs renommés par la mise à jour retrouvent leur ancien nom. Les enregistrements et les champs ajoutés par la mise à jour restent dans la base de données ; la version précédente les ignore.",
+  "{name} has its own name again": "{name} a retrouvé son propre nom",
   "{name} is disabled: its keys do not work.": "{name} est désactivé : ses clés ne fonctionnent pas.",
   "{name} is retired and its keys are revoked for good.": "{name} est clôturé et ses clés sont révoquées définitivement.",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "{name} manque à l’emplacement {location}. Terminer fera passer le stock sous zéro à cet endroit. Terminer quand même ?",

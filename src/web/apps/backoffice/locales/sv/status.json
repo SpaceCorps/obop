@@ -226,6 +226,7 @@
   "{name} created": "machine-drafted",
   "{name} done": "machine-drafted",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "machine-drafted",
+  "{name} has its own name again": "machine-drafted",
   "{name} is disabled: its keys do not work.": "machine-drafted",
   "{name} is retired and its keys are revoked for good.": "machine-drafted",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "machine-drafted",

@@ -226,6 +226,7 @@
   "{name} created": "{name} creado",
   "{name} done": "Acción realizada: {name}",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "{name} vuelve a la versión {version}. Los campos que la actualización renombró recuperan su nombre. Los registros y campos que añadió la actualización permanecen en la base de datos; la versión anterior los ignora.",
+  "{name} has its own name again": "{name} vuelve a tener su propio nombre",
   "{name} is disabled: its keys do not work.": "La cuenta {name} está desactivada: sus claves no funcionan.",
   "{name} is retired and its keys are revoked for good.": "La cuenta {name} está retirada y sus claves se han revocado para siempre.",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "Falta {name} en {location}. Al terminar, el stock allí quedará por debajo de cero. ¿Terminar de todos modos?",

@@ -226,6 +226,7 @@
   "{name} created": "Utworzono: {name}",
   "{name} done": "Wykonano: {name}",
   "{name} goes back to version {version}. Fields that were renamed by the update are renamed back. Records and fields the update added stay in the database; the older version ignores them.": "{name} wraca do wersji {version}. Pola, których nazwy zmieniła aktualizacja, odzyskują poprzednie nazwy. Rekordy i pola dodane przez aktualizację zostają w bazie danych; starsza wersja je pomija.",
+  "{name} has its own name again": "{name} ma znowu własną nazwę",
   "{name} is disabled: its keys do not work.": "Konto usługi {name} jest wyłączone: jego klucze nie działają.",
   "{name} is retired and its keys are revoked for good.": "Konto usługi {name} zostało wycofane, a jego klucze unieważniono na stałe.",
   "{name} is short at {location}. Finishing leaves the stock there below zero. Finish anyway?": "Brakuje komponentu {name} w lokalizacji {location}. Zakończenie obniży tam stan poniżej zera. Zakończyć mimo to?",

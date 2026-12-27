@@ -8,7 +8,7 @@
 // not write this object at all; an `ai` key that an instance still has goes back as it was, because
 // the server refuses to have it changed here. The server is a stub of `fetch` that holds the one
 // settings text; the pages are given an empty copy, as a page is that loaded before the change.
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
@@ -19,7 +19,7 @@ import {
   type ModuleMeta,
   type Settings,
 } from "./api.ts";
-import type { App } from "./Chrome.tsx";
+import { buildApps, type App } from "./Chrome.tsx";
 import { Customize } from "./Customize.tsx";
 import { AiSettings } from "./ai/AiSettings.tsx";
 import { SetupCard } from "./SetupCard.tsx";
@@ -442,6 +442,128 @@ describe("Customize, with a page that loaded the settings before the AI was chan
     await click(button("Reset the launcher"));
     expect(updates()).toEqual([]);
     expect(notify).toHaveBeenCalledWith("Could not save", "error");
+  });
+});
+
+const MODULES = [
+  { id: "crm", name: "CRM", models: [] },
+  { id: "helpdesk", name: "Helpdesk", models: [] },
+  { id: "ai", name: "AI assistant", models: [], launcher: false },
+] as unknown as ModuleMeta[];
+
+/** The Apps tab the way the shell holds it: the apps follow the settings after every save. */
+function Shell(p: { notify: (t: string, k?: string) => void; start: Settings }) {
+  const [settings, setSettings] = useState<Settings>(p.start);
+  return (
+    <Customize
+      token="tok"
+      tab="apps"
+      section=""
+      anchor=""
+      apps={buildApps(MODULES, settings, true)}
+      modules={MODULES}
+      settings={settings}
+      isAdmin
+      me="ann@example.test"
+      modulesRoute={{ tab: "installed", id: "", panel: "overview" }}
+      goModules={none}
+      go={none}
+      goSection={none}
+      goAnchor={none}
+      onSettings={setSettings}
+      onModulesChanged={none}
+      notify={p.notify}
+    />
+  );
+}
+
+/** The name field of an app, found by its own label. */
+const nameField = (name: string) =>
+  document.querySelector<HTMLInputElement>(`input[aria-label="Name of ${name}"]`)!;
+const nameFields = () =>
+  [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="Name of "]')].map(
+    (i) => i.value,
+  );
+const typeInto = async (input: HTMLInputElement, value: string) => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    input.focus();
+    set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const press = async (input: HTMLInputElement, key: string) => {
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+  await settled();
+};
+const leave = async (input: HTMLInputElement) => {
+  await act(async () => input.blur());
+  await settled();
+};
+const layoutNow = () => (JSON.parse(stored) as Settings).apps ?? {};
+
+describe("Customize, Apps, the name of an app", () => {
+  const open = async (names: Record<string, string> = {}, notify = vi.fn()) => {
+    stored = JSON.stringify({ ...held(), apps: { names } });
+    await mount(<Shell notify={notify} start={{ apps: { names } }} />);
+    return notify;
+  };
+
+  it("goes back to the app's own name when the field is emptied, blanked or typed again", async () => {
+    for (const typed of ["", "   ", "CRM"]) {
+      const notify = await open({ crm: "Customers" });
+      await typeInto(nameField("Customers"), typed);
+      await leave(nameField("Customers"));
+      expect(layoutNow().names).toEqual({});
+      expect(nameField("CRM").value).toBe("CRM");
+      expect(notify).toHaveBeenCalledWith("CRM has its own name again");
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
+  it("saves once for Enter, says so, and keeps the row where it was", async () => {
+    const notify = await open();
+    expect(nameFields()).toEqual(["CRM", "Helpdesk"]);
+    await typeInto(nameField("CRM"), "  Zeta ");
+    await press(nameField("CRM"), "Enter");
+    expect(updates()).toHaveLength(1);
+    expect(layoutNow().names).toEqual({ crm: "Zeta" });
+    expect(notify).toHaveBeenCalledWith("Saved");
+    // The launcher sorts by name, the open tab does not move rows about.
+    expect(nameFields()).toEqual(["Zeta", "Helpdesk"]);
+  });
+
+  it("puts the old name back on Escape and saves nothing", async () => {
+    await open();
+    await typeInto(nameField("CRM"), "Nothing");
+    await press(nameField("CRM"), "Escape");
+    expect(nameField("CRM").value).toBe("CRM");
+    await leave(nameField("CRM"));
+    expect(updates()).toEqual([]);
+  });
+
+  it("lists only the apps that are on the launcher", async () => {
+    await open();
+    expect(nameFields()).toEqual(["CRM", "Helpdesk"]);
+  });
+
+  it("reorders with the arrows and restores the default order on a reset", async () => {
+    await open();
+    await click(button("Move Helpdesk up"));
+    expect(nameFields()).toEqual(["Helpdesk", "CRM"]);
+    expect(layoutNow().order).toEqual(["helpdesk", "crm"]);
+    await click(button("Reset the launcher"));
+    expect(nameFields()).toEqual(["CRM", "Helpdesk"]);
+  });
+
+  it("shows the app's own name when the stored name is empty", async () => {
+    const [app] = buildApps(MODULES, { apps: { names: { helpdesk: "" } } }, false).filter(
+      (a) => a.id === "helpdesk",
+    );
+    expect(app!.name).toBe("Helpdesk");
   });
 });
 
