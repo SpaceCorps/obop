@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -261,7 +262,20 @@ export function KanbanView(p: ViewProps) {
   // A card dropped on a column whose action asks for input first (`ui.needs`, a lost reason).
   const [asking, setAsking] = useState<{ row: Row; action: Command } | null>(null);
   const [stage, setStage] = useState<string | null>(null);
-  const board = useRef<HTMLDivElement>(null);
+  const board = useRef<HTMLDivElement | null>(null);
+  // The room the board has for its columns, measured: where they all fit, none folds by itself.
+  const [boardEl, setBoardEl] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    board.current = el;
+    setBoardEl(el);
+  }, []);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    if (!boardEl || typeof ResizeObserver !== "function") return;
+    const watch = new ResizeObserver(([e]) => setRoom(Math.round(e!.contentRect.width)));
+    watch.observe(boardEl);
+    return () => watch.disconnect();
+  }, [boardEl]);
   const pendingFocus = useRef<{ id: string; col: number } | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
@@ -334,9 +348,11 @@ export function KanbanView(p: ViewProps) {
         ? clientRows.filter((r) => groupKey(gf, r) === key).length
         : 0;
   const finished = (key: string) => !!gf && isTerminal(model, gf, key);
-  const foldedKeys = phone
-    ? []
-    : keys.filter((k) => isFolded(fold, k, finished(k) && countOf(k) > FOLD_ABOVE));
+  // Columns of 15rem with 0.75rem between them (kanban.css); an unmeasured board counts as narrow.
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const fits = room >= (keys.length * 15.75 - 0.75) * rem;
+  const foldsItself = (k: string) => !fits && finished(k) && countOf(k) > FOLD_ABOVE;
+  const foldedKeys = phone ? [] : keys.filter((k) => isFolded(fold, k, foldsItself(k)));
   // On a phone one stage shows: the chosen one, else the first that has cards.
   const active =
     stage !== null && keys.includes(stage)
@@ -391,7 +407,7 @@ export function KanbanView(p: ViewProps) {
   };
 
   const setFold = (key: string) => {
-    const next = toggleFold(fold, key, finished(key) && countOf(key) > FOLD_ABOVE);
+    const next = toggleFold(fold, key, foldsItself(key));
     setFoldPrefs(next);
     writePref(foldKey, next);
   };
@@ -933,7 +949,7 @@ export function KanbanView(p: ViewProps) {
 
   if (phone)
     return (
-      <div className="kanban phone" ref={board} role="group" aria-label={label}>
+      <div className="kanban phone" ref={attach} role="group" aria-label={label}>
         <div className="kstages">
           <Tabs
             label={fieldTitle(gf)}
@@ -967,7 +983,7 @@ export function KanbanView(p: ViewProps) {
 
   return (
     <>
-      <div className="kanban" ref={board} role="group" aria-label={label}>
+      <div className="kanban" ref={attach} role="group" aria-label={label}>
         {keys.map((key, col) => column(key, col, false))}
       </div>
       {asking && (
