@@ -159,7 +159,6 @@ export function GridView(p: ViewProps) {
   }, [spec, filter, loaded, key, p.rows, mine, user]);
   const ready = !filter || loaded?.key === key;
 
-  const owner = mine || !spec?.owner ? user : "";
   const grid = useMemo(
     () =>
       spec
@@ -178,6 +177,25 @@ export function GridView(p: ViewProps) {
     grid && spec
       ? submittable(grid, spec).filter((r) => !spec.owner || r[spec.owner.name] === user)
       : [];
+
+  // After "Add a line" the cursor goes into that line, so that what is typed next is its hours:
+  // today's cell, else the first day of the week that takes typing; on a phone the chosen day.
+  const root = useRef<HTMLDivElement>(null);
+  const [wanted, setWanted] = useState("");
+  useEffect(() => {
+    const line = grid?.lines.find((l) => l.key === wanted);
+    if (!line || !spec) return;
+    const day = phone
+      ? pickedDay
+      : ([today, ...days].find((d) => days.includes(d) && cellEditable(line.cells[d]!, spec)) ??
+        days[0]);
+    const cell = [...root.current!.querySelectorAll<HTMLElement>("[data-line]")].find(
+      (el) => el.dataset.line === wanted && el.dataset.day === day,
+    );
+    cell?.focus();
+    cell?.scrollIntoView?.({ block: "nearest" });
+    setWanted("");
+  }, [wanted, grid, spec, phone, pickedDay, today, days]);
 
   if (!spec || !grid) {
     return (
@@ -259,9 +277,12 @@ export function GridView(p: ViewProps) {
   const addLine = (ref: string) => {
     setAdding("");
     if (!ref) return;
+    // A line added by hand is the signed-in person's: what is typed into it is theirs.
+    const owner = spec.owner ? user : "";
     setExtra((x) =>
       x.some((y) => y.ref === ref && y.owner === owner) ? x : [...x, { ref, owner }],
     );
+    setWanted(`${ref}|${owner}`);
   };
 
   // Only for a person who can see others' entries (a manager); for the rest Everyone is Mine.
@@ -371,7 +392,7 @@ export function GridView(p: ViewProps) {
   if (phone) {
     const lines = grid.lines;
     return (
-      <div className="tsgrid tsgrid-phone" aria-busy={!ready || busy || undefined}>
+      <div ref={root} className="tsgrid tsgrid-phone" aria-busy={!ready || busy || undefined}>
         {nav}
         <div ref={strip} className="tsgrid-days" role="tablist" aria-label={t("Days of the week")}>
           {days.map((day) => (
@@ -425,7 +446,7 @@ export function GridView(p: ViewProps) {
   }
 
   return (
-    <div className="tsgrid" aria-busy={!ready || busy || undefined}>
+    <div ref={root} className="tsgrid" aria-busy={!ready || busy || undefined}>
       {nav}
       <div className="tsgrid-scroll">
         <table className="tsgrid-table">
@@ -532,6 +553,8 @@ function Cell(p: {
       <button
         type="button"
         className="tsgrid-locked num"
+        data-line={p.line.key}
+        data-day={p.day}
         title={p.disabled ? p.label : why}
         aria-label={`${p.label}: ${durationText(minutes)}`}
         onClick={() => one && p.onOpen(one.id)}
@@ -575,6 +598,8 @@ function Cell(p: {
       className={`tsgrid-input num${minutes ? " filled" : ""}`}
       type="text"
       inputMode="decimal"
+      data-line={p.line.key}
+      data-day={p.day}
       aria-label={p.label}
       placeholder="0:00"
       title={t("Hours: 8, 1.5 or 1:30")}
