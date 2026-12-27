@@ -216,42 +216,44 @@ export function TopBar(props: {
   };
   return (
     <header className="topbar">
-      <IconButton
-        icon="grid"
-        label={t("Open the app launcher")}
-        onClick={props.onLauncher}
-        iconSize={20}
-      />
-      {props.hasMenu && (
+      <div className="topbar-start">
         <IconButton
-          className="menu-btn"
-          icon="panel-left"
-          label={t("Toggle the menu")}
-          aria-expanded={props.menuOpen}
-          aria-controls="app-menu"
-          onClick={props.onMenu}
+          icon="grid"
+          label={t("Open the app launcher")}
+          onClick={props.onLauncher}
+          iconSize={20}
         />
-      )}
-      <a className="brand" href="#/" title={current ? undefined : pageBrand()?.name}>
-        {current ? (
-          <>
-            <InstanceLogo variant="mark" size={22} title="" />
-            <span className="brand-sep" aria-hidden="true">
-              /
-            </span>
-            <span className="brand-app" ref={appName}>
-              {/* On a phone a long compound breaks at its seams instead of being cut (Q18). */}
-              {narrow ? seamedName(current.name) : current.name}
-            </span>
-          </>
-        ) : (
-          <>
-            <InstanceLogo variant="full" size={24} title="" />
-            {/* With a brand the logo shows its name as text; without one the link is named like this. */}
-            {pageBrand() ? null : <span className="sr-only">obop</span>}
-          </>
+        {props.hasMenu && (
+          <IconButton
+            className="menu-btn"
+            icon="panel-left"
+            label={t("Toggle the menu")}
+            aria-expanded={props.menuOpen}
+            aria-controls="app-menu"
+            onClick={props.onMenu}
+          />
         )}
-      </a>
+        <a className="brand" href="#/" title={current ? undefined : pageBrand()?.name}>
+          {current ? (
+            <>
+              <InstanceLogo variant="mark" size={22} title="" />
+              <span className="brand-sep" aria-hidden="true">
+                /
+              </span>
+              <span className="brand-app" ref={appName}>
+                {/* On a phone a long compound breaks at its seams instead of being cut (Q18). */}
+                {narrow ? seamedName(current.name) : current.name}
+              </span>
+            </>
+          ) : (
+            <>
+              <InstanceLogo variant="full" size={24} title="" />
+              {/* With a brand the logo shows its name as text; without one the link is named like this. */}
+              {pageBrand() ? null : <span className="sr-only">obop</span>}
+            </>
+          )}
+        </a>
+      </div>
       <button
         className="searchpill"
         // The words are hidden on a phone; the name stays for a screen reader.
@@ -262,9 +264,9 @@ export function TopBar(props: {
         <span aria-hidden="true">{t("Search apps, records and actions")}</span>
         <Kbd>{shortcut("K")}</Kbd>
       </button>
-      {entry && <ApprovalsButton count={entry} />}
-      {props.token && <AiEntry token={props.token} />}
       <div className="systray">
+        {entry && <ApprovalsButton count={entry} />}
+        {props.token && <AiEntry token={props.token} />}
         <Menu
           ariaLabel={t("Account")}
           align="end"
