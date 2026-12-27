@@ -253,12 +253,23 @@ export function avatarField(fields: FieldMeta[]): FieldMeta | undefined {
   return fields.find((f) => f.kind === "image" && f.class !== "special_category");
 }
 
+/** States that are a way out whatever their tone, also for a person who may run no action. */
+const WAYS_OUT = new Set(["cancelled", "refused", "rejected", "voided", "discarded", "no_show"]);
+
 /**
- * The steps of a status bar: every option, except a bad end (Cancelled, Lost, Refused) that the
- * record is not in, which would read as a step to reach.
+ * The steps of a status bar: every option, except a way out (Cancelled, Lost, Refused) that the
+ * record is not in, which would read as a step to reach. A way out has a bad tone or a telling
+ * name, or only dangerous actions lead to it; the first state is always a step.
  */
 export function stepsOf(model: ModelMeta, f: FieldMeta, current: string): string[] {
-  return (f.options ?? []).filter((o) => o === current || toneOf(f, o, model) !== "bad");
+  const aside = (to: string) => {
+    const moves = model.actions.filter((a) => a.field === f.name && a.to === to);
+    return moves.length > 0 && moves.every((a) => a.ui?.danger || a.ui?.group === "cancel");
+  };
+  return (f.options ?? []).filter(
+    (o, i) =>
+      o === current || (toneOf(f, o, model) !== "bad" && !WAYS_OUT.has(o) && !(i > 0 && aside(o))),
+  );
 }
 
 // ---- locks --------------------------------------------------------------------------------------

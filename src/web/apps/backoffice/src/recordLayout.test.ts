@@ -187,6 +187,37 @@ describe("header", () => {
     expect(stepsOf(m, state, "draft")).toEqual(["draft", "posted"]);
     expect(stepsOf(m, state, "cancelled")).toEqual(["draft", "posted", "cancelled"]);
   });
+
+  it("leaves a way out of any tone off the steps, and keeps a step an undo leads back to (U148)", () => {
+    const move = (id: string, from: string, to: string, ui?: Command["ui"]): Command => ({
+      id,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from,
+      to,
+      ...(ui ? { ui } : {}),
+    });
+    // No actions listed: the person may run none, and the name says what it is.
+    const state = f("state", "select", { options: ["draft", "confirmed", "cancelled"] });
+    expect(stepsOf(model("purchase_order", [state]), state, "draft")).toEqual([
+      "draft",
+      "confirmed",
+    ]);
+    const line = f("state", "select", {
+      options: ["unmatched", "matched", "reconciled", "written_off"],
+    });
+    const m = model("bank_line", [line], {
+      actions: [
+        move("bank_line.match", "unmatched", "matched"),
+        move("bank_line.unmatch", "matched", "unmatched", { danger: true }),
+        move("bank_line.unreconcile", "reconciled", "matched", { danger: true }),
+        move("bank_line.write_off", "matched", "written_off", { danger: true }),
+      ],
+    });
+    expect(stepsOf(m, line, "matched")).toEqual(["unmatched", "matched", "reconciled"]);
+    expect(stepsOf(m, line, "written_off")).toEqual(line.options);
+  });
 });
 
 describe("locks", () => {
