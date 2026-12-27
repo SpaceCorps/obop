@@ -613,3 +613,20 @@ describe("what a phone card says", () => {
     ]);
   });
 });
+
+describe("a record that is over has no date left", () => {
+  const order = model("purchase_order", [
+    f("state", "select", {
+      options: ["draft", "confirmed", "cancelled"],
+      ui: { tones: { cancelled: "neutral" } },
+    }),
+    f("due_on", "date"),
+  ]);
+  const late = (state: string) =>
+    dueLevel(order, order.fields[1]!, row({ state, due_on: "2026-01-01" }), "2026-12-24", "");
+
+  it("is not red once cancelled, although the badge is grey", () => {
+    expect(late("draft")).toBe("past");
+    expect(late("cancelled")).toBeNull();
+  });
+});

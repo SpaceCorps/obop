@@ -18,6 +18,7 @@ import {
   searchTargets,
   todayIn,
   toggleQuick,
+  waitingStates,
   type QuickFilter,
 } from "./filters.ts";
 import { matchCond, type Cond, type Lookup } from "./query.ts";
@@ -415,5 +416,90 @@ describe("what is open or overdue does not depend on what a person may do (U151)
       );
     const asks = leave([act("request", "draft", "requested")]);
     expect(openStates(asks)?.states).toEqual(["draft", "requested"]);
+  });
+});
+
+describe("a record that is over is neither open nor overdue, whatever its colour", () => {
+  // The tones the packages give: a closed ticket and a cancelled task are "neutral".
+  const helpdesk = model(
+    "helpdesk_ticket",
+    [
+      f("subject", "text", { required: true }),
+      f("state", "select", {
+        options: ["open", "in_progress", "resolved", "closed"],
+        governed: true,
+        ui: { tones: { open: "neutral", closed: "neutral" } },
+      }),
+      f("due_on", "date"),
+    ],
+    {
+      actions: [
+        { ...act("take", "open", "in_progress"), ui: { primary: true } },
+        { ...act("resolve", "in_progress", "resolved"), ui: { primary: true } },
+        { ...act("close", "resolved", "closed"), ui: { primary: true } },
+      ],
+    },
+  );
+  const task = model(
+    "projects_task",
+    [
+      f("state", "select", {
+        options: ["todo", "doing", "done", "cancelled"],
+        governed: true,
+        ui: { tones: { done: "ok", cancelled: "neutral" } },
+      }),
+      f("due_on", "date"),
+    ],
+    {
+      actions: [
+        { ...act("start", "todo", "doing"), ui: { primary: true } },
+        { ...act("cancel", "todo", "cancelled") },
+        { ...act("reopen", "cancelled", "todo"), ui: { primary: true } },
+      ],
+    },
+  );
+  const of = (m: ModelMeta, key: string) =>
+    quickFilters(m, m.fields, ctx).find((q) => q.key === key)?.conds;
+
+  it("keeps the closed ticket out of Open and out of Overdue", () => {
+    expect(openStates(helpdesk)?.states).toEqual(["open", "in_progress", "resolved"]);
+    expect(of(helpdesk, "overdue")).toContainEqual({
+      op: "is",
+      f: "state",
+      v: ["open", "in_progress"],
+    });
+  });
+
+  it("keeps a cancelled task out although it can be reopened", () => {
+    expect(openStates(task)?.states).toEqual(["todo", "doing"]);
+    expect(of(task, "overdue")).toContainEqual({ op: "is", f: "state", v: ["todo", "doing"] });
+  });
+
+  it("offers no Overdue where only a draft could be late", () => {
+    const entry = model(
+      "accounting_move",
+      [
+        f("state", "select", {
+          options: ["draft", "posted", "cancelled", "reversed"],
+          governed: true,
+          ui: { tones: { posted: "ok", cancelled: "neutral", reversed: "neutral" } },
+        }),
+        f("due_on", "date"),
+      ],
+      { actions: [{ ...act("post", "draft", "posted"), ui: { primary: true } }] },
+    );
+    expect(openStates(entry)?.states).toEqual(["draft"]);
+    expect(of(entry, "overdue")).toBeUndefined();
+  });
+
+  it("still waits for a trip that has ended, which no colour calls over", () => {
+    const trip = model("mileage_trip", [
+      f("state", "select", {
+        options: ["recording", "ended", "confirmed"],
+        governed: true,
+        ui: { tones: { confirmed: "ok" } },
+      }),
+    ]);
+    expect(waitingStates(trip, trip.fields[0]!)).toEqual(["recording", "ended"]);
   });
 });

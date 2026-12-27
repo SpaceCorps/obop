@@ -23,7 +23,7 @@ import { optionLabel } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
 import { isIdLike, nextActions, searchFieldsOf, stateFieldOf, toneOf } from "./presentation.ts";
 import type { Cond } from "./query.ts";
-import { dueStates } from "./views/listLayout.ts";
+import { dueStates, isSettled } from "./views/listLayout.ts";
 
 /** Data classes never offered as a search target (an IBAN, a health note, a national id). */
 const PRIVATE = new Set(["secret", "confidential_hr", "special_category", "financial"]);
@@ -213,21 +213,20 @@ export const CUSTOM_OPS: Record<FieldMeta["kind"], CustomOps> = {
   text_list: "none",
 };
 
-/** Words for states that are over although nothing about them is good or bad. */
-const SETTLED = new Set(["archived", "superseded", "discarded", "reversed"]);
-
 /**
- * The states of status `field` in which a record still waits for someone: those with a step
- * forward for this person (the primary button of nextActions), and every other one that is neither
- * settled nor a good or a bad end, so that a request is open for the person who made it. A step
- * that starts from any state ("Mark won") is none out of a bad end.
+ * The states of status `field` in which a record still waits for someone: none that is over
+ * (`isSettled`: a cancelled order, although it can be reopened); of the others those with a step
+ * forward for this person (the primary button of nextActions), and every one that is neither a
+ * good nor a bad end, so that a request is open for the person who made it. A step that starts
+ * from any state ("Mark won") is none out of a bad end.
  */
 export function waitingStates(model: ModelMeta, field: FieldMeta): string[] {
   return (field.options ?? []).filter((v) => {
+    if (isSettled(field, v)) return false;
     const tone = toneOf(field, v, model);
     const p = nextActions(model, { id: "", [field.name]: v } as Row).primary;
     if (p && (p.from === v || tone !== "bad")) return true;
-    return tone !== "ok" && tone !== "bad" && !SETTLED.has(v);
+    return tone !== "ok" && tone !== "bad";
   });
 }
 

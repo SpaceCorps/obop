@@ -365,6 +365,29 @@ export const isMaskedValue = (v: unknown) =>
 /** States after which a deadline no longer matters. */
 const SETTLED = new Set(["archived", "superseded", "discarded", "reversed"]);
 /**
+ * Words a package colours `neutral` to say that a record is over, neither well nor badly: a
+ * cancelled order, a closed ticket, a retired vehicle. Without the colour the word alone does not
+ * say it: a trip that has "ended" still waits to be sent.
+ */
+const OVER = new Set([
+  "cancelled",
+  "canceled",
+  "closed",
+  "ended",
+  "expired",
+  "offboarded",
+  "refunded",
+  "retired",
+  "spam",
+  "withdrawn",
+]);
+
+/** Whether a record in state `s` of status `state` is over, whatever a step could bring back. */
+export function isSettled(state: FieldMeta, s: string): boolean {
+  return SETTLED.has(s) || (state.ui?.tones?.[s] === "neutral" && OVER.has(s));
+}
+
+/**
  * Ok states that mean "in force", not "finished": a date the field marks with
  * `ui.warn_before_days` (an expiring permit of an active employee, a published document's end)
  * keeps its warning in them.
@@ -383,7 +406,7 @@ export function stillDue(model: ModelMeta, f: FieldMeta, row: Row): boolean {
   const s = String(row[state.name] ?? "");
   const tone = toneOf(state, s, model);
   const inForce = tone === "ok" && IN_FORCE.has(s) && f.ui?.warn_before_days != null;
-  return !((tone === "ok" && !inForce) || tone === "bad" || SETTLED.has(s));
+  return !((tone === "ok" && !inForce) || tone === "bad" || isSettled(state, s));
 }
 
 /** The statuses in which the date `f` still counts (`stillDue`); null for a model without one. */
