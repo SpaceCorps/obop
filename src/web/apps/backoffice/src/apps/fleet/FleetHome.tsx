@@ -4,11 +4,14 @@
 // `<model>.search` (with `aggregate` for the counts), the call an agent makes, under the same
 // access rules: a reader who may not see licence dates gets no licence card.
 import { useEffect, useMemo, useState } from "react";
-import { Button, Icon, fmt, getCurrency, t } from "@obop/ui";
+import { Button, EmptyState, Icon, fmt, getCurrency, inSentence, t } from "@obop/ui";
 import { aggregate, search, type Row } from "../../api.ts";
 import { KpiStrip, KpiTile } from "../../charts/KpiTile.tsx";
 import { AppIcon, appBlurb, type App } from "../../Chrome.tsx";
+import { useListTotals } from "../../AppOverview.tsx";
 import { useData } from "../../data.tsx";
+import { ImportDialog } from "../../ImportDialog.tsx";
+import { modelTitle } from "../../labels.ts";
 import { optionLabel } from "../../format.ts";
 import { appMenu, pluralTitle } from "../../nav.ts";
 import { encodeState, type Cond } from "../../query.ts";
@@ -95,6 +98,12 @@ export function FleetHome({ app }: { app: App }) {
   }, [d.token, d.mutations, day, first, last, app.module]);
 
   const menu = useMemo(() => appMenu(app.module), [app.module]);
+  const totals = useListTotals(menu.main);
+  const [importing, setImporting] = useState(false);
+  // A fleet with no vehicle has nothing to remind of: it is offered its first one instead.
+  const vehicle = model(VEHICLE);
+  const none =
+    !!vehicle && state.kind === "ready" && [...state.states.values()].every((n) => n === 0);
   const listOf = (name: string, facets: Cond[], view = "") =>
     href({ app: app.id, model: name, st: encodeState({ facets, group: [] }), view });
   const stateField = model(VEHICLE)?.fields.find((f) => f.name === "state");
@@ -126,7 +135,7 @@ export function FleetHome({ app }: { app: App }) {
             <h1>{app.name}</h1>
             <p className="hint">{appBlurb(app)}</p>
           </div>
-          {serviceModel?.can_create && (
+          {serviceModel?.can_create && !none && (
             <div className="ov-actions">
               <Button
                 variant="primary"
@@ -141,6 +150,29 @@ export function FleetHome({ app }: { app: App }) {
 
         {state.kind === "error" ? (
           <p className="hint">{state.message}</p>
+        ) : none ? (
+          <EmptyState
+            icon="sparkle"
+            title={t("No {model} yet", {
+              model: inSentence(pluralTitle(vehicle, app.module.id)),
+            })}
+            action={
+              vehicle.can_create
+                ? {
+                    label: t("Create the first {model}", {
+                      model: inSentence(modelTitle(vehicle, app.module.id)),
+                    }),
+                    onClick: () =>
+                      (location.hash = href({ app: app.id, model: VEHICLE, id: "new" })),
+                  }
+                : undefined
+            }
+            secondary={
+              vehicle.can_bulk_create
+                ? { label: t("Import a CSV file"), onClick: () => setImporting(true) }
+                : undefined
+            }
+          />
         ) : (
           <>
             <section className="ov-section" aria-labelledby="fleet-where">
@@ -275,12 +307,20 @@ export function FleetHome({ app }: { app: App }) {
               <li key={m.name}>
                 <a href={href({ app: app.id, model: m.name })}>
                   <span>{pluralTitle(m, app.module.id)}</span>
+                  {totals.has(m.name) && <em>{fmt.integer(totals.get(m.name)!)}</em>}
                   <Icon name="chevron-right" size={14} />
                 </a>
               </li>
             ))}
           </ul>
         </section>
+        {importing && vehicle && (
+          <ImportDialog
+            model={vehicle}
+            title={modelTitle(vehicle, app.module.id)}
+            onClose={() => setImporting(false)}
+          />
+        )}
       </div>
     </section>
   );

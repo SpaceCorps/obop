@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Icon, fmt, getCurrency, t } from "@obop/ui";
 import { aggregate, search, type ModelMeta } from "../../api.ts";
+import { useListTotals } from "../../AppOverview.tsx";
 import { AppIcon, appBlurb, type App } from "../../Chrome.tsx";
 import { useData } from "../../data.tsx";
 import { optionLabel } from "../../format.ts";
@@ -106,6 +107,7 @@ export function AccountingOverview({ app }: { app: App }) {
   const toMatch = state.kind === "ready" && state.cards.some((c) => c.toMatch.count > 0);
   const moveModel = model(MOVE);
   const menu = useMemo(() => appMenu(app.module), [app.module]);
+  const totals = useListTotals(menu.main);
   const listOf = (name: string, facets: Cond[], extra: { id?: string } = {}) =>
     href({ app: app.id, model: name, st: encodeState({ facets, group: [] }), ...extra });
   // The journal items' own "Overdue" filter (due_on < today && settled = false), as the count.
@@ -222,6 +224,7 @@ export function AccountingOverview({ app }: { app: App }) {
               <li key={m.name}>
                 <a href={href({ app: app.id, model: m.name })}>
                   <span>{pluralTitle(m, app.module.id)}</span>
+                  {totals.has(m.name) && <em>{fmt.integer(totals.get(m.name)!)}</em>}
                   <Icon name="chevron-right" size={14} />
                 </a>
               </li>

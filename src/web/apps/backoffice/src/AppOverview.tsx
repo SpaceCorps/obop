@@ -252,6 +252,29 @@ async function tilesOf(
   return { tiles, total: grouped.total };
 }
 
+/** How many records each of these models has, for the "Records" links of an app's own home page. */
+export function useListTotals(models: ModelMeta[]): Map<string, number> {
+  const d = useData();
+  const [totals, setTotals] = useState(() => new Map<string, number>());
+  const names = models.map((m) => m.name).join();
+  useEffect(() => {
+    let live = true;
+    void Promise.all(
+      names
+        .split(",")
+        .filter(Boolean)
+        .map(async (name) => {
+          const r = await aggregate(d.token, name, { measures: [{ op: "count" }] });
+          return "error" in r ? [] : [[name, r.total] as const];
+        }),
+    ).then((all) => live && setTotals(new Map(all.flat())));
+    return () => {
+      live = false;
+    };
+  }, [d.token, d.mutations, names]);
+  return totals;
+}
+
 const newHref = (app: App, m: ModelMeta) => href({ app: app.id, model: m.name, id: "new" });
 
 export function AppOverview({ app, actions }: AppOverviewProps) {
