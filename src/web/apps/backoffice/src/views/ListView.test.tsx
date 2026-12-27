@@ -321,3 +321,23 @@ describe("the ticked records", () => {
     expect(bar()).toContain("1 selected");
   });
 });
+
+describe("Edit in list", () => {
+  const button = (name: string) =>
+    [...container.querySelectorAll("button")].find((b) => b.textContent!.trim() === name);
+
+  it("says what it does while it is on, and ends with Done", async () => {
+    await mount();
+    expect(container.textContent).not.toContain("Click a cell to change it in place");
+    await click(button("Edit in list")!);
+    expect(container.textContent).toContain(
+      "Click a cell to change it in place; the first column opens the record",
+    );
+    expect(rowOf("First deal").querySelector("td[data-f='level']")!.className).toContain(
+      "editable",
+    );
+    await click(button("Done")!);
+    expect(button("Edit in list")).toBeTruthy();
+    expect(container.textContent).not.toContain("Click a cell to change it in place");
+  });
+});

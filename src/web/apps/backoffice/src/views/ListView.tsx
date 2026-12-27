@@ -851,14 +851,19 @@ export function ListView(p: ViewProps) {
           : phone
             ? sortMenu
             : p.canUpdate && (
-                <button
-                  className={`btn small edittoggle${editMode ? " on" : ""}`}
-                  aria-pressed={editMode}
-                  onClick={() => setEditMode(!editMode)}
-                  title={t("Click a cell to change it in place; the first column opens the record")}
-                >
-                  <Icon name="edit" size={13} /> {t("Edit in list")}
-                </button>
+                <>
+                  <button
+                    className={`btn small edittoggle${editMode ? " on" : ""}`}
+                    onClick={() => setEditMode(!editMode)}
+                  >
+                    <Icon name="edit" size={13} /> {editMode ? t("Done") : t("Edit in list")}
+                  </button>
+                  {editMode && (
+                    <span className="hint">
+                      {t("Click a cell to change it in place; the first column opens the record")}
+                    </span>
+                  )}
+                </>
               )}
         {exportStatus}
         <span className="grow" />
