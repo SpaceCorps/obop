@@ -135,6 +135,21 @@ describe("adding a task from the project", () => {
     p.close();
   });
 
+  it("brings the cursor back to the box when the Add button was used", async () => {
+    data.models.set("projects_task", { model: TASK_MODEL });
+    const calls = answers();
+    const p = await mounted(() => []);
+    const input = p.container.querySelector<HTMLInputElement>(".prj-add input")!;
+    await type(input, "a");
+    const add = p.container.querySelector<HTMLButtonElement>(".prj-add button")!;
+    add.focus();
+    await act(async () => add.click());
+    await settle();
+    expect(calls.map((c) => c.title)).toEqual(["a"]);
+    expect(document.activeElement).toBe(input);
+    p.close();
+  });
+
   it("puts a refused title back, unless something else was typed meanwhile", async () => {
     data.models.set("projects_task", { model: TASK_MODEL });
     const calls = answers();

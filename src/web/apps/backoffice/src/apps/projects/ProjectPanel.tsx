@@ -200,6 +200,8 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
     const text = title.trim();
     if (!text) return;
     setTitle("");
+    // The Add button goes with the text: whoever pressed it types the next title in the box.
+    addBox.current?.focus();
     adding.current = adding.current.then(async () => {
       const out = await d.run(`${TASK}.create`, { title: text, project_id: row.id });
       if (out.kind === "error") {
