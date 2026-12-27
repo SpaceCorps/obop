@@ -685,7 +685,7 @@ export function RefPicker(p: RefPickerProps) {
           loaded ? t("Search {model}…", { model: inSentence(targetTitle) }) : t("Loading…")
         }
         onFocus={(e) => {
-          if (quiet.current) {
+          if (quiet.current || e.currentTarget.dataset.quiet) {
             quiet.current = false;
             return e.currentTarget.select();
           }

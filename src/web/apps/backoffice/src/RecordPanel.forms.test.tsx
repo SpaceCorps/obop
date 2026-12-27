@@ -301,3 +301,37 @@ describe("a refused save", () => {
     expect(container.querySelector("#f-lead-title-err")?.textContent).toBe(notified[0]);
   });
 });
+
+describe("a new record", () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [field("party_id", { kind: "ref", to: "partner" }), field("title")],
+    actions: [],
+  };
+  const partner: ModelMeta = { ...invoice, name: "partner", fields: [field("name")], actions: [] };
+
+  it("has the cursor in its first field, with a picker's list shut", async () => {
+    await open(lead, null, [partner]);
+    const first = container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(document.activeElement).toBe(first);
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(first.dataset.quiet).toBeUndefined();
+  });
+
+  it("leaves the cursor out on a touch screen, and on a saved record", async () => {
+    let touch = true;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: touch && query === "(pointer: coarse)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await open(lead, null, [partner]);
+    expect(document.activeElement?.classList.contains("record")).toBe(true);
+    await act(async () => root.unmount());
+    touch = false;
+    root = createRoot(container);
+    await open(lead, { id: "l1", title: "Bikes" }, [partner]);
+    expect(document.activeElement?.tagName).not.toBe("INPUT");
+  });
+});

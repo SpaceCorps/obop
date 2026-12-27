@@ -36,6 +36,14 @@ export type FieldFormApi = {
   hold?: (name: string, text: string | null) => void;
 };
 
+/** Focus `el` for the person: a picker's list stays shut until a key or a click asks for it. */
+export function focusQuietly(el: HTMLElement) {
+  // The focus handler runs inside `focus()`, so the mark is gone before anything else sees it.
+  el.dataset.quiet = "1";
+  el.focus({ preventScroll: true });
+  delete el.dataset.quiet;
+}
+
 /** Why a save waits: the text of a picker names no record yet. */
 export const notChosen = (name: string) =>
   t("“{name}” is not chosen yet: pick it from the list or create it", { name });

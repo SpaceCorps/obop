@@ -20,13 +20,20 @@ import {
 } from "./edit.ts";
 import { recordExtensionOf, withoutOverridden } from "./extensions.ts";
 import { FormBody, flushLines, linesDirty, newLinesRegistry } from "./FormBody.tsx";
-import { notChosen } from "./inputs/form.ts";
+import { focusQuietly, notChosen } from "./inputs/form.ts";
 import { isMasked, isState, optionLabel, rowCurrency } from "./format.ts";
 import { actionDone, actionTitle, fieldTitle } from "./labels.ts";
 import { extendTrail, trailStore } from "./lastRecord.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { DeleteDialog } from "./DeleteDialog.tsx";
-import { PHONE_QUERY, SHEET_QUERY, useMedia, useScrollLock } from "./media.ts";
+import {
+  matches,
+  PHONE_QUERY,
+  SHEET_QUERY,
+  TOUCH_QUERY,
+  useMedia,
+  useScrollLock,
+} from "./media.ts";
 import {
   indexModels,
   currencyOf,
@@ -358,10 +365,19 @@ export function RecordPanel({
     };
   }, []);
 
-  // Focus the panel while open, and give focus back where it was.
+  // Focus while open: a new record's first field, so that typing goes into it (not on a touch
+  // screen, where the keyboard would jump up), else the panel. Give focus back where it was.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    panel.current?.focus({ preventScroll: true });
+    const first =
+      creating && !matches(TOUCH_QUERY)
+        ? panel.current?.querySelector<HTMLElement>(
+            ".fields input:not([type=hidden]):not([type=file]):not([readonly]):not(:disabled), " +
+              ".fields select:not(:disabled), .fields textarea:not([readonly]):not(:disabled)",
+          )
+        : null;
+    if (first) focusQuietly(first);
+    else panel.current?.focus({ preventScroll: true });
     return () => {
       if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
     };

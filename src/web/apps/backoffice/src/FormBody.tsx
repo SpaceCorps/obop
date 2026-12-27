@@ -12,6 +12,7 @@ import {
   Cell,
   FieldFormProvider,
   notChosen,
+  focusQuietly,
   FieldInput,
   formOrder,
   PREFIXED_KINDS,
@@ -145,13 +146,14 @@ export type FormBodyProps = {
 };
 
 /** Bring a field (or the box around it) into view and give its input the focus. */
-function bring(el: HTMLElement | null | undefined) {
+function bring(el: HTMLElement | null | undefined, quiet = false) {
   if (!el) return;
   el.scrollIntoView?.({ block: "center" });
   const input = el.matches("input, select, textarea, button, [tabindex]")
     ? el
     : el.querySelector<HTMLElement>("input, select, textarea, button, [tabindex]");
-  input?.focus({ preventScroll: true });
+  if (input && quiet) focusQuietly(input);
+  else input?.focus({ preventScroll: true });
 }
 
 /** Why a value is the server's, for the label's tooltip. */
@@ -186,7 +188,7 @@ export function FormBody(p: FormBodyProps) {
   useEffect(() => {
     if (!p.attempt) return;
     const frame = requestAnimationFrame(() =>
-      bring(form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')),
+      bring(form.current?.querySelector<HTMLElement>('[aria-invalid="true"]'), true),
     );
     return () => cancelAnimationFrame(frame);
   }, [p.attempt]);
