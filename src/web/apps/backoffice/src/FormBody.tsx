@@ -120,10 +120,10 @@ export type FormBodyProps = {
   invalid: Record<string, true>;
   refused: Record<string, string>;
   /** Text typed into pickers that picks no record yet, by field (`FieldFormApi.hold`). */
-  held: Record<string, string>;
-  onHold: (name: string, text: string | null) => void;
+  held?: Record<string, string>;
+  onHold?: (name: string, text: string | null) => void;
   /** Counts refused saves that marked a field: each brings the first wrong one into view. */
-  attempt: number;
+  attempt?: number;
   value: (f: FieldMeta) => Edit;
   masked: (f: FieldMeta) => boolean;
   changed: (f: FieldMeta) => boolean;
@@ -225,7 +225,7 @@ export function FormBody(p: FormBodyProps) {
         </div>
       );
     }
-    const held = p.held[f.name];
+    const held = p.held?.[f.name];
     const err = p.invalid[f.name]
       ? held !== undefined
         ? notChosen(held)
@@ -324,7 +324,7 @@ export function FormBody(p: FormBodyProps) {
     fill: (values) => {
       for (const [name, v] of Object.entries(values)) p.onEdit(name, v);
     },
-    held: (name) => p.held[name],
+    held: (name) => p.held?.[name],
     hold: p.onHold,
   };
   const sections = p.sections.map((s, si) => {
