@@ -14,6 +14,7 @@ import {
   splice,
   targetOf,
   titleReads,
+  unguard,
   type Look,
   type Target,
 } from "./importNames.ts";
@@ -399,5 +400,31 @@ describe("importNames", () => {
     expect(overLimit("x".repeat(1_048_576))).toBe(false);
     expect(overLimit("x".repeat(1_048_577))).toBe(true);
     expect(overLimit("å".repeat(524_289))).toBe(true);
+  });
+});
+
+describe("unguard: the apostrophe an export put before a formula (D70) is taken off again", () => {
+  const m = model("lead", [
+    field("title"),
+    field("note", { kind: "longtext" }),
+    ref("party_id", "party"),
+    field("balance", { kind: "money" }),
+  ]);
+
+  it("in the text columns only, quoted or not, and one apostrophe only", () => {
+    const file =
+      "title,note,party_id,balance\r\n" +
+      `"'=HYPERLINK(""x"")",'+49 30 1,'@Bob Ltd,'-5\r\n` +
+      "''=x,'quoted' text,plain,-5\r\n";
+    expect(unguard(file, m)).toBe(
+      "title,note,party_id,balance\r\n" +
+        `"=HYPERLINK(""x"")",+49 30 1,@Bob Ltd,'-5\r\n` +
+        "'=x,'quoted' text,plain,-5\r\n",
+    );
+  });
+
+  it("leaves a file the server refuses, and one with nothing to take off, as they are", () => {
+    for (const text of ["title\r\n\"'=x", "title\r\nplain\r\n", ""])
+      expect(unguard(text, m)).toBe(text);
   });
 });

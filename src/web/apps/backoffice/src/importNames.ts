@@ -7,7 +7,7 @@
 // A name it cannot be sure of is never guessed: it stays as written, the server refuses that row,
 // and the dialog says why in its own words. Pure, so it is tested without a server.
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
-import { isEmpty } from "./format.ts";
+import { hasWords, isEmpty, unguardCell } from "./format.ts";
 import { nameKey } from "./inputs/refFind.ts";
 import { stateFieldOf, titleFieldsOf, templateFields } from "./presentation.ts";
 
@@ -186,6 +186,26 @@ export function splice(
     at = e.end;
   }
   return out + text.slice(at);
+}
+
+/**
+ * The file without the apostrophe the export puts before a text a spreadsheet would run (D70,
+ * format.ts `guardCell`), in the columns whose cell holds words. The very same string when there is
+ * none, or when the server refuses the file.
+ */
+export function unguard(text: string, model: ModelMeta): string {
+  const sheet = readSheet(text);
+  if (!sheet) return text;
+  const words = sheet.headers.map((h) => model.fields.some((f) => f.name === h && hasWords(f)));
+  const edits = sheet.records.flatMap((r) =>
+    r.cells.flatMap((c, i) => {
+      if (!words[i] || unguardCell(c.value) === c.value) return [];
+      // A quoted cell's value begins after its opening quote.
+      const at = text[c.start] === '"' ? c.start + 1 : c.start;
+      return [{ start: at, end: at + 1, text: "" }];
+    }),
+  );
+  return splice(text, edits);
 }
 
 // ---- what needs a lookup ----------------------------------------------------------------------

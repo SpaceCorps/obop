@@ -202,6 +202,13 @@ describe("the Import dialog with names in a reference column", () => {
     expect(searches("party")).toHaveLength(1);
   });
 
+  it("takes off the apostrophe an export put before a formula, also before a name lookup", async () => {
+    await mount();
+    await choose(`title,party_id\r\n'=1+1,' Acme Example\r\n'+49,${ACME}\r\n`);
+    // The apostrophe goes from the text; a name the person wrote is looked up as usual.
+    expect(bulk()[0]!.body.csv).toBe(`title,party_id\r\n=1+1,' Acme Example\r\n+49,${ACME}\r\n`);
+  });
+
   it("sends a file of ids byte for byte and looks nothing up", async () => {
     await mount();
     const file = `\ufefftitle;party_id\r\n"A; b";${ACME}\r\nB;\r\n`;

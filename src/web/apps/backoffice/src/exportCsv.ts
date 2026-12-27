@@ -3,7 +3,7 @@
 // "Currency" after the last amount.
 import { getCurrency, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
-import { csvCell, plainText } from "./format.ts";
+import { csvCell, guardCell, hasWords, plainText } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
 import { currencyOf, currencyUntold, type PresentCtx } from "./presentation.ts";
 
@@ -58,8 +58,15 @@ export function recordsCsv(
   const columns = cols.flatMap((f): Column[] => {
     const own: Column = {
       head: fieldTitle(f),
-      cell: (r) =>
-        plainText(f, r[f.name], refText, f.kind === "money" ? currencyFor(r, f) : undefined),
+      cell: (r) => {
+        const text = plainText(
+          f,
+          r[f.name],
+          refText,
+          f.kind === "money" ? currencyFor(r, f) : undefined,
+        );
+        return hasWords(f) ? guardCell(text) : text;
+      },
     };
     if (f !== money.at(-1)) return [own];
     const currencies = added.map((m): Column => ({
@@ -69,7 +76,7 @@ export function recordsCsv(
     }));
     return [own, ...currencies];
   });
-  const head = columns.map((c) => csvCell(c.head)).join(",");
+  const head = columns.map((c) => csvCell(guardCell(c.head))).join(",");
   const body = rows.map((r) => columns.map((c) => csvCell(c.cell(r))).join(","));
   return `\uFEFF${[head, ...body].join("\r\n")}\r\n`;
 }
