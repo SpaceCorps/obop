@@ -674,7 +674,7 @@ function AppsTab({ apps, settings, isAdmin, token, onSettings, notify }: Props) 
       <p className="hint">
         {t("Order, rename, recolour or hide the apps everyone sees in the launcher.")}
       </p>
-      <ul className="rows">
+      <ul className="rows app-rows">
         {rows.map((a, i) => (
           <li key={a.id} className="row app-row">
             <AppIcon app={a} size={36} />

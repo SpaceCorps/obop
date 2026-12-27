@@ -198,3 +198,14 @@ test.describe("accounts and sessions", () => {
     expect(JSON.stringify(list.json)).not.toContain("argon2");
   });
 });
+
+test("on a wide screen the forms of Security keep a readable width", async ({ page, signIn }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await signIn("root", SECURITY);
+  await expect(page.getByLabel("Current password")).toBeVisible();
+  const widths = await page
+    .locator(".security-tab form input:not([type=checkbox])")
+    .evaluateAll((all) => all.map((e) => e.getBoundingClientRect().width));
+  expect(widths.length).toBeGreaterThan(0);
+  expect(Math.max(...widths)).toBeLessThanOrEqual(44 * 16);
+});
