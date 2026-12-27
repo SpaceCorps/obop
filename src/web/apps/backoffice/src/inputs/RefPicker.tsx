@@ -34,6 +34,7 @@ import { toEdit, type Edit } from "../edit.ts";
 import { visibleFields } from "../format.ts";
 import { fieldTitle, modelTitle } from "../labels.ts";
 import { foreignCurrency } from "../lines.ts";
+import { useRecord } from "../useServer.ts";
 import {
   newDefaults,
   pickerSecondLine,
@@ -171,6 +172,8 @@ export function RefPicker(p: RefPickerProps) {
     text: string;
   } | null>(null);
   const [making, setMaking] = useState(false);
+  // The record the dialog saved and stays open on, as a line is added to it next (U163).
+  const [saved, setSaved] = useState("");
   // ArrowDown stops once at the last record, so one press too many does not land on "Create".
   const held = useRef(false);
   const listId = useId();
@@ -195,6 +198,10 @@ export function RefPicker(p: RefPickerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [d.refText, d.store, d.models, moduleId, d.version],
   );
+  const savedRow = useRecord(to, saved, rows);
+  useEffect(() => {
+    if (!stacked) setSaved("");
+  }, [stacked]);
   const rowById = (id: string): Row | undefined =>
     rows.find((r) => r.id === id) ??
     remote?.rows.find((r) => r.id === id) ??
@@ -771,12 +778,17 @@ export function RefPicker(p: RefPickerProps) {
           <Suspense fallback={<p className="hint">{t("Loading…")}</p>}>
             <StartQuery.Provider value={stackedQuery}>
               <RecordPanel
+                key={savedRow ? saved : "new"}
                 model={target}
                 fields={visibleFields(target.fields)}
-                row={null}
+                row={savedRow ?? null}
                 defaults={stacked}
                 withheld={[]}
                 title={targetTitle}
+                onKept={(id) => {
+                  pick(id);
+                  setSaved(id);
+                }}
                 onClose={() => setStacked(null)}
                 onSaved={(id) => {
                   setStacked(null);

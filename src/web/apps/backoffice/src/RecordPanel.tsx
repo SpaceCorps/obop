@@ -73,6 +73,8 @@ type Props = {
   title: string;
   onClose: () => void;
   onSaved: (id: string) => void;
+  /** Called instead of `onSaved` when the save came from "Add a line": the panel is to stay. */
+  onKept?: (id: string) => void;
   /** The ids of the list the record was opened from, in its order, for the pager. */
   siblings?: readonly string[];
   /** Open another record of the same model (the pager). */
@@ -124,6 +126,7 @@ export function RecordPanel({
   title,
   onClose,
   onSaved,
+  onKept,
   siblings,
   onOpen,
   full = false,
@@ -408,8 +411,11 @@ export function RecordPanel({
     }
   }
 
-  /** Save or create; the id of the saved record, or null when nothing was saved. */
-  async function save(): Promise<string | null> {
+  /**
+   * Save or create; the id of the saved record, or null when nothing was saved. `more`: a line is
+   * added next, so a panel that closes on a save (a picker's dialog) stays open (`onKept`).
+   */
+  async function save(more = false): Promise<string | null> {
     setError(null);
     const editable = fields.filter(writable);
     const errs = validate(
@@ -467,7 +473,8 @@ export function RecordPanel({
         setDraft({});
         dirtyRef.current = false;
         const id = String((r.value as Row).id ?? row?.id);
-        onSaved(id);
+        if (more && onKept) onKept(id);
+        else onSaved(id);
         return id;
       } else if (r.kind === "approval") {
         notifySent(d.notify, r.planId);
@@ -714,7 +721,7 @@ export function RecordPanel({
               setError(null);
             } else onClose();
           }}
-          save={save}
+          save={() => save(true)}
         />
         {asking && (
           <ActionDialog

@@ -306,3 +306,66 @@ describe("the price a pick fills into a record", () => {
     ]);
   });
 });
+
+describe("a line added in the dialog of a record made from a picker", () => {
+  const bom = model("bom", [field("name", { required: true })]);
+  const bomLine = model("bom_line", [
+    field("bom_id", { kind: "ref", to: "bom", required: true }),
+    field("component_id", { kind: "ref", to: "product" }),
+    field("quantity", { kind: "number", required: true }),
+  ]);
+  const making = model("production", [field("bom_id", { kind: "ref", to: "bom" })]);
+
+  /** Wait for the lazy dialog and the server, however busy the machine is. */
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 300 && !done(); i++)
+      await act(async () => {
+        await new Promise((next) => setTimeout(next, 20));
+      });
+  };
+  const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+  const button = (text: string) =>
+    [...(dialog()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === text);
+
+  function Made() {
+    const [value, setValue] = useState<Edit>("");
+    return (
+      <RefPicker
+        field={making.fields[0]!}
+        value={value}
+        onChange={(v) => {
+          picked.push(v);
+          setValue(v);
+        }}
+      />
+    );
+  }
+
+  it("keeps the dialog open on the saved record, with the new line in it", async () => {
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={[{ id: "make", name: "Make", models: [bom, bomLine, product, making] }]}
+          apps={[]}
+          notify={(text) => notified.push(text)}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <Made />
+        </DataProvider>,
+      );
+    });
+    await settle();
+    await focus();
+    await type("Frame");
+    await click("Create and edit…");
+    await until(() => !!button("Add a line"));
+    await act(async () => button("Add a line")!.click());
+    await until(() => !!dialog()?.querySelector('[data-line="new-1"]'));
+    expect(picked).toEqual(["bom-1"]);
+    expect(dialog()?.querySelector('[data-line="new-1"]')).not.toBeNull();
+    expect(sent.filter((s) => s.command === "bom/create")).toHaveLength(1);
+    // The dialog's form is loaded lazily, which is slow on a busy machine.
+  }, 60_000);
+});
