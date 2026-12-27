@@ -288,6 +288,29 @@ describe("askAgain (U149)", () => {
     }
   });
 
+  it("does not read again on focus while the connection is known to be gone", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      await open("");
+      await settle();
+      const before = data!.mutations;
+      asked = [];
+      vi.setSystemTime(Date.now() + 11_000);
+      await act(async () => void window.dispatchEvent(new Event("offline")));
+      await act(async () => void window.dispatchEvent(new Event("focus")));
+      await settle();
+      expect(data!.mutations).toBe(before);
+      expect(asked).toEqual([]);
+      await act(async () => void window.dispatchEvent(new Event("online")));
+      await act(async () => void window.dispatchEvent(new Event("focus")));
+      await settle();
+      expect(data!.mutations).toBe(before + 1);
+    } finally {
+      window.dispatchEvent(new Event("online"));
+      vi.useRealTimers();
+    }
+  });
+
   it("looks once for a referenced record that is not among the cached rows", async () => {
     await open("");
     await act(async () => void data!.store.peek(OTHER));

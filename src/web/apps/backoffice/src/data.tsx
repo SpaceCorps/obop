@@ -22,6 +22,7 @@ import type { App } from "./Chrome.tsx";
 import { isEmpty, shownLabel } from "./format.ts";
 import { titleOf } from "./presentation.ts";
 import { registerMeta } from "./serverMessage.ts";
+import { netDown } from "./net.ts";
 import type { Lookup } from "./query.ts";
 
 const NO_STRINGS: string[] = [];
@@ -285,10 +286,12 @@ export function DataProvider(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [models]);
 
-  // Coming back to the window: others may have written while it was in the background.
+  // Coming back to the window: others may have written while it was in the background. Not while
+  // the server cannot be reached: the reads would only empty what is on screen, and the offline
+  // banner reads again when the connection is back.
   useEffect(() => {
     const again = () => {
-      if (document.visibilityState === "hidden") return;
+      if (document.visibilityState === "hidden" || netDown()) return;
       if (Date.now() - read.current < REREAD_AFTER_MS) return;
       read.current = Date.now();
       store.reloadAll();
