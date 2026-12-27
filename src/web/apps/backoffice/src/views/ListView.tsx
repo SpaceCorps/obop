@@ -16,7 +16,16 @@ import { BULK_CAP, EXPORT_CAP, outcomeOf } from "../bulk.ts";
 import { Cell } from "../fields.tsx";
 import { useData } from "../data.tsx";
 import { readPref, writePref } from "../favorites.ts";
-import { download, formatDate, instantText, isEmpty, optionLabel, plainText } from "../format.ts";
+import {
+  decimalText,
+  download,
+  formatDate,
+  instantText,
+  isEmpty,
+  isMasked,
+  optionLabel,
+  plainText,
+} from "../format.ts";
 import { dayInZone } from "../instants.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "../exportCsv.ts";
 import { fieldTitle, fieldTitleByName } from "../labels.ts";
@@ -29,6 +38,8 @@ import {
   displayOf,
   listColumns,
   stateFieldOf,
+  subtitleOf,
+  templateFields,
   titleOf,
   toneClassOf,
   type PresentCtx,
@@ -138,6 +149,17 @@ export function ListView(p: ViewProps) {
   }, [model, fields, width, rows, custom, stateName, d.lang]);
   const mode = firstColumnMode(model, cols);
   const roles = useMemo(() => cardRoles(model, fields, rows), [model, fields, rows]);
+  // A package line under the title that names two records ("Shelf A1 → Shop floor") says more on a
+  // card than the first of them does.
+  const twoRecordLine = useMemo(
+    () =>
+      new Set(
+        templateFields(model.ui?.subtitle ?? "").filter(
+          (n) => model.fields.find((f) => f.name === n)?.kind === "ref",
+        ),
+      ).size > 1,
+    [model],
+  );
   const order = useMemo(() => listOrder(model, fields), [model, fields]);
   // Withheld from this person (the page leaves them out of `fields`): shown greyed among the columns.
   const withheld = useMemo(
@@ -283,11 +305,14 @@ export function ListView(p: ViewProps) {
   function cellText(f: FieldMeta, r: Row) {
     return plainText(f, r[f.name], d.refText, f.kind === "money" ? currencyFor(r) : undefined);
   }
-  /** A value as a person reads it on a card: minutes as "1 h 30", metres as km. */
+  /** A value as a person reads it on a card: minutes as "1 h 30", metres as km, 1,250 grouped. */
   function readText(f: FieldMeta, r: Row) {
-    const shown =
-      f.kind === "number" || f.kind === "decimal" ? shownNumber(displayOf(f), r[f.name]) : null;
-    return shown ?? cellText(f, r);
+    const v = r[f.name];
+    if ((f.kind !== "number" && f.kind !== "decimal") || isEmpty(v) || isMasked(v))
+      return cellText(f, r);
+    return (
+      shownNumber(displayOf(f), v) ?? (f.kind === "number" ? fmt.integer(v) : decimalText(v, f))
+    );
   }
   /** A value as a phone card's second line reads it: dates in the region's words, refs by name. */
   function shortText(f: FieldMeta, r: Row): string {
@@ -1014,6 +1039,7 @@ export function ListView(p: ViewProps) {
                         row={it.row}
                         roles={roles}
                         title={firstCell(it.row, roles.title, true)}
+                        route={twoRecordLine ? subtitleOf(model, it.row, ctx) : ""}
                         text={(f) => shortText(f, it.row)}
                         money={(f) =>
                           f.kind === "money"
@@ -1267,6 +1293,8 @@ function PhoneCard(p: {
   row: Row;
   roles: CardRoles;
   title: ReactNode;
+  /** The package's line of two records, shown in place of the first of them. */
+  route: string;
   text: (f: FieldMeta) => string;
   money: (f: FieldMeta) => string;
   today: string;
@@ -1282,6 +1310,22 @@ function PhoneCard(p: {
     roles.namedMoney && f.kind === "money" ? `${fieldTitle(f)} ${text}` : text;
   const amount =
     roles.money && !isEmpty(row[roles.money.name]) ? named(roles.money, p.money(roles.money)) : "";
+  // In the second line a bare number says which it is: "Reorder level 50".
+  const inLine = (f: FieldMeta) =>
+    (f.kind === "number" || f.kind === "decimal") && !shownNumber(displayOf(f), row[f.name])
+      ? `${fieldTitle(f)} ${p.text(f)}`
+      : named(f, p.text(f));
+  const parts = meta.map((f) => ({
+    key: f.name,
+    node: <Due level={dueLevel(p.model, f, row, p.today)}>{inLine(f)}</Due>,
+  }));
+  if (p.route) {
+    const at = meta.findIndex((f) => f.kind === "ref");
+    parts.splice(at < 0 ? parts.length : at, at < 0 ? 0 : 1, {
+      key: "route",
+      node: <span>{p.route}</span>,
+    });
+  }
   return (
     <div className="lc">
       <div className="lc-top">
@@ -1292,13 +1336,13 @@ function PhoneCard(p: {
           </UiBadge>
         )}
       </div>
-      {(meta.length > 0 || amount) && (
+      {(parts.length > 0 || amount) && (
         <div className="lc-sub">
           <span className="lc-meta">
-            {meta.map((f, i) => (
-              <span key={f.name}>
+            {parts.map((part, i) => (
+              <span key={part.key}>
                 {i > 0 && <span aria-hidden="true"> · </span>}
-                <Due level={dueLevel(p.model, f, row, p.today)}>{named(f, p.text(f))}</Due>
+                {part.node}
               </span>
             ))}
           </span>

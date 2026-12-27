@@ -84,7 +84,7 @@ let container: HTMLDivElement;
 let root: Root;
 let onOpen: ReturnType<typeof vi.fn>;
 
-async function mount(over: Partial<ViewProps> = {}, m: ModelMeta = model) {
+async function mount(over: Partial<ViewProps> = {}, m: ModelMeta = model, mods = modules) {
   const props: ViewProps = {
     model: m,
     title: "Deal",
@@ -111,7 +111,7 @@ async function mount(over: Partial<ViewProps> = {}, m: ModelMeta = model) {
     root.render(
       <DataProvider
         token="t"
-        modules={modules}
+        modules={mods}
         apps={[]}
         notify={() => {}}
         confirm={async () => true}
@@ -362,5 +362,68 @@ describe("Set... on the ticked records", () => {
     await mount({}, todo);
     await click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
     expect(container.querySelector(".bulkbar")!.textContent).toContain("Set…");
+  });
+});
+
+describe("a card on a phone", () => {
+  beforeEach(() =>
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      addEventListener() {},
+      removeEventListener() {},
+    })),
+  );
+  const cards = () => [...container.querySelectorAll(".lc-meta")].map((e) => e.textContent);
+
+  it("says which number is which and groups its digits", async () => {
+    const stock: ModelMeta = {
+      ...model,
+      fields: [field("title", { required: true }), field("reorder_level", { kind: "number" })],
+    };
+    await mount({ rows: [{ id: "s1", title: "Bolt", reorder_level: 1250 }] }, stock);
+    expect(cards()).toEqual(["Reorder level 1,250"]);
+  });
+
+  it("says both places a stock move goes between, as the package writes it", async () => {
+    const location: ModelMeta = { ...party, name: "inventory_location" };
+    const move: ModelMeta = {
+      ...model,
+      name: "inventory_move",
+      fields: [
+        field("reference"),
+        field("from_location_id", { kind: "ref", to: "inventory_location" }),
+        field("to_location_id", { kind: "ref", to: "inventory_location" }),
+      ],
+      ui: {
+        title: "{reference}",
+        list: ["reference", "from_location_id", "to_location_id"],
+        subtitle:
+          "{from_location_id} → {to_location_id} | → {to_location_id} | {from_location_id} →",
+      },
+    };
+    const places = [
+      { id: "a", name: "Shelf A1" },
+      { id: "s", name: "Shop floor" },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(JSON.stringify({ value: { rows: places, total: places.length } })),
+      ),
+    );
+    await mount(
+      {
+        rows: [
+          { id: "m1", reference: "MV-1", from_location_id: "a", to_location_id: "s" },
+          { id: "m2", reference: "MV-2", to_location_id: "a" },
+          { id: "m3", reference: "MV-3", from_location_id: "s" },
+        ],
+      },
+      move,
+      [{ id: "inventory", name: "Inventory", models: [move, location] }],
+    );
+    await vi.waitFor(() =>
+      expect(cards()).toEqual(["Shelf A1 → Shop floor", "→ Shelf A1", "Shop floor →"]),
+    );
   });
 });
