@@ -9,7 +9,7 @@ import { aggregate, call, updateSettings, type Settings } from "./api.ts";
 import { loadBrand } from "./identity.ts";
 import { modulesHref } from "./modules/route.ts";
 import { href } from "./route.ts";
-import { autonomyGet } from "./ai/aiApi.ts";
+import { aiStatus, autonomyGet } from "./ai/aiApi.ts";
 
 /** What the settings keep of the setup (the settings document accepts any key). */
 type Setup = { dismissed?: boolean; done?: string[] };
@@ -62,13 +62,18 @@ export function SetupCard({
       hasContacts ? countOf(token, "party") : Promise.resolve(null),
       autonomyGet(token),
       loadBrand(token),
-    ]).then(([people, contacts, auto, brand]) => {
+      aiStatus(token),
+    ]).then(([people, contacts, auto, brand, assistant]) => {
       if (live)
         setCounts({
           people,
           contacts,
           brand: brand ? brand.set : !!pageBrand(),
-          ai: auto.ok ? auto.value?.stored === true : null,
+          // Without a model the assistant does nothing: the step waits until it has one.
+          ai:
+            auto.ok && !(assistant.ok && assistant.value.configured === false)
+              ? auto.value?.stored === true
+              : null,
         });
     });
     return () => {

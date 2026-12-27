@@ -43,6 +43,8 @@ let slowRead: boolean;
 let hangs: number;
 /** What `instance_brand.get` answers: whether a brand exists. */
 let brandSet: boolean;
+/** What `ai.status` answers for `configured`. */
+let aiConfigured: boolean;
 
 /** What a server that hangs gives: nothing, until the caller gives up. */
 const never = (init?: RequestInit) =>
@@ -74,6 +76,7 @@ beforeEach(async () => {
   slowRead = false;
   hangs = 0;
   brandSet = false;
+  aiConfigured = true;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -106,7 +109,7 @@ beforeEach(async () => {
             value: {
               enabled: true,
               switched_on: true,
-              configured: true,
+              configured: aiConfigured,
               autonomy: 0,
               model: "model-a",
               models: ["model-a", "model-b"],
@@ -114,6 +117,8 @@ beforeEach(async () => {
           });
         case "ai.autonomy_set":
           return json(200, { value: {} });
+        case "ai.autonomy_get":
+          return json(200, { value: { level: 2, stored: false } });
         default:
           return json(404, {});
       }
@@ -647,7 +652,8 @@ describe("the set-up card", () => {
   const step = (title: string) => {
     const li = [...document.querySelectorAll(".setup-steps li")].find((x) =>
       x.textContent?.includes(title),
-    )!;
+    );
+    if (!li) return undefined;
     return {
       done: li.classList.contains("is-done"),
       href: li.querySelector("a")?.getAttribute("href"),
@@ -659,22 +665,32 @@ describe("the set-up card", () => {
   it("ticks 'Choose your apps' for a hidden app, not for a reset or a renamed one", async () => {
     for (const apps of [{}, { names: { crm: "Customers" } }, { hidden: [] }]) {
       await withSettings({ apps } as Settings);
-      expect(step("Choose your apps").done, JSON.stringify(apps)).toBe(false);
+      expect(step("Choose your apps")?.done, JSON.stringify(apps)).toBe(false);
       act(() => root.unmount());
       root = createRoot(container);
     }
     await withSettings({ apps: { hidden: ["crm"] } } as Settings);
-    expect(step("Choose your apps").done).toBe(true);
+    expect(step("Choose your apps")?.done).toBe(true);
   });
 
   it("ticks 'Name and logo' from the brand the server holds now", async () => {
     await withSettings({});
-    expect(step("Name and logo").done).toBe(false);
+    expect(step("Name and logo")?.done).toBe(false);
     act(() => root.unmount());
     root = createRoot(container);
     brandSet = true;
     await withSettings({});
-    expect(step("Name and logo").done).toBe(true);
+    expect(step("Name and logo")?.done).toBe(true);
+  });
+
+  it("has the AI step only once the assistant has a model", async () => {
+    await withSettings({});
+    expect(step("Choose how much the agent does")).toBeTruthy();
+    act(() => root.unmount());
+    root = createRoot(container);
+    aiConfigured = false;
+    await withSettings({});
+    expect(step("Choose how much the agent does")).toBeUndefined();
   });
 
   it("keeps a link on a finished step", async () => {
