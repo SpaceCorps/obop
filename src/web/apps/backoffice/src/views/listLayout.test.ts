@@ -9,6 +9,7 @@ import {
   cardMeta,
   cardRoles,
   chooseColumns,
+  measureColumn,
   droppable,
   dueLevel,
   columnWidth,
@@ -242,7 +243,7 @@ describe("the widths of the columns", () => {
       f("working_days", "number"),
       f("state", "select", { options: ["draft", "requested", "approved", "refused"], ...states }),
     ];
-    const l = fitColumns(leave, 560, head, "state", leave[1]);
+    const l = fitColumns(leave, 560, head, "state", [leave[1]!]);
     expect(l.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
     // The title gets what the number and the badge do not need.
     expect(l.widths[0]).toBeGreaterThanOrEqual(240);
@@ -256,9 +257,49 @@ describe("the widths of the columns", () => {
         ...states,
       }),
     ];
-    const t = fitColumns(trips, 560, head, "state", trips[1]);
+    const t = fitColumns(trips, 560, head, "state", [trips[1]!]);
     expect(names(t.cols)).toEqual(["driver", "distance_m", "state"]);
     expect(t.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
+  });
+});
+
+describe("amounts that stay as the width shrinks", () => {
+  const head = (x: FieldMeta) => x.name;
+  const money = (n: string) => f(n, "money");
+  // The journal items list, in the order of packages/accounting.toml.
+  const items = model(
+    "accounting_move_line",
+    [
+      f("move_id", "ref", { to: "accounting_move" }),
+      f("account_id", "ref", { to: "accounting_account" }),
+      f("label", "text"),
+      f("partner_id", "ref", { to: "party" }),
+      money("debit"),
+      money("credit"),
+      f("due_on", "date"),
+    ],
+    {
+      ui: {
+        list: ["move_id", "account_id", "label", "partner_id", "debit", "credit", "due_on"],
+      },
+    },
+  );
+
+  it("are debit and credit together: a laptop shows both, and the contact goes first", () => {
+    const ranked = chooseColumns(items, items.fields, 100_000, [], null);
+    // 1018 px: what the list has at a window 1280 wide.
+    const { cols } = fitColumns(ranked, 1018, head, undefined, measureColumn(items, ranked));
+    expect(names(cols)).toEqual(["move_id", "account_id", "label", "debit", "credit"]);
+  });
+
+  it("are the card_sum amount when the package names one", () => {
+    const vat = model(
+      "vat_report",
+      [f("name", "text"), money("output_vat"), money("input_vat"), money("vat_to_pay")],
+      { ui: { card_sum: "vat_to_pay" } },
+    );
+    const kept = measureColumn(vat, vat.fields);
+    expect(names(trimColumns(vat.fields, 99, undefined, kept))).toEqual(["name", "vat_to_pay"]);
   });
 });
 

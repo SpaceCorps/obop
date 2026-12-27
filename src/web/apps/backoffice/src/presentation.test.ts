@@ -276,6 +276,19 @@ describe("listColumns", () => {
     const m = { ...ticket, ui: { list: ["number", "subject"] } };
     expect(listColumns(m, 1440).map((x) => x.name)).toEqual(["number", "subject", "state"]);
   });
+  it("keeps debit with credit, else the card_sum amount, else the first", () => {
+    const money = (n: string) => f(n, "money");
+    const lines = model("journal_line", [f("label", "text"), money("debit"), money("credit")]);
+    expect(listColumns(lines, 100).map((x) => x.name)).toEqual(["label", "debit", "credit"]);
+    const vat = model(
+      "vat_report",
+      [f("name", "text"), money("output_vat"), money("input_vat"), money("vat_to_pay")],
+      { ui: { card_sum: "vat_to_pay" } },
+    );
+    expect(listColumns(vat, 100).map((x) => x.name)).toEqual(["name", "vat_to_pay"]);
+    const { ui: _, ...plain } = vat;
+    expect(listColumns(plain, 100).map((x) => x.name)).toEqual(["name", "output_vat"]);
+  });
 });
 
 describe("cardLayout", () => {

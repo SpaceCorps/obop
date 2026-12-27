@@ -7,6 +7,7 @@ import type { FieldMeta, ModelMeta, Row, ServerOrder } from "../api.ts";
 import { isEmpty, optionLabel } from "../format.ts";
 import {
   defaultOrder,
+  keptMoney,
   listColumns,
   stateFieldOf,
   summable,
@@ -97,7 +98,8 @@ export function cardRoles(model: ModelMeta, fields: FieldMeta[], rows: readonly 
   const rest = ranked.filter((f) => f !== state && !titleNames.has(f.name));
   const moneys = rest.filter((f) => f.kind === "money");
   // Without an amount, the number the record is about (hours, km, days) takes the amount's place.
-  const money = moneys.find((f) => summable(f, model)) ?? moneys[0] ?? measureColumn(model, rest);
+  const money =
+    moneys.find((f) => summable(f, model)) ?? moneys[0] ?? measureColumn(model, rest)[0];
   const number = fields.find((f) => f.sequence && !titleNames.has(f.name));
   const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
   const dates = [...rest.filter(isDueLike), ...rest.filter((f) => isDate(f) && !isDueLike(f))];
@@ -156,22 +158,19 @@ export function isMasterData(model: ModelMeta): boolean {
 }
 
 /**
- * The columns without the `n` lowest-ranked ones that may go: the first column, the first amount
- * and the status (last) always stay. ListView drops one more while the table is wider than its box,
- * since the widths presentation.ts estimates cannot know the words in the cells.
+ * The columns without the `n` lowest-ranked ones that may go: the first column, the kept ones
+ * (`measureColumn`; without them the first amount) and the status (last) always stay. ListView
+ * drops one more while the table is wider than its box, since the widths presentation.ts estimates
+ * cannot know the words in the cells.
  */
 export function trimColumns(
   cols: readonly FieldMeta[],
   n: number,
   state?: string,
-  measure?: FieldMeta,
+  kept?: readonly FieldMeta[],
 ): FieldMeta[] {
-  const keep = new Set<FieldMeta>();
+  const keep = new Set<FieldMeta>(kept ?? cols.filter((f) => f.kind === "money").slice(0, 1));
   if (cols[0]) keep.add(cols[0]);
-  const money = cols.find((f) => f.kind === "money");
-  if (money) keep.add(money);
-  // The number a list is about when it has no amount: hours, km, days.
-  if (measure && cols.includes(measure)) keep.add(measure);
   const last = cols.at(-1);
   if (last && last.name === state) keep.add(last);
   const out = [...cols];
@@ -184,20 +183,25 @@ export function trimColumns(
 }
 
 /** How many columns `trimColumns` may still take away. */
-export const droppable = (cols: readonly FieldMeta[], state?: string, measure?: FieldMeta) =>
-  cols.length - trimColumns(cols, cols.length, state, measure).length;
+export const droppable = (
+  cols: readonly FieldMeta[],
+  state?: string,
+  kept?: readonly FieldMeta[],
+) => cols.length - trimColumns(cols, cols.length, state, kept).length;
 
 /**
- * The first summed number of the columns (`ui.aggregate = "sum"`, a duration, km, a quantity),
- * kept like the first amount when the width shrinks; none when an amount is among the columns.
+ * The columns that stay like the title when the width shrinks: the amounts (`keptMoney`), else the
+ * first summed number (`ui.aggregate = "sum"`, a duration, km, a quantity): the number a list is
+ * about when it has no amount.
  */
-export function measureColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta | undefined {
-  if (cols.some((f) => f.kind === "money")) return undefined;
+export function measureColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta[] {
+  const money = keptMoney(model, cols);
+  if (money.length) return money;
   const sum = model.ui?.card_sum;
-  return (
+  const measure =
     cols.find((f) => f.name === sum && (f.kind === "number" || f.kind === "decimal")) ??
-    cols.find((f) => (f.kind === "number" || f.kind === "decimal") && listSummable(f, model))
-  );
+    cols.find((f) => (f.kind === "number" || f.kind === "decimal") && listSummable(f, model));
+  return measure ? [measure] : [];
 }
 
 /** A column whose values are words of any length (a name, a subject, a ref): it takes the slack. */
@@ -256,7 +260,7 @@ const TITLE_FLOOR = 160;
 
 /**
  * The columns that fit `width` pixels and their widths: the lowest-ranked go first (trimColumns),
- * until the rest fit or only the title, the first amount and the status are left. What is left
+ * until the rest fit or only the title, the kept columns (`measureColumn`) and the status are left. What is left
  * over is shared out, so the widths fill `width` exactly (an infinite width shares nothing).
  */
 export function fitColumns(
@@ -264,14 +268,14 @@ export function fitColumns(
   width: number,
   head: (f: FieldMeta) => string,
   state?: string,
-  measure?: FieldMeta,
+  kept?: readonly FieldMeta[],
 ): { cols: FieldMeta[]; widths: number[] } {
   const widthsOf = (cs: readonly FieldMeta[]) => cs.map((f, i) => columnWidth(f, head(f), i === 0));
   let cols = [...ranked];
   let widths = widthsOf(cols);
   const total = () => widths.reduce((a, b) => a + b, SELECT_WIDTH);
-  while (total() > width && droppable(cols, state, measure) > 0) {
-    cols = trimColumns(cols, 1, state, measure);
+  while (total() > width && droppable(cols, state, kept) > 0) {
+    cols = trimColumns(cols, 1, state, kept);
     widths = widthsOf(cols);
   }
   // Still too wide with only the title, the amount and the status left (a record panel beside the

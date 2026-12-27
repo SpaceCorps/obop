@@ -159,8 +159,8 @@ describe("list columns", () => {
     const minutes = f("minutes", { kind: "number", ui: { display: "duration_minutes" } });
     const cols = [f("day", { kind: "date" }), f("task"), f("worker"), minutes];
     const m = model(cols);
-    expect(measureColumn(m, cols)).toBe(minutes);
-    expect(trimColumns(cols, 3, undefined, minutes)).toContain(minutes);
+    expect(measureColumn(m, cols)).toEqual([minutes]);
+    expect(trimColumns(cols, 3, undefined, [minutes])).toContain(minutes);
   });
 });
 
