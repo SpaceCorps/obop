@@ -5,7 +5,6 @@ import { fromZonedInput } from "../instants.ts";
 import { matches, PHONE_QUERY, useMedia } from "../media.ts";
 import { useData } from "../data.tsx";
 import { isoDate, optionLabel } from "../format.ts";
-import { openStates } from "../filters.ts";
 import { fieldTitle } from "../labels.ts";
 import { fillTemplate, toneClassOf, toneOf } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
@@ -20,6 +19,7 @@ import {
   eventOf,
   clockOf,
   isGone,
+  isOver,
   movable,
   movePatch,
   newOnDay,
@@ -190,12 +190,8 @@ export function CalendarView(p: ViewProps) {
   // The package's line under a title ("Bay 2 · Jonas Weber"): who comes and where.
   const second = (e: CalEvent) =>
     model.ui?.subtitle ? (fillTemplate(model, e.row, model.ui.subtitle, ctx) ?? "") : "";
-  // A record whose state has no step left (held, done) is dimmed.
-  const open = openStates(model);
-  const over = (e: CalEvent) => {
-    const v = open ? e.row[open.field.name] : undefined;
-    return !!v && !open!.states.includes(String(v));
-  };
+  // A record that is over (held, done, not happening) is dimmed.
+  const over = (e: CalEvent) => isOver(model, e.row);
 
   // A colour field without options of its own (a resource, a person) gives each value in view a
   // tint in turn, so that neighbours differ; a state keeps its tone. The legend names them.

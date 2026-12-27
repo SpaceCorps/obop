@@ -7,9 +7,10 @@
  */
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import { isEmpty } from "../format.ts";
-import { displayOf, stateFieldOf } from "../presentation.ts";
+import { displayOf, stateFieldOf, toneOf } from "../presentation.ts";
 import { fromZonedInput, toZonedInput } from "../instants.ts";
 import { rangeEndOf } from "./board.ts";
+import { isSettled } from "./listLayout.ts";
 
 /** The fields that place a record on the calendar. */
 export type CalSpec = {
@@ -218,6 +219,44 @@ const GONE = new Set([
 export function isGone(model: ModelMeta, row: Row): boolean {
   const s = stateFieldOf(model);
   return !!s && GONE.has(String(row[s.name] ?? "").toLowerCase());
+}
+
+/**
+ * Ok states that say the work is done. Not those that say a booking stands (approved, confirmed,
+ * active, published), although no step may lead out of them either.
+ */
+const FINISHED = new Set([
+  "closed",
+  "completed",
+  "delivered",
+  "done",
+  "filed",
+  "handled",
+  "held",
+  "paid",
+  "played",
+  "reached",
+  "received",
+  "reconciled",
+  "recorded",
+  "signed",
+]);
+
+/**
+ * Whether a record is over (finished, or it will not happen), so that the calendar draws it
+ * quieter. Read from its status alone, never from the steps a person may take: everyone sees alike.
+ */
+export function isOver(model: ModelMeta, row: Row): boolean {
+  const state = stateFieldOf(model);
+  if (!state) return false;
+  const s = String(row[state.name] ?? "");
+  const tone = toneOf(state, s, model);
+  return (
+    tone === "bad" ||
+    isGone(model, row) ||
+    isSettled(state, s) ||
+    (tone === "ok" && FINISHED.has(s))
+  );
 }
 
 /** "09:30" from minutes after midnight. */

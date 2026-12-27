@@ -212,6 +212,27 @@ describe("an appointment in the week", () => {
     expect(container.querySelector(".cal-gone")!.textContent).toContain("(1)");
   });
 
+  it("dims by the status alone, whatever steps the person may take", async () => {
+    const leave: ModelMeta = {
+      ...appointment,
+      fields: appointment.fields.map((f) =>
+        f.name === "state"
+          ? { ...f, options: ["requested", "approved", "done"], ui: { tones: { approved: "ok" } } }
+          : f,
+      ),
+      // This person may take no step at all.
+      actions: [],
+    };
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    await mount(
+      leave,
+      [booked("a", 540, "b3", "approved"), booked("b", 660, "b2", "done")],
+      [resource],
+    );
+    await vi.waitFor(() => expect(block("b").classList.contains("done")).toBe(true));
+    expect(block("a").classList.contains("done")).toBe(false);
+  });
+
   it("colours the resources in turn and names the colours", async () => {
     await appointments();
     await vi.waitFor(() =>
