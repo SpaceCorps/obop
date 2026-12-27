@@ -73,6 +73,8 @@ type Props = {
   title: string;
   onClose: () => void;
   onSaved: (id: string) => void;
+  /** Why the server refused what this new form was made from; the form says it from the start. */
+  startError?: string;
   /** Called instead of `onSaved` when the save came from "Add a line": the panel is to stay. */
   onKept?: (id: string) => void;
   /** The ids of the list the record was opened from, in its order, for the pager. */
@@ -127,6 +129,7 @@ export function RecordPanel({
   onClose,
   onSaved,
   onKept,
+  startError,
   siblings,
   onOpen,
   full = false,
@@ -400,19 +403,29 @@ export function RecordPanel({
   }, [onClose, creating]);
 
   function failure(message: string) {
+    d.notify(serverMessage(message), "error");
+    showRefusal(message);
+  }
+  // What refused the one-click create that opened this form (U087), said in the form.
+  useEffect(() => {
+    if (startError) showRefusal(startError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** A refusal of the server's: at the field it names, else above the form. */
+  function showRefusal(message: string) {
     const prefix = `${model.name}.`;
     const f = message.startsWith(prefix)
       ? fields.find((x) => message.startsWith(`${prefix}${x.name} `))
       : undefined;
     // The server's English is matched first, then shown in the person's language (when drawn).
-    d.notify(serverMessage(message), "error");
     if (f) {
       setRefused((e) => ({ ...e, [f.name]: message }));
       setAttempt((n) => n + 1);
     } else {
       setError({ raw: message });
       // The error banner is at the top of the panel; scroll there so the person sees it.
-      panel.current?.scrollTo({ top: 0, behavior: "smooth" });
+      panel.current?.scrollTo?.({ top: 0, behavior: "smooth" });
     }
   }
 

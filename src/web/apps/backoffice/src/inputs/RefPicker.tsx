@@ -31,9 +31,10 @@ import {
 import { notifySent } from "../approvals/sent.ts";
 import { labelField, useData, useRows } from "../data.tsx";
 import { toEdit, type Edit } from "../edit.ts";
-import { visibleFields } from "../format.ts";
+import { isEmpty, visibleFields } from "../format.ts";
 import { fieldTitle, modelTitle } from "../labels.ts";
 import { foreignCurrency } from "../lines.ts";
+import { isGoverned } from "../workflow.ts";
 import { useRecord } from "../useServer.ts";
 import {
   newDefaults,
@@ -174,6 +175,8 @@ export function RefPicker(p: RefPickerProps) {
   const [making, setMaking] = useState(false);
   // The record the dialog saved and stays open on, as a line is added to it next (U163).
   const [saved, setSaved] = useState("");
+  // Why the server refused the one-click create: the full form says it (U087).
+  const [refusedWith, setRefusedWith] = useState<string | undefined>(undefined);
   // ArrowDown stops once at the last record, so one press too many does not land on "Create".
   const held = useRef(false);
   const listId = useId();
@@ -200,7 +203,9 @@ export function RefPicker(p: RefPickerProps) {
   );
   const savedRow = useRecord(to, saved, rows);
   useEffect(() => {
-    if (!stacked) setSaved("");
+    if (stacked) return;
+    setSaved("");
+    setRefusedWith(undefined);
   }, [stacked]);
   const rowById = (id: string): Row | undefined =>
     rows.find((r) => r.id === id) ??
@@ -443,6 +448,28 @@ export function RefPicker(p: RefPickerProps) {
   }
 
   /**
+   * Whether the new record needs a value that neither the typed name nor the form gives: then the
+   * full form asks for it, and nothing is sent first (U087, U181).
+   */
+  function needsMore(start: Record<string, unknown>): boolean {
+    return target!.fields.some(
+      (f) =>
+        f.required &&
+        f.name !== viaRef?.field &&
+        f.kind !== "bool" &&
+        f.default === undefined &&
+        isEmpty(start[f.name]) &&
+        !f.computed &&
+        !f.sequence &&
+        !f.readonly &&
+        !f.ui?.hidden &&
+        !isGoverned(target!, f) &&
+        // The server fills it from a record the form has set already.
+        !(f.fill_from && !isEmpty(start[f.fill_from.split(".")[0]!])),
+    );
+  }
+
+  /**
    * The record a ref-named model points at: the one of that name (case and repeated spaces do not
    * count), else a new one. Null when a person must choose: several records have that name, or
    * the search failed; the full form then opens.
@@ -542,8 +569,9 @@ export function RefPicker(p: RefPickerProps) {
 
   async function quickCreate(text: string) {
     if ((!labelName && !viaRef) || making) return;
-    setMaking(true);
     const start = startValues(text);
+    if (needsMore(start)) return openStacked(text);
+    setMaking(true);
     let name = text;
     if (viaRef) {
       const ref = await refFor(text);
@@ -573,8 +601,8 @@ export function RefPicker(p: RefPickerProps) {
       notifySent(d.notify, r.planId);
       close();
     } else {
-      // Something else is required: the full form takes it from here.
-      d.notify(serverMessage(r.message), "error");
+      // The server refused: the full form takes it from here and says why.
+      setRefusedWith(r.message);
       setStacked(start);
       setOpen(false);
     }
@@ -785,6 +813,7 @@ export function RefPicker(p: RefPickerProps) {
                 defaults={stacked}
                 withheld={[]}
                 title={targetTitle}
+                startError={saved ? undefined : refusedWith}
                 onKept={(id) => {
                   pick(id);
                   setSaved(id);

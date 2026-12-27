@@ -89,6 +89,12 @@ beforeEach(async () => {
       const command = /\/api\/([\w/]+)/.exec(String(url))![1]!;
       const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
       if (!command.endsWith("/search")) sent.push({ command, body });
+      // A record called "Refused" breaks a rule of the server's.
+      if (command.endsWith("/create") && body.name === "Refused")
+        return new Response(
+          JSON.stringify({ error: "A device category needs an asset threshold" }),
+          { status: 400 },
+        );
       return new Response(JSON.stringify({ value: answer(command, body) }));
     }),
   );
@@ -367,5 +373,63 @@ describe("a line added in the dialog of a record made from a picker", () => {
     expect(dialog()?.querySelector('[data-line="new-1"]')).not.toBeNull();
     expect(sent.filter((s) => s.command === "bom/create")).toHaveLength(1);
     // The dialog's form is loaded lazily, which is slow on a busy machine.
+  }, 60_000);
+});
+
+describe("Create when the name is not enough", () => {
+  const resource = model("resource", [
+    field("name", { required: true }),
+    field("kind", { kind: "select", required: true, options: ["room", "tool"] }),
+  ]);
+  const category = model("category", [field("name", { required: true })]);
+  const booking = model("booking", [
+    field("resource_id", { kind: "ref", to: "resource" }),
+    field("category_id", { kind: "ref", to: "category" }),
+  ]);
+
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 300 && !done(); i++)
+      await act(async () => {
+        await new Promise((next) => setTimeout(next, 20));
+      });
+  };
+  const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+
+  async function pickerOf(f: FieldMeta) {
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={[{ id: "make", name: "Make", models: [resource, category, booking] }]}
+          apps={[]}
+          notify={(text) => notified.push(text)}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <RefPicker field={f} value="" onChange={() => {}} />
+        </DataProvider>,
+      );
+    });
+    await settle();
+    await focus();
+  }
+
+  it("opens the form at once, sending nothing, when something else is required", async () => {
+    await pickerOf(booking.fields[0]!);
+    await type("Bay 98");
+    await click("Create “Bay 98”");
+    await until(() => !!dialog()?.querySelector("form"));
+    expect(dialog()?.querySelector<HTMLInputElement>("#f-resource-name")?.value).toBe("Bay 98");
+    expect(creates()).toEqual([]);
+    expect(notified).toEqual([]);
+  }, 60_000);
+
+  it("says in the form why the server refused it, not in a passing message", async () => {
+    await pickerOf(booking.fields[1]!);
+    await type("Refused");
+    await click("Create “Refused”");
+    await until(() => !!dialog()?.textContent?.includes("asset threshold"));
+    expect(dialog()?.textContent).toContain("A device category needs an asset threshold");
+    expect(notified).toEqual([]);
   }, 60_000);
 });
