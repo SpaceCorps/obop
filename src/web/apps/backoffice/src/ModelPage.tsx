@@ -33,7 +33,7 @@ import { indexModels } from "./presentation.ts";
 import { isFull, type Go, type Route } from "./route.ts";
 import { isWithheldError, onServer, toServer } from "./serverQuery.ts";
 import { EmptyState, Skeleton } from "./ui.tsx";
-import { useRecord, useServerRows } from "./useServer.ts";
+import { useAskAgainAfterClose, useRecord, useServerRows } from "./useServer.ts";
 import { dateFields } from "./views/CalendarView.tsx";
 import { hasGallery } from "./views/GalleryView.tsx";
 import { kanbanField } from "./views/KanbanView.tsx";
@@ -397,6 +397,7 @@ export function ModelPage({
   const found = useRecord(model.name, route.id, serverMode || aggMode ? srv.rows : rows);
   const selected = route.id === "new" ? "new" : found;
   useMissingRecord(found, route.id, () => put({ id: "", full: "" }, true));
+  useAskAgainAfterClose(model.name, route.id);
 
   const governed = useMemo(() => governedNames(model), [model]);
   const update: ViewProps["update"] = async (id, patch) => {

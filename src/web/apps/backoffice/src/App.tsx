@@ -1,4 +1,13 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 import { describeFor, setInstanceDefaults, t, tx, useI18n, type ToastAction } from "@obop/ui";
 import {
   call,
@@ -53,7 +62,16 @@ import {
   setProductDocsHidden,
   useProductDocsVisible,
 } from "./productDocs.ts";
-import { OVERVIEW, href, isOverview, nav, overviewHref, useRoute, type Route } from "./route.ts";
+import {
+  OVERVIEW,
+  href,
+  isOverview,
+  nav,
+  overviewHref,
+  sameRoute,
+  useRoute,
+  type Route,
+} from "./route.ts";
 import { EnrolmentGate } from "./Security.tsx";
 import { PasswordGate } from "./SecurityAccount.tsx";
 import "./registrations.ts";
@@ -505,7 +523,8 @@ export function App() {
         />
         <div className="workspace">
           {menuApp && (
-            <nav
+            <SideNav
+              model={model?.name}
               id="app-menu"
               className={`sidebar${menu ? " open" : ""}`}
               aria-label={t("{app} menu", { app: menuApp.name })}
@@ -533,7 +552,7 @@ export function App() {
                   ))}
                 </>
               )}
-            </nav>
+            </SideNav>
           )}
           <ErrorBoundary scope="page" resetKey={`${route.app}/${route.model}/${route.tab}`}>
             <Suspense fallback={<RouteSkeleton />}>
@@ -613,6 +632,21 @@ export function App() {
         <ToastRegion items={toasts} onDismiss={dismiss} />
       </div>
     </DataProvider>
+  );
+}
+
+/** The sidebar. A click on the link of the page already shown fires no hashchange, so it asks again. */
+export function SideNav({ model, onClick, ...props }: ComponentProps<"nav"> & { model?: string }) {
+  const d = useData();
+  return (
+    <nav
+      {...props}
+      onClick={(e) => {
+        const link = (e.target as Element).closest("a")?.getAttribute("href");
+        if (link && sameRoute(link, location.hash)) d.askAgain(model);
+        onClick?.(e);
+      }}
+    />
   );
 }
 
