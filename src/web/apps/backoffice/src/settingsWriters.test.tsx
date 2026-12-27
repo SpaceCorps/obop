@@ -41,6 +41,8 @@ let writeFails: number | null;
 let slowRead: boolean;
 /** So many calls are taken and never answered: only the caller can end them. */
 let hangs: number;
+/** What `instance_brand.get` answers: whether a brand exists. */
+let brandSet: boolean;
 
 /** What a server that hangs gives: nothing, until the caller gives up. */
 const never = (init?: RequestInit) =>
@@ -71,6 +73,7 @@ beforeEach(async () => {
   writeFails = null;
   slowRead = false;
   hangs = 0;
+  brandSet = false;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -93,6 +96,8 @@ beforeEach(async () => {
           if (writeFails) return json(writeFails, { error: "refused" });
           stored = String(body.value);
           return json(200, { value: { id: "instance", value: stored } });
+        case "instance_brand.get":
+          return json(200, { value: { name: brandSet ? "Tidewerk" : "", set: brandSet } });
         case "user_account.list":
           return json(200, { value: [] });
         case "ai.status":
@@ -637,6 +642,49 @@ describe("the set-up card", () => {
         notify={notify}
       />,
     );
+
+  /** Whether the step of this title is ticked off, and the address it links to. */
+  const step = (title: string) => {
+    const li = [...document.querySelectorAll(".setup-steps li")].find((x) =>
+      x.textContent?.includes(title),
+    )!;
+    return {
+      done: li.classList.contains("is-done"),
+      href: li.querySelector("a")?.getAttribute("href"),
+    };
+  };
+  const withSettings = (settings: Settings) =>
+    mount(<SetupCard token="tok" settings={settings} onSettings={none} hasContacts={false} />);
+
+  it("ticks 'Choose your apps' for a hidden app, not for a reset or a renamed one", async () => {
+    for (const apps of [{}, { names: { crm: "Customers" } }, { hidden: [] }]) {
+      await withSettings({ apps } as Settings);
+      expect(step("Choose your apps").done, JSON.stringify(apps)).toBe(false);
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+    await withSettings({ apps: { hidden: ["crm"] } } as Settings);
+    expect(step("Choose your apps").done).toBe(true);
+  });
+
+  it("ticks 'Name and logo' from the brand the server holds now", async () => {
+    await withSettings({});
+    expect(step("Name and logo").done).toBe(false);
+    act(() => root.unmount());
+    root = createRoot(container);
+    brandSet = true;
+    await withSettings({});
+    expect(step("Name and logo").done).toBe(true);
+  });
+
+  it("keeps a link on a finished step", async () => {
+    brandSet = true;
+    await withSettings({});
+    expect(step("Name and logo")).toEqual({
+      done: true,
+      href: "#/customize/identity?tab=identity",
+    });
+  });
 
   it("hides itself without touching the AI switches", async () => {
     const onSettings = vi.fn();
