@@ -130,10 +130,7 @@ describe("a record that is over", () => {
       }),
       f("due_on", "date"),
     ],
-    [
-      act("order", "state", "draft", "ordered"),
-      act("receive", "state", "ordered", "received"),
-    ],
+    [act("order", "state", "draft", "ordered"), act("receive", "state", "ordered", "received")],
   );
 
   it("is not counted as open or overdue by the sidebar, also in a neutral colour", () => {
