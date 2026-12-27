@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { setTime } from "./api.ts";
+import { momentText } from "./format.ts";
 import {
   dayInZone,
   fromZonedInput,
@@ -156,5 +158,22 @@ describe("instantShort", () => {
     expect(instantShort("", "UTC", "en-US")).toBeNull();
     expect(instantShort(undefined, "UTC", "en-US")).toBeNull();
     expect(instantShort("yesterday", "UTC", "en-US")).toBeNull();
+  });
+});
+
+describe("a moment in the instance's zone (U046)", () => {
+  afterEach(() => setTime(undefined));
+
+  it("is written in the zone of the instance, not of the browser", () => {
+    const at = Date.UTC(2026, 0, 15, 15, 44);
+    setTime("Asia/Tokyo");
+    expect(momentText(at)).toMatch(/Jan 16, 2026.*00:44/);
+    expect(momentText("2026-01-15T15:44:00Z")).toBe(momentText(at));
+    setTime("America/New_York");
+    expect(momentText(at)).toMatch(/Jan 15, 2026.*10:44/);
+  });
+
+  it("shows a dash for what is not a moment", () => {
+    expect(momentText("never")).toBe("—");
   });
 });

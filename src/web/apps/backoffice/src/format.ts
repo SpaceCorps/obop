@@ -126,6 +126,15 @@ export function instantShort(v: unknown): { text: string; full: string } | null 
   return shortInstant(v, getTime().zone, fmt.locale);
 }
 
+/**
+ * A moment as the generated pages write it, in the instance's zone and not the browser's (D72), from
+ * an ISO text or epoch milliseconds; a dash when it is neither.
+ */
+export function momentText(at: number | string): string {
+  const d = new Date(at);
+  return (Number.isNaN(d.getTime()) ? null : instantShort(d.toISOString())?.text) ?? "—";
+}
+
 export function formatDate(s: unknown): string {
   return fmt.date(s);
 }

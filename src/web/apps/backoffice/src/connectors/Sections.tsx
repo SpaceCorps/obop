@@ -20,10 +20,11 @@ import {
   type Provider,
   type Run,
 } from "./model.ts";
+import { momentText } from "../format.ts";
 
 const when = (iso: string) => {
   const ms = Date.parse(iso);
-  return Number.isNaN(ms) ? iso : fmt.dateTime(new Date(ms));
+  return Number.isNaN(ms) ? iso : momentText(ms);
 };
 
 type CheckItem = {

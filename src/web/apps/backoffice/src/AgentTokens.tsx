@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Button, Input, Notice, Table, fmt, t } from "@obop/ui";
+import { Button, Input, Notice, Table, t } from "@obop/ui";
 import { GroupPicker } from "./People.tsx";
 import { account, reason, type Notify } from "./SecurityAccount.tsx";
 import { copyText } from "./signLinks.ts";
+import { momentText } from "./format.ts";
 
 /* Customize > Security: the agent tokens of the person who is signed in. A token lets a program or
    an AI agent act for them with only the permission groups they pick. Everything goes through the
@@ -173,10 +174,10 @@ export function AgentTokensSection({ token, notify }: { token: string; notify: N
                   {row.scopes.join(", ")}
                 </td>
                 <td data-label={t("Created")}>
-                  {row.created_at ? fmt.dateTime(row.created_at * 1000) : ""}
+                  {row.created_at ? momentText(row.created_at * 1000) : ""}
                 </td>
                 <td data-label={t("Ends")}>
-                  {row.expires_at ? fmt.dateTime(row.expires_at * 1000) : t("Until revoked")}
+                  {row.expires_at ? momentText(row.expires_at * 1000) : t("Until revoked")}
                 </td>
                 <td className="cell-actions">
                   <Button
