@@ -3,7 +3,7 @@
 // is made from a typed name, and what becomes of a name that was typed but not picked.
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row, ServerFilter } from "../api.ts";
 import { DataProvider } from "../data.tsx";
@@ -313,6 +313,20 @@ describe("the price a pick fills into a record", () => {
   });
 });
 
+// The picker loads the dialog's form on first use. It is loaded here first, so that no test waits
+// for its modules to be compiled, which takes long on a busy machine.
+beforeAll(async () => {
+  await import("../RecordPanel.tsx");
+}, 120_000);
+
+/** Wait for the dialog and the server, by the clock and not by a count of turns. */
+const until = async (done: () => boolean) => {
+  for (const end = Date.now() + 20_000; !done() && Date.now() < end;)
+    await act(async () => {
+      await new Promise((next) => setTimeout(next, 20));
+    });
+};
+
 describe("a line added in the dialog of a record made from a picker", () => {
   const bom = model("bom", [field("name", { required: true })]);
   const bomLine = model("bom_line", [
@@ -322,13 +336,6 @@ describe("a line added in the dialog of a record made from a picker", () => {
   ]);
   const making = model("production", [field("bom_id", { kind: "ref", to: "bom" })]);
 
-  /** Wait for the lazy dialog and the server, however busy the machine is. */
-  const until = async (done: () => boolean) => {
-    for (let i = 0; i < 300 && !done(); i++)
-      await act(async () => {
-        await new Promise((next) => setTimeout(next, 20));
-      });
-  };
   const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
   const button = (text: string) =>
     [...(dialog()?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === text);
@@ -370,9 +377,10 @@ describe("a line added in the dialog of a record made from a picker", () => {
     await act(async () => button("Add a line")!.click());
     await until(() => !!dialog()?.querySelector('[data-line="new-1"]'));
     expect(picked).toEqual(["bom-1"]);
-    expect(dialog()?.querySelector('[data-line="new-1"]')).not.toBeNull();
+    // The dialog is still there, and the line is in it (`?.` on a closed one would pass).
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.querySelector('[data-line="new-1"]')).not.toBeNull();
     expect(sent.filter((s) => s.command === "bom/create")).toHaveLength(1);
-    // The dialog's form is loaded lazily, which is slow on a busy machine.
   }, 60_000);
 });
 
@@ -387,12 +395,6 @@ describe("Create when the name is not enough", () => {
     field("category_id", { kind: "ref", to: "category" }),
   ]);
 
-  const until = async (done: () => boolean) => {
-    for (let i = 0; i < 300 && !done(); i++)
-      await act(async () => {
-        await new Promise((next) => setTimeout(next, 20));
-      });
-  };
   const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
 
   async function pickerOf(f: FieldMeta) {
