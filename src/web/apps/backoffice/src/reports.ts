@@ -25,6 +25,7 @@ import type {
   ServerFilter,
 } from "./api.ts";
 import { integer, isEmpty, monthLabel, money } from "./format.ts";
+import { durationText } from "./inputs/display.ts";
 import { dayInZone } from "./instants.ts";
 import { fieldTitle } from "./labels.ts";
 import {
@@ -484,7 +485,7 @@ export function formatMeasure(m: MeasureSel, n: number, currency?: string): stri
   if (f.kind === "money") return money(Math.round(n), currency ?? getCurrency());
   switch (displayOf(f)) {
     case "duration_minutes":
-      return unit(n / 60, "hour");
+      return durationText(n);
     case "km_from_m":
       return unit(n / 1000, "kilometer");
     case "percent":
@@ -498,7 +499,11 @@ export function formatMeasure(m: MeasureSel, n: number, currency?: string): stri
   }
 }
 
-/** The short form for an axis or a label on a mark: "€7.5K", "1.2K", "12 hr". */
+/** The step an axis of this measure counts in: a duration (minutes) in whole hours. */
+export const tickUnit = (m: MeasureSel): number =>
+  m && displayOf(m.field) === "duration_minutes" ? 60 : 1;
+
+/** The short form for an axis or a label on a mark: "€7.5K", "1.2K", "12 h". */
 export function compactMeasure(m: MeasureSel, n: number, currency?: string): string {
   const compact = { notation: "compact", maximumFractionDigits: 1 } as const;
   if (!m) return fmt.number(n, compact);
@@ -517,7 +522,7 @@ export function compactMeasure(m: MeasureSel, n: number, currency?: string): str
   }
   switch (displayOf(f)) {
     case "duration_minutes":
-      return fmt.number(n / 60, { ...compact, style: "unit", unit: "hour", unitDisplay: "short" });
+      return durationText(n);
     case "km_from_m":
       return fmt.number(n / 1000, {
         ...compact,
