@@ -167,6 +167,14 @@ async function press(...keys: string[]) {
   }
 }
 const creates = () => sent.filter((s) => s.command.endsWith("/create"));
+/** Press the mouse on the option whose text holds `text`, as a click does. */
+async function click(text: string) {
+  const option = options().find((o) => o.textContent?.includes(text))!;
+  await act(async () => {
+    option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  });
+  await settle();
+}
 
 describe("arrow down and Enter at the last record", () => {
   it("stays on the record the first time, so one arrow too many makes nothing", async () => {
@@ -202,5 +210,39 @@ describe("arrow down and Enter at the last record", () => {
     await press("ArrowDown");
     expect(selected()).toContain("Brass bell");
     expect(options().length).toBeGreaterThan(1);
+  });
+});
+
+describe("Create when a record of that name exists already", () => {
+  it("picks the one a colleague made after the list was read", async () => {
+    await show();
+    rows.product!.push({ id: "p9", name: "Machines" });
+    await focus();
+    await type("machines ");
+    await click("Create “machines”");
+    expect(creates()).toEqual([]);
+    expect(picked.at(-1)).toBe("p9");
+    expect(box().value).toBe("Machines");
+  });
+
+  it("makes nothing and offers them when there are several", async () => {
+    await show();
+    rows.product!.push({ id: "p8", name: "Machines" }, { id: "p9", name: "Machines" });
+    await focus();
+    await type("Machines");
+    await click("Create “Machines”");
+    expect(creates()).toEqual([]);
+    expect(picked).toEqual([]);
+    expect(options().filter((o) => o.textContent === "Machines")).toHaveLength(2);
+  });
+
+  it("restores an archived one after a yes", async () => {
+    await show();
+    rows.product!.push({ id: "p9", name: "Machines", active: false });
+    await focus();
+    await type("Machines");
+    await click("Create “Machines”");
+    expect(sent).toEqual([{ command: "product/update", body: { id: "p9", active: true } }]);
+    expect(picked.at(-1)).toBe("p9");
   });
 });

@@ -413,11 +413,41 @@ export function RefPicker(p: RefPickerProps) {
     if ("error" in there) return false;
     const old = existing(there.rows);
     if (old.kind === "none") return false;
-    if (old.kind === "active") {
-      pick(old.id);
-      return true;
+    if (old.kind === "active") pick(old.id);
+    else await restore(old.id, text);
+    return true;
+  }
+
+  /**
+   * A record of the typed name may exist already: a colleague made it after this list was read. One
+   * is picked (an archived one is restored when the person agrees); of several none is picked, and
+   * the list is read again so they are offered. True when nothing is to be made.
+   */
+  async function reuseNamed(text: string): Promise<boolean> {
+    if (!labelName) return false;
+    const found = await search(d.token, to, {
+      filter: [
+        { field: labelName, op: "contains", value: searchWord(text) },
+        ...scoped.conds.map(toServer),
+      ],
+      limit: SERVER_SEARCH_ABOVE,
+    });
+    if ("error" in found) return false;
+    const inScope = found.rows.filter((r) => meets(r, scoped.conds));
+    const active = inScope.filter((r) => r.active !== false);
+    const hit = byName(active.length ? active : inScope, labelName, text, true);
+    if (hit.kind === "none") return false;
+    await d.changed(to);
+    if (hit.kind === "one") {
+      if (active.length) pick(hit.id);
+      else await restore(hit.id, text);
     }
-    const restore = await d.confirm(
+    return true;
+  }
+
+  /** Restore the archived record of this name, when the person agrees, and pick it. */
+  async function restore(id: string, text: string) {
+    const yes = await d.confirm(
       t("“{name}” is an archived {model}. Restore it instead of making a second one?", {
         name: text,
         model: inSentence(targetTitle),
@@ -425,17 +455,13 @@ export function RefPicker(p: RefPickerProps) {
       t("Restore"),
       t("Cancel"),
     );
-    if (!restore) {
-      close();
-      return true;
-    }
-    const r = await d.run(`${to}.update`, { id: old.id, active: true });
+    if (!yes) return close();
+    const r = await d.run(`${to}.update`, { id, active: true });
     if (r.kind === "ok") {
       d.notify(t("{model} “{name}” restored", { model: targetTitle, name: text }));
-      pick(old.id);
+      pick(id);
     } else if (r.kind === "error") d.notify(serverMessage(r.message), "error");
     else close();
-    return true;
   }
 
   async function quickCreate(text: string) {
@@ -457,6 +483,9 @@ export function RefPicker(p: RefPickerProps) {
         return;
       }
       start[viaRef.field] = ref.id;
+    } else if (await reuseNamed(text)) {
+      setMaking(false);
+      return;
     }
     const r = await d.run(`${to}.create`, start);
     setMaking(false);
