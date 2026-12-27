@@ -341,3 +341,26 @@ describe("Edit in list", () => {
     expect(container.textContent).not.toContain("Click a cell to change it in place");
   });
 });
+
+describe("Set... on the ticked records", () => {
+  it("offers no field the system fills in", async () => {
+    const stock: ModelMeta = {
+      ...model,
+      fields: [
+        field("title"),
+        field("below_reorder", { kind: "bool", computed: true }),
+        field("settled", { kind: "bool", readonly: true }),
+      ],
+    };
+    await mount({}, stock);
+    await click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+    expect(container.querySelector(".bulkbar")!.textContent).not.toContain("Set…");
+  });
+
+  it("offers a yes/no a person may write", async () => {
+    const todo: ModelMeta = { ...model, fields: [field("title"), field("done", { kind: "bool" })] };
+    await mount({}, todo);
+    await click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+    expect(container.querySelector(".bulkbar")!.textContent).toContain("Set…");
+  });
+});

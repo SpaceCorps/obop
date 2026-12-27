@@ -445,9 +445,10 @@ export function ListView(p: ViewProps) {
     if (e.button === 1) openInTab(row);
   };
 
-  // A governed field moves through its actions, so it is not set in bulk.
+  // A governed field moves through its actions, so it is not set in bulk; a computed, numbered or
+  // read-only one is not set at all.
   const settableFields = fields.filter(
-    (f) => (f.kind === "select" || f.kind === "bool") && !isGoverned(model, f),
+    (f) => (f.kind === "select" || f.kind === "bool") && editableField(f) && !isGoverned(model, f),
   );
   const selectedRecords = rows
     .filter((r) => live.has(r.id))
