@@ -2,7 +2,8 @@
 // It reads the day's other bookings of that resource (`appointments_appointment.search`, the call
 // an agent makes for the same question) and shows the 30-minute slots from 08:00 to 18:00 (wider
 // when a booking lies outside); a free slot fills Start and End, keeping the length already set.
-// When the times chosen overlap another booking it says which, before the form is saved.
+// A resource for several at once (a group class) is full only at its capacity, and says how many
+// places are left. When the times chosen are full it says who is there, before the form is saved.
 import { useEffect, useState } from "react";
 import { Icon, t } from "@obop/ui";
 import { getTime, search, type Row } from "../../api.ts";
@@ -11,7 +12,15 @@ import type { RecordSectionProps } from "../../extensions.ts";
 import { todayIn } from "../../filters.ts";
 import { formatDate, validDate } from "../../format.ts";
 import { useFieldForm } from "../../inputs/form.ts";
-import { APPOINTMENT, freeSlots, minuteIn, overlaps, slotTime, type Booking } from "./slots.ts";
+import {
+  APPOINTMENT,
+  freeSlots,
+  minuteIn,
+  mostAtOnce,
+  overlaps,
+  slotTime,
+  type Booking,
+} from "./slots.ts";
 import "./appointments.css";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -28,6 +37,7 @@ export function SlotPicker(p: RecordSectionProps) {
   const start = minute(form?.peek("start_minute"));
   const end = minute(form?.peek("end_minute"));
   const [taken, setTaken] = useState<Booking[] | null>(null);
+  const [capacity, setCapacity] = useState(1);
   const self = p.row?.id ?? "";
   const ready = !!resource && validDate(day);
 
@@ -35,15 +45,25 @@ export function SlotPicker(p: RecordSectionProps) {
     if (!ready) return;
     let live = true;
     setTaken(null);
-    void search(d.token, APPOINTMENT, {
-      filter: [
-        { field: "resource_id", op: "eq", value: resource },
-        { field: "day", op: "eq", value: day },
-        { field: "state", op: "ne", value: "cancelled" },
-      ],
-      limit: 500,
-    }).then((r) => {
+    void Promise.all([
+      // A missed appointment does not hold its place either (`ignore_states` of the server's rule).
+      search(d.token, APPOINTMENT, {
+        filter: [
+          { field: "resource_id", op: "eq", value: resource },
+          { field: "day", op: "eq", value: day },
+          { field: "state", op: "ne", value: "cancelled" },
+          { field: "state", op: "ne", value: "no_show" },
+        ],
+        limit: 500,
+      }),
+      search(d.token, "appointments_resource", {
+        filter: [{ field: "id", op: "eq", value: resource }],
+        limit: 1,
+      }),
+    ]).then(([r, of]) => {
       if (!live) return;
+      const most = "error" in of ? 1 : Number(of.rows[0]?.capacity ?? 1);
+      setCapacity(most >= 1 ? Math.floor(most) : 1);
       const rows: Row[] = "error" in r ? [] : r.rows;
       setTaken(
         rows
@@ -66,14 +86,20 @@ export function SlotPicker(p: RecordSectionProps) {
   if (locked) return null;
 
   const length = start !== null && end !== null && end > start ? end - start : 30;
+  const chosen = start !== null && end !== null && end > start;
   const clash =
-    taken && start !== null && end !== null && end > start
+    taken && chosen && mostAtOnce(taken, start, end) >= capacity
       ? taken.filter((b) => overlaps(b, start, end))
       : [];
+  const left = (from: number, to: number) =>
+    t("{left} of {capacity} places left", {
+      left: Math.max(0, capacity - mostAtOnce(taken ?? [], from, to)),
+      capacity,
+    });
   // On today's date (in the instance's zone) the slots that have begun are past.
   const zone = getTime().zone;
   const now = day === todayIn(zone) ? minuteIn(zone) : undefined;
-  const slots = taken ? freeSlots(taken, length, now) : [];
+  const slots = taken ? freeSlots(taken, length, now, capacity) : [];
 
   return (
     <section className="fsec ap-slots" aria-labelledby="ap-slots-head">
@@ -118,17 +144,20 @@ export function SlotPicker(p: RecordSectionProps) {
                     },
                   )}
           </p>
+          {taken !== null && chosen && capacity > 1 && (
+            <p className="hint ap-slots-sub">{left(start, end)}</p>
+          )}
           {taken !== null && (
             <div className="ap-slot-grid" role="group" aria-label={t("Free times")}>
               {slots.map((s) => {
-                const chosen = start === s.start && end === s.start + length;
+                const picked = start === s.start && end === s.start + length;
                 return (
                   <button
                     key={s.start}
                     type="button"
-                    className={`ap-slot is-${s.kind}${chosen ? " is-chosen" : ""}`}
+                    className={`ap-slot is-${s.kind}${picked ? " is-chosen" : ""}`}
                     disabled={!s.free || p.busy}
-                    aria-pressed={chosen}
+                    aria-pressed={picked}
                     title={
                       s.kind === "booked"
                         ? t("Booked")
@@ -136,7 +165,9 @@ export function SlotPicker(p: RecordSectionProps) {
                           ? t("Passed")
                           : s.kind === "short"
                             ? t("Free, but too short for {length} minutes", { length })
-                            : undefined
+                            : capacity > 1
+                              ? left(s.start, s.start + length)
+                              : undefined
                     }
                     onClick={() =>
                       form.fill({

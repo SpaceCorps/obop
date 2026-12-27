@@ -184,6 +184,7 @@
   "{label}: {value}": "{label}: {value}",
   "{label}: {value}, {share}. Show records.": "{label}: {value}, {share}. Datensätze anzeigen.",
   "{label}: {value}. Show records.": "{label}: {value}. Datensätze anzeigen.",
+  "{left} of {capacity} places left": "{left} von {capacity} Plätzen frei",
   "{m} min": "{m} Min.",
   "{measure} by {dimension}": "{measure} nach {dimension}",
   "{measure} by {field}": "{measure} nach {field}",

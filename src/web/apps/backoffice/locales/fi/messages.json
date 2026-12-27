@@ -184,6 +184,7 @@
   "{label}: {value}": "{label}: {value}",
   "{label}: {value}, {share}. Show records.": "{label}: {value}, {share}. Näytä tietueet.",
   "{label}: {value}. Show records.": "{label}: {value}. Näytä tietueet.",
+  "{left} of {capacity} places left": "Paikkoja vapaana: {left}/{capacity}",
   "{m} min": "{m} min",
   "{measure} by {dimension}": "{measure} / {dimension}",
   "{measure} by {field}": "{measure} / {field}",

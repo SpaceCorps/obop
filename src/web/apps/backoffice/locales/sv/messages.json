@@ -184,6 +184,7 @@
   "{label}: {value}": "{label}: {value}",
   "{label}: {value}, {share}. Show records.": "{label}: {value}, {share}. Visa poster.",
   "{label}: {value}. Show records.": "{label}: {value}. Visa poster.",
+  "{left} of {capacity} places left": "{left} av {capacity} platser kvar",
   "{m} min": "{m} min",
   "{measure} by {dimension}": "{measure} per {dimension}",
   "{measure} by {field}": "{measure} per {field}",

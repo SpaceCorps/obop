@@ -184,6 +184,7 @@
   "{label}: {value}": "{label}: {value}",
   "{label}: {value}, {share}. Show records.": "{label}: {value}, {share}. Pokaż rekordy.",
   "{label}: {value}. Show records.": "{label}: {value}. Pokaż rekordy.",
+  "{left} of {capacity} places left": "Wolne miejsca: {left} z {capacity}",
   "{m} min": "{m} min",
   "{measure} by {dimension}": "{measure} wg pola {dimension}",
   "{measure} by {field}": "{measure} wg pola {field}",

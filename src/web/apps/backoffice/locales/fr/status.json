@@ -184,6 +184,7 @@
   "{label}: {value}": "machine-drafted",
   "{label}: {value}, {share}. Show records.": "machine-drafted",
   "{label}: {value}. Show records.": "machine-drafted",
+  "{left} of {capacity} places left": "machine-drafted",
   "{m} min": "machine-drafted",
   "{measure} by {dimension}": "machine-drafted",
   "{measure} by {field}": "machine-drafted",

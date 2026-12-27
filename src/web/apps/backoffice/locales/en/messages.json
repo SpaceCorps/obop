@@ -187,6 +187,7 @@
   "{label}: {value}": "{label}: {value}",
   "{label}: {value}, {share}. Show records.": "{label}: {value}, {share}. Show records.",
   "{label}: {value}. Show records.": "{label}: {value}. Show records.",
+  "{left} of {capacity} places left": "{left} of {capacity} places left",
   "{m} min": "{m} min",
   "{measure} by {dimension}": "{measure} by {dimension}",
   "{measure} by {field}": "{measure} by {field}",
