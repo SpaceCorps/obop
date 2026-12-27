@@ -208,10 +208,14 @@ export function ListView(p: ViewProps) {
     return out;
   }, [groups, rows, collapsed]);
 
-  // A different search is a different set of records: the page selection and "all matching" end.
+  // A different search is a different set of records: the page selection and "all matching" end,
+  // with any question asked about them.
   const searchKey = JSON.stringify(state.facets);
   useEffect(() => {
     setAllMatching(false);
+    setSelected((s) => (s.size ? new Set() : s));
+    setDeleting(false);
+    setBulk(null);
   }, [searchKey, model.name]);
   const pageOn = rows.length > 0 && live.size === rows.length;
   const allOn = rows.length > 0 && (allMatching || pageOn);

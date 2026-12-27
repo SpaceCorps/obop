@@ -301,3 +301,23 @@ describe("the CSV export", () => {
     expect(await exportAll()).toEqual(["Column 3,Column 1", ",a", ""]);
   });
 });
+
+describe("the ticked records", () => {
+  const tick = () => click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+  const bar = () => container.querySelector(".bulkbar")?.textContent ?? "";
+
+  it("are let go when the search changes, so Delete cannot reach rows no one sees", async () => {
+    await mount();
+    await tick();
+    expect(bar()).toContain("1 selected");
+    await mount({ state: { ...emptyState(), facets: [{ op: "bool", f: "level", v: true }] } });
+    expect(container.querySelector(".bulkbar")).toBeNull();
+  });
+
+  it("stay when only the order changes", async () => {
+    await mount();
+    await tick();
+    await mount({ state: { ...emptyState(), sort: { f: "title", dir: "desc" } } });
+    expect(bar()).toContain("1 selected");
+  });
+});
