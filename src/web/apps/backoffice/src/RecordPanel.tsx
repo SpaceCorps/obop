@@ -162,8 +162,12 @@ export function RecordPanel({
   };
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  // An action waiting for its question to be answered (ActionDialog).
+  // An action waiting for its question to be answered (ActionDialog), and why the server refused
+  // it: the question stays open until the server answers and says why it did not run (U058).
   const [asking, setAsking] = useState<Command | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
   // What the last action made, to open it ("Draft invoice created · Open").
   const [made, setMade] = useState<{ field: FieldMeta; id: string }[]>([]);
   const panel = useRef<HTMLElement>(null);
@@ -514,13 +518,16 @@ export function RecordPanel({
   /** Run an action; unsaved input is saved first, so nothing typed is lost (B4). */
   async function runAction(a: Command, extra: Record<string, unknown>) {
     if (!row) return;
-    setAsking(null);
-    if (dirtyRef.current && (await save()) === null) return;
+    setRefusal(null);
+    if (dirtyRef.current && (await save()) === null) return setAsking(null);
     setBusy(true);
     setError(null);
     setMade([]);
     const r = await d.run(a.id, { id: row.id, ...extra });
     setBusy(false);
+    // Refused while its question is still open: the question says why, with what was typed in it.
+    if (r.kind === "error" && askingRef.current === a) return setRefusal(r.message);
+    setAsking(null);
     const name = actionTitle(a);
     if (r.kind === "ok") {
       const after = (r.value ?? {}) as Record<string, unknown>;
@@ -704,7 +711,12 @@ export function RecordPanel({
             danger={actions.danger.some((x) => x.id === asking.id)}
             currency={currency}
             initial={Object.fromEntries(needsOf(asking).map((f) => [f.name, value(f)]))}
-            onCancel={() => setAsking(null)}
+            busy={busy}
+            error={refusal === null ? null : serverMessage(refusal)}
+            onCancel={() => {
+              setAsking(null);
+              setRefusal(null);
+            }}
             onConfirm={(values) => void runAction(asking, values)}
           />
         )}
