@@ -100,3 +100,126 @@ describe("a night over midnight", () => {
     expect(chips()).toEqual(["23:00–05:00 Club night", "Club night"]);
   });
 });
+
+const resource: ModelMeta = {
+  name: "appointments_resource",
+  description: "",
+  can_create: true,
+  can_update: true,
+  can_delete: true,
+  fields: [field("name", { required: true })],
+  actions: [],
+};
+const appointment: ModelMeta = {
+  name: "appointments_appointment",
+  description: "",
+  can_create: true,
+  can_update: true,
+  can_delete: true,
+  fields: [
+    field("resource_id", { kind: "ref", to: "appointments_resource", required: true }),
+    field("title", { required: true }),
+    field("day", { kind: "date", required: true }),
+    field("start_minute", { kind: "number", ui: { display: "time_of_day" } }),
+    field("end_minute", { kind: "number", ui: { display: "time_of_day" } }),
+    field("attendee_name"),
+    field("state", {
+      kind: "select",
+      options: ["scheduled", "done", "no_show"],
+      governed: true,
+    }),
+  ],
+  actions: [
+    {
+      id: "appointments_appointment.done",
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from: "scheduled",
+      to: "done",
+    },
+  ],
+  ui: {
+    subtitle: "{resource_id} · {attendee_name}",
+    calendar: { start: "day", color: "resource_id" },
+  },
+};
+const booked = (id: string, at: number, resource_id: string, state: string): Row => ({
+  id,
+  resource_id,
+  title: `Fitting ${id}`,
+  day: "2026-12-23",
+  start_minute: at,
+  end_minute: at + 60,
+  attendee_name: "Jonas Weber",
+  state,
+});
+const bays = [
+  { id: "b3", name: "Bay 3" },
+  { id: "b2", name: "Bay 2" },
+];
+const appointments = () => {
+  vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ value: { rows: bays, total: 2 } }))),
+  );
+  return mount(
+    appointment,
+    [
+      booked("a", 540, "b3", "scheduled"),
+      booked("b", 660, "b2", "done"),
+      booked("c", 780, "b2", "no_show"),
+    ],
+    [resource],
+  );
+};
+const block = (id: string) =>
+  [...container.querySelectorAll<HTMLElement>(".tg-ev")].find((e) =>
+    e.textContent!.includes(`Fitting ${id}`),
+  )!;
+
+describe("an appointment in the week", () => {
+  it("says where and who, dims what is over and leaves out the no-show", async () => {
+    await appointments();
+    await vi.waitFor(() =>
+      expect(block("a").getAttribute("aria-label")).toBe(
+        "09:00–10:00, Fitting a, Bay 3 · Jonas Weber",
+      ),
+    );
+    expect(block("a").classList.contains("done")).toBe(false);
+    expect(block("b").classList.contains("done")).toBe(true);
+    expect(block("c")).toBeUndefined();
+    expect(container.querySelector(".cal-gone")!.textContent).toContain("(1)");
+  });
+
+  it("colours the resources in turn and names the colours", async () => {
+    await appointments();
+    await vi.waitFor(() =>
+      expect(
+        [...container.querySelectorAll(".cal-legend li")].map((e) => [e.textContent, e.className]),
+      ).toEqual([
+        ["Bay 2", "t-1"],
+        ["Bay 3", "t-2"],
+      ]),
+    );
+    expect(block("a").classList.contains("t-2")).toBe(true);
+    expect(block("b").classList.contains("t-1")).toBe(true);
+  });
+
+  it("on a phone shows the month as counts and opens the day that is tapped", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await appointments();
+    await click(button("Month"));
+    const day = container.querySelector<HTMLButtonElement>(".compact .daycell.today button")!;
+    expect(day.getAttribute("aria-label")).toContain("2 records");
+    expect(container.querySelectorAll(".compact .cal-ev")).toHaveLength(0);
+    await click(day);
+    expect(container.querySelector(".weeklist")).not.toBeNull();
+    expect(chips().join()).toContain("Fitting a");
+  });
+});

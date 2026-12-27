@@ -211,6 +211,7 @@ const GONE = new Set([
   "declined",
   "withdrawn",
   "revoked",
+  "no_show",
 ]);
 
 /** Whether the calendar hides a record by default: its status says it is off. */

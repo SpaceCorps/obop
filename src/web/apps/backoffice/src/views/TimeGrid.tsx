@@ -31,6 +31,10 @@ export type TimeGridProps = {
   /** The text and the tone class of an event. */
   label: (ev: CalEvent) => string;
   tone: (ev: CalEvent) => string;
+  /** The line under the title: who and where. */
+  second?: (ev: CalEvent) => string;
+  /** Whether the record is over (held, done): it is dimmed. */
+  over?: (ev: CalEvent) => boolean;
   /** Moving and resizing write the record (an `update`); absent: events only open. */
   onMove?: (ev: CalEvent, day: string, startMin: number, endMin: number) => void;
   /** Dragging over empty time opens a new record for that time; absent: nothing to drag. */
@@ -192,6 +196,7 @@ export function TimeGrid(p: TimeGridProps) {
     const s = g ? g.s : ev.startMin!;
     const e = g ? g.e : ev.endMin!;
     const title = p.label(ev);
+    const second = p.second?.(ev) ?? "";
     const time = `${hhmm(s)}–${hhmm(e)}`;
     // Under 45 minutes the time and the title share one line.
     const short = e - s < 45;
@@ -201,15 +206,15 @@ export function TimeGrid(p: TimeGridProps) {
       <button
         key={ev.row.id}
         type="button"
-        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${p.onMove ? " movable" : ""}${short ? " short" : ""}`}
+        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${p.onMove ? " movable" : ""}${short ? " short" : ""}${p.over?.(ev) ? " done" : ""}`}
         style={{
           insetBlockStart: (s / 60) * HOUR,
           blockSize: Math.max(20, ((e - s) / 60) * HOUR - 2),
           insetInlineStart: `calc(${(col / cols) * 100}% + 2px)`,
           inlineSize: `calc(${100 / cols}% - 4px)`,
         }}
-        title={`${time} ${title}`}
-        aria-label={`${time}, ${title}`}
+        title={[`${time} ${title}`, second].filter(Boolean).join(" · ")}
+        aria-label={[time, title, second].filter(Boolean).join(", ")}
         onClick={() => {
           if (!suppressClick.current) p.onOpen(ev.row.id);
         }}
@@ -231,6 +236,7 @@ export function TimeGrid(p: TimeGridProps) {
       >
         <span className="tg-time">{short || narrow ? hhmm(s) : time}</span>
         <span className="tg-title">{title}</span>
+        {second && !short && <span className="tg-second">{second}</span>}
         {p.onMove && (
           <span
             className="tg-resize"
@@ -286,9 +292,9 @@ export function TimeGrid(p: TimeGridProps) {
                   <button
                     key={ev.row.id}
                     type="button"
-                    className={`cal-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}`}
+                    className={`cal-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${p.over?.(ev) ? " done" : ""}`}
                     onClick={() => p.onOpen(ev.row.id)}
-                    title={p.label(ev)}
+                    title={[p.label(ev), p.second?.(ev)].filter(Boolean).join(" · ")}
                   >
                     <span className="evdot" aria-hidden="true" />
                     <span className="evt">{p.label(ev)}</span>
