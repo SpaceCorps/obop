@@ -363,9 +363,9 @@ describe("the Import dialog with names in a reference column", () => {
     expect(bulk()).toHaveLength(0);
   });
 
-  it("sends a file that is over 1 MiB only once read, as chosen, and leaves the words to the server", async () => {
+  it("refuses a file that would be over 1 MiB only once read, because it is not UTF-8", async () => {
     // Files of about 400 KB, most of their bytes not UTF-8: each becomes U+FFFD (three bytes) when
-    // read, so the text is over 1 MiB though no name made it so. The server's sentence stands.
+    // read, so the text would be over 1 MiB though no name made it so. The bytes are refused first.
     const enc = new TextEncoder();
     const bad = (n: number) => [...new Uint8Array(n).fill(0xff)];
     // One cell of 400,000 such bytes (over the cell limit once read)...
@@ -382,12 +382,116 @@ describe("the Import dialog with names in a reference column", () => {
     ]);
     expect([oneCell.length, manyCells.length]).toEqual([400_027, 402_621]);
     await mount();
-    await choose(oneCell);
-    expect(bulk()).toHaveLength(1);
-    await choose(manyCells);
-    expect(bulk()).toHaveLength(2);
-    expect(text()).not.toContain("With the names looked up");
+    for (const file of [oneCell, manyCells]) {
+      await choose(file);
+      expect(text()).toContain("The file is not saved as UTF-8");
+      expect(text()).not.toContain("With the names looked up");
+    }
+    expect(bulk()).toHaveLength(0);
     expect(searches("party")).toHaveLength(0);
+  });
+});
+
+describe("a file that is not UTF-8", () => {
+  // Made of bytes: a string given to `File` is always written as UTF-8.
+  const bytes = (...parts: (string | number[])[]) =>
+    new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...enc.encode(p)] : p)));
+  const enc = new TextEncoder();
+  const refusal =
+    "The file is not saved as UTF-8, so letters like ü or é would be damaged. In Excel, save it as “CSV UTF-8” and choose it again.";
+  /** "Kühl Café" as Excel's plain "CSV" writes it (Windows-1252: ü is FC, é is E9). */
+  const windows1252 = bytes("title\r\nK", [0xfc], "hl Caf", [0xe9], "\r\n");
+  const utf8 = bytes("title\r\nK", [0xc3, 0xbc], "hl Caf", [0xc3, 0xa9], "\r\n");
+  const importNow = () =>
+    [...document.body.querySelectorAll("button")].find((b) => /^Import/.test(b.textContent ?? ""))!;
+
+  it("is refused before anything is looked up or sent", async () => {
+    await mount();
+    sent = [];
+    // With a name to look up, which must not happen either.
+    await choose(bytes("title,party_id\r\nK", [0xfc], "hl,Acme Example\r\n"));
+    expect(text()).toContain("The file cannot be imported");
+    expect(text()).toContain(refusal);
+    expect(importNow().disabled).toBe(true);
+    // Nor does the choice for wrong rows check the refused file.
+    const select = document.body.querySelector<HTMLSelectElement>("select")!;
+    await act(async () => {
+      select.value = "partial";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle();
+    expect(text()).toContain(refusal);
+    expect(sent).toEqual([]);
+  });
+
+  it("is refused when it is UTF-16 with a byte order mark", async () => {
+    await mount();
+    const units = [..."title\r\nKühl\r\n"].map((c) => c.charCodeAt(0));
+    const little = [0xff, 0xfe, ...units.flatMap((u) => [u & 0xff, u >> 8])];
+    const big = [0xfe, 0xff, ...units.flatMap((u) => [u >> 8, u & 0xff])];
+    for (const file of [little, big]) {
+      await choose(bytes(file));
+      expect(text()).toContain(refusal);
+    }
+    expect(bulk()).toHaveLength(0);
+  });
+
+  it("does not stop UTF-8 with ü and é, with or without a byte order mark", async () => {
+    await mount();
+    await choose(utf8);
+    expect(text()).toContain("Rows ready: 1. Rows with problems: 0.");
+    await choose(bytes([0xef, 0xbb, 0xbf], [...utf8]));
+    expect(text()).toContain("Rows ready: 1. Rows with problems: 0.");
+    expect(bulk().map((b) => b.body.csv)).toEqual([
+      "title\r\nKühl Café\r\n",
+      "title\r\nKühl Café\r\n",
+    ]);
+  });
+
+  it("does not stop UTF-8 that holds the character U+FFFD itself", async () => {
+    await mount();
+    await choose(bytes("title\nWhat ", [0xef, 0xbf, 0xbd], " means\n"));
+    expect(text()).toContain("Rows ready: 1. Rows with problems: 0.");
+    expect(bulk().map((b) => b.body.csv)).toEqual(["title\nWhat \ufffd means\n"]);
+  });
+
+  it("can be saved again under the same name and chosen again, and the other way round", async () => {
+    await mount();
+    await choose(windows1252);
+    expect(text()).toContain(refusal);
+    await put(utf8);
+    for (let i = 0; i < 20 && !/Rows ready/.test(text()); i++) await settle();
+    expect(text()).not.toContain(refusal);
+    expect(importButton()!.disabled).toBe(false);
+    expect(bulk()).toHaveLength(1);
+    // A refused file after a good one: nothing of the good one is left to import.
+    await put(windows1252);
+    for (let i = 0; i < 20 && !/cannot be imported/.test(text()); i++) await settle();
+    expect(text()).toContain(refusal);
+    expect(text()).not.toContain("Rows ready");
+    expect(importNow().disabled).toBe(true);
+    expect(bulk()).toHaveLength(1);
+  });
+
+  it("says nothing when a newer file was chosen while it was still read", async () => {
+    await mount();
+    let release!: (b: ArrayBuffer) => void;
+    const slow = new File([windows1252], "slow.csv", { type: "text/csv" });
+    // Held whichever way the dialog reads it.
+    const held = new Promise<ArrayBuffer>((done) => (release = done));
+    slow.arrayBuffer = () => held;
+    slow.text = async () => new TextDecoder().decode(await held);
+    Object.defineProperty(fileInput(), "files", { value: [slow], configurable: true });
+    await act(async () => {
+      fileInput().dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await choose(utf8, "newer.csv");
+    await act(async () => release(windows1252.buffer));
+    for (let i = 0; i < 10; i++) await settle();
+    expect(text()).toContain("newer.csv");
+    expect(text()).toContain("Rows ready: 1. Rows with problems: 0.");
+    expect(text()).not.toContain("cannot be imported");
+    expect(bulk()).toHaveLength(1);
   });
 });
 

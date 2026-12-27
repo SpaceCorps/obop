@@ -3106,6 +3106,7 @@
   "The file is larger than {size} KiB. Split it into smaller files.": "Tiedosto on suurempi kuin {size} KiB. Jaa se pienempiin tiedostoihin.",
   "The file is larger than 1 MiB. Split it into smaller files.": "Tiedosto on suurempi kuin 1 MiB. Jaa se pienempiin tiedostoihin.",
   "The file is larger than 256 KiB. Choose a smaller SVG file.": "Tiedosto on suurempi kuin 256 KiB. Valitse pienempi SVG-tiedosto.",
+  "The file is not saved as UTF-8, so letters like ü or é would be damaged. In Excel, save it as “CSV UTF-8” and choose it again.": "Tiedostoa ei ole tallennettu UTF-8-muodossa, joten esimerkiksi kirjaimet ä ja ö vioittuisivat. Tallenna se Excelissä muodossa ”CSV UTF-8” ja valitse se uudelleen.",
   "The file was downloaded: {count, plural, one {# record} other {# records}}.": "Tiedosto ladattiin: {count, plural, one {# tietue} other {# tietuetta}}.",
   "The files and folders of the Drive connected to this instance.": "Tähän instanssiin yhdistetyn Driven tiedostot ja kansiot.",
   "The filter looks like JSON but is not a valid object": "Suodatin näyttää JSONilta, mutta se ei ole kelvollinen JSON-olio",

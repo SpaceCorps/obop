@@ -3106,6 +3106,7 @@
   "The file is larger than {size} KiB. Split it into smaller files.": "Filen är större än {size} KiB. Dela upp den i mindre filer.",
   "The file is larger than 1 MiB. Split it into smaller files.": "Filen är större än 1 MiB. Dela upp den i mindre filer.",
   "The file is larger than 256 KiB. Choose a smaller SVG file.": "Filen är större än 256 KiB. Välj en mindre SVG-fil.",
+  "The file is not saved as UTF-8, so letters like ü or é would be damaged. In Excel, save it as “CSV UTF-8” and choose it again.": "Filen är inte sparad som UTF-8, så bokstäver som å eller ö skulle skadas. Spara den i Excel som ”CSV UTF-8” och välj den igen.",
   "The file was downloaded: {count, plural, one {# record} other {# records}}.": "Filen laddades ned: {count, plural, one {# post} other {# poster}}.",
   "The files and folders of the Drive connected to this instance.": "Filerna och mapparna i den Drive som är ansluten till den här instansen.",
   "The filter looks like JSON but is not a valid object": "Filtret ser ut som JSON men är inte ett giltigt objekt",
