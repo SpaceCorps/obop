@@ -150,6 +150,29 @@ function figureText(f: FieldMeta, v: unknown): string {
   return `${value} ${fieldTitle(f).toLowerCase()}`;
 }
 
+/** A field that names a person: a link to a party or an employee, or a role ("assignee"). */
+const ROLE =
+  /(^|_)(assignee|assigned_to|responsible|owner|employee|driver|worker|technician|salesperson|requester|requested_by|customer|contact)(_id|_name)?$/;
+const PEOPLE = new Set(["party", "hr_employee"]);
+
+/**
+ * How a card writes a link or a person: the first person as they are, every further one and a
+ * link to the card's own kind of record (a manager) after the field's name, so that two names
+ * side by side say who is who.
+ */
+function whoNamer(model: ModelMeta): (f: FieldMeta, text: string) => string {
+  let people = 0;
+  return (f, text) => {
+    const own = f.kind === "ref" && f.to === model.name;
+    const person =
+      own ||
+      (f.kind === "ref" && PEOPLE.has(f.to ?? "")) ||
+      (f.kind !== "select" && ROLE.test(f.name));
+    if (!person) return text;
+    return own || people++ > 0 ? `${fieldTitle(f)} ${text}` : text;
+  };
+}
+
 /**
  * The facts of a card as short texts in hint order: text as it is, a number with its unit or its
  * field's name ("Quantity 3"), a yes as the field's name, a time of day with the end of its range
@@ -162,6 +185,7 @@ function factsOf(
   row: Row,
   text: (n: string) => string,
   dated: boolean,
+  who: (f: FieldMeta, text: string) => string,
 ): string[] {
   const fields = names.map(byName).filter((f): f is FieldMeta => !!f);
   const out: string[] = [];
@@ -186,7 +210,7 @@ function factsOf(
     const s = text(f.name);
     if (!s) continue;
     const isDate = f.kind === "date" || f.kind === "datetime";
-    out.push(isDate && dated ? `${fieldTitle(f)} ${s}` : s);
+    out.push(isDate && dated ? `${fieldTitle(f)} ${s}` : who(f, s));
     dated ||= isDate;
   }
   return out;
@@ -244,8 +268,14 @@ export function BoardCard(p: BoardCardProps) {
   const text = (n: string) => fillTemplate(model, row, `{${n}}`, ctx) ?? "";
   const masked = (n: string | undefined) => !!n && isMasked(row[n]);
 
+  const who = whoNamer(model);
   const subtitle = layout.subtitle
-    .map((n) => (masked(n) ? String(row[n]) : text(n)))
+    .map((n) => {
+      if (masked(n)) return String(row[n]);
+      const f = byName(n);
+      const s = text(n);
+      return f && s ? who(f, s) : s;
+    })
     .filter(Boolean);
   const stateF = byName(layout.state);
   const badges = [stateF, ...layout.badges.map(byName)].filter(
@@ -272,7 +302,7 @@ export function BoardCard(p: BoardCardProps) {
           text(dateF.name),
         )
       : "";
-  const facts = factsOf(layout.facts, byName, row, text, !!date);
+  const facts = factsOf(layout.facts, byName, row, text, !!date, who);
   const dueF = layout.dateEnd ? byName(layout.dateEnd) : dateF;
   // Whether the date still counts is the record's status, as in a list and the Overdue filter; a
   // finished column decides only where there is no status.
@@ -382,8 +412,16 @@ export function BoardCard(p: BoardCardProps) {
         <div className="kname-block">
           {overline && <span className="kover">{overline}</span>}
           <strong className="ktitle">{p.title}</strong>
-          {subtitle.length > 0 && <span className="ksub">{subtitle.join(" · ")}</span>}
-          {facts.length > 0 && <span className="kfacts">{facts.join(" · ")}</span>}
+          {subtitle.length > 0 && (
+            <span className="ksub" title={subtitle.join(" · ")}>
+              {subtitle.join(" · ")}
+            </span>
+          )}
+          {facts.length > 0 && (
+            <span className="kfacts" title={facts.join(" · ")}>
+              {facts.join(" · ")}
+            </span>
+          )}
         </div>
         {p.menu.length > 0 && <CardMenu label={p.menuLabel} items={p.menu} handle={menu} />}
       </div>

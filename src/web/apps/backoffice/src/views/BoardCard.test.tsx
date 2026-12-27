@@ -101,3 +101,27 @@ describe("the colour of a card's date", () => {
     expect(container.querySelector(".kdate.bad")).toBeNull();
   });
 });
+
+describe("the people on a card", () => {
+  it("names a manager, and a second person, by their field", async () => {
+    // "campaign" is the model the card is drawn for: a link to its own kind of record.
+    const reports = [field("job_title"), field("reports_to_id", { kind: "ref", to: "campaign" })];
+    await show(
+      reports,
+      { id: "e", job_title: "Shop manager", reports_to_id: "h1" },
+      { facts: ["job_title", "reports_to_id"] },
+      { ctx: { refText: () => "Klara Brandt" } },
+    );
+    expect(text(".kfacts")).toBe("Shop manager · Reports to Klara Brandt");
+    expect(container.querySelector(".kfacts")!.getAttribute("title")).toBe(text(".kfacts"));
+
+    const ticket = [field("requester_name"), field("assignee")];
+    await show(
+      ticket,
+      { id: "t", requester_name: "Mette Olsen", assignee: "jonas.weber" },
+      { subtitle: ["requester_name"], facts: ["assignee"] },
+    );
+    expect(text(".ksub")).toBe("Mette Olsen");
+    expect(text(".kfacts")).toBe("Assignee jonas.weber");
+  });
+});
