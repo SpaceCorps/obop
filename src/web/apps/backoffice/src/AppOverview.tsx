@@ -2,7 +2,7 @@
 // Every number comes from `<model>.search` with `aggregate` (D4), the command an agent calls, under
 // the same access rules; each card opens the list that shows exactly the records it counts.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, Icon, fmt, getCurrency, t, tx, useI18n } from "@obop/ui";
+import { Button, Icon, fmt, getCurrency, inSentence, t, tx, useI18n } from "@obop/ui";
 import { aggregate, list, type ModelMeta, type ServerFilter } from "./api.ts";
 import { KpiStrip, KpiTile } from "./charts/KpiTile.tsx";
 import { AppIcon, appBlurb, type App } from "./Chrome.tsx";
@@ -340,7 +340,7 @@ export function AppOverview({ app, actions }: AppOverviewProps) {
                   icon="plus"
                   onClick={() => (location.hash = newHref(app, first))}
                 >
-                  {t("New {model}", { model: modelTitle(first, app.module.id) })}
+                  {t("New {model}", { model: inSentence(modelTitle(first, app.module.id)) })}
                 </Button>
               </div>
             )
