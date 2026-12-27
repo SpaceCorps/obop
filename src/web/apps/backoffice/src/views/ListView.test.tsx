@@ -462,6 +462,42 @@ describe("a card on a phone", () => {
       expect(cards()).toEqual(["Shelf A1 → Shop floor", "→ Shelf A1", "Shop floor →"]),
     );
   });
+
+  it("keeps the fields where the line's two records are alternatives, not one line", async () => {
+    const thing: ModelMeta = { ...party, name: "product" };
+    const bom: ModelMeta = { ...party, name: "manufacturing_bom" };
+    const order: ModelMeta = {
+      ...model,
+      name: "manufacturing_order",
+      fields: [
+        field("reference"),
+        field("product_id", { kind: "ref", to: "product" }),
+        field("bom_id", { kind: "ref", to: "manufacturing_bom" }),
+        field("quantity", { kind: "number" }),
+      ],
+      ui: {
+        title: "{reference}",
+        list: ["reference", "product_id", "bom_id", "quantity"],
+        subtitle: "{product_id} × {quantity} | {bom_id} × {quantity}",
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const rows = url.includes("bom")
+          ? [{ id: "b", name: "Frame" }]
+          : [{ id: "p", name: "Bike" }];
+        return new Response(JSON.stringify({ value: { rows, total: 1 } }));
+      }),
+    );
+    await mount(
+      { rows: [{ id: "o1", reference: "MO-1", product_id: "p", bom_id: "b", quantity: 5 }] },
+      order,
+      [{ id: "manufacturing", name: "Manufacturing", models: [order, thing, bom] }],
+    );
+    // The quantity stands in the amount's place, so the line names the two records only.
+    await vi.waitFor(() => expect(cards()).toEqual(["Bike · Frame"]));
+  });
 });
 
 describe("a draft without its number", () => {

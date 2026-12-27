@@ -161,14 +161,19 @@ export function ListView(p: ViewProps) {
     return typeof v === "number" ? clockOf(v) : "";
   };
   // A package line under the title that names two records ("Shelf A1 → Shop floor") says more on a
-  // card than the first of them does.
+  // card than the first of them does. Two records in two alternatives of the line do not.
   const twoRecordLine = useMemo(
     () =>
-      new Set(
-        templateFields(model.ui?.subtitle ?? "").filter(
-          (n) => model.fields.find((f) => f.name === n)?.kind === "ref",
+      (model.ui?.subtitle ?? "")
+        .split("|")
+        .some(
+          (alt) =>
+            new Set(
+              templateFields(alt).filter(
+                (n) => model.fields.find((f) => f.name === n)?.kind === "ref",
+              ),
+            ).size > 1,
         ),
-      ).size > 1,
     [model],
   );
   const order = useMemo(() => listOrder(model, fields), [model, fields]);
