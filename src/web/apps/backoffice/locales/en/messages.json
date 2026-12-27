@@ -3027,6 +3027,7 @@
   "Sort the rows by this total": "Sort the rows by this total",
   "Source": "Source",
   "Special category": "Special category",
+  "Spent": "Spent",
   "Split by": "Split by",
   "Split by (optional)": "Split by (optional)",
   "Stable": "Stable",
@@ -3761,6 +3762,7 @@
   "Your password": "Your password",
   "Your second step: touch or unlock the passkey.": "Your second step: touch or unlock the passkey.",
   "Your sessions": "Your sessions",
+  "Your time": "Your time",
   "Your user is not linked to an employee, so this shows every job of today. An HR manager links it on the employee record.": "Your user is not linked to an employee, so this shows every job of today. An HR manager links it on the employee record.",
   "YYYY": "YYYY"
 }

@@ -185,3 +185,46 @@ describe("adding a task from the project", () => {
     p.close();
   });
 });
+
+describe("the time spent on a project (U241)", () => {
+  /** A panel of a project with two tasks and these minutes logged on them. */
+  async function withTime(minutes: number, access?: { sees_all: boolean }) {
+    data.models.set("timesheets_entry", {
+      model: { name: "timesheets_entry", actions: [], fields: [], access },
+    } as never);
+    vi.mocked(search).mockResolvedValue({ rows: [{ id: "t1" }, { id: "t2" }], total: 2 } as never);
+    vi.mocked(aggregate).mockImplementation((async (_: string, model: string) =>
+      model === "timesheets_entry"
+        ? { total: 2, groups: [{ key: {}, count: 2, measures: { "sum:minutes": minutes } }] }
+        : { total: 0, groups: [] }) as never);
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    const props = {
+      row: { id: "p1", estimate_minutes: 2730 },
+      busy: false,
+    } as unknown as Parameters<typeof ProjectPanel>[0];
+    await act(async () => root.render(<ProjectPanel {...props} />));
+    await act(async () => new Promise((done) => setTimeout(done, 0)));
+    const fact = [...container.querySelectorAll(".prj-facts > div")].find((d) =>
+      /Spent|Your time/.test(d.textContent ?? ""),
+    );
+    const out = { text: fact?.textContent, over: fact?.classList.contains("over") };
+    act(() => root.unmount());
+    data.models.delete("timesheets_entry");
+    return out;
+  }
+
+  it("sums the time of the project's tasks, and marks more than estimated", async () => {
+    expect(await withTime(5550)).toEqual({ text: "Spent92 h 30", over: true });
+    const asked = vi.mocked(aggregate).mock.calls.find((c) => c[1] === "timesheets_entry")!;
+    expect(asked[2]).toEqual({
+      filter: [{ field: "task_id", op: "in", value: ["t1", "t2"] }],
+      measures: [{ op: "sum", field: "minutes" }],
+    });
+    expect(await withTime(60)).toEqual({ text: "Spent1 h", over: false });
+  });
+
+  it("calls it your time for someone who sees only their own entries", async () => {
+    expect((await withTime(60, { sees_all: false })).text).toBe("Your time1 h");
+  });
+});

@@ -1,5 +1,5 @@
 // The top of a project (plan 3.5, Projects): how far it is (the share of tasks done, the time
-// estimated, the deadline), its milestones as a strip in date order, and its open tasks as a
+// estimated and spent, the deadline), its milestones as a strip in date order, and its open tasks as a
 // checklist. Ticking a task runs the action that moves it to done from where it is
 // (`projects_task.complete` from doing, `complete_now` from todo); "Add a task" runs
 // `projects_task.create` with the project filled in. Nothing here is not a command (OR-4).
@@ -19,6 +19,7 @@ import { useData } from "../../data.tsx";
 import { getTime } from "../../api.ts";
 import { todayIn } from "../../filters.ts";
 import { durationText } from "../../inputs/display.ts";
+import { seesOthers } from "../../views/gridModel.ts";
 import { PercentBar } from "../../inputs/UnitInputs.tsx";
 import { encodeState } from "../../query.ts";
 import { serverMessage } from "../../serverMessage.ts";
@@ -105,12 +106,46 @@ function useOfProject(
   return rows;
 }
 
+const ENTRY = "timesheets_entry";
+
+/**
+ * The minutes logged on the project's tasks (the server takes at most 1000 of them in one filter);
+ * null while they load, or when there are more tasks than that, so no part is shown as the whole.
+ */
+function useSpent(project: string, enabled: boolean): number | null {
+  const d = useData();
+  const [spent, setSpent] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void (async () => {
+      const tasks = await search(d.token, TASK, {
+        filter: [{ field: "project_id", op: "eq", value: project }],
+        limit: 1000,
+      });
+      if ("error" in tasks || tasks.total > tasks.rows.length) return live && setSpent(null);
+      if (!tasks.rows.length) return live && setSpent(0);
+      const sum = await aggregate(d.token, ENTRY, {
+        filter: [{ field: "task_id", op: "in", value: tasks.rows.map((t) => t.id) }],
+        measures: [{ op: "sum", field: "minutes" }],
+      });
+      if (live) setSpent("error" in sum ? null : (sum.groups[0]?.measures["sum:minutes"] ?? 0));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [d.token, d.mutations, project, enabled]);
+  return spent;
+}
+
 export function ProjectPanel({ row, busy }: RecordExtProps) {
   const d = useData();
   const task = d.models.get(TASK)?.model;
   const milestone = d.models.get(MILESTONE)?.model;
   const counts = useTaskCounts(row.id, !!task);
   const tasks = useOfProject(TASK, row.id, !!task, { open: true, limit: OPEN_SHOWN });
+  const entry = d.models.get(ENTRY)?.model;
+  const spent = useSpent(row.id, !!task && !!entry);
   const milestones = useOfProject(MILESTONE, row.id, !!milestone);
   const [title, setTitle] = useState("");
   // Nothing the person is using is disabled while a command runs: a disabled box loses the focus.
@@ -197,6 +232,13 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
             <div>
               <dt>{t("Estimated")}</dt>
               <dd className="num">{durationText(estimate)}</dd>
+            </div>
+          )}
+          {entry && !!spent && (
+            <div className={estimate > 0 && spent > estimate ? "over" : undefined}>
+              {/* A person who sees only their own entries reads their own time, not the project's. */}
+              <dt>{seesOthers(entry) ? t("Spent") : t("Your time")}</dt>
+              <dd className="num">{durationText(spent)}</dd>
             </div>
           )}
           {deadline && (
