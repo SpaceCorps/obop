@@ -161,6 +161,8 @@ export function RefPicker(p: RefPickerProps) {
     text: string;
   } | null>(null);
   const [making, setMaking] = useState(false);
+  // ArrowDown stops once at the last record, so one press too many does not land on "Create".
+  const held = useRef(false);
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -300,7 +302,8 @@ export function RefPicker(p: RefPickerProps) {
     const at = items.findIndex((it) => it.kind === "rec" && it.id === current);
     const first = items.findIndex((it) => it.kind === "rec");
     // Typing that matches nothing highlights nothing: Enter never creates a record by surprise;
-    // "Create “x”" takes a click or the arrow keys.
+    // "Create “x”" takes a click or the arrow keys, and ArrowDown waits once at the last record.
+    held.current = false;
     setActive(q ? first : at >= 0 ? at : Math.max(0, first));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, q, items.length]);
@@ -489,10 +492,14 @@ export function RefPicker(p: RefPickerProps) {
   const keys = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      const next = items[active + 1];
+      const atLastRecord = items[active]?.kind === "rec" && !!next && next.kind !== "rec";
       if (!open) setOpen(true);
+      else if (atLastRecord && !held.current) held.current = true;
       else setActive((a) => Math.min(a + 1, items.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      held.current = false;
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter" && open) {
       e.preventDefault();
@@ -584,7 +591,10 @@ export function RefPicker(p: RefPickerProps) {
                 "data-index": i,
                 role: "option",
                 "aria-selected": i === active,
-                onMouseEnter: () => setActive(i),
+                onMouseEnter: () => {
+                  held.current = false;
+                  setActive(i);
+                },
                 onMouseDown: (e: ReactMouseEvent) => {
                   e.preventDefault();
                   choose(it);

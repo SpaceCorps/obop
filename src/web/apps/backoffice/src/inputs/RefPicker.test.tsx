@@ -1,0 +1,206 @@
+// @vitest-environment jsdom
+// The picker of a ref field (inputs/RefPicker.tsx) against a faked server: what the keys do, what
+// is made from a typed name, and what becomes of a name that was typed but not picked.
+import { act, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { provideCatalogue, setLanguage } from "@obop/ui";
+import type { FieldMeta, ModelMeta, ModuleMeta, Row, ServerFilter } from "../api.ts";
+import { DataProvider } from "../data.tsx";
+import type { Edit } from "../edit.ts";
+import { RefPicker } from "./RefPicker.tsx";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const field = (name: string, extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name,
+  kind: "text",
+  description: "",
+  class: "none",
+  personal_data: false,
+  required: false,
+  ...extra,
+});
+const model = (name: string, fields: FieldMeta[]): ModelMeta => ({
+  name,
+  description: "",
+  can_create: true,
+  can_update: true,
+  can_delete: false,
+  fields,
+  actions: [],
+});
+const product = model("product", [field("name", { required: true })]);
+const order = model("sale_order_line", [field("product_id", { kind: "ref", to: "product" })]);
+const modules: ModuleMeta[] = [{ id: "product", name: "Products", models: [product, order] }];
+
+let rows: Record<string, Row[]>;
+let sent: { command: string; body: Record<string, unknown> }[];
+let picked: Edit[];
+let container: HTMLDivElement;
+let root: Root;
+
+function answer(command: string, body: Record<string, unknown>): unknown {
+  const [name, verb] = command.split("/") as [string, string];
+  const table = (rows[name] ??= []);
+  if (verb === "search") {
+    const conds = (body.filter ?? []) as ServerFilter[];
+    const hit = table.filter((r) =>
+      conds.every((c) => {
+        const v = r[c.field];
+        if (c.op === "contains")
+          return String(v ?? "")
+            .toLowerCase()
+            .includes(String(c.value).toLowerCase());
+        if (c.op === "ne") return v !== c.value;
+        return v === c.value;
+      }),
+    );
+    return { rows: hit, total: hit.length };
+  }
+  if (verb === "create") {
+    const row = { ...body, id: `${name}-${table.length + 1}` } as Row;
+    table.push(row);
+    return row;
+  }
+  return table.find((r) => r.id === body.id) ?? null;
+}
+
+beforeEach(async () => {
+  provideCatalogue("en", {});
+  await setLanguage("en", false);
+  rows = {
+    product: [
+      { id: "p1", name: "Brass bell" },
+      { id: "p2", name: "Copper pan" },
+    ],
+  };
+  sent = [];
+  picked = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const command = /\/api\/([\w/]+)/.exec(String(url))![1]!;
+      const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+      if (!command.endsWith("/search")) sent.push({ command, body });
+      return new Response(JSON.stringify({ value: answer(command, body) }));
+    }),
+  );
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const settle = async () => {
+  for (let i = 0; i < 5; i++)
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+};
+
+function Host({ start, autoFocus }: { start: Edit; autoFocus?: boolean }) {
+  const [value, setValue] = useState<Edit>(start);
+  return (
+    <form>
+      <RefPicker
+        field={order.fields[0]!}
+        value={value}
+        autoFocus={autoFocus}
+        onChange={(v) => {
+          picked.push(v);
+          setValue(v);
+        }}
+      />
+      <input aria-label="after" />
+    </form>
+  );
+}
+
+async function show(start: Edit = "", autoFocus = false) {
+  await act(async () => {
+    root.render(
+      <DataProvider
+        token="t"
+        modules={modules}
+        apps={[]}
+        notify={() => {}}
+        confirm={async () => true}
+        linkFor={() => null}
+      >
+        <Host start={start} autoFocus={autoFocus} />
+      </DataProvider>,
+    );
+  });
+  await settle();
+}
+
+const box = () => container.querySelector<HTMLInputElement>('[role="combobox"]')!;
+const options = () => [...container.querySelectorAll('[role="option"]')];
+const selected = () =>
+  container.querySelector('[role="option"][aria-selected="true"]')?.textContent ?? "";
+
+const focus = async (el: HTMLElement = box()) => {
+  await act(async () => el.focus());
+  await settle();
+};
+const setInput = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+async function type(text: string) {
+  await act(async () => {
+    setInput.call(box(), text);
+    box().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+}
+async function press(...keys: string[]) {
+  for (const key of keys) {
+    await act(async () => {
+      box().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+    await settle();
+  }
+}
+const creates = () => sent.filter((s) => s.command.endsWith("/create"));
+
+describe("arrow down and Enter at the last record", () => {
+  it("stays on the record the first time, so one arrow too many makes nothing", async () => {
+    await show();
+    await focus();
+    await type("bra");
+    expect(selected()).toContain("Brass bell");
+    await press("ArrowDown");
+    expect(selected()).toContain("Brass bell");
+    await press("Enter");
+    expect(picked.at(-1)).toBe("p1");
+    expect(creates()).toEqual([]);
+  });
+
+  it("goes on to Create at the second press", async () => {
+    await show();
+    await focus();
+    await type("bra");
+    await press("ArrowDown", "ArrowDown");
+    expect(selected()).toContain("Create “bra”");
+    await press("Enter");
+    expect(creates().map((c) => c.body)).toEqual([{ name: "bra" }]);
+  });
+
+  it("stops again after ArrowUp and after typing", async () => {
+    await show();
+    await focus();
+    await type("bra");
+    await press("ArrowDown", "ArrowUp", "ArrowDown");
+    expect(selected()).toContain("Brass bell");
+    await press("ArrowDown", "ArrowDown", "ArrowUp", "ArrowUp");
+    await type("bras");
+    await press("ArrowDown");
+    expect(selected()).toContain("Brass bell");
+    expect(options().length).toBeGreaterThan(1);
+  });
+});
