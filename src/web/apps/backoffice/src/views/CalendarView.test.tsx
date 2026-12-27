@@ -99,6 +99,25 @@ describe("a night over midnight", () => {
     // Saturday ends this region's week, so the bar goes on into the next row without its times.
     expect(chips()).toEqual(["23:00–05:00 Club night", "Club night"]);
   });
+
+  it("comes first on the day it runs into, on a phone", async () => {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await mount(show, [
+      { id: "m", name: "Morning run", starts: "2026-12-23T09:00:00Z" },
+      { id: "n", name: "Club night", starts: "2026-12-22T23:00:00Z", ends: "2026-12-23T05:00:00Z" },
+    ]);
+    const day = [...container.querySelectorAll(".weeklist > li")].find(
+      (li) => li.getAttribute("data-day") === "2026-12-23",
+    )!;
+    expect([...day.querySelectorAll(".cal-ev .evt")].map((e) => e.textContent)).toEqual([
+      "23:00–05:00 Club night",
+      "09:00 Morning run",
+    ]);
+  });
 });
 
 const resource: ModelMeta = {

@@ -406,9 +406,12 @@ export function CalendarView(p: ViewProps) {
     <ul className="weeklist">
       {days.map((day, i) => {
         const iso = isoDays[i]!;
+        // All-day first, then by the clock; a night that began the day before is on from midnight.
+        const at = (e: CalEvent) =>
+          e.startMin === undefined ? -1 : e.start < iso ? 0 : e.startMin;
         const evs = shown
           .filter((e) => e.start <= iso && iso <= e.end)
-          .sort((a, b) => (a.startMin ?? -1) - (b.startMin ?? -1));
+          .sort((a, b) => at(a) - at(b));
         return (
           <li key={iso} data-day={iso} className={iso === today ? "today" : ""}>
             <div className="wk-day">
