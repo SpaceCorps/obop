@@ -152,6 +152,23 @@ const addLine = async () => {
   await settle();
 };
 
+/** Press somewhere else on the page, as a person does: the press first, then the focus. */
+async function leaveTo(el: HTMLElement) {
+  await act(async () => {
+    el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  });
+  await act(async () => el.focus());
+  await settle();
+}
+
+/** A phone: the lines are cards and a line is typed in its sheet. */
+const onPhone = () =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query === PHONE_QUERY,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+
 describe("after a product is picked in a line", () => {
   it("in the table, the quantity is focused and selected, and Enter saves it", async () => {
     await open();
@@ -167,11 +184,7 @@ describe("after a product is picked in a line", () => {
   });
 
   it("in the line's sheet, the cursor leaves the product box for the quantity", async () => {
-    vi.stubGlobal("matchMedia", (query: string) => ({
-      matches: query === PHONE_QUERY,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    }));
+    onPhone();
     await open();
     await addLine();
     expect(active().getAttribute("role")).toBe("combobox");
@@ -187,6 +200,29 @@ describe("after a product is picked in a line", () => {
     await act(async () => save.click());
     await settle();
     expect(created.map((c) => [c.product_id, c.quantity])).toEqual([["p1", 2]]);
+  });
+
+  it("in the table, a press on another cell picks the only match and keeps the cursor there", async () => {
+    await open();
+    await addLine();
+    const box = active();
+    await type("bras");
+    const price = document.getElementById("ln-purchase_order_line-new-1-unit_price_minor")!;
+    await leaveTo(price);
+    expect(box.value).toBe("Brass bell");
+    expect(active()).toBe(price);
+  });
+
+  it("in the line's sheet, a press on another field keeps the cursor there", async () => {
+    onPhone();
+    await open();
+    await addLine();
+    const box = active();
+    await type("bras");
+    const price = document.querySelector<HTMLElement>('.lines-sheet [id$="-unit_price_minor"]')!;
+    await leaveTo(price);
+    expect(box.value).toBe("Brass bell");
+    expect(active()).toBe(price);
   });
 });
 
@@ -216,14 +252,6 @@ describe("the price of a picked product", () => {
 });
 
 describe("a product typed into a line and not picked", () => {
-  /** Press somewhere else on the page, as a person does: the press first, then the focus. */
-  async function leaveTo(el: HTMLElement) {
-    await act(async () => {
-      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    });
-    await act(async () => el.focus());
-    await settle();
-  }
   const elsewhere = () => {
     const el = document.createElement("input");
     document.body.append(el);

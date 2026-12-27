@@ -147,10 +147,11 @@ type Lines = {
   /** New rows the person has typed in; an untouched new row is dropped when left. */
   touched: Set<string>;
   /**
-   * The row (and column) that takes the focus after the next render; `within`: only when the focus
-   * is still in that row (a pick made by leaving a picker leaves it where it went).
+   * The row (and column) that takes the focus after the next render; `from`: only while the focus
+   * is still in that column's cell (a pick made by leaving a picker, by Tab or a press elsewhere,
+   * leaves it where it went).
    */
-  focus: { key: string; col?: number; select?: boolean; within?: boolean } | null;
+  focus: { key: string; col?: number; select?: boolean; from?: number } | null;
 };
 
 const freshKey = (k: string) => k.startsWith("new-");
@@ -455,7 +456,7 @@ function ChildSection(props: SectionProps) {
                     numeric(fromEditNumber(g, now)) === 0)
                 );
               });
-        if (next > at) s.focus = { key, col: next, select: true, within: true };
+        if (next > at) s.focus = { key, col: next, select: true, from: at };
       }
     }
     s.drafts.set(key, draft);
@@ -642,7 +643,7 @@ function ChildSection(props: SectionProps) {
       const el = scope.querySelector<HTMLElement>(
         "input:not([readonly]):not([type=hidden]), select:not(:disabled), textarea:not([readonly])",
       );
-      if (want.within && !row.contains(document.activeElement)) return;
+      if (want.from !== undefined && !cells[want.from]?.contains(document.activeElement)) return;
       el?.focus();
       if (want.select && el instanceof HTMLInputElement) el.select();
     });
@@ -1475,8 +1476,9 @@ function LineSheet(p: {
     if (!qty) return;
     requestAnimationFrame(() => {
       const el = document.getElementById(`${base}-${qty.name}`);
-      // A pick made by leaving the picker (a press elsewhere) leaves the focus where it went.
-      if (el instanceof HTMLInputElement && form.current?.contains(document.activeElement)) {
+      // A pick made by leaving the picker (a press or Tab elsewhere) leaves the focus where it went.
+      const stayed = document.activeElement?.id === `${base}-${picked.name}`;
+      if (stayed && el instanceof HTMLInputElement) {
         el.focus();
         el.select();
       }
