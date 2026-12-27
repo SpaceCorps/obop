@@ -244,6 +244,25 @@ describe("pages and actions", () => {
     });
   });
 
+  it("leaves a date that a new record starts with today to the new record (U209)", () => {
+    const m = model("purchase_order", [
+      f("ordered_on", "date", { default: "today" }),
+      f("due_on", "date", { default: "today+14" }),
+      f("delivery_on", "date"),
+      f("note", "longtext"),
+    ]);
+    const r = row({
+      ordered_on: "2026-11-01",
+      due_on: "2026-11-15",
+      delivery_on: "2026-12-01",
+      note: "n",
+    });
+    expect(copyValues(m, m.fields, r, () => false)).toEqual({
+      delivery_on: "2026-12-01",
+      note: "n",
+    });
+  });
+
   it("finds the record an action made through a ref it set", () => {
     const m = model("sale_order", [
       f("invoice_id", "ref", { to: "invoice" }),

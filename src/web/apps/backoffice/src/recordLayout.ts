@@ -340,6 +340,8 @@ export function copyValues(
   for (const f of fields) {
     if (serverSet(f) || governed(f) || f.unique || f.kind === "file") continue;
     if (f.class === "secret" || isEmpty(row[f.name])) continue;
+    // A date that starts with today starts so in the copy too (U209).
+    if (typeof f.default === "string" && /^today(\+\d+)?$/.test(f.default)) continue;
     out[f.name] = row[f.name];
   }
   // A copy of "Website relaunch" reads "Website relaunch (copy)" where the title is free text.
