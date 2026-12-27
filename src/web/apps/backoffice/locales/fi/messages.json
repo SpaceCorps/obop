@@ -2139,6 +2139,7 @@
   "No such {model} record": "Tietuetta ei löydy ({model})",
   "No tasks yet": "Ei vielä tehtäviä",
   "No time recorded this week yet. Add a line to start.": "Tälle viikolle ei ole vielä kirjattu tunteja. Aloita lisäämällä rivi.",
+  "No time yet": "Ei vielä kirjauksia",
   "No VAT box is set up yet. Add the boxes under Configuration, VAT boxes.": "Alv-ilmoituksen ruutuja ei ole vielä määritetty. Lisää ruudut kohdassa Asetukset, Alv-ruudut.",
   "No VAT to pay": "Ei maksettavaa arvonlisäveroa",
   "Nobody matches “{q}”.": "Kukaan ei vastaa hakua ”{q}”.",

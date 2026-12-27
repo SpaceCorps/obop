@@ -2139,6 +2139,7 @@
   "No such {model} record": "Enregistrement introuvable ({model})",
   "No tasks yet": "Aucune tâche pour l’instant",
   "No time recorded this week yet. Add a line to start.": "Aucun temps saisi cette semaine. Ajoutez une ligne pour commencer.",
+  "No time yet": "Pas encore de temps",
   "No VAT box is set up yet. Add the boxes under Configuration, VAT boxes.": "Aucune case de TVA n’est configurée. Ajoutez les cases sous Configuration, Cases de TVA.",
   "No VAT to pay": "Aucune TVA à payer",
   "Nobody matches “{q}”.": "Personne ne correspond à « {q} ».",

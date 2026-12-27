@@ -7,13 +7,14 @@
  * `<model>.create`, changing them `<model>.update` (the minutes alone), clearing them
  * `<model>.delete`, and "Submit week" runs the status action from the first option (`submit`) on
  * each draft of the week, one call each. A cell with more than one entry, or one that is no longer
- * a draft, is not typed over: it opens the entry instead.
+ * a draft, is not typed over: it opens the entry instead. "Everyone" groups the lines by person,
+ * with each one's sums, and names the employees who have no entry yet.
  *
  * On a phone the week is a strip of seven days with their totals, and the lines of the chosen day
  * are a list with one large box each.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { fmt, t } from "@obop/ui";
+import { compareText, fmt, t } from "@obop/ui";
 import { notifySent } from "../approvals/sent.ts";
 import { LOAD_LIMIT, getTime, search, type Command, type Row, type ServerFilter } from "../api.ts";
 import { useData } from "../data.tsx";
@@ -30,6 +31,7 @@ import {
   cellPlan,
   daySumText,
   gridSpecOf,
+  groupByOwner,
   minutesOf,
   parseCellHours,
   seesOthers,
@@ -38,6 +40,7 @@ import {
   weekStart,
   type GridLine,
   type GridSpec,
+  type OwnerGroup,
 } from "./gridModel.ts";
 import type { ViewProps } from "./types.ts";
 import "./grid.css";
@@ -116,6 +119,9 @@ export function GridView(p: ViewProps) {
   const [extra, setExtra] = useState<{ ref: string; owner: string }[]>([]);
   const [adding, setAdding] = useState("");
   const [busy, setBusy] = useState(false);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
+  const unfold = (owner: string) =>
+    setFolded((f) => (f.has(owner) ? new Set([...f].filter((x) => x !== owner)) : f));
   const [loaded, setLoaded] = useState<{ key: string; rows: Row[] } | null>(null);
   // Below 360 px the strip of days scrolls inside itself: keep the chosen day in view.
   const strip = useRef<HTMLDivElement>(null);
@@ -271,6 +277,7 @@ export function GridView(p: ViewProps) {
       for (const day of days)
         if (wrong[`${l.key}|${day}`] && p.canUpdate && cellEditable(l.cells[day]!, spec)) {
           setPicked(day);
+          unfold(l.owner);
           setWanted({ line: l.key, day });
           return;
         }
@@ -299,6 +306,7 @@ export function GridView(p: ViewProps) {
     setExtra((x) =>
       x.some((y) => y.ref === ref && y.owner === owner) ? x : [...x, { ref, owner }],
     );
+    unfold(owner);
     setWanted({ line: `${ref}|${owner}` });
   };
 
@@ -393,12 +401,52 @@ export function GridView(p: ViewProps) {
     const name = employees?.find((r) => r.user === login)?.name;
     return typeof name === "string" && name ? name : login;
   };
+  // Everyone: the lines by person, who are named once, above their lines.
+  const grouped = scope === "all" && !!spec.owner;
+  const groups = grouped ? groupByOwner(grid, spec, days, ownerName) : [];
   const ownerLine = (l: GridLine) =>
-    spec.owner && (!mine || l.owner !== user) && l.owner ? (
+    !grouped && spec.owner && (!mine || l.owner !== user) && l.owner ? (
       <span className="tsgrid-owner" title={l.owner}>
         {ownerName(l.owner)}
       </span>
     ) : null;
+  // Who has no entry this week, known only when every entry of the week was read: no search
+  // narrows them and no row rule holds any back.
+  const whole = ready && !!filter && !p.server!.filter.length && p.model.access?.sees_all !== false;
+  const idle =
+    grouped && whole
+      ? (employees ?? [])
+          .flatMap((e) => {
+            const login = typeof e.user === "string" ? e.user : "";
+            const at = grid.lines.some(
+              (l) => l.owner === login && Object.values(l.cells).some((c) => c.length),
+            );
+            return login && !at && (e.state ?? "active") === "active" ? [login] : [];
+          })
+          .sort((a, b) => compareText(ownerName(a), ownerName(b)))
+      : [];
+  const toggle = (owner: string) =>
+    setFolded((f) => {
+      const next = new Set(f);
+      if (!next.delete(owner)) next.add(owner);
+      return next;
+    });
+  const foldButton = (g: OwnerGroup) => (
+    <button
+      type="button"
+      className="tsgrid-fold"
+      aria-expanded={!folded.has(g.owner)}
+      title={g.owner}
+      onClick={() => toggle(g.owner)}
+    >
+      <span className={`caret${folded.has(g.owner) ? "" : " down"}`}>
+        <Icon name="chevron-right" size={14} />
+      </span>
+      {ownerName(g.owner)}
+    </button>
+  );
+  // A line of an entry that names no person stands alone, under no head.
+  const shownLines = (g: OwnerGroup) => (g.owner && folded.has(g.owner) ? [] : g.lines);
 
   const empty = grid.lines.length === 0 && (
     <p className="tsgrid-none hint">
@@ -407,7 +455,27 @@ export function GridView(p: ViewProps) {
   );
 
   if (phone) {
-    const lines = grid.lines;
+    const item = (l: GridLine) => (
+      <li key={l.key} className="tsgrid-item">
+        <div className="tsgrid-item-text">
+          <span className="tsgrid-task">{lineTitle(l)}</span>
+          {parentLine(l)}
+          {ownerLine(l)}
+        </div>
+        <Cell
+          key={pickedDay}
+          line={l}
+          day={pickedDay}
+          spec={spec}
+          label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(pickedDay) })}
+          disabled={!p.canUpdate}
+          commit={commit}
+          wrong={wrong[`${l.key}|${pickedDay}`]}
+          mark={(to) => markCell(`${l.key}|${pickedDay}`, to)}
+          onOpen={p.onOpen}
+        />
+      </li>
+    );
     return (
       <div ref={root} className="tsgrid tsgrid-phone" aria-busy={!ready || busy || undefined}>
         {nav}
@@ -432,25 +500,24 @@ export function GridView(p: ViewProps) {
         </div>
         {empty}
         <ul className="tsgrid-list">
-          {lines.map((l) => (
-            <li key={l.key} className="tsgrid-item">
-              <div className="tsgrid-item-text">
-                <span className="tsgrid-task">{lineTitle(l)}</span>
-                {parentLine(l)}
-                {ownerLine(l)}
-              </div>
-              <Cell
-                key={pickedDay}
-                line={l}
-                day={pickedDay}
-                spec={spec}
-                label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(pickedDay) })}
-                disabled={!p.canUpdate}
-                commit={commit}
-                wrong={wrong[`${l.key}|${pickedDay}`]}
-                mark={(to) => markCell(`${l.key}|${pickedDay}`, to)}
-                onOpen={p.onOpen}
-              />
+          {grouped
+            ? groups.flatMap((g) => [
+                g.owner && (
+                  <li key={g.owner} className="tsgrid-person">
+                    {foldButton(g)}
+                    <span className="num">
+                      {durationText(g.dayTotals[pickedDay] ?? 0)} · {t("Week")}{" "}
+                      {durationText(g.total)}
+                    </span>
+                  </li>
+                ),
+                ...shownLines(g).map(item),
+              ])
+            : grid.lines.map(item)}
+          {idle.map((login) => (
+            <li key={login} className="tsgrid-person">
+              <span title={login}>{ownerName(login)}</span>
+              <span className="hint">{t("No time yet")}</span>
             </li>
           ))}
         </ul>
@@ -465,6 +532,31 @@ export function GridView(p: ViewProps) {
     );
   }
 
+  const row = (l: GridLine) => (
+    <tr key={l.key}>
+      <th scope="row" className="tsgrid-line">
+        <span className="tsgrid-task">{lineTitle(l)}</span>
+        {parentLine(l)}
+        {ownerLine(l)}
+      </th>
+      {days.map((day, i) => (
+        <td key={day} className={`${day === today ? "today" : ""}${i >= 5 ? " weekend" : ""}`}>
+          <Cell
+            line={l}
+            day={day}
+            spec={spec}
+            label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(day) })}
+            disabled={!p.canUpdate}
+            commit={commit}
+            wrong={wrong[`${l.key}|${day}`]}
+            mark={(to) => markCell(`${l.key}|${day}`, to)}
+            onOpen={p.onOpen}
+          />
+        </td>
+      ))}
+      <td className="tsgrid-total num">{hours(l.total)}</td>
+    </tr>
+  );
   return (
     <div ref={root} className="tsgrid" aria-busy={!ready || busy || undefined}>
       {nav}
@@ -491,32 +583,32 @@ export function GridView(p: ViewProps) {
             </tr>
           </thead>
           <tbody>
-            {grid.lines.map((l) => (
-              <tr key={l.key}>
-                <th scope="row" className="tsgrid-line">
-                  <span className="tsgrid-task">{lineTitle(l)}</span>
-                  {parentLine(l)}
-                  {ownerLine(l)}
+            {grouped
+              ? groups.flatMap((g) => [
+                  g.owner && (
+                    <tr key={g.owner} className="tsgrid-person">
+                      <th scope="row" className="tsgrid-line">
+                        {foldButton(g)}
+                      </th>
+                      {days.map((day) => (
+                        <td key={day} className="num">
+                          {hours(g.dayTotals[day] ?? 0)}
+                        </td>
+                      ))}
+                      <td className="tsgrid-total num">{durationText(g.total)}</td>
+                    </tr>
+                  ),
+                  ...shownLines(g).map(row),
+                ])
+              : grid.lines.map(row)}
+            {idle.map((login) => (
+              <tr key={login} className="tsgrid-person">
+                <th scope="row" className="tsgrid-line" title={login}>
+                  {ownerName(login)}
                 </th>
-                {days.map((day, i) => (
-                  <td
-                    key={day}
-                    className={`${day === today ? "today" : ""}${i >= 5 ? " weekend" : ""}`}
-                  >
-                    <Cell
-                      line={l}
-                      day={day}
-                      spec={spec}
-                      label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(day) })}
-                      disabled={!p.canUpdate}
-                      commit={commit}
-                      wrong={wrong[`${l.key}|${day}`]}
-                      mark={(to) => markCell(`${l.key}|${day}`, to)}
-                      onOpen={p.onOpen}
-                    />
-                  </td>
-                ))}
-                <td className="tsgrid-total num">{hours(l.total)}</td>
+                <td className="hint" colSpan={days.length + 1}>
+                  {t("No time yet")}
+                </td>
               </tr>
             ))}
           </tbody>

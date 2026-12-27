@@ -6,6 +6,7 @@
  * A model fits the grid when it has a ref (the line: a task), a date (the column: the day) and a
  * number shown as a duration (the cell: minutes). Timesheets is the first; nothing here names it.
  */
+import { compareText } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import { displayOf, stateFieldOf } from "../presentation.ts";
 import { addDays } from "../filters.ts";
@@ -131,6 +132,38 @@ export function buildGrid(
   }
   for (const x of extra) if (x.ref) lineOf(x.ref, x.owner);
   return { lines: [...lines.values()], dayTotals, total };
+}
+
+/** The lines of one person, with what they add up to. */
+export type OwnerGroup = {
+  owner: string;
+  lines: GridLine[];
+  dayTotals: Record<string, number>;
+  total: number;
+};
+
+/**
+ * The lines of `grid` by person, the people in the order of their names (`nameOf` a login), each
+ * with the sums of the days of the week and of the week.
+ */
+export function groupByOwner(
+  grid: Grid,
+  spec: GridSpec,
+  days: readonly string[],
+  nameOf: (owner: string) => string = (owner) => owner,
+): OwnerGroup[] {
+  const groups = new Map<string, OwnerGroup>();
+  for (const l of grid.lines) {
+    let g = groups.get(l.owner);
+    if (!g) {
+      const dayTotals = Object.fromEntries(days.map((d) => [d, 0]));
+      groups.set(l.owner, (g = { owner: l.owner, lines: [], dayTotals, total: 0 }));
+    }
+    g.lines.push(l);
+    g.total += l.total;
+    for (const d of days) for (const r of l.cells[d] ?? []) g.dayTotals[d]! += minutesOf(r, spec);
+  }
+  return [...groups.values()].sort((a, b) => compareText(nameOf(a.owner), nameOf(b.owner)));
 }
 
 /**

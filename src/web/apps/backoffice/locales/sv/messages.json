@@ -2139,6 +2139,7 @@
   "No such {model} record": "Det finns ingen sådan post av typen {model}",
   "No tasks yet": "Inga uppgifter ännu",
   "No time recorded this week yet. Add a line to start.": "Ingen tid är registrerad den här veckan ännu. Lägg till en rad för att börja.",
+  "No time yet": "Ingen tid ännu",
   "No VAT box is set up yet. Add the boxes under Configuration, VAT boxes.": "Ingen momsruta är inställd ännu. Lägg till rutorna under Konfiguration, Momsrutor.",
   "No VAT to pay": "Ingen moms att betala",
   "Nobody matches “{q}”.": "Ingen matchar ”{q}”.",

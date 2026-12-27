@@ -2139,6 +2139,7 @@
   "No such {model} record": "Datensatz nicht gefunden: {model}",
   "No tasks yet": "Noch keine Aufgaben",
   "No time recorded this week yet. Add a line to start.": "Diese Woche wurde noch keine Zeit erfasst. Fügen Sie eine Zeile hinzu, um zu beginnen.",
+  "No time yet": "Noch keine Zeit",
   "No VAT box is set up yet. Add the boxes under Configuration, VAT boxes.": "Noch kein Umsatzsteuerfeld eingerichtet. Legen Sie die Felder unter „Konfiguration“, „Umsatzsteuerfelder“ an.",
   "No VAT to pay": "Keine Umsatzsteuer zu zahlen",
   "Nobody matches “{q}”.": "Niemand passt zu „{q}“.",

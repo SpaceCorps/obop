@@ -2139,6 +2139,7 @@
   "No such {model} record": "Nie ma takiego rekordu: {model}",
   "No tasks yet": "Nie ma jeszcze zadań",
   "No time recorded this week yet. Add a line to start.": "W tym tygodniu nie zapisano jeszcze czasu. Dodaj pozycję, aby zacząć.",
+  "No time yet": "Brak wpisów",
   "No VAT box is set up yet. Add the boxes under Configuration, VAT boxes.": "Nie skonfigurowano jeszcze żadnego pola VAT. Dodaj pola w sekcji Konfiguracja, Pola VAT.",
   "No VAT to pay": "Brak VAT do zapłaty",
   "Nobody matches “{q}”.": "Nikt nie pasuje do „{q}”.",

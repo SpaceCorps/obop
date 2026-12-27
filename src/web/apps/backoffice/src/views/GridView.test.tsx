@@ -92,12 +92,18 @@ let container: HTMLDivElement;
 let root: Root;
 const notify = vi.fn();
 
-async function mount(rows: Row[] = []) {
+async function mount(
+  rows: Row[] = [],
+  model: ModelMeta = entry,
+  others: ModelMeta[] = [],
+  server?: ViewProps["server"],
+) {
   const props = {
-    model: entry,
+    model,
     title: "Time",
-    fields: entry.fields,
+    fields: model.fields,
     rows,
+    ...(server ? { server } : {}),
     state: emptyState(),
     setState: () => {},
     onOpen: () => {},
@@ -108,7 +114,7 @@ async function mount(rows: Row[] = []) {
     root.render(
       <DataProvider
         token="t"
-        modules={[{ id: "timesheets", name: "Timesheets", models: [entry] }]}
+        modules={[{ id: "timesheets", name: "Timesheets", models: [model, ...others] }]}
         apps={[]}
         notify={notify}
         confirm={async () => true}
@@ -289,5 +295,81 @@ describe("a cell whose text was not taken", () => {
     await enter("");
     await act(async () => submit.click());
     expect(vi.mocked(call).mock.calls.map((c) => c[1])).toEqual(["timesheets_entry.submit"]);
+  });
+});
+
+describe("the week of everyone", () => {
+  beforeEach(setUpGrid);
+  afterEach(tearDownGrid);
+  const time = (id: string, worker: string, day: string, minutes: number): Row => ({
+    id,
+    task_id: "t2",
+    worked_on: `2026-11-${day}`,
+    minutes,
+    state: "draft",
+    worker,
+  });
+  const employee: ModelMeta = {
+    name: "hr_employee",
+    description: "",
+    can_create: false,
+    can_update: false,
+    can_delete: false,
+    fields: [field("name", { required: true }), field("user"), field("state")],
+    actions: [],
+  };
+  const people = [
+    { id: "h1", name: "Zoe Berg", user: "ada", state: "active" },
+    { id: "h2", name: "Bo Lund", user: "bo", state: "active" },
+    { id: "h3", name: "Cy Idle", user: "cy", state: "active" },
+    { id: "h4", name: "Di Gone", user: "di", state: "offboarded" },
+    { id: "h5", name: "No Login", user: "", state: "active" },
+  ];
+  const heads = () =>
+    [...container.querySelectorAll("tbody tr.tsgrid-person th")].map((e) => e.textContent);
+  const lines = () => container.querySelectorAll("tbody tr:not(.tsgrid-person)").length;
+  const everyone = async () => {
+    const radio = [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(
+      (b) => b.textContent === "Everyone",
+    )!;
+    await act(async () => radio.click());
+  };
+
+  it("groups by person with their sums, folds, and names who has no time yet", async () => {
+    vi.mocked(search).mockResolvedValue({
+      rows: [time("a", "ada", "09", 60), time("b", "bo", "10", 90)],
+      total: 2,
+      denied: [],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ value: { rows: people, total: people.length } })),
+    );
+    await mount([], { ...entry, access: { own: "worker" } }, [employee], {
+      filter: [],
+      order: [],
+    });
+    await everyone();
+    await act(async () => {});
+    expect(heads()).toEqual(["Bo Lund", "Zoe Berg", "Cy Idle"]);
+    const sums = [...container.querySelectorAll("tbody tr.tsgrid-person")][0]!;
+    expect([...sums.querySelectorAll("td")].map((td) => td.textContent)).toEqual([
+      "",
+      "1 h 30",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "1 h 30",
+    ]);
+    expect(container.textContent).toContain("No time yet");
+    expect(lines()).toBe(2);
+    const fold = container.querySelector<HTMLButtonElement>(".tsgrid-fold")!;
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => fold.click());
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(lines()).toBe(1);
+    vi.unstubAllGlobals();
   });
 });

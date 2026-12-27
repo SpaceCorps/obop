@@ -2139,6 +2139,7 @@
   "No such {model} record": "No existe ese registro de tipo {model}",
   "No tasks yet": "Aún no hay tareas",
   "No time recorded this week yet. Add a line to start.": "Aún no hay tiempo registrado esta semana. Añade una línea para empezar.",
+  "No time yet": "Aún sin horas",
   "No VAT box is set up yet. Add the boxes under Configuration, VAT boxes.": "Aún no hay ninguna casilla de IVA. Añade las casillas en Configuración, Casillas de IVA.",
   "No VAT to pay": "No hay IVA a pagar",
   "Nobody matches “{q}”.": "Nadie coincide con «{q}».",
