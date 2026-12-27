@@ -10,6 +10,7 @@ import {
   cardRoles,
   chooseColumns,
   measureColumn,
+  nameColumn,
   droppable,
   dueLevel,
   columnWidth,
@@ -260,6 +261,55 @@ describe("the widths of the columns", () => {
     const t = fitColumns(trips, 560, head, "state", [trips[1]!]);
     expect(names(t.cols)).toEqual(["driver", "distance_m", "state"]);
     expect(t.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
+  });
+});
+
+describe("the column that names a row behind a number", () => {
+  const head = (x: FieldMeta) => x.name;
+  const number = (name: string) => f(name, "text", { sequence: true });
+  const moves = model(
+    "inventory_move",
+    [
+      number("reference"),
+      f("product_id", "ref", { to: "product" }),
+      f("from_id", "ref", { to: "location" }),
+      f("to_id", "ref", { to: "location" }),
+      f("quantity", "decimal", { ui: { aggregate: "sum" } }),
+      f("state", "select", { options: ["draft", "done"], governed: true }),
+    ],
+    { ui: { title: "{reference}" } },
+  );
+  const orders = model(
+    "purchase_order",
+    [
+      number("number"),
+      f("vendor_id", "ref", { to: "party" }),
+      f("ordered_on", "date"),
+      f("total", "money"),
+      f("state", "select", { options: ["draft", "confirmed"], governed: true }),
+    ],
+    { ui: { title: "{number} · {vendor_id}" } },
+  );
+  const fit = (m: ModelMeta, width: number) =>
+    fitColumns(m.fields, width, head, "state", measureColumn(m, m.fields), nameColumn(m, m.fields));
+
+  it("is the ref of the title, else the first ref, when the first column is a number", () => {
+    expect(nameColumn(moves, moves.fields)?.name).toBe("product_id");
+    expect(nameColumn(orders, orders.fields)?.name).toBe("vendor_id");
+    const party = model("party", [f("name", "text"), f("parent_id", "ref", { to: "party" })]);
+    expect(nameColumn(party, party.fields)).toBeUndefined();
+  });
+
+  it("stays beside the number, the measure and the status, also in a narrow list", () => {
+    expect(names(fit(moves, 520).cols)).toEqual(["reference", "product_id", "quantity", "state"]);
+    expect(names(fit(orders, 520).cols)).toEqual(["number", "vendor_id", "total", "state"]);
+  });
+
+  it("gets the larger share of the spare room", () => {
+    const { cols, widths } = fit(moves, 1400);
+    const width = (n: string) => widths[names(cols).indexOf(n)]!;
+    expect(width("product_id")).toBeGreaterThan(width("from_id") + 50);
+    expect(width("reference")).toBe(160);
   });
 });
 

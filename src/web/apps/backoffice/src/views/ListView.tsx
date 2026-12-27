@@ -67,6 +67,7 @@ import {
   nextSort,
   fitColumns,
   measureColumn,
+  nameColumn,
   type CardRoles,
 } from "./listLayout.ts";
 import { calendarSpec, clockOf } from "./calendarModel.ts";
@@ -146,6 +147,7 @@ export function ListView(p: ViewProps) {
       fieldTitle,
       stateName,
       measureColumn(model, ranked),
+      nameColumn(model, ranked),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, fields, width, rows, custom, stateName, d.lang]);

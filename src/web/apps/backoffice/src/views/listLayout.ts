@@ -172,8 +172,23 @@ export function isMasterData(model: ModelMeta): boolean {
 }
 
 /**
+ * The column that says what a row is about, when the first column is only a number or a code: the
+ * first ref or text of the title among the columns, else the first ref (a move's product, a
+ * purchase order's vendor).
+ */
+export function nameColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta | undefined {
+  const first = cols[0];
+  if (!first || !(first.sequence || first.name === "code")) return undefined;
+  const titled = titleFieldsOf(model).map((n) => cols.find((f) => f.name === n));
+  return (
+    titled.find((f): f is FieldMeta => !!f && f !== first && wordy(f)) ??
+    cols.find((f) => f !== first && f.kind === "ref")
+  );
+}
+
+/**
  * The columns without the `n` lowest-ranked ones that may go: the first column, the kept ones
- * (`measureColumn`; without them the first amount) and the status (last) always stay. ListView
+ * (`measureColumn`; without them the first amount), the `name` column and the status (last) stay. ListView
  * drops one more while the table is wider than its box, since the widths presentation.ts estimates
  * cannot know the words in the cells.
  */
@@ -182,9 +197,11 @@ export function trimColumns(
   n: number,
   state?: string,
   kept?: readonly FieldMeta[],
+  name?: FieldMeta,
 ): FieldMeta[] {
   const keep = new Set<FieldMeta>(kept ?? cols.filter((f) => f.kind === "money").slice(0, 1));
   if (cols[0]) keep.add(cols[0]);
+  if (name) keep.add(name);
   const last = cols.at(-1);
   if (last && last.name === state) keep.add(last);
   const out = [...cols];
@@ -201,7 +218,8 @@ export const droppable = (
   cols: readonly FieldMeta[],
   state?: string,
   kept?: readonly FieldMeta[],
-) => cols.length - trimColumns(cols, cols.length, state, kept).length;
+  name?: FieldMeta,
+) => cols.length - trimColumns(cols, cols.length, state, kept, name).length;
 
 /**
  * The columns that stay like the title when the width shrinks: the amounts (`keptMoney`), else the
@@ -283,26 +301,34 @@ export function fitColumns(
   head: (f: FieldMeta) => string,
   state?: string,
   kept?: readonly FieldMeta[],
+  name?: FieldMeta,
 ): { cols: FieldMeta[]; widths: number[] } {
   const widthsOf = (cs: readonly FieldMeta[]) => cs.map((f, i) => columnWidth(f, head(f), i === 0));
   let cols = [...ranked];
   let widths = widthsOf(cols);
   const total = () => widths.reduce((a, b) => a + b, SELECT_WIDTH);
-  while (total() > width && droppable(cols, state, kept) > 0) {
-    cols = trimColumns(cols, 1, state, kept);
+  while (total() > width && droppable(cols, state, kept, name) > 0) {
+    cols = trimColumns(cols, 1, state, kept, name);
     widths = widthsOf(cols);
   }
+  const named = name ? cols.indexOf(name) : -1;
   // Still too wide with only the title, the amount and the status left (a record panel beside the
-  // list): the title gives up the excess, down to a floor, so the status is not cut at the edge.
-  const over = Number.isFinite(width) ? Math.ceil(total() - width) : 0;
-  if (over > 0 && widths.length > 1)
-    widths[0] = Math.max(Math.min(TITLE_FLOOR, widths[0]!), widths[0]! - over);
-  // Room left over: a first column that is a name takes a third (at most 320 px more); the rest goes
+  // list): the title gives up the excess, down to a floor, so the status is not cut at the edge,
+  // and then the name column does.
+  for (const i of [0, named]) {
+    const over = Number.isFinite(width) ? Math.ceil(total() - width) : 0;
+    if (over > 0 && i >= 0 && widths.length > 1)
+      widths[i] = Math.max(Math.min(TITLE_FLOOR, widths[i]!), widths[i]! - over);
+  }
+  // Room left over: the column that names the row (the first one, or `name` behind a number)
+  // takes a third (at most 320 px more); the rest goes
   // to the columns of words (names, subjects, refs) in proportion, else to every column, so a
   // short number ("MO-0018") never gets the room a description needs.
   const extra = Number.isFinite(width) ? Math.floor(width - total()) : 0;
   if (extra > 0 && widths.length) {
-    const titleTakes = widths.length > 1 && wordy(cols[0]!);
+    const title = wordy(cols[0]!) ? 0 : named;
+    const titleTakes = widths.length > 1 && title >= 0;
+    // A name behind a number shares the rest too, so that it is wider than the refs beside it.
     const takers = cols.map((f, i) => i > 0 && wordy(f));
     const anyTaker = takers.some(Boolean);
     // Beside numbers and a status only, the title takes it all: a number or a badge does not grow
@@ -318,7 +344,9 @@ export function fitColumns(
     const pool = widths.reduce((a, w, i) => a + (share(i) ? w : 0), 0);
     widths = widths.map(
       (w, i) =>
-        w + (i === 0 ? toTitle : 0) + (share(i) && pool ? Math.floor((rest * w) / pool) : 0),
+        w +
+        (i === Math.max(title, 0) ? toTitle : 0) +
+        (share(i) && pool ? Math.floor((rest * w) / pool) : 0),
     );
   }
   return { cols, widths };
