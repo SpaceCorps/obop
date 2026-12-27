@@ -2,7 +2,7 @@
 // columns where the panel is wide), values the person cannot write as formatted text, the sections
 // an app registers (<SectionSlot>), the lines of a document (<LinesSlot>), the messages and the
 // Save bar. Lane L7 owns what <LinesSlot> draws (LinesSection.tsx).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { rich, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
 import { useData } from "./data.tsx";
@@ -117,6 +117,8 @@ export type FormBodyProps = {
   /** Text typed into pickers that picks no record yet, by field (`FieldFormApi.hold`). */
   held: Record<string, string>;
   onHold: (name: string, text: string | null) => void;
+  /** Counts refused saves that marked a field: each brings the first wrong one into view. */
+  attempt: number;
   value: (f: FieldMeta) => Edit;
   masked: (f: FieldMeta) => boolean;
   changed: (f: FieldMeta) => boolean;
@@ -142,6 +144,16 @@ export type FormBodyProps = {
   save: () => Promise<string | null>;
 };
 
+/** Bring a field (or the box around it) into view and give its input the focus. */
+function bring(el: HTMLElement | null | undefined) {
+  if (!el) return;
+  el.scrollIntoView?.({ block: "center" });
+  const input = el.matches("input, select, textarea, button, [tabindex]")
+    ? el
+    : el.querySelector<HTMLElement>("input, select, textarea, button, [tabindex]");
+  input?.focus({ preventScroll: true });
+}
+
 /** Why a value is the server's, for the label's tooltip. */
 function setBy(f: FieldMeta): string | undefined {
   if (f.computed) return t("Calculated by the server; it cannot be edited");
@@ -162,19 +174,22 @@ export function FormBody(p: FormBodyProps) {
   useEffect(() => {
     if (!p.focusField) return;
     // After the panel has taken the focus it takes on opening (its own effects run after these).
-    const frame = requestAnimationFrame(() => {
-      const el = document.getElementById(`f-${model.name}-${p.focusField}`);
-      if (!el) return;
-      el.scrollIntoView?.({ block: "center" });
-      const input = el.matches("input, select, textarea, button, [tabindex]")
-        ? el
-        : el.querySelector<HTMLElement>("input, select, textarea, button, [tabindex]");
-      (input as HTMLElement | null)?.focus({ preventScroll: true });
-    });
+    const frame = requestAnimationFrame(() =>
+      bring(document.getElementById(`f-${model.name}-${p.focusField}`)),
+    );
     return () => cancelAnimationFrame(frame);
     // When the record opens, and again when a link names another field of it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.focusField]);
+  const form = useRef<HTMLFormElement>(null);
+  // A refused Save goes to the first wrong field, which may be far above the Save button (U150).
+  useEffect(() => {
+    if (!p.attempt) return;
+    const frame = requestAnimationFrame(() =>
+      bring(form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [p.attempt]);
   // A record the person may not change at all reads as a description list.
   const asList = !p.editable;
 
@@ -294,6 +309,7 @@ export function FormBody(p: FormBodyProps) {
 
   return (
     <form
+      ref={form}
       className={`fields${asList ? " readonly" : ""}`}
       noValidate
       onSubmit={(e) => {

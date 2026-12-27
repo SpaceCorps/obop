@@ -489,6 +489,34 @@ describe("server messages without engine text", () => {
     ).toBe("Customer is required");
   });
 
+  const used = [
+    'sale_order.note must be unique: "R-1" is already used by another record',
+    'sale_order.note must be unique: "R-1" is already used by another record with the same customer_id',
+    "sale_order.note must be unique: that value is already used by another record",
+    "sale_order.note must be unique: another record with that value was saved at the same moment",
+  ];
+
+  it("says which value another record has already (U150)", async () => {
+    await setLanguage("en", false);
+    registerMeta([{ id: "sales", name: "Sales", models: [order] }]);
+    expect(used.map((s) => serverMessage(s))).toEqual([
+      "Note: R-1 is already used by another record.",
+      "Note: R-1 is already used by another record with the same Customer.",
+      "Note: another record already uses this value.",
+      "Note: another record already uses this value.",
+    ]);
+  });
+
+  for (const lang of LANGS)
+    it(`${lang}: translates a value another record has already`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      for (const out of used.map((s) => serverMessage(s))) {
+        expect(out).not.toContain("must be unique");
+        expect(out).not.toMatch(/[{}]/);
+      }
+    });
+
   // The server adds the id it did not find to the sentence (crud.rs, store.rs): a save and an
   // import row both send it, and the sentence must still be translated (J9).
   const missing =

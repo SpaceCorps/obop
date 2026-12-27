@@ -162,6 +162,8 @@ export function RecordPanel({
   const [error, setError] = useState<{ raw: string } | null>(null); // the server's words, for the form
   // Text typed into a picker that picks no record yet: the save waits for a choice (U194).
   const [held, setHeld] = useState<Record<string, string>>({});
+  // Refused saves that marked a field, counted so that the form goes to it each time (U150).
+  const [attempt, setAttempt] = useState(0);
   const hold = (name: string, text: string | null) =>
     setHeld((m) =>
       text === null
@@ -403,8 +405,11 @@ export function RecordPanel({
       ? fields.find((x) => message.startsWith(`${prefix}${x.name} `))
       : undefined;
     // The server's English is matched first, then shown in the person's language (when drawn).
-    if (f) setRefused((e) => ({ ...e, [f.name]: message }));
-    else {
+    d.notify(serverMessage(message), "error");
+    if (f) {
+      setRefused((e) => ({ ...e, [f.name]: message }));
+      setAttempt((n) => n + 1);
+    } else {
       setError({ raw: message });
       // The error banner is at the top of the panel; scroll there so the person sees it.
       panel.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -430,8 +435,11 @@ export function RecordPanel({
       if (held[f.name] !== undefined) errs[f.name] = notChosen(held[f.name]!);
     setInvalid(Object.fromEntries(Object.keys(errs).map((name) => [name, true as const])));
     setRefused({});
-    if (Object.keys(errs).length) {
-      d.notify(t("Fix the highlighted fields first"), "error");
+    const wrong = Object.values(errs);
+    if (wrong.length) {
+      // One wrong field is named in the toast, as it may be out of sight.
+      d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error");
+      setAttempt((n) => n + 1);
       return null;
     }
     const body: Record<string, unknown> = {};
@@ -547,10 +555,20 @@ export function RecordPanel({
     setMade([]);
     const r = await d.run(a.id, { id: row.id, ...extra });
     setBusy(false);
-    // Refused while its question is still open: the question says why, with what was typed in it.
-    if (r.kind === "error" && askingRef.current === a) return setRefusal(r.message);
-    setAsking(null);
     const name = actionTitle(a);
+    const refusedBy = (raw: string) => {
+      const reason = serverMessage(raw);
+      d.notify(
+        a.needs_approval ? t("{name} was refused: {reason}", { name, reason }) : reason,
+        "error",
+      );
+    };
+    // Refused while its question is still open: the question says why, with what was typed in it.
+    if (r.kind === "error" && askingRef.current === a) {
+      setRefusal(r.message);
+      return refusedBy(r.message);
+    }
+    setAsking(null);
     if (r.kind === "ok") {
       const after = (r.value ?? {}) as Record<string, unknown>;
       const f = a.field ? model.fields.find((x) => x.name === a.field) : undefined;
@@ -568,12 +586,8 @@ export function RecordPanel({
       setMade(createdRefs(model, row, after).map((x) => ({ field: x, id: String(after[x.name]) })));
     } else if (r.kind === "approval") notifySent(d.notify, r.planId);
     else {
-      const message = serverMessage(r.message);
       setError({ raw: r.message });
-      d.notify(
-        a.needs_approval ? t("{name} was refused: {reason}", { name, reason: message }) : message,
-        "error",
-      );
+      refusedBy(r.message);
     }
   }
 
@@ -697,6 +711,7 @@ export function RecordPanel({
           refused={refused}
           held={held}
           onHold={hold}
+          attempt={attempt}
           value={value}
           masked={masked}
           changed={changed}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The form of a record panel against a faked server: what an action's question does while the
-// server answers, and what a save does with a name typed into a picker but not chosen.
+// server answers, what a save does with a name typed into a picker but not chosen, and where a
+// refused save leads.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -151,7 +152,8 @@ describe("an action that asks first", () => {
     await until(() => !!question()?.textContent?.includes("Choose a customer"));
     expect(question()!.textContent).toContain("Choose a customer before posting the invoice.");
     expect(container.querySelector("p.error.banner")).toBeNull();
-    expect(notified).toEqual([]);
+    // A toast says it too, as for every refusal.
+    expect(notified).toEqual(["Choose a customer before posting the invoice."]);
     await click(byText(question()!, "Cancel"));
     expect(question()).toBeNull();
   });
@@ -258,5 +260,44 @@ describe("a name typed into a picker and not chosen", () => {
     expect(box().value).toBe("");
     await press(create());
     expect(writes.map((w) => w.body)).toEqual([{ title: "Bikes" }]);
+  });
+});
+
+describe("a refused save", () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [field("title", { required: true }), field("note")],
+    actions: [],
+  };
+  const title = () => container.querySelector<HTMLInputElement>("#f-lead-title")!;
+  const note = () => container.querySelector<HTMLInputElement>("#f-lead-note")!;
+  const create = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+  it("names the one missing field in a toast and goes to it", async () => {
+    await open(lead, null);
+    note().focus();
+    await click(create());
+    await until(() => document.activeElement === title());
+    expect(document.activeElement).toBe(title());
+    expect(notified).toEqual(["Title is required"]);
+  });
+
+  it("shows the server's refusal of a field in a toast too and goes to it", async () => {
+    answers["/lead/create"] = refused(
+      'lead.title must be unique: "Bikes" is already used by another record',
+    );
+    await open(lead, null);
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(title(), "Bikes");
+      title().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    note().focus();
+    await click(create());
+    await until(() => document.activeElement === title());
+    expect(document.activeElement).toBe(title());
+    expect(notified).toEqual(["Title: Bikes is already used by another record."]);
+    expect(container.querySelector("#f-lead-title-err")?.textContent).toBe(notified[0]);
   });
 });
