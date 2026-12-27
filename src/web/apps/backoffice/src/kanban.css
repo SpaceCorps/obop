@@ -75,6 +75,11 @@
   align-items: center;
   gap: 0.4rem;
   min-inline-size: 0;
+  /* As high with the fold button as with the + button, so that the columns' heads are level. */
+  min-block-size: var(--control-h-sm);
+}
+.kcol.folded .khead-row {
+  min-block-size: 0;
 }
 /* The stage's badge keeps its whole word; a long ref name ends in an ellipsis instead. */
 .kname {

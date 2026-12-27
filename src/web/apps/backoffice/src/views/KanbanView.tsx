@@ -623,17 +623,22 @@ export function KanbanView(p: ViewProps) {
 
   // ---- one column ----
 
+  const loadedOf = (key: string) =>
+    server ? (cols[key]?.rows ?? []) : clientRows.filter((r) => groupKey(gf, r) === key);
+  const sumsOf = (key: string, loaded = loadedOf(key)) =>
+    server
+      ? totals?.get(key)?.sums
+      : rowSums(loaded, money1, getCurrency(), (r) => currencyOf(r, model, ctx, money1));
+  // Where one column shows a total, the others keep its line, so that the heads stay level.
+  const anyTotal = !!money1 && keys.some((k) => showsSum(sumsOf(k)));
+
   const column = (key: string, col: number, solo: boolean) => {
-    const loaded = server
-      ? (cols[key]?.rows ?? [])
-      : clientRows.filter((r) => groupKey(gf, r) === key);
+    const loaded = loadedOf(key);
     const isFresh = fresh?.key === key;
     const cards =
       isFresh && fresh ? [fresh.row, ...loaded.filter((r) => r.id !== fresh.row.id)] : loaded;
     const count = server ? (totals?.get(key)?.count ?? 0) : loaded.length;
-    const sums = server
-      ? totals?.get(key)?.sums
-      : rowSums(loaded, money1, getCurrency(), (r) => currencyOf(r, model, ctx, money1));
+    const sums = sumsOf(key, loaded);
     const more = server ? count - loaded.length : 0;
     const isFolded = !solo && foldedKeys.includes(key);
     const name = groupLabel(gf, key, d.lookup);
@@ -747,6 +752,11 @@ export function KanbanView(p: ViewProps) {
           </div>
           {!solo && !isFolded && money1 && showsSum(sums) && (
             <ColumnSum sums={sums!} field={money1} />
+          )}
+          {!solo && !isFolded && anyTotal && !showsSum(sums) && (
+            <span className="sum" aria-hidden="true">
+              &nbsp;
+            </span>
           )}
         </header>
         {!isFolded && quick?.key === key && (
