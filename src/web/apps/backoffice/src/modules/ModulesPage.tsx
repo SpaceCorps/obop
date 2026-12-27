@@ -39,6 +39,8 @@ export function ModulesPage({
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [sort, setSort] = useState<SortKey>("name");
+  // A new number gives an empty upload box: what was installed from it is done with.
+  const [upload, setUpload] = useState(0);
   const tab = route.tab;
   const updates = useMemo(() => withUpdates(data.installed), [data.installed]);
   const source: Row[] =
@@ -250,6 +252,7 @@ export function ModulesPage({
 
         {tab === "marketplace" && (
           <UploadArea
+            key={upload}
             token={view.token}
             nameOf={view.nameOf}
             onBuild={goBuild}
@@ -277,6 +280,8 @@ export function ModulesPage({
           onDone={(o) => {
             const name = o.rootName || (view.dialog?.kind === "plan" ? view.dialog.name : "");
             const verb = view.dialog?.kind === "plan" ? view.dialog.verb : "install";
+            if (view.dialog?.kind === "plan" && "manifest" in view.dialog.request)
+              setUpload((n) => n + 1);
             void view.finished(
               o.proposed
                 ? t("Waiting for a human to approve")
@@ -284,6 +289,7 @@ export function ModulesPage({
                   ? t("Updated {name}", { name })
                   : t("Installed {name}", { name }),
               o.proposed ? "info" : "ok",
+              !o.proposed && verb === "install" && o.rootId ? { id: o.rootId, name } : undefined,
             );
           }}
         />

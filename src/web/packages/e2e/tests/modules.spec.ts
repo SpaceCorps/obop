@@ -12,11 +12,11 @@ import { layoutProblems } from "../support/layout.ts";
 const MODULES = "/customize/modules?tab=modules";
 
 /** A small valid package; `extra` lands in the [module] table. */
-function pkg(id: string, version: string, extra = "", deps = ""): string {
+function pkg(id: string, version: string, extra = "", deps = "", name = id): string {
   return `[module]
 id = "${id}"
 version = "${version}"
-name = "${id}"
+name = "${name}"
 description = "Test package ${id}"
 summary = "Summary of ${id}"
 author = "E2E"
@@ -267,6 +267,8 @@ test.describe("Customize > Modules", () => {
     api,
   }) => {
     const id = `up${Date.now().toString(36)}`;
+    // A name of its own: a package is shown by its name, not by its id.
+    const name = `Depot ${id}`;
     try {
       await signIn("root", `${MODULES}&view=marketplace`);
       await page.getByLabel("Upload an obop.toml file").setInputFiles({
@@ -278,6 +280,7 @@ test.describe("Customize > Modules", () => {
             "0.1.0",
             'keywords = ["upload"]',
             '[module.dependencies]\nprojects = ">=0.3, <1"',
+            name,
           ),
         ),
       });
@@ -289,14 +292,19 @@ test.describe("Customize > Modules", () => {
         .locator(":scope > li");
       await expect(steps).toHaveCount(2);
       await expect(steps.nth(0)).toContainText("Projects");
+      await expect(steps.nth(1).locator("strong")).toHaveText(name);
       await check.getByRole("button", { name: "Install" }).click();
       const dialog = page.getByRole("dialog", { name: "Install this package" });
       await dialog.getByRole("button", { name: "Install 2 modules" }).click();
-      await expect(toast(page, `Installed ${id}`)).toBeVisible();
+      const done = toast(page, `Installed ${name}`);
+      await expect(done).toBeVisible();
+      await expect(done.getByRole("link", { name: `Open ${name}` })).toBeVisible();
+      // The upload box is done with: it is empty again.
+      await expect(check).toBeEmpty();
       expect(await installed(api)).toEqual(expect.arrayContaining(["projects", id]));
       await page.getByRole("tab", { name: /^Installed/ }).click();
-      await expect(card(page, id)).toContainText("Upload");
-      await expect(card(page, id)).toContainText("Apache-2.0");
+      await expect(card(page, name)).toContainText("Upload");
+      await expect(card(page, name)).toContainText("Apache-2.0");
     } finally {
       await clean(api, id, "projects");
     }

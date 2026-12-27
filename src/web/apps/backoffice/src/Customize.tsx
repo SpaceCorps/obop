@@ -49,6 +49,7 @@ import {
   setInstanceDefaults,
   t,
   useI18n,
+  type ToastAction,
 } from "@obop/ui";
 
 const GuidePage = lazy(() => import("./Guide.tsx").then((m) => ({ default: m.Guide })));
@@ -82,7 +83,7 @@ type Props = {
   goAnchor: (id: string) => void;
   onSettings: (s: Settings) => void;
   onModulesChanged: () => void;
-  notify: (t: string, tone?: "ok" | "error" | "info") => void;
+  notify: (t: string, tone?: "ok" | "error" | "info", opts?: { action?: ToastAction }) => void;
 };
 
 const TABS = [
