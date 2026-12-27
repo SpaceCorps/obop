@@ -262,6 +262,8 @@ export type Lock = {
   message: string;
   /** The fields that may still change (`guard.mutable_fields`). */
   mutable: ReadonlySet<string>;
+  /** The actions that lead out of it (`guard.exit_to`), by command id. */
+  exits: ReadonlySet<string>;
 };
 
 /**
@@ -284,7 +286,11 @@ export function lockOf(model: ModelMeta, row: Row | null): Lock | null {
       : fixedOnceCreated(g)
         ? t("Once saved, only some fields of this record can change.")
         : t("Records of this kind are kept as written and can no longer be changed."));
-  return { message, mutable: new Set(g.mutable_fields ?? []) };
+  return {
+    message,
+    mutable: new Set(g.mutable_fields ?? []),
+    exits: new Set((g.exit_to ?? []).map((x) => `${model.name}.${x.action}`)),
+  };
 }
 
 /** Whether `guard.no_delete_when` (or the lock) keeps the record from being deleted. */

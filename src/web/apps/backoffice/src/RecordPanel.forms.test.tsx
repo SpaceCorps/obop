@@ -335,3 +335,41 @@ describe("a new record", () => {
     expect(document.activeElement?.tagName).not.toBe("INPUT");
   });
 });
+
+describe("the banner of a locked record", () => {
+  const order: ModelMeta = {
+    ...invoice,
+    name: "sale_order",
+    fields: [
+      field("subject"),
+      field("state", { kind: "select", required: true, options: ["confirmed", "cancelled"] }),
+    ],
+    guard: {
+      immutable_when: { field: "state", values: ["confirmed", "cancelled"] },
+      exit_to: [{ to: "cancelled", action: "cancel" }],
+    },
+    actions: [
+      {
+        id: "sale_order.cancel",
+        description: "Cancel the order",
+        needs_approval: false,
+        field: "state",
+        from: "confirmed",
+        to: "cancelled",
+        ui: { danger: true },
+      },
+    ],
+  };
+  const banner = () => container.querySelector<HTMLElement>(".rec-lock")!;
+
+  it("offers the way out it names, which asks before it runs", async () => {
+    await open(order, { id: "o1", state: "confirmed" });
+    await click(byText(banner(), "Cancel invoice"));
+    expect(question()).not.toBeNull();
+  });
+
+  it("offers none for a record with no way out left", async () => {
+    await open(order, { id: "o1", state: "cancelled" });
+    expect(banner().querySelector("button")).toBeNull();
+  });
+});

@@ -736,8 +736,16 @@ html.sheet-open body {
   font-size: var(--text-sm);
 }
 .rec-lock {
+  flex-wrap: wrap;
   background: var(--warning-soft);
   color: var(--text);
+}
+/* The sentence takes the room, the way out sits at its end (or under it on a phone). */
+.rec-lock > span {
+  flex: 1 1 14rem;
+}
+.rec-lock > .btn {
+  margin-inline-start: auto;
 }
 .rec-lock .icon {
   flex: none;

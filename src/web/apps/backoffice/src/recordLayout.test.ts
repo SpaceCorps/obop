@@ -191,6 +191,22 @@ describe("locks", () => {
     expect(deleteBlocked(m, row({ state: "draft" }))).toBe(false);
   });
 
+  it("names the actions that lead out of a lock (U200)", () => {
+    const order = model("sale_order", [f("state", "select", { options: ["confirmed"] })], {
+      guard: {
+        immutable_when: { field: "state", values: ["confirmed"] },
+        exit_to: [
+          { to: "cancelled", action: "cancel" },
+          { to: "draft", action: "reopen" },
+        ],
+      },
+    });
+    expect([...lockOf(order, row({ state: "confirmed" }))!.exits]).toEqual([
+      "sale_order.cancel",
+      "sale_order.reopen",
+    ]);
+  });
+
   it("locks every saved record of a guard of mutable fields alone, but those fields", () => {
     const item = model("stock_item", [f("product_id", "text"), f("reorder_level", "number")], {
       guard: { mutable_fields: ["reorder_level"] },
