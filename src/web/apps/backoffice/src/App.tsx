@@ -45,7 +45,7 @@ import {
   pluralTitle,
 } from "./nav.ts";
 import { titleOf } from "./presentation.ts";
-import { quickFilters, quickState, today } from "./quickFilters.ts";
+import { quickFilters, quickState, statusOf, today } from "./quickFilters.ts";
 import { quickFilters as listFilters, withoutCovered } from "./filters.ts";
 import type { Cond } from "./query.ts";
 import { rememberRecord } from "./recent.ts";
@@ -668,22 +668,27 @@ function NavEntry({ link }: { link: NavLink }) {
 
 /**
  * The quick searches of a one-list app's sidebar: the package's saved filters the browser can
- * read, then Open, Overdue, Mine and This month where no saved filter already covers them.
+ * read, then Open, Overdue, Mine and This month where no saved filter already covers them. Open is
+ * covered by any saved filter on the status: beside those it only repeats or contradicts them.
  */
-function sidebarFilters(
+export function sidebarFilters(
   model: ModuleMeta["models"][number],
   user: string,
 ): { key: string; label: string; facets: Cond[]; saved?: boolean }[] {
   const saved = listFilters(model, model.fields, { user, today: today() })
     .filter((q) => q.kind === "saved")
     .map((q) => ({ key: q.key, label: q.label, facets: q.conds, conds: q.conds, kind: "saved" }));
-  const generated = quickFilters(model, user).map((q) => ({
-    key: q.key,
-    label: q.label,
-    facets: q.facets,
-    conds: q.facets,
-    kind: q.key,
-  }));
+  const status = statusOf(model)?.name;
+  const byStatus = saved.some((q) => q.conds.some((c) => "f" in c && c.f === status));
+  const generated = quickFilters(model, user)
+    .filter((q) => !(q.key === "open" && byStatus))
+    .map((q) => ({
+      key: q.key,
+      label: q.label,
+      facets: q.facets,
+      conds: q.facets,
+      kind: q.key,
+    }));
   return withoutCovered([...saved, ...generated]).map((q) => ({
     key: q.key,
     label: q.label,
