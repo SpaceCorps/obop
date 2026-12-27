@@ -411,16 +411,15 @@ export function GridView(p: ViewProps) {
       </span>
     ) : null;
   // Who has no entry this week, known only when every entry of the week was read: no search
-  // narrows them and no row rule holds any back.
+  // narrows them and no row rule holds any back. A person with a line added by hand has a head row
+  // already.
   const whole = ready && !!filter && !p.server!.filter.length && p.model.access?.sees_all !== false;
   const idle =
     grouped && whole
       ? (employees ?? [])
           .flatMap((e) => {
             const login = typeof e.user === "string" ? e.user : "";
-            const at = grid.lines.some(
-              (l) => l.owner === login && Object.values(l.cells).some((c) => c.length),
-            );
+            const at = grid.lines.some((l) => l.owner === login);
             return login && !at && (e.state ?? "active") === "active" ? [login] : [];
           })
           .sort((a, b) => compareText(ownerName(a), ownerName(b)))

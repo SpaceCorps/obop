@@ -372,4 +372,28 @@ describe("the week of everyone", () => {
     expect(lines()).toBe(1);
     vi.unstubAllGlobals();
   });
+
+  it("names a person once when they add a line before they have any time", async () => {
+    sessionStorage.setItem("obop-user", "cy");
+    vi.mocked(search).mockResolvedValue({
+      rows: [time("a", "ada", "09", 60)],
+      total: 1,
+      denied: [],
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ value: { rows: people, total: people.length } })),
+    );
+    await mount([], { ...entry, access: { own: "worker" } }, [employee], {
+      filter: [],
+      order: [],
+    });
+    await everyone();
+    await act(async () => {});
+    expect(heads()).toEqual(["Zoe Berg", "Bo Lund", "Cy Idle"]);
+    await pick("t1");
+    expect(heads().filter((h) => h === "Cy Idle")).toHaveLength(1);
+    expect(heads()).toEqual(["Cy Idle", "Zoe Berg", "Bo Lund"]);
+    vi.unstubAllGlobals();
+  });
 });
