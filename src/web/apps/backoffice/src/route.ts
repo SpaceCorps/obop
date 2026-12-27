@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { t } from "@obop/ui";
 import { heldLeaveQuestions, type LeaveQuestion } from "./leaveGuard.ts";
 
@@ -130,73 +130,97 @@ async function askAll(questions: LeaveQuestion[]): Promise<boolean> {
 
 export type Go = (r: Partial<Route>, opts?: { replace?: boolean }) => void;
 
+// One route for the page, however many components read it: the shell and an open record both do
+// (App.tsx, RecordPanel.tsx). A change of the address is one departure, so it is guarded once, and
+// no reader sees the new address before the person has answered.
+let route = parse("");
+/** The address `route` was read from: the one to put back while a question is open. */
+let last = "";
+/** The next change of the address was already answered with leave. */
+let skip = false;
+const readers = new Set<() => void>();
+
+function show(hash: string) {
+  last = hash;
+  route = parse(hash);
+  for (const changed of readers) changed();
+}
+
+function current(): Route {
+  // Nobody has listened until now, so the address may have changed unseen.
+  if (!readers.size && last !== location.hash) show(location.hash);
+  return route;
+}
+
+function subscribe(changed: () => void): () => void {
+  if (!readers.size) {
+    skip = false;
+    addEventListener("hashchange", onHashChange);
+  }
+  readers.add(changed);
+  return () => {
+    readers.delete(changed);
+    if (!readers.size) removeEventListener("hashchange", onHashChange);
+  };
+}
+
+function onHashChange() {
+  if (skip) {
+    skip = false;
+    show(location.hash);
+    return;
+  }
+  const saving = nav.saving?.();
+  if (saving) {
+    const target = location.hash;
+    // Put the old address back until the save is over, then go there again: asked then, if
+    // the save was refused and the changes are unsaved after all.
+    history.replaceState(null, "", last || "#/");
+    void saving.then(() => {
+      if (location.hash !== target) location.hash = target;
+    });
+    return;
+  }
+  const questions = nav.ask ? leaveQuestions() : [];
+  if (questions.length) {
+    const target = location.hash;
+    // Put the old address back until the person decides.
+    history.replaceState(null, "", last || "#/");
+    void askAll(questions).then((leave) => {
+      if (!leave) return;
+      skip = true;
+      location.hash = target;
+    });
+    return;
+  }
+  show(location.hash);
+}
+
+// Navigating from code updates the route at once (no wait for the hashchange event).
+const go: Go = (r, opts) => {
+  const h = href(r);
+  const apply = () => {
+    if (opts?.replace) history.replaceState(null, "", h);
+    else if (h !== location.hash) history.pushState(null, "", h);
+    show(h);
+  };
+  // Going to the address that is already shown (saving a record goes to its own address) leaves
+  // nothing behind, so nothing is asked.
+  const leaving = !sameRoute(h, location.hash);
+  // A save is on its way: go when it is over (see `nav.saving`).
+  const saving = leaving ? nav.saving?.() : null;
+  if (saving) {
+    void saving.then(() => go(r, opts));
+    return;
+  }
+  const questions = nav.ask && leaving ? leaveQuestions() : [];
+  if (questions.length) {
+    void askAll(questions).then((leave) => {
+      if (leave) apply();
+    });
+  } else apply();
+};
+
 export function useRoute(): [Route, Go] {
-  const [route, setRoute] = useState(() => parse(location.hash));
-  const last = useRef(location.hash);
-
-  useEffect(() => {
-    let skip = false;
-    const on = () => {
-      if (skip) {
-        skip = false;
-        last.current = location.hash;
-        setRoute(parse(location.hash));
-        return;
-      }
-      const saving = nav.saving?.();
-      if (saving) {
-        const target = location.hash;
-        // Put the old address back until the save is over, then go there again: asked then, if
-        // the save was refused and the changes are unsaved after all.
-        history.replaceState(null, "", last.current || "#/");
-        void saving.then(() => {
-          if (location.hash !== target) location.hash = target;
-        });
-        return;
-      }
-      const questions = nav.ask ? leaveQuestions() : [];
-      if (questions.length) {
-        const target = location.hash;
-        // Put the old address back until the person decides.
-        history.replaceState(null, "", last.current || "#/");
-        void askAll(questions).then((leave) => {
-          if (!leave) return;
-          skip = true;
-          location.hash = target;
-        });
-        return;
-      }
-      last.current = location.hash;
-      setRoute(parse(location.hash));
-    };
-    addEventListener("hashchange", on);
-    return () => removeEventListener("hashchange", on);
-  }, []);
-
-  // Navigating from code updates the route at once (no wait for the hashchange event).
-  const go = useCallback<Go>(function go(r, opts) {
-    const h = href(r);
-    const apply = () => {
-      if (opts?.replace) history.replaceState(null, "", h);
-      else if (h !== location.hash) history.pushState(null, "", h);
-      last.current = h;
-      setRoute(parse(h));
-    };
-    // Going to the address that is already shown (saving a record goes to its own address) leaves
-    // nothing behind, so nothing is asked.
-    const leaving = !sameRoute(h, location.hash);
-    // A save is on its way: go when it is over (see `nav.saving`).
-    const saving = leaving ? nav.saving?.() : null;
-    if (saving) {
-      void saving.then(() => go(r, opts));
-      return;
-    }
-    const questions = nav.ask && leaving ? leaveQuestions() : [];
-    if (questions.length) {
-      void askAll(questions).then((leave) => {
-        if (leave) apply();
-      });
-    } else apply();
-  }, []);
-  return [route, go];
+  return [useSyncExternalStore(subscribe, current), go];
 }

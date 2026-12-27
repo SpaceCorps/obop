@@ -458,3 +458,144 @@ describe("a save that is on its way: Create, then Escape before the server has a
     expect(text()).toBe("here");
   });
 });
+
+describe("two readers of the route: the shell and an open record (App.tsx, RecordPanel.tsx)", () => {
+  // Both read the address, and one change of it is still one departure: it is guarded once.
+  let box: HTMLDivElement;
+  let boxRoot: Root;
+  let here: string;
+  function Panel() {
+    const [route] = useRoute();
+    return <p>{route.model === "lead" ? "elsewhere" : `field ${route.field || "none"}`}</p>;
+  }
+  const panel = () => box.textContent ?? "";
+  const change = async (to = "#/crm/lead") => {
+    await act(async () => {
+      location.hash = to;
+    });
+    await settle();
+  };
+  /** The one dialog of the shell: a new question takes the place of the one that is open. */
+  const oneDialog = () => {
+    const asked: string[] = [];
+    let open: ((leave: boolean) => void) | null = null;
+    nav.ask = (message) => {
+      asked.push(message);
+      return new Promise((resolve) => (open = resolve));
+    };
+    const answer = async (leave: boolean) => {
+      await act(async () => {
+        const resolve = open;
+        open = null;
+        resolve?.(leave);
+      });
+      await settle();
+    };
+    return { asked, answer };
+  };
+
+  beforeEach(async () => {
+    await act(async () => go({ app: "base", model: "party", id: "one" }));
+    here = location.hash;
+    box = document.createElement("div");
+    document.body.append(box);
+    boxRoot = createRoot(box);
+    await act(async () => boxRoot.render(<Panel />));
+  });
+  afterEach(async () => {
+    await act(async () => boxRoot.unmount());
+    box.remove();
+  });
+
+  it("asks once, and Leave and discard goes to the address that was asked for", async () => {
+    const { asked, answer } = oneDialog();
+    nav.dirty = () => true;
+    await change();
+    expect(asked).toEqual([UNSAVED]);
+    expect(location.hash).toBe(here);
+    expect([text(), panel()], "moved before the answer").toEqual(["here", "field none"]);
+    await answer(true);
+    expect(asked).toEqual([UNSAVED]);
+    expect(location.hash).toBe("#/crm/lead");
+    expect([text(), panel()]).toEqual(["elsewhere", "elsewhere"]);
+  });
+
+  it("Keep editing stays, and the next Back asks again", async () => {
+    const { asked, answer } = oneDialog();
+    const dirty = vi.fn(() => true);
+    nav.dirty = dirty;
+    await change();
+    await answer(false);
+    expect(location.hash).toBe(here);
+    expect([text(), panel()]).toEqual(["here", "field none"]);
+    await change();
+    expect(asked).toEqual([UNSAVED, UNSAVED]);
+    expect(location.hash).toBe(here);
+    await answer(true);
+    expect(location.hash).toBe("#/crm/lead");
+    expect([text(), panel()]).toEqual(["elsewhere", "elsewhere"]);
+  });
+
+  it("guards the change after a departure too", async () => {
+    const { asked, answer } = oneDialog();
+    nav.dirty = () => true;
+    await change();
+    await answer(true);
+    await change("#/crm/party");
+    expect(asked).toEqual([UNSAVED, UNSAVED]);
+    expect(location.hash).toBe("#/crm/lead");
+    expect([text(), panel()]).toEqual(["elsewhere", "elsewhere"]);
+  });
+
+  it("waits for a save that is on its way, then goes without a question", async () => {
+    const { asked } = oneDialog();
+    let over!: () => void;
+    let saving: Promise<void> | null = new Promise<void>((done) => (over = done));
+    nav.dirty = () => !!saving;
+    nav.saving = () => saving;
+    await change();
+    expect(location.hash).toBe(here);
+    expect([text(), panel()], "left before the save was over").toEqual(["here", "field none"]);
+    await act(async () => {
+      saving = null;
+      over();
+    });
+    await settle();
+    expect(asked).toEqual([]);
+    expect(location.hash).toBe("#/crm/lead");
+    expect([text(), panel()]).toEqual(["elsewhere", "elsewhere"]);
+  });
+
+  it("asks about two held things in turn, each once", async () => {
+    const { asked, answer } = oneDialog();
+    await act(async () => setHold(hold));
+    await act(async () => setHold2(second));
+    await change();
+    expect(asked).toEqual([hold.message]);
+    await answer(true);
+    expect(asked).toEqual([hold.message, second.message]);
+    expect(location.hash, "left before the second answer").toBe(here);
+    await answer(true);
+    expect(asked).toHaveLength(2);
+    expect(location.hash).toBe("#/crm/lead");
+    expect([text(), panel()]).toEqual(["elsewhere", "elsewhere"]);
+  });
+
+  it("both follow a link to another field of the open record (`&field=`)", async () => {
+    await change(`${here}&field=email`);
+    expect(panel()).toBe("field email");
+    await change(`${here}&field=phone`);
+    expect(panel()).toBe("field phone");
+  });
+
+  it("go() moves both, and a Back that is refused puts back the address it went to", async () => {
+    const { answer } = oneDialog();
+    await act(async () => go({ app: "base", model: "party", id: "two", field: "email" }));
+    expect(panel()).toBe("field email");
+    const now = location.hash;
+    nav.dirty = () => true;
+    await change();
+    await answer(false);
+    expect(location.hash).toBe(now);
+  });
+});
