@@ -1,10 +1,12 @@
 // Inventory: its home has the warehouse jobs (receive goods, move stock, scrap) as buttons, and a
-// stock item has "Count stock", which books the difference as a stock count move.
+// stock item has "Count stock", which books the difference as a stock count move, and when it is
+// low "Order more", which drafts a purchase order (Purchase installed).
 import { lazy } from "react";
 import { registerAppPages, registerRecordExtension } from "../extensions.ts";
 import { appHome } from "../nav.ts";
 import { OVERVIEW, isOverview } from "../route.ts";
 import { CountStockAction } from "../apps/inventory/CountStock.tsx";
+import { OrderMoreAction } from "../apps/inventory/OrderMore.tsx";
 
 const InventoryHome = lazy(() =>
   import("../apps/inventory/InventoryHome.tsx").then((m) => ({ default: m.InventoryHome })),
@@ -21,4 +23,4 @@ registerAppPages("inventory", {
   },
 });
 
-registerRecordExtension("inventory_item", { actions: [CountStockAction] });
+registerRecordExtension("inventory_item", { actions: [CountStockAction, OrderMoreAction] });
