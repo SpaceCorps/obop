@@ -28,8 +28,8 @@ test.describe("delete", () => {
     await deleteFrom(panel);
 
     // The dialog names the record; Cancel (the default focus) keeps it.
-    const dialog = page.getByRole("alertdialog", { name: "Delete lead?" });
-    await expect(dialog).toContainText(`Delete lead “${title}”? This cannot be undone.`);
+    const dialog = page.getByRole("alertdialog", { name: `Delete lead “${title}”?` });
+    await expect(dialog).toContainText("This cannot be undone.");
     await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toHaveCount(0);
@@ -57,7 +57,7 @@ test.describe("delete", () => {
     const order = await api.create("root", "sale_order", { party_id: party.id });
     await signIn("root", `/base/party?view=list&id=${party.id}`);
     await deleteFrom(panelOf(page, "Contact"));
-    const dialog = page.getByRole("alertdialog", { name: "Delete contact?" });
+    const dialog = page.getByRole("alertdialog", { name: `Delete contact “${name}”?` });
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
 
     // The server's refusal is explained in the dialog, which names the model and links to the record.

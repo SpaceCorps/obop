@@ -505,12 +505,18 @@ export function ListView(p: ViewProps) {
           : t("Set {field} on the matching records", { field: fieldTitle(bulk.field) })
       }
       total={p.total}
+      deletes={
+        bulk.kind === "delete"
+          ? (n) =>
+              t(
+                "{count, plural, one {Delete # record that matches this search?} other {Delete # records that match this search?}}",
+                { count: n },
+              )
+          : undefined
+      }
       question={(n) =>
         bulk.kind === "delete"
-          ? t(
-              "{count, plural, one {Delete # record that matches this search? This cannot be undone.} other {Delete # records that match this search? This cannot be undone.}}",
-              { count: n },
-            )
+          ? null
           : t(
               "{count, plural, one {Set {field} to {value} on # record that matches this search?} other {Set {field} to {value} on # records that match this search?}}",
               {

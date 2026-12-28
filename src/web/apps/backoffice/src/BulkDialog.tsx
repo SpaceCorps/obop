@@ -9,6 +9,8 @@ type Props = {
   title: string;
   /** What the confirmation says is about to happen to the records. */
   question: (count: number) => ReactNode;
+  /** For a delete: its question is the title, and the text says it cannot be undone. */
+  deletes?: (count: number) => string;
   confirmLabel: (count: number) => string;
   /** The records matching the search: how many, and a way to fetch them in pages. */
   total: number;
@@ -98,12 +100,12 @@ export function BulkDialog(p: Props) {
   if (phase.at === "confirm")
     return (
       <ConfirmDialog
-        title={p.title}
+        title={p.deletes?.(count) ?? p.title}
         confirmLabel={p.confirmLabel(count)}
         onConfirm={() => void run()}
         onClose={p.onClose}
       >
-        <p>{p.question(count)}</p>
+        <p>{p.deletes ? t("This cannot be undone.") : p.question(count)}</p>
         {capped && (
           <p role="note" className="hint">
             {t(
@@ -113,9 +115,9 @@ export function BulkDialog(p: Props) {
           </p>
         )}
         <p className="hint">
-          {t(
-            "Records that cannot be changed are skipped and listed afterwards. An agent can only propose changes; a human approves them.",
-          )}
+          {p.deletes
+            ? t("Records that others still use are kept, and you will see which ones.")
+            : t("Records that cannot be changed are skipped and listed afterwards.")}
         </p>
       </ConfirmDialog>
     );
