@@ -94,13 +94,15 @@ pub fn module() -> Module {
                 commands: vec![
                     CommandDef::new("confirm", "Confirm a draft order", "sales.user")
                         .transition("state", Some("draft"), "confirmed")
-                        .assertion_msg(
+                        .assertion_keyed(
                             "is_set(party_id)",
                             "Choose a customer before confirming the order.",
+                            "has_customer",
                         )
-                        .assertion_msg(
+                        .assertion_keyed(
                             "count(lines) > 0",
                             "Add at least one line before confirming the order.",
+                            "has_lines",
                         )
                         .primary()
                         .done("Order confirmed; a draft invoice is ready")
@@ -149,7 +151,7 @@ pub fn module() -> Module {
                 ext: Default::default(),
             }
             .with_ui(ModelUi {
-                title: Some("{number} | Quotation".into()),
+                title: Some("{number} | {state}".into()),
                 subtitle: Some("{party_id.name}".into()),
                 list: vec![
                     "number".into(),

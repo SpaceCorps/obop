@@ -40,6 +40,12 @@ label = "Potwierdź"
 description = "Potwierdza robocze zamówienie"
 done = "Zamówienie potwierdzone; wersja robocza faktury jest gotowa"
 
+[labels.pl.model.sale_order.action.confirm.assert.has_customer]
+message = "Wybierz klienta przed potwierdzeniem zamówienia."
+
+[labels.pl.model.sale_order.action.confirm.assert.has_lines]
+message = "Przed potwierdzeniem zamówienia dodaj co najmniej jedną pozycję."
+
 [labels.pl.model.sale_order.action.cancel]
 label = "Anuluj"
 description = "Anuluje zamówienie"

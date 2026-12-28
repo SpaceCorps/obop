@@ -3,6 +3,7 @@
 [labels.fr.module]
 name = "Réservations de scène"
 description = "Scènes et réservations d’un lieu : réservez un artiste sur un créneau de scène, avec un suivi de « Demandée » à « Jouée » ou « Annulée », sans double réservation."
+summary = "Réservez un artiste sur une scène à une date et une heure, de demandée à jouée ou annulée."
 
 [labels.fr.model.venue_bookings_stage]
 name = "Scène"

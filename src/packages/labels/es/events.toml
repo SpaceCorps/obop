@@ -3,9 +3,11 @@
 [labels.es.module]
 name = "Eventos"
 description = "Eventos de cualquier tipo con un programa y una lista de asistentes: crea un evento, prepara su programa con ponentes y espacios, lleva la lista de asistentes y registra las entradas en la puerta. Las categorías y los espacios los añade el responsable."
+summary = "Eventos con programa y lista de asistentes, desde el borrador hasta el final."
 
 [labels.es.model.events_category]
 name = "Categoría"
+plural = "Categorías"
 description = "Un tipo de evento, por ejemplo Concierto, Conferencia o Charla."
 
 [labels.es.model.events_category.field.name]
@@ -22,6 +24,7 @@ description = "Indica si los nuevos eventos pueden usar esta categoría"
 
 [labels.es.model.events_space]
 name = "Espacio"
+plural = "Espacios"
 description = "Un espacio donde tienen lugar las actividades del programa, por ejemplo Sala A o Escenario principal."
 
 [labels.es.model.events_space.field.name]
@@ -34,6 +37,7 @@ description = "Indica si las nuevas actividades del programa pueden usar este es
 
 [labels.es.model.events_event]
 name = "Evento"
+plural = "Eventos"
 description = "Un evento: un concierto, una charla, una conferencia o cualquier otro encuentro con un nombre, una hora, un programa y una lista de asistentes."
 
 [labels.es.model.events_event.guard]
@@ -117,6 +121,7 @@ done = "Evento cancelado"
 
 [labels.es.model.events_programme_item]
 name = "Actividad del programa"
+plural = "Actividades del programa"
 description = "Una actividad del programa: una charla, una actuación o una sesión con un ponente, un espacio, un inicio y un fin."
 
 [labels.es.model.events_programme_item.rule.ends_after_start]
@@ -155,6 +160,7 @@ description = "Notas sobre esta actividad"
 
 [labels.es.model.events_attendee]
 name = "Asistente"
+plural = "Asistentes"
 description = "Una persona de la lista de asistentes de un evento, con el número de personas que incluye su inscripción."
 
 [labels.es.model.events_attendee.rule.party_size_positive]

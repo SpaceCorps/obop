@@ -3,6 +3,7 @@
 [labels.fr.module]
 name = "Événements"
 description = "Événements de tout type avec un programme et une liste de participants : créez un événement, composez son programme avec des intervenants et des espaces, tenez la liste des participants et enregistrez les arrivées à l’entrée. Les catégories et les espaces sont des données ajoutées par le responsable."
+summary = "Des événements avec un programme et une liste de participants, du brouillon à la fin."
 
 [labels.fr.model.events_category]
 name = "Catégorie"

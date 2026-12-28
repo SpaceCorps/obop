@@ -3,6 +3,7 @@
 [labels.sv.module]
 name = "Scenbokningar"
 description = "Scener och bokningar för en spelplats: boka en artist till en scen och tid med ett statusflöde från förfrågan till spelad eller avbokad, utan dubbelbokningar."
+summary = "Boka en artist på en scen en viss dag och tid, med status från begärd till spelad eller avbokad."
 
 [labels.sv.model.venue_bookings_stage]
 name = "Scen"

@@ -104,18 +104,30 @@ export function pickAction(
 }
 
 /**
- * An action that is not offered at all for this record: marking a request signed by hand when it is
- * about a Document, because the signer signs it through the link and the server refuses the manual
- * step. Its button is left out of the panel; the step in the status bar and the kanban are greyed
- * out with `notForRecord`. A command of the model as a whole (`whole_model`, U66) is never one of a
- * record: the list offers it (ModelActions.tsx).
+ * Pause and resume of the Jobs app go by the record's `paused`: a schedule or a queue that is paused
+ * has nothing to pause, and one that runs has nothing to resume.
+ */
+function changesNothing(model: ModelMeta, action: Command, row: Record<string, unknown>): boolean {
+  if (model.name !== "schedule" && model.name !== "queue") return false;
+  return (
+    (action.id === `${model.name}.pause` && row.paused === true) ||
+    (action.id === `${model.name}.resume` && row.paused === false)
+  );
+}
+
+/**
+ * An action that is not offered at all for this record. Marking a request signed by hand when it is
+ * about a Document: the signer signs it through the link and the server refuses the manual step.
+ * Its button is left out of the panel; the step in the status bar and the kanban are greyed out with
+ * `notForRecord`. Pause or resume, whichever would change nothing. A command of the model as a whole
+ * (`whole_model`, U66) is never one of a record: the list offers it (ModelActions.tsx).
  */
 export function hiddenForRecord(
   model: ModelMeta,
   action: Command,
   row: Record<string, unknown>,
 ): boolean {
-  if (action.whole_model) return true;
+  if (action.whole_model || changesNothing(model, action, row)) return true;
   return model.name === "sign_request" && action.id === SIGN_BY_HAND && isDocumentRequest(row);
 }
 

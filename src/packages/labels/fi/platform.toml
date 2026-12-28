@@ -4,6 +4,7 @@ summary = "Mukauta instanssia: teema, sovellukset, moduulit ja moduulikauppa."
 
 [labels.fi.model.module]
 name = "Moduuli"
+plural = "Moduulit"
 description = "Asennettu moduuli: sisäänrakennettu, tiedostosta ladattu tai moduulikaupasta asennettu"
 
 [labels.fi.model.module.field.name]
@@ -40,6 +41,7 @@ description = "Poista moduuli; sen tiedot jäävät tietokantaan. Estetään, ku
 
 [labels.fi.model.marketplace_listing]
 name = "Moduulikaupan moduuli"
+plural = "Moduulikaupan moduulit"
 description = "Moduulikaupassa tarjolla oleva moduuli"
 
 [labels.fi.model.marketplace_listing.field.name]
@@ -76,6 +78,7 @@ description = "Asenna moduuli ja sen tarvitsemat riippuvuudet moduulikaupasta tu
 
 [labels.fi.model.setting]
 name = "Asetus"
+plural = "Asetukset"
 description = "Koko instanssin asetukset yhtenä JSON-oliona: teema, sovellusvalikon asettelu, tietoturvakäytäntö ja muut. Jokainen henkilö voi lukea ne, ylläpitäjät voivat muuttaa niitä; mobiilisovelluksen tunnisteella niitä ei voi lukea"
 
 [labels.fi.model.setting.field.value]
@@ -84,6 +87,7 @@ description = "Asetukset JSON-oliona"
 
 [labels.fi.model.security_event]
 name = "Tietoturvatapahtuma"
+plural = "Tietoturvatapahtumat"
 description = "Kirjautumiseen liittyvä tietoturvatapahtuma: kaksivaiheisen tunnistautumisen käyttöönotto, pääsyavaimet, palautuskoodin käyttö, nollaus tai lukitus. Tapahtumia voi vain lisätä"
 
 [labels.fi.model.security_event.field.user]
@@ -300,6 +304,7 @@ description = "Mikä estää asennuksen (luettelo)"
 
 [labels.fi.model.module_plan]
 name = "Asennussuunnitelma"
+plural = "Asennussuunnitelmat"
 description = "Mitä moduulin asentaminen tekisi täällä: vaiheet järjestyksessä, esteet ja varoitukset"
 
 [labels.fi.model.module_plan.action.preview]
@@ -428,6 +433,7 @@ description = "Tämän version julkaisutiedot"
 
 [labels.fi.model.instance_update]
 name = "Instanssin päivitys"
+plural = "Instanssin päivitykset"
 description = "Itse instanssin päivittäminen: käynnissä oleva ja uusin ytimen versio, sopivatko asennetut moduulit siihen, sekä pyyntö hallintapalvelulle, joka suorittaa päivityksen"
 
 [labels.fi.model.instance_update.field.version]
@@ -545,6 +551,7 @@ description = "Pyydä hallintapalvelua palauttamaan instanssi viimeistä päivit
 
 [labels.fi.model.user_account]
 name = "Käyttäjätili"
+plural = "Käyttäjätilit"
 description = "Henkilö, joka voi kirjautua tähän instanssiin, ja hänen käyttöoikeusryhmänsä. Vain ylläpitäjät voivat muuttaa sitä; agentti voi vain ehdottaa muutosta"
 
 [labels.fi.model.user_account.field.groups]
@@ -613,6 +620,7 @@ description = "Ota käytöstä poistettu tili uudelleen käyttöön. Käyttöoik
 
 [labels.fi.model.device]
 name = "Laite"
+plural = "Laitteet"
 description = "Puhelin tai tabletti, jolla mobiilisovellukseen on kirjauduttu: syntyy kirjautumisessa ja päättyy mitätöimällä. Henkilö näkee, nimeää uudelleen ja mitätöi omat laitteensa; laitteiden ylläpitäjät näkevät ja mitätöivät kaikki; sovellus itse näkee ja kirjaa ulos vain oman laitteensa"
 
 [labels.fi.model.device.field.user]
@@ -705,6 +713,7 @@ description = "Nimi, jonka Microsoft antoi viimeisimmässä avoimessa kirjautumi
 
 [labels.fi.model.sso_provider]
 name = "Microsoft-kirjautuminen"
+plural = "Microsoft-kirjautumiset"
 description = "Microsoft Entra -vuokraaja, jolla henkilöt kirjautuvat: yksi vuokraaja, lukittu tunnuksensa perusteella. Vain ylläpitäjät voivat muuttaa sitä, ei koskaan agentti"
 
 [labels.fi.model.sso_provider.field.tenant]
@@ -797,6 +806,7 @@ description = "Katkaise tilin Google-yhteys ja lopeta sen istunnot. Tili, jolla 
 
 [labels.fi.model.google_sign_in]
 name = "Google-kirjautuminen"
+plural = "Google-kirjautumiset"
 description = "Kirjaudu Googlella: OAuth-asiakas, jolla Google-tiliin yhdistetyt henkilöt kirjautuvat. Vain järjestelmänvalvojat muuttavat sitä, ei koskaan agentti"
 
 [labels.fi.model.google_sign_in.field.client_id]
@@ -837,6 +847,7 @@ description = "Poista Google-kirjautumisen asetukset. Yhteydet säilyvät. Tilit
 
 [labels.fi.model.sso_grant]
 name = "Kirjautumisosoitteen käyttöoikeudet"
+plural = "Kirjautumisosoitteiden käyttöoikeudet"
 description = "Avoimen Microsoft-kirjautumisen käyttöoikeusluettelo: ryhmät, jotka kukin kirjautumisosoite saa. Luettelo päättää antamistaan ryhmistä heti ja jokaisessa kirjautumisessa; käsin annettuihin ryhmiin se ei koske. Vain ylläpitäjät voivat muuttaa sitä; agentti voi vain ehdottaa muutosta"
 
 [labels.fi.model.sso_grant.field.email]
@@ -885,6 +896,7 @@ description = "Ota käyttöoikeusluettelo ja oletusryhmät käyttöön kaikilla 
 
 [labels.fi.model.instance_brand]
 name = "Instanssin brändi"
+plural = "Instanssin brändit"
 description = "Instanssin brändäys: nimi, lyhyt tunnus, logo sekä otsikko ja viesti kullakin kielellä. Yksi tarkoituksella julkinen tietue, jota voi muuttaa vain henkilö, jolla on platform.admin-oikeus, ei koskaan agentti"
 
 [labels.fi.model.instance_brand.field.name]
@@ -1001,6 +1013,7 @@ description = "Poista instanssin brändäys: sen ainoa tietue poistetaan, eikä 
 
 [labels.fi.model.import_map]
 name = "Tuonnin vastaavuustaulu"
+plural = "Tuonnin vastaavuustaulut"
 description = "Mistä tuotu tietue on peräisin: sen ulkoisen järjestelmän rivin avain (lähdejärjestelmä, lähdetaulu, lähdetunnus), josta tietue tehtiin; bulk_create tallentaa sen, kun kutsussa on lähde. search hakee lähdeavaimen tietueen (source_system, source_table, source_id ja halutessasi model), get tietueen avaimet (model ja id). Vain ne merkinnät näkyvät, joiden tietueen saa lukea"
 
 [labels.fi.model.import_map.field.model]
@@ -1033,6 +1046,7 @@ description = "Kuka tuonnin teki"
 
 [labels.fi.model.service_account]
 name = "Palvelutili"
+plural = "Palvelutilit"
 description = "Ohjelmallinen kutsuja, jolla on käyttöoikeusryhmiä ja määräaikaisia avaimia mutta ei salasanaa eikä kirjautumista. Vain ylläpitäjät voivat muuttaa sitä; agentti voi vain ehdottaa muutosta"
 
 [labels.fi.model.service_account.field.description]
@@ -1117,6 +1131,7 @@ description = "Lopeta tili pysyvästi ja mitätöi sen kaikki avaimet. Anna id j
 
 [labels.fi.model.service_key]
 name = "Palveluavain"
+plural = "Palveluavaimet"
 description = "Palvelutilin avain: sen voimassaolo päättyy tiettynä päivänä, enintään kaksi avainta toimii samaan aikaan, ja avaimesta säilytetään vain tiiviste. Vain ylläpitäjät voivat muuttaa sitä; agentti voi vain ehdottaa muutosta"
 
 [labels.fi.model.service_key.field.account]
@@ -1193,6 +1208,7 @@ description = "Mitätöi avain pysyvästi. Anna account ja id"
 
 [labels.fi.model.plan]
 name = "Hyväksyntäpyyntö"
+plural = "Hyväksyntäpyynnöt"
 description = "Agentin tekemä pyyntö, joka odottaa henkilöä tai joka on ratkaistu: kuka ehdotti mitä komentoa mihin tietueeseen, milloin ja mitä sille tapahtui. Henkilö näkee pyynnöt, jotka hän voisi ratkaista, ja omien agenttiensa pyynnöt; agentti näkee vain omansa, get-komennolla"
 
 [labels.fi.model.plan.field.seen_version]
@@ -1217,6 +1233,7 @@ description = "Hylkää odottava pyyntö: mitään ei suoriteta ja agentille ker
 
 [labels.fi.model.route_owner]
 name = "Reitin omistaja"
+plural = "Reittien omistajat"
 description = "Kuka vastaa reittiin, johon taustapalvelu voi vastata: instanssi (local) vai taustapalvelu (upstream). Vaihto tulee voimaan seuraavasta pyynnöstä. Reitin voi vaihtaa vain henkilö, jolla itsellään on routes.operator"
 
 [labels.fi.model.route_owner.field.owner]

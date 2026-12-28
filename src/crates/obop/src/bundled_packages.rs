@@ -153,6 +153,18 @@ impl Maker<'_> {
         let mut m = BTreeMap::new();
         let mut number_seq: i64 = 0;
         let mut datetime_seq: i64 = 0;
+        // Days of leave are asked for once (D127): each sample request has a day of its own.
+        let leave_day = if model == "hr_leave_request" {
+            let n = UNIQUE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            format!(
+                "{}-{:02}-{:02}",
+                2030 + n / 336,
+                n / 28 % 12 + 1,
+                n % 28 + 1
+            )
+        } else {
+            String::new()
+        };
         for f in fields {
             // Computed values, numbers and read-only fields (D95) are the system's to give.
             if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
@@ -197,6 +209,7 @@ impl Maker<'_> {
                 "date" if model == "accounting_se_vat_report" && f.name == "start_on" => {
                     Value::text("2026-01-01")
                 }
+                "date" if model == "hr_leave_request" => Value::text(&leave_day),
                 "date" => Value::text("2026-01-31"),
                 "datetime" => {
                     datetime_seq += 1;
@@ -1130,6 +1143,148 @@ fn every_bundled_package_and_builtin_module_is_translated_in_all_six_languages()
         problems.len(),
         &problems[..problems.len().min(25)]
     );
+}
+
+/// Every refusal of an action can be translated (U068): each assertion of a built-in module, of
+/// a bundled package and of the equipment package has a key. The equipment package is not
+/// bundled, so the test above does not see it: it carries its own six translations of them.
+#[test]
+fn every_refusal_of_an_action_can_be_translated() {
+    let equipment = Manifest::parse(include_str!("../../../packages/equipment.toml")).unwrap();
+    let equipment = equipment.to_module().unwrap();
+    let mut modules = App::new().modules.clone();
+    modules.extend(all_manifests().iter().map(|m| m.to_module().unwrap()));
+    modules.push(equipment.clone());
+    let mut unkeyed = Vec::new();
+    for model in modules.iter().flat_map(|m| &m.models) {
+        for c in &model.commands {
+            for a in c.asserts.iter().filter(|a| a.key.is_none()) {
+                unkeyed.push(format!("{}.{}: {}", model.name, c.name, a.source));
+            }
+        }
+    }
+    assert!(unkeyed.is_empty(), "{unkeyed:#?}");
+    for model in &equipment.models {
+        for c in &model.commands {
+            for key in c.asserts.iter().filter_map(|a| a.key.as_deref()) {
+                let texts = equipment
+                    .translations
+                    .models
+                    .get(model.name)
+                    .and_then(|m| m.asserts.get(c.name))
+                    .and_then(|a| a.get(key));
+                for lang in LANGS {
+                    let found = texts.is_some_and(|t| t.contains_key(lang));
+                    assert!(found, "{lang}: {}.{}.assert.{key}", model.name, c.name);
+                }
+            }
+        }
+    }
+}
+
+/// A quick filter that picks one status is called as the status is, in every language (U095).
+#[test]
+fn a_filter_of_one_status_is_called_as_the_status() {
+    let equipment = Manifest::parse(include_str!("../../../packages/equipment.toml")).unwrap();
+    let mut modules: Vec<obop_registry::Module> = all_manifests()
+        .iter()
+        .map(|m| m.to_module().unwrap())
+        .collect();
+    modules.push(equipment.to_module().unwrap());
+    for (model, value, word) in [
+        ("equipment_item", "assigned", "Assigned"),
+        ("fleet_vehicle", "maintenance", "Maintenance"),
+    ] {
+        let (module, def) = modules
+            .iter()
+            .find_map(|m| m.models.iter().find(|d| d.name == model).map(|d| (m, d)))
+            .unwrap();
+        let filters = &def.ext.ui.as_ref().unwrap().filters;
+        let status = format!("state = {value}");
+        let filter = filters.iter().find(|f| f.filter.source == status).unwrap();
+        assert_eq!(filter.label, word, "{model}");
+        let Some(tr) = module.translations.models.get(model) else {
+            continue;
+        };
+        for (lang, text) in tr.filters.values().flat_map(|t| t.iter()) {
+            assert!(!text.is_empty(), "{model} {lang}");
+        }
+        for lang in LANGS {
+            let option = tr.fields.get("state").and_then(|f| f.options.get(value));
+            let option = option.and_then(|o| o.get(lang));
+            let key = obop_registry::labels::filter_key(word);
+            let filter = tr.filters.get(&key).and_then(|f| f.get(lang));
+            assert_eq!(filter, option, "{model} {lang}");
+        }
+    }
+    // What the button says after it assigned an item is the status too.
+    let (_, item) = modules
+        .iter()
+        .find_map(|m| {
+            m.models
+                .iter()
+                .find(|d| d.name == "equipment_item")
+                .map(|d| (m, d))
+        })
+        .unwrap();
+    let assign = item.commands.iter().find(|c| c.name == "assign").unwrap();
+    let done = assign.ui.as_ref().and_then(|u| u.done.as_deref());
+    assert_eq!(done, Some("The item is assigned"));
+}
+
+/// Every module's one-line summary and the plural of every model's name are translated (U178),
+/// where the module has a summary and the back office shows the plural.
+#[test]
+fn every_module_summary_and_model_plural_is_translated() {
+    let mut modules = App::new().modules.clone();
+    modules.extend(all_manifests().iter().map(|m| m.to_module().unwrap()));
+    let mut problems = Vec::new();
+    for module in &modules {
+        for lang in LANGS {
+            let t = &module.translations;
+            if !module.meta.summary.is_empty() && !t.summaries.contains_key(lang) {
+                problems.push(format!("{}: {lang}: module.summary", module.id));
+            }
+            for model in &module.models {
+                let plural = t.models.get(model.name);
+                if !plural.is_some_and(|m| m.plurals.contains_key(lang)) {
+                    problems.push(format!("{}: {lang}: {}.plural", module.id, model.name));
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} missing: {problems:#?}",
+        problems.len()
+    );
+}
+
+/// A title template has no words of its own: no label table translates them, so "Draft" or "on"
+/// would be English in every language (U116, U178). The words of a title come from the fields.
+#[test]
+fn no_record_title_has_words_of_its_own() {
+    let mut modules = App::new().modules.clone();
+    modules.extend(all_manifests().iter().map(|m| m.to_module().unwrap()));
+    let words = |template: &str| {
+        let mut inside = false;
+        template.chars().any(|c| {
+            inside = c == '{' || (inside && c != '}');
+            !inside && c.is_alphabetic()
+        })
+    };
+    let mut found = Vec::new();
+    for model in modules.iter().flat_map(|m| &m.models) {
+        let Some(ui) = model.ext.ui.as_ref() else {
+            continue;
+        };
+        for template in ui.title.iter().chain(&ui.subtitle) {
+            if words(template) {
+                found.push(format!("{}: {template}", model.name));
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:#?}");
 }
 
 /// The label files, status files and allow-lists form one consistent set: a file per module

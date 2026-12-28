@@ -54,12 +54,10 @@ pub fn module() -> Module {
                 t("left", "Output of move_files: files still to move; call it again until this is 0").kind(FieldKind::Number),
             ],
             commands: vec![
-                CommandDef::new("check", "Store a small test file in the place, read it back and delete it", ADMIN).of_model(),
+                CommandDef::new("check", "Store a small test file in the place, read it back and delete it", ADMIN),
                 CommandDef::new("use", "Keep new files in this place from now on, after checking it. Older files stay readable where they are", ADMIN)
-                    .of_model()
                     .approval(),
                 CommandDef::new("move_files", "Bring older files to this place, which must be the one in use. Works for some seconds and says how many are left", ADMIN)
-                    .of_model()
                     .approval(),
             ],
             ext: Default::default(),

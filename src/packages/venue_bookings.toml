@@ -1,6 +1,6 @@
 [module]
 id = "venue_bookings"
-version = "0.2.0"
+version = "0.2.1"
 name = "Venue Bookings"
 description = "Stages and bookings for a venue: book a performer into a stage slot with a status flow from requested to played or cancelled, with no double booking."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["booking", "scheduling", "venue"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.2.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking."
+changelog = "0.2.1: the card text is translated into French, Polish, Finnish, Swedish and Spanish (machine-drafted). A booking is titled with its performer, stage and day, without the English word on. 0.2.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking."
 home = "venue_bookings_booking"
 
 [[model]]
@@ -49,7 +49,7 @@ read_group = "venue_bookings.booker"
 write_group = "venue_bookings.booker"
 
   [model.ui]
-  title = "{performer_name} on {stage_id} · {day}"
+  title = "{performer_name} · {stage_id} · {day}"
   list = ["performer_name", "stage_id", "day", "start_minute", "end_minute", "state"]
   card = ["stage_id", "performer_name", "day", "start_minute", "end_minute"]
   quick_create = ["stage_id", "day", "start_minute", "performer_name"]

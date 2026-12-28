@@ -4,6 +4,7 @@ summary = "Kontakte und Firmen: die Personen und Organisationen, mit denen das U
 
 [labels.de.model.party]
 name = "Kontakt"
+plural = "Kontakte"
 description = "Eine Person oder Organisation, mit der das Unternehmen zu tun hat"
 
 [labels.de.model.party.field.name]

@@ -187,10 +187,20 @@ impl Chart {
         let mut codes: Vec<Code> = Vec::new();
         let mut by_tax: HashMap<String, usize> = HashMap::new();
         let mut unreported = HashSet::new();
+        // The VAT accounts of the codes left out below, still watched for lines without a tax.
+        let mut left_out = BTreeSet::new();
         for (_, f) in list(env, "accounting_se_vat_code")? {
             let name = text(&f, "code");
             let opt = |k: &str| Some(text(&f, k)).filter(|s| !s.is_empty());
             let tax = opt("tax_id");
+            // A code that is switched off and names no tax: no ledger line can carry it, so it
+            // is left out, whatever else it says (U057).
+            if tax.is_none() && f.get("active").and_then(J::as_bool) == Some(false) {
+                if opt("vat_box_id").is_some() {
+                    left_out.extend(opt("vat_account_id"));
+                }
+                continue;
+            }
             let c = Code {
                 code: name.clone(),
                 reverse_charge: text(&f, "treatment").starts_with("reverse_charge"),
@@ -252,6 +262,7 @@ impl Chart {
             .iter()
             .filter(|c| c.vat_box.is_some())
             .filter_map(|c| c.vat_account.clone())
+            .chain(left_out)
             .collect();
         let mut vat_like = vat_accounts.clone();
         for t in taxes.values() {

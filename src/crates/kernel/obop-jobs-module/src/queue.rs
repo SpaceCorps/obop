@@ -5,7 +5,7 @@
 use crate::{ADMIN, Jobs, M, failed, instant, map, now_secs, present, t, txt, with_id};
 use obop_commands::{Actor, Dispatcher, Store, Value, audit};
 use obop_jobs::{JobStore, QueueStats};
-use obop_registry::{CommandDef, FieldKind, ModelDef, Module};
+use obop_registry::{CommandDef, FieldKind, ModelDef, ModelUi, Module};
 use obop_storage::Fields;
 use serde_json::json;
 use std::sync::Arc;
@@ -44,13 +44,16 @@ pub(crate) fn model() -> ModelDef {
                 "Stop claims from a queue; the reason is kept. Jobs still arrive and running jobs finish",
                 ADMIN,
             )
-            .of_model(),
-            CommandDef::new("resume", "Let a paused queue be claimed again", ADMIN)
-                .of_model()
-                .approval(),
+            .needs(&["reason"]),
+            CommandDef::new("resume", "Let a paused queue be claimed again", ADMIN).approval(),
         ],
         ext: Default::default(),
     }
+    // Its name, not the date of its oldest waiting job (U048).
+    .with_ui(ModelUi {
+        title: Some("{name}".into()),
+        ..ModelUi::default()
+    })
 }
 
 fn fields_of(q: &QueueStats) -> Fields {

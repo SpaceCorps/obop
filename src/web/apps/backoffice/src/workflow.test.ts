@@ -299,3 +299,33 @@ describe("marking a sign request signed by hand (D92)", () => {
     expect(ran).toEqual(["sign_request.sign"]);
   });
 });
+
+describe("pausing and resuming in the Jobs app (U030)", () => {
+  const step = (id: string): Command => ({ id, description: "", needs_approval: false });
+  const of = (name: string): ModelMeta => ({
+    name,
+    description: "",
+    can_create: true,
+    can_update: false,
+    can_delete: false,
+    fields: [],
+    actions: [step(`${name}.pause`), step(`${name}.resume`)],
+  });
+  const offered = (model: ModelMeta, row: Record<string, unknown>) =>
+    model.actions.filter((a) => !hiddenForRecord(model, a, row)).map((a) => a.id);
+
+  it("offers only the one that changes something, on a schedule and on a queue", () => {
+    for (const name of ["schedule", "queue"]) {
+      expect(offered(of(name), { paused: true })).toEqual([`${name}.resume`]);
+      expect(offered(of(name), { paused: false })).toEqual([`${name}.pause`]);
+    }
+  });
+
+  it("offers both while it is not known, and never touches another model", () => {
+    expect(offered(of("schedule"), {})).toEqual(["schedule.pause", "schedule.resume"]);
+    expect(offered(of("campaign"), { paused: true })).toEqual([
+      "campaign.pause",
+      "campaign.resume",
+    ]);
+  });
+});

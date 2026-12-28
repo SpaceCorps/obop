@@ -40,6 +40,12 @@ label = "Vahvista"
 description = "Vahvista tarjous tilaukseksi"
 done = "Tilaus vahvistettu; laskuluonnos on valmis"
 
+[labels.fi.model.sale_order.action.confirm.assert.has_customer]
+message = "Valitse asiakas ennen tilauksen vahvistamista."
+
+[labels.fi.model.sale_order.action.confirm.assert.has_lines]
+message = "Lisää vähintään yksi rivi ennen tilauksen vahvistamista."
+
 [labels.fi.model.sale_order.action.cancel]
 label = "Peruuta"
 description = "Peruuta tilaus"

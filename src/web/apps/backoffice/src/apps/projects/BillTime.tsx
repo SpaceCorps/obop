@@ -28,6 +28,8 @@ type Planned = {
   net?: number;
   invoice_id?: string;
   lines?: { description: string; amount: number }[];
+  /** What the server says about the bill, such as what it leaves out. */
+  notes?: string[];
 };
 
 /** The first and the last day of the month before `today` (YYYY-MM-DD). */
@@ -251,6 +253,11 @@ function BillDialog({
               </span>
               <strong className="num">{fmt.money(plan.net ?? 0, cur)}</strong>
             </p>
+            {plan.notes?.map((note, i) => (
+              <p key={i} className="hint">
+                {note}
+              </p>
+            ))}
           </div>
         )}
         <p className="hint">

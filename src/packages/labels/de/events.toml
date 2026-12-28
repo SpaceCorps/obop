@@ -3,9 +3,11 @@
 [labels.de.module]
 name = "Veranstaltungen"
 description = "Veranstaltungen jeder Art mit einem Programm und einer Teilnehmerliste: eine Veranstaltung erstellen, das Programm mit Beiträgen, Referenten und Räumen aufbauen, die Teilnehmerliste pflegen und Personen am Einlass einchecken. Kategorien und Räume werden vom Manager verwaltet."
+summary = "Veranstaltungen mit Programm und Teilnehmerliste, vom Entwurf bis zum Abschluss."
 
 [labels.de.model.events_category]
 name = "Kategorie"
+plural = "Kategorien"
 description = "Eine Art von Veranstaltung, zum Beispiel Konzert, Vortrag oder Konferenz."
 
 [labels.de.model.events_category.field.name]
@@ -22,6 +24,7 @@ description = "Ob neue Veranstaltungen diese Kategorie verwenden können"
 
 [labels.de.model.events_space]
 name = "Raum"
+plural = "Räume"
 description = "Ein Raum, in dem Programmbeiträge stattfinden, zum Beispiel Halle A oder Hauptbühne."
 
 [labels.de.model.events_space.field.name]
@@ -34,6 +37,7 @@ description = "Ob neue Programmbeiträge diesen Raum verwenden können"
 
 [labels.de.model.events_event]
 name = "Veranstaltung"
+plural = "Veranstaltungen"
 description = "Eine Veranstaltung: ein Konzert, ein Vortrag, eine Konferenz oder eine andere Zusammenkunft mit einem Namen, einer Zeit, einem Programm und einer Teilnehmerliste."
 
 [labels.de.model.events_event.guard]
@@ -117,6 +121,7 @@ done = "Abgesagt"
 
 [labels.de.model.events_programme_item]
 name = "Programmbeitrag"
+plural = "Programmbeiträge"
 description = "Ein Beitrag im Programm: ein Vortrag, eine Darbietung oder eine Session mit einem Referenten, einem Raum, einem Beginn und einem Ende."
 
 [labels.de.model.events_programme_item.rule.ends_after_start]
@@ -155,6 +160,7 @@ description = "Hinweise zu diesem Programmbeitrag"
 
 [labels.de.model.events_attendee]
 name = "Teilnehmer"
+plural = "Teilnehmer"
 description = "Eine Person auf der Teilnehmerliste einer Veranstaltung, mit der Anzahl der Personen, die dieser Eintrag umfasst."
 
 [labels.de.model.events_attendee.rule.party_size_positive]

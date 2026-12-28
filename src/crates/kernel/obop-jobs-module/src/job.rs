@@ -71,7 +71,7 @@ pub(crate) fn model() -> ModelDef {
                 "Put a dead job back in its queue, due now, with a fresh failure budget",
                 ADMIN,
             )
-            .of_model()
+            .transition("state", Some("dead"), "queued")
             .approval(),
         ],
         ext: Default::default(),

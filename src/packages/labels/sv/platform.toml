@@ -713,6 +713,7 @@ description = "Namnet Microsoft gav vid den senaste öppna inloggningen; tomt n�
 
 [labels.sv.model.sso_provider]
 name = "Microsoft-inloggning"
+plural = "Microsoft-inloggningar"
 description = "Den Microsoft Entra-klientorganisation som personer loggar in med: en klientorganisation, låst med sitt ID. Ändras bara av administratörer, aldrig av en agent"
 
 [labels.sv.model.sso_provider.field.tenant]
@@ -805,6 +806,7 @@ description = "Koppla från ett konto från Google och avsluta dess sessioner. E
 
 [labels.sv.model.google_sign_in]
 name = "Google-inloggning"
+plural = "Google-inloggningar"
 description = "Logga in med Google: OAuth-klienten som personer anslutna till ett Google-konto loggar in med. Bara administratörer ändrar den, aldrig en agent"
 
 [labels.sv.model.google_sign_in.field.client_id]
@@ -845,6 +847,7 @@ description = "Ta bort konfigurationen för Google-inloggningen. Anslutningarna 
 
 [labels.sv.model.sso_grant]
 name = "Tilldelningslista för Microsoft-inloggning"
+plural = "Tilldelningslistor för Microsoft-inloggning"
 description = "Grupperna som varje inloggningsadress i den öppna Microsoft-inloggningen får. Den bestämmer över de grupper den gav, genast och vid varje inloggning; grupper givna för hand rörs aldrig. Ändras bara av administratörer; en agent kan bara föreslå en ändring"
 
 [labels.sv.model.sso_grant.field.email]
@@ -893,6 +896,7 @@ description = "Tillämpa listan och standardgrupperna nu på varje styrt konto (
 
 [labels.sv.model.instance_brand]
 name = "Instansens varumärke"
+plural = "Instansens varumärken"
 description = "Instansens varumärke: namn, kortnamn, logotyp samt en titel och ett meddelande per språk. En enda post, offentlig med avsikt, som endast ändras av en person med platform.admin och aldrig av en agent"
 
 [labels.sv.model.instance_brand.field.name]

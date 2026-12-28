@@ -67,7 +67,16 @@ impl Rig {
     /// A draft invoice, with one line of 50.00 when `with_line`; the id.
     async fn invoice(&self, with_line: bool) -> String {
         let (s, b) = self
-            .post(CLERK, "/api/invoice/create", json!({"currency": "EUR"}))
+            .post(CLERK, "/api/party/create", json!({"name": "Test customer"}))
+            .await;
+        assert_eq!(s, 200, "{b}");
+        let party = b["value"]["id"].clone();
+        let (s, b) = self
+            .post(
+                CLERK,
+                "/api/invoice/create",
+                json!({"currency": "EUR", "party_id": party}),
+            )
             .await;
         assert_eq!(s, 200, "{b}");
         let id = b["value"]["id"].as_str().unwrap().to_string();
