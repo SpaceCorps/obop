@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.3: the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.1.3: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -167,7 +167,7 @@ write_group = "equipment.manager"
   where = "state = in_stock"
 
   [[model.ui.filter]]
-  label = "Handed out"
+  label = "Assigned"
   where = "state = assigned"
 
   [[model.ui.filter]]
@@ -436,7 +436,7 @@ write_group = "equipment.manager"
     [model.action.ui]
     primary = true
     needs = ["holder_id", "hour"]
-    done = "The item is handed out"
+    done = "The item is assigned"
 
     [[model.action.effect]]
     kind = "create"

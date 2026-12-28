@@ -1182,6 +1182,56 @@ fn every_refusal_of_an_action_can_be_translated() {
     }
 }
 
+/// A quick filter that picks one status is called as the status is, in every language (U095).
+#[test]
+fn a_filter_of_one_status_is_called_as_the_status() {
+    let equipment = Manifest::parse(include_str!("../../../packages/equipment.toml")).unwrap();
+    let mut modules: Vec<obop_registry::Module> = all_manifests()
+        .iter()
+        .map(|m| m.to_module().unwrap())
+        .collect();
+    modules.push(equipment.to_module().unwrap());
+    for (model, value, word) in [
+        ("equipment_item", "assigned", "Assigned"),
+        ("fleet_vehicle", "maintenance", "Maintenance"),
+    ] {
+        let (module, def) = modules
+            .iter()
+            .find_map(|m| m.models.iter().find(|d| d.name == model).map(|d| (m, d)))
+            .unwrap();
+        let filters = &def.ext.ui.as_ref().unwrap().filters;
+        let status = format!("state = {value}");
+        let filter = filters.iter().find(|f| f.filter.source == status).unwrap();
+        assert_eq!(filter.label, word, "{model}");
+        let Some(tr) = module.translations.models.get(model) else {
+            continue;
+        };
+        for (lang, text) in tr.filters.values().flat_map(|t| t.iter()) {
+            assert!(!text.is_empty(), "{model} {lang}");
+        }
+        for lang in LANGS {
+            let option = tr.fields.get("state").and_then(|f| f.options.get(value));
+            let option = option.and_then(|o| o.get(lang));
+            let key = obop_registry::labels::filter_key(word);
+            let filter = tr.filters.get(&key).and_then(|f| f.get(lang));
+            assert_eq!(filter, option, "{model} {lang}");
+        }
+    }
+    // What the button says after it assigned an item is the status too.
+    let (_, item) = modules
+        .iter()
+        .find_map(|m| {
+            m.models
+                .iter()
+                .find(|d| d.name == "equipment_item")
+                .map(|d| (m, d))
+        })
+        .unwrap();
+    let assign = item.commands.iter().find(|c| c.name == "assign").unwrap();
+    let done = assign.ui.as_ref().and_then(|u| u.done.as_deref());
+    assert_eq!(done, Some("The item is assigned"));
+}
+
 /// A title template has no words of its own: no label table translates them, so "Draft" or "on"
 /// would be English in every language (U116, U178). The words of a title come from the fields.
 #[test]
