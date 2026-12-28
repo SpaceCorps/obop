@@ -3,11 +3,12 @@
 .amount {
   font-variant-numeric: tabular-nums lining-nums;
 }
+/* A yes is not good news by itself ("Low stock: Yes"): the ordinary text colour (U130). */
 .yes {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  color: var(--success-ink);
+  color: var(--text);
   font-weight: var(--weight-medium);
 }
 .reflink {
