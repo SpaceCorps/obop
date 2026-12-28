@@ -2250,6 +2250,7 @@
   "obop works in this one drive. Browsing, search and imports stay inside it, and new folders, documents and uploads are made there.": "machine-drafted",
   "OBOP_BACKUP_DIR is not set, so a backup cannot be taken here. You can still update if you have your own backup (obop backup, or pg_dump).": "machine-drafted",
   "of {total}": "machine-drafted",
+  "of which {state}": "machine-drafted",
   "Off": "machine-drafted",
   "Off: a relay on a private address is refused, as is a password without TLS.": "machine-drafted",
   "Offboard": "machine-drafted",

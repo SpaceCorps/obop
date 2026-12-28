@@ -2250,6 +2250,7 @@
   "obop works in this one drive. Browsing, search and imports stay inside it, and new folders, documents and uploads are made there.": "obop arbetar bara i den här enheten. Bläddring, sökning och import stannar i den, och nya mappar, dokument och uppladdningar hamnar där.",
   "OBOP_BACKUP_DIR is not set, so a backup cannot be taken here. You can still update if you have your own backup (obop backup, or pg_dump).": "OBOP_BACKUP_DIR är inte angiven, så en säkerhetskopia kan inte tas här. Du kan ändå uppdatera om du har en egen säkerhetskopia (obop backup eller pg_dump).",
   "of {total}": "av {total}",
+  "of which {state}": "varav {state}",
   "Off": "Av",
   "Off: a relay on a private address is refused, as is a password without TLS.": "Av: ett relä på en privat adress avvisas, liksom ett lösenord utan TLS.",
   "Offboard": "Avsluta kontot",

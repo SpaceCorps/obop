@@ -2250,6 +2250,7 @@
   "obop works in this one drive. Browsing, search and imports stay inside it, and new folders, documents and uploads are made there.": "obop pracuje na tym jednym dysku. Przeglądanie, wyszukiwanie i importy zostają na nim, a nowe foldery, dokumenty i przesłane pliki powstają właśnie tam.",
   "OBOP_BACKUP_DIR is not set, so a backup cannot be taken here. You can still update if you have your own backup (obop backup, or pg_dump).": "Nie ustawiono OBOP_BACKUP_DIR, więc nie można tu utworzyć kopii zapasowej. Nadal możesz zaktualizować, jeśli masz własną kopię zapasową (obop backup lub pg_dump).",
   "of {total}": "z {total}",
+  "of which {state}": "w tym {state}",
   "Off": "Wyłączone",
   "Off: a relay on a private address is refused, as is a password without TLS.": "Wyłączone: przekaźnik SMTP pod adresem prywatnym jest odrzucany, podobnie jak hasło bez TLS.",
   "Offboard": "Odbierz dostęp",

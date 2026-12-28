@@ -307,6 +307,15 @@ tr:hover .refgo,
   display: flex;
   inline-size: 100%;
 }
+/* What of a total was refunded or cancelled: its own line, reaching toward the start like a total
+   that is wider than its column. */
+.list tfoot .foot-part {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-weight: var(--weight-regular);
+}
 /* Totals in several currencies (MoneySums): one line each when opened, else the company's
    currency and a button for the others on one line. */
 .sums {

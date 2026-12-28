@@ -2250,6 +2250,7 @@
   "obop works in this one drive. Browsing, search and imports stay inside it, and new folders, documents and uploads are made there.": "obop käyttää vain tätä yhtä Drivea. Selaus, haku ja tuonti pysyvät sen sisällä, ja uudet kansiot, asiakirjat ja ladatut tiedostot tallennetaan sinne.",
   "OBOP_BACKUP_DIR is not set, so a backup cannot be taken here. You can still update if you have your own backup (obop backup, or pg_dump).": "OBOP_BACKUP_DIR-asetusta ei ole määritetty, joten varmuuskopiota ei voi ottaa täällä. Voit silti päivittää, jos sinulla on oma varmuuskopio (obop backup tai pg_dump).",
   "of {total}": "/ {total}",
+  "of which {state}": "josta {state}",
   "Off": "Ei käytössä",
   "Off: a relay on a private address is refused, as is a password without TLS.": "Ei käytössä: yksityisessä osoitteessa oleva välityspalvelin hylätään, samoin salasana ilman TLS:ää.",
   "Offboard": "Päätä käyttöoikeudet",

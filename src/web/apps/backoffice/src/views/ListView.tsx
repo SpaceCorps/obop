@@ -53,6 +53,7 @@ import { nounFor } from "../remove.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Pager, Popover, Icon } from "../ui.tsx";
 import { canMove, isGoverned } from "../workflow.ts";
+import { mainMoneyOf } from "./board.ts";
 import { InlineEdit } from "./InlineEdit.tsx";
 import {
   cardMeta,
@@ -265,6 +266,8 @@ export function ListView(p: ViewProps) {
   const sums = cols.map((f) => listSummable(f, model));
   const firstSum = sums.indexOf(true);
   const phoneSum = roles.money && listSummable(roles.money, model) ? roles.money : undefined;
+  // The column whose total says how much of it was refunded or cancelled (U014).
+  const mainSum = phone ? phoneSum : mainMoneyOf(model, cols);
   const nCols = (phone ? 1 : cols.length) + 1;
 
   // The list's order: the person's sort, else the default order (marked, not chosen).
@@ -1180,6 +1183,12 @@ export function ListView(p: ViewProps) {
                   {phone && phoneSum && (
                     <span className="foot-sum amount">
                       <Sum field={phoneSum} rows={rows} currencyFor={currencyFor} />
+                      <TakenBack
+                        model={model}
+                        field={phoneSum}
+                        rows={rows}
+                        currencyFor={currencyFor}
+                      />
                     </span>
                   )}
                 </td>
@@ -1194,6 +1203,14 @@ export function ListView(p: ViewProps) {
                         data-f={f.name}
                       >
                         {on ? <Sum field={f} rows={rows} currencyFor={currencyFor} /> : ""}
+                        {on && f.name === mainSum?.name && (
+                          <TakenBack
+                            model={model}
+                            field={f}
+                            rows={rows}
+                            currencyFor={currencyFor}
+                          />
+                        )}
                       </td>
                     );
                   })}
@@ -1280,6 +1297,39 @@ function Sum(p: { field: FieldMeta; rows: Row[]; currencyFor: (row: Row) => stri
   const parts = sumByCurrency(p.rows, p.field.name, p.currencyFor);
   if (parts.length === 1) return <>{fmt.money(parts[0]![1], parts[0]![0])}</>;
   return <MoneySums parts={parts} />;
+}
+
+/** States whose amounts stand in a total although the money went back or never moved. */
+const TAKEN_BACK = new Set([
+  "cancelled",
+  "canceled",
+  "refunded",
+  "reversed",
+  "refused",
+  "rejected",
+]);
+
+/** Under the main total, "of which refunded €99.80" for each such state among the rows (U014). */
+function TakenBack(p: {
+  model: ModelMeta;
+  field: FieldMeta;
+  rows: Row[];
+  currencyFor: (row: Row) => string | undefined;
+}) {
+  const status = stateFieldOf(p.model);
+  if (!status || p.field.kind !== "money") return null;
+  return (status.options ?? [])
+    .filter((s) => TAKEN_BACK.has(s))
+    .map((s) => {
+      const rows = p.rows.filter((r) => r[status.name] === s && Number(r[p.field.name]));
+      if (!rows.length) return null;
+      return (
+        <span key={s} className="foot-part hint">
+          {t("of which {state}", { state: inSentence(optionLabel(s, status)) })}{" "}
+          <Sum field={p.field} rows={rows} currencyFor={p.currencyFor} />
+        </span>
+      );
+    });
 }
 
 /** A ref in a list cell: its label as text, with an arrow that follows it on hover. */
