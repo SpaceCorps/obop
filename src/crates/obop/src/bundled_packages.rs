@@ -1473,3 +1473,19 @@ fn stock_moves_do_not_add_their_quantities_up() {
     let report = moves.ui.as_ref().and_then(|u| u.report.as_ref());
     assert_eq!(report.and_then(|r| r.measure.as_deref()), Some("quantity"));
 }
+
+/// A draft journal entry is called by its reference, and a narrow list keeps the reference before
+/// the contact (U065).
+#[test]
+fn draft_journal_entries_are_told_apart_by_their_reference() {
+    let accounting = Manifest::parse(&Bundled.fetch("accounting").unwrap()).unwrap();
+    let entry = accounting
+        .model
+        .iter()
+        .find(|m| m.name == "accounting_move")
+        .unwrap();
+    let ui = entry.ui.as_ref().unwrap();
+    assert_eq!(ui.title.as_deref(), Some("{number} | {reference}"));
+    let at = |name: &str| ui.list.iter().position(|f| f == name).unwrap();
+    assert!(at("reference") < at("partner_id"), "{:?}", ui.list);
+}
