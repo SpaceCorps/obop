@@ -109,6 +109,8 @@ pub struct HttpState {
     sign_origin_log: sign::OriginLog,
     /// The module route trees (D102 R1), set once by the composition root.
     routes: std::sync::OnceLock<routes::Mounted>,
+    /// Set by `public::router`: this process answers visitors with the public website and shop.
+    public_site: std::sync::OnceLock<()>,
 }
 
 impl HttpState {
@@ -177,6 +179,7 @@ impl HttpState {
             sso_return: std::sync::OnceLock::new(),
             sign_origin_log: sign::OriginLog::default(),
             routes: std::sync::OnceLock::new(),
+            public_site: std::sync::OnceLock::new(),
         })
     }
 
@@ -847,7 +850,11 @@ fn meta_blocking(s: Arc<HttpState>, h: HeaderMap) -> Response {
         Ok(x) => x,
         Err(c) => return c.into_response(),
     };
-    let mut r = Json(obop_mcp::meta_json(&s.dispatcher, Surface::Rest, &p)).into_response();
+    let mut body = obop_mcp::meta_json(&s.dispatcher, Surface::Rest, &p);
+    // Whether this server answers visitors: without the public site no page is seen, so the back
+    // office offers no "View on site" and says so on the Website and eCommerce overviews.
+    body["public_site"] = json!(s.public_site.get().is_some());
+    let mut r = Json(body).into_response();
     let base = s.mcp.base_url(&h);
     if let Ok(v) = axum::http::HeaderValue::from_str(&format!(
         "<{base}/mcp>; rel=\"mcp\", <{base}/.well-known/mcp/server-card.json>; rel=\"mcp-server-card\""

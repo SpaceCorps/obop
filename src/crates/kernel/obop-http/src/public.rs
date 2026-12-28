@@ -81,6 +81,8 @@ pub fn router(
     site: Arc<Site>,
     cfg: PublicConfig,
 ) -> Router {
+    // `/api/meta` says `public_site` from this.
+    let _ = state.public_site.set(());
     let mut app = api_routes(state.clone(), json_404);
     if let Some(dir) = static_dir {
         let admin = super::shell::Shell::for_state(dir, &state).into_router();

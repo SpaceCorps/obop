@@ -5,7 +5,7 @@
 // the commands; this file only draws them.
 import type { ReactNode } from "react";
 import { describeFor, fmt, inSentence, t } from "@obop/ui";
-import type { Command, FieldMeta, ModelMeta, Row } from "./api.ts";
+import { getPublicSite, type Command, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { ApprovalMark } from "./ApprovalMark.tsx";
 import { BlobThumb } from "./BlobFields.tsx";
 import type { Edit } from "./edit.ts";
@@ -75,11 +75,12 @@ export type RecordHeaderProps = {
 /**
  * Where the public site shows a record: `ui.public_url` filled from the row ("/blog/{slug}",
  * "/shop/{id}-{slug}"), once the record is published: its status reads "published", or its
- * yes/no field `published` is on, or it has neither; null otherwise.
+ * yes/no field `published` is on, or it has neither. Null otherwise, and while this server serves
+ * no public site.
  */
 export function publicUrlOf(model: ModelMeta, row: Row): string | null {
   const tpl = model.ui?.public_url;
-  if (!tpl) return null;
+  if (!tpl || getPublicSite() === false) return null;
   const state = model.fields.find((f) => f.name === "state" && f.kind === "select");
   if (state && row.state !== "published") return null;
   const published = model.fields.find((f) => f.name === "published" && f.kind === "bool");

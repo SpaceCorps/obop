@@ -364,6 +364,14 @@ export function setTime(zone: string | undefined, tzdb = ""): void {
 export function getCoreVersion(): string {
   return coreVersion;
 }
+let publicSite: boolean | undefined;
+/**
+ * Whether this server answers visitors with the public website and shop (`public_site` of
+ * `/api/meta`); undefined until the metadata has been read, or from an older server.
+ */
+export function getPublicSite(): boolean | undefined {
+  return publicSite;
+}
 let instanceCurrency = "";
 /**
  * The instance currency (D95: `currency` of `/api/meta`, `OBOP_CURRENCY` on the server, EUR by
@@ -474,8 +482,10 @@ export async function meta(
     time?: { zone?: string; tzdb_version?: string };
     currency?: string;
     currencies?: string[];
+    public_site?: boolean;
   } | null;
   if (!body || !Array.isArray(body.modules)) return "failed";
+  publicSite = body.public_site;
   if (body.core_version) coreVersion = body.core_version;
   if (body.currency) instanceCurrency = body.currency;
   setServerCurrencies(body.currencies);

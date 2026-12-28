@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// "View on site" (U018): a link for a published record only, also for a model whose publication
-// is a yes/no field.
-import { describe, expect, it } from "vite-plus/test";
-import type { FieldMeta, ModelMeta } from "./api.ts";
+// "View on site" (U018, U019): a link for a published record only, also for a model whose
+// publication is a yes/no field, and none while this server serves no public site.
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { meta, type FieldMeta, type ModelMeta } from "./api.ts";
 import { publicUrlOf } from "./RecordHeader.tsx";
 
 const field = (name: string, kind: string): FieldMeta => ({
@@ -27,6 +27,20 @@ const listing = model("/shop/{id}-{slug}", [field("slug", "text"), field("publis
 const page = model("/{slug}", [field("slug", "text"), field("state", "select")]);
 const bell = { id: "0190b7a2-0000-7000-8000-000000000001", slug: "brass-bell" };
 
+/** What the server says about the public site; undefined as an older server says nothing. */
+async function serverSays(publicSite: boolean | undefined) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(JSON.stringify({ modules: [], public_site: publicSite }))),
+  );
+  await meta("t");
+}
+
+afterEach(async () => {
+  await serverSays(undefined);
+  vi.unstubAllGlobals();
+});
+
 describe("the address of a record on the public site", () => {
   it("links a published listing to its page in the shop", () => {
     expect(publicUrlOf(listing, { ...bell, published: true })).toBe(
@@ -45,5 +59,13 @@ describe("the address of a record on the public site", () => {
       `${location.origin}/brass-bell`,
     );
     expect(publicUrlOf(page, { ...bell, state: "draft" })).toBeNull();
+  });
+
+  it("links nothing while the public site is off", async () => {
+    await serverSays(false);
+    expect(publicUrlOf(listing, { ...bell, published: true })).toBeNull();
+    expect(publicUrlOf(page, { ...bell, state: "published" })).toBeNull();
+    await serverSays(true);
+    expect(publicUrlOf(listing, { ...bell, published: true })).not.toBeNull();
   });
 });
