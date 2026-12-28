@@ -112,3 +112,47 @@ it("greys out Check in for a guest of a finished event, with the reason", async 
   await act(async () => root.unmount());
   container.remove();
 });
+
+it("leaves an action of a child whose parent is only append only, as the server does", async () => {
+  provideCatalogue("en", {});
+  await setLanguage("en", false);
+  const log = model("events_log", {
+    fields: [field("name")],
+    guard: { append_only: true, message: "An entry is never changed." },
+  });
+  const note = model("events_note", {
+    fields: [
+      field("log_id", { kind: "ref", to: "events_log" }),
+      field("state", { kind: "select", options: ["open", "read"] }),
+    ],
+    guard: { children_of: "log_id" },
+    actions: [{ ...attendee.actions[0]!, id: "events_note.read", from: "open", to: "read" }],
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({ value: { rows: [{ id: "l1", name: "Log" }], total: 1 }, denied: [] }),
+    ),
+  );
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      <DataProvider
+        token="t"
+        modules={[{ id: "events", name: "Events", models: [log, note] }]}
+        apps={[]}
+        notify={() => {}}
+        confirm={async () => true}
+        linkFor={() => null}
+      >
+        {null}
+      </DataProvider>,
+    ),
+  );
+  const row = { id: "n1", log_id: "l1", state: "open" };
+  // The first look loads the parent's rows; the second reads them.
+  notForRecord(note, note.actions[0]!, row);
+  await act(async () => new Promise((r) => setTimeout(r, 0)));
+  expect(notForRecord(note, note.actions[0]!, row)).toBe("");
+  await act(async () => root.unmount());
+});

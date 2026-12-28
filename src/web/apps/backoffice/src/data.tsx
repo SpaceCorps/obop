@@ -298,7 +298,13 @@ export function DataProvider(props: {
     const rows = store.peek(to);
     const found = rows?.find((r) => r.id === id);
     if (rows && !found) store.seek(to, id);
-    return found ? (lockOf(parent, found)?.message ?? "") : "";
+    if (!found) return "";
+    // The server freezes a child with a final or fixed parent, not with one that is only append
+    // only (frozen.rs, `frozen_by`).
+    const when = parent.guard.immutable_when;
+    const final = !!when && when.values.includes(String(found[when.field] ?? ""));
+    if (parent.guard.append_only && !final) return "";
+    return lockOf(parent, found)?.message ?? "";
   });
   const version = useSyncExternalStore(store.subscribe, store.getVersion);
   const [mutations, setMutations] = useState(0);
