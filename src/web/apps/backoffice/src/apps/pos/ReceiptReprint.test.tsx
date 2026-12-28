@@ -38,6 +38,7 @@ const models = [
   "pos_session",
   "pos_config",
   "product",
+  "hr_employee",
 ].map(model);
 
 const rows: Record<string, Row[]> = {
@@ -54,7 +55,11 @@ const rows: Record<string, Row[]> = {
     },
   ],
   pos_payment: [{ id: "y1", order_id: "o1", method: "cash", amount: 2990 }],
-  pos_session: [{ id: "s1", config_id: "c1", cashier: "Ada" }],
+  pos_session: [
+    { id: "s1", config_id: "c1", cashier: "Ada" },
+    { id: "s2", config_id: "c1", cashier: "ada.l" },
+  ],
+  hr_employee: [{ id: "e1", user: "ada.l", name: "Ada Lovelace" }],
   pos_config: [{ id: "c1", receipt_header: "Main street shop" }],
   product: [{ id: "p1", name: "Brass bell" }],
 };
@@ -146,6 +151,13 @@ describe("printing a saved sale again", () => {
     for (const part of [instantShort(at)!.text, "Cashier: Ada", "VAT 25 % included", "5.98"])
       expect(paper()).toContain(part);
     expect(paper()).not.toContain(formatDate("2026-12-01") + "Cashier");
+  });
+
+  it("prints the name of a cashier who has an employee record, not the login", async () => {
+    await open("paid", { session_id: "s2" });
+    await until(() => paper().includes("Cashier: Ada Lovelace"));
+    expect(paper()).toContain("Cashier: Ada Lovelace");
+    expect(paper()).not.toContain("ada.l");
   });
 
   it("prints the day of a sale paid before the time was recorded", async () => {

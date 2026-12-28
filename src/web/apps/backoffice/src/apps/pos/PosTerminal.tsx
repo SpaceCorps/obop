@@ -29,7 +29,14 @@ import { call, getInstanceCurrency, type Reply, type Row } from "../../api.ts";
 import { BlobThumb } from "../../BlobFields.tsx";
 import type { App } from "../../Chrome.tsx";
 import { useData, useRows } from "../../data.tsx";
-import { formatDate, instantShort, majorString, money, parseMoney } from "../../format.ts";
+import {
+  formatDate,
+  instantShort,
+  majorString,
+  money,
+  parseMoney,
+  personName,
+} from "../../format.ts";
 import { useMedia } from "../../media.ts";
 import type { Go } from "../../route.ts";
 import { serverMessage } from "../../serverMessage.ts";
@@ -1041,7 +1048,10 @@ export function ReceiptBody(p: {
         <span>{str(order.receipt_number)}</span>
         <span>{instantShort(order.paid_at)?.text ?? formatDate(order.ordered_on)}</span>
         {p.cashier && (
-          <span className="pos-receipt-cashier">{t("Cashier: {name}", { name: p.cashier })}</span>
+          <span className="pos-receipt-cashier">
+            {/* The person, as other screens name them: the login may be an e-mail address. */}
+            {t("Cashier: {name}", { name: personName(p.cashier) })}
+          </span>
         )}
       </p>
       <table>
