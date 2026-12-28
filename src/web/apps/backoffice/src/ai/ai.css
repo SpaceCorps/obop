@@ -1,9 +1,38 @@
 /* The AI assistant (D110): the top-bar button, the sheet, the page, the history, the conversation, the
-   composer, the allowance meter and the autonomy slider. Tokens only (docs/UI-GUIDELINES.md). */
+   questions, the composer, the allowance meter and the autonomy slider. Tokens only
+   (docs/UI-GUIDELINES.md). */
 
 /* ---------- Top bar ---------- */
+.ai-entry {
+  position: relative;
+}
 .ai-entry[aria-expanded="true"] {
   background: var(--surface-2);
+}
+/* A turn runs: a ring turns around the sparkle. An answer waits unread: a dot at its corner. */
+.ai-entry[data-working]::after {
+  content: "";
+  position: absolute;
+  inset: 0.2rem;
+  border: 2px solid color-mix(in oklab, var(--accent-fill) 20%, transparent);
+  border-block-start-color: var(--accent-fill);
+  border-radius: 50%;
+  animation: ui-spin 0.9s linear infinite;
+}
+.ai-entry[data-unread]::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.3rem;
+  inset-inline-end: 0.3rem;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-radius: 50%;
+  background: var(--accent-fill);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-entry[data-working]::after {
+    animation: none;
+  }
 }
 /* On the narrowest phones the bar has no room for it: the app's name needs it. The account menu
    has an item that opens the page, the same way in as the approvals button has. */
@@ -90,13 +119,25 @@
 .ai-head .tip {
   flex-shrink: 0;
 }
-/* The model in use, when the instance offers several: it gives way before the name does. */
-.ai-model {
+/* The model of the chat, when the instance offers several. */
+.ai-head .dropdown {
   min-inline-size: 0;
-  max-inline-size: 12rem;
+}
+.ai-head .ai-model {
+  flex-shrink: 1;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.ai-model-name {
+  max-inline-size: 11rem;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.ai-model .ico {
+  flex-shrink: 0;
+}
+.ai-head .menu-list {
+  min-inline-size: 15rem;
 }
 /* On a narrow screen "New chat" is its plus sign alone (it keeps its name for a screen reader). */
 @media (max-width: 30rem) {
@@ -105,11 +146,20 @@
     padding-inline: 0;
     justify-content: center;
   }
-  /* The sheet is as wide as the screen here, so the full page would show nothing more. */
+  /* The sheet is as wide as the screen here, so the full page would show nothing more. The model
+     goes without its maker's name, and where there is a model to choose the title is the sparkle
+     alone (it keeps its words for a screen reader). */
   .ai-new-label,
-  .ai-model,
+  .ai-model-maker,
   .ai-head .tip:has(> .ai-full) {
     display: none;
+  }
+  .ai-head:has(.ai-model) h2 span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .ai-head {
     padding-inline: var(--space-3);
@@ -202,10 +252,12 @@
 .ai-session {
   flex: 1;
   min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  gap: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: center;
+  justify-items: start;
+  column-gap: var(--space-2);
   padding: var(--space-2);
   border: 0;
   background: none;
@@ -228,7 +280,22 @@
   white-space: nowrap;
 }
 .ai-session small {
+  grid-column: 1;
   color: var(--text-muted);
+}
+/* What goes on in a chat: a spinner while it is answered, a dot while its answer is not opened. */
+.ai-state {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex;
+  color: var(--accent-ink);
+}
+.ai-unread::before {
+  content: "";
+  inline-size: 0.6rem;
+  block-size: 0.6rem;
+  border-radius: 50%;
+  background: var(--accent-fill);
 }
 .ai-empty {
   padding: var(--space-4);
@@ -241,9 +308,6 @@
   .ai-session,
   .ai-archived-switch .linkbtn {
     min-block-size: 2.75rem;
-  }
-  .ai-session {
-    justify-content: center;
   }
 }
 .ai-more,
@@ -439,6 +503,125 @@
     padding-inline: var(--space-3);
   }
 }
+/* The questions the assistant asks: each option is a card that is easy to hit. */
+.ai-questions {
+  display: grid;
+  gap: var(--space-4);
+  inline-size: min(100%, 34rem);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.ai-questions form,
+.ai-question {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.ai-question {
+  gap: var(--space-2);
+}
+.ai-question-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+.ai-question-tag {
+  padding-inline: var(--space-2);
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  color: var(--accent-ink);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+.ai-options {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+button.ai-option {
+  cursor: pointer;
+}
+button.ai-option:hover {
+  border-color: var(--accent-line);
+  background: var(--surface-2);
+}
+.ai-option:focus-visible {
+  outline: 2px solid var(--focus);
+}
+.ai-option[aria-checked="true"],
+.ai-other[data-on] input {
+  border-color: var(--accent-fill);
+}
+.ai-option[aria-checked="true"] {
+  background: color-mix(in oklab, var(--accent-fill) 10%, var(--surface));
+}
+.ai-option-mark {
+  flex: none;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin-block-start: 0.1rem;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+}
+[role="checkbox"] > .ai-option-mark {
+  border-radius: var(--radius-sm);
+}
+[aria-checked="true"] > .ai-option-mark {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+.ai-option-text {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.ai-option-label {
+  font-weight: var(--weight-medium);
+}
+.ai-option small {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+.ai-other {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ai-other label {
+  font-weight: var(--weight-medium);
+}
+.ai-other input {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+}
+.ai-answers {
+  display: flex;
+  justify-content: flex-end;
+}
+
 /* What the server wrote for a turn that ended without an answer. */
 .ai-note {
   display: flex;
@@ -653,12 +836,33 @@
   flex: 1;
   min-inline-size: 0;
 }
+.ai-composer-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+/* While it listens the microphone is plainly on. */
+.ai-mic[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--danger-ink) 14%, transparent);
+  color: var(--danger-ink);
+}
+/* The line that says what listening does; while there is none it takes no room, but the live region
+   stays where a screen reader watches it. */
+.ai-listening:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.ai-mic-error {
+  color: var(--danger-ink);
+  font-size: var(--text-sm);
+}
 @media (max-width: 40rem) {
   .ai-composer-hint {
     display: none;
-  }
-  .ai-composer-bar {
-    justify-content: space-between;
   }
 }
 .btn.ai-chip {

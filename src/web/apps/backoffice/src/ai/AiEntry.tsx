@@ -6,12 +6,13 @@
 //
 // The entry lives as long as the sign-in, so it is what holds the assistant's state (aiState.ts: the
 // draft, the open chat, the turns that are running): closing the sheet forgets none of it, and
-// signing out forgets all of it.
+// signing out forgets all of it. The button says when a turn of this tab runs and when an answer
+// waits that has not been opened.
 import { useCallback, useEffect, useState } from "react";
 import { Dialog, IconButton, Notice, t } from "@obop/ui";
 import { mayCall } from "../approvals/planApi.ts";
 import { aiStatus, type AiReply, type AiStatus } from "./aiApi.ts";
-import { holdAiState } from "./aiState.ts";
+import { holdAiState, useAiState } from "./aiState.ts";
 import { AiPanel, aiHref, AI_PAGE } from "./AiPanel.tsx";
 import { noticeText } from "./problems.tsx";
 import "./ai.css";
@@ -80,11 +81,21 @@ const onAiPage = () => /^#\/ai(\/|\?|$)/.test(location.hash);
 const isToggle = (e: KeyboardEvent): boolean =>
   (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "j";
 
+/** The name of the button, with what it has to tell. */
+function entryLabel(working: boolean, unread: boolean): string {
+  if (working && unread) return t("AI assistant (working, new answer)");
+  if (working) return t("AI assistant (working)");
+  return unread ? t("AI assistant (new answer)") : t("AI assistant");
+}
+
 /** The button, the sheet and the shortcut. Rendered by the top bar; draws nothing while AI is off. */
 export function AiEntry({ token }: { token: string }) {
   const [status, setStatus] = useAiStatus(token);
   const [open, setOpen] = useState(false);
   const live = !!status;
+  const { turns, unseen } = useAiState();
+  const working = Object.keys(turns).length > 0;
+  const unread = Object.keys(unseen).length > 0;
   // The state of the assistant lives as long as this entry does: until the person signs out.
   useEffect(() => holdAiState(token), [token]);
   useEffect(() => {
@@ -114,7 +125,9 @@ export function AiEntry({ token }: { token: string }) {
     <>
       <IconButton
         icon="sparkle"
-        label={t("AI assistant")}
+        label={entryLabel(working, unread)}
+        data-working={working || undefined}
+        data-unread={unread || undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         iconSize={20}
