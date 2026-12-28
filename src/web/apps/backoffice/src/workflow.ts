@@ -171,7 +171,7 @@ function notYet(model: ModelMeta, action: Command, row: Record<string, unknown>)
   const value = field ? row[field.name] : undefined;
   if (!field || typeof value !== "string" || !value) return "";
   const at = field.kind === "datetime" ? Date.parse(value) : undefined;
-  if (at === undefined ? value <= companyDay() : at <= Date.now()) return "";
+  if (at === undefined ? value <= companyDay() : !(at > Date.now())) return "";
   return t("Possible from {date}.", {
     date: at === undefined ? formatDate(value) : instantText(value),
   });
