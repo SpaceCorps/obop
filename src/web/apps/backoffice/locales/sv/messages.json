@@ -3834,5 +3834,9 @@
   "button\u0004Upload": "Ladda upp",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# post matchar sökningen} other {# poster matchar sökningen}}, ingen den här veckan.",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# post matchar sökningen} other {# poster matchar sökningen}}, ingen av dina den här veckan.",
-  "Show in the list": "Visa i listan"
+  "Show in the list": "Visa i listan",
+  "Add document": "Lägg till dokument",
+  "Documents in this folder and below": "Dokument i den här mappen och under den",
+  "Nothing in {folder} or its sub-folders yet": "Inget i {folder} eller dess undermappar än",
+  "Sub-folders:": "Undermappar:"
 }

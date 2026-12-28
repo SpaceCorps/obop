@@ -3834,5 +3834,9 @@
   "button\u0004Upload": "Hochladen",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# Eintrag passt zur Suche} other {# Einträge passen zur Suche}}, keiner in dieser Woche.",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# Eintrag passt zur Suche} other {# Einträge passen zur Suche}}, keiner von Ihnen in dieser Woche.",
-  "Show in the list": "In der Liste anzeigen"
+  "Show in the list": "In der Liste anzeigen",
+  "Add document": "Dokument hinzufügen",
+  "Documents in this folder and below": "Dokumente in diesem Ordner und darunter",
+  "Nothing in {folder} or its sub-folders yet": "Noch nichts in {folder} oder den Unterordnern",
+  "Sub-folders:": "Unterordner:"
 }

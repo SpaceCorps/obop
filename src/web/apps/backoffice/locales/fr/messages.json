@@ -3834,5 +3834,9 @@
   "button\u0004Upload": "Téléverser",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# entrée correspond à la recherche} other {# entrées correspondent à la recherche}}, aucune cette semaine.",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# entrée correspond à la recherche} other {# entrées correspondent à la recherche}}, aucune des vôtres cette semaine.",
-  "Show in the list": "Afficher dans la liste"
+  "Show in the list": "Afficher dans la liste",
+  "Add document": "Ajouter un document",
+  "Documents in this folder and below": "Documents de ce dossier et de ses sous-dossiers",
+  "Nothing in {folder} or its sub-folders yet": "Rien dans {folder} ni dans ses sous-dossiers pour le moment",
+  "Sub-folders:": "Sous-dossiers :"
 }

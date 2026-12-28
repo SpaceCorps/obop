@@ -3834,5 +3834,9 @@
   "button\u0004Upload": "machine-drafted",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "machine-drafted",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "machine-drafted",
-  "Show in the list": "machine-drafted"
+  "Show in the list": "machine-drafted",
+  "Add document": "machine-drafted",
+  "Documents in this folder and below": "machine-drafted",
+  "Nothing in {folder} or its sub-folders yet": "machine-drafted",
+  "Sub-folders:": "machine-drafted"
 }

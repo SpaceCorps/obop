@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type ReactNode,
 } from "react";
 import {
   describeFor,
@@ -623,6 +624,7 @@ export function App() {
                     overview={(!extPage || !!ext.overview) && (isOverview(route) || atHome)}
                     user={email}
                     extra={ext.navMain}
+                    tree={ext.navTree}
                   />
                   {ext.navAfter?.map((l) => (
                     <NavEntry key={l.key} link={l} />
@@ -797,6 +799,7 @@ function AppNav({
   overview,
   user,
   extra,
+  tree,
 }: {
   app: AppT;
   route: Route;
@@ -807,6 +810,8 @@ function AppNav({
   user: string;
   /** An app's own entries after its main models (extensions.ts `navMain`). */
   extra?: NavLink[];
+  /** An app's own part of the sidebar after those (extensions.ts `navTree`). */
+  tree?: ReactNode;
 }) {
   const menu = appMenu(app.module);
   const withOverview = hasOverview(app.module);
@@ -848,6 +853,7 @@ function AppNav({
         <NavEntry key={l.key} link={l} />
       ))}
       {hiddenOpen && link(hiddenOpen)}
+      {tree}
       {quick.length > 0 && single && (
         <>
           <span className="overline side-label" aria-hidden="true">

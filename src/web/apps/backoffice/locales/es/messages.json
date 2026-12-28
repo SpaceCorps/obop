@@ -3834,5 +3834,9 @@
   "button\u0004Upload": "Subir",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# entrada coincide con la búsqueda} other {# entradas coinciden con la búsqueda}}, ninguna esta semana.",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# entrada coincide con la búsqueda} other {# entradas coinciden con la búsqueda}}, ninguna tuya esta semana.",
-  "Show in the list": "Mostrar en la lista"
+  "Show in the list": "Mostrar en la lista",
+  "Add document": "Añadir documento",
+  "Documents in this folder and below": "Documentos de esta carpeta y sus subcarpetas",
+  "Nothing in {folder} or its sub-folders yet": "Aún no hay nada en {folder} ni en sus subcarpetas",
+  "Sub-folders:": "Subcarpetas:"
 }

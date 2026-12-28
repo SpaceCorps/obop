@@ -3834,5 +3834,9 @@
   "button\u0004Upload": "Lataa",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# kirjaus vastaa hakua} other {# kirjausta vastaa hakua}}, ei yhtään tällä viikolla.",
   "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# kirjaus vastaa hakua} other {# kirjausta vastaa hakua}}, omia ei ole tällä viikolla.",
-  "Show in the list": "Näytä luettelossa"
+  "Show in the list": "Näytä luettelossa",
+  "Add document": "Lisää asiakirja",
+  "Documents in this folder and below": "Tämän kansion ja sen alikansioiden asiakirjat",
+  "Nothing in {folder} or its sub-folders yet": "Kansiossa {folder} ja sen alikansioissa ei ole vielä mitään",
+  "Sub-folders:": "Alikansiot:"
 }

@@ -136,6 +136,11 @@ async function choose(...files: File[]) {
 }
 
 const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+/** The dialog of several files is loaded on demand. */
+const opened = async (text: string) => {
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain(text), { timeout: 20_000 });
+  await settle();
+};
 const button = (within: ParentNode, label: string) =>
   [...within.querySelectorAll("button")].find((b) => b.textContent === label)!;
 
@@ -169,8 +174,8 @@ describe("uploading into Documents", () => {
   it("asks once about several files and adds a document for each", async () => {
     await open();
     await choose(file("one.pdf"), file("big.pdf"));
+    await opened("one.pdf");
     expect(dialog().textContent).toContain("Upload documents");
-    expect(dialog().textContent).toContain("one.pdf");
     act(() => button(dialog(), "Upload").click());
     await settle();
     // The kind has no preset: nothing is sent before it is chosen.
@@ -202,8 +207,7 @@ describe("uploading into Documents", () => {
     expect(drop(page, "dragover").defaultPrevented).toBe(true);
     expect(container.textContent).toContain("Drop files to add documents");
     expect(drop(page, "drop", [file("a.pdf"), file("b.pdf")]).defaultPrevented).toBe(true);
-    await settle();
-    expect(dialog().textContent).toContain("b.pdf");
+    await opened("b.pdf");
     // With a dialog open nothing is taken, and the browser still does not open the file.
     expect(drop(dialog(), "drop", [file("c.pdf")]).defaultPrevented).toBe(true);
     await settle();

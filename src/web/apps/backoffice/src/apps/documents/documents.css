@@ -46,3 +46,39 @@
   flex-basis: 100%;
   margin: 0;
 }
+/* The folders in the sidebar (U155): sidebar links, each level indented under its parent. */
+.folder-tree {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.folder-tree .folder-tree {
+  padding-inline-start: var(--space-4);
+}
+.sidebar .folder-tree a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.folder-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folder-count {
+  color: var(--text-muted);
+}
+/* A folder's page: its sub-folders, in the panel's gutter like the blocks around it. */
+.folder-contents {
+  margin: 0.85rem 1.25rem 0;
+}
+.folder-contents p {
+  margin: 0 0 var(--space-1);
+}
+@media (max-width: 40rem) {
+  .folder-contents {
+    margin-inline: var(--space-4);
+  }
+}
