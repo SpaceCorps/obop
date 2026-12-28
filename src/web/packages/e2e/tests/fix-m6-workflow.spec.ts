@@ -148,8 +148,9 @@ test.describe("the Timesheets grid in Everyone mode (S7)", () => {
         });
         await signIn("root", "/timesheets/timesheets_entry");
         await page.getByRole("radio", { name: "Everyone" }).click();
-        const row = page.getByRole("row", { name: new RegExp(task.title) });
-        await expect(row.locator(".tsgrid-owner")).toHaveText(name);
+        // The lines are grouped by person, named once above them.
+        await expect(page.locator("tr.tsgrid-person", { hasText: name })).toBeVisible();
+        await expect(page.getByRole("row", { name: new RegExp(task.title) })).toBeVisible();
       } finally {
         if (made) await api.run("root", "hr_employee.update", { id: made.id, user: "" });
       }

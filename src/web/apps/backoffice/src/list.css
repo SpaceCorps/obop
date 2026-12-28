@@ -51,7 +51,7 @@
   align-items: center;
   gap: 0.6rem;
 }
-.edittoggle[aria-pressed="true"] {
+.edittoggle.on {
   border-color: var(--accent-line);
   background: var(--accent-soft);
   color: var(--accent-ink);
@@ -241,11 +241,12 @@ tr:hover .refgo,
 .due.soon {
   color: var(--warning-ink);
 }
-/* "Edit in list": cells that change in place say so on hover. */
-.list.editmode td.editable {
+/* "Edit in list": cells that change in place show it at rest, with a line under them. */
+.list.editmode tbody tr:not(.ghead) td.editable:not(.selcol, .editing) {
   cursor: text;
+  box-shadow: inset 0 -1px 0 var(--border-strong);
 }
-.list.editmode td.editable:hover {
+.list.editmode tbody tr:not(.ghead) td.editable:not(.selcol, .editing):hover {
   box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 .list td.editing {

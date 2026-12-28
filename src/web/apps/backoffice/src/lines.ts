@@ -14,7 +14,7 @@ import {
 } from "./api.ts";
 import { isEmpty } from "./format.ts";
 import { guardMessage } from "./labels.ts";
-import { isIdLike, stateFieldOf, summable } from "./presentation.ts";
+import { currencyOf, isIdLike, stateFieldOf, summable, type PresentCtx } from "./presentation.ts";
 import { initialOption, isGoverned } from "./workflow.ts";
 
 export type LineShape = "lines" | "list" | "images" | "translations";
@@ -49,6 +49,13 @@ export function editableField(model: ModelMeta, f: FieldMeta, via: string): bool
     !(f.kind === "select" && isGoverned(model, f))
   );
 }
+
+/**
+ * The quantity of a line: a required number named like one ("received_quantity" is optional, so it
+ * is not). A new line starts it at 1, and after a pick it is what is typed next (U161).
+ */
+export const isQuantity = (f: FieldMeta): boolean =>
+  f.kind === "number" && !!f.required && /(^|_)(quantity|qty)$/.test(f.name);
 
 /** Kinds that never become a column: they are edited in the sheet. */
 const SHEET_ONLY = new Set(["longtext", "image", "file", "datetime"]);
@@ -248,7 +255,7 @@ export function lineDefaults(opts: {
     const same = parent.fields.find((p) => p.name === f.name && p.kind === f.kind);
     if (parentRow && same && f.kind === "ref" && same.to === f.to && !isEmpty(parentRow[f.name]))
       out[f.name] = parentRow[f.name];
-    if (f.kind === "number" && f.required && /(^|_)(quantity|qty)$/.test(f.name)) out[f.name] = 1;
+    if (isQuantity(f)) out[f.name] = 1;
     if (f.kind === "select" && f.required && f.options?.length && !(f.name in out))
       out[f.name] = initialOption(f);
   }
@@ -309,6 +316,23 @@ export function fillsFor(opts: {
     if (f.kind === "money" && UNIT_PRICE.test(f.name) && price) out[f.name] = picked[price.name];
   }
   return out;
+}
+
+/**
+ * The currency of a picked record's amounts when a record whose amounts are in `into` cannot take
+ * them: amounts are not converted, so they are not copied across currencies (D122, as the server's
+ * fill). Undefined when they may be copied. `ctx` carries the instance's currency, which the
+ * amounts of a record that names none are in.
+ */
+export function foreignCurrency(
+  target: ModelMeta | undefined,
+  picked: Row | undefined,
+  into: string,
+  ctx: PresentCtx,
+): string | undefined {
+  if (!target || !picked) return undefined;
+  const from = currencyOf(picked, target, ctx);
+  return from && from !== into ? from : undefined;
 }
 
 /** Whether a guard freezes a record: its `immutable_when`, or `append_only`. */

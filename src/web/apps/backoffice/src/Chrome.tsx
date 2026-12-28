@@ -114,7 +114,7 @@ export function buildApps(modules: ModuleMeta[], settings: Settings, isAdmin: bo
     .filter((m) => m.id !== "platform")
     .map((m) => {
       // A name an admin typed is kept as typed; the module's own name is translated.
-      const name = layout.names?.[m.id] ?? appTitle(m);
+      const name = layout.names?.[m.id]?.trim() || appTitle(m);
       // The tile colour and glyph come from the English name so they do not change with the language.
       return { id: m.id, name, color: appColor(m.id, layout.colors?.[m.id], m.name), module: m };
     });
@@ -216,42 +216,44 @@ export function TopBar(props: {
   };
   return (
     <header className="topbar">
-      <IconButton
-        icon="grid"
-        label={t("Open the app launcher")}
-        onClick={props.onLauncher}
-        iconSize={20}
-      />
-      {props.hasMenu && (
+      <div className="topbar-start">
         <IconButton
-          className="menu-btn"
-          icon="panel-left"
-          label={t("Toggle the menu")}
-          aria-expanded={props.menuOpen}
-          aria-controls="app-menu"
-          onClick={props.onMenu}
+          icon="grid"
+          label={t("Open the app launcher")}
+          onClick={props.onLauncher}
+          iconSize={20}
         />
-      )}
-      <a className="brand" href="#/" title={current ? undefined : pageBrand()?.name}>
-        {current ? (
-          <>
-            <InstanceLogo variant="mark" size={22} title="" />
-            <span className="brand-sep" aria-hidden="true">
-              /
-            </span>
-            <span className="brand-app" ref={appName}>
-              {/* On a phone a long compound breaks at its seams instead of being cut (Q18). */}
-              {narrow ? seamedName(current.name) : current.name}
-            </span>
-          </>
-        ) : (
-          <>
-            <InstanceLogo variant="full" size={24} title="" />
-            {/* With a brand the logo shows its name as text; without one the link is named like this. */}
-            {pageBrand() ? null : <span className="sr-only">obop</span>}
-          </>
+        {props.hasMenu && (
+          <IconButton
+            className="menu-btn"
+            icon="panel-left"
+            label={t("Toggle the menu")}
+            aria-expanded={props.menuOpen}
+            aria-controls="app-menu"
+            onClick={props.onMenu}
+          />
         )}
-      </a>
+        <a className="brand" href="#/" title={current ? undefined : pageBrand()?.name}>
+          {current ? (
+            <>
+              <InstanceLogo variant="mark" size={22} title="" />
+              <span className="brand-sep" aria-hidden="true">
+                /
+              </span>
+              <span className="brand-app" ref={appName}>
+                {/* On a phone a long compound breaks at its seams instead of being cut (Q18). */}
+                {narrow ? seamedName(current.name) : current.name}
+              </span>
+            </>
+          ) : (
+            <>
+              <InstanceLogo variant="full" size={24} title="" />
+              {/* With a brand the logo shows its name as text; without one the link is named like this. */}
+              {pageBrand() ? null : <span className="sr-only">obop</span>}
+            </>
+          )}
+        </a>
+      </div>
       <button
         className="searchpill"
         // The words are hidden on a phone; the name stays for a screen reader.
@@ -262,9 +264,9 @@ export function TopBar(props: {
         <span aria-hidden="true">{t("Search apps, records and actions")}</span>
         <Kbd>{shortcut("K")}</Kbd>
       </button>
-      {entry && <ApprovalsButton count={entry} />}
-      {props.token && <AiEntry token={props.token} />}
       <div className="systray">
+        {entry && <ApprovalsButton count={entry} />}
+        {props.token && <AiEntry token={props.token} />}
         <Menu
           ariaLabel={t("Account")}
           align="end"
@@ -515,6 +517,7 @@ export function Palette({
   const guideShown = productDocsVisible();
   const token = data?.token ?? "";
   const needle = q.toLowerCase().trim();
+  const [ai] = useAiStatus(token);
 
   // ---- records found on the server (from two characters, 150 ms after the last key)
   const [found, setFound] = useState<{ q: string; rows: Found[] } | null>(null);
@@ -612,12 +615,12 @@ export function Palette({
       }
     }
 
-    // Apps, lists, new records and the places in Customize.
+    // Apps, lists, new records and the places in Customize. An app without a tile has no rows.
     const all: Hit[] = [];
     for (const a of apps) {
+      if (a.id === AI_PAGE || !onLauncher(a)) continue;
+      all.push({ key: `app-${a.id}`, title: a.name, hint: t("App"), to: appHref(a), app: a });
       if (NO_LISTS.has(a.id)) continue;
-      if (onLauncher(a))
-        all.push({ key: `app-${a.id}`, title: a.name, hint: t("App"), to: appHref(a), app: a });
       const menu = appMenu(a.module);
       for (const m of [...menu.main, ...menu.configuration, ...menu.reporting]) {
         all.push({
@@ -637,6 +640,15 @@ export function Palette({
           });
       }
     }
+    // The assistant lives in the top bar and has no tile: one entry, only while it is on.
+    if (ai)
+      all.push({
+        key: `app-${AI_PAGE}`,
+        title: t("AI assistant"),
+        hint: t("App"),
+        to: aiHref(),
+        icon: "sparkle",
+      });
     const docs = apps.find((a) => a.id === "documents");
     if (docs)
       all.push({
@@ -689,7 +701,8 @@ export function Palette({
       });
 
     if (!words.length) {
-      // Nothing typed: the open record's actions, the records opened lately, then the commands.
+      // Nothing typed: the open record's actions, the records opened lately, "New ..." and the
+      // lists of the open app, then the apps.
       const recent: Hit[] = recentRecords()
         .filter((r) => !(r.model === openModel?.name && r.id === openId))
         .flatMap((r): Hit[] => {
@@ -710,7 +723,23 @@ export function Palette({
           ];
         })
         .slice(0, 5);
-      return [...actions, ...recent, ...all.slice(0, 12)];
+      const here = openApp
+        ? all.filter(
+            (h) =>
+              (h.app === openApp && !h.key.startsWith("app-")) ||
+              (h.key === "drive" && openApp.id === "documents"),
+          )
+        : [];
+      const creating = (h: Hit) => h.key.startsWith("n-");
+      return [
+        ...actions,
+        ...recent,
+        ...[...here.filter(creating), ...here.filter((h) => !creating(h))].map((h) => ({
+          ...h,
+          group: openApp!.name,
+        })),
+        ...all.filter((h) => h.key.startsWith("app-")).map((h) => ({ ...h, group: t("Apps") })),
+      ];
     }
 
     // Typed: matching actions and commands first, then the records grouped by app.
@@ -725,7 +754,7 @@ export function Palette({
     return [...actions.filter(matches), ...all.filter(matches).slice(0, 8), ...records];
     // `data.version` re-titles found records when the labels of their refs arrive.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apps, needle, lang, guideShown, found, openRow, openModel, openApp, data?.version]);
+  }, [apps, needle, lang, guideShown, found, openRow, openModel, openApp, data?.version, !!ai]);
 
   useEffect(() => setSel(0), [q]);
   const go = (h: Hit | undefined) => {

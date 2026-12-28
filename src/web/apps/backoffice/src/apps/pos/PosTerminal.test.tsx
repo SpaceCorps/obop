@@ -74,6 +74,9 @@ function serve(command: string, body: Record<string, unknown>): Response {
       return new Response(JSON.stringify({ modules: [], currency: serverCurrency }), {
         headers: { "content-type": "application/json" },
       });
+    case "pos_session.create":
+      noSession = false;
+      return answer({ id: "s1", state: "open", config_id: "c1" });
     case "pos_session.search":
       if (noSession) return page([]);
       return page([{ id: "s1", state: "open", config_id: "c1", cashier: "Ada", opened_on: "" }]);
@@ -377,6 +380,16 @@ describe("the currency of a till", () => {
       return b && !b.disabled;
     });
     expect(document.body.textContent).not.toContain("cannot sell");
+  });
+
+  it("says nothing when the register opens: the till itself is the answer (U024)", async () => {
+    noSession = true;
+    await currencies("EUR");
+    await render();
+    await press(/^Open register$/);
+    await until("the open session", () => writes.length || !noSession);
+    await tick(60);
+    expect(said).toEqual([]);
   });
 
   it("does not open a session on a till in another currency than the server", async () => {

@@ -43,6 +43,20 @@
   color: var(--danger-ink);
 }
 
+/* A short delivery: what receiving does, before the button. */
+.sup-closes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+}
+.sup-closes p {
+  margin: 0;
+  font-weight: var(--weight-medium);
+}
+
 /* Receive: one row per line, the product on the left and a stepper on the right. */
 .sup-lines {
   display: flex;

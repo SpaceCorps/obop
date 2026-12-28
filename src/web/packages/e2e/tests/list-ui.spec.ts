@@ -83,7 +83,7 @@ test.describe("the list view", () => {
     await note.click();
     await expect(page.locator("td.editing input")).toBeFocused();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Edit in list" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
 
     const stored = (await api.list("root", model)).find((r) => r.title === title);
     expect(stored?.note).toBe("after");

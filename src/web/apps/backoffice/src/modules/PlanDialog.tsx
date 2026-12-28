@@ -11,7 +11,18 @@ import type { Blocker, Plan, PlanStep, Row } from "./types.ts";
 /** What a plan is asked for: a marketplace package, or the text of an uploaded obop.toml. */
 export type PlanRequest = { id: string } | { manifest: string };
 
-export type PlanOutcome = { installed: string[]; proposed: boolean; rootName: string };
+export type PlanOutcome = {
+  installed: string[];
+  proposed: boolean;
+  rootId: string;
+  rootName: string;
+};
+
+/** A module's name for people: `nameOf` gives the id back for one the page does not know yet. */
+export function namedBy(nameOf: (id: string) => string, id: string, fallback?: string): string {
+  const known = nameOf(id);
+  return known && known !== id ? known : fallback || id;
+}
 
 function blockerTitle(kind: string): string {
   switch (kind) {
@@ -91,7 +102,7 @@ export function PlanSteps({ plan, nameOf }: { plan: Plan; nameOf: (id: string) =
         <li key={s.id} className={s.action === "skip" ? "skip" : undefined}>
           <div className="plan-head">
             {actionBadge(s.action)}
-            <strong>{nameOf(s.id) || s.name}</strong>
+            <strong>{namedBy(nameOf, s.id, s.name)}</strong>
             <span className="tabular plan-version">
               {s.from_version && s.action === "upgrade"
                 ? t("{from} to {to}", { from: s.from_version, to: s.version })
@@ -189,7 +200,12 @@ export function PlanDialog({
   const root = plan?.steps.find((s) => s.requested);
   const upgrade = root?.action === "upgrade";
   const work = plan?.steps.filter((s) => s.action !== "skip") ?? [];
-  const nm = (id: string) => nameOf(id) || rows.find((r) => r.id === id)?.name || id;
+  const nm = (id: string) =>
+    namedBy(
+      nameOf,
+      id,
+      plan?.steps.find((s) => s.id === id)?.name ?? rows.find((r) => r.id === id)?.name,
+    );
 
   async function confirm() {
     if (!plan) return;
@@ -203,9 +219,11 @@ export function PlanDialog({
           : await call(token, "marketplace_listing.install", { id: request.id })
         : await call(token, "module.install", { manifest: request.manifest });
     setBusy(false);
-    const rootName = root ? nameOf(root.id) || root.name : "";
-    if (r.kind === "ok") onDone({ installed: work.map((s) => s.id), proposed: false, rootName });
-    else if (r.kind === "approval") onDone({ installed: [], proposed: true, rootName });
+    const rootId = root?.id ?? "";
+    const rootName = root ? namedBy(nameOf, root.id, root.name) : "";
+    if (r.kind === "ok")
+      onDone({ installed: work.map((s) => s.id), proposed: false, rootId, rootName });
+    else if (r.kind === "approval") onDone({ installed: [], proposed: true, rootId, rootName });
     else setFailure(() => serverMessage(r.message));
   }
 

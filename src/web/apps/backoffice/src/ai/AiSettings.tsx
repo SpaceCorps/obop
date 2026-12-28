@@ -150,7 +150,7 @@ export function AiSettings({
       {notSet && (
         <Notice tone="warning" title={t("AI is not set up")}>
           {t(
-            "The assistant is not set up on this instance. An administrator sets it up in the instance's environment.",
+            "Set OBOP_AI_BASE_URL and OBOP_AI_KEY (and OBOP_AI_MODEL) where this instance runs, then start it again.",
           )}
         </Notice>
       )}
@@ -160,6 +160,7 @@ export function AiSettings({
         disabled={busy || envOff}
         onChange={(e) => void save({ enabled: e.target.checked })}
       />
+      {notSet && <p className="hint">{t("The assistant answers as soon as it is set up.")}</p>}
       {models.length > 1 && (
         <Select
           label={t("AI model")}

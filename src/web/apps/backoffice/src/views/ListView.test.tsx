@@ -8,9 +8,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { provideCatalogue, setInstanceDefaults, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row } from "../api.ts";
 import { DataProvider } from "../data.tsx";
+import { formatDate, instantShort } from "../format.ts";
 import { emptyState } from "../query.ts";
 import { ListView } from "./ListView.tsx";
 import type { ViewProps } from "./types.ts";
+
+/** The files the list saved, instead of a download. */
+const saved = vi.hoisted(() => [] as string[]);
+vi.mock("../format.ts", async (original) => ({
+  ...(await original<typeof import("../format.ts")>()),
+  download: (_name: string, text: string) => {
+    saved.push(text);
+    return true;
+  },
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -74,7 +85,7 @@ let container: HTMLDivElement;
 let root: Root;
 let onOpen: ReturnType<typeof vi.fn>;
 
-async function mount(over: Partial<ViewProps> = {}, m: ModelMeta = model) {
+async function mount(over: Partial<ViewProps> = {}, m: ModelMeta = model, mods = modules) {
   const props: ViewProps = {
     model: m,
     title: "Deal",
@@ -101,7 +112,7 @@ async function mount(over: Partial<ViewProps> = {}, m: ModelMeta = model) {
     root.render(
       <DataProvider
         token="t"
-        modules={modules}
+        modules={mods}
         apps={[]}
         notify={() => {}}
         confirm={async () => true}
@@ -127,6 +138,7 @@ beforeEach(async () => {
   await setLanguage("en", false);
   await setInstanceDefaults({ currency: "EUR" });
   localStorage.clear();
+  saved.length = 0;
   onOpen = vi.fn();
   vi.stubGlobal(
     "fetch",
@@ -248,5 +260,264 @@ describe("totals in several currencies", () => {
     await click(head.querySelector("button")!);
     expect(lines(head)).toHaveLength(3);
     expect(container.querySelectorAll("tbody tr")).toHaveLength(shown);
+  });
+});
+
+describe("the CSV export", () => {
+  // Twelve text fields: far more than a list 1200 px wide has room for.
+  const wide: ModelMeta = {
+    ...model,
+    fields: Array.from({ length: 12 }, (_, i) => field(`column_${i + 1}`, {})),
+  };
+  const wideRows: Row[] = [{ id: "w1", column_1: "a", column_12: "z" }];
+  const exportAll = async () => {
+    await mount(
+      {
+        model: wide,
+        fields: wide.fields,
+        rows: wideRows,
+        total: 1,
+        fetchAll: async () => ({ rows: wideRows, total: 1, truncated: false, cancelled: false }),
+      },
+      wide,
+    );
+    await click(
+      [...container.querySelectorAll("button")].find(
+        (b) => b.getAttribute("aria-label") === "Export all as CSV",
+      )!,
+    );
+    return saved[0]!.replace(/^\uFEFF/, "").split("\r\n");
+  };
+
+  it("has every column of the list, also those the window has no room for", async () => {
+    const lines = await exportAll();
+    // The list itself cannot show them all.
+    expect(container.querySelectorAll("thead th").length).toBeLessThan(12);
+    expect(lines[0]!.split(",")).toHaveLength(12);
+    expect(lines[1]).toBe("a,,,,,,,,,,,z");
+  });
+
+  it("has the columns the person chose, when they chose some", async () => {
+    localStorage.setItem("obop-list-cols:deal", JSON.stringify(["column_3", "column_1"]));
+    expect(await exportAll()).toEqual(["Column 3,Column 1", ",a", ""]);
+  });
+});
+
+describe("the ticked records", () => {
+  const tick = () => click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+  const bar = () => container.querySelector(".bulkbar")?.textContent ?? "";
+
+  it("are let go when the search changes, so Delete cannot reach rows no one sees", async () => {
+    await mount();
+    await tick();
+    expect(bar()).toContain("1 selected");
+    await mount({ state: { ...emptyState(), facets: [{ op: "bool", f: "level", v: true }] } });
+    expect(container.querySelector(".bulkbar")).toBeNull();
+  });
+
+  it("stay when only the order changes", async () => {
+    await mount();
+    await tick();
+    await mount({ state: { ...emptyState(), sort: { f: "title", dir: "desc" } } });
+    expect(bar()).toContain("1 selected");
+  });
+});
+
+describe("Edit in list", () => {
+  const button = (name: string) =>
+    [...container.querySelectorAll("button")].find((b) => b.textContent!.trim() === name);
+
+  it("says what it does while it is on, and ends with Done", async () => {
+    await mount();
+    expect(container.textContent).not.toContain("Click a cell to change it in place");
+    await click(button("Edit in list")!);
+    expect(container.textContent).toContain(
+      "Click a cell to change it in place; the first column opens the record",
+    );
+    expect(rowOf("First deal").querySelector("td[data-f='level']")!.className).toContain(
+      "editable",
+    );
+    await click(button("Done")!);
+    expect(button("Edit in list")).toBeTruthy();
+    expect(container.textContent).not.toContain("Click a cell to change it in place");
+  });
+});
+
+describe("Set... on the ticked records", () => {
+  it("offers no field the system fills in", async () => {
+    const stock: ModelMeta = {
+      ...model,
+      fields: [
+        field("title"),
+        field("below_reorder", { kind: "bool", computed: true }),
+        field("settled", { kind: "bool", readonly: true }),
+      ],
+    };
+    await mount({}, stock);
+    await click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+    expect(container.querySelector(".bulkbar")!.textContent).not.toContain("Set…");
+  });
+
+  it("offers a yes/no a person may write", async () => {
+    const todo: ModelMeta = { ...model, fields: [field("title"), field("done", { kind: "bool" })] };
+    await mount({}, todo);
+    await click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+    expect(container.querySelector(".bulkbar")!.textContent).toContain("Set…");
+  });
+});
+
+describe("a card on a phone", () => {
+  beforeEach(() =>
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      addEventListener() {},
+      removeEventListener() {},
+    })),
+  );
+  const cards = () => [...container.querySelectorAll(".lc-meta")].map((e) => e.textContent);
+
+  it("joins the start time to the date, names a later date and writes no seconds", async () => {
+    const visit: ModelMeta = {
+      ...model,
+      fields: [
+        field("title", { required: true }),
+        field("day", { kind: "date", required: true }),
+        field("start_minute", { kind: "number", ui: { display: "time_of_day" } }),
+        field("starts", { kind: "datetime" }),
+        field("sent_on", { kind: "date" }),
+      ],
+      ui: { title: "{title}", subtitle: "{day} · {sent_on} · {starts}" },
+    };
+    const starts = "2027-02-22T17:00:00Z";
+    await mount(
+      {
+        rows: [
+          {
+            id: "v1",
+            title: "Fit",
+            day: "2026-11-26",
+            start_minute: 570,
+            sent_on: "2026-12-24",
+            starts,
+          },
+        ],
+      },
+      visit,
+    );
+    const short = instantShort(starts)!.text;
+    expect(cards()).toEqual([
+      `${formatDate("2026-11-26")}, 09:30 · Sent on ${formatDate("2026-12-24")} · Starts ${short}`,
+    ]);
+    expect(cards()[0]).not.toContain(":00:00");
+  });
+
+  it("says which number is which and groups its digits", async () => {
+    const stock: ModelMeta = {
+      ...model,
+      fields: [field("title", { required: true }), field("reorder_level", { kind: "number" })],
+    };
+    await mount({ rows: [{ id: "s1", title: "Bolt", reorder_level: 1250 }] }, stock);
+    expect(cards()).toEqual(["Reorder level 1,250"]);
+  });
+
+  it("says both places a stock move goes between, as the package writes it", async () => {
+    const location: ModelMeta = { ...party, name: "inventory_location" };
+    const move: ModelMeta = {
+      ...model,
+      name: "inventory_move",
+      fields: [
+        field("reference"),
+        field("from_location_id", { kind: "ref", to: "inventory_location" }),
+        field("to_location_id", { kind: "ref", to: "inventory_location" }),
+      ],
+      ui: {
+        title: "{reference}",
+        list: ["reference", "from_location_id", "to_location_id"],
+        subtitle:
+          "{from_location_id} → {to_location_id} | → {to_location_id} | {from_location_id} →",
+      },
+    };
+    const places = [
+      { id: "a", name: "Shelf A1" },
+      { id: "s", name: "Shop floor" },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response(JSON.stringify({ value: { rows: places, total: places.length } })),
+      ),
+    );
+    await mount(
+      {
+        rows: [
+          { id: "m1", reference: "MV-1", from_location_id: "a", to_location_id: "s" },
+          { id: "m2", reference: "MV-2", to_location_id: "a" },
+          { id: "m3", reference: "MV-3", from_location_id: "s" },
+        ],
+      },
+      move,
+      [{ id: "inventory", name: "Inventory", models: [move, location] }],
+    );
+    await vi.waitFor(() =>
+      expect(cards()).toEqual(["Shelf A1 → Shop floor", "→ Shelf A1", "Shop floor →"]),
+    );
+  });
+
+  it("keeps the fields where the line's two records are alternatives, not one line", async () => {
+    const thing: ModelMeta = { ...party, name: "product" };
+    const bom: ModelMeta = { ...party, name: "manufacturing_bom" };
+    const order: ModelMeta = {
+      ...model,
+      name: "manufacturing_order",
+      fields: [
+        field("reference"),
+        field("product_id", { kind: "ref", to: "product" }),
+        field("bom_id", { kind: "ref", to: "manufacturing_bom" }),
+        field("quantity", { kind: "number" }),
+      ],
+      ui: {
+        title: "{reference}",
+        list: ["reference", "product_id", "bom_id", "quantity"],
+        subtitle: "{product_id} × {quantity} | {bom_id} × {quantity}",
+      },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const rows = url.includes("bom")
+          ? [{ id: "b", name: "Frame" }]
+          : [{ id: "p", name: "Bike" }];
+        return new Response(JSON.stringify({ value: { rows, total: 1 } }));
+      }),
+    );
+    await mount(
+      { rows: [{ id: "o1", reference: "MO-1", product_id: "p", bom_id: "b", quantity: 5 }] },
+      order,
+      [{ id: "manufacturing", name: "Manufacturing", models: [order, thing, bom] }],
+    );
+    // The quantity stands in the amount's place, so the line names the two records only.
+    await vi.waitFor(() => expect(cards()).toEqual(["Bike · Frame"]));
+  });
+});
+
+describe("a draft without its number", () => {
+  const invoice: ModelMeta = {
+    ...model,
+    name: "invoice",
+    fields: [
+      field("number", { sequence: true }),
+      field("customer_id", { kind: "ref", to: "party" }),
+    ],
+    ui: { title: "{number} | Draft · {customer_id}", list: ["number", "customer_id"] },
+  };
+
+  it("does not say in its first column what the customer's column says", async () => {
+    await mount({ rows: [{ id: "i1", customer_id: "p1" }] }, invoice, [
+      { id: "deals", name: "Deals", models: [invoice] },
+      modules[1]!,
+    ]);
+    const cell = container.querySelector("tbody tr td[data-f='number'] .rowtitle")!;
+    expect(cell.textContent).toBe("Invoice");
+    expect(cell.className).toContain("dim");
   });
 });

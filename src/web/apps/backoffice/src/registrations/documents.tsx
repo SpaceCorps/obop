@@ -1,6 +1,6 @@
 // The Documents app and the Google Drive connected to the instance (D60): a "Google Drive" page in
-// the sidebar while a Drive is connected, and on the Documents list the buttons to import a file
-// from it (or to connect one), which open the new record form with the file's values.
+// the sidebar while a Drive is connected (or the way to connect one, for who may), and on the
+// Documents list the button to import a file from it, which opens the new record form with its values.
 import { useState } from "react";
 import { Button, t } from "@obop/ui";
 import { useData } from "../data.tsx";
@@ -35,8 +35,15 @@ function driveFieldOf(app: App): string {
 registerAppPages("documents", {
   use: (ctx) => {
     const driveField = ctx ? driveFieldOf(ctx.app) : "";
-    const { may } = useDriveStatus(ctx?.token ?? "", !!driveField && !!ctx?.ready);
-    if (!ctx || !driveField || !may) return {};
+    const { may, canSetUp } = useDriveStatus(ctx?.token ?? "", !!driveField && !!ctx?.ready);
+    if (!ctx || !driveField) return {};
+    // Connecting is done once: it stands where the Drive's page will, not in the daily toolbar.
+    if (canSetUp) {
+      const label = t("Connect Google Drive");
+      const to = href({ app: "connectors", model: "google_drive" });
+      return { navAfter: [{ key: "connect-drive", label, href: to, current: false }] };
+    }
+    if (!may) return {};
     const onDrive = ctx.route.model === DRIVE;
     return {
       navAfter: [
@@ -69,7 +76,7 @@ function DocumentsPage(p: ModelPageProps) {
   const driveField = p.model.fields.some((f) => f.name === "attachment" && f.kind === "file")
     ? `${p.model.name}.attachment`
     : "";
-  const { may, canSetUp } = useDriveStatus(d.token, !!driveField);
+  const { may } = useDriveStatus(d.token, !!driveField);
   return (
     <ModelPage
       {...p}
@@ -79,21 +86,12 @@ function DocumentsPage(p: ModelPageProps) {
         return v ? { ...v, ...FROM_DRIVE } : null;
       }}
       extra={
-        <>
-          {may && driveField && (
-            <Button icon="documents" onClick={() => setDrive(true)}>
-              {t("From Google Drive")}
-            </Button>
-          )}
-          {canSetUp && driveField && (
-            <Button
-              icon="documents"
-              onClick={() => p.go({ app: "connectors", model: "google_drive" })}
-            >
-              {t("Connect Google Drive")}
-            </Button>
-          )}
-        </>
+        may &&
+        driveField && (
+          <Button icon="documents" onClick={() => setDrive(true)}>
+            {t("From Google Drive")}
+          </Button>
+        )
       }
       after={(page) =>
         drive && (

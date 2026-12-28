@@ -134,6 +134,8 @@
 }
 .acc-card-foot {
   display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-block-start: auto;
   padding-block-start: var(--space-1);
 }
@@ -142,6 +144,14 @@
   justify-content: center;
   min-block-size: 2.75rem;
   text-decoration: none;
+}
+.acc-none {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2.75rem;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 .acc-done {
   display: flex;

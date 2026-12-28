@@ -6,7 +6,6 @@ import {
   Input,
   Notice,
   Switch,
-  fmt,
   t,
   twoFactorMessage,
   useWorded,
@@ -27,6 +26,7 @@ import {
   type PasskeyList,
   type Reauth,
 } from "./passkeys.ts";
+import { momentText } from "./format.ts";
 
 type Notify = (text: string, tone?: "ok" | "error" | "info") => void;
 
@@ -485,10 +485,10 @@ function PasskeyRow({
       <div className="pk-main">
         <strong className="pk-name">{p.name}</strong>
         <span className="hint">
-          {t("Added {date}", { date: p.created_at ? fmt.dateTime(p.created_at) : "" })}
+          {t("Added {date}", { date: p.created_at ? momentText(p.created_at) : "" })}
           {" · "}
           {p.last_used_at
-            ? t("Last used {date}", { date: fmt.dateTime(p.last_used_at) })
+            ? t("Last used {date}", { date: momentText(p.last_used_at) })
             : t("Never used")}
         </span>
         <span className="pk-badges">

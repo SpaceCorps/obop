@@ -18,9 +18,13 @@ function storedTheme(): Theme {
   }
 }
 
-export function rememberTheme(t: Theme | null) {
+/**
+ * Keeps what the person chose, field by field, so that the rest goes on following the instance;
+ * null forgets the whole choice.
+ */
+export function rememberTheme(choice: Theme | null) {
   try {
-    if (t) localStorage.setItem("obop-theme", JSON.stringify(t));
+    if (choice) localStorage.setItem("obop-theme", JSON.stringify({ ...storedTheme(), ...choice }));
     else localStorage.removeItem("obop-theme");
   } catch {
     /* storage unavailable: the theme lasts until reload */

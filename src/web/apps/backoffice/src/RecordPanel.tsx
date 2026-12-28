@@ -20,13 +20,22 @@ import {
 } from "./edit.ts";
 import { recordExtensionOf, withoutOverridden } from "./extensions.ts";
 import { FormBody, flushLines, linesDirty, newLinesRegistry } from "./FormBody.tsx";
+import { focusQuietly, notChosen } from "./inputs/form.ts";
 import { isMasked, isState, optionLabel, rowCurrency } from "./format.ts";
 import { actionDone, actionTitle, fieldTitle } from "./labels.ts";
 import { extendTrail, trailStore } from "./lastRecord.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { DeleteDialog } from "./DeleteDialog.tsx";
-import { PHONE_QUERY, SHEET_QUERY, useMedia, useScrollLock } from "./media.ts";
 import {
+  matches,
+  PHONE_QUERY,
+  SHEET_QUERY,
+  TOUCH_QUERY,
+  useMedia,
+  useScrollLock,
+} from "./media.ts";
+import {
+  childrenOf,
   indexModels,
   currencyOf,
   newDefaults,
@@ -72,6 +81,10 @@ type Props = {
   title: string;
   onClose: () => void;
   onSaved: (id: string) => void;
+  /** Why the server refused what this new form was made from; the form says it from the start. */
+  startError?: string;
+  /** Called instead of `onSaved` when the save came from "Add a line": the panel is to stay. */
+  onKept?: (id: string) => void;
   /** The ids of the list the record was opened from, in its order, for the pager. */
   siblings?: readonly string[];
   /** Open another record of the same model (the pager). */
@@ -123,6 +136,8 @@ export function RecordPanel({
   title,
   onClose,
   onSaved,
+  onKept,
+  startError,
   siblings,
   onOpen,
   full = false,
@@ -156,14 +171,32 @@ export function RecordPanel({
   const [invalid, setInvalid] = useState<Record<string, true>>({}); // failed the check at Save
   const [refused, setRefused] = useState<Record<string, string>>({}); // the server's words, by field
   const [error, setError] = useState<{ raw: string } | null>(null); // the server's words, for the form
+  // Text typed into a picker that picks no record yet: the save waits for a choice (U194).
+  const [held, setHeld] = useState<Record<string, string>>({});
+  // Refused saves that marked a field, counted so that the form goes to it each time (U150).
+  const [attempt, setAttempt] = useState(0);
+  const hold = (name: string, text: string | null) =>
+    setHeld((m) =>
+      text === null
+        ? name in m
+          ? without(m, name)
+          : m
+        : m[name] === text
+          ? m
+          : { ...m, [name]: text },
+    );
   const clearField = (name: string) => {
     setInvalid((m) => without(m, name));
     setRefused((m) => without(m, name));
   };
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  // An action waiting for its question to be answered (ActionDialog).
+  // An action waiting for its question to be answered (ActionDialog), and why the server refused
+  // it: the question stays open until the server answers and says why it did not run (U058).
   const [asking, setAsking] = useState<Command | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const askingRef = useRef(asking);
+  askingRef.current = asking;
   // What the last action made, to open it ("Draft invoice created · Open").
   const [made, setMade] = useState<{ field: FieldMeta; id: string }[]>([]);
   const panel = useRef<HTMLElement>(null);
@@ -234,7 +267,7 @@ export function RecordPanel({
     (f.name in draft &&
       (draft[f.name] !== baseline(f) ||
         (!!row && f.kind === "bool" && !sameAsStored(f, row[f.name], draft[f.name]!))));
-  const dirty = fields.some(changed);
+  const dirty = fields.some(changed) || Object.keys(held).length > 0;
   // Unsaved line edits count as unsaved changes: leaving asks first, and Save saves them too.
   const lines = useRef(newLinesRegistry()).current;
   const dirtyRef = useRef(dirty);
@@ -275,6 +308,7 @@ export function RecordPanel({
       creating,
       row,
       state: statusField ? String(value(statusField)) : undefined,
+      lines: childrenOf(model, index).length > 0,
       filled: (f) => {
         const v = value(f);
         return v !== "" && v !== false;
@@ -338,10 +372,19 @@ export function RecordPanel({
     };
   }, []);
 
-  // Focus the panel while open, and give focus back where it was.
+  // Focus while open: a new record's first field, so that typing goes into it (not on a touch
+  // screen, where the keyboard would jump up), else the panel. Give focus back where it was.
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    panel.current?.focus({ preventScroll: true });
+    const first =
+      creating && !matches(TOUCH_QUERY)
+        ? panel.current?.querySelector<HTMLElement>(
+            ".fields input:not([type=hidden]):not([type=file]):not([readonly]):not(:disabled), " +
+              ".fields select:not(:disabled), .fields textarea:not([readonly]):not(:disabled)",
+          )
+        : null;
+    if (first) focusQuietly(first);
+    else panel.current?.focus({ preventScroll: true });
     return () => {
       if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
     };
@@ -383,22 +426,38 @@ export function RecordPanel({
   }, [onClose, creating]);
 
   function failure(message: string) {
+    d.notify(serverMessage(message), "error");
+    showRefusal(message);
+  }
+  // What refused the one-click create that opened this form (U087), said in the form.
+  useEffect(() => {
+    if (startError) showRefusal(startError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** A refusal of the server's: at the field it names, else above the form. */
+  function showRefusal(message: string) {
     const prefix = `${model.name}.`;
     // A field that is not drawn cannot carry the words: the banner says them.
     const f = message.startsWith(prefix)
       ? fields.find((x) => !x.ui?.hidden && message.startsWith(`${prefix}${x.name} `))
       : undefined;
     // The server's English is matched first, then shown in the person's language (when drawn).
-    if (f) setRefused((e) => ({ ...e, [f.name]: message }));
-    else {
+    if (f) {
+      setRefused((e) => ({ ...e, [f.name]: message }));
+      setAttempt((n) => n + 1);
+    } else {
       setError({ raw: message });
       // The error banner is at the top of the panel; scroll there so the person sees it.
-      panel.current?.scrollTo({ top: 0, behavior: "smooth" });
+      panel.current?.scrollTo?.({ top: 0, behavior: "smooth" });
     }
   }
 
-  /** Save or create; the id of the saved record, or null when nothing was saved. */
-  async function save(): Promise<string | null> {
+  /**
+   * Save or create; the id of the saved record, or null when nothing was saved. `more`: a line is
+   * added next, so a panel that closes on a save (a picker's dialog) stays open (`onKept`).
+   */
+  async function save(more = false): Promise<string | null> {
     setError(null);
     const editable = fields.filter(writable);
     const errs = validate(
@@ -409,10 +468,15 @@ export function RecordPanel({
       // A value left as stored is not held to limits lowered since it was written (D90).
       (f) => !creating && !changed(f),
     );
+    for (const f of editable)
+      if (held[f.name] !== undefined) errs[f.name] = notChosen(held[f.name]!);
     setInvalid(Object.fromEntries(Object.keys(errs).map((name) => [name, true as const])));
     setRefused({});
-    if (Object.keys(errs).length) {
-      d.notify(t("Fix the highlighted fields first"), "error");
+    const wrong = Object.values(errs);
+    if (wrong.length) {
+      // One wrong field is named in the toast, as it may be out of sight.
+      d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error");
+      setAttempt((n) => n + 1);
       return null;
     }
     const body: Record<string, unknown> = {};
@@ -454,7 +518,8 @@ export function RecordPanel({
         setDraft({});
         dirtyRef.current = false;
         const id = String((r.value as Row).id ?? row?.id);
-        onSaved(id);
+        if (more && onKept) onKept(id);
+        else onSaved(id);
         return id;
       } else if (r.kind === "approval") {
         notifySent(d.notify, r.planId);
@@ -520,14 +585,27 @@ export function RecordPanel({
   /** Run an action; unsaved input is saved first, so nothing typed is lost (B4). */
   async function runAction(a: Command, extra: Record<string, unknown>) {
     if (!row) return;
-    setAsking(null);
-    if (dirtyRef.current && (await save()) === null) return;
+    setRefusal(null);
+    if (dirtyRef.current && (await save()) === null) return setAsking(null);
     setBusy(true);
     setError(null);
     setMade([]);
     const r = await d.run(a.id, { id: row.id, ...extra });
     setBusy(false);
     const name = actionTitle(a);
+    const refusedBy = (raw: string) => {
+      const reason = serverMessage(raw);
+      d.notify(
+        a.needs_approval ? t("{name} was refused: {reason}", { name, reason }) : reason,
+        "error",
+      );
+    };
+    // Refused while its question is still open: the question says why, with what was typed in it.
+    if (r.kind === "error" && askingRef.current === a) {
+      setRefusal(r.message);
+      return refusedBy(r.message);
+    }
+    setAsking(null);
     if (r.kind === "ok") {
       const after = (r.value ?? {}) as Record<string, unknown>;
       const f = a.field ? model.fields.find((x) => x.name === a.field) : undefined;
@@ -545,12 +623,8 @@ export function RecordPanel({
       setMade(createdRefs(model, row, after).map((x) => ({ field: x, id: String(after[x.name]) })));
     } else if (r.kind === "approval") notifySent(d.notify, r.planId);
     else {
-      const message = serverMessage(r.message);
       setError({ raw: r.message });
-      d.notify(
-        a.needs_approval ? t("{name} was refused: {reason}", { name, reason: message }) : message,
-        "error",
-      );
+      refusedBy(r.message);
     }
   }
 
@@ -672,6 +746,9 @@ export function RecordPanel({
           error={error}
           invalid={invalid}
           refused={refused}
+          held={held}
+          onHold={hold}
+          attempt={attempt}
           value={value}
           masked={masked}
           changed={changed}
@@ -680,19 +757,23 @@ export function RecordPanel({
           fixed={fixed}
           editable={editable}
           locked={!!lock}
-          onEdit={(name, v) => setDraft((x) => ({ ...x, [name]: v }))}
+          onEdit={(name, v) => {
+            setDraft((x) => ({ ...x, [name]: v }));
+            hold(name, null);
+          }}
           clearField={clearField}
           onMove={(f, to) => void moveField(f, to)}
           onSubmit={() => void save()}
           onDiscard={() => {
             if (dirty) {
               setDraft({});
+              setHeld({});
               setInvalid({});
               setRefused({});
               setError(null);
             } else onClose();
           }}
-          save={save}
+          save={() => save(true)}
         />
         {asking && (
           <ActionDialog
@@ -710,7 +791,12 @@ export function RecordPanel({
             danger={actions.danger.some((x) => x.id === asking.id)}
             currency={currency}
             initial={Object.fromEntries(needsOf(asking).map((f) => [f.name, value(f)]))}
-            onCancel={() => setAsking(null)}
+            busy={busy}
+            error={refusal === null ? null : serverMessage(refusal)}
+            onCancel={() => {
+              setAsking(null);
+              setRefusal(null);
+            }}
             onConfirm={(values) => void runAction(asking, values)}
           />
         )}

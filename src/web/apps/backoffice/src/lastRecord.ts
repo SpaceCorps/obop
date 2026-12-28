@@ -10,7 +10,7 @@ export type Last = { model: string; id: string; row: Row };
  *   - the route holds no record (the panel was closed, or a new record is being made), so a record
  *     deleted from its panel does not come back with its old data when the person goes Back;
  *   - the `get` for the record did not return it (`row === null`: gone, no access, or the request
- *     failed), so nothing old is shown for it.
+ *     failed before any row was seen), so nothing old is shown for it.
  * It is not forgotten while the `get` is still on its way (`row === undefined`).
  */
 export function remember(

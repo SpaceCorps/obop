@@ -457,11 +457,24 @@ describe("sending", () => {
     await openSheet();
     expect(document.body.textContent).toContain("AI is not set up");
     expect(q<HTMLTextAreaElement>(".ai-composer textarea")!.disabled).toBe(true);
-    // It names where the model is set up, which is not a screen of the back office (audit UI6).
-    expect(document.body.textContent).toContain(
-      "The assistant is not set up on this instance. An administrator sets it up in the instance's environment.",
+    // A person who may set the assistant up is shown the way to the settings page (U040).
+    expect(document.body.textContent).toContain("The assistant is not set up on this instance.");
+    expect(q<HTMLAnchorElement>(".ai-problem a")?.getAttribute("href")).toBe(
+      "#/customize/ai?tab=ai",
     );
-    expect(document.body.textContent).not.toContain("Customize, AI");
+  });
+
+  it("tells a person who cannot set it up to ask their administrator", async () => {
+    status = { enabled: true, configured: false, autonomy: 2 };
+    catalogue = ["ai.status", "ai.send", "ai_session.list", "ai_message.list"];
+    // A token of its own: the catalogue is read once for each.
+    await mount(<AiEntry token="reader" />);
+    await act(async () => button("AI assistant")!.click());
+    await settle();
+    expect(document.body.textContent).toContain(
+      "The assistant is not set up on this instance. Ask your administrator to set it up.",
+    );
+    expect(q(".ai-problem a")).toBeNull();
   });
 
   it("shows what the allowance has spent of its limit, and the day it starts again", async () => {
@@ -1686,10 +1699,11 @@ describe("Customize, AI", () => {
       reason: "AI is not set up on this instance.",
     };
     await screen();
+    // Administrators are told what to set (U040).
     expect(document.body.textContent).toContain(
-      "The assistant is not set up on this instance. An administrator sets it up in the instance's environment.",
+      "Set OBOP_AI_BASE_URL and OBOP_AI_KEY (and OBOP_AI_MODEL) where this instance runs, then start it again.",
     );
-    expect(document.body.textContent).not.toContain("Customize, AI");
+    expect(document.body.textContent).toContain("The assistant answers as soon as it is set up.");
   });
 
   it("offers the models the server lists and saves the choice alone", async () => {

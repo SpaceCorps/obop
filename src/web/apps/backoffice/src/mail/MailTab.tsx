@@ -9,14 +9,13 @@ import {
   Switch,
   Table,
   Textarea,
-  fmt,
   t,
   useWorded,
 } from "@obop/ui";
 import { call, search, type Row } from "../api.ts";
 import "./mail.css";
 import { href } from "../route.ts";
-import { optionLabel } from "../format.ts";
+import { momentText, optionLabel } from "../format.ts";
 import { OutboundNotice } from "../outbound.tsx";
 import { findField, serverMessage } from "../serverMessage.ts";
 import { mailRefusal } from "./refusal.ts";
@@ -626,11 +625,11 @@ function ServersSection({
                 >
                   {testOutcome(s(r.last_test_outcome))
                     ? t("Last test {when}: {result}", {
-                        when: r.last_test_at ? fmt.dateTime(Date.parse(s(r.last_test_at))) : "",
+                        when: r.last_test_at ? momentText(s(r.last_test_at)) : "",
                         result: testOutcome(s(r.last_test_outcome)),
                       })
                     : t("Last test {when}: {result}", {
-                        when: r.last_test_at ? fmt.dateTime(Date.parse(s(r.last_test_at))) : "",
+                        when: r.last_test_at ? momentText(s(r.last_test_at)) : "",
                         result: s(r.last_test_result),
                       })}
                   {testOutcome(s(r.last_test_outcome)) && (
@@ -752,9 +751,7 @@ function DeliveriesSection({
               const st = s(r.status);
               return (
                 <tr key={r.id}>
-                  <td data-label={t("Queued")}>
-                    {r.queued_at ? fmt.dateTime(Date.parse(s(r.queued_at))) : ""}
-                  </td>
+                  <td data-label={t("Queued")}>{r.queued_at ? momentText(s(r.queued_at)) : ""}</td>
                   <td className="cell-main mail-to" data-label={t("Recipient")}>
                     {s(r.to)}
                   </td>

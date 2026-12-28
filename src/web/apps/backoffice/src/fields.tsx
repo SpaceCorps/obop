@@ -45,7 +45,13 @@ import "./inputs/inputs.css";
 
 export { RefPicker } from "./inputs/RefPicker.tsx";
 export { shownNumber } from "./inputs/display.ts";
-export { FieldFormProvider, useFieldForm, type FieldFormApi } from "./inputs/form.ts";
+export {
+  FieldFormProvider,
+  focusQuietly,
+  notChosen,
+  useFieldForm,
+  type FieldFormApi,
+} from "./inputs/form.ts";
 
 /** A value as it reads in a list, card or calendar chip. Principal-masked tokens keep their look. */
 export function Cell({
@@ -253,6 +259,9 @@ export type InputProps = {
   compact?: boolean;
   /** The currency of a money field: the record's own, else the instance's. */
   currency?: string;
+  /** For a ref outside a record form: the typed, unpicked text and where to keep it (U194). */
+  kept?: string;
+  onKeep?: (text: string | null) => void;
   /** For a select: options that cannot be chosen now, with the reason (governed fields). */
   optionState?: (option: string) => { disabled: boolean; title?: string };
   /** For an image: the model's `<name>_alt` field, when it has one, and whether it is empty. */

@@ -413,6 +413,120 @@
    "sources": [
     "src/packages/knowledge.toml"
    ]
+  },
+  {
+   "id": "expense-claims",
+   "kind": "feature",
+   "angle": "The Expenses package: claims, approval by a second person, payment record and limits",
+   "sources": [
+    "src/packages/expenses.toml",
+    "src/crates/modules/obop-finance/src/expense_policy.rs"
+   ]
+  },
+  {
+   "id": "point-of-sale",
+   "kind": "feature",
+   "angle": "The Point of Sale package and register: sessions, sales, refunds and why it is not a fiscal till",
+   "sources": [
+    "src/packages/pos.toml",
+    "src/web/apps/backoffice/src/apps/pos/PosTerminal.tsx"
+   ]
+  },
+  {
+   "id": "manufacturing-orders",
+   "kind": "feature",
+   "angle": "Manufacturing: bills of materials, orders and the stock moves on finish",
+   "sources": [
+    "src/packages/manufacturing.toml",
+    "src/web/apps/backoffice/src/apps/manufacturing/Components.tsx"
+   ]
+  },
+  {
+   "id": "hr-employees-and-leave",
+   "kind": "feature",
+   "angle": "The HR package: employee records and leave requests",
+   "sources": [
+    "src/packages/hr.toml",
+    "docs/spec/people.md"
+   ]
+  },
+  {
+   "id": "appointments-booking",
+   "kind": "feature",
+   "angle": "The Appointments package: booking times and what is not built",
+   "sources": [
+    "src/packages/appointments.toml",
+    "docs/spec/services.md"
+   ]
+  },
+  {
+   "id": "events-and-registrations",
+   "kind": "feature",
+   "angle": "The Events package: events, registrations and limits",
+   "sources": [
+    "src/packages/events.toml"
+   ]
+  },
+  {
+   "id": "fleet-vehicles",
+   "kind": "feature",
+   "angle": "The Fleet package: company vehicles, drivers and service records",
+   "sources": [
+    "src/packages/fleet.toml"
+   ]
+  },
+  {
+   "id": "shift-planning",
+   "kind": "how-to",
+   "angle": "The Planning package: shifts and who works when",
+   "sources": [
+    "src/packages/planning.toml",
+    "docs/spec/services.md"
+   ]
+  },
+  {
+   "id": "subscriptions-recurring",
+   "kind": "feature",
+   "angle": "The Subscriptions package: recurring agreements and what is not billed automatically",
+   "sources": [
+    "src/packages/subscriptions.toml",
+    "docs/spec/sales-crm.md"
+   ]
+  },
+  {
+   "id": "venue-bookings",
+   "kind": "feature",
+   "angle": "The Venue bookings package: rooms, bookings and clashes",
+   "sources": [
+    "src/packages/venue_bookings.toml",
+    "docs/spec/venue-bookings.md"
+   ]
+  },
+  {
+   "id": "website-builder-package",
+   "kind": "feature",
+   "angle": "The Website package: pages, publishing with approval and limits",
+   "sources": [
+    "src/packages/website.toml",
+    "docs/spec/retail-commerce-marketing.md"
+   ]
+  },
+  {
+   "id": "email-marketing",
+   "kind": "feature",
+   "angle": "The Email marketing package: lists, campaigns, approval to send and consent",
+   "sources": [
+    "src/packages/email_marketing.toml",
+    "docs/spec/mail.md"
+   ]
+  },
+  {
+   "id": "dashboards-package",
+   "kind": "how-to",
+   "angle": "The Dashboards package: saved views of your numbers and who sees them",
+   "sources": [
+    "src/packages/dashboards.toml"
+   ]
   }
  ]
 }

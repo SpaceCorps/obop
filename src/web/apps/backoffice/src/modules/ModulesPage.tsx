@@ -39,6 +39,8 @@ export function ModulesPage({
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
   const [sort, setSort] = useState<SortKey>("name");
+  // A new number gives an empty upload box: what was installed from it is done with.
+  const [upload, setUpload] = useState(0);
   const tab = route.tab;
   const updates = useMemo(() => withUpdates(data.installed), [data.installed]);
   const source: Row[] =
@@ -52,6 +54,12 @@ export function ModulesPage({
   const filtering = q.trim() !== "" || category !== "";
   const cardKind = tab === "marketplace" ? "market" : "installed";
   const ready = updates.filter((r) => r.update_compatible !== false);
+  // A count of zero before the lists are there would be wrong.
+  const counted = (n: number) => (data.loading ? undefined : n);
+  // A healthy report stands below the cards, where its arrival moves nothing being looked at.
+  const unhealthy =
+    data.health.kind === "error" || (data.health.kind === "ok" && data.health.rows.length > 0);
+  const health = <PackageHealth health={data.health} onRetry={() => void data.reload()} />;
 
   return (
     <div className="stack gap-lg mods">
@@ -98,7 +106,7 @@ export function ModulesPage({
         </Notice>
       )}
 
-      <PackageHealth health={data.health} onRetry={() => void data.reload()} />
+      {unhealthy && health}
 
       <Tabs
         label={t("Modules")}
@@ -106,9 +114,9 @@ export function ModulesPage({
         value={tab}
         onChange={(id: Tab) => view.go({ tab: id, id: "" })}
         tabs={[
-          { id: "installed", label: t("Installed"), count: data.installed.length },
-          { id: "marketplace", label: t("Marketplace"), count: data.market.length },
-          { id: "updates", label: t("Updates"), count: updates.length },
+          { id: "installed", label: t("Installed"), count: counted(data.installed.length) },
+          { id: "marketplace", label: t("Marketplace"), count: counted(data.market.length) },
+          { id: "updates", label: t("Updates"), count: counted(updates.length) },
         ]}
       />
 
@@ -235,6 +243,8 @@ export function ModulesPage({
           </ul>
         )}
 
+        {!unhealthy && health}
+
         {tab === "installed" && !data.loading && data.installed.length > 0 && (
           <section className="stack" aria-labelledby="mods-overview-h">
             <h3 id="mods-overview-h" className="overline">
@@ -250,6 +260,7 @@ export function ModulesPage({
 
         {tab === "marketplace" && (
           <UploadArea
+            key={upload}
             token={view.token}
             nameOf={view.nameOf}
             onBuild={goBuild}
@@ -277,6 +288,8 @@ export function ModulesPage({
           onDone={(o) => {
             const name = o.rootName || (view.dialog?.kind === "plan" ? view.dialog.name : "");
             const verb = view.dialog?.kind === "plan" ? view.dialog.verb : "install";
+            if (view.dialog?.kind === "plan" && "manifest" in view.dialog.request)
+              setUpload((n) => n + 1);
             void view.finished(
               o.proposed
                 ? t("Waiting for a human to approve")
@@ -284,6 +297,7 @@ export function ModulesPage({
                   ? t("Updated {name}", { name })
                   : t("Installed {name}", { name }),
               o.proposed ? "info" : "ok",
+              !o.proposed && verb === "install" && o.rootId ? { id: o.rootId, name } : undefined,
             );
           }}
         />

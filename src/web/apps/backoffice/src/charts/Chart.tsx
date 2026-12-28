@@ -29,6 +29,8 @@ export type ChartProps = {
   format: (n: number) => string;
   /** A short text for axis ticks and labels on marks ("€1.3K"); `format` when absent. */
   compact?: (n: number) => string;
+  /** What the axis counts in: its ticks are round numbers of it (60 for minutes: whole hours). */
+  tickUnit?: number;
   /** The chart's short name ("Bar chart"); `summary` is the long description. */
   title: string;
   summary: string;
@@ -119,23 +121,29 @@ function fit(s: string, max: number, width: (s: string) => number): string {
   return lo > 0 ? `${s.slice(0, lo).trimEnd()}…` : "";
 }
 
-/** Round axis bounds and ticks for a range that always includes zero. */
+/**
+ * Round axis bounds and ticks for a range that always includes zero. Round in `unit`: with 60 the
+ * ticks of minutes are whole hours (never two and a half of them).
+ */
 export function niceTicks(
   lo: number,
   hi: number,
   count = 4,
+  unit = 1,
 ): { lo: number; hi: number; ticks: number[] } {
-  const min = Math.min(0, lo);
-  const max = Math.max(0, hi);
-  if (max - min <= 0) return { lo: 0, hi: 1, ticks: [0, 1] };
+  const min = Math.min(0, lo) / unit;
+  const max = Math.max(0, hi) / unit;
+  if (max - min <= 0) return { lo: 0, hi: unit, ticks: [0, unit] };
   const raw = (max - min) / count;
   const pow = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((k) => k * pow).find((u) => u >= raw) ?? raw;
+  const nice = [1, 2, 2.5, 5, 10].map((k) => k * pow);
+  const step = nice.find((u) => u >= raw && (unit === 1 || u < 1 || Number.isInteger(u))) ?? raw;
   const top = Math.ceil(max / step) * step;
   const bottom = Math.floor(min / step) * step;
   const ticks: number[] = [];
-  for (let v = bottom; v <= top + step / 2; v += step) ticks.push(Math.round(v / step) * step);
-  return { lo: bottom, hi: top, ticks };
+  for (let v = bottom; v <= top + step / 2; v += step)
+    ticks.push(Math.round(v / step) * step * unit);
+  return { lo: bottom * unit, hi: top * unit, ticks };
 }
 
 const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
@@ -227,7 +235,12 @@ function Cartesian(p: Inner & { compact: (n: number) => string }) {
   const n = Math.max(data.length, 1);
   const H = Math.round(Math.min(p.maxHeight ?? 320, Math.max(200, W * 0.62)));
   const values = data.map((d) => d.value);
-  const scale = niceTicks(Math.min(0, ...values), Math.max(0, ...values), H < 240 ? 3 : 4);
+  const scale = niceTicks(
+    Math.min(0, ...values),
+    Math.max(0, ...values),
+    H < 240 ? 3 : 4,
+    p.tickUnit,
+  );
   const tickW = Math.max(...scale.ticks.map((v) => textW(p.compact(v))));
   const M = { l: Math.ceil(tickW) + 12, r: 8, t: 22, b: 28 };
   const iw = Math.max(W - M.l - M.r, 10);

@@ -26,6 +26,7 @@ Built-in modules (Rust crates, not removable): `base` (model `party`), `product`
 | `accounting_se` | accounting | Swedish company data, voucher series, VAT codes, VAT return boxes and a VAT report per period; all VAT mappings are unverified |
 | `appointments`, `documents`, `expenses`, `fleet`, `helpdesk`, `manufacturing`, `projects`, `purchase`, `inventory`, `subscriptions`, `timesheets`, `hr` | varies | Services, supply chain and people apps |
 | `planning` | hr | Roles, shift templates, shifts (open, published, confirmed) |
+| `equipment` | base, hr | Company devices and who holds them, with a history; receipts that add devices with their prices; software tools, their seats and what they cost. Prices are for `equipment.manager`; retiring or losing a device needs approval |
 | `field_service` | base, product, hr | Jobs with site, technician, parts used, signature flag |
 | `pos` | base, product, inventory | Point-of-sale config, sessions, orders, lines, payments; refunds and session close need approval |
 | `ecommerce` | base, product | Categories, listings and translations, shipping methods, discount codes, web orders and lines; public shop and checkout when the site is enabled; refunds need approval |

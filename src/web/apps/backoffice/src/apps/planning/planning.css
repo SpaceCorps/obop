@@ -174,7 +174,8 @@
   box-sizing: border-box;
   display: grid;
   place-items: center;
-  block-size: 1.75rem;
+  flex: 1 1 auto;
+  min-block-size: 1.75rem;
   border-radius: var(--radius-sm);
   color: var(--text-subtle);
   cursor: pointer;
@@ -187,6 +188,10 @@
 }
 .pl-add:focus-visible {
   outline: 2px solid var(--focus);
+}
+/* An empty week shows where a shift goes. */
+.pl-empty .pl-add {
+  opacity: 0.6;
 }
 @media (hover: none) {
   .pl-add {

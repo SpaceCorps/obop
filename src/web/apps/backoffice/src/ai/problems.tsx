@@ -8,6 +8,7 @@
 // of the back office. A sentence that is not known is shown as it came: nothing is dropped.
 import type { ReactNode } from "react";
 import { Button, Icon, Notice, t } from "@obop/ui";
+import { href } from "../route.ts";
 import type { AiMessage } from "./aiApi.ts";
 import type { Note } from "./aiState.ts";
 import { commandName } from "./words.ts";
@@ -258,10 +259,13 @@ export function kindOf(note: Note): Kind {
  */
 export function ProblemNotice({
   note,
+  maySetUp,
   onCheck,
   onNewChat,
 }: {
   note: Note;
+  /** Whether this person may set the assistant up; unknown until the catalogue has answered. */
+  maySetUp?: boolean;
   /** Ask the server again: the allowance may have started again, the answer may have come. */
   onCheck?: () => void;
   /** Go on in a new chat, with the words that are in the composer. */
@@ -286,10 +290,20 @@ export function ProblemNotice({
     );
   if (kind === "not_configured")
     return (
-      <Notice tone="warning" title={t("AI is not set up")}>
-        {t(
-          "The assistant is not set up on this instance. An administrator sets it up in the instance's environment.",
-        )}
+      <Notice
+        tone="warning"
+        title={t("AI is not set up")}
+        action={
+          maySetUp ? (
+            <a href={href({ app: "customize", model: "ai", tab: "ai" })}>
+              {t("Open the AI settings")}
+            </a>
+          ) : undefined
+        }
+      >
+        {maySetUp === false
+          ? t("The assistant is not set up on this instance. Ask your administrator to set it up.")
+          : t("The assistant is not set up on this instance.")}
       </Notice>
     );
   if ((note.status === "network" || note.status === "error") && note.stored)

@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
-import { describeFor, getLang, t } from "@obop/ui";
+import { describeFor, getLang, t, type ToastAction } from "@obop/ui";
 import { getCoreVersion, type ModuleMeta } from "../api.ts";
 import { appTitle } from "../labels.ts";
 import { useModules, type Loaded } from "./data.ts";
 import type { CardActions } from "./ModuleCard.tsx";
 import type { PlanRequest } from "./PlanDialog.tsx";
+import { href } from "../route.ts";
 import { modulesHref } from "./route.ts";
 import { keyOf } from "./status.ts";
 import type { ModulesRoute, Row } from "./types.ts";
@@ -44,7 +45,7 @@ export function useModulesView(opts: {
   meta: ModuleMeta[];
   route: ModulesRoute;
   go: (r: Partial<ModulesRoute>) => void;
-  notify: (text: string, tone?: "ok" | "error" | "info") => void;
+  notify: (text: string, tone?: "ok" | "error" | "info", opts?: { action?: ToastAction }) => void;
   onChanged: () => void;
 }) {
   const { token, enabled, meta, route, go, notify, onChanged } = opts;
@@ -145,11 +146,17 @@ export function useModulesView(opts: {
   );
 
   const finished = useCallback(
-    async (text: string, tone: "ok" | "info" = "ok") => {
+    async (text: string, tone: "ok" | "info" = "ok", opened?: { id: string; name: string }) => {
       // The toast comes after the lists have caught up, so what it says is what the page shows.
-      await data.reload();
+      const rows = await data.reload();
       setDialog(null);
-      notify(text, tone);
+      // A module with records of its own is an app: the message leads there.
+      const app = opened && rows?.find((r) => r.id === opened.id && !r.taken);
+      if (opened && app?.contents?.models.length)
+        notify(text, tone, {
+          action: { label: t("Open {name}", { name: opened.name }), href: href({ app: app.id }) },
+        });
+      else notify(text, tone);
       onChanged();
     },
     [data, notify, onChanged],

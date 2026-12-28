@@ -127,6 +127,23 @@ describe("sections", () => {
     expect(s.map((x) => x.label)).toEqual(["Prüfung", "Unknown"]);
   });
 
+  it("gives long texts their own Notes group where lines go between, short form or not (U142)", () => {
+    const m = model("sale_order", [
+      f("customer_id", "ref", { to: "party", required: true }),
+      f("note", "longtext"),
+      f("reference", "text"),
+    ]);
+    const of = (lines: boolean) =>
+      sectionsOf(m, m.fields, { creating: true, row: null, filled: () => false, lines }).map(
+        (s) => [s.label, s.fields.map((x) => x.name)],
+      );
+    expect(of(false)).toEqual([["", ["customer_id", "note", "reference"]]]);
+    expect(of(true)).toEqual([
+      ["", ["customer_id", "reference"]],
+      ["Notes", ["note"]],
+    ]);
+  });
+
   it("puts the fields an action asks for under More on a new record", () => {
     const reject: Command = {
       id: "trip.reject",
@@ -170,6 +187,37 @@ describe("header", () => {
     expect(stepsOf(m, state, "draft")).toEqual(["draft", "posted"]);
     expect(stepsOf(m, state, "cancelled")).toEqual(["draft", "posted", "cancelled"]);
   });
+
+  it("leaves a way out of any tone off the steps, and keeps a step an undo leads back to (U148)", () => {
+    const move = (id: string, from: string, to: string, ui?: Command["ui"]): Command => ({
+      id,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from,
+      to,
+      ...(ui ? { ui } : {}),
+    });
+    // No actions listed: the person may run none, and the name says what it is.
+    const state = f("state", "select", { options: ["draft", "confirmed", "cancelled"] });
+    expect(stepsOf(model("purchase_order", [state]), state, "draft")).toEqual([
+      "draft",
+      "confirmed",
+    ]);
+    const line = f("state", "select", {
+      options: ["unmatched", "matched", "reconciled", "written_off"],
+    });
+    const m = model("bank_line", [line], {
+      actions: [
+        move("bank_line.match", "unmatched", "matched"),
+        move("bank_line.unmatch", "matched", "unmatched", { danger: true }),
+        move("bank_line.unreconcile", "reconciled", "matched", { danger: true }),
+        move("bank_line.write_off", "matched", "written_off", { danger: true }),
+      ],
+    });
+    expect(stepsOf(m, line, "matched")).toEqual(["unmatched", "matched", "reconciled"]);
+    expect(stepsOf(m, line, "written_off")).toEqual(line.options);
+  });
 });
 
 describe("locks", () => {
@@ -189,6 +237,22 @@ describe("locks", () => {
     expect(lock.mutable.has("ref")).toBe(true);
     expect(deleteBlocked(m, row({ state: "posted" }))).toBe(true);
     expect(deleteBlocked(m, row({ state: "draft" }))).toBe(false);
+  });
+
+  it("names the actions that lead out of a lock (U200)", () => {
+    const order = model("sale_order", [f("state", "select", { options: ["confirmed"] })], {
+      guard: {
+        immutable_when: { field: "state", values: ["confirmed"] },
+        exit_to: [
+          { to: "cancelled", action: "cancel" },
+          { to: "draft", action: "reopen" },
+        ],
+      },
+    });
+    expect([...lockOf(order, row({ state: "confirmed" }))!.exits]).toEqual([
+      "sale_order.cancel",
+      "sale_order.reopen",
+    ]);
   });
 
   it("locks every saved record of a guard of mutable fields alone, but those fields", () => {
@@ -240,6 +304,25 @@ describe("pages and actions", () => {
     const r = row({ name: "Fix", code: "A1", number: "J-1", state: "done", note: "n" });
     expect(copyValues(m, m.fields, r, (x) => x === state)).toEqual({
       name: "Fix (copy)",
+      note: "n",
+    });
+  });
+
+  it("leaves a date that a new record starts with today to the new record (U209)", () => {
+    const m = model("purchase_order", [
+      f("ordered_on", "date", { default: "today" }),
+      f("due_on", "date", { default: "today+14" }),
+      f("delivery_on", "date"),
+      f("note", "longtext"),
+    ]);
+    const r = row({
+      ordered_on: "2026-11-01",
+      due_on: "2026-11-15",
+      delivery_on: "2026-12-01",
+      note: "n",
+    });
+    expect(copyValues(m, m.fields, r, () => false)).toEqual({
+      delivery_on: "2026-12-01",
       note: "n",
     });
   });

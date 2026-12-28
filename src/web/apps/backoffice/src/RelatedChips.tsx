@@ -1,5 +1,5 @@
 // The smart buttons of a record (lane L5, plan 2.6 item 7): the records of other models that point
-// at it, each with its number (or its sum) from the server. At most four show, the largest first;
+// at it, each with its number (or its sum, and for time entries the time too) from the server. At most four show, the largest first;
 // the rest, and every one at zero, wait behind More. A child model drawn as lines in the form gets
 // no button.
 import { useEffect, useMemo, useState } from "react";
@@ -7,7 +7,8 @@ import { fmt, getLang, labelFor, t } from "@obop/ui";
 import { aggregate, search, type FieldMeta, type ModelMeta, type ServerFilter } from "./api.ts";
 import { useData } from "./data.tsx";
 import { appTitle, fieldTitle, fieldTitleByName, modelTitle } from "./labels.ts";
-import { childrenOf, indexModels } from "./presentation.ts";
+import { durationText } from "./inputs/display.ts";
+import { childrenOf, displayOf, indexModels } from "./presentation.ts";
 import { encodeState } from "./query.ts";
 
 /** How many buttons show before More. */
@@ -32,6 +33,13 @@ function sumField(model: ModelMeta | undefined): FieldMeta | undefined {
       f.name === sum &&
       (f.kind === "number" || f.kind === "decimal") &&
       /^(quantity|qty|quantity_on_hand|on_hand)$/.test(f.name),
+  );
+}
+
+/** The time a related record holds (a time entry's minutes): the button shows it after the count. */
+function timeField(model: ModelMeta | undefined): FieldMeta | undefined {
+  return model?.fields.find(
+    (f) => f.name === model.ui?.card_sum && displayOf(f) === "duration_minutes",
   );
 }
 
@@ -101,7 +109,7 @@ export function useRelated(model: ModelMeta) {
 }
 
 /** The number (or sum) of each relation for record `id`; a relation is absent until known. */
-type Count = { n: number; skip?: { f: string; v: string[] } };
+type Count = { n: number; minutes?: number; skip?: { f: string; v: string[] } };
 function useCounts(rels: Rel[], id: string): Map<string, Count> {
   const d = useData();
   const [counts, setCounts] = useState<{ id: string; n: Map<string, Count> }>({
@@ -127,6 +135,8 @@ function useCounts(rels: Rel[], id: string): Map<string, Count> {
     };
     for (const r of rels) {
       const sum = sumField(modelOf(r.model));
+      const time = sum ? undefined : timeField(modelOf(r.model));
+      const total = sum ?? time;
       const place = sum ? scrapRef(modelOf(r.model), modelOf) : undefined;
       const scrap = place?.to ? scrapOf(place.to) : Promise.resolve<string[]>([]);
       void scrap.then(async (ids) => {
@@ -135,18 +145,20 @@ function useCounts(rels: Rel[], id: string): Map<string, Count> {
             { field: r.field, op: "eq", value: id },
             ...(place ? notIn(place.name, ids) : []),
           ],
-          measures: sum ? [{ op: "count" }, { op: "sum", field: sum.name }] : [{ op: "count" }],
+          measures: total ? [{ op: "count" }, { op: "sum", field: total.name }] : [{ op: "count" }],
         });
         if (!live) return;
-        const n =
-          "error" in res
+        const added =
+          "error" in res || !total
             ? 0
-            : sum
-              ? Number(res.groups[0]?.measures[`sum:${sum.name}`] ?? 0) || 0
-              : res.total;
+            : Number(res.groups[0]?.measures[`sum:${total.name}`] ?? 0) || 0;
+        const n = "error" in res ? 0 : sum ? added : res.total;
+        const minutes = time ? added : undefined;
         const skip = place && ids.length ? { f: place.name, v: ids } : undefined;
         setCounts((c) =>
-          c.id === id ? { id, n: new Map(c.n).set(`${r.model}.${r.field}`, { n, skip }) } : c,
+          c.id === id
+            ? { id, n: new Map(c.n).set(`${r.model}.${r.field}`, { n, minutes, skip }) }
+            : c,
         );
       });
     }
@@ -170,7 +182,13 @@ function SmartLink({ rel: r, id, count }: { rel: Rel; id: string; count: Count |
       <span className="smart-name">
         {sum ? t("{field} in {model}", { field: fieldTitle(sum), model: r.title }) : r.title}
       </span>
-      <span className="smart-n">{n === undefined ? "…" : fmt.integer(n)}</span>
+      <span className="smart-n">
+        {n === undefined
+          ? "…"
+          : count?.minutes
+            ? `${fmt.integer(n)} · ${durationText(count.minutes)}`
+            : fmt.integer(n)}
+      </span>
     </>
   );
   const title = sum

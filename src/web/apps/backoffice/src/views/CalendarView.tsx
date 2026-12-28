@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { firstDayOfWeek, fmt, inSentence, t } from "@obop/ui";
 import { LOAD_LIMIT, getTime, search, type Row, type ServerFilter } from "../api.ts";
 import { fromZonedInput } from "../instants.ts";
 import { matches, PHONE_QUERY, useMedia } from "../media.ts";
 import { useData } from "../data.tsx";
-import { isoDate } from "../format.ts";
+import { isoDate, optionLabel } from "../format.ts";
 import { fieldTitle } from "../labels.ts";
-import { toneClassOf } from "../presentation.ts";
+import { fillTemplate, toneClassOf, toneOf } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { EmptyState, Icon } from "../ui.tsx";
 import { cardTitle, usePresentCtx } from "./BoardCard.tsx";
@@ -19,6 +19,7 @@ import {
   eventOf,
   clockOf,
   isGone,
+  isOver,
   movable,
   movePatch,
   newOnDay,
@@ -186,10 +187,44 @@ export function CalendarView(p: ViewProps) {
   const undated = p.server ? visible.undated : p.rows.length - events.length;
 
   const label = (e: CalEvent) => cardTitle(model, e.row, layout, ctx);
-  const tone = (e: CalEvent) =>
-    spec.color ? toneClassOf(spec.color, String(e.row[spec.color.name] ?? ""), model) : "t-accent";
-  const text = (e: CalEvent, head = true) =>
-    e.startMin !== undefined && head ? `${clockOf(e.startMin)} ${label(e)}` : label(e);
+  // The package's line under a title ("Bay 2 · Jonas Weber"): who comes and where.
+  const second = (e: CalEvent) =>
+    model.ui?.subtitle ? (fillTemplate(model, e.row, model.ui.subtitle, ctx) ?? "") : "";
+  // A record that is over (held, done, not happening) is dimmed.
+  const over = (e: CalEvent) => isOver(model, e.row);
+
+  // A colour field without options of its own (a resource, a person) gives each value in view a
+  // tint in turn, so that neighbours differ; a state keeps its tone. The legend names them.
+  const color = spec.color;
+  const colorOf = (e: CalEvent) => String((color && e.row[color.name]) ?? "");
+  const colorName = (v: string) =>
+    color?.kind === "ref" && color.to
+      ? d.refText(color.to, v)
+      : color?.options
+        ? optionLabel(v, color)
+        : v;
+  const values = color
+    ? [
+        ...new Set(
+          shown
+            .filter((e) => e.end >= isoDays[0]! && e.start <= isoDays[isoDays.length - 1]!)
+            .map(colorOf)
+            .filter(Boolean),
+        ),
+      ].sort((a, b) => colorName(a).localeCompare(colorName(b)))
+    : [];
+  const toneFor = (v: string) => {
+    if (!color) return "t-accent";
+    if (color.options?.length || toneOf(color, v, model)) return toneClassOf(color, v, model);
+    return v ? `t-${(Math.max(0, values.indexOf(v)) % 6) + 1}` : "t-neutral";
+  };
+  const tone = (e: CalEvent) => toneFor(colorOf(e));
+  const text = (e: CalEvent, head = true) => {
+    if (e.startMin === undefined || !head) return label(e);
+    // A night over midnight says when it ends as well.
+    const night = e.end > e.start ? `–${clockOf(e.endMin!)}` : "";
+    return `${clockOf(e.startMin)}${night} ${label(e)}`;
+  };
 
   const heading =
     mode === "month"
@@ -206,17 +241,40 @@ export function CalendarView(p: ViewProps) {
     );
 
   const create = (day: string) => p.canCreate && p.newWith(newOnDay(spec, day, getTime().zone));
+  // The day of a phone month that was tapped: its week opens and it is brought into view.
+  const [jump, setJump] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!jump || mode !== "week") return;
+    box.current?.querySelector(`[data-day="${jump}"]`)?.scrollIntoView?.({ block: "nearest" });
+    setJump("");
+  }, [jump, mode]);
   const canMove = p.canUpdate && movable(spec);
-  const chip = (e: CalEvent, extra = "", style?: Record<string, string | number>, head = true) => (
+  const full = (e: CalEvent) => [text(e), second(e)].filter(Boolean).join(" · ");
+  const chip = (
+    e: CalEvent,
+    extra = "",
+    style?: Record<string, string | number>,
+    head = true,
+    two = "",
+  ) => (
     <button
       key={e.row.id}
-      className={`cal-ev ${tone(e)}${e.row.id === p.selectedId ? " sel" : ""}${extra}`}
+      className={`cal-ev ${tone(e)}${e.row.id === p.selectedId ? " sel" : ""}${over(e) ? " done" : ""}${extra}`}
       style={style}
       onClick={() => p.onOpen(e.row.id)}
-      title={text(e)}
+      title={full(e)}
+      aria-label={second(e) ? full(e) : undefined}
     >
       <span className="evdot" aria-hidden="true" />
-      <span className="evt">{text(e, head)}</span>
+      {two ? (
+        <span className="evstack">
+          <span className="evt">{text(e, head)}</span>
+          <span className="ev2">{two}</span>
+        </span>
+      ) : (
+        <span className="evt">{text(e, head)}</span>
+      )}
     </button>
   );
 
@@ -233,7 +291,7 @@ export function CalendarView(p: ViewProps) {
     // Up to tablet width only this box scrolls sideways, not the bar above it (calendar.css).
     <div className="cal-scroll">
       <div
-        className="monthgrid"
+        className={`monthgrid${phone ? " compact" : ""}`}
         role="grid"
         aria-label={heading}
         style={{ gridTemplateRows: `auto repeat(6, minmax(5.75rem, 1fr))` }}
@@ -255,6 +313,36 @@ export function CalendarView(p: ViewProps) {
                 const lanes = Math.min(LANES, Math.max(0, ...here.map((s) => s.lane + 1)));
                 const hidden = here.filter((s) => s.lane >= LANES).length;
                 const out = day.getMonth() !== cursor.getMonth();
+                // A phone has no room for bars: the day, a dot for each of its records, and it opens.
+                if (phone) {
+                  const evs = shown.filter((e) => e.start <= iso && iso <= e.end);
+                  return (
+                    <div
+                      role="gridcell"
+                      key={iso}
+                      className={`daycell${out ? " out" : ""}${iso === today ? " today" : ""}`}
+                    >
+                      <button
+                        type="button"
+                        className="daybtn"
+                        aria-label={`${fmt.dateOf(day, { dateStyle: "full" })}, ${t("{count, plural, one {# record} other {# records}}", { count: evs.length })}`}
+                        onClick={() => {
+                          setCursor(day);
+                          setMode("week");
+                          setJump(iso);
+                        }}
+                      >
+                        <span className="daynum">{day.getDate()}</span>
+                        <span className="daydots" aria-hidden="true">
+                          {evs.slice(0, 3).map((e) => (
+                            <span key={e.row.id} className={`evdot ${tone(e)}`} />
+                          ))}
+                          {evs.length > 3 && <span className="daycount">{evs.length}</span>}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                }
                 return (
                   <div
                     role="gridcell"
@@ -314,17 +402,22 @@ export function CalendarView(p: ViewProps) {
     <ul className="weeklist">
       {days.map((day, i) => {
         const iso = isoDays[i]!;
+        // All-day first, then by the clock; a night that began the day before is on from midnight.
+        const at = (e: CalEvent) =>
+          e.startMin === undefined ? -1 : e.start < iso ? 0 : e.startMin;
         const evs = shown
           .filter((e) => e.start <= iso && iso <= e.end)
-          .sort((a, b) => (a.startMin ?? -1) - (b.startMin ?? -1));
+          .sort((a, b) => at(a) - at(b));
         return (
-          <li key={iso} className={iso === today ? "today" : ""}>
+          <li key={iso} data-day={iso} className={iso === today ? "today" : ""}>
             <div className="wk-day">
               <strong>{fmt.dateOf(day, { weekday: "short" })}</strong>
               <span>{fmt.dateOf(day, { day: "numeric", month: "short" })}</span>
             </div>
             <div className="wk-evs">
-              {evs.map((e) => chip(e, e.start < iso ? " cont-start" : ""))}
+              {evs.map((e) =>
+                chip(e, e.start < iso ? " cont-start" : "", undefined, true, second(e)),
+              )}
               {evs.length === 0 && <span className="dim">{t("Nothing planned")}</span>}
             </div>
             {p.canCreate && (
@@ -350,6 +443,8 @@ export function CalendarView(p: ViewProps) {
       selectedId={p.selectedId}
       label={label}
       tone={tone}
+      second={second}
+      over={over}
       onOpen={p.onOpen}
       onMove={
         canMove
@@ -377,7 +472,7 @@ export function CalendarView(p: ViewProps) {
   );
 
   return (
-    <div className="calendar" aria-busy={p.server && !visible.loaded ? true : undefined}>
+    <div ref={box} className="calendar" aria-busy={p.server && !visible.loaded ? true : undefined}>
       <div className="viewbar">
         <div className="calnav" role="group" aria-label={t("Navigate")}>
           <button className="icon-btn" aria-label={t("Previous")} onClick={() => step(-1)}>
@@ -424,6 +519,16 @@ export function CalendarView(p: ViewProps) {
           ))}
         </div>
       </div>
+      {values.length > 0 && (
+        <ul className="cal-legend" aria-label={fieldTitle(color!)}>
+          {values.map((v) => (
+            <li key={v} className={toneFor(v)}>
+              <span className="evdot" aria-hidden="true" />
+              {colorName(v)}
+            </li>
+          ))}
+        </ul>
+      )}
       {mode === "month" ? month() : timed(spec) && !phone ? grid() : agenda()}
       {p.server && visible.inRange > rows.length && (
         <p className="hint pad" role="status">

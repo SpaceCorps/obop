@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Table, fmt, t, useWorded } from "@obop/ui";
+import { Badge, Table, t, useWorded } from "@obop/ui";
 import type { Row } from "../api.ts";
 import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
 import { serverMessage } from "../serverMessage.ts";
 import { href } from "../route.ts";
 import { Button, EmptyState, Notice, Skeleton, Stat } from "../ui.tsx";
+import { momentText } from "../format.ts";
 
 /** How often the page asks again. */
 const REFRESH_MS = 5_000;
 
 const when = (iso: unknown) => {
   const ms = typeof iso === "string" ? Date.parse(iso) : NaN;
-  return Number.isNaN(ms) ? "—" : fmt.dateTime(new Date(ms));
+  return Number.isNaN(ms) ? "—" : momentText(ms);
 };
 
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);

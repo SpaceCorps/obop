@@ -7,9 +7,11 @@ import type { FieldMeta, ModelMeta, Row, ServerOrder } from "../api.ts";
 import { isEmpty, optionLabel } from "../format.ts";
 import {
   defaultOrder,
+  keptMoney,
   listColumns,
   stateFieldOf,
   summable,
+  templateFields,
   titleFieldsOf,
   toneOf,
 } from "../presentation.ts";
@@ -61,10 +63,12 @@ export type CardRoles = {
   /** The amount on the right of the second line. */
   money?: FieldMeta;
   /**
-   * The candidates for the muted second line, best first: the number, the refs, the dates (a
-   * deadline first), then the other fields. `cardMeta` picks what a record has filled in.
+   * The candidates for the muted second line, best first: the number, the fields of the
+   * package's line under a title, the refs, the dates (a deadline first), then the other fields.
+   * `cardMeta` picks what a record has filled in.
    */
   number?: FieldMeta;
+  subtitle: FieldMeta[];
   refs: FieldMeta[];
   dates: FieldMeta[];
   others: FieldMeta[];
@@ -90,14 +94,19 @@ export function isDueLike(f: FieldMeta): boolean {
 export function cardRoles(model: ModelMeta, fields: FieldMeta[], rows: readonly Row[]): CardRoles {
   const ranked = listColumns(model, 100_000, { fields, rows });
   const stateName = stateFieldOf(model)?.name;
-  const state = fields.find((f) => f.name === stateName);
-  const title = ranked.find((f) => f !== state);
   const titleNames = new Set(titleFieldsOf(model));
-  if (title) titleNames.add(title.name);
+  // Without a state, a select with colours (a consent) is the badge.
+  const state =
+    fields.find((f) => f.name === stateName) ??
+    fields.find((f) => f.kind === "select" && f.ui?.tones && !titleNames.has(f.name));
+  const title = ranked.find((f) => f !== state);
+  // The title is made of the title fields, so another first column is still to be said.
+  if (title && !titleNames.size) titleNames.add(title.name);
   const rest = ranked.filter((f) => f !== state && !titleNames.has(f.name));
   const moneys = rest.filter((f) => f.kind === "money");
   // Without an amount, the number the record is about (hours, km, days) takes the amount's place.
-  const money = moneys.find((f) => summable(f, model)) ?? moneys[0] ?? measureColumn(model, rest);
+  const money =
+    moneys.find((f) => summable(f, model)) ?? moneys[0] ?? measureColumn(model, rest)[0];
   const number = fields.find((f) => f.sequence && !titleNames.has(f.name));
   const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
   const dates = [...rest.filter(isDueLike), ...rest.filter((f) => isDate(f) && !isDueLike(f))];
@@ -106,11 +115,15 @@ export function cardRoles(model: ModelMeta, fields: FieldMeta[], rows: readonly 
     (f) => f !== money && f !== number && f.kind !== "ref" && !isDate(f) && f.kind !== "bool",
   );
   const image = fields.find((f) => f.kind === "image" && f.class !== "special_category");
+  const subtitle = [...new Set(templateFields(model.ui?.subtitle ?? ""))]
+    .filter((n) => !titleNames.has(n) && n !== state?.name && n !== money?.name)
+    .flatMap((n) => fields.find((f) => f.name === n) ?? []);
   return {
     ...(title ? { title } : {}),
     ...(state ? { state } : {}),
     ...(money ? { money } : {}),
     ...(number ? { number } : {}),
+    subtitle,
     refs,
     dates,
     others,
@@ -120,16 +133,19 @@ export function cardRoles(model: ModelMeta, fields: FieldMeta[], rows: readonly 
 }
 
 /**
- * The muted second line of one record's card, at most three parts: its number, its first ref that
- * is filled in, its first date that is filled in (a deadline first); a record with fewer than two
- * of those (a contact) shows its next filled fields instead.
+ * The muted second line of one record's card: its number, the fields of the package's line under a
+ * title, its first other ref that is filled in, its first date that is filled in (a deadline
+ * first); a record with fewer than two of those (a contact) shows its next filled fields instead.
  */
 export function cardMeta(roles: CardRoles, row: Row): FieldMeta[] {
   const set = (f: FieldMeta | undefined): f is FieldMeta => !!f && !isEmpty(row[f.name]);
-  const out = [roles.number, roles.refs.find(set), roles.dates.find(set)].filter(set);
+  const out = [...new Set([roles.number, ...roles.subtitle].filter(set))];
+  const unsaid = (f: FieldMeta) => set(f) && !out.includes(f);
+  for (const next of [roles.refs.find(unsaid), roles.dates.find(set)])
+    if (next && !out.includes(next)) out.push(next);
   for (const f of roles.others) {
     if (out.length >= 2) break;
-    if (set(f)) out.push(f);
+    if (unsaid(f)) out.push(f);
   }
   return out;
 }
@@ -156,22 +172,36 @@ export function isMasterData(model: ModelMeta): boolean {
 }
 
 /**
- * The columns without the `n` lowest-ranked ones that may go: the first column, the first amount
- * and the status (last) always stay. ListView drops one more while the table is wider than its box,
- * since the widths presentation.ts estimates cannot know the words in the cells.
+ * The column that says what a row is about, when the first column is only a number or a code: the
+ * first ref or text of the title among the columns, else the first ref (a move's product, a
+ * purchase order's vendor).
+ */
+export function nameColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta | undefined {
+  const first = cols[0];
+  if (!first || !(first.sequence || first.name === "code")) return undefined;
+  const titled = titleFieldsOf(model).map((n) => cols.find((f) => f.name === n));
+  return (
+    titled.find((f): f is FieldMeta => !!f && f !== first && wordy(f)) ??
+    cols.find((f) => f !== first && f.kind === "ref")
+  );
+}
+
+/**
+ * The columns without the `n` lowest-ranked ones that may go: the first column, the kept ones
+ * (`measureColumn`; without them the first amount), the `name` column and the status (last) stay. ListView
+ * drops one more while the table is wider than its box, since the widths presentation.ts estimates
+ * cannot know the words in the cells.
  */
 export function trimColumns(
   cols: readonly FieldMeta[],
   n: number,
   state?: string,
-  measure?: FieldMeta,
+  kept?: readonly FieldMeta[],
+  name?: FieldMeta,
 ): FieldMeta[] {
-  const keep = new Set<FieldMeta>();
+  const keep = new Set<FieldMeta>(kept ?? cols.filter((f) => f.kind === "money").slice(0, 1));
   if (cols[0]) keep.add(cols[0]);
-  const money = cols.find((f) => f.kind === "money");
-  if (money) keep.add(money);
-  // The number a list is about when it has no amount: hours, km, days.
-  if (measure && cols.includes(measure)) keep.add(measure);
+  if (name) keep.add(name);
   const last = cols.at(-1);
   if (last && last.name === state) keep.add(last);
   const out = [...cols];
@@ -184,20 +214,26 @@ export function trimColumns(
 }
 
 /** How many columns `trimColumns` may still take away. */
-export const droppable = (cols: readonly FieldMeta[], state?: string, measure?: FieldMeta) =>
-  cols.length - trimColumns(cols, cols.length, state, measure).length;
+export const droppable = (
+  cols: readonly FieldMeta[],
+  state?: string,
+  kept?: readonly FieldMeta[],
+  name?: FieldMeta,
+) => cols.length - trimColumns(cols, cols.length, state, kept, name).length;
 
 /**
- * The first summed number of the columns (`ui.aggregate = "sum"`, a duration, km, a quantity),
- * kept like the first amount when the width shrinks; none when an amount is among the columns.
+ * The columns that stay like the title when the width shrinks: the amounts (`keptMoney`), else the
+ * first summed number (`ui.aggregate = "sum"`, a duration, km, a quantity): the number a list is
+ * about when it has no amount.
  */
-export function measureColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta | undefined {
-  if (cols.some((f) => f.kind === "money")) return undefined;
+export function measureColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta[] {
+  const money = keptMoney(model, cols);
+  if (money.length) return money;
   const sum = model.ui?.card_sum;
-  return (
+  const measure =
     cols.find((f) => f.name === sum && (f.kind === "number" || f.kind === "decimal")) ??
-    cols.find((f) => (f.kind === "number" || f.kind === "decimal") && listSummable(f, model))
-  );
+    cols.find((f) => (f.kind === "number" || f.kind === "decimal") && listSummable(f, model));
+  return measure ? [measure] : [];
 }
 
 /** A column whose values are words of any length (a name, a subject, a ref): it takes the slack. */
@@ -256,7 +292,7 @@ const TITLE_FLOOR = 160;
 
 /**
  * The columns that fit `width` pixels and their widths: the lowest-ranked go first (trimColumns),
- * until the rest fit or only the title, the first amount and the status are left. What is left
+ * until the rest fit or only the title, the kept columns (`measureColumn`) and the status are left. What is left
  * over is shared out, so the widths fill `width` exactly (an infinite width shares nothing).
  */
 export function fitColumns(
@@ -264,27 +300,35 @@ export function fitColumns(
   width: number,
   head: (f: FieldMeta) => string,
   state?: string,
-  measure?: FieldMeta,
+  kept?: readonly FieldMeta[],
+  name?: FieldMeta,
 ): { cols: FieldMeta[]; widths: number[] } {
   const widthsOf = (cs: readonly FieldMeta[]) => cs.map((f, i) => columnWidth(f, head(f), i === 0));
   let cols = [...ranked];
   let widths = widthsOf(cols);
   const total = () => widths.reduce((a, b) => a + b, SELECT_WIDTH);
-  while (total() > width && droppable(cols, state, measure) > 0) {
-    cols = trimColumns(cols, 1, state, measure);
+  while (total() > width && droppable(cols, state, kept, name) > 0) {
+    cols = trimColumns(cols, 1, state, kept, name);
     widths = widthsOf(cols);
   }
+  const named = name ? cols.indexOf(name) : -1;
   // Still too wide with only the title, the amount and the status left (a record panel beside the
-  // list): the title gives up the excess, down to a floor, so the status is not cut at the edge.
-  const over = Number.isFinite(width) ? Math.ceil(total() - width) : 0;
-  if (over > 0 && widths.length > 1)
-    widths[0] = Math.max(Math.min(TITLE_FLOOR, widths[0]!), widths[0]! - over);
-  // Room left over: a first column that is a name takes a third (at most 320 px more); the rest goes
+  // list): the title gives up the excess, down to a floor, so the status is not cut at the edge,
+  // and then the name column does.
+  for (const i of [0, named]) {
+    const over = Number.isFinite(width) ? Math.ceil(total() - width) : 0;
+    if (over > 0 && i >= 0 && widths.length > 1)
+      widths[i] = Math.max(Math.min(TITLE_FLOOR, widths[i]!), widths[i]! - over);
+  }
+  // Room left over: the column that names the row (the first one, or `name` behind a number)
+  // takes a third (at most 320 px more); the rest goes
   // to the columns of words (names, subjects, refs) in proportion, else to every column, so a
   // short number ("MO-0018") never gets the room a description needs.
   const extra = Number.isFinite(width) ? Math.floor(width - total()) : 0;
   if (extra > 0 && widths.length) {
-    const titleTakes = widths.length > 1 && wordy(cols[0]!);
+    const title = wordy(cols[0]!) ? 0 : named;
+    const titleTakes = widths.length > 1 && title >= 0;
+    // A name behind a number shares the rest too, so that it is wider than the refs beside it.
     const takers = cols.map((f, i) => i > 0 && wordy(f));
     const anyTaker = takers.some(Boolean);
     // Beside numbers and a status only, the title takes it all: a number or a badge does not grow
@@ -300,7 +344,9 @@ export function fitColumns(
     const pool = widths.reduce((a, w, i) => a + (share(i) ? w : 0), 0);
     widths = widths.map(
       (w, i) =>
-        w + (i === 0 ? toTitle : 0) + (share(i) && pool ? Math.floor((rest * w) / pool) : 0),
+        w +
+        (i === Math.max(title, 0) ? toTitle : 0) +
+        (share(i) && pool ? Math.floor((rest * w) / pool) : 0),
     );
   }
   return { cols, widths };
@@ -319,6 +365,29 @@ export const isMaskedValue = (v: unknown) =>
 /** States after which a deadline no longer matters. */
 const SETTLED = new Set(["archived", "superseded", "discarded", "reversed"]);
 /**
+ * Words a package colours `neutral` to say that a record is over, neither well nor badly: a
+ * cancelled order, a closed ticket, a retired vehicle. Without the colour the word alone does not
+ * say it: a trip that has "ended" still waits to be sent.
+ */
+const OVER = new Set([
+  "cancelled",
+  "canceled",
+  "closed",
+  "ended",
+  "expired",
+  "offboarded",
+  "refunded",
+  "retired",
+  "spam",
+  "withdrawn",
+]);
+
+/** Whether a record in state `s` of status `state` is over, whatever a step could bring back. */
+export function isSettled(state: FieldMeta, s: string): boolean {
+  return SETTLED.has(s) || (state.ui?.tones?.[s] === "neutral" && OVER.has(s));
+}
+
+/**
  * Ok states that mean "in force", not "finished": a date the field marks with
  * `ui.warn_before_days` (an expiring permit of an active employee, a published document's end)
  * keeps its warning in them.
@@ -326,10 +395,31 @@ const SETTLED = new Set(["archived", "superseded", "discarded", "reversed"]);
 const IN_FORCE = new Set(["active", "running", "published", "available", "connected"]);
 
 /**
+ * Whether a record's date `f` still counts: a record whose status is settled (done, paid,
+ * cancelled, expired, archived) has no deadline left; a record in force (active, published) keeps
+ * it when the field declares `ui.warn_before_days`. Never a question of what a person may do, so
+ * that a list, a board and the ready-made filters answer alike for everyone.
+ */
+export function stillDue(model: ModelMeta, f: FieldMeta, row: Row): boolean {
+  const state = stateFieldOf(model);
+  if (!state) return true;
+  const s = String(row[state.name] ?? "");
+  const tone = toneOf(state, s, model);
+  const inForce = tone === "ok" && IN_FORCE.has(s) && f.ui?.warn_before_days != null;
+  return !((tone === "ok" && !inForce) || tone === "bad" || isSettled(state, s));
+}
+
+/** The statuses in which the date `f` still counts (`stillDue`); null for a model without one. */
+export function dueStates(model: ModelMeta, f: FieldMeta): string[] | null {
+  const state = stateFieldOf(model);
+  if (!state?.options) return null;
+  return state.options.filter((s) => stillDue(model, f, { id: "", [state.name]: s } as Row));
+}
+
+/**
  * Whether a due-like date is past (`past`), close (`soon`: within `ui.warn_before_days`, default
- * 7 days), or neither. A record whose status is settled (done, paid, cancelled, expired, archived)
- * has no deadline left; a record in force (active, published) keeps it when the field declares
- * `ui.warn_before_days`. `today` is `YYYY-MM-DD` in the instance's zone; `now` an instant.
+ * 7 days), or neither; never on a record whose date no longer counts (`stillDue`). `today` is
+ * `YYYY-MM-DD` in the instance's zone; `now` an instant.
  */
 export function dueLevel(
   model: ModelMeta,
@@ -340,14 +430,7 @@ export function dueLevel(
 ): "past" | "soon" | null {
   if (!isDueLike(f)) return null;
   const v = row[f.name];
-  if (isEmpty(v) || typeof v !== "string") return null;
-  const state = stateFieldOf(model);
-  if (state) {
-    const s = String(row[state.name] ?? "");
-    const tone = toneOf(state, s, model);
-    const inForce = tone === "ok" && IN_FORCE.has(s) && f.ui?.warn_before_days != null;
-    if ((tone === "ok" && !inForce) || tone === "bad" || SETTLED.has(s)) return null;
-  }
+  if (isEmpty(v) || typeof v !== "string" || !stillDue(model, f, row)) return null;
   const days = f.ui?.warn_before_days ?? 7;
   if (f.kind === "datetime") {
     if (v < now) return "past";

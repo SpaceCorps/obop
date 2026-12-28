@@ -106,6 +106,10 @@
   min-inline-size: 0;
   max-inline-size: 60rem;
 }
+/* The graph view is the chart alone: it takes the whole width; dashboards keep theirs narrow. */
+.graph .chartbox {
+  max-inline-size: none;
+}
 .chartsvg,
 .piesvg {
   display: block;

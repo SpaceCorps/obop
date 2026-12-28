@@ -123,6 +123,8 @@ const STORAGE_FAULTS: Record<string, () => string> = {
     t("The database took too long to answer. Try again, or ask for less at once."),
 };
 
+const taken = (field: string) => t("{field}: another record already uses this value.", { field });
+
 type Rule = [RegExp, (m: RegExpExecArray) => string];
 
 /**
@@ -142,6 +144,34 @@ const FIELD_RULES: Rule[] = [
   [
     /^(\w+)\.(\w+) is required$/,
     (m) => t("{field} is required", { field: fieldName(m[1]!, m[2]!) }),
+  ],
+  // A value another record has (D57): quoted as the server quotes it, "that value" when the
+  // person does not read it in clear, and an id (of a ref) that nobody reads.
+  [
+    /^(\w+)\.(\w+) must be unique: (.+?) is already used by another record(?: with the same ([\w ]+))?$/,
+    (m) => {
+      const field = fieldName(m[1]!, m[2]!);
+      const f = named(m);
+      if (m[3] === "that value" || f?.kind === "ref") return taken(field);
+      const text = unquote(m[3]!).replace(/\\(["\\])/g, "$1");
+      const value =
+        f?.kind === "date" ? formatDate(text) : f?.kind === "select" ? optionLabel(text, f) : text;
+      const same = m[4]
+        ?.split(" and ")
+        .map((n) => fieldName(m[1]!, n))
+        .join(", ");
+      return same
+        ? t("{field}: {value} is already used by another record with the same {fields}.", {
+            field,
+            value,
+            fields: same,
+          })
+        : t("{field}: {value} is already used by another record.", { field, value });
+    },
+  ],
+  [
+    /^(\w+)\.(\w+) must be unique: another record with that value was saved at the same moment$/,
+    (m) => taken(fieldName(m[1]!, m[2]!)),
   ],
   // Field limits (D90): the length of a text, the range of a number, an amount or a decimal.
   [

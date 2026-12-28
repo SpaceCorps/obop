@@ -126,6 +126,15 @@ export function instantShort(v: unknown): { text: string; full: string } | null 
   return shortInstant(v, getTime().zone, fmt.locale);
 }
 
+/**
+ * A moment as the generated pages write it, in the instance's zone and not the browser's (D72), from
+ * an ISO text or epoch milliseconds; a dash when it is neither.
+ */
+export function momentText(at: number | string): string {
+  const d = new Date(at);
+  return (Number.isNaN(d.getTime()) ? null : instantShort(d.toISOString())?.text) ?? "—";
+}
+
 export function formatDate(s: unknown): string {
   return fmt.date(s);
 }
@@ -207,3 +216,23 @@ export function download(name: string, text: string, type = "text/csv;charset=ut
 export function csvCell(s: string): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
+
+/** The kinds whose CSV cell holds no words: a minus sign there is a number or a date, not a formula. */
+const NO_WORDS = new Set<FieldMeta["kind"]>([
+  "money",
+  "number",
+  "decimal",
+  "numeric",
+  "date",
+  "datetime",
+]);
+/** Whether the CSV cell of a field holds words, which a spreadsheet could run as a formula. */
+export const hasWords = (f: Pick<FieldMeta, "kind">) => !NO_WORDS.has(f.kind);
+
+/**
+ * A text that a spreadsheet would run as a formula (it starts with =, +, -, @, a tab or a carriage
+ * return, D70) gets an apostrophe before it, which the import takes off again (`unguardCell`). A text
+ * that has apostrophes before such a character gets one more, so a round trip is exact.
+ */
+export const guardCell = (s: string): string => (/^'*[=+\-@\t\r]/.test(s) ? `'${s}` : s);
+export const unguardCell = (s: string): string => (/^'+[=+\-@\t\r]/.test(s) ? s.slice(1) : s);

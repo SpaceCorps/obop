@@ -105,6 +105,8 @@ export type SectionCtx = {
   state?: string;
   /** The value the form holds now, to tell an empty group from a filled one. */
   filled: (f: FieldMeta) => boolean;
+  /** The record has lines, which the form draws before its notes (FormBody.tsx). */
+  lines?: boolean;
 };
 
 /**
@@ -158,17 +160,22 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
   const now = rest.filter((f) => !later.has(f.name) || f.required);
   const waiting = rest.filter((f) => later.has(f.name) && !f.required);
 
+  const title = new Set(titleFieldsOf(model));
   if (out.length === 0 && now.length < SHORT_FORM) {
-    if (now.length)
+    // Where lines follow, a long text still gets the group Notes, which comes after them.
+    const notes = c.lines ? now.filter((f) => bucketOf(f, title) === "notes") : [];
+    const all = now.filter((f) => !notes.includes(f));
+    if (all.length)
+      out.push({ key: "all", label: "", fields: all, collapsed: false, personal: personal(all) });
+    if (notes.length)
       out.push({
-        key: "all",
-        label: "",
-        fields: now,
+        key: "notes",
+        label: BUCKET_LABEL.notes(),
+        fields: notes,
         collapsed: false,
-        personal: personal(now),
+        personal: personal(notes),
       });
   } else {
-    const title = new Set(titleFieldsOf(model));
     const groups = new Map<string, { label: string; fields: FieldMeta[]; bucket?: Bucket }>();
     for (const f of now) {
       const pre = PREFIXES.find(([re]) => re.test(f.name));
@@ -207,7 +214,6 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
   // customer and plan of a subscription, the till of a session) goes before the hinted sections.
   const main = out.findIndex((x, i) => i >= hinted && x.key === "main");
   if (hinted > 0 && main > 0) {
-    const title = new Set(titleFieldsOf(model));
     const m = out[main]!;
     if (m.fields.some((f) => title.has(f.name) || (f.required && f.kind === "ref"))) {
       out.splice(main, 1);
@@ -247,12 +253,23 @@ export function avatarField(fields: FieldMeta[]): FieldMeta | undefined {
   return fields.find((f) => f.kind === "image" && f.class !== "special_category");
 }
 
+/** States that are a way out whatever their tone, also for a person who may run no action. */
+const WAYS_OUT = new Set(["cancelled", "refused", "rejected", "voided", "discarded", "no_show"]);
+
 /**
- * The steps of a status bar: every option, except a bad end (Cancelled, Lost, Refused) that the
- * record is not in, which would read as a step to reach.
+ * The steps of a status bar: every option, except a way out (Cancelled, Lost, Refused) that the
+ * record is not in, which would read as a step to reach. A way out has a bad tone or a telling
+ * name, or only dangerous actions lead to it; the first state is always a step.
  */
 export function stepsOf(model: ModelMeta, f: FieldMeta, current: string): string[] {
-  return (f.options ?? []).filter((o) => o === current || toneOf(f, o, model) !== "bad");
+  const aside = (to: string) => {
+    const moves = model.actions.filter((a) => a.field === f.name && a.to === to);
+    return moves.length > 0 && moves.every((a) => a.ui?.danger || a.ui?.group === "cancel");
+  };
+  return (f.options ?? []).filter(
+    (o, i) =>
+      o === current || (toneOf(f, o, model) !== "bad" && !WAYS_OUT.has(o) && !(i > 0 && aside(o))),
+  );
 }
 
 // ---- locks --------------------------------------------------------------------------------------
@@ -262,6 +279,8 @@ export type Lock = {
   message: string;
   /** The fields that may still change (`guard.mutable_fields`). */
   mutable: ReadonlySet<string>;
+  /** The actions that lead out of it (`guard.exit_to`), by command id. */
+  exits: ReadonlySet<string>;
 };
 
 /**
@@ -284,7 +303,11 @@ export function lockOf(model: ModelMeta, row: Row | null): Lock | null {
       : fixedOnceCreated(g)
         ? t("Once saved, only some fields of this record can change.")
         : t("Records of this kind are kept as written and can no longer be changed."));
-  return { message, mutable: new Set(g.mutable_fields ?? []) };
+  return {
+    message,
+    mutable: new Set(g.mutable_fields ?? []),
+    exits: new Set((g.exit_to ?? []).map((x) => `${model.name}.${x.action}`)),
+  };
 }
 
 /** Whether `guard.no_delete_when` (or the lock) keeps the record from being deleted. */
@@ -340,6 +363,8 @@ export function copyValues(
   for (const f of fields) {
     if (serverSet(f) || governed(f) || f.unique || f.kind === "file") continue;
     if (f.class === "secret" || isEmpty(row[f.name])) continue;
+    // A date that starts with today starts so in the copy too (U209).
+    if (typeof f.default === "string" && /^today(\+\d+)?$/.test(f.default)) continue;
     out[f.name] = row[f.name];
   }
   // A copy of "Website relaunch" reads "Website relaunch (copy)" where the title is free text.
