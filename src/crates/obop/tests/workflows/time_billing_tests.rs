@@ -513,7 +513,7 @@ fn time_that_is_not_approved_is_counted_by_state_and_names_who_has_drafts() {
 }
 
 /// U226: a period with nothing to bill says in which days the unbilled, approved time of the project
-/// lies, or that everything approved is billed already.
+/// lies, or that all approved, billable time is billed already.
 #[test]
 fn an_empty_period_says_where_the_unbilled_time_is() {
     let f = fixture();
@@ -543,8 +543,17 @@ fn an_empty_period_says_where_the_unbilled_time_is() {
     december["from"] = json!("2026-12-14");
     december["to"] = json!("2026-12-23");
     f.run(december).unwrap();
+    let billed = "all approved, billable time is billed already";
+    assert_eq!(refusal(f.run(f.input(true))), format!("{plain}; {billed}"));
+    // August still has approved time that is not marked billable, and the two parts of the
+    // sentence agree with each other.
+    let mut again = f.input(true);
+    again["from"] = json!("2026-08-01");
+    again["to"] = json!("2026-08-31");
     assert_eq!(
-        refusal(f.run(f.input(true))),
-        format!("{plain}; everything approved is billed already")
+        refusal(f.run(again)),
+        format!(
+            "{plain} (approved time entries not marked billable, left out: 1 (0.75 h)); {billed}"
+        )
     );
 }

@@ -319,7 +319,7 @@
   "Delete this chat?": "Poistetaanko tämä keskustelu?",
   "Enter sends, Shift+Enter adds a line": "Enter lähettää, Shift+Enter lisää rivin",
   "Everything": "Kaikki",
-  "Everything approved is billed already.": "Kaikki hyväksytty on jo laskutettu.",
+  "All approved, billable time is billed already.": "Kaikki hyväksytty laskutettava aika on jo laskutettu.",
   "Full": "Täysi",
   "Gives access to: {models}": "Antaa käyttöoikeuden: {models}",
   "How can I help?": "Miten voin auttaa?",

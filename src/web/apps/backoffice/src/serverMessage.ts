@@ -134,7 +134,7 @@ const DRAFT_TIME =
 const WAITING_TIME =
   /^(\d+) billable time entr(?:y|ies) of this project in the period waits? for approval; approve (?:it|them) or take Billable off (?:it|them) \(nothing was written\)$/;
 const NOTHING_TO_BILL =
-  /^no approved, billable, unbilled time entries of this project in the period(?: \((.+)\))?(?:; there is unbilled time from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})|(; everything approved is billed already))?$/;
+  /^no approved, billable, unbilled time entries of this project in the period(?: \((.+)\))?(?:; there is unbilled time from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})|(; all approved, billable time is billed already))?$/;
 
 /** The entries that stop a time bill: how many are drafts and how many wait for approval. */
 export function openTime(raw: string): { drafts: number; waiting: number } | undefined {
@@ -685,7 +685,7 @@ const GUARD_RULES: Rule[] = [
                 from: formatDate(from),
                 to: formatDate(to!),
               })),
-        billed && t("Everything approved is billed already."),
+        billed && t("All approved, billable time is billed already."),
         // The note about time left out is the server's own sentence, in the server's words.
         note && `${note[0]!.toUpperCase()}${note.slice(1)}.`,
       ]

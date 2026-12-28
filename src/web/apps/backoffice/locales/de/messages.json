@@ -319,7 +319,7 @@
   "Delete this chat?": "Diesen Chat löschen?",
   "Enter sends, Shift+Enter adds a line": "Enter sendet, Umschalt+Enter fügt eine Zeile ein",
   "Everything": "Alles",
-  "Everything approved is billed already.": "Alles Genehmigte ist bereits abgerechnet.",
+  "All approved, billable time is billed already.": "Die gesamte genehmigte, abrechenbare Zeit ist bereits abgerechnet.",
   "Full": "Voll",
   "Gives access to: {models}": "Gibt Zugriff auf: {models}",
   "How can I help?": "Wie kann ich helfen?",

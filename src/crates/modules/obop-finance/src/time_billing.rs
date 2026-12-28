@@ -82,13 +82,13 @@ const ELSEWHERE: [&str; 7] = [
     "hay tiempo sin facturar del {from} al {to}",
 ];
 const ALL_BILLED: [&str; 7] = [
-    "everything approved is billed already",
-    "alles Genehmigte ist bereits abgerechnet",
-    "tout le temps approuvé est déjà facturé",
-    "wszystko, co zatwierdzono, jest już zafakturowane",
-    "kaikki hyväksytty on jo laskutettu",
-    "allt godkänt är redan fakturerat",
-    "todo lo aprobado ya está facturado",
+    "all approved, billable time is billed already",
+    "die gesamte genehmigte, abrechenbare Zeit ist bereits abgerechnet",
+    "tout le temps approuvé et facturable est déjà facturé",
+    "cały zatwierdzony czas do rozliczenia jest już zafakturowany",
+    "kaikki hyväksytty laskutettava aika on jo laskutettu",
+    "all godkänd, debiterbar tid är redan fakturerad",
+    "todo el tiempo aprobado y facturable ya está facturado",
 ];
 
 /// Time entries by id.

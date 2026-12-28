@@ -319,7 +319,7 @@
   "Delete this chat?": "Radera den här chatten?",
   "Enter sends, Shift+Enter adds a line": "Enter skickar, Skift+Enter lägger till en rad",
   "Everything": "Allt",
-  "Everything approved is billed already.": "Allt godkänt är redan fakturerat.",
+  "All approved, billable time is billed already.": "All godkänd, debiterbar tid är redan fakturerad.",
   "Full": "Fullständig",
   "Gives access to: {models}": "Ger åtkomst till: {models}",
   "How can I help?": "Hur kan jag hjälpa till?",

@@ -640,7 +640,7 @@ describe("billing time that is not approved, or a period without any", () => {
   const none = "no approved, billable, unbilled time entries of this project in the period";
   const elsewhere = `${none}; there is unbilled time from 2026-12-14 to 2026-12-23`;
   const noted = `${none} (approved time entries not marked billable, left out: 1 (0.75 h)); there is unbilled time from 2026-12-14 to 2026-12-23`;
-  const billed = `${none}; everything approved is billed already`;
+  const billed = `${none}; all approved, billable time is billed already`;
   const rest = [
     "from is after to",
     "the total is zero; nothing to bill",
@@ -671,7 +671,7 @@ describe("billing time that is not approved, or a period without any", () => {
       `There is no approved, billable time to bill in this period. There is unbilled time from ${from} to ${to}. Approved time entries not marked billable, left out: 1 (0.75 h).`,
     );
     expect(serverMessage(billed)).toBe(
-      "There is no approved, billable time to bill in this period. Everything approved is billed already.",
+      "There is no approved, billable time to bill in this period. All approved, billable time is billed already.",
     );
     expect(serverMessage(`${none}; there is unbilled time from 2026-12-14 to 2026-12-14`)).toBe(
       `There is no approved, billable time to bill in this period. There is unbilled time on ${from}.`,
