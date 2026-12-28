@@ -19,7 +19,7 @@ obop is free to use and to self-host. Dedicated hosting on a server of its own i
 
 ### Which licence?
 
-The code is on GitHub under the Apache-2.0 licence for the whole project: free to use, change and self-host, with no paid edition. The full text is in the [LICENSE](https://github.com/SpaceCorps/obop/blob/main/LICENSE) file.
+The code is on GitHub under the AGPL-3.0-only licence for the whole project: free to use, change and self-host, with no paid edition. The full text is in the [LICENSE](https://github.com/SpaceCorps/obop/blob/main/LICENSE) file.
 
 ### What is it written in?
 

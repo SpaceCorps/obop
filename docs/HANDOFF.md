@@ -1,5 +1,7 @@
 # Handoff: how to work on obop and operate SpaceCorps
 
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](../LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
 For the next agent or person, and for setting up a new laptop. Read this first, then `CLAUDE.md`, `docs/ISSUES.md` and `docs/DEPLOY.md`.
 Written 2026-10-24. Nothing here contains secrets; secrets are listed by name and where they live.
 

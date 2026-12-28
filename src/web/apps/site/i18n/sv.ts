@@ -212,7 +212,7 @@ export const sv: Messages = {
       },
       {
         title: "Källkod på GitHub",
-        body: "Läs koden, besluten och färdplanen. Apache-2.0, fri att använda och köra själv; se kodarkivet.",
+        body: "Läs koden, besluten och färdplanen. AGPL-3.0-only, fri att använda och köra själv; se kodarkivet.",
       },
     ],
     pricingTitle: "Gratis att använda. Hosting planeras.",
@@ -252,7 +252,7 @@ export const sv: Messages = {
       },
       {
         q: "Har obop öppen källkod?",
-        a: "Källkoden är offentlig på GitHub under licensen Apache-2.0: fri att använda, ändra och köra själv. Hela texten finns i filen LICENSE i kodarkivet.",
+        a: "Källkoden är offentlig på GitHub under licensen AGPL-3.0-only: fri att använda, ändra och köra själv. Hela texten finns i filen LICENSE i kodarkivet.",
       },
     ],
     ctaTitle: "Ett företag, en plattform.",
@@ -261,7 +261,7 @@ export const sv: Messages = {
   },
   pricing: {
     title: "Priser",
-    description: `obop är gratis och öppen källkod (Apache-2.0). Planerad dedikerad hosting: en egen server från ${eur(HOSTING.servers[0].eur)} i månaden, extra lagring ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Den erbjuds eller debiteras inte ännu.`,
+    description: `obop är gratis och öppen källkod (AGPL-3.0-only). Planerad dedikerad hosting: en egen server från ${eur(HOSTING.servers[0].eur)} i månaden, extra lagring ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Den erbjuds eller debiteras inte ännu.`,
     lead: "obop är gratis att använda och köra själv. Vill du hellre slippa sköta en server planerar vi att sköta en åt dig: en dedikerad server per företag, prissatt efter dess storlek och den lagring du lägger till, inte efter antalet användare. Det här är planerade priser; hosting varken erbjuds eller debiteras ännu.",
     plans: hostedPlans({
       eur,
@@ -271,7 +271,7 @@ export const sv: Messages = {
         name: "Egen drift",
         price: eur(0),
         period: "",
-        blurb: "Hela projektet på din egen server. Apache-2.0, gratis att använda.",
+        blurb: "Hela projektet på din egen server. AGPL-3.0-only, gratis att använda.",
         features: [
           "Alla medföljande appar",
           "REST-API, MCP och kommandoraden",
@@ -294,7 +294,7 @@ export const sv: Messages = {
     note: `Planerade priser i euro per server och månad, exklusive moms. Extra NVMe-lagring: ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB och månad. Det här är planer, inte ett erbjudande eller ett avtal.`,
     selfHostTitle: "Gratis, och du kör det själv",
     selfHostBody:
-      "obop har ingen betald utgåva och håller inte tillbaka några funktioner: alla appar, REST-API:et, MCP och kommandoraden ingår i den kostnadsfria Apache-2.0-utgåvan. Du kör det själv med SQLite eller PostgreSQL.",
+      "obop har ingen betald utgåva och håller inte tillbaka några funktioner: alla appar, REST-API:et, MCP och kommandoraden ingår i den kostnadsfria AGPL-3.0-only-utgåvan. Du kör det själv med SQLite eller PostgreSQL.",
     hostingTitle: "Hosting, planerad",
     hostingBody:
       "En planerad tjänst: SpaceCorps driver en dedikerad server åt ditt företag på Sliplanes infrastruktur, med obop och PostgreSQL på den. Priset följer serverns storlek; det finns inga avgifter per användare.",
@@ -310,7 +310,7 @@ export const sv: Messages = {
       },
       {
         q: "Kan jag lämna och ta med mina data?",
-        a: "Ja. obop har licensen Apache-2.0, så du kan köra samma programvara själv; obop backup och obop restore finns inbyggda.",
+        a: "Ja. obop har licensen AGPL-3.0-only, så du kan köra samma programvara själv; obop backup och obop restore finns inbyggda.",
       },
     ],
     cta: "Kör det själv",

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The typed bridge between the obop phone host app and the back office page it shows: the protocol, the page's side and the host's side. Pure TypeScript that imports nothing.",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": false,
   "main": "./src/index.ts",

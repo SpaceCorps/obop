@@ -212,7 +212,7 @@ export const fr: Messages = {
       },
       {
         title: "Code source sur GitHub",
-        body: "Lisez le code, les décisions et la feuille de route. Apache-2.0, libre d’usage et auto-hébergeable ; consultez le dépôt.",
+        body: "Lisez le code, les décisions et la feuille de route. AGPL-3.0-only, libre d’usage et auto-hébergeable ; consultez le dépôt.",
       },
     ],
     pricingTitle: "Utilisation gratuite. Hébergement prévu.",
@@ -252,7 +252,7 @@ export const fr: Messages = {
       },
       {
         q: "obop est-il open source ?",
-        a: "Le code source est public sur GitHub sous licence Apache-2.0 : libre d’utilisation, de modification et d’auto-hébergement. Le texte complet figure dans le fichier LICENSE du dépôt.",
+        a: "Le code source est public sur GitHub sous licence AGPL-3.0-only : libre d’utilisation, de modification et d’auto-hébergement. Le texte complet figure dans le fichier LICENSE du dépôt.",
       },
     ],
     ctaTitle: "Une entreprise, une plateforme.",
@@ -261,7 +261,7 @@ export const fr: Messages = {
   },
   pricing: {
     title: "Tarifs",
-    description: `obop est gratuit et open source (Apache-2.0). Hébergement dédié prévu : un serveur pour vous seul à partir de ${eur(HOSTING.servers[0].eur)} par mois, stockage supplémentaire ${eur(HOSTING.extraStorage.eur)} par tranche de ${HOSTING.extraStorage.blockGb} Go. Pas encore proposé ni facturé.`,
+    description: `obop est gratuit et open source (AGPL-3.0-only). Hébergement dédié prévu : un serveur pour vous seul à partir de ${eur(HOSTING.servers[0].eur)} par mois, stockage supplémentaire ${eur(HOSTING.extraStorage.eur)} par tranche de ${HOSTING.extraStorage.blockGb} Go. Pas encore proposé ni facturé.`,
     lead: "obop est gratuit, y compris si vous l’hébergez vous-même. Si vous préférez ne pas exploiter de serveur, nous prévoyons d’en exploiter un pour vous : un serveur dédié par entreprise, tarifé selon sa taille et le stockage ajouté, pas selon le nombre d’utilisateurs. Ces prix sont prévus ; l’hébergement n’est pas encore proposé ni facturé.",
     plans: hostedPlans({
       eur,
@@ -271,7 +271,7 @@ export const fr: Messages = {
         name: "Auto-hébergé",
         price: eur(0),
         period: "",
-        blurb: "Le projet entier sur votre propre serveur. Apache-2.0, utilisation gratuite.",
+        blurb: "Le projet entier sur votre propre serveur. AGPL-3.0-only, utilisation gratuite.",
         features: [
           "Toutes les applications fournies",
           "API REST, MCP et ligne de commande",
@@ -294,7 +294,7 @@ export const fr: Messages = {
     note: `Prix prévus en euros par serveur et par mois, hors TVA. Stockage NVMe supplémentaire : ${eur(HOSTING.extraStorage.eur)} par tranche de ${HOSTING.extraStorage.blockGb} Go et par mois. Ce sont des prévisions, ni une offre ni un contrat.`,
     selfHostTitle: "Gratuit, et à vous de l’exploiter",
     selfHostBody:
-      "obop n’a pas d’édition payante ni de fonctions réservées : chaque application, l’API REST, MCP et la ligne de commande sont dans la version gratuite Apache-2.0. Vous l’exploitez vous-même avec SQLite ou PostgreSQL.",
+      "obop n’a pas d’édition payante ni de fonctions réservées : chaque application, l’API REST, MCP et la ligne de commande sont dans la version gratuite AGPL-3.0-only. Vous l’exploitez vous-même avec SQLite ou PostgreSQL.",
     hostingTitle: "Hébergement prévu",
     hostingBody:
       "Un service prévu : SpaceCorps exploite un serveur dédié pour votre entreprise sur l’infrastructure de Sliplane, avec obop et PostgreSQL dessus. Le prix suit la taille du serveur ; il n’y a pas de frais par utilisateur.",
@@ -310,7 +310,7 @@ export const fr: Messages = {
       },
       {
         q: "Puis-je partir avec mes données ?",
-        a: "Oui. obop est sous licence Apache-2.0 : vous pouvez exploiter le même logiciel vous-même ; obop backup et obop restore sont intégrés.",
+        a: "Oui. obop est sous licence AGPL-3.0-only : vous pouvez exploiter le même logiciel vous-même ; obop backup et obop restore sont intégrés.",
       },
     ],
     cta: "Héberger obop vous-même",

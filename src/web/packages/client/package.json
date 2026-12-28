@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Typed client of an obop instance, generated from its OpenAPI document and shared by the web back office and the mobile apps.",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": false,
   "main": "./src/index.ts",

@@ -1,14 +1,14 @@
 # obop: open-source ERP and business platform in Rust
 
 [![CI](https://github.com/SpaceCorps/obop/actions/workflows/ci.yml/badge.svg)](https://github.com/SpaceCorps/obop/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 ![Status: early code](https://img.shields.io/badge/status-early%20code-orange)
 
 [Website](https://obop.dev) · [Documentation](https://obop.dev/docs/) · [Status](#status) · [Build from source](#build-from-source) · [Operator guide](docs/DEPLOY.md) · [All documents](#all-documents)
 
 **One business, one platform.** obop is an open-source operating system for businesses: accounting, invoicing, sales, CRM, stock and, later, manufacturing, HR, projects, POS, e-commerce and more, as modules on one shared data model. Odoo is the functional reference; obop is a clean-room re-implementation of its concepts, built in Rust with a Vite+ frontend.
 
-- **Completely free software.** Apache-2.0, self-hostable, no paid tier, no enterprise layer, no per-user fee. The one planned paid thing is a hosting service run by SpaceCorps, which restricts nothing in the software (OR-22; planned, not offered or charged yet).
+- **Completely free software.** AGPL-3.0-only, self-hostable, no paid tier, no enterprise layer, no per-user fee. The one planned paid thing is a hosting service run by SpaceCorps, which restricts nothing in the software (OR-22; planned, not offered or charged yet).
 - **Agentic first, CLI for everything.** Every capability is a typed command in the `obop` CLI, the REST API and MCP. The web UI is a client of the same commands.
 - **One binary plus PostgreSQL.** Rust backend, React on Vite+, no Node on your server.
 
@@ -66,7 +66,11 @@ Wave W1, 2027-01-01 to 2027-09-30, cut to the smallest honest loop: the kernel, 
 
 ## Licence and contributing
 
-Apache-2.0 for the whole project ([LICENSE](LICENSE), [NOTICE](NOTICE)), with no copyleft layer, no `ee` tree and nothing paid in the software (OR-1, OR-2); SpaceCorps is the publisher, copyright holder and trademark holder (OR-10), and Apache-2.0 grants no trademark rights. Contributions carry a DCO sign-off and no CLA: the owner signs off every commit, and agents are recorded with a `Co-Authored-By` trailer. Nothing here is legal advice; open legal items are listed for counsel in [docs/BUSINESS.md](docs/BUSINESS.md).
+This version of obop is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). There is no paid edition. You can run, change and redistribute it, including commercially. When distributing binaries, provide corresponding source as required by section 6. If people use your modified version over a network, prominently offer them the corresponding source for that version at no charge under section 13.
+
+[Source code](https://github.com/SpaceCorps/obop) · [Attribution and third-party terms](NOTICE) · [Earlier Apache terms](LICENSE-APACHE)
+
+Earlier Apache grants remain in force. The code licence grants no right to brand a fork as an official SpaceCorps release. Contributions carry a DCO sign-off and no CLA: the owner signs off every commit, and agents are recorded with a `Co-Authored-By` trailer. Nothing here is legal advice; open legal items are listed for counsel in [docs/BUSINESS.md](docs/BUSINESS.md).
 
 ## Where to start
 

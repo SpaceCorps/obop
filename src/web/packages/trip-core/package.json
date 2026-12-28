@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Pure TypeScript trip logic shared by the Mileage app and the web back office (spike: one distance function).",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",

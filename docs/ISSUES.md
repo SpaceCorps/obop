@@ -1,5 +1,7 @@
 # Open issues toward a finished product
 
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](../LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
 Compiled 2026-10-17 from the reports of every build and review pass. Status: `open`, `in progress`, `done`.
 Each row names the area that owns it. Nothing here is a new feature wish; every row is a gap an agent or a
 test found, or a limit the docs state.
