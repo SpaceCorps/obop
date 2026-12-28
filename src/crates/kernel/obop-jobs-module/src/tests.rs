@@ -1033,3 +1033,12 @@ fn commands_that_read_an_id_are_record_actions() {
     let t = revive.transition.expect("revive moves the state");
     assert_eq!((t.field, t.from, t.to), ("state", Some("dead"), "queued"));
 }
+
+/// The heading of a queue is its name, not the date of its oldest waiting job (U048).
+#[test]
+fn a_queue_is_titled_by_its_name() {
+    let m = module();
+    let queue = m.models.iter().find(|d| d.name == "queue").unwrap();
+    let title = queue.ext.ui.as_ref().and_then(|u| u.title.clone());
+    assert_eq!(title.as_deref(), Some("{name}"));
+}
