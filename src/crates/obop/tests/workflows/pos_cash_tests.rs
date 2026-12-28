@@ -354,3 +354,84 @@ fn a_refund_after_closing_does_not_change_the_closed_session() {
         .is_err()
     );
 }
+
+/// U009 (pos 0.9.0): cash put into or taken out of the drawer outside sales is recorded with its
+/// reason and counts in the expected cash, also after the session closed with it.
+#[test]
+fn cash_put_in_and_taken_out_counts_in_the_expected_cash() {
+    let f = fixture();
+    let s = id(&f.session());
+    f.sale(&s, 1, &[("cash", 2_500)], true);
+    let put = ok(
+        &f.a,
+        "pos_cash_movement.create",
+        json!({"session_id": s, "kind": "in", "amount": 1_000, "reason": "Extra change"}),
+    );
+    assert_eq!(put["recorded_by"], json!("root"), "{put}");
+    // The one open session unless another is given.
+    ok(
+        &f.a,
+        "pos_cash_movement.create",
+        json!({"kind": "out", "amount": 4_000, "reason": "Money to the bank"}),
+    );
+    let got = ok(&f.a, "pos_session.get", json!({"id": s}));
+    assert_eq!(got["cash_moved"], json!(-3_000), "{got}");
+    assert_eq!(got["expected_cash"], json!(9_500), "{got}");
+    ok(
+        &f.a,
+        "pos_session.update",
+        json!({"id": s, "closing_cash": 9_500}),
+    );
+    ok(&f.a, "pos_session.close", json!({"id": s}));
+    let closed = ok(&f.a, "pos_session.get", json!({"id": s}));
+    assert_eq!(
+        (
+            closed["expected_cash"].clone(),
+            closed["cash_difference"].clone()
+        ),
+        (json!(9_500), json!(0))
+    );
+    // A closed session takes no movement, and a movement is never changed or deleted.
+    assert!(
+        run(
+            &f.a,
+            "pos_cash_movement.create",
+            json!({"session_id": s, "kind": "in", "amount": 100, "reason": "Late"}),
+        )
+        .is_err()
+    );
+    let movement = id(&put);
+    assert!(
+        run(
+            &f.a,
+            "pos_cash_movement.update",
+            json!({"id": movement, "amount": 2}),
+        )
+        .is_err()
+    );
+    assert!(run(&f.a, "pos_cash_movement.delete", json!({"id": movement})).is_err());
+    let after = ok(&f.a, "pos_session.get", json!({"id": s}));
+    assert_eq!(after["cash_moved"], json!(-3_000), "{after}");
+    // The next opening proposes what was counted, so the cash taken to the bank is not proposed.
+    let p = ok(&f.a, "pos_opening.propose", json!({"config": f.till}));
+    assert_eq!(p["opening_cash"], json!(9_500));
+}
+
+#[test]
+fn a_cash_movement_needs_a_reason_and_an_amount_above_zero() {
+    let f = fixture();
+    let s = id(&f.session());
+    for body in [
+        json!({"session_id": s, "kind": "out", "amount": 500}),
+        json!({"session_id": s, "kind": "out", "amount": 0, "reason": "Nothing"}),
+        json!({"session_id": s, "kind": "out", "reason": "No amount"}),
+        json!({"session_id": s, "amount": 500, "reason": "No direction"}),
+    ] {
+        assert!(
+            run(&f.a, "pos_cash_movement.create", body.clone()).is_err(),
+            "{body}"
+        );
+    }
+    let got = ok(&f.a, "pos_session.get", json!({"id": s}));
+    assert_eq!(got["cash_moved"], json!(0), "{got}");
+}

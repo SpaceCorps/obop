@@ -1,6 +1,6 @@
 [labels.fr.module]
 name = "Point de vente"
-description = "Caisses de magasin : sessions, ventes avec lignes et paiements. Un remboursement et la clôture d’une session exigent l’approbation d’un responsable. Totaux calculés, tickets numérotés sans rupture ; le paiement crée des mouvements de stock en brouillon. Le contrôle de caisse et l’autorisation des remboursements sont seulement enregistrés, rien ne les vérifie. Ne stockez jamais de numéro de carte."
+description = "Caisses de magasin : sessions, ventes avec lignes et paiements. Un remboursement et la clôture d’une session exigent l’approbation d’un responsable. Totaux calculés, tickets numérotés sans rupture ; le paiement crée des mouvements de stock en brouillon. Le contrôle de caisse et l’autorisation des remboursements sont seulement enregistrés, rien ne les vérifie. Ne stockez jamais de numéro de carte. Les espèces mises dans le tiroir ou retirées hors ventes sont enregistrées avec leur motif, ne sont plus modifiées et comptent dans la caisse théorique."
 summary = "Caisses de magasin : sessions, ventes et paiements. Remboursements et clôture exigent une approbation."
 
 [labels.fr.model.pos_config]
@@ -70,7 +70,7 @@ description = "Espèces comptées dans le tiroir à l’ouverture (dans la plus 
 
 [labels.fr.model.pos_session.field.expected_cash]
 label = "Caisse théorique"
-description = "Espèces que le tiroir doit contenir à la clôture : le fonds de caisse plus les paiements en espèces des ventes payées de la session, moins les espèces des ventes de sessions clôturées remboursées pendant celle-ci ; une fois la session clôturée, ce montant reste celui de la clôture, même après un remboursement"
+description = "Espèces que le tiroir doit contenir à la clôture : le fonds de caisse, plus les entrées et moins les sorties d’espèces de la session, plus les paiements en espèces des ventes payées de la session, moins les espèces des ventes de sessions clôturées remboursées pendant celle-ci ; une fois la session clôturée, ce montant reste celui de la clôture, même après un remboursement"
 
 [labels.fr.model.pos_session.field.closing_cash]
 label = "Caisse à la clôture"
@@ -308,3 +308,47 @@ description = "Taux de taxe compris dans les prix, en points de base, repris de 
 [labels.fr.model.pos_order.field.tax_rate_bp]
 label = "Taux de taxe"
 description = "Taux de taxe de la session, en points de base ; une ligne le reprend sauf si elle en indique un autre"
+
+[labels.fr.model.pos_session.field.cash_moved]
+label = "Entrées et sorties d’espèces"
+description = "Espèces mises dans le tiroir moins les espèces retirées pendant la session, hors ventes (dans la plus petite unité de la devise) ; négatif quand il en est sorti plus qu’il n’en est entré"
+
+[labels.fr.model.pos_cash_movement]
+name = "Mouvement de caisse"
+plural = "Mouvements de caisse"
+description = "Espèces mises dans le tiroir ou retirées pendant une session, hors ventes : un complément de monnaie, un dépôt à la banque, une dépense payée en espèces"
+
+[labels.fr.model.pos_cash_movement.guard]
+message = "Un mouvement de caisse ne peut être ni modifié ni supprimé : enregistrez le mouvement inverse pour le corriger."
+
+[labels.fr.model.pos_cash_movement.field.session_id]
+label = "Session"
+description = "La session dont le tiroir reçoit ou fournit les espèces ; à défaut, la seule session ouverte"
+
+[labels.fr.model.pos_cash_movement.field.currency]
+label = "Devise"
+description = "Code ISO 4217 de la devise du montant, repris de la caisse"
+
+[labels.fr.model.pos_cash_movement.field.kind]
+label = "Sens"
+description = "Si les espèces entrent dans le tiroir ou en sortent : entrée, sortie"
+
+[labels.fr.model.pos_cash_movement.field.kind.options]
+in = "Entrée"
+out = "Sortie"
+
+[labels.fr.model.pos_cash_movement.field.amount]
+label = "Montant"
+description = "Espèces déplacées (dans la plus petite unité de la devise)"
+
+[labels.fr.model.pos_cash_movement.field.reason]
+label = "Motif"
+description = "Pourquoi les espèces ont été mises ou retirées, par exemple un complément de monnaie ou un dépôt à la banque"
+
+[labels.fr.model.pos_cash_movement.field.moved_on]
+label = "Date"
+description = "Jour du mouvement (AAAA-MM-JJ)"
+
+[labels.fr.model.pos_cash_movement.field.recorded_by]
+label = "Enregistré par"
+description = "La personne qui a enregistré le mouvement"

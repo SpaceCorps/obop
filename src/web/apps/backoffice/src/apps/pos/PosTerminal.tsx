@@ -1,8 +1,10 @@
 // The Point of Sale register (UI plan 3.3): open or resume a session, ring up products from a grid
 // or a scanned code, take cash or card (or both), print a receipt, start the next sale, and close
-// the session with a cash count. Touch first. Everything goes through the package's own commands
+// the session with a cash count; cash put into or taken out of the drawer outside sales is
+// recorded with its reason. Touch first. Everything goes through the package's own commands
 // (pos_session.create, update and close; pos_order.create, pay and cancel; pos_order_line.create;
-// pos_payment.create), so the CLI, REST and MCP can do every step too (OR-4).
+// pos_payment.create; pos_cash_movement.create), so the CLI, REST and MCP can do every step too
+// (OR-4).
 //
 // This is not a certified fiscal till: there is no technical security device (TSE), which live use
 // in Germany needs (owner decision O4). The register says so and claims nothing else.
@@ -372,6 +374,7 @@ function Terminal(p: {
   const [cartOpen, setCartOpen] = useState(false);
   const [paying, setPaying] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [cashing, setCashing] = useState(false);
   const [done, setDone] = useState<Done | null>(null);
   const [added, setAdded] = useState<string | null>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -459,6 +462,9 @@ function Terminal(p: {
             onClick={() => p.go({ app: p.app.id, model: "pos_order" })}
           >
             {t("Sales")}
+          </Button>
+          <Button size="sm" variant="ghost" icon="sort" onClick={() => setCashing(true)}>
+            {t("Cash in / out")}
           </Button>
           <Button size="sm" icon="lock" onClick={() => setClosing(true)}>
             {t("Close register")}
@@ -589,6 +595,9 @@ function Terminal(p: {
             if (!narrow) search.current?.focus();
           }}
         />
+      )}
+      {cashing && (
+        <CashDialog session={p.session} currency={cur} onClose={() => setCashing(false)} />
       )}
       {closing && (
         <CloseDialog
@@ -1048,6 +1057,90 @@ export function ReceiptBody(p: { done: Done; config: Row | undefined; currency?:
   );
 }
 
+/**
+ * Cash put into or taken out of the drawer outside sales (change added, money taken to the bank,
+ * an expense paid out): a `pos_cash_movement` with its reason, which the session's expected cash
+ * counts and nobody changes afterwards.
+ */
+function CashDialog(p: { session: Row; currency?: string; onClose: () => void }) {
+  const d = useData();
+  const [kind, setKind] = useState<"in" | "out">("out");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const minor = parseMoney(amount, p.currency);
+  const amountOk = minor !== null && minor > 0;
+
+  const save = async () => {
+    if (!amountOk || !reason.trim()) return;
+    setBusy(true);
+    try {
+      const r = await d.run("pos_cash_movement.create", {
+        session_id: p.session.id,
+        kind,
+        amount: minor,
+        reason: reason.trim(),
+      });
+      if (r.kind !== "ok") return d.notify(failure(r), "error");
+      d.notify(
+        kind === "in" ? t("Cash added to the drawer") : t("Cash taken from the drawer"),
+        "ok",
+      );
+      p.onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={() => !busy && p.onClose()}
+      title={t("Cash in / out")}
+      footer={
+        <>
+          <Button onClick={p.onClose} disabled={busy}>
+            {t("Cancel")}
+          </Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            disabled={!amountOk || !reason.trim()}
+            onClick={() => void save()}
+          >
+            {kind === "in" ? t("Add to the drawer") : t("Take from the drawer")}
+          </Button>
+        </>
+      }
+    >
+      <div className="pos-cash">
+        <Segmented
+          label={t("Direction")}
+          options={[
+            { value: "in", label: t("Money in") },
+            { value: "out", label: t("Money out") },
+          ]}
+          value={kind}
+          onChange={setKind}
+        />
+        <Input
+          label={t("Amount")}
+          inputMode="decimal"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          error={amount && !amountOk ? t("Enter an amount") : undefined}
+        />
+        <Input
+          label={t("Reason")}
+          hint={t("Such as extra change, money taken to the bank or an expense paid out.")}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </div>
+    </Dialog>
+  );
+}
+
 /** Count the drawer and close the session, once none of its sales is unfinished. */
 function CloseDialog(p: {
   session: Row;
@@ -1056,9 +1149,11 @@ function CloseDialog(p: {
   onClosed: () => void;
 }) {
   const d = useData();
-  // The server computes what the drawer should hold (pos_session.expected_cash: the opening cash
-  // plus the cash payments of the paid sales); the dialog shows it and sends only the count.
+  // The server computes what the drawer should hold (pos_session.expected_cash: the opening cash,
+  // the cash put in and taken out, and the cash payments of the paid sales); the dialog shows it
+  // and sends only the count.
   const [opening, setOpening] = useState(num(p.session.opening_cash));
+  const [moved, setMoved] = useState(0);
   const [expected, setExpected] = useState<number | null>(null);
   const [count, setCount] = useState(0);
   const [counted, setCounted] = useState("");
@@ -1086,6 +1181,7 @@ function CloseDialog(p: {
       if (!live || s.kind !== "ok") return;
       const row = s.value as Row;
       setOpening(num(row.opening_cash));
+      setMoved(num(row.cash_moved));
       setExpected(num(row.expected_cash));
       setCount(paid.kind === "ok" ? num((paid.value as { total?: number }).total) : 0);
       setUnfinished(drafts.kind === "ok" ? ((drafts.value as { rows?: Row[] }).rows ?? []) : []);
@@ -1110,7 +1206,7 @@ function CloseDialog(p: {
       setReload((n) => n + 1);
     }
   };
-  const cashSales = expected === null ? null : expected - opening;
+  const cashSales = expected === null ? null : expected - opening - moved;
   const closing = parseMoney(counted, p.currency);
   const diff = closing === null || expected === null ? null : closing - expected;
   // A difference closes only with a note that explains it (the close action asserts the same).
@@ -1181,6 +1277,12 @@ function CloseDialog(p: {
               <dt>{t("Cash taken")}</dt>
               <dd className="tabular">{money(cashSales, p.currency)}</dd>
             </div>
+            {moved !== 0 && (
+              <div>
+                <dt>{t("Cash in and out")}</dt>
+                <dd className="tabular">{money(moved, p.currency)}</dd>
+              </div>
+            )}
             <div className="pos-sum-total">
               <dt>{t("Expected in the drawer")}</dt>
               <dd className="tabular">{money(expected ?? 0, p.currency)}</dd>

@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Kassensystem"
-description = "Ladenkassen: Konfiguration, Sitzungen, Verkäufe mit Positionen und Zahlungen. Erstattungen und das Abschließen einer Sitzung muss ein Manager genehmigen. Summen werden berechnet, Belege lückenlos nummeriert; Bezahlen erzeugt Lagerbewegungen im Entwurf. „Kassenkontrolle“ und „Erstattungen erlauben“ werden nur gespeichert, nichts prüft sie. Keine Kartennummern speichern. Benötigt Produkte."
+description = "Ladenkassen: Konfiguration, Sitzungen, Verkäufe mit Positionen und Zahlungen. Erstattungen und das Abschließen einer Sitzung muss ein Manager genehmigen. Summen werden berechnet, Belege lückenlos nummeriert; Bezahlen erzeugt Lagerbewegungen im Entwurf. „Kassenkontrolle“ und „Erstattungen erlauben“ werden nur gespeichert, nichts prüft sie. Keine Kartennummern speichern. Benötigt Produkte. Bargeld, das außerhalb von Verkäufen in die Schublade gelegt oder daraus entnommen wird, wird mit Begründung erfasst, danach nicht mehr geändert und zählt zum Kassensollbestand."
 summary = "Ladenkassen: Sitzungen, Verkäufe mit Positionen und Zahlungen. Erstattungen und Abschluss brauchen eine Genehmigung."
 
 [labels.de.model.pos_config]
@@ -70,7 +70,7 @@ description = "Beim Eröffnen gezähltes Bargeld in der Schublade (kleinste Wäh
 
 [labels.de.model.pos_session.field.expected_cash]
 label = "Kassensollbestand"
-description = "Bargeld, das die Schublade beim Abschluss enthalten sollte: Anfangsbestand plus die Barzahlungen der bezahlten Verkäufe der Sitzung, abzüglich des Bargelds von Verkäufen abgeschlossener Sitzungen, die in ihr erstattet wurden; nach dem Abschluss der Betrag, mit dem sie abgeschlossen wurde, eine spätere Erstattung ändert ihn also nicht"
+description = "Bargeld, das die Schublade beim Abschluss enthalten sollte: Anfangsbestand, plus die Einzahlungen und minus die Auszahlungen der Sitzung, plus die Barzahlungen der bezahlten Verkäufe der Sitzung, abzüglich des Bargelds von Verkäufen abgeschlossener Sitzungen, die in ihr erstattet wurden; nach dem Abschluss der Betrag, mit dem sie abgeschlossen wurde, eine spätere Erstattung ändert ihn also nicht"
 
 [labels.de.model.pos_session.field.closing_cash]
 label = "Kassenendbestand"
@@ -308,3 +308,47 @@ description = "Im Preis enthaltener Steuersatz in Basispunkten, beim Eröffnen d
 [labels.de.model.pos_order.field.tax_rate_bp]
 label = "Steuersatz"
 description = "Steuersatz der Sitzung in Basispunkten; eine Position übernimmt ihn, sofern sie keinen eigenen angibt"
+
+[labels.de.model.pos_session.field.cash_moved]
+label = "Ein- und Auszahlungen"
+description = "Während der Sitzung außerhalb von Verkäufen in die Schublade gelegtes Bargeld abzüglich des entnommenen (kleinste Währungseinheit); negativ, wenn mehr entnommen als eingelegt wurde"
+
+[labels.de.model.pos_cash_movement]
+name = "Kassenbewegung"
+plural = "Kassenbewegungen"
+description = "Bargeld, das während einer Sitzung außerhalb von Verkäufen in die Schublade gelegt oder daraus entnommen wird: Wechselgeld, eine Bankeinzahlung, eine bar bezahlte Ausgabe"
+
+[labels.de.model.pos_cash_movement.guard]
+message = "Eine Kassenbewegung kann weder geändert noch gelöscht werden: Erfassen Sie die Gegenbewegung, um sie zu berichtigen."
+
+[labels.de.model.pos_cash_movement.field.session_id]
+label = "Sitzung"
+description = "Die Sitzung, in deren Schublade das Bargeld gelegt oder aus der es entnommen wird; ohne Angabe die eine offene Sitzung"
+
+[labels.de.model.pos_cash_movement.field.currency]
+label = "Währung"
+description = "Währungscode nach ISO 4217 des Betrags, von der Kasse übernommen"
+
+[labels.de.model.pos_cash_movement.field.kind]
+label = "Richtung"
+description = "Ob das Bargeld in die Schublade gelegt oder daraus entnommen wird: Einzahlung, Auszahlung"
+
+[labels.de.model.pos_cash_movement.field.kind.options]
+in = "Einzahlung"
+out = "Auszahlung"
+
+[labels.de.model.pos_cash_movement.field.amount]
+label = "Betrag"
+description = "Bewegtes Bargeld (kleinste Währungseinheit)"
+
+[labels.de.model.pos_cash_movement.field.reason]
+label = "Grund"
+description = "Warum das Bargeld eingelegt oder entnommen wurde, zum Beispiel Wechselgeld oder eine Bankeinzahlung"
+
+[labels.de.model.pos_cash_movement.field.moved_on]
+label = "Datum"
+description = "Tag der Kassenbewegung (JJJJ-MM-TT)"
+
+[labels.de.model.pos_cash_movement.field.recorded_by]
+label = "Erfasst von"
+description = "Wer die Kassenbewegung erfasst hat"

@@ -664,7 +664,8 @@
 .dialog .field + .notice,
 .dialog .notice + .field,
 .dialog .field + .field,
-.dialog .field + .hint {
+.dialog .field + .hint,
+.dialog .pos-cash > .switcher + .field {
   margin-block-start: var(--space-4);
 }
 

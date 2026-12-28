@@ -35,6 +35,8 @@ let tillCurrency: string;
 let serverCurrency: string;
 /** No session is open yet: the register asks for one to be opened. */
 let noSession: boolean;
+/** Cash put into the drawer less cash taken out, as the server counts it (`cash_moved`). */
+let moved: number;
 
 const MODELS = [
   "pos_session",
@@ -43,6 +45,7 @@ const MODELS = [
   "pos_order",
   "pos_order_line",
   "pos_payment",
+  "pos_cash_movement",
 ];
 const modules: ModuleMeta[] = [
   {
@@ -108,8 +111,17 @@ function serve(command: string, body: Record<string, unknown>): Response {
       writes.push([command, body]);
       sale!.state = "cancelled";
       return answer({});
+    case "pos_cash_movement.create":
+      writes.push([command, body]);
+      moved += (body.kind === "in" ? 1 : -1) * Number(body.amount);
+      return answer({ id: "cm1" });
     case "pos_session.get":
-      return answer({ id: "s1", opening_cash: 10000, expected_cash: 12500 });
+      return answer({
+        id: "s1",
+        opening_cash: 10000,
+        cash_moved: moved,
+        expected_cash: 12500 + moved,
+      });
     case "pos_order.search": {
       const state = (body.filter as { field: string; value: string }[]).find(
         (f) => f.field === "state",
@@ -146,6 +158,7 @@ beforeEach(async () => {
   writes = [];
   refuseClose = false;
   noSession = false;
+  moved = 0;
   tillCurrency = "EUR";
   listPrice = 2500;
   lose = () => false;
@@ -293,6 +306,52 @@ describe("the receipt and the drawer", () => {
     expect(writes).toEqual([
       ["pos_session.update", { id: "s1", closing_cash: 12500, state: "closed" }],
     ]);
+  });
+
+  const drawerRows = async () => {
+    await press(/^Close register$/);
+    await until("the drawer", () => document.querySelector(".pos-sum"));
+    return [...document.querySelectorAll(".pos-sum > div")].map((r) => r.textContent);
+  };
+
+  it("records cash taken out of the drawer with its reason, and counts it (U009)", async () => {
+    await open();
+    await press(/^Cash in \/ out$/);
+    await fill(/^Amount/, "40");
+    expect(button(/^Take from the drawer$/)?.disabled).toBe(true);
+    await fill(/^Reason/, " Money to the bank ");
+    await press(/^Take from the drawer$/);
+    await until("the movement", () => writes.length);
+    expect(writes).toEqual([
+      [
+        "pos_cash_movement.create",
+        { session_id: "s1", kind: "out", amount: 4000, reason: "Money to the bank" },
+      ],
+    ]);
+    // What the sales took is unchanged; the movement has a line of its own.
+    expect(await drawerRows()).toEqual([
+      "Sales in this session0",
+      "Opening cash€100.00",
+      "Cash taken€25.00",
+      "Cash in and out\u2212€40.00",
+      "Expected in the drawer€85.00",
+    ]);
+  });
+
+  it("records cash put into the drawer (U009)", async () => {
+    await open();
+    await press(/^Cash in \/ out$/);
+    await press(/^Money in$/);
+    await fill(/^Amount/, "12.50");
+    await fill(/^Reason/, "Extra change");
+    await press(/^Add to the drawer$/);
+    await until("the movement", () => writes.length);
+    expect(writes[0]![1]).toMatchObject({ kind: "in", amount: 1250 });
+  });
+
+  it("has no line for cash in and out when there was none", async () => {
+    await open();
+    expect((await drawerRows()).join()).not.toContain("Cash in and out");
   });
 
   it("names the unfinished sales and cancels them before closing", async () => {

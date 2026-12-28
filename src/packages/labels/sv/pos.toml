@@ -1,6 +1,6 @@
 [labels.sv.module]
 name = "Kassa"
-description = "Butikskassor med kassapass, försäljningar och betalningar. Återbetalning och stängning av pass kräver godkännande av en ansvarig. Summorna räknas ut, kvittona får en obruten årlig nummerserie, och betalning nekas tills beloppet är täckt och skapar utkast till lagerrörelser. Inställningarna för kassakontroll och återbetalning sparas men tillämpas inte. Lagra aldrig kortnummer. Kräver Produkter."
+description = "Butikskassor med kassapass, försäljningar och betalningar. Återbetalning och stängning av pass kräver godkännande av en ansvarig. Summorna räknas ut, kvittona får en obruten årlig nummerserie, och betalning nekas tills beloppet är täckt och skapar utkast till lagerrörelser. Inställningarna för kassakontroll och återbetalning sparas men tillämpas inte. Lagra aldrig kortnummer. Kräver Produkter. Kontanter som läggs i eller tas ur kassalådan utöver försäljningar registreras med orsak, ändras inte efteråt och räknas in i den förväntade kassan."
 summary = "Butikskassor: kassapass, försäljningar med rader och betalningar. Återbetalning och stängning kräver godkännande."
 
 [labels.sv.model.pos_config]
@@ -70,7 +70,7 @@ description = "Kontanter som räknades i kassalådan vid öppning (valutans mins
 
 [labels.sv.model.pos_session.field.expected_cash]
 label = "Förväntad kassa"
-description = "Kontanter som ska finnas i kassalådan vid stängning: ingående växelkassa plus kontantbetalningarna för passets betalda försäljningar, minus kontanterna för försäljningar från stängda pass som återbetalats i det; för ett stängt pass beloppet det stängdes med"
+description = "Kontanter som ska finnas i kassalådan vid stängning: ingående växelkassa plus passets insättningar minus uttagen, plus kontantbetalningarna för passets betalda försäljningar, minus kontanterna för försäljningar från stängda pass som återbetalats i det; för ett stängt pass beloppet det stängdes med"
 
 [labels.sv.model.pos_session.field.closing_cash]
 label = "Utgående kassa"
@@ -308,3 +308,47 @@ description = "Momssatsen som ingår i priserna, i baspunkter, hämtad från kas
 [labels.sv.model.pos_order.field.tax_rate_bp]
 label = "Momssats"
 description = "Passets momssats i baspunkter; en rad får den om den inte anger en egen"
+
+[labels.sv.model.pos_session.field.cash_moved]
+label = "Kontanter in och ut"
+description = "Kontanter som lagts i kassalådan minus kontanter som tagits ur den under passet, utöver försäljningarna (valutans minsta enhet); negativt när mer gått ut än in"
+
+[labels.sv.model.pos_cash_movement]
+name = "Kassarörelse"
+plural = "Kassarörelser"
+description = "Kontanter som läggs i eller tas ur kassalådan under ett pass, utöver försäljningar: påfylld växel, pengar till banken eller en utgift som betalas kontant"
+
+[labels.sv.model.pos_cash_movement.guard]
+message = "En kassarörelse kan varken ändras eller tas bort: registrera den omvända rörelsen för att rätta den."
+
+[labels.sv.model.pos_cash_movement.field.session_id]
+label = "Kassapass"
+description = "Passet vars kassalåda kontanterna läggs i eller tas ur; det enda öppna passet om inget anges"
+
+[labels.sv.model.pos_cash_movement.field.currency]
+label = "Valuta"
+description = "Beloppets valutakod enligt ISO 4217, hämtad från kassan"
+
+[labels.sv.model.pos_cash_movement.field.kind]
+label = "Riktning"
+description = "Om kontanterna läggs i kassalådan eller tas ur den: in, ut"
+
+[labels.sv.model.pos_cash_movement.field.kind.options]
+in = "In"
+out = "Ut"
+
+[labels.sv.model.pos_cash_movement.field.amount]
+label = "Belopp"
+description = "Kontanter som flyttades (valutans minsta enhet)"
+
+[labels.sv.model.pos_cash_movement.field.reason]
+label = "Orsak"
+description = "Varför kontanterna lades i eller togs ur, till exempel mer växel eller en insättning på banken"
+
+[labels.sv.model.pos_cash_movement.field.moved_on]
+label = "Datum"
+description = "Dagen då kontanterna flyttades (ÅÅÅÅ-MM-DD)"
+
+[labels.sv.model.pos_cash_movement.field.recorded_by]
+label = "Registrerad av"
+description = "Vem som registrerade rörelsen"

@@ -47,3 +47,20 @@ label = "Sale"
 
 [labels.en.model.pos_order.field.refund_session_id]
 label = "Refunded in session"
+
+[labels.en.model.pos_session.field.cash_moved]
+label = "Cash in and out"
+
+[labels.en.model.pos_cash_movement]
+name = "Cash movement"
+plural = "Cash movements"
+
+[labels.en.model.pos_cash_movement.field.session_id]
+label = "Session"
+
+[labels.en.model.pos_cash_movement.field.kind]
+label = "Direction"
+
+[labels.en.model.pos_cash_movement.field.kind.options]
+in = "Money in"
+out = "Money out"
