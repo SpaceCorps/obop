@@ -367,6 +367,21 @@ describe("the column that names a row behind a number", () => {
     expect(names(fit(orders, 520).cols)).toEqual(["number", "vendor_id", "total", "state"]);
   });
 
+  it("keeps the measured quantity, which the list itself does not add up (U137)", () => {
+    const quantity = f("quantity", "number", { ui: { aggregate: "none" } });
+    const unsummed = model(
+      "inventory_move",
+      moves.fields.map((x) => (x.name === "quantity" ? quantity : x)),
+      { ui: { title: "{reference}", report: { measure: "quantity" } } },
+    );
+    expect(names(fit(unsummed, 520).cols)).toEqual([
+      "reference",
+      "product_id",
+      "quantity",
+      "state",
+    ]);
+  });
+
   it("gets the larger share of the spare room", () => {
     const { cols, widths } = fit(moves, 1400);
     const width = (n: string) => widths[names(cols).indexOf(n)]!;

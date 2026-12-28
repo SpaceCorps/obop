@@ -1456,3 +1456,20 @@ fn label_checks_report_missing_wrong_and_english_entries() {
     std::fs::write(&file, typo).unwrap();
     assert!(modules_check_files(&[&path], false).is_err());
 }
+
+/// The list of stock moves adds no quantities up (goods in, goods out, scrap and drafts are not
+/// one number); the report still sums them (U137).
+#[test]
+fn stock_moves_do_not_add_their_quantities_up() {
+    let inventory = Manifest::parse(&Bundled.fetch("inventory").unwrap()).unwrap();
+    let moves = inventory
+        .model
+        .iter()
+        .find(|m| m.name == "inventory_move")
+        .unwrap();
+    let quantity = moves.field.iter().find(|f| f.name == "quantity").unwrap();
+    let aggregate = quantity.ui.as_ref().and_then(|u| u.aggregate.as_deref());
+    assert_eq!(aggregate, Some("none"));
+    let report = moves.ui.as_ref().and_then(|u| u.report.as_ref());
+    assert_eq!(report.and_then(|r| r.measure.as_deref()), Some("quantity"));
+}

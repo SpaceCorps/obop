@@ -232,16 +232,19 @@ export const droppable = (
 
 /**
  * The columns that stay like the title when the width shrinks: the amounts (`keptMoney`), else the
- * first summed number (`ui.aggregate = "sum"`, a duration, km, a quantity): the number a list is
- * about when it has no amount.
+ * number of `ui.card_sum`, else the first summed number (`ui.aggregate = "sum"`, a duration, km, a
+ * quantity), else the number the report measures: what a list is about when it has no amount.
  */
 export function measureColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta[] {
   const money = keptMoney(model, cols);
   if (money.length) return money;
   const sum = model.ui?.card_sum;
+  const report = model.ui?.report?.measure;
+  const numbers = cols.filter((f) => f.kind === "number" || f.kind === "decimal");
   const measure =
-    cols.find((f) => f.name === sum && (f.kind === "number" || f.kind === "decimal")) ??
-    cols.find((f) => (f.kind === "number" || f.kind === "decimal") && listSummable(f, model));
+    numbers.find((f) => f.name === sum) ??
+    numbers.find((f) => listSummable(f, model)) ??
+    numbers.find((f) => f.name === report);
   return measure ? [measure] : [];
 }
 

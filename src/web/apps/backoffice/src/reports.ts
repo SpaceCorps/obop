@@ -319,7 +319,12 @@ export function measureOptions(
       !isIdLike(f) &&
       !(NOT_A_MEASURE.test(f.name) && !f.ui?.aggregate),
   );
-  const sums = numeric.filter((f) => summable(f, model, configuration));
+  // The report's own measure is offered too where the list does not add it up (the quantity of a
+  // stock move, U137); one that is averaged stays an average.
+  const named = model.ui?.report?.measure;
+  const sums = numeric.filter(
+    (f) => summable(f, model, configuration) || (f.name === named && !averaged(f, configuration)),
+  );
   const avgs = numeric.filter((f) => !sums.includes(f) && averaged(f, configuration));
   return { sums, avgs };
 }
