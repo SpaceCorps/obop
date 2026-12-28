@@ -859,6 +859,15 @@ a.kpi.ov-kpi:hover {
     display: none;
   }
 }
+/* The keyboard shortcuts table on a phone (stack-sm): where a key works is a small label, the keys
+   and what they do follow, so the sentence gets the whole width. */
+@media (max-width: 40rem) {
+  .table.stack-sm.shortcuts-table > tbody > tr > th {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+  }
+}
 
 /* ---------- Customize ---------- */
 .two {

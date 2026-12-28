@@ -1,7 +1,7 @@
 // The Keyboard shortcuts dialog (U114): from the account menu, the palette and the ? key. The ? key
 // is a single character, so it can be turned off (WCAG 2.1.4, docs/spec/ux.md 4.6).
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Dialog, msgx, Switch, t, tx } from "@obop/ui";
+import { Dialog, msgx, Switch, t, Table, tx } from "@obop/ui";
 import { keyLabel, SHORTCUTS } from "./shortcuts.ts";
 import { Kbd } from "./ui.tsx";
 
@@ -62,32 +62,31 @@ function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title={t("Keyboard shortcuts")} size="lg" onClose={onClose}>
       <div className="stack">
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">{t("Where")}</th>
-                <th scope="col">{tx("key", KEYS)}</th>
-                <th scope="col">{t("Does")}</th>
+        {/* Stacked on a phone: three columns there leave the sentence a few words wide. */}
+        <Table stack className="shortcuts-table">
+          <thead>
+            <tr>
+              <th scope="col">{t("Where")}</th>
+              <th scope="col">{tx("key", KEYS)}</th>
+              <th scope="col">{t("Does")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SHORTCUTS.map((s, i) => (
+              <tr key={i}>
+                <th scope="row">{t(s.where)}</th>
+                <td>
+                  <span className="keys">
+                    {s.keys.map((k) => (
+                      <Kbd key={k}>{keyLabel(k)}</Kbd>
+                    ))}
+                  </span>
+                </td>
+                <td className="cell-wide">{t(s.does)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {SHORTCUTS.map((s, i) => (
-                <tr key={i}>
-                  <th scope="row">{t(s.where)}</th>
-                  <td>
-                    <span className="keys">
-                      {s.keys.map((k) => (
-                        <Kbd key={k}>{keyLabel(k)}</Kbd>
-                      ))}
-                    </span>
-                  </td>
-                  <td>{t(s.does)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </Table>
         <Switch
           label={t("Open this list with the ? key")}
           checked={on}
