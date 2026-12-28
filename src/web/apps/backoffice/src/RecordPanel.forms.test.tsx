@@ -472,3 +472,14 @@ it("says it is AI agents that see personal data masked (U160, U204)", async () =
     "Contains personal data. AI agents see it masked.",
   );
 });
+
+it("says it is an AI agent whose action needs a person's approval (U075)", async () => {
+  const gated: ModelMeta = {
+    ...invoice,
+    actions: [{ ...invoice.actions[0]!, needs_approval: true }],
+  };
+  await open(gated, { id: "i1", subject: "Bells", state: "draft" });
+  expect(container.querySelector(".approval-mark")?.getAttribute("aria-label")).toBe(
+    "An AI agent needs a person's approval for this",
+  );
+});

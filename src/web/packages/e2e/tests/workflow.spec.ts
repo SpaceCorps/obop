@@ -79,7 +79,7 @@ test.describe("governed fields in the UI", () => {
     await expect(finish).toHaveClass(/primary/);
     await expect(finish.locator(".approval-mark")).toHaveAttribute(
       "aria-label",
-      "An agent needs a person's approval for this",
+      "An AI agent needs a person's approval for this",
     );
     await finish.click();
     await expect(page.locator(".toast").filter({ hasText: "is now done" })).toBeVisible();

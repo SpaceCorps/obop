@@ -486,7 +486,9 @@ function GovernedValue(p: {
                 disabled: p.busy || !mv.allowed,
                 description:
                   mv.reason ||
-                  (mv.needsApproval ? t("An agent needs a person's approval for this") : undefined),
+                  (mv.needsApproval
+                    ? t("An AI agent needs a person's approval for this")
+                    : undefined),
                 onSelect: () => p.onMove(o),
               };
             })}
