@@ -7,6 +7,7 @@ summary = "Ein Assistent, der mit Ihren eigenen Berechtigungen arbeitet: Er lies
 
 [labels.de.model.ai_session]
 name = "Sitzung"
+plural = "Sitzungen"
 description = "Ein Chat einer Person mit dem Agenten. Nur der Eigentümer sieht ihn: Niemand sonst liest, ändert oder löscht ihn, auch kein Administrator. Beim Löschen werden die Nachrichten und die versiegelte Tabelle seiner Maskierungs-Tokens endgültig gelöscht. list und search nehmen q: Wörter, die der Titel oder eine Nachricht enthält, so wie sie gespeichert sind (der Name einer Person ist dort ein Token)"
 
 [labels.de.model.ai_session.field.title]
@@ -39,6 +40,7 @@ description = "Wann die letzte Nachricht kam"
 
 [labels.de.model.ai_message]
 name = "Nachricht"
+plural = "Nachrichten"
 description = "Eine Nachricht eines Chats: was die Person getippt hat, was der Agent antwortete oder was ein Werkzeug zurückgab. Personenbezogene Daten bleiben als Maskierungs-Tokens gespeichert und werden für den Eigentümer aus dem eigenen Tresor des Chats wieder eingesetzt. Nur der Eigentümer liest sie. Nach Sitzung filtern, nach seq sortieren; die neuesten zuerst: seq absteigend mit Limit, zurück mit before"
 
 [labels.de.model.ai_message.field.session]
@@ -84,6 +86,7 @@ description = "Wann sie geschrieben wurde"
 
 [labels.de.model.ai]
 name = "Agent"
+plural = "Agenten"
 description = "Der Agent der Instanz: mit ihm sprechen, fragen, ob er aktiv ist, und sehen oder festlegen, wie viel er darf (die Autonomiestufe, 0 bis 3). Er nutzt dieselben Befehle wie die Person, mehr nicht"
 
 [labels.de.model.ai.field.session]

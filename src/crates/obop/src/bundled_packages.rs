@@ -1232,6 +1232,34 @@ fn a_filter_of_one_status_is_called_as_the_status() {
     assert_eq!(done, Some("The item is assigned"));
 }
 
+/// Every module's one-line summary and the plural of every model's name are translated (U178),
+/// where the module has a summary and the back office shows the plural.
+#[test]
+fn every_module_summary_and_model_plural_is_translated() {
+    let mut modules = App::new().modules.clone();
+    modules.extend(all_manifests().iter().map(|m| m.to_module().unwrap()));
+    let mut problems = Vec::new();
+    for module in &modules {
+        for lang in LANGS {
+            let t = &module.translations;
+            if !module.meta.summary.is_empty() && !t.summaries.contains_key(lang) {
+                problems.push(format!("{}: {lang}: module.summary", module.id));
+            }
+            for model in &module.models {
+                let plural = t.models.get(model.name);
+                if !plural.is_some_and(|m| m.plurals.contains_key(lang)) {
+                    problems.push(format!("{}: {lang}: {}.plural", module.id, model.name));
+                }
+            }
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "{} missing: {problems:#?}",
+        problems.len()
+    );
+}
+
 /// A title template has no words of its own: no label table translates them, so "Draft" or "on"
 /// would be English in every language (U116, U178). The words of a title come from the fields.
 #[test]

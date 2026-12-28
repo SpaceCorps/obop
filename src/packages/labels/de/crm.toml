@@ -4,6 +4,7 @@ summary = "Leads und Chancen in einer Pipeline vom ersten Kontakt bis zu gewonne
 
 [labels.de.model.lead]
 name = "Lead"
+plural = "Leads"
 description = "Ein potenzielles Geschäft mit einem Kontakt"
 
 [labels.de.model.lead.field.title]

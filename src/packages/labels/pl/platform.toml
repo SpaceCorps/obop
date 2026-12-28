@@ -713,6 +713,7 @@ description = "Nazwa podana przez Microsoft przy ostatnim otwartym logowaniu; pu
 
 [labels.pl.model.sso_provider]
 name = "Logowanie przez Microsoft"
+plural = "Logowania przez Microsoft"
 description = "Dzierżawa Microsoft Entra, przez którą logują się osoby: jedna, wskazana swoim identyfikatorem. Zmieniają ją tylko administratorzy, nigdy agent"
 
 [labels.pl.model.sso_provider.field.tenant]
@@ -805,6 +806,7 @@ description = "Odłącz konto od Google i zakończ jego sesje. Konto bez hasła 
 
 [labels.pl.model.google_sign_in]
 name = "Logowanie przez Google"
+plural = "Logowania przez Google"
 description = "Logowanie przez Google: klient OAuth, przez który logują się osoby połączone z kontem Google. Zmieniają go tylko administratorzy, nigdy agent"
 
 [labels.pl.model.google_sign_in.field.client_id]
@@ -894,6 +896,7 @@ description = "Stosuje listę uprawnień i grupy domyślne do wszystkich kont po
 
 [labels.pl.model.instance_brand]
 name = "Marka instancji"
+plural = "Marki instancji"
 description = "Marka instancji: nazwa, krótki identyfikator, logo oraz tytuł i komunikat w każdym języku. Jeden rekord, z założenia publiczny; zmienia go tylko osoba z platform.admin, nigdy agent"
 
 [labels.pl.model.instance_brand.field.name]
@@ -1010,6 +1013,7 @@ description = "Usuwa markę instancji: kasuje jedyny rekord, więc żadna marka 
 
 [labels.pl.model.import_map]
 name = "Mapa importu"
+plural = "Mapy importu"
 description = "Skąd pochodzi zaimportowany rekord: klucz (system, tabela i identyfikator źródłowy) wiersza, z którego powstał, zapisany przez bulk_create. Polecenie search znajduje rekord po kluczu źródłowym (source_system, source_table, source_id i opcjonalnie model), a get znajduje klucze rekordu (model i id). Widać tylko wpisy rekordów, które wywołujący może czytać"
 
 [labels.pl.model.import_map.field.model]

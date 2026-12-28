@@ -3,6 +3,7 @@
 [labels.es.module]
 name = "Reservas de escenarios"
 description = "Escenarios y reservas de un local: reserva a un artista para un escenario y una hora, con un flujo de estados de solicitada a realizada o cancelada, sin dobles reservas."
+summary = "Reserve un artista en un escenario en fecha y hora, con estados de solicitada a actuada o cancelada."
 
 [labels.es.model.venue_bookings_stage]
 name = "Escenario"

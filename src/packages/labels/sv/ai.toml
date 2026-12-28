@@ -86,6 +86,7 @@ description = "När det skrevs"
 
 [labels.sv.model.ai]
 name = "Agent"
+plural = "Agenter"
 description = "Instansens agent: prata med den, fråga om den är på och se eller ställ in hur mycket den får göra (nivån av självständighet, 0 till 3). Den använder samma kommandon som personen, inget mer"
 
 [labels.sv.model.ai.field.session]

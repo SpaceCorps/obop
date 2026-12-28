@@ -4,6 +4,7 @@ summary = "Die Instanz anpassen: Design, Apps, Module und der Marktplatz."
 
 [labels.de.model.module]
 name = "Modul"
+plural = "Module"
 description = "Ein installiertes Modul: integriert, hochgeladen oder aus dem Marktplatz"
 
 [labels.de.model.module.field.name]
@@ -40,6 +41,7 @@ description = "Ein Modul entfernen; seine Daten bleiben in der Datenbank. Wird a
 
 [labels.de.model.marketplace_listing]
 name = "Marktplatzeintrag"
+plural = "Marktplatzeinträge"
 description = "Ein Modul, das der Marktplatz anbietet"
 
 [labels.de.model.marketplace_listing.field.name]
@@ -76,6 +78,7 @@ description = "Ein Modul anhand seiner ID aus dem Marktplatz installieren, samt 
 
 [labels.de.model.setting]
 name = "Einstellung"
+plural = "Einstellungen"
 description = "Instanzweite Einstellungen als ein JSON-Objekt: Erscheinungsbild, Anordnung im App-Starter, Sicherheitsrichtlinie und weitere. Jede Person liest sie, Administratoren schreiben sie; das Token einer mobilen App kann sie nicht lesen"
 
 [labels.de.model.setting.field.value]
@@ -84,6 +87,7 @@ description = "Die Einstellungen als JSON-Objekt"
 
 [labels.de.model.security_event]
 name = "Sicherheitsereignis"
+plural = "Sicherheitsereignisse"
 description = "Ein Sicherheitsereignis bei der Anmeldung: Einrichtung der Zwei-Faktor-Authentifizierung, Passkeys, Verwendung eines Wiederherstellungscodes, Zurücksetzen oder Sperre. Einträge kommen nur hinzu, sie werden nie geändert"
 
 [labels.de.model.security_event.field.user]
@@ -300,6 +304,7 @@ description = "Was die Installation verhindert (eine Liste)"
 
 [labels.de.model.module_plan]
 name = "Installationsplan"
+plural = "Installationspläne"
 description = "Was die Installation eines Moduls hier bewirken würde: die Schritte der Reihe nach, Hindernisse und Warnungen"
 
 [labels.de.model.module_plan.action.preview]
@@ -428,6 +433,7 @@ description = "Versionshinweise zu dieser Version"
 
 [labels.de.model.instance_update]
 name = "Instanz-Update"
+plural = "Instanz-Updates"
 description = "Die Aktualisierung der Instanz selbst: die laufende und die neueste Kernversion, ob die installierten Module dazu passen, und die Anfrage an die Steuerungsebene, die das Upgrade ausführt"
 
 [labels.de.model.instance_update.field.version]
@@ -545,6 +551,7 @@ description = "Die Steuerungsebene bitten, die Instanz auf die Version vor dem l
 
 [labels.de.model.user_account]
 name = "Benutzerkonto"
+plural = "Benutzerkonten"
 description = "Eine Person, die sich bei dieser Instanz anmelden kann, mit den Berechtigungsgruppen, die sie hat. Nur Administratoren ändern es; ein Agent kann eine Änderung nur vorschlagen"
 
 [labels.de.model.user_account.field.groups]
@@ -613,6 +620,7 @@ description = "Ein deaktiviertes Konto wieder aktivieren. Beim Austritt widerruf
 
 [labels.de.model.device]
 name = "Gerät"
+plural = "Geräte"
 description = "Ein Telefon oder Tablet, auf dem eine mobile App angemeldet ist: angelegt bei der Anmeldung der App, beendet durch Widerruf. Eine Person sieht, benennt und widerruft ihre eigenen Geräte; die Geräteadministratoren sehen und widerrufen alle; die App selbst sieht nur ihr eigenes Gerät und meldet nur dieses ab"
 
 [labels.de.model.device.field.user]
@@ -705,6 +713,7 @@ description = "Der Name, den Microsoft bei der letzten offenen Anmeldung übermi
 
 [labels.de.model.sso_provider]
 name = "Microsoft-Anmeldung"
+plural = "Microsoft-Anmeldungen"
 description = "Der Microsoft-Entra-Mandant, mit dem sich Personen anmelden: ein Mandant, festgelegt durch seine ID. Nur Administratoren ändern ihn, nie ein Agent"
 
 [labels.de.model.sso_provider.field.tenant]
@@ -797,6 +806,7 @@ description = "Ein Konto von Google trennen und seine Sitzungen beenden. Ein Kon
 
 [labels.de.model.google_sign_in]
 name = "Google-Anmeldung"
+plural = "Google-Anmeldungen"
 description = "Mit Google anmelden: der OAuth-Client, mit dem sich Personen anmelden, die mit einem Google-Konto verbunden sind. Nur Administratoren ändern ihn, nie ein Agent"
 
 [labels.de.model.google_sign_in.field.client_id]
@@ -837,6 +847,7 @@ description = "Die Konfiguration der Google-Anmeldung entfernen. Verbindungen bl
 
 [labels.de.model.sso_grant]
 name = "Berechtigungsliste der Microsoft-Anmeldung"
+plural = "Berechtigungslisten der Microsoft-Anmeldung"
 description = "Die Berechtigungsliste der offenen Microsoft-Anmeldung: die Gruppen, die jede Anmeldeadresse erhält. Sie bestimmt die von ihr vergebenen Gruppen der Konten, die die offene Anmeldung verwaltet, sofort und bei jeder Anmeldung; von Hand vergebene Gruppen bleiben unberührt. Nur Administratoren ändern sie; ein Agent kann eine Änderung nur vorschlagen"
 
 [labels.de.model.sso_grant.field.email]
@@ -885,6 +896,7 @@ description = "Die Berechtigungsliste und die Standardgruppen jetzt auf jedes Ko
 
 [labels.de.model.instance_brand]
 name = "Marke der Instanz"
+plural = "Marken der Instanz"
 description = "Das Branding der Instanz: der Name, das Kürzel, das Logo sowie ein Titel und ein Hinweis je Sprache. Ein Datensatz, bewusst öffentlich, nur von einer Person mit platform.admin änderbar und nie von einem Agenten"
 
 [labels.de.model.instance_brand.field.name]
@@ -1001,6 +1013,7 @@ description = "Das Branding der Instanz entfernen: Der eine Datensatz wird gelö
 
 [labels.de.model.import_map]
 name = "Importzuordnung"
+plural = "Importzuordnungen"
 description = "Woher ein importierter Datensatz stammt: der Schlüssel (Quellsystem, Quelltabelle, Quell-ID) der Zeile, aus der er entstand, geschrieben von bulk_create, wenn eine Quelle angegeben ist. `search` findet den Datensatz zu einem Quellschlüssel (source_system, source_table, source_id, optional model), `get` die Schlüssel eines Datensatzes (model und id). Gezeigt wird nur, was der Aufrufer lesen darf"
 
 [labels.de.model.import_map.field.model]
@@ -1033,6 +1046,7 @@ description = "Wer ihn importiert hat"
 
 [labels.de.model.service_account]
 name = "Dienstkonto"
+plural = "Dienstkonten"
 description = "Ein Konto für ein Programm: Es hat Berechtigungsgruppen und Schlüssel mit Ablaufdatum, aber kein Passwort und keine Anmeldung. Nur Administratoren ändern es; ein Agent kann eine Änderung nur vorschlagen"
 
 [labels.de.model.service_account.field.description]
@@ -1117,6 +1131,7 @@ description = "Es endgültig deaktivieren und jeden Schlüssel widerrufen. Angeb
 
 [labels.de.model.service_key]
 name = "Dienstschlüssel"
+plural = "Dienstschlüssel"
 description = "Ein Schlüssel eines Dienstkontos: Er läuft an einem festen Datum ab, höchstens zwei gelten gleichzeitig, und nur ein Hash wird gespeichert. Nur Administratoren ändern ihn; ein Agent kann eine Änderung nur vorschlagen"
 
 [labels.de.model.service_key.field.account]
@@ -1193,6 +1208,7 @@ description = "Einen Schlüssel endgültig widerrufen. Angeben: account und id"
 
 [labels.de.model.plan]
 name = "Genehmigungsanfrage"
+plural = "Genehmigungsanfragen"
 description = "Eine Anfrage eines Agenten, die auf eine Person wartet oder entschieden wurde: wer welchen Befehl für welchen Datensatz vorgeschlagen hat, wann und was daraus wurde. Eine Person sieht die Anfragen, die sie entscheiden könnte, und die ihrer eigenen Agenten; ein Agent sieht nur seine eigenen, mit get"
 
 [labels.de.model.plan.field.seen_version]
@@ -1217,6 +1233,7 @@ description = "Eine wartende Anfrage ablehnen: Nichts wird ausgeführt, und der 
 
 [labels.de.model.route_owner]
 name = "Routenbesitzer"
+plural = "Routenbesitzer"
 description = "Wer eine Route beantwortet, die ein Upstream-Dienst beantworten kann: die Instanz (local) oder der Upstream-Dienst. Ein Wechsel gilt ab der nächsten Anfrage. Nur Betreiber, die routes.operator selbst innehaben, dürfen eine Route umschalten, und nur eine Person"
 
 [labels.de.model.route_owner.field.owner]

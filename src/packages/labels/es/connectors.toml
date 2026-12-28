@@ -5,6 +5,7 @@ summary = "Conecta otros sistemas con base jurídica registrada, listas de campo
 
 [labels.es.model.connector_provider]
 name = "Proveedor de conector"
+plural = "Catálogo"
 description = "Un servicio o protocolo que una conexión puede usar, del catálogo que incluye obop"
 
 [labels.es.model.connector_provider.field.name]
@@ -161,6 +162,7 @@ description = "Texto que se muestra a las personas cuando se les pide consentimi
 
 [labels.es.model.provider_policy]
 name = "Política del proveedor"
+plural = "Políticas de proveedores"
 description = "Lo que un administrador decidió sobre un proveedor: si está activado, para quién, base jurídica, acuerdo y cliente OAuth"
 
 [labels.es.model.provider_policy.field.provider]
@@ -227,6 +229,7 @@ description = "Secreto del cliente OAuth; solo escritura, se guarda cifrado"
 
 [labels.es.model.connection]
 name = "Conexión"
+plural = "Conexiones"
 description = "Un enlace con un sistema externo, con sus credenciales, su lista de campos permitidos, su política y su estado"
 
 [labels.es.model.connection.field.name]
@@ -346,6 +349,7 @@ description = "Obtener el enlace en el que la persona autoriza la conexión con 
 
 [labels.es.model.consent]
 name = "Consentimiento"
+plural = "Consentimientos"
 description = "La base jurídica registrada para una conexión: quién, por qué, qué clases de datos y si se retiró"
 
 [labels.es.model.consent.field.connection]
@@ -426,6 +430,7 @@ description = "Retirar la base: la conexión se revoca y se eliminan sus credenc
 
 [labels.es.model.sync_run]
 name = "Ejecución de sincronización"
+plural = "Ejecuciones de sincronización"
 description = "Una ejecución de una conexión: cuándo, cuántos registros y cómo terminó; nunca los datos"
 
 [labels.es.model.sync_run.field.connection]
@@ -494,6 +499,7 @@ description = "Por qué falló, sin contenido"
 
 [labels.es.model.data_flow_log]
 name = "Registro de flujos de datos"
+plural = "Actividad"
 description = "Registro de cada flujo, al que solo se pueden añadir entradas: cuándo, qué, cuántos, qué campos, cómo se trataron y un hash del contenido; nunca el contenido"
 
 [labels.es.model.data_flow_log.field.connection]
@@ -557,6 +563,7 @@ description = "Por qué se rechazó un flujo o se descartó un registro"
 
 [labels.es.model.processing_register]
 name = "Registro de actividades de tratamiento"
+plural = "Registros de actividades de tratamiento"
 description = "El registro de actividades de tratamiento (artículo 30 del RGPD), generado a partir de las conexiones; se puede exportar como CSV"
 
 [labels.es.model.processing_register.field.connection]
@@ -637,6 +644,7 @@ description = "Exportar el registro como CSV"
 
 [labels.es.model.egress_policy]
 name = "Política de salida de datos"
+plural = "Políticas de salida de datos"
 description = "Interruptores de toda la instancia para los flujos de datos: el interruptor general, solo proveedores de la UE, el requisito de acuerdo y la lista de hosts permitidos"
 
 [labels.es.model.egress_policy.field.flows_enabled]
@@ -682,6 +690,7 @@ description = "Eliminar los registros de flujos y las ejecuciones que han supera
 
 [labels.es.model.privacy_preview]
 name = "Vista previa de privacidad"
+plural = "Vistas previas de privacidad"
 description = "Cómo queda un registro de ejemplo al aplicar la política: el contenido exacto y el tratamiento de cada campo"
 
 [labels.es.model.privacy_preview.field.provider]

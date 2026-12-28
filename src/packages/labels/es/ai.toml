@@ -7,6 +7,7 @@ summary = "Un asistente que trabaja con tus propios permisos: lee, prepara borra
 
 [labels.es.model.ai_session]
 name = "Sesión"
+plural = "Sesiones"
 description = "El chat de una persona con el agente. Solo su propietario lo ve: nadie más lo lee, modifica ni elimina, ni siquiera un administrador. Al eliminarlo se eliminan para siempre sus mensajes y la tabla sellada de sus tokens de enmascaramiento. list y search aceptan q: palabras que aparezcan en el título o en un mensaje"
 
 [labels.es.model.ai_session.field.title]
@@ -39,6 +40,7 @@ description = "Cuándo llegó el último mensaje"
 
 [labels.es.model.ai_message]
 name = "Mensaje"
+plural = "Mensajes"
 description = "Un mensaje de un chat: lo que escribió la persona, lo que respondió el agente o lo que devolvió una herramienta. Los datos personales se guardan como tokens de enmascaramiento y se restituyen al propietario desde la bóveda sellada del chat. Solo lo lee el propietario. Filtra por session y ordena por seq; para los más recientes, ordena por seq descendente con un límite y retrocede con before"
 
 [labels.es.model.ai_message.field.session]
@@ -84,6 +86,7 @@ description = "Cuándo se escribió"
 
 [labels.es.model.ai]
 name = "Agente"
+plural = "Agentes"
 description = "El agente de la instancia: habla con él, pregunta si está activado y consulta o fija cuánto puede hacer (el nivel de autonomía, de 0 a 3). Usa los mismos comandos que la persona, nada más"
 
 [labels.es.model.ai.field.session]

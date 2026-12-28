@@ -230,14 +230,14 @@ fn the_language_fields_follow_the_languages_of_the_record() {
 }
 
 #[test]
-fn the_model_has_58_label_slots_two_for_the_model_two_per_field_and_two_per_action() {
+fn the_model_has_59_label_slots_three_for_the_model_two_per_field_and_two_per_action() {
     let module = admin_module();
     let slots: Vec<_> = obop_registry::template::slots(&module)
         .into_iter()
         .filter(|s| s.model == MODEL)
         .collect();
-    assert_eq!(slots.len(), 2 + 26 * 2 + 2 * 2);
-    assert_eq!(slots.len(), 58);
+    assert_eq!(slots.len(), 3 + 26 * 2 + 2 * 2);
+    assert_eq!(slots.len(), 59);
 }
 
 #[test]

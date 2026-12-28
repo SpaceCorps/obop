@@ -3,6 +3,7 @@
 [labels.pl.module]
 name = "Wydarzenia"
 description = "Wydarzenia dowolnego rodzaju z programem i listą uczestników: utwórz wydarzenie, ułóż jego program z prowadzącymi i salami, prowadź listę uczestników i potwierdzaj ich przybycie przy wejściu. Kategorie i sale dodaje kierownik."
+summary = "Wydarzenia z programem i listą uczestników, od wersji roboczej do zakończenia."
 
 [labels.pl.model.events_category]
 name = "Kategoria"

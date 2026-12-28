@@ -8,7 +8,11 @@ use crate::labels::{Entry, Translations, filter_key};
 pub enum SlotKind {
     ModuleName,
     ModuleDescription,
+    /// The one-line card text of the module (`summary` under the module).
+    ModuleSummary,
     ModelName,
+    /// The name of several records (`plural` under the model, D95).
+    ModelPlural,
     ModelDescription,
     FieldLabel,
     FieldDescription,
@@ -60,6 +64,24 @@ fn capitalise(s: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The plural the back office derives from an English name (`englishPlural` in labels.ts).
+fn english_plural(name: &str) -> String {
+    let lower = name.to_ascii_lowercase();
+    let vowel_y = ["ay", "ey", "iy", "oy", "uy"]
+        .iter()
+        .any(|e| lower.ends_with(e));
+    match lower.strip_suffix('y') {
+        Some(_) if !vowel_y => format!("{}ies", &name[..name.len() - 1]),
+        _ if ["s", "x", "z", "ch", "sh"]
+            .iter()
+            .any(|e| lower.ends_with(e)) =>
+        {
+            format!("{name}es")
+        }
+        _ => format!("{name}s"),
+    }
+}
+
 /// Every translatable text of `module`, in document order.
 pub fn slots(module: &Module) -> Vec<Slot> {
     let mut v = Vec::new();
@@ -76,12 +98,23 @@ pub fn slots(module: &Module) -> Vec<Slot> {
     if !module.description.is_empty() {
         push(SlotKind::ModuleDescription, "", "", "", &module.description);
     }
+    if !module.meta.summary.is_empty() {
+        push(SlotKind::ModuleSummary, "", "", "", &module.meta.summary);
+    }
     for m in &module.models {
         let own = m
             .name
             .strip_prefix(&format!("{}_", module.id))
             .unwrap_or(m.name);
         push(SlotKind::ModelName, m.name, "", "", &humanise(own));
+        // The English plural: the module's own, else derived from its name.
+        let english = module.translations.models.get(m.name);
+        let plural = english.and_then(|t| t.plurals.get("en")).cloned();
+        let plural = plural.unwrap_or_else(|| {
+            let name = english.and_then(|t| t.entry.labels.get("en")).cloned();
+            english_plural(&name.unwrap_or_else(|| humanise(own)))
+        });
+        push(SlotKind::ModelPlural, m.name, "", "", &plural);
         push(SlotKind::ModelDescription, m.name, "", "", m.description);
         if let Some(message) = m.ext.guard.as_ref().and_then(|g| g.message) {
             push(SlotKind::GuardMessage, m.name, "", "", message);
@@ -169,7 +202,9 @@ impl Slot {
         match self.kind {
             SlotKind::ModuleName => pick(&t.module, true),
             SlotKind::ModuleDescription => pick(&t.module, false),
+            SlotKind::ModuleSummary => t.summaries.get(lang),
             SlotKind::ModelName => model.and_then(|m| pick(&m.entry, true)),
+            SlotKind::ModelPlural => model.and_then(|m| m.plurals.get(lang)),
             SlotKind::ModelDescription => model.and_then(|m| pick(&m.entry, false)),
             SlotKind::FieldLabel => field.and_then(|f| pick(&f.entry, true)),
             SlotKind::FieldDescription => field.and_then(|f| pick(&f.entry, false)),
@@ -222,7 +257,9 @@ impl Slot {
         let k = match self.kind {
             SlotKind::ModuleName => "module.name",
             SlotKind::ModuleDescription => "module.description",
+            SlotKind::ModuleSummary => "module.summary",
             SlotKind::ModelName => "name",
+            SlotKind::ModelPlural => "plural",
             SlotKind::ModelDescription => "description",
             SlotKind::FieldLabel => "label",
             SlotKind::FieldDescription => "description",
@@ -295,7 +332,9 @@ pub fn template(module: &Module, lang: &str) -> String {
         let (table, key) = match s.kind {
             SlotKind::ModuleName => (format!("labels.{lang}.module"), "name"),
             SlotKind::ModuleDescription => (format!("labels.{lang}.module"), "description"),
+            SlotKind::ModuleSummary => (format!("labels.{lang}.module"), "summary"),
             SlotKind::ModelName => (format!("labels.{lang}.model.{model}"), "name"),
+            SlotKind::ModelPlural => (format!("labels.{lang}.model.{model}"), "plural"),
             SlotKind::ModelDescription => (format!("labels.{lang}.model.{model}"), "description"),
             SlotKind::FieldLabel => (format!("labels.{lang}.model.{model}.field.{item}"), "label"),
             SlotKind::FieldDescription => (

@@ -3,6 +3,7 @@
 [labels.fi.module]
 name = "Tapahtumat"
 description = "Tapahtumat ohjelmineen ja osallistujaluetteloineen: luo tapahtuma, rakenna ohjelma esittäjineen ja tiloineen, ylläpidä osallistujaluetteloa ja kirjaa ihmiset sisään ovella. Luokat ja tilat ovat tietoja, jotka pääkäyttäjä lisää."
+summary = "Tapahtumat, joilla on ohjelma ja osallistujaluettelo, luonnoksesta valmiiseen."
 
 [labels.fi.model.events_category]
 name = "Luokka"

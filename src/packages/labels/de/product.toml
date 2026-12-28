@@ -4,6 +4,7 @@ summary = "Produkte und Dienstleistungen mit Preisen und Kosten, gemeinsam genut
 
 [labels.de.model.product]
 name = "Produkt"
+plural = "Produkte"
 description = "Eine Ware oder Dienstleistung, die das Unternehmen verkauft"
 
 [labels.de.model.product.field.name]

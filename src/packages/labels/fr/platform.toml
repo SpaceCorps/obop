@@ -806,6 +806,7 @@ description = "Déconnecter un compte de Google et fermer ses sessions. Un compt
 
 [labels.fr.model.google_sign_in]
 name = "Connexion avec Google"
+plural = "Connexions avec Google"
 description = "Se connecter avec Google : le client OAuth avec lequel se connectent les personnes liées à un compte Google. Seuls les administrateurs le modifient, jamais un agent"
 
 [labels.fr.model.google_sign_in.field.client_id]

@@ -4,6 +4,7 @@ summary = "Angebote und Verkaufsaufträge für Ihre Kunden."
 
 [labels.de.model.sale_order]
 name = "Angebot/Auftrag"
+plural = "Angebote und Aufträge"
 description = "Ein Angebot oder bestätigter Auftrag für einen Kunden"
 
 [labels.de.model.sale_order.guard]
@@ -69,6 +70,7 @@ description = "Datum, an dem der Auftrag bestätigt wurde (JJJJ-MM-TT), auf der 
 
 [labels.de.model.sale_order_line]
 name = "Auftragsposition"
+plural = "Auftragspositionen"
 description = "Ein Produkt oder eine Dienstleistung in einem Verkaufsauftrag"
 
 [labels.de.model.sale_order_line.field.order_id]

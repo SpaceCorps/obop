@@ -1,6 +1,6 @@
 [module]
 id = "events"
-version = "0.2.1"
+version = "0.2.2"
 name = "Events"
 description = "Events of any kind with a programme and an attendee list: create an event, build its programme of items with presenters and spaces, keep the attendee list, and check people in at the door. Categories and spaces are data the manager adds."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["events", "scheduling", "attendees"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.2.1: the spaces of a cancelled event are free again: its programme items know that their event is cancelled and no longer hold a space (events cancelled before are freed at the update). 0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
+changelog = "0.2.2: the names of several records and the card text are translated into German, French, Polish, Finnish, Swedish and Spanish where they were missing (machine-drafted). 0.2.1: the spaces of a cancelled event are free again: its programme items know that their event is cancelled and no longer hold a space (events cancelled before are freed at the update). 0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
 home = "events_event"
 
 # ── events_category ──────────────────────────────────────────────────────────

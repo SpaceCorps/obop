@@ -4,6 +4,7 @@ summary = "Contactos y empresas: las personas y organizaciones con las que trata
 
 [labels.es.model.party]
 name = "Tercero"
+plural = "Terceros"
 description = "Una persona u organización con la que trata la empresa"
 
 [labels.es.model.party.field.name]
