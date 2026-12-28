@@ -200,14 +200,14 @@
 .list td.titlecol .rowtitle.path {
   display: flex;
 }
-.rowtitle.path > .parents {
+.list td.titlecol .rowtitle.path > .parents {
   flex: 0 1 auto;
   min-inline-size: 1.25rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
 }
-.rowtitle.path > .sep {
+.list td.titlecol .rowtitle.path > .sep {
   flex: none;
   white-space: pre;
 }
