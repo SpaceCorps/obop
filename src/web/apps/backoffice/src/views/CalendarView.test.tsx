@@ -367,3 +367,36 @@ describe("a drag in the week (U187)", () => {
     expect(updates[1]).toEqual({ day: "2026-12-23", start_minute: 540, end_minute: 600 });
   });
 });
+
+describe("the week list on a phone", () => {
+  const scrolled: (string | null)[] = [];
+  beforeEach(() => {
+    scrolled.length = 0;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    // jsdom has no layout and so no scrolling of its own.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-day"));
+    };
+  });
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("is brought to today, once", async () => {
+    vi.setSystemTime(new Date("2026-12-24T12:00:00Z"));
+    await mount(show, []);
+    await mount(show, [{ id: "n", name: "Club night", starts: "2026-12-22T23:00:00Z" }]);
+    expect(scrolled).toEqual(["2026-12-24"]);
+  });
+
+  it("stays at the top on the first day of the week", async () => {
+    vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+    await mount(show, []);
+    expect(container.querySelector(".weeklist li.today")).not.toBeNull();
+    expect(scrolled).toEqual([]);
+  });
+});

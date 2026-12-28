@@ -1427,6 +1427,23 @@ fn an_appointment_is_not_held_or_missed_before_its_day() {
     );
 }
 
+// ---- appointments and venue bookings: the lists open on what is still to come (U185) -----------
+
+#[test]
+fn the_booking_lists_open_on_what_is_still_to_come() {
+    let app = app_with(&["appointments", "venue_bookings"]);
+    let meta = app.dispatcher.meta(Surface::Rest, &admin());
+    for name in ["appointments_appointment", "venue_bookings_booking"] {
+        let filter = meta
+            .iter()
+            .flat_map(|m| &m.models)
+            .find(|m| m.name == name)
+            .and_then(|m| m.ui.as_ref())
+            .and_then(|ui| ui.default_filter.as_deref());
+        assert_eq!(filter, Some("Coming up"), "{name}");
+    }
+}
+
 // ---- point of sale: settings nothing reads are not offered (U012) ------------------------------
 
 #[test]

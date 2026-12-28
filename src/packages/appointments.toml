@@ -74,6 +74,7 @@ write_group = "appointments.user"
   quick_create = ["title", "resource_id", "attendee_name"]
   order = "day asc, start_minute asc"
   default_view = "calendar"
+  default_filter = "Coming up"
   menu = "main"
   menu_order = 1
   calendar = { start = "day", color = "resource_id" }

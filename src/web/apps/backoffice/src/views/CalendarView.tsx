@@ -261,6 +261,18 @@ export function CalendarView(p: ViewProps) {
     box.current?.querySelector(`[data-day="${jump}"]`)?.scrollIntoView?.({ block: "nearest" });
     setJump("");
   }, [jump, mode]);
+  // A phone lists a week from its first day, so today can be far below. Once the records of the
+  // week that holds today are there, the list is brought to today, once for each week shown.
+  const week = phone && mode === "week" ? isoDays[0]! : "";
+  const arrived = !p.server || visible.loaded;
+  const settled = useRef("");
+  useEffect(() => {
+    if (!week || !arrived || settled.current === week) return;
+    settled.current = week;
+    // A tapped day is brought into view instead, and the first day is at the top already.
+    if (jump || week === today) return;
+    box.current?.querySelector(`[data-day="${today}"]`)?.scrollIntoView?.({ block: "start" });
+  }, [week, arrived, jump, today]);
   const canMove = p.canUpdate && movable(spec);
   // A drag writes these fields; a frozen record that keeps any of them is not dragged (U187).
   const dragged = [spec.start, spec.startMinute, spec.endMinute, spec.duration].flatMap((f) =>

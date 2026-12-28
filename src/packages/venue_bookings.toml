@@ -55,6 +55,7 @@ write_group = "venue_bookings.booker"
   quick_create = ["stage_id", "day", "start_minute", "performer_name"]
   order = "day asc, start_minute asc"
   default_view = "calendar"
+  default_filter = "Coming up"
   menu = "main"
   menu_order = 1
   calendar = { start = "day", color = "stage_id" }

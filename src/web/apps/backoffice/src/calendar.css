@@ -564,6 +564,8 @@
   }
   /* A day with several events keeps its name beside the first one, not in the middle. */
   .weeklist li {
+    /* Under the top bar when the page scrolls to today. */
+    scroll-margin-block-start: 4.5rem;
     align-items: flex-start;
     gap: var(--space-2);
     padding-block: var(--space-2);

@@ -96,6 +96,9 @@ function storedView(model: string): string {
   }
 }
 
+/** The views of a span of days: a filter on what is still to come would leave past days empty. */
+const showsPastDays = (view: string) => view === "calendar" || view === "grid";
+
 /** The signed-in user name (App keeps it in the session), for "Mine" and `$user` defaults. */
 function signedInUser(): string {
   try {
@@ -286,10 +289,22 @@ export function ModelPage({
     [live, put, route.page],
   );
 
+  // The package's default filter (`ui.default_filter`) as the address writes it, or "".
+  const presetState = () => {
+    const preset = defaultFilter(model, fields, { user, today: today() });
+    return preset ? encodeState({ ...decodeState(""), facets: preset }) : "";
+  };
+  const applyPreset = () => {
+    const st = showsPastDays(view) ? "" : presetState();
+    // The field a link names (`&field=`, Q19) stays, so the record it opens still focuses it.
+    if (st) put({ st, field: route.field }, true);
+  };
+
   // A favorite marked default applies when the model opens without any search of its own; else the
   // package's default filter (`ui.default_filter`), which the person removes like any other. It
   // applies again whenever the address loses its search from outside (the sidebar entry of the
-  // model, a link), not when the person cleared the search on this page (`chose`).
+  // model, a link), not when the person cleared the search on this page (`chose`). A calendar or a
+  // week grid shows past days too, so the package's filter is left out there.
   useEffect(() => {
     if (route.st) {
       chose.current = false;
@@ -301,12 +316,14 @@ export function ModelPage({
       put({ st: encodeState(fav.state), view: fav.view }, true);
       return;
     }
-    const preset = defaultFilter(model, fields, { user, today: today() });
-    // The field a link names (`&field=`, Q19) stays, so the record it opens still focuses it.
-    if (preset)
-      put({ st: encodeState({ ...decodeState(""), facets: preset }), field: route.field }, true);
+    applyPreset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.st]);
+  // Back from such a view, by the switcher or a link, the filter that was left out applies.
+  useEffect(() => {
+    if (!route.st && !chose.current) applyPreset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   const setView = (v: string) => {
     try {
@@ -314,7 +331,15 @@ export function ModelPage({
     } catch {
       /* ignore */
     }
-    put({ view: v, page: "" });
+    // The package's filter, left as it was, does not follow into a view of past days.
+    const untouched =
+      showsPastDays(v) &&
+      !!route.st &&
+      route.st === presetState() &&
+      !loadFavorites(model.name).some((f) => f.isDefault);
+    put({ view: v, page: "", ...(untouched ? { st: "" } : {}) });
+    // So that it comes back with the list.
+    if (untouched) chose.current = false;
   };
 
   const rows = store.rows;
