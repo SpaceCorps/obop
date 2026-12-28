@@ -246,6 +246,14 @@ function onHashChange() {
     // Put the old address back until the person decides.
     void Promise.all([putBack(), askAll(questions)]).then(([, leave]) => {
       if (!leave) return;
+      // The browser has that address already: no `hashchange` follows, so show the page from here.
+      if (location.hash === target) {
+        void goOn(target, key).then(() => {
+          skip = false;
+          show(target);
+        });
+        return;
+      }
       skip = true;
       void goOn(target, key);
     });
