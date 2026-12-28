@@ -122,10 +122,10 @@ pub(crate) fn fill_in(cx: &FillCtx<'_>, def: &ModelDef, f: &mut Fields) -> R<()>
                 continue;
             }
             let owner = def.access.as_ref().and_then(|a| a.own) == Some(fd.name);
-            if let Some(v) = copied(cx, def, via, &p.field, f, owner, Some(fd))? {
-                if fd.required || h.readonly || !no_address(fd, &v) {
-                    f.insert(fd.name.to_string(), v);
-                }
+            if let Some(v) = copied(cx, def, via, &p.field, f, owner, Some(fd))?
+                && (fd.required || h.readonly || !no_address(fd, &v))
+            {
+                f.insert(fd.name.to_string(), v);
             }
         }
     }
