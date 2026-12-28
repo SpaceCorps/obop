@@ -70,27 +70,46 @@ export function appsIndexMirror(m: Messages, prefix: string, apps: App[], locale
 export function pricingMirror(m: Messages): string {
   const p = m.pricing;
   const period = p.plans[1]!.period;
-  const out = [p.lead, "", `*${p.plannedBadge}*`, "", `## ${p.serverTitle}`, "", p.guidance, ""];
-  servers(p).forEach((s, i) =>
-    out.push(
-      `- **${s.name}**${i === recommended ? " (" + p.recommended + ")" : ""} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.tokens} ${p.tokens} · ${s.price}${period}`,
-    ),
-  );
-  out.push("", p.note, "", `## ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
-  for (const a of additions)
-    out.push(`- ${a.tokens ? "+" + a.tokens + " " + p.tokens : p.included} · $${a.usd}${period}`);
-  out.push(
-    "",
-    `## ${p.enterprise}`,
-    "",
-    p.custom,
-    `[${m.footer.groups.flatMap((g) => g.links).find((l) => l.href === "/contact/")!.label}](/contact/)`,
+  const out = [
+    p.lead,
     "",
     `## ${p.selfHostTitle} · ${p.plans[0]!.price}`,
     "",
     p.selfHostBody,
     "",
     `[${p.cta}](/docs/getting-started/)`,
+    "",
+
+    `### ${p.ownAI}`,
+    "",
+    p.ownBody,
+    "",
+    `[${p.ownGuide}](/docs/assistant/)`,
+    "",
+    `## ${p.hosted}`,
+    "",
+    `*${p.plannedBadge}*`,
+    "",
+    p.hostedLead,
+    "",
+    `### ${p.serverTitle}`,
+    "",
+    p.guidance,
+    "",
+  ];
+  servers(p).forEach((s, i) =>
+    out.push(
+      `- **${s.name}**${i === recommended ? " (" + p.recommended + ")" : ""} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.tokens} ${p.tokens} · ${s.price}${period}`,
+    ),
+  );
+  out.push("", p.note, "", `### ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
+  for (const a of additions) out.push(`- +${a.tokens} ${p.tokens} · $${a.usd}${period}`);
+  out.push(
+    "",
+    `## ${p.enterprise}`,
+    "",
+    p.custom,
+    `[${m.footer.groups.flatMap((g) => g.links).find((l) => l.href === "/contact/")!.label}](/contact/)`,
     "",
     `## ${p.faqTitle}`,
     "",

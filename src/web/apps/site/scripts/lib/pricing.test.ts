@@ -10,7 +10,6 @@ describe("monthly estimates", () => {
     expect(choices.map((s) => s.tokens)).toEqual([5, 10, 20, 30, 60, 150]);
     expect(choices[recommended]?.name).toBe("Team");
     expect(additions.map((a) => [a.usd, a.tokens])).toEqual([
-      [0, 0],
       [20, 20],
       [50, 50],
       [200, 200],
@@ -30,9 +29,17 @@ describe("monthly estimates", () => {
         p.custom,
         p.plannedBadge,
         p.selfHostTitle,
+        p.ownAI,
+        p.ownBody,
+        p.ownGuide,
+        p.hosted,
         p.note,
       ])
         expect(md).toContain(text);
+      expect(md.indexOf(p.selfHostTitle)).toBeLessThan(md.indexOf(p.hosted));
+      expect(md.indexOf(p.ownAI)).toBeLessThan(md.indexOf(p.hosted));
+      expect(md).not.toContain("$0");
+      expect(md).toContain("/docs/assistant/");
       expect(md.indexOf(p.plannedBadge)).toBeLessThan(md.indexOf(prices[0]!.price));
       for (const s of prices) {
         expect(md).toContain(s.tokens + " " + p.tokens + " · " + s.price + p.plans[1]!.period);

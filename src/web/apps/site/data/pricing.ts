@@ -12,7 +12,6 @@ const sizes = [
 ];
 export const recommended = 1;
 export const additions = [
-  { usd: 0, tokens: 0 },
   { usd: 20, tokens: 20 },
   { usd: 50, tokens: 50 },
   { usd: 200, tokens: 200 },

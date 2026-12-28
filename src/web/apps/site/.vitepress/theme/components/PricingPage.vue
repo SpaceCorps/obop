@@ -15,15 +15,29 @@ const selected = computed(() => choices.value[recommended]!);
 
 <template>
   <div class="wrap page pricing">
-    <PageHeader
-      ><p class="pricing-status">
-        <span class="pill warn">{{ p.plannedBadge }}</span>
-      </p></PageHeader
-    >
+    <PageHeader />
+    <section class="own" aria-labelledby="own-title">
+      <div>
+        <h2 id="own-title">{{ p.selfHostTitle }} · {{ p.plans[0]!.price }}</h2>
+        <p>{{ p.selfHostBody }}</p>
+        <a class="btn primary large" :href="href('/docs/getting-started/')">{{ p.cta }}</a>
+      </div>
+      <div>
+        <h3>{{ p.ownAI }}</h3>
+        <p>{{ p.ownBody }}</p>
+        <a :href="href('/docs/assistant/')">{{ p.ownGuide }} →</a>
+      </div>
+    </section>
+    <div class="hosted">
+      <h2>
+        {{ p.hosted }} <span class="pricing-status pill warn">{{ p.plannedBadge }}</span>
+      </h2>
+      <p>{{ p.hostedLead }}</p>
+    </div>
     <div class="builder">
       <div class="options">
         <section aria-labelledby="server-title">
-          <h2 id="server-title"><span class="step">1</span>{{ p.serverTitle }}</h2>
+          <h3 id="server-title"><span class="step">1</span>{{ p.serverTitle }}</h3>
           <p>{{ p.guidance }}</p>
           <div class="servers" role="radiogroup" aria-labelledby="server-title">
             <div aria-hidden="true" class="row heading">
@@ -63,34 +77,28 @@ const selected = computed(() => choices.value[recommended]!);
           <p class="fine">{{ p.note }}</p>
         </section>
         <section class="addons" aria-labelledby="tokens-title">
-          <h2 id="tokens-title">
+          <h3 id="tokens-title">
             <span class="step">2</span>{{ p.aiTitle }}
             <span class="optional">{{ p.optional }}</span>
-          </h2>
+          </h3>
           <p>{{ p.aiLead }}</p>
-          <div class="packs" role="radiogroup" aria-labelledby="tokens-title">
-            <label
-              v-for="(a, i) in additions"
+          <div class="packs" role="group" aria-labelledby="tokens-title">
+            <button
+              type="button"
+              disabled
+              v-for="a in additions"
               :key="a.usd"
               class="choice pack"
-              :class="{ selected: i === 0 }"
+              aria-pressed="false"
+              :data-usd="a.usd"
+              :data-tokens="a.tokens"
             >
-              <input
-                disabled
-                type="radio"
-                name="extra"
-                :value="i"
-                :checked="i === 0"
-                :data-usd="a.usd"
-                :data-tokens="a.tokens"
-              />
-              <strong v-if="a.tokens">+{{ a.tokens }}</strong
-              ><span v-else>{{ p.included }}</span>
-              <span v-if="a.tokens">{{ p.tokens }}</span>
+              <strong>+{{ a.tokens }}</strong>
+              <span>{{ p.tokens }}</span>
               <b
                 >${{ a.usd }}<span>{{ p.plans[1]!.period }}</span></b
               >
-            </label>
+            </button>
           </div>
         </section>
       </div>
@@ -113,7 +121,7 @@ const selected = computed(() => choices.value[recommended]!);
               <span>{{ p.tokens }}</span
               ><strong class="base-tokens">{{ selected.tokens }}</strong>
             </div>
-            <div class="line">
+            <div class="line addon-cost" hidden>
               <span>{{ p.extra }}<span class="extra-cost"></span></span
               ><strong class="extra-tokens">+0</strong>
             </div>
@@ -131,13 +139,6 @@ const selected = computed(() => choices.value[recommended]!);
         </div>
       </aside>
     </div>
-    <section class="own">
-      <div>
-        <h2>{{ p.selfHostTitle }} · {{ p.plans[0]!.price }}</h2>
-        <p>{{ p.selfHostBody }}</p>
-      </div>
-      <a class="btn primary large" :href="href('/docs/getting-started/')">{{ p.cta }}</a>
-    </section>
     <section class="questions">
       <h2>{{ p.faqTitle }}</h2>
       <div class="faq">
@@ -153,8 +154,23 @@ const selected = computed(() => choices.value[recommended]!);
 .pricing {
   max-inline-size: 78rem;
 }
-.pricing-status {
-  margin-block: 1rem 0;
+.hosted h2 {
+  flex-wrap: wrap;
+  letter-spacing: var(--tracking-snug);
+}
+.hosted p {
+  margin-block: 0.5rem 1.65rem;
+  color: var(--text-muted);
+}
+.options h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  font-size: var(--text-xl);
+}
+.line[hidden] {
+  display: none;
 }
 .builder {
   display: grid;
@@ -290,10 +306,14 @@ input:focus-visible {
 }
 .packs {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.6rem;
 }
 .pack {
+  color: var(--text);
+  background: var(--surface);
+  text-align: start;
+  font-family: inherit;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   padding: 0.95rem 0.8rem;
@@ -312,10 +332,23 @@ input:focus-visible {
   margin-block-start: auto;
   padding-block-start: 0.45rem;
 }
-.pack input {
-  margin-block-end: 0.4rem;
+.pack:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
 }
-.pack.selected {
+.pack:enabled:hover {
+  border-color: var(--accent-fill);
+}
+.pack[aria-pressed="true"]::after {
+  content: "\2713";
+  position: absolute;
+  inset-block-start: 0.7rem;
+  inset-inline-end: 0.8rem;
+  font-weight: 650;
+}
+.pack[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   border-color: var(--accent-fill);
   box-shadow: 0 0 0 1px var(--accent-fill);
 }
@@ -340,8 +373,7 @@ h3 {
 .total {
   color: var(--accent-ink);
 }
-.line,
-.own {
+.line {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -388,15 +420,45 @@ h3 {
   margin-block-end: 0;
 }
 .own {
-  margin-block: 2.6rem;
-  padding: 1.6rem;
-  background: var(--surface-2);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  margin-block: 0 2.4rem;
+  padding: 1.55rem 1.7rem;
+  background: linear-gradient(115deg, var(--surface), var(--accent-soft));
 }
 .own p {
-  max-inline-size: 47rem;
+  margin-block: 0.55rem 0.95rem;
+  line-height: 1.5;
+}
+.own h3 {
+  font-size: var(--text-xl);
+}
+.own div + div {
+  border-inline-start: 1px solid var(--border-strong);
+  padding-inline-start: 2rem;
+}
+.own a:not(.btn) {
+  color: var(--accent-ink);
+  font-weight: 550;
+}
+@media (max-width: 48rem) {
+  .own {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.2rem;
+  }
+  .own div + div {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border-strong);
+    padding-inline-start: 0;
+    padding-block-start: 1.2rem;
+  }
 }
 .own a {
   flex: none;
+}
+.questions {
+  margin-block-start: 2.6rem;
 }
 .questions h2 {
   margin-block-end: 1.25rem;
@@ -413,9 +475,6 @@ h3 {
   }
   .estimate {
     max-inline-size: none;
-  }
-  .own {
-    flex-wrap: wrap;
   }
 }
 @media (max-width: 48rem) {
@@ -450,18 +509,6 @@ h3 {
   }
   .packs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .pack:first-child {
-    grid-column: 1/-1;
-    flex-direction: row;
-    align-items: center;
-  }
-  .pack:first-child input {
-    margin: 0 0.45rem 0 0;
-  }
-  .pack:first-child b {
-    margin: 0 0 0 auto;
-    padding: 0;
   }
   h2 {
     flex-wrap: wrap;
@@ -508,7 +555,6 @@ h3 {
   .row > span:nth-child(3) {
     text-align: start;
   }
-  .pack:first-child,
   .line {
     flex-wrap: wrap;
   }

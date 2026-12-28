@@ -267,8 +267,15 @@ export const sv: Messages = {
   pricing: {
     title: "Priser",
     description:
+      "Kör obop gratis på din egen server eller jämför våra planerade alternativ för drift.",
+    lead: "Kör obop gratis på din egen server eller jämför våra planerade alternativ för drift.",
+    ownAI: "Använd din egen AI",
+    ownBody:
+      "Använd din egen API-nyckel med en ändpunkt eller proxy som stöder Anthropic Messages. För en OpenAI-kompatibel ändpunkt använder du en proxy som översätter anropen. Du behöver inget tokenabonnemang hos obop.",
+    ownGuide: "Konfigurera din AI-anslutning",
+    hosted: "Drift hos oss",
+    hostedLead:
       "Börja med en server för teamet. Varje server har AI-token som fylls på varje månad. Lägg till fler vid behov.",
-    lead: "Börja med en server för teamet. Varje server har AI-token som fylls på varje månad. Lägg till fler vid behov.",
     serverTitle: "Välj server",
     guidance:
       "Vi rekommenderar Team för dagligt bruk. Starter passar vid lättare användning och större servrar vid högre belastning.",
@@ -279,7 +286,6 @@ export const sv: Messages = {
     aiTitle: "Lägg till AI-token",
     optional: "Valfritt",
     aiLead: "Välj ett månadsabonnemang för fler token utan att byta server.",
-    included: "Bara de som ingår",
     estimate: "Beräknad månadskostnad",
     extra: "Extra token",
     total: "AI-token totalt",

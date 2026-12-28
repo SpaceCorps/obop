@@ -135,7 +135,11 @@ export interface Messages {
     aiTitle: string;
     optional: string;
     aiLead: string;
-    included: string;
+    ownAI: string;
+    ownBody: string;
+    ownGuide: string;
+    hosted: string;
+    hostedLead: string;
     estimate: string;
     extra: string;
     total: string;

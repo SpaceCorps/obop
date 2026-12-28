@@ -268,8 +268,15 @@ export const fi: Messages = {
   pricing: {
     title: "Hinnoittelu",
     description:
+      "Käytä obopia maksutta omalla palvelimellasi tai vertaile suunnittelemiamme hosting-vaihtoehtoja.",
+    lead: "Käytä obopia maksutta omalla palvelimellasi tai vertaile suunnittelemiamme hosting-vaihtoehtoja.",
+    ownAI: "Käytä omaa tekoälyä",
+    ownBody:
+      "Käytä omaa API-avaintasi Anthropic Messages -rajapintaa tukevan päätepisteen tai välityspalvelimen kanssa. OpenAI-yhteensopivaa päätepistettä varten tarvitset pyynnöt muuntavan välityspalvelimen. Et tarvitse obopin tokenitilausta.",
+    ownGuide: "Määritä tekoäly-yhteys",
+    hosted: "Ylläpidetty palvelin",
+    hostedLead:
       "Aloita yhdellä tiimisi palvelimella. Jokaiseen palvelimeen sisältyy kuukausittain tekoälytokeneita. Lisää niitä tarpeen mukaan.",
-    lead: "Aloita yhdellä tiimisi palvelimella. Jokaiseen palvelimeen sisältyy kuukausittain tekoälytokeneita. Lisää niitä tarpeen mukaan.",
     serverTitle: "Valitse palvelin",
     guidance:
       "Suosittelemme Teamia päivittäiseen käyttöön. Starter sopii kevyeen käyttöön ja suuremmat palvelimet raskaampaan työhön.",
@@ -280,7 +287,6 @@ export const fi: Messages = {
     aiTitle: "Lisää AI-tokeneita",
     optional: "Valinnainen",
     aiLead: "Saat lisää tokeneita kuukausitilauksella vaihtamatta palvelinta.",
-    included: "Vain mukana tulevat",
     estimate: "Kuukausiarvio",
     extra: "Lisätokenit",
     total: "AI-tokenit yhteensä",

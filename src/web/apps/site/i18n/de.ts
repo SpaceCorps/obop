@@ -270,8 +270,15 @@ export const de: Messages = {
   pricing: {
     title: "Preise",
     description:
+      "Betreibe obop kostenlos auf deinem eigenen Server oder vergleiche die geplanten Hosting-Angebote.",
+    lead: "Betreibe obop kostenlos auf deinem eigenen Server oder vergleiche die geplanten Hosting-Angebote.",
+    ownAI: "Eigene KI nutzen",
+    ownBody:
+      "Nutze deinen API-Schlüssel mit einem Endpunkt oder Proxy, der Anthropic Messages unterstützt. Für einen OpenAI-kompatiblen Endpunkt brauchst du einen Proxy, der diese Anfragen übersetzt. Ein Token-Abo bei obop ist dafür nicht nötig.",
+    ownGuide: "KI-Verbindung einrichten",
+    hosted: "Verwaltetes Hosting",
+    hostedLead:
       "Startet mit einem Server für euer Team. Jeder Server enthält monatliche KI-Token. Bei Bedarf könnt ihr weitere dazubuchen.",
-    lead: "Startet mit einem Server für euer Team. Jeder Server enthält monatliche KI-Token. Bei Bedarf könnt ihr weitere dazubuchen.",
     serverTitle: "Server auswählen",
     guidance:
       "Für den Alltag empfehlen wir Team. Für gelegentliche Nutzung reicht Starter, für höhere Last gibt es größere Server.",
@@ -282,7 +289,6 @@ export const de: Messages = {
     aiTitle: "KI-Token hinzufügen",
     optional: "Optional",
     aiLead: "Bucht zusätzliche Token im Monatsabo, ohne den Server zu wechseln.",
-    included: "Nur inklusive Token",
     estimate: "Monatliche Kosten",
     extra: "Zusätzliche Token",
     total: "KI-Token gesamt",

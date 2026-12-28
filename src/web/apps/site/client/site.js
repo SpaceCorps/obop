@@ -268,9 +268,14 @@
   const pricing = doc.querySelector(".pricing .builder");
   if (pricing) {
     const radios = pricing.querySelectorAll("input[type=radio]");
+    const packs = pricing.querySelectorAll(".pack");
     const updateEstimate = () => {
       const server = pricing.querySelector("[name=server]:checked").dataset;
-      const extra = pricing.querySelector("[name=extra]:checked").dataset;
+      const extra = pricing.querySelector('.pack[aria-pressed="true"]')?.dataset ?? {
+        usd: 0,
+        tokens: 0,
+      };
+      pricing.querySelector(".addon-cost").hidden = !Number(extra.tokens);
       for (const radio of radios)
         radio.closest("label").classList.toggle("selected", radio.checked);
       const put = (selector, value) => {
@@ -287,6 +292,15 @@
       put(".total strong:last-child", Number(server.tokens) + Number(extra.tokens));
     };
     for (const radio of radios) radio.disabled = false;
+    for (const pack of packs) {
+      pack.disabled = false;
+      pack.addEventListener("click", () => {
+        const select = pack.getAttribute("aria-pressed") !== "true";
+        for (const other of packs)
+          other.setAttribute("aria-pressed", String(select && other === pack));
+        updateEstimate();
+      });
+    }
     pricing.addEventListener("change", updateEstimate);
     window.addEventListener("pageshow", updateEstimate);
     updateEstimate();

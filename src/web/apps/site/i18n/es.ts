@@ -270,8 +270,15 @@ export const es: Messages = {
   pricing: {
     title: "Precios",
     description:
+      "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
+    lead: "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
+    ownAI: "Usa tu propia IA",
+    ownBody:
+      "Usa tu propia clave de API con un endpoint o proxy compatible con Anthropic Messages. Para un endpoint compatible con OpenAI, usa un proxy que traduzca esas solicitudes. No necesitas una suscripción de tokens de obop.",
+    ownGuide: "Configurar la conexión de IA",
+    hosted: "Alojamiento gestionado",
+    hostedLead:
       "Empieza con un servidor para tu equipo. Todos incluyen tokens de IA cada mes. Añade más cuando los necesites.",
-    lead: "Empieza con un servidor para tu equipo. Todos incluyen tokens de IA cada mes. Añade más cuando los necesites.",
     serverTitle: "Elige tu servidor",
     guidance:
       "Recomendamos Team para el día a día. Starter sirve para un uso ligero y los servidores más grandes para cargas intensivas.",
@@ -282,7 +289,6 @@ export const es: Messages = {
     aiTitle: "Añade tokens de IA",
     optional: "Opcional",
     aiLead: "Elige una suscripción mensual para obtener más tokens sin cambiar de servidor.",
-    included: "Solo los incluidos",
     estimate: "Estimación mensual",
     extra: "Tokens extra",
     total: "Total de tokens de IA",

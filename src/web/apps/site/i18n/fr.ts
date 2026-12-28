@@ -267,8 +267,15 @@ export const fr: Messages = {
   pricing: {
     title: "Tarifs",
     description:
+      "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",
+    lead: "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",
+    ownAI: "Utilisez votre propre IA",
+    ownBody:
+      "Utilisez votre clé API avec un point de terminaison ou un proxy compatible avec Anthropic Messages. Pour un point de terminaison compatible avec OpenAI, utilisez un proxy qui traduit ces requêtes. Aucun abonnement aux jetons obop n’est nécessaire.",
+    ownGuide: "Configurer votre connexion IA",
+    hosted: "Hébergement géré",
+    hostedLead:
       "Commencez avec un serveur pour votre équipe. Chaque serveur inclut des jetons IA mensuels. Ajoutez-en selon vos besoins.",
-    lead: "Commencez avec un serveur pour votre équipe. Chaque serveur inclut des jetons IA mensuels. Ajoutez-en selon vos besoins.",
     serverTitle: "Choisissez votre serveur",
     guidance:
       "Nous recommandons Team pour le quotidien. Starter convient à un usage léger. Pour les charges plus lourdes, choisissez un serveur plus puissant.",
@@ -279,7 +286,6 @@ export const fr: Messages = {
     aiTitle: "Ajoutez des jetons IA",
     optional: "Facultatif",
     aiLead: "Un abonnement mensuel vous permet d’ajouter des jetons sans changer de serveur.",
-    included: "Jetons inclus seuls",
     estimate: "Estimation mensuelle",
     extra: "Jetons en plus",
     total: "Total de jetons IA",

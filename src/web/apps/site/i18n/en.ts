@@ -261,9 +261,15 @@ export const en: Messages = {
   },
   pricing: {
     title: "Pricing",
-    description:
+    description: "Run obop for free on your own server or compare our planned hosting options.",
+    lead: "Run obop for free on your own server or compare our planned hosting options.",
+    ownAI: "Bring your own AI",
+    ownBody:
+      "Use your own API key with an endpoint or proxy that supports Anthropic Messages. For an OpenAI-compatible endpoint, use a proxy that translates those requests. You don’t need an obop token subscription.",
+    ownGuide: "Set up your AI connection",
+    hosted: "Managed hosting",
+    hostedLead:
       "One server for your team, with no per-user fees. Each server includes monthly AI tokens. Add more if you need them.",
-    lead: "One server for your team, with no per-user fees. Each server includes monthly AI tokens. Add more if you need them.",
     serverTitle: "Choose your server",
     guidance:
       "Start with Team for everyday work. Choose Starter for light use or scale up for heavier workloads.",
@@ -274,7 +280,6 @@ export const en: Messages = {
     aiTitle: "Add AI tokens",
     optional: "Optional",
     aiLead: "Choose a monthly subscription for extra tokens without changing your server.",
-    included: "Included only",
     estimate: "Monthly estimate",
     extra: "Extra tokens",
     total: "Total AI tokens",
