@@ -21,6 +21,8 @@
 .access-chips {
   display: flex;
   flex-wrap: wrap;
+  /* A line holding a button does not stretch the chips beside it. */
+  align-items: center;
   gap: 0.25rem;
 }
 .access-chips .chip {
@@ -39,11 +41,17 @@
   color: var(--text);
 }
 /* A touch screen of any width: the chip is a button a finger must hit (44 px), also on a tablet
-   where the table keeps its columns. */
-@media (pointer: coarse) {
+   where the table keeps its columns. It looks as high as the chips beside it; its hit area reaches
+   above and below. */
+@media (pointer: coarse), (max-width: 40rem) {
   .access-more-chip {
-    min-block-size: 2.75rem;
+    position: relative;
     padding-inline: 0.75rem;
+  }
+  .access-more-chip::after {
+    content: "";
+    position: absolute;
+    inset: -0.625rem 0;
   }
 }
 /* The picker of New person and Access of NAME. */
@@ -220,10 +228,6 @@
   }
   .table.people-table > tbody > tr > td.access-cell::before {
     content: none;
-  }
-  .access-more-chip {
-    min-block-size: 2.75rem;
-    padding-inline: 0.75rem;
   }
   /* The actions are a two by two block of equal buttons, the same at every phone width, rather
      than lines that break at a different place for each width. */
