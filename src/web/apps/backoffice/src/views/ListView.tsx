@@ -1613,7 +1613,6 @@ const TAKEN_BACK = new Set([
   "rejected",
 ]);
 
-/** Under the main total, "of which refunded €99.80" for each such state among the rows (U014). */
 /**
  * A state's name inside a sentence. German keeps the capital of a noun, but a state such as
  * "Storniert" or "Verworfen" is a participle and reads in lower case there.
@@ -1624,6 +1623,7 @@ function stateWord(label: string): string {
     : inSentence(label);
 }
 
+/** Under the main total, "of which refunded €99.80" for each such state among the rows (U014). */
 function TakenBack(p: {
   model: ModelMeta;
   field: FieldMeta;
