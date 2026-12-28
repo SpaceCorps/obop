@@ -60,6 +60,7 @@ description = "Merkitse suunniteltu projekti aktiiviseksi"
 [labels.fi.model.projects_project.action.finish]
 label = "Merkitse valmiiksi"
 description = "Merkitse aktiivinen projekti valmiiksi"
+confirm = "Merkitäänkö projekti valmiiksi? Avoimet tehtävät jäävät avoimiksi."
 done = "Projekti valmis"
 
 [labels.fi.model.projects_project.action.reopen]

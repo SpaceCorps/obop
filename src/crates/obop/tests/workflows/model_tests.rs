@@ -1647,3 +1647,22 @@ fn a_discount_code_does_not_end_before_it_starts() {
     code("SPRING20", "2026-03-01", "2026-04-01").unwrap();
     code("ONEDAY", "2026-03-01", "2026-03-01").unwrap();
 }
+
+// ---- projects: finishing asks first (U232) --------------------------------------------------------
+
+#[test]
+fn finishing_a_project_asks_first() {
+    let app = app_with(&["projects"]);
+    let meta = app.dispatcher.meta(Surface::Rest, &admin());
+    let finish = meta
+        .iter()
+        .flat_map(|m| m.models.iter())
+        .flat_map(|m| m.actions.iter())
+        .find(|c| c.id == "projects_project.finish")
+        .unwrap();
+    let asked = finish.ui.as_ref().and_then(|u| u.confirm.as_deref());
+    assert_eq!(
+        asked,
+        Some("Finish this project? Tasks that are still open stay open.")
+    );
+}

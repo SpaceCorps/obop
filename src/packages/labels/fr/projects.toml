@@ -60,6 +60,7 @@ description = "Fait passer un projet prévu à l’état actif"
 [labels.fr.model.projects_project.action.finish]
 label = "Terminer"
 description = "Marque un projet actif comme terminé"
+confirm = "Terminer ce projet ? Les tâches encore ouvertes restent ouvertes."
 done = "Projet terminé"
 
 [labels.fr.model.projects_project.action.reopen]

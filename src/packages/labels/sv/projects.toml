@@ -60,6 +60,7 @@ description = "Gör ett planerat projekt aktivt"
 [labels.sv.model.projects_project.action.finish]
 label = "Avsluta"
 description = "Markera ett aktivt projekt som avslutat"
+confirm = "Avsluta det här projektet? Öppna uppgifter förblir öppna."
 done = "Projektet avslutat"
 
 [labels.sv.model.projects_project.action.reopen]

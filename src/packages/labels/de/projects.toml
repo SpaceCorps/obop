@@ -60,6 +60,7 @@ description = "Ein geplantes Projekt auf aktiv setzen"
 [labels.de.model.projects_project.action.finish]
 label = "Abschließen"
 description = "Ein aktives Projekt als abgeschlossen markieren"
+confirm = "Dieses Projekt abschließen? Noch offene Aufgaben bleiben offen."
 done = "Projekt abgeschlossen"
 
 [labels.de.model.projects_project.action.reopen]
