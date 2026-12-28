@@ -20,7 +20,14 @@ import {
   type Wording,
 } from "@obop/ui";
 import { notifySent } from "../approvals/sent.ts";
-import { search, type Command, type FieldMeta, type Row, type ServerFilter } from "../api.ts";
+import {
+  search,
+  type Command,
+  type FieldMeta,
+  type ModelMeta,
+  type Row,
+  type ServerFilter,
+} from "../api.ts";
 import { ActionDialog } from "../ActionDialog.tsx";
 import { Cell, FieldInput } from "../fields.tsx";
 import { useData } from "../data.tsx";
@@ -31,7 +38,13 @@ import { notChosen } from "../inputs/form.ts";
 import { actionDone, actionTitle, fieldTitle } from "../labels.ts";
 import { MoneySums } from "./MoneySums.tsx";
 import { PHONE_QUERY, useMedia } from "../media.ts";
-import { currencyOf, defaultOrder, newDefaults, nextActions } from "../presentation.ts";
+import {
+  currencyOf,
+  defaultOrder,
+  newDefaults,
+  nextActions,
+  titleFieldsOf,
+} from "../presentation.ts";
 import { domainOf, groupDomain, groupKey, groupLabel, groupable } from "../query.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
@@ -85,13 +98,17 @@ export const boardGroups = (gf: FieldMeta, split: string | undefined) => [
 export function kanbanField(
   fields: FieldMeta[],
   chosen: string | undefined,
+  model?: ModelMeta,
 ): FieldMeta | undefined {
   const g = groupable(fields);
+  // Grouped by its own name, every record has a column of its own (U138).
+  const own = model ? titleFieldsOf(model)[0] : undefined;
   return (
     g.find((f) => f.name === chosen) ??
     g.find((f) => isState(f)) ??
     g.find((f) => f.kind === "select") ??
-    g.find((f) => f.kind === "ref") ??
+    g.find((f) => f.kind === "ref" && f.name !== own) ??
+    g.find((f) => f.kind === "bool") ??
     g[0]
   );
 }
@@ -249,7 +266,7 @@ const SWIPE_PX = 56;
 export function KanbanView(p: ViewProps) {
   const d = useData();
   const { fields, model } = p;
-  const gf = kanbanField(fields, p.state.group[0]);
+  const gf = kanbanField(fields, p.state.group[0], model);
   const server = p.server;
   const phone = useMedia(PHONE_QUERY);
   const ctx = usePresentCtx(d.models.get(model.name)?.module.id);

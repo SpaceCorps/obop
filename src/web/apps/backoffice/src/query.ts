@@ -140,7 +140,12 @@ export function domainOf(f: FieldMeta, present: string[], lk: Lookup): string[] 
   let all = present;
   if (f.kind === "select") all = [...(f.options ?? []), ...present];
   if (f.kind === "bool") all = ["true", "false", ...present];
-  if (f.kind === "ref" && f.to) all = [...lk.refIds(f.to), ...present];
+  if (f.kind === "ref" && f.to) {
+    // Records without a card only when there are few (stages to drop a card on): one column per
+    // product or contact is no board (U138).
+    const targets = lk.refIds(f.to);
+    if (targets.length <= 12) all = [...targets, ...present];
+  }
   const keys = orderKeys(f, all, lk);
   // "None" only appears when some record has no value.
   return keys.filter((k) => k !== "" || present.includes(""));

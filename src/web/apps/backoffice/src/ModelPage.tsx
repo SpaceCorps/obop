@@ -568,7 +568,7 @@ export function ModelPage({
   };
 
   const View = viewOf(view).component;
-  const kf = view === "kanban" ? kanbanField(fields, state.group[0]) : undefined;
+  const kf = view === "kanban" ? kanbanField(fields, state.group[0], model) : undefined;
   const loaded = serverMode || aggMode ? srv.loaded : store.loaded;
   const error = serverMode || aggMode ? srv.error : store.error;
   const withheldError = !!error && isWithheldError(error);
