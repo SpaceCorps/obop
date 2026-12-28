@@ -183,9 +183,11 @@ pub fn module() -> Module {
                 list: vec![
                     "number".into(),
                     "party_id".into(),
-                    "state".into(),
+                    "issue_date".into(),
+                    "due_date".into(),
                     "total_minor".into(),
                     "sale_order_id".into(),
+                    "state".into(),
                 ],
                 card: vec!["number".into(), "party_id".into(), "total_minor".into()],
                 card_sum: Some("total_minor".into()),
@@ -793,6 +795,24 @@ mod tests {
     use super::*;
     use obop_commands::Vault;
     use obop_commands::{CallError, Principal, Surface};
+
+    /// The list shows when an invoice was issued and when it is due (U063).
+    #[test]
+    fn the_list_shows_the_dates_of_an_invoice() {
+        let m = module();
+        let invoice = m.models.iter().find(|x| x.name == "invoice").unwrap();
+        let ui = invoice.ext.ui.as_ref().unwrap();
+        let columns = [
+            "number",
+            "party_id",
+            "issue_date",
+            "due_date",
+            "total_minor",
+            "sale_order_id",
+            "state",
+        ];
+        assert_eq!(ui.list, columns);
+    }
 
     /// A seeded draft with a customer, ready to post.
     fn billed(s: &Store) -> String {
