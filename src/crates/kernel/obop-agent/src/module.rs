@@ -1464,11 +1464,11 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             let patch = Fields::from_iter([("model".to_string(), J::from(m.as_str()))]);
             b.update(SESSION, &session, &patch)?;
         }
-        // An answer to questions of the assistant: a value they held as a token stays a token.
-        let said = match chat::open_questions(&rows) {
-            Some(questions) => ask::masked_answer(&vault, questions, text),
-            None => text.to_string(),
-        };
+        // A value behind a token stays a token: in a message sent again, which goes as it went
+        // before, and in an answer to questions of the assistant.
+        let said = chat::sent_before(&rows, &vault, text)
+            .or_else(|| chat::open_questions(&rows).map(|q| ask::masked_answer(&vault, q, text)))
+            .unwrap_or_else(|| text.to_string());
         (chat::history_of(&rows), chat::plans_of(&rows), vault, said)
     };
     // What the chat keeps and the model reads from here on.

@@ -13,6 +13,7 @@ use crate::turn::{NewMessage, RecordError};
 use crate::vault;
 use obop_commands::Vault;
 use obop_keys::KeyRing;
+use obop_masking::restore_text;
 use obop_storage::{Backend, Fields, Op};
 use serde_json::{Value as J, json};
 use std::cell::RefCell;
@@ -139,7 +140,9 @@ pub fn admit<'a>(b: &'a dyn Backend, owner: &str, session: &str) -> Result<Admit
 }
 
 /// The chats of `owner` that have a turn running now, by id, in the order of the ids: what the
-/// entries of the leases name. A turn that waits for one of the instance's places counts.
+/// entries of the leases name. A turn that waits for one of the instance's places counts. A chat
+/// deleted while it was being answered is left out; its entry stays until the turn ends, which the
+/// limit of running turns counts.
 pub fn running_sessions(b: &dyn Backend, owner: &str) -> Result<Vec<String>, String> {
     let prefix = person_prefix(owner);
     let mut ids: Vec<String> = b
@@ -150,7 +153,14 @@ pub fn running_sessions(b: &dyn Backend, owner: &str) -> Result<Vec<String>, Str
         .filter(|id| !id.contains(':'))
         .collect();
     ids.sort();
-    Ok(ids)
+    let mut there = Vec::with_capacity(ids.len());
+    for id in ids {
+        let row = b.get(SESSION, &id)?;
+        if row.is_some_and(|f| ours(&f) && f.get("owner").and_then(J::as_str) == Some(owner)) {
+            there.push(id);
+        }
+    }
+    Ok(there)
 }
 
 /// The turn that runs in `session` now, if one does.
@@ -419,11 +429,37 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
 }
 
 /// The questions of the assistant's latest answer, if it asked any: what a next message answers.
+/// They stay open while the messages after them ended in a note of the server.
 pub fn open_questions(rows: &[(String, Fields)]) -> Option<&J> {
+    // Whether the rows after the message looked at next end its turn in a note of the server: the
+    // answer in it did not get through, and the questions stay open.
+    let mut noted = false;
+    for (_, f) in rows.iter().rev() {
+        if let Some(q) = f.get("questions").filter(|q| !q.is_null()) {
+            return Some(q);
+        }
+        match f.get("role").and_then(J::as_str) {
+            Some("user") if !noted => break,
+            Some("user") => noted = false,
+            _ => noted |= f.get("note").and_then(J::as_str).is_some(),
+        }
+    }
+    None
+}
+
+/// An earlier message of the person that reads as `text` to them and holds tokens, in the form
+/// the chat keeps: a message sent again (after a turn that did not get through) goes as it went the
+/// first time, and the values behind its tokens stay with the chat.
+pub fn sent_before(rows: &[(String, Fields)], vault: &Vault, text: &str) -> Option<String> {
     rows.iter()
         .rev()
-        .take_while(|(_, f)| f.get("role").and_then(J::as_str) != Some("user"))
-        .find_map(|(_, f)| f.get("questions").filter(|q| !q.is_null()))
+        .filter(|(_, f)| f.get("role").and_then(J::as_str) == Some("user"))
+        .filter_map(|(_, f)| f.get("content").and_then(J::as_str))
+        .find(|kept| {
+            let shown = restore_text(vault, kept);
+            shown != *kept && shown.trim() == text
+        })
+        .map(String::from)
 }
 
 /// The proposals that the assistant made in a chat, by id.

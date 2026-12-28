@@ -5,9 +5,8 @@
 //! with their next message.
 
 use obop_commands::Vault;
-use obop_masking::embedded_tokens;
+use obop_masking::restore_text;
 use serde_json::{Value as J, json};
-use std::collections::BTreeSet;
 
 /// The tool's name. It is offered at every level, next to `obop__meta`.
 pub const ASK: &str = "ask_user";
@@ -181,54 +180,124 @@ pub(crate) fn first_question(questions: &J) -> Option<&str> {
     questions.get(0)?["question"].as_str()
 }
 
-/// The person's answer to `questions` as the chat keeps it and the model reads it: a value that
-/// stands behind a token of the questions is written as that token again. Without this a click on
-/// an option would send the model the value that masking kept from it (D40, D110). The person sees
-/// the value all the same: it is put back for them as in every message.
+/// The person's answer to `questions` as the chat keeps it and the model reads it. What the card
+/// composes from a value behind a token (an option's label, a question's header) is written with
+/// that token again: a click on an option would else send the model the value that masking kept
+/// from it (D40, D110). What the person typed of their own stays as typed, also where a value
+/// stands inside their words. The person sees the values all the same: they are put back for them
+/// as in every message.
+///
+/// The card composes, for one question, the chosen labels (joined by ", ") or the typed words; for
+/// several, a line "header: answer" for each of them.
 pub(crate) fn masked_answer(vault: &Vault, questions: &J, text: &str) -> String {
-    let mut tokens = BTreeSet::new();
-    each_string(questions, &mut |s| {
-        // With a blank in front, a string that is one token counts as well.
-        tokens.extend(embedded_tokens(vault, &format!(" {s}")));
-    });
-    let mut values: Vec<(&str, &String)> = tokens
-        .iter()
-        .filter_map(|t| vault.restore(t, |_| true).ok().map(|v| (v, t)))
-        .collect();
-    // The longest first, so that a value that holds another is taken whole.
-    values.sort_by_key(|(v, _)| std::cmp::Reverse(v.len()));
-    values
+    let asked: Vec<Asked> = questions
+        .as_array()
         .into_iter()
-        .fold(text.to_string(), |text, (value, token)| {
-            replace_words(&text, value, token)
-        })
-}
-
-fn each_string(v: &J, f: &mut impl FnMut(&str)) {
-    match v {
-        J::String(s) => f(s),
-        J::Array(items) => items.iter().for_each(|x| each_string(x, f)),
-        J::Object(map) => map.values().for_each(|x| each_string(x, f)),
-        _ => {}
+        .flatten()
+        .map(|q| Asked::of(vault, q))
+        .collect();
+    match asked.as_slice() {
+        [one] => one.answer(text),
+        several => lines(several, text).unwrap_or_else(|| {
+            // Not the card's lines: one label alone is still a chosen option.
+            several
+                .iter()
+                .find_map(|q| q.label(text))
+                .unwrap_or(text)
+                .to_string()
+        }),
     }
 }
 
-/// `text` with `value` replaced by `with` where it stands as words of its own.
-fn replace_words(text: &str, value: &str, with: &str) -> String {
-    if value.is_empty() {
-        return text.to_string();
+/// A question as the person sees it and as the chat keeps it.
+struct Asked {
+    /// The header, shown and kept.
+    header: (String, String),
+    /// The labels that hold a token, shown and kept, the longest shown first.
+    labels: Vec<(String, String)>,
+    multiple: bool,
+}
+
+impl Asked {
+    fn of(vault: &Vault, q: &J) -> Self {
+        let pair = |v: &J| {
+            let kept = v.as_str().unwrap_or("").to_string();
+            (restore_text(vault, &kept).trim().to_string(), kept)
+        };
+        let mut labels: Vec<(String, String)> = q["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|o| pair(&o["label"]))
+            .filter(|(shown, kept)| shown != kept && !shown.is_empty())
+            .collect();
+        // The longest first, so that a label that holds another is taken whole.
+        labels.sort_by_key(|(shown, _)| std::cmp::Reverse(shown.len()));
+        Asked {
+            header: pair(&q["header"]),
+            labels,
+            multiple: q["multiple"] == true,
+        }
     }
-    let edge = |c: Option<char>| !c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-    let mut out = String::with_capacity(text.len());
+
+    /// The kept form of the label that `said` is.
+    fn label(&self, said: &str) -> Option<&str> {
+        let found = self.labels.iter().find(|(shown, _)| shown == said);
+        found.map(|(_, kept)| kept.as_str())
+    }
+
+    /// The answer to this question: one label whole, or, where several may be chosen, each part
+    /// between ", " that is one.
+    fn answer(&self, said: &str) -> String {
+        if let Some(kept) = self.label(said) {
+            return kept.to_string();
+        }
+        if !self.multiple {
+            return said.to_string();
+        }
+        self.labels
+            .iter()
+            .fold(said.to_string(), |said, (shown, kept)| {
+                replace_parts(&said, shown, kept)
+            })
+    }
+}
+
+/// The card's answer to several questions, a "header: answer" for each in their order (an answer
+/// may run over lines), with its labels and headers as the chat keeps them. None when `text` is not
+/// that.
+fn lines(asked: &[Asked], text: &str) -> Option<String> {
+    let first = asked.first()?;
+    let mut rest = text.strip_prefix(&format!("{}: ", first.header.0))?;
+    let mut out = Vec::with_capacity(asked.len());
+    for (i, q) in asked.iter().enumerate() {
+        let said = match asked.get(i + 1) {
+            Some(next) => {
+                let (said, after) = rest.split_once(&format!("\n{}: ", next.header.0))?;
+                rest = after;
+                said
+            }
+            None => rest,
+        };
+        out.push(format!("{}: {}", q.header.1, q.answer(said)));
+    }
+    Some(out.join("\n"))
+}
+
+/// `said` with `shown` written as `kept` where it is a whole part between ", ".
+fn replace_parts(said: &str, shown: &str, kept: &str) -> String {
+    let mut out = String::with_capacity(said.len());
     let mut done = 0;
-    for (at, found) in text.match_indices(value) {
+    for (at, found) in said.match_indices(shown) {
         let end = at + found.len();
-        if edge(text[..at].chars().next_back()) && edge(text[end..].chars().next()) {
-            out.push_str(&text[done..at]);
-            out.push_str(with);
+        let begins = at == 0 || said[..at].ends_with(", ");
+        let ends = end == said.len() || said[end..].starts_with(", ");
+        if begins && ends {
+            out.push_str(&said[done..at]);
+            out.push_str(kept);
             done = end;
         }
     }
-    out.push_str(&text[done..]);
+    out.push_str(&said[done..]);
     out
 }

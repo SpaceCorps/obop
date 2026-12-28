@@ -5510,6 +5510,53 @@ async fn questions_with_options_end_the_turn_and_the_next_message_answers_them()
     assert!(stored_texts(&w).contains(&"Yes, CONTACT_NAME_1".to_string()));
 }
 
+/// An answer that did not get through is sent again by "Try again", or typed again, as the person
+/// sees it, with the name. The chat and the model get the token, as the first time (D40).
+#[tokio::test]
+async fn an_answer_sent_again_goes_with_its_tokens() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let ask = json!({"questions": [{"header": "Contact", "question": "Which contact?",
+        "options": [{"label": "CONTACT_NAME_1"}, {"label": "Somebody else"}]}]});
+    let down = || Err(LlmError::Unavailable(obop_agent::llm::unavailable_notice()));
+    let llm = FakeLlm::new(vec![
+        Ok(LlmReply::tools(&[("c1", "lead__list", json!({}))])),
+        Ok(LlmReply::tools(&[("c2", "ask_user", ask)])),
+        down(),
+        down(),
+        Ok(LlmReply::text("Noted.")),
+    ]);
+    w.model(&llm);
+    let (_, b) = w
+        .say("ada", "check the contact of the Acme renewal", None)
+        .await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    // The first answer fails; a second one names the value of an option, fails and is sent again.
+    for (text, status) in [
+        ("Somebody else", "unavailable"),
+        ("Erika Example", "unavailable"),
+        ("Erika Example", "ok"),
+    ] {
+        let (_, next) = w.say("ada", text, Some(&session)).await;
+        assert_eq!(next["value"]["status"], status, "{next}");
+    }
+    let requests = llm.requests();
+    assert_eq!(requests.len(), 5);
+    for request in &requests {
+        let sent = all_the_model_got(request);
+        assert!(
+            !sent.contains("Erika"),
+            "the name reached the model: {sent}"
+        );
+    }
+    assert_eq!(
+        requests[4].messages.last().unwrap()["content"],
+        "CONTACT_NAME_1"
+    );
+    assert!(!stored_texts(&w).iter().any(|t| t.contains("Erika")));
+}
+
 /// In two-step mode `ask_user` is a tool of its own and not one that is searched for.
 #[tokio::test]
 async fn in_two_step_mode_the_person_is_asked_with_the_tool_itself() {
@@ -5581,4 +5628,40 @@ async fn status_names_the_chats_that_are_being_answered() {
     w.ai_settings(json!({"allowed_groups": ["sales.user"]}));
     let (_, s) = w.ask("ada", "/api/ai/status", json!({})).await;
     assert!(s["value"].get("running").is_none(), "{s}");
+}
+
+/// A chat that is deleted while it is being answered is not named as running any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_deleted_while_it_is_answered_is_not_running() {
+    let w = world();
+    w.level(0);
+    let llm = Arc::new(Holds::default());
+    let _opens = Opens(llm.clone());
+    w.app.agent.set_llm(llm.clone());
+    let (r, t) = (w.r.clone(), token(&w.r, "ada").await);
+    let send =
+        tokio::spawn(
+            async move { post(&r, Some(&t), "/api/ai/send", json!({"text": "hello"})).await },
+        );
+    let asked = async {
+        while llm.asked() == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), asked)
+        .await
+        .expect("the model is asked");
+    let (chat, _) = obop_agent::chat::sessions_of(&*w.app.store.backend(), "ada")
+        .unwrap()
+        .pop()
+        .unwrap();
+    let (s, d) = w
+        .ask("ada", "/api/ai_session/delete", json!({"id": chat}))
+        .await;
+    assert_eq!(s, 200, "{d}");
+    let (_, status) = w.ask("ada", "/api/ai/status", json!({})).await;
+    assert_eq!(status["value"]["running"], json!([]), "{status}");
+    llm.open();
+    let (_, b) = send.await.unwrap();
+    assert_eq!(b["value"]["status"], "gone", "{b}");
 }

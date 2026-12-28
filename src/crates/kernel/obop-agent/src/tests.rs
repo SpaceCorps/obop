@@ -2581,3 +2581,36 @@ fn the_history_says_what_was_asked_and_what_could_be_chosen() {
         "{p}"
     );
 }
+
+#[test]
+fn an_answer_is_written_with_tokens_only_where_the_card_composed_it() {
+    let mut vault = Vault::new();
+    let anna = vault.mask("CONTACT_NAME", "l1", "Anna");
+    let bob = vault.mask("CONTACT_NAME", "l2", "Bob, Jr");
+    assert_eq!(anna, "CONTACT_NAME_1");
+    let said = |q: &J, text: &str| crate::ask::masked_answer(&vault, q, text);
+    let one = json!([{"header": "Who", "question": "Which one?", "multiple": false,
+        "options": [{"label": anna.clone()}, {"label": format!("Call {anna}")}]}]);
+    assert_eq!(said(&one, "Anna"), anna);
+    assert_eq!(said(&one, "Call Anna"), format!("Call {anna}"));
+    // What was typed stays as it was typed, also where a value stands in it.
+    for typed in [
+        "Create a task: Call Anna about the invoice",
+        "Anna.V@acme.example",
+        "Anna, Anna",
+    ] {
+        assert_eq!(said(&one, typed), typed);
+    }
+    let two = json!([
+        {"header": anna.clone(), "question": "Sure?", "multiple": false,
+         "options": [{"label": "Yes"}, {"label": "No"}]},
+        {"header": "Team", "question": "Who comes?", "multiple": true,
+         "options": [{"label": anna.clone()}, {"label": bob.clone()}]},
+    ]);
+    assert_eq!(
+        said(&two, "Anna: Yes\nTeam: Anna, Bob, Jr, Carl"),
+        format!("{anna}: Yes\nTeam: {anna}, {bob}, Carl")
+    );
+    assert_eq!(said(&two, "Bob, Jr"), bob);
+    assert_eq!(said(&two, "Ask Anna: is she in?"), "Ask Anna: is she in?");
+}
