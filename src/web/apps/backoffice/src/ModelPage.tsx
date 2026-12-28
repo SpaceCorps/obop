@@ -557,6 +557,8 @@ export function ModelPage({
   const vp: ViewProps = {
     model,
     title,
+    heading: plural,
+    user,
     fields,
     rows: shown,
     setDialog: setExtraDialog,

@@ -7,6 +7,10 @@ import type { Cond, ViewState } from "../query.ts";
 export type ViewProps = {
   model: ModelMeta;
   title: string;
+  /** The page's heading where it is not `title` ("Contacts"), for what a view prints. */
+  heading?: string;
+  /** The person signed in, for the quick searches ("Mine") that name the chips of a search. */
+  user?: string;
   fields: FieldMeta[];
   /** The filtered, sorted rows (empty for a view that reads from the server, see `server`). */
   rows: Row[];

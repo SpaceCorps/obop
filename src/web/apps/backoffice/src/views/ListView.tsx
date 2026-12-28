@@ -57,6 +57,8 @@ import {
   type Group,
   type Sort,
 } from "../query.ts";
+import { quickLabel } from "../filters.ts";
+import { useQuickFilters } from "../FilterPanel.tsx";
 import { MoneySums } from "./MoneySums.tsx";
 import { DeleteDialog } from "../DeleteDialog.tsx";
 import { nounFor } from "../remove.ts";
@@ -424,7 +426,9 @@ export function ListView(p: ViewProps) {
     );
   }
 
-  // What is on the print sheet while the browser prints (U176).
+  // What is on the print sheet while the browser prints (U176). Its head says the page's heading
+  // and the search in the words of the chips on screen ("Not erased", not the condition).
+  const quick = useQuickFilters(model, fields, p.user);
   const [printing, setPrinting] = useState<{ rows: Row[]; cols: FieldMeta[] } | null>(null);
   async function printList() {
     const got = await gather(true);
@@ -445,8 +449,10 @@ export function ListView(p: ViewProps) {
   };
   const printSheet = printing && (
     <ListSheet
-      title={p.title}
-      search={state.facets.map((c) => describeCond(c, fields, d.lookup)).join(", ")}
+      title={p.heading ?? p.title}
+      search={state.facets
+        .map((c) => quickLabel(c, quick) ?? describeCond(c, fields, d.lookup))
+        .join(", ")}
       heads={printing.cols.map((f) => ({ text: fieldTitle(f), num: isNum(f) }))}
       rows={printing.rows.map((r) => ({
         id: r.id,
