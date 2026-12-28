@@ -125,6 +125,17 @@ fn country_code(raw: &str) -> String {
     }
 }
 
+/// What the buyer chose in the country list: a country code, `other` for "Another country", or
+/// empty when nothing is chosen (a malformed value counts as nothing).
+fn country_choice(raw: &str) -> String {
+    let c = country_code(raw);
+    if c.is_empty() && raw == "other" {
+        "other".into()
+    } else {
+        c
+    }
+}
+
 /// `19%` or `7,5%`, with the decimal mark of the language.
 pub(crate) fn percent(ctx: &Ctx, bp: i64) -> String {
     use crate::i18n::Lang;
@@ -596,13 +607,17 @@ impl Site {
         };
         let rates = self.tax_rates();
         let countries = Self::rate_countries(&rates);
-        let country = {
-            let c = get("country");
-            if redo.is_some() || !c.is_empty() {
-                c
-            } else {
-                ctx.s.default_country.clone()
-            }
+        // A country sent empty is a choice (no country); only a page that was not asked about
+        // one starts with the shop's default, else the only country that has a rate. With a
+        // general rate as well, the other countries are not taxless, so nobody is put there.
+        let general = rates
+            .iter()
+            .any(|r| r.country.is_empty() && r.category.is_none() && r.bp > 0);
+        let country = match pairs.iter().find(|(n, _)| n == "country") {
+            Some((_, v)) => country_choice(v),
+            None if !ctx.s.default_country.is_empty() => country_choice(&ctx.s.default_country),
+            None if countries.len() == 1 && !general => countries[0].clone(),
+            None => String::new(),
         };
         let blocked = !get("code").trim().is_empty() && self.failed_codes_blocked(&src);
         let code_in = if blocked { String::new() } else { get("code") };
@@ -705,6 +720,11 @@ impl Site {
                 ctx.lang.code()
             )
         };
+        // Also an empty choice is carried on, so that it is not replaced by the default.
+        let country_hidden = format!(
+            "<input type=\"hidden\" name=\"country\" value=\"{}\">",
+            esc(&country)
+        );
         h.push_str("<form method=\"get\" action=\"/cart\"><ul class=\"lines\">");
         for (n, l) in q.lines.iter().enumerate() {
             let title = pick(&l.rec, l.tr.as_ref(), "title");
@@ -758,21 +778,15 @@ impl Site {
                     esc(&ship)
                 )
             },
-            if q.country.is_empty() {
-                String::new()
-            } else {
-                format!(
-                    "<input type=\"hidden\" name=\"country\" value=\"{}\">",
-                    esc(&q.country)
-                )
-            } + &if matches!(q.code, CodeState::Applied(_)) {
-                format!(
-                    "<input type=\"hidden\" name=\"code\" value=\"{}\">",
-                    esc(&code_in.trim().to_ascii_uppercase())
-                )
-            } else {
-                String::new()
-            },
+            country_hidden.clone()
+                + &if matches!(q.code, CodeState::Applied(_)) {
+                    format!(
+                        "<input type=\"hidden\" name=\"code\" value=\"{}\">",
+                        esc(&code_in.trim().to_ascii_uppercase())
+                    )
+                } else {
+                    String::new()
+                },
             esc(ctx.t("cart.update"))
         ));
         // The discount code: a plain form, so it works without the script.
@@ -786,7 +800,7 @@ impl Site {
             esc(&items_string(&kept)),
             lang_hidden,
             if ship.is_empty() { String::new() } else { format!("<input type=\"hidden\" name=\"ship\" value=\"{}\">", esc(&ship)) },
-            if q.country.is_empty() { String::new() } else { format!("<input type=\"hidden\" name=\"country\" value=\"{}\">", esc(&q.country)) },
+            country_hidden.clone(),
             esc(ctx.t("cart.discount")),
             esc(&code_in),
             esc(ctx.t("cart.discount_apply")),
@@ -822,7 +836,7 @@ impl Site {
 <div class=\"field\"><label for=\"add\">{}</label><select id=\"add\" name=\"add\">",
                 esc(ctx.t("cart.more")),
                 esc(&items_string(&kept)),
-                lang_hidden,
+                format!("{lang_hidden}{country_hidden}"),
                 esc(ctx.t("cart.item")),
             ));
             for r in all.iter().filter(|r| availability(r) != Avail::OutOfStock) {
@@ -886,26 +900,57 @@ impl Site {
             .html(ctx),
         );
         if !countries.is_empty() {
+            // With rates for several countries the buyer has to choose: nothing is chosen for them.
+            let choose = countries.len() > 1;
+            let unchosen = choose && country.is_empty();
+            let invalid = bad("country");
             h.push_str(&format!(
-                "<div class=\"field\"><label for=\"country\">{}</label><select id=\"country\" name=\"country\" autocomplete=\"country\">",
-                esc(ctx.t("co.country"))
+                "<div class=\"field\"><label for=\"country\">{}{}</label><select id=\"country\" name=\"country\" autocomplete=\"country\"{}{}>",
+                esc(ctx.t("co.country")),
+                if choose {
+                    format!(" <span class=\"req\">({})</span>", esc(ctx.t("co.required")))
+                } else {
+                    String::new()
+                },
+                if choose { " required" } else { "" },
+                if invalid {
+                    " aria-invalid=\"true\" aria-describedby=\"country-error\""
+                } else {
+                    ""
+                },
             ));
-            for c in &countries {
+            if unchosen {
+                h.push_str(&format!(
+                    "<option value=\"\" selected>{}</option>",
+                    esc(ctx.t("co.country_choose"))
+                ));
+            }
+            // A chosen country without a rate of its own is listed too, so that the list shows
+            // what the totals are for.
+            let unlisted = Some(&country).filter(|c| c.len() == 2 && !countries.contains(c));
+            for c in countries.iter().chain(unlisted) {
                 h.push_str(&format!(
                     "<option value=\"{c}\"{}>{}</option>",
-                    if *c == q.country { " selected" } else { "" },
+                    if *c == country { " selected" } else { "" },
                     esc(&countries::name(ctx.lang, c))
                 ));
             }
             h.push_str(&format!(
-                "<option value=\"\"{}>{}</option></select></div>",
-                if q.country.is_empty() {
+                "<option value=\"other\"{}>{}</option></select>",
+                if country == "other" || (country.is_empty() && !unchosen) {
                     " selected"
                 } else {
                     ""
                 },
                 esc(ctx.t("co.country_other"))
             ));
+            if invalid {
+                h.push_str(&format!(
+                    "<span class=\"help\" id=\"country-error\">{}</span>",
+                    esc(ctx.t("err.country"))
+                ));
+            }
+            h.push_str("</div>");
         }
         if !q.methods.is_empty() {
             h.push_str(&format!(
@@ -1129,6 +1174,12 @@ impl Site {
         }
         if address.chars().count() < 5 || address.chars().count() > 500 {
             errors.push(("shipping_address", ctx.t("err.address").into()));
+        }
+        // With rates for several countries the buyer has to say which one the order is for.
+        if Self::rate_countries(&self.tax_rates()).len() > 1
+            && country_choice(form.get("country")).is_empty()
+        {
+            errors.push(("country", ctx.t("err.country").into()));
         }
 
         // Attempts at codes are limited like on the cart page.

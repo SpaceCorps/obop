@@ -232,6 +232,8 @@ pub const CATALOGUE: &[(&str, [&str; 7])] = &[
     ("code.rate", ["Too many attempts. Please wait a few minutes before trying another code.", "Zu viele Versuche. Bitte warten Sie einige Minuten, bevor Sie einen anderen Code eingeben.", "Trop de tentatives. Attendez quelques minutes avant d’essayer un autre code.", "Zbyt wiele prób. Poczekaj kilka minut, zanim wpiszesz inny kod.", "Liian monta yritystä. Odota muutama minuutti ennen seuraavaa koodia.", "För många försök. Vänta några minuter innan du provar en ny kod.", "Demasiados intentos. Espera unos minutos antes de probar otro código."]),
     ("co.country", ["Country", "Land", "Pays", "Kraj", "Maa", "Land", "País"]),
     ("co.country_other", ["Another country", "Anderes Land", "Autre pays", "Inny kraj", "Muu maa", "Annat land", "Otro país"]),
+    ("co.country_choose", ["Choose your country", "Wählen Sie Ihr Land", "Choisissez votre pays", "Wybierz swój kraj", "Valitse maasi", "Välj ditt land", "Elige tu país"]),
+    ("err.country", ["Choose your country.", "Wählen Sie Ihr Land.", "Choisissez votre pays.", "Wybierz swój kraj.", "Valitse maasi.", "Välj ditt land.", "Elige tu país."]),
     ("co.payment", ["Payment", "Zahlungsart", "Paiement", "Płatność", "Maksu", "Betalning", "Pago"]),
     ("err.payment", ["Choose how you want to pay.", "Wählen Sie eine Zahlungsart.", "Choisissez votre mode de paiement.", "Wybierz sposób płatności.", "Valitse maksutapa.", "Välj hur du vill betala.", "Elige cómo quieres pagar."]),
     ("err.stock_left", ["Only {n} of {name} left.", "Nur noch {n} von {name} verfügbar.", "Stock restant pour {name} : {n}.", "Zostało tylko {n} szt.: {name}.", "Tuotetta {name} on jäljellä vain {n}.", "Bara {n} kvar av {name}.", "Unidades disponibles de {name}: {n}."]),
