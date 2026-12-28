@@ -83,8 +83,8 @@ const settle = async () => {
   for (let i = 0; i < 6; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
 };
 
-async function open(id = "") {
-  const module = { id: "inventory", name: "Inventory", models: [item, move] } as ModuleMeta;
+async function open(id = "", of: ModelMeta = item, more: ModelMeta[] = []) {
+  const module = { id: "inventory", name: "Inventory", models: [of, move, ...more] } as ModuleMeta;
   const app: App = { id: "inventory", name: "Inventory", color: "#000000", module };
   const StockPage = modelPageOf("inventory_item")!;
   await act(async () =>
@@ -97,12 +97,23 @@ async function open(id = "") {
         confirm={async () => true}
         linkFor={() => null}
       >
-        <StockPage app={app} model={item} route={{ ...route, id }} go={() => {}} />
+        <StockPage app={app} model={of} route={{ ...route, id }} go={() => {}} />
       </DataProvider>,
     ),
   );
   await settle();
 }
+
+/** A stock item names its location, so a location has to exist before there is stock (U164). */
+const placed = model(
+  "inventory_item",
+  [
+    { ...field("location_id", "ref"), to: "inventory_location", required: true },
+    field("quantity", "number"),
+  ],
+  { plural: "Stock" },
+);
+const location = model("inventory_location", [field("name")]);
 
 const buttons = (within: ParentNode) =>
   [...within.querySelectorAll("button")].map((b) => b.textContent ?? "");
@@ -118,6 +129,27 @@ describe("the Stock page", () => {
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
       "Goods that arrived from a supplier",
     );
+  });
+
+  it("leads with the first location while there is none to receive goods into", async () => {
+    await open("", placed, [location]);
+    const empty = container.querySelector(".empty")!;
+    expect(buttons(empty)).toEqual(["Create the first location"]);
+  });
+
+  it("offers Receive goods once there is a location", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        Response.json(
+          String(input).includes("/inventory_location/")
+            ? { value: { rows: [{ id: "l1", name: "Main" }], total: 1 }, denied: [] }
+            : { value: { rows: [], total: 0 }, denied: [] },
+        ),
+      ),
+    );
+    await open("", placed, [location]);
+    expect(buttons(container.querySelector(".empty")!)[0]).toBe("Receive goods");
   });
 
   it("says in the new form that an item starts at 0", async () => {
