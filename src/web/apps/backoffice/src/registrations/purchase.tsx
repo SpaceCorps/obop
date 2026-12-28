@@ -64,6 +64,6 @@ function WhoConfirms({ model, row }: RecordExtProps) {
 
 registerRecordExtension(ORDER, {
   actions: [ReceiveAction],
-  panels: [WhoConfirms, Receipts],
+  panels: [Receipts, WhoConfirms],
   overrides: [`${ORDER}.receive`],
 });
