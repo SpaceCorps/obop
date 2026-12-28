@@ -184,6 +184,8 @@ export type AppPagesResult = {
   navAfter?: NavLink[];
   /** Sidebar entries right after the main models (before Reporting and Configuration). */
   navMain?: NavLink[];
+  /** Entries of the Configuration group, after its models: the app's settings pages. */
+  navConfig?: NavLink[];
   /** Drawn in the sidebar after the main models and `navMain` (Documents: its folders). */
   navTree?: ReactNode;
   /** Replaces the whole sidebar body (the head with the app's icon and name stays). */

@@ -460,7 +460,9 @@ export function App() {
     if (isApprovals(route)) return [t("Approvals")];
     if (!app) return [];
     if (extPage) {
-      const links = [...(ext.navBefore ?? []), ...(ext.navMain ?? []), ...(ext.navAfter ?? [])];
+      const links = [ext.navBefore, ext.navMain, ext.navConfig, ext.navAfter].flatMap(
+        (l) => l ?? [],
+      );
       return [links.find((l) => l.current)?.label ?? "", app.name];
     }
     // An app's home (its overview or its main list) is named by the app alone.
@@ -620,6 +622,7 @@ export function App() {
                     user={email}
                     extra={ext.navMain}
                     tree={ext.navTree}
+                    config={ext.navConfig}
                   />
                   {ext.navAfter?.map((l) => (
                     <NavEntry key={l.key} link={l} />
@@ -787,7 +790,7 @@ export function sidebarFilters(
   }));
 }
 
-function AppNav({
+export function AppNav({
   app,
   route,
   current,
@@ -795,6 +798,7 @@ function AppNav({
   user,
   extra,
   tree,
+  config,
 }: {
   app: AppT;
   route: Route;
@@ -807,10 +811,13 @@ function AppNav({
   extra?: NavLink[];
   /** An app's own part of the sidebar after those (extensions.ts `navTree`). */
   tree?: ReactNode;
+  /** An app's settings pages, inside Configuration (extensions.ts `navConfig`). */
+  config?: NavLink[];
 }) {
   const menu = appMenu(app.module);
   const withOverview = hasOverview(app.module);
-  const inConfig = menu.configuration.some((m) => m.name === current);
+  const inConfig =
+    menu.configuration.some((m) => m.name === current) || !!config?.some((l) => l.current);
   const [configOpen, setConfigOpen] = useState(inConfig);
   useEffect(() => {
     if (inConfig) setConfigOpen(true);
@@ -892,7 +899,7 @@ function AppNav({
           {menu.reporting.map(link)}
         </>
       )}
-      {menu.configuration.length > 0 && (
+      {(menu.configuration.length > 0 || !!config?.length) && (
         <div className={`side-group${configOpen ? " open" : ""}`}>
           <button
             type="button"
@@ -908,6 +915,7 @@ function AppNav({
             <Icon name="chevron-down" size={14} />
           </button>
           {configOpen && menu.configuration.map(link)}
+          {configOpen && config?.map((l) => <NavEntry key={l.key} link={l} />)}
         </div>
       )}
     </>

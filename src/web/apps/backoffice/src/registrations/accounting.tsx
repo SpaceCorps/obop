@@ -38,7 +38,7 @@ registerAppPages("accounting", {
   use: (ctx) => {
     if (!ctx || !hasJournals(ctx.app.module.models)) return {};
     const onBooking = ctx.route.model === BOOKING;
-    const navAfter = [
+    const navConfig = [
       {
         key: BOOKING,
         label: t("Invoice booking"),
@@ -47,12 +47,12 @@ registerAppPages("accounting", {
         current: onBooking,
       },
     ];
-    if (onBooking) return { navAfter, page: <BookingSettings /> };
+    if (onBooking) return { navConfig, page: <BookingSettings /> };
     const atHome = !ctx.route.model;
     const home = isOverview(ctx.route) || (atHome && appHome(ctx.app.module) === OVERVIEW);
     return home
-      ? { navAfter, page: <AccountingOverview app={ctx.app} />, overview: true }
-      : { navAfter };
+      ? { navConfig, page: <AccountingOverview app={ctx.app} />, overview: true }
+      : { navConfig };
   },
 });
 

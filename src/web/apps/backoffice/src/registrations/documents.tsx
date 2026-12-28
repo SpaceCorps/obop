@@ -65,13 +65,13 @@ registerAppPages("documents", {
     if (canSetUp) {
       const label = t("Connect Google Drive");
       const to = href({ app: "connectors", model: "google_drive" });
-      return { ...tree, navAfter: [{ key: "connect-drive", label, href: to, current: false }] };
+      return { ...tree, navMain: [{ key: "connect-drive", label, href: to, current: false }] };
     }
     if (!may) return tree;
     const onDrive = ctx.route.model === DRIVE;
     return {
       ...tree,
-      navAfter: [
+      navMain: [
         {
           key: DRIVE,
           label: t("Google Drive"),
