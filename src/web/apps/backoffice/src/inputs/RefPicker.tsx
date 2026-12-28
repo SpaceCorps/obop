@@ -52,6 +52,7 @@ import {
   meets,
   refConditions,
   useFieldForm,
+  withSlug,
   type Fill,
   type RefCond,
 } from "./form.ts";
@@ -412,7 +413,7 @@ export function RefPicker(p: RefPickerProps) {
         );
         onChange(rid);
         leaveForeign(fills, values, after);
-        if (Object.keys(values).length) form.fill(values);
+        if (Object.keys(values).length) form.fill(withSlug(form.model, form.peek, values));
       } else onChange(rid);
     } else onChange(rid);
     close();

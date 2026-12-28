@@ -27,8 +27,8 @@ import { displayOf, titleFieldsOf, titleOf } from "./presentation.ts";
 import { Badge, Icon } from "./ui.tsx";
 import type { CommonAttrs } from "./inputs/common.ts";
 import { DateInput, DatetimeInput } from "./inputs/DateInput.tsx";
-import { linkOf, percentShare, shownNumber, titleFromFileName, urlSlug } from "./inputs/display.ts";
-import { useFieldForm } from "./inputs/form.ts";
+import { linkOf, percentShare, shownNumber, titleFromFileName } from "./inputs/display.ts";
+import { useFieldForm, withSlug } from "./inputs/form.ts";
 import { MarkdownField, MarkdownView } from "./inputs/MarkdownField.tsx";
 import { CurrencySelect, MoneyInput } from "./inputs/MoneyInput.tsx";
 import { RefPicker } from "./inputs/RefPicker.tsx";
@@ -440,14 +440,9 @@ function FieldInputBare(p: InputProps) {
   /** A text edit, plus the slug that follows the title until the person edits the slug. */
   const typeText = (next: string) => {
     onChange(next);
-    if (!form || f.name === "slug") return;
-    const slug = form.model.fields.find((x) => x.name === "slug" && x.kind === "text");
-    const titleName =
-      titleFieldsOf(form.model).find((n) => n !== "slug") ??
-      form.model.fields.find((x) => x.name === "title" || x.name === "name")?.name;
-    if (!slug || titleName !== f.name) return;
-    const now = String(form.peek("slug") ?? "");
-    if (!now || now === urlSlug(String(value))) form.fill({ slug: urlSlug(next) });
+    if (!form) return;
+    const more = withSlug(form.model, form.peek, { [f.name]: next });
+    if ("slug" in more && f.name !== "slug") form.fill({ slug: more.slug! });
   };
 
   switch (f.kind) {
@@ -531,7 +526,7 @@ function FieldInputBare(p: InputProps) {
               form.model.fields.some((x) => x.name === n && x.kind === "text"),
             );
             if (name && !String(form.peek(name) ?? "").trim())
-              form.fill({ [name]: titleFromFileName(file.name) });
+              form.fill(withSlug(form.model, form.peek, { [name]: titleFromFileName(file.name) }));
           }}
         />
       );

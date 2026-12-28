@@ -263,6 +263,62 @@ describe("a name typed into a picker and not chosen", () => {
   });
 });
 
+describe("a slug follows the title that a picked record fills in (U016)", () => {
+  const product: ModelMeta = {
+    ...invoice,
+    name: "product",
+    fields: [field("name", { required: true })],
+    actions: [],
+  };
+  const listing: ModelMeta = {
+    ...invoice,
+    name: "listing",
+    fields: [
+      field("product_id", { kind: "ref", to: "product", required: true }),
+      field("title", { required: true, fill_from: "product_id.name" }),
+      field("slug", { required: true }),
+    ],
+    actions: [],
+  };
+  const input = (name: string) => container.querySelector<HTMLInputElement>(`#f-listing-${name}`)!;
+  const box = () => container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  const set = async (el: HTMLInputElement, text: string) => {
+    await act(async () => {
+      el.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, text);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+  };
+  const pickBell = async () => {
+    await set(box(), "brass");
+    await act(async () => {
+      box().dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" }));
+    });
+    await settle();
+  };
+
+  async function newListing() {
+    answers["/product/search"] = ok({ rows: [{ id: "p1", name: "Brass bell" }], total: 1 });
+    await open(listing, null, [product]);
+    await until(() => !!box().placeholder.startsWith("Search"));
+  }
+
+  it("makes the slug from the picked product's name", async () => {
+    await newListing();
+    await pickBell();
+    expect(input("title").value).toBe("Brass bell");
+    expect(input("slug").value).toBe("brass-bell");
+  });
+
+  it("leaves a slug the person typed", async () => {
+    await newListing();
+    await set(input("slug"), "my-own");
+    await pickBell();
+    expect(input("slug").value).toBe("my-own");
+  });
+});
+
 describe("a refused save", () => {
   const lead: ModelMeta = {
     ...invoice,
