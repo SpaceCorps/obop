@@ -1,6 +1,6 @@
 [labels.fr.module]
 name = "Point de vente"
-description = "Caisses de magasin : sessions, ventes avec lignes et paiements. Un remboursement et la clôture d’une session exigent l’approbation d’un responsable. Totaux calculés, tickets numérotés sans rupture ; le paiement crée des mouvements de stock en brouillon. Le contrôle de caisse et l’autorisation des remboursements sont seulement enregistrés, rien ne les vérifie. Ne stockez jamais de numéro de carte. Les espèces mises dans le tiroir ou retirées hors ventes sont enregistrées avec leur motif, ne sont plus modifiées et comptent dans la caisse théorique."
+description = "Caisses de magasin : sessions, ventes et paiements. Remboursements et clôtures exigent l’accord d’un responsable. Totaux calculés, tickets numérotés sans rupture ; le paiement crée des mouvements de stock en brouillon. Les espèces mises ou retirées hors ventes sont enregistrées avec leur motif. Contrôle de caisse et remboursements ne sont qu’enregistrés. Ne stockez aucun numéro de carte."
 summary = "Caisses de magasin : sessions, ventes et paiements. Remboursements et clôture exigent une approbation."
 
 [labels.fr.model.pos_config]

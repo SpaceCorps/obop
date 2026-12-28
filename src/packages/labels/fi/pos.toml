@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Kassa"
-description = "Myymälän kassapisteet, kassavuorot, myynnit riveineen ja maksut maksutavoittain. Hyvitys ja vuoron sulkeminen vaativat pääkäyttäjän hyväksynnän. Loppusumma lasketaan riveistä, kuitit saavat aukottoman vuosisarjan numeron, ja maksu luo varastotapahtumien luonnokset. Täsmäytys- ja hyvitysasetukset vain tallennetaan. Korttinumeroita ei saa tallentaa. Vaatii Tuotteet-paketin. Muuten kuin myynneissä kassalaatikkoon pantu tai sieltä otettu käteinen kirjataan syineen, sitä ei muuteta jälkikäteen ja se lasketaan odotettuun kassaan."
+description = "Kassapisteet, kassavuorot, myynnit ja maksut. Hyvitys ja vuoron sulkeminen vaativat pääkäyttäjän hyväksynnän. Summat lasketaan, kuitit numeroidaan aukottomasti ja maksu luo varastotapahtumien luonnokset. Myyntien ulkopuolinen käteinen kassaan tai sieltä pois kirjataan syineen. Täsmäytys- ja hyvitysasetukset vain tallennetaan. Korttinumeroita ei saa tallentaa. Vaatii Tuotteet-paketin."
 summary = "Myymälän kassat: kassavuorot, myynnit riveineen ja maksut. Hyvitys ja vuoron sulkeminen vaativat hyväksynnän."
 
 [labels.fi.model.pos_config]

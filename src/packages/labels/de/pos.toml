@@ -1,6 +1,6 @@
 [labels.de.module]
 name = "Kassensystem"
-description = "Ladenkassen: Konfiguration, Sitzungen, Verkäufe mit Positionen und Zahlungen. Erstattungen und das Abschließen einer Sitzung muss ein Manager genehmigen. Summen werden berechnet, Belege lückenlos nummeriert; Bezahlen erzeugt Lagerbewegungen im Entwurf. „Kassenkontrolle“ und „Erstattungen erlauben“ werden nur gespeichert, nichts prüft sie. Keine Kartennummern speichern. Benötigt Produkte. Bargeld, das außerhalb von Verkäufen in die Schublade gelegt oder daraus entnommen wird, wird mit Begründung erfasst, danach nicht mehr geändert und zählt zum Kassensollbestand."
+description = "Ladenkassen: Sitzungen, Verkäufe und Zahlungen. Erstattungen und Abschlüsse genehmigt ein Manager. Summen werden berechnet, Belege lückenlos nummeriert; Bezahlen erzeugt Lagerbewegungen im Entwurf. Bargeld außerhalb von Verkäufen wird mit Begründung erfasst. „Kassenkontrolle“ und „Erstattungen erlauben“ werden nur gespeichert. Keine Kartennummern speichern. Benötigt Produkte."
 summary = "Ladenkassen: Sitzungen, Verkäufe mit Positionen und Zahlungen. Erstattungen und Abschluss brauchen eine Genehmigung."
 
 [labels.de.model.pos_config]

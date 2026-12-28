@@ -1,6 +1,6 @@
 [labels.pl.module]
 name = "Punkt sprzedaży"
-description = "Kasy sklepowe: punkty sprzedaży, sesje, sprzedaże z pozycjami i różne sposoby płatności. Zwrot środków i zamknięcie sesji zatwierdza kierownik. Sumy i różnica kasowa są wyliczane, paragony mają ciągłą numerację w roku, a opłacenie sprzedaży tworzy robocze ruchy magazynowe. Kontrola gotówki i zwrotów jest tylko zapisywana. Nie przechowuj numerów kart. Wymaga pakietu Produkty. Gotówka wkładana do szuflady lub wyjmowana z niej poza sprzedażą jest zapisywana z powodem, nie jest później zmieniana i wlicza się do oczekiwanej gotówki."
+description = "Kasy sklepowe: sesje, sprzedaże z pozycjami i płatności. Zwrot i zamknięcie sesji zatwierdza kierownik. Sumy są wyliczane, paragony numerowane bez przerw, a opłacenie sprzedaży tworzy robocze ruchy magazynowe. Gotówka włożona do szuflady lub wyjęta poza sprzedażą jest zapisywana z powodem. Ustawienia kontroli gotówki i zwrotów są tylko zapisywane. Nie przechowuj numerów kart. Wymaga Produktów."
 summary = "Kasy sklepowe: sesje, sprzedaże z pozycjami i płatnościami. Zwrot środków i zamknięcie sesji wymagają zatwierdzenia."
 
 [labels.pl.model.pos_config]
