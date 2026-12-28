@@ -3831,5 +3831,8 @@
   "Drop files to add documents": "machine-drafted",
   "Only one file fits here, so the first was added.": "machine-drafted",
   "Upload documents": "machine-drafted",
-  "button\u0004Upload": "machine-drafted"
+  "button\u0004Upload": "machine-drafted",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "machine-drafted",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "machine-drafted",
+  "Show in the list": "machine-drafted"
 }

@@ -104,6 +104,7 @@ import {
   type ShownToast,
 } from "./ui.tsx";
 import { useFileDropGuard } from "./apps/fileDrops.ts";
+import { filteredView } from "./filteredView.ts";
 import { MissedPage } from "./MissedPage.tsx";
 import { customizePage, pageTitle } from "./pageTitle.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
@@ -476,7 +477,12 @@ export function App() {
       const a = apps.find(
         (x) => x.id !== "customize" && x.module.models.some((m) => m.name === name),
       );
-      return a ? href({ app: a.id, model: name, id: opts?.id, st: opts?.st }) : null;
+      if (!a) return null;
+      // A link with a search shows what it finds: not on a week or a month (U223).
+      const view = opts?.st
+        ? filteredView(a.module.models.find((m) => m.name === name))
+        : undefined;
+      return href({ app: a.id, model: name, id: opts?.id, st: opts?.st, view });
     },
     [apps],
   );
@@ -852,7 +858,7 @@ function AppNav({
             return (
               <a
                 key={q.key}
-                href={href({ app: app.id, model: single.name, st })}
+                href={href({ app: app.id, model: single.name, st, view: filteredView(single) })}
                 aria-current={current === single.name && quickOn === st ? "page" : undefined}
               >
                 {q.label}

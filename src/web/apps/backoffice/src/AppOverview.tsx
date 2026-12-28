@@ -24,6 +24,7 @@ import {
 import { encodeState, type Cond } from "./query.ts";
 import { currencyGroupOf, mainMoneyOf } from "./views/board.ts";
 import { recentRecords } from "./recent.ts";
+import { filteredView } from "./filteredView.ts";
 import { href, type Go, type Route } from "./route.ts";
 
 export type AppOverviewProps = {
@@ -144,8 +145,10 @@ async function tilesOf(
 ): Promise<{ tiles: Tile[]; total: number | null }> {
   const later = parent ? 3 : 0;
   const plural = pluralTitle(model, app.module.id);
+  // A card opens what it counts, not the week or the month of today (U223).
+  const view = filteredView(model);
   const listHref = (facets: Cond[]) =>
-    href({ app: app.id, model: model.name, st: encodeState({ facets, group: [] }) });
+    href({ app: app.id, model: model.name, view, st: encodeState({ facets, group: [] }) });
   const status = statusOf(model);
   // The amount the board and the cards sum (the package's `card_sum` first); days or minutes are
   // not money, so such a model shows its counts alone.
@@ -247,7 +250,7 @@ async function tilesOf(
       count: r.total,
       tone: x.tone,
       icon: x.icon,
-      to: href({ app: app.id, model: model.name, st: quickState(x.q) }),
+      to: href({ app: app.id, model: model.name, view, st: quickState(x.q) }),
       rank: x.rank,
     });
   });

@@ -3831,5 +3831,8 @@
   "Drop files to add documents": "Upuść pliki, aby dodać dokumenty",
   "Only one file fits here, so the first was added.": "Mieści się tu tylko jeden plik, dodano więc pierwszy.",
   "Upload documents": "Prześlij dokumenty",
-  "button\u0004Upload": "Prześlij"
+  "button\u0004Upload": "Prześlij",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# wpis pasuje do wyszukiwania} few {# wpisy pasują do wyszukiwania} many {# wpisów pasuje do wyszukiwania} other {# wpisu pasuje do wyszukiwania}}, żaden w tym tygodniu.",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# wpis pasuje do wyszukiwania} few {# wpisy pasują do wyszukiwania} many {# wpisów pasuje do wyszukiwania} other {# wpisu pasuje do wyszukiwania}}, żaden Twój w tym tygodniu.",
+  "Show in the list": "Pokaż na liście"
 }

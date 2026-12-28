@@ -3831,5 +3831,8 @@
   "Drop files to add documents": "Släpp filer för att lägga till dokument",
   "Only one file fits here, so the first was added.": "Här får bara en fil plats, så den första lades till.",
   "Upload documents": "Ladda upp dokument",
-  "button\u0004Upload": "Ladda upp"
+  "button\u0004Upload": "Ladda upp",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# post matchar sökningen} other {# poster matchar sökningen}}, ingen den här veckan.",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# post matchar sökningen} other {# poster matchar sökningen}}, ingen av dina den här veckan.",
+  "Show in the list": "Visa i listan"
 }

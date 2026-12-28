@@ -3831,5 +3831,8 @@
   "Drop files to add documents": "Pudota tiedostot lisätäksesi asiakirjoja",
   "Only one file fits here, so the first was added.": "Tähän mahtuu vain yksi tiedosto, joten ensimmäinen lisättiin.",
   "Upload documents": "Lataa asiakirjoja",
-  "button\u0004Upload": "Lataa"
+  "button\u0004Upload": "Lataa",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# kirjaus vastaa hakua} other {# kirjausta vastaa hakua}}, ei yhtään tällä viikolla.",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# kirjaus vastaa hakua} other {# kirjausta vastaa hakua}}, omia ei ole tällä viikolla.",
+  "Show in the list": "Näytä luettelossa"
 }

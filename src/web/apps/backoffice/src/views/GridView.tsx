@@ -25,6 +25,7 @@ import { RefPicker } from "../inputs/RefPicker.tsx";
 import { actionTitle, fieldTitle } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { serverMessage } from "../serverMessage.ts";
+import { useRoute } from "../route.ts";
 import { Button, Icon, Segmented } from "../ui.tsx";
 import {
   buildGrid,
@@ -107,6 +108,7 @@ export async function weekRows(token: string, model: string, filter: ServerFilte
 
 export function GridView(p: ViewProps) {
   const d = useData();
+  const [route, goTo] = useRoute();
   const spec = useMemo(() => gridSpecOf(p.model, p.fields), [p.model, p.fields]);
   const phone = useMedia(PHONE_QUERY);
   const user = me();
@@ -444,11 +446,40 @@ export function GridView(p: ViewProps) {
   // A line of an entry that names no person stands alone, under no head.
   const shownLines = (g: OwnerGroup) => (g.owner && folded.has(g.owner) ? [] : g.lines);
 
-  const empty = grid.lines.length === 0 && (
-    <p className="tsgrid-none hint">
-      {ready ? t("No time recorded this week yet. Add a line to start.") : t("Loading…")}
-    </p>
-  );
+  // A search finds entries, but none of them in this week (or none of this person's): say so,
+  // instead of "No time recorded" over the entries the search counts (U223).
+  const elsewhere = ready && !!p.server?.filter.length && p.total > 0;
+  const empty =
+    grid.lines.length === 0 &&
+    (elsewhere ? (
+      <div className="tsgrid-none hint">
+        <p>
+          {mine
+            ? t(
+                "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.",
+                { count: p.total },
+              )
+            : t(
+                "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.",
+                { count: p.total },
+              )}
+        </p>
+        <div className="actionrow">
+          {mine && !!scopeSwitch && (
+            <Button size="sm" onClick={() => setScope("all")}>
+              {t("Everyone")}
+            </Button>
+          )}
+          <Button size="sm" onClick={() => goTo({ ...route, view: "list" })}>
+            {t("Show in the list")}
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <p className="tsgrid-none hint">
+        {ready ? t("No time recorded this week yet. Add a line to start.") : t("Loading…")}
+      </p>
+    ));
 
   if (phone) {
     const item = (l: GridLine) => (

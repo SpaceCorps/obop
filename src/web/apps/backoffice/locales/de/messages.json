@@ -3831,5 +3831,8 @@
   "Drop files to add documents": "Dateien ablegen, um Dokumente hinzuzufügen",
   "Only one file fits here, so the first was added.": "Hier passt nur eine Datei, deshalb wurde die erste hinzugefügt.",
   "Upload documents": "Dokumente hochladen",
-  "button\u0004Upload": "Hochladen"
+  "button\u0004Upload": "Hochladen",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.": "{count, plural, one {# Eintrag passt zur Suche} other {# Einträge passen zur Suche}}, keiner in dieser Woche.",
+  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.": "{count, plural, one {# Eintrag passt zur Suche} other {# Einträge passen zur Suche}}, keiner von Ihnen in dieser Woche.",
+  "Show in the list": "In der Liste anzeigen"
 }
