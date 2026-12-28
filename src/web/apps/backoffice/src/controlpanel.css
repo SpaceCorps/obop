@@ -98,7 +98,6 @@
 .searchbox {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.35rem;
   min-block-size: var(--control-h);
   padding: 0.2rem 0.3rem 0.2rem 0.65rem;
@@ -118,6 +117,22 @@
 .searchbox.open {
   border-color: var(--accent-fill);
   box-shadow: var(--ring);
+}
+/* Only the chips and the input wrap, between the search icon and the buttons. One chip gives way
+   with an ellipsis before the input drops to a line of its own. */
+.searchbox-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+.searchbox-body > .facets > .facet {
+  max-inline-size: calc(100% - 3.4rem);
+}
+.searchbox-body:has(.facet) > input {
+  min-inline-size: 3rem;
 }
 .searchbox input {
   flex: 1;
@@ -183,14 +198,10 @@
 .caretbtn {
   inline-size: 1.75rem;
   block-size: 1.75rem;
-  margin-inline-start: auto;
 }
 .cp-clear {
   inline-size: 1.5rem;
   block-size: 1.5rem;
-}
-.searchbox .cp-clear + .caretbtn {
-  margin-inline-start: 0;
 }
 
 /* The suggestions and the filter panel sit in the top layer (popover="manual"), placed under the

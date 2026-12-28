@@ -43,8 +43,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function Panel() {
-  const [state, setState] = useState<ViewState>({ facets: [], group: [] });
+function Panel({ start = { facets: [], group: [] } }: { start?: ViewState }) {
+  const [state, setState] = useState<ViewState>(start);
   return (
     <ControlPanel
       appName="Contacts"
@@ -68,7 +68,7 @@ function Panel() {
   );
 }
 
-const render = () =>
+const render = (start?: ViewState) =>
   act(async () =>
     root.render(
       <DataProvider
@@ -79,7 +79,7 @@ const render = () =>
         confirm={async () => true}
         linkFor={() => null}
       >
-        <Panel />
+        <Panel start={start} />
       </DataProvider>,
     ),
   );
@@ -118,6 +118,18 @@ describe("the search box", () => {
     expect([suggestions(), panel()]).toEqual([false, true]);
     await down(false);
     expect([suggestions(), panel()]).toEqual([true, false]);
+  });
+
+  // Only the chips and the input wrap (a layout cannot be measured here): the search icon and the
+  // buttons stay beside them, so one long chip never makes the box three rows high.
+  it("keeps the icon and the buttons out of the row the chips and the input wrap in", async () => {
+    await render({ facets: [{ op: "contains", f: "name", v: "chai" }], group: [] });
+    const box = container.querySelector(".searchbox")!;
+    const body = box.querySelector(":scope > .searchbox-body")!;
+    expect([...box.children].map((e) => e.tagName)).toEqual(["svg", "DIV", "BUTTON"]);
+    expect([...body.children].map((e) => e.tagName)).toEqual(["UL", "INPUT"]);
+    const chip = body.querySelector(".facet > span")!;
+    expect(chip.getAttribute("title")).toBe(chip.textContent);
   });
 });
 
