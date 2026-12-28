@@ -212,7 +212,7 @@ export const fi: Messages = {
       },
       {
         title: "Lähdekoodi GitHubissa",
-        body: "Lue koodia, päätöksiä ja tiekarttaa. Lisenssi on Apache-2.0: obopia saa vapaasti käyttää ja ylläpitää itse. Tarkemmat tiedot ovat repositoriossa.",
+        body: "Lue koodia, päätöksiä ja tiekarttaa. Lisenssi on AGPL-3.0-only: obopia saa vapaasti käyttää ja ylläpitää itse. Tarkemmat tiedot ovat repositoriossa.",
       },
     ],
     pricingTitle: "Käyttö on ilmaista. Ylläpitopalvelu on suunnitteilla.",
@@ -252,7 +252,7 @@ export const fi: Messages = {
       },
       {
         q: "Onko obop avointa lähdekoodia?",
-        a: "Lähdekoodi on julkaistu GitHubissa Apache-2.0-lisenssillä: obopia saa vapaasti käyttää, muokata ja ylläpitää itse. Lisenssin koko teksti on repositorion LICENSE-tiedostossa.",
+        a: "Lähdekoodi on julkaistu GitHubissa AGPL-3.0-only-lisenssillä: obopia saa vapaasti käyttää, muokata ja ylläpitää itse. Lisenssin koko teksti on repositorion LICENSE-tiedostossa.",
       },
     ],
     ctaTitle: "Yksi yritys, yksi alusta.",
@@ -262,7 +262,7 @@ export const fi: Messages = {
   },
   pricing: {
     title: "Hinnoittelu",
-    description: `obop on ilmainen ja avointa lähdekoodia (Apache-2.0). Suunniteltu ylläpitopalvelu: oma palvelin alkaen ${eur(HOSTING.servers[0].eur)} kuukaudessa, lisätila ${eur(HOSTING.extraStorage.eur)} / ${HOSTING.extraStorage.blockGb} GB. Palvelua ei vielä tarjota eikä veloiteta.`,
+    description: `obop on ilmainen ja avointa lähdekoodia (AGPL-3.0-only). Suunniteltu ylläpitopalvelu: oma palvelin alkaen ${eur(HOSTING.servers[0].eur)} kuukaudessa, lisätila ${eur(HOSTING.extraStorage.eur)} / ${HOSTING.extraStorage.blockGb} GB. Palvelua ei vielä tarjota eikä veloiteta.`,
     lead: "obopin käyttö on ilmaista, myös omalla palvelimella. Jos et halua ylläpitää palvelinta itse, aiomme tehdä sen puolestasi: jokainen yritys saa oman palvelimen, jonka hinta määräytyy palvelimen koon ja lisätyn tallennustilan mukaan, ei käyttäjien määrän mukaan. Hinnat ovat suunnitelmia; ylläpitopalvelua ei vielä tarjota eikä veloiteta.",
     plans: hostedPlans({
       eur,
@@ -272,7 +272,7 @@ export const fi: Messages = {
         name: "Omalla palvelimella",
         price: eur(0),
         period: "",
-        blurb: "Koko obop omalla palvelimellasi. Apache-2.0-lisenssi, käyttö on ilmaista.",
+        blurb: "Koko obop omalla palvelimellasi. AGPL-3.0-only-lisenssi, käyttö on ilmaista.",
         features: [
           "Kaikki mukana tulevat sovellukset",
           "REST-rajapinta, MCP ja komentorivi",
@@ -295,7 +295,7 @@ export const fi: Messages = {
     note: `Suunnitellut hinnat euroina palvelinta ja kuukautta kohti, ilman arvonlisäveroa. NVMe-lisätila: ${eur(HOSTING.extraStorage.eur)} / ${HOSTING.extraStorage.blockGb} GB kuukaudessa. Nämä ovat suunnitelmia, eivät tarjous eivätkä sopimus.`,
     selfHostTitle: "Ilmainen, ja ylläpidät sitä itse",
     selfHostBody:
-      "obopista ei ole maksullista versiota, eikä ilmaisesta versiosta ole jätetty mitään pois: kaikki sovellukset, REST-rajapinta, MCP ja komentorivi sisältyvät ilmaiseen Apache-2.0-julkaisuun. Ylläpidät sitä itse, ja tietokanta on SQLite tai PostgreSQL.",
+      "obopista ei ole maksullista versiota, eikä ilmaisesta versiosta ole jätetty mitään pois: kaikki sovellukset, REST-rajapinta, MCP ja komentorivi sisältyvät ilmaiseen AGPL-3.0-only-julkaisuun. Ylläpidät sitä itse, ja tietokanta on SQLite tai PostgreSQL.",
     hostingTitle: "Ylläpitopalvelu, suunnitteilla",
     hostingBody:
       "Suunniteltu palvelu: SpaceCorps ylläpitää yrityksellesi omaa palvelinta Sliplanen infrastruktuurissa, ja palvelimella ovat obop ja PostgreSQL. Hinta määräytyy palvelimen koon mukaan; käyttäjäkohtaisia maksuja ei ole.",
@@ -311,7 +311,7 @@ export const fi: Messages = {
       },
       {
         q: "Voinko lähteä ja ottaa tietoni mukaan?",
-        a: "Voit. obopin lisenssi on Apache-2.0, joten voit käyttää samaa ohjelmistoa omalla palvelimellasi. Varmuuskopiointi (obop backup) ja palautus (obop restore) ovat mukana.",
+        a: "Voit. obopin lisenssi on AGPL-3.0-only, joten voit käyttää samaa ohjelmistoa omalla palvelimellasi. Varmuuskopiointi (obop backup) ja palautus (obop restore) ovat mukana.",
       },
     ],
     cta: "Asenna itse",

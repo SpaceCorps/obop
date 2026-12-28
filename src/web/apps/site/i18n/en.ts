@@ -207,7 +207,7 @@ export const en: Messages = {
       },
       {
         title: "Source on GitHub",
-        body: "Read the code, the decisions and the roadmap. Apache-2.0, free to use and to self-host; see the repository.",
+        body: "Read the code, the decisions and the roadmap. AGPL-3.0-only, free to use and to self-host; see the repository.",
       },
     ],
     pricingTitle: "Free to use. Hosting planned.",
@@ -247,7 +247,7 @@ export const en: Messages = {
       },
       {
         q: "Is obop open source?",
-        a: "The source code is public on GitHub under the Apache-2.0 licence: free to use, change and self-host. The full text is in the LICENSE file of the repository.",
+        a: "The source code is public on GitHub under the AGPL-3.0-only licence: free to use, change and self-host. The full text is in the LICENSE file of the repository.",
       },
     ],
     ctaTitle: "One business, one platform.",
@@ -256,7 +256,7 @@ export const en: Messages = {
   },
   pricing: {
     title: "Pricing",
-    description: `obop is free and open source (Apache-2.0). Planned dedicated hosting: a server of your own from ${eur(HOSTING.servers[0].eur)} a month, extra storage ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Not yet offered or charged.`,
+    description: `obop is free and open source (AGPL-3.0-only). Planned dedicated hosting: a server of your own from ${eur(HOSTING.servers[0].eur)} a month, extra storage ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Not yet offered or charged.`,
     lead: "obop is free to use and to self-host. If you would rather not run a server, we plan to run one for you: a dedicated server per business, priced by its size and the storage you add, not by the number of users. These are planned prices; hosting is not offered or charged yet.",
     plans: hostedPlans({
       eur,
@@ -266,7 +266,7 @@ export const en: Messages = {
         name: "Self-hosted",
         price: eur(0),
         period: "",
-        blurb: "The whole project on your own server. Apache-2.0, free to use.",
+        blurb: "The whole project on your own server. AGPL-3.0-only, free to use.",
         features: [
           "Every bundled app",
           "REST API, MCP and the command line",
@@ -289,7 +289,7 @@ export const en: Messages = {
     note: `Planned prices in euro per server and month, excluding VAT. Extra NVMe storage: ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB and month. These are plans, not an offer or a contract.`,
     selfHostTitle: "Free, and yours to run",
     selfHostBody:
-      "obop has no paid edition and no held-back features: every app, the REST API, MCP and the command line are in the free Apache-2.0 release. You run it yourself on SQLite or PostgreSQL.",
+      "obop has no paid edition and no held-back features: every app, the REST API, MCP and the command line are in the free AGPL-3.0-only release. You run it yourself on SQLite or PostgreSQL.",
     hostingTitle: "Hosting, planned",
     hostingBody:
       "A planned service: SpaceCorps runs a dedicated server for your business on Sliplane's infrastructure, with obop and PostgreSQL on it. The price follows the size of the server; there are no per-user fees.",
@@ -305,7 +305,7 @@ export const en: Messages = {
       },
       {
         q: "Can I leave and take my data?",
-        a: "Yes. obop is Apache-2.0, so you can run the same software yourself; obop backup and obop restore are built in.",
+        a: "Yes. obop is AGPL-3.0-only, so you can run the same software yourself; obop backup and obop restore are built in.",
       },
     ],
     cta: "Run it yourself",

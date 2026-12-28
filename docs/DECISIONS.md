@@ -1,5 +1,19 @@
 # obop decision register
 
+## Owner update of 2026-12-28 · AGPLv3
+
+The owner selected **AGPL-3.0-only** for this version of obop. This supersedes
+the Apache-only licence direction in OR-1 and any conflicting conclusions
+in earlier records, including the guidance on proprietary linked builds in D98.
+Earlier entries record decisions at the time. This change leaves the single
+free edition, DCO process, pricing and dependency review policy intact.
+
+Distributors must comply with [the licence](../LICENSE), including section 6
+for binaries. Operators of modified versions must prominently offer corresponding
+source to remote users under section 13. Keep the [attributions](../NOTICE)
+and [earlier Apache terms](../LICENSE-APACHE). The change does not withdraw
+existing grants or relicense third-party material. No modding exception applies to obop.
+
 **Status:** Draft 0.1. The owner rulings OR-1 to OR-21 of 2026-10-01 (OR-1 to OR-13 first, OR-14 to OR-21 later the same day), OR-22 to OR-34 of 2026-10-27, OR-35 of 2026-10-28 and 2026-10-29 (parts a to f and g to k) and OR-36 and OR-37 of 2026-10-29 and OR-38 of 2026-11-02 and OR-40 of 2026-11-11 (OR-39 is not used; the OR-40 row says why) and OR-41 to OR-53 of 2026-11-28 to 2026-12-22 are recorded below as RATIFIED and override every Proposed position in this register, the companion documents and the research; everything the owner has not ruled still awaits ratification. **As of:** 2026-10-01, called month 0 (M0); the rulings of 2026-10-27 to 2026-11-12, the records D40 to D79 (the build) and the records D88 and D89 (designs of 2026-10-28, nothing built) are recorded as of their own dates. **Scope:** product and architecture. Nothing here is legal advice; items marked "counsel" need a lawyer.
 
 ## 0. Front matter and how to read

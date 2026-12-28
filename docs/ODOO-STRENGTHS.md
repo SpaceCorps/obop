@@ -1,5 +1,7 @@
 # Odoo's strong points and how obop covers them
 
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](../LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
 - **Status:** Draft. Every recommendation here is (Proposed). Nothing in this document is decided; the owner rulings in [DECISIONS.md](DECISIONS.md) win over it.
 - **Date:** 2026-11-14
 - **Repository state:** `main` at `74ad13a5`

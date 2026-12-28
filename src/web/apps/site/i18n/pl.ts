@@ -212,7 +212,7 @@ export const pl: Messages = {
       },
       {
         title: "Kod na GitHubie",
-        body: "Czytaj kod, decyzje i plan rozwoju. Licencja Apache-2.0: obop można używać i uruchamiać na własnym serwerze za darmo. Zajrzyj do repozytorium.",
+        body: "Czytaj kod, decyzje i plan rozwoju. Licencja AGPL-3.0-only: obop można używać i uruchamiać na własnym serwerze za darmo. Zajrzyj do repozytorium.",
       },
     ],
     pricingTitle: "Za darmo. Hosting planowany.",
@@ -252,7 +252,7 @@ export const pl: Messages = {
       },
       {
         q: "Czy obop ma otwarty kod źródłowy?",
-        a: "Kod źródłowy jest dostępny publicznie na GitHubie na licencji Apache-2.0: można go swobodnie używać, zmieniać i uruchamiać na własnym serwerze. Pełny tekst licencji znajdziesz w pliku LICENSE w repozytorium.",
+        a: "Kod źródłowy jest dostępny publicznie na GitHubie na licencji AGPL-3.0-only: można go swobodnie używać, zmieniać i uruchamiać na własnym serwerze. Pełny tekst licencji znajdziesz w pliku LICENSE w repozytorium.",
       },
     ],
     ctaTitle: "Jedna firma, jedna platforma.",
@@ -261,7 +261,7 @@ export const pl: Messages = {
   },
   pricing: {
     title: "Cennik",
-    description: `obop jest darmowy i ma otwarty kod źródłowy (Apache-2.0). Planowany dedykowany hosting: własny serwer od ${eur(HOSTING.servers[0].eur)} miesięcznie, dodatkowe miejsce ${eur(HOSTING.extraStorage.eur)} za ${HOSTING.extraStorage.blockGb} GB. Jeszcze go nie oferujemy i nic za niego nie pobieramy.`,
+    description: `obop jest darmowy i ma otwarty kod źródłowy (AGPL-3.0-only). Planowany dedykowany hosting: własny serwer od ${eur(HOSTING.servers[0].eur)} miesięcznie, dodatkowe miejsce ${eur(HOSTING.extraStorage.eur)} za ${HOSTING.extraStorage.blockGb} GB. Jeszcze go nie oferujemy i nic za niego nie pobieramy.`,
     lead: "obop można używać i uruchamiać na własnym serwerze za darmo. Jeśli wolisz nie prowadzić serwera, planujemy robić to za Ciebie: dedykowany serwer dla każdej firmy, w cenie zależnej od jego wielkości i dodanego miejsca, a nie od liczby użytkowników. To ceny planowane; hostingu jeszcze nie oferujemy i nic za niego nie pobieramy.",
     plans: hostedPlans({
       eur,
@@ -271,7 +271,8 @@ export const pl: Messages = {
         name: "Własny hosting",
         price: eur(0),
         period: "",
-        blurb: "Cały projekt na Twoim własnym serwerze. Licencja Apache-2.0, używasz go za darmo.",
+        blurb:
+          "Cały projekt na Twoim własnym serwerze. Licencja AGPL-3.0-only, używasz go za darmo.",
         features: [
           "Wszystkie dołączone aplikacje",
           "REST API, MCP i wiersz poleceń",
@@ -294,7 +295,7 @@ export const pl: Messages = {
     note: `Planowane ceny w euro za serwer miesięcznie, bez VAT. Dodatkowe miejsce NVMe: ${eur(HOSTING.extraStorage.eur)} za ${HOSTING.extraStorage.blockGb} GB miesięcznie. To plany, a nie oferta ani umowa.`,
     selfHostTitle: "Za darmo i na Twoim serwerze",
     selfHostBody:
-      "obop nie ma płatnej edycji ani zablokowanych funkcji: wszystkie aplikacje, REST API, MCP i wiersz poleceń są w darmowym wydaniu na licencji Apache-2.0. Uruchamiasz go samodzielnie, z bazą SQLite lub PostgreSQL.",
+      "obop nie ma płatnej edycji ani zablokowanych funkcji: wszystkie aplikacje, REST API, MCP i wiersz poleceń są w darmowym wydaniu na licencji AGPL-3.0-only. Uruchamiasz go samodzielnie, z bazą SQLite lub PostgreSQL.",
     hostingTitle: "Planowany hosting",
     hostingBody:
       "Planowana usługa: SpaceCorps prowadzi dedykowany serwer dla Twojej firmy w infrastrukturze Sliplane, z zainstalowanym obop i PostgreSQL. Cena zależy od wielkości serwera; nie ma opłat za użytkowników.",
@@ -310,7 +311,7 @@ export const pl: Messages = {
       },
       {
         q: "Czy mogę odejść i zabrać dane?",
-        a: "Tak. obop ma licencję Apache-2.0, więc możesz samodzielnie uruchomić to samo oprogramowanie; polecenia obop backup i obop restore są wbudowane.",
+        a: "Tak. obop ma licencję AGPL-3.0-only, więc możesz samodzielnie uruchomić to samo oprogramowanie; polecenia obop backup i obop restore są wbudowane.",
       },
     ],
     cta: "Uruchom samodzielnie",

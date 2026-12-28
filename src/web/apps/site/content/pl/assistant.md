@@ -5,7 +5,7 @@ lead: "Pytaj o własne rekordy zwykłymi słowami albo powiedz, co ma się zmien
 eyebrow: "W back office"
 ---
 
-Back office obop ma asystenta AI. Jest częścią bezpłatnego wydania na licencji Apache-2.0, tak jak wszystko inne w obop. Odpowiada, gdy osoba prowadząca instancję połączy z nim model AI: zobacz [Używaj go z własnym kluczem](#uzywaj-go-z-własnym-kluczem).
+Back office obop ma asystenta AI. Jest częścią bezpłatnego wydania na licencji AGPL-3.0-only, tak jak wszystko inne w obop. Odpowiada, gdy osoba prowadząca instancję połączy z nim model AI: zobacz [Używaj go z własnym kluczem](#uzywaj-go-z-własnym-kluczem).
 
 ## Stan na dziś
 

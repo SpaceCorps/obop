@@ -151,7 +151,7 @@ const openFolds = (page: import("@playwright/test").Page, technical = true) =>
  * The words of the elements that match `selector` which the browser has drawn on two lines, as the
  * visitor's page is drawn: nothing is switched off, so the test sees what the safety nets
  * (overflow-wrap, hyphens) really do. A word is a run of letters and digits up to a hyphen
- * ("Apache-2.0" may break after its hyphen). `wide` counts the words that are wider than the box
+ * ("AGPL-3.0-only" may break after its hyphen). `wide` counts the words that are wider than the box
  * holding them: nothing can keep those whole, so with `allowWide` they may break (and are only
  * counted, and listed in `wideWords`); every other word that is broken is returned in `cut`. Text
  * inside an element that matches `skip` is not looked at. With `parts`, an underscore and a dot
@@ -366,7 +366,7 @@ test.describe("website without JavaScript", () => {
       "Stable",
       "0.2.4",
       "2 apps",
-      "Apache-2.0",
+      "AGPL-3.0-only",
     ]);
     await expect(page.locator("#works-with ~ .app-icons a")).toHaveText(["Contacts", "Sales"]);
 
@@ -1549,7 +1549,7 @@ test.describe("website without JavaScript", () => {
     await page.goto(`${base()}/de/apps/ecommerce/`);
     for (const sel of [".app-card-text", ".app-card h3", ".app-hero h1", ".app-icons a span"])
       expect(await hyphens(sel), `de ${sel}`).toBe("auto");
-    // A short value in the strip ("3 Apps", "Apache-2.0") is never split, in any language.
+    // A short value in the strip ("3 Apps", "AGPL-3.0-only") is never split, in any language.
     expect(await hyphens(".app-facts dd"), "de .app-facts dd").toBe("manual");
     await expect(page.locator(".app-purpose")).toHaveAttribute("lang", "en");
     expect(await hyphens(".app-purpose")).toBe("manual");
@@ -1599,7 +1599,7 @@ test.describe("website without JavaScript", () => {
     expect(having("website.user")).toBeGreaterThanOrEqual(1);
     expect(having("refunded")).toBeGreaterThanOrEqual(1);
     expect(having("gapless")).toBeGreaterThanOrEqual(3);
-    expect(having("Apache-2.0")).toBe(28);
+    expect(having("AGPL-3.0-only")).toBe(28);
     expect(having("SpaceCorps")).toBe(28);
   });
 
@@ -2815,13 +2815,18 @@ test.describe("accessibility", () => {
           // information list and the buttons of the folds were out of its reach once they were behind
           // a tap. Each of these walks must stop on the controls
           // named here, and on every control of main that is drawn.
-          ["/apps/helpdesk/", 12, ["A Apache-2.0", "A packages/helpdesk.toml", "BUTTON"]],
+          ["/apps/helpdesk/", 12, ["A AGPL-3.0-only", "A packages/helpdesk.toml", "BUTTON"]],
           [
             "/apps/accounting/",
             13,
-            ["A Apache-2.0", "A packages/accounting.toml", "BUTTON", "SUMMARY Show 4 more actions"],
+            [
+              "A AGPL-3.0-only",
+              "A packages/accounting.toml",
+              "BUTTON",
+              "SUMMARY Show 4 more actions",
+            ],
           ],
-          ["/apps/invoicing/", 10, ["A Apache-2.0", "A crates/modules/invoicing"]],
+          ["/apps/invoicing/", 10, ["A AGPL-3.0-only", "A crates/modules/invoicing"]],
         ] as const) {
           for (const key of ["Tab", "Shift+Tab"] as const) {
             await page.goto(`${base()}${path}`);
@@ -3040,7 +3045,7 @@ test.describe("accessibility", () => {
       }
     // Not vacuous: the second pass measured the controls that are one tap away.
     for (const control of [
-      "/apps/helpdesk/ A Apache-2.0",
+      "/apps/helpdesk/ A AGPL-3.0-only",
       "/apps/helpdesk/ A packages/helpdesk.toml",
       "/apps/helpdesk/ BUTTON",
       "/apps/invoicing/ A crates/modules/invoicing",

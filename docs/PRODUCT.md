@@ -1,6 +1,8 @@
 # obop product description: one business, one platform
 
-> **Licence and price are settled.** The owner ruled on 2026-10-01 that the whole project is Apache-2.0 and completely free: no AGPL, Application Exception, CLA, `ee` tree, paid list, plans or prices (D1, D2; [DECISIONS.md](DECISIONS.md#owner-rulings)), and on 2026-10-27 that the one planned paid thing is a hosting service of SpaceCorps on dedicated Sliplane servers at about three times Sliplane's price, extra storage extra, not yet offered ([OR-22](DECISIONS.md#owner-rulings-2)). Where this document describes the old plans (Free, Team, Growth, Scale), prices, an `ee` list or a paid list, the rulings win and the text is history.
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](../LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
+> **Licence and price are settled.** The software remains free under AGPL-3.0-only. The only planned paid offering is a hosting service of SpaceCorps on dedicated Sliplane servers at about three times Sliplane's price, extra storage extra, not yet offered ([OR-22](DECISIONS.md#owner-rulings-2)). Where this document describes the old plans (Free, Team, Growth, Scale), prices, an `ee` list or a paid list, the rulings win and the text is history.
 
 - **Status:** Draft 0.1
 - **Date:** 2026-10-01
@@ -443,7 +445,7 @@ CEL is the only expression language stored in data for conditions, formulas, val
 | X5 native crate | Posting, tax, payment adapters | First-party only | In-process Rust, Apache-2.0 like everything else | W0 on |
 | F0 to F3 (UI) | Declarative patches; trusted ESM (first-party and own code only); remote-dom; sandboxed iframe | F2, F3 registry plugins | Third-party UI never enters the main realm | F0, F2 and F3 W3 |
 
-Packages are signed OCI artefacts with a capability manifest diffed on every upgrade, a CycloneDX SBOM, four trust levels (`private`, `community`, `verified`, `core`), always-allowed sideloading and a registry kill switch (a revocation list the CLI checks); `obop-compat` warns at 30 days of failure and holds installation at 90 (compatibility runs are W3; D32, [R24 s5.3]). The whole project is Apache-2.0, so the extension boundary is a security decision, not a licence question: in-process third-party Rust stays unsupported for security reasons only (D11, OR-1). D11 pins wasmtime v48, which covers only the internal spike; the X3 host should start on the LTS then current (v60, about 2027-08-20) by an ADR that amends D11 (D86).
+Packages are signed OCI artefacts with a capability manifest diffed on every upgrade, a CycloneDX SBOM, four trust levels (`private`, `community`, `verified`, `core`), always-allowed sideloading and a registry kill switch (a revocation list the CLI checks); `obop-compat` warns at 30 days of failure and holds installation at 90 (compatibility runs are W3; D32, [R24 s5.3]). Review licence compatibility and security separately. In-process third-party Rust stays unsupported (D11). D11 pins wasmtime v48, which covers only the internal spike; the X3 host should start on the LTS then current (v60, about 2027-08-20) by an ADR that amends D11 (D86).
 
 **The free plugin registry (RATIFIED, OR-3, OR-17, D81; staging Proposed).** "Plugin" is the owner's word for a package in the registry. There are no fees, paid listings, take rate, payouts or payments of any kind; SpaceCorps handles no money. The CLI offers two ways to use a plugin ([cli.md section 4](spec/cli.md#4-the-plugin-registry-and-marketplace-or-3)):
 

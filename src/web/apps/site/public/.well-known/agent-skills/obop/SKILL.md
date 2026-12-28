@@ -5,7 +5,7 @@ description: Work with an obop instance (the open-source business platform in Ru
 
 # obop
 
-obop is an open-source (Apache-2.0) business platform: CRM, sales, invoicing, stock, purchasing, HR, projects, helpdesk and a web shop on one shared data model. It is below version 1.0. SpaceCorps does not offer hosted obop instances yet, so you always work with an instance that someone runs themselves (Docker with PostgreSQL, or locally on SQLite).
+obop is an open-source (AGPL-3.0-only) business platform: CRM, sales, invoicing, stock, purchasing, HR, projects, helpdesk and a web shop on one shared data model. It is below version 1.0. SpaceCorps does not offer hosted obop instances yet, so you always work with an instance that someone runs themselves (Docker with PostgreSQL, or locally on SQLite).
 
 ## When to use this skill
 

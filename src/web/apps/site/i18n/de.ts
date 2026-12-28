@@ -215,7 +215,7 @@ export const de: Messages = {
       },
       {
         title: "Quellcode auf GitHub",
-        body: "Lesen Sie den Code, die Entscheidungen und die Roadmap. Apache-2.0, kostenlos zu nutzen und selbst zu hosten; siehe das Repository.",
+        body: "Lesen Sie den Code, die Entscheidungen und die Roadmap. AGPL-3.0-only, kostenlos zu nutzen und selbst zu hosten; siehe das Repository.",
       },
     ],
     pricingTitle: "Kostenlos nutzbar. Hosting geplant.",
@@ -255,7 +255,7 @@ export const de: Messages = {
       },
       {
         q: "Ist obop Open Source?",
-        a: "Der Quellcode ist auf GitHub unter der Apache-2.0-Lizenz öffentlich: Sie dürfen ihn kostenlos nutzen, ändern und selbst hosten. Den vollständigen Text finden Sie in der Datei LICENSE im Repository.",
+        a: "Der Quellcode ist auf GitHub unter der AGPL-3.0-only-Lizenz öffentlich: Sie dürfen ihn kostenlos nutzen, ändern und selbst hosten. Den vollständigen Text finden Sie in der Datei LICENSE im Repository.",
       },
     ],
     ctaTitle: "Ein Unternehmen, eine Plattform.",
@@ -264,7 +264,7 @@ export const de: Messages = {
   },
   pricing: {
     title: "Preise",
-    description: `obop ist kostenlos und Open Source (Apache-2.0). Geplantes dediziertes Hosting: ein eigener Server ab ${eur(HOSTING.servers[0].eur)} im Monat, zusätzlicher Speicher ${eur(HOSTING.extraStorage.eur)} pro ${HOSTING.extraStorage.blockGb} GB. Noch nicht angeboten oder berechnet.`,
+    description: `obop ist kostenlos und Open Source (AGPL-3.0-only). Geplantes dediziertes Hosting: ein eigener Server ab ${eur(HOSTING.servers[0].eur)} im Monat, zusätzlicher Speicher ${eur(HOSTING.extraStorage.eur)} pro ${HOSTING.extraStorage.blockGb} GB. Noch nicht angeboten oder berechnet.`,
     lead: "obop ist kostenlos, auch wenn Sie es selbst hosten. Wenn Sie lieber keinen Server betreiben möchten, planen wir, das für Sie zu übernehmen: ein dedizierter Server pro Unternehmen, dessen Preis sich nach seiner Größe und dem zusätzlichen Speicher richtet, nicht nach der Zahl der Benutzer. Dies sind geplante Preise; Hosting wird noch nicht angeboten oder berechnet.",
     plans: hostedPlans({
       eur,
@@ -274,7 +274,7 @@ export const de: Messages = {
         name: "Selbst gehostet",
         price: eur(0),
         period: "",
-        blurb: "Das ganze Projekt auf Ihrem eigenen Server. Apache-2.0, kostenlos nutzbar.",
+        blurb: "Das ganze Projekt auf Ihrem eigenen Server. AGPL-3.0-only, kostenlos nutzbar.",
         features: [
           "Alle mitgelieferten Apps",
           "REST-API, MCP und Kommandozeile",
@@ -297,7 +297,7 @@ export const de: Messages = {
     note: `Geplante Preise in Euro pro Server und Monat, zzgl. MwSt. Zusätzlicher NVMe-Speicher: ${eur(HOSTING.extraStorage.eur)} pro ${HOSTING.extraStorage.blockGb} GB und Monat. Das sind Pläne, kein Angebot und kein Vertrag.`,
     selfHostTitle: "Kostenlos, und Sie betreiben es selbst",
     selfHostBody:
-      "obop hat keine kostenpflichtige Edition und keine zurückgehaltenen Funktionen: Alle Apps, die REST-API, MCP und die Kommandozeile sind in der kostenlosen Apache-2.0-Version enthalten. Sie betreiben es selbst mit SQLite oder PostgreSQL.",
+      "obop hat keine kostenpflichtige Edition und keine zurückgehaltenen Funktionen: Alle Apps, die REST-API, MCP und die Kommandozeile sind in der kostenlosen AGPL-3.0-only-Version enthalten. Sie betreiben es selbst mit SQLite oder PostgreSQL.",
     hostingTitle: "Hosting, geplant",
     hostingBody:
       "Ein geplanter Dienst: SpaceCorps betreibt einen dedizierten Server für Ihr Unternehmen auf der Infrastruktur von Sliplane, mit obop und PostgreSQL darauf. Der Preis richtet sich nach der Größe des Servers; es gibt keine Gebühren pro Benutzer.",
@@ -313,7 +313,7 @@ export const de: Messages = {
       },
       {
         q: "Kann ich gehen und meine Daten mitnehmen?",
-        a: "Ja. obop steht unter Apache-2.0, Sie können dieselbe Software also selbst betreiben; obop backup und obop restore sind integriert.",
+        a: "Ja. obop steht unter AGPL-3.0-only, Sie können dieselbe Software also selbst betreiben; obop backup und obop restore sind integriert.",
       },
     ],
     cta: "Selbst betreiben",

@@ -1,20 +1,20 @@
 # Positioning, governance, ecosystem and risk: market, licence and publisher, what is free, capacity, the plugin registry, adoption and the risk register
 
-> **Licence and price are settled.** The owner ruled on 2026-10-01 that the whole project is Apache-2.0 and completely free: no AGPL, Application Exception, CLA, `ee` tree, paid list, plans or prices (D1, D2; [DECISIONS.md](DECISIONS.md#owner-rulings)), and on 2026-10-27 that the one planned paid thing is a hosting service of SpaceCorps on dedicated Sliplane servers at about three times Sliplane's price, extra storage extra, not yet offered ([OR-22](DECISIONS.md#owner-rulings-2)). Where this document describes the old plans (Free, Team, Growth, Scale), prices, an `ee` list or a paid list, the rulings win and the text is history.
+> **Current licence.** This version is AGPL-3.0-only. The software remains free to use and self-host. See the [owner update](DECISIONS.md) and section 3.
 
 - **Status:** Draft 0.1
 - **Date:** 2026-10-01 (month 0, "M0")
-- **Scope:** Why obop exists and for whom (market, ICP, positioning); how it is licensed and governed (Apache-2.0, DCO, SpaceCorps as publisher); what is free; what a self-funded team of one owner plus AI agents can and cannot deliver; the free plugin registry and the community; adoption-led go-to-market; the risk register (the hosted sandbox included); the legal items for counsel. This file began as a business plan. The owner's rulings of 2026-10-01 removed the revenue model, so it is now the licensing, governance, sustainability and risk document (the filename stays because other documents link to it). Superseded material is listed in section 9.4 and in [DECISIONS.md](DECISIONS.md) section 7.
+- **Scope:** Why obop exists and for whom (market, ICP, positioning); how it is licensed and governed (AGPL-3.0-only, DCO, SpaceCorps as publisher); what is free; what a self-funded team of one owner plus AI agents can and cannot deliver; the free plugin registry and the community; adoption-led go-to-market; the risk register (the hosted sandbox included); the legal items for counsel. This file began as a business plan. The owner's rulings of 2026-10-01 removed the revenue model, so it is now the licensing, governance, sustainability and risk document (the filename stays because other documents link to it). Superseded material is listed in section 9.4 and in [DECISIONS.md](DECISIONS.md) section 7.
 
 **How to read.** The binding rules are in [DECISIONS.md](DECISIONS.md) and are cited by ID (D1, D2 ...). "OR-n" is an owner ruling of 2026-10-01 (OR-1 to OR-21, RATIFIED; OR-1 to OR-13 were given first and OR-14 to OR-21 later the same day): it is written as fact and cited by number. What the owner has not ruled is written "Proposed (Dn)" or "Proposed (Qn)" and stays open. Other labels: *(estimate)* is a model or author output, *(target)* a design goal, *(derived)* arithmetic on sourced inputs, *(proposal)* this document's own suggestion, *(guess)* a research author's unsupported figure, *(unverified)* a claim no primary source confirmed. Research is cited as [R26 A3]; the Sources section maps tags to files. R17, R20, R24 and R26 are historical for licensing, pricing, funding, team, support and the open/paid line; their market and competitor facts are kept, their recommendations are not. Money is EUR ex VAT; "M9" means nine months after 2026-10-01. Nothing here is legal advice. Related: [PRODUCT.md](PRODUCT.md), [ROADMAP.md](ROADMAP.md), [LOCALIZATION.md](LOCALIZATION.md), [ENGINEERING.md](ENGINEERING.md), [ARCHITECTURE.md](ARCHITECTURE.md), [CONVENTIONS.md](CONVENTIONS.md), [spec/cli.md](spec/cli.md), [spec/security-privacy.md](spec/security-privacy.md), [spec/integrations.md](spec/integrations.md), [GLOSSARY.md](GLOSSARY.md), [../LICENSE](../LICENSE), [../NOTICE](../NOTICE).
 
 **Bottom line.**
 
-1. The opening is the delivery contract, not the language. Odoo's worst grievances (paid upgrades, a moving open/paid line, a gated API, surprise pricing) are business-model choices that a Rust rewrite would reproduce [R04 s1, R00 s4]. obop removes the model: the whole project is Apache-2.0 and completely free to use and to self-host, with no proprietary layer, no plans and no price list for the software (OR-1, OR-2). Upgrades are a product feature, with a local dry-run (`obop upgrade --dry-run` is Proposed; `obop migrate plan|rehearse` exist today).
+1. The opening is the delivery contract, not the language. Odoo's worst grievances (paid upgrades, a moving open/paid line, a gated API, surprise pricing) are business-model choices that a Rust rewrite would reproduce [R04 s1, R00 s4]. obop removes the model: the whole project is AGPL-3.0-only and completely free to use and to self-host, with no proprietary layer, no plans and no price list for the software (OR-1, OR-2). Upgrades are a product feature, with a local dry-run (`obop upgrade --dry-run` is Proposed; `obop migrate plan|rehearse` exist today).
 2. Agentic first: every capability is a typed command reachable through the `obop` CLI, the REST API and MCP; the web UI is a client of the same commands and reaches literal parity with them before 1.0 (OR-4, OR-16, D80, [spec/cli.md](spec/cli.md)). A free, open plugin registry lets the CLI search, install (version-pinned) or copy plugin source into the user's own instance; obop handles no payments (OR-3, D81).
 3. Entry is a compliant e-invoicing on-ramp into the smallest honest loop: kernel, invoicing, accounting, German e-invoicing, CRM and sales, basic stock (RATIFIED, OR-13, OR-15; D86). Germany first (OR-7; pack stable 2027-09-30), for 5 to 50 person services and light-trade firms (ICP Proposed, D4).
 4. There is no revenue model for the software and no funding plan. The project is self-funded and the team is the owner plus AI agents (OR-6, D84). The one planned source of income is a paid hosting service on dedicated Sliplane servers (OR-22; planned, not offered or charged, and not a funding plan). Apart from that SpaceCorps hosts nothing for others today except a free sandbox with sample data only, opened at the public beta and paid by the owner (OR-11, OR-20, D83). The dates are kept and the scope shrinks (OR-13). Whether a team this small can meet them is the first-ranked risk (section 9).
-5. Trust rests on the licence, the DCO, SpaceCorps as publisher (OR-10), counsel's clearance of the name (OR-5; the repository itself was opened early, on 2026-10-26) and nothing being gated (OR-2). Apache-2.0 lets anyone fork or host obop, so the trademark is the only lever (Q26). The CRA role of SpaceCorps goes to counsel (Q5).
+5. Trust rests on the licence, the DCO, SpaceCorps as publisher (OR-10), counsel's clearance of the name (OR-5; the repository itself was opened early, on 2026-10-26) and nothing being gated (OR-2). AGPL-3.0-only lets anyone fork or host obop, so the trademark is the only lever (Q26). The CRA role of SpaceCorps goes to counsel (Q5).
 6. The top risks are schedule feasibility, the key person, accounting correctness, German compliance dependencies, agent-generated code quality, name clearance, the unknown CRA role and runtime customisation (section 9).
 
 ## 1. Market and personas
@@ -72,18 +72,18 @@ Sources: [R20 s3.1, s3.3]; the last row is this document's proposal. Nonprofit a
 
 ### 2.1 Positioning statement (Proposed)
 
-For owner-led businesses with 5 to 50 people that run on subscriptions and spreadsheets, obop is the free, open-source (Apache-2.0) business platform that runs sales, stock, invoicing, accounting and payment registration on one shared data model, so there is one record of every customer, product and euro. It is completely free to use and to self-host: no plans, no per-seat or per-organisation price, nothing gated and no proprietary layer (OR-2). E-invoicing (EN 16931) is built in, Germany first. It is agentic first: every capability is a typed command in the CLI, the REST API and MCP, the API is free and ungated (D31), and agents use the same permissioned command surface as people (D18, D80). Rust is positioned on correctness and operations; no speed multiple over Odoo is claimed until the harness exists (D21).
+For owner-led businesses with 5 to 50 people that run on subscriptions and spreadsheets, obop is the free, open-source (AGPL-3.0-only) business platform that runs sales, stock, invoicing, accounting and payment registration on one shared data model, so there is one record of every customer, product and euro. It is completely free to use and to self-host: no plans, no per-seat or per-organisation price, nothing gated and no proprietary layer (OR-2). E-invoicing (EN 16931) is built in, Germany first. It is agentic first: every capability is a typed command in the CLI, the REST API and MCP, the API is free and ungated (D31), and agents use the same permissioned command surface as people (D18, D80). Rust is positioned on correctness and operations; no speed multiple over Odoo is claimed until the harness exists (D21).
 
-Three changes from [R20 s8]: the headcount band "5-250" becomes "5 to 50", the ICP of D4 (the 10-249 staff market data in section 1.1 show where the ERP gap is measured, not who the first customer is); "100% of first-party apps under the same open licence" becomes a plain statement about the licence, "the whole project is Apache-2.0" (section 8.8 explains why "100% open" is still not said); and "fast" leaves the tagline until measured (BQ7).
+Three changes from [R20 s8]: the headcount band "5-250" becomes "5 to 50", the ICP of D4 (the 10-249 staff market data in section 1.1 show where the ERP gap is measured, not who the first customer is); "100% of first-party apps under the same open licence" becomes a plain statement about the licence, "the whole project is AGPL-3.0-only" (section 8.8 explains why "100% open" is still not said); and "fast" leaves the tagline until measured (BQ7).
 
 ### 2.2 Competitive landscape (as of 2026-10-01)
 
 | Competitor | Licence and model | Scale | Price points | obop angle |
 |---|---|---|---|---|
 | Odoo | LGPL-3 Community; proprietary Enterprise since 9.0; licence-grant CLA [R03 s3.1] | 20.0 ("September 2026, release commit 2026-09-17"); 54.8k stars; about 7,500 staff; partner directory about 4,455 vs "21,000+" claimed [R03 s1, R20 s4] | Per user-month, yearly billing: list 24.90 and 44.90 (19.90 and 35.90 are 12-month introductory prices); monthly list 31.10 and 56.90; Light User 7.90 (unit unverified); One App Free [DECISIONS s3 ruling 21] | Nothing gated: accounting, payroll engine and API are open and free; upgrades are a product feature; no price at all |
-| ERPNext / Frappe | GPL-3.0, no paid feature tier; monetises hosting | v16.37.0, v15.121.6 (2026-09-30); 39.7k stars; 200+ partners | Sites from USD 5 per month; servers from USD 20 or 125 on the ERPNext pricing page, USD 40 on the Frappe Cloud page (re-checked 2026-10-01) [R26 A1, R04 s5.1] | Heavy multi-service operations, dated UX, thin EU e-invoicing [R05 s2.1]; obop is one binary plus PostgreSQL and permissive |
+| ERPNext / Frappe | GPL-3.0, no paid feature tier; monetises hosting | v16.37.0, v15.121.6 (2026-09-30); 39.7k stars; 200+ partners | Sites from USD 5 per month; servers from USD 20 or 125 on the ERPNext pricing page, USD 40 on the Frappe Cloud page (re-checked 2026-10-01) [R26 A1, R04 s5.1] | Heavy multi-service operations, dated UX, thin EU e-invoicing [R05 s2.1]; obop is one binary plus PostgreSQL |
 | Dolibarr; Tryton | GPL-3.0-or-later; association; Belgian private foundation | Dolibarr 24.0.1 (2026-09-07), 7.7k stars; trytond 8.0.10 (2026-09-16), 221 modules, 226 stars (mirror) | Free, partner-hosted | Dolibarr: dated UI, simple accounting. Tryton: correctness alone did not bring mindshare [R05 s2.1] |
-| Twenty | AGPL-3.0, `@license Enterprise` files, MIT SDKs, Application Exception | v2.44.0 (2026-10-01); 57.8k stars | Pro USD 9, Organization USD 19 per seat-month; Enterprise from USD 50k per year | Nearest structural analogue; CRM only. obop takes none of its licence structure: one Apache-2.0 licence, no enterprise files |
+| Twenty | AGPL-3.0, `@license Enterprise` files, MIT SDKs, Application Exception | v2.44.0 (2026-10-01); 57.8k stars | Pro USD 9, Organization USD 19 per seat-month; Enterprise from USD 50k per year | Nearest structural analogue; CRM only. obop takes none of its licence structure: one AGPL-3.0-only licence, no enterprise files |
 | SaaS stacks (Xero, QuickBooks, Holded, Teamleader) | Proprietary | Holded claims 900,000+ users | Xero USD 27-97; QuickBooks USD 38-340; Holded EUR 15-199 (HR, inventory, POS paid add-ons) [R26 A1] | One data model, ownership, no integration tax, no subscription |
 | ERP suites, AI-native ERPs, Rust ERPs | Proprietary; VC-funded; mixed | Business Central USD 80 and 110 per user-month; NetSuite and SAP quote-only; Rillet at USD 1B (headline); best Rust ERP repos 40, 23, 16 stars [R26 A1, R20 s2.3, R05 s3.2] | n/a | Free and self-hostable; no credible Rust incumbent and no proof one is wanted |
 
@@ -105,7 +105,7 @@ Flectra is the warning about distribution, not licensing: an Odoo Community fork
 
 ### 2.4 White space and honest limits
 
-White space [R05 s5.1]: open accounting, inventory and CRM in one low-operations product; EU compliance as a core; one binary plus PostgreSQL (D37); edge-capable POS and warehouse; agent-safe business actions; and a licence that is hard to pull. Cal.com closed its source on 2026-04-14, Akaunting is BSL and Invoice Ninja is ELv2. Apache-2.0 for every released version, with no CLA, means a closed relicence of the whole would need every contributor's consent (D82).
+White space [R05 s5.1]: open accounting, inventory and CRM in one low-operations product; EU compliance as a core; one binary plus PostgreSQL (D37); edge-capable POS and warehouse; agent-safe business actions; and a licence that is hard to pull. Cal.com closed its source on 2026-04-14, Akaunting is BSL and Invoice Ninja is ELv2. AGPL-3.0-only for this version, with no CLA, means a closed relicence of the whole would need every contributor's consent (D82).
 
 Limits:
 
@@ -123,54 +123,37 @@ Licence, contributor terms and publisher are RATIFIED (OR-1, OR-10, OR-18; D1, D
 
 | Component | Licence or form | Rationale |
 |---|---|---|
-| Whole project: core, first-party apps, CLI, SDKs, WIT worlds, UI SDK, templates, documentation | Apache-2.0; `LICENSE` and `NOTICE` at the repository root ("Copyright 2026 SpaceCorps contributors") | OR-1: permissive, OSI-approved, express patent grant; the plainest statement of "completely free to use, you can self host" |
+| Whole project: core, first-party apps, CLI, SDKs, WIT worlds, UI SDK, templates, documentation | AGPL-3.0-only; `LICENSE` and `NOTICE` at the repository root ("Copyright 2026 SpaceCorps contributors") | [Owner update, 2026-12-28](DECISIONS.md) |
 | Proprietary layer | None: no open-core, no `ee` tree, no dual licence, no paid list | OR-2 |
-| Extension boundary | Not a licence question; a security decision only | In-process third-party Rust stays unsupported for security reasons (D11); section 3.3 |
+| Extension boundary | Review security and licence compatibility separately | In-process third-party Rust stays unsupported for security reasons (D11); section 3.3 |
 | Contributor terms | DCO sign-off, no CLA, inbound equals outbound | D82; section 3.4 |
 | Publisher | SpaceCorps: publisher, copyright holder and trademark holder; counsel can move it to a foundation later | OR-10; section 3.5 |
-| Trademark | Held by SpaceCorps; Apache-2.0 grants no trademark rights | D3; section 3.6, policy Proposed (Q26) |
+| Trademark | Held by SpaceCorps; the code licence grants no trademark rights | D3; section 3.6, policy Proposed (Q26) |
 | Dependencies | Permissive and MPL-2.0 licences allowed; GPL, AGPL, SSPL, BUSL, ELv2 and other non-OSI licences excluded from anything shipped | D1 (Proposed detail); GPLv2-only and LGPL cases go to counsel (CN-08) |
 
 ```mermaid
 flowchart LR
-  C["Contributors: DCO sign-off, keep their copyright"] -- "Apache-2.0 in = out" --> S["SpaceCorps: publisher, copyright holder, trademark holder"]
-  S -- "Apache-2.0 releases, LICENSE, NOTICE" --> U["Anyone: users, self-hosters, forks, third-party hosts, implementers"]
+  C["Contributors: DCO sign-off, keep their copyright"] -- "AGPL-3.0-only in = out" --> S["SpaceCorps: publisher, copyright holder, trademark holder"]
+  S -- "AGPL-3.0-only releases, LICENSE, NOTICE" --> U["Anyone: users, self-hosters, forks, third-party hosts, implementers"]
   S -- "trademark policy (Q26): the only lever" --> U
   P["Plugin authors"] -- "signed plugins through the free registry (OR-3)" --> U
 ```
 
-### 3.2 Why Apache-2.0, and what it does not do
+### 3.2 What the current licence permits
 
-**Why.** The owner's ruling is "completely free to use, you can self host" with no proprietary layer (OR-1, OR-2). A permissive licence says that plainly and removes the extension-boundary, CLA and dual-licence questions a copyleft core would have raised (D1). Apache-2.0 adds an express patent licence from contributors (s3) and is acceptable to corporate open-source policies that bar AGPL [R17 s2.2]. **Rejected** for the core: FSL, BUSL, SSPL and ELv2 (not OSI-approved, not free in the owner's sense). **Superseded alternative:** an AGPL-3.0-or-later core with an s7 Application Exception, Apache-2.0 SDKs, an `ee` tree and a licence-grant CLA (former D1; R17 s11, R24 s8, R26 C2-C4).
+The [2026-12-28 owner update](DECISIONS.md) supersedes the earlier licence decision. Anyone may use, host, sell or fork obop under the [AGPL](../LICENSE). People receiving binaries must have access to corresponding source under section 6. Users interacting with a modified version over a network must receive a prominent offer for that version’s corresponding source at no charge under section 13. This obligation is owed to the users. There is no requirement to submit changes upstream.
 
-**Accepted consequences** (D1, D82, D83):
+Earlier Apache-licensed material keeps its original permissions. Preserve the [Apache text](../LICENSE-APACHE) and [notices](../NOTICE). The software licence does not confer branding rights.
 
-- Anyone may fork obop, host it for others, sell services around it or embed it in a proprietary product. There is no copyleft lever: a host can run stock obop, give nothing back and owe nothing. The only lever against a confusing fork or host is the trademark (section 3.6, Q26).
-- No CLA, pledge, steward veto or investor covenant exists. What protects users is that released versions stay Apache-2.0, that contributors keep their copyright (a relicence of the whole would need every contributor's consent, D82) and that anyone may fork.
-- Apache-2.0 grants no trademark rights (s6) and provides the software as is, without warranty (s7, s8). obop gives no compliance warranty of any kind (D38).
-- The licence no longer supports an argument for CRA free-software treatment; the role of SpaceCorps is a counsel question (section 3.5, Q5).
+### 3.3 Extensions
 
-### 3.3 Extension boundary (no longer a licence question)
-
-<a id="33-application-exception-and-extension-boundary"></a>
-
-Under Apache-2.0 the boundary between obop and third-party extensions is not a licence matter (OR-1): the AGPL Application Exception and the counsel item on Wasm are gone. A plugin's licence is its author's choice; the registry's admission rule is in section 7.2. In-process third-party Rust stays unsupported for security reasons only (D11). Tiers (the X labels are RATIFIED, OR-14) and placement (D11, D86):
-
-| Tier | Form | Status and wave |
-|---|---|---|
-| X1 | Declarative pack | W1 (sideload); listed in the registry index from W2 (stage 1 lists only `pack` plugins, [spec/cli.md](spec/cli.md) 4.1) |
-| X2 | CEL in data | W1 if the D11 limits spike passes (Q9); otherwise declarative actions only |
-| X3 | Wasm component | W3 (first in the slip order, D86); the wasmtime pin is amended by ADR when it starts |
-| X4 | Remote app | W3 (app model, D86) |
-| X5 | First-party native crate | First-party only. A business may compile its own crate into its own build, or copy a plugin's source (D81); that is its own code, not a supported third-party tier |
-| UI F0, F2, F3 | Declarative patches, remote-dom, sandboxed iframe | W3 for third parties (D86) |
-| UI F1 | Trusted ESM | First-party and business-own code only, by design |
+Whether an extension forms a single covered work with obop depends on how it interacts with the platform. Review linked native modules before distribution or operation as a service. Declaring a licence in a manifest does not itself establish compatibility. The [customer build guide](CUSTOMER-BUILDS.md) describes the metadata checks.
 
 ### 3.4 Contributor terms: DCO, no CLA (D82)
 
 <a id="34-cla-pledge-and-investor-covenant"></a>
 
-- **Rule.** Every commit carries a DCO sign-off (`Signed-off-by`); a required CI check will reject commits without it (not built yet: `.github/workflows/ci.yml` has no DCO job on 2026-10-27). There is no CLA and no copyright assignment. Contributors license their work to the project under Apache-2.0, inbound equals outbound (Apache-2.0 s5). Source files carry SPDX identifiers; `NOTICE` holds the attribution. The clean-room attestation (F3) stays in the PR template.
+- **Rule.** Every commit carries a DCO sign-off (`Signed-off-by`); a required CI check will reject commits without it (not built yet: `.github/workflows/ci.yml` has no DCO job on 2026-10-27). There is no CLA and no copyright assignment. New contributions are submitted under AGPL-3.0-only. The original terms of earlier contributions remain in effect. See `NOTICE` for attribution. The clean-room attestation (F3) stays in the PR template.
 - **Contributor experience (Proposed).** `git commit -s` and a clear CI message are the whole process: no sign-in step, no signature ledger, no bot that stores signatures. Odoo blocks merge until a signature PR lands [R28 C.2]; obop does not.
 - **Agent-authored commits (RATIFIED, OR-18).** Because the team is largely AI agents, the owner signs off every commit (`git commit -s`), agent-authored ones included; agents are recorded by a `Co-Authored-By` trailer and never provide a sign-off. Counsel is asked to confirm that this satisfies the DCO (CN-02, a counsel item, not an owner question). Reading of OR-18 (an interpretation, D82): the owner reviews each agent-authored commit before signing it.
 - **Superseded:** a licence-grant CLA with a patent licence and an irrevocable "OSI licence forever" pledge, a steward veto over leaving OSI licences and an investor covenant before a priced round (former D1, D2, D5; R17 s4-s5, R26 C3).
@@ -189,7 +172,7 @@ Under Apache-2.0 the boundary between obop and third-party extensions is not a l
 
 "obop" is the working name. Clearance comes first: no announcement, spend or filing until counsel completes EUIPO, UKIPO, WIPO, DPMA and INPI searches in classes 9, 35, 42 (and 41, 45) and opines on OBOPP (pending, class 35) and OBOL (two live registrations, classes 9 and 42). The opinion is due 2026-12-15, else a screened fallback is adopted. OBOP is also a Polish pollster, USPTO shows no OBOP record, and the npm registry name `obop` is taken (a clearance fact only; obop reserves no npm scope, and whether it ever publishes to the npm registry is decided at W2: Q32, OR-19, default no publication). Reserve the crate, PyPI, GitHub organisation variant, GHCR and Matrix handles now (by 2026-10-15, Q2); screened fallbacks are kernelbiz, monobiz, mercora. SpaceCorps files and holds the marks (OR-10); a US intent-to-use mark cannot be assigned early, which matters if the marks later move to a foundation. Official fees for classes 9, 35, 42 in the EU, UK and US are about EUR 2.3-2.5k (estimate, exchange rates unchecked), paid by the owner (D84). The owner opened the repository `SpaceCorps/obop` on 2026-10-26, before the opinion, so a rename now touches public artefacts. Rating: medium, clearance incomplete [R28 A.1-A.7].
 
-Apache-2.0 grants no trademark rights (s6), so a permissive project still needs a policy, and the policy is the only lever against a confusing fork or host. Draft (Proposed, Q26), after Frappe, Mozilla and the Rust Foundation [R28 A.6]; the longer draft for counsel is in [ENGINEERING.md](ENGINEERING.md) 10.3, which must drop its partner, certification and white-label clauses:
+A separate policy governs trademark use, and the policy is the only lever against a confusing fork or host. Draft (Proposed, Q26), after Frappe, Mozilla and the Rust Foundation [R28 A.6]; the longer draft for counsel is in [ENGINEERING.md](ENGINEERING.md) 10.3, which must drop its partner, certification and white-label clauses:
 
 | Rule | Content |
 |---|---|
@@ -197,7 +180,7 @@ Apache-2.0 grants no trademark rights (s6), so a permissive project still needs 
 | Free use (nominative) | "works with obop", "obop consulting", "hosting for obop"; `obop-<thing>` packages if marked unofficial; "<Name> for obop" for plugins |
 | Never | obop as the start or whole of a company, product or domain name; keyword ads; implied endorsement; "obop <Name>" |
 | Modified builds and forks | A fork or host that changes more than packaging, porting, security backports or configuration drops the marks and renames |
-| Enforcement | 30-day cure and published criteria; no restriction on code use (Apache-2.0 already allows it) |
+| Enforcement | 30-day cure and published criteria; no restriction on code use (AGPL-3.0-only already allows it) |
 
 ### 3.7 Contributor governance, scaled (Proposed)
 
@@ -207,7 +190,7 @@ Today the owner is the only maintainer and decides; agents author and review und
 
 ## 4. What is free (RATIFIED, OR-1, OR-2)
 
-obop has one codebase, one edition and one licence. There is no "Community" or "Enterprise" edition in Odoo's sense (D24), no `ee` tree and no paid layer. Everything is Apache-2.0 and completely free to use and to self-host. The authoritative list is [DECISIONS.md](DECISIONS.md#6-open-boundary) section 6; this section states only what matters for governance.
+obop has one codebase, one edition and one licence. There is no "Community" or "Enterprise" edition in Odoo's sense (D24), no `ee` tree and no paid layer. Everything is AGPL-3.0-only and completely free to use and to self-host. The authoritative list is [DECISIONS.md](DECISIONS.md#6-open-boundary) section 6; this section states only what matters for governance.
 
 <a id="41-offers"></a>
 
@@ -215,7 +198,7 @@ obop has one codebase, one edition and one licence. There is no "Community" or "
 
 | Thing | Status |
 |---|---|
-| The software: kernel, every first-party app as it is built, CLI, REST API, webhooks, MCP, OpenAPI, importers, full-fidelity export, SDKs, templates, documentation | Free, Apache-2.0, self-hosted; one install path |
+| The software: kernel, every first-party app as it is built, CLI, REST API, webhooks, MCP, OpenAPI, importers, full-fidelity export, SDKs, templates, documentation | Free, AGPL-3.0-only, self-hosted; one install path |
 | Security fixes, advisories, SBOMs, signed releases | Free; never withheld, delayed or tiered (D2, D38) |
 | Law-defined pack content (charts, taxes, VAT-return and audit-file exports, e-invoice syntaxes, validators) | Free, "as is", no warranty, no legal-change service (D17) |
 | The plugin registry (client and index) | Free and open; no payments (OR-3, D81) |
@@ -313,7 +296,7 @@ This is the author's assessment, not research.
 
 ### 7.1 Who the ecosystem is
 
-"Partner" means a third party that implements, hosts or localises obop (D24); there is no partner programme, fee, commission or revenue share (OR-2). Outreach order (proposal): accountants first (word of mouth, DATEV-style export; no seats and no plan exist, so there is nothing to give), then implementers, then third-party hosts, who need nothing from SpaceCorps because Apache-2.0 already permits hosting. Localisation packs follow the maintenance tiers of DECISIONS section 4 (the L labels are RATIFIED, OR-14): L1 is the core team's pack (DE first; AT and CH follow in W3, derived from the DE pack), L2 third-party maintainers (the BE, NL, ES, IT and Nordic packs in W4), L3 community packs. Nobody is paid by SpaceCorps, and who carries local declarations and liability for a third-party pack is a counsel question (CN-16) [R25 B2, D26].
+"Partner" means a third party that implements, hosts or localises obop (D24); there is no partner programme, fee, commission or revenue share (OR-2). Outreach order (proposal): accountants first (word of mouth, DATEV-style export; no seats and no plan exist, so there is nothing to give), then implementers, then third-party hosts, who need nothing from SpaceCorps because AGPL-3.0-only already permits hosting. Localisation packs follow the maintenance tiers of DECISIONS section 4 (the L labels are RATIFIED, OR-14): L1 is the core team's pack (DE first; AT and CH follow in W3, derived from the DE pack), L2 third-party maintainers (the BE, NL, ES, IT and Nordic packs in W4), L3 community packs. Nobody is paid by SpaceCorps, and who carries local declarations and liability for a third-party pack is a counsel question (CN-16) [R25 B2, D26].
 
 Competitor fact: Odoo charges partners EUR 590 (Learning) or EUR 2,950 (Ready, Silver, Gold) a year, pays up to 20% commission on Enterprise subscriptions (10-20% by tier) and reportedly 82% on extra-module maintenance (unverified: the public partner page text shows only "up to 20%" and the EUR 150 Odoo.sh cap), and takes 0% of services. Commission is at most EUR 60-108 per user-year while one 200-hour project is about EUR 20k, so services dominate by about an order of magnitude (estimate) [R03 s6.1, R20 s4]. The lesson kept: implementation must be profitable for the implementer. obop asks nothing of implementers; they keep all of their services income.
 
@@ -341,7 +324,7 @@ obop has a free, open registry of plugins (in architecture text: packages of kin
 
 ### 7.3 Hosts, forks and localisation maintainers
 
-- **Hosts.** Third parties may host obop for others under Apache-2.0, including for a fee, and carry a host's duties (D83). SpaceCorps grants no hosting licence, needs none and takes no share. "Hosting for obop" is nominative use under the trademark policy (section 3.6).
+- **Hosts.** Third parties can host obop commercially. A modified service must prominently offer corresponding source to its remote users under section 13.
 - **Forks.** Allowed by the licence; they follow the trademark policy (BR-37).
 - **Superseded:** partner tiers and fees, the 20% commission, the partner-hosting licence (EUR 6 per hosted business), certification tracks and exam fees, the white-label licence, paid listings, payouts and the marketplace take rate (R24 s9-s11, R26 A3; OR-2, OR-3).
 
@@ -428,10 +411,10 @@ The 0.3 public alpha is an announcement, so it waits for the G0 checklist. Full 
 
 ### 8.8 Messaging rules
 
-Three words carry the message: **free** (no price, no paid tier, nothing gated), **open** (Apache-2.0) and **agentic** (every capability is a typed command in CLI, API and MCP, OR-4). Rules:
+Three words carry the message: **free** (no price, no paid tier, nothing gated), **open** (AGPL-3.0-only) and **agentic** (every capability is a typed command in CLI, API and MCP, OR-4). Rules:
 
 - Publish no speed multiple over Odoo (D21); cite only Odoo's documented worker formula of about 6 users per worker. Publish the Odoo-versus-obop harness and its driver before claiming anything.
-- Say "the whole project is Apache-2.0 and free to use and to self-host", not "100% open" or "free forever": third-party dependencies and plugins carry their own licences, and a future service needs a published amendment rather than a promise (section 4.3).
+- Say "the whole project is AGPL-3.0-only and free to use and to self-host", not "100% open" or "free forever": third-party dependencies and plugins carry their own licences, and a future service needs a published amendment rather than a promise (section 4.3).
 - Say "agent-operable" only for what passes the parity test (D80). Do not claim the web UI has parity before it does.
 - Claim no support, service level, hosting for real work, certification, or compliance warranty (D38, D83, D85). The free sandbox is a try-out: sample data only, no persistence, no service level, no support (D83). Do not call the registry a marketplace with commerce; it handles no payments.
 - Lead with free, open and agentic; back it with consolidation, ownership, compliance and operability. Never imply a paid tier or a future price (OR-2). Do not promise mandate-driven dates, which slip (Poland's KSeF penalties are in force from 2027-01-01 under current law; on 2026-09-16 the Ministry of Finance announced a deferral to 2027-12-31, so penalties from 2028-01-01, which needs a statute not enacted by 2026-10-01 (gov.pl, primary; legislation pending). Spain's B2B date is contradictory in the sources) [R20 s6.1].
@@ -458,13 +441,13 @@ L is likelihood and I is impact (H, M, L). Ratings and triggers are R26's unless
 | ID | Risk | L / I | Trigger | Mitigation | Needs | Origin |
 |---|---|---|---|---|---|---|
 | BR-04 | Implementer and accountant channel underdelivers (recast from "partner channel"): services dwarf any commission, and there is none; Odoo sells direct too | M / M (proposal) | No outside implementer or accountant has run a client on obop by the W2 exit, 2028-06-30 (proposal) | Make implementation profitable for the implementer: fast go-live, docs, CLI, free registry; accountant outreach first; design partners (section 7) | Owner | M6, M8 |
-| BR-05 | Extension security boundary fails (recast: a security question now, not a licence question): a Wasm or remote plugin escapes its capabilities, or copy mode launders trust | M / H | The X3 host relies on fuel alone; a capability-diff bypass; copied code gains F1 or wider capabilities | No in-process third-party Rust (D11); X3 and X4 only, from W3; capability manifest and consent per plan; copy adds no privilege and promotion to F1 needs an explicit operator action (Q25); `ext` role isolation | Owner | L1 |
+| BR-05 | Extension security boundary fails: a Wasm or remote plugin escapes its capabilities, or copy mode launders trust | M / H | The X3 host relies on fuel alone; a capability-diff bypass; copied code gains F1 or wider capabilities | No in-process third-party Rust (D11); X3 and X4 only, from W3; capability manifest and consent per plan; copy adds no privilege and promotion to F1 needs an explicit operator action (Q25); `ext` role isolation | Owner | L1 |
 | BR-07 | Database-per-business at scale (about 190k tables per cell of 250); matters to self-hosters with many businesses and to third-party hosts | M / H | Spike fails (fan-out 30 minutes or more, idle memory 4 GB or more); later fan-out over 1 hour, autovacuum lag | Cells of at most 250 (an operator sizing rule); resumable fleet migrations; router seam to pool mode (D6) | Owner | T6 |
 | BR-11 | Odoo responds: opens accounting, cuts prices, bundles AI | M / H | Odoo opens accounting in its Community edition or cuts prices | Compete on what cannot be copied quickly: nothing gated, portability, an agent-operable CLI, API and MCP, the German pack | Owner | M1 |
 | BR-12 | SaaS bundlers and AI-native ERPs close the gap | H / M | Xero or Holded ship inventory and CRM depth | Integration depth, ownership, importers, self-hosting | Owner | M3 |
 | BR-16 | Mandate dates slip | H / M | Official date changes | Do not time adoption to one date; the on-ramp is continuous; correctness is never traded for a date | Owner | M2 |
 | BR-18 | Art. 14 operations (recast): 24 h, 72 h and 14-day reporting with one human; a vulnerability lands on a weekend | M / H | A drill misses a deadline; an advisory backlog builds | Runbook drilled by 2027-06-01; `SECURITY.md` and private advisories; backports inside the D85 window; no patch SLA or support tier is sold or promised, and fixes are never withheld | Owner | O2 |
-| BR-19 | Liability for a free product that computes taxes and e-invoices (recast): a user relies on a wrong result | M / H | First incorrect-calculation claim; a conformance claim in marketing | Apache-2.0 as-is and no compliance warranty of any kind (D38); rule-pack version and inputs stored on every computed line; no pack claims conformance before counsel (CN-16); Spain gated; Product Liability Directive position confirmed (CN-18) | Owner, counsel | L6 |
+| BR-19 | Liability for a free product that computes taxes and e-invoices (recast): a user relies on a wrong result | M / H | First incorrect-calculation claim; a conformance claim in marketing | AGPL-3.0-only as-is and no compliance warranty of any kind (D38); rule-pack version and inputs stored on every computed line; no pack claims conformance before counsel (CN-16); Spain gated; Product Liability Directive position confirmed (CN-18) | Owner, counsel | L6 |
 | BR-20 | Clean-room contamination, raised by agent authorship: a model reproduces Odoo Community or Enterprise code | M / H | PRs mirroring Odoo structure or comments; a reviewer recognises Odoo code | Provenance policy; PR clean-room attestation (F3); charts from official sources; Odoo only as a black-box oracle; agents are never given Enterprise code or assets | Owner | L7 |
 | BR-21 | Vite+ 1.0.0 (published 2026-09-28, MIT, as of 2026-10-01) is days old; the licence went MIT, BUSL-1.1 (2025-10-27), MIT (2026-02-27); VoidZero joining Cloudflare (announced 2026-06-04) | M / M to H | D23 tripwires: licence or NOTICE change; features behind a paid service; a breaking 1.x minor; plan issue 2405 slipping a quarter | One config factory; nightly exit drill; triage by the owner or an assigned agent (D15) | Owner | T1, T2 |
 | BR-22 | Supply-chain compromise | M / H | Malicious release; scanner gaps on the pnpm lockfile | cargo-deny, cargo-audit; pnpm cooldown, `trustPolicy: no-downgrade`, `blockExoticSubdeps`, `allowBuilds`; `vp install --frozen-lockfile` | Owner | T12 |
@@ -492,7 +475,7 @@ Retired by the rulings (IDs are not reused):
 | BR-06 | Investor-driven relicensing or exit against the pledge | No investors, pledge or covenant (OR-1, OR-6, D82) |
 | BR-08 | ARPA shortfall | No price (OR-2) |
 | BR-09 | Paid-cloud launch slips | No paid cloud or paid beta (OR-2, OR-11); the schedule risk is BR-32 |
-| BR-13 | Hosting competitor runs stock obop cheaper | Hosting by others is allowed under Apache-2.0; what remains is BR-37 |
+| BR-13 | Hosting competitor runs stock obop cheaper | Hosting by others is allowed under AGPL-3.0-only; what remains is BR-37 |
 | BR-14 | Free tier costs more than it converts | No Free tier and no conversion (OR-2, OR-11) |
 | BR-15 | Accountant and integrator inertia | Folded into BR-04 as an adoption-channel risk |
 | BR-27 | Steward withdrawal or capture | No steward (OR-10); a foundation only if counsel later proposes one |
@@ -505,20 +488,20 @@ Recast: BR-04 (partner channel to implementer and accountant channel), BR-05 (AG
 
 ## 10. Legal and regulatory items for counsel
 
-Nothing here is legal advice. For the G0 checklist (before the 0.3 public alpha; the repository is already public), counsel must cover what Q16 lists: the name (CN-06), the CRA role (CN-04), the publisher and trademark matters (CN-05, CN-06), the DCO wording (CN-02) and dependency-licence compatibility with Apache-2.0 (CN-08). The proposed timing is written advice by 2027-03-15, before the 0.3 public alpha of 2027-04-06 (Q5, Q16, Proposed); the name opinion is due earlier, 2026-12-15. The earlier date conflict between D1 and Q5 (BQ13) is resolved because Q5 now carries the 2027-03-15 date. The remaining items gate the sandbox (CN-20 to CN-22), the hosting service of OR-22, packs, the registry or later waves, not the repository.
+Nothing here is legal advice. For the G0 checklist (before the 0.3 public alpha; the repository is already public), counsel must cover what Q16 lists: the name (CN-06), the CRA role (CN-04), the publisher and trademark matters (CN-05, CN-06), the DCO wording (CN-02) and dependency-licence compatibility with AGPL-3.0-only (CN-08). The proposed timing is written advice by 2027-03-15, before the 0.3 public alpha of 2027-04-06 (Q5, Q16, Proposed); the name opinion is due earlier, 2026-12-15. The earlier date conflict between D1 and Q5 (BQ13) is resolved because Q5 now carries the 2027-03-15 date. The remaining items gate the sandbox (CN-20 to CN-22), the hosting service of OR-22, packs, the registry or later waves, not the repository.
 
-**Removed with the rulings:** CN-01 (AGPL plus Application Exception), CN-03 (mixed-licence repository), CN-07 (patents: Apache-2.0 s3 carries the licence and there is no pledge), CN-10 (investor covenant), CN-11 (terms of a paid hosted service; the sandbox terms are the new CN-22), CN-12 (Data Act terms of a hosted service; a duty of whoever hosts, D83; the sandbox holds no customer data and no customer contracts, so no switching duty arises for it) and CN-13 (Assurance and insurance). **Reopened by OR-22 (2026-10-27):** CN-11 and CN-12 come back for the planned hosting service, together with a processing agreement, the disclosure of Sliplane as sub-processor, a privacy notice for hosted instances, VAT and invoicing, a payment provider and the sanctions approach; the list is in OR-22 and no number is assigned yet. CN-02 is now the DCO wording.
+**Removed with the rulings:** CN-01 (AGPL plus Application Exception), CN-03 (mixed-licence repository), CN-07 (historical patent review under Apache 2.0), CN-10 (investor covenant), CN-11 (terms of a paid hosted service; the sandbox terms are the new CN-22), CN-12 (Data Act terms of a hosted service; a duty of whoever hosts, D83; the sandbox holds no customer data and no customer contracts, so no switching duty arises for it) and CN-13 (Assurance and insurance). **Reopened by OR-22 (2026-10-27):** CN-11 and CN-12 come back for the planned hosting service, together with a processing agreement, the disclosure of Sliplane as sub-processor, a privacy notice for hosted instances, VAT and invoicing, a payment provider and the sanctions approach; the list is in OR-22 and no number is assigned yet. CN-02 is now the DCO wording.
 
 | ID | Item | What counsel must settle | Needed by |
 |---|---|---|---|
-| CN-02 | DCO wording | Whether the DCO sign-off text suffices as the only contributor term; inbound equals outbound (Apache-2.0 s5); copyright ownership and the NOTICE line "Copyright 2026 SpaceCorps contributors" when much of the code is agent-authored; whether the sign-off rule of OR-18 (the owner signs off every commit; agents are recorded by a `Co-Authored-By` trailer) satisfies the DCO (D82): OR-18 rules the sign-off rule, counsel confirms it | Before the 0.3 public alpha (G0 checklist) |
+| CN-02 | DCO wording | Whether the DCO sign-off text suffices as the only contributor term; inbound equals outbound; copyright ownership and the NOTICE line "Copyright 2026 SpaceCorps contributors" when much of the code is agent-authored; whether the sign-off rule of OR-18 (the owner signs off every commit; agents are recorded by a `Co-Authored-By` trailer) satisfies the DCO (D82): OR-18 rules the sign-off rule, counsel confirms it | Before the 0.3 public alpha (G0 checklist) |
 | CN-04 | CRA role of SpaceCorps | Manufacturer, open-source steward or neither for a free project with the sandbox and the planned hosting service in view (whether they change the analysis, CN-22); what "commercial activity" means with no revenue; whether the five-year minimum support period reaches it (D85); conformity route if a manufacturer (Module A); identity components (Annex III); Art. 64(10) wording; Art. 24(3) timing [R17 s7, R26 L3] | Written advice by 2027-03-15 (Q5, Q16); runbook drilled by 2027-06-01 |
 | CN-05 | Publisher form and foundation option | Which legal entity stands behind SpaceCorps and where (Q20); the liability of a publisher of free software; whether and when to move to a foundation, and the marks with it (a US intent-to-use mark cannot be assigned early) | Ask by 2026-10-23 (Q20); advice before the 0.3 public alpha (G0 checklist) |
 | CN-06 | Trademark | Searches in EUIPO, UKIPO, WIPO, DPMA, INPI; OBOPP and OBOL opinions; filing in SpaceCorps' name; the use policy (Q26); domains | Opinion by 2026-12-15 |
-| CN-08 | Dependency licences, export | Apache-2.0 compatibility of dependencies (GPLv2-only components are incompatible; LGPL and MPL cases); the allow-list of D1; EAR 742.15(b) for public crypto source | Before the 0.3 public alpha (G0 checklist) |
+| CN-08 | Dependency licences, export | AGPL-3.0-only compatibility of dependencies (GPLv2-only components are incompatible; LGPL and MPL cases); the allow-list of D1; EAR 742.15(b) for public crypto source | Before the 0.3 public alpha (G0 checklist) |
 | CN-09 | Funder terms (dormant: no application now, OR-21) | NLnet, STF and EU calls' IP and commercial-use conditions; NLnet's AI-disclosure policy given an agent-built code base | Not needed now; revisit before any application, once a self-contained reusable crate exists (OR-21, Q31) |
 | CN-14 | Registry terms | Takedown and notice handling; the index operator's liability and CRA role for third-party content (Q24); short publisher terms (free, no payments); licence conformance of listings (OR-17); revocation; copy-mode provenance (Q25) | Before registry stage 1 goes public (W2) |
-| CN-15 | Docs licence | Documentation is Apache-2.0 like the rest (D1, D38); counsel confirms the trademark and image rules for docs | Before docs launch |
+| CN-15 | Docs licence | Documentation is AGPL-3.0-only like the rest (D1, D38); counsel confirms the trademark and image rules for docs | Before docs launch |
 | CN-16 | Producer liability by country | Spain EUR 150,000 per year per system type (does gratis distribution count); Germany up to EUR 25,000; France anti-fraud regime (penalty unverified); who carries local declarations for a third-party pack [R25 A6] | Before any pack claims conformance |
 | CN-17 | Localisation data licences | SKR03/04 (DATEV, written), BAS (SEK 4,000; cl. 4.5), RGS, PCG; DATEV developer programme [R25 A3] | Before 2027-03-31 |
 | CN-18 | Product Liability Directive | Software is a product for products placed after 2026-12-09; FOSS outside commercial activity excluded; liability cannot be limited by contract (Art. 15); whether the free hosted sandbox run by SpaceCorps (D83) changes the position [R28 E.7] | Before 2027-07-06, the 0.5 public beta, when the sandbox opens (proposal) |
@@ -568,6 +551,6 @@ All paths are relative to this file. D-IDs, OR-IDs and Q-IDs refer to [DECISIONS
 | R26 | [research/26-business-model-pricing-risk.md](research/26-business-model-pricing-risk.md) |
 | R28 | [research/28-docs-community-support-brand.md](research/28-docs-community-support-brand.md) |
 | Rulings | OR-1 to OR-21, "Owner rulings (2026-10-01)" in [DECISIONS.md](DECISIONS.md) |
-| Licence files | [../LICENSE](../LICENSE) (Apache-2.0) and [../NOTICE](../NOTICE) |
+| Licence files | [../LICENSE](../LICENSE) (AGPL-3.0-only) and [../NOTICE](../NOTICE) |
 | CLI | [spec/cli.md](spec/cli.md) (the agentic command surface and the plugin registry client) |
 | Names | [CONVENTIONS.md](CONVENTIONS.md) |

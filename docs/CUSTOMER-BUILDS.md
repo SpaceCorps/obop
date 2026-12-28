@@ -10,7 +10,7 @@ A customer build is a Rust workspace of your own. It depends on obop's crates at
 
 - The stock image and the marketplace never load native code. There is no plugin ABI, no dynamic loading, and no registry that installs a crate. Native code reaches an instance only by being compiled into the binary by whoever builds it.
 - obop's core stays generic. Your rules, schemas, providers and jobs live in your crates. If you need something that every customer of this kind needs, ask for it in obop.
-- obop is Apache-2.0, and your own crates are yours, under your own terms. You keep obop's `LICENSE` and `NOTICE` with the build. This is the project's reading of its licence and is not legal advice.
+- obop uses AGPL-3.0-only. Review the terms of a linked build before distribution or network use. Keep `LICENSE`, `LICENSE-APACHE` and `NOTICE` with it and provide corresponding source as required. A successful build or metadata check does not establish licence compatibility.
 - Your crates are outside obop's security support. obop's security fixes cover obop's crates. You take a fix by moving your pin and rebuilding, and the native API version tells you whether your crates still compile.
 
 ## 2. The layout
@@ -73,7 +73,7 @@ The module crate depends on `obop-native`, `obop-registry`, `obop-commands` and 
 
 - the identity is not plain text (a name of 1 to 64 characters, a revision of at most 64);
 - a module's `native_api()` is not `NATIVE_API_VERSION`;
-- a module's metadata says first-party, the author is empty or SpaceCorps, or the licence is empty or exactly Apache-2.0 (a customer that publishes a module under Apache-2.0 writes an SPDX expression or a `LicenseRef`);
+- a module's metadata says first-party, the author is empty or SpaceCorps, or the licence is empty. A customer can independently select the same licence as the platform.
 - an id is not well formed or is taken by another module, a model name is taken by another module or by obop (the tables obop keeps for itself are reserved), a version is not semantic, `requires_core` does not match, or a dependency is not registered before the module;
 - a permission group `ns.name` belongs to the namespace of another module that does not use it (a module may use any group that exists, `platform.admin` included);
 - `register` leaves a declared model out, or replaces or adds a model that `module()` does not name.

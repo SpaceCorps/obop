@@ -5,7 +5,7 @@ lead: "Posez des questions sur vos propres enregistrements avec des mots simples
 eyebrow: "Dans le back-office"
 ---
 
-Le back-office d'obop a un assistant IA. Il fait partie de la version libre et gratuite sous Apache-2.0, comme tout le reste d'obop. Il répond dès que la personne qui exploite l'instance y a connecté un modèle d'IA : voir [L'utiliser avec votre propre clé](#l-utiliser-avec-votre-propre-cle).
+Le back-office d'obop a un assistant IA. Il fait partie de la version libre et gratuite sous AGPL-3.0-only, comme tout le reste d'obop. Il répond dès que la personne qui exploite l'instance y a connecté un modèle d'IA : voir [L'utiliser avec votre propre clé](#l-utiliser-avec-votre-propre-cle).
 
 ## Où il en est aujourd'hui
 
