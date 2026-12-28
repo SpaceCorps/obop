@@ -24,6 +24,7 @@ export function heldTo(r: StoredLimit): string {
   if (r.pattern === "iban") parts.push("IBAN");
   else if (r.pattern === "vat_id") parts.push(t("VAT number"));
   else if (r.pattern === "currency_code") parts.push(t("currency code"));
+  else if (r.pattern === "email") parts.push(t("email address"));
   else if (r.pattern) parts.push(r.pattern);
   if (r.min_length != null && r.max_length != null)
     parts.push(t("{min} to {max} characters", { min: r.min_length, max: r.max_length }));

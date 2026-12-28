@@ -473,11 +473,26 @@ describe("server messages without engine text", () => {
         "sale_order.vat must be a VAT number with its country prefix, such as DE123456789",
       ),
     ).toBe("VAT must be a VAT number with its country prefix, such as DE123456789");
+    expect(
+      serverMessage("sale_order.email must be an email address, such as name@example.com"),
+    ).toBe("Email must be an email address, such as name@example.com");
     const below = serverMessage(
       "sale_order.ordered_on must be at least 1900-01-01; this is 0313-12-13",
     );
     expect(below).toMatch(/^Ordered on must be at least .+1900; this is .+313$/);
   });
+
+  for (const lang of LANGS)
+    it(`${lang}: translates a value that is no email address`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      const out = serverMessage(
+        "sale_order.email must be an email address, such as name@example.com",
+      );
+      expect(out).not.toContain("must be an email address");
+      expect(out).toContain("name@example.com");
+      expect(out).not.toMatch(/[{}]/);
+    });
 
   it("says what was wrong inside a failed step of an action", async () => {
     await setLanguage("en", false);
