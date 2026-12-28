@@ -196,6 +196,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A path in the table: the parents give way first, then the record's own name. */
+.list td.titlecol .rowtitle.path {
+  display: flex;
+}
+.rowtitle.path > .parents {
+  flex: 0 1 auto;
+  min-inline-size: 1.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.rowtitle.path > .sep {
+  flex: none;
+  white-space: pre;
+}
+/* Kept whole, and cut only when it alone is longer than the cell. */
+.list td.titlecol .rowtitle.path > .leaf {
+  flex: none;
+  max-inline-size: calc(100% - 2.25rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 /* What a row says of the columns it has no room for, on a line under its name (U230). */
 .rowsub {
   display: block;

@@ -161,6 +161,32 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe("a record under another in the list", () => {
+  const page: ModelMeta = {
+    ...model,
+    name: "page",
+    fields: [field("title", { required: true }), field("parent_id", { kind: "ref", to: "page" })],
+  };
+  const mods: ModuleMeta[] = [{ id: "wiki", name: "Wiki", models: [page] }];
+  const pages: Row[] = [
+    { id: "a", title: "Workshop guide" },
+    { id: "b", title: "Assembly checklist", parent_id: "a" },
+  ];
+
+  it("has its own name apart from the parents, so a long path keeps it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ value: { rows: pages, total: 2 } }))),
+    );
+    await mount({ rows: pages, total: 2 }, page, mods);
+    const [top, under] = [...container.querySelectorAll("tbody td.titlecol .rowtitle")];
+    expect(top!.classList.contains("path")).toBe(false);
+    expect(under!.textContent).toBe("Workshop guide / Assembly checklist");
+    expect(under!.querySelector(".leaf")!.textContent).toBe("Assembly checklist");
+    expect(under!.getAttribute("title")).toBe("Workshop guide / Assembly checklist");
+  });
+});
+
 describe("a click in the list", () => {
   it("on a ref's words opens the row's record, and the link is not followed", async () => {
     await mount({ canUpdate: false });

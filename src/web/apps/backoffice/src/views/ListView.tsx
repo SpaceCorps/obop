@@ -831,12 +831,27 @@ export function ListView(p: ViewProps) {
     // A record without its own value in the column yet (a draft without its number) is named by
     // the rest of its title, greyed: "Draft · Payroll · 31 Dec".
     const unset = asTitle && !!f && isEmpty(v);
+    // A record under another is named by its path ("Guide / Checklist"): a long one loses the
+    // parents first, not the record's own name.
+    const under =
+      asTitle &&
+      !isEmpty(row.parent_id) &&
+      model.fields.some((x) => x.name === "parent_id" && x.to === model.name);
+    const own = under && typeof text === "string" ? text.lastIndexOf(" / ") : -1;
     const body = (
       <>
         {img !== null && <BlobThumb id={String(img)} alt="" size={28} className="row-avatar" />}
-        <span className={`rowtitle${unset ? " dim" : ""}`}>
-          {text === "" ? <span className="dim">—</span> : text}
-        </span>
+        {own > 0 && typeof text === "string" ? (
+          <span className="rowtitle path" title={text}>
+            <span className="parents">{text.slice(0, own)}</span>
+            <span className="sep"> / </span>
+            <span className="leaf">{text.slice(own + 3)}</span>
+          </span>
+        ) : (
+          <span className={`rowtitle${unset ? " dim" : ""}`}>
+            {text === "" ? <span className="dim">—</span> : text}
+          </span>
+        )}
       </>
     );
     return href ? (
