@@ -10,6 +10,9 @@
 //! the command palette, which read every model, show an empty list and not an error; `get` says
 //! there is no such schedule, and the writes say the store is not started.
 //!
+//! `background_work.status` says whether the store is attached and which of the jobs roles the
+//! answering process runs, for the Jobs page (U041). It is a model without records.
+//!
 //! `schedule` is a computed model: the rows are read from the job store, not from the record
 //! store, so a change to a schedule is not a record write. `list` and `search` still follow every
 //! rule of the generated reads (`Dispatcher::list_rows` and `search_rows`): filter, order,
@@ -25,6 +28,7 @@ use obop_storage::Fields;
 use obop_types::DataClass::{Internal, None as NoClass};
 use serde_json::{Value as J, json};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 
 mod job;
@@ -37,11 +41,17 @@ pub use queue::QUEUE;
 pub const ADMIN: &str = "jobs.admin";
 /// The model of a schedule.
 pub const SCHEDULE: &str = "schedule";
+/// The model of what this process does with background work: no records, one command `status`.
+pub const WORK: &str = "background_work";
 
 /// The job store the commands work on, attached by the host.
 #[derive(Default)]
 pub struct Jobs {
     store: RwLock<Option<Arc<dyn JobStore>>>,
+    /// Whether this process runs the scheduler and the workers.
+    roles: RwLock<(bool, bool)>,
+    /// Whether this build has a job handler: with none, no queue's job can run here.
+    handlers: AtomicBool,
 }
 
 impl Jobs {
@@ -52,6 +62,18 @@ impl Jobs {
     /// Use `store` for every command from now on.
     pub fn attach(&self, store: Arc<dyn JobStore>) {
         *self.store.write().unwrap_or_else(|e| e.into_inner()) = Some(store);
+    }
+
+    /// Say which of the jobs roles this process runs, once the host has started them
+    /// (`background_work.status` answers with it). `workers` is whether worker threads were
+    /// started, which a build with no job handler never does.
+    pub fn runs(&self, scheduler: bool, workers: bool) {
+        *self.roles.write().unwrap_or_else(|e| e.into_inner()) = (scheduler, workers);
+    }
+
+    /// Say whether this build has a job handler, with or without a jobs role.
+    pub fn handles(&self, any: bool) {
+        self.handlers.store(any, Ordering::Relaxed);
     }
 
     /// Whether a store is attached.
@@ -102,7 +124,7 @@ fn schedule_model() -> ModelDef {
                 .select(&["skip", "catch_up"]),
             t("grace_seconds", "Under skip, how late the latest due slot may be and still run (default 60, at most 86,400)")
                 .kind(FieldKind::Number),
-            F::new("payload", "The payload of every job, as JSON text (default {}); ids and cursors, never personal data", Internal, false, ADMIN)
+            F::new("payload", "The input of every job, as JSON text (default {}); ids and cursors, never personal data", Internal, false, ADMIN)
                 .kind(FieldKind::LongText),
             t("next_slot", "The next slot that has not been handled").datetime().readonly(),
             t("last_slot", "The latest slot that was handled").datetime().readonly(),
@@ -136,12 +158,45 @@ fn schedule_model() -> ModelDef {
     }
 }
 
-/// The module: one model, `schedule`.
+fn work_model() -> ModelDef {
+    let flag =
+        |name: &'static str, desc: &'static str| t(name, desc).kind(FieldKind::Bool).readonly();
+    ModelDef {
+        name: WORK,
+        description: "What the server that answers does with background work: whether it has the job store, whether its build has jobs that can run, and whether it runs the scheduler and the workers. It has no records",
+        read_group: ADMIN,
+        write_group: ADMIN,
+        access: None,
+        fields: vec![
+            flag(
+                "attached",
+                "The job store is set up here: schedules, queues and jobs work",
+            ),
+            flag(
+                "scheduler",
+                "This server puts the jobs of the schedules in their queues",
+            ),
+            flag("workers", "This server runs the jobs"),
+            flag(
+                "handlers",
+                "An app of this server has jobs that the workers can run",
+            ),
+        ],
+        commands: vec![CommandDef::new(
+            "status",
+            "Whether background work is set up, and whether this server runs it",
+            ADMIN,
+        )],
+        ext: Default::default(),
+    }
+}
+
+/// The module: the models `queue`, `job`, `schedule` and `background_work`.
 pub fn module() -> Module {
     let m = Module {
         id: "jobs".into(),
         name: "Jobs".into(),
-        models: vec![queue::model(), job::model(), schedule_model()],
+        models: vec![queue::model(), job::model(), schedule_model(), work_model()],
         network_destinations: vec![],
         description: "Queued and scheduled work: schedules in a time zone that put a job in a queue at each slot, once however many processes run a scheduler.".into(),
         translations: Default::default(),
@@ -251,6 +306,21 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
     let m = module();
     queue::register(d, store, jobs, &m);
     job::register(d, store, jobs, &m);
+    let j = jobs.clone();
+    d.register_read(
+        &m,
+        WORK,
+        "status",
+        Box::new(move |_| {
+            let (scheduler, workers) = *j.roles.read().unwrap_or_else(|e| e.into_inner());
+            Ok(Value::map([
+                ("attached", Value::Bool(j.attached())),
+                ("scheduler", Value::Bool(scheduler)),
+                ("workers", Value::Bool(workers)),
+                ("handlers", Value::Bool(j.handlers.load(Ordering::Relaxed))),
+            ]))
+        }),
+    );
     let backend = store.backend();
     let def = m
         .models

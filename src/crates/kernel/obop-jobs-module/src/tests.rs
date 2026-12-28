@@ -1042,3 +1042,66 @@ fn a_queue_is_titled_by_its_name() {
     let title = queue.ext.ui.as_ref().and_then(|u| u.title.clone());
     assert_eq!(title.as_deref(), Some("{name}"));
 }
+
+/// A queue and a job are refused to everyone when made, changed or removed by hand, and the
+/// metadata says so, so that their lists offer neither New nor Import and a record offers no Save,
+/// Duplicate or Delete (U031).
+#[test]
+fn the_metadata_offers_nobody_to_make_change_or_remove_a_queue_or_a_job() {
+    let r = rig();
+    let meta = r.d.meta(Surface::Rest, &admin());
+    let jobs = meta.iter().find(|m| m.id == "jobs").unwrap();
+    for name in ["queue", "job"] {
+        let m = jobs.models.iter().find(|m| m.name == name).unwrap();
+        assert!(!m.can_create, "{name}");
+        assert!(!m.can_bulk_create, "{name}");
+        assert!(!m.can_update, "{name}");
+        assert!(!m.can_delete, "{name}");
+    }
+    // A schedule is made and removed by hand.
+    let s = jobs.models.iter().find(|m| m.name == "schedule").unwrap();
+    assert!(s.can_create && s.can_delete);
+}
+
+/// What the answering process does with background work, which the Jobs page says in one line
+/// (U041). A read: nothing is approved and nothing changes.
+#[test]
+fn background_work_status_says_what_this_process_does() {
+    let store = Store::new();
+    let d = Arc::new(Dispatcher::new());
+    let jobs = Jobs::new();
+    register(&d, &store, &jobs);
+    let status = |p: &Principal| {
+        d.call(
+            Surface::Rest,
+            p,
+            &mut Vault::new(),
+            "background_work.status",
+            &v(json!({})),
+        )
+        .map(|r| r.value.to_json())
+    };
+    let says = |attached: bool, scheduler: bool, workers: bool, handlers: bool| {
+        assert_eq!(
+            status(&admin()).unwrap(),
+            json!({
+                "attached": attached,
+                "scheduler": scheduler,
+                "workers": workers,
+                "handlers": handlers,
+            })
+        );
+    };
+    says(false, false, false, false);
+    jobs.attach(Arc::new(SqliteJobs::open(":memory:").unwrap()));
+    says(true, false, false, false);
+    jobs.handles(true);
+    jobs.runs(true, true);
+    says(true, true, true, true);
+    let nobody = Principal::user("bo", &["base.user"]);
+    assert!(matches!(status(&nobody), Err(CallError::Forbidden(_))));
+    let agent = Principal::agent("ada/agent", &[ADMIN], &[ADMIN]);
+    assert_eq!(status(&agent).unwrap()["attached"], true);
+    assert!(d.only_reads("background_work.status"));
+    assert!(!d.only_reads("queue.pause"));
+}

@@ -52,7 +52,7 @@ test("a project's approved time becomes a draft invoice from the project (K62)",
     await expect(from).not.toHaveValue(/^\d{4}-/);
     await expect(from).toHaveValue(/\d{2}.\d{2}.\d{4}/);
     await dialog.getByRole("button", { name: "Preview" }).click();
-    await expect(dialog.locator(".prj-bill-preview")).toContainText("1.50 h (1 entry)");
+    await expect(dialog.locator(".prj-bill-preview li")).toContainText(`${task.title}: 1.50 h`);
     await expect(dialog.locator(".prj-bill-total")).toContainText("142.50");
     await dialog.getByRole("button", { name: "Create draft invoice" }).click();
     await expect(dialog).toBeHidden();
@@ -92,6 +92,87 @@ test("a project without a customer or a rate has them asked in words, not by fie
     await dialog.getByRole("button", { name: "Preview" }).click();
     await expect(dialog).toContainText("Enter the hourly rate as an amount, such as 95.00");
     await expect(dialog).not.toContainText("hourly_rate_minor");
+  } finally {
+    for (const id of ["timesheets", "projects"])
+      if (!had.has(id)) await api.post("/api/module/uninstall", { id }, root);
+  }
+});
+
+test("a refused bill links the time to approve and offers the period that has time (U225, U226)", async ({
+  page,
+  signIn,
+  api,
+  uid,
+  allowHttpErrors,
+}) => {
+  allowHttpErrors(400);
+  const root = await api.token("root");
+  const had = new Set(((await api.run("root", "module.list")) as any[]).map((m) => m.id));
+  for (const id of ["projects", "timesheets"])
+    if (!had.has(id)) await api.run("root", "marketplace_listing.install", { id });
+  try {
+    const customer = await api.create("root", "party", { name: uid("Werft") });
+    const now = new Date();
+    const day = (monthsBack: number, d: number) =>
+      new Date(Date.UTC(now.getFullYear(), now.getMonth() - monthsBack, d))
+        .toISOString()
+        .slice(0, 10);
+    const entry = async (project: string, worked_on: string, note: string, to: string) => {
+      const task = await api.create("root", "projects_task", {
+        title: uid("Review"),
+        project_id: project,
+      });
+      const e = await api.create("root", "timesheets_entry", {
+        task_id: task.id,
+        worker: "ann",
+        worked_on,
+        minutes: 90,
+        billable: true,
+        description: note,
+      });
+      if (to !== "draft") await api.run("root", "timesheets_entry.submit", { id: e.id });
+      if (to === "approved") await api.run("root", "timesheets_entry.approve", { id: e.id });
+    };
+    const billable = (name: string) =>
+      api.create("root", "projects_project", {
+        name: uid(name),
+        customer_id: customer.id,
+        hourly_rate: 9500,
+      });
+
+    // Last month, the dialog's period: a draft and an entry that waits for approval.
+    const open = await billable("Audit");
+    const draft = uid("still a draft");
+    const waiting = uid("waits");
+    await entry(open.id, day(1, 10), draft, "draft");
+    await entry(open.id, day(1, 11), waiting, "submitted");
+    await signIn("root", `/projects/projects_project?id=${open.id}`);
+    await page.getByRole("button", { name: "Bill time" }).click();
+    const dialog = page.getByRole("dialog", { name: "Bill time" });
+    await dialog.getByRole("button", { name: "Preview" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(
+      "1 billable time entry in this period is not submitted yet (ann). 1 more waits for approval. Have them submitted and approved, or take Billable off them.",
+    );
+    await expect(
+      dialog.getByRole("link", { name: "Open the entries waiting for approval" }),
+    ).toBeVisible();
+    await dialog.getByRole("link", { name: "Open the drafts" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/timesheets_entry\?view=list/);
+    await expect(page.getByText(draft)).toBeVisible();
+    await expect(page.getByText(waiting)).toHaveCount(0);
+
+    // Nothing last month: the refusal offers the period that has time.
+    const older = await billable("Older");
+    await entry(older.id, day(3, 12), uid("older"), "approved");
+    await entry(older.id, day(3, 14), uid("older too"), "approved");
+    await page.goto(`/#/projects/projects_project?id=${older.id}`);
+    await page.getByRole("button", { name: "Bill time" }).click();
+    await dialog.getByRole("button", { name: "Preview" }).click();
+    await expect(dialog.getByRole("alert")).toContainText("There is unbilled time from");
+    await dialog.getByRole("button", { name: /^Use .+ to .+$/ }).click();
+    await expect(dialog.locator(".prj-bill-total")).toContainText("2 entries");
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
   } finally {
     for (const id of ["timesheets", "projects"])
       if (!had.has(id)) await api.post("/api/module/uninstall", { id }, root);

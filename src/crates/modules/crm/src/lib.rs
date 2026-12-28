@@ -49,6 +49,14 @@ pub fn module() -> Module {
                     )
                     .display("email"),
                     F::new(
+                        "contact_phone",
+                        "Phone number of the contact person",
+                        PublicDirectory,
+                        true,
+                        "crm.user",
+                    )
+                    .display("tel"),
+                    F::new(
                         "expected_revenue_minor",
                         "Expected revenue in minor units",
                         None,
@@ -64,6 +72,22 @@ pub fn module() -> Module {
                         "crm.user",
                     )
                     .kind(FieldKind::Date),
+                    F::new(
+                        "salesperson",
+                        "Who is in charge of the lead (a user name); whoever makes it, unless given",
+                        Internal,
+                        true,
+                        "crm.user",
+                    )
+                    .default_value("$user"),
+                    F::new(
+                        "notes",
+                        "Free-text internal notes",
+                        Internal,
+                        true,
+                        "crm.user",
+                    )
+                    .kind(FieldKind::LongText),
                     F::new(
                         "lost_reason",
                         "Why the opportunity was lost",

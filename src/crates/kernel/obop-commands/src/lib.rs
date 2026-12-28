@@ -1119,6 +1119,33 @@ impl Dispatcher {
         );
     }
 
+    /// Like `register`, for a handler written by hand that only reads: it changes no record,
+    /// whatever the command is named, so it counts as a read where the rule of the name would
+    /// count it as a write (only `get`, `list` and `search` read by name). The caller of this
+    /// function says the handler does not write; obop does not enforce it.
+    pub fn register_read(&self, module: &Module, model: &str, command: &str, handler: Handler) {
+        self.register_inner(
+            module,
+            model,
+            command,
+            handler,
+            Kind {
+                reads: true,
+                ..Kind::HAND
+            },
+        );
+    }
+
+    /// Whether the command `id` is registered and only reads.
+    pub fn only_reads(&self, id: &str) -> bool {
+        self.sync();
+        self.commands
+            .read()
+            .unwrap()
+            .get(id)
+            .is_some_and(|c| !c.writes)
+    }
+
     /// Like `register_document`, for a handler that only reads: it changes no record, so a route
     /// with the method GET (which also answers HEAD) may call it, whatever the command is named. A
     /// hand-written command counts as one that changes records unless it is named `get`, `list` or

@@ -3142,10 +3142,10 @@ pub fn admin_module() -> Module {
                     f("update_available", "Whether a newer core version is published").kind(FieldKind::Bool),
                     list("feed", "Where the releases were read from"),
                     list("feed_error", "Why the feed could not be read, if it could not"),
-                    list("checked_at", "When the feed was read (Unix seconds)"),
+                    list("checked_at", "When the feed was last read (Unix seconds; 0 before the first check)"),
                     list("releases", "Published releases, newest first, each with its notes, whether the installed modules fit it, and what blocks it (a list)"),
                     list("dropped", "Feed entries that were left out because they failed their integrity check (a list)"),
-                    list("instructions", "The commands to update by hand (a list)"),
+                    list("instructions", "The steps to update by hand (a list): each an id, an English text and its commands, one command each"),
                     list("backup_dir", "Where the backup before an update is written, if configured"),
                     list("state", "idle, requested, running, succeeded, failed or rolled_back"),
                     list("kind", "update or rollback"),
@@ -3167,7 +3167,7 @@ pub fn admin_module() -> Module {
                     ),
                     CommandDef::new(
                         "status",
-                        "The state of the last update request, refreshed from the control plane while it runs",
+                        "The state of the last update request, refreshed from the control plane while it runs, and the releases as the last check read them; the release feed is not asked",
                         ADMIN_GROUP,
                     ),
                     CommandDef::new(

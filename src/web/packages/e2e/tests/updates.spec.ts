@@ -25,6 +25,8 @@ test.describe("Customize > Updates", () => {
       await signIn("root", UPDATES);
       await expect(page.getByRole("heading", { name: "Updates", level: 2 })).toBeVisible();
       await expect(page.getByText(`Core ${coreVersion}`, { exact: true }).first()).toBeVisible();
+      // Opening the page asks nothing of the release feed; the button does.
+      await page.getByRole("button", { name: "Check for updates" }).click();
       await expect(
         page.getByRole("heading", { name: `Version ${nextMinor} is available` }),
       ).toBeVisible();
@@ -46,6 +48,10 @@ test.describe("Customize > Updates", () => {
       // By-hand instructions are there for people who prefer them.
       await expect(page.getByText("Prefer to update by hand?")).toBeVisible();
       await expect(page.getByText(/docker pull ghcr\.io\/spacecorps\/obop/)).toBeVisible();
+      // One box per command, never a sentence in a box.
+      await expect(
+        page.locator(".upd-cmd code").filter({ hasText: "obop migrate plan" }),
+      ).toHaveText("obop migrate plan");
     } finally {
       await api.run("root", "module.uninstall", { id: "e2euka" });
     }
@@ -62,6 +68,7 @@ test.describe("Customize > Updates", () => {
     });
     test.info().annotations.push({ type: "cleanup", description: "e2eukb" });
     await signIn("root", UPDATES);
+    await page.getByRole("button", { name: "Check for updates" }).click();
     await expect(
       page.getByRole("heading", { name: `Version ${nextMinor} is available` }),
     ).toBeVisible();

@@ -78,6 +78,13 @@ test.describe("Jobs page", () => {
     try {
       await signIn("root", "/jobs");
       await expect(page.getByRole("heading", { name: "Jobs", level: 1 })).toBeAttached();
+      // The instance runs the jobs roles, and the page says in one line what that does (U041):
+      // the stock build has no job handler, so it does not claim that jobs run.
+      await expect(
+        page.getByText(
+          "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.",
+        ),
+      ).toBeVisible();
       const row = page.locator(`tr[data-queue="${queue}"]`);
       await expect(row).toBeVisible();
       await expect(row.locator("td").first()).toHaveText("Active");
@@ -104,8 +111,8 @@ test.describe("Jobs page", () => {
       await expect(row.locator("td").first()).toHaveText("Active");
       expect((await api.run("root", "queue.get", { id: queue })).paused).toBe(false);
 
-      // Revive the dead letter: it leaves the table and waits again.
-      await dead.getByRole("button", { name: "Revive" }).click();
+      // Run the failed job again: it leaves the table and waits.
+      await dead.getByRole("button", { name: "Run again" }).click();
       await expect(dead).toHaveCount(0);
       await expect(row.locator("td.num")).toHaveText(["2", "1", "0", "0"]);
       expect((await api.run("root", "job.get", { id: `${queue}-d` })).state).toBe("queued");
@@ -139,7 +146,7 @@ test.describe("Jobs page", () => {
       await api.create("root", "schedule", { name, queue, kind: "pull", timetable: "@every 1h" });
       const panel = page.getByRole("complementary", { name: /record$/ });
       // A step that needs a person's approval carries a shield whose words are part of the
-      // button's name (Resume, Revive), so the name is matched from its start.
+      // button's name (Resume, Run again), so the name is matched from its start.
       const action = (label: string) =>
         panel.locator(".actionrow").getByRole("button", { name: new RegExp(`^${label}`) });
       const paused = async () => (await api.run("root", "schedule.get", { id: name })).paused;
@@ -154,12 +161,12 @@ test.describe("Jobs page", () => {
       await action("Resume").click();
       await expect.poll(paused).toBe(false);
 
-      // Revive has no way back, so it asks first.
+      // Running a job again has no way back, so it asks first.
       await page.goto(`/#/jobs/job?view=list&id=${queue}-d`);
-      await action("Revive").click();
+      await action("Run again").click();
       await page
-        .getByRole("alertdialog", { name: "Revive" })
-        .getByRole("button", { name: "Revive", exact: true })
+        .getByRole("alertdialog", { name: "Run again" })
+        .getByRole("button", { name: "Run again", exact: true })
         .click();
       await expect
         .poll(async () => (await api.run("root", "job.get", { id: `${queue}-d` })).state)
@@ -193,6 +200,9 @@ test.describe("Jobs page", () => {
       await expect(page.getByRole("heading", { name: "Schedules" }).first()).toBeVisible();
       await page.goto("/#/jobs/queue");
       await expect(page.getByText(queue).first()).toBeVisible();
+      // A queue is made by a job that names it: neither New nor Import (U031).
+      await expect(page.getByRole("button", { name: "New", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: /^Import/ })).toHaveCount(0);
     } finally {
       remove(queue);
     }

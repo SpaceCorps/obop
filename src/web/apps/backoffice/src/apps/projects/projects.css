@@ -309,3 +309,15 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* What to do about a refusal: the entries to approve, or the period that has time to bill. */
+.prj-bill-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+@media (pointer: coarse) {
+  .prj-bill-next .btn {
+    min-height: 44px;
+  }
+}

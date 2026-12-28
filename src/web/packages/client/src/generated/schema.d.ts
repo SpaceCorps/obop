@@ -504,6 +504,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/background_work/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether background work is set up, and whether this server runs it */
+        post: operations["background_work.status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bank_matching/book": {
         parameters: {
             query?: never;
@@ -1765,7 +1782,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The state of the last update request, refreshed from the control plane while it runs */
+        /** The state of the last update request, refreshed from the control plane while it runs, and the releases as the last check read them; the release feed is not asked */
         post: operations["instance_update.status"];
         delete?: never;
         options?: never;
@@ -2201,57 +2218,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/job/bulk_create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create up to 1000 job records in one call; all or nothing unless mode is partial */
-        post: operations["job.bulk_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/job/create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create a job */
-        post: operations["job.create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/job/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Delete a job (agents only propose) */
-        post: operations["job.delete"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/job/get": {
         parameters: {
             query?: never;
@@ -2296,7 +2262,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Put a dead job back in its queue, due now, with a fresh failure budget
+         * Run a job that failed for good again: it goes back in its queue, due now, with a fresh failure budget
          * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
          */
         post: operations["job.revive"];
@@ -2317,23 +2283,6 @@ export interface paths {
         put?: never;
         /** Search job records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["job.search"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/job/update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Update a job; a status field only moves along a declared action */
-        post: operations["job.update"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4405,57 +4354,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/queue/bulk_create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create up to 1000 queue records in one call; all or nothing unless mode is partial */
-        post: operations["queue.bulk_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/queue/create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create a queue */
-        post: operations["queue.create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/queue/delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Delete a queue (agents only propose) */
-        post: operations["queue.delete"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/queue/get": {
         parameters: {
             query?: never;
@@ -4538,23 +4436,6 @@ export interface paths {
         put?: never;
         /** Search queue records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor) */
         post: operations["queue.search"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/queue/update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Update a queue; a status field only moves along a declared action */
-        post: operations["queue.update"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5853,7 +5734,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bill the approved, billable, not yet billed time entries of a project (project) between from and to as a draft invoice for a customer (customer, else the project's) at hourly_rate_minor (else the project's hourly rate); one line per entry, or per task with per=task. Refused in words when the customer, the rate, the period or the project is missing or unknown, when no entry qualifies, or when a billable entry in the period is not approved. dry_run shows the lines and writes nothing. An agent may only dry-run. The invoice stays a draft: posting is invoice.post */
+        /** Bill the approved, billable, not yet billed time entries of a project (project) between from and to as a draft invoice for a customer (customer, else the project's) at hourly_rate_minor (else the project's hourly rate); one line per entry, or per task with per=task. Refused in words when the customer, the rate, the period or the project is missing or unknown, when no entry qualifies (it names the days that have unbilled approved time), or when a billable entry in the period is not approved (drafts and entries waiting for approval are counted apart). dry_run shows the lines and writes nothing. An agent may only dry-run. The invoice stays a draft: posting is invoice.post */
         post: operations["time_billing.create_invoice"];
         delete?: never;
         options?: never;
@@ -6724,11 +6605,11 @@ export interface components {
             /** @description Price of one unit in minor currency units */
             unit_price_minor?: number;
         };
-        /** @description A unit of background work: a queue, a kind, a payload and a state. Made by code and by schedules, never by hand. The id of a record is the job id */
+        /** @description A unit of background work: a queue, a kind, an input and a state. Made by code and by schedules, never by hand. The id of a record is the job id */
         job: {
             /** @description Attempts started so far */
             attempts?: number;
-            /** @description Why the job is dead */
+            /** @description Why the job failed for good */
             dead_reason?: string;
             /** @description Failed attempts since the last progress or revive */
             failures?: number;
@@ -6792,6 +6673,8 @@ export interface components {
             contact_email?: string;
             /** @description Name of the contact person (personal data: agents see it masked) */
             contact_name?: string;
+            /** @description Phone number of the contact person (personal data: agents see it masked) */
+            contact_phone?: string;
             /**
              * Format: date
              * @description Day the deal is expected to close (YYYY-MM-DD)
@@ -6801,8 +6684,12 @@ export interface components {
             expected_revenue_minor?: number;
             /** @description Why the opportunity was lost */
             lost_reason?: string;
+            /** @description Free-text internal notes (personal data: agents see it masked) */
+            notes?: string;
             /** @description The customer: the contact record that a quotation made from the lead is for */
             party_id?: string;
+            /** @description Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked) */
+            salesperson?: string;
             /**
              * @description Pipeline stage: new, qualified, won or lost (moves only through the model's actions)
              * @enum {string}
@@ -7354,7 +7241,7 @@ export interface components {
         };
         /** @description A queue of background jobs: how many are waiting, running, done and dead, and whether claims are paused. A queue exists when a job names it; the id of a record is its name */
         queue: {
-            /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
+            /** @description Jobs that ran out of retries or failed for good. Run one again from the job */
             dead?: number;
             /** @description Jobs that finished */
             done?: number;
@@ -7512,7 +7399,7 @@ export interface components {
             paused_by?: string;
             /** @description Why it was paused */
             paused_reason?: string;
-            /** @description The payload of every job, as JSON text (default {}); ids and cursors, never personal data */
+            /** @description The input of every job, as JSON text (default {}); ids and cursors, never personal data */
             payload?: string;
             /** @description The queue the jobs go to */
             queue?: string;
@@ -9800,6 +9687,82 @@ export interface operations {
                 content?: never;
             };
             /** @description No server key, or the store did not answer. Also: The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before trying again. */
+                    "Retry-After"?: number;
+                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
+                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    "background_work.status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": Record<string, never>;
+            };
+        };
+        responses: {
+            /** @description The answer of the command. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        denied?: string[];
+                        value?: unknown;
+                    };
+                };
+            };
+            /** @description Proposed; needs a human to approve. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalRequired"];
+                };
+            };
+            /** @description The input was rejected; the error says which field and why. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing, expired or revoked bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such command or record, or it is hidden from this token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
             503: {
                 headers: {
                     /** @description Seconds to wait before trying again. */
@@ -18801,376 +18764,6 @@ export interface operations {
             };
         };
     };
-    "job.bulk_create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Instead of rows: the text of a CSV file with field names as headers (at most 1 MiB). Number fields take whole numbers, money minor units; a decimal is written with a point and a datetime with an offset or Z; a decimal field that rounds on import takes extra digits */
-                    csv?: string;
-                    dry_run?: boolean;
-                    idempotency_key?: string;
-                    /** @enum {string} */
-                    mode?: "all_or_nothing" | "partial";
-                    rows?: {
-                        /** @description Attempts started so far */
-                        attempts?: number;
-                        /** @description Why the job is dead */
-                        dead_reason?: string;
-                        /** @description Failed attempts since the last progress or revive */
-                        failures?: number;
-                        /** @description Counts the claims of the job; a holder's writes name the fence it was given */
-                        fence?: number;
-                        /**
-                         * Format: date-time
-                         * @description When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                         * @example 2026-03-29T01:30:00.000000Z
-                         */
-                        finished_at?: string;
-                        /** @description The idempotency key, when the job has one */
-                        key?: string;
-                        /** @description What the job does: the kind a handler is registered for */
-                        kind?: string;
-                        /** @description Why the latest failed attempt failed */
-                        last_error?: string;
-                        /** @description The worker that holds the job */
-                        lease_owner?: string;
-                        /**
-                         * Format: date-time
-                         * @description When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                         * @example 2026-03-29T01:30:00.000000Z
-                         */
-                        lease_until?: string;
-                        /** @description How many failed attempts end in a dead letter */
-                        max_attempts?: number;
-                        /**
-                         * Format: date-time
-                         * @description When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                         * @example 2026-03-29T01:30:00.000000Z
-                         */
-                        modified_at?: string;
-                        /** @description The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only */
-                        payload?: string;
-                        /** @description Higher runs first */
-                        priority?: number;
-                        /** @description The queue the job is in */
-                        queue?: string;
-                        /**
-                         * Format: date-time
-                         * @description When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                         * @example 2026-03-29T01:30:00.000000Z
-                         */
-                        recorded_at?: string;
-                        /**
-                         * Format: date-time
-                         * @description When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                         * @example 2026-03-29T01:30:00.000000Z
-                         */
-                        run_at?: string;
-                        /**
-                         * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)
-                         * @enum {string}
-                         */
-                        state?: "queued" | "running" | "done" | "dead";
-                    }[];
-                };
-            };
-        };
-        responses: {
-            /** @description The report of the call. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        value?: {
-                            created?: number;
-                            dry_run?: boolean;
-                            errors?: {
-                                error?: string;
-                                line?: number;
-                                row?: number;
-                            }[];
-                            failed?: number;
-                            ids?: (string | null)[];
-                            mode?: string;
-                            ok?: boolean;
-                            replayed?: boolean;
-                            total?: number;
-                            /** @description With dry_run: rows that would be created */
-                            valid?: number;
-                        };
-                    };
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    "job.create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Attempts started so far */
-                    attempts?: number;
-                    /** @description Why the job is dead */
-                    dead_reason?: string;
-                    /** @description Failed attempts since the last progress or revive */
-                    failures?: number;
-                    /** @description Counts the claims of the job; a holder's writes name the fence it was given */
-                    fence?: number;
-                    /**
-                     * Format: date-time
-                     * @description When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    finished_at?: string;
-                    /** @description The idempotency key, when the job has one */
-                    key?: string;
-                    /** @description What the job does: the kind a handler is registered for */
-                    kind?: string;
-                    /** @description Why the latest failed attempt failed */
-                    last_error?: string;
-                    /** @description The worker that holds the job */
-                    lease_owner?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    lease_until?: string;
-                    /** @description How many failed attempts end in a dead letter */
-                    max_attempts?: number;
-                    /**
-                     * Format: date-time
-                     * @description When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    modified_at?: string;
-                    /** @description The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only */
-                    payload?: string;
-                    /** @description Higher runs first */
-                    priority?: number;
-                    /** @description The queue the job is in */
-                    queue?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    recorded_at?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    run_at?: string;
-                    /**
-                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)
-                     * @enum {string}
-                     */
-                    state?: "queued" | "running" | "done" | "dead";
-                };
-            };
-        };
-        responses: {
-            /** @description A record. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        denied?: string[];
-                        value?: components["schemas"]["job"];
-                    };
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    "job.delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Deleted. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     "job.get": {
         parameters: {
             query?: never;
@@ -19546,143 +19139,6 @@ export interface operations {
             };
         };
     };
-    "job.update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Attempts started so far */
-                    attempts?: number;
-                    /** @description Why the job is dead */
-                    dead_reason?: string;
-                    /** @description Failed attempts since the last progress or revive */
-                    failures?: number;
-                    /** @description Counts the claims of the job; a holder's writes name the fence it was given */
-                    fence?: number;
-                    /**
-                     * Format: date-time
-                     * @description When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    finished_at?: string;
-                    id: string;
-                    /** @description The idempotency key, when the job has one */
-                    key?: string;
-                    /** @description What the job does: the kind a handler is registered for */
-                    kind?: string;
-                    /** @description Why the latest failed attempt failed */
-                    last_error?: string;
-                    /** @description The worker that holds the job */
-                    lease_owner?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    lease_until?: string;
-                    /** @description How many failed attempts end in a dead letter */
-                    max_attempts?: number;
-                    /**
-                     * Format: date-time
-                     * @description When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    modified_at?: string;
-                    /** @description The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only */
-                    payload?: string;
-                    /** @description Higher runs first */
-                    priority?: number;
-                    /** @description The queue the job is in */
-                    queue?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    recorded_at?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    run_at?: string;
-                    /**
-                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)
-                     * @enum {string}
-                     */
-                    state?: "queued" | "running" | "done" | "dead";
-                };
-            };
-        };
-        responses: {
-            /** @description A record. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        denied?: string[];
-                        value?: components["schemas"]["job"];
-                    };
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     "lead.bulk_create": {
         parameters: {
             query?: never;
@@ -19704,6 +19160,8 @@ export interface operations {
                         contact_email?: string;
                         /** @description Name of the contact person (personal data: agents see it masked) */
                         contact_name?: string;
+                        /** @description Phone number of the contact person (personal data: agents see it masked) */
+                        contact_phone?: string;
                         /**
                          * Format: date
                          * @description Day the deal is expected to close (YYYY-MM-DD)
@@ -19713,8 +19171,12 @@ export interface operations {
                         expected_revenue_minor?: number;
                         /** @description Why the opportunity was lost */
                         lost_reason?: string;
+                        /** @description Free-text internal notes (personal data: agents see it masked) */
+                        notes?: string;
                         /** @description The customer: the contact record that a quotation made from the lead is for */
                         party_id?: string;
+                        /** @description Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked) */
+                        salesperson?: string;
                         /**
                          * @description Pipeline stage: new, qualified, won or lost (moves only through the model's actions)
                          * @enum {string}
@@ -19935,6 +19397,8 @@ export interface operations {
                         contact_email?: string;
                         /** @description Name of the contact person (personal data: agents see it masked) */
                         contact_name?: string;
+                        /** @description Phone number of the contact person (personal data: agents see it masked) */
+                        contact_phone?: string;
                         /**
                          * Format: date
                          * @description Day the deal is expected to close (YYYY-MM-DD)
@@ -19945,8 +19409,12 @@ export interface operations {
                         id?: string;
                         /** @description Why the opportunity was lost */
                         lost_reason?: string;
+                        /** @description Free-text internal notes (personal data: agents see it masked) */
+                        notes?: string;
                         /** @description The customer: the contact record that a quotation made from the lead is for */
                         party_id?: string;
+                        /** @description Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked) */
+                        salesperson?: string;
                         /**
                          * @description Pipeline stage: new, qualified, won or lost (moves only through the model's actions)
                          * @enum {string}
@@ -20061,6 +19529,8 @@ export interface operations {
                     contact_email?: string;
                     /** @description Name of the contact person (personal data: agents see it masked) */
                     contact_name?: string;
+                    /** @description Phone number of the contact person (personal data: agents see it masked) */
+                    contact_phone?: string;
                     /**
                      * Format: date
                      * @description Day the deal is expected to close (YYYY-MM-DD)
@@ -20070,8 +19540,12 @@ export interface operations {
                     expected_revenue_minor?: number;
                     /** @description Why the opportunity was lost */
                     lost_reason?: string;
+                    /** @description Free-text internal notes (personal data: agents see it masked) */
+                    notes?: string;
                     /** @description The customer: the contact record that a quotation made from the lead is for */
                     party_id?: string;
+                    /** @description Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked) */
+                    salesperson?: string;
                     /**
                      * @description Pipeline stage: new, qualified, won or lost (moves only through the model's actions)
                      * @enum {string}
@@ -20844,6 +20318,8 @@ export interface operations {
                     contact_email?: string;
                     /** @description Name of the contact person (personal data: agents see it masked) */
                     contact_name?: string;
+                    /** @description Phone number of the contact person (personal data: agents see it masked) */
+                    contact_phone?: string;
                     /**
                      * Format: date
                      * @description Day the deal is expected to close (YYYY-MM-DD)
@@ -20854,8 +20330,12 @@ export interface operations {
                     id: string;
                     /** @description Why the opportunity was lost */
                     lost_reason?: string;
+                    /** @description Free-text internal notes (personal data: agents see it masked) */
+                    notes?: string;
                     /** @description The customer: the contact record that a quotation made from the lead is for */
                     party_id?: string;
+                    /** @description Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked) */
+                    salesperson?: string;
                     /**
                      * @description Pipeline stage: new, qualified, won or lost (moves only through the model's actions)
                      * @enum {string}
@@ -31316,302 +30796,6 @@ export interface operations {
             };
         };
     };
-    "queue.bulk_create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Instead of rows: the text of a CSV file with field names as headers (at most 1 MiB). Number fields take whole numbers, money minor units; a decimal is written with a point and a datetime with an offset or Z; a decimal field that rounds on import takes extra digits */
-                    csv?: string;
-                    dry_run?: boolean;
-                    idempotency_key?: string;
-                    /** @enum {string} */
-                    mode?: "all_or_nothing" | "partial";
-                    rows?: {
-                        /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
-                        dead?: number;
-                        /** @description Jobs that finished */
-                        done?: number;
-                        /** @description The name of the queue */
-                        name?: string;
-                        /**
-                         * Format: date-time
-                         * @description When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                         * @example 2026-03-29T01:30:00.000000Z
-                         */
-                        oldest_queued?: string;
-                        /** @description A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish */
-                        paused?: boolean;
-                        /** @description Why it was paused */
-                        paused_reason?: string;
-                        /** @description Jobs that wait to run */
-                        queued?: number;
-                        /** @description Input of pause: why the queue is paused; stored as paused_reason */
-                        reason?: string;
-                        /** @description Jobs a worker holds now */
-                        running?: number;
-                    }[];
-                };
-            };
-        };
-        responses: {
-            /** @description The report of the call. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        value?: {
-                            created?: number;
-                            dry_run?: boolean;
-                            errors?: {
-                                error?: string;
-                                line?: number;
-                                row?: number;
-                            }[];
-                            failed?: number;
-                            ids?: (string | null)[];
-                            mode?: string;
-                            ok?: boolean;
-                            replayed?: boolean;
-                            total?: number;
-                            /** @description With dry_run: rows that would be created */
-                            valid?: number;
-                        };
-                    };
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    "queue.create": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
-                    dead?: number;
-                    /** @description Jobs that finished */
-                    done?: number;
-                    /** @description The name of the queue */
-                    name?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    oldest_queued?: string;
-                    /** @description A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish */
-                    paused?: boolean;
-                    /** @description Why it was paused */
-                    paused_reason?: string;
-                    /** @description Jobs that wait to run */
-                    queued?: number;
-                    /** @description Input of pause: why the queue is paused; stored as paused_reason */
-                    reason?: string;
-                    /** @description Jobs a worker holds now */
-                    running?: number;
-                };
-            };
-        };
-        responses: {
-            /** @description A record. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        denied?: string[];
-                        value?: components["schemas"]["queue"];
-                    };
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    "queue.delete": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Deleted. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
     "queue.get": {
         parameters: {
             query?: never;
@@ -32012,106 +31196,6 @@ export interface operations {
                         };
                     };
                     "application/x-ndjson": Record<string, never>;
-                };
-            };
-            /** @description Proposed; needs a human to approve. */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApprovalRequired"];
-                };
-            };
-            /** @description The input was rejected; the error says which field and why. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description Missing, expired or revoked bearer token. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description No such command or record, or it is hidden from this token. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503. */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before trying again. */
-                    "Retry-After"?: number;
-                    /** @description none, unknown or partial: what became of the request's own changes (see the response description). */
-                    "X-Obop-Applied"?: "none" | "unknown" | "partial";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-        };
-    };
-    "queue.update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description Dead letters: jobs that ran out of retries or failed for good. Revive one from the job */
-                    dead?: number;
-                    /** @description Jobs that finished */
-                    done?: number;
-                    id: string;
-                    /** @description The name of the queue */
-                    name?: string;
-                    /**
-                     * Format: date-time
-                     * @description When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
-                     * @example 2026-03-29T01:30:00.000000Z
-                     */
-                    oldest_queued?: string;
-                    /** @description A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish */
-                    paused?: boolean;
-                    /** @description Why it was paused */
-                    paused_reason?: string;
-                    /** @description Jobs that wait to run */
-                    queued?: number;
-                    /** @description Input of pause: why the queue is paused; stored as paused_reason */
-                    reason?: string;
-                    /** @description Jobs a worker holds now */
-                    running?: number;
-                };
-            };
-        };
-        responses: {
-            /** @description A record. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        denied?: string[];
-                        value?: components["schemas"]["queue"];
-                    };
                 };
             };
             /** @description Proposed; needs a human to approve. */
@@ -34717,7 +33801,7 @@ export interface operations {
                     paused_by?: string;
                     /** @description Why it was paused */
                     paused_reason?: string;
-                    /** @description The payload of every job, as JSON text (default {}); ids and cursors, never personal data */
+                    /** @description The input of every job, as JSON text (default {}); ids and cursors, never personal data */
                     payload?: string;
                     /** @description The queue the jobs go to */
                     queue: string;
