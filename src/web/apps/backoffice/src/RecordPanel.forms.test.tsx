@@ -530,3 +530,47 @@ it("links the record that already has a unique value (U135)", async () => {
     "#/sales/invoice?id=i9",
   ]);
 });
+
+describe("who goes on, when it is not the person (U136)", () => {
+  const stateful = (name: string, options: string[], actions: ModelMeta["actions"] = []) => ({
+    ...invoice,
+    name,
+    fields: [
+      field("subject"),
+      field("state", { kind: "select", required: true, governed: true, options }),
+    ],
+    actions,
+  });
+  const says = async (model: ModelMeta, state: string) => {
+    await open(model, { id: "r1", subject: "Bells", state });
+    return container.textContent ?? "";
+  };
+  const NEXT = "The next step is not yours; someone with more rights takes it.";
+
+  it("says so on a state that waits for a decision", async () => {
+    const expense = stateful("expenses_expense", ["draft", "submitted", "approved"]);
+    expect(await says(expense, "submitted")).toContain(NEXT);
+  });
+
+  it("is silent on a state that just lasts", async () => {
+    const article = stateful("knowledge_article", ["draft", "published"]);
+    expect(await says(article, "published")).not.toContain(NEXT);
+  });
+
+  it.each([
+    [
+      "purchase_order",
+      ["draft", "sent", "confirmed"],
+      "sent",
+      "A purchase manager confirms this order.",
+    ],
+    [
+      "inventory_move",
+      ["draft", "done"],
+      "draft",
+      "A stock manager validates it before the stock changes.",
+    ],
+  ])("names who goes on with a %s", async (name, options, state, sentence) => {
+    expect(await says(stateful(name, options), state)).toContain(sentence);
+  });
+});

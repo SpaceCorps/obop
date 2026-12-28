@@ -2,7 +2,8 @@
 // stock item has "Count stock", which books the difference as a stock count move, and when it is
 // low "Order more", which drafts a purchase order (Purchase installed).
 import { lazy } from "react";
-import { registerAppPages, registerRecordExtension } from "../extensions.ts";
+import { t } from "@obop/ui";
+import { registerAppPages, registerRecordExtension, type RecordExtProps } from "../extensions.ts";
 import { appHome } from "../nav.ts";
 import { OVERVIEW, isOverview } from "../route.ts";
 import { CountStockAction } from "../apps/inventory/CountStock.tsx";
@@ -24,3 +25,11 @@ registerAppPages("inventory", {
 });
 
 registerRecordExtension("inventory_item", { actions: [CountStockAction, OrderMoreAction] });
+
+/** Who goes on with a draft move, for someone who may not validate it (U136). */
+function WhoValidates({ model, row }: RecordExtProps) {
+  if (row.state !== "draft" || model.actions.some((a) => a.id === "inventory_move.validate"))
+    return null;
+  return <p className="hint">{t("A stock manager validates it before the stock changes.")}</p>;
+}
+registerRecordExtension("inventory_move", { panels: [WhoValidates] });

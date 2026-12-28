@@ -56,8 +56,14 @@ function Receipts({ row }: RecordExtProps) {
   );
 }
 
+/** Who goes on with a sent order, for someone who may not confirm it (U136). */
+function WhoConfirms({ model, row }: RecordExtProps) {
+  if (row.state !== "sent" || model.actions.some((a) => a.id === `${ORDER}.confirm`)) return null;
+  return <p className="hint">{t("A purchase manager confirms this order.")}</p>;
+}
+
 registerRecordExtension(ORDER, {
   actions: [ReceiveAction],
-  panels: [Receipts],
+  panels: [WhoConfirms, Receipts],
   overrides: [`${ORDER}.receive`],
 });

@@ -93,6 +93,9 @@ function publicUrlOf(model: ModelMeta, row: Row): string | null {
   }
 }
 
+/** States that wait for someone's decision (U136): not those that last, as a published page. */
+const WAITING = /^(submitted|requested|pending|in_review)$/;
+
 /** The title bar, the summary, the status, `between`, the lock and the action row. */
 export function RecordHeader(p: RecordHeaderProps) {
   const { model, fields, row, title, phone, busy, statusField, value, governed } = p;
@@ -367,6 +370,11 @@ export function RecordHeader(p: RecordHeaderProps) {
                 {actionLabelFor(a, noun)}
               </Button>
             ))}
+        </p>
+      )}
+      {!creating && gov && !actionRow && !p.lock && WAITING.test(current) && (
+        <p className="hint">
+          {t("The next step is not yours; someone with more rights takes it.")}
         </p>
       )}
       {actionRow && (
