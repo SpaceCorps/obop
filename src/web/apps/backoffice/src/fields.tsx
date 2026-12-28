@@ -234,14 +234,15 @@ export function useRefTitle(to: string, id: string): string {
 }
 
 /**
- * The order of the fields on a form: a picture first (it heads the record, like an avatar), then a
- * required file with its preview, then the rest as declared, then an optional file.
+ * The order of the fields on a form: a picture first (it heads the record, like an avatar), then,
+ * unless the package `declared` the section's order, a required file with its preview, then the
+ * rest as declared, then an optional file.
  */
-export function formOrder(fields: readonly FieldMeta[]): FieldMeta[] {
+export function formOrder(fields: readonly FieldMeta[], declared = false): FieldMeta[] {
   // A required file (a document is its file) comes first; an optional one (an expense's receipt)
   // waits after what is typed.
   const rank = (f: FieldMeta) =>
-    f.kind === "image" ? 0 : f.kind === "file" ? (f.required ? 1 : 3) : 2;
+    f.kind === "image" ? 0 : f.kind === "file" && !declared ? (f.required ? 1 : 3) : 2;
   return [...fields].sort((a, b) => rank(a) - rank(b));
 }
 
@@ -257,6 +258,8 @@ export type InputProps = {
   onKeyDown?: (e: KeyboardEvent) => void;
   /** A cell of a table (lines, inline edit): the control alone, tighter, no hints under it. */
   compact?: boolean;
+  /** A file without its preview, which is drawn elsewhere. */
+  noPreview?: boolean;
   /** The currency of a money field: the record's own, else the instance's. */
   currency?: string;
   /** For a ref outside a record form: the typed, unpicked text and where to keep it (U194). */
@@ -518,6 +521,7 @@ function FieldInputBare(p: InputProps) {
           invalid={p.invalid}
           describedBy={p.describedBy}
           altHint={p.altHint}
+          noPreview={p.noPreview}
           compact={p.compact}
           onUploaded={(file) => {
             // A document is named after the file it was made from, while it has no name.

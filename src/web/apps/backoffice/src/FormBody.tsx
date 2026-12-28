@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { rich, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
+import { FilePreview } from "./BlobFields.tsx";
 import { useData } from "./data.tsx";
 import { fromEdit, type Edit } from "./edit.ts";
 import { recordExtensionOf, type RecordSectionProps } from "./extensions.ts";
@@ -206,6 +207,14 @@ export function FormBody(p: FormBodyProps) {
   // A record the person may not change at all reads as a description list.
   const asList = !p.editable;
 
+  // In a section of the package's own, a file keeps its declared place; its preview, which is
+  // tall, comes after the section's fields (U156).
+  const previewed = (s: FormSection) =>
+    s.declared
+      ? s.fields.filter((f) => f.kind === "file" && !p.fixed(f) && !p.masked(f) && value(f))
+      : [];
+  const below = new Set(p.sections.flatMap(previewed).map((f) => f.name));
+
   const field = (f: FieldMeta) => {
     const isMasked_ = p.masked(f);
     const fid = `f-${model.name}-${f.name}`;
@@ -294,6 +303,7 @@ export function FormBody(p: FormBodyProps) {
             currency={currency}
             invalid={!!err}
             describedBy={err ? `${fid}-err` : undefined}
+            noPreview={below.has(f.name)}
             unchanged={!creating && !p.changed(f)}
             onChange={(v) => {
               p.onEdit(f.name, v);
@@ -355,7 +365,10 @@ export function FormBody(p: FormBodyProps) {
             {t("Contains personal data. AI agents see it masked.")}
           </p>
         )}
-        <Grid className="fgrid">{formOrder(s.fields).map(field)}</Grid>
+        <Grid className="fgrid">{formOrder(s.fields, s.declared).map(field)}</Grid>
+        {previewed(s).map((f) => (
+          <FilePreview key={String(value(f))} id={String(value(f))} title={fieldTitle(f)} />
+        ))}
       </>
     );
     if (!s.label)

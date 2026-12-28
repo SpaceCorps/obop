@@ -215,6 +215,8 @@ type BlobInputProps = {
   onUploaded?: (file: File) => void;
   /** A cell of a table: the control alone, no hint. */
   compact?: boolean;
+  /** The preview is drawn by the form, after the section's fields (U156). */
+  noPreview?: boolean;
 };
 
 /**
@@ -427,7 +429,9 @@ export function BlobInput(p: BlobInputProps) {
           </div>
         )}
       </div>
-      {!p.compact && !isImage && value && <FilePreview key={value} id={value} title={title} />}
+      {!p.compact && !p.noPreview && !isImage && value && (
+        <FilePreview key={value} id={value} title={title} />
+      )}
       {fileInput}
       {progressBar}
       {!readOnly && !p.compact && (

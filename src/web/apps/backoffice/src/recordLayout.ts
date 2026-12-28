@@ -21,6 +21,8 @@ export type FormSection = {
   collapsed: boolean;
   /** Some field of the section holds personal data: one note for the section. */
   personal: boolean;
+  /** A section the package declares: its fields keep their order, files too (U156). */
+  declared?: boolean;
 };
 
 /**
@@ -152,6 +154,7 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
       fields: fs,
       collapsed: !!s.collapsed || (i > 0 && closedWhenEmpty(fs)),
       personal: personal(fs),
+      declared: true,
     });
   }
 

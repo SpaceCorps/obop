@@ -574,3 +574,32 @@ describe("who goes on, when it is not the person (U136)", () => {
     expect(await says(stateful(name, options), state)).toContain(sentence);
   });
 });
+
+describe("a file keeps the place its package gave it (U156)", () => {
+  const withSection = (name: string, fields: FieldMeta[]): ModelMeta => ({
+    ...invoice,
+    name,
+    fields,
+    actions: [],
+    ui: { section: [{ label: "Document", fields: fields.map((f) => f.name) }] },
+  });
+  const attachment = field("attachment", { kind: "file", model: "documents_document" });
+  const at = (selector: string) => container.querySelector(selector)!;
+  const before = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("first where the package says first, with its preview after the fields", async () => {
+    const doc = withSection("documents_document", [attachment, field("title")]);
+    await open(doc, { id: "d1", attachment: "b1", title: "Lease" });
+    const file = at("#f-documents_document-attachment");
+    const title = at("#f-documents_document-title");
+    expect(before(file, title)).toBe(true);
+    expect(before(title, at(".filepreview"))).toBe(true);
+  });
+
+  it("last where the package says last", async () => {
+    const receipt = field("receipt", { kind: "file", model: "expenses_expense" });
+    await open(withSection("expenses_expense", [field("title"), receipt]), null);
+    expect(before(at("#f-expenses_expense-title"), at("#f-expenses_expense-receipt"))).toBe(true);
+  });
+});
