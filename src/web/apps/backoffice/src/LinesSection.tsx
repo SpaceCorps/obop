@@ -34,6 +34,7 @@ import { Cell, FieldFormProvider, FieldInput, notChosen, type FieldFormApi } fro
 import type { LinesSlotProps } from "./FormBody.tsx";
 import { isEmpty, optionLabel } from "./format.ts";
 import { fieldTitle, modelTitle } from "./labels.ts";
+import { copiedLines } from "./linesCopy.ts";
 import { linesHeading } from "./plural.ts";
 import { lockOf } from "./recordLayout.ts";
 import {
@@ -187,6 +188,14 @@ function ChildSection(props: SectionProps) {
   // The rows of this parent, from the server (asked again after every write, as every page is).
   const limit = shape === "list" || shape === "translations" ? LIST_LIMIT : TABLE_LIMIT;
   const srv = useChildRows(model.name, via, parentId, limit, lineOrder(model));
+  // A copy of a document says which lines come with it (U195); they are made when it is saved.
+  const copyFrom =
+    !slot.row &&
+    slot.copyOf &&
+    copiedLines(parent, index).some((x) => x.child.name === model.name && x.via === via)
+      ? slot.copyOf
+      : undefined;
+  const copied = useChildRows(model.name, via, copyFrom?.id ?? "", 1, lineOrder(model));
   const denied = new Set(srv.denied.map((x) => (x.includes(".") ? x.split(".")[1]! : x)));
   const fields = model.fields.filter((f) => !denied.has(f.name));
 
@@ -1048,9 +1057,14 @@ function ChildSection(props: SectionProps) {
           )}
       {empty && (
         <p className="lines-empty">
-          {creatingParent && canAdd
-            ? t("Add the first line; the record is saved with it.")
-            : t("No lines yet")}
+          {copyFrom && copied.total > 0
+            ? t(
+                "{count, plural, one {# line is copied from {name} when you save.} other {# lines are copied from {name} when you save.}}",
+                { count: copied.total, name: copyFrom.label },
+              )
+            : creatingParent && canAdd
+              ? t("Add the first line; the record is saved with it.")
+              : t("No lines yet")}
         </p>
       )}
       {!cards &&

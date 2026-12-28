@@ -22,6 +22,7 @@ import {
 import { optionLabel, shownLabel } from "./format.ts";
 import { shortcut } from "./keys.ts";
 import { fieldTitle, fieldTitleByName } from "./labels.ts";
+import type { CopySource } from "./linesCopy.ts";
 import { LinesSection } from "./LinesSection.tsx";
 import type { FormSection } from "./recordLayout.ts";
 import { serverMessage } from "./serverMessage.ts";
@@ -51,6 +52,8 @@ export type LinesSlotProps = {
   save: () => Promise<string | null>;
   /** Where each lines section says whether it holds unsaved lines and saves them on request. */
   lines?: LinesRegistry;
+  /** The record a new one is a copy of: the lines that come with it are said (U195). */
+  copyOf?: CopySource;
 };
 
 /**
@@ -114,6 +117,8 @@ export type FormBodyProps = {
   statusField: FieldMeta | undefined;
   currency: string | undefined;
   withheld: string[];
+  /** The record a new one is a copy of (Duplicate). */
+  copyOf?: CopySource;
   /** The server's words for the whole form. */
   error: { raw: string } | null;
   /** Fields that failed the check at Save, and the server's words by field. */
@@ -401,6 +406,7 @@ export function FormBody(p: FormBodyProps) {
         busy={busy}
         save={p.save}
         lines={p.lines}
+        copyOf={p.copyOf}
       />
       <FieldFormProvider value={inputs}>
         {sections.slice(linesAt)}

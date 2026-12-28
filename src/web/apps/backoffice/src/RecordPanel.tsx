@@ -57,6 +57,7 @@ import {
   sectionsOf,
   serverSet,
 } from "./recordLayout.ts";
+import { copiedLines, copiedRows, type CopySource } from "./linesCopy.ts";
 import { readonlyByState } from "./readonlyWhen.ts";
 import { RecordHeader } from "./RecordHeader.tsx";
 import { RelatedChips } from "./RelatedChips.tsx";
@@ -92,8 +93,10 @@ type Props = {
   /** Whether the record fills the page (`&full=1`), and how to switch. */
   full?: boolean;
   onFull?: (on: boolean) => void;
-  /** Open a new record with these values (Duplicate). */
-  onDuplicate?: (values: Record<string, unknown>) => void;
+  /** Open a new record with these values (Duplicate), a copy of the record `from`. */
+  onDuplicate?: (values: Record<string, unknown>, from: CopySource) => void;
+  /** The record this new one is a copy of: its lines are made with the copy (U195). */
+  copyOf?: CopySource;
 };
 
 const without = <V,>(m: Record<string, V>, name: string): Record<string, V> =>
@@ -143,6 +146,7 @@ export function RecordPanel({
   full = false,
   onFull,
   onDuplicate,
+  copyOf,
 }: Props) {
   const d = useData();
   const creating = row === null;
@@ -518,6 +522,7 @@ export function RecordPanel({
         setDraft({});
         dirtyRef.current = false;
         const id = String((r.value as Row).id ?? row?.id);
+        if (creating && copyOf) await copyLines(copyOf, id);
         if (more && onKept) onKept(id);
         else onSaved(id);
         return id;
@@ -529,6 +534,44 @@ export function RecordPanel({
       answered();
       over();
     }
+  }
+
+  /** Make the original's lines on the copy `id`, one bulk create for each kind of line. */
+  async function copyLines(from: CopySource, id: string) {
+    // Amounts are not copied into a record of another currency (D122).
+    const into = currency ?? getCurrency();
+    const was = from.currency ?? getCurrency();
+    const notCopied = (reason: string) =>
+      d.notify(
+        t("The lines of {name} were not copied: {reason}", { name: from.label, reason }),
+        "error",
+      );
+    for (const { child, via } of copiedLines(model, index)) {
+      const priced = child.fields.some((f) => f.kind === "money");
+      if (priced && into !== was)
+        return d.notify(
+          t(
+            "The lines of {name} are priced in {from}, so they were not copied to a record in {to}.",
+            {
+              name: from.label,
+              from: was,
+              to: into,
+            },
+          ),
+          "error",
+        );
+      const read = await copiedRows(d.token, child, via, from.id, id);
+      if ("error" in read) return notCopied(serverMessage(read.error));
+      if (!read.rows.length) continue;
+      const made = await d.run(`${child.name}.bulk_create`, {
+        rows: read.rows,
+        mode: "all_or_nothing",
+      });
+      if (made.kind === "approval") notifySent(d.notify, made.planId);
+      else if (made.kind === "error") notCopied(serverMessage(made.message));
+    }
+    // The record's totals are computed from its lines: read it again.
+    void d.changed(model.name);
   }
 
   /**
@@ -687,7 +730,12 @@ export function RecordPanel({
           onDelete={mayDelete ? () => setDeleting(true) : undefined}
           onDuplicate={
             row && onDuplicate && model.can_create
-              ? () => onDuplicate(copyValues(model, fields, row, governed))
+              ? () =>
+                  onDuplicate(copyValues(model, fields, row, governed), {
+                    id: row.id,
+                    label: label || d.recordLabel(model.name, row),
+                    currency: storedCurrency,
+                  })
               : undefined
           }
           onClose={onClose}
@@ -754,6 +802,7 @@ export function RecordPanel({
           changed={changed}
           governed={governed}
           sections={sections}
+          copyOf={copyOf}
           fixed={fixed}
           editable={editable}
           locked={!!lock}

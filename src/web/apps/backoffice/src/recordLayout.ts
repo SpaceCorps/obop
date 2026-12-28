@@ -358,6 +358,8 @@ export function copyValues(
   fields: FieldMeta[],
   row: Row,
   governed: (f: FieldMeta) => boolean,
+  /** `suffix: false` for a line: it keeps its words, only the document is a "(copy)". */
+  { suffix = true }: { suffix?: boolean } = {},
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of fields) {
@@ -368,7 +370,7 @@ export function copyValues(
     out[f.name] = row[f.name];
   }
   // A copy of "Website relaunch" reads "Website relaunch (copy)" where the title is free text.
-  for (const n of titleFieldsOf(model)) {
+  for (const n of suffix ? titleFieldsOf(model) : []) {
     const f = fields.find((x) => x.name === n);
     if (f && f.kind === "text" && typeof out[n] === "string")
       out[n] = t("{name} (copy)", { name: out[n] as string });

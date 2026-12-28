@@ -10,6 +10,7 @@ import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.t
 import { defaultFilter } from "./filters.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import { download, visibleFields } from "./format.ts";
+import type { CopySource } from "./linesCopy.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { ModelActions } from "./ModelActions.tsx";
 import { actionTitle, fieldTitle, fieldTitleByName, modelTitle } from "./labels.ts";
@@ -371,6 +372,8 @@ export function ModelPage({
   const [newValues, setNewValues] = useState<Record<string, unknown>>(() =>
     route.id === "new" ? startValues(takeNewDefaults?.() ?? {}) : {},
   );
+  // The record a new one is a copy of (Duplicate): its lines are made with the copy.
+  const [copyOf, setCopyOf] = useState<CopySource>();
   // `id=new` reached without openNew (the palette, a link): start from the search all the same.
   const openedHere = useRef(route.id === "new");
   useEffect(() => {
@@ -378,7 +381,10 @@ export function ModelPage({
       openedHere.current = false;
       return;
     }
-    if (!openedHere.current) setNewValues(startValues(takeNewDefaults?.() ?? {}));
+    if (!openedHere.current) {
+      setNewValues(startValues(takeNewDefaults?.() ?? {}));
+      setCopyOf(undefined);
+    }
     openedHere.current = true;
     // only when the route turns to a new record
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -388,9 +394,10 @@ export function ModelPage({
   const asPage = useMemo(() => prefersFullPage(model, indexModels(d.modules)), [model, d.modules]);
   const open = (id: string) => put({ id, full: asPage ? "1" : "" });
   const close = useCallback(() => put({ id: "", full: "" }), [put]);
-  const openNew = (given: Record<string, unknown> = {}) => {
+  const openNew = (given: Record<string, unknown> = {}, from?: CopySource) => {
     if (onNew) return onNew();
     openedHere.current = true;
+    setCopyOf(from);
     setNewValues(startValues({ ...takeNewDefaults?.(), ...given }));
     put({ id: "new", full: asPage ? "1" : "" });
   };
@@ -736,7 +743,7 @@ export function ModelPage({
       )}
       {selected && (
         <RecordPanel
-          key={route.id === "new" ? `new-${JSON.stringify(newValues)}` : route.id}
+          key={route.id === "new" ? `new-${copyOf?.id}-${JSON.stringify(newValues)}` : route.id}
           model={model}
           fields={fields}
           row={selected === "new" ? null : selected}
@@ -748,7 +755,8 @@ export function ModelPage({
           onOpen={(id) => put({ id })}
           full={isFull(route)}
           onFull={(on) => put({ full: on ? "1" : "" }, true)}
-          onDuplicate={(values) => openNew(values)}
+          onDuplicate={(values, from) => openNew(values, from)}
+          copyOf={route.id === "new" ? copyOf : undefined}
           onSaved={(id) =>
             // A list in its default order shows the newest first: a new record is on the first page.
             // The new form's address is replaced by the record's: Back leaves it and does not open
