@@ -295,6 +295,75 @@
 .sso-address .hint {
   margin: 0;
 }
+/* The top of a set-up form (ProviderSetup.tsx): the provider's page one click away, the steps there, and
+   the redirect address when the form shows none of its own. */
+.setup-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.setup-guide-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+/* A long label wraps rather than leave a phone's screen. */
+.setup-guide-links .btn {
+  padding-block: var(--space-2);
+  white-space: normal;
+  text-align: center;
+}
+/* "(opens in a new tab)" is placed absolutely: held by its link, not by the page. */
+.setup-guide a,
+.ext-inline {
+  position: relative;
+}
+.ext-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.setup-guide-links .ext-inline {
+  min-block-size: 1.5rem;
+  font-size: var(--text-sm);
+}
+.setup-guide ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.setup-guide-redirect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.setup-guide-redirect code {
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.setup-guide-redirect .hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+@media (pointer: coarse) {
+  .setup-guide-links .ext-inline {
+    min-block-size: 2.75rem;
+  }
+}
 .sso-cell {
   white-space: nowrap;
 }
