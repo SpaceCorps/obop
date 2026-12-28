@@ -71,9 +71,7 @@ test.describe("field inputs", () => {
     expect(made).toBeTruthy();
 
     await order.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(
-      page.locator(".toast").filter({ hasText: "Quotation created" }),
-    ).toBeVisible();
+    await expect(page.locator(".toast").filter({ hasText: "Quotation created" })).toBeVisible();
     const orders = await api.list("root", "sale_order");
     expect(orders.some((o: { party_id?: string }) => o.party_id === made.id)).toBe(true);
   });

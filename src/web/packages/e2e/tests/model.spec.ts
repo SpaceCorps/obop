@@ -63,13 +63,13 @@ test.describe("the data model", () => {
     const posted = await api.run("root", "invoice.get", { id: invoices[0].id });
     expect(posted.state).toBe("posted");
     expect(posted.number).toMatch(/^INV-\d{4}-\d{5}$/);
-    // The number is the server's: the header names the invoice by it, and the form shows it as text.
+    // The number is the server's: the header names the invoice by it, and no field says it again.
     await expect(inv.locator("h2")).toHaveText(posted.number);
     // Exactly "Number": the customer's VAT number is a field of the invoice too.
     const number = inv
       .locator(".field.ro")
       .filter({ has: page.getByText("Number", { exact: true }) });
-    await expect(number).toContainText(posted.number);
+    await expect(number).toHaveCount(0);
   });
 
   test("a second posted invoice gets the next number of the series", async ({ api, uid }) => {

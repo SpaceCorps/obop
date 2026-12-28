@@ -7,8 +7,7 @@ import { expect, test } from "../support/fixtures.ts";
 // sheet; where it is wide, a table edited in place. The keys are the same in both: after "Add a
 // line" the product field has the focus, Enter picks, Enter saves.
 
-const panelOf = (page: Page) =>
-  page.getByRole("complementary", { name: "Quotation record" });
+const panelOf = (page: Page) => page.getByRole("complementary", { name: "Quotation record" });
 const linesOf = (panel: Locator) => panel.getByRole("region", { name: "Order lines" });
 
 /** Add one line by its product, with the keyboard only. */
@@ -45,9 +44,7 @@ test.describe("lines inside the form", () => {
 
     // The first "Add a line" creates the order, then opens its first line.
     await addLine(page, panel, drill);
-    await expect(
-      page.locator(".toast").filter({ hasText: "Quotation created" }),
-    ).toBeVisible();
+    await expect(page.locator(".toast").filter({ hasText: "Quotation created" })).toBeVisible();
     await expect(panel.locator(".rec-figures")).toContainText(/249\.00/);
     await addLine(page, panel, charger);
     await expect(panel.locator(".rec-figures")).toContainText(/298\.00/);
