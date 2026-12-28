@@ -401,7 +401,8 @@ export function pickerSecondLine(model: ModelMeta, row: Row, ctx: PresentCtx = {
   for (const f of [money, date, ref]) {
     if (!f) continue;
     const v = valueText(model, row, f.name, ctx);
-    if (v) return v;
+    // An amount alone reads as a price, so it says which amount it is (U090).
+    if (v) return f === money ? `${fieldTitle(f)} ${v}` : v;
   }
   return "";
 }
