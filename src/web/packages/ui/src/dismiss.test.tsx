@@ -54,6 +54,66 @@ describe("a popover and a menu", () => {
       expect(get(".pop")!.getAttribute("aria-expanded")).toBe("true");
     });
 
+  it("a menu of choices ticks the chosen one and opens on it, and a disabled trigger opens nothing", async () => {
+    const picked: string[] = [];
+    const menu = (disabled: boolean) => (
+      <Menu
+        ariaLabel="Model"
+        triggerClassName="menu"
+        trigger="Model"
+        disabled={disabled}
+        items={["a", "b", "c"].map((x) => ({
+          label: x,
+          checked: x === "b",
+          onSelect: () => picked.push(x),
+        }))}
+      />
+    );
+    await act(async () => root.render(menu(false)));
+    await act(async () => get(".menu")!.click());
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+    expect(items.map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+    expect(document.activeElement).toBe(items[1]);
+    // The arrows move among them as among other entries.
+    await act(async () => {
+      items[1]!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(document.activeElement).toBe(items[2]);
+    await act(async () => items[2]!.click());
+    expect(picked).toEqual(["c"]);
+    expect(get('[role="menu"]')).toBeNull();
+    // Open, then disabled: the list goes away, and the trigger opens nothing.
+    await act(async () => get(".menu")!.click());
+    await act(async () => root.render(menu(true)));
+    expect(get('[role="menu"]')).toBeNull();
+    expect((get(".menu") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("a dialog leaves Escape to what says it takes it, and closes once it is gone", async () => {
+    let closed = 0;
+    const dialog = (owns: boolean) => (
+      <Dialog title="Sheet" onClose={() => closed++}>
+        <form data-owns-escape={owns || undefined}>
+          <input className="inside" />
+        </form>
+      </Dialog>
+    );
+    const escape = () =>
+      act(async () => {
+        get(".inside")!.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+        );
+      });
+    await act(async () => root.render(dialog(true)));
+    await escape();
+    expect(closed).toBe(0);
+    await act(async () => root.render(dialog(false)));
+    await escape();
+    expect(closed).toBe(1);
+  });
+
   it("a popover closed with Escape gives the focus back to its button", async () => {
     await act(async () => root.render(both));
     await act(async () => get(".pop")!.click());

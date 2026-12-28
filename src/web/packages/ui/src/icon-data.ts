@@ -246,6 +246,7 @@ export const UI_ICONS = {
   key: ["c:8,15,4", "M11 12l9-9", "M16 7l2.5 2.5"],
   "log-out": ["M10 4.5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h4", "M15 8l4 4-4 4", "M19 12H9"],
   plug: ["M9 3v5", "M15 3v5", "M6 8h12v3.5a6 6 0 0 1-12 0z", "M12 17.5V21"],
+  mic: ["r:9,3,6,11,3", "M5.5 11a6.5 6.5 0 0 0 13 0", "M12 17.5V21", "M8.5 21h7"],
 } satisfies Record<string, Shape[]>;
 
 export type AppIconName = keyof typeof APP_ICONS;
