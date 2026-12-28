@@ -8,6 +8,7 @@ import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { ModelMeta, ModuleMeta } from "./api.ts";
 import type { App } from "./Chrome.tsx";
 import { DataProvider } from "./data.tsx";
+import { registerRecordExtension } from "./extensions.ts";
 import { ModelPage } from "./ModelPage.tsx";
 import type { Route } from "./route.ts";
 
@@ -107,6 +108,12 @@ describe("the empty list", () => {
     const text = await emptyPage({ can_create: false });
     expect(text).toContain(NOBODY);
     expect(text).not.toContain("Records you create show up here");
+  });
+
+  it("offers the first record by the noun an app gives it, not by its name (U201)", async () => {
+    registerRecordExtension("named_thing", { noun: () => "Quotation" });
+    const text = await emptyPage({ name: "named_thing", can_create: true });
+    expect(text).toContain("Create the first quotation");
   });
 });
 

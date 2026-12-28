@@ -9,6 +9,7 @@ import { useData, useRows } from "./data.tsx";
 import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.ts";
 import { defaultFilter } from "./filters.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
+import { recordExtensionOf } from "./extensions.ts";
 import { download, visibleFields } from "./format.ts";
 import { NeededFirst, neededFirst } from "./neededFirst.tsx";
 import type { CopySource } from "./linesCopy.ts";
@@ -129,6 +130,8 @@ export function ModelPage({
   const d = useData();
   const title = modelTitle(model, app.module.id);
   const plural = pluralTitle(model, title);
+  // What one new record is called, where the menu's name is no word for it (U201).
+  const noun = recordExtensionOf(model.name).noun?.(null) ?? title;
   const user = useMemo(signedInUser, []);
   const phone = useMedia(PHONE_QUERY);
   const state = useMemo(() => decodeState(route.st), [route.st]);
@@ -603,7 +606,7 @@ export function ModelPage({
     if (query.facets.length === 0) {
       const create = model.can_create
         ? {
-            label: t("Create the first {model}", { model: inSentence(title) }),
+            label: t("Create the first {model}", { model: inSentence(noun) }),
             onClick: () => openNew(),
           }
         : undefined;
@@ -653,7 +656,7 @@ export function ModelPage({
           action={
             model.can_create
               ? {
-                  label: t("Add {model}", { model: inSentence(title) }),
+                  label: t("Add {model}", { model: inSentence(noun) }),
                   onClick: () => openNew(),
                 }
               : undefined
