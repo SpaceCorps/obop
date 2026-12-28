@@ -81,7 +81,7 @@ import {
   listSummable,
   nextSort,
   fitColumns,
-  measureColumn,
+  keptColumns,
   nameColumn,
   type CardRoles,
 } from "./listLayout.ts";
@@ -161,7 +161,7 @@ export function ListView(p: ViewProps) {
       custom ? Infinity : width,
       fieldTitle,
       stateName,
-      measureColumn(model, ranked),
+      keptColumns(model, ranked),
       nameColumn(model, ranked),
     );
     // What there is no room for (U207); never a column the person chose, as those all stay.

@@ -167,27 +167,34 @@ export function isMasterData(model: ModelMeta): boolean {
   return !workflow && !dated;
 }
 
+/** A number or a code: short, and no name of a row by itself. */
+const isNumberColumn = (f: FieldMeta) => !!f.sequence || f.name === "code";
+
 /**
- * The column that says what a row is about, when the first column is only a number or a code: the
- * first ref or text of the title among the columns, else the first ref (a move's product, a
- * purchase order's vendor).
+ * The column that says what a row is about, when the first column does not. Behind a number or a
+ * code: the first ref or text of the title among the columns, else the first ref (a move's
+ * product, a purchase order's vendor). Behind a first column that is no part of the title (the
+ * event of an attendee, the date of a shift): the first ref or text of the title (U175).
  */
 export function nameColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta | undefined {
   const first = cols[0];
-  if (!first || !(first.sequence || first.name === "code")) return undefined;
+  if (!first) return undefined;
   const titled = titleFieldsOf(model).map((n) => cols.find((f) => f.name === n));
-  return (
-    titled.find((f): f is FieldMeta => !!f && f !== first && wordy(f)) ??
-    cols.find((f) => f !== first && f.kind === "ref")
-  );
+  const named = titled.find((f): f is FieldMeta => !!f && f !== first && wordy(f));
+  if (isNumberColumn(first)) return named ?? cols.find((f) => f !== first && f.kind === "ref");
+  // Without a title template the title is only a guess: a first column of text stays the name.
+  const text = first.kind === "text" || first.kind === "longtext";
+  if (titled.includes(first) || (text && !model.ui?.title)) return undefined;
+  return named;
 }
 
 /**
- * The columns without the `n` lowest-ranked ones that may go: the first column, the kept ones
- * (`measureColumn`; without them the first amount), the `name` column, the warning date
- * (`keptDate`) and the status (last) stay, and the other amounts go after the rest. ListView
- * drops one more while the table is wider than its box, since the widths presentation.ts estimates
- * cannot know the words in the cells.
+ * The columns without the `n` lowest-ranked ones that may go: the kept ones (`keptColumns`;
+ * without them the first amount), the `name` column, the warning date (`keptDate`), the status
+ * (last) and the first column stay, and the other amounts go after the rest. Where another column
+ * names the row, the first one stays only as a number or a code. ListView drops one more while
+ * the table is wider than its box, since the widths presentation.ts estimates cannot know the
+ * words in the cells.
  */
 export function trimColumns(
   cols: readonly FieldMeta[],
@@ -197,7 +204,8 @@ export function trimColumns(
   name?: FieldMeta,
 ): FieldMeta[] {
   const keep = new Set<FieldMeta>(kept ?? cols.filter((f) => f.kind === "money").slice(0, 1));
-  if (cols[0]) keep.add(cols[0]);
+  const first = cols[0];
+  if (first && (!name || isNumberColumn(first))) keep.add(first);
   if (name) keep.add(name);
   const date = keptDate(cols);
   if (date) keep.add(date);
@@ -237,11 +245,21 @@ export function measureColumn(model: ModelMeta, cols: readonly FieldMeta[]): Fie
   return measure ? [measure] : [];
 }
 
+/**
+ * The columns that stay like the title when the width shrinks: `measureColumn`; where a list has
+ * no number it is about, the refs and texts of the title (the person of a shift, the sender of a
+ * form).
+ */
+export function keptColumns(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta[] {
+  const measure = measureColumn(model, cols);
+  if (measure.length) return measure;
+  const titled = titleFieldsOf(model);
+  return cols.filter((f) => titled.includes(f.name) && wordy(f));
+}
+
 /** A column whose values are words of any length (a name, a subject, a ref): it takes the slack. */
 const wordy = (f: FieldMeta) =>
-  !f.sequence &&
-  f.name !== "code" &&
-  (f.kind === "text" || f.kind === "longtext" || f.kind === "ref");
+  !isNumberColumn(f) && (f.kind === "text" || f.kind === "longtext" || f.kind === "ref");
 
 /** The base width of a column by kind, in pixels: wide enough for its usual values. */
 const KIND_WIDTH: Partial<Record<FieldMeta["kind"], number>> = {
@@ -270,7 +288,7 @@ const SELECT_WIDTH = 52;
  */
 export function columnWidth(f: FieldMeta, head: string, first = false): number {
   // A number or a code is short ("SO-00027"); a name or a description is long.
-  const short = f.sequence || f.name === "code";
+  const short = isNumberColumn(f);
   // A first column that is a date or a number is as wide as its kind, not as a name.
   if (first && !short && f.kind !== "ref" && f.kind !== "text" && f.kind !== "longtext")
     return Math.round(Math.max(KIND_WIDTH[f.kind] ?? 160, head.length * 7.2 + 44));
@@ -294,7 +312,7 @@ const TITLE_FLOOR = 160;
 
 /**
  * The columns that fit `width` pixels and their widths: the lowest-ranked go first (trimColumns),
- * until the rest fit or only the title, the kept columns (`measureColumn`), the warning date and the
+ * until the rest fit or only the title, the kept columns (`keptColumns`), the warning date and the
  * status are left; the warning date goes too when the status would still be cut. What is left over
  * is shared out, so the widths fill `width` exactly (an infinite width shares nothing).
  */
@@ -333,16 +351,16 @@ export function fitColumns(
     squeeze();
   }
   const named = name ? cols.indexOf(name) : -1;
-  // Room left over: the column that names the row (the first one, or `name` behind a number)
-  // takes a third (at most 320 px more); the rest goes
-  // to the columns of words (names, subjects, refs) in proportion, else to every column, so a
-  // short number ("MO-0018") never gets the room a description needs.
+  // Room left over: the column that names the row (`name`, else a first column of words) takes
+  // a third (at most 320 px more); the rest goes to the columns of words (names, subjects, refs)
+  // in proportion, else to every column, so a short number ("MO-0018") never gets the room a
+  // description needs.
   const extra = Number.isFinite(width) ? Math.floor(width - total()) : 0;
   if (extra > 0 && widths.length) {
-    const title = wordy(cols[0]!) ? 0 : named;
+    const title = named >= 0 ? named : wordy(cols[0]!) ? 0 : -1;
     const titleTakes = widths.length > 1 && title >= 0;
-    // A name behind a number shares the rest too, so that it is wider than the refs beside it.
-    const takers = cols.map((f, i) => i > 0 && wordy(f));
+    // A name column shares the rest too, so that it is wider than the refs beside it.
+    const takers = cols.map((f, i) => (i > 0 || title !== 0) && wordy(f));
     const anyTaker = takers.some(Boolean);
     // Beside numbers and a status only, the title takes it all: a number or a badge does not grow
     // with its column, a name does (R7).

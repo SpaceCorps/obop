@@ -823,7 +823,15 @@ export function listColumns(
   }
   const rows = opts.rows;
   const keepAlways = new Set<FieldMeta>(keptMoney(model, ranked));
-  if (ranked[0]) keepAlways.add(ranked[0]);
+  // The record's title stays, its refs and texts, not whichever column comes first (U175).
+  const words = ranked.filter(
+    (f) => titleNames.includes(f.name) && ["text", "longtext", "ref"].includes(f.kind),
+  );
+  for (const f of words) keepAlways.add(f);
+  const first = ranked[0];
+  const numbered = first && (first.sequence || first.name === "code");
+  if (first && (!words.length || numbered || titleNames.includes(first.name)))
+    keepAlways.add(first);
   if (rows && rows.length)
     ranked = ranked.filter((f) => keepAlways.has(f) || rows.some((r) => !isEmpty(r[f.name])));
   // A warning date that holds values stays as the width shrinks (U152).
