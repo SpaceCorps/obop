@@ -47,7 +47,14 @@ import {
   toneClassOf,
   type PresentCtx,
 } from "../presentation.ts";
-import { buildGroups, formatSumRows, sumByCurrency, type Group, type Sort } from "../query.ts";
+import {
+  buildGroups,
+  describeCond,
+  formatSumRows,
+  sumByCurrency,
+  type Group,
+  type Sort,
+} from "../query.ts";
 import { MoneySums } from "./MoneySums.tsx";
 import { DeleteDialog } from "../DeleteDialog.tsx";
 import { nounFor } from "../remove.ts";
@@ -57,6 +64,7 @@ import { canMove, isGoverned, questionOf } from "../workflow.ts";
 import { mainMoneyOf } from "./board.ts";
 import { bulkActions, runnableOn, type BulkAction } from "./bulkActions.ts";
 import { Due } from "./Due.tsx";
+import { ListSheet } from "./ListSheet.tsx";
 import { InlineEdit } from "./InlineEdit.tsx";
 import {
   cardMeta,
@@ -227,7 +235,11 @@ export function ListView(p: ViewProps) {
     | { kind: "action"; action: Command; rows?: Row[]; values: Record<string, unknown> }
     | null
   >(null);
-  const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
+  const [exporting, setExporting] = useState<{
+    done: number;
+    total: number;
+    print: boolean;
+  } | null>(null);
   const cancelExport = useRef(false);
   const grid = useRef<HTMLTableSectionElement>(null);
   const pending = useRef<number | undefined>(undefined);
@@ -353,41 +365,95 @@ export function ListView(p: ViewProps) {
     if (f.kind === "select") return optionLabel(String(v), f);
     return readText(f, r);
   }
-  async function exportCsv() {
-    // Selected rows of this page, else everything the search matches, fetched page by page.
+  /**
+   * The records an export or a print takes, with the list's columns: the ticked rows of this
+   * page, else everything the search matches, fetched page by page. `null`: not this time.
+   */
+  async function gather(print: boolean) {
     let pick = allMatching ? [] : rows.filter((r) => live.has(r.id));
     if (allMatching || !pick.length) {
       cancelExport.current = false;
-      setExporting({ done: 0, total: p.total });
+      setExporting({ done: 0, total: p.total, print });
       const got = await p.fetchAll({
         cap: EXPORT_CAP,
         cancelled: () => cancelExport.current,
-        onProgress: (done, total) => setExporting({ done, total }),
+        onProgress: (done, total) => setExporting({ done, total, print }),
       });
       setExporting(null);
-      if ("error" in got) return d.notify(serverMessage(got.error), "error");
-      if (got.cancelled) return d.notify(t("Export cancelled"), "info");
+      if ("error" in got) {
+        d.notify(serverMessage(got.error), "error");
+        return null;
+      }
+      if (got.cancelled) {
+        d.notify(print ? t("Printing cancelled") : t("Export cancelled"), "info");
+        return null;
+      }
       pick = got.rows;
-      if (got.truncated)
+      if (got.truncated) {
+        const count = fmt.integer(pick.length);
+        const total = fmt.integer(got.total);
         d.notify(
-          t("Exported the first {count} of {total} records only", {
-            count: fmt.integer(pick.length),
-            total: fmt.integer(got.total),
-          }),
+          print
+            ? t("Printing the first {count} of {total} records only", { count, total })
+            : t("Exported the first {count} of {total} records only", { count, total }),
           "info",
         );
+      }
     }
     // Never only the columns the window has room for (or none, on a phone, which shows cards).
     const out = exportColumns(model, fields, custom);
     await loadCurrencySources(model, out, (m) => d.models.get(m)?.model, d.store);
+    return { rows: pick, cols: out };
+  }
+
+  async function exportCsv() {
+    const got = await gather(false);
+    if (!got) return;
     // Inside the phone host app no file was saved, and the app's notice has said so.
-    if (!download(`${model.name}.csv`, recordsCsv(model, out, pick, ctx))) return;
+    if (!download(`${model.name}.csv`, recordsCsv(model, got.cols, got.rows, ctx))) return;
     d.notify(
       t("{count, plural, one {Exported # record} other {Exported # records}}", {
-        count: pick.length,
+        count: got.rows.length,
       }),
     );
   }
+
+  // What is on the print sheet while the browser prints (U176).
+  const [printing, setPrinting] = useState<{ rows: Row[]; cols: FieldMeta[] } | null>(null);
+  async function printList() {
+    const got = await gather(true);
+    if (got) setPrinting(got);
+  }
+  useEffect(() => {
+    if (!printing) return;
+    const done = () => setPrinting(null);
+    window.addEventListener("afterprint", done);
+    window.print();
+    return () => window.removeEventListener("afterprint", done);
+  }, [printing]);
+  /** A value as it prints: as a card reads it, an amount in the currency of its own record. */
+  const printText = (f: FieldMeta, r: Row) => {
+    if (f.kind !== "money" || isEmpty(r[f.name]) || isMasked(r[f.name])) return shortText(f, r);
+    if (currencyUntold(r, model, ctx, f)) return "";
+    return fmt.money(r[f.name] as number, currencyOf(r, model, ctx, f) ?? getCurrency());
+  };
+  const printSheet = printing && (
+    <ListSheet
+      title={p.title}
+      search={state.facets.map((c) => describeCond(c, fields, d.lookup)).join(", ")}
+      heads={printing.cols.map((f) => ({ text: fieldTitle(f), num: isNum(f) }))}
+      rows={printing.rows.map((r) => ({
+        id: r.id,
+        cells: printing.cols.map((f, i) => ({
+          text:
+            i === 0 && firstColumnMode(model, printing.cols) === "title"
+              ? titleOf(model, r, ctx)
+              : printText(f, r),
+          num: isNum(f),
+        })),
+      }))}
+    />
+  );
   async function bulkSet(f: FieldMeta, value: string | boolean) {
     if (allMatching) return setBulk({ kind: "set", field: f, value });
     const ids = [...live];
@@ -867,10 +933,15 @@ export function ListView(p: ViewProps) {
 
   const exportStatus = exporting && (
     <span className="hint" role="status" aria-live="polite">
-      {t("Exporting {done} of {total}…", {
-        done: fmt.integer(exporting.done),
-        total: fmt.integer(exporting.total),
-      })}{" "}
+      {exporting.print
+        ? t("Preparing to print {done} of {total}…", {
+            done: fmt.integer(exporting.done),
+            total: fmt.integer(exporting.total),
+          })
+        : t("Exporting {done} of {total}…", {
+            done: fmt.integer(exporting.done),
+            total: fmt.integer(exporting.total),
+          })}{" "}
       <button className="linkbtn" onClick={() => (cancelExport.current = true)}>
         {t("Cancel")}
       </button>
@@ -887,6 +958,12 @@ export function ListView(p: ViewProps) {
     >
       <Icon name="download" size={13} />
       {!phone && <> {t("Export CSV")}</>}
+    </button>
+  );
+
+  const printButton = (
+    <button className="btn small" onClick={() => void printList()} disabled={!!exporting}>
+      <Icon name="printer" size={13} /> {t("Print")}
     </button>
   );
 
@@ -1065,6 +1142,8 @@ export function ListView(p: ViewProps) {
         )}
         {/* On a phone the page's ⋯ menu exports (ControlPanel onExport). */}
         {!hasSelection && !phone && exportButton}
+        {!hasSelection && !phone && printButton}
+        {printSheet}
         {!phone && columnsMenu}
       </div>
       <div className="tablewrap" ref={root}>

@@ -550,3 +550,66 @@ tr:hover .refgo,
     display: none;
   }
 }
+/* The list on paper (U176): the Print button draws every matching record on the print sheet. */
+.list-print table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.list-print th,
+.list-print td {
+  padding: var(--space-1) var(--space-2);
+  border-block-end: 1px solid var(--print-rule);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.list-print .num {
+  text-align: end;
+}
+.list-print thead {
+  display: table-header-group;
+}
+.list-print tr {
+  break-inside: avoid;
+}
+/* A record's own sheet beside the list stays off the paper while the list prints. */
+body:has(> .list-print) > .print-sheet:not(.list-print) {
+  display: none !important;
+}
+/* Ctrl+P on a list: the table without the app around it, whole and not clipped. With a print
+   sheet on the page (the list's, or a record's) only the sheet is on paper. */
+@media print {
+  body:not(:has(> .print-sheet)):has(.listview)
+    :is(.topbar, .sidebar, .controlpanel, .listbar, .pager, .selcol) {
+    display: none !important;
+  }
+  body:not(:has(> .print-sheet)):has(.listview)
+    :is(#root, .workspace, .main, .content.view-list, .listview) {
+    display: block !important;
+    overflow: visible !important;
+    block-size: auto !important;
+    min-block-size: 0 !important;
+  }
+  .listview > .tablewrap {
+    overflow: visible;
+  }
+  .listview .list {
+    inline-size: 100%;
+    min-inline-size: 0 !important;
+    table-layout: auto;
+  }
+  .listview .list col {
+    inline-size: auto !important;
+  }
+  .listview .list :is(th, tfoot td) {
+    position: static;
+  }
+  .listview .list :is(th, td) {
+    overflow: visible;
+    white-space: normal;
+  }
+  .listview .list tr {
+    break-inside: avoid;
+  }
+}
