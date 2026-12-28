@@ -1042,3 +1042,23 @@ fn a_queue_is_titled_by_its_name() {
     let title = queue.ext.ui.as_ref().and_then(|u| u.title.clone());
     assert_eq!(title.as_deref(), Some("{name}"));
 }
+
+/// A queue and a job are refused to everyone when made, changed or removed by hand, and the
+/// metadata says so, so that their lists offer neither New nor Import and a record offers no Save,
+/// Duplicate or Delete (U031).
+#[test]
+fn the_metadata_offers_nobody_to_make_change_or_remove_a_queue_or_a_job() {
+    let r = rig();
+    let meta = r.d.meta(Surface::Rest, &admin());
+    let jobs = meta.iter().find(|m| m.id == "jobs").unwrap();
+    for name in ["queue", "job"] {
+        let m = jobs.models.iter().find(|m| m.name == name).unwrap();
+        assert!(!m.can_create, "{name}");
+        assert!(!m.can_bulk_create, "{name}");
+        assert!(!m.can_update, "{name}");
+        assert!(!m.can_delete, "{name}");
+    }
+    // A schedule is made and removed by hand.
+    let s = jobs.models.iter().find(|m| m.name == "schedule").unwrap();
+    assert!(s.can_create && s.can_delete);
+}

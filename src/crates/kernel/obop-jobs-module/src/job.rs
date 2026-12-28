@@ -18,6 +18,10 @@ use std::sync::Arc;
 
 pub const JOB: &str = "job";
 
+/// Why nobody makes, changes or removes a job by hand.
+const BY_CODE: &str =
+    "jobs are made by code and by schedules, not by hand; a dead job can be revived";
+
 /// How many of each group a list holds.
 const DEAD_CAP: usize = 1_000;
 const RUNNING_CAP: usize = 1_000;
@@ -180,14 +184,9 @@ pub(crate) fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>, m: 
         }),
     );
     for name in ["create", "bulk_create", "update", "delete"] {
-        d.register(
-            m,
-            JOB,
-            name,
-            Box::new(|_| {
-                Err("jobs are made by code and by schedules, not by hand; a dead job can be revived".into())
-            }),
-        );
+        d.register(m, JOB, name, Box::new(|_| Err(BY_CODE.into())));
+        // For everyone, so that the metadata offers none of them (U031).
+        d.refuse_always(&m.id, &format!("{JOB}.{name}"), BY_CODE);
     }
 
     let (j, b) = (jobs.clone(), backend);

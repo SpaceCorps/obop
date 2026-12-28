@@ -12,6 +12,9 @@ use std::sync::Arc;
 
 pub const QUEUE: &str = "queue";
 
+/// Why nobody makes, changes or removes a queue by hand.
+const BY_NAMING: &str = "a queue exists when a job names it: it is not made, changed or removed by hand; pause and resume it";
+
 pub(crate) fn model() -> ModelDef {
     let count =
         |name: &'static str, desc: &'static str| t(name, desc).kind(FieldKind::Number).readonly();
@@ -138,14 +141,9 @@ pub(crate) fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>, m: 
         }),
     );
     for name in ["create", "bulk_create", "update", "delete"] {
-        d.register(
-            m,
-            QUEUE,
-            name,
-            Box::new(|_| {
-                Err("a queue exists when a job names it: it is not made, changed or removed by hand; pause and resume it".into())
-            }),
-        );
+        d.register(m, QUEUE, name, Box::new(|_| Err(BY_NAMING.into())));
+        // For everyone, so that the metadata offers none of them (U031).
+        d.refuse_always(&m.id, &format!("{QUEUE}.{name}"), BY_NAMING);
     }
 
     let (j, b) = (jobs.clone(), backend.clone());
