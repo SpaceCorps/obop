@@ -14,6 +14,8 @@ const model = (where: string[]) =>
         name: "state",
         kind: "select",
         options: ["in_stock", "handed_out", "retired"],
+        // Coloured as a package colours them: a neutral "retired" says the item is over.
+        ui: { tones: { in_stock: "ok", handed_out: "info", retired: "neutral" } },
         governed: true,
         class: "none",
         description: "",
