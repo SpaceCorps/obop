@@ -125,6 +125,10 @@ description = "Kuitin numero, esimerkiksi R-2026-000042: aukoton sarja, joka alk
 label = "Myyntipäivä"
 description = "Päivä, jona myynti tehtiin (VVVV-KK-PP)"
 
+[labels.fi.model.pos_order.field.paid_at]
+label = "Maksettu"
+description = "Milloin myynti maksettiin (UTC), asetetaan Maksa-toiminnolla; tyhjä, jos myyntiä ei ole maksettu tai se maksettiin ennen pos 0.9.0:aa"
+
 [labels.fi.model.pos_order.field.customer_id]
 label = "Asiakas"
 description = "Asiakas, jos hänet tunnistettiin"

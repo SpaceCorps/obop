@@ -29,7 +29,7 @@ import { call, getInstanceCurrency, type Reply, type Row } from "../../api.ts";
 import { BlobThumb } from "../../BlobFields.tsx";
 import type { App } from "../../Chrome.tsx";
 import { useData, useRows } from "../../data.tsx";
-import { formatDate, majorString, money, parseMoney } from "../../format.ts";
+import { formatDate, instantShort, majorString, money, parseMoney } from "../../format.ts";
 import { useMedia } from "../../media.ts";
 import type { Go } from "../../route.ts";
 import { serverMessage } from "../../serverMessage.ts";
@@ -48,9 +48,11 @@ import {
   remaining,
   setDiscount,
   setQty,
+  vatByRate,
   type CartLine,
   type Method,
   type Tender,
+  type VatLine,
 } from "./cart.ts";
 import "./pos.css";
 
@@ -334,6 +336,8 @@ type Done = {
   lines: CartLine[];
   tenders: Tender[];
   change: number;
+  /** The included VAT by rate, once the saved lines are read; absent when they have none. */
+  vat?: VatLine[];
 };
 
 function heldSale(session: string): Done | null {
@@ -590,6 +594,7 @@ function Terminal(p: {
           done={done}
           config={p.config}
           currency={cur}
+          cashier={str(p.session.cashier)}
           onNext={() => {
             setDone(null);
             if (!narrow) search.current?.focus();
@@ -771,6 +776,16 @@ function PaySheet(p: {
     return { all: [...tenders, x], change: 0 };
   };
 
+  /** The sale with the VAT of its saved lines; without it when they cannot be read. */
+  const withVat = async (sale: Done): Promise<Done> => {
+    const r = await call(d.token, "pos_order_line.search", {
+      filter: [{ field: "order_id", op: "eq", value: sale.order.id }],
+      limit: 500,
+    }).catch(() => null);
+    const rows = r?.kind === "ok" ? (r.value as { rows?: Row[] }).rows : undefined;
+    return rows ? { ...sale, vat: vatByRate(rows) } : sale;
+  };
+
   const finish = async (all: Tender[], change: number) => {
     setBusy(true);
     const stateOf = async (id: string) => rowOf(await call(d.token, "pos_order.get", { id }));
@@ -788,7 +803,7 @@ function PaySheet(p: {
         const now = await stateOf(held.order.id);
         if (!now || str(now.state) === "draft") return unsure();
         writeStore(HELD + p.session.id, null);
-        if (str(now.state) === "paid") return p.onDone({ ...held, order: now });
+        if (str(now.state) === "paid") return p.onDone(await withVat({ ...held, order: now }));
       }
       const made = await d.run("pos_order.create", { session_id: p.session.id });
       const order = rowOf(made);
@@ -800,7 +815,7 @@ function PaySheet(p: {
         const c = await d.run("pos_order.cancel", { id: order.id });
         if (sale && c.kind !== "ok") {
           const now = await stateOf(order.id);
-          if (str(now?.state) === "paid") return p.onDone({ ...sale, order: now! });
+          if (str(now?.state) === "paid") return p.onDone(await withVat({ ...sale, order: now! }));
           if (!now || str(now.state) === "draft") {
             writeStore(HELD + p.session.id, JSON.stringify(sale));
             return unsure();
@@ -840,7 +855,7 @@ function PaySheet(p: {
       if (paidReply.kind !== "ok")
         return undo(failure(paidReply), { order, lines: p.lines, tenders: final, change });
       const after = rowOf(await call(d.token, "pos_order.get", { id: order.id })) ?? order;
-      p.onDone({ order: after, lines: p.lines, tenders: final, change });
+      p.onDone(await withVat({ order: after, lines: p.lines, tenders: final, change }));
     } finally {
       setBusy(false);
     }
@@ -964,6 +979,7 @@ function Receipt(p: {
   done: Done;
   config: Row | undefined;
   currency?: string;
+  cashier?: string;
   onNext: () => void;
 }) {
   const { change } = p.done;
@@ -1003,9 +1019,18 @@ function Receipt(p: {
   );
 }
 
-/** What a receipt says: the header, the number and day, the lines, the total and the payments. */
-export function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string }) {
-  const { order, lines, tenders, change } = p.done;
+/**
+ * What a receipt says: the header, the number, when it was paid (the day for a sale paid before that
+ * was recorded), who had the drawer, the lines, the total, the VAT in it and the payments.
+ */
+export function ReceiptBody(p: {
+  done: Done;
+  config: Row | undefined;
+  currency?: string;
+  /** The session's cashier, who opened the drawer the sale went into. */
+  cashier?: string;
+}) {
+  const { order, lines, tenders, change, vat = [] } = p.done;
   const header = str(p.config?.receipt_header);
   // The change is given back from the last cash payment; the others were kept whole.
   const changeAt = tenders.map((x) => x.method).lastIndexOf("cash");
@@ -1014,7 +1039,10 @@ export function ReceiptBody(p: { done: Done; config: Row | undefined; currency?:
       {header && <pre className="pos-receipt-head">{header}</pre>}
       <p className="pos-receipt-meta">
         <span>{str(order.receipt_number)}</span>
-        <span>{formatDate(order.ordered_on)}</span>
+        <span>{instantShort(order.paid_at)?.text ?? formatDate(order.ordered_on)}</span>
+        {p.cashier && (
+          <span className="pos-receipt-cashier">{t("Cashier: {name}", { name: p.cashier })}</span>
+        )}
       </p>
       <table>
         <tbody>
@@ -1037,6 +1065,14 @@ export function ReceiptBody(p: { done: Done; config: Row | undefined; currency?:
             <th scope="row">{t("Total")}</th>
             <td className="tabular">{money(num(order.total), p.currency)}</td>
           </tr>
+          {vat.map((v) => (
+            <tr key={`v${v.rateBp}`}>
+              <th scope="row">
+                {t("VAT {rate} % included", { rate: (v.rateBp / 100).toLocaleString() })}
+              </th>
+              <td className="tabular">{money(v.tax, p.currency)}</td>
+            </tr>
+          ))}
           {tenders.map((x, i) => (
             <tr key={`t${i}`}>
               <th scope="row">{METHODS.find((m) => m.value === x.method)?.label() ?? x.method}</th>

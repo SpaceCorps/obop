@@ -125,6 +125,10 @@ description = "Numer na paragonie, np. R-2026-000042: ciągła numeracja, co rok
 label = "Data sprzedaży"
 description = "Dzień sprzedaży (RRRR-MM-DD)"
 
+[labels.pl.model.pos_order.field.paid_at]
+label = "Czas zapłaty"
+description = "Kiedy zapłacono za sprzedaż (UTC), ustawiane przez akcję „Zapłać”; puste, gdy sprzedaż nie jest opłacona lub opłacono ją przed pos 0.9.0"
+
 [labels.pl.model.pos_order.field.customer_id]
 label = "Klient"
 description = "Klient, jeśli jest znany"

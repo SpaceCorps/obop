@@ -8,6 +8,7 @@ import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "../../api.ts";
 import { DataProvider } from "../../data.tsx";
 import { recordExtensionOf } from "../../extensions.ts";
+import { formatDate, instantShort } from "../../format.ts";
 import "../../registrations/pos.tsx";
 import { ReceiptReprint } from "./ReceiptReprint.tsx";
 
@@ -41,10 +42,19 @@ const models = [
 
 const rows: Record<string, Row[]> = {
   pos_order_line: [
-    { id: "l1", order_id: "o1", product_id: "p1", quantity: 2, unit_price: 1495, discount_bp: 0 },
+    {
+      id: "l1",
+      order_id: "o1",
+      product_id: "p1",
+      quantity: 2,
+      unit_price: 1495,
+      discount_bp: 0,
+      tax_rate_bp: 2500,
+      tax: 598,
+    },
   ],
   pos_payment: [{ id: "y1", order_id: "o1", method: "cash", amount: 2990 }],
-  pos_session: [{ id: "s1", config_id: "c1" }],
+  pos_session: [{ id: "s1", config_id: "c1", cashier: "Ada" }],
   pos_config: [{ id: "c1", receipt_header: "Main street shop" }],
   product: [{ id: "p1", name: "Brass bell" }],
 };
@@ -86,7 +96,7 @@ const until = async (done: () => boolean) => {
     });
 };
 
-async function open(state: string) {
+async function open(state: string, more: Partial<Row> = {}) {
   const sale: Row = {
     id: "o1",
     session_id: "s1",
@@ -95,6 +105,7 @@ async function open(state: string) {
     ordered_on: "2026-12-01",
     total: 2990,
     state,
+    ...more,
   };
   await act(async () => {
     root.render(
@@ -127,6 +138,21 @@ describe("printing a saved sale again", () => {
     await act(async () => button()!.click());
     expect(window.print).toHaveBeenCalledTimes(1);
   }, 60_000);
+
+  it("prints when it was paid, the session's cashier and the VAT in it (U008)", async () => {
+    const at = "2026-12-01T13:45:00Z";
+    await open("paid", { paid_at: at });
+    await until(() => paper().includes("Brass bell"));
+    for (const part of [instantShort(at)!.text, "Cashier: Ada", "VAT 25 % included", "5.98"])
+      expect(paper()).toContain(part);
+    expect(paper()).not.toContain(formatDate("2026-12-01") + "Cashier");
+  });
+
+  it("prints the day of a sale paid before the time was recorded", async () => {
+    await open("refunded");
+    await until(() => paper().includes("Brass bell"));
+    expect(paper()).toContain(`R-2026-000042${formatDate("2026-12-01")}`);
+  });
 
   it("offers nothing for a sale that was never paid", async () => {
     await open("draft");

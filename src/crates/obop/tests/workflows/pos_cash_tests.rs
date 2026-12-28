@@ -1,6 +1,7 @@
-//! Point of Sale 0.6.0 and 0.7.0 (docs/ISSUES.md Q2, Q3, Q16, U8): a till's stock location reaches its sales,
-//! the expected cash and the difference are computed on the server, and a new session opens with
-//! the cash counted when the till last closed.
+//! Point of Sale 0.6.0, 0.7.0 and 0.9.0 (docs/ISSUES.md Q2, Q3, Q16, U8): a till's stock location
+//! reaches its sales, the expected cash and the difference are computed on the server, a new session
+//! opens with the cash counted when the till last closed, cash put into or taken out of the drawer
+//! is recorded, and a paid sale says when it was paid.
 
 use crate::app::App;
 use obop_commands::{ADMIN_GROUP, CallError, Principal, Surface, Value, Vault};
@@ -434,4 +435,18 @@ fn a_cash_movement_needs_a_reason_and_an_amount_above_zero() {
     }
     let got = ok(&f.a, "pos_session.get", json!({"id": s}));
     assert_eq!(got["cash_moved"], json!(0), "{got}");
+}
+
+/// U008 (pos 0.9.0): paying records when the sale was paid, which the receipt prints.
+#[test]
+fn paying_records_when_the_sale_was_paid() {
+    let f = fixture();
+    let s = id(&f.session());
+    let o = f.sale(&s, 1, &[("cash", 2_500)], false);
+    let draft = ok(&f.a, "pos_order.get", json!({"id": o}));
+    assert!(draft["paid_at"].is_null(), "{draft}");
+    ok(&f.a, "pos_order.pay", json!({"id": o}));
+    let paid = ok(&f.a, "pos_order.get", json!({"id": o}));
+    let at = paid["paid_at"].as_str().unwrap_or_default();
+    assert!(at.len() >= 20 && at.ends_with('Z'), "{paid}");
 }

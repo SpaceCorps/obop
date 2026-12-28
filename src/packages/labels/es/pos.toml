@@ -125,6 +125,10 @@ description = "Número impreso en el tique, como R-2026-000042: una serie correl
 label = "Fecha de la venta"
 description = "Día de la venta (AAAA-MM-DD)"
 
+[labels.es.model.pos_order.field.paid_at]
+label = "Pagada el"
+description = "Cuándo se cobró la venta (UTC), lo anota la acción «Cobrar»; vacío si la venta no está pagada o se pagó antes de pos 0.9.0"
+
 [labels.es.model.pos_order.field.customer_id]
 label = "Cliente"
 description = "El cliente, si se identificó"

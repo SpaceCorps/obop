@@ -125,6 +125,10 @@ description = "Nummer som skrivs ut på kvittot, till exempel R-2026-000042: en 
 label = "Försäljningsdatum"
 description = "Försäljningsdagen (ÅÅÅÅ-MM-DD)"
 
+[labels.sv.model.pos_order.field.paid_at]
+label = "Betald"
+description = "När försäljningen betalades (UTC), sätts av åtgärden Ta betalt; tomt om försäljningen inte är betald eller betalades före pos 0.9.0"
+
 [labels.sv.model.pos_order.field.customer_id]
 label = "Kund"
 description = "Kunden, när den är känd"

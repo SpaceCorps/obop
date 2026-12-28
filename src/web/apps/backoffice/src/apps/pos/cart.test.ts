@@ -11,6 +11,7 @@ import {
   quickCash,
   remaining,
   setQty,
+  vatByRate,
 } from "./cart.ts";
 
 describe("POS cart", () => {
@@ -38,6 +39,17 @@ describe("POS cart", () => {
     expect(percentToBp("")).toBe(0);
     expect(percentToBp("101")).toBeNull();
     expect(percentToBp("abc")).toBeNull();
+  });
+
+  it("adds up the VAT of the saved lines by rate, lowest first (U008)", () => {
+    const line = (tax_rate_bp: number, tax: number) => ({ tax_rate_bp, tax });
+    expect(vatByRate([line(2500, 500), line(1200, 107), line(2500, 250)])).toEqual([
+      { rateBp: 1200, tax: 107 },
+      { rateBp: 2500, tax: 750 },
+    ]);
+    // A line without a rate: the sale has no tax total, so no VAT is printed.
+    expect(vatByRate([line(2500, 500), {}])).toEqual([]);
+    expect(vatByRate([])).toEqual([]);
   });
 
   it("gives change for cash and offers round amounts", () => {

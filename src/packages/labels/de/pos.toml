@@ -125,6 +125,10 @@ description = "Auf dem Beleg gedruckte Nummer wie R-2026-000042: ein lückenlose
 label = "Verkauft am"
 description = "Tag des Verkaufs (JJJJ-MM-TT)"
 
+[labels.de.model.pos_order.field.paid_at]
+label = "Bezahlt am"
+description = "Wann der Verkauf bezahlt wurde (UTC), gesetzt von der Aktion „Bezahlen“; leer, wenn er nicht bezahlt ist oder vor pos 0.9.0 bezahlt wurde"
+
 [labels.de.model.pos_order.field.customer_id]
 label = "Kunde"
 description = "Der Kunde, falls er erfasst wurde"

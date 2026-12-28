@@ -21,6 +21,22 @@ export type Method = "cash" | "card" | "voucher" | "bank_transfer" | "other";
 /** One payment put on the sale before it is completed. */
 export type Tender = { method: Method; amount: number; reference?: string };
 
+/** The VAT included in a sale at one rate. */
+export type VatLine = { rateBp: number; tax: number };
+
+/**
+ * The included VAT of saved sale lines by rate, lowest first: the sum of the tax the server computed
+ * for each line. None while a line has no rate, as the sale then has no tax total either.
+ */
+export function vatByRate(rows: readonly Record<string, unknown>[]): VatLine[] {
+  const sums = new Map<number, number>();
+  for (const r of rows) {
+    if (typeof r.tax_rate_bp !== "number" || typeof r.tax !== "number") return [];
+    sums.set(r.tax_rate_bp, (sums.get(r.tax_rate_bp) ?? 0) + r.tax);
+  }
+  return [...sums].sort(([a], [b]) => a - b).map(([rateBp, tax]) => ({ rateBp, tax }));
+}
+
 /** Integer division rounded half away from zero, as the server's expression language does it. */
 export function divRound(a: number, b: number): number {
   const q = Math.abs(a) / Math.abs(b);

@@ -125,6 +125,10 @@ description = "Numéro imprimé sur le ticket, tel que R-2026-000042 : une sér
 label = "Date de la vente"
 description = "Jour de la vente (AAAA-MM-JJ)"
 
+[labels.fr.model.pos_order.field.paid_at]
+label = "Payée le"
+description = "Quand la vente a été encaissée (UTC), renseigné par l’action « Encaisser » ; vide si la vente n’est pas payée ou l’a été avant pos 0.9.0"
+
 [labels.fr.model.pos_order.field.customer_id]
 label = "Client"
 description = "Le client, s’il a été identifié"

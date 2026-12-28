@@ -9,12 +9,19 @@ import { provideCatalogue, setInstanceDefaults, setLanguage } from "@obop/ui";
 import type { App } from "../../Chrome.tsx";
 import { meta, type ModuleMeta } from "../../api.ts";
 import { DataProvider } from "../../data.tsx";
+import { instantShort } from "../../format.ts";
 import { PosRegister } from "./PosTerminal.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Row = Record<string, unknown> & { id: string };
-type Sale = { id: string; state: string; total: number; lines: Record<string, unknown>[] };
+type Sale = {
+  id: string;
+  state: string;
+  total: number;
+  paid_at?: string;
+  lines: Record<string, unknown>[];
+};
 
 let container: HTMLDivElement;
 let root: Root;
@@ -37,6 +44,8 @@ let serverCurrency: string;
 let noSession: boolean;
 /** Cash put into the drawer less cash taken out, as the server counts it (`cash_moved`). */
 let moved: number;
+/** The VAT rate of the saved sale lines; lines have none when it is not set. */
+let taxRate: number | undefined;
 
 const MODELS = [
   "pos_session",
@@ -88,7 +97,13 @@ function serve(command: string, body: Record<string, unknown>): Response {
     case "product.search":
       return page([{ id: "p1", name: "Hammer", list_price_minor: listPrice }]);
     case "pos_order.create": {
-      const made = { id: `o${sales.length + 1}`, state: "draft", total: 0, lines: [] };
+      const made = {
+        id: `o${sales.length + 1}`,
+        receipt_number: `R-o${sales.length + 1}`,
+        state: "draft",
+        total: 0,
+        lines: [],
+      };
       sales.push(made);
       return answer({ ...made });
     }
@@ -100,11 +115,31 @@ function serve(command: string, body: Record<string, unknown>): Response {
       return answer({ id: "l1" });
     }
     case "pos_order.get":
-      return answer({ id: sale!.id, state: sale!.state, total: sale!.total });
+      return answer({
+        id: sale!.id,
+        receipt_number: `R-${sale!.id}`,
+        state: sale!.state,
+        total: sale!.total,
+        paid_at: sale!.paid_at,
+      });
+    case "pos_order_line.search": {
+      // The server computes each line's tax from its rate (pos.toml).
+      const of = (body.filter as { value: string }[])[0]!.value;
+      return page(
+        sales
+          .find((s) => s.id === of)!
+          .lines.map((l, i) => ({
+            id: `l${i}`,
+            tax_rate_bp: taxRate,
+            tax: taxRate && (Number(l.quantity) * Number(l.unit_price) * taxRate) / (1e4 + taxRate),
+          })),
+      );
+    }
     case "pos_payment.create":
       return answer({ id: "m1" });
     case "pos_order.pay":
       sale!.state = "paid";
+      sale!.paid_at = "2026-12-24T13:05:00Z";
       return answer({});
     case "pos_order.cancel":
       if (sale!.state !== "draft") return answer("a paid sale cannot be cancelled", 409);
@@ -159,6 +194,7 @@ beforeEach(async () => {
   refuseClose = false;
   noSession = false;
   moved = 0;
+  taxRate = undefined;
   tillCurrency = "EUR";
   listPrice = 2500;
   lose = () => false;
@@ -306,6 +342,18 @@ describe("the receipt and the drawer", () => {
     expect(writes).toEqual([
       ["pos_session.update", { id: "s1", closing_cash: 12500, state: "closed" }],
     ]);
+  });
+
+  it("prints the time, the cashier and the VAT included (U008)", async () => {
+    taxRate = 2500;
+    await open();
+    await pay();
+    await until("the receipt", () => receipt());
+    expect(receipt()).toContain(`R-o1${instantShort("2026-12-24T13:05:00Z")!.text}Cashier: Ada`);
+    const rows = [...document.querySelectorAll('article[aria-label="Receipt"] tfoot tr')].map(
+      (r) => r.textContent,
+    );
+    expect(rows.slice(0, 3)).toEqual(["Total€25.00", "VAT 25 % included€5.00", "Cash€25.00"]);
   });
 
   const drawerRows = async () => {
