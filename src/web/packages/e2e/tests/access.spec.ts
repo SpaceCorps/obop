@@ -270,12 +270,14 @@ test.describe("access by app", () => {
     const more = row.getByRole("button", { name: `More actions for ${name}` });
     for (const b of [open, more])
       expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // The access has a line of its own (it spans the row), and the "+N more" chip is a 44 px target.
+    // The access has a line of its own (it spans the row). The "+N more" chip looks as high as the
+    // chips beside it; what a finger hits is its pseudo-element (support/touch.ts counts it so).
     const cell = (await row.locator("td.access-cell").boundingBox())!;
     const rowBox = (await row.boundingBox())!;
     expect(cell.width).toBeGreaterThan(rowBox.width * 0.8);
     const chip = row.getByRole("button", { name: /^\+\d+ more, Access of / });
-    expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const hit = await chip.evaluate((el) => parseFloat(getComputedStyle(el, "::after").height));
+    expect(hit).toBeGreaterThanOrEqual(44);
 
     await more.click();
     const menu = page.getByRole("menu");
