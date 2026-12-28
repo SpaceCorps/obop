@@ -81,7 +81,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say something to the agent and get its answer: give text and, to continue a chat, its session. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. Returns session, status, notice, display, messages, plan_ids, tool_calls and usage. A person only */
+        /** Say something to the agent and get its answer: give text and, to continue a chat, its session; with model, one of the models of ai.status, the chat uses that model from then on. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. When it needs you to choose it asks questions with options, in the field questions of its message, and you answer in your next message. Returns session, status, notice, display, messages, plan_ids, tool_calls, usage and model. A person only */
         post: operations["ai.send"];
         delete?: never;
         options?: never;
@@ -98,7 +98,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Whether the agent is on and set up, its model and the autonomy level now. A person only */
+        /** Whether the agent is on and set up, its model and the models it may use, the autonomy level now and the chats that have a turn running. A person only */
         post: operations["ai.status"];
         delete?: never;
         options?: never;
@@ -6318,6 +6318,8 @@ export interface components {
             owner?: string;
             /** @description The proposals this message made: ids of plans that wait in the approvals inbox (any JSON value; it cannot be filtered or ordered) */
             plan_ids?: unknown;
+            /** @description What an assistant message asked the person with ask_user: a list of up to 4 questions, each with header, question, options (label and description) and multiple. The person answers with their next message. Mask tokens of personal data are put back for the owner who reads it (personal data: agents see it masked) (any JSON value; it cannot be filtered or ordered) */
+            questions?: unknown;
             /**
              * Format: date-time
              * @description When it was written (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
@@ -6346,6 +6348,8 @@ export interface components {
             deleted_messages?: number;
             /** @description How many messages the chat holds */
             message_count?: number;
+            /** @description The model this chat uses, when the person chose one with ai.send (one of the models of ai.status); ai_session.update does not change it */
+            model?: string;
             /**
              * Format: date-time
              * @description When the latest message came (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)
