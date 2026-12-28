@@ -75,7 +75,21 @@ describe("a sidebar in another language (U077, U069)", () => {
     expect(sidebarFilters(withDue, "klara").map((q) => q.label)).toEqual([
       "Überfällig",
       "Open",
-      "This month",
+      "Due on: This month",
+    ]);
+  });
+});
+
+describe("the sidebar's This month (U076)", () => {
+  it("names the date it looks at, as the filter panel does", () => {
+    const m = model([]);
+    const dated = {
+      ...m,
+      fields: [...m.fields, { name: "started_on", kind: "date", class: "none", description: "" }],
+    } as unknown as ModuleMeta["models"][number];
+    expect(sidebarFilters(dated, "klara").map((q) => q.label)).toEqual([
+      "Open",
+      "Started on: This month",
     ]);
   });
 });

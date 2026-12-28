@@ -70,6 +70,8 @@ export type QuickFilter = {
   facets: Cond[];
   /** The same as `<model>.search` filters, for a count. */
   filter: ServerFilter[];
+  /** This month: the date it is on, which its words name. */
+  field?: FieldMeta;
 };
 
 /** Message ids in the context `filter`: show them with `tx("filter", label)`. */
@@ -140,6 +142,7 @@ export function quickFilters(model: ModelMeta, user: string, day = today()): Qui
     out.push({
       key: "month",
       label: LABELS.month,
+      field: date,
       facets: [{ op: "month", f: date.name, v: month }],
       filter: [
         { field: date.name, op: "gte", value: `${month}-01` },

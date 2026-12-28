@@ -16,10 +16,12 @@ import {
   meta,
   readSettings,
   restorePlace,
+  type FieldMeta,
   type ModuleMeta,
   type Row,
   type Settings,
 } from "./api.ts";
+import { fieldTitle } from "./labels.ts";
 import {
   AppIcon,
   Launcher,
@@ -692,11 +694,12 @@ function NavEntry({ link }: { link: NavLink }) {
  * The quick searches of a one-list app's sidebar: the package's saved filters the browser can
  * read, then Open, Overdue, Mine and This month where no saved filter already covers them. Open is
  * covered by any saved filter on the status: beside those it only repeats or contradicts them.
+ * This month says of which date, as the filter panel does.
  */
 export function sidebarFilters(
   model: ModuleMeta["models"][number],
   user: string,
-): { key: string; label: string; facets: Cond[]; saved?: boolean }[] {
+): { key: string; label: string; facets: Cond[] }[] {
   const saved = listFilters(model, model.fields, { user, today: today() })
     .filter((q) => q.kind === "saved")
     .map((q) => ({
@@ -706,6 +709,7 @@ export function sidebarFilters(
       facets: q.conds,
       conds: q.conds,
       kind: "saved",
+      field: undefined as FieldMeta | undefined,
     }));
   const status = statusOf(model)?.name;
   const byStatus = saved.some((q) => q.conds.some((c) => "f" in c && c.f === status));
@@ -718,12 +722,17 @@ export function sidebarFilters(
       facets: q.facets,
       conds: q.facets,
       kind: q.key,
+      field: q.field,
     }));
-  return withoutCovered([...saved, ...generated]).map((q) => ({
+  return withoutCovered([...saved, ...generated], model.fields).map((q) => ({
     key: q.key,
-    label: q.label,
+    label:
+      q.kind === "saved"
+        ? q.label
+        : q.field
+          ? t("{field}: {range}", { field: fieldTitle(q.field), range: t("This month") })
+          : tx("filter", q.label),
     facets: q.facets,
-    ...(q.kind === "saved" ? { saved: true } : {}),
   }));
 }
 
@@ -794,7 +803,7 @@ function AppNav({
                 href={href({ app: app.id, model: single.name, st })}
                 aria-current={current === single.name && quickOn === st ? "page" : undefined}
               >
-                {q.saved ? q.label : tx("filter", q.label)}
+                {q.label}
               </a>
             );
           })}

@@ -363,7 +363,7 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
       conds: [{ op: "bool", f: "active", v: false }],
       kind: "archived",
     });
-  return withoutCovered(out);
+  return withoutCovered(out, fields);
 }
 
 /**
@@ -384,21 +384,57 @@ export function defaultFilter(model: ModelMeta, fields: FieldMeta[], ctx: QuickC
 }
 
 /**
- * Generated filters the package already saves are left out: one with the same conditions, or
- * whose name starts a saved one's ("Mine" beside a saved "Mine", "Open" beside "Open shifts").
- * The names are compared in English (`source`).
+ * What conditions keep, written so that equal sets read alike: for each select field of `fields`
+ * the options `is` and `isnot` let through, every other condition as it is.
+ */
+function kept(conds: Cond[], fields: readonly FieldMeta[]): string {
+  const sets = new Map<string, string[]>();
+  const rest: string[] = [];
+  for (const c of conds) {
+    const f = "f" in c ? fields.find((x) => x.name === c.f) : undefined;
+    if (f?.kind !== "select" || (c.op !== "is" && c.op !== "isnot")) {
+      rest.push(JSON.stringify(c));
+      continue;
+    }
+    // A required or governed field always holds an option; any other may also be empty.
+    const blank = f.required || f.governed ? [] : [""];
+    const all = sets.get(f.name) ?? [...(f.options ?? []), ...blank];
+    // Filtering keeps the options' own order, so equal sets are written alike.
+    sets.set(
+      f.name,
+      all.filter((v) => c.v.includes(v) === (c.op === "is")),
+    );
+  }
+  return JSON.stringify([rest.sort(), fields.map((f) => sets.get(f.name) ?? null)]);
+}
+
+/** A saved "not ..." filter on the status that lets every state of Open through stands for it. */
+function standsForOpen(saved: Cond[], open: Cond[]): boolean {
+  const [o] = open;
+  if (o?.op !== "is") return false;
+  return saved.every((c) => c.op === "isnot" && c.f === o.f && !o.v.some((v) => c.v.includes(v)));
+}
+
+/**
+ * Generated filters the package already saves are left out: one that keeps the same records, or
+ * whose name starts a saved one's ("Mine" beside a saved "Mine", "Open" beside "Open shifts"), and
+ * Open beside a saved "not ..." filter that keeps every open state. The names are compared in
+ * English (`source`).
  */
 export function withoutCovered<
   T extends { kind?: string; label: string; source?: string; conds: Cond[] },
->(list: readonly T[]): T[] {
+>(list: readonly T[], fields: readonly FieldMeta[]): T[] {
   const saved = list.filter((q) => q.kind === "saved");
-  const same = (a: Cond[], b: Cond[]) => JSON.stringify(a) === JSON.stringify(b);
   const word = (q: T) => (q.source ?? q.label).trim().toLowerCase();
   return list.filter(
     (q) =>
       q.kind === "saved" ||
       !saved.some(
-        (s) => same(s.conds, q.conds) || word(s) === word(q) || word(s).startsWith(`${word(q)} `),
+        (s) =>
+          kept(s.conds, fields) === kept(q.conds, fields) ||
+          word(s) === word(q) ||
+          word(s).startsWith(`${word(q)} `) ||
+          (q.kind === "open" && standsForOpen(s.conds, q.conds)),
       ),
   );
 }
