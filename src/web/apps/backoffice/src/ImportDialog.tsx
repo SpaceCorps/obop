@@ -13,7 +13,7 @@ import {
 } from "@obop/ui";
 import { call, type FieldMeta, type ModelMeta } from "./api.ts";
 import { useData } from "./data.tsx";
-import { csvCell, download } from "./format.ts";
+import { csvCell, download, majorString } from "./format.ts";
 import {
   MAX_BYTES,
   importable,
@@ -299,6 +299,24 @@ export function ImportDialog({
     }
   }
 
+  /**
+   * The server's words about a cell of a row, made for the file. A column headed by the field's title
+   * holds amounts as the lists write them, which the dialog turns into cents before it sends them; a
+   * value it cannot read goes as it is. The server's advice to write cents would be wrong there: a
+   * person who followed it would get prices a hundred times too high.
+   */
+  function cellText(error: string, row: number): string {
+    const m = CENTS_REFUSAL.exec(error);
+    const column = m && m[1] === model.name ? plan.find((c) => c.field?.name === m[2]) : undefined;
+    if (column?.as !== "title") return serverMessage(error);
+    const field = column.field!;
+    const currency = codes.current.get(field.name)?.[row - 1] ?? getCurrency();
+    return t(
+      "{field} must be an amount such as {example}, without a currency sign or a thousands separator, not “{value}”",
+      { field: fieldTitle(field), example: majorString(123450, currency), value: m![3]! },
+    );
+  }
+
   async function run() {
     setPhase({ at: "importing" });
     const r = await d.run(`${model.name}.bulk_create`, {
@@ -542,6 +560,7 @@ export function ImportDialog({
                               ours={problems.current.get(e.row)}
                               error={e.error}
                               text={problemText}
+                              say={(error) => cellText(error, e.row)}
                             />
                           </td>
                         </tr>
@@ -621,21 +640,28 @@ function ProblemCell({
   ours,
   error,
   text,
+  say,
 }: {
   ours: Problem | undefined;
   error: string;
   text: (p: Problem) => string;
+  /** The server's words for the person's file. */
+  say: (error: string) => string;
 }) {
-  if (!ours) return <>{serverMessage(error)}</>;
+  if (!ours) return <>{say(error)}</>;
   if (sameRefusal(ours, error)) return <>{text(ours)}</>;
   return (
     <>
       {text(ours)}
       <br />
-      {serverMessage(error)}
+      {say(error)}
     </>
   );
 }
+
+/** A money cell the server could not read (`cell` in obop-commands `engine/bulk.rs`). */
+const CENTS_REFUSAL =
+  /^(\w+)\.(\w+) must be a whole number of minor currency units such as cents, without a decimal point, not "(.*)"$/s;
 
 /**
  * The smallest and the largest value of each money column of a file, per currency, as the server

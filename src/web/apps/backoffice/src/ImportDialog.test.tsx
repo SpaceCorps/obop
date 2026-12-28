@@ -617,6 +617,29 @@ describe("amounts in a file", () => {
     await choose("name,list_price_minor\nDrill,25\nLathe,129900\n", "prices.csv");
     expect(text()).toContain("List price: €0.25 to €1,299.00");
   });
+
+  /** The server's words for a money cell it could not read (bulk.rs). */
+  const notCents = (value: string) =>
+    `product.list_price_minor must be a whole number of minor currency units such as cents, without a decimal point, not "${value}"`;
+
+  it("does not ask for cents in a column it reads as amounts", async () => {
+    await mount(product);
+    rowErrors = [{ row: 2, line: 3, error: notCents("abc") }];
+    await choose("Name,List price\nDrill,5990\nLathe,abc\n", "prices.csv");
+    expect(bulk()[0]!.body.csv).toBe("name,list_price_minor\nDrill,599000\nLathe,abc\n");
+    expect(problemCells()).toEqual([
+      "List price must be an amount such as 1234.50, without a currency sign or a thousands separator, not “abc”",
+    ]);
+  });
+
+  it("keeps the server's words for a column headed by the field's name, read in cents", async () => {
+    await mount(product);
+    rowErrors = [{ row: 1, line: 2, error: notCents("12.50") }];
+    await choose("name,list_price_minor\nDrill,12.50\n", "prices.csv");
+    expect(problemCells()).toEqual([
+      "List price must be an amount in cents, without a decimal point, not “12.50”",
+    ]);
+  });
 });
 
 it("names the model in sentence case in its title (U168)", async () => {

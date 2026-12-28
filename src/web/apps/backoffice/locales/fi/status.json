@@ -144,6 +144,7 @@
   "{field} must be an amount": "machine-drafted",
   "{field} must be an amount in cents, without a decimal point, not “{value}”": "machine-drafted",
   "{field} must be an amount like {example}": "machine-drafted",
+  "{field} must be an amount such as {example}, without a currency sign or a thousands separator, not “{value}”": "machine-drafted",
   "{field} must be an email address, such as name@example.com": "machine-drafted",
   "{field} must be at least {min, plural, one {# character} other {# characters}}; this has {have}": "machine-drafted",
   "{field} must be at least {min}; this is {value}": "machine-drafted",

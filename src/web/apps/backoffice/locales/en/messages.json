@@ -157,6 +157,7 @@
   "{field} must be an amount": "{field} must be an amount",
   "{field} must be an amount in cents, without a decimal point, not “{value}”": "{field} must be an amount in cents, without a decimal point, not “{value}”",
   "{field} must be an amount like {example}": "{field} must be an amount like {example}",
+  "{field} must be an amount such as {example}, without a currency sign or a thousands separator, not “{value}”": "{field} must be an amount such as {example}, without a currency sign or a thousands separator, not “{value}”",
   "{field} must be an email address, such as name@example.com": "{field} must be an email address, such as name@example.com",
   "{field} must be at least {min, plural, one {# character} other {# characters}}; this has {have}": "{field} must be at least {min, plural, one {# character} other {# characters}}; this has {have}",
   "{field} must be at least {min}; this is {value}": "{field} must be at least {min}; this is {value}",

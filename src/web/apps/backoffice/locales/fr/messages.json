@@ -144,6 +144,7 @@
   "{field} must be an amount": "{field} doit être un montant",
   "{field} must be an amount in cents, without a decimal point, not “{value}”": "{field} doit être un montant en centimes, sans séparateur décimal, pas « {value} »",
   "{field} must be an amount like {example}": "{field} doit être un montant, par exemple {example}",
+  "{field} must be an amount such as {example}, without a currency sign or a thousands separator, not “{value}”": "{field} doit être un montant comme {example}, sans symbole monétaire ni séparateur de milliers, pas « {value} »",
   "{field} must be an email address, such as name@example.com": "{field} doit être une adresse e-mail, par exemple name@example.com",
   "{field} must be at least {min, plural, one {# character} other {# characters}}; this has {have}": "{field} doit comporter au moins {min, plural, one {# caractère} other {# caractères}} ; il y en a {have}",
   "{field} must be at least {min}; this is {value}": "{field} doit être supérieur ou égal à {min} ; la valeur est {value}",
