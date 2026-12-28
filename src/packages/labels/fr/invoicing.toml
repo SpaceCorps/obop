@@ -57,6 +57,9 @@ description = "Valide une facture en brouillon et lui attribue le numéro suivan
 confirm = "Valider cette facture ? Elle reçoit son numéro et ne pourra plus être modifiée."
 done = "Facture validée"
 
+[labels.fr.model.invoice.action.post.assert.has_customer]
+message = "Choisissez un client avant de valider la facture."
+
 [labels.fr.model.invoice.action.cancel]
 label = "Annuler"
 description = "Annule une facture en brouillon"

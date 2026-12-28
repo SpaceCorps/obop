@@ -89,10 +89,11 @@ impl Fx {
     }
 
     fn invoice(&self, amounts: &[i64]) -> (String, String) {
+        let party = create(&self.app, "party", json!({"name": "Kund AB"}));
         let inv = create(
             &self.app,
             "invoice",
-            json!({"state": "draft", "currency": "SEK"}),
+            json!({"state": "draft", "currency": "SEK", "party_id": party}),
         );
         for (n, a) in amounts.iter().enumerate() {
             create(

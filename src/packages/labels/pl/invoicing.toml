@@ -57,6 +57,9 @@ description = "Wystawia roboczą fakturę i nadaje jej kolejny numer z serii"
 confirm = "Wystawić tę fakturę? Otrzyma numer i nie będzie można jej już zmienić."
 done = "Faktura wystawiona"
 
+[labels.pl.model.invoice.action.post.assert.has_customer]
+message = "Wybierz klienta przed wystawieniem faktury."
+
 [labels.pl.model.invoice.action.cancel]
 label = "Anuluj"
 description = "Anuluje roboczą fakturę"

@@ -57,6 +57,9 @@ description = "Utfärda ett fakturautkast och ge fakturan nästa nummer i serien
 confirm = "Utfärda den här fakturan? Den får sitt nummer och kan inte längre ändras."
 done = "Fakturan utfärdad"
 
+[labels.sv.model.invoice.action.post.assert.has_customer]
+message = "Välj en kund innan du utfärdar fakturan."
+
 [labels.sv.model.invoice.action.cancel]
 label = "Makulera"
 description = "Makulera ett fakturautkast"

@@ -57,6 +57,9 @@ description = "Einen Rechnungsentwurf buchen und ihm die nächste Nummer aus dem
 confirm = "Diese Rechnung buchen? Sie erhält ihre Nummer und kann nicht mehr geändert werden."
 done = "Rechnung gebucht"
 
+[labels.de.model.invoice.action.post.assert.has_customer]
+message = "Wählen Sie einen Kunden, bevor Sie die Rechnung buchen."
+
 [labels.de.model.invoice.action.cancel]
 label = "Entwurf verwerfen"
 description = "Einen Rechnungsentwurf verwerfen"

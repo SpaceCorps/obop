@@ -90,10 +90,11 @@ fn fixture(rate_bp: i64) -> Fx {
 impl Fx {
     /// An invoice with the given line amounts (quantity 1), posted or left as a draft.
     fn invoice(&self, amounts: &[i64], post: bool) -> String {
+        let party = create(&self.app, "party", json!({"name": "Kund AB"}));
         let inv = create(
             &self.app,
             "invoice",
-            json!({"state": "draft", "currency": "SEK"}),
+            json!({"state": "draft", "currency": "SEK", "party_id": party}),
         );
         for (n, a) in amounts.iter().enumerate() {
             create(
@@ -844,4 +845,42 @@ fn a_post_by_an_invoicing_clerk_is_booked() {
     .unwrap();
     assert_eq!(link["booked"], json!(true), "{link}");
     assert_eq!(rows(&f.app, "accounting_move_line").len(), 3);
+}
+
+/// An invoice names its customer before it is posted, by the action or by an update of the state,
+/// and the refusal is in the language of the request (U058). A credit note keeps the customer of
+/// the invoice it credits, which an earlier version may have posted without one.
+#[test]
+fn an_invoice_is_posted_only_with_a_customer_unless_it_is_a_credit_note() {
+    let f = fixture(2500);
+    let draft = || {
+        let inv = create(&f.app, "invoice", json!({"currency": "SEK"}));
+        create(
+            &f.app,
+            "invoice_line",
+            json!({"invoice_id": inv, "description": "Item", "quantity": 1, "unit_price_minor": 10_000}),
+        );
+        inv
+    };
+    let inv = draft();
+    const EN: &str = "Choose a customer before posting the invoice.";
+    let m = refusal(call(&f.app, &admin(), "invoice.post", json!({"id": inv})));
+    assert!(m.contains(EN), "{m}");
+    let by_update = json!({"id": inv, "state": "posted"});
+    let m = refusal(call(&f.app, &admin(), "invoice.update", by_update));
+    assert!(m.contains(EN), "{m}");
+    {
+        let _s = obop_commands::locale::scope(Some("de"));
+        let m = refusal(call(&f.app, &admin(), "invoice.post", json!({"id": inv})));
+        assert!(m.contains("W\u{e4}hlen Sie einen Kunden"), "{m}");
+    }
+    let stored = rows(&f.app, "invoice");
+    assert!(stored.iter().all(|(_, r)| r["state"] == json!("draft")));
+    let note = draft();
+    let credit_of = [("credit_of".to_string(), Value::text(&inv))];
+    f.app
+        .store
+        .update("invoice", &note, credit_of.into())
+        .unwrap();
+    call(&f.app, &admin(), "invoice.post", json!({"id": note})).unwrap();
 }

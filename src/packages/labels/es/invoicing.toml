@@ -57,6 +57,9 @@ description = "Contabilizar una factura en borrador y asignarle el siguiente nú
 confirm = "¿Contabilizar esta factura? Recibe su número y ya no se podrá modificar."
 done = "Factura contabilizada"
 
+[labels.es.model.invoice.action.post.assert.has_customer]
+message = "Elija un cliente antes de contabilizar la factura."
+
 [labels.es.model.invoice.action.cancel]
 label = "Anular"
 description = "Anular una factura en borrador"

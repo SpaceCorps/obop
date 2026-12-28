@@ -57,6 +57,9 @@ description = "Kirjaa laskuluonnos ja anna sille sarjan seuraava numero"
 confirm = "Kirjataanko tämä lasku? Se saa numeronsa, eikä sitä voi enää muuttaa."
 done = "Lasku kirjattu"
 
+[labels.fi.model.invoice.action.post.assert.has_customer]
+message = "Valitse asiakas ennen laskun kirjaamista."
+
 [labels.fi.model.invoice.action.cancel]
 label = "Peruuta"
 description = "Peruuta laskuluonnos"
