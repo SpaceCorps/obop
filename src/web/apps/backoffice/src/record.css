@@ -950,8 +950,32 @@ html.sheet-open body {
   .rec-starts {
     padding-inline: var(--space-4);
   }
-  .record.full > :not(.rec-lock, .rec-made) {
+  /* The same two rules as above, for a phone's narrower inset. */
+  .record.full
+    > :not(
+      .rec-lock,
+      .rec-made,
+      .so-invoice,
+      .inv-ledger,
+      .prj-panel,
+      .sup-receipts,
+      .sup-avail,
+      .sup-onhand
+    ) {
     padding-inline: var(--space-4);
+  }
+  .record.full
+    > :is(
+      .rec-lock,
+      .rec-made,
+      .so-invoice,
+      .inv-ledger,
+      .prj-panel,
+      .sup-receipts,
+      .sup-avail,
+      .sup-onhand
+    ) {
+    margin-inline: var(--space-4);
   }
   .actionrow > .btn.primary {
     flex: 1 1 auto;
