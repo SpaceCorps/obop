@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { Badge as UiBadge, describeFor, fmt, getCurrency, inSentence, t } from "@obop/ui";
-import { call, getTime, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
+import { call, getTime, type Command, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
+import { ActionDialog } from "../ActionDialog.tsx";
 import { BlobThumb } from "../BlobFields.tsx";
 import { BulkDialog } from "../BulkDialog.tsx";
 import { BULK_CAP, EXPORT_CAP, outcomeOf } from "../bulk.ts";
@@ -29,7 +30,7 @@ import {
 } from "../format.ts";
 import { dayInZone } from "../instants.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "../exportCsv.ts";
-import { fieldTitle, fieldTitleByName, modelTitle } from "../labels.ts";
+import { actionTitle, fieldTitle, fieldTitleByName, modelTitle } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
 import {
@@ -52,8 +53,9 @@ import { DeleteDialog } from "../DeleteDialog.tsx";
 import { nounFor } from "../remove.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Pager, Popover, Icon } from "../ui.tsx";
-import { canMove, isGoverned } from "../workflow.ts";
+import { canMove, isGoverned, questionOf } from "../workflow.ts";
 import { mainMoneyOf } from "./board.ts";
+import { bulkActions, runnableOn, type BulkAction } from "./bulkActions.ts";
 import { InlineEdit } from "./InlineEdit.tsx";
 import {
   cardMeta,
@@ -216,7 +218,13 @@ export function ListView(p: ViewProps) {
   // "Select all N matching" (D1): the selection is the whole search, not only this page.
   const [allMatching, setAllMatching] = useState(false);
   const [bulk, setBulk] = useState<
-    { kind: "delete" } | { kind: "set"; field: FieldMeta; value: string | boolean } | null
+    | { kind: "delete" }
+    | { kind: "set"; field: FieldMeta; value: string | boolean }
+    // An action (U109, U239): first its one question, then the run. `rows`: the ticked records
+    // it fits; without them it runs on every matching record it fits.
+    | { kind: "ask"; action: Command; danger: boolean; rows?: Row[] }
+    | { kind: "action"; action: Command; rows?: Row[]; values: Record<string, unknown> }
+    | null
   >(null);
   const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
   const cancelExport = useRef(false);
@@ -498,9 +506,95 @@ export function ListView(p: ViewProps) {
     .filter((r) => live.has(r.id))
     .map((r) => ({ id: r.id, label: titleOf(model, r, ctx) }));
 
+  // The actions of the ticked records; with all matching selected, those of this page.
+  const offered = bulkActions(
+    model,
+    rows.filter((r) => allMatching || live.has(r.id)),
+  );
+  const actionButton = (a: BulkAction) =>
+    allMatching
+      ? actionTitle(a.action)
+      : t("{action} {count}", {
+          action: actionTitle(a.action),
+          count: fmt.integer(a.rows.length),
+        });
+  const askAction = (a: BulkAction) =>
+    setBulk({
+      kind: "ask",
+      action: a.action,
+      danger: a.danger,
+      ...(!allMatching && { rows: a.rows }),
+    });
+
+  const closeBulk = () => {
+    setBulk(null);
+    p.setDialog(null);
+  };
+  function actionQuestion(a: Command, ticked?: Row[]): string {
+    const own = questionOf(model, a);
+    const action = actionTitle(a);
+    const counted = ticked
+      ? t("{count, plural, one {{action} # record?} other {{action} # records?}}", {
+          action,
+          count: ticked.length,
+        })
+      : t("{action} on every record of this search that allows it?", { action });
+    return own ? `${counted} ${own}` : counted;
+  }
+  /** One record of an action's run; `rows` are collected for it, so it fits each. */
+  const runAction = async (row: Row, a: Command, values: Record<string, unknown>) =>
+    outcomeOf(
+      { id: row.id, label: titleOf(model, row, ctx) },
+      await call(d.token, a.id, { id: row.id, ...values }),
+    );
+
   // The dialog lives in the model page: a bulk delete can empty the list, which replaces this view
   // while the dialog still has its results to show.
-  const bulkDialog = bulk ? (
+  const bulkDialog = !bulk ? null : bulk.kind === "ask" ? (
+    <ActionDialog
+      action={bulk.action}
+      label={
+        bulk.rows
+          ? actionButton({ action: bulk.action, rows: bulk.rows, danger: bulk.danger })
+          : actionTitle(bulk.action)
+      }
+      needs={(bulk.action.ui?.needs ?? []).flatMap((n) => fields.find((f) => f.name === n) ?? [])}
+      question={actionQuestion(bulk.action, bulk.rows)}
+      danger={bulk.danger}
+      currency={getCurrency()}
+      onCancel={closeBulk}
+      onConfirm={(values) =>
+        setBulk({ kind: "action", action: bulk.action, rows: bulk.rows, values })
+      }
+    />
+  ) : bulk.kind === "action" ? (
+    <BulkDialog
+      confirmed
+      title={actionTitle(bulk.action)}
+      total={bulk.rows?.length ?? p.total}
+      question={() => actionQuestion(bulk.action, bulk.rows)}
+      confirmLabel={() => actionTitle(bulk.action)}
+      collect={async (o) => {
+        if (bulk.rows)
+          return { rows: bulk.rows, total: bulk.rows.length, truncated: false, cancelled: false };
+        const got = await p.fetchAll(o);
+        if ("error" in got) return got;
+        const fits = (r: Row) => runnableOn(model, r).some((a) => a.id === bulk.action.id);
+        return { ...got, rows: got.rows.filter(fits) };
+      }}
+      labelOf={(row) => titleOf(model, row, ctx)}
+      noun={(n) => nounFor(inSentence(p.title), n)}
+      apply={(row) => runAction(row, bulk.action, bulk.values)}
+      onClose={closeBulk}
+      onDone={(results) => {
+        // What was not done stays ticked: the refused, and those the action did not fit.
+        const done = new Set(results.filter((r) => r.status !== "failed").map((r) => r.id));
+        setAllMatching(false);
+        setSelected((s) => new Set([...s].filter((id) => !done.has(id))));
+        void d.changed(model.name);
+      }}
+    />
+  ) : (
     <BulkDialog
       title={
         bulk.kind === "delete"
@@ -553,16 +647,13 @@ export function ListView(p: ViewProps) {
               });
         return outcomeOf({ id: row.id, label }, r);
       }}
-      onClose={() => {
-        setBulk(null);
-        p.setDialog(null);
-      }}
+      onClose={closeBulk}
       onDone={() => {
         clearSelection();
         void d.changed(model.name);
       }}
     />
-  ) : null;
+  );
   const showDialog = p.setDialog;
   useEffect(() => {
     showDialog(bulkDialog);
@@ -691,6 +782,33 @@ export function ListView(p: ViewProps) {
                 total: fmt.integer(p.total),
               })}
         </span>
+      )}
+      {offered.primary && (
+        <button className="btn small" onClick={() => askAction(offered.primary!)}>
+          {actionButton(offered.primary)}
+        </button>
+      )}
+      {offered.actions.some((a) => a !== offered.primary) && (
+        <Popover label={t("Actions")} ariaLabel={t("Run an action on the selected records")}>
+          {(close) => (
+            <div className="menu-list">
+              {offered.actions
+                .filter((a) => a !== offered.primary)
+                .map((a) => (
+                  <button
+                    key={a.action.id}
+                    className={a.danger ? "danger-text" : undefined}
+                    onClick={() => {
+                      close();
+                      askAction(a);
+                    }}
+                  >
+                    {actionButton(a)}
+                  </button>
+                ))}
+            </div>
+          )}
+        </Popover>
       )}
       {p.canUpdate && settableFields.length > 0 && (
         <Popover label={t("Set…")} ariaLabel={t("Set a field on the selected records")}>

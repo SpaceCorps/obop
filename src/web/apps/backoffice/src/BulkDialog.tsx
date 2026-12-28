@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog, fmt, t } from "@obop/ui";
 import { approvalsHref } from "./approvals/route.ts";
 import type { Row } from "./api.ts";
@@ -26,7 +26,9 @@ type Props = {
   noun: (n: number) => string;
   onClose: () => void;
   /** At least one record changed or was proposed, so the page can refresh. */
-  onDone: () => void;
+  onDone: (results: Outcome[]) => void;
+  /** The person has confirmed already (the question of an action): run at once. */
+  confirmed?: boolean;
 };
 
 type Phase =
@@ -50,7 +52,9 @@ const SHOWN = 100;
  * batches with a progress bar and a Cancel button, and ends with the result per record.
  */
 export function BulkDialog(p: Props) {
-  const [phase, setPhase] = useState<Phase>({ at: "confirm" });
+  const [phase, setPhase] = useState<Phase>(
+    p.confirmed ? { at: "collect", done: 0, total: p.total } : { at: "confirm" },
+  );
   const stop = useRef(false);
   const [stopping, setStopping] = useState(false);
   const count = Math.min(p.total, BULK_CAP);
@@ -87,7 +91,8 @@ export function BulkDialog(p: Props) {
       cancelled: () => stop.current,
       onProgress: (done, total) => setPhase({ at: "apply", done, total }),
     });
-    if (out.results.some((r) => r.status === "done" || r.status === "approval")) p.onDone();
+    if (out.results.some((r) => r.status === "done" || r.status === "approval"))
+      p.onDone(out.results);
     setPhase({
       at: "done",
       results: out.results,
@@ -96,6 +101,15 @@ export function BulkDialog(p: Props) {
       untouched: items.length - out.results.length,
     });
   }
+
+  // Once, also where effects run twice (strict mode).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!p.confirmed || started.current) return;
+    started.current = true;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (phase.at === "confirm")
     return (
