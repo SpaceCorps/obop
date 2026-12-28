@@ -28,6 +28,15 @@ const state = (facets: Cond[], extra: Partial<ViewState> = {}): ViewState => ({
 });
 
 describe("search state to server query", () => {
+  it("a missing picture stays in the browser: the server has no key for a picture or a file", () => {
+    // The server answers `is_null` for every record here, so "No picture" would list them all.
+    const cond: Cond = { op: "empty", f: "image" };
+    const plan = toServer(state([cond]), [f("image", "image")]);
+    expect(plan.filter).toEqual([]);
+    expect(plan.rest).toEqual([cond]);
+    expect(onServer(plan, state([cond]))).toBe(false);
+  });
+
   it("converts what the server can express", () => {
     const plan = toServer(
       state([

@@ -78,6 +78,9 @@ function convert(c: Cond, f: FieldMeta | undefined): ServerFilter[] | null {
         { field: f.name, op: "lt", value: addMonth(c.v) },
       ];
     case "empty":
+      // The server has no key for a picture or a file, so its `is_null` matches every record: the
+      // browser filters these itself ("No picture", U140).
+      if (f.kind === "image" || f.kind === "file") return null;
       return [{ field: f.name, op: "is_null", value: true }];
     case "range": {
       const out: ServerFilter[] = [];
