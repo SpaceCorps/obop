@@ -3835,5 +3835,8 @@
   "Add document": "Lisää asiakirja",
   "Documents in this folder and below": "Tämän kansion ja sen alikansioiden asiakirjat",
   "Nothing in {folder} or its sub-folders yet": "Kansiossa {folder} ja sen alikansioissa ei ole vielä mitään",
-  "Sub-folders:": "Alikansiot:"
+  "Sub-folders:": "Alikansiot:",
+  "Same access as": "Samat oikeudet kuin",
+  "Choose a person": "Valitse henkilö",
+  "Copies what they can use, not administrator access. You can still change it.": "Kopioi sen, mitä henkilö voi käyttää, ilman ylläpitäjän oikeuksia. Voit vielä muuttaa valintoja."
 }

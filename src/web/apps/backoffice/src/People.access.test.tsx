@@ -591,6 +591,40 @@ describe("New person", () => {
     expect(notify).toHaveBeenCalledWith("Copied");
   });
 
+  it("starts from another person's access, without the administrator (U035)", async () => {
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    expect(dialog()!.className).toContain("size-lg");
+    const same = dialog()!.querySelector<HTMLSelectElement>("select")!;
+    expect(same.closest(".field")?.textContent).toContain("Same access as");
+    const choose = (name: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          same,
+          name,
+        );
+        same.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    await choose("root");
+    expect(dialog()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(
+      false,
+    );
+    await choose("dee@example.test");
+    expect(checked("CRM")).toEqual(["User"]);
+    await typeInto(dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!, "fay");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    expect((created()[0]!.body!.groups as string[]).sort()).toEqual([
+      "api.device_admin",
+      "crm.user",
+      "notes.user",
+      "sales.user",
+    ]);
+  });
+
   it("marks a username that does not fit at its field, offers one that does, and takes it (U034)", async () => {
     await mount();
     await press(

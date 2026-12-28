@@ -99,6 +99,23 @@
   min-block-size: 2.75rem;
   text-align: center;
 }
+/* Wider than a phone, one line per app: its name, then the choice, so many apps are seen at
+   once (U035). The notes and "More access" of an app take the full line under it. */
+@media (min-width: 40.01rem) {
+  .access-app {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: center;
+    column-gap: var(--space-4);
+    padding-block: var(--space-2);
+  }
+  .access-app > legend + * {
+    clear: none;
+  }
+  .access-app > legend + * ~ * {
+    grid-column: 1 / -1;
+  }
+}
 .access-app .hint {
   margin: 0;
 }

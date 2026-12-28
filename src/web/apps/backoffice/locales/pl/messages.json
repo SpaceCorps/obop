@@ -3835,5 +3835,8 @@
   "Add document": "Dodaj dokument",
   "Documents in this folder and below": "Dokumenty w tym folderze i podfolderach",
   "Nothing in {folder} or its sub-folders yet": "W {folder} ani w podfolderach nie ma jeszcze nic",
-  "Sub-folders:": "Podfoldery:"
+  "Sub-folders:": "Podfoldery:",
+  "Same access as": "Dostęp taki jak",
+  "Choose a person": "Wybierz osobę",
+  "Copies what they can use, not administrator access. You can still change it.": "Kopiuje to, z czego może korzystać ta osoba, bez uprawnień administratora. Możesz to jeszcze zmienić."
 }

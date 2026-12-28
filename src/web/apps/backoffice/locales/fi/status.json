@@ -3835,5 +3835,8 @@
   "Add document": "machine-drafted",
   "Documents in this folder and below": "machine-drafted",
   "Nothing in {folder} or its sub-folders yet": "machine-drafted",
-  "Sub-folders:": "machine-drafted"
+  "Sub-folders:": "machine-drafted",
+  "Same access as": "machine-drafted",
+  "Choose a person": "machine-drafted",
+  "Copies what they can use, not administrator access. You can still change it.": "machine-drafted"
 }

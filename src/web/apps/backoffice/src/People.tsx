@@ -8,6 +8,7 @@ import {
   Input,
   Menu,
   Notice,
+  Select,
   Table,
   t,
   twoFactorMessage,
@@ -114,11 +115,14 @@ function NewPersonDialog({
   onDone,
   failed,
   notify,
+  people,
 }: {
   token: string;
   data: AccessData;
   apps: App[];
   notify: Notify;
+  /** The people there are, to start from one's access. */
+  people: Person[];
   /** The usernames there are, in lower case. */
   taken: string[];
   onClose: () => void;
@@ -133,7 +137,15 @@ function NewPersonDialog({
   const { lang } = useI18n();
   const [password, setPassword] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  // Whose access the picked groups were copied from, until a choice changes them (U035).
+  const [sameAs, setSameAs] = useState("");
   const access = useAccess(data, apps, picked);
+  /** Start from what another person can use; the administrator's switch is left to be chosen. */
+  const copyFrom = (from: string) => {
+    setSameAs(from);
+    const theirs = people.find((p) => p.name === from)?.groups ?? [];
+    setPicked(theirs.filter((g) => g !== ADMIN && data.known.includes(g)));
+  };
   const [busy, setBusy] = useState(false);
   // Kept as how to word it, so a switch of the language words it again (D9).
   const [error, setError] = useWorded();
@@ -221,7 +233,7 @@ function NewPersonDialog({
   return (
     <Dialog
       title={t("New person")}
-      size="md"
+      size="lg"
       onClose={onClose}
       footer={
         <>
@@ -283,10 +295,30 @@ function NewPersonDialog({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {people.length > 0 && (
+          <Select
+            label={t("Same access as")}
+            hint={t("Copies what they can use, not administrator access. You can still change it.")}
+            value={sameAs}
+            onChange={(e) => copyFrom(e.target.value)}
+          >
+            <option value="">{t("Choose a person")}</option>
+            {people
+              .filter((p) => !p.disabled && !p.offboarded)
+              .map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+          </Select>
+        )}
         <AccessPicker
           access={access}
           value={picked}
-          onChange={setPicked}
+          onChange={(next) => {
+            setSameAs("");
+            setPicked(next);
+          }}
           apps={apps}
           loadFailed={data.failed}
           loading={data.loading}
@@ -340,7 +372,7 @@ function AccessDialog({
   return (
     <Dialog
       title={t("Access of {user}", { user: person.name })}
-      size="md"
+      size="lg"
       onClose={onClose}
       footer={
         <>
@@ -811,6 +843,7 @@ export function PeopleSection({
           data={data}
           apps={apps}
           taken={(people ?? []).map((p) => p.name.toLowerCase())}
+          people={people ?? []}
           failed={failed}
           onClose={() => setCreating(false)}
           onDone={() => {

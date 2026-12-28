@@ -3835,5 +3835,8 @@
   "Add document": "Lägg till dokument",
   "Documents in this folder and below": "Dokument i den här mappen och under den",
   "Nothing in {folder} or its sub-folders yet": "Inget i {folder} eller dess undermappar än",
-  "Sub-folders:": "Undermappar:"
+  "Sub-folders:": "Undermappar:",
+  "Same access as": "Samma åtkomst som",
+  "Choose a person": "Välj en person",
+  "Copies what they can use, not administrator access. You can still change it.": "Kopierar det personen kan använda, inte administratörsbehörigheten. Du kan fortfarande ändra det."
 }
