@@ -16,7 +16,10 @@ import { useData } from "./data.tsx";
 import { csvCell, download } from "./format.ts";
 import {
   MAX_BYTES,
+  importable,
   lookupColumns,
+  mapColumns,
+  matchColumns,
   overLimit,
   readSheet,
   resolveNames,
@@ -26,6 +29,7 @@ import {
   targetOf,
   titleReads,
   fromExport,
+  type Column,
   type Look,
   type Problem,
   type Target,
@@ -90,6 +94,14 @@ export function ImportDialog({
   const [fileName, setFileName] = useState("");
   const csv = useRef("");
   const key = useRef("");
+  /** The chosen file as read, and where each of its rows starts in it. */
+  const source = useRef("");
+  const lines = useRef<number[]>([]);
+  /** The currency each row of an amount was read in, where a column of the file named it. */
+  const codes = useRef(new Map<string, string[]>());
+  /** What each column of the file fills, and what the person chose for the ones we could not tell. */
+  const [plan, setPlan] = useState<Column[]>([]);
+  const [chosen, setChosen] = useState<Record<number, string>>({});
   /** The browser's own sentence for a row whose reference it could not look up, by row. */
   const problems = useRef(new Map<number, Problem>());
   const input = useRef<HTMLInputElement>(null);
@@ -129,18 +141,27 @@ export function ImportDialog({
   }
 
   /**
-   * The text to send for the person's file: the same string when no cell needs a lookup, else the
-   * file with each name found once replaced by its record's id, and the problems of the rest.
-   * `null`: with the ids in it, the file is over the server's limit.
+   * The text to send for the person's file: the same string when no column or cell needs a change,
+   * else the file with its columns headed by field names, its values as the server takes them and
+   * each name found once replaced by its record's id; and the problems of the rest. `null`: with
+   * the ids in it, the file is over the server's limit.
    */
   async function prepare(
     file: string,
-  ): Promise<{ text: string; problems: Map<number, Problem> } | null> {
+    columnsChosen: Record<number, string>,
+  ): Promise<{ text: string; problems: Map<number, Problem>; columns: Column[] } | null> {
+    const original = readSheet(file, true);
+    const columns = original ? matchColumns(original, model, columnsChosen) : [];
+    lines.current = original?.records.map((r) => r.line) ?? [];
+    codes.current = new Map();
+    const mapped = original
+      ? mapColumns(file, original, model, columns, getCurrency(), codes.current)
+      : file;
     // An export of a list writes some values another way; read those back.
-    const raw = fromExport(file, model);
+    const raw = fromExport(mapped, model);
     const sheet = readSheet(raw);
     const wanted = lookupColumns(sheet, model);
-    if (!sheet || wanted.length === 0) return { text: raw, problems: new Map() };
+    if (!sheet || wanted.length === 0) return { text: raw, problems: new Map(), columns };
     setPhase({ at: "resolving" });
     const look: Look = {
       model: (n) => d.models.get(n)?.model,
@@ -177,7 +198,7 @@ export function ImportDialog({
     const out = resolveNames(raw, sheet, wanted, targets);
     // readSheet gave up on a text over the limit as read (the server's to refuse), so only the ids
     // can have made this one larger.
-    return overLimit(out.text) ? null : out;
+    return overLimit(out.text) ? null : { ...out, columns };
   }
 
   async function pick(file: File | undefined) {
@@ -189,6 +210,8 @@ export function ImportDialog({
     setPhase({ at: "choose" });
     csv.current = "";
     problems.current = new Map();
+    setPlan([]);
+    setChosen({});
     if (file.size > MAX_BYTES) {
       setPhase({
         at: "refused",
@@ -209,7 +232,23 @@ export function ImportDialog({
       });
       return;
     }
-    const ready = await prepare(raw);
+    source.current = raw;
+    await load(mine, {});
+  }
+
+  /** The person chose what a column fills (or to leave it out): check the file again. */
+  async function remap(column: number, field: string) {
+    const mine = ++turn.current;
+    const next = { ...chosen, [column]: field };
+    setChosen(next);
+    setPhase({ at: "choose" });
+    csv.current = "";
+    await load(mine, next);
+  }
+
+  /** Prepare the chosen file and check it; an answer for an earlier choice is dropped. */
+  async function load(mine: number, columnsChosen: Record<number, string>) {
+    const ready = await prepare(source.current, columnsChosen);
     if (mine !== turn.current) return;
     if (!ready) {
       setPhase({
@@ -217,6 +256,17 @@ export function ImportDialog({
         word: () =>
           t(
             "With the names looked up, the file is larger than 1 MiB. Split it into smaller files.",
+          ),
+      });
+      return;
+    }
+    setPlan(ready.columns);
+    if (ready.columns.length && !ready.columns.some((c) => c.as === "name" || c.as === "title")) {
+      setPhase({
+        at: "refused",
+        word: () =>
+          t(
+            "None of the columns of the file is one you can fill. Choose what they fill, or choose another file.",
           ),
       });
       return;
@@ -234,7 +284,8 @@ export function ImportDialog({
     const args = {
       model: inSentence(info ? modelTitle(info.model, info.module.id) : p.to.replace(/_/g, " ")),
       name: shortName(p.text),
-      column: p.header,
+      // The person's own words for the column.
+      column: plan.find((c) => c.field?.name === p.header && c.as === "title")?.header ?? p.header,
     };
     switch (p.kind) {
       case "none":
@@ -274,7 +325,7 @@ export function ImportDialog({
 
   const checked = phase.at === "checked" ? phase.report : null;
   // What the file's amounts come to, so a price typed in the wrong unit is seen before it is written.
-  const amounts = checked ? moneyRead(csv.current, model, getCurrency()) : [];
+  const amounts = checked ? moneyRead(csv.current, model, getCurrency(), codes.current) : [];
   const canImport = !!checked && (mode === "partial" ? (checked.valid ?? 0) > 0 : checked.ok);
   const busy = phase.at === "resolving" || phase.at === "checking" || phase.at === "importing";
   const report = phase.at === "done" ? phase.report : checked;
@@ -387,6 +438,13 @@ export function ImportDialog({
               )}
               {fileName && <span className="mono import-file">{fileName}</span>}
             </div>
+            <FileColumns
+              model={model}
+              plan={plan}
+              chosen={chosen}
+              busy={busy}
+              onChoose={(column, field) => void remap(column, field)}
+            />
             <Select
               label={t("If a row is wrong")}
               value={mode}
@@ -476,7 +534,7 @@ export function ImportDialog({
                             {e.row}
                           </td>
                           <td role="cell" data-label={t("Line")}>
-                            {e.line ?? ""}
+                            {lines.current[e.row - 1] ?? e.line ?? ""}
                           </td>
                           <td role="cell" className="cell-main">
                             <ProblemCell
@@ -499,6 +557,57 @@ export function ImportDialog({
         )}
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * The columns that are not headed by a field of the model: a choice of field for each one we could
+ * not tell, and a line naming those left out because a file cannot set them.
+ */
+function FileColumns(p: {
+  model: ModelMeta;
+  plan: Column[];
+  chosen: Record<number, string>;
+  busy: boolean;
+  onChoose: (column: number, field: string) => void;
+}) {
+  const system = p.plan.filter((c) => c.as === "system").map((c) => c.header);
+  const open = p.plan.flatMap((c, i) => (c.as === "unknown" || i in p.chosen ? [{ c, i }] : []));
+  const used = p.plan.flatMap((c) =>
+    (c.as === "name" || c.as === "title") && c.field ? [c.field.name] : [],
+  );
+  return (
+    <>
+      {system.length > 0 && (
+        <p className="hint">
+          {t("Left out, because a file cannot set them: {columns}", { columns: fmt.list(system) })}
+        </p>
+      )}
+      {open.length > 0 && (
+        <p className="hint">
+          {t("Choose what these columns of your file fill, or leave them out.")}
+        </p>
+      )}
+      {open.map(({ c, i }) => (
+        <Select
+          key={i}
+          label={c.header || t("Column {number}", { number: fmt.integer(i + 1) })}
+          value={c.as === "title" ? c.field!.name : ""}
+          disabled={p.busy}
+          onChange={(e) => p.onChoose(i, e.target.value)}
+        >
+          <option value="">{t("Leave this column out")}</option>
+          {p.model.fields
+            .filter((f) => importable(p.model, f))
+            .filter((f) => f.name === c.field?.name || !used.includes(f.name))
+            .map((f) => (
+              <option key={f.name} value={f.name}>
+                {fieldTitle(f)}
+              </option>
+            ))}
+        </Select>
+      ))}
+    </>
   );
 }
 
@@ -536,6 +645,7 @@ function moneyRead(
   text: string,
   model: ModelMeta,
   instance: string,
+  codes: Map<string, string[]>,
 ): { field: FieldMeta; read: string }[] {
   const sheet = readSheet(text);
   if (!sheet) return [];
@@ -546,9 +656,10 @@ function moneyRead(
     const at = field.kind === "money" ? sheet.headers.indexOf(field.name) : -1;
     if (at < 0) return [];
     const ranges = new Map<string, { min: number; max: number }>();
-    for (const r of sheet.records) {
+    for (const [row, r] of sheet.records.entries()) {
       const value = rustTrim(r.cells[at]?.value ?? "");
-      const named = own >= 0 ? rustTrim(r.cells[own]?.value ?? "") : "";
+      const named =
+        codes.get(field.name)?.[row] ?? (own >= 0 ? rustTrim(r.cells[own]?.value ?? "") : "");
       const currency = /^[A-Z]{3}$/.test(named) ? named : field.ui?.currency_from ? "" : instance;
       if (!currency || !/^-?\d+$/.test(value)) continue;
       const n = Number(value);

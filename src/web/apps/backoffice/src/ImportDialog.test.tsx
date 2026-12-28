@@ -502,6 +502,42 @@ describe("a file that is not UTF-8", () => {
   });
 });
 
+describe("a file as the list exports it (U107, U171)", () => {
+  const contact = model("contact", [
+    field("name", { required: true }),
+    field("email"),
+    field("list_id", { kind: "ref", to: "party" }),
+  ]);
+  const column = () =>
+    [...document.body.querySelectorAll<HTMLSelectElement>(".import-dialog select")].find((s) =>
+      [...s.options].some((o) => o.textContent === "Leave this column out"),
+    );
+
+  it("is read by its titles, and asks what an unknown column fills", async () => {
+    await mount(contact);
+    await choose("Name,E-Mail,List\r\nAnna,anna@example.com,Acme Example\r\n");
+    expect(bulk()[0]!.body.csv).toBe(`name,list_id\r\nAnna,${ACME}\r\n`);
+    const select = column()!;
+    expect(select.parentElement!.parentElement!.textContent).toContain("E-Mail");
+    await act(async () => {
+      select.value = "email";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (let i = 0; i < 40 && bulk().length < 2; i++) await settle();
+    expect(bulk()[1]!.body.csv).toBe(`name,email,list_id\r\nAnna,anna@example.com,${ACME}\r\n`);
+    expect(column()!.value).toBe("email");
+  });
+
+  it("says in the person's words which line and column a problem is in", async () => {
+    await mount(contact);
+    rowErrors = [{ row: 1, line: 2, error: "contact.list_id: there is no party Nobody" }];
+    await choose('Extra,Name,List\r\n"two\nlines",Anna,Nobody\r\n');
+    expect(bulk()[0]!.body.csv).toBe("name,list_id\r\nAnna,Nobody\r\n");
+    expect(problemCells()[0]).toContain("(column List)");
+    expect(document.body.querySelector('td[data-label="Line"]')!.textContent).toBe("2");
+  });
+});
+
 describe("amounts in a file", () => {
   beforeEach(async () => {
     await setInstanceDefaults({ currency: "EUR" });
@@ -519,6 +555,13 @@ describe("amounts in a file", () => {
     root = createRoot(container);
     await mount(product);
     expect(text()).toContain("2490 means €24.90.");
+  });
+
+  it("reads an amount in the currency its Currency column names", async () => {
+    await mount(product);
+    await choose("Name,List price,Currency\nDrill,2500,JPY\n", "prices.csv");
+    expect(bulk()[0]!.body.csv).toBe("name,list_price_minor\nDrill,2500\n");
+    expect(text()).toContain("List price: ¥2,500");
   });
 
   it("shows what each money column comes to after the check", async () => {
