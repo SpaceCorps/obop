@@ -47,4 +47,6 @@ registerRecordExtension(JOB, {
   actions: [SignOff, CompleteJob, PrintJob],
   panels: [JobReport],
   overrides: [`${JOB}.complete`, `${JOB}.sign`],
+  // A signature is the customer's own, one job at a time.
+  oneAtATime: [`${JOB}.sign`],
 });

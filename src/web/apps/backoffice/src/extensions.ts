@@ -68,6 +68,11 @@ export type RecordExtension = {
    */
   overrides?: string[];
   /**
+   * Those of `overrides` whose screen does more than the command (a signature of each customer, a
+   * warning, validating the stock moves): the ticked records of a list do not offer them.
+   */
+  oneAtATime?: string[];
+  /**
    * Asked before the form saves a change to a saved record: a sentence when the change needs a yes
    * first (Mileage: marking a trip private removes its route for good), else null. The form asks
    * it with Save and Keep editing; Keep editing saves nothing.
@@ -90,6 +95,7 @@ export function registerRecordExtension(model: string, ext: RecordExtension): vo
     panels: [...(had.panels ?? []), ...(ext.panels ?? [])],
     sections: [...(had.sections ?? []), ...(ext.sections ?? [])],
     overrides: [...(had.overrides ?? []), ...(ext.overrides ?? [])],
+    oneAtATime: [...(had.oneAtATime ?? []), ...(ext.oneAtATime ?? [])],
     confirmSave: [...(had.confirmSave ?? []), ...(ext.confirmSave ?? [])],
     noun: ext.noun ?? had.noun,
   };
@@ -104,6 +110,7 @@ const NONE: FilledExtension = {
   panels: [],
   sections: [],
   overrides: [],
+  oneAtATime: [],
   confirmSave: [],
 };
 

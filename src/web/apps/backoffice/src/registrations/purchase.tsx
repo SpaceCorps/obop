@@ -66,4 +66,6 @@ registerRecordExtension(ORDER, {
   actions: [ReceiveAction],
   panels: [Receipts, WhoConfirms],
   overrides: [`${ORDER}.receive`],
+  // Receiving asks what arrived, line by line.
+  oneAtATime: [`${ORDER}.receive`],
 });
