@@ -363,8 +363,19 @@ describe("the column that names a row behind a number", () => {
   });
 
   it("stays beside the number, the measure and the status, also in a narrow list", () => {
-    expect(names(fit(moves, 520).cols)).toEqual(["reference", "product_id", "quantity", "state"]);
-    expect(names(fit(orders, 520).cols)).toEqual(["number", "vendor_id", "total", "state"]);
+    expect(names(fit(moves, 640).cols)).toEqual(["reference", "product_id", "quantity", "state"]);
+    expect(names(fit(orders, 640).cols)).toEqual(["number", "vendor_id", "total", "state"]);
+  });
+
+  it("goes under the number where the status would be cut (a record beside the list)", () => {
+    // 544 px: what a record panel leaves of the list at a window 1280 wide.
+    for (const m of [moves, orders]) {
+      const { cols, widths } = fit(m, 544);
+      expect(names(cols)).toEqual([m.fields[0]!.name, m === moves ? "quantity" : "total", "state"]);
+      expect(widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(544);
+      // The number, which now carries the name under it, takes the spare room.
+      expect(widths[0]).toBeGreaterThan(160);
+    }
   });
 
   it("keeps the measured quantity, which the list itself does not add up (U137)", () => {
@@ -374,12 +385,13 @@ describe("the column that names a row behind a number", () => {
       moves.fields.map((x) => (x.name === "quantity" ? quantity : x)),
       { ui: { title: "{reference}", report: { measure: "quantity" } } },
     );
-    expect(names(fit(unsummed, 520).cols)).toEqual([
+    expect(names(fit(unsummed, 640).cols)).toEqual([
       "reference",
       "product_id",
       "quantity",
       "state",
     ]);
+    expect(names(fit(unsummed, 520).cols)).toEqual(["reference", "quantity", "state"]);
   });
 
   it("gets the larger share of the spare room", () => {

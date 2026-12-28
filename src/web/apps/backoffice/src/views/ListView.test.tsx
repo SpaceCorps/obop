@@ -691,6 +691,38 @@ describe("the second line of a row", () => {
     await mount({ rows: entries, total: 1 }, entry, mods);
     expect(container.querySelector(".rowsub")).toBeNull();
   });
+
+  it("says the name under the number where its column would push the status off", async () => {
+    const order: ModelMeta = {
+      ...model,
+      name: "order",
+      ui: { title: "{number}" },
+      fields: [
+        field("number", { sequence: true }),
+        field("customer_id", { kind: "ref", to: "party" }),
+        field("total_minor", { kind: "money" }),
+        field("state", { kind: "select", options: ["quotation", "confirmed"] }),
+      ],
+    };
+    const orderRows: Row[] = [
+      { id: "o1", number: "SO-1", customer_id: "p1", total_minor: 10, state: "quotation" },
+    ];
+    listWidth(544);
+    await mount({ rows: orderRows, total: 1 }, order, [
+      { id: "sales", name: "Sales", models: [order] },
+      modules[1]!,
+    ]);
+    const heads = [...container.querySelectorAll("thead th")];
+    expect(heads.map((th) => th.textContent!.replace(/[▲▼]/g, ""))).toEqual([
+      "",
+      "Number",
+      "Total",
+      "State",
+    ]);
+    const cell = container.querySelector("tbody td.titlecol")!;
+    expect(cell.querySelector(".rowtitle")!.textContent).toBe("SO-1");
+    expect(cell.querySelector(".rowsub")!.textContent).toBe("Baumann Bau");
+  });
 });
 
 describe("a draft without its number", () => {

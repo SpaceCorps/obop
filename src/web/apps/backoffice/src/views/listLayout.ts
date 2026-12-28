@@ -316,8 +316,9 @@ const TITLE_FLOOR = 160;
 /**
  * The columns that fit `width` pixels and their widths: the lowest-ranked go first (trimColumns),
  * until the rest fit or only the title, the kept columns (`keptColumns`), the warning date and the
- * status are left; the warning date goes too when the status would still be cut. What is left over
- * is shared out, so the widths fill `width` exactly (an infinite width shares nothing).
+ * status are left; then the name column (to the line under the first column) and the warning date
+ * go too, when the status would still be cut. What is left over is shared out, so the widths fill
+ * `width` exactly (an infinite width shares nothing).
  */
 export function fitColumns(
   ranked: readonly FieldMeta[],
@@ -346,6 +347,14 @@ export function fitColumns(
     }
   };
   squeeze();
+  // Still too wide: the name column goes, and the line under the first column says it (ListView),
+  // so the status is not cut at the edge (a record panel beside the list at 1280).
+  const under = !!name && cols.indexOf(name) > 0 && total() > width;
+  if (under) {
+    cols = cols.filter((f) => f !== name);
+    widths = widthsOf(cols);
+    squeeze();
+  }
   // A warning date that still pushes the status off the edge goes as well (U210).
   const date = keptDate(cols);
   if (date && date !== cols[0] && total() > width) {
@@ -354,13 +363,13 @@ export function fitColumns(
     squeeze();
   }
   const named = name ? cols.indexOf(name) : -1;
-  // Room left over: the column that names the row (`name`, else a first column of words) takes
-  // a third (at most 320 px more); the rest goes to the columns of words (names, subjects, refs)
-  // in proportion, else to every column, so a short number ("MO-0018") never gets the room a
-  // description needs.
+  // Room left over: the column that names the row (`name`, else a first column of words or with
+  // the name under it) takes a third (at most 320 px more); the rest goes to the columns of words
+  // (names, subjects, refs) in proportion, else to every column, so a short number ("MO-0018")
+  // never gets the room a description needs.
   const extra = Number.isFinite(width) ? Math.floor(width - total()) : 0;
   if (extra > 0 && widths.length) {
-    const title = named >= 0 ? named : wordy(cols[0]!) ? 0 : -1;
+    const title = named >= 0 ? named : under || wordy(cols[0]!) ? 0 : -1;
     const titleTakes = widths.length > 1 && title >= 0;
     // A name column shares the rest too, so that it is wider than the refs beside it.
     const takers = cols.map((f, i) => (i > 0 || title !== 0) && wordy(f));

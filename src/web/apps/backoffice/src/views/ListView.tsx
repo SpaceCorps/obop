@@ -154,18 +154,19 @@ export function ListView(p: ViewProps) {
   // until the rest fit, never the title, the first amount or the status. Columns the person picked
   // all stay; the table then scrolls sideways inside its box.
   const stateName = stateFieldOf(model)?.name;
-  const { cols, widths, noRoom } = useMemo(() => {
+  const { cols, widths, noRoom, named } = useMemo(() => {
     const ranked = chooseColumns(model, fields, 100_000, rows, custom);
+    const named = nameColumn(model, ranked);
     const fit = fitColumns(
       ranked,
       custom ? Infinity : width,
       fieldTitle,
       stateName,
       keptColumns(model, ranked),
-      nameColumn(model, ranked),
+      named,
     );
     // What there is no room for (U207); never a column the person chose, as those all stay.
-    return { ...fit, noRoom: ranked.filter((f) => !fit.cols.includes(f)) };
+    return { ...fit, named, noRoom: ranked.filter((f) => !fit.cols.includes(f)) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, fields, width, rows, custom, stateName, d.lang]);
   const mode = firstColumnMode(model, cols);
@@ -774,15 +775,17 @@ export function ListView(p: ViewProps) {
 
   /**
    * The muted second line of a table row: what a phone card says of the record, of the fields
-   * there is no room for and its name `first` does not say already (U230). Nothing where every
-   * column fits.
+   * there is no room for and its name `first` does not say already (U230). The column that names
+   * the row (`named`) comes first when it had no room. Nothing where every column fits.
    */
   function rowSub(row: Row, first: FieldMeta): ReactNode {
     if (!noRoom.length) return null;
     const said = mode === "title" ? rowName(row, first, cols).used : [];
-    const meta = cardMeta(roles, row).filter(
-      (f) => noRoom.some((x) => x.name === f.name) && !said.includes(f.name),
-    );
+    const unsaid = (f: FieldMeta) =>
+      noRoom.some((x) => x.name === f.name) && !said.includes(f.name);
+    const card = cardMeta(roles, row);
+    const lead = named && unsaid(named) && !isEmpty(row[named.name]) ? [named] : [];
+    const meta = [...lead, ...card.filter((f) => unsaid(f) && !lead.includes(f))];
     if (!meta.length) return null;
     const read = {
       text: (f: FieldMeta) => shortText(f, row),
