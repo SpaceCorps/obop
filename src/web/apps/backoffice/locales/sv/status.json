@@ -863,6 +863,7 @@
   "Cancel unfinished sales": "machine-drafted",
   "Cancelled": "machine-drafted",
   "Cancelled order": "machine-drafted",
+  "Cancelled quotation": "machine-drafted",
   "Cancelled: {count} {noun} were not touched.": "machine-drafted",
   "Cancelled: this is not a valid invoice.": "machine-drafted",
   "Cannot be undone": "machine-drafted",

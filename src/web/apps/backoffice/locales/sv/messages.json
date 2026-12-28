@@ -863,6 +863,7 @@
   "Cancel unfinished sales": "Annullera oavslutade försäljningar",
   "Cancelled": "Avbruten",
   "Cancelled order": "Annullerad order",
+  "Cancelled quotation": "Annullerad offert",
   "Cancelled: {count} {noun} were not touched.": "Avbruten: {count} {noun} påverkades inte.",
   "Cancelled: this is not a valid invoice.": "Makulerad: det här är ingen giltig faktura.",
   "Cannot be undone": "Går inte att ångra",

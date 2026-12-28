@@ -775,6 +775,7 @@
   "Cancel unfinished sales": "Cancel unfinished sales",
   "Cancelled": "Cancelled",
   "Cancelled order": "Cancelled order",
+  "Cancelled quotation": "Cancelled quotation",
   "Cancelled: {count} {noun} were not touched.": "Cancelled: {count} {noun} were not touched.",
   "Cancelled: this is not a valid invoice.": "Cancelled: this is not a valid invoice.",
   "Cancelled.": "Cancelled.",

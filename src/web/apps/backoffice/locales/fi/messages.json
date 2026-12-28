@@ -863,6 +863,7 @@
   "Cancel unfinished sales": "Peruuta keskeneräiset myynnit",
   "Cancelled": "Peruutettu",
   "Cancelled order": "Peruutettu tilaus",
+  "Cancelled quotation": "Peruutettu tarjous",
   "Cancelled: {count} {noun} were not touched.": "Peruutettu: {count} {noun} jäi koskematta.",
   "Cancelled: this is not a valid invoice.": "Peruutettu: tämä lasku ei ole voimassa.",
   "Cannot be undone": "Ei voi kumota",

@@ -863,6 +863,7 @@
   "Cancel unfinished sales": "Annuler les ventes non terminées",
   "Cancelled": "Annulé",
   "Cancelled order": "Commande annulée",
+  "Cancelled quotation": "Devis annulé",
   "Cancelled: {count} {noun} were not touched.": "Annulé : {count} {noun} n’ont pas été modifiés.",
   "Cancelled: this is not a valid invoice.": "Annulée : ce n’est pas une facture valide.",
   "Cannot be undone": "Irréversible",

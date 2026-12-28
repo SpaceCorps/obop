@@ -863,6 +863,7 @@
   "Cancel unfinished sales": "Offene Verkäufe stornieren",
   "Cancelled": "Abgebrochen",
   "Cancelled order": "Stornierter Auftrag",
+  "Cancelled quotation": "Storniertes Angebot",
   "Cancelled: {count} {noun} were not touched.": "Abgebrochen: {count} {noun} blieben unverändert.",
   "Cancelled: this is not a valid invoice.": "Storniert: Dies ist keine gültige Rechnung.",
   "Cannot be undone": "Kann nicht rückgängig gemacht werden",
