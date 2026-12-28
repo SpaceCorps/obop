@@ -442,6 +442,13 @@ export function App() {
     app?.module.models.find((m) => m.name === route.model) ??
     (app && app.id !== "customize" ? homeModel(app.module) : undefined);
   const Page = (model && modelPageOf(model.name)) ?? ModelPage;
+  // The address names a model this person has not got in the app: its home model shows, and says so.
+  const missedModel =
+    !!app &&
+    app.id !== "customize" &&
+    !!route.model &&
+    !isOverview(route) &&
+    !app.module.models.some((m) => m.name === route.model);
 
   // The tab of the browser says where the person is (U052): page, app and workspace, never the
   // text of a record. The sign-in page, the gates and the loading screen name the workspace only.
@@ -688,6 +695,7 @@ export function App() {
                   model={model}
                   route={{ ...route, model: model.name }}
                   go={go}
+                  missed={missedModel}
                 />
               ) : (
                 <Home

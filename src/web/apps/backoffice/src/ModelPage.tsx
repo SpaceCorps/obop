@@ -11,6 +11,7 @@ import { defaultFilter } from "./filters.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import { recordExtensionOf } from "./extensions.ts";
 import { download, isEmpty, visibleFields } from "./format.ts";
+import { MissedPage } from "./MissedPage.tsx";
 import { NeededFirst, neededFirst } from "./neededFirst.tsx";
 import type { CopySource } from "./linesCopy.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
@@ -129,6 +130,7 @@ export function ModelPage({
   after,
   noMatch,
   firstStep,
+  missed,
 }: Props) {
   const d = useData();
   const title = modelTitle(model, app.module.id);
@@ -720,6 +722,7 @@ export function ModelPage({
   return (
     <>
       <section className="main panel" aria-label={title}>
+        {missed && <MissedPage />}
         <ControlPanel
           appName={app.name}
           title={title}

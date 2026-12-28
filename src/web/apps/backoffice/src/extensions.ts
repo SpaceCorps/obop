@@ -140,6 +140,8 @@ export type ModelPageProps = {
   model: ModelMeta;
   route: Route;
   go: Go;
+  /** The address names a model the app does not have; this is its home model instead. */
+  missed?: boolean;
 };
 
 export const modelPages: Record<string, ComponentType<ModelPageProps>> = {};

@@ -37,13 +37,14 @@ const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
 /**
  * Whether a Drive is connected and this person may browse it, and whether this person could set
- * one up (an administrator of connectors, while none is connected); asked once per token.
+ * one up (an administrator of connectors, while none is connected); asked once per token. `known`
+ * is false until the answer (or a failure to get one) is in.
  */
 export function useDriveStatus(
   token: string,
   wanted: boolean,
-): { may: boolean; canSetUp: boolean } {
-  const [st, setSt] = useState({ may: false, canSetUp: false });
+): { may: boolean; canSetUp: boolean; known: boolean } {
+  const [st, setSt] = useState({ may: false, canSetUp: false, known: false });
   useEffect(() => {
     if (!wanted) return;
     let live = true;
@@ -55,9 +56,10 @@ export function useDriveStatus(
           setSt({
             may: v?.may_browse === true,
             canSetUp: v?.may_configure === true && v.connected !== true,
+            known: true,
           }),
       )
-      .catch(() => {});
+      .catch(() => live && setSt((s) => ({ ...s, known: true })));
     return () => {
       live = false;
     };

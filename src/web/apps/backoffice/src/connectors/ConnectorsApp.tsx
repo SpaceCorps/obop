@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "@obop/ui";
 import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
+import { MissedPage } from "../MissedPage.tsx";
 import { modelTitle } from "../labels.ts";
 import { ModelPage } from "../ModelPage.tsx";
 import { OutboundNotice } from "../outbound.tsx";
@@ -128,6 +129,8 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     !(adminOnly.includes(route.model) && !isAdmin)
       ? route.model
       : "overview";
+  // Said on the overview that stands in for such an address.
+  const missed = !!route.model && route.model !== section;
 
   // Going to another page of the app (the back button, the search) closes the dialogs.
   useEffect(() => {
@@ -161,6 +164,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     return (
       <>
         <Frame app={app} label={title(s)}>
+          {missed && <MissedPage />}
           {s === "overview" && (
             <Overview
               isAdmin={isAdmin}
