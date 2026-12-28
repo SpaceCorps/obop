@@ -869,9 +869,11 @@ export function ListView(p: ViewProps) {
     />
   );
 
+  // A phone says the count beside "All", so the actions get a line of their own (below "Done").
+  const selectedCount = <strong>{t("{count} selected", { count: fmt.integer(selCount) })}</strong>;
   const bulkbar = (
     <div className="bulkbar" role="toolbar" aria-label={t("Bulk actions")}>
-      <strong>{t("{count} selected", { count: fmt.integer(selCount) })}</strong>
+      {!phone && selectedCount}
       {offerAll && (
         <button className="linkbtn" onClick={() => setAllMatching(true)}>
           {t("Select all {total} matching", { total: fmt.integer(p.total) })}
@@ -1180,7 +1182,9 @@ export function ListView(p: ViewProps) {
           </label>
         )}
         {hasSelection
-          ? bulkbar
+          ? phone
+            ? selectedCount
+            : bulkbar
           : phone
             ? sortMenu
             : p.canUpdate && (
@@ -1212,6 +1216,7 @@ export function ListView(p: ViewProps) {
             {selecting ? t("Done") : t("Select")}
           </button>
         )}
+        {phone && hasSelection && bulkbar}
         {/* On a phone the page's ⋯ menu exports (ControlPanel onExport). */}
         {!hasSelection && !phone && exportButton}
         {!hasSelection && !phone && printButton}

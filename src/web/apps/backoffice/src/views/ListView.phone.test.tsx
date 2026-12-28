@@ -63,6 +63,63 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe("ticked records on a phone", () => {
+  it("say their number beside All and keep the actions on a line below Done", async () => {
+    const props: ViewProps = {
+      model: guest,
+      title: "Attendees",
+      fields: guest.fields,
+      rows,
+      state: emptyState(),
+      setState: () => {},
+      selectedId: "",
+      onOpen: () => {},
+      canCreate: true,
+      canUpdate: false,
+      update: async () => null,
+      create: async () => null,
+      moveState: async () => null,
+      total: 1,
+      fetchAll: async () => ({ rows, total: 1, truncated: false, cancelled: false }),
+      canDelete: true,
+      setDialog: () => {},
+      newWith: () => {},
+      drill: () => {},
+    };
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={modules}
+          apps={[]}
+          notify={() => {}}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <ListView {...props} />
+        </DataProvider>,
+      );
+    });
+    const button = (name: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>(".listbar button")].find(
+        (b) => b.textContent === name,
+      )!;
+    await act(async () => button("Select").click());
+    await act(async () =>
+      container.querySelector<HTMLInputElement>("tbody input[type=checkbox]")!.click(),
+    );
+    const bar = container.querySelector(".listbar")!;
+    const actions = bar.querySelector(".bulkbar")!;
+    expect(bar.querySelector(":scope > strong")!.textContent).toBe("1 selected");
+    expect(actions.querySelector("strong")).toBeNull();
+    expect(actions.querySelector("button[aria-label='Delete']")).not.toBeNull();
+    // Done comes before the actions, in the order they are read and tabbed to.
+    expect(button("Done").compareDocumentPosition(actions)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const styles = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8");
+    expect(styles("../list.css")).toMatch(/\.listview\.phone \.bulkbar\s*\{\s*flex-basis: 100%;/);
+  });
+});
+
 describe("New on a phone's list", () => {
   it("sits in the bar at the bottom, beside the pager", async () => {
     const made: unknown[] = [];

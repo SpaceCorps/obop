@@ -407,6 +407,14 @@ tr:hover .refgo,
   min-block-size: 3rem;
   padding: var(--space-2) var(--space-4);
 }
+/* The actions of the ticked records take a line of their own below "All" and "Done", and "Select
+   all" and its sentence a line of their own in it. */
+.listview.phone .bulkbar {
+  flex-basis: 100%;
+}
+.listview.phone .bulkbar > :is(.linkbtn, .hint) {
+  flex-basis: 100%;
+}
 .phone-all {
   display: inline-flex;
   align-items: center;
