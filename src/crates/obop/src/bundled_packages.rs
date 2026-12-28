@@ -403,6 +403,17 @@ impl Maker<'_> {
             let item = self.app.store.insert("accounting_move_line", line).unwrap();
             fields.insert("move_line_id".to_string(), Value::text(&item));
         }
+        // The store takes canonical text only (D72): a rule that reads a time (the last step of an
+        // event waits for its start) counts any other spelling as empty.
+        for f in self.meta[model]
+            .fields
+            .iter()
+            .filter(|f| f.kind == "datetime")
+        {
+            if let Some(Value::Text(t)) = fields.get_mut(f.name) {
+                *t = obop_values::datetime::canonical(t).unwrap();
+            }
+        }
         let id = self.app.store.insert(model, fields).unwrap();
         // An entry is posted only with an amount (accounting 0.3.1): one balanced line.
         if model == "accounting_move" {
