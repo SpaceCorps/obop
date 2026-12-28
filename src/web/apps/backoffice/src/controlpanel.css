@@ -40,6 +40,11 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+/* The line that opens the list of all columns; padding makes it a 44 px target. */
+.import-dialog summary {
+  padding-block: 0.7rem;
+  cursor: pointer;
+}
 .import-dialog .import-pick {
   display: flex;
   flex-wrap: wrap;

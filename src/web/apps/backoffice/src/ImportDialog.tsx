@@ -44,9 +44,6 @@ import { serverMessage } from "./serverMessage.ts";
    A reference column may hold the other record's name (D70 amendment, importNames.ts): the names
    are looked up once per chosen file, and the check and the import send the same text. */
 
-/** The most the server takes in one call (kept in step with bulk_create). */
-const MAX_ROWS = 1000;
-
 /** The text of a file without its byte order mark, or `null` when the bytes are not UTF-8. */
 function utf8(bytes: ArrayBuffer): string | null {
   try {
@@ -109,22 +106,13 @@ export function ImportDialog({
   const turn = useRef(0);
   /** What the dialog found: the report, or why the file cannot be imported. */
   const result = useRef<HTMLDivElement>(null);
-  const columns = model.fields
-    .filter((f) => !f.computed && !f.sequence && f.kind !== "image" && f.kind !== "file")
-    .map((f) => f.name);
-  /** Fields and their columns, as the "Fields you can fill" line lists them. */
-  const listed = (names: readonly string[], inBrackets = false) =>
-    names
-      .map((c) => {
-        const f = model.fields.find((x) => x.name === c);
-        // A no-break space, so a line never ends between a field's name and its column.
-        if (!f) return c;
-        // Inside a sentence's own brackets the column follows a colon, so brackets never nest.
-        return inBrackets ? `${fieldTitle(f)}:\u00a0${c}` : `${fieldTitle(f)}\u00a0(${c})`;
-      })
-      .join(", ");
-  const refs = columns.filter((c) => model.fields.some((f) => f.name === c && f.kind === "ref"));
-  const hasMoney = model.fields.some((f) => f.kind === "money" && columns.includes(f.name));
+  // Not what the system sets: the server refuses it (U123).
+  const columns = model.fields.filter((f) => importable(model, f));
+  const titles = columns.map(fieldTitle);
+  /** The template's first line: the titles, and the name where a second column has the same. */
+  const heads = columns.map((f, i) => (titles.indexOf(titles[i]!) === i ? titles[i]! : f.name));
+  const required = columns.filter((f) => f.required && f.default === undefined);
+  const refs = columns.filter((f) => f.kind === "ref");
 
   async function check(text: string, m: Mode) {
     const mine = ++turn.current;
@@ -329,6 +317,11 @@ export function ImportDialog({
   const canImport = !!checked && (mode === "partial" ? (checked.valid ?? 0) > 0 : checked.ok);
   const busy = phase.at === "resolving" || phase.at === "checking" || phase.at === "importing";
   const report = phase.at === "done" ? phase.report : checked;
+  // How numbers and times are written is said where a row breaks the rule, not up front.
+  const exact = model.fields.filter((f) => f.kind === "decimal" || f.kind === "datetime");
+  const broken = !!report?.errors?.some((e) =>
+    exact.some((f) => new RegExp(`\\b${model.name}\\.${f.name}\\b`).test(e.error)),
+  );
   const outcome = !!report || phase.at === "refused" || phase.at === "proposed";
 
   // What the dialog found is below the hints, out of sight on a phone: bring it into view. The
@@ -364,7 +357,9 @@ export function ImportDialog({
               onClick={() => void run()}
             >
               {checked && canImport
-                ? t("Import {count} rows", { count: fmt.integer(checked.valid ?? checked.total) })
+                ? t("{count, plural, one {Import # row} other {Import # rows}}", {
+                    count: checked.valid ?? checked.total,
+                  })
                 : t("Import")}
             </Button>
           </>
@@ -376,36 +371,35 @@ export function ImportDialog({
           <>
             <p className="hint">
               {t(
-                "The first line of the file names the fields. Number fields take whole numbers. Up to {rows} rows and 1 MiB, UTF-8, comma or semicolon.",
-                { rows: fmt.integer(MAX_ROWS) },
+                "Choose a CSV file, for example one you exported from a list or saved from a spreadsheet. The first line holds the column names.",
               )}
             </p>
-            {hasMoney && (
+            {model.name === "inventory_item" && (
               <p className="hint">
                 {t(
-                  "Amounts are written in the smallest unit of their currency, without a decimal point: {typed} means {amount}.",
-                  { typed: "2490", amount: fmt.money(2490) },
+                  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.",
                 )}
               </p>
             )}
-            {refs.length > 0 && (
+            {required.length > 0 && (
               <p className="hint">
-                {t(
-                  "A column that points to another record ({columns}) takes the name of that record, written as the lists show it. Capital letters and extra spaces do not matter. If two records have the same name, give one of them another name first.",
-                  { columns: listed(refs, true) },
-                )}
+                {t("Required: {fields}", { fields: fmt.list(required.map(fieldTitle)) })}
               </p>
             )}
-            {model.fields.some((f) => f.kind === "decimal" || f.kind === "datetime") && (
+            <details>
+              <summary>{t("All columns")}</summary>
               <p className="hint">
-                {t(
-                  "Decimal numbers are written with a point and no thousands separators (12.50), never with an exponent. A date and time ends with Z or an offset (2026-03-29T01:30:00Z or 2026-03-29T03:30:00+02:00). Too many decimals are refused unless the field rounds when importing.",
-                )}
+                {t("Fields you can fill: {fields}", { fields: fmt.list(titles) })}
               </p>
-            )}
-            <p className="hint">
-              {t("Fields you can fill: {fields}", { fields: listed(columns) })}
-            </p>
+              {refs.length > 0 && (
+                <p className="hint">
+                  {t(
+                    "A column that points to another record ({columns}) takes the name of that record, written as the lists show it. Capital letters and extra spaces do not matter. If two records have the same name, give one of them another name first.",
+                    { columns: fmt.list(refs.map(fieldTitle)) },
+                  )}
+                </p>
+              )}
+            </details>
             <div className="import-pick">
               <input
                 ref={input}
@@ -430,7 +424,7 @@ export function ImportDialog({
                   variant="ghost"
                   icon="download"
                   onClick={() =>
-                    download(`${model.name}-template.csv`, `${columns.map(csvCell).join(",")}\r\n`)
+                    download(`${model.name}-template.csv`, `${heads.map(csvCell).join(",")}\r\n`)
                   }
                 >
                   {t("Download a template")}
@@ -476,6 +470,13 @@ export function ImportDialog({
               <Notice tone="info" title={t("Proposed, not imported")}>
                 {t("A person with the right to create these records must approve it first.")}
               </Notice>
+            )}
+            {broken && (
+              <p className="hint">
+                {t(
+                  "Decimal numbers are written with a point and no thousands separators (12.50), never with an exponent. A date and time ends with Z or an offset (2026-03-29T01:30:00Z or 2026-03-29T03:30:00+02:00). Too many decimals are refused unless the field rounds when importing.",
+                )}
+              </p>
             )}
             {report && (
               <div className="stack">

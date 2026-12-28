@@ -55,7 +55,7 @@ test.describe("CSV import", () => {
     await page.getByRole("button", { name: "Import", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: /^Import .* from a CSV file$/ });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/Fields you can fill:.*title/)).toBeVisible();
+    await expect(dialog.getByText(/^Required: Title/)).toBeVisible();
     // The import button is not offered before a file has been checked.
     await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
 
