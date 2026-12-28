@@ -885,11 +885,10 @@ impl Site {
             let tr = self.shop_translations(ctx);
             h.push_str(&format!(
                 "<details class=\"more\"><summary>{}</summary><form method=\"get\" action=\"/cart\">\
-<input type=\"hidden\" name=\"items\" value=\"{}\">{}\
+<input type=\"hidden\" name=\"items\" value=\"{}\">{lang_hidden}{country_hidden}\
 <div class=\"field\"><label for=\"add\">{}</label><select id=\"add\" name=\"add\">",
                 esc(ctx.t("cart.more")),
                 esc(&items_string(&kept)),
-                format!("{lang_hidden}{country_hidden}"),
                 esc(ctx.t("cart.item")),
             ));
             for r in all.iter().filter(|r| availability(r) != Avail::OutOfStock) {

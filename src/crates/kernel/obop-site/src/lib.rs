@@ -71,6 +71,10 @@ struct Cached {
     tax_added: bool,
 }
 
+/// What a page is drawn with: the settings, the menu, the style sheet and whether a tax is added
+/// on top of the prices.
+type Refreshed = (Arc<Settings>, Vec<MenuItem>, Arc<(String, String)>, bool);
+
 /// What claiming an idempotency key came to.
 enum Claim {
     /// This request owns the key and must give it back if it places no order.
@@ -121,7 +125,7 @@ impl Site {
         &self.api
     }
 
-    fn refresh(&self) -> (Arc<Settings>, Vec<MenuItem>, Arc<(String, String)>, bool) {
+    fn refresh(&self) -> Refreshed {
         let mut g = self.cached.lock().unwrap();
         if let Some(c) = g.as_ref()
             && c.at.elapsed() < self.cfg.settings_ttl
