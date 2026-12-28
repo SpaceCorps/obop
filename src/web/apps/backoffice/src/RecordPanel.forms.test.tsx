@@ -492,8 +492,9 @@ it("marks personal data with a shield at the head of its section, and no sentenc
   ];
   await open(person, { id: "p1", email: "kim@example.com" });
   expect(says()).toEqual(["Contains personal data", "Contains personal data", ""]);
-  // A form of one unnamed group has it beside the title, not on a row of its own (D13).
-  expect(shield().closest(".rec-title")).toBeTruthy();
+  // A form of one unnamed group has it by the model's name in the header, not on a row of its
+  // own (D13).
+  expect(shield().closest(".rec-name")?.textContent).toBe("Invoice");
   expect(container.querySelector(".fields")!.textContent).not.toContain("masked");
 
   await open(

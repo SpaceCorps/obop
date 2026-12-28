@@ -60,7 +60,7 @@ export type RecordHeaderProps = {
   chips: string[];
   /** The record's picture field, when the model has one. */
   avatar?: FieldMeta;
-  /** The shield of personal data stands beside the title (a form of one unnamed group). */
+  /** The shield of personal data stands in the header (a form of one unnamed group). */
   personal?: boolean;
   /** The records opened before this one, from where the person came. */
   crumbs: Crumb[];
@@ -170,6 +170,16 @@ export function RecordHeader(p: RecordHeaderProps) {
       {creating ? t("New {model}", { model: noun }) : p.label}
     </h2>
   );
+  // The shield stands by the model's name, which is one line; a new record has none and takes it
+  // beside its title.
+  const marked = (el: ReactNode) => (
+    <div className="rec-name">
+      {el}
+      <span className="shield" title={t("Contains personal data")}>
+        <Icon name="shield" size={13} label={t("Contains personal data")} />
+      </span>
+    </div>
+  );
   const button = (a: Command, at: number) => {
     const no = why(a);
     const btn = (
@@ -248,17 +258,8 @@ export function RecordHeader(p: RecordHeaderProps) {
         )}
         {pic}
         <div className="rec-title">
-          {kicker}
-          {p.personal ? (
-            <div className="rec-name">
-              {name}
-              <span className="shield" title={t("Contains personal data")}>
-                <Icon name="shield" size={13} label={t("Contains personal data")} />
-              </span>
-            </div>
-          ) : (
-            name
-          )}
+          {p.personal && kicker ? marked(kicker) : kicker}
+          {p.personal && !kicker ? marked(name) : name}
           {siteUrl && (
             <a className="rec-site" href={siteUrl} target="_blank" rel="noopener">
               {t("View on site")}
