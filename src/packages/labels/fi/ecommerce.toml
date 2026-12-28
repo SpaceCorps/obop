@@ -366,7 +366,7 @@ description = "Rivin summa (valuutan pienimmässä yksikössä; syötetään, ei
 
 [labels.fi.model.ecommerce_listing.field.image]
 label = "Kuva"
-description = "Tuotteen pääkuva (PNG, JPEG, WebP tai GIF, enintään 5 MiB; kuva koodataan uudelleen ja sen metatiedot poistetaan, kun se ladataan palveluun)"
+description = "Tuotteen pääkuva; tuotteen kuva, ellei toista anneta (PNG, JPEG, WebP tai GIF, enintään 5 MiB; kuva koodataan uudelleen ja sen metatiedot poistetaan, kun se ladataan palveluun)"
 
 [labels.fi.model.ecommerce_listing.field.image_alt]
 label = "Kuvan kuvaus"

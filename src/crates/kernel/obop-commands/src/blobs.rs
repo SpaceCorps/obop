@@ -29,7 +29,7 @@
 use crate::engine::Actor;
 use crate::engine::Models as ModelsMap;
 use crate::engine::access::Gate;
-use crate::engine::unit::{Plain, Reads};
+use crate::engine::unit::{Plain, Reads, Unit};
 use crate::store::Store;
 use crate::{Dispatcher, Guard, Principal, PrincipalKind, Value, Verdict};
 use obop_media::{Limits, MediaError};
@@ -638,6 +638,37 @@ pub(crate) fn hold_created(store: &Store, def: &ModelDef, id: &str, rec: &Fields
                     .blobs
                     .attach_by(b, &owner_of(def, id, f.name, &name), caller)
             });
+        }
+    }
+}
+
+/// The records a unit is about to insert that hold a picture the server filled itself
+/// (`fill_from` on an image field). Ask before the commit, hold after it (`hold_filled`).
+pub(crate) fn filled_of(
+    unit: &Unit<'_>,
+    def_of: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+) -> Vec<(String, String, Fields)> {
+    unit.inserted_records(&|m| {
+        def_of(m).is_some_and(|d| {
+            blob_fields(&d)
+                .iter()
+                .any(|f| f.hints.as_ref().is_some_and(|h| h.fill_from.is_some()))
+        })
+    })
+}
+
+/// After the server's own paths created records that fill pictures (a bulk or upserted row, an
+/// action's effect, a module's `create_all`): hold what they point at, or the next `gc` would
+/// delete the file with the record it was copied from. The copy itself was read as the caller.
+pub(crate) fn hold_filled(
+    store: &Store,
+    def_of: &dyn Fn(&str) -> Option<Arc<ModelDef>>,
+    records: &[(String, String, Fields)],
+    caller: &str,
+) {
+    for (model, id, rec) in records {
+        if let Some(def) = def_of(model) {
+            hold_created(store, &def, id, rec, caller);
         }
     }
 }

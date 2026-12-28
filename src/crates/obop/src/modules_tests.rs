@@ -120,7 +120,9 @@ fn every_bundled_package_declares_its_metadata() {
         // The bundled packages keep `^0.2` (OR-35 h, OR-37 b), except a package that uses keys a
         // patch release added: the UI hints and guards (D95, D77) need `^0.2.2`, the field limits
         // (D90) `^0.2.1`, and an action assertion on `now()` (D88, 2026-12-23) `^0.2.5`.
-        let expected = if id == "events" || id == "appointments" {
+        // eCommerce fills a listing's picture from the product and names the record's `id` in its
+        // `public_url`, which the core of 0.2.5 added as well.
+        let expected = if id == "events" || id == "appointments" || id == "ecommerce" {
             "^0.2.5"
         } else if uses_hints_or_guards(m) {
             "^0.2.2"

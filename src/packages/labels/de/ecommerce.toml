@@ -366,7 +366,7 @@ description = "Positionssumme (kleinste Währungseinheit, erfasst, nicht berechn
 
 [labels.de.model.ecommerce_listing.field.image]
 label = "Bild"
-description = "Hauptbild des Produkts (PNG, JPEG, WebP oder GIF, bis 5 MiB; wird beim Hochladen neu kodiert und von Metadaten befreit)"
+description = "Hauptbild des Produkts; ohne Angabe das Bild des Produkts (PNG, JPEG, WebP oder GIF, bis 5 MiB; wird beim Hochladen neu kodiert und von Metadaten befreit)"
 
 [labels.de.model.ecommerce_listing.field.image_alt]
 label = "Bildbeschreibung"

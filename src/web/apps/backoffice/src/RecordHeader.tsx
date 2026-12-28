@@ -73,14 +73,17 @@ export type RecordHeaderProps = {
 };
 
 /**
- * Where the public site shows a record: `ui.public_url` filled from the row ("/blog/{slug}"), once
- * the record is published (its status reads "published", or it has no status); null otherwise.
+ * Where the public site shows a record: `ui.public_url` filled from the row ("/blog/{slug}",
+ * "/shop/{id}-{slug}"), once the record is published: its status reads "published", or its
+ * yes/no field `published` is on, or it has neither; null otherwise.
  */
-function publicUrlOf(model: ModelMeta, row: Row): string | null {
+export function publicUrlOf(model: ModelMeta, row: Row): string | null {
   const tpl = model.ui?.public_url;
   if (!tpl) return null;
   const state = model.fields.find((f) => f.name === "state" && f.kind === "select");
   if (state && row.state !== "published") return null;
+  const published = model.fields.find((f) => f.name === "published" && f.kind === "bool");
+  if (published && row.published !== true) return null;
   let ok = true;
   const path = tpl.replace(/\{(\w+)\}/g, (_, n: string) => {
     const v = row[n];

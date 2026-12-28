@@ -517,6 +517,21 @@ impl<'a> Unit<'a> {
         Ok(())
     }
 
+    /// The records this unit inserts, as they will be stored (one it deletes again is left out),
+    /// of the models `wanted` names.
+    pub fn inserted_records(&self, wanted: &dyn Fn(&str) -> bool) -> Vec<(String, String, Fields)> {
+        self.inserted
+            .iter()
+            .filter(|(model, _)| wanted(model))
+            .flat_map(|(model, ids)| {
+                ids.iter().filter_map(move |id| {
+                    let fields = self.overlay.get(&(model.clone(), id.clone()))?.clone()?;
+                    Some((model.clone(), id.clone(), fields))
+                })
+            })
+            .collect()
+    }
+
     /// Records inserted or merged so far (each once), in order.
     pub fn touched(&self) -> Vec<Key> {
         let mut seen = std::collections::HashSet::new();

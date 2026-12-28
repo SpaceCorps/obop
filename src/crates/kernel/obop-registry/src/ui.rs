@@ -734,6 +734,10 @@ fn copy_ok(dst: &FieldKind, src: &FieldKind) -> bool {
         (FieldKind::Decimal { scale: a, .. }, FieldKind::Decimal { scale: b, .. }) => b <= a,
         (FieldKind::Select(a), FieldKind::Select(b)) => b.iter().all(|o| a.contains(o)),
         (FieldKind::Ref(a), FieldKind::Ref(b)) => a == b,
+        // A picture is a blob id, and the copy is a second holder of the same file (the save guard
+        // lets a person write only a picture they can already read). A field with a smaller size
+        // limit does not take a picture from a larger one. A file stays refused.
+        (a @ FieldKind::Image(_), b @ FieldKind::Image(_)) => b.max_bytes() <= a.max_bytes(),
         (a, b) => a.name() == b.name() && !a.is_blob(),
     }
 }
@@ -1120,11 +1124,15 @@ fn check_model(g: &mut Gate<'_>, model: &ModelDef) {
                     Err(e) => g.bad(&at, format!("public_url: {e}")),
                     Ok(paths) => {
                         for p in paths {
-                            if p.via.is_some() || field(model, &p.field).is_none() {
+                            // `id` is the record's own id (not a declared field): a page
+                            // address such as /shop/<id>-<slug> names both.
+                            if p.via.is_some()
+                                || (p.field != "id" && field(model, &p.field).is_none())
+                            {
                                 g.bad(
                                     &at,
                                     format!(
-                                        "public_url: {{{}}} must be a field of {}",
+                                        "public_url: {{{}}} must be a field of {} or id",
                                         p.written(),
                                         model.name
                                     ),
@@ -1283,6 +1291,15 @@ fn check_field(
     }
     if h.readonly && f.required && h.default.is_none() && h.fill_from.is_none() {
         g.bad(fp, "a readonly field that is required needs a default or fill_from, or no create could set it".into());
+    }
+    // A readonly copy follows its source (D123) and the follow writes the new value only: a
+    // picture's file would not be held by the copy.
+    if h.readonly && h.fill_from.is_some() && f.kind.is_blob() {
+        g.bad(
+            fp,
+            "readonly: a copied picture cannot be readonly, a readonly copy follows its source"
+                .into(),
+        );
     }
     if h.readonly && set_by_system {
         g.bad(

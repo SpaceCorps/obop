@@ -366,7 +366,7 @@ description = "Radsumma (valutans minsta enhet; anges, räknas inte ut)"
 
 [labels.sv.model.ecommerce_listing.field.image]
 label = "Bild"
-description = "Produktens huvudbild (PNG, JPEG, WebP eller GIF, upp till 5 MiB; kodas om och metadata tas bort vid uppladdning)"
+description = "Produktens huvudbild; produktens bild om ingen anges (PNG, JPEG, WebP eller GIF, upp till 5 MiB; kodas om och metadata tas bort vid uppladdning)"
 
 [labels.sv.model.ecommerce_listing.field.image_alt]
 label = "Bildbeskrivning"

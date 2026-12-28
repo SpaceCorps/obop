@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::tests::*;
+use obop_commands::{BlobService, Principal, Surface, Vault};
+use obop_pkg::{Bundled, Marketplace};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -991,4 +993,135 @@ fn the_cart_keeps_the_code_box_apart_and_the_cart_button_at_the_right() {
         .and_then(|r| r.split('}').next())
         .unwrap();
     assert!(button.contains("margin-left:auto"), "{button}");
+}
+
+/// A new listing takes the picture of its product (U017), through `create` and through a bulk
+/// create, and holds it: the shop shows it, and goes on showing it when the product's picture is
+/// replaced and the store is cleaned up.
+#[test]
+fn a_new_listing_takes_the_picture_of_its_product_and_keeps_it() {
+    let s = shop();
+    let anna = Principal::user(
+        "anna",
+        &[
+            "product.user",
+            "product.manager",
+            "ecommerce.user",
+            "ecommerce.manager",
+        ],
+    );
+    let call = |command: &str, input: Value| -> Value {
+        s.d.call(Surface::Rest, &anna, &mut Vault::new(), command, &input)
+            .unwrap_or_else(|e| panic!("{command}: {e:?}"))
+            .value
+    };
+    let text_of = |v: &Value, k: &str| -> String {
+        let Value::Map(m) = v else { panic!("{v:?}") };
+        match m.get(k) {
+            Some(Value::Text(t)) => t.clone(),
+            other => panic!("{k}: {other:?}"),
+        }
+    };
+    let upload = |seed: u8| {
+        BlobService::new(&s.d, s.store.clone())
+            .upload(
+                &anna,
+                "product.image",
+                "image/png",
+                "bell.png",
+                &obop_media::fixtures::png(80, 80, seed),
+            )
+            .unwrap()
+            .id
+    };
+    let product = |name: &str, image: &str| {
+        let made = call(
+            "product.create",
+            Value::map([
+                ("name", Value::text(name)),
+                ("list_price_minor", Value::Int(1500)),
+                ("image", Value::text(image)),
+            ]),
+        );
+        text_of(&made, "id")
+    };
+    let (first, second) = (upload(11), upload(22));
+    let (bell, gong) = (product("Brass bell", &first), product("Brass gong", &second));
+
+    // One listing made by hand: it takes the picture without being given one.
+    let made = call(
+        "ecommerce_listing.create",
+        Value::map([
+            ("product_id", Value::text(&bell)),
+            ("slug", Value::text("brass-bell")),
+            ("published", Value::Bool(true)),
+        ]),
+    );
+    assert_eq!(text_of(&made, "image"), first);
+    let page = text(&get(&s, &format!("/shop/{}-brass-bell", text_of(&made, "id"))));
+    assert!(page.contains(&format!("/media/{first}")), "{page}");
+    assert_eq!(get(&s, &format!("/media/{first}.png")).status, 200);
+
+    // One made by a bulk create: the same, on the path that never ran the uploader's hold.
+    let bulk = call(
+        "ecommerce_listing.bulk_create",
+        Value::map([(
+            "rows",
+            Value::List(vec![Value::map([
+                ("product_id", Value::text(&gong)),
+                ("slug", Value::text("brass-gong")),
+                ("published", Value::Bool(true)),
+            ])]),
+        )]),
+    );
+    let Value::Map(answer) = &bulk else {
+        panic!("{bulk:?}")
+    };
+    let Value::List(ids) = &answer["ids"] else {
+        panic!("{bulk:?}")
+    };
+    let Value::Text(id) = &ids[0] else {
+        panic!("{bulk:?}")
+    };
+    let row = s
+        .store
+        .backend()
+        .get("ecommerce_listing", id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row["image"], json!(second));
+    assert_eq!(get(&s, &format!("/media/{second}.png")).status, 200);
+
+    // The products take other pictures and nothing holds the old ones but the listings.
+    let replacement = upload(33);
+    for p in [&bell, &gong] {
+        call(
+            "product.update",
+            Value::map([("id", Value::text(p)), ("image", Value::text(&replacement))]),
+        );
+    }
+    s.store.blobs().gc(0).unwrap();
+    for held in [&first, &second] {
+        assert_eq!(get(&s, &format!("/media/{held}.png")).status, 200, "{held}");
+    }
+}
+
+/// The address the back office offers for a published listing is the shop's own page of it (U018).
+#[test]
+fn the_listing_address_of_the_package_opens_the_product_page() {
+    let s = shop();
+    let l = listing(&s, "sencha-green-tea");
+    let module = obop_pkg::Manifest::parse(&Bundled.fetch("ecommerce").unwrap())
+        .unwrap()
+        .to_module()
+        .unwrap();
+    let url = module
+        .models
+        .iter()
+        .find(|m| m.name == "ecommerce_listing")
+        .and_then(|m| m.ui())
+        .and_then(|u| u.public_url.clone())
+        .expect("a listing has a page address");
+    let path = url.replace("{id}", &l.id).replace("{slug}", l.text("slug"));
+    assert_eq!(get(&s, &path).status, 200, "{path}");
 }

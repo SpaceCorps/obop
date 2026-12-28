@@ -366,7 +366,7 @@ description = "Wartość pozycji (w najmniejszych jednostkach waluty, wpisywana,
 
 [labels.pl.model.ecommerce_listing.field.image]
 label = "Zdjęcie"
-description = "Główne zdjęcie produktu (PNG, JPEG, WebP lub GIF, do 5 MiB; przy przesyłaniu jest kodowane ponownie, a metadane są usuwane)"
+description = "Główne zdjęcie produktu; gdy go nie podasz, zdjęcie produktu (PNG, JPEG, WebP lub GIF, do 5 MiB; przy przesyłaniu jest kodowane ponownie, a metadane są usuwane)"
 
 [labels.pl.model.ecommerce_listing.field.image_alt]
 label = "Opis zdjęcia"

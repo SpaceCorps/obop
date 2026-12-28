@@ -447,3 +447,53 @@ fn modules_check_passes_a_package_with_every_key() {
     let problems = crate::check_manifest(&package(), &[]);
     assert!(problems.is_empty(), "{problems:?}");
 }
+
+/// The `ui` fixture with a picture on the project (`source` are the lines of its kind) and a field
+/// of the task filled from it (`target` are the lines of its kind and hints).
+fn with_pictures(source: &str, target: &str) -> String {
+    let filled = format!(
+        "[[model.field]]\nname = \"picture\"\ndescription = \"d\"\nclass = \"none\"\n{target}\n\
+         fill_from = \"project_id.photo\"\n\n[[model]]\nname = \"ui_task_note\""
+    );
+    let task = TASK.replacen("[[model]]\nname = \"ui_task_note\"", &filled, 1);
+    format!(
+        "{HEAD}{PROJECT}\n[[model.field]]\nname = \"photo\"\ndescription = \"d\"\nclass = \"none\"\n{source}\n{task}{LABELS}"
+    )
+}
+
+/// `fill_from` copies a picture from a picture field (U017): a second holder of the same file. A
+/// file, a text and a picture that may be larger than the field takes are refused, and so is a
+/// readonly copy, which would follow its source without holding the new file.
+#[test]
+fn a_picture_is_filled_from_a_picture_only() {
+    const IMAGE: &str = "kind = \"image\"";
+    const FILE: &str = "kind = \"file\"";
+    const SMALL: &str = "kind = \"image\"\nmax_bytes = 4096";
+    assert_eq!(problem(&with_pictures(IMAGE, IMAGE)), None);
+    assert_eq!(problem(&with_pictures(SMALL, IMAGE)), None);
+    for (source, target) in [
+        (FILE, IMAGE),
+        (IMAGE, FILE),
+        (FILE, FILE),
+        ("kind = \"text\"", IMAGE),
+        (IMAGE, "kind = \"text\""),
+        (IMAGE, SMALL),
+    ] {
+        let p = problem(&with_pictures(source, target))
+            .unwrap_or_else(|| panic!("{source} -> {target} was accepted"));
+        assert!(p.contains("fill_from"), "{source} -> {target}: {p}");
+    }
+    let p = problem(&with_pictures(IMAGE, "kind = \"image\"\nreadonly = true")).unwrap_or_default();
+    assert!(p.contains("cannot be readonly"), "{p}");
+}
+
+/// A page address may name the record's own `id` beside its fields (U018); any other name that is
+/// no field is still refused.
+#[test]
+fn a_public_url_may_name_the_record_id() {
+    let text = package();
+    let with = |url: &str| text.replacen("public_url = \"/tasks/{title}\"", url, 1);
+    assert_eq!(problem(&with("public_url = \"/tasks/{id}-{title}\"")), None);
+    let p = problem(&with("public_url = \"/tasks/{id}-{nope}\"")).unwrap_or_default();
+    assert!(p.contains("must be a field of"), "{p}");
+}
