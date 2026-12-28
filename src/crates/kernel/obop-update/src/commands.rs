@@ -5,7 +5,7 @@
 //! they change what the whole instance runs, an agent can only propose them (the approval
 //! design of D18).
 
-use crate::updater::{Check, ReleaseView, Status, Updater};
+use crate::updater::{Check, ReleaseView, Status, Step, Updater};
 use obop_commands::{Dispatcher, Value};
 use obop_pkg::admin_module;
 use std::collections::BTreeMap;
@@ -63,6 +63,17 @@ fn release_value(r: &ReleaseView) -> Value {
     ])
 }
 
+fn step_value(s: &Step) -> Value {
+    Value::map([
+        ("id", t(s.id)),
+        ("text", t(&s.text)),
+        (
+            "commands",
+            Value::List(s.commands.iter().map(|c| t(c)).collect()),
+        ),
+    ])
+}
+
 pub fn check_value(c: &Check, s: &Status) -> Value {
     let Value::Map(mut m) = status_value(s) else {
         unreachable!()
@@ -90,7 +101,7 @@ pub fn check_value(c: &Check, s: &Status) -> Value {
     );
     m.insert(
         "instructions".into(),
-        Value::List(c.instructions.iter().map(|d| t(d)).collect()),
+        Value::List(c.instructions.iter().map(step_value).collect()),
     );
     m.insert(
         "backup_dir".into(),

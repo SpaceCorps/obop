@@ -3145,7 +3145,7 @@ pub fn admin_module() -> Module {
                     list("checked_at", "When the feed was read (Unix seconds)"),
                     list("releases", "Published releases, newest first, each with its notes, whether the installed modules fit it, and what blocks it (a list)"),
                     list("dropped", "Feed entries that were left out because they failed their integrity check (a list)"),
-                    list("instructions", "The commands to update by hand (a list)"),
+                    list("instructions", "The steps to update by hand (a list): each an id, an English text and its commands, one command each"),
                     list("backup_dir", "Where the backup before an update is written, if configured"),
                     list("state", "idle, requested, running, succeeded, failed or rolled_back"),
                     list("kind", "update or rollback"),

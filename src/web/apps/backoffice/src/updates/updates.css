@@ -109,6 +109,14 @@
   gap: var(--space-1);
   max-inline-size: 100%;
 }
+/* The commands of a step, one box each, under its words. */
+.upd-cmds {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-block-start: var(--space-1);
+}
 .upd-cmd code {
   overflow-wrap: anywhere;
   padding: 0.15rem 0.45rem;
@@ -183,6 +191,9 @@
   /* A command takes the whole line under its step, with the copy button in its corner, instead
      of a narrow column beside the button. It is at least as tall as the button, and its first
      line sits level with the icon. */
+  .upd-cmds {
+    align-items: stretch;
+  }
   .upd-cmd {
     position: relative;
     display: block;

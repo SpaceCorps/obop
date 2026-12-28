@@ -144,6 +144,21 @@ fn kinds(app: &App) -> Vec<String> {
         .collect()
 }
 
+/// A command of `instance_update` as an administrator, answered as JSON.
+fn call(app: &App, command: &str) -> serde_json::Value {
+    app.dispatcher
+        .call(
+            obop_commands::Surface::Cli,
+            &obop_commands::Principal::user("root", &["platform.admin"]),
+            &mut obop_commands::Vault::new(),
+            command,
+            &obop_commands::Value::from_json(&json!({})),
+        )
+        .unwrap()
+        .value
+        .to_json()
+}
+
 #[test]
 fn a_managed_instance_checks_backs_up_asks_the_control_plane_and_follows_the_result() {
     let p = plane();
@@ -371,16 +386,41 @@ fn a_self_hosted_instance_gets_instructions_not_a_button() {
         .publish_release(&v, &format!("ghcr.io/spacecorps/obop:{v}"), "n", "")
         .unwrap();
     assert_eq!(me2.mode(), Mode::SelfHosted);
-    let c = me2.check();
-    assert!(c.update_available);
-    let text = c.instructions.join("\n");
-    assert!(
-        text.contains(&format!("docker pull ghcr.io/spacecorps/obop:{v}")),
-        "{text}"
+    obop_update::register(&me.app.dispatcher, &me2);
+    let told = call(&me.app, "instance_update.check");
+    assert_eq!(told["update_available"], true, "{told}");
+    // Steps by id, and each command alone in its own line, never inside a sentence (U043).
+    let steps = told["instructions"].as_array().unwrap();
+    let ids: Vec<_> = steps
+        .iter()
+        .map(|s| s["id"].as_str().unwrap_or("?"))
+        .collect();
+    assert_eq!(
+        ids,
+        ["backup", "image", "restart", "migrate", "check", "back"],
+        "{told}"
     );
+    let commands: Vec<&str> = steps
+        .iter()
+        .flat_map(|s| s["commands"].as_array().unwrap())
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "obop backup --db \"$OBOP_DATABASE_URL\" --out ./backups",
+            format!("docker pull ghcr.io/spacecorps/obop:{v}").as_str(),
+            "obop migrate plan",
+            "obop migrate rehearse --from FILE --out RECEIPT",
+            "obop migrate run --backup FILE --rehearsal RECEIPT --disk-ok",
+            "obop update check",
+        ]
+    );
+    // With no newer version there is no image to name, and no placeholder in its place.
+    let none = me2.instructions(None);
     assert!(
-        text.contains("obop migrate plan") && text.contains("obop backup"),
-        "{text}"
+        !format!("{none:?}").contains("<version>") && !format!("{none:?}").contains("docker pull"),
+        "{none:?}"
     );
     let e = me2.start(&v, "root", true).unwrap_err();
     assert!(e.contains("not managed by a control plane"), "{e}");

@@ -120,8 +120,20 @@ pub struct Check {
     pub releases: Vec<ReleaseView>,
     pub dropped: Vec<String>,
     /// For a self-hosted instance (and as a manual route for a managed one): what to run.
-    pub instructions: Vec<String>,
+    pub instructions: Vec<Step>,
     pub backup_dir: Option<String>,
+}
+
+/// One step of updating by hand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Step {
+    /// Which step it is (`backup`, `image`, `restart`, `migrate`, `check` or `back`, the way
+    /// back), so that a screen can say it in its own language.
+    pub id: &'static str,
+    /// The step in English, as the command line prints it.
+    pub text: String,
+    /// What to run, one command each with nothing around it.
+    pub commands: Vec<String>,
 }
 
 /// The state of the last update request.
@@ -412,20 +424,64 @@ impl Updater {
         out.instructions = self.instructions(target.as_ref());
     }
 
-    /// The exact commands for updating by hand.
-    pub fn instructions(&self, target: Option<&Release>) -> Vec<String> {
-        let image = target
-            .map(|r| r.image.clone())
-            .filter(|i| !i.is_empty())
-            .or_else(|| target.map(|r| format!("ghcr.io/spacecorps/obop:{}", r.version)))
-            .unwrap_or_else(|| "ghcr.io/spacecorps/obop:<version>".into());
+    /// The steps for updating by hand. Without a newer version there is no image to fetch, so
+    /// that step has no command.
+    pub fn instructions(&self, target: Option<&Release>) -> Vec<Step> {
+        let image = target.map(|r| match r.image.as_str() {
+            "" => format!("ghcr.io/spacecorps/obop:{}", r.version),
+            i => i.to_string(),
+        });
+        let step = |id, text: String, commands: &[&str]| Step {
+            id,
+            text,
+            commands: commands.iter().map(|c| (*c).to_string()).collect(),
+        };
+        let fetch = match &image {
+            Some(i) => step(
+                "image",
+                "Fetch the new image:".into(),
+                &[&format!("docker pull {i}")],
+            ),
+            None => step(
+                "image",
+                "Fetch the image of the new version once one is published.".into(),
+                &[],
+            ),
+        };
         vec![
-            "1. Back up the database: obop backup --db \"$OBOP_DATABASE_URL\" --out ./backups".into(),
-            format!("2. Fetch the new image: docker pull {image}"),
-            format!("3. Restart the container (or process) on {image}, with the same environment and OBOP_AUTO_MIGRATE=1 (or run step 4 first)"),
-            "4. Apply the schema steps: obop migrate plan (stores the plan), obop migrate rehearse on a backup of this database, then obop migrate run --backup FILE --rehearsal RECEIPT --disk-ok; or start once with OBOP_AUTO_MIGRATE=1 (docs/DEPLOY.md)".into(),
-            "5. Check: obop update check (the running version should be the new one), and sign in".into(),
-            "To go back: restart on the previous image; if it refuses the database, restore step 1 with obop restore.".into(),
+            step(
+                "backup",
+                "Back up the database:".into(),
+                &["obop backup --db \"$OBOP_DATABASE_URL\" --out ./backups"],
+            ),
+            fetch,
+            step(
+                "restart",
+                format!(
+                    "Restart the container (or process) on {}, with the same environment and OBOP_AUTO_MIGRATE=1 (or run step 4 first).",
+                    image.as_deref().unwrap_or("the new image")
+                ),
+                &[],
+            ),
+            step(
+                "migrate",
+                "Apply the schema steps (FILE is the backup of step 1, RECEIPT the file the rehearsal writes), or start once with OBOP_AUTO_MIGRATE=1 instead (docs/DEPLOY.md):".into(),
+                &[
+                    "obop migrate plan",
+                    "obop migrate rehearse --from FILE --out RECEIPT",
+                    "obop migrate run --backup FILE --rehearsal RECEIPT --disk-ok",
+                ],
+            ),
+            step(
+                "check",
+                "Check that the running version is the new one, and sign in:".into(),
+                &["obop update check"],
+            ),
+            step(
+                "back",
+                "To go back: restart on the previous image; if it refuses the database, restore the backup of step 1 with obop restore.".into(),
+                &[],
+            ),
         ]
     }
 

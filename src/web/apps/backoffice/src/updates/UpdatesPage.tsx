@@ -15,7 +15,7 @@ import {
 import { call } from "../api.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { prettyReq } from "../modules/status.ts";
-import type { InstanceUpdate, ReleaseInfo } from "./types.ts";
+import type { InstanceUpdate, ReleaseInfo, UpdateStep } from "./types.ts";
 import { isBusy, stateLabel } from "./status.ts";
 
 function when(secs: number): string {
@@ -52,23 +52,75 @@ function CopyLine({ text }: { text: string }) {
   );
 }
 
-/** A step of the by-hand instructions: the leading "1. " is the list's numbering. */
-function stripNumber(line: string): string {
-  return line.replace(/^\d+\.\s+/, "");
+/** A step of the update by hand in the person's language, by its id. */
+export function stepWords(s: UpdateStep): { text: string; note?: string } {
+  const setting = "OBOP_AUTO_MIGRATE=1";
+  switch (s.id) {
+    case "backup":
+      return { text: t("Back up the database.") };
+    case "image":
+      return {
+        text: s.commands.length
+          ? t("Fetch the new image.")
+          : t("Fetch the image of the new version once one is published."),
+      };
+    case "restart":
+      return {
+        text: t(
+          "Restart the container (or process) on the new image, with the same environment and {setting}, or run step 4 first.",
+          { setting },
+        ),
+      };
+    case "migrate":
+      return {
+        text: t("Apply the schema steps."),
+        note: t(
+          "FILE is the backup of step 1, RECEIPT the file the rehearsal writes. Or start once with {setting} instead.",
+          { setting },
+        ),
+      };
+    case "check":
+      return { text: t("Check that the running version is the new one, and sign in.") };
+    case "back":
+      return {
+        text: t(
+          "To go back, restart on the previous image. If it refuses the database, restore the backup of step 1 with {command}.",
+          { command: "obop restore" },
+        ),
+      };
+    default:
+      return { text: s.text };
+  }
 }
 
-/** Commands inside an instruction line are shown as code with their own copy button. */
-function Instruction({ line }: { line: string }) {
-  const text = stripNumber(line);
-  const at = text.indexOf(": ");
-  if (at > 0 && /^(obop|docker|sudo|pg_dump)\b/.test(text.slice(at + 2))) {
-    return (
-      <>
-        {text.slice(0, at + 1)} <CopyLine text={text.slice(at + 2)} />
-      </>
-    );
-  }
-  return <>{text}</>;
+/** The steps, numbered, with each command in a box of its own to copy; the way back below. */
+export function HandSteps({ steps }: { steps: UpdateStep[] }) {
+  const back = steps.find((s) => s.id === "back");
+  return (
+    <>
+      <ol className="upd-steps">
+        {steps
+          .filter((s) => s.id !== "back")
+          .map((s) => {
+            const words = stepWords(s);
+            return (
+              <li key={s.id}>
+                {words.text}
+                {s.commands.length > 0 && (
+                  <span className="upd-cmds">
+                    {s.commands.map((c) => (
+                      <CopyLine key={c} text={c} />
+                    ))}
+                  </span>
+                )}
+                {words.note && <span className="hint block">{words.note}</span>}
+              </li>
+            );
+          })}
+      </ol>
+      {back && <p className="hint">{stepWords(back).text}</p>}
+    </>
+  );
 }
 
 function Progress({ u, onRollback }: { u: InstanceUpdate; onRollback: () => void }) {
@@ -505,14 +557,7 @@ export function UpdatesPage({
         <h3 id="upd-hand-h" className="overline">
           {managed ? t("Prefer to update by hand?") : t("Update by hand")}
         </h3>
-        <ol className="upd-steps">
-          {u.instructions.slice(0, 5).map((l) => (
-            <li key={l}>
-              <Instruction line={l} />
-            </li>
-          ))}
-        </ol>
-        <p className="hint">{u.instructions[5] ?? ""}</p>
+        <HandSteps steps={u.instructions} />
         <p className="hint">
           {t("The same check is available as {command}.", { command: "obop update check" })}
         </p>

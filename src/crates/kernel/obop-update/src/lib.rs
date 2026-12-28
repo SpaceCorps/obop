@@ -8,4 +8,4 @@ pub mod updater;
 
 pub use commands::register;
 pub use release::{DEFAULT_FEED, Feed, Release, fetch_feed, parse_feed};
-pub use updater::{BackupFn, Check, Config, Mode, ReleaseView, Status, Updater};
+pub use updater::{BackupFn, Check, Config, Mode, ReleaseView, Status, Step, Updater};
