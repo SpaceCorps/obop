@@ -8,7 +8,7 @@ plural = "Facturas de cliente"
 description = "Una factura de cliente; una factura contabilizada no puede volver a borrador ni anularse con ninguna acción"
 
 [labels.es.model.invoice.guard]
-message = "Una factura contabilizada no se puede modificar."
+message = "Una factura contabilizada o anulada no se puede modificar."
 
 [labels.es.model.invoice.field.sale_order_id]
 label = "Pedido de venta"

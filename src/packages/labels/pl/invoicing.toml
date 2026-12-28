@@ -8,7 +8,7 @@ plural = "Faktury sprzedaży"
 description = "Faktura sprzedaży dla klienta; żadna akcja nie cofa wystawionej faktury do wersji roboczej ani jej nie anuluje"
 
 [labels.pl.model.invoice.guard]
-message = "Wystawionej faktury nie można zmienić."
+message = "Wystawionej lub anulowanej faktury nie można zmienić."
 
 [labels.pl.model.invoice.field.sale_order_id]
 label = "Zamówienie sprzedaży"

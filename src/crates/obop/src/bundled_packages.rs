@@ -1489,3 +1489,50 @@ fn draft_journal_entries_are_told_apart_by_their_reference() {
     let at = |name: &str| ui.list.iter().position(|f| f == name).unwrap();
     assert!(at("reference") < at("partner_id"), "{:?}", ui.list);
 }
+
+/// A cancelled invoice is final too, and the guard's sentence says so in every language (U064).
+#[test]
+fn the_invoice_guard_says_that_a_cancelled_invoice_is_final_too() {
+    let app = App::new();
+    let (module, invoice) = app
+        .modules
+        .iter()
+        .find_map(|m| {
+            m.models
+                .iter()
+                .find(|d| d.name == "invoice")
+                .map(|d| (m, d))
+        })
+        .unwrap();
+    let guard = invoice.ext.guard.as_ref().unwrap();
+    assert_eq!(
+        guard.message,
+        Some("A posted or cancelled invoice cannot be changed.")
+    );
+    for (lang, text) in [
+        (
+            "de",
+            "Eine gebuchte oder verworfene Rechnung kann nicht geändert werden.",
+        ),
+        (
+            "fr",
+            "Une facture validée ou annulée ne peut pas être modifiée.",
+        ),
+        (
+            "pl",
+            "Wystawionej lub anulowanej faktury nie można zmienić.",
+        ),
+        ("fi", "Kirjattua tai peruutettua laskua ei voi muuttaa."),
+        ("sv", "En utfärdad eller makulerad faktura kan inte ändras."),
+        (
+            "es",
+            "Una factura contabilizada o anulada no se puede modificar.",
+        ),
+    ] {
+        assert_eq!(
+            module.translations.guard_message("invoice", lang),
+            Some(text),
+            "{lang}"
+        );
+    }
+}

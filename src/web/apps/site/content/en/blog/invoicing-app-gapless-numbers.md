@@ -56,7 +56,7 @@ The mechanics are the subject of other posts. [How agents propose and people app
 
 ## What happens after posting?
 
-A posted invoice and its lines are frozen. The module installs a guard: while the state is `posted` or `cancelled`, an update to the invoice is refused with "A posted invoice cannot be changed", the lines cannot be changed either, and `delete` fails with the code `immutable_record`. No action leaves `posted`, so there is no way back to draft. The module tests check each of these.
+A posted invoice and its lines are frozen. The module installs a guard: while the state is `posted` or `cancelled`, an update to the invoice is refused (the back office says "A posted or cancelled invoice cannot be changed."), the lines cannot be changed either, and `delete` fails with the code `immutable_record`. No action leaves `posted`, so there is no way back to draft. The module tests check each of these.
 
 There are limits. Because a posted invoice cannot be reopened and the app has no credit note, a mistake cannot be corrected inside the app today. The finance specification, [docs/spec/finance.md](https://github.com/SpaceCorps/obop/blob/main/docs/spec/finance.md), describes credit notes, payment registration, a ledger and e-invoice output as work to come, and marks much of it Proposed or for a later wave, so do not read that document as a list of built features. The guide also warns that a gapless series can still have a hole if somebody edits the database by hand, and that existing records are numbered only by `obop sequences backfill`.
 

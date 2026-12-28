@@ -8,7 +8,7 @@ plural = "Myyntilaskut"
 description = "Asiakkaalle osoitettu lasku; mikään toiminto ei palauta kirjattua laskua luonnokseksi eikä peruuta sitä"
 
 [labels.fi.model.invoice.guard]
-message = "Kirjattua laskua ei voi muuttaa."
+message = "Kirjattua tai peruutettua laskua ei voi muuttaa."
 
 [labels.fi.model.invoice.field.sale_order_id]
 label = "Myyntitilaus"
