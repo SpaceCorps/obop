@@ -653,7 +653,7 @@ describe("amounts in a file", () => {
   });
 });
 
-it("names the model in sentence case in its title (U168)", async () => {
+it("names the records in the plural and in sentence case in its title (U168)", async () => {
   await mount(lead, "Manufacturing order");
-  expect(text()).toContain("Import manufacturing order from a CSV file");
+  expect(text()).toContain("Import manufacturing orders from a CSV file");
 });

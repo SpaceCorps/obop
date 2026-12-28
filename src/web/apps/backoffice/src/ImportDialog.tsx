@@ -35,6 +35,7 @@ import {
   type Target,
 } from "./importNames.ts";
 import { fieldTitle, modelTitle } from "./labels.ts";
+import { pluralTitle } from "./plural.ts";
 import { serverMessage } from "./serverMessage.ts";
 
 /* D70: import records of a model from a CSV file through bulk_create. The file is read in the
@@ -81,7 +82,7 @@ export function ImportDialog({
   onClose,
 }: {
   model: ModelMeta;
-  /** The model's name for people ("Contacts"). */
+  /** The model's name for people ("Contact"); the dialog names many of them. */
   title: string;
   onClose: () => void;
 }) {
@@ -363,7 +364,9 @@ export function ImportDialog({
 
   return (
     <Dialog
-      title={t("Import {model} from a CSV file", { model: inSentence(title) })}
+      title={t("Import {model} from a CSV file", {
+        model: inSentence(pluralTitle(model, title)),
+      })}
       size="lg"
       onClose={busy ? () => {} : onClose}
       footer={
