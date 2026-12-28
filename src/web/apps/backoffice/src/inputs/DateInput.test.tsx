@@ -62,3 +62,13 @@ describe("the time box of a date and time's calendar", () => {
     expect(onChange).toHaveBeenLastCalledWith("2026-11-20 14:30");
   });
 });
+
+describe("an empty date and time (P10)", () => {
+  it("shows the pattern, not a time that looks typed", async () => {
+    await act(async () =>
+      root.render(<DatetimeInput field={field} value="" onChange={() => {}} common={{}} />),
+    );
+    const box = container.querySelector<HTMLInputElement>("input")!;
+    expect(box.placeholder).toMatch(/^[A-Z./-]+ hh:mm$/);
+  });
+});
