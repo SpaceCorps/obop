@@ -574,7 +574,7 @@ describe("New person", () => {
 
   it("shows a temporary password with Copy and Done at its foot, and says when copied (U056)", async () => {
     server.temp = "abcde-fghij-kmnpq-rstuv";
-    const writeText = vi.fn(async (_: string) => {});
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     await mount();
     await press(
