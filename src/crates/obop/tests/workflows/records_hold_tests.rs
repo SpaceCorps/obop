@@ -523,6 +523,112 @@ fn approved_leave_stays_as_approved_until_a_manager_cancels_it() {
     );
 }
 
+/// One person's days are asked for and approved once (D127).
+#[test]
+fn days_that_are_asked_for_or_approved_are_not_asked_for_again() {
+    let app = app_with(&["hr"]);
+    let hanna = user("hanna", &["hr.user", "hr.manager"]);
+    let ann = user("ann", &["hr.user"]);
+    let me = json!({"name": "Ann", "user": "ann"});
+    let emp = create(&app, &hanna, "hr_employee", me);
+    let draft = |from: &str, to: &str| {
+        let input = json!({"employee_id": emp, "start_on": from, "end_on": to, "days": 4});
+        create(&app, &ann, "hr_leave_request", input)
+    };
+    let overlaps = |rec: &str| {
+        let it = json!({ "id": rec });
+        let m = refused(&app, &ann, "hr_leave_request.request", it, "overlap");
+        // It says nothing of the other request: no dates, names or ids.
+        for secret in ["2026", &emp, rec, "Ann"] {
+            assert!(!m.contains(secret), "{m}");
+        }
+    };
+    let first = draft("2026-12-21", "2026-12-24");
+    let same = draft("2026-12-21", "2026-12-24");
+    act(&app, &ann, "hr_leave_request.request", &first);
+    overlaps(&same);
+    let by_update = json!({"id": same, "state": "requested"});
+    refused(&app, &ann, "hr_leave_request.update", by_update, "overlap");
+    // One day in common is enough; the next day is free.
+    overlaps(&draft("2026-12-24", "2026-12-31"));
+    let next = draft("2026-12-25", "2026-12-31");
+    act(&app, &ann, "hr_leave_request.request", &next);
+    // Approved days are held; cancelled, withdrawn and refused requests hold none.
+    act(&app, &hanna, "hr_leave_request.approve", &first);
+    overlaps(&same);
+    act(&app, &hanna, "hr_leave_request.cancel", &first);
+    act(&app, &ann, "hr_leave_request.request", &same);
+    act(&app, &ann, "hr_leave_request.withdraw", &same);
+    let again = draft("2026-12-21", "2026-12-24");
+    act(&app, &ann, "hr_leave_request.request", &again);
+    act(&app, &hanna, "hr_leave_request.refuse", &again);
+    act(&app, &ann, "hr_leave_request.request", &same);
+    let _s = obop_commands::locale::scope(Some("de"));
+    let day = json!({ "id": draft("2026-12-21", "2026-12-21") });
+    refused(
+        &app,
+        &ann,
+        "hr_leave_request.request",
+        day,
+        "\u{fc}berschneiden",
+    );
+}
+
+/// Asking compares only with what the caller sees, so it tells nobody of leave they may not see;
+/// approving compares with every request, also for an agent's plan, which is kept.
+#[test]
+fn approving_leave_compares_with_every_request_of_the_employee() {
+    let app = app_with(&["hr"]);
+    let hanna = user("hanna", &["hr.user", "hr.manager"]);
+    let (carl, dana) = (user("carl", &["hr.user"]), user("dana", &["hr.user"]));
+    // An employee without an account: each filer sees only the requests they filed.
+    let bo = create(&app, &hanna, "hr_employee", json!({"name": "Bo"}));
+    let filed = |p: &Principal| {
+        let input =
+            json!({"employee_id": bo, "start_on": "2026-12-21", "end_on": "2026-12-24", "days": 4});
+        create(&app, p, "hr_leave_request", input)
+    };
+    let (first, second, unsent) = (filed(&carl), filed(&dana), filed(&carl));
+    act(&app, &carl, "hr_leave_request.request", &first);
+    act(&app, &dana, "hr_leave_request.request", &second);
+    // A request she cannot see is answered as one that is not there, not as overlapping hers.
+    let it = json!({ "id": unsent });
+    let m = run(&app, &dana, "hr_leave_request.request", it).unwrap_err();
+    assert!(!m.contains("overlap"), "{m}");
+    let it = json!({ "id": second });
+    refused(
+        &app,
+        &hanna,
+        "hr_leave_request.approve",
+        it.clone(),
+        "overlap",
+    );
+
+    let groups = ["hr.user", "hr.manager"];
+    let agent = Principal::agent("hanna/agent", &groups, &groups);
+    let call = app.dispatcher.call(
+        Surface::Mcp,
+        &agent,
+        &mut Vault::new(),
+        "hr_leave_request.approve",
+        &Value::from_json(&it),
+    );
+    let Err(CallError::ApprovalRequired { plan_id }) = call else {
+        panic!("{call:?}")
+    };
+    let no = app
+        .dispatcher
+        .approve(&hanna, &mut Vault::new(), &plan_id)
+        .unwrap_err();
+    assert!(format!("{no:?}").contains("overlap"), "{no:?}");
+    act(&app, &hanna, "hr_leave_request.refuse", &first);
+    app.dispatcher
+        .approve(&hanna, &mut Vault::new(), &plan_id)
+        .unwrap();
+    let now = get(&app, &hanna, "hr_leave_request", &second);
+    assert_eq!(now["state"], "approved");
+}
+
 #[test]
 fn a_confirmed_shift_is_reopened_before_it_changes_and_nothing_of_no_length_is_booked() {
     let app = app_with(&["hr", "planning", "appointments"]);

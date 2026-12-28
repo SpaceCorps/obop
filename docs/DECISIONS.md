@@ -2551,7 +2551,7 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 
 *8. The day of a new record is the company's.* Where the instance names a time zone (`OBOP_ZONE`), a new record, the sign-off and "my day" take the day in that zone. An instance left at UTC counts as having none, and the device's day is used.
 
-**Open.** Two requests for leave by one person can still overlap: a model rule may not read personal data (D88), and the dates of leave are personal data.
+**Open.** A model rule may not read personal data (D88), and the dates of leave are personal data, so the server checks overlapping leave itself: the crate `obop-leave` wraps `hr_leave_request.request` and `.approve` (also as an `update` of the state and as an approved plan). Both refuse days that another request of the same employee holds, one that is asked for or approved; a withdrawn, refused or cancelled request holds none. Asking compares only with the requests the caller can see, approving with every request, and the refusal says only that the days overlap. Still open: requests stored overlapping earlier stay as they are, and two employee records of one person are not compared.
 
 **Tests.** `crates/obop/tests/workflows/records_hold_tests.rs` (the refused and proposed `take_back` among them) and `crates/obop/tests/identity/mileage_tests.rs`; `companyDay.test.ts` and `apps/mileage/trips.test.ts` in the back office.
 
