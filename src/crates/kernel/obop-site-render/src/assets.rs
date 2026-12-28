@@ -274,6 +274,7 @@ function count(c){return c.reduce(function(n,x){return n+x[1]},0)}
 function paint(){var c=load(),n=count(c);document.querySelectorAll("[data-cart-count]").forEach(function(el){el.textContent=n?String(n):""});}
 function add(id,q){var c=load(),f=c.filter(function(x){return x[0]===id})[0];if(f){f[1]=Math.min(99,f[1]+q)}else if(c.length<MAX){c.push([id,Math.min(99,q)])}save(c);paint()}
 function qs(c){return c.map(function(x){return x[0]+"."+x[1]}).join("~")}
+function read(v){return v.split("~").map(function(p){var a=p.split(".");return[a[0],parseInt(a[1],10)||1]}).filter(function(x){return x[0]})}
 document.addEventListener("submit",function(e){
   var f=e.target;
   if(f.matches&&f.matches("form[data-add]")){
@@ -289,28 +290,85 @@ if(page.hasAttribute("data-cart-page")){
   var items=page.getAttribute("data-items")||"";
   var c=load();
   if(!items&&c.length){location.replace("/cart?items="+encodeURIComponent(qs(c))+(page.getAttribute("data-lang")||""));return}
-  if(items){
-    var parsed=items.split("~").map(function(p){var a=p.split(".");return[a[0],parseInt(a[1],10)||1]}).filter(function(x){return x[0]});
-    save(parsed);
-  }
+  if(items){save(read(items))}
   // Totals are computed on the server (discount, tax, delivery); when the delivery method or the
   // country changes the script asks for the new totals block and swaps it in.
   var form=document.querySelector("form[data-checkout]");
   if(form&&document.querySelector("[data-totals]")){
-    form.addEventListener("change",function(e){
-      var n=e.target&&e.target.name;
-      if(n!=="shipping_method_id"&&n!=="country")return;
-      var q=new URLSearchParams();
-      q.set("items",items);
+    var seq=0;
+    var picked=function(q){
       var s=form.querySelector("input[name=shipping_method_id]:checked");if(s)q.set("ship",s.value);
       var c=form.querySelector("[name=country]");if(c)q.set("country",c.value);
-      var d=form.querySelector("input[name=code]");if(d&&d.value)q.set("code",d.value);
+      return q;
+    };
+    var applied=function(q){var d=form.querySelector("input[name=code]");if(d&&d.value&&!q.has("code"))q.set("code",d.value);return q};
+    var ask=function(u){return fetch(u,{headers:{accept:"text/html"},credentials:"same-origin"}).then(function(r){return r.ok?r.text():null})};
+    var totals=function(){
+      var q=applied(picked(new URLSearchParams({items:items}))),n=seq;
       var l=form.querySelector("input[name=lang]");if(l&&l.value)q.set("lang",l.value);
       q.set("part","totals");
-      fetch("/cart?"+q.toString(),{headers:{accept:"text/html"},credentials:"same-origin"})
-        .then(function(r){return r.ok?r.text():null})
-        .then(function(h){var t=document.querySelector("[data-totals]");if(h&&t)t.outerHTML=h})
+      ask("/cart?"+q.toString())
+        .then(function(h){var t=document.querySelector("[data-totals]");if(h&&t&&n===seq)t.outerHTML=h})
         .catch(function(){});
+    };
+    form.addEventListener("change",function(e){
+      var n=e.target&&e.target.name;
+      if(n==="shipping_method_id"||n==="country")totals();
+    });
+    // The forms beside the checkout (quantities, the discount code, another product, "Remove")
+    // change the cart without leaving the page, so that what was typed into the checkout stays.
+    // The addresses asked for carry the cart and the choices, never what was typed.
+    var side=function(){return document.querySelector("section[aria-labelledby=lines]")};
+    var box=function(f){var r=f.querySelector("input[name=shipping_method_id]");return r&&r.closest("fieldset")};
+    var copy=function(x){return document.importNode(x,true)};
+    var swap=function(doc,list,next){
+      var old=side(),at=document.activeElement,had=old.contains(at),id=had?at.id:"",open=old.querySelector("details[open]");
+      old.innerHTML=list.innerHTML;
+      if(open){var m=old.querySelector("details");if(m)m.open=true}
+      if(had){var f=(id&&document.getElementById(id))||old.querySelector("a[href],input:not([type=hidden]),select,button");if(f)f.focus()}
+      var grid=old.parentNode,main=grid.parentNode,notes=":scope>.notice,:scope>.err-sum";
+      main.querySelectorAll(notes).forEach(function(x){x.remove()});
+      list.parentNode.parentNode.querySelectorAll(notes).forEach(function(x){main.insertBefore(copy(x),grid)});
+      ["csrf","idem","code"].forEach(function(n){var a=form.querySelector("input[name="+n+"]"),b=next.querySelector("input[name="+n+"]");if(a&&b)a.value=b.value});
+      var lines="input[type=hidden][name=id],input[type=hidden][name=qty]",was=form.querySelectorAll(lines),before=was[0]||null;
+      next.querySelectorAll(lines).forEach(function(x){form.insertBefore(copy(x),before)});
+      was.forEach(function(x){x.remove()});
+      var a=box(form),b=box(next),on=form.querySelector("input[name=shipping_method_id]:checked"),keep=on&&on.value;
+      if(b){
+        var nb=copy(b);
+        if(a)a.replaceWith(nb);else{var pay=form.querySelector("input[name=payment_method]");form.insertBefore(nb,pay?pay.closest("fieldset"):form.querySelector("[data-totals]"))}
+        nb.querySelectorAll("input[name=shipping_method_id]").forEach(function(x){if(x.value===keep)x.checked=true});
+      }else if(a){a.remove()}
+      var t=form.querySelector("[data-totals]"),u=next.querySelector("[data-totals]");if(t&&u)t.replaceWith(copy(u));
+      var go=form.querySelector("button[type=submit]"),no=next.querySelector("button[type=submit]");if(go&&no)go.disabled=no.disabled;
+    };
+    var update=function(q){
+      var url="/cart?"+q.toString(),n=++seq,sent=picked(new URLSearchParams()).toString();
+      ask(url).then(function(h){
+        if(n!==seq)return;
+        var doc=h&&new DOMParser().parseFromString(h,"text/html");
+        if(!doc||!doc.body.hasAttribute("data-cart-page")){location.assign(url);return}
+        var got=doc.body.getAttribute("data-items")||"";
+        var list=doc.querySelector("section[aria-labelledby=lines]"),next=doc.querySelector("form[data-checkout]");
+        // An emptied cart: forget it too, and show the server's page.
+        if(!list||!next){save(read(got));location.assign(url);return}
+        swap(doc,list,next);
+        items=got;page.setAttribute("data-items",got);save(read(got));paint();
+        history.replaceState(null,"","/cart?"+applied(picked(new URLSearchParams({items:got}))).toString()+(page.getAttribute("data-lang")||""));
+        if(picked(new URLSearchParams()).toString()!==sent)totals();
+      }).catch(function(){if(n===seq)location.assign(url)});
+    };
+    document.addEventListener("submit",function(e){
+      var f=e.target,s=side();
+      if(!s||!s.contains(f))return;
+      e.preventDefault();
+      update(applied(picked(new URLSearchParams(new FormData(f)))));
+    });
+    document.addEventListener("click",function(e){
+      var a=e.target&&e.target.closest&&e.target.closest(".qty a[href]"),s=side();
+      if(!a||!s||!s.contains(a)||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+      e.preventDefault();
+      update(applied(picked(new URL(a.href).searchParams)));
     });
   }
 }
