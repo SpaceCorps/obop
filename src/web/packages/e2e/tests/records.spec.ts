@@ -181,6 +181,51 @@ test.describe("records in a built-in module (CRM leads)", () => {
     expect((await api.run("root", "lead.get", { id: lead.id })).title).toBe(title);
   });
 
+  for (const full of [false, true])
+    test(`Back with unsaved edits leaves the history as it was (${full ? "full page" : "side panel"})`, async ({
+      page,
+      signIn,
+      api,
+      uid,
+    }) => {
+      const lead = await api.create("root", "lead", { title: uid("Lead in the history") });
+      await signIn("root", "/product/product?view=list");
+      const go = async (hash: string) => {
+        await page.evaluate((to) => (location.hash = to), hash);
+        await expect(page).toHaveURL((url) => url.hash === hash);
+      };
+      const list = "#/crm/lead?view=list";
+      const record = `${list}&id=${lead.id}${full ? "&full=1" : ""}`;
+      const title = page.locator("#f-lead-title");
+      const ask = page.getByRole("alertdialog");
+      const answer = async (name: string) => {
+        await ask.getByRole("button", { name }).click();
+        await expect(ask).toHaveCount(0);
+      };
+      await go(list);
+      await go(record);
+      await title.fill("Unsaved change");
+
+      // Keep editing: still on the record, and the next Back asks about the list again.
+      await page.goBack();
+      await answer("Keep editing");
+      await expect(page).toHaveURL((url) => url.hash === record);
+      await expect(title).toHaveValue("Unsaved change");
+      await page.goBack();
+      await answer("Leave and discard");
+      await expect(page).toHaveURL((url) => url.hash === list);
+      await expect(title).toHaveCount(0);
+
+      // The page before the list is next, not the record again; Forward finds the list and the record.
+      await page.goBack();
+      await expect(page).toHaveURL((url) => url.hash.startsWith("#/product/product"));
+      await page.goForward();
+      await expect(page).toHaveURL((url) => url.hash === list);
+      await page.goForward();
+      await expect(page).toHaveURL((url) => url.hash === record);
+      await expect(ask).toHaveCount(0);
+    });
+
   test("Escape while the record is being saved asks nothing: the form closes once it is saved", async ({
     page,
     signIn,

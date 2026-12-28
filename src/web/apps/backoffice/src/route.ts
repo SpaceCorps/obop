@@ -153,12 +153,52 @@ export type Go = (r: Partial<Route>, opts?: { replace?: boolean }) => void;
 let route = parse("");
 /** The address `route` was read from: the one to put back while a question is open. */
 let last = "";
+/** The history entry of `last`, by the browser's own key: the one to go back to. */
+let entry = "";
+/** The way back to `entry` while it is under way. */
+let returning: Promise<void> | null = null;
 /** The next change of the address was already answered with leave. */
 let skip = false;
 const readers = new Set<() => void>();
 
+// The browser says that the address changed (`hashchange`) once it already stands on the other
+// history entry. To ask first, the page goes back to its own entry, and to the other one after
+// "leave". Nothing is written over an entry, so Back and Forward find what was there before. The
+// keys are those of the Navigation API: they stay with an entry whatever is added around it, and
+// over a reload. A browser without that API gets the old address written over the other entry.
+const entryKey = (): string => window.navigation?.currentEntry?.key ?? "";
+const hasEntry = (key: string): boolean =>
+  !!key && !!window.navigation?.entries().some((e) => e.key === key);
+
+/** Go to an entry; settles when the browser is there, or was sent elsewhere on the way. */
+async function goToEntry(key: string): Promise<void> {
+  const way = window.navigation.traverseTo(key);
+  way.finished?.catch(() => {});
+  await way.committed?.catch(() => {});
+}
+
+/** Put the address of the page on screen back; settles when it is there. */
+async function putBack(): Promise<void> {
+  if (entryKey() === entry || !hasEntry(entry)) {
+    history.replaceState(null, "", last || "#/");
+    entry = entryKey();
+    return;
+  }
+  const way = goToEntry(entry);
+  returning = way;
+  await way;
+  if (returning === way) returning = null;
+}
+
+/** Go on to where the browser stood before `putBack`. */
+async function goOn(target: string, key: string): Promise<void> {
+  if (key !== entry && hasEntry(key)) await goToEntry(key);
+  else location.hash = target;
+}
+
 function show(hash: string) {
   last = hash;
+  entry = entryKey();
   route = parse(hash);
   for (const changed of readers) changed();
 }
@@ -172,6 +212,7 @@ function current(): Route {
 function subscribe(changed: () => void): () => void {
   if (!readers.size) {
     skip = false;
+    entry = entryKey();
     addEventListener("hashchange", onHashChange);
   }
   readers.add(changed);
@@ -182,39 +223,44 @@ function subscribe(changed: () => void): () => void {
 }
 
 function onHashChange() {
+  const target = location.hash;
+  const key = entryKey();
+  // Back on the entry of the page on screen (`putBack`): nothing changed.
+  if (key && key === entry && target === last) return;
   if (skip) {
     skip = false;
-    show(location.hash);
+    show(target);
     return;
   }
   const saving = nav.saving?.();
   if (saving) {
-    const target = location.hash;
     // Put the old address back until the save is over, then go there again: asked then, if
     // the save was refused and the changes are unsaved after all.
-    history.replaceState(null, "", last || "#/");
-    void saving.then(() => {
-      if (location.hash !== target) location.hash = target;
+    void Promise.all([putBack(), saving]).then(() => {
+      if (location.hash !== target) void goOn(target, key);
     });
     return;
   }
   const questions = nav.ask ? leaveQuestions() : [];
   if (questions.length) {
-    const target = location.hash;
     // Put the old address back until the person decides.
-    history.replaceState(null, "", last || "#/");
-    void askAll(questions).then((leave) => {
+    void Promise.all([putBack(), askAll(questions)]).then(([, leave]) => {
       if (!leave) return;
       skip = true;
-      location.hash = target;
+      void goOn(target, key);
     });
     return;
   }
-  show(location.hash);
+  show(target);
 }
 
 // Navigating from code updates the route at once (no wait for the hashchange event).
 const go: Go = (r, opts) => {
+  // On the way back to the page on screen: from there, or its place in the history is lost.
+  if (returning) {
+    void returning.then(() => go(r, opts));
+    return;
+  }
   const h = href(r);
   const apply = () => {
     if (opts?.replace) history.replaceState(null, "", h);
