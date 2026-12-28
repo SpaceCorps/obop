@@ -16,3 +16,12 @@ it("pads the lines as the blocks, and the full page's gutter rule applies to the
   expect(full.slice(0, full.indexOf(")"))).not.toContain("rec-note");
   expect(read("./apps/purchase/order-print.css")).not.toContain("margin-inline");
 });
+
+it("gives a phone's value the whole width of its box, the name above it (P9)", () => {
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`);
+    return at < 0 ? "" : css.slice(at, css.indexOf("}", at));
+  };
+  expect(rule(".record.phone .has-prefix.has-prefix")).toContain("flex-direction: column;");
+  expect(rule(".record.phone .has-prefix > .field-prefix")).toContain("max-inline-size: 100%;");
+});

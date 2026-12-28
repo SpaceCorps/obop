@@ -686,6 +686,25 @@ html.sheet-open body {
 .record.phone .rec-figure {
   align-items: flex-start;
 }
+/* On a phone a name beside its value leaves the value half the box, and an email or a project's
+   name read cut (P9): in a record the name takes a line of its own at the top of the box, the value
+   the box's whole width. */
+.record.phone .has-prefix.has-prefix {
+  flex-direction: column;
+}
+.record.phone .has-prefix > .field-prefix {
+  max-inline-size: 100%;
+  margin-block: 0.4rem 0;
+  padding-inline: 0.6rem;
+  border: 0;
+  font-size: var(--text-xs);
+}
+.record.phone .has-prefix > :not(.field-prefix, .select-caret) {
+  margin-block-start: -0.35rem;
+}
+.record.phone .has-prefix > .select-caret {
+  inset-block-start: calc(100% - var(--control-h) / 2);
+}
 /* On a phone: the state, the total and the facts on one line under the title. */
 .rec-strip {
   display: flex;
