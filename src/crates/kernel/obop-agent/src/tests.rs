@@ -2319,3 +2319,298 @@ fn a_full_vault_is_a_megabyte_or_two() {
     v.mask("BODY", "mail:m", &"x".repeat(vault::MAX_BYTES));
     assert!(vault::is_full(&v));
 }
+
+// ---- questions to the person (ask_user) --------------------------------------------------------
+
+/// The input of an `ask_user` call with one good question.
+fn one_question() -> J {
+    json!({"questions": [{"header": "Stage", "question": "Which stage should the lead be in?",
+        "options": [{"label": "Qualified", "description": "They asked for a quote"}, {"label": "New"}]}]})
+}
+
+/// The input of an `ask_user` call with a changed field of its one question.
+fn question_with(key: &str, value: J) -> J {
+    let mut input = one_question();
+    input["questions"][0][key] = value;
+    input
+}
+
+#[test]
+fn a_question_is_kept_in_the_shape_of_the_chat_and_held_to_its_bounds() {
+    use crate::ask::questions_of;
+    // What the chat keeps: trimmed, one line where it is a label, every key there.
+    let kept = questions_of(&json!({"questions": [{
+        "header": "  Stage \n of the lead ", "question": " Which stage? ", "extra": 1,
+        "options": [{"label": " Qualified ", "extra": true}, {"label": "New", "description": "a\n\nfresh one"}],
+    }]}))
+    .unwrap();
+    assert_eq!(
+        kept,
+        json!([{"header": "Stage of the lead", "question": "Which stage?", "multiple": false,
+            "options": [{"label": "Qualified", "description": ""}, {"label": "New", "description": "a fresh one"}]}])
+    );
+    // Characters are counted, not bytes: the bounds are inclusive.
+    let option = |n: usize, d: usize| json!({"label": "é".repeat(n), "description": "ü".repeat(d)});
+    let longest = json!({"questions": [{"header": "é".repeat(32), "question": "é".repeat(300),
+        "multiple": true, "options": [option(80, 200), option(1, 0), option(2, 1), option(3, 2)]}]});
+    let kept = questions_of(&longest).unwrap();
+    assert_eq!(kept[0]["multiple"], true);
+    assert_eq!(kept[0]["options"].as_array().unwrap().len(), 4);
+    let four: Vec<J> = vec![one_question()["questions"][0].clone(); 4];
+    assert_eq!(
+        questions_of(&json!({"questions": four}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+
+    let refused = [
+        (json!({}), "1 to 4 questions"),
+        (json!({"questions": []}), "1 to 4 questions"),
+        (json!({"questions": "which?"}), "1 to 4 questions"),
+        (
+            json!({"questions": vec![one_question()["questions"][0].clone(); 5]}),
+            "1 to 4 questions",
+        ),
+        (json!({"questions": ["which?"]}), "question 1 is an object"),
+        (
+            question_with("header", json!(null)),
+            "question 1 needs a header",
+        ),
+        (
+            question_with("header", json!("  ")),
+            "question 1 needs a header",
+        ),
+        (
+            question_with("header", json!("é".repeat(33))),
+            "the header has 33 characters, at most 32",
+        ),
+        (
+            question_with("question", json!("é".repeat(301))),
+            "the question has 301 characters",
+        ),
+        (
+            question_with("multiple", json!("yes")),
+            "multiple is true or false",
+        ),
+        (
+            question_with("options", json!([{"label": "only"}])),
+            "2 to 4 options",
+        ),
+        (
+            question_with(
+                "options",
+                json!([{"label": "a"}, {"label": "b"}, {"label": "c"}, {"label": "d"}, {"label": "e"}]),
+            ),
+            "2 to 4 options",
+        ),
+        (
+            question_with("options", json!(["a", "b"])),
+            "option 1 of question 1 is an object",
+        ),
+        (
+            question_with("options", json!([{"label": "a"}, {}])),
+            "option 2 of question 1 needs a label",
+        ),
+        (
+            question_with(
+                "options",
+                json!([{"label": "a"}, {"label": "é".repeat(81)}]),
+            ),
+            "the label has 81 characters",
+        ),
+        (
+            question_with(
+                "options",
+                json!([{"label": "a", "description": "é".repeat(201)}, {"label": "b"}]),
+            ),
+            "the description has 201 characters",
+        ),
+        (
+            question_with(
+                "options",
+                json!([{"label": "a", "description": 4}, {"label": "b"}]),
+            ),
+            "description is a text",
+        ),
+    ];
+    for (input, why) in refused {
+        let said = questions_of(&input).expect_err(&input.to_string());
+        assert!(said.contains(why), "{input}: {said}");
+    }
+}
+
+/// A good call ends the turn after its step: the other calls of the reply run, the model is not
+/// asked again, and the step's message holds the questions. The tool is there at every level.
+#[test]
+fn asking_the_person_ends_the_turn_and_the_step_holds_the_questions() {
+    for level in 0..=3 {
+        let d = Dispatcher::new();
+        let p = Principal::user("ada", &[]);
+        let llm = FakeLlm::replies(vec![
+            LlmReply::tools(&[
+                ("c1", "obop__meta", json!({})),
+                ("c2", "ask_user", one_question()),
+                ("c3", "obop__meta", json!({})),
+            ]),
+            LlmReply::text("never asked"),
+        ]);
+        let mut inp = turn(&d, &p, &*llm);
+        inp.level = level;
+        let out = run_turn(&inp, &mut Vault::new());
+        assert_eq!(out.status, Status::Ok, "level {level}: {:?}", out.notice);
+        assert!(out.asked, "level {level}");
+        assert_eq!((out.notice.as_deref(), out.text.as_str()), (None, ""));
+        assert_eq!(llm.requests().len(), 1, "no call after the questions");
+        let offered: Vec<String> = llm.requests()[0]
+            .tools
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(offered, ["obop__meta", "ask_user"], "level {level}");
+        let done: Vec<(&str, &str, bool)> = out
+            .tool_calls
+            .iter()
+            .map(|c| (c.name.as_str(), c.status.as_str(), c.changes))
+            .collect();
+        assert_eq!(
+            done,
+            [
+                ("obop__meta", "ok", false),
+                ("ask_user", "ok", false),
+                ("obop__meta", "ok", false)
+            ]
+        );
+        let rows: Vec<(&str, bool)> = out
+            .messages
+            .iter()
+            .map(|m| (m.role, m.questions.is_some()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("assistant", true),
+                ("tool", false),
+                ("tool", false),
+                ("tool", false)
+            ]
+        );
+        let kept = out.messages[0].questions.as_ref().unwrap();
+        assert_eq!(kept[0]["header"], "Stage");
+        assert_eq!(
+            kept[0]["options"][1],
+            json!({"label": "New", "description": ""})
+        );
+        assert!(out.messages[2].content.contains("shown to the person"));
+    }
+}
+
+/// An input that does not fit is a tool error that says why, and the model may ask again.
+#[test]
+fn a_question_that_does_not_fit_is_an_error_the_model_can_correct() {
+    let d = Dispatcher::new();
+    let p = Principal::user("ada", &[]);
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "ask_user", question_with("options", json!([])))]),
+        LlmReply::tools(&[
+            ("c2", "ask_user", one_question()),
+            // A second set in the same reply is not taken.
+            ("c3", "ask_user", question_with("header", json!("Other"))),
+        ]),
+        LlmReply::text("never asked"),
+    ]);
+    let out = run_turn(&turn(&d, &p, &*llm), &mut Vault::new());
+    assert_eq!(out.status, Status::Ok, "{:?}", out.notice);
+    assert!(out.asked);
+    assert_eq!(llm.requests().len(), 2);
+    let requests = llm.requests();
+    let result = &requests[1].messages.last().unwrap()["content"][0];
+    assert_eq!(result["is_error"], true, "{result}");
+    let said = result["content"].as_str().unwrap();
+    assert!(said.contains("2 to 4 options"), "{said}");
+    let st: Vec<&str> = out.tool_calls.iter().map(|c| c.status.as_str()).collect();
+    assert_eq!(st, ["error", "ok", "refused"]);
+    // Only the step with the good call holds questions, and they are the first set.
+    let with: Vec<&J> = out
+        .messages
+        .iter()
+        .filter_map(|m| m.questions.as_ref())
+        .collect();
+    assert_eq!(with.len(), 1);
+    assert_eq!(with[0][0]["header"], "Stage");
+    assert!(
+        out.messages
+            .last()
+            .unwrap()
+            .content
+            .contains("only one ask_user call")
+    );
+}
+
+/// The next turn reads what was asked and what could be chosen, and not what the tool answered.
+#[test]
+fn the_history_says_what_was_asked_and_what_could_be_chosen() {
+    let calls = json!([{"id": "c1", "name": "ask_user", "status": "ok"}]);
+    let (id, mut asked) = stored("assistant", "", calls.clone());
+    asked.insert(
+        "questions".into(),
+        json!([
+            {"header": "Stage", "question": "Which\nstage?", "multiple": false,
+             "options": [{"label": "Qualified", "description": "d"}, {"label": "New", "description": ""}]},
+            {"header": "Tags", "question": "Which tags?", "multiple": true,
+             "options": [{"label": "A", "description": ""}, {"label": "B", "description": ""}]},
+        ]),
+    );
+    let rows = vec![
+        stored("user", "move it", json!([])),
+        (id, asked),
+        stored("tool", "{\"status\":\"ok\"}", calls),
+    ];
+    let h = chat::history_of(&rows);
+    assert_eq!(h.len(), 2, "{h:?}");
+    assert_eq!(
+        h[1].1,
+        "[Tool call ask_user: ok]\n[Asked the person with ask_user: Stage: Which stage? (options: Qualified | New) / Tags: Which tags? (options: A | B; more than one may be chosen)]"
+    );
+    // The system prompt tells the model to use the tool.
+    let p = system_prompt("this business", 2);
+    assert!(
+        p.contains("call ask_user instead of writing the question as text"),
+        "{p}"
+    );
+}
+
+#[test]
+fn an_answer_is_written_with_tokens_only_where_the_card_composed_it() {
+    let mut vault = Vault::new();
+    let anna = vault.mask("CONTACT_NAME", "l1", "Anna");
+    let bob = vault.mask("CONTACT_NAME", "l2", "Bob, Jr");
+    assert_eq!(anna, "CONTACT_NAME_1");
+    let said = |q: &J, text: &str| crate::ask::masked_answer(&vault, q, text);
+    let one = json!([{"header": "Who", "question": "Which one?", "multiple": false,
+        "options": [{"label": anna.clone()}, {"label": format!("Call {anna}")}]}]);
+    assert_eq!(said(&one, "Anna"), anna);
+    assert_eq!(said(&one, "Call Anna"), format!("Call {anna}"));
+    // What was typed stays as it was typed, also where a value stands in it.
+    for typed in [
+        "Create a task: Call Anna about the invoice",
+        "Anna.V@acme.example",
+        "Anna, Anna",
+    ] {
+        assert_eq!(said(&one, typed), typed);
+    }
+    let two = json!([
+        {"header": anna.clone(), "question": "Sure?", "multiple": false,
+         "options": [{"label": "Yes"}, {"label": "No"}]},
+        {"header": "Team", "question": "Who comes?", "multiple": true,
+         "options": [{"label": anna.clone()}, {"label": bob.clone()}]},
+    ]);
+    assert_eq!(
+        said(&two, "Anna: Yes\nTeam: Anna, Bob, Jr, Carl"),
+        format!("{anna}: Yes\nTeam: {anna}, {bob}, Carl")
+    );
+    assert_eq!(said(&two, "Bob, Jr"), bob);
+    assert_eq!(said(&two, "Ask Anna: is she in?"), "Ask Anna: is she in?");
+}

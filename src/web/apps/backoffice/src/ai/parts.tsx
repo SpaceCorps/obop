@@ -20,6 +20,8 @@ import type { AiMessage, AiSession, Allowance, ToolCall } from "./aiApi.ts";
 import type { Turn } from "./aiState.ts";
 import type { PlanState } from "./planState.ts";
 import { answerText, TurnNote } from "./problems.tsx";
+import { Questions } from "./Questions.tsx";
+import { questionsOf } from "./questions.ts";
 import type { Touched } from "./records.ts";
 import { groupByDay, stepName } from "./words.ts";
 
@@ -87,6 +89,9 @@ function stepBadge(status: string | undefined): { text: string; bad: boolean } |
   return null;
 }
 
+/** The calls that did something: asking the person a question is not a use of a tool. */
+const used = (calls: readonly ToolCall[]) => calls.filter((c) => c.name !== "ask_user");
+
 /**
  * The tool calls of an assistant message, folded: "Used 3 tools", each step opening to what it was
  * asked and what it answered. The answers are the `tool` rows of the chat, found by the call's id
@@ -102,14 +107,15 @@ export function Steps({
   /** The turn is still running: what it has done so far is shown and not folded away. */
   live?: boolean;
 }) {
-  if (!calls.length) return null;
+  const steps = used(calls);
+  if (!steps.length) return null;
   return (
     <details className="ai-steps" open={live || undefined}>
       <summary>
-        {t("{n, plural, one {Used # tool} other {Used # tools}}", { n: calls.length })}
+        {t("{n, plural, one {Used # tool} other {Used # tools}}", { n: steps.length })}
       </summary>
       <ol>
-        {calls.map((c, i) => {
+        {steps.map((c, i) => {
           const badge = stepBadge(c.status);
           const output = c.id ? outputs?.[c.id] : undefined;
           return (
@@ -173,26 +179,33 @@ const LONG_S = 10;
  * time is for the eyes; read aloud every second it would only be noise. A turn may take two minutes,
  * so after a while it says that nobody has to wait at the screen.
  */
-export function Working({ turn }: { turn: Turn }) {
+export function Working({
+  turn,
+}: {
+  /** The turn this tab started; absent for one that runs elsewhere, of which only that is known. */
+  turn?: Turn;
+}) {
   const [now, setNow] = useState(() => Date.now());
+  const own = turn !== undefined;
   useEffect(() => {
+    if (!own) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
-  const seconds = Math.max(0, Math.floor((now - turn.since) / 1000));
+  }, [own]);
+  const seconds = turn ? Math.max(0, Math.floor((now - turn.since) / 1000)) : 0;
   return (
     <div className="ai-working">
       <Spinner size={14} />
       <span role="status">
-        {turn.stopping ? t("Stopping…") : t("The assistant is working…")}
-        {turn.stopFailed && ` ${t("It could not be stopped. Try again.")}`}
+        {turn?.stopping ? t("Stopping…") : t("The assistant is working…")}
+        {turn?.stopFailed && ` ${t("It could not be stopped. Try again.")}`}
       </span>
       {seconds >= 3 && (
         <span className="ai-elapsed" aria-hidden="true">
           {fmt.number(seconds, { style: "unit", unit: "second", unitDisplay: "narrow" })}
         </span>
       )}
-      {seconds >= LONG_S && !turn.stopping && (
+      {seconds >= LONG_S && !turn?.stopping && (
         <small>{t("You can close this and go on working. The answer will be here.")}</small>
       )}
     </div>
@@ -230,6 +243,7 @@ export function Message({
   last,
   live,
   onRetry,
+  onAnswer,
 }: {
   m: AiMessage;
   outputs?: Record<string, string>;
@@ -242,13 +256,17 @@ export function Message({
   live?: boolean;
   /** Ask the question of this turn again. */
   onRetry?: () => void;
+  /** Answer what the message asks; absent: its questions are only shown. */
+  onAnswer?: (text: string) => void;
 }) {
   if (m.role === "tool") return null;
   const mine = m.role === "user";
   const text = mine ? m.content : answerText(m.content);
   const ids = [...new Set([...(m.plan_ids ?? []), ...(mine ? [] : planCalls(m))])];
   const calls = m.tool_calls ?? [];
-  const silent = !mine && !m.content.trim() && calls.length === 0 && ids.length === 0;
+  const questions = mine ? [] : questionsOf(m);
+  const silent =
+    !mine && !m.content.trim() && !used(calls).length && !ids.length && !questions.length;
   /** An answer can be taken along; what the server wrote for a turn without one is no answer. */
   const copied = last && !mine && !m.note && m.content.trim() !== "";
   const said = <span className="sr-only">{mine ? t("You said:") : t("Assistant said:")}</span>;
@@ -272,6 +290,7 @@ export function Message({
         )
       )}
       {silent && <div className="ai-silent hint">{t("The assistant gave no answer.")}</div>}
+      <Questions questions={questions} onAnswer={onAnswer} />
       {ids.map((id) => (
         <ProposalCard key={id} planId={id} state={plans?.[id]} />
       ))}
@@ -340,6 +359,23 @@ export function AllowanceMeter({ allowance }: { allowance: Allowance | null | un
 }
 
 /** The history: searchable, grouped by day, each session with its own menu (rename, archive, delete). */
+/** What is going on in a chat of the list: it is being answered, or an answer is not opened yet. */
+function ChatState({ working, unread }: { working: boolean; unread: boolean }) {
+  if (working)
+    return (
+      <span className="ai-state" title={t("The assistant is working…")}>
+        <Spinner size={12} />
+        <span className="sr-only">{t("The assistant is working…")}</span>
+      </span>
+    );
+  if (!unread) return null;
+  return (
+    <span className="ai-state ai-unread" title={t("New answer")}>
+      <span className="sr-only">{t("New answer")}</span>
+    </span>
+  );
+}
+
 export function SessionList({
   rows,
   activeId,
@@ -358,9 +394,15 @@ export function SessionList({
   onArchived,
   onMore,
   moreBusy,
+  working = {},
+  unread = {},
 }: {
   rows: AiSession[];
   activeId?: string;
+  /** The chats (by id) that have a turn running now. */
+  working?: Readonly<Record<string, unknown>>;
+  /** The chats (by id) with an answer that has not been opened. */
+  unread?: Readonly<Record<string, unknown>>;
   query: string;
   loading?: boolean;
   /** The list could not be read: it says so, with a way to try again, and not that there are no chats. */
@@ -481,6 +523,7 @@ export function SessionList({
                       >
                         <span className="ai-session-title">{s.title || t("New chat")}</span>
                         {s.archived && <small>{t("Archived")}</small>}
+                        <ChatState working={s.id in working} unread={s.id in unread} />
                       </button>
                       <Menu
                         ariaLabel={t("Chat actions: {title}", { title: s.title || t("New chat") })}

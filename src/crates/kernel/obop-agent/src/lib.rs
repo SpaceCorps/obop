@@ -12,6 +12,7 @@
 //!   for tests).
 //! - [`catalogue`]: the tools of a turn, from the generator that MCP uses.
 //! - [`brief`]: the tools in as few words as the model needs (D118).
+//! - [`ask`]: the tool `ask_user`, questions with options that the person answers by clicking.
 //! - [`cut`]: what is kept of a tool's answer that is too long.
 //! - [`chat`]: a chat's storage: keyed reads, the step written under the chat's lock, the lease of
 //!   a running turn, the history a retry replays, the delete.
@@ -26,6 +27,7 @@
 //!   autonomy commands).
 //! - [`words`]: sentences for the person, in the seven languages.
 
+pub mod ask;
 pub mod brief;
 pub mod catalogue;
 pub mod chat;

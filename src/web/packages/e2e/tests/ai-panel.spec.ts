@@ -16,10 +16,13 @@ import { audit, TOUCH } from "../support/touch.ts";
 //   "wait 5 seconds"               takes that long for its first answer
 //   "then wait 5 seconds"          takes that long after a tool has answered
 //   "as a table", "very long"      answers with a wide Markdown table, or with forty paragraphs
+//   "ask me"                       asks two questions with options (`ask_user`); the message that
+//                                  answers them gets "Thanks, noted." and the answers back
+//   "which model"                  says the model the request asked for
 //   after a tool's answer          says what the tool answered
 //   anything else                  "Hello from the fake model."
 // so the words typed below keep clear of these where they do not mean them. The other instances have
-// no model.
+// no model. The `ai` instance may use three models, so the panel's header offers a choice.
 //
 // Every question ends in a number made from the clock, so a chat found by its title or its words is
 // this test's own, whatever the earlier tests (or an earlier run of this one) left in the history.
@@ -35,7 +38,11 @@ test.skip(
 let counter = 0;
 const tag = () => `${Date.now().toString().slice(-9)}${++counter}`;
 
-const aiButton = (page: Page) => page.getByRole("button", { name: "AI assistant", exact: true });
+/** The top-bar button; its name also says when a turn runs or an answer is unread. */
+const aiButton = (page: Page) =>
+  page.getByRole("button", {
+    name: /^AI assistant( \((working|new answer|working, new answer)\))?$/,
+  });
 const sheet = (page: Page) => page.getByRole("dialog", { name: "AI assistant" });
 const composer = (scope: Page | Locator) =>
   scope.getByRole("textbox", { name: "Message the assistant" });
@@ -704,6 +711,162 @@ test.describe("the assistant on an instance that has a model", () => {
     await history(sheet(page)).getByRole("button", { name: question, exact: true }).press("Enter");
     await expect(thread(sheet(page))).toContainText(question);
     await expect(composer(sheet(page))).toBeFocused();
+  });
+});
+
+// What a person chooses and hears from the assistant: the model at the top, options to click where it
+// asks, which chats are busy or have news, and voice input (a stand-in for the browser's recogniser:
+// no microphone and no speech service take part).
+test.describe("the assistant's model, questions, status and voice", () => {
+  test.use({ baseURL: aiUrl() });
+  // Dana asks here: sam's sends above come to the limit of 20 a minute by now.
+
+  test("a model is chosen at the top of the panel, used for the chat and offered again", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("dana");
+    await aiButton(page).click();
+    const picker = sheet(page).getByRole("button", { name: /^AI model: / });
+    await expect(picker).toHaveAccessibleName("AI model: e2e-scripted-model");
+    const first = `Which model answers this ${tag()}?`;
+    await say(sheet(page), first, "You are talking to e2e-scripted-model.");
+
+    await picker.click();
+    await page.getByRole("menuitemradio", { name: /Claude Opus 5\.5/ }).click();
+    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.5");
+    await say(
+      sheet(page),
+      `Which model is it now ${tag()}?`,
+      "You are talking to claude-opus-5-5.",
+    );
+
+    // After a reload the chat still has it, and a new chat begins with it as the last pick.
+    await page.reload();
+    await aiButton(page).click();
+    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    await history(sheet(page)).getByRole("button", { name: first, exact: true }).click();
+    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.5");
+    await sheet(page).getByRole("button", { name: "New chat", exact: true }).click();
+    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.5");
+  });
+
+  test("the assistant's questions are answered by clicking the options", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("dana");
+    await aiButton(page).click();
+    await say(sheet(page), `Please ask me about the sign ${tag()}`, "Which colour should");
+    const card = thread(sheet(page)).getByRole("group", { name: "Questions from the assistant" });
+    const send = card.getByRole("button", { name: "Send answers" });
+    await expect(send).toBeDisabled();
+    await expect(thread(sheet(page)).locator("details.ai-steps")).toHaveCount(0);
+    await card.getByRole("radio", { name: "Green" }).click();
+    await expect(send).toBeDisabled();
+    await card.getByRole("checkbox", { name: "A frame" }).click();
+    await card.getByRole("textbox", { name: "Other" }).nth(1).fill("A hook");
+    await send.click();
+    await expect(thread(sheet(page))).toContainText("Thanks, noted.");
+    await expect(thread(sheet(page)).locator(".ai-msg.mine").last()).toContainText("Colour: Green");
+    await expect(thread(sheet(page)).locator(".ai-msg.mine").last()).toContainText(
+      "Extras: A frame, A hook",
+    );
+    // Answered: the questions are still read, and nothing in them can be pressed.
+    await expect(card).toContainText("What should come with the sign?");
+    await expect(card.getByRole("radio")).toHaveCount(0);
+    await expect(card.getByRole("button")).toHaveCount(0);
+  });
+
+  test("the history and the button say which chat is answering and which has an answer", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("dana");
+    const entry = page.locator("button.ai-entry");
+    await aiButton(page).click();
+    const question = `Please wait 5 seconds ${tag()}`;
+    await composer(sheet(page)).fill(question);
+    await composer(sheet(page)).press("Enter");
+    await expect(working(sheet(page))).toBeVisible();
+    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    const row = history(sheet(page)).locator(".ai-session", { hasText: question });
+    await expect(row.locator(".spinner")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(entry).toHaveAttribute("aria-label", "AI assistant (working)");
+    await expect(entry).toHaveAttribute("aria-label", "AI assistant (new answer)", {
+      timeout: 15_000,
+    });
+    await entry.click();
+    await expect(thread(sheet(page))).toContainText(FAKE_ANSWER);
+    await expect(entry).toHaveAttribute("aria-label", "AI assistant");
+  });
+
+  test("a chat answered elsewhere shows a spinner, then that it has an answer", async ({
+    page,
+    api,
+    signIn,
+  }) => {
+    const question = `Please wait 8 seconds ${tag()}`;
+    const elsewhere = chat(api, "dana", question);
+    await expect
+      .poll(async () => (await api.run("dana", "ai.status")).running.length)
+      .toBeGreaterThan(0);
+    await signIn("dana");
+    await aiButton(page).click();
+    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    const row = history(sheet(page)).locator(".ai-session", { hasText: question });
+    await expect(row.locator(".spinner")).toBeVisible();
+    await elsewhere;
+    await expect(row).toContainText("New answer", { timeout: 15_000 });
+    await expect(row.locator(".spinner")).toHaveCount(0);
+  });
+
+  test("voice input writes what is heard into the field and never sends it", async ({
+    page,
+    signIn,
+  }) => {
+    // The browser's recogniser is replaced: the test says what it "heard".
+    await page.addInitScript(() => {
+      class Heard {
+        lang = "";
+        continuous = false;
+        interimResults = false;
+        onresult: ((e: unknown) => void) | null = null;
+        onerror: ((e: unknown) => void) | null = null;
+        onend: (() => void) | null = null;
+        start() {
+          Object.assign(globalThis, { heard: this });
+        }
+        stop() {
+          this.onend?.();
+        }
+        abort() {
+          this.onend?.();
+        }
+      }
+      for (const name of ["SpeechRecognition", "webkitSpeechRecognition"])
+        Object.defineProperty(window, name, { configurable: true, value: Heard });
+    });
+    await signIn("dana");
+    await aiButton(page).click();
+    const mic = sheet(page).getByRole("button", { name: "Voice input" });
+    await mic.click();
+    await expect(mic).toHaveAttribute("aria-pressed", "true");
+    await expect(sheet(page).getByText(/^Listening\. Your browser turns speech/)).toBeVisible();
+    await page.evaluate(() =>
+      (globalThis as any).heard.onresult({
+        results: [Object.assign([{ transcript: "which model is this" }], { isFinal: true })],
+      }),
+    );
+    await expect(composer(sheet(page))).toHaveValue("which model is this");
+    // Escape stops listening and leaves the sheet open; nothing was sent.
+    await page.keyboard.press("Escape");
+    await expect(mic).toHaveAttribute("aria-pressed", "false");
+    await expect(sheet(page)).toBeVisible();
+    await expect(thread(sheet(page)).locator(".ai-msg")).toHaveCount(0);
+    await composer(sheet(page)).press("Enter");
+    await expect(thread(sheet(page))).toContainText("You are talking to");
   });
 });
 

@@ -147,7 +147,7 @@ description = "status: varför agenten inte kan användas, när den inte kan det
 
 [labels.sv.model.ai.field.model]
 label = "Modell"
-description = "configure: modellen som ska användas, en av models, eller en tom text för standard; status: modellen som efterfrågas: den instansen valde bland de tillåtna, annars standard"
+description = "send: modellen som chatten använder från nu, en av models; utelämnas den behåller chatten sin egen, annars används instansens modell. Svaret anger den som användes. configure: modellen som ska användas, en av models, eller en tom text för standard; status: modellen som efterfrågas: den instansen valde bland de tillåtna, annars standard"
 
 [labels.sv.model.ai.field.plan]
 label = "Plan"
@@ -183,11 +183,11 @@ description = "autonomy_get: de fyra nivåerna med benämningar och beskrivninga
 
 [labels.sv.model.ai.action.send]
 label = "Skicka"
-description = "Säg något till agenten och få dess svar: ange text och, för att fortsätta en chatt, dess session. Agenten läser och föreslår eller gör, så långt nivån av självständighet tillåter, ändringar med samma kommandon som du kan använda; varje förslag väntar på en person i godkännandeinkorgen. Returnerar session, status, notice, display, messages, plan_ids, tool_calls och usage. Endast personer"
+description = "Säg något till agenten och få dess svar: text och, om du vill, session och model (en av dem i ai.status). Den läser och ändrar bara så långt nivån av självständighet tillåter; förslag väntar i godkännandeinkorgen. När personen behöver välja ställer den frågor med alternativ (fältet questions), som besvaras i nästa meddelande. Endast personer"
 
 [labels.sv.model.ai.action.status]
 label = "Status"
-description = "Om agenten är på och konfigurerad, dess modell och nuvarande nivå av självständighet. Endast personer"
+description = "Om agenten är på och konfigurerad, dess modell och de modeller som får användas, nuvarande nivå av självständighet och chattar där en omgång pågår. Endast personer"
 
 [labels.sv.model.ai.action.autonomy_get]
 label = "Hämta självständighet"
@@ -264,3 +264,15 @@ description = "Vad agenter skulle kunna göra i varje app och vad assistenten al
 [labels.sv.model.ai.field.settings_error]
 label = "Fel i inställningarna"
 description = "status, för en administratör: en sparad inställning om vem som får använda AI eller vad agenter får göra kan inte läsas; ingen agent gör något förrän den ställs in på nytt"
+
+[labels.sv.model.ai_session.field.model]
+label = "Modell"
+description = "Modellen som chatten använder när personen har valt en med ai.send (en av modellerna i ai.status); ai_session.update ändrar den inte"
+
+[labels.sv.model.ai_message.field.questions]
+label = "Frågor"
+description = "Vad ett meddelande från assistenten frågade personen med ask_user: upp till 4 frågor, var och en med header, question, options (label och description) och multiple. Personen svarar med sitt nästa meddelande. Maskeringstoken för personuppgifter byts tillbaka mot värdena för ägaren som läser"
+
+[labels.sv.model.ai.field.running]
+label = "Pågår"
+description = "status: id för personens chattar där en omgång pågår just nu"

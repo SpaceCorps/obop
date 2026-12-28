@@ -12,7 +12,11 @@
 //    its chat: another chat stays free to ask, and the answer that comes late is noted for its own
 //    chat only;
 //  - for each chat, why its last turn did not end in an answer (the server's status and sentence);
-//  - for each chat, the end of its latest turn, so a panel that shows that chat reads it again.
+//  - for each chat, the end of its latest turn, so a panel that shows that chat reads it again;
+//  - the chats whose turn runs somewhere else (another tab, or from before a reload) and the chats
+//    with an answer that came while no panel showed them;
+//  - for each chat, the model the person picked for it and the one the server has for it;
+//  - the name of a new chat, made from its first message, until a list read brings the server's.
 //
 // It is memory only, nothing is written to a storage, and it is forgotten when the person signs out
 // (the top-bar entry, which lives as long as the sign-in, lets go of it).
@@ -58,6 +62,16 @@ export type AiSnapshot = {
   ends: Readonly<Record<string, TurnEnd>>;
   /** How many turns have ended, in any chat. */
   ended: number;
+  /** The chats the server says have a turn running that this tab did not start. */
+  remote: Readonly<Record<string, true>>;
+  /** The chats with an answer that came while no panel showed them. */
+  unseen: Readonly<Record<string, true>>;
+  /** The model picked in this tab for a chat. The key "" is the chat that does not exist yet. */
+  picks: Readonly<Record<string, string>>;
+  /** The model the server has for a chat, as far as a read said it. */
+  models: Readonly<Record<string, string>>;
+  /** The name a new chat gets from its first message, shown while the list has none for it. */
+  titles: Readonly<Record<string, string>>;
 };
 
 const empty = (token: string): AiSnapshot => ({
@@ -68,6 +82,11 @@ const empty = (token: string): AiSnapshot => ({
   notes: {},
   ends: {},
   ended: 0,
+  remote: {},
+  unseen: {},
+  picks: {},
+  models: {},
+  titles: {},
 });
 
 let snap = empty("");
@@ -75,6 +94,15 @@ let snap = empty("");
 let generation = 0;
 let holders = 0;
 const subscribers = new Set<() => void>();
+/** The chats on screen: what each panel shows now (the sheet and the page can both be drawn). */
+const watched = new Map<symbol, string>();
+/**
+ * The chats whose turn ended in this tab (the server answered, or the chat was let go) while a status
+ * read may still name them as running (one that was on its way, or one from before): they are not
+ * taken for a turn somewhere else until a read leaves them out. A call with no answer is none of
+ * these: the server may be answering it still.
+ */
+const justEnded = new Set<string>();
 
 function patch(change: Partial<AiSnapshot>) {
   snap = { ...snap, ...change };
@@ -83,6 +111,7 @@ function patch(change: Partial<AiSnapshot>) {
 function reset(token: string) {
   generation++;
   snap = empty(token);
+  justEnded.clear();
   for (const f of subscribers) f();
 }
 
@@ -127,6 +156,16 @@ function without<T>(of: Readonly<Record<string, T>>, chat: string): Record<strin
 /** What is typed in a chat (null: the one that does not exist yet). */
 export const setDraft = (chat: string | null, text: string) =>
   patch({ drafts: { ...snap.drafts, [chat ?? ""]: text } });
+export const draftOf = (chat: string | null): string => snap.drafts[chat ?? ""] ?? "";
+
+/** The name the server gives a chat from its first message (`title_of` in obop-agent). */
+export function titleOf(text: string): string {
+  const all = [...text.trim().split(/\s+/).join(" ")];
+  return all.length > 60 ? `${all.slice(0, 60).join("")}...` : all.join("");
+}
+/** A new chat was made for this first message: it is named after it until the server names it. */
+export const nameChat = (chat: string, text: string) =>
+  patch({ titles: { ...snap.titles, [chat]: titleOf(text) } });
 
 /** Open a chat, or none. What was said of a chat that could not be made is over with it. */
 export const setActive = (active: string | null) =>
@@ -140,13 +179,106 @@ export function setNote(chat: string, note: Note | null) {
 
 /** A chat that no longer exists: nothing of it is kept, and it is no longer working. */
 export function forgetChat(chat: string) {
+  // A status read on its way may still name it: it is no turn that runs somewhere else.
+  justEnded.add(chat);
   patch({
     drafts: without(snap.drafts, chat),
     turns: without(snap.turns, chat),
     notes: without(snap.notes, chat),
     ends: without(snap.ends, chat),
+    remote: without(snap.remote, chat),
+    unseen: without(snap.unseen, chat),
+    picks: without(snap.picks, chat),
+    models: without(snap.models, chat),
+    titles: without(snap.titles, chat),
     ...(snap.active === chat ? { active: null } : {}),
   });
+}
+
+/** The chats that have news now. */
+export const unseenChats = (): string[] => Object.keys(snap.unseen);
+
+/** Nothing of this chat is news any more: it was put away. */
+export function markRead(chat: string) {
+  if (chat in snap.unseen) patch({ unseen: without(snap.unseen, chat) });
+}
+
+/**
+ * A read of the list of the live chats, newest first, came back: a chat that had news before it was
+ * asked for and is not in it was deleted or archived elsewhere, and nothing can open it from the
+ * list, so it is news no more. A chat that was just answered is at the top of the first page.
+ */
+export function dropUnlisted(marked: readonly string[], listed: readonly { id: string }[]) {
+  const there = new Set(listed.map((c) => c.id));
+  let unseen = snap.unseen;
+  for (const chat of marked) if (!there.has(chat) && chat in unseen) unseen = without(unseen, chat);
+  if (unseen !== snap.unseen) patch({ unseen });
+}
+
+const onScreen = (chat: string) => [...watched.values()].includes(chat);
+
+/** A panel shows this chat (null: none) until the returned function is called; what it shows is read. */
+export function watchChat(chat: string | null): () => void {
+  if (chat === null) return () => {};
+  const me = Symbol();
+  watched.set(me, chat);
+  if (chat in snap.unseen) patch({ unseen: without(snap.unseen, chat) });
+  return () => void watched.delete(me);
+}
+
+/**
+ * What a status read says is running (`ai.status`, `running`). A chat in it that this tab has no turn
+ * for runs somewhere else. One that was in the list before and is not now has its answer: it counts
+ * as a turn that ended, so a panel reads it again, and it is unread unless a panel shows it.
+ */
+export function noteRunning(running: readonly string[]) {
+  const now = new Set(running);
+  for (const chat of justEnded) if (!now.has(chat)) justEnded.delete(chat);
+  const remote: Record<string, true> = {};
+  for (const chat of now) if (!(chat in snap.turns) && !justEnded.has(chat)) remote[chat] = true;
+  const over = Object.keys(snap.remote).filter((c) => !now.has(c) && !(c in snap.turns));
+  const same =
+    Object.keys(remote).length === Object.keys(snap.remote).length &&
+    Object.keys(remote).every((c) => c in snap.remote);
+  if (!over.length && same) return;
+  let { ended, ends, unseen } = snap;
+  for (const chat of over) {
+    ended++;
+    ends = { ...ends, [chat]: { n: ended, rows: [], stored: true } };
+    if (!onScreen(chat)) unseen = { ...unseen, [chat]: true };
+  }
+  patch({ remote, ended, ends, unseen });
+}
+
+/**
+ * A read of a chat showed something after the person's message: "the answer did not arrive" (a call
+ * with no reply, the message kept) is over with that.
+ */
+export function answerArrived(chat: string) {
+  const note = snap.notes[chat];
+  if (note?.stored && (note.status === "network" || note.status === "error"))
+    patch({ notes: without(snap.notes, chat) });
+}
+
+/** The person picked a model for a chat (null: the one that does not exist yet). */
+export const setPick = (chat: string | null, model: string) =>
+  patch({ picks: { ...snap.picks, [chat ?? ""]: model } });
+
+/** A new chat begins with what was picked for it before it existed. */
+export function movePick(chat: string) {
+  const picked = snap.picks[""];
+  if (picked === undefined) return;
+  patch({ picks: { ...without(snap.picks, ""), [chat]: picked } });
+}
+
+/** What reads of the chats say of their models. */
+export function learnModels(chats: readonly { id: string; model?: string | null }[]) {
+  let models = snap.models;
+  for (const { id, model } of chats) {
+    if (model && models[id] !== model) models = { ...models, [id]: model };
+    else if (!model && id in models) models = without(models, id);
+  }
+  if (models !== snap.models) patch({ models });
 }
 
 /** The statuses whose turn the server refuses before it stores anything. */
@@ -179,28 +311,33 @@ async function keptByServer(
   );
 }
 
-/** What became of a turn: its note (null after an answer), whether the words are kept, its rows. */
-type Outcome = { note: Note | null; stored: boolean; rows: AiMessage[] };
+/**
+ * What became of a turn: its note (null after an answer), whether the words are kept, whether the
+ * server answered the call with a reply (none: it may be at work on it still), its rows.
+ */
+type Outcome = { note: Note | null; stored: boolean; answered: boolean; rows: AiMessage[] };
 
 async function runTurn(
   token: string,
   chat: string,
   text: string,
   known: ReadonlySet<string>,
+  model?: string,
 ): Promise<Outcome> {
-  const r = await send(token, chat, text);
+  const r = await send(token, chat, text, model);
   if (r.ok) {
     const { status, notice, messages: rows } = r.value;
-    if (status === "ok") return { note: null, stored: true, rows };
+    if (status === "ok") return { note: null, stored: true, answered: true, rows };
     const stored =
       !NEVER_STORED.has(status) &&
       (rows.some((m) => m.role === "user") || (await keptByServer(token, chat, text, known)));
-    return { note: { status, notice, stored }, stored, rows };
+    return { note: { status, notice, stored }, stored, answered: true, rows };
   }
   const note = { status: r.status === 0 ? "network" : "error", notice: r.error, code: r.code };
-  if (isGone(note)) return { note: { ...note, status: "gone" }, stored: false, rows: [] };
+  const failed = { answered: false, rows: [] };
+  if (isGone(note)) return { note: { ...note, status: "gone" }, stored: false, ...failed };
   const stored = await keptByServer(token, chat, text, known);
-  return { note: { ...note, stored }, stored, rows: [] };
+  return { note: { ...note, stored }, stored, ...failed };
 }
 
 /**
@@ -213,26 +350,43 @@ async function runTurn(
  *  - an answer that stored nothing (`busy`, `rate_limited`, `read_only`, `not_configured`,
  *    `disabled`), and a call that did not reach the server, give the words back to the composer;
  *  - a call that failed with no reply to read is checked against the chat before anything is
- *    given back: the server may have stored the question and be answering it still;
+ *    given back: the server may have stored the question and be answering it still, which the
+ *    next status read shows (`noteRunning`);
  *  - a chat that was deleted elsewhere is let go, and the words go back into a new chat.
+ *
+ * A chat that is not on screen has news when the server answered and the chat holds the turn.
  *
  * Whatever goes wrong, also in this code, the chat does not stay "working". `known` are the ids of
  * the messages the panel already shows, so that a message that was there before this turn is not
- * taken for its own.
+ * taken for its own. `model` is the one the person chose for the chat, if they chose one.
  */
 export async function sendTurn(
   token: string,
   chat: string,
   text: string,
   known: ReadonlySet<string>,
+  model?: string,
 ): Promise<void> {
   if (snap.token !== token || chat in snap.turns) return;
   const mine = generation;
   const turn: Turn = { since: Date.now(), stopping: false, stopFailed: false };
-  patch({ turns: { ...snap.turns, [chat]: turn }, notes: without(snap.notes, chat) });
-  let out: Outcome = { note: { status: "error", notice: "" }, stored: false, rows: [] };
+  justEnded.delete(chat);
+  patch({
+    turns: { ...snap.turns, [chat]: turn },
+    notes: without(snap.notes, chat),
+    remote: without(snap.remote, chat),
+  });
+  let out: Outcome = {
+    note: { status: "error", notice: "" },
+    stored: false,
+    answered: false,
+    rows: [],
+  };
   try {
-    out = await runTurn(token, chat, text, known);
+    out = await runTurn(token, chat, text, known, model);
+    // The model that was named is the chat's from now on.
+    if (model && out.stored && mine === generation && chat in snap.turns)
+      patch({ models: { ...snap.models, [chat]: model } });
   } finally {
     // Signed out (or in again) while it ran: what came back belongs to a session that ended. A chat
     // that this person deleted meanwhile is forgotten already, and nothing is said about it.
@@ -240,7 +394,7 @@ export async function sendTurn(
   }
 }
 
-function finish(chat: string, text: string, { note, stored, rows }: Outcome) {
+function finish(chat: string, text: string, { note, stored, answered, rows }: Outcome) {
   const ended = snap.ended + 1;
   if (note && isGone(note)) {
     const typed = snap.drafts[chat];
@@ -255,12 +409,19 @@ function finish(chat: string, text: string, { note, stored, rows }: Outcome) {
     });
     return;
   }
+  // A reply means that no turn of the chat runs any more, unless it says "busy": one runs somewhere
+  // else then. A call with no reply says nothing of the server, which may be answering still.
+  const over = answered && note?.status !== "busy";
+  if (over) justEnded.add(chat);
   patch({
     ended,
     turns: without(snap.turns, chat),
     notes: note ? { ...snap.notes, [chat]: note } : snap.notes,
     drafts: stored ? snap.drafts : { ...snap.drafts, [chat]: giveBack(text, snap.drafts[chat]) },
     ends: { ...snap.ends, [chat]: { n: ended, rows, stored } },
+    // Nothing is stored for it: no name is coming from the server.
+    titles: stored ? snap.titles : without(snap.titles, chat),
+    unseen: over && stored && !onScreen(chat) ? { ...snap.unseen, [chat]: true } : snap.unseen,
   });
 }
 

@@ -413,6 +413,7 @@ fn the_chat_operations_list_what_their_handlers_take_and_say_they_are_for_a_pers
             "modified_at",
             "deleted_messages",
             "turn_stopped",
+            "model",
         ] {
             assert!(!keys.contains(server_side), "{path} lists {server_side}");
         }

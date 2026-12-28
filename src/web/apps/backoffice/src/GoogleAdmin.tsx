@@ -12,6 +12,8 @@ import {
   useWorded,
 } from "@obop/ui";
 import { call } from "./api.ts";
+import { googleSignInGuide } from "./providerGuides.ts";
+import { SetupGuide } from "./ProviderSetup.tsx";
 import { Refusal } from "./Refusal.tsx";
 import { account, type Notify } from "./SecurityAccount.tsx";
 import { serverMessage } from "./serverMessage.ts";
@@ -183,6 +185,7 @@ function GoogleFormDialog({
           void save();
         }}
       >
+        <SetupGuide guide={googleSignInGuide()} />
         <div className="sso-address">
           <div className="sso-address-row">
             <Textarea

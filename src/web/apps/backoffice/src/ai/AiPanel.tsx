@@ -7,6 +7,10 @@
 // What must outlive the sheet (the draft, the chat that is open, which chats have a turn running and
 // why a turn did not end in an answer) is in aiState.ts, so closing the sheet, opening another chat
 // or leaving the page never leaves the composer stuck on "working" (audit UI2, ABU8, UI16).
+//
+// The header picks the model of the chat where the instance has several (ModelPicker), the composer
+// takes voice input where the browser offers it (dictation.ts), and a message that asks the person to
+// choose shows the options to click (Questions).
 import {
   useCallback,
   useEffect,
@@ -37,17 +41,31 @@ import {
   type Autonomy,
 } from "./aiApi.ts";
 import {
+  answerArrived,
+  draftOf,
+  dropUnlisted,
   forgetChat,
+  learnModels,
+  markRead,
+  movePick,
+  nameChat,
+  noteRunning,
   sendTurn,
   setActive,
   setDraft,
   setNote,
+  setPick,
   stopTurn,
+  unseenChats,
   useAiState,
+  watchChat,
   type Note,
   type TurnEnd,
 } from "./aiState.ts";
 import { AutonomyChip } from "./AutonomyChip.tsx";
+import { recognizer, speechLang, useDictation, type DictationError } from "./dictation.ts";
+import { chosenModel, lastPick, rememberPick } from "./model.ts";
+import { ModelPicker } from "./ModelPicker.tsx";
 import {
   AllowanceMeter,
   allowanceSpent,
@@ -60,6 +78,7 @@ import {
 } from "./parts.tsx";
 import { usePlanStates } from "./planState.ts";
 import { kindOf, ProblemNotice } from "./problems.tsx";
+import { askingOf } from "./questions.ts";
 import { touchedBy } from "./records.ts";
 import { useStarters } from "./starters.ts";
 import { welcome } from "./words.ts";
@@ -70,9 +89,21 @@ export const aiHref = (): string => href({ app: AI_PAGE });
 const SEARCH_DELAY_MS = 250;
 /** How often a chat is looked at while its turn runs: the server stores each step as it is done. */
 const LOOK_MS = 1500;
+/** How often the status is asked while a chat runs a turn that this tab did not start. */
+const RUNNING_MS = 5000;
 /** The id of the bubble that shows the person's words before the server has stored them. */
 const LOCAL = "local-";
 const NONE: readonly string[] = [];
+/** What a person is told when listening failed. */
+const speechError = (why: DictationError): string =>
+  why === "not-allowed"
+    ? t("The browser did not allow the microphone. Allow it for this site and try again.")
+    : why === "audio-capture"
+      ? t("No microphone was found.")
+      : why === "network"
+        ? t("The browser's speech service could not be reached.")
+        : t("Voice input could not be used. Try again.");
+
 /** On a touch screen the keyboard covers half of the chat, so it comes up only when it is asked for. */
 const touch = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
@@ -112,12 +143,27 @@ export function AiPanel({
   /** The status may have moved (a turn spends allowance): whoever holds it asks the server again. */
   onStale?: () => void;
 }) {
-  useI18n();
+  const { lang } = useI18n();
   const data = useDataIfAny();
-  const { drafts, active, turns, notes, ends, ended } = useAiState();
+  const {
+    drafts,
+    active,
+    turns,
+    notes,
+    ends,
+    ended,
+    remote,
+    unseen,
+    picks,
+    models: chatModels,
+    titles,
+  } = useAiState();
   const draft = drafts[active ?? ""] ?? "";
   const turn = active ? turns[active] : undefined;
   const sending = turn !== undefined;
+  /** The open chat runs a turn that another tab started, or one from before a reload. */
+  const elsewhere = active !== null && active in remote;
+  const dictation = useDictation();
   const [sessions, setSessions] = useState<AiSession[]>([]);
   // Where the next page of chats starts (its offset), or null when the list is all shown.
   const [moreChats, setMoreChats] = useState<number | null>(null);
@@ -163,9 +209,11 @@ export function AiPanel({
         if (r.ok) {
           setSessions(r.value);
           setMoreChats(null);
+          learnModels(r.value);
         }
         return;
       }
+      const marked = unseenChats();
       const r = await sessionList(token, { archived: shownArchived });
       if (queryRef.current !== q || archivedRef.current !== shownArchived) return;
       setListing(false);
@@ -174,6 +222,8 @@ export function AiPanel({
       if (r.ok) {
         setSessions(r.value.rows);
         setMoreChats(r.value.next);
+        learnModels(r.value.rows);
+        if (!shownArchived) dropUnlisted(marked, r.value.rows);
       }
     },
     [token],
@@ -186,6 +236,30 @@ export function AiPanel({
     return () => clearTimeout(id);
   }, [query, archived, reload]);
   useEffect(() => setLevel(status.autonomy), [status.autonomy]);
+  // The chat this panel shows is read: an answer in it is not "new". Declared before the status is
+  // taken in, so that a turn that is found to be over in the chat on screen does not mark it.
+  useEffect(() => watchChat(view === "chat" ? active : null), [view, active]);
+  useEffect(() => noteRunning(status.running ?? []), [status]);
+  // A turn that runs elsewhere tells this tab nothing when it ends: the status is asked meanwhile.
+  const waiting = Object.keys(remote).length > 0;
+  const stale = useRef(onStale);
+  stale.current = onStale;
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => stale.current?.(), RUNNING_MS);
+    return () => clearInterval(id);
+  }, [waiting]);
+  // Listening is for the box it was started in: it ends with the chat, and when the box goes away.
+  const { abort: endListening, clearError } = dictation;
+  useEffect(() => {
+    return () => {
+      endListening();
+      clearError();
+    };
+  }, [active, endListening, clearError]);
+  useEffect(() => {
+    if (view !== "chat") endListening();
+  }, [view, endListening]);
 
   // The newest question goes to the top of the view, so that an answer longer than the panel is read
   // from its start; the browser stops at the end, so a short one is simply all there.
@@ -245,6 +319,12 @@ export function AiPanel({
     setChatFailed(!r.ok);
     setMessages(r.ok ? r.value.rows : []);
     setOlder(r.ok ? r.value.next : null);
+    if (r.ok) noteAnswer(id, r.value.rows);
+  }
+  /** The chat as read ends in something else than the person's message: its answer is there. */
+  function noteAnswer(chat: string, rows: readonly AiMessage[]) {
+    const last = rows[rows.length - 1];
+    if (last && last.role !== "user") answerArrived(chat);
   }
   /** Begin a new chat. */
   function fresh() {
@@ -278,7 +358,7 @@ export function AiPanel({
   const upTo = useRef(0);
   upTo.current = Math.max(0, ...messages.map((m) => m.seq ?? 0));
   useEffect(() => {
-    if (!active || !sending) return;
+    if (!active || !(sending || elsewhere)) return;
     let timer: ReturnType<typeof setTimeout>;
     let live = true;
     const next = () => {
@@ -295,7 +375,7 @@ export function AiPanel({
       live = false;
       clearTimeout(timer);
     };
-  }, [active, sending, token]);
+  }, [active, sending, elsewhere, token]);
 
   // A turn ended somewhere: the list may have a new title or order, and the allowance has moved.
   const counted = useRef(ended);
@@ -333,6 +413,7 @@ export function AiPanel({
       const had = messages.some((m) => typeof m.seq === "number");
       setMessages((m) => joined(mineOff(m), page));
       setOlder((o) => (next === null || (o === null && had) ? null : Math.min(o ?? next, next)));
+      noteAnswer(chat, page);
     } else {
       // The read failed: what the turn's own reply carried stands in for it. It holds the person's
       // message too, so the bubble made at once gives way to it and the question shows once.
@@ -363,6 +444,7 @@ export function AiPanel({
     const r = await sessionList(token, { archived: shown, offset });
     setLoadingChats(false);
     if (!r.ok || archivedRef.current !== shown || queryRef.current.trim()) return;
+    learnModels(r.value.rows);
     setSessions((rows) => {
       const have = new Set(rows.map((x) => x.id));
       return [...rows, ...r.value.rows.filter((x) => !have.has(x.id))];
@@ -384,6 +466,25 @@ export function AiPanel({
         : null);
   const kind = shown ? kindOf(shown) : null;
   const blocked = kind === "allowance" || kind === "not_configured";
+  useEffect(() => {
+    if (blocked) endListening();
+  }, [blocked, endListening]);
+  // What the assistant asked can be answered while the chat can go on and no turn runs in it.
+  const closed = ["read_only", "disabled"].includes(note?.status ?? "");
+  const asking =
+    sending || elsewhere || starting || blocked || closed || loadingChat
+      ? null
+      : askingOf(messages);
+  // The model the next message asks: the person's choice, else the instance's setting.
+  const offered = status.models ?? [];
+  const chosen = chosenModel(
+    offered,
+    picks[active ?? ""],
+    active ? chatModels[active] : undefined,
+    lastPick(),
+  );
+  const model = chosen ?? status.model ?? offered[0];
+  const canSpeak = recognizer() !== undefined;
   // Who may set the assistant up is shown where; the others are told to ask.
   const [maySetUp, setMaySetUp] = useState<boolean>();
   useEffect(() => {
@@ -426,15 +527,17 @@ export function AiPanel({
     fresh();
   }
 
-  async function submit(text = draft) {
+  async function submit(text = draft, typed = text === draft) {
     const body = text.trim();
     if (!body || sending || starting || blocked || codePoints(body) > MESSAGE_MAX) return;
+    // What is still being said belongs to this message no more.
+    dictation.abort();
+    dictation.clearError();
     let chat = active;
     // Still looking at the chat the words were typed for? A person who opened another chat while the
     // new one was being made is not pulled back into it: its turn runs where they are not looking.
     const looking = reads.current;
     let known = new Set(messages.map((m) => m.id));
-    const typed = text === draft;
     follow.current = true;
     if (!chat) {
       setStarting(true);
@@ -452,6 +555,9 @@ export function AiPanel({
       }
       chat = made.value.id;
       known = new Set();
+      movePick(chat);
+      // The list reads it before the server has stored the message and named it.
+      nameChat(chat, body);
       if (typed) setDraft(null, "");
       if (reads.current === looking) {
         setActive(chat);
@@ -471,8 +577,46 @@ export function AiPanel({
       };
       setMessages((m) => [...m, local]);
     }
-    await sendTurn(token, chat, body, known);
+    await sendTurn(token, chat, body, known, chosen);
   }
+  const answer = (text: string) => {
+    void submit(text, false);
+    land();
+  };
+
+  function talk() {
+    if (dictation.listening) return dictation.stop();
+    const chat = active;
+    void dictation.start({
+      lang: speechLang(lang),
+      base: draft,
+      current: () => draftOf(chat),
+      max: MESSAGE_MAX,
+      apply: (text) => setDraft(chat, text),
+    });
+  }
+  // Escape stops the listening first. The sheet's dialog listens for it on the window too, and stays
+  // open whichever listener runs first: one that runs before this sees the composer's mark
+  // (data-owns-escape), and the event goes no further from here, so one that would run after does not
+  // get it. (A browser lets React redraw between two listeners, which takes the mark away.)
+  const listening = dictation.listening;
+  const stopListening = dictation.stop;
+  useEffect(() => {
+    if (!listening) return;
+    const escape = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      stopListening();
+    };
+    addEventListener("keydown", escape, true);
+    return () => removeEventListener("keydown", escape, true);
+  }, [listening, stopListening]);
+  // The words arrive at the end of the box: it stays scrolled to them.
+  useLayoutEffect(() => {
+    const field = composer.current;
+    if (listening && field) field.scrollTop = field.scrollHeight;
+  }, [listening, draft]);
   const key = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
@@ -482,8 +626,11 @@ export function AiPanel({
 
   const history = (
     <SessionList
-      rows={sessions}
+      // A new chat is named after its first message until a read of the list brings its name.
+      rows={sessions.map((s) => (s.title || !titles[s.id] ? s : { ...s, title: titles[s.id]! }))}
       activeId={active ?? undefined}
+      working={{ ...remote, ...turns }}
+      unread={unseen}
       query={query}
       loading={listing}
       failed={listFailed}
@@ -507,7 +654,11 @@ export function AiPanel({
         land();
       }}
       onRename={(id, title) => void change(sessionRename(token, id, title))}
-      onArchive={(id, a) => void change(sessionArchive(token, id, a))}
+      onArchive={(id, a) =>
+        void change(sessionArchive(token, id, a)).then((ok) => {
+          if (ok && a) markRead(id);
+        })
+      }
       onDelete={(id) =>
         void change(sessionDelete(token, id)).then((ok) => {
           if (!ok) return;
@@ -524,7 +675,6 @@ export function AiPanel({
     return ok;
   }
 
-  const models = status.models ?? [];
   return (
     <div className={`ai-panel ai-${layout}`} data-view={view}>
       <header className="ai-head">
@@ -540,10 +690,16 @@ export function AiPanel({
         <h2>
           <Icon name="sparkle" size={18} /> <span>{t("AI assistant")}</span>
         </h2>
-        {models.length > 1 && status.model && (
-          <small className="ai-model hint" title={t("AI model")}>
-            {status.model}
-          </small>
+        {model && (
+          <ModelPicker
+            models={offered}
+            value={model}
+            disabled={sending || elsewhere || starting}
+            onPick={(m) => {
+              setPick(active, m);
+              rememberPick(m);
+            }}
+          />
         )}
         <span className="ai-head-gap" />
         <button type="button" className="btn ai-new" aria-label={t("New chat")} onClick={fresh}>
@@ -574,7 +730,7 @@ export function AiPanel({
             role="log"
             aria-live="polite"
             aria-relevant="additions text"
-            aria-busy={sending || undefined}
+            aria-busy={sending || elsewhere || undefined}
             tabIndex={0}
             onScroll={(e) => {
               follow.current = Math.abs(e.currentTarget.scrollTop - place()) < 48;
@@ -590,7 +746,7 @@ export function AiPanel({
                   <Button onClick={() => active && void open(active)}>{t("Try again")}</Button>
                 }
               />
-            ) : messages.length === 0 && !sending ? (
+            ) : messages.length === 0 && !sending && !elsewhere ? (
               <div className="ai-welcome">
                 <Icon name="sparkle" size={28} />
                 <h3>{t("How can I help?")}</h3>
@@ -647,12 +803,13 @@ export function AiPanel({
                           ? () => void submit(asked)
                           : undefined
                       }
+                      onAnswer={m.id === asking ? answer : undefined}
                     />
                   );
                 })}
               </>
             )}
-            {turn && <Working turn={turn} />}
+            {(turn || elsewhere) && <Working turn={turn} />}
           </div>
           {shown && (
             <div className="ai-problem">
@@ -667,6 +824,7 @@ export function AiPanel({
           <AllowanceMeter allowance={status.allowance} />
           <form
             className="ai-composer"
+            data-owns-escape={listening || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
@@ -681,11 +839,28 @@ export function AiPanel({
               aria-describedby={used ? "ai-used" : undefined}
               placeholder={t("Message the assistant")}
               aria-label={t("Message the assistant")}
-              onChange={(e) => setDraft(active, e.target.value)}
+              onChange={(e) => {
+                // Typing takes over from talking.
+                dictation.abort();
+                setDraft(active, e.target.value);
+              }}
               onKeyDown={key}
               data-autofocus={touch() ? undefined : true}
             />
             <CharCounter id="ai-used" state={used} max={MESSAGE_MAX} />
+            <div role="status" className="ai-listening hint">
+              {listening &&
+                (dictation.local
+                  ? t("Listening. Speech is turned into text on your device.")
+                  : t(
+                      "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.",
+                    ))}
+            </div>
+            {dictation.error && (
+              <div role="alert" className="ai-mic-error">
+                {speechError(dictation.error)}
+              </div>
+            )}
             <div className="ai-composer-bar">
               <AutonomyChip
                 token={token}
@@ -695,17 +870,29 @@ export function AiPanel({
               <span className="ai-composer-hint hint">
                 {t("Enter sends, Shift+Enter adds a line")}
               </span>
-              <button
-                ref={act}
-                type={turn ? "button" : "submit"}
-                className={`btn ai-send${turn ? "" : " primary"}`}
-                disabled={turn ? turn.stopping : starting || blocked || tooMuch || !draft.trim()}
-                aria-label={turn ? undefined : t("Send")}
-                onClick={turn && active ? () => void stopTurn(token, active) : undefined}
-              >
-                <Icon name={turn ? "stop" : "arrow-up"} size={16} />
-                {turn && <span>{turn.stopping ? t("Stopping…") : t("Stop")}</span>}
-              </button>
+              <span className="ai-composer-acts">
+                {canSpeak && (
+                  <IconButton
+                    className="ai-mic"
+                    icon="mic"
+                    label={t("Voice input")}
+                    aria-pressed={listening}
+                    disabled={blocked}
+                    onClick={talk}
+                  />
+                )}
+                <button
+                  ref={act}
+                  type={turn ? "button" : "submit"}
+                  className={`btn ai-send${turn ? "" : " primary"}`}
+                  disabled={turn ? turn.stopping : starting || blocked || tooMuch || !draft.trim()}
+                  aria-label={turn ? undefined : t("Send")}
+                  onClick={turn && active ? () => void stopTurn(token, active) : undefined}
+                >
+                  <Icon name={turn ? "stop" : "arrow-up"} size={16} />
+                  {turn && <span>{turn.stopping ? t("Stopping…") : t("Stop")}</span>}
+                </button>
+              </span>
             </div>
           </form>
         </section>

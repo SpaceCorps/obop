@@ -827,6 +827,8 @@ export type MenuItem =
       hint?: string;
       /** A second line under the label, for example why the item is disabled. Also the tooltip. */
       description?: string;
+      /** One choice of a set: the entry is a radio item, and the chosen one carries a tick. */
+      checked?: boolean;
     }
   | {
       /** An entry that opens a list of its own in the same menu, with a Back entry on top. */
@@ -837,6 +839,9 @@ export type MenuItem =
       value?: string;
     };
 
+/** The entries of a menu that the arrow keys move between. */
+const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"]';
+
 /** An action menu: arrow keys move, Enter or Space picks, Escape closes and returns focus. */
 export function Menu({
   trigger,
@@ -845,6 +850,7 @@ export function Menu({
   align = "start",
   triggerClassName,
   fixed = false,
+  disabled = false,
 }: {
   trigger: ReactNode;
   ariaLabel?: string;
@@ -856,6 +862,8 @@ export function Menu({
    * clips (a table that scrolls): it opens above the button when there is no room below.
    */
   fixed?: boolean;
+  /** The trigger cannot be pressed, and an open list closes. */
+  disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [spot, setSpot] = useState<CSSProperties | null>(null);
@@ -898,9 +906,19 @@ export function Menu({
     };
   }, [fixed, open, sub, align]);
   useEffect(() => {
-    if (open)
-      list.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
+    if (!open) return;
+    // The chosen one of a set, else the first entry.
+    const enabled = [...(list.current?.querySelectorAll<HTMLElement>(MENU_ITEMS) ?? [])].filter(
+      (e) => !e.hasAttribute("disabled"),
+    );
+    (enabled.find((e) => e.getAttribute("aria-checked") === "true") ?? enabled[0])?.focus();
   }, [open, sub]);
+  useEffect(() => {
+    if (disabled) {
+      setOpen(false);
+      setSub(null);
+    }
+  }, [disabled]);
   const parent = sub
     ? items.find(
         (it): it is Extract<MenuItem, { items: MenuItem[] }> =>
@@ -918,6 +936,7 @@ export function Menu({
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         aria-label={ariaLabel}
+        disabled={disabled}
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" && !open) {
@@ -928,7 +947,7 @@ export function Menu({
       >
         {trigger}
       </button>
-      {open && (
+      {open && !disabled && (
         <div
           id={id}
           ref={list}
@@ -937,7 +956,7 @@ export function Menu({
           className={cx("dd-panel panel menu-list", align === "end" && "end")}
           style={fixed ? (spot ?? { position: "fixed" }) : undefined}
           onKeyDown={(e) => {
-            rovingKeys(e, '[role="menuitem"]', "vertical", false);
+            rovingKeys(e, MENU_ITEMS, "vertical", false);
             if (e.key === "Tab") close(false);
           }}
         >
@@ -983,7 +1002,8 @@ export function Menu({
               <button
                 key={it.label}
                 type="button"
-                role="menuitem"
+                role={it.checked === undefined ? "menuitem" : "menuitemradio"}
+                aria-checked={it.checked}
                 disabled={it.disabled}
                 title={it.description}
                 className={cx("menu-item", it.danger && "danger", it.description && "described")}
@@ -998,6 +1018,7 @@ export function Menu({
                   {it.description && <small className="menu-why">{it.description}</small>}
                 </span>
                 {it.hint && <Kbd>{it.hint}</Kbd>}
+                {it.checked !== undefined && <Icon name="check" size={16} className="menu-tick" />}
               </button>
             ),
           )}
@@ -1215,8 +1236,12 @@ export type DialogProps = {
  * then underneath its parent on the page and in the stack; dialogStack.test.tsx pins this).
  */
 const openDialogs: object[] = [];
-/** An open list or calendar of a control inside a dialog: Escape is its own first. */
-const POPUP_OPEN = '[role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"]';
+/**
+ * An open list or calendar of a control inside a dialog, or a control that says it takes Escape for
+ * itself for now (`data-owns-escape`, a microphone that is listening): Escape is its own first.
+ */
+const POPUP_OPEN =
+  '[role="combobox"][aria-expanded="true"], [aria-haspopup][aria-expanded="true"], [data-owns-escape]';
 /** The Escape presses a dialog has taken, so a second dialog's listener cannot take the same one. */
 const takenEscapes = new WeakSet<Event>();
 
@@ -1251,6 +1276,11 @@ export function Dialog({
       if (at >= 0) openDialogs.splice(at, 1);
     };
   }, [open]);
+  // Escape is listened for once per opening, so this listener stays before the ones of the menus and
+  // popovers opened inside, also when the dialog re-renders: one of them that ran first would be
+  // closed and redrawn before this one looked for it, and the dialog would close with it.
+  const closing = useRef(onClose);
+  closing.current = onClose;
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
@@ -1261,11 +1291,11 @@ export function Dialog({
       if (target && ref.current?.contains(target) && ref.current.querySelector(POPUP_OPEN)) return;
       takenEscapes.add(e);
       e.stopPropagation();
-      onClose();
+      closing.current();
     };
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return createPortal(
     <div

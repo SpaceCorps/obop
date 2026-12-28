@@ -190,6 +190,7 @@ beforeEach(async () => {
   provideCatalogue("en", {});
   await setLanguage("en", false);
   location.hash = "#/";
+  localStorage.clear();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -218,9 +219,16 @@ const button = (name: string) =>
   [...document.querySelectorAll<HTMLElement>("button, a")].find(
     (b) => b.getAttribute("aria-label") === name || b.textContent?.trim() === name,
   );
+/** The top-bar button, whose name also says what waits ("AI assistant (working)"). */
+const entry = () => q<HTMLButtonElement>(".ai-entry")!;
+/** A chat of the history by its title; the row's name also says what goes on in it. */
+const chatRow = (title: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>(".ai-session")].find(
+    (b) => b.querySelector(".ai-session-title")?.textContent === title,
+  );
 const openSheet = async () => {
   await mount(<AiEntry token="tok" />);
-  await act(async () => button("AI assistant")!.click());
+  await act(async () => entry().click());
   await settle();
 };
 function typeInto(el: HTMLTextAreaElement | HTMLInputElement, value: string) {
@@ -270,7 +278,7 @@ describe("the top-bar button", () => {
     });
     expect(q("[role=dialog]")).toBeNull();
     // The button is still there to open it again.
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settle();
     expect(q("[role=dialog]")).toBeTruthy();
   });
@@ -469,7 +477,7 @@ describe("sending", () => {
     catalogue = ["ai.status", "ai.send", "ai_session.list", "ai_message.list"];
     // A token of its own: the catalogue is read once for each.
     await mount(<AiEntry token="reader" />);
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settle();
     expect(document.body.textContent).toContain(
       "The assistant is not set up on this instance. Ask your administrator to set it up.",
@@ -607,7 +615,7 @@ describe("the autonomy chip", () => {
     )!;
   const openChip = async (token = "tok", name = "Autonomy: Assistant. Change") => {
     await mount(<AiEntry token={token} />);
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settle();
     await act(async () => button(name)!.click());
   };
@@ -916,7 +924,7 @@ describe("a turn that outlives the chat that is open", () => {
   const openChat = async (title: string) => {
     await act(async () => button("Chat history")!.click());
     await settle();
-    await act(async () => button(title)!.click());
+    await act(async () => chatRow(title)!.click());
     await settleAll();
   };
   const answerOk = () =>
@@ -933,10 +941,12 @@ describe("a turn that outlives the chat that is open", () => {
     expect(button("Stop")).toBeTruthy();
     expect(document.body.textContent).toContain(WORKING);
     await openChat("Old plan");
-    // Another chat is free: it can be asked and nothing says "working" there.
+    // Another chat is free: it can be asked and nothing says "working" there; the history says it of
+    // the chat that does.
     expect(button("Stop")).toBeUndefined();
     expect(button("Send")).toBeTruthy();
-    expect(document.body.textContent).not.toContain(WORKING);
+    expect(q(".ai-chat")!.textContent).not.toContain(WORKING);
+    expect(chatRow("Slow question")!.textContent).toContain(WORKING);
     expect(document.body.textContent).toContain("An old question");
     messagesBy["s-new"] = [
       { id: "n1", role: "user", content: "Slow question" },
@@ -978,7 +988,7 @@ describe("a turn that outlives the chat that is open", () => {
     messagesBy["s-new"] = [{ id: "n1", role: "user", content: "Slow question" }];
     await press(document.body, "Escape");
     expect(q("[role=dialog]")).toBeNull();
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settleAll();
     // The same chat, with its question, still working: it does not look idle and it cannot be asked twice.
     expect(document.body.textContent).toContain("Slow question");
@@ -1007,7 +1017,7 @@ describe("a turn that outlives the chat that is open", () => {
     ];
     await answerOk();
     await settleAll();
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settleAll();
     expect(document.body.textContent).toContain("The slow answer");
     expect(box().disabled).toBe(false);
@@ -1067,7 +1077,7 @@ describe("a turn that outlives the chat that is open", () => {
     expect(q("[role=dialog]")).toBeNull();
     // The sheet is opened again on its chat, whose read is slow, and the turn ends meanwhile.
     const letThrough = slowReads();
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settle();
     expect(q("[aria-label='Loading the chat']")).toBeTruthy();
     messagesBy["s-new"] = SLOW_DONE;
@@ -1090,7 +1100,7 @@ describe("a turn that outlives the chat that is open", () => {
     // The person goes back to the chat that is working, whose read is slow, and the turn ends meanwhile.
     const letThrough = slowReads();
     await act(async () => button("Chat history")!.click());
-    await act(async () => button("Slow question")!.click());
+    await act(async () => chatRow("Slow question")!.click());
     await settle();
     expect(q("[aria-label='Loading the chat']")).toBeTruthy();
     messagesBy["s-new"] = SLOW_DONE;
@@ -1144,7 +1154,7 @@ describe("what the panel keeps while the sheet is closed", () => {
     await settle();
     await press(document.body, "Escape");
     expect(q("[role=dialog]")).toBeNull();
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settleAll();
     expect(box().value).toBe("half a thought");
     expect(document.body.textContent).toContain("Three are overdue.");
@@ -1152,7 +1162,7 @@ describe("what the panel keeps while the sheet is closed", () => {
     await act(async () => root.render(<></>));
     await settle();
     await mount(<AiEntry token="tok" />);
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settleAll();
     expect(box().value).toBe("");
     expect(document.body.textContent).not.toContain("Three are overdue.");
@@ -1176,7 +1186,7 @@ describe("what the panel keeps while the sheet is closed", () => {
       ),
     );
     await settleAll();
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settleAll();
     expect(document.body.textContent).not.toContain("Late news");
     expect(document.body.textContent).not.toContain(WORKING);
@@ -1621,7 +1631,7 @@ describe("the model", () => {
       models: ["model-a"],
     };
     await mount(<AiEntry token="tok2" />);
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settleAll();
     expect(q(".ai-head .ai-model")).toBeNull();
   });
@@ -2128,7 +2138,7 @@ describe("what the panel knows of the server", () => {
           : before(url as string, init),
       );
     }
-    await act(async () => button("AI assistant")!.click());
+    await act(async () => entry().click());
     await settleAll();
     await act(async () => button("Chat history")!.click());
     expect(q(".ai-sessions")?.textContent).toContain("Your chats could not be loaded.");

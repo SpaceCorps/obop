@@ -58,8 +58,9 @@ pub struct Config {
     /// [`DEFAULT_MODEL`]. It is the one used when no allowed model is chosen.
     pub model: String,
     /// The models this instance may use (`OBOP_AI_MODELS`, a comma list; the hosted plans set it
-    /// to the plan's models). Always holds [`Config::model`], first. A person's message never
-    /// names a model: the choice is the setting `ai.model`, accepted only when it is in this list.
+    /// to the plan's models). Always holds [`Config::model`], first. The instance's choice is the
+    /// setting `ai.model`; a person may pick another one of this list for a chat with `ai.send`
+    /// (`model`). No other name is ever asked, and the text of a message never chooses.
     pub models: Vec<String>,
     /// `OBOP_AI_AUTONOMY`: the level until a person sets one.
     pub default_level: u8,
@@ -198,9 +199,10 @@ impl Config {
         self.base_url.is_some() && self.key.is_some()
     }
 
-    /// The model a turn asks, given the `ai.model` the instance stored: that one when it is in
-    /// the allowed list, else the default, with the reason when something was stored that does not
-    /// hold (an unknown name, or one the plan no longer has). The model never comes from a message.
+    /// The model the instance uses, given the `ai.model` it stored: that one when it is in the
+    /// allowed list, else the default, with the reason when something was stored that does not
+    /// hold (an unknown name, or one the plan no longer has). A chat may have another one of the
+    /// list, which the person picked with `ai.send`.
     pub fn model_in_use(&self, stored: Option<&str>) -> ModelChoice {
         match stored.map(str::trim).filter(|s| !s.is_empty()) {
             None => ModelChoice {
@@ -218,6 +220,10 @@ impl Config {
         }
     }
 }
+
+/// Said by `ai.send` for a `model` that is not in the instance's list. It names no model, so a
+/// name that someone typed is not echoed.
+pub const MODEL_UNAVAILABLE: &str = "That model is not available on this instance.";
 
 /// Said by `ai.status` when the stored `ai.model` is not in the instance's list: the default is
 /// used instead. It names no model, so a name that someone typed is not echoed.

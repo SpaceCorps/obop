@@ -3,6 +3,8 @@ import { Badge, t, useWorded } from "@obop/ui";
 import { sentText, notifySent } from "../approvals/sent.ts";
 import { useData } from "../data.tsx";
 import { modelTitle } from "../labels.ts";
+import { connectGuide } from "../providerGuides.ts";
+import { SetupGuide } from "../ProviderSetup.tsx";
 import { serverMessage } from "../serverMessage.ts";
 import { Button, Checkbox, Dialog, Input, Notice, Select, Textarea } from "../ui.tsx";
 import { FieldPicker } from "./FieldPicker.tsx";
@@ -76,6 +78,8 @@ export function Wizard(props: Props) {
       : ["provider", "settings", "fields", "basis", "connect"];
   const cfg = useMemo(() => (provider ? configFields(provider) : []), [provider]);
   const inbound = provider?.direction === "inbound";
+  // Where the key or address that the fields ask for is made, when the provider has such a page.
+  const guide = provider ? connectGuide(provider.id) : undefined;
   const max = useMemo(() => (provider?.max_classes ?? "").split(",").filter(Boolean), [provider]);
   const target = values.target_model ?? "";
   const models = useMemo(() => [...d.models.values()], [d.models]);
@@ -349,6 +353,7 @@ export function Wizard(props: Props) {
 
       {step === "settings" && provider && (
         <div className="wform">
+          {guide && <SetupGuide guide={guide} />}
           <Input
             label={t("Name")}
             required
