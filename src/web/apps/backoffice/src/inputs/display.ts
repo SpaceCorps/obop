@@ -71,27 +71,30 @@ export function parseDuration(text: string): number | null {
 
 // ---- time of day (minutes after midnight) -----------------------------------------------------
 
-/** 870 reads as "14:30". */
+/** 870 reads as "14:30", and 1440, the end of a day, as "24:00". */
 export function clockText(minutes: unknown): string {
   const n = Number(minutes);
   if (minutes === null || minutes === undefined || minutes === "" || !Number.isInteger(n))
     return "";
-  const m = ((n % 1440) + 1440) % 1440;
+  const m = n === 1440 ? n : ((n % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
 /**
  * "14:30", "14.30", "14,30", "1430" or "14" as minutes after midnight; `null` otherwise. The comma
- * is what a German phone's number keypad offers in place of the colon.
+ * is what a German phone's number keypad offers in place of the colon. Where the field's `max`
+ * allows the end of the day (1440), 24:00 is it, and so is 00:00: an end is not a day's start.
  */
-export function parseClock(text: string): number | null {
+export function parseClock(text: string, max = 1439): number | null {
   const s = text.trim();
   const m = /^(\d{1,2})(?:[:.,h]?(\d{2}))?$/.exec(s);
   if (!m) return null;
   const h = Number(m[1]);
   const mi = m[2] ? Number(m[2]) : 0;
-  if (h > 23 || mi > 59) return null;
-  return h * 60 + mi;
+  if (mi > 59) return null;
+  const at = h * 60 + mi;
+  if (max >= 1440 && (at === 0 || at === 1440)) return 1440;
+  return h > 23 ? null : at;
 }
 
 // ---- percentages ------------------------------------------------------------------------------

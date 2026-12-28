@@ -35,13 +35,13 @@ function Unit({ unit, children }: { unit: string; children: ReactNode }) {
  * every list, My day and the week plan write it, whatever the browser's language (S5). Takes 14:30,
  * 14.30, 1430 or 14.
  */
-export function TimeInput({ value, onChange, readOnly, common }: BaseInputProps) {
+export function TimeInput({ field, value, onChange, readOnly, common }: BaseInputProps) {
   const box = useTypedText(
     value,
     (v) => (isInt(v) ? clockText(v) : v),
     (v) => (isInt(v) ? clockText(v) : v),
     (typed) => {
-      const m = parseClock(typed);
+      const m = parseClock(typed, field.max === undefined ? undefined : Number(field.max));
       return m === null ? typed : String(m);
     },
     onChange,

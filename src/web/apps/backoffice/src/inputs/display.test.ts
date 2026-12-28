@@ -117,6 +117,15 @@ describe("times of day", () => {
     expect(parseClock("9")).toBe(540);
     expect(parseClock("24:00")).toBeNull();
   });
+  it("end at 24:00 where the field allows the end of the day (U174)", () => {
+    expect(clockText(1440)).toBe("24:00");
+    expect(parseClock("24:00", 1440)).toBe(1440);
+    // An end at 00:00 is the end of the day, not its start.
+    expect(parseClock("00:00", 1440)).toBe(1440);
+    expect(parseClock("24:00", 1439)).toBeNull();
+    expect(parseClock("24:15", 1440)).toBeNull();
+    expect(parseClock("00:00", 1439)).toBe(0);
+  });
 });
 
 describe("percentages, distances, links", () => {
