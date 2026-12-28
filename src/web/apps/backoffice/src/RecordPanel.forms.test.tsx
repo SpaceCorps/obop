@@ -96,7 +96,12 @@ const settle = async () => {
     });
 };
 
-async function open(model: ModelMeta, row: Row | null, others: ModelMeta[] = []) {
+async function open(
+  model: ModelMeta,
+  row: Row | null,
+  others: ModelMeta[] = [],
+  linkFor: (model: string, opts?: { id?: string }) => string | null = () => null,
+) {
   const modules: ModuleMeta[] = [{ id: "m", name: "M", models: [model, ...others] }];
   markActionOnly(modules);
   await act(async () => {
@@ -107,7 +112,7 @@ async function open(model: ModelMeta, row: Row | null, others: ModelMeta[] = [])
         apps={[]}
         notify={(text) => notified.push(text)}
         confirm={async () => true}
-        linkFor={() => null}
+        linkFor={linkFor}
       >
         <RecordPanel
           model={model}
@@ -501,4 +506,27 @@ it("saves the changes for someone who leaves and keeps them (U106)", async () =>
   });
   expect(saved).toBe(true);
   expect(writes).toEqual([{ path: "/api/invoice/update", body: { id: "i1", subject: "Gloves" } }]);
+});
+
+it("links the record that already has a unique value (U135)", async () => {
+  answers["invoice/create"] = refused(
+    'invoice.subject must be unique: "Bells" is already used by another record',
+  );
+  answers["invoice/search"] = ok({ rows: [{ id: "i9", subject: "Bells" }], total: 1 });
+  await open(invoice, null, [], (name, o) => `#/sales/${name}?id=${o?.id}`);
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const subject = container.querySelector<HTMLInputElement>("#f-invoice-subject")!;
+    set.call(subject, "Bells");
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(),
+  );
+  const link = () => container.querySelector<HTMLAnchorElement>("#f-invoice-subject-err a");
+  await until(() => !!link());
+  expect([link()?.textContent, link()?.getAttribute("href")]).toEqual([
+    "Bells",
+    "#/sales/invoice?id=i9",
+  ]);
 });

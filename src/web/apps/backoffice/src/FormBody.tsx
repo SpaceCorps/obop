@@ -121,6 +121,8 @@ export type FormBodyProps = {
   copyOf?: CopySource;
   /** The server's words for the whole form. */
   error: { raw: string } | null;
+  /** By field, the record that already has the value refused there (U135). */
+  clash?: Record<string, { href: string; label: string }>;
   /** Fields that failed the check at Save, and the server's words by field. */
   invalid: Record<string, true>;
   refused: Record<string, string>;
@@ -312,6 +314,14 @@ export function FormBody(p: FormBodyProps) {
         {err && (
           <p id={`${fid}-err`} role="alert" className="error">
             {err}
+            {p.refused[f.name] !== undefined && p.clash?.[f.name] && (
+              <>
+                {" "}
+                <a className="reflink" href={p.clash[f.name]!.href}>
+                  {p.clash[f.name]!.label}
+                </a>
+              </>
+            )}
           </p>
         )}
       </div>

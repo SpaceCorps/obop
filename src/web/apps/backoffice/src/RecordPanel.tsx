@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fmt, getCurrency, inSentence, t, useFocusTrap, useI18n } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
-import type { Command, FieldMeta, ModelMeta, Row } from "./api.ts";
+import { search, type Command, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { ActionDialog } from "./ActionDialog.tsx";
 import { useData } from "./data.tsx";
 import {
@@ -177,6 +177,8 @@ export function RecordPanel({
   // change of language (the panel keeps its state through one).
   const [invalid, setInvalid] = useState<Record<string, true>>({}); // failed the check at Save
   const [refused, setRefused] = useState<Record<string, string>>({}); // the server's words, by field
+  // The record that already has a value refused as taken, by field (U135).
+  const [clash, setClash] = useState<Record<string, { href: string; label: string }>>({});
   const [error, setError] = useState<{ raw: string } | null>(null); // the server's words, for the form
   // Text typed into a picker that picks no record yet: the save waits for a choice (U194).
   const [held, setHeld] = useState<Record<string, string>>({});
@@ -451,9 +453,9 @@ export function RecordPanel({
     };
   }, [onClose, creating]);
 
-  function failure(message: string) {
+  function failure(message: string, sent?: Record<string, unknown>) {
     d.notify(serverMessage(message), "error");
-    showRefusal(message);
+    showRefusal(message, sent);
   }
   // What refused the one-click create that opened this form (U087), said in the form.
   useEffect(() => {
@@ -462,7 +464,7 @@ export function RecordPanel({
   }, []);
 
   /** A refusal of the server's: at the field it names, else above the form. */
-  function showRefusal(message: string) {
+  function showRefusal(message: string, sent: Record<string, unknown> = defaults) {
     const prefix = `${model.name}.`;
     // A field that is not drawn cannot carry the words: the banner says them.
     const f = message.startsWith(prefix)
@@ -472,11 +474,29 @@ export function RecordPanel({
     if (f) {
       setRefused((e) => ({ ...e, [f.name]: message }));
       setAttempt((n) => n + 1);
+      void findClash(f, message, sent);
     } else {
       setError({ raw: message });
       // The error banner is at the top of the panel; scroll there so the person sees it.
       panel.current?.scrollTo?.({ top: 0, behavior: "smooth" });
     }
+  }
+
+  /** The record that already has a value refused as taken, found as the person may find it. */
+  async function findClash(f: FieldMeta, message: string, sent: Record<string, unknown>) {
+    if (!/ must be unique: (?!that value )/.test(message)) return;
+    const scope = / with the same ([\w ]+)$/.exec(message)?.[1]?.split(" and ") ?? [];
+    const filter = [f.name, ...scope].map((field) => ({
+      field,
+      op: "eq" as const,
+      value: sent[field] ?? row?.[field],
+    }));
+    if (filter.some((c) => c.value === undefined || c.value === null)) return;
+    const found = await search(d.token, model.name, { filter, limit: 2 });
+    const other = "error" in found ? undefined : found.rows.find((r) => r.id !== row?.id);
+    const href = other && d.linkTo(model.name, { id: other.id });
+    if (other && href)
+      setClash((c) => ({ ...c, [f.name]: { href, label: d.recordLabel(model.name, other) } }));
   }
 
   /**
@@ -498,6 +518,7 @@ export function RecordPanel({
       if (held[f.name] !== undefined) errs[f.name] = notChosen(held[f.name]!);
     setInvalid(Object.fromEntries(Object.keys(errs).map((name) => [name, true as const])));
     setRefused({});
+    setClash({});
     const wrong = Object.values(errs);
     if (wrong.length) {
       // One wrong field is named in the toast, as it may be out of sight.
@@ -550,7 +571,7 @@ export function RecordPanel({
         return id;
       } else if (r.kind === "approval") {
         notifySent(d.notify, r.planId);
-      } else failure(r.message);
+      } else failure(r.message, body);
       return null;
     } finally {
       answered();
@@ -814,6 +835,7 @@ export function RecordPanel({
           currency={currency}
           withheld={withheld}
           error={error}
+          clash={clash}
           invalid={invalid}
           refused={refused}
           held={held}
