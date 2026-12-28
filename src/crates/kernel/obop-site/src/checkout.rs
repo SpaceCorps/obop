@@ -778,12 +778,21 @@ impl Site {
             "<input type=\"hidden\" name=\"country\" value=\"{}\">",
             esc(&country)
         );
+        // Without the script "Remove" is a link; it carries the country as the forms do.
+        let remove_href = |without: &[(String, i64)]| {
+            format!(
+                "/cart?items={}&country={}{}",
+                urlenc(&items_string(without)),
+                urlenc(&country),
+                lang_q
+            )
+        };
         h.push_str("<form method=\"get\" action=\"/cart\"><ul class=\"lines\">");
         for (n, l) in q.lines.iter().enumerate() {
             let title = pick(&l.rec, l.tr.as_ref(), "title");
             let mut without = kept.clone();
             without.remove(n);
-            let remove_href = format!("/cart?items={}{}", urlenc(&items_string(&without)), lang_q);
+            let remove_href = remove_href(&without);
             md_out.push_str(&format!(
                 "- {} × {} = {}\n",
                 title.replace(['[', ']'], ""),
@@ -810,7 +819,7 @@ impl Site {
         for (n, (id, qty, title)) in q.left_out.iter().enumerate() {
             let mut without = kept.clone();
             without.remove(live.len() + n);
-            let remove_href = format!("/cart?items={}{}", urlenc(&items_string(&without)), lang_q);
+            let remove_href = remove_href(&without);
             h.push_str(&format!(
                 "<li class=\"line\"><div><div class=\"name\">{title}</div><div class=\"qty\"><input type=\"hidden\" name=\"id\" value=\"{id}\"><input type=\"hidden\" name=\"qty\" value=\"{qty}\"> <a href=\"{rm}\" aria-label=\"{rml}\">{rmt}</a></div></div></li>",
                 title = esc(title),

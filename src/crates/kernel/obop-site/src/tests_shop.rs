@@ -808,6 +808,31 @@ fn the_cart_starts_on_the_only_country_with_a_rate() {
 }
 
 #[test]
+fn removing_a_line_keeps_the_country_chosen() {
+    let s = shop();
+    let sencha = listing(&s, "sencha-green-tea");
+    let pot = listing(&s, "stoneware-teapot");
+    add_rate(&s, "VAT", 1900, "DE", None, false);
+    let page = text(&get(
+        &s,
+        &format!("/cart?items={}.1~{}.1&country=other", sencha.id, pot.id),
+    ));
+    // Without the script, "Remove" is a link: it must not lead back to the shop's own choice.
+    let links: Vec<String> = page
+        .split("href=\"/cart?items=")
+        .skip(1)
+        .filter_map(|r| Some(r.split('"').next()?.replace("&amp;", "&")))
+        .collect();
+    assert_eq!(links.len(), 2, "{page}");
+    let after = text(&get(&s, &format!("/cart?items={}", links[0])));
+    assert!(
+        after.contains("<option value=\"other\" selected>Another country</option>"),
+        "{after}"
+    );
+    assert!(!after.contains("VAT 19%"), "{after}");
+}
+
+#[test]
 fn a_general_rate_is_not_passed_over_for_the_one_country_with_its_own() {
     let start = |general: i64| {
         let s = shop();
