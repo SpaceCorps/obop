@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Badge, fmt, getCurrency, type MenuItem } from "@obop/ui";
+import { Badge, fmt, getCurrency, inSentence, type MenuItem } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import { ApprovalMark } from "../ApprovalMark.tsx";
 import { blobUrl, thumbWidth } from "../blobs.ts";
@@ -149,7 +149,7 @@ function figureText(f: FieldMeta, v: unknown): string {
   if (shown) return shown;
   const n = Number(v);
   const value = Number.isFinite(n) ? fmt.number(n) : String(v);
-  return `${value} ${fieldTitle(f).toLowerCase()}`;
+  return `${value} ${inSentence(fieldTitle(f))}`;
 }
 
 /** A field that names a person: a link to a party or an employee, or a role ("assignee"). */

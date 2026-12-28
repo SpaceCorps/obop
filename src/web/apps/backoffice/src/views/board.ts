@@ -5,7 +5,7 @@
  * and when a date reads as overdue. Every function reads the D95 hint first, when the server sends
  * one, and falls back to the heuristics of presentation.ts.
  */
-import { fmt, getCurrency } from "@obop/ui";
+import { fmt, getCurrency, inSentence } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import { isEmpty, money } from "../format.ts";
 import { shownNumber } from "../inputs/display.ts";
@@ -236,7 +236,7 @@ export function sumText(sums: Map<string, number>, f: FieldMeta): string {
   const shown = shownNumber(displayOf(f), n);
   if (shown) return shown;
   const digits = f.kind === "decimal" ? (f.scale ?? 2) : 0;
-  return `${fmt.number(n, { maximumFractionDigits: digits })} ${fieldTitle(f).toLowerCase()}`;
+  return `${fmt.number(n, { maximumFractionDigits: digits })} ${inSentence(fieldTitle(f))}`;
 }
 
 /** Whether a column's sums are worth a line: any of them is not zero (negative ones too, B8). */

@@ -24,7 +24,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { fmt, getCurrency, t } from "@obop/ui";
+import { fmt, getCurrency, inSentence, t } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
 import type { ChildMeta, FieldMeta, ModelMeta, Row, ServerOrder } from "./api.ts";
 import { BlobThumb } from "./BlobFields.tsx";
@@ -703,7 +703,7 @@ function ChildSection(props: SectionProps) {
     <p className="hint lines-locknote">
       {lock.message ??
         t("These lines cannot be changed in this state of the {model}.", {
-          model: modelTitle(parent, d.models.get(parent.name)?.module.id ?? "").toLowerCase(),
+          model: inSentence(modelTitle(parent, d.models.get(parent.name)?.module.id ?? "")),
         })}
     </p>
   );

@@ -293,7 +293,7 @@ export function ImportDialog({
 
   return (
     <Dialog
-      title={t("Import {model} from a CSV file", { model: title })}
+      title={t("Import {model} from a CSV file", { model: inSentence(title) })}
       size="lg"
       onClose={busy ? () => {} : onClose}
       footer={

@@ -99,7 +99,7 @@ const text = () => document.body.textContent ?? "";
 const bulk = () => sent.filter((s) => s.url.includes("/bulk_create"));
 const searches = (m: string) => sent.filter((s) => s.url.includes(`/api/${m}/search`));
 
-async function mount(m: ModelMeta = lead) {
+async function mount(m: ModelMeta = lead, title = "Leads") {
   await act(async () => {
     root.render(
       <DataProvider
@@ -110,7 +110,7 @@ async function mount(m: ModelMeta = lead) {
         confirm={async () => true}
         linkFor={() => null}
       >
-        <ImportDialog model={m} title="Leads" onClose={() => {}} />
+        <ImportDialog model={m} title={title} onClose={() => {}} />
       </DataProvider>,
     );
   });
@@ -526,4 +526,9 @@ describe("amounts in a file", () => {
     await choose("name,list_price_minor\nDrill,25\nLathe,129900\n", "prices.csv");
     expect(text()).toContain("List price: €0.25 to €1,299.00");
   });
+});
+
+it("names the model in sentence case in its title (U168)", async () => {
+  await mount(lead, "Manufacturing order");
+  expect(text()).toContain("Import manufacturing order from a CSV file");
 });
