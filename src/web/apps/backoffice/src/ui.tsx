@@ -58,8 +58,12 @@ export function toneClass(f: FieldMeta | undefined, value: string): string {
 }
 
 export function Badge({ field, value }: { field?: FieldMeta; value: string }) {
+  const text = optionLabel(value, field);
+  // A narrow cell ends the words in dots (list.css); the title keeps them all (U073).
   return (
-    <UiBadge tone={toneClass(field, value) as `t-${string}`}>{optionLabel(value, field)}</UiBadge>
+    <UiBadge tone={toneClass(field, value) as `t-${string}`} title={text}>
+      <span className="badge-text">{text}</span>
+    </UiBadge>
   );
 }
 

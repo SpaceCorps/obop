@@ -281,11 +281,12 @@ export function columnWidth(f: FieldMeta, head: string, first = false): number {
 
 /**
  * A status column is as wide as its longest option drawn as a badge (dot and padding), between 96
- * and 140 px: a list of short states ("Requested") leaves the rest to the title (R7).
+ * and 220 px: a list of short states ("Requested") leaves the rest to the title (R7), and a long
+ * one ("Non-current liabilities") is not cut (U073).
  */
 function badgeWidth(f: FieldMeta): number {
   const longest = Math.max(0, ...(f.options ?? []).map((o) => optionLabel(o, f).length));
-  return longest ? Math.min(140, Math.max(96, Math.round(longest * 7.5 + 64))) : 140;
+  return longest ? Math.min(220, Math.max(96, Math.round(longest * 6.2 + 68))) : 140;
 }
 
 /** The narrowest a first column is squeezed to so that the status and the amount stay in view. */

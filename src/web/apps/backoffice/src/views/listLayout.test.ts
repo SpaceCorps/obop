@@ -675,3 +675,15 @@ describe("a record that is over has no date left", () => {
     expect(late("cancelled")).toBeNull();
   });
 });
+
+describe("a status column (U073)", () => {
+  it("is wide enough for its longest option as a badge", () => {
+    const type = f("account_type", "select", {
+      options: ["asset", "non_current_liabilities"],
+    });
+    expect(columnWidth(type, "Type")).toBeGreaterThanOrEqual(182);
+    expect(columnWidth(f("state", "select", { options: ["draft", "done"] }), "State")).toBeLessThan(
+      110,
+    );
+  });
+});

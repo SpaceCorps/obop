@@ -613,3 +613,13 @@ body:has(> .list-print) > .print-sheet:not(.list-print) {
     break-inside: avoid;
   }
 }
+/* A badge longer than its column ends in dots inside the pill (U073). */
+.list td > .badge {
+  max-inline-size: 100%;
+}
+.badge-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

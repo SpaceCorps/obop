@@ -9,3 +9,8 @@ it("draws a yes in the ordinary text colour", () => {
   const rule = /^\.yes\s*\{([^}]*)\}/m.exec(css)![1]!;
   expect(rule).toMatch(/color:\s*var\(--text\);/);
 });
+
+it("ends a long badge with dots inside its pill, in a list cell (U073)", () => {
+  expect(/^\.list td > \.badge\s*\{([^}]*)\}/m.exec(css)?.[1]).toMatch(/max-inline-size:\s*100%;/);
+  expect(/^\.badge-text\s*\{([^}]*)\}/m.exec(css)?.[1]).toMatch(/text-overflow:\s*ellipsis;/);
+});
