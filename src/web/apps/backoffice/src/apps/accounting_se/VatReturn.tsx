@@ -26,19 +26,38 @@ type Data = {
   boxes: Row[];
   lines: Row[];
   currency: string;
-  untaxed: string[];
-  /** code -> record id, so each code in the notice opens where its tax is chosen. */
-  codeIds: Record<string, string>;
+  gaps: Gaps;
 };
+
+/** A VAT code as a notice names it, and opens it. */
+export type CodeName = { id: string; code: string; label: string };
+
+/** What the VAT codes lack before the report can be computed (vat.rs). */
+type Gaps = { tax: CodeName[]; vat: CodeName[]; base: CodeName[] };
+
+function named(codes: readonly Row[]): CodeName[] {
+  return codes
+    .map((c) => ({ id: c.id, code: String(c.code ?? ""), label: String(c.label ?? "") }))
+    .filter((c) => c.code)
+    .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+}
 
 /** The VAT codes that feed a box but name no tax: no ledger line can carry them (the compute refuses).
  *  A code switched off that names no tax is left out by the compute, so it is not one of them. */
-export function untaxedCodes(codes: readonly Row[]): string[] {
-  return codes
-    .filter((c) => c.active !== false && (!!c.base_box_id || !!c.vat_box_id) && !c.tax_id)
-    .map((c) => String(c.code ?? ""))
-    .filter(Boolean)
-    .sort();
+export function untaxedCodes(codes: readonly Row[]): CodeName[] {
+  return named(
+    codes.filter((c) => c.active !== false && (!!c.base_box_id || !!c.vat_box_id) && !c.tax_id),
+  );
+}
+
+/** Codes with a tax that lack the VAT account or side for their VAT box, or the side for their
+ *  base box: the compute refuses these too, switched off or not. */
+export function unfinishedCodes(codes: readonly Row[]): { vat: CodeName[]; base: CodeName[] } {
+  const taxed = codes.filter((c) => !!c.tax_id);
+  return {
+    vat: named(taxed.filter((c) => !!c.vat_box_id && (!c.vat_account_id || !c.vat_side))),
+    base: named(taxed.filter((c) => !!c.base_box_id && !c.base_side)),
+  };
 }
 
 /** A box of the return: whole kronor in minor units, the öre dropped toward zero. */
@@ -88,10 +107,45 @@ function sectionTitle(k: SectionKey): string {
   }
 }
 
-/** One reason of a refused compute, in plain words where it is the common one. */
-function problemText(x: string): string {
-  const m = /^code (.+): maps to a box but has no tax_id/.exec(x);
-  return m ? t("VAT code {code} feeds a box but has no tax.", { code: m[1]! }) : x;
+/** One reason of a refused compute in the person's words. The reasons about vouchers, currencies
+ *  and tax codes (vat_text.rs) come from the server in the person's language already. */
+export function problemText(x: string, boxes: readonly Row[] = []): string {
+  let m: RegExpExecArray | null;
+  if ((m = /^code (.+): maps to a box but has no tax_id/.exec(x)))
+    return t("VAT code {code} feeds a box but has no tax.", { code: m[1]! });
+  if ((m = /^code (.+): (?:base_box_id|vat_box_id) names a box that does not exist$/.exec(x)))
+    return t("VAT code {code} names a box that does not exist.", { code: m[1]! });
+  if ((m = /^code (.+): base_box_id is set without base_side$/.exec(x)))
+    return t("VAT code {code} has a box for its base but no side for it.", { code: m[1]! });
+  if ((m = /^code (.+): vat_box_id is set without vat_account_id and vat_side$/.exec(x)))
+    return t("VAT code {code} has a box for its VAT but no VAT account or no side for it.", {
+      code: m[1]!,
+    });
+  if ((m = /^codes (.+) and (.+) use the same tax_id, so a line cannot tell them apart$/.exec(x)))
+    return t("VAT codes {first} and {second} use the same tax, so a line cannot tell them apart.", {
+      first: m[1]!,
+      second: m[2]!,
+    });
+  if (
+    (m =
+      /^voucher (.+): a line on a VAT account has no tax_id and the move does not point to exactly one code$/.exec(
+        x,
+      ))
+  )
+    return t(
+      "Voucher {voucher}: a line on a VAT account names no tax, and the voucher does not point to one VAT code.",
+      { voucher: m[1]! },
+    );
+  if ((m = /^the sum of box (.+) overflows$/.exec(x))) {
+    // The server names the box by its record id.
+    const box = boxes.find((b) => b.id === m![1]);
+    return t("The sum of box {box} is too large.", { box: String(box?.box ?? m[1]) });
+  }
+  if ((m = /^box (.+) is marked not used but receives an amount$/.exec(x)))
+    return t("Box {box} is marked not used, but an amount lands in it.", { box: m[1]! });
+  if (x.startsWith("no VAT code maps to a box:"))
+    return t("No VAT code names a box yet. Add VAT boxes and VAT codes first.");
+  return x;
 }
 
 export function VatReturnPanel({ row }: RecordExtProps) {
@@ -130,11 +184,10 @@ export function VatReturnPanel({ row }: RecordExtProps) {
         boxes: boxes.rows,
         lines: lines.rows,
         currency: typeof cur === "string" && /^[A-Z]{3}$/.test(cur) ? cur : "SEK",
-        untaxed: "error" in codes ? [] : untaxedCodes(codes.rows),
-        codeIds:
+        gaps:
           "error" in codes
-            ? {}
-            : Object.fromEntries(codes.rows.map((c) => [String(c.code ?? ""), c.id])),
+            ? { tax: [], vat: [], base: [] }
+            : { tax: untaxedCodes(codes.rows), ...unfinishedCodes(codes.rows) },
       });
     })();
     return () => {
@@ -164,7 +217,10 @@ export function VatReturnPanel({ row }: RecordExtProps) {
     setBusy(false);
     setProblems([]);
     setNotes([]);
-    if (r.kind === "error" && r.message.startsWith("not computed: ")) {
+    if (
+      r.kind === "error" &&
+      (r.message.startsWith("not computed: ") || r.message.startsWith("no VAT code maps to a box:"))
+    ) {
       // The configuration is not complete: say what, beside the button, not in a passing toast.
       setProblems(
         r.message
@@ -188,6 +244,34 @@ export function VatReturnPanel({ row }: RecordExtProps) {
     } else if (r.kind === "approval") notifySent(d.notify, r.planId);
     else d.notify(serverMessage(r.message), "error");
   }
+
+  const codeHref = (id: string, field: string) =>
+    href({ app: "accounting_se", model: CODE, id, field });
+  // The codes the compute would refuse: named above the button, which waits for them.
+  const gaps: [string, string, CodeName[]][] = data
+    ? [
+        [
+          "tax_id",
+          t("Choose a tax for these VAT codes, then the report can be computed."),
+          data.gaps.tax,
+        ],
+        [
+          "vat_account_id",
+          t(
+            "Give these VAT codes a VAT account and a side for the VAT, then the report can be computed.",
+          ),
+          data.gaps.vat,
+        ],
+        [
+          "base_side",
+          t("Give these VAT codes a side for the base, then the report can be computed."),
+          data.gaps.base,
+        ],
+      ]
+    : [];
+  const open = gaps.filter(([, , codes]) => codes.length > 0);
+  const gapped = open.length > 0;
+  const hintId = `vat-hint-${row.id}`;
 
   const sections = data ? returnSections(data.boxes, data.lines, toPay) : [];
   const unverified = data ? data.boxes.filter((b) => b.review !== "verified").length : 0;
@@ -224,45 +308,32 @@ export function VatReturnPanel({ row }: RecordExtProps) {
         </div>
       </div>
 
-      {draft && data && data.untaxed.length > 0 && problems.length === 0 && (
+      {draft && gapped && (
         <Notice tone="warning" title={t("Some VAT codes cannot be computed yet")}>
-          <p>
-            {t(
-              "These VAT codes feed a box but have no tax, so no ledger line can carry them: {codes}. Give each one its tax, or remove its boxes.",
-              { codes: data.untaxed.join(", ") },
-            )}
-          </p>
-          <ul className="vat-untaxed" aria-label={t("Codes without a tax")}>
-            {data.untaxed.map((code) => (
-              <li key={code}>
-                <a
-                  className="btn small"
-                  href={
-                    data.codeIds[code]
-                      ? href({
-                          app: "accounting_se",
-                          model: CODE,
-                          id: data.codeIds[code],
-                          field: "tax_id",
-                        })
-                      : codesHref
-                  }
-                >
-                  {t("Choose the tax of {code}", { code })}
-                </a>
-              </li>
-            ))}
-          </ul>
+          {open.map(([field, words, codes]) => (
+            <div key={field}>
+              <p id={`vat-gap-${field}-${row.id}`}>{words}</p>
+              <ul className="vat-untaxed" aria-labelledby={`vat-gap-${field}-${row.id}`}>
+                {codes.map((c) => (
+                  <li key={c.id}>
+                    <a className="btn small vat-code" href={codeHref(c.id, field)}>
+                      {`${c.code} ${c.label}`.trim()}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
           <a className="btn vat-fix" href={codesHref}>
             {t("Open VAT codes")}
           </a>
         </Notice>
       )}
-      {draft && problems.length > 0 && (
+      {draft && !gapped && problems.length > 0 && (
         <Notice tone="danger" title={t("Not computed: the VAT configuration is not complete")}>
           <ul className="vat-problems">
             {problems.map((x) => (
-              <li key={x}>{problemText(x)}</li>
+              <li key={x}>{problemText(x, data?.boxes)}</li>
             ))}
           </ul>
           <a className="btn vat-fix" href={codesHref}>
@@ -284,16 +355,19 @@ export function VatReturnPanel({ row }: RecordExtProps) {
           <Button
             icon="replay"
             loading={busy}
-            // A code without a tax is refused by the server: say so above instead of asking it.
-            disabled={!data || data.untaxed.length > 0}
+            // A code with a gap is refused by the server: say so above instead of asking it.
+            disabled={!data || gapped}
+            aria-describedby={gapped ? hintId : undefined}
             onClick={() => void compute()}
           >
             {t("Compute from ledger")}
           </Button>
-          <p className="hint">
-            {t(
-              "Sums the posted entries of the period by your VAT codes and replaces the boxes of this draft.",
-            )}
+          <p className="hint" id={hintId}>
+            {gapped
+              ? t("First complete the VAT codes named above.")
+              : t(
+                  "Sums the posted entries of the period by your VAT codes and replaces the boxes of this draft.",
+                )}
           </p>
         </div>
       )}
