@@ -12,7 +12,10 @@
 //    its chat: another chat stays free to ask, and the answer that comes late is noted for its own
 //    chat only;
 //  - for each chat, why its last turn did not end in an answer (the server's status and sentence);
-//  - for each chat, the end of its latest turn, so a panel that shows that chat reads it again.
+//  - for each chat, the end of its latest turn, so a panel that shows that chat reads it again;
+//  - the chats whose turn runs somewhere else (another tab, or from before a reload) and the chats
+//    with an answer that came while no panel showed them;
+//  - for each chat, the model the person picked for it and the one the server has for it.
 //
 // It is memory only, nothing is written to a storage, and it is forgotten when the person signs out
 // (the top-bar entry, which lives as long as the sign-in, lets go of it).
@@ -58,6 +61,14 @@ export type AiSnapshot = {
   ends: Readonly<Record<string, TurnEnd>>;
   /** How many turns have ended, in any chat. */
   ended: number;
+  /** The chats the server says have a turn running that this tab did not start. */
+  remote: Readonly<Record<string, true>>;
+  /** The chats with an answer that came while no panel showed them. */
+  unseen: Readonly<Record<string, true>>;
+  /** The model picked in this tab for a chat. The key "" is the chat that does not exist yet. */
+  picks: Readonly<Record<string, string>>;
+  /** The model the server has for a chat, as far as a read said it. */
+  models: Readonly<Record<string, string>>;
 };
 
 const empty = (token: string): AiSnapshot => ({
@@ -68,6 +79,10 @@ const empty = (token: string): AiSnapshot => ({
   notes: {},
   ends: {},
   ended: 0,
+  remote: {},
+  unseen: {},
+  picks: {},
+  models: {},
 });
 
 let snap = empty("");
@@ -75,6 +90,14 @@ let snap = empty("");
 let generation = 0;
 let holders = 0;
 const subscribers = new Set<() => void>();
+/** The chats on screen: what each panel shows now (the sheet and the page can both be drawn). */
+const watched = new Map<symbol, string>();
+/**
+ * The chats whose turn ended in this tab while a status read may still name them as running (one that
+ * was on its way, or one from before): they are not taken for a turn somewhere else until a read
+ * leaves them out.
+ */
+const justEnded = new Set<string>();
 
 function patch(change: Partial<AiSnapshot>) {
   snap = { ...snap, ...change };
@@ -83,6 +106,7 @@ function patch(change: Partial<AiSnapshot>) {
 function reset(token: string) {
   generation++;
   snap = empty(token);
+  justEnded.clear();
   for (const f of subscribers) f();
 }
 
@@ -145,8 +169,68 @@ export function forgetChat(chat: string) {
     turns: without(snap.turns, chat),
     notes: without(snap.notes, chat),
     ends: without(snap.ends, chat),
+    remote: without(snap.remote, chat),
+    unseen: without(snap.unseen, chat),
+    picks: without(snap.picks, chat),
+    models: without(snap.models, chat),
     ...(snap.active === chat ? { active: null } : {}),
   });
+}
+
+const onScreen = (chat: string) => [...watched.values()].includes(chat);
+
+/** A panel shows this chat (null: none) until the returned function is called; what it shows is read. */
+export function watchChat(chat: string | null): () => void {
+  if (chat === null) return () => {};
+  const me = Symbol();
+  watched.set(me, chat);
+  if (chat in snap.unseen) patch({ unseen: without(snap.unseen, chat) });
+  return () => void watched.delete(me);
+}
+
+/**
+ * What a status read says is running (`ai.status`, `running`). A chat in it that this tab has no turn
+ * for runs somewhere else. One that was in the list before and is not now has its answer: it counts
+ * as a turn that ended, so a panel reads it again, and it is unread unless a panel shows it.
+ */
+export function noteRunning(running: readonly string[]) {
+  const now = new Set(running);
+  for (const chat of justEnded) if (!now.has(chat)) justEnded.delete(chat);
+  const remote: Record<string, true> = {};
+  for (const chat of now) if (!(chat in snap.turns) && !justEnded.has(chat)) remote[chat] = true;
+  const over = Object.keys(snap.remote).filter((c) => !now.has(c) && !(c in snap.turns));
+  const same =
+    Object.keys(remote).length === Object.keys(snap.remote).length &&
+    Object.keys(remote).every((c) => c in snap.remote);
+  if (!over.length && same) return;
+  let { ended, ends, unseen } = snap;
+  for (const chat of over) {
+    ended++;
+    ends = { ...ends, [chat]: { n: ended, rows: [], stored: true } };
+    if (!onScreen(chat)) unseen = { ...unseen, [chat]: true };
+  }
+  patch({ remote, ended, ends, unseen });
+}
+
+/** The person picked a model for a chat (null: the one that does not exist yet). */
+export const setPick = (chat: string | null, model: string) =>
+  patch({ picks: { ...snap.picks, [chat ?? ""]: model } });
+
+/** A new chat begins with what was picked for it before it existed. */
+export function movePick(chat: string) {
+  const picked = snap.picks[""];
+  if (picked === undefined) return;
+  patch({ picks: { ...without(snap.picks, ""), [chat]: picked } });
+}
+
+/** What reads of the chats say of their models. */
+export function learnModels(chats: readonly { id: string; model?: string | null }[]) {
+  let models = snap.models;
+  for (const { id, model } of chats) {
+    if (model && models[id] !== model) models = { ...models, [id]: model };
+    else if (!model && id in models) models = without(models, id);
+  }
+  if (models !== snap.models) patch({ models });
 }
 
 /** The statuses whose turn the server refuses before it stores anything. */
@@ -187,8 +271,9 @@ async function runTurn(
   chat: string,
   text: string,
   known: ReadonlySet<string>,
+  model?: string,
 ): Promise<Outcome> {
-  const r = await send(token, chat, text);
+  const r = await send(token, chat, text, model);
   if (r.ok) {
     const { status, notice, messages: rows } = r.value;
     if (status === "ok") return { note: null, stored: true, rows };
@@ -218,21 +303,30 @@ async function runTurn(
  *
  * Whatever goes wrong, also in this code, the chat does not stay "working". `known` are the ids of
  * the messages the panel already shows, so that a message that was there before this turn is not
- * taken for its own.
+ * taken for its own. `model` is the one the person chose for the chat, if they chose one.
  */
 export async function sendTurn(
   token: string,
   chat: string,
   text: string,
   known: ReadonlySet<string>,
+  model?: string,
 ): Promise<void> {
   if (snap.token !== token || chat in snap.turns) return;
   const mine = generation;
   const turn: Turn = { since: Date.now(), stopping: false, stopFailed: false };
-  patch({ turns: { ...snap.turns, [chat]: turn }, notes: without(snap.notes, chat) });
+  justEnded.delete(chat);
+  patch({
+    turns: { ...snap.turns, [chat]: turn },
+    notes: without(snap.notes, chat),
+    remote: without(snap.remote, chat),
+  });
   let out: Outcome = { note: { status: "error", notice: "" }, stored: false, rows: [] };
   try {
-    out = await runTurn(token, chat, text, known);
+    out = await runTurn(token, chat, text, known, model);
+    // The model that was named is the chat's from now on.
+    if (model && out.stored && mine === generation && chat in snap.turns)
+      patch({ models: { ...snap.models, [chat]: model } });
   } finally {
     // Signed out (or in again) while it ran: what came back belongs to a session that ended. A chat
     // that this person deleted meanwhile is forgotten already, and nothing is said about it.
@@ -255,12 +349,15 @@ function finish(chat: string, text: string, { note, stored, rows }: Outcome) {
     });
     return;
   }
+  // "Busy" means that a turn of the chat runs somewhere else; any other end means that none does.
+  if (note?.status !== "busy") justEnded.add(chat);
   patch({
     ended,
     turns: without(snap.turns, chat),
     notes: note ? { ...snap.notes, [chat]: note } : snap.notes,
     drafts: stored ? snap.drafts : { ...snap.drafts, [chat]: giveBack(text, snap.drafts[chat]) },
     ends: { ...snap.ends, [chat]: { n: ended, rows, stored } },
+    unseen: onScreen(chat) ? snap.unseen : { ...snap.unseen, [chat]: true },
   });
 }
 
