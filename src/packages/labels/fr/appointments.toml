@@ -124,3 +124,9 @@ label = "Aujourd’hui"
 
 [labels.fr.model.appointments_appointment.filter.coming_up]
 label = "À venir"
+
+[labels.fr.model.appointments_appointment.action.cancel_confirmed]
+label = "Annuler"
+description = "Annule un rendez-vous confirmé"
+confirm = "Annuler ce rendez-vous ? Il ne pourra plus être modifié ensuite."
+done = "Annulé"

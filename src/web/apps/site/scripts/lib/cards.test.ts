@@ -394,7 +394,7 @@ describe("which cards a section shows and which it folds", () => {
     // The other pages whose cards say what they do not do keep all their cards open.
     for (const [id, section, n] of [
       ["planning", "actions", 4],
-      ["appointments", "actions", 4],
+      ["appointments", "actions", 5],
       ["email_marketing", "models", 3],
     ] as const)
       expect(at(id, section), `${id} ${section}`).toEqual([n, 0]);

@@ -124,3 +124,9 @@ label = "I dag"
 
 [labels.sv.model.appointments_appointment.filter.coming_up]
 label = "Kommande"
+
+[labels.sv.model.appointments_appointment.action.cancel_confirmed]
+label = "Avboka"
+description = "Avboka en bekräftad bokning"
+confirm = "Avboka den här bokningen? Den kan inte ändras efteråt."
+done = "Avbokad"

@@ -124,3 +124,9 @@ label = "Heute"
 
 [labels.de.model.appointments_appointment.filter.coming_up]
 label = "Demnächst"
+
+[labels.de.model.appointments_appointment.action.cancel_confirmed]
+label = "Absagen"
+description = "Einen bestätigten Termin absagen"
+confirm = "Diesen Termin absagen? Er kann danach nicht mehr geändert werden."
+done = "Abgesagt"

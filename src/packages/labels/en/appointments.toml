@@ -27,3 +27,6 @@ label = "Mark as held"
 
 [labels.en.model.appointments_appointment.action.mark_no_show]
 label = "Mark as no-show"
+
+[labels.en.model.appointments_appointment.action.cancel_confirmed]
+label = "Cancel"

@@ -1277,3 +1277,40 @@ fn the_sale_flow_is_atomic_on_a_real_sqlite_file() {
     );
     assert!(list(&app, &admin(), "invoice_line").is_empty());
 }
+
+// ---- appointments: cancelling a confirmed appointment (U173) ------------------------------------
+
+#[test]
+fn a_confirmed_appointment_can_be_cancelled() {
+    let app = app_with(&["appointments"]);
+    let a = admin();
+    let room = id(&ok(
+        &app,
+        &a,
+        "appointments_resource.create",
+        json!({"name": "Room 2", "kind": "room"}),
+    ));
+    let visit = id(&ok(
+        &app,
+        &a,
+        "appointments_appointment.create",
+        json!({"resource_id": room, "title": "Check-up", "day": "2026-09-20",
+               "start_minute": 540, "end_minute": 600, "attendee_name": "Test Person"}),
+    ));
+    ok(
+        &app,
+        &a,
+        "appointments_appointment.confirm",
+        json!({"id": visit}),
+    );
+    ok(
+        &app,
+        &a,
+        "appointments_appointment.cancel_confirmed",
+        json!({"id": visit}),
+    );
+    assert_eq!(
+        get(&app, &a, "appointments_appointment", &visit)["state"],
+        "cancelled"
+    );
+}
