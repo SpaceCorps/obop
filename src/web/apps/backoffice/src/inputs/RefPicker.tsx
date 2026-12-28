@@ -19,7 +19,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { flushSync } from "react-dom";
-import { Dialog, getCurrency, inSentence, t } from "@obop/ui";
+import { compareText, Dialog, fmt, getCurrency, inSentence, t } from "@obop/ui";
 import {
   ACTION_ONLY_MODELS,
   search,
@@ -30,6 +30,8 @@ import {
 } from "../api.ts";
 import { notifySent } from "../approvals/sent.ts";
 import { pluralTitle } from "../plural.ts";
+import { sortRows } from "../query.ts";
+import { listOrder } from "../views/listLayout.ts";
 import { labelField, useData, useRows } from "../data.tsx";
 import { toEdit, type Edit } from "../edit.ts";
 import { isEmpty, visibleFields } from "../format.ts";
@@ -67,6 +69,7 @@ const RecordPanel = lazy(() =>
 /** Above this many records the picker asks the server instead of filtering in the browser. */
 export const SERVER_SEARCH_ABOVE = 200;
 const SHOWN = 50;
+type Option = { id: string; title: string; second: string; rank: number };
 const SERVER_LIMIT = 20;
 
 export type RefPickerProps = {
@@ -260,11 +263,12 @@ export function RefPicker(p: RefPickerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, serverMode, q, to, JSON.stringify(conds), hasActive]);
 
-  const options = useMemo(() => {
-    if (!target) return [];
+  // What is offered, and how many there are in all: a long list shows the first `SHOWN` (U132).
+  const [options, count] = useMemo((): [Option[], number] => {
+    if (!target) return [[], 0];
     const words = fold(q).split(/\s+/).filter(Boolean);
     const pool = serverMode && q ? (remote?.q === q ? remote.rows : []) : rows;
-    const out: { id: string; title: string; second: string; rank: number }[] = [];
+    const out: Option[] = [];
     for (const r of pool) {
       if (hasActive && r.active === false && r.id !== current) continue;
       if (!meets(r, conds) && r.id !== current) continue;
@@ -278,8 +282,26 @@ export function RefPicker(p: RefPickerProps) {
       const rank = !words.length ? 0 : ft.startsWith(fold(q)) ? 0 : ft.includes(words[0]!) ? 1 : 2;
       out.push({ id: r.id, title, second, rank });
     }
-    if (words.length) out.sort((a, b) => a.rank - b.rank || a.title.localeCompare(b.title));
-    return out.slice(0, SHOWN);
+    if (words.length) out.sort((a, b) => a.rank - b.rank || compareText(a.title, b.title));
+    else sortAsItsList(out, pool);
+    const shown = out.slice(0, SHOWN);
+    const chosen = out.find((o) => o.id === current);
+    if (chosen && !shown.includes(chosen)) shown[SHOWN - 1] = chosen;
+    // Where the server searches, only part of the list is here: its own count says how long it is.
+    const whole = serverMode && !q && !conds.length ? Math.max(total, out.length) : out.length;
+    return [shown, serverMode && q ? shown.length : whole];
+
+    /** The order the list of these records has, and by title where that is only by id. */
+    function sortAsItsList(out: Option[], pool: Row[]) {
+      const fields = visibleFields(target!.fields);
+      const order = listOrder(target!, fields);
+      if (order.length === 1 && order[0]!.field === "id")
+        return out.sort((a, b) => compareText(a.title, b.title));
+      const at = new Map(
+        sortRows(pool, undefined, fields, d.lookup, order).map((r, i) => [r.id, i]),
+      );
+      return out.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, remote, q, target, ctx, current, JSON.stringify(conds), serverMode, hasActive, d.lang]);
 
@@ -797,6 +819,14 @@ export function RefPicker(p: RefPickerProps) {
                 </li>
               );
             })}
+            {count > options.length && (
+              <li className="rp-empty" role="presentation">
+                {t("{shown} of {count}. Type to find the others.", {
+                  shown: fmt.integer(options.length),
+                  count: fmt.integer(count),
+                })}
+              </li>
+            )}
           </ul>
           {scoped.scope.length > 0 && (
             <div className="rp-foot">

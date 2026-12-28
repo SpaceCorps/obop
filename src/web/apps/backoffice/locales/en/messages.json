@@ -277,6 +277,7 @@
   "{resource} on {day}: {count, plural, =0 {fully booked} one {# free slot} other {# free slots}}": "{resource} on {day}: {count, plural, =0 {fully booked} one {# free slot} other {# free slots}}",
   "{resource} on {day}: no free time left today": "{resource} on {day}: no free time left today",
   "{row}, {column}: {value}": "{row}, {column}: {value}",
+  "{shown} of {count}. Type to find the others.": "{shown} of {count}. Type to find the others.",
   "{spent} of {limit} of this month's AI allowance used.": "{spent} of {limit} of this month's AI allowance used.",
   "{task} on {day}": "{task} on {day}",
   "{title}: {value}. Open the list.": "{title}: {value}. Open the list.",

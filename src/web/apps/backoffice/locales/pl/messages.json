@@ -441,6 +441,7 @@
   "{count, plural, one {# request sent for approval.} other {# requests sent for approval.}}": "{count, plural, one {Wysłano # wniosek do zatwierdzenia.} few {Wysłano # wnioski do zatwierdzenia.} many {Wysłano # wniosków do zatwierdzenia.} other {Wysłano # wniosku do zatwierdzenia.}}",
   "{label}, waiting for approval": "{label}, czeka na zatwierdzenie",
   "{row}, {column}: {value}": "{row}, {column}: {value}",
+  "{shown} of {count}. Type to find the others.": "{shown} z {count}. Wpisz, aby znaleźć pozostałe.",
   "{task} on {day}": "{task}, {day}",
   "{title}: {value}. Open the list.": "{title}: {value}. Otwórz listę.",
   "{title}. {values}.": "{title}. {values}.",

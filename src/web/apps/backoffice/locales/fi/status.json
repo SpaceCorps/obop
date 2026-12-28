@@ -441,6 +441,7 @@
   "{count, plural, one {# request sent for approval.} other {# requests sent for approval.}}": "machine-drafted",
   "{label}, waiting for approval": "machine-drafted",
   "{row}, {column}: {value}": "machine-drafted",
+  "{shown} of {count}. Type to find the others.": "machine-drafted",
   "{task} on {day}": "machine-drafted",
   "{title}: {value}. Open the list.": "machine-drafted",
   "{title}. {values}.": "machine-drafted",

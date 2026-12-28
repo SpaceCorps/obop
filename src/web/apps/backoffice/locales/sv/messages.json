@@ -441,6 +441,7 @@
   "{count, plural, one {# request sent for approval.} other {# requests sent for approval.}}": "{count, plural, one {# begäran skickad för godkännande.} other {# begäranden skickade för godkännande.}}",
   "{label}, waiting for approval": "{label}, väntar på godkännande",
   "{row}, {column}: {value}": "{row}, {column}: {value}",
+  "{shown} of {count}. Type to find the others.": "{shown} av {count}. Skriv för att hitta de andra.",
   "{task} on {day}": "{task}, {day}",
   "{title}: {value}. Open the list.": "{title}: {value}. Öppna listan.",
   "{title}. {values}.": "{title}. {values}.",

@@ -441,6 +441,7 @@
   "{count, plural, one {# request sent for approval.} other {# requests sent for approval.}}": "{count, plural, one {# pyyntö lähetetty hyväksyttäväksi.} other {# pyyntöä lähetetty hyväksyttäväksi.}}",
   "{label}, waiting for approval": "{label}, odottaa hyväksyntää",
   "{row}, {column}: {value}": "{row}, {column}: {value}",
+  "{shown} of {count}. Type to find the others.": "{shown}/{count}. Kirjoita löytääksesi loput.",
   "{task} on {day}": "{task}, {day}",
   "{title}: {value}. Open the list.": "{title}: {value}. Avaa luettelo.",
   "{title}. {values}.": "{title}. {values}.",
