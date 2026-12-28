@@ -29,6 +29,7 @@ import { call, search, type ModelMeta, type ModuleMeta, type Row, type Settings 
 import type { useData } from "./data.tsx";
 import { appColor } from "./theme.ts";
 import { seamedName } from "./brandName.ts";
+import { savedSearchLinks } from "./favorites.ts";
 import { modulesHref } from "./modules/route.ts";
 import { href, nav, type Route } from "./route.ts";
 import { appHomeOf, recordExtensionOf } from "./extensions.ts";
@@ -617,6 +618,16 @@ export function Palette({
 
     // Apps, lists, new records and the places in Customize. An app without a tile has no rows.
     const all: Hit[] = [];
+    // The searches saved on the open list come first (U110).
+    if (openApp && openModel)
+      for (const s of savedSearchLinks(openApp.id, openModel.name))
+        all.push({
+          key: `fav-${s.key}`,
+          title: s.name,
+          hint: t("My searches"),
+          to: s.href,
+          app: openApp,
+        });
     for (const a of apps) {
       if (a.id === AI_PAGE || !onLauncher(a)) continue;
       all.push({ key: `app-${a.id}`, title: a.name, hint: t("App"), to: appHref(a), app: a });

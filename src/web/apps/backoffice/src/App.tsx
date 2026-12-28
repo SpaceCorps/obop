@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
 } from "react";
 import { describeFor, setInstanceDefaults, t, tx, useI18n, type ToastAction } from "@obop/ui";
@@ -35,6 +36,12 @@ import {
 import { DataProvider, useData, type Tone } from "./data.tsx";
 import { ErrorBoundary, OfflineBanner, OfflineNotice } from "./ErrorBoundary.tsx";
 import { modelPageOf, useAppPages, type NavLink } from "./extensions.ts";
+import {
+  favoritesVersion,
+  savedSearchLinks,
+  setFavoritesOwner,
+  subscribeFavorites,
+} from "./favorites.ts";
 import { useHostNotices } from "./host/notices.ts";
 import { ModelPage } from "./ModelPage.tsx";
 import {
@@ -139,6 +146,8 @@ function recentApps(): string[] {
 export function App() {
   const [token, setTokenState] = useState(() => read("obop-token"));
   const [email, setEmail] = useState(() => read("obop-user"));
+  // Saved searches are the signed-in person's (U110).
+  setFavoritesOwner(email);
   const [modules, setModules] = useState<ModuleMeta[]>([]);
   const [settings, setSettings] = useState<Settings>({});
   // What the server holds as settings is no JSON object: the page is drawn from the defaults, as the
@@ -778,6 +787,10 @@ function AppNav({
     </a>
   );
   const hiddenOpen = menu.hidden.find((m) => m.name === current);
+  // The searches this person saved on the open list, listed here too (U110).
+  useSyncExternalStore(subscribeFavorites, favoritesVersion);
+  const openList = app.module.models.find((m) => m.name === route.model);
+  const mySearches = openList ? savedSearchLinks(app.id, openList.name) : [];
   return (
     <>
       {withOverview && (
@@ -807,6 +820,22 @@ function AppNav({
               </a>
             );
           })}
+        </>
+      )}
+      {mySearches.length > 0 && (
+        <>
+          <span className="overline side-label" aria-hidden="true">
+            {t("My searches")}
+          </span>
+          {mySearches.map((s) => (
+            <a
+              key={s.key}
+              href={s.href}
+              aria-current={sameRoute(s.href, href(route)) ? "page" : undefined}
+            >
+              {s.name}
+            </a>
+          ))}
         </>
       )}
       {menu.reporting.length > 0 && (
