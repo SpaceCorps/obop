@@ -31,6 +31,18 @@ description = "Der Kunde: der Kontakt, für den ein Angebot aus dem Lead erstell
 label = "Voraussichtlicher Abschluss"
 description = "Tag, an dem das Geschäft voraussichtlich abgeschlossen wird (JJJJ-MM-TT)"
 
+[labels.de.model.lead.field.contact_phone]
+label = "Telefon des Ansprechpartners"
+description = "Telefonnummer des Ansprechpartners"
+
+[labels.de.model.lead.field.salesperson]
+label = "Zuständig"
+description = "Wer sich um den Lead kümmert (Benutzername); wer ihn anlegt, sofern nichts anderes angegeben ist"
+
+[labels.de.model.lead.field.notes]
+label = "Notizen"
+description = "Interne Notizen als Freitext"
+
 [labels.de.model.lead.field.lost_reason]
 label = "Verlustgrund"
 description = "Warum die Verkaufschance verloren wurde"
