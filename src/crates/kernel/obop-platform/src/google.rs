@@ -53,6 +53,12 @@ use crate::{Platform, Proof, Provider, address_bucket, keyed_ref};
 use obop_auth::oidc::google::{AUTHORIZE, CERTS, Expect, Reason, TOKEN, verify_google_token};
 use obop_auth::oidc::verify::{self, Jwks};
 
+enum Event {
+    Signup,
+    Login,
+    Refused,
+}
+
 struct Identity {
     subject: String,
     email: String,
@@ -628,15 +634,16 @@ impl Platform {
     /// A line of the security log of the control plane. The user is the name of the account, which
     /// is the person's address, and `-` while no account is known; the actor is always `-`. The
     /// text never holds an address, a code, a token or the `sub`.
-    fn external_log(&self, provider: Provider, user: &str, kind: &str, detail: &str) {
-        obop_commands::audit::record_event(
-            &*self.backend,
-            self.clock(),
-            user,
-            &format!("{}_{}", provider.name(), kind),
-            "-",
-            detail,
-        );
+    fn external_log(&self, provider: Provider, user: &str, kind: Event, detail: &str) {
+        let kind = match (provider, kind) {
+            (Provider::Google, Event::Signup) => "google_signup",
+            (Provider::Google, Event::Login) => "google_login",
+            (Provider::Google, Event::Refused) => "google_refused",
+            (Provider::Microsoft, Event::Signup) => "microsoft_signup",
+            (Provider::Microsoft, Event::Login) => "microsoft_login",
+            (Provider::Microsoft, Event::Refused) => "microsoft_refused",
+        };
+        obop_commands::audit::record_event(&*self.backend, self.clock(), user, kind, "-", detail);
     }
 
     /// The line about a sign-in that came to nothing, with no account to be named under. One for
@@ -650,10 +657,10 @@ impl Platform {
             return;
         }
         match add("platform.google.refused", HOUR_MS) {
-            n if n <= REFUSALS_PER_HOUR => self.external_log(provider,"-", "refused", why),
+            n if n <= REFUSALS_PER_HOUR => self.external_log(provider,"-", Event::Refused, why),
             n if n == REFUSALS_PER_HOUR + 1 => self.external_log(provider,
                 "-",
-                "refused",
+                Event::Refused,
                 &format!("{REFUSALS_PER_HOUR} refused sign-ins in an hour are written down: the others of this hour are not"),
             ),
             _ => {}
@@ -857,7 +864,7 @@ impl Platform {
             self.external_log(
                 provider,
                 &user,
-                "signup",
+                Event::Signup,
                 "an account was made with an external identity",
             );
         }
@@ -1063,7 +1070,7 @@ impl Platform {
             self.external_log(
                 provider,
                 user,
-                "login",
+                Event::Login,
                 "signed in with an external identity",
             );
         }

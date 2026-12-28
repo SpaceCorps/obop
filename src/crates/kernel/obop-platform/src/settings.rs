@@ -286,6 +286,11 @@ impl Platform {
         self.set_past_due_ai_days(past_due_ai);
         self.set_alert_hook(alert_hook);
         self.set_google_from(google);
+        // Activate only after the provisioner points at an image with the hosted callback.
+        self.owner_launch.store(
+            get(env, "OBOP_HOSTED_OWNER_LOGIN").as_deref() == Some("1"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         *self
             .microsoft
             .lock()

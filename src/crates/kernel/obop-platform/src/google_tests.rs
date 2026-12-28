@@ -1489,6 +1489,7 @@ fn an_instance_inherits_no_setting_of_google_stripe_or_the_proxy() {
         .filter(|s| {
             [
                 "OBOP_GOOGLE_",
+                "OBOP_MICROSOFT_",
                 "OBOP_STRIPE_",
                 "OBOP_LLMPROXY_",
                 "OBOP_PLATFORM_ALERT_",
@@ -1650,6 +1651,8 @@ fn the_hosted_owner_can_enter_only_their_own_new_instance_once() {
     use obop_commands::SsoApi;
     let r = microsoft_rig();
     r.p.set_public_url(PUBLIC);
+    r.p.owner_launch
+        .store(true, std::sync::atomic::Ordering::Relaxed);
     let b = begun(r.p.external_begin(MS, "", false).unwrap());
     say(&r, &microsoft_claims(&b, PERSONAL, ADA));
     let code = code_of(r.p.external_back(MS, "", &returned(&b, "ms-code", ""), &b.binder));

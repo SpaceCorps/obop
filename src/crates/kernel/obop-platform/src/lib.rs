@@ -265,6 +265,7 @@ pub struct Platform {
     active: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The address of a client is read from the proxy's headers (`--trust-proxy`).
     trust_proxy: std::sync::atomic::AtomicBool,
+    owner_launch: std::sync::atomic::AtomicBool,
     /// Sign-ups one client address may make in an hour (`OBOP_PLATFORM_SIGNUPS_PER_HOUR`).
     signup_limit: std::sync::atomic::AtomicU64,
     /// The free trial, when the operator switched it on (`OBOP_TRIAL_DAYS`, see `trial`).
@@ -396,6 +397,7 @@ impl Platform {
             retry: std::sync::Mutex::default(),
             active: std::sync::Mutex::default(),
             trust_proxy: std::sync::atomic::AtomicBool::new(false),
+            owner_launch: std::sync::atomic::AtomicBool::new(false),
             signup_limit: std::sync::atomic::AtomicU64::new(SIGNUPS_PER_ADDRESS_PER_HOUR),
             trial: std::sync::Mutex::new(None),
             key_cap_usd: std::sync::Mutex::new(None),
@@ -872,7 +874,8 @@ impl Platform {
             f.insert(k.into(), J::from(v));
         }
         let origin = self.public_url();
-        if (origin.starts_with("https://") || google::on_this_machine(&origin))
+        if self.owner_launch.load(std::sync::atomic::Ordering::Relaxed)
+            && (origin.starts_with("https://") || google::on_this_machine(&origin))
             && matches!(
                 self.auth.external_provider(owner).ok().flatten().as_deref(),
                 Some("google" | "microsoft")

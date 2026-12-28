@@ -745,7 +745,7 @@ Microsoft uses the common authority with `openid profile email` and no mailbox p
 
 ### Opening a new hosted instance
 
-Deploy the updated instance image before accepting launches from a new control plane. Use the same public origin for the dashboard and `OBOP_CONTROL_URL` (defaults to `OBOP_PUBLIC_URL`). The first administrator of a new instance created by a Google or Microsoft account receives a public verification key specific to that instance and owner. Keep the instance password for direct login. Existing instances keep their current login methods.
+Point the provisioner at an instance image with the hosted callback, then enable launches for new instances by setting `OBOP_HOSTED_OWNER_LOGIN=1` on the control plane. Use the same public origin for the dashboard and `OBOP_CONTROL_URL` (defaults to `OBOP_PUBLIC_URL`). The first administrator of a new instance created by a Google or Microsoft account receives a public verification key specific to that instance and owner. Keep the instance password for direct login. Existing instances keep their current login methods.
 
 **Open back office** requests a single-use ticket with `POST /api/platform/instances/{id}/launch`. Only a full session of the owner of a running, linked instance can do this. The browser posts the ticket to the instance at `/api/auth/oidc/hosted` within 60 seconds. The instance checks the dashboard origin, signature and nonce, then uses its usual browser-bound code exchange, account checks and local MFA policy. No provider credentials or platform session are sent to the instance. The control database's reference key is needed for future launches, so preserve it on restore.
 
