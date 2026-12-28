@@ -9,7 +9,8 @@ test.describe("sign in and out", () => {
     await page.getByLabel("Password").fill(users.root.password);
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Your apps" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Contacts" })).toBeVisible();
+    // The set-up card links to Contacts too, so the launcher tile is named by its class.
+    await expect(page.locator("a.app-tile", { hasText: "Contacts" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
   });
 
