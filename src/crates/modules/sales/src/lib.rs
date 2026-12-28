@@ -149,7 +149,7 @@ pub fn module() -> Module {
                 ext: Default::default(),
             }
             .with_ui(ModelUi {
-                title: Some("{number} | Quotation".into()),
+                title: Some("{number} | {state}".into()),
                 subtitle: Some("{party_id.name}".into()),
                 list: vec![
                     "number".into(),

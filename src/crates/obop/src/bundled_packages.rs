@@ -1145,6 +1145,33 @@ fn every_bundled_package_and_builtin_module_is_translated_in_all_six_languages()
     );
 }
 
+/// A title template has no words of its own: no label table translates them, so "Draft" or "on"
+/// would be English in every language (U116, U178). The words of a title come from the fields.
+#[test]
+fn no_record_title_has_words_of_its_own() {
+    let mut modules = App::new().modules.clone();
+    modules.extend(all_manifests().iter().map(|m| m.to_module().unwrap()));
+    let words = |template: &str| {
+        let mut inside = false;
+        template.chars().any(|c| {
+            inside = c == '{' || (inside && c != '}');
+            !inside && c.is_alphabetic()
+        })
+    };
+    let mut found = Vec::new();
+    for model in modules.iter().flat_map(|m| &m.models) {
+        let Some(ui) = model.ext.ui.as_ref() else {
+            continue;
+        };
+        for template in ui.title.iter().chain(&ui.subtitle) {
+            if words(template) {
+                found.push(format!("{}: {template}", model.name));
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:#?}");
+}
+
 /// The label files, status files and allow-lists form one consistent set: a file per module
 /// and language, a status entry for each, no file for a module that does not exist, and a
 /// bundled package that stays under the manifest size limit with all its labels.

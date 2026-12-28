@@ -984,7 +984,7 @@ impl Dispatcher {
     }
 
     /// The record's title by the model's `ui.title` template (only placeholders of its own
-    /// fields), else its name, number, reference, code or title.
+    /// fields, no choices), else its name, number, reference, code or title.
     fn title_of(&self, model: &str, rec: &Value) -> Option<String> {
         let Value::Map(m) = rec else { return None };
         let field = |k: &str| match m.get(k) {
@@ -993,12 +993,23 @@ impl Dispatcher {
             Some(Value::Num(n)) => Some(n.clone()),
             _ => None,
         };
-        let template = self
-            .models
-            .read()
-            .unwrap()
-            .get(model)
-            .and_then(|m| m.def.ext.ui.as_ref().and_then(|u| u.title.clone()));
+        // A choice is stored as its id, the same word in every language (`draft`), so an
+        // alternative of the template that names one is passed over (U116).
+        let (template, choices) = {
+            let models = self.models.read().unwrap();
+            let reg = models.get(model);
+            let choices = reg.map(|m| {
+                m.fields
+                    .iter()
+                    .filter(|f| matches!(f.kind, FieldKind::Select(_)))
+                    .map(|f| f.name)
+                    .collect::<Vec<_>>()
+            });
+            (
+                reg.and_then(|m| m.def.ext.ui.as_ref().and_then(|u| u.title.clone())),
+                choices.unwrap_or_default(),
+            )
+        };
         if let Some(t) = template {
             'alt: for alt in t.split('|') {
                 let mut out = String::new();
@@ -1009,7 +1020,8 @@ impl Dispatcher {
                         continue 'alt;
                     };
                     let name = &rest[open + 1..open + close];
-                    match (name.contains('.'), field(name)) {
+                    let skipped = name.contains('.') || choices.contains(&name);
+                    match (skipped, field(name)) {
                         (false, Some(v)) => out.push_str(&v),
                         _ => continue 'alt,
                     }

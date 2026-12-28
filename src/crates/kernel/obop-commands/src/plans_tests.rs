@@ -6,7 +6,9 @@
 use crate::errors::{self, Kind};
 use crate::plans::{self, MAX_WAITING_PER_AGENT};
 use crate::{CallError, Dispatcher, Principal, Response, Store, Surface, Value, Vault};
-use obop_registry::{Access, ActionUi, CommandDef, FieldDef as F, FieldKind, ModelDef, Module};
+use obop_registry::{
+    Access, ActionUi, CommandDef, FieldDef as F, FieldKind, ModelDef, ModelUi, Module,
+};
 use obop_storage::Backend;
 use obop_types::DataClass;
 use serde_json::{Value as J, json};
@@ -91,10 +93,14 @@ struct Rig {
 
 /// A dispatcher on `backend`, as one server process of several.
 fn rig_on(backend: Arc<dyn Backend>) -> Rig {
+    rig_of(backend, doc_model())
+}
+
+fn rig_of(backend: Arc<dyn Backend>, doc: ModelDef) -> Rig {
     let store = Store::over(backend.clone());
     let d = Dispatcher::new();
     d.set_shared(backend.clone(), obop_keys::KeyRing::for_tests());
-    let docs = module("pt", vec![doc_model()]);
+    let docs = module("pt", vec![doc]);
     d.register_crud(&docs, &store);
     d.register_transition(&docs, M, "post", &store);
     d.register(&docs, M, "archive", Box::new(|_| Ok(Value::Null)));
@@ -1762,4 +1768,22 @@ fn a_decided_row_names_its_record_to_whoever_reads_it_and_to_nobody_else() {
     }
     let one = r.ok(&boss_now, "plan.get", m(&[("id", t(&approved))]));
     assert!(one["record_title"].is_null(), "{one}");
+}
+
+/// The title of a record is made of what was typed: the stored value of a choice (`draft`) is the
+/// same word in every language, so an alternative that names one is passed over (U116).
+#[test]
+fn a_record_title_passes_over_a_choice() {
+    let ui = ModelUi {
+        title: Some("{state} · {name} | {state}".into()),
+        ..ModelUi::default()
+    };
+    let r = rig_of(
+        obop_storage::open("memory:").unwrap(),
+        doc_model().with_ui(ui),
+    );
+    let id = r.seed();
+    let plan = r.propose_post(&id);
+    let view = r.ok(&ann(), "plan.get", m(&[("id", t(&plan))]));
+    assert_eq!(view["record_title"], "Old name", "{view}");
 }

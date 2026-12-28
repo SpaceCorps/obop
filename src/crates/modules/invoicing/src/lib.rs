@@ -178,7 +178,7 @@ pub fn module() -> Module {
                 ext: Default::default(),
             }
             .with_ui(ModelUi {
-                title: Some("{number} | Draft · {party_id.name} | Draft invoice".into()),
+                title: Some("{number} | {state} · {party_id.name} | {state}".into()),
                 subtitle: Some("{party_id.name}".into()),
                 list: vec![
                     "number".into(),
