@@ -354,17 +354,17 @@ export function FormBody(p: FormBodyProps) {
   };
   const sections = p.sections.map((s, si) => {
     const shown = s.fields.some(wrong) || (open[s.key] ?? (!s.collapsed || s.fields.some(asked)));
-    // The note about personal data is said once, in the first section that holds some.
+    // Personal data is marked once, by a shield at the head of the first section that holds some.
     const firstPersonal = p.sections.findIndex((x) => x.personal) === si;
+    const shield = s.personal && firstPersonal && (
+      <span className="shield" title={t("Contains personal data")}>
+        <Icon name="shield" size={13} label={t("Contains personal data")} />
+      </span>
+    );
     const Grid = asList ? "dl" : "div";
     const body = (
       <>
-        {s.personal && firstPersonal && (
-          <p className="hint fsec-note">
-            <Icon name="shield" size={13} />
-            {t("Contains personal data. AI agents see it masked.")}
-          </p>
-        )}
+        {!s.label && shield && <p className="fsec-note">{shield}</p>}
         <Grid className="fgrid">{formOrder(s.fields, s.declared).map(field)}</Grid>
         {previewed(s).map((f) => (
           <FilePreview key={String(value(f))} id={String(value(f))} title={fieldTitle(f)} />
@@ -397,6 +397,7 @@ export function FormBody(p: FormBodyProps) {
               </span>
             )}
           </button>
+          {shield}
         </h3>
         {shown && body}
       </section>

@@ -478,12 +478,27 @@ it("draws a document's lines before its notes and what the system set (U142)", a
   expect(follows(lines, at(container.querySelector("textarea")))).toBe(true);
 });
 
-it("says it is AI agents that see personal data masked (U160, U204)", async () => {
-  const person = { ...invoice, fields: [field("email", { personal_data: true })], actions: [] };
+it("marks personal data with a shield at the head of its section, and no sentence (U236)", async () => {
+  const person: ModelMeta = {
+    ...invoice,
+    fields: [field("email", { personal_data: true })],
+    actions: [],
+  };
+  const shield = () => container.querySelector<HTMLElement>(".fsec .shield")!;
+  const says = () => [
+    shield().title,
+    shield().querySelector("svg")!.getAttribute("aria-label"),
+    shield().textContent,
+  ];
   await open(person, { id: "p1", email: "kim@example.com" });
-  expect(container.querySelector(".fsec-note")?.textContent).toBe(
-    "Contains personal data. AI agents see it masked.",
+  expect(says()).toEqual(["Contains personal data", "Contains personal data", ""]);
+  expect(container.querySelector(".fields")!.textContent).not.toContain("masked");
+
+  await open(
+    { ...person, ui: { section: [{ label: "Contact", fields: ["email"] }] } },
+    { id: "p1", email: "kim@example.com" },
   );
+  expect(shield().closest(".fsec-head")?.textContent).toBe("Contact");
 });
 
 it("says it is an AI agent whose action needs a person's approval (U075)", async () => {

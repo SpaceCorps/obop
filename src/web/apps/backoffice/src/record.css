@@ -833,14 +833,14 @@ html.sheet-open body {
   margin-inline-start: auto;
   font-weight: var(--weight-regular);
 }
-.fsec-note {
+/* The shield of personal data: beside a section's heading, else above its fields. */
+.fsec-head:has(> .shield) {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  margin: 0 0 var(--space-3);
+  gap: var(--space-2);
 }
-.fsec-note .icon {
-  color: var(--warning-ink);
+.fsec-note {
+  margin: 0;
 }
 .fgrid {
   display: grid;

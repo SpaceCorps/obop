@@ -995,7 +995,7 @@
   "Connections appear here as soon as they exist.": "Yhteydet näkyvät tässä heti, kun niitä on.",
   "Consent": "Suostumus",
   "contains": "sisältää",
-  "Contains personal data. AI agents see it masked.": "Sisältää henkilötietoja. Tekoälyagentit näkevät ne peitettyinä.",
+  "Contains personal data": "Sisältää henkilötietoja",
   "Contents": "Sisältö",
   "Continue a session": "Jatka kassavuoroa",
   "Contract": "Sopimus",
