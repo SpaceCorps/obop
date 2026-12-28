@@ -47,13 +47,14 @@ export default function UploadDocuments(p: {
   const stored = useRef(new Map<number, string>());
   const job = useRef<Upload | null>(null);
   const closed = useRef(false);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // Set here too: React's strict mode unmounts and mounts once more in development.
+    closed.current = false;
+    return () => {
       closed.current = true;
       job.current?.abort();
-    },
-    [],
-  );
+    };
+  }, []);
   const put = (i: number, s: State) => setStates((all) => all.map((x, j) => (j === i ? s : x)));
   const max = maxBytes(p.model);
 

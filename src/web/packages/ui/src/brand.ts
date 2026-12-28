@@ -111,10 +111,14 @@ export async function refreshPageBrand(doc: Document = document): Promise<void> 
   } catch {
     return;
   }
+  // The server's title replaces this one only while this one is its own kind: the workspace's
+  // name alone. A title that says more ("Identity · Customize · Acme", U052) is written by the
+  // app, which writes it again when the name changes.
+  const bare = pageBrand(doc)?.name ?? "obop";
   const tags = `meta[name="${BRAND_META}"], link[rel="icon"], link[rel="apple-touch-icon"]`;
   for (const old of doc.head.querySelectorAll(tags)) old.remove();
   for (const tag of served.head.querySelectorAll(tags)) doc.head.append(doc.importNode(tag, true));
-  if (served.title) doc.title = served.title;
+  if (served.title && (!doc.title || doc.title === bare)) doc.title = served.title;
   for (const heard of listeners) heard();
 }
 

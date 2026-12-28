@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Files into Documents (U153): the list has Upload; one file opens the new form with it, several are
 // asked about once and added one by one, and a file dropped elsewhere is not opened by the browser.
-import { act, useState } from "react";
+import { act, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
@@ -121,8 +121,18 @@ function Page() {
   );
 }
 
-async function open() {
-  await act(async () => root.render(<Page />));
+async function open(strict = false) {
+  await act(async () =>
+    root.render(
+      strict ? (
+        <StrictMode>
+          <Page />
+        </StrictMode>
+      ) : (
+        <Page />
+      ),
+    ),
+  );
   await settle();
 }
 
@@ -199,6 +209,21 @@ describe("uploading into Documents", () => {
     expect(dialog().textContent).toContain("Added");
     expect(dialog().textContent).toContain("Too many uploads.");
     expect(button(dialog(), "Try again")).toBeTruthy();
+  });
+
+  it("sends them in React's strict mode too, which mounts the dialog twice", async () => {
+    await open(true);
+    await choose(file("one.pdf"), file("two.pdf"));
+    await opened("two.pdf");
+    const kind = dialog().querySelector<HTMLSelectElement>("#up-kind")!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+      set.call(kind, "report");
+      kind.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    act(() => button(dialog(), "Upload").click());
+    await settle();
+    expect(posted.map((b) => b.title)).toEqual(["one", "two"]);
   });
 
   it("takes files dropped on the page and never lets the browser open them", async () => {

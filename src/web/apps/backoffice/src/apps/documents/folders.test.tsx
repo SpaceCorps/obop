@@ -11,7 +11,8 @@ import { DataProvider } from "../../data.tsx";
 import { modelPageOf, useAppPages } from "../../extensions.ts";
 import "../../registrations/documents.tsx";
 import type { Go, Route } from "../../route.ts";
-import { childrenOf, chosenFolder, folderState, subtree } from "./folders.ts";
+import { encodeState } from "../../query.ts";
+import { childrenOf, chosenFolder, folderState, subtree, wholeFolder } from "./folders.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,6 +23,16 @@ const folders: Row[] = [
   { id: "premises", name: "Premises", parent_id: "contracts" },
   { id: "certificates", name: "Certificates", parent_id: "safety" },
 ];
+
+/** A folder's search with a second condition beside it. */
+const narrowed = (ids: string[]) =>
+  encodeState({
+    facets: [
+      { op: "is", f: "folder_id", v: ids },
+      { op: "is", f: "title", v: ["Lease"] },
+    ],
+    group: [],
+  });
 
 describe("the folders", () => {
   const children = childrenOf(folders);
@@ -34,6 +45,16 @@ describe("the folders", () => {
     expect(chosenFolder(folderState(["certificates"]), children)).toBe("certificates");
     expect(chosenFolder(folderState(["safety", "premises"]), children)).toBe("");
     expect(chosenFolder("", children)).toBe("");
+  });
+
+  it("are shown whole only by a search that is the folder and everything below it", () => {
+    const ids = subtree("contracts", children);
+    expect(wholeFolder(folderState(ids), children)).toBe("contracts");
+    expect(wholeFolder(folderState(["certificates"]), children)).toBe("certificates");
+    // Without its sub-folders, or narrowed by something else, an empty list says nothing of it.
+    expect(wholeFolder(folderState(["contracts"]), children)).toBe("");
+    expect(wholeFolder(narrowed(ids), children)).toBe("");
+    expect(wholeFolder("", children)).toBe("");
   });
 
   it("survive a loop of parents", () => {
@@ -166,6 +187,14 @@ describe("the sidebar of Documents", () => {
     expect(links[0]!.getAttribute("href")).toBe(
       `#/documents/documents_document?st=${encodeURIComponent(folderState(subtree("contracts", children)))}`,
     );
+  });
+
+  it("does not call a folder empty when a filter hides what is in it", async () => {
+    const children = childrenOf(folders);
+    await act(async () => root.render(<Screen st={narrowed(subtree("contracts", children))} />));
+    await settle();
+    expect(container.textContent).toContain("No matches");
+    expect(container.textContent).not.toContain("Nothing in Contracts");
   });
 
   it("starts a new document in the folder shown", async () => {

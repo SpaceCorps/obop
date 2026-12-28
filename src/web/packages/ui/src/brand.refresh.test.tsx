@@ -63,3 +63,14 @@ it("takes the brand, the title and the tab icon the server writes now, and says 
   await act(async () => root.unmount());
   host.remove();
 });
+
+it("leaves a title that names the page to the app that writes it", async () => {
+  document.head.innerHTML = BRANDED;
+  // What the back office's own title effect wrote: it does not write it again when only the logo
+  // or a message changed, so a refresh must not take the page's name away.
+  document.title = "Identity · Customize · Acme";
+  vi.stubGlobal("fetch", async () => served(BRANDED.replace("abc1", "def2")));
+  await act(() => refreshPageBrand());
+  expect(pageBrand()?.v).toBe("def2");
+  expect(document.title).toBe("Identity · Customize · Acme");
+});

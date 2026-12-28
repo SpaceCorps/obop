@@ -41,3 +41,15 @@ export function chosenFolder(st: string, children: Folders): string {
   const all = new Set(subtree(c.v[0], children));
   return all.size === c.v.length && c.v.every((v) => all.has(v)) ? c.v[0] : "";
 }
+
+/**
+ * The folder a search shows the whole of: its one condition names the folder and everything below
+ * it. "" when something else narrows the list too, or a sub-folder is left out: an empty result
+ * then does not mean the folder is empty.
+ */
+export function wholeFolder(st: string, children: Folders): string {
+  const id = chosenFolder(st, children);
+  const [only, ...more] = decodeState(st).facets;
+  if (!id || more.length || only?.op !== "is") return "";
+  return only.v.length === subtree(id, children).length ? id : "";
+}

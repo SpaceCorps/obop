@@ -29,7 +29,7 @@ import type { App } from "../Chrome.tsx";
 import { draggedFiles } from "../apps/fileDrops.ts";
 import { ATTACHMENT, maxBytes, tooLarge, uploadProblem } from "../apps/documents/upload.ts";
 import { FolderContents, FolderTree } from "../apps/documents/FolderTree.tsx";
-import { childrenOf, chosenFolder, FOLDER } from "../apps/documents/folders.ts";
+import { childrenOf, chosenFolder, FOLDER, wholeFolder } from "../apps/documents/folders.ts";
 import { EmptyState } from "../ui.tsx";
 import "../apps/documents/documents.css";
 
@@ -181,8 +181,9 @@ function DocumentsPage(p: ModelPageProps) {
   // The folder shown (the sidebar's tree): new and uploaded documents start in it (U155).
   const folders = useRows(FOLDER, !!d.models.get(FOLDER)).rows;
   const folder = chosenFolder(p.route.st, childrenOf(folders));
+  // Only a search that is the folder and nothing else says that the folder is empty.
   const noMatch = (s: ViewState) =>
-    chosenFolder(encodeState(s), childrenOf(folders)) ? (
+    wholeFolder(encodeState(s), childrenOf(folders)) ? (
       <EmptyState
         icon="documents"
         title={t("Nothing in {folder} or its sub-folders yet", {
