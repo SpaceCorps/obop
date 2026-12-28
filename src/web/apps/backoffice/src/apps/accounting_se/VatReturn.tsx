@@ -31,10 +31,11 @@ type Data = {
   codeIds: Record<string, string>;
 };
 
-/** The VAT codes that feed a box but name no tax: no ledger line can carry them (the compute refuses). */
+/** The VAT codes that feed a box but name no tax: no ledger line can carry them (the compute refuses).
+ *  A code switched off that names no tax is left out by the compute, so it is not one of them. */
 export function untaxedCodes(codes: readonly Row[]): string[] {
   return codes
-    .filter((c) => (!!c.base_box_id || !!c.vat_box_id) && !c.tax_id)
+    .filter((c) => c.active !== false && (!!c.base_box_id || !!c.vat_box_id) && !c.tax_id)
     .map((c) => String(c.code ?? ""))
     .filter(Boolean)
     .sort();

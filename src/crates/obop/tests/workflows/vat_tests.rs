@@ -286,6 +286,90 @@ fn missing_codes_boxes_and_reports_are_refused_in_words() {
 }
 
 #[test]
+fn a_switched_off_code_without_a_tax_does_not_stop_the_computation() {
+    let f = fixture();
+    f.sale("2026-07-05", 10_000, 2_500, true, true);
+    let bx = create(
+        &f.app,
+        "accounting_se_vat_box",
+        json!({"box": "11", "label": "b", "kind": "base"}),
+    );
+    create(
+        &f.app,
+        "accounting_se_vat_code",
+        json!({"code": "OLD", "label": "o", "treatment": "none", "rate_bp": 0, "active": false,
+               "base_box_id": bx, "base_side": "credit",
+               "vat_box_id": f.box10, "vat_side": "credit"}),
+    );
+    let r = f.compute(false).unwrap();
+    assert_eq!(r["output_vat"], json!(2_500));
+    let lines = f.report_lines();
+    assert_eq!(
+        lines.len(),
+        2,
+        "the box of the switched-off code gets no line"
+    );
+    // Nor when its box is gone: a switched-off code with no tax is not looked at at all.
+    f.app
+        .store
+        .backend()
+        .delete("accounting_se_vat_box", &bx)
+        .unwrap();
+    f.compute(false).unwrap();
+    assert_eq!(f.report_lines(), lines);
+}
+
+#[test]
+fn a_switched_off_code_with_a_tax_still_counts() {
+    let f = fixture();
+    f.sale("2026-07-05", 10_000, 2_500, true, true);
+    let code = rows(&f.app, "accounting_se_vat_code")[0].0.clone();
+    call(
+        &f.app,
+        &admin(),
+        "accounting_se_vat_code.update",
+        json!({"id": code, "active": false}),
+    )
+    .unwrap();
+    let r = f.compute(false).unwrap();
+    assert_eq!(r["output_vat"], json!(2_500));
+    let lines = f.report_lines();
+    assert_eq!(lines.iter().find(|l| l.0 == f.box05).unwrap().1, 10_000);
+    assert_eq!(lines.iter().find(|l| l.0 == f.box10).unwrap().1, 2_500);
+}
+
+#[test]
+fn an_untagged_line_on_the_vat_account_of_a_switched_off_code_is_still_refused() {
+    let f = fixture();
+    let other = create(
+        &f.app,
+        "accounting_account",
+        json!({"code": "2630", "name": "Test 2630", "account_type": "liability_current"}),
+    );
+    create(
+        &f.app,
+        "accounting_se_vat_code",
+        json!({"code": "OLD", "label": "o", "treatment": "none", "rate_bp": 0, "active": false,
+               "vat_box_id": f.box10, "vat_account_id": other, "vat_side": "credit"}),
+    );
+    let m = create(
+        &f.app,
+        "accounting_move",
+        json!({"journal_id": f.journal, "date": "2026-07-06"}),
+    );
+    for (acc, dr, cr) in [(&f.receivable, 250, 0), (&other, 0, 250)] {
+        create(
+            &f.app,
+            "accounting_move_line",
+            json!({"move_id": m, "account_id": acc, "debit": dr, "credit": cr}),
+        );
+    }
+    call(&f.app, &admin(), "accounting_move.post", json!({"id": m})).unwrap();
+    let e = handler_error(f.compute(false));
+    assert!(e.contains("exactly one code"), "{e}");
+}
+
+#[test]
 fn an_amount_in_a_box_marked_not_used_is_refused() {
     let f = fixture();
     f.sale("2026-07-05", 10_000, 2_500, true, true);
