@@ -853,7 +853,7 @@ export function AiPanel({
                 (dictation.local
                   ? t("Listening. Speech is turned into text on your device.")
                   : t(
-                      "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.",
+                      "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.",
                     ))}
             </div>
             {dictation.error && (

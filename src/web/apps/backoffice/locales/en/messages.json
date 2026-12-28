@@ -1903,7 +1903,7 @@
   "Links to…": "Links to…",
   "List": "List",
   "Listening. Speech is turned into text on your device.": "Listening. Speech is turned into text on your device.",
-  "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.": "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.",
+  "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.": "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.",
   "Load more ({count} left)": "Load more ({count} left)",
   "Load older messages": "Load older messages",
   "Loading": "Loading",

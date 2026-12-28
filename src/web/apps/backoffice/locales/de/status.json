@@ -1889,7 +1889,7 @@
   "Links to…": "machine-drafted",
   "List": "machine-drafted",
   "Listening. Speech is turned into text on your device.": "machine-drafted",
-  "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.": "machine-drafted",
+  "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.": "machine-drafted",
   "Load more ({count} left)": "machine-drafted",
   "Loading": "machine-drafted",
   "Loading modules": "machine-drafted",

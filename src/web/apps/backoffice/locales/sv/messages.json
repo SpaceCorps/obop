@@ -1889,7 +1889,7 @@
   "Links to…": "Länkar till…",
   "List": "Lista",
   "Listening. Speech is turned into text on your device.": "Lyssnar. Talet omvandlas till text på din enhet.",
-  "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.": "Lyssnar. Webbläsaren omvandlar talet till text och kan skicka ljudet till sin tillverkare; obop får det aldrig.",
+  "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.": "Lyssnar. Webbläsaren omvandlar talet till text och kan skicka ljudet till sin tillverkare; den här servern får det aldrig.",
   "Load more ({count} left)": "Visa fler ({count} kvar)",
   "Loading": "Läser in",
   "Loading modules": "Läser in moduler",

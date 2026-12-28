@@ -1889,7 +1889,7 @@
   "Links to…": "Viittaa tietuetyyppiin…",
   "List": "Luettelo",
   "Listening. Speech is turned into text on your device.": "Kuunnellaan. Puhe muutetaan tekstiksi laitteellasi.",
-  "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.": "Kuunnellaan. Selaimesi muuttaa puheen tekstiksi ja voi lähettää äänen selaimen tekijälle; obop ei koskaan saa sitä.",
+  "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.": "Kuunnellaan. Selaimesi muuttaa puheen tekstiksi ja voi lähettää äänen selaimen tekijälle; tämä palvelin ei koskaan saa sitä.",
   "Load more ({count} left)": "Lataa lisää ({count} jäljellä)",
   "Loading": "Ladataan",
   "Loading modules": "Ladataan moduuleja",

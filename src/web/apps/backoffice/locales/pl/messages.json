@@ -1889,7 +1889,7 @@
   "Links to…": "Wskazuje na…",
   "List": "Lista",
   "Listening. Speech is turned into text on your device.": "Słuchanie. Mowa jest zamieniana na tekst na Twoim urządzeniu.",
-  "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.": "Słuchanie. Przeglądarka zamienia mowę na tekst i może wysyłać dźwięk do swojego producenta; obop nigdy go nie otrzymuje.",
+  "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.": "Słuchanie. Przeglądarka zamienia mowę na tekst i może wysyłać dźwięk do swojego producenta; ten serwer nigdy go nie otrzymuje.",
   "Load more ({count} left)": "Wczytaj więcej (zostało: {count})",
   "Loading": "Wczytywanie",
   "Loading modules": "Wczytywanie modułów",

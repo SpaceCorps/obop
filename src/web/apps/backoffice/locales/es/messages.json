@@ -1889,7 +1889,7 @@
   "Links to…": "Enlaza con…",
   "List": "Lista",
   "Listening. Speech is turned into text on your device.": "Escuchando. La voz se convierte en texto en tu dispositivo.",
-  "Listening. Your browser turns speech into text and may send the audio to its maker; obop never receives it.": "Escuchando. Tu navegador convierte la voz en texto y puede enviar el audio a su fabricante; obop nunca lo recibe.",
+  "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.": "Escuchando. Tu navegador convierte la voz en texto y puede enviar el audio a su fabricante; este servidor nunca lo recibe.",
   "Load more ({count} left)": "Cargar más (quedan {count})",
   "Loading": "Cargando",
   "Loading modules": "Cargando módulos",

@@ -270,7 +270,7 @@ label = "Modèle"
 description = "Le modèle qu’utilise cette conversation quand la personne en a choisi un avec ai.send (un des modèles d’ai.status) ; ai_session.update ne le change pas"
 
 [labels.fr.model.ai_message.field.questions]
-label = "Questions"
+label = "Questions posées"
 description = "Ce qu’un message de l’assistant a demandé à la personne avec ask_user : une liste d’au plus 4 questions, chacune avec header, question, options (label et description) et multiple. La personne répond avec son message suivant. Les jetons de masquage des données personnelles sont remplacés par les valeurs pour le propriétaire qui le lit"
 
 [labels.fr.model.ai.field.running]
