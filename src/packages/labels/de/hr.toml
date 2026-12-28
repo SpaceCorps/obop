@@ -163,6 +163,13 @@ description = "Beantragte Arbeitstage"
 label = "Grund"
 description = "Warum die Abwesenheit beantragt wird"
 
+[labels.de.model.hr_leave_request.field.refusal_reason]
+label = "Ablehnungsgrund"
+description = "Warum der Antrag abgelehnt wurde"
+
+[labels.de.model.hr_leave_request.section.why_it_was_refused]
+label = "Warum abgelehnt wurde"
+
 [labels.de.model.hr_leave_request.field.is_sick_leave]
 label = "Krankheitsbedingt"
 description = "Ob die Abwesenheit auf einer Krankheit beruht"
@@ -194,7 +201,7 @@ done = "Abwesenheit genehmigt"
 
 [labels.de.model.hr_leave_request.action.refuse]
 label = "Ablehnen"
-description = "Eine beantragte Abwesenheit ablehnen (nur Manager)"
+description = "Eine beantragte Abwesenheit ablehnen und den Grund angeben (nur Manager)"
 confirm = "Diesen Abwesenheitsantrag ablehnen?"
 done = "Abwesenheit abgelehnt"
 

@@ -1104,8 +1104,9 @@ const isThere = (a: Command, at: string) =>
  * and that do not lead where the record already is. One without a `from` that asks for something
  * (`ui.needs`) stays: it can run again with another answer. One entry per `ui.group` (the first valid
  * variant). Danger actions (cancel, refuse, reject, mark_lost, discard, erase, revoke, retire, or
- * `ui.danger`, or a move to a bad state) go apart. The primary is `ui.primary`, else the first
- * move forward: to a later option that is not a bad state.
+ * `ui.danger`, or a move to a bad state) go apart. A step back to an earlier option (an entry sent
+ * back to draft, U231) is an ordinary step unless the package marks it `ui.danger`. The primary is
+ * `ui.primary`, else the first move forward: to a later option that is not a bad state.
  */
 export function nextActions(model: ModelMeta, row: Row): NextActions {
   const valid: Command[] = [];
@@ -1139,8 +1140,15 @@ export function nextActions(model: ModelMeta, row: Row): NextActions {
     const f = a.field ? fieldOf(model, a.field) : undefined;
     return a.to ? toneOf(f, a.to, model) : null;
   };
+  const back = (a: Command) => {
+    const f = a.field ? fieldOf(model, a.field) : undefined;
+    if (!f || !a.to) return false;
+    const opts = f.options ?? [];
+    const to = opts.indexOf(a.to);
+    return to >= 0 && to < opts.indexOf(String(row[f.name] ?? ""));
+  };
   const isDanger = (a: Command) =>
-    a.ui?.danger ?? (DANGER.test(shortName(a)) || toTone(a) === "bad");
+    a.ui?.danger ?? (!back(a) && (DANGER.test(shortName(a)) || toTone(a) === "bad"));
   const danger = valid.filter(isDanger);
   const rest = valid.filter((a) => !isDanger(a));
   const forward = (a: Command) => {

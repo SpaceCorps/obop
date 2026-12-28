@@ -5,6 +5,7 @@
 use super::*;
 use obop_commands::Vault;
 use obop_commands::{ADMIN_GROUP, CallError, FieldInfo, ModelInfo};
+use obop_pkg::manifest::{ActionM, ModelM};
 use obop_pkg::{Bundled, Manifest, Marketplace};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -64,6 +65,18 @@ fn call(
 
 fn by_id(id: &str) -> Value {
     Value::map([("id", Value::text(id))])
+}
+
+/// The input that runs an action on a sample record: its id, and a value for each field the action
+/// needs that only an input writes (a sample record carries no readonly field).
+fn action_input(model: &ModelM, action: &ActionM, rec: &str) -> Value {
+    let mut input = BTreeMap::from([("id".to_string(), Value::text(rec))]);
+    for need in action.ui.iter().flat_map(|u| &u.needs) {
+        if model.field.iter().any(|f| &f.name == need && f.readonly) {
+            input.insert(need.clone(), Value::text("a sample reason"));
+        }
+    }
+    Value::Map(input)
 }
 
 fn id_of(r: &obop_commands::Response) -> String {
@@ -598,14 +611,15 @@ fn every_bundled_package_installs_and_every_model_and_action_works() {
                     continue;
                 }
                 let rec = mk.fresh(name, from);
-                call(&app, &user, &cmd, by_id(&rec)).unwrap();
+                call(&app, &user, &cmd, action_input(model, a, &rec)).unwrap();
                 assert_eq!(state_of(&app, name, &rec), a.to, "{cmd}");
-                assert!(call(&app, &user, &cmd, by_id(&rec)).is_err(), "{cmd} twice");
+                let twice = call(&app, &user, &cmd, action_input(model, a, &rec));
+                assert!(twice.is_err(), "{cmd} twice");
                 // Agents may only propose an action that needs approval, or one that compares a
                 // value they are not shown (D40 amendment).
                 let bot = Principal::agent("bot", &group_refs, &group_refs);
                 let again = mk.fresh(name, from);
-                let r = call(&app, &bot, &cmd, by_id(&again));
+                let r = call(&app, &bot, &cmd, action_input(model, a, &again));
                 let hidden = ["hr_leave_request.request", "pos_order.pay"];
                 if a.approval || hidden.contains(&cmd.as_str()) {
                     assert!(

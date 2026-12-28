@@ -163,6 +163,13 @@ description = "Días laborables solicitados"
 label = "Motivo"
 description = "Motivo de la solicitud de ausencia"
 
+[labels.es.model.hr_leave_request.field.refusal_reason]
+label = "Motivo del rechazo"
+description = "Por qué se rechazó la solicitud"
+
+[labels.es.model.hr_leave_request.section.why_it_was_refused]
+label = "Por qué se rechazó"
+
 [labels.es.model.hr_leave_request.field.is_sick_leave]
 label = "Baja por enfermedad"
 description = "Indica si la ausencia se debe a una enfermedad"
@@ -194,7 +201,7 @@ done = "Ausencia aprobada"
 
 [labels.es.model.hr_leave_request.action.refuse]
 label = "Rechazar"
-description = "Rechazar una ausencia solicitada (solo responsables)"
+description = "Rechazar una ausencia solicitada e indicar el motivo (solo responsables)"
 confirm = "¿Rechazar esta solicitud de ausencia?"
 done = "Ausencia rechazada"
 

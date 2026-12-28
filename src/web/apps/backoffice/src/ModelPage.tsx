@@ -10,7 +10,7 @@ import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.t
 import { defaultFilter } from "./filters.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import { recordExtensionOf } from "./extensions.ts";
-import { download, visibleFields } from "./format.ts";
+import { download, isEmpty, visibleFields } from "./format.ts";
 import { NeededFirst, neededFirst } from "./neededFirst.tsx";
 import type { CopySource } from "./linesCopy.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
@@ -456,8 +456,14 @@ export function ModelPage({
     if (!f || !row) return () => t("Record not found");
     // A list cell asks what the action's button asks (#102, #104); a cancel leaves the value.
     const step = canMove(model, f, row[field] as string | undefined, to, title, row).action;
+    // A step that asks for something the row does not hold (why an entry is sent back) is taken
+    // on the record, whose button asks for it, as a card of the board is (D95 `needs`).
+    if (step?.ui?.needs?.some((n) => isEmpty(row[n]))) {
+      open(id);
+      return "unsaved";
+    }
     const question = step && questionOf(model, step);
-    if (question && !(await d.confirm(question, actionTitle(step), t("Cancel")))) return null;
+    if (question && !(await d.confirm(question, actionTitle(step), t("Cancel")))) return "unsaved";
     const out = await moveRecord(d.run, model, f, row, to, title);
     return out.kind === "ok" ? null : () => serverMessage(out.message);
   };

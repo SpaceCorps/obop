@@ -59,6 +59,13 @@ description = "Data zwrotu środków pracownikowi (RRRR-MM-DD)"
 label = "Tytuł przelewu"
 description = "Tytuł przelewu bankowego ze zwrotem wydatku"
 
+[labels.pl.model.expenses_expense.field.refusal_reason]
+label = "Powód odrzucenia"
+description = "Dlaczego wniosek został odrzucony"
+
+[labels.pl.model.expenses_expense.section.why_it_was_refused]
+label = "Dlaczego odrzucono"
+
 [labels.pl.model.expenses_expense.field.state]
 label = "Status"
 description = "Status wniosku: wersja robocza, przesłany, zatwierdzony, wypłacony, odrzucony"
@@ -93,7 +100,7 @@ done = "Wniosek oznaczony jako wypłacony"
 
 [labels.pl.model.expenses_expense.action.refuse]
 label = "Odrzuć"
-description = "Odrzuca przesłany wniosek (tylko kierownik)"
+description = "Odrzuca przesłany wniosek z podaniem powodu (tylko kierownik)"
 confirm = "Odrzucić ten wniosek? Odrzuconego wniosku nie można już zmienić."
 done = "Wniosek odrzucony"
 

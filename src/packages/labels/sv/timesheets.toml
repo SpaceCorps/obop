@@ -35,6 +35,13 @@ description = "Om tiden kan debiteras kunden"
 label = "Beskrivning"
 description = "Vad som gjordes"
 
+[labels.sv.model.timesheets_entry.field.reject_reason]
+label = "Orsak"
+description = "Varför en ansvarig skickade tillbaka registreringen till medarbetaren"
+
+[labels.sv.model.timesheets_entry.section.sent_back]
+label = "Tillbakaskickad"
+
 [labels.sv.model.timesheets_entry.field.cost_rate]
 label = "Timkostnad"
 description = "Medarbetarens interna timkostnad vid registreringen (valutans minsta enhet, till exempel öre)"
@@ -60,9 +67,9 @@ confirm = "Godkänna den här tidsregistreringen? Därefter kan den bara ändras
 done = "Godkänd"
 
 [labels.sv.model.timesheets_entry.action.reject]
-label = "Avvisa"
-description = "Skicka tillbaka en inskickad registrering till utkast (endast ansvarig)"
-done = "Skickad tillbaka till utkast"
+label = "Skicka tillbaka"
+description = "Skicka tillbaka en inskickad registrering till utkast och ange orsaken (endast ansvarig)"
+done = "Skickad tillbaka till medarbetaren"
 
 [labels.sv.model.timesheets_entry.action.withdraw]
 label = "Ta tillbaka"

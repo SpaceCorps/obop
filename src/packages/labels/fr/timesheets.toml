@@ -35,6 +35,13 @@ description = "Indique si le temps peut être facturé au client"
 label = "Description"
 description = "Ce qui a été fait"
 
+[labels.fr.model.timesheets_entry.field.reject_reason]
+label = "Motif"
+description = "Pourquoi un responsable a renvoyé la saisie à l’intervenant"
+
+[labels.fr.model.timesheets_entry.section.sent_back]
+label = "Renvoyée"
+
 [labels.fr.model.timesheets_entry.field.cost_rate]
 label = "Coût horaire"
 description = "Coût horaire interne de l’intervenant au moment de la saisie (dans la plus petite unité de la devise, par exemple en centimes)"
@@ -60,9 +67,9 @@ confirm = "Approuver cette saisie de temps ? Elle ne pourra ensuite être modif
 done = "Approuvée"
 
 [labels.fr.model.timesheets_entry.action.reject]
-label = "Rejeter"
-description = "Renvoie une saisie soumise en brouillon (responsable uniquement)"
-done = "Renvoyée en brouillon"
+label = "Renvoyer"
+description = "Renvoie une saisie soumise en brouillon en indiquant le motif (responsable uniquement)"
+done = "Renvoyée à l’intervenant"
 
 [labels.fr.model.timesheets_entry.action.withdraw]
 label = "Retirer"

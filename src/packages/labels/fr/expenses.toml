@@ -59,6 +59,13 @@ description = "Date à laquelle l’employé a été remboursé (AAAA-MM-JJ)"
 label = "Référence de paiement"
 description = "Référence du virement bancaire du remboursement"
 
+[labels.fr.model.expenses_expense.field.refusal_reason]
+label = "Motif du refus"
+description = "Pourquoi la note a été refusée"
+
+[labels.fr.model.expenses_expense.section.why_it_was_refused]
+label = "Pourquoi elle a été refusée"
+
 [labels.fr.model.expenses_expense.field.state]
 label = "Statut"
 description = "Statut de la note : brouillon, soumise, approuvée, payée, refusée"
@@ -93,7 +100,7 @@ done = "Note de frais marquée comme payée"
 
 [labels.fr.model.expenses_expense.action.refuse]
 label = "Refuser"
-description = "Refuse une note soumise (responsable uniquement)"
+description = "Refuse une note soumise en indiquant le motif (responsable uniquement)"
 confirm = "Refuser cette note de frais ? Une note refusée ne peut plus être modifiée."
 done = "Note de frais refusée"
 

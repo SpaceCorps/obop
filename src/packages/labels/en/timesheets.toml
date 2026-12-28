@@ -10,3 +10,9 @@ label = "Time"
 
 [labels.en.model.timesheets_entry.field.worked_on]
 label = "Day"
+
+[labels.en.model.timesheets_entry.field.reject_reason]
+label = "Reason"
+
+[labels.en.model.timesheets_entry.action.reject]
+label = "Send back"

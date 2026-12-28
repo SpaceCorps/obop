@@ -869,9 +869,16 @@ fn agents_only_propose_approving_or_refusing_expenses_and_time_entries() {
         c
     };
     for (action, to) in [("approve", "approved"), ("refuse", "refused")] {
+        // A refusal says why (U231).
+        let with_reason = |mut input: J| {
+            if action == "refuse" {
+                input["refusal_reason"] = json!("No receipt");
+            }
+            input
+        };
         let c = claim();
         let cmd = format!("expenses_expense.{action}");
-        let plan = plan_of(run(&app, &bot, &cmd, json!({"id": c})));
+        let plan = plan_of(run(&app, &bot, &cmd, with_reason(json!({"id": c}))));
         assert_eq!(state(&boss, "expenses_expense", &c), "submitted", "{cmd}");
         approve(&app, &boss, &plan).unwrap();
         assert_eq!(state(&boss, "expenses_expense", &c), to, "{cmd}");
@@ -881,16 +888,26 @@ fn agents_only_propose_approving_or_refusing_expenses_and_time_entries() {
             &app,
             &bot,
             "expenses_expense.update",
-            json!({"id": c, "state": to}),
+            with_reason(json!({"id": c, "state": to})),
         ));
         assert_eq!(state(&boss, "expenses_expense", &c), "submitted", "{cmd}");
         approve(&app, &boss, &plan).unwrap();
         assert_eq!(state(&boss, "expenses_expense", &c), to, "{cmd}");
         // A person runs it directly.
         let c = claim();
-        ok(&app, &boss, &cmd, json!({"id": c}));
+        ok(&app, &boss, &cmd, with_reason(json!({"id": c})));
         assert_eq!(state(&boss, "expenses_expense", &c), to, "{cmd}");
     }
+    // Without a reason it is refused; with one, the person who claimed reads it.
+    let c = claim();
+    let e = run(&app, &boss, "expenses_expense.refuse", json!({"id": c})).unwrap_err();
+    assert!(e.contains("needs refusal_reason"), "{e}");
+    let why = json!({"id": c, "refusal_reason": "No receipt"});
+    ok(&app, &boss, "expenses_expense.refuse", why);
+    assert_eq!(
+        get(&app, &ann, "expenses_expense", &c)["refusal_reason"],
+        "No receipt"
+    );
 
     // Timesheets.
     let task = id(&ok(
@@ -917,9 +934,16 @@ fn agents_only_propose_approving_or_refusing_expenses_and_time_entries() {
         e
     };
     for (action, to) in [("approve", "approved"), ("reject", "draft")] {
+        // Sending an entry back says why (U231).
+        let with_reason = |mut input: J| {
+            if action == "reject" {
+                input["reject_reason"] = json!("Wrong day");
+            }
+            input
+        };
         let e = entry();
         let cmd = format!("timesheets_entry.{action}");
-        let plan = plan_of(run(&app, &ts_bot, &cmd, json!({"id": e})));
+        let plan = plan_of(run(&app, &ts_bot, &cmd, with_reason(json!({"id": e}))));
         assert_eq!(
             state(&manager, "timesheets_entry", &e),
             "submitted",
@@ -932,7 +956,7 @@ fn agents_only_propose_approving_or_refusing_expenses_and_time_entries() {
             &app,
             &ts_bot,
             "timesheets_entry.update",
-            json!({"id": e, "state": to}),
+            with_reason(json!({"id": e, "state": to})),
         ));
         assert_eq!(
             state(&manager, "timesheets_entry", &e),
@@ -942,9 +966,26 @@ fn agents_only_propose_approving_or_refusing_expenses_and_time_entries() {
         approve(&app, &manager, &plan).unwrap();
         assert_eq!(state(&manager, "timesheets_entry", &e), to, "{cmd}");
         let e = entry();
-        ok(&app, &manager, &cmd, json!({"id": e}));
+        ok(&app, &manager, &cmd, with_reason(json!({"id": e})));
         assert_eq!(state(&manager, "timesheets_entry", &e), to, "{cmd}");
     }
+    // Without a reason it is refused; the worker reads it on the draft, and submitting the entry
+    // again clears it.
+    let e = entry();
+    let no = run(&app, &manager, "timesheets_entry.reject", json!({"id": e})).unwrap_err();
+    assert!(no.contains("needs reject_reason"), "{no}");
+    let why = json!({"id": e, "reject_reason": "Wrong day"});
+    ok(&app, &manager, "timesheets_entry.reject", why);
+    let back = get(&app, &worker, "timesheets_entry", &e);
+    assert_eq!(
+        (&back["state"], &back["reject_reason"]),
+        (&json!("draft"), &json!("Wrong day"))
+    );
+    ok(&app, &worker, "timesheets_entry.submit", json!({"id": e}));
+    assert_eq!(
+        get(&app, &worker, "timesheets_entry", &e)["reject_reason"],
+        J::Null
+    );
 }
 
 /// The `version` of a package document.

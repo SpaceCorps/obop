@@ -163,6 +163,13 @@ description = "Liczba dni roboczych, których dotyczy wniosek"
 label = "Powód"
 description = "Powód wniosku o urlop"
 
+[labels.pl.model.hr_leave_request.field.refusal_reason]
+label = "Powód odrzucenia"
+description = "Dlaczego wniosek został odrzucony"
+
+[labels.pl.model.hr_leave_request.section.why_it_was_refused]
+label = "Dlaczego odrzucono"
+
 [labels.pl.model.hr_leave_request.field.is_sick_leave]
 label = "Zwolnienie lekarskie"
 description = "Czy nieobecność wynika z choroby"
@@ -194,7 +201,7 @@ done = "Urlop zatwierdzony"
 
 [labels.pl.model.hr_leave_request.action.refuse]
 label = "Odrzuć"
-description = "Odrzuca złożony wniosek urlopowy (tylko kierownik)"
+description = "Odrzuca złożony wniosek urlopowy z podaniem powodu (tylko kierownik)"
 confirm = "Odrzucić ten wniosek urlopowy?"
 done = "Urlop odrzucony"
 

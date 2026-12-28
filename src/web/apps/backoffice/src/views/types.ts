@@ -28,8 +28,12 @@ export type ViewProps = {
    */
   update: (id: string, patch: Record<string, unknown>) => Promise<Wording | null>;
   create: (body: Record<string, unknown>) => Promise<Wording | null>;
-  /** Move a record along a governed field through its action; returns the words, or null when it worked. */
-  moveState: (id: string, field: string, to: string) => Promise<Wording | null>;
+  /**
+   * Move a record along a governed field through its action; returns the words, or null when it
+   * worked, or "unsaved" when nothing was written: the question was not confirmed, or the record
+   * was opened to ask what the action needs.
+   */
+  moveState: (id: string, field: string, to: string) => Promise<Wording | null | "unsaved">;
   /** The server's total for the current search (the length of `rows` when the page is everything). */
   total: number;
   /** Paging of the list: present only where the list pages. */

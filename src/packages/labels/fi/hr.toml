@@ -163,6 +163,13 @@ description = "Pyydettyjen työpäivien määrä"
 label = "Syy"
 description = "Miksi vapaata pyydetään"
 
+[labels.fi.model.hr_leave_request.field.refusal_reason]
+label = "Hylkäämisen syy"
+description = "Miksi pyyntö hylättiin"
+
+[labels.fi.model.hr_leave_request.section.why_it_was_refused]
+label = "Miksi se hylättiin"
+
 [labels.fi.model.hr_leave_request.field.is_sick_leave]
 label = "Sairauspoissaolo"
 description = "Johtuuko poissaolo sairaudesta"
@@ -194,7 +201,7 @@ done = "Poissaolo hyväksytty"
 
 [labels.fi.model.hr_leave_request.action.refuse]
 label = "Hylkää"
-description = "Hylkää pyydetty poissaolo (vain pääkäyttäjä)"
+description = "Hylkää pyydetty poissaolo ja kerro syy (vain pääkäyttäjä)"
 confirm = "Hylätäänkö tämä poissaolopyyntö?"
 done = "Poissaolo hylätty"
 
