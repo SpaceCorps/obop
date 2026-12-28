@@ -261,6 +261,15 @@ export function keyFigures(model: ModelMeta, fields: FieldMeta[], row: Row | nul
     .slice(-3);
 }
 
+/** The figure the header leads with: the model's card sum, else its total, else the last one. */
+export function headlineFigure(model: ModelMeta, figures: FieldMeta[]): FieldMeta | undefined {
+  return (
+    figures.find((f) => f.name === model.ui?.card_sum) ??
+    figures.findLast((f) => TOTAL.test(f.name)) ??
+    figures.at(-1)
+  );
+}
+
 /** The image a header shows as the record's picture, when the model has one. */
 export function avatarField(fields: FieldMeta[]): FieldMeta | undefined {
   return fields.find((f) => f.kind === "image" && f.class !== "special_category");

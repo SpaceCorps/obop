@@ -14,7 +14,7 @@ import { optionLabel } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
 import type { Crumb } from "./lastRecord.ts";
 import type { NextActions } from "./presentation.ts";
-import { actionLabelFor, stepsOf, type Lock } from "./recordLayout.ts";
+import { actionLabelFor, headlineFigure, stepsOf, type Lock } from "./recordLayout.ts";
 import { Avatar, Badge, Button, Icon, IconButton, Menu, Tooltip } from "./ui.tsx";
 import { initialOption, notForRecord } from "./workflow.ts";
 
@@ -205,7 +205,19 @@ export function RecordHeader(p: RecordHeaderProps) {
         items={menu}
       />
     ) : null;
-  const lastFigure = p.figures[p.figures.length - 1];
+  const headline = headlineFigure(model, p.figures);
+  // A phone has room for one unnamed amount beside the state; with several, each is named.
+  const named = !phone || p.figures.length > 1;
+  const figures = row && named && p.figures.length > 0 && (
+    <dl className="rec-figures">
+      {p.figures.map((f) => (
+        <div key={f.name} className={`rec-figure${f === headline ? " headline" : ""}`}>
+          <dt>{fieldTitle(f)}</dt>
+          <dd className="amount">{fmt.money(row[f.name], p.currency)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 
   return (
     <>
@@ -271,11 +283,11 @@ export function RecordHeader(p: RecordHeaderProps) {
           </div>
         )}
       </header>
-      {phone && row && (statusField || p.chips.length > 0 || lastFigure) && (
+      {phone && row && (statusField || p.chips.length > 0 || headline) && (
         <div className="rec-strip">
           {statusField && current && gov && <Badge field={statusField} value={current} />}
-          {lastFigure && (
-            <span className="amount">{fmt.money(row[lastFigure.name], p.currency)}</span>
+          {!named && headline && (
+            <span className="amount">{fmt.money(row[headline.name], p.currency)}</span>
           )}
           {p.chips.map((c) => (
             <span key={c} className="rec-chip">
@@ -284,6 +296,7 @@ export function RecordHeader(p: RecordHeaderProps) {
           ))}
         </div>
       )}
+      {phone && figures && <div className="rec-summary">{figures}</div>}
       {!phone && row && (p.chips.length > 0 || p.figures.length > 0) && (
         <div className="rec-summary">
           {p.chips.length > 0 && (
@@ -295,16 +308,7 @@ export function RecordHeader(p: RecordHeaderProps) {
               ))}
             </ul>
           )}
-          {p.figures.length > 0 && (
-            <dl className="rec-figures">
-              {p.figures.map((f) => (
-                <div key={f.name} className="rec-figure">
-                  <dt>{fieldTitle(f)}</dt>
-                  <dd className="amount">{fmt.money(row[f.name], p.currency)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          {figures}
         </div>
       )}
       {statusField && !(phone && row && gov) && (

@@ -667,8 +667,15 @@ html.sheet-open body {
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
 }
-.rec-figure:last-child dd {
+.rec-figure.headline dd {
   font-size: var(--text-xl);
+}
+/* On a phone the named amounts stand under the state, from the start of the line. */
+.record.phone .rec-figures {
+  margin-inline-start: 0;
+}
+.record.phone .rec-figure {
+  align-items: flex-start;
 }
 /* On a phone: the state, the total and the facts on one line under the title. */
 .rec-strip {
