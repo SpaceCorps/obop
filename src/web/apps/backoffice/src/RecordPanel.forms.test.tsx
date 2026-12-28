@@ -652,3 +652,12 @@ it("does not repeat in the body the number that is the title (U216)", async () =
   expect(fields.join()).not.toContain("Number");
   expect(container.querySelector(".fields")?.textContent).not.toContain("SO-0007");
 });
+
+it("says what moves a new record on, not the name in the code (U082)", async () => {
+  await open(invoice, null);
+  const words = container.textContent ?? "";
+  expect(words).toContain(
+    "A new invoice starts as Draft. Once it is created, the buttons under its title move it on.",
+  );
+  expect(words).not.toContain("actions");
+});

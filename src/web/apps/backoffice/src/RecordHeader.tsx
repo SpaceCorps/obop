@@ -344,10 +344,13 @@ export function RecordHeader(p: RecordHeaderProps) {
       )}
       {creating && statusField && gov && (
         <p className="hint rec-starts">
-          {t("A new {noun} starts as {state}; it moves on through actions", {
-            noun,
-            state: optionLabel(initialOption(statusField), statusField),
-          })}
+          {t(
+            "A new {noun} starts as {state}. Once it is created, the buttons under its title move it on.",
+            {
+              noun,
+              state: optionLabel(initialOption(statusField), statusField),
+            },
+          )}
         </p>
       )}
       {p.between}

@@ -737,10 +737,13 @@ const RULES: Rule[] = [
   [
     /^(\w+)\.(\w+) starts as "([^"]*)" when a record is created; it moves on through the model's actions$/,
     (m) =>
-      t("{field} starts as {value} when a record is created; it moves on through the actions", {
-        field: fieldName(m[1]!, m[2]!),
-        value: opt(m[3]!, named(m)),
-      }),
+      t(
+        "{field} starts as {value} when a record is created. Once it is created, the buttons under its title move it on.",
+        {
+          field: fieldName(m[1]!, m[2]!),
+          value: opt(m[3]!, named(m)),
+        },
+      ),
   ],
   [
     /^(\w+)\.(\w+): moving from (.+) to "([^"]*)" is the (\w+) action, which needs the ([\w.]+) group$/,

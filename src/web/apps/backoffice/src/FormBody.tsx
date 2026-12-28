@@ -518,9 +518,12 @@ function GovernedValue(p: {
         />
       ) : (
         <span className="hint">
-          {t("Starts as {state}; it moves on through actions.", {
-            state: optionLabel(initialOption(f), f),
-          })}
+          {t(
+            "Starts as {state}. Once the record is created, the buttons under its title move it on.",
+            {
+              state: optionLabel(initialOption(f), f),
+            },
+          )}
         </span>
       )}
     </div>

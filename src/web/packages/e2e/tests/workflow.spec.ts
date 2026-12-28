@@ -43,7 +43,7 @@ test.describe("governed fields in the UI", () => {
     // No step can be pressed: a governed state moves only through actions.
     await expect(bar(page).getByRole("button")).toHaveCount(0);
     await expect(panel.locator(".rec-starts")).toContainText(
-      `A new ${model} starts as New; it moves on through actions`,
+      `A new ${model} starts as New. Once it is created, the buttons under its title move it on.`,
     );
 
     await panel.getByLabel("Title").fill(title);
