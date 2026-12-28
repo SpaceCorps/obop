@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Checkbox, IconButton, Kbd, Notice, Table } from "@obop/ui";
+import { keyLabel, SHORTCUTS } from "../shortcuts.ts";
 import { Block, Specimen } from "./kit.tsx";
 
 /** Shows the rendered size of whatever it wraps, measured, not assumed. */
@@ -118,7 +119,7 @@ export function Accessibility() {
       <Block
         id="a11y-keys"
         title="Keyboard map"
-        lead="Every path completes without a pointer. Single-key shortcuts are avoided so they cannot clash with speech input (WCAG 2.1.4)."
+        lead="Every path completes without a pointer. The one single-key shortcut, ?, can be turned off so it cannot clash with speech input (WCAG 2.1.4)."
       >
         <div className="table-wrap">
           <table className="table">
@@ -131,56 +132,17 @@ export function Accessibility() {
               </tr>
             </thead>
             <tbody>
-              {(
-                [
-                  [
-                    "Everywhere",
-                    ["Ctrl or ⌘", "K"],
-                    "Open the command palette: apps, records and actions in one box.",
-                  ],
-                  ["Everywhere", ["Esc"], "Close the topmost menu, dialog, panel or search."],
-                  [
-                    "Tabs and segmented",
-                    ["←", "→", "Home", "End"],
-                    "Move between options; selection follows focus.",
-                  ],
-                  [
-                    "Menus",
-                    ["↓", "↑", "Enter", "Esc"],
-                    "Move, choose, close and return focus to the trigger.",
-                  ],
-                  ["Search box", ["Alt", "↓"], "Open the filter, group and favourites panel."],
-                  ["Search box", ["Backspace"], "Remove the last filter when the box is empty."],
-                  [
-                    "List",
-                    ["↑", "↓", "←", "→"],
-                    "Move between cells. Home and End jump to the row ends.",
-                  ],
-                  [
-                    "List",
-                    ["Enter", "Space", "F2"],
-                    "Open the record, select the row, edit the cell.",
-                  ],
-                  ["Kanban", ["↑", "↓", "←", "→"], "Move between cards and columns."],
-                  [
-                    "Kanban",
-                    ["Shift", "←", "→"],
-                    "Move the focused card to the next or previous column.",
-                  ],
-                  ["Record panel", ["Ctrl or ⌘", "S"], "Save the record."],
-                  ["Record panel", ["Esc"], "Close it (asks first if there are unsaved changes)."],
-                ] as [string, string[], string][]
-              ).map(([where, keys, does], i) => (
+              {SHORTCUTS.map((s, i) => (
                 <tr key={i}>
-                  <th scope="row">{where}</th>
+                  <th scope="row">{s.where}</th>
                   <td>
                     <span className="keys">
-                      {keys.map((k) => (
-                        <Kbd key={k}>{k}</Kbd>
+                      {s.keys.map((k) => (
+                        <Kbd key={k}>{keyLabel(k)}</Kbd>
                       ))}
                     </span>
                   </td>
-                  <td>{does}</td>
+                  <td>{s.does}</td>
                 </tr>
               ))}
             </tbody>

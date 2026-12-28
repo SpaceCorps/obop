@@ -71,5 +71,8 @@
   "Port",
   "SMTP {host}:{port}",
   "STARTTLS",
-  "TLS"
+  "TLS",
+  "key\u0004Alt",
+  "key\u0004Enter",
+  "key\u0004Esc"
 ]

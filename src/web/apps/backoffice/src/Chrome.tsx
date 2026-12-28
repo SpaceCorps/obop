@@ -42,6 +42,7 @@ import { nextActions, searchFieldsOf, titleOf } from "./presentation.ts";
 import { recentRecords } from "./recent.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { shortcut } from "./keys.ts";
+import { openShortcuts } from "./Shortcuts.tsx";
 import { notForRecord, questionOf } from "./workflow.ts";
 import { ApprovalsButton } from "./approvals/ApprovalsEntry.tsx";
 import { approvalsHref } from "./approvals/route.ts";
@@ -307,6 +308,7 @@ export function TopBar(props: {
                 ]
               : []),
             { label: t("Security"), icon: "shield-check", onSelect: props.onSecurity },
+            { label: t("Keyboard shortcuts"), icon: "command", onSelect: openShortcuts },
             ...(docs
               ? [{ label: t("Brand book"), icon: "sparkle" as const, onSelect: props.onBrand }]
               : []),
@@ -707,6 +709,13 @@ export function Palette({
       title: t("Change language and region"),
       hint: t("Customize"),
       to: href({ app: "customize", model: "theme", tab: "theme" }),
+    });
+    all.push({
+      key: "shortcuts",
+      title: t("Keyboard shortcuts"),
+      hint: t("Action"),
+      run: openShortcuts,
+      icon: "command",
     });
     if (guideShown)
       all.push({

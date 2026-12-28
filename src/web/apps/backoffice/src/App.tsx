@@ -44,6 +44,7 @@ import {
   type App as AppT,
 } from "./Chrome.tsx";
 import { DataProvider, useData, type Tone } from "./data.tsx";
+import { ShortcutsHost } from "./Shortcuts.tsx";
 import { ErrorBoundary, OfflineBanner, OfflineNotice } from "./ErrorBoundary.tsx";
 import { modelPageOf, useAppPages, type NavLink } from "./extensions.ts";
 import {
@@ -704,6 +705,7 @@ export function App() {
           <Launcher apps={apps} recent={recentApps()} onClose={() => setLauncher(false)} />
         )}
         {palette && <PaletteHost apps={apps} route={route} onClose={() => setPalette(false)} />}
+        <ShortcutsHost />
         <RecordTracker apps={apps} route={route} />
         {confirmReq && <ConfirmDialog req={confirmReq} />}
         <OfflineBanner />
