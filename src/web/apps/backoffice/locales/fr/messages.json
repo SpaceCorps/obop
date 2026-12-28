@@ -3730,7 +3730,7 @@
   "AI model: {model}": "Modèle d’IA : {model}",
   "AI model\u0004Balanced": "Équilibré",
   "AI model\u0004Fastest, lowest cost": "Le plus rapide, le moins coûteux",
-  "AI model\u0004Most capable, uses more of the allowance": "Le plus performant, consomme davantage de quota",
+  "AI model\u0004Most capable, uses more of the allowance": "Le plus performant, consomme plus de quota",
   "Also creates and edits records, and they apply at once. It cannot post, send, pay or delete.": "Crée et modifie aussi des enregistrements, et ces modifications s’appliquent immédiatement. Il ne peut ni valider, ni envoyer, ni payer, ni supprimer.",
   "Ask me to find records and answer questions about them. I can only read: I cannot change anything.": "Demandez-moi de trouver des enregistrements et de répondre à des questions à leur sujet. Je peux seulement lire : je ne peux rien modifier.",
   "Ask me to find records, or to create and edit them. I use the same commands you do. What I create or edit is saved at once, and I cannot post, send, pay or delete anything.": "Demandez-moi de trouver des enregistrements, ou d’en créer et d’en modifier. J’utilise les mêmes commandes que vous. Ce que je crée ou modifie est enregistré immédiatement, et je ne peux rien valider, envoyer, payer ni supprimer.",
