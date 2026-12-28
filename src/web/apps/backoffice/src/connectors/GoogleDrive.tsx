@@ -4,6 +4,8 @@ import { sentText } from "../approvals/sent.ts";
 import type { Reply } from "../api.ts";
 import { useData, useRows } from "../data.tsx";
 import { request } from "../net.ts";
+import { PAGES } from "../providerGuides.ts";
+import { ExternalLink } from "../ProviderSetup.tsx";
 import { serverMessage } from "../serverMessage.ts";
 import { Button, Input, Notice, Select, Skeleton } from "../ui.tsx";
 import { parseJson } from "./model.ts";
@@ -294,13 +296,26 @@ export function GoogleDrive() {
       <section aria-label={t("Set up in Google Cloud")}>
         <h3>{t("1. Register obop with Google")}</h3>
         <ol className="hint">
-          <li>{t("In Google Cloud Console, create a project and enable the Google Drive API.")}</li>
+          <li>
+            {t("In Google Cloud Console, create a project and enable the Google Drive API.")}{" "}
+            <ExternalLink href={PAGES.googleDriveApi}>
+              {t("Enable the Google Drive API")}
+            </ExternalLink>
+          </li>
           <li>
             {t(
               "Configure the OAuth consent screen and publish it. A project left in testing makes Google end the sign-in after 7 days.",
-            )}
+            )}{" "}
+            <ExternalLink href={PAGES.googleConsent}>
+              {t("Open the consent screen at Google")}
+            </ExternalLink>
           </li>
-          <li>{t("Create an OAuth client of type “Web application”.")}</li>
+          <li>
+            {t("Create an OAuth client of type “Web application”.")}{" "}
+            <ExternalLink href={PAGES.googleClient}>
+              {t("Create the OAuth client at Google")}
+            </ExternalLink>
+          </li>
           <li>{t("Add this address as an authorised redirect URI:")}</li>
         </ol>
         {redirect ? (
