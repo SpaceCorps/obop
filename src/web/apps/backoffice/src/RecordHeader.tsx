@@ -60,6 +60,8 @@ export type RecordHeaderProps = {
   chips: string[];
   /** The record's picture field, when the model has one. */
   avatar?: FieldMeta;
+  /** The shield of personal data stands beside the title (a form of one unnamed group). */
+  personal?: boolean;
   /** The records opened before this one, from where the person came. */
   crumbs: Crumb[];
   /** "3 / 27" in the list's order, with the neighbours; absent outside a list. */
@@ -163,6 +165,11 @@ export function RecordHeader(p: RecordHeaderProps) {
   ];
 
   const shown = [...(p.actions.primary ? [p.actions.primary] : []), ...p.actions.secondary];
+  const name = (
+    <h2 title={creating ? undefined : p.label}>
+      {creating ? t("New {model}", { model: noun }) : p.label}
+    </h2>
+  );
   const button = (a: Command, at: number) => {
     const no = why(a);
     const btn = (
@@ -234,9 +241,16 @@ export function RecordHeader(p: RecordHeaderProps) {
         {pic}
         <div className="rec-title">
           {kicker}
-          <h2 title={creating ? undefined : p.label}>
-            {creating ? t("New {model}", { model: noun }) : p.label}
-          </h2>
+          {p.personal ? (
+            <div className="rec-name">
+              {name}
+              <span className="shield" title={t("Contains personal data")}>
+                <Icon name="shield" size={13} label={t("Contains personal data")} />
+              </span>
+            </div>
+          ) : (
+            name
+          )}
           {siteUrl && (
             <a className="rec-site" href={siteUrl} target="_blank" rel="noopener">
               {t("View on site")}

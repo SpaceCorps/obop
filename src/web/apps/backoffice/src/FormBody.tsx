@@ -367,7 +367,8 @@ export function FormBody(p: FormBodyProps) {
   };
   const sections = p.sections.map((s, si) => {
     const shown = s.fields.some(wrong) || (open[s.key] ?? (!s.collapsed || s.fields.some(asked)));
-    // Personal data is marked once, by a shield at the head of the first section that holds some.
+    // Personal data is marked once, by a shield at the head of the first section that holds some;
+    // a form of one unnamed group has it beside the record's title (RecordPanel.tsx).
     const firstPersonal = p.sections.findIndex((x) => x.personal) === si;
     const shield = s.personal && firstPersonal && (
       <span className="shield" title={t("Contains personal data")}>
@@ -377,7 +378,6 @@ export function FormBody(p: FormBodyProps) {
     const Grid = asList ? "dl" : "div";
     const body = (
       <>
-        {!s.label && shield && <p className="fsec-note">{shield}</p>}
         <Grid className="fgrid">{formOrder(s.fields, s.declared).map(field)}</Grid>
         {previewed(s).map((f) => (
           <FilePreview key={String(value(f))} id={String(value(f))} title={fieldTitle(f)} />

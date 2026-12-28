@@ -484,7 +484,7 @@ it("marks personal data with a shield at the head of its section, and no sentenc
     fields: [field("email", { personal_data: true })],
     actions: [],
   };
-  const shield = () => container.querySelector<HTMLElement>(".fsec .shield")!;
+  const shield = () => container.querySelector<HTMLElement>(".shield")!;
   const says = () => [
     shield().title,
     shield().querySelector("svg")!.getAttribute("aria-label"),
@@ -492,12 +492,15 @@ it("marks personal data with a shield at the head of its section, and no sentenc
   ];
   await open(person, { id: "p1", email: "kim@example.com" });
   expect(says()).toEqual(["Contains personal data", "Contains personal data", ""]);
+  // A form of one unnamed group has it beside the title, not on a row of its own (D13).
+  expect(shield().closest(".rec-title")).toBeTruthy();
   expect(container.querySelector(".fields")!.textContent).not.toContain("masked");
 
   await open(
     { ...person, ui: { section: [{ label: "Contact", fields: ["email"] }] } },
     { id: "p1", email: "kim@example.com" },
   );
+  expect(container.querySelectorAll(".shield")).toHaveLength(1);
   expect(shield().closest(".fsec-head")?.textContent).toBe("Contact");
 });
 

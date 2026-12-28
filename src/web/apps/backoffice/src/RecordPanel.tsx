@@ -817,6 +817,7 @@ export function RecordPanel({
           currency={storedCurrency}
           chips={chips}
           avatar={avatarField(fields)}
+          personal={sections.find((s) => s.personal)?.label === ""}
           crumbs={shownCrumbs}
           pager={pager}
           full={full}
