@@ -229,7 +229,7 @@ description = "Einen endgültig gescheiterten Job sofort fällig wieder in seine
 [labels.de.model.background_work]
 name = "Hintergrundarbeit"
 plural = "Hintergrundarbeit"
-description = "Was der antwortende Server mit Hintergrundarbeit tut: ob er den Jobspeicher hat und ob er den Planer und die Worker ausführt. Es gibt keine Datensätze"
+description = "Was der antwortende Server mit Hintergrundarbeit tut: ob er den Jobspeicher hat, ob sein Build Jobs hat, die laufen können, und ob er den Planer und die Worker ausführt. Es gibt keine Datensätze"
 
 [labels.de.model.background_work.field.attached]
 label = "Eingerichtet"
@@ -242,6 +242,10 @@ description = "Dieser Server stellt die Jobs der Zeitpläne in ihre Warteschlang
 [labels.de.model.background_work.field.workers]
 label = "Führt Jobs aus"
 description = "Dieser Server führt die Jobs aus"
+
+[labels.de.model.background_work.field.handlers]
+label = "Jobs vorhanden"
+description = "Eine App dieses Servers hat Jobs, die die Worker ausführen können"
 
 [labels.de.model.background_work.action.status]
 label = "Status"

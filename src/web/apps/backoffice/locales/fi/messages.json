@@ -801,6 +801,7 @@
   "Back to the list": "Takaisin luetteloon",
   "Back up the database.": "Ota tietokannasta varmuuskopio.",
   "Background work is not set up here. Run {migrate} once, then start the server with {roles}.": "Taustatyötä ei ole otettu tässä käyttöön. Suorita {migrate} kerran ja käynnistä sitten palvelin valitsimella {roles}.",
+  "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.": "Taustatyö on otettu käyttöön, mutta millään tämän palvelimen sovelluksella ei ole suoritettavia töitä, joten jonoon lisätty työ jää odottamaan.",
   "Background work is set up, but this server does not run all of it. Start it with {roles}, or run another process with {jobs}.": "Taustatyö on otettu käyttöön, mutta tämä palvelin ei suorita sitä kokonaan. Käynnistä se valitsimella {roles} tai aja toinen prosessi valitsimella {jobs}.",
   "Background work runs on this server.": "Taustatyö toimii tällä palvelimella.",
   "Backup taken first": "Ensin tehdään varmuuskopio",

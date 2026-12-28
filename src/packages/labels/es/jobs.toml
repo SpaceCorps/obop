@@ -229,7 +229,7 @@ description = "Devolver un trabajo fallido a su cola para que se ejecute ya, con
 [labels.es.model.background_work]
 name = "Trabajo en segundo plano"
 plural = "Trabajo en segundo plano"
-description = "Lo que el servidor que responde hace con el trabajo en segundo plano: si tiene el almacén de trabajos y si ejecuta el planificador y los procesos de trabajo. No tiene registros"
+description = "Lo que el servidor que responde hace con el trabajo en segundo plano: si tiene el almacén de trabajos, si su compilación tiene trabajos que ejecutar y si ejecuta el planificador y los procesos de trabajo. No tiene registros"
 
 [labels.es.model.background_work.field.attached]
 label = "Configurado"
@@ -242,6 +242,10 @@ description = "Este servidor pone los trabajos de las programaciones en sus cola
 [labels.es.model.background_work.field.workers]
 label = "Ejecución"
 description = "Este servidor ejecuta los trabajos"
+
+[labels.es.model.background_work.field.handlers]
+label = "Trabajos que ejecutar"
+description = "Una aplicación de este servidor tiene trabajos que los procesos de trabajo pueden ejecutar"
 
 [labels.es.model.background_work.action.status]
 label = "Estado"

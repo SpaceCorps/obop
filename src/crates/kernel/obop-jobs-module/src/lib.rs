@@ -28,6 +28,7 @@ use obop_storage::Fields;
 use obop_types::DataClass::{Internal, None as NoClass};
 use serde_json::{Value as J, json};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock, Weak};
 
 mod job;
@@ -49,6 +50,8 @@ pub struct Jobs {
     store: RwLock<Option<Arc<dyn JobStore>>>,
     /// Whether this process runs the scheduler and the workers.
     roles: RwLock<(bool, bool)>,
+    /// Whether this build has a job handler: with none, no queue's job can run here.
+    handlers: AtomicBool,
 }
 
 impl Jobs {
@@ -62,9 +65,15 @@ impl Jobs {
     }
 
     /// Say which of the jobs roles this process runs, once the host has started them
-    /// (`background_work.status` answers with it).
+    /// (`background_work.status` answers with it). `workers` is whether worker threads were
+    /// started, which a build with no job handler never does.
     pub fn runs(&self, scheduler: bool, workers: bool) {
         *self.roles.write().unwrap_or_else(|e| e.into_inner()) = (scheduler, workers);
+    }
+
+    /// Say whether this build has a job handler, with or without a jobs role.
+    pub fn handles(&self, any: bool) {
+        self.handlers.store(any, Ordering::Relaxed);
     }
 
     /// Whether a store is attached.
@@ -154,7 +163,7 @@ fn work_model() -> ModelDef {
         |name: &'static str, desc: &'static str| t(name, desc).kind(FieldKind::Bool).readonly();
     ModelDef {
         name: WORK,
-        description: "What the server that answers does with background work: whether it has the job store, and whether it runs the scheduler and the workers. It has no records",
+        description: "What the server that answers does with background work: whether it has the job store, whether its build has jobs that can run, and whether it runs the scheduler and the workers. It has no records",
         read_group: ADMIN,
         write_group: ADMIN,
         access: None,
@@ -168,6 +177,10 @@ fn work_model() -> ModelDef {
                 "This server puts the jobs of the schedules in their queues",
             ),
             flag("workers", "This server runs the jobs"),
+            flag(
+                "handlers",
+                "An app of this server has jobs that the workers can run",
+            ),
         ],
         commands: vec![CommandDef::new(
             "status",
@@ -304,6 +317,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>) {
                 ("attached", Value::Bool(j.attached())),
                 ("scheduler", Value::Bool(scheduler)),
                 ("workers", Value::Bool(workers)),
+                ("handlers", Value::Bool(j.handlers.load(Ordering::Relaxed))),
             ]))
         }),
     );

@@ -801,6 +801,7 @@
   "Back to the list": "Tillbaka till listan",
   "Back up the database.": "Säkerhetskopiera databasen.",
   "Background work is not set up here. Run {migrate} once, then start the server with {roles}.": "Bakgrundsarbetet är inte konfigurerat här. Kör {migrate} en gång och starta sedan servern med {roles}.",
+  "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.": "Bakgrundsarbetet är konfigurerat, men ingen app på den här servern har jobb att köra, så ett jobb i en kö får vänta.",
   "Background work is set up, but this server does not run all of it. Start it with {roles}, or run another process with {jobs}.": "Bakgrundsarbetet är konfigurerat, men den här servern kör inte allt. Starta den med {roles} eller kör en annan process med {jobs}.",
   "Background work runs on this server.": "Bakgrundsarbetet körs på den här servern.",
   "Backup taken first": "Säkerhetskopia tas först",

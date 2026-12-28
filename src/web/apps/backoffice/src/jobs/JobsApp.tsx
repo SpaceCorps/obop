@@ -9,7 +9,13 @@ import { Button, EmptyState, Notice, Skeleton, Stat } from "../ui.tsx";
 import { momentText } from "../format.ts";
 
 /** What `background_work.status` says about the server that answers. */
-export type Running = { attached: boolean; scheduler: boolean; workers: boolean };
+export type Running = {
+  attached: boolean;
+  scheduler: boolean;
+  workers: boolean;
+  /** The build has a job handler: without one, no queue's job runs anywhere it does. */
+  handlers: boolean;
+};
 
 /** The one line that says whether background work runs (U041). */
 export function runningText(r: Running): string {
@@ -17,6 +23,10 @@ export function runningText(r: Running): string {
     return t(
       "Background work is not set up here. Run {migrate} once, then start the server with {roles}.",
       { migrate: "obop migrate jobs", roles: "--roles http,jobs" },
+    );
+  if (!r.handlers)
+    return t(
+      "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.",
     );
   if (r.scheduler && r.workers) return t("Background work runs on this server.");
   return t(

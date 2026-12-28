@@ -10,6 +10,21 @@ fn app_on(path: &obop_storage::testing::TempPath) -> (App, String) {
     (App::with_store(Store::open(&url).unwrap()), url)
 }
 
+/// What `background_work.status` says about this process (U041).
+fn work(app: &App) -> serde_json::Value {
+    app.dispatcher
+        .call(
+            obop_commands::Surface::Cli,
+            &obop_commands::Principal::user("ada", &["jobs.admin"]),
+            &mut obop_commands::Vault::new(),
+            "background_work.status",
+            &obop_commands::Value::from_json(&json!({})),
+        )
+        .unwrap()
+        .value
+        .to_json()
+}
+
 #[test]
 fn the_roles_are_read_and_the_default_is_http_only() {
     assert_eq!(Roles::DEFAULT.describe(), "http");
@@ -120,6 +135,19 @@ fn a_web_node_has_no_store_until_the_schema_is_installed_and_then_has_it() {
     let host = start(&app, &url, &Roles::DEFAULT, None, true).unwrap();
     assert!(!host.has_runner(), "a web node starts no runner");
     assert!(app.jobs.attached(), "but it reads the queues");
+    assert_eq!(
+        work(&app),
+        json!({"attached": true, "scheduler": false, "workers": false, "handlers": false})
+    );
+
+    // A web node of a build with a handler says that the build can run jobs.
+    let mut handlers = Handlers::new();
+    handlers.register("busy", "hold", |_| Outcome::Done);
+    start_with(&app, &url, &Roles::DEFAULT, None, true, handlers).unwrap();
+    assert_eq!(
+        work(&app),
+        json!({"attached": true, "scheduler": false, "workers": false, "handlers": true})
+    );
 }
 
 #[test]
@@ -137,24 +165,22 @@ fn a_jobs_role_installs_the_schema_when_the_database_may_migrate_and_refuses_whe
     assert!(host.has_runner() && app.jobs.attached());
     assert_eq!(step_state(&app.store.backend()), Ok(StepState::Applied));
     // What the Jobs page says about this process (U041).
-    let said = app
-        .dispatcher
-        .call(
-            obop_commands::Surface::Cli,
-            &obop_commands::Principal::user("ada", &["jobs.admin"]),
-            &mut obop_commands::Vault::new(),
-            "background_work.status",
-            &obop_commands::Value::from_json(&json!({})),
-        )
-        .unwrap()
-        .value
-        .to_json();
     assert_eq!(
-        said,
-        json!({"attached": true, "scheduler": true, "workers": false})
+        work(&app),
+        json!({"attached": true, "scheduler": true, "workers": false, "handlers": false})
     );
     let report = host.shutdown().unwrap();
     assert_eq!((report.finished, report.released), (0, 0));
+
+    // The stock build has no handler, so the workers role starts no worker thread, and the status
+    // does not claim that this server runs jobs.
+    let both = Roles::parse("jobs").unwrap();
+    let host = start(&app, &url, &both, settings(&both).unwrap(), true).unwrap();
+    assert_eq!(
+        work(&app),
+        json!({"attached": true, "scheduler": true, "workers": false, "handlers": false})
+    );
+    host.shutdown().unwrap();
 }
 
 #[test]
@@ -214,6 +240,10 @@ async fn the_http_surface_answers_while_every_worker_is_busy() {
     cfg.poll = std::time::Duration::from_millis(50);
     cfg.drain = std::time::Duration::from_millis(300);
     let host = start_with(&app, &url, &roles, Some((cfg, reserve)), true, handlers).unwrap();
+    assert_eq!(
+        work(&app),
+        json!({"attached": true, "scheduler": false, "workers": true, "handlers": true})
+    );
     let store = open_store(&url, "sqlite").unwrap();
     for _ in 0..6 {
         store

@@ -229,7 +229,7 @@ description = "Palauta epäonnistunut työ jonoonsa heti suoritettavaksi; yrityk
 [labels.fi.model.background_work]
 name = "Taustatyö"
 plural = "Taustatyö"
-description = "Mitä vastaava palvelin tekee taustatyölle: onko sillä työvarasto ja suorittaako se ajastimen ja työprosessit. Sillä ei ole tietueita"
+description = "Mitä vastaava palvelin tekee taustatyölle: onko sillä työvarasto, onko sen koontiversiossa suoritettavia töitä ja suorittaako se ajastimen ja työprosessit. Sillä ei ole tietueita"
 
 [labels.fi.model.background_work.field.attached]
 label = "Käytössä"
@@ -242,6 +242,10 @@ description = "Tämä palvelin lisää aikataulujen työt niiden jonoihin"
 [labels.fi.model.background_work.field.workers]
 label = "Suoritus"
 description = "Tämä palvelin suorittaa työt"
+
+[labels.fi.model.background_work.field.handlers]
+label = "Suoritettavia töitä"
+description = "Tämän palvelimen sovelluksella on töitä, jotka työprosessit voivat suorittaa"
 
 [labels.fi.model.background_work.action.status]
 label = "Tila"

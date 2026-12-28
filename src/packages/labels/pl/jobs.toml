@@ -229,7 +229,7 @@ description = "Zwraca porzucone zadanie do jego kolejki, z natychmiastowym termi
 [labels.pl.model.background_work]
 name = "Praca w tle"
 plural = "Praca w tle"
-description = "Co robi z pracą w tle serwer, który odpowiada: czy ma magazyn zadań i czy uruchamia planistę i procesy robocze. Nie ma rekordów"
+description = "Co robi z pracą w tle serwer, który odpowiada: czy ma magazyn zadań, czy jego kompilacja ma zadania do wykonania i czy uruchamia planistę i procesy robocze. Nie ma rekordów"
 
 [labels.pl.model.background_work.field.attached]
 label = "Skonfigurowana"
@@ -242,6 +242,10 @@ description = "Ten serwer umieszcza zadania z harmonogramów w ich kolejkach"
 [labels.pl.model.background_work.field.workers]
 label = "Wykonywanie"
 description = "Ten serwer wykonuje zadania"
+
+[labels.pl.model.background_work.field.handlers]
+label = "Zadania do wykonania"
+description = "Aplikacja tego serwera ma zadania, które procesy robocze mogą wykonać"
 
 [labels.pl.model.background_work.action.status]
 label = "Stan"

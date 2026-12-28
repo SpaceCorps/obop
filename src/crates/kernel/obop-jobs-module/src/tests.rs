@@ -1081,17 +1081,23 @@ fn background_work_status_says_what_this_process_does() {
         )
         .map(|r| r.value.to_json())
     };
-    let says = |attached: bool, scheduler: bool, workers: bool| {
+    let says = |attached: bool, scheduler: bool, workers: bool, handlers: bool| {
         assert_eq!(
             status(&admin()).unwrap(),
-            json!({"attached": attached, "scheduler": scheduler, "workers": workers})
+            json!({
+                "attached": attached,
+                "scheduler": scheduler,
+                "workers": workers,
+                "handlers": handlers,
+            })
         );
     };
-    says(false, false, false);
+    says(false, false, false, false);
     jobs.attach(Arc::new(SqliteJobs::open(":memory:").unwrap()));
-    says(true, false, false);
+    says(true, false, false, false);
+    jobs.handles(true);
     jobs.runs(true, true);
-    says(true, true, true);
+    says(true, true, true, true);
     let nobody = Principal::user("bo", &["base.user"]);
     assert!(matches!(status(&nobody), Err(CallError::Forbidden(_))));
     let agent = Principal::agent("ada/agent", &[ADMIN], &[ADMIN]);

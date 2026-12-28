@@ -229,7 +229,7 @@ description = "Remet une tâche abandonnée dans sa file, à exécuter tout de s
 [labels.fr.model.background_work]
 name = "Travail en arrière-plan"
 plural = "Travail en arrière-plan"
-description = "Ce que le serveur qui répond fait du travail en arrière-plan : s’il dispose du stockage des tâches et s’il exécute le planificateur et les processus de travail. Il n’a pas d’enregistrements"
+description = "Ce que le serveur qui répond fait du travail en arrière-plan : s’il dispose du stockage des tâches, si sa version a des tâches à exécuter et s’il exécute le planificateur et les processus de travail. Il n’a pas d’enregistrements"
 
 [labels.fr.model.background_work.field.attached]
 label = "Configuré"
@@ -242,6 +242,10 @@ description = "Ce serveur place les tâches des planifications dans leurs files"
 [labels.fr.model.background_work.field.workers]
 label = "Exécution"
 description = "Ce serveur exécute les tâches"
+
+[labels.fr.model.background_work.field.handlers]
+label = "Tâches à exécuter"
+description = "Une application de ce serveur a des tâches que les processus de travail peuvent exécuter"
 
 [labels.fr.model.background_work.action.status]
 label = "État"

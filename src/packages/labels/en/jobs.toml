@@ -104,3 +104,6 @@ label = "Input"
 [labels.en.model.background_work]
 name = "Background work"
 plural = "Background work"
+
+[labels.en.model.background_work.field.handlers]
+label = "Has jobs to run"

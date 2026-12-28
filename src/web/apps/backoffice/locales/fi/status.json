@@ -801,6 +801,7 @@
   "Back to the list": "machine-drafted",
   "Back up the database.": "machine-drafted",
   "Background work is not set up here. Run {migrate} once, then start the server with {roles}.": "machine-drafted",
+  "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.": "machine-drafted",
   "Background work is set up, but this server does not run all of it. Start it with {roles}, or run another process with {jobs}.": "machine-drafted",
   "Background work runs on this server.": "machine-drafted",
   "Backup taken first": "machine-drafted",

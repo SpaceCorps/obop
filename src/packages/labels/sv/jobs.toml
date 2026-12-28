@@ -229,7 +229,7 @@ description = "Lägg tillbaka ett misslyckat jobb i sin kö så att det körs nu
 [labels.sv.model.background_work]
 name = "Bakgrundsarbete"
 plural = "Bakgrundsarbete"
-description = "Vad servern som svarar gör med bakgrundsarbetet: om den har jobblagringen och om den kör schemaläggaren och arbetsprocesserna. Den har inga poster"
+description = "Vad servern som svarar gör med bakgrundsarbetet: om den har jobblagringen, om dess bygge har jobb som kan köras och om den kör schemaläggaren och arbetsprocesserna. Den har inga poster"
 
 [labels.sv.model.background_work.field.attached]
 label = "Konfigurerat"
@@ -242,6 +242,10 @@ description = "Den här servern lägger schemanas jobb i deras köer"
 [labels.sv.model.background_work.field.workers]
 label = "Körning"
 description = "Den här servern kör jobben"
+
+[labels.sv.model.background_work.field.handlers]
+label = "Jobb att köra"
+description = "En app på den här servern har jobb som arbetsprocesserna kan köra"
 
 [labels.sv.model.background_work.action.status]
 label = "Status"

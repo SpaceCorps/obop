@@ -801,6 +801,7 @@
   "Back to the list": "Zurück zur Liste",
   "Back up the database.": "Sichern Sie die Datenbank.",
   "Background work is not set up here. Run {migrate} once, then start the server with {roles}.": "Hintergrundarbeit ist hier nicht eingerichtet. Führen Sie einmal {migrate} aus und starten Sie dann den Server mit {roles}.",
+  "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.": "Hintergrundarbeit ist eingerichtet, aber keine App auf diesem Server hat Jobs auszuführen. Ein Job in einer Warteschlange bleibt daher liegen.",
   "Background work is set up, but this server does not run all of it. Start it with {roles}, or run another process with {jobs}.": "Hintergrundarbeit ist eingerichtet, aber dieser Server führt sie nicht vollständig aus. Starten Sie ihn mit {roles} oder einen weiteren Prozess mit {jobs}.",
   "Background work runs on this server.": "Hintergrundarbeit läuft auf diesem Server.",
   "Backup taken first": "Zuerst wird ein Backup erstellt",

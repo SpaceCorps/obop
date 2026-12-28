@@ -491,6 +491,9 @@ pub fn start_with(
         Err(e) => return Err(format!("error: {}", explain(&e))),
     };
     app.jobs.attach(store.clone());
+    // With no handler in the build, no queue's job runs, in this process or another (U041).
+    let handled = !handlers.is_empty();
+    app.jobs.handles(handled);
     let Some((mut cfg, reserve)) = settings else {
         return Ok(Host::none());
     };
@@ -517,14 +520,15 @@ pub fn start_with(
             pool.unwrap_or(0)
         );
     }
-    if roles.workers && handlers.is_empty() {
+    if roles.workers && !handled {
         eprintln!(
             "jobs: workers: no job handler is registered in this build, so no worker thread was started"
         );
     }
     let drain = cfg.drain;
-    // What `background_work.status` answers, and the Jobs page says (U041).
-    app.jobs.runs(roles.scheduler, roles.workers);
+    // What `background_work.status` answers, and the Jobs page says (U041): without a handler no
+    // worker thread was started, whatever the roles say.
+    app.jobs.runs(roles.scheduler, roles.workers && handled);
     eprintln!(
         "jobs: roles {}; up to {} handler(s) at once, lease {} s, drain {} s",
         roles.describe(),

@@ -683,6 +683,7 @@
   "Back to the list": "Back to the list",
   "Back up the database.": "Back up the database.",
   "Background work is not set up here. Run {migrate} once, then start the server with {roles}.": "Background work is not set up here. Run {migrate} once, then start the server with {roles}.",
+  "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.": "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.",
   "Background work is set up, but this server does not run all of it. Start it with {roles}, or run another process with {jobs}.": "Background work is set up, but this server does not run all of it. Start it with {roles}, or run another process with {jobs}.",
   "Background work runs on this server.": "Background work runs on this server.",
   "Backup taken first": "Backup taken first",

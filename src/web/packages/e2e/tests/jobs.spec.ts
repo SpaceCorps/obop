@@ -78,8 +78,13 @@ test.describe("Jobs page", () => {
     try {
       await signIn("root", "/jobs");
       await expect(page.getByRole("heading", { name: "Jobs", level: 1 })).toBeAttached();
-      // The instance runs the jobs roles, and the page says so in one line (U041).
-      await expect(page.getByText("Background work runs on this server.")).toBeVisible();
+      // The instance runs the jobs roles, and the page says in one line what that does (U041):
+      // the stock build has no job handler, so it does not claim that jobs run.
+      await expect(
+        page.getByText(
+          "Background work is set up, but no app on this server has jobs to run, so a job put in a queue waits.",
+        ),
+      ).toBeVisible();
       const row = page.locator(`tr[data-queue="${queue}"]`);
       await expect(row).toBeVisible();
       await expect(row.locator("td").first()).toHaveText("Active");
