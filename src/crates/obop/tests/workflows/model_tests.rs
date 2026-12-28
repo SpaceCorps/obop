@@ -1338,3 +1338,58 @@ fn the_till_settings_nothing_reads_are_not_on_its_screens() {
         );
     }
 }
+
+// ---- projects and helpdesk: the working columns come first (U229) --------------------------------
+
+#[test]
+fn the_lists_show_the_columns_worked_from_first() {
+    let app = app_with(&["projects", "helpdesk"]);
+    let meta = app.dispatcher.meta(Surface::Rest, &admin());
+    let list_of = |model: &str| {
+        meta.iter()
+            .flat_map(|m| m.models.iter())
+            .find(|m| m.name == model)
+            .and_then(|m| m.ui.as_ref())
+            .unwrap()
+            .list
+            .clone()
+    };
+    assert_eq!(
+        list_of("projects_project"),
+        [
+            "code",
+            "name",
+            "deadline",
+            "progress",
+            "project_manager",
+            "budget",
+            "start_on",
+            "state"
+        ]
+    );
+    assert_eq!(
+        list_of("projects_task"),
+        [
+            "title",
+            "assignee",
+            "due_on",
+            "project_id",
+            "priority",
+            "milestone_id",
+            "estimate_minutes",
+            "state"
+        ]
+    );
+    assert_eq!(
+        list_of("helpdesk_ticket"),
+        [
+            "number",
+            "subject",
+            "assignee",
+            "due_on",
+            "requester_name",
+            "priority",
+            "state"
+        ]
+    );
+}
