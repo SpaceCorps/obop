@@ -662,13 +662,10 @@ async fn workflow_governance_delete_and_search_over_rest() {
     )
     .await;
     assert_eq!(s, 400);
-    assert!(
-        b["error"]
-            .as_str()
-            .unwrap()
-            .contains("still referenced by sale_order (1)"),
-        "{b}"
-    );
+    // The demo order and its draft invoice both name the party.
+    let refusal = b["error"].as_str().unwrap();
+    assert!(refusal.contains("still referenced by invoice (1)"), "{b}");
+    assert!(refusal.contains("sale_order (1)"), "{b}");
     let (_, leads) = post(&r, Some("dev-admin"), "/api/lead/list", json!({})).await;
     let lead_id = leads["value"][0]["id"].as_str().unwrap().to_string();
     let (s, b) = post(

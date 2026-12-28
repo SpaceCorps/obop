@@ -75,8 +75,8 @@ label = "Precio"
 [labels.es.model.equipment_item.filter.in_stock]
 label = "En existencias"
 
-[labels.es.model.equipment_item.filter.handed_out]
-label = "Entregados"
+[labels.es.model.equipment_item.filter.assigned]
+label = "Asignado"
 
 [labels.es.model.equipment_item.filter.in_repair]
 label = "En reparación"
@@ -228,7 +228,7 @@ lost = "Perdido"
 [labels.es.model.equipment_item.action.assign]
 label = "Asignar"
 description = "Entregar a un empleado un equipo en existencias"
-done = "El equipo está entregado"
+done = "El equipo está asignado"
 
 [labels.es.model.equipment_item.action.take_back]
 label = "Recoger"
@@ -254,6 +254,9 @@ done = "El equipo está en reparación"
 label = "Devolver al titular"
 description = "Devolver un equipo reparado a su titular, o darlo a otro empleado como una entrega nueva"
 done = "El equipo está devuelto al titular"
+
+[labels.es.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Este artículo no tenía a nadie asignado: devuélvalo al almacén."
 
 [labels.es.model.equipment_item.action.back_to_stock]
 label = "Volver a existencias"
@@ -282,6 +285,9 @@ label = "Corregir precio"
 description = "Fijar o corregir el precio de un equipo, con un motivo; el cambio queda en el registro de precios"
 confirm = "Indica el precio correcto sin IVA. El precio anterior, tu nombre y el motivo quedan en el registro de precios."
 done = "El precio se ha cambiado y registrado"
+
+[labels.es.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "El precio figura en un recibo en otra moneda: mantenga la moneda del recibo."
 
 [labels.es.model.equipment_assignment]
 name = "Asignación"
@@ -473,6 +479,9 @@ description = "Registrar el recibo y añadir a las existencias un equipo por cad
 confirm = "¿Registrar este recibo? Se añade un equipo a las existencias por cada línea."
 done = "Los equipos están en existencias"
 
+[labels.es.model.equipment_purchase.action.record.assert.has_lines]
+message = "Añada primero al menos una línea: cada línea se convierte en un artículo."
+
 [labels.es.model.equipment_purchase_line]
 name = "Línea de compra"
 plural = "Líneas de compra"
@@ -657,11 +666,20 @@ description = "Dar a un empleado una licencia desde hoy; sigue el precio de la h
 confirm = "La licencia empieza hoy y sigue el precio de la herramienta. Fija un precio en la licencia si la de esta persona cuesta más o menos."
 done = "La licencia está dada"
 
+[labels.es.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Todas las plazas pagadas están ocupadas: finalice una o aumente el número de plazas."
+
+[labels.es.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "La herramienta está cancelada: reábrala primero."
+
 [labels.es.model.equipment_software_tool.action.cancel]
 label = "Cancelar"
 description = "Dejar de pagar la herramienta; antes hay que finalizar sus licencias"
 confirm = "¿Cancelar esta herramienta? Sus licencias pasadas se conservan. Esto no la cancela con el proveedor."
 done = "La herramienta está cancelada"
+
+[labels.es.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Todavía hay personas con una plaza: finalice primero sus plazas."
 
 [labels.es.model.equipment_software_tool.action.reopen]
 label = "Reanudar"

@@ -3,6 +3,7 @@
 [labels.fi.module]
 name = "Lavavaraukset"
 description = "Tapahtumapaikan lavat ja varaukset: varaa esiintyjälle aika lavalta. Varaus etenee pyydetystä vahvistettuun ja toteutuneeseen tai peruutettuun, eikä samaa aikaa voi varata kahdesti."
+summary = "Varaa esiintyjä lavalle päivälle ja kellonajalle, tiloina pyydetystä soitettuun tai peruttuun."
 
 [labels.fi.model.venue_bookings_stage]
 name = "Lava"

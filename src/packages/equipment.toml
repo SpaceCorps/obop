@@ -1,6 +1,6 @@
 [module]
 id = "equipment"
-version = "0.2.0"
+version = "0.2.1"
 name = "Equipment"
 description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat and what the seats cost per month. Needs the Human Resources package."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -167,7 +167,7 @@ write_group = "equipment.manager"
   where = "state = in_stock"
 
   [[model.ui.filter]]
-  label = "Handed out"
+  label = "Assigned"
   where = "state = assigned"
 
   [[model.ui.filter]]
@@ -436,7 +436,7 @@ write_group = "equipment.manager"
     [model.action.ui]
     primary = true
     needs = ["holder_id", "hour"]
-    done = "The item is handed out"
+    done = "The item is assigned"
 
     [[model.action.effect]]
     kind = "create"
@@ -522,7 +522,7 @@ write_group = "equipment.manager"
   from = "in_repair"
   to = "assigned"
   group = "equipment.user"
-  assert = [{ expr = "is_set(holder_id)", message = "This item had no holder: put it back in stock instead." }]
+  assert = [{ expr = "is_set(holder_id)", message = "This item had no holder: put it back in stock instead.", key = "has_holder" }]
 
     [model.action.ui]
     primary = true
@@ -633,7 +633,7 @@ write_group = "equipment.manager"
   field = "price_status"
   to = "corrected"
   group = "equipment.manager"
-  assert = [{ expr = "!is_set(receipt_currency) || currency == receipt_currency", message = "The price is on a receipt in another currency: keep the currency of the receipt." }]
+  assert = [{ expr = "!is_set(receipt_currency) || currency == receipt_currency", message = "The price is on a receipt in another currency: keep the currency of the receipt.", key = "receipt_currency" }]
 
     [model.action.ui]
     needs = ["new_price", "currency", "reason"]
@@ -893,7 +893,7 @@ write_group = "equipment.manager"
   field = "state"
   from = "draft"
   to = "recorded"
-  assert = [{ expr = "count(lines) > 0", message = "Add at least one line first: each line becomes an item." }]
+  assert = [{ expr = "count(lines) > 0", message = "Add at least one line first: each line becomes an item.", key = "has_lines" }]
 
     [model.action.ui]
     primary = true
@@ -1302,8 +1302,8 @@ write_group = "equipment.manager"
   field = "state"
   to = "active"
   assert = [
-    { expr = "paying", message = "The tool is cancelled: reopen it first." },
-    { expr = "free_seats > 0", message = "Every seat that is paid for is used: end a seat, or raise the number of seats." },
+    { expr = "paying", message = "The tool is cancelled: reopen it first.", key = "paying" },
+    { expr = "free_seats > 0", message = "Every seat that is paid for is used: end a seat, or raise the number of seats.", key = "has_free_seat" },
   ]
 
     [model.action.ui]
@@ -1327,7 +1327,7 @@ write_group = "equipment.manager"
   field = "state"
   from = "active"
   to = "cancelled"
-  assert = [{ expr = "used_seats == 0", message = "People still have a seat: end their seats first." }]
+  assert = [{ expr = "used_seats == 0", message = "People still have a seat: end their seats first.", key = "no_seats" }]
 
     [model.action.ui]
     confirm = "Cancel this tool? Its past seats are kept. This does not cancel it with the vendor."

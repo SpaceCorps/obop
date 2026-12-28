@@ -3,6 +3,7 @@
 [labels.sv.module]
 name = "Evenemang"
 description = "Evenemang av alla slag med program och deltagarlista: skapa ett evenemang, lägg upp programmet med medverkande och lokaler, håll reda på deltagarna och checka in dem i entrén. Kategorier och lokaler lägger den ansvariga själv till."
+summary = "Evenemang med program och deltagarlista, från utkast till klart."
 
 [labels.sv.model.events_category]
 name = "Kategori"

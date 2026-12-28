@@ -4,6 +4,7 @@ summary = "Oportunidades y clientes potenciales en un embudo, desde el primer co
 
 [labels.es.model.lead]
 name = "Oportunidad"
+plural = "Oportunidades"
 description = "Un posible negocio con un contacto"
 
 [labels.es.model.lead.field.title]

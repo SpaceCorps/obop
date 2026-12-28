@@ -5,6 +5,7 @@ summary = "Aufgezeichnete Fahrten, auf dem Server geprüft und von einem Prüfer
 
 [labels.de.model.mileage_trip]
 name = "Fahrt"
+plural = "Fahrten"
 description = "Eine von einem Fahrer aufgezeichnete Fahrt: Strecke, Status und Prüfung"
 
 [labels.de.model.mileage_trip.field.client_trip_id]
@@ -145,6 +146,7 @@ done = "Fahrt verworfen"
 
 [labels.de.model.mileage_point]
 name = "GPS-Punkt"
+plural = "GPS-Punkte"
 description = "Eine aufgezeichnete Position einer Fahrt; einmal geschrieben, nie geändert"
 
 [labels.de.model.mileage_point.field.trip]

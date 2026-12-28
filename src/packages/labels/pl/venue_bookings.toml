@@ -3,6 +3,7 @@
 [labels.pl.module]
 name = "Rezerwacje scen"
 description = "Sceny i ich rezerwacje: zarezerwuj scenę dla artysty na wybrany termin, w obiegu od zgłoszenia do występu lub anulowania, bez podwójnych rezerwacji."
+summary = "Rezerwacja artysty na scenie w dniu i o godzinie, ze statusami od prośby po występ lub anulowanie."
 
 [labels.pl.model.venue_bookings_stage]
 name = "Scena"

@@ -9,6 +9,7 @@ mod expense_policy;
 mod invoice_credit;
 mod invoice_posting;
 mod pos_cash;
+mod purchase_currency;
 pub mod sie;
 mod stock_count;
 mod time_billing;
@@ -30,6 +31,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
     expense_policy::register(d, store);
     pos_cash::register(d, store);
     periods::register(d, store);
+    purchase_currency::register(d, store);
 }
 
 /// Closing a period or a fiscal year, and where a period lies. A closed month or year freezes its

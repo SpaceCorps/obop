@@ -6781,7 +6781,7 @@ export interface components {
              */
             run_at?: string;
             /**
-             * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+             * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)
              * @enum {string}
              */
             state?: "queued" | "running" | "done" | "dead";
@@ -18873,7 +18873,7 @@ export interface operations {
                          */
                         run_at?: string;
                         /**
-                         * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+                         * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)
                          * @enum {string}
                          */
                         state?: "queued" | "running" | "done" | "dead";
@@ -19025,7 +19025,7 @@ export interface operations {
                      */
                     run_at?: string;
                     /**
-                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)
                      * @enum {string}
                      */
                     state?: "queued" | "running" | "done" | "dead";
@@ -19612,7 +19612,7 @@ export interface operations {
                      */
                     run_at?: string;
                     /**
-                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries
+                     * @description queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)
                      * @enum {string}
                      */
                     state?: "queued" | "running" | "done" | "dead";

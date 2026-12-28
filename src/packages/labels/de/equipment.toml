@@ -75,8 +75,8 @@ label = "Preis"
 [labels.de.model.equipment_item.filter.in_stock]
 label = "Auf Lager"
 
-[labels.de.model.equipment_item.filter.handed_out]
-label = "Ausgegeben"
+[labels.de.model.equipment_item.filter.assigned]
+label = "Zugewiesen"
 
 [labels.de.model.equipment_item.filter.in_repair]
 label = "In Reparatur"
@@ -228,7 +228,7 @@ lost = "Verloren"
 [labels.de.model.equipment_item.action.assign]
 label = "Zuweisen"
 description = "Ein Gerät vom Lager an einen Mitarbeiter ausgeben"
-done = "Das Gerät ist ausgegeben"
+done = "Das Gerät ist zugewiesen"
 
 [labels.de.model.equipment_item.action.take_back]
 label = "Zurücknehmen"
@@ -254,6 +254,9 @@ done = "Das Gerät ist in Reparatur"
 label = "An Inhaber zurückgeben"
 description = "Ein repariertes Gerät an seinen Inhaber zurückgeben oder als neue Übergabe an einen anderen Mitarbeiter"
 done = "Das Gerät ist zurückgegeben"
+
+[labels.de.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Dieser Gegenstand war niemandem zugewiesen: Legen Sie ihn stattdessen wieder ins Lager."
 
 [labels.de.model.equipment_item.action.back_to_stock]
 label = "Zurück ins Lager"
@@ -282,6 +285,9 @@ label = "Preis korrigieren"
 description = "Den Preis eines Geräts mit Begründung festlegen oder korrigieren; die Änderung bleibt im Preisprotokoll"
 confirm = "Legen Sie den richtigen Preis vor MwSt. fest. Der alte Preis, Ihr Name und der Grund bleiben im Preisprotokoll."
 done = "Der Preis ist geändert und protokolliert"
+
+[labels.de.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "Der Preis steht auf einem Beleg in einer anderen Währung: Behalten Sie die Währung des Belegs bei."
 
 [labels.de.model.equipment_assignment]
 name = "Zuweisung"
@@ -473,6 +479,9 @@ description = "Den Beleg erfassen und für jede Zeile ein Gerät ins Lager aufne
 confirm = "Diesen Beleg erfassen? Für jede Zeile kommt ein Gerät ins Lager."
 done = "Die Geräte sind auf Lager"
 
+[labels.de.model.equipment_purchase.action.record.assert.has_lines]
+message = "Fügen Sie zuerst mindestens eine Position hinzu: Aus jeder Position wird ein Gegenstand."
+
 [labels.de.model.equipment_purchase_line]
 name = "Belegzeile"
 plural = "Belegzeilen"
@@ -657,11 +666,20 @@ description = "Einem Mitarbeiter ab heute eine Lizenz geben; sie folgt dem Preis
 confirm = "Die Lizenz beginnt heute und folgt dem Preis des Tools. Legen Sie an der Lizenz einen Preis fest, wenn die dieser Person mehr oder weniger kostet."
 done = "Die Lizenz ist vergeben"
 
+[labels.de.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Alle bezahlten Plätze sind belegt: Beenden Sie einen Platz oder erhöhen Sie die Anzahl der Plätze."
+
+[labels.de.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "Das Tool ist gekündigt: Aktivieren Sie es zuerst wieder."
+
 [labels.de.model.equipment_software_tool.action.cancel]
 label = "Kündigen"
 description = "Das Tool nicht mehr bezahlen; seine Lizenzen müssen vorher beendet sein"
 confirm = "Dieses Tool kündigen? Seine früheren Lizenzen bleiben erhalten. Beim Anbieter wird dadurch nichts gekündigt."
 done = "Das Tool ist gekündigt"
+
+[labels.de.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Es sind noch Plätze belegt: Beenden Sie diese zuerst."
 
 [labels.de.model.equipment_software_tool.action.reopen]
 label = "Wieder aufnehmen"

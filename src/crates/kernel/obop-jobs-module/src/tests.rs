@@ -1012,3 +1012,33 @@ fn pause_and_resume_that_change_nothing_write_no_event() {
         ["schedule_created", "schedule_paused", "schedule_resumed"]
     );
 }
+
+/// A command that reads a record's id is offered on the record, never as one of the whole model,
+/// which the back office runs with no id (U030): a pause asks for its reason, and revive is the
+/// step from dead to queued.
+#[test]
+fn commands_that_read_an_id_are_record_actions() {
+    let m = module();
+    for def in &m.models {
+        for c in &def.commands {
+            assert!(!c.whole_model, "{}.{} reads an id", def.name, c.name);
+            if c.name == "pause" {
+                let needs = c.ui.as_ref().map(|u| u.needs.clone()).unwrap_or_default();
+                assert_eq!(needs, ["reason"], "{}.pause", def.name);
+            }
+        }
+    }
+    let job = m.models.iter().find(|d| d.name == "job").unwrap();
+    let revive = job.commands.iter().find(|c| c.name == "revive").unwrap();
+    let t = revive.transition.expect("revive moves the state");
+    assert_eq!((t.field, t.from, t.to), ("state", Some("dead"), "queued"));
+}
+
+/// The heading of a queue is its name, not the date of its oldest waiting job (U048).
+#[test]
+fn a_queue_is_titled_by_its_name() {
+    let m = module();
+    let queue = m.models.iter().find(|d| d.name == "queue").unwrap();
+    let title = queue.ext.ui.as_ref().and_then(|u| u.title.clone());
+    assert_eq!(title.as_deref(), Some("{name}"));
+}

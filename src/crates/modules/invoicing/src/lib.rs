@@ -142,15 +142,24 @@ pub fn module() -> Module {
                         "invoicing.manager",
                     )
                     .transition("state", Some("draft"), "posted")
-                    .assertion_msg(
+                    // A credit note keeps the customer of the invoice it credits and may not
+                    // change it, so one that credits an invoice without a customer still posts.
+                    .assertion_keyed(
+                        "is_set(party_id) || is_set(credit_of)",
+                        "Choose a customer before posting the invoice.",
+                        "has_customer",
+                    )
+                    .assertion_keyed(
                         "total_minor != 0",
                         "Add at least one line with an amount before posting the invoice (a credit invoice has a negative total).",
+                        "has_amount",
                     )
                     // An invoice without an issue date gets the day it is posted (below), so a
                     // due date is not before that day either.
-                    .assertion_msg(
+                    .assertion_keyed(
                         "!is_set(due_date) || if(is_set(issue_date), due_date >= issue_date, due_date >= now())",
                         "Set a due date on or after the issue date before posting the invoice.",
+                        "due_date",
                     )
                     // The date of issue is part of an invoice, and a posted one is frozen: it is
                     // set now or never.
@@ -171,14 +180,16 @@ pub fn module() -> Module {
                 ext: Default::default(),
             }
             .with_ui(ModelUi {
-                title: Some("{number} | Draft · {party_id.name} | Draft invoice".into()),
+                title: Some("{number} | {state} · {party_id.name} | {state}".into()),
                 subtitle: Some("{party_id.name}".into()),
                 list: vec![
                     "number".into(),
                     "party_id".into(),
-                    "state".into(),
+                    "issue_date".into(),
+                    "due_date".into(),
                     "total_minor".into(),
                     "sale_order_id".into(),
+                    "state".into(),
                 ],
                 card: vec!["number".into(), "party_id".into(), "total_minor".into()],
                 card_sum: Some("total_minor".into()),
@@ -756,16 +767,16 @@ fn cancel_drafts(store: &Store, order: &str) -> Result<(), String> {
 /// A demo draft invoice for `order_id` with one line. Written straight into the store, as
 /// seeds are, so it has no number until it is posted.
 pub fn seed(store: &Store, order_id: &str) -> String {
-    let invoice = store
-        .insert(
-            "invoice",
-            [
-                ("sale_order_id".to_string(), Value::text(order_id)),
-                ("state".to_string(), Value::text("draft")),
-            ]
-            .into(),
-        )
-        .expect("seed");
+    let mut fields: BTreeMap<String, Value> = [
+        ("sale_order_id".to_string(), Value::text(order_id)),
+        ("state".to_string(), Value::text("draft")),
+    ]
+    .into();
+    // The customer of the order, as the draft of a confirmed order has it.
+    if let Some(party @ Value::Text(_)) = store.field("sale_order", order_id, "party_id") {
+        fields.insert("party_id".into(), party);
+    }
+    let invoice = store.insert("invoice", fields).expect("seed");
     store
         .insert(
             "invoice_line",
@@ -787,6 +798,32 @@ mod tests {
     use obop_commands::Vault;
     use obop_commands::{CallError, Principal, Surface};
 
+    /// The list shows when an invoice was issued and when it is due (U063).
+    #[test]
+    fn the_list_shows_the_dates_of_an_invoice() {
+        let m = module();
+        let invoice = m.models.iter().find(|x| x.name == "invoice").unwrap();
+        let ui = invoice.ext.ui.as_ref().unwrap();
+        let columns = [
+            "number",
+            "party_id",
+            "issue_date",
+            "due_date",
+            "total_minor",
+            "sale_order_id",
+            "state",
+        ];
+        assert_eq!(ui.list, columns);
+    }
+
+    /// A seeded draft with a customer, ready to post.
+    fn billed(s: &Store) -> String {
+        let id = seed(s, "o1");
+        let party = [("party_id".to_string(), Value::text("p1"))];
+        s.update("invoice", &id, party.into()).unwrap();
+        id
+    }
+
     #[test]
     fn passes_gate() {
         assert!(obop_registry::check_module(&module()).is_empty());
@@ -797,7 +834,7 @@ mod tests {
         let (d, s) = (Dispatcher::new(), Store::new());
         d.set_clock(std::sync::Arc::new(|| 1_790_000_000)); // September 2026
         register(&d, &s);
-        let id = seed(&s, "o1");
+        let id = billed(&s);
         let i = Value::map([("id", Value::text(&id))]);
         let agent = Principal::agent("a", &["invoicing.manager"], &["invoicing.manager"]);
         let mut v = Vault::new();
@@ -841,7 +878,7 @@ mod tests {
         };
         let post = |id: &str| Value::map([("id", Value::text(id))]);
 
-        let id = seed(&s, "o1");
+        let id = billed(&s);
         call("invoice.update", dates(&id, "2026-11-13", "2026-11-01")).unwrap();
         let e = format!("{:?}", call("invoice.post", post(&id)).unwrap_err());
         assert!(
@@ -866,7 +903,7 @@ mod tests {
         );
 
         // Due on the day it is issued is allowed.
-        let same_day = seed(&s, "o2");
+        let same_day = billed(&s);
         call(
             "invoice.update",
             dates(&same_day, "2026-11-13", "2026-11-13"),
@@ -895,7 +932,7 @@ mod tests {
         let human = Principal::user("h", &["invoicing.user", "invoicing.manager"]);
         let (mut refused_before_a_change, mut positions) = (0, 0);
         for skip in 0..40 {
-            let id = seed(&s, "o1");
+            let id = billed(&s);
             let i = Value::map([("id", Value::text(&id))]);
             let mut v = Vault::new();
             let Err(CallError::ApprovalRequired { plan_id }) =
@@ -952,7 +989,7 @@ mod tests {
             &["invoicing.user", "invoicing.manager"],
             &["invoicing.user", "invoicing.manager"],
         );
-        let id = seed(&s, "o1");
+        let id = billed(&s);
         let set = |p: &Principal, st: &str| {
             d.call(
                 Surface::Rest,
@@ -1020,7 +1057,7 @@ mod tests {
         let (d, s) = (Dispatcher::new(), Store::new());
         d.set_clock(std::sync::Arc::new(|| 1_790_000_000));
         register(&d, &s);
-        let id = seed(&s, "o1");
+        let id = billed(&s);
         let line = s
             .insert(
                 "invoice_line",

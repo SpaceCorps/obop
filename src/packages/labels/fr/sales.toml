@@ -40,6 +40,12 @@ label = "Confirmer"
 description = "Confirme un devis, qui devient une commande client"
 done = "Commande confirmée ; un brouillon de facture est prêt"
 
+[labels.fr.model.sale_order.action.confirm.assert.has_customer]
+message = "Choisissez un client avant de confirmer la commande."
+
+[labels.fr.model.sale_order.action.confirm.assert.has_lines]
+message = "Ajoutez au moins une ligne avant de confirmer la commande."
+
 [labels.fr.model.sale_order.action.cancel]
 label = "Annuler"
 description = "Annule une commande"

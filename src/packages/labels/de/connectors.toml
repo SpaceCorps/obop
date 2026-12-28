@@ -5,6 +5,7 @@ summary = "Andere Systeme anbinden, mit dokumentierter Rechtsgrundlage, Positivl
 
 [labels.de.model.connector_provider]
 name = "Konnektor"
+plural = "Katalog"
 description = "Ein Dienst oder Protokoll, das eine Verbindung nutzen kann, aus dem mit obop gelieferten Katalog"
 
 [labels.de.model.connector_provider.field.name]
@@ -161,6 +162,7 @@ description = "Text, der Personen angezeigt wird, wenn sie um Einwilligung gebet
 
 [labels.de.model.provider_policy]
 name = "Konnektor-Einstellung"
+plural = "Konnektor-Einstellungen"
 description = "Was ein Administrator zu einem Anbieter entschieden hat: aktiviert, für wen, Rechtsgrundlage, Vereinbarung und OAuth-Client"
 
 [labels.de.model.provider_policy.field.provider]
@@ -227,6 +229,7 @@ description = "OAuth-Client-Geheimnis; nur schreibbar, verschlüsselt gespeicher
 
 [labels.de.model.connection]
 name = "Verbindung"
+plural = "Verbindungen"
 description = "Eine Verbindung zu einem externen System mit Zugangsdaten, Feld-Positivliste, Richtlinie und Status"
 
 [labels.de.model.connection.field.name]
@@ -346,6 +349,7 @@ description = "Den Link holen, über den die Person die Verbindung beim Anbieter
 
 [labels.de.model.consent]
 name = "Einwilligung"
+plural = "Einwilligungen"
 description = "Die für eine Verbindung hinterlegte Rechtsgrundlage: wer, warum, welche Datenklassen und ob sie widerrufen wurde"
 
 [labels.de.model.consent.field.connection]
@@ -426,6 +430,7 @@ description = "Die Grundlage widerrufen: Die Verbindung wird widerrufen, Zugangs
 
 [labels.de.model.sync_run]
 name = "Synchronisierungslauf"
+plural = "Synchronisierungsläufe"
 description = "Ein Lauf einer Verbindung: wann, wie viele Datensätze und wie er endete; nie die Daten"
 
 [labels.de.model.sync_run.field.connection]
@@ -494,6 +499,7 @@ description = "Warum es fehlschlug, ohne Nutzdaten"
 
 [labels.de.model.data_flow_log]
 name = "Datenfluss"
+plural = "Aktivität"
 description = "Nur ergänzbares Protokoll aller Datenflüsse: wann, was, wie viele, welche Felder, wie behandelt und ein Hash der Nutzdaten; nie die Nutzdaten selbst"
 
 [labels.de.model.data_flow_log.field.connection]
@@ -557,6 +563,7 @@ description = "Warum ein Datenfluss verweigert oder ein Datensatz abgelehnt wurd
 
 [labels.de.model.processing_register]
 name = "Verarbeitungstätigkeit"
+plural = "Verarbeitungsverzeichnis"
 description = "Das aus den Verbindungen erzeugte Verzeichnis von Verarbeitungstätigkeiten (DSGVO Art. 30); als CSV exportierbar"
 
 [labels.de.model.processing_register.field.connection]
@@ -637,6 +644,7 @@ description = "Das Verzeichnis als CSV exportieren"
 
 [labels.de.model.egress_policy]
 name = "Regel für ausgehende Daten"
+plural = "Regeln für ausgehende Daten"
 description = "Instanzweite Schalter für Datenflüsse: der Hauptschalter, nur EU-Anbieter, die Vereinbarungspflicht und die Host-Positivliste"
 
 [labels.de.model.egress_policy.field.flows_enabled]
@@ -682,6 +690,7 @@ description = "Datenfluss-Protokolle und Läufe entfernen, die ihre Aufbewahrung
 
 [labels.de.model.privacy_preview]
 name = "Datenschutz-Vorschau"
+plural = "Datenschutz-Vorschauen"
 description = "Wie ein ausgehender Beispieldatensatz nach Anwendung der Richtlinie aussieht: die genauen Nutzdaten und die Behandlung jedes Feldes"
 
 [labels.de.model.privacy_preview.field.provider]

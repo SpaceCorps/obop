@@ -4,6 +4,7 @@ summary = "Presupuestos y pedidos de venta para tus clientes."
 
 [labels.es.model.sale_order]
 name = "Pedido de venta"
+plural = "Pedidos de venta"
 description = "Un presupuesto o pedido confirmado para un cliente"
 
 [labels.es.model.sale_order.guard]
@@ -39,6 +40,12 @@ label = "Confirmar"
 description = "Confirmar un pedido en borrador"
 done = "Pedido confirmado; ya hay un borrador de factura"
 
+[labels.es.model.sale_order.action.confirm.assert.has_customer]
+message = "Elija un cliente antes de confirmar el pedido."
+
+[labels.es.model.sale_order.action.confirm.assert.has_lines]
+message = "Añada al menos una línea antes de confirmar el pedido."
+
 [labels.es.model.sale_order.action.cancel]
 label = "Cancelar"
 description = "Cancelar un pedido"
@@ -63,6 +70,7 @@ description = "Fecha en que se confirmó el pedido (AAAA-MM-DD), impresa en la c
 
 [labels.es.model.sale_order_line]
 name = "Línea de pedido de venta"
+plural = "Líneas de pedido de venta"
 description = "Un producto o servicio de un pedido de venta"
 
 [labels.es.model.sale_order_line.field.order_id]

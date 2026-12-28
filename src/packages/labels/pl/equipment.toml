@@ -75,8 +75,8 @@ label = "Cena"
 [labels.pl.model.equipment_item.filter.in_stock]
 label = "W magazynie"
 
-[labels.pl.model.equipment_item.filter.handed_out]
-label = "Wydane"
+[labels.pl.model.equipment_item.filter.assigned]
+label = "Przypisane"
 
 [labels.pl.model.equipment_item.filter.in_repair]
 label = "W naprawie"
@@ -228,7 +228,7 @@ lost = "Zgubione"
 [labels.pl.model.equipment_item.action.assign]
 label = "Przypisz"
 description = "Wydaje pracownikowi urządzenie z magazynu"
-done = "Urządzenie zostało wydane"
+done = "Urządzenie zostało przypisane"
 
 [labels.pl.model.equipment_item.action.take_back]
 label = "Odbierz"
@@ -254,6 +254,9 @@ done = "Urządzenie jest w naprawie"
 label = "Zwróć posiadaczowi"
 description = "Oddaje naprawione urządzenie jego posiadaczowi albo innemu pracownikowi jako nowe przekazanie"
 done = "Urządzenie zostało oddane"
+
+[labels.pl.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Ten przedmiot nie miał posiadacza: zamiast tego odłóż go do magazynu."
 
 [labels.pl.model.equipment_item.action.back_to_stock]
 label = "Zwróć do magazynu"
@@ -282,6 +285,9 @@ label = "Popraw cenę"
 description = "Ustala lub poprawia cenę urządzenia, z podaniem powodu; zmiana pozostaje w dzienniku cen"
 confirm = "Podaj właściwą cenę bez VAT. Stara cena, Twoje imię i nazwisko oraz powód pozostaną w dzienniku cen."
 done = "Cena została zmieniona i zapisana w dzienniku"
+
+[labels.pl.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "Cena pochodzi z paragonu w innej walucie: zachowaj walutę paragonu."
 
 [labels.pl.model.equipment_assignment]
 name = "Przypisanie"
@@ -473,6 +479,9 @@ description = "Rejestruje paragon i dodaje do magazynu jedno urządzenie dla ka�
 confirm = "Zarejestrować ten paragon? Dla każdej pozycji do magazynu trafi jedno urządzenie."
 done = "Urządzenia są w magazynie"
 
+[labels.pl.model.equipment_purchase.action.record.assert.has_lines]
+message = "Najpierw dodaj co najmniej jedną pozycję: każda pozycja staje się przedmiotem."
+
 [labels.pl.model.equipment_purchase_line]
 name = "Pozycja zakupu"
 plural = "Pozycje zakupu"
@@ -657,11 +666,20 @@ description = "Przyznaje pracownikowi licencję od dziś; ma ona cenę wynikają
 confirm = "Licencja zaczyna się dziś i ma cenę wynikającą z ceny narzędzia. Ustal cenę na licencji, jeśli dla tej osoby kosztuje więcej lub mniej."
 done = "Licencja została przyznana"
 
+[labels.pl.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Wszystkie opłacone miejsca są zajęte: zakończ jedno albo zwiększ liczbę miejsc."
+
+[labels.pl.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "Narzędzie jest anulowane: najpierw je przywróć."
+
 [labels.pl.model.equipment_software_tool.action.cancel]
 label = "Zrezygnuj"
 description = "Kończy opłacanie narzędzia; najpierw trzeba zakończyć jego licencje"
 confirm = "Zrezygnować z tego narzędzia? Dawne licencje są zachowywane. Nie wypowiada to umowy u dostawcy."
 done = "Zrezygnowano z narzędzia"
+
+[labels.pl.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Niektóre osoby nadal mają miejsce: najpierw zakończ ich miejsca."
 
 [labels.pl.model.equipment_software_tool.action.reopen]
 label = "Wznów"

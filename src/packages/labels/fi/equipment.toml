@@ -75,8 +75,8 @@ label = "Hinta"
 [labels.fi.model.equipment_item.filter.in_stock]
 label = "Varastossa"
 
-[labels.fi.model.equipment_item.filter.handed_out]
-label = "Luovutetut"
+[labels.fi.model.equipment_item.filter.assigned]
+label = "Osoitettu"
 
 [labels.fi.model.equipment_item.filter.in_repair]
 label = "Korjattavana"
@@ -228,7 +228,7 @@ lost = "Kadonnut"
 [labels.fi.model.equipment_item.action.assign]
 label = "Osoita työntekijälle"
 description = "Luovuta varastossa oleva laite työntekijälle"
-done = "Laite on luovutettu"
+done = "Laite on osoitettu"
 
 [labels.fi.model.equipment_item.action.take_back]
 label = "Ota takaisin"
@@ -254,6 +254,9 @@ done = "Laite on korjattavana"
 label = "Palauta haltijalle"
 description = "Anna korjattu laite takaisin haltijalle tai toiselle työntekijälle uutena luovutuksena"
 done = "Laite on annettu takaisin"
+
+[labels.fi.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Tällä esineellä ei ollut haltijaa: palauta se sen sijaan varastoon."
 
 [labels.fi.model.equipment_item.action.back_to_stock]
 label = "Takaisin varastoon"
@@ -282,6 +285,9 @@ label = "Korjaa hinta"
 description = "Aseta tai korjaa laitteen hinta ja anna syy; muutos säilyy hintalokissa"
 confirm = "Anna oikea hinta ilman ALV:tä. Vanha hinta, nimesi ja syy säilyvät hintalokissa."
 done = "Hinta on muutettu ja kirjattu lokiin"
+
+[labels.fi.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "Hinta on kuitilla toisessa valuutassa: säilytä kuitin valuutta."
 
 [labels.fi.model.equipment_assignment]
 name = "Luovutustieto"
@@ -473,6 +479,9 @@ description = "Kirjaa kuitti ja lisää varastoon yksi laite jokaisesta rivistä
 confirm = "Kirjataanko tämä kuitti? Varastoon lisätään yksi laite jokaisesta rivistä."
 done = "Laitteet ovat varastossa"
 
+[labels.fi.model.equipment_purchase.action.record.assert.has_lines]
+message = "Lisää ensin vähintään yksi rivi: jokaisesta rivistä tulee esine."
+
 [labels.fi.model.equipment_purchase_line]
 name = "Ostorivi"
 plural = "Ostorivit"
@@ -657,11 +666,20 @@ description = "Anna työntekijälle lisenssi tästä päivästä alkaen; se noud
 confirm = "Lisenssi alkaa tänään ja noudattaa työkalun hintaa. Aseta lisenssille oma hinta, jos tämän henkilön lisenssi maksaa enemmän tai vähemmän."
 done = "Lisenssi on annettu"
 
+[labels.fi.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Kaikki maksetut paikat ovat käytössä: päätä yksi paikka tai lisää paikkojen määrää."
+
+[labels.fi.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "Työkalu on irtisanottu: ota se ensin uudelleen käyttöön."
+
 [labels.fi.model.equipment_software_tool.action.cancel]
 label = "Irtisano"
 description = "Lopeta työkalusta maksaminen; sen lisenssit on päätettävä ensin"
 confirm = "Irtisanotaanko tämä työkalu? Aiemmat lisenssit säilyvät. Tämä ei irtisano sitä toimittajalta."
 done = "Työkalu on irtisanottu"
+
+[labels.fi.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Joillakuilla on vielä paikka: päätä heidän paikkansa ensin."
 
 [labels.fi.model.equipment_software_tool.action.reopen]
 label = "Ota uudelleen käyttöön"

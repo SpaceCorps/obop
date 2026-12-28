@@ -4,6 +4,7 @@ summary = "Personaliza la instancia: tema, aplicaciones, módulos y mercado."
 
 [labels.es.model.module]
 name = "Módulo"
+plural = "Módulos"
 description = "Un módulo instalado: integrado, subido o del mercado"
 
 [labels.es.model.module.field.name]
@@ -40,6 +41,7 @@ description = "Quitar un módulo; sus datos permanecen en la base de datos. Se r
 
 [labels.es.model.marketplace_listing]
 name = "Ficha del mercado"
+plural = "Fichas del mercado"
 description = "Un módulo que ofrece el mercado"
 
 [labels.es.model.marketplace_listing.field.name]
@@ -76,6 +78,7 @@ description = "Instalar un módulo del mercado por su id, con las dependencias q
 
 [labels.es.model.setting]
 name = "Ajuste"
+plural = "Ajustes"
 description = "Ajustes de toda la instancia como un objeto JSON: tema, distribución del lanzador de aplicaciones, política de seguridad y otros. Los puede leer cualquier persona y solo los cambian los administradores; el token de una aplicación móvil no puede leerlos"
 
 [labels.es.model.setting.field.value]
@@ -84,6 +87,7 @@ description = "Los ajustes como un objeto JSON"
 
 [labels.es.model.security_event]
 name = "Evento de seguridad"
+plural = "Eventos de seguridad"
 description = "Un evento de seguridad del inicio de sesión: activación de la autenticación en dos pasos, claves de acceso, uso de un código de recuperación, restablecimiento o bloqueo. Solo se añaden, nunca se modifican"
 
 [labels.es.model.security_event.field.user]
@@ -300,6 +304,7 @@ description = "Qué impide la instalación (una lista)"
 
 [labels.es.model.module_plan]
 name = "Plan de instalación"
+plural = "Planes de instalación"
 description = "Lo que haría aquí la instalación de un módulo: los pasos en orden, impedimentos y advertencias"
 
 [labels.es.model.module_plan.action.preview]
@@ -428,6 +433,7 @@ description = "Notas de esta versión"
 
 [labels.es.model.instance_update]
 name = "Actualización de la instancia"
+plural = "Actualizaciones de la instancia"
 description = "La actualización de la propia instancia: la versión del núcleo en ejecución y la más reciente, si los módulos instalados son compatibles, y la solicitud al plano de control que ejecuta la actualización"
 
 [labels.es.model.instance_update.field.version]
@@ -545,6 +551,7 @@ description = "Pedir al plano de control que devuelva la instancia a la versión
 
 [labels.es.model.user_account]
 name = "Cuenta de usuario"
+plural = "Cuentas de usuario"
 description = "Una persona que puede iniciar sesión en esta instancia, con los grupos de permisos que tiene. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.user_account.field.groups]
@@ -613,6 +620,7 @@ description = "Volver a activar una cuenta desactivada. Los accesos revocados po
 
 [labels.es.model.device]
 name = "Dispositivo"
+plural = "Dispositivos"
 description = "Un teléfono o tableta en el que una aplicación móvil tiene la sesión iniciada: se crea cuando la aplicación inicia sesión y termina al revocarlo. Cada persona ve, renombra y revoca sus propios dispositivos; los administradores de dispositivos, todos; la propia aplicación solo ve su dispositivo y solo puede cerrar la sesión de este"
 
 [labels.es.model.device.field.user]
@@ -705,6 +713,7 @@ description = "El nombre que dio Microsoft en el último inicio de sesión abier
 
 [labels.es.model.sso_provider]
 name = "Inicio de sesión con Microsoft"
+plural = "Inicios de sesión con Microsoft"
 description = "El inquilino de Microsoft Entra con el que inician sesión las personas: un solo inquilino, fijado por su ID. Solo lo cambian los administradores, nunca un agente"
 
 [labels.es.model.sso_provider.field.tenant]
@@ -797,6 +806,7 @@ description = "Desconectar una cuenta de Google y cerrar sus sesiones. Una cuent
 
 [labels.es.model.google_sign_in]
 name = "Inicio de sesión con Google"
+plural = "Inicios de sesión con Google"
 description = "Iniciar sesión con Google: el cliente OAuth con el que inician sesión las personas conectadas a una cuenta de Google. Solo lo cambian los administradores, nunca un agente"
 
 [labels.es.model.google_sign_in.field.client_id]
@@ -837,6 +847,7 @@ description = "Quitar la configuración del inicio de sesión con Google. Las co
 
 [labels.es.model.sso_grant]
 name = "Asignación del inicio de sesión con Microsoft"
+plural = "Asignaciones del inicio de sesión con Microsoft"
 description = "La lista de asignaciones del inicio de sesión abierto con Microsoft: los grupos que recibe cada dirección. Decide los grupos que ha dado, al instante y en cada inicio de sesión; los grupos asignados a mano no se tocan nunca. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.sso_grant.field.email]
@@ -885,6 +896,7 @@ description = "Aplicar ahora la lista de asignaciones y los grupos predeterminad
 
 [labels.es.model.instance_brand]
 name = "Marca de la instancia"
+plural = "Marcas de la instancia"
 description = "La marca de la instancia: el nombre, el identificador corto, el logotipo y un título y un mensaje por idioma. Un solo registro, público por diseño, que solo cambia una persona con platform.admin y nunca un agente"
 
 [labels.es.model.instance_brand.field.name]
@@ -1001,6 +1013,7 @@ description = "Eliminar la marca de la instancia: se borra el único registro, a
 
 [labels.es.model.import_map]
 name = "Mapa de importación"
+plural = "Mapas de importación"
 description = "De dónde viene un registro importado: la clave (sistema de origen, tabla de origen, id de origen) de la fila de la que se creó. Busca el registro de una clave con search y las claves de un registro con get"
 
 [labels.es.model.import_map.field.model]
@@ -1033,6 +1046,7 @@ description = "Quién lo importó"
 
 [labels.es.model.service_account]
 name = "Cuenta de servicio"
+plural = "Cuentas de servicio"
 description = "Una cuenta para programas, con grupos de permisos y claves que caducan, sin contraseña ni inicio de sesión. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.service_account.field.description]
@@ -1117,6 +1131,7 @@ description = "Desactivarla para siempre y revocar todas sus claves. Indica id y
 
 [labels.es.model.service_key]
 name = "Clave de servicio"
+plural = "Claves de servicio"
 description = "Una clave de una cuenta de servicio: caduca en una fecha, como máximo funcionan dos a la vez y solo se guarda un hash. Solo la cambian los administradores; un agente solo puede proponer un cambio"
 
 [labels.es.model.service_key.field.account]
@@ -1193,6 +1208,7 @@ description = "Revocar una clave para siempre. Indica account e id"
 
 [labels.es.model.plan]
 name = "Solicitud de aprobación"
+plural = "Solicitudes de aprobación"
 description = "Una solicitud de un agente que espera a una persona o que ya se decidió: quién propuso qué comando sobre qué registro, cuándo y qué pasó con ella. Una persona ve las solicitudes que podría decidir y las de sus propios agentes; un agente solo ve las suyas, con get"
 
 [labels.es.model.plan.field.seen_version]
@@ -1217,6 +1233,7 @@ description = "Rechazar una solicitud en espera: no se ejecuta nada y se informa
 
 [labels.es.model.route_owner]
 name = "Propietario de la ruta"
+plural = "Propietarios de rutas"
 description = "Quién responde a una ruta que también puede responder un servicio externo: la instancia (local) o el servicio externo. Un cambio rige desde la siguiente petición. Solo pueden cambiar una ruta los operadores que tienen routes.operator, y solo una persona"
 
 [labels.es.model.route_owner.field.owner]

@@ -124,13 +124,12 @@ fn schedule_model() -> ModelDef {
                 "Stop a schedule from firing; the reason is kept. Slots that pass meanwhile are not caught up",
                 ADMIN,
             )
-            .of_model(),
+            .needs(&["reason"]),
             CommandDef::new(
                 "resume",
                 "Let a paused schedule fire again from its next slot after now",
                 ADMIN,
             )
-            .of_model()
             .approval(),
         ],
         ext: Default::default(),

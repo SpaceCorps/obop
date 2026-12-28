@@ -1425,6 +1425,7 @@ dependencies = [
  "obop-jobs",
  "obop-jobs-module",
  "obop-keys",
+ "obop-leave",
  "obop-mail",
  "obop-masking",
  "obop-mcp",
@@ -1951,6 +1952,16 @@ dependencies = [
  "obop-storage",
  "serde_json",
  "sha2",
+]
+
+[[package]]
+name = "obop-leave"
+version = "0.2.4"
+dependencies = [
+ "obop-commands",
+ "obop-registry",
+ "obop-storage",
+ "serde_json",
 ]
 
 [[package]]

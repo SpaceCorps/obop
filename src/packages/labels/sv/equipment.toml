@@ -75,8 +75,8 @@ label = "Pris"
 [labels.sv.model.equipment_item.filter.in_stock]
 label = "I lager"
 
-[labels.sv.model.equipment_item.filter.handed_out]
-label = "Utlämnade"
+[labels.sv.model.equipment_item.filter.assigned]
+label = "Tilldelad"
 
 [labels.sv.model.equipment_item.filter.in_repair]
 label = "På reparation"
@@ -228,7 +228,7 @@ lost = "Förlorad"
 [labels.sv.model.equipment_item.action.assign]
 label = "Tilldela"
 description = "Lämna ut en enhet i lager till en anställd"
-done = "Enheten är utlämnad"
+done = "Enheten är tilldelad"
 
 [labels.sv.model.equipment_item.action.take_back]
 label = "Ta tillbaka"
@@ -254,6 +254,9 @@ done = "Enheten är på reparation"
 label = "Lämna till innehavaren"
 description = "Ge tillbaka en reparerad enhet till innehavaren, eller till en annan anställd som en ny överlämning"
 done = "Enheten är återlämnad till innehavaren"
+
+[labels.sv.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Föremålet hade ingen innehavare: lägg tillbaka det i lagret i stället."
 
 [labels.sv.model.equipment_item.action.back_to_stock]
 label = "Tillbaka till lager"
@@ -282,6 +285,9 @@ label = "Rätta pris"
 description = "Ange eller rätta priset på en enhet, med en anledning; ändringen sparas i prisloggen"
 confirm = "Ange rätt pris före moms. Det gamla priset, ditt namn och anledningen sparas i prisloggen."
 done = "Priset är ändrat och loggat"
+
+[labels.sv.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "Priset står på ett kvitto i en annan valuta: behåll kvittots valuta."
 
 [labels.sv.model.equipment_assignment]
 name = "Utlämning"
@@ -473,6 +479,9 @@ description = "Registrera kvittot och lägg till en enhet i lager för varje rad
 confirm = "Registrera det här kvittot? En enhet läggs till i lager för varje rad."
 done = "Enheterna är i lager"
 
+[labels.sv.model.equipment_purchase.action.record.assert.has_lines]
+message = "Lägg först till minst en rad: varje rad blir ett föremål."
+
 [labels.sv.model.equipment_purchase_line]
 name = "Kvittorad"
 plural = "Kvittorader"
@@ -657,11 +666,20 @@ description = "Ge en anställd en licens från och med i dag; den följer verkty
 confirm = "Licensen börjar i dag och följer verktygets pris. Ange ett pris på licensen om den här personens kostar mer eller mindre."
 done = "Licensen är given"
 
+[labels.sv.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Alla betalda platser används: avsluta en plats eller höj antalet platser."
+
+[labels.sv.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "Verktyget är uppsagt: öppna det igen först."
+
 [labels.sv.model.equipment_software_tool.action.cancel]
 label = "Säg upp"
 description = "Sluta betala för verktyget; dess licenser måste avslutas först"
 confirm = "Säga upp det här verktyget? Tidigare licenser sparas. Det säger inte upp det hos leverantören."
 done = "Verktyget är uppsagt"
+
+[labels.sv.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Det finns personer som fortfarande har en plats: avsluta deras platser först."
 
 [labels.sv.model.equipment_software_tool.action.reopen]
 label = "Återuppta"

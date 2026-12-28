@@ -1375,7 +1375,11 @@ fn an_inbound_change_that_needs_approval_becomes_a_proposal() {
     let inv =
         e.s.insert(
             "invoice",
-            [("state".to_string(), Value::text("draft"))].into(),
+            [
+                ("state".to_string(), Value::text("draft")),
+                ("party_id".to_string(), Value::text("p1")),
+            ]
+            .into(),
         )
         .unwrap();
     // The total of an invoice is the sum of its lines.

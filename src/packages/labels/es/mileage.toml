@@ -5,6 +5,7 @@ summary = "Viajes registrados, comprobados en el servidor y confirmados por un r
 
 [labels.es.model.mileage_trip]
 name = "Viaje"
+plural = "Viajes"
 description = "Un viaje registrado por un conductor: su distancia, su estado y su revisión"
 
 [labels.es.model.mileage_trip.field.client_trip_id]
@@ -145,6 +146,7 @@ done = "Viaje descartado"
 
 [labels.es.model.mileage_point]
 name = "Punto"
+plural = "Puntos"
 description = "Una posición registrada de un viaje; se escribe una vez y no se cambia nunca"
 
 [labels.es.model.mileage_point.field.trip]
