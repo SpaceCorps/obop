@@ -127,6 +127,33 @@ const taken = (field: string) => t("{field}: another record already uses this va
 
 type Rule = [RegExp, (m: RegExpExecArray) => string];
 
+// Bill time (time_billing.rs): the time of a period that is not approved yet, and a period with
+// nothing to bill, with the days where unbilled time is (U225, U226).
+const DRAFT_TIME =
+  /^(\d+) billable time entr(?:y|ies) of this project in the period (?:is|are) not submitted yet(?: \((.*)\))?(?: and (\d+) waits? for approval)?; have (?:it|them) submitted and approved, or take Billable off (?:it|them) \(nothing was written\)$/;
+const WAITING_TIME =
+  /^(\d+) billable time entr(?:y|ies) of this project in the period waits? for approval; approve (?:it|them) or take Billable off (?:it|them) \(nothing was written\)$/;
+const NOTHING_TO_BILL =
+  /^no approved, billable, unbilled time entries of this project in the period(?: \((.+)\))?(?:; there is unbilled time from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})|(; everything approved is billed already))?$/;
+
+/** The entries that stop a time bill: how many are drafts and how many wait for approval. */
+export function openTime(raw: string): { drafts: number; waiting: number } | undefined {
+  const d = DRAFT_TIME.exec(raw);
+  if (d) return { drafts: Number(d[1]), waiting: Number(d[3] ?? 0) };
+  const w = WAITING_TIME.exec(raw);
+  return w ? { drafts: 0, waiting: Number(w[1]) } : undefined;
+}
+
+/**
+ * The days with unbilled time that a refusal to bill names: the two dates that end it, in whatever
+ * language the server wrote it (it writes the whole refusal in the request's language when it has a
+ * note about time it left out).
+ */
+export function unbilledPeriod(raw: string): { from: string; to: string } | undefined {
+  const m = /(\d{4}-\d{2}-\d{2})\D+(\d{4}-\d{2}-\d{2})$/.exec(raw);
+  return m ? { from: m[1]!, to: m[2]! } : undefined;
+}
+
 /**
  * The rules that name a field as `model.field`: they are applied in English too, so a refusal reads
  * "Customer is required" and not "sale_order.customer_id is required" (B12).
@@ -646,16 +673,68 @@ const GUARD_RULES: Rule[] = [
       ),
   ],
   [
-    /^no approved, billable, unbilled time entries of this project in the period$/,
-    () => t("There is no approved, billable time to bill in this period."),
+    NOTHING_TO_BILL,
+    (m) => {
+      const [, note, from, to, billed] = m;
+      return [
+        t("There is no approved, billable time to bill in this period."),
+        from &&
+          (from === to
+            ? t("There is unbilled time on {day}.", { day: formatDate(from) })
+            : t("There is unbilled time from {from} to {to}.", {
+                from: formatDate(from),
+                to: formatDate(to!),
+              })),
+        billed && t("Everything approved is billed already."),
+        // The note about time left out is the server's own sentence, in the server's words.
+        note && `${note[0]!.toUpperCase()}${note.slice(1)}.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    },
   ],
   [
-    /^(\d+) billable time entries of this project in the period are not approved;/,
+    DRAFT_TIME,
+    (m) => {
+      const drafts = Number(m[1]);
+      const waiting = Number(m[3] ?? 0);
+      return [
+        t(
+          "{count, plural, one {# billable time entry in this period is not submitted yet{who}.} other {# billable time entries in this period are not submitted yet{who}.}}",
+          { count: drafts, who: m[2] ? ` (${m[2]})` : "" },
+        ),
+        waiting > 0 &&
+          t("{count, plural, one {# more waits for approval.} other {# more wait for approval.}}", {
+            count: waiting,
+          }),
+        t(
+          "{count, plural, one {Have it submitted and approved, or take Billable off it.} other {Have them submitted and approved, or take Billable off them.}}",
+          { count: drafts + waiting },
+        ),
+      ]
+        .filter(Boolean)
+        .join(" ");
+    },
+  ],
+  [
+    WAITING_TIME,
     (m) =>
-      t(
-        "{count, plural, one {# billable time entry in this period is not approved. Approve it or take Billable off it.} other {# billable time entries in this period are not approved. Approve them or take Billable off them.}}",
+      `${t(
+        "{count, plural, one {# billable time entry in this period waits for approval.} other {# billable time entries in this period wait for approval.}}",
         { count: Number(m[1]) },
-      ),
+      )} ${t(
+        "{count, plural, one {Approve it or take Billable off it.} other {Approve them or take Billable off them.}}",
+        { count: Number(m[1]) },
+      )}`,
+  ],
+  [/^from is after to$/, () => t("The first day of the period is after the last day.")],
+  [
+    /^the total is zero; nothing to bill$/,
+    () => t("The total is zero, so there is nothing to bill."),
+  ],
+  [
+    /^hourly_rate_minor must be greater than zero$/,
+    () => t("The hourly rate must be greater than zero."),
   ],
   [
     /^time entry \S+ has no positive minutes;/,

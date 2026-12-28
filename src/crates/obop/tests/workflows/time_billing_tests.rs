@@ -154,7 +154,7 @@ fn an_unapproved_billable_entry_blocks_the_run() {
     f.entry("2026-09-02", 60, true, true);
     f.entry("2026-09-03", 60, true, false);
     let m = refusal(f.run(f.input(false)));
-    assert!(m.contains("not approved"), "{m}");
+    assert!(m.contains("is not submitted yet (ann)"), "{m}");
     assert!(rows(&f.app, "invoice").is_empty());
     assert!(rows(&f.app, "time_billing").is_empty());
 }
@@ -302,10 +302,7 @@ fn the_project_gives_the_customer_and_the_rate_and_lines_can_be_per_task() {
     // 135 minutes of Design and 30 of Build at 600.00 an hour.
     assert_eq!(r["lines"][0]["amount"], json!(135_000));
     assert_eq!(r["lines"][1]["amount"], json!(30_000));
-    assert_eq!(
-        r["lines"][0]["description"],
-        json!("Design: 2.25 h (2 entries)")
-    );
+    assert_eq!(r["lines"][0]["description"], json!("Design: 2.25 h"));
     let inv = rows(&f.app, "invoice");
     assert_eq!(inv[0].1["party_id"], json!(acme));
     assert_eq!(inv[0].1["currency"], json!("EUR"), "the instance currency");
@@ -428,5 +425,126 @@ fn a_new_entry_is_billable_unless_it_says_otherwise() {
                      "billable": false})
         ),
         json!(false)
+    );
+}
+
+/// U225: a draft can be neither approved nor rejected, so drafts and entries that wait for approval
+/// are counted apart and the workers who have not submitted are named. An agent is not told the
+/// names: the worker is personal data, which is masked from agents (D40).
+#[test]
+fn time_that_is_not_approved_is_counted_by_state_and_names_who_has_drafts() {
+    let f = fixture();
+    let entry = |worker: &str, day: &str, submitted: bool| {
+        let id = create(
+            &f.app,
+            "timesheets_entry",
+            json!({"task_id": f.task, "worker": worker, "worked_on": day, "minutes": 60,
+                   "billable": true, "state": "draft"}),
+        );
+        if submitted {
+            call(
+                &f.app,
+                &admin(),
+                "timesheets_entry.submit",
+                json!({"id": id}),
+            )
+            .unwrap();
+        }
+        id
+    };
+    let period = "of this project in the period";
+    let drafts_advice =
+        "; have them submitted and approved, or take Billable off them (nothing was written)";
+    let first = entry("bob", "2026-09-02", false);
+    assert_eq!(
+        refusal(f.run(f.input(false))),
+        format!(
+            "1 billable time entry {period} is not submitted yet (bob); have it submitted and approved, or take Billable off it (nothing was written)"
+        )
+    );
+    let second = entry("ann", "2026-09-03", false);
+    let third = entry("ann", "2026-09-04", false);
+    entry("carl", "2026-09-05", true);
+    let m = format!(
+        "3 billable time entries {period} are not submitted yet (ann, bob) and 1 waits for approval{drafts_advice}"
+    );
+    assert_eq!(refusal(f.run(f.input(false))), m);
+    assert_eq!(refusal(f.run(f.input(true))), m);
+    let groups = ["invoicing.user", "timesheets.manager"];
+    let agent = Principal::agent("bot", &groups, &groups);
+    let told = refusal(call(
+        &f.app,
+        &agent,
+        "time_billing.create_invoice",
+        f.input(true),
+    ));
+    assert_eq!(
+        told,
+        format!(
+            "3 billable time entries {period} are not submitted yet and 1 waits for approval{drafts_advice}"
+        )
+    );
+    for id in [&first, &second, &third] {
+        call(
+            &f.app,
+            &admin(),
+            "timesheets_entry.submit",
+            json!({"id": id}),
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        refusal(f.run(f.input(false))),
+        format!(
+            "4 billable time entries {period} wait for approval; approve them or take Billable off them (nothing was written)"
+        )
+    );
+    // Many workers: five are named.
+    for (n, w) in ["f", "e", "d", "c", "b", "a"].iter().enumerate() {
+        entry(w, &format!("2026-09-{:02}", 10 + n), false);
+    }
+    assert_eq!(
+        refusal(f.run(f.input(false))),
+        format!(
+            "6 billable time entries {period} are not submitted yet (a, b, c, d, e, …) and 4 wait for approval{drafts_advice}"
+        )
+    );
+    assert!(rows(&f.app, "invoice").is_empty());
+}
+
+/// U226: a period with nothing to bill says in which days the unbilled, approved time of the project
+/// lies, or that everything approved is billed already.
+#[test]
+fn an_empty_period_says_where_the_unbilled_time_is() {
+    let f = fixture();
+    let plain = "no approved, billable, unbilled time entries of this project in the period";
+    // Nothing approved at all, anywhere.
+    assert_eq!(refusal(f.run(f.input(true))), plain);
+    f.entry("2026-12-14", 60, true, true);
+    f.entry("2026-12-23", 30, true, true);
+    // Not part of the span: a draft, time that is not billable and an entry of 0 minutes.
+    f.entry("2026-12-28", 30, true, false);
+    f.entry("2026-08-03", 45, false, true);
+    f.entry("2026-08-04", 0, true, true);
+    let span = "there is unbilled time from 2026-12-14 to 2026-12-23";
+    assert_eq!(refusal(f.run(f.input(true))), format!("{plain}; {span}"));
+    // The note about time that is not marked billable stays with its sentence.
+    let mut august = f.input(true);
+    august["from"] = json!("2026-08-01");
+    august["to"] = json!("2026-08-31");
+    assert_eq!(
+        refusal(f.run(august)),
+        format!(
+            "{plain} (approved time entries not marked billable, left out: 1 (0.75 h)); {span}"
+        )
+    );
+    // Once the December time is billed, there is nothing left anywhere.
+    let mut december = f.input(false);
+    december["from"] = json!("2026-12-14");
+    december["to"] = json!("2026-12-23");
+    f.run(december).unwrap();
+    assert_eq!(
+        refusal(f.run(f.input(true))),
+        format!("{plain}; everything approved is billed already")
     );
 }
