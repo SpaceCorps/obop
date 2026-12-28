@@ -27,6 +27,7 @@ use super::unit::{R, Reads};
 use super::{Actor, Engine, civil};
 use crate::errors::{code, coded};
 use obop_masking::{PrincipalKind, mode_for};
+use obop_registry::limits::{Breach, Pattern};
 use obop_registry::ui::{CmpOp, DefaultLit, DefaultSpec, Filter, FilterValue, open_state_field};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef};
 use obop_storage::Fields;
@@ -122,11 +123,21 @@ pub(crate) fn fill_in(cx: &FillCtx<'_>, def: &ModelDef, f: &mut Fields) -> R<()>
             }
             let owner = def.access.as_ref().and_then(|a| a.own) == Some(fd.name);
             if let Some(v) = copied(cx, def, via, &p.field, f, owner, Some(fd))? {
-                f.insert(fd.name.to_string(), v);
+                if fd.required || h.readonly || !no_address(fd, &v) {
+                    f.insert(fd.name.to_string(), v);
+                }
             }
         }
     }
     Ok(())
+}
+
+/// Whether `v` is no email address and `fd` takes only one. A copied address may be anything (a
+/// contact record's own is not checked). It is not copied into a field that may stay empty: an
+/// empty value is filled again, so the caller could not save the record without the address.
+fn no_address(fd: &FieldDef, v: &J) -> bool {
+    v.as_str()
+        .is_some_and(|s| matches!(fd.check_pattern(s), Err(Breach::Format(Pattern::Email))))
 }
 
 /// The currency of the money field `fd` of the record `f` of `def`: what its `currency_from`

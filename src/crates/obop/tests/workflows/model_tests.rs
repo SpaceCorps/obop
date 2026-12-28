@@ -1607,6 +1607,57 @@ fn a_contact_gives_an_appointment_and_a_list_entry_its_name_and_email() {
     assert_eq!(contact["email"], "ada@example.test");
 }
 
+#[test]
+fn a_contact_whose_address_is_none_still_gives_an_appointment() {
+    let app = app_with(&["appointments", "email_marketing"]);
+    let a = admin();
+    // A contact record's own address is not checked, so it may hold anything.
+    let party = id(&ok(
+        &app,
+        &a,
+        "party.create",
+        json!({"name": "Front Desk", "email": "ask at the door"}),
+    ));
+    let room = id(&ok(
+        &app,
+        &a,
+        "appointments_resource.create",
+        json!({"name": "Room 2", "kind": "room"}),
+    ));
+    let book = |start: i64, typed: Option<&str>| {
+        let mut input = json!({"resource_id": room, "title": "Check-up", "party_id": party,
+                               "start_minute": start, "end_minute": start + 60});
+        if let Some(email) = typed {
+            input["attendee_email"] = json!(email);
+        }
+        run(&app, &a, "appointments_appointment.create", input)
+    };
+    // Left out, it stays empty. The form sends nothing for a cleared field, so a copy that the
+    // field refuses could not be taken out again.
+    let visit = book(540, None).unwrap();
+    assert_eq!(visit["attendee_name"], "Front Desk");
+    assert!(visit["attendee_email"].is_null(), "{visit}");
+    // Typed, it is refused like any other value that is not an address.
+    let e = book(660, Some("ask at the door")).unwrap_err();
+    assert!(e.contains("email address"), "{e}");
+    // A mailing list entry cannot be saved without an address: the refusal keeps saying what is
+    // wrong with the contact's.
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    let e = run(
+        &app,
+        &a,
+        "email_marketing_contact.create",
+        json!({"list_id": list, "party_id": party}),
+    )
+    .unwrap_err();
+    assert!(e.contains("email address"), "{e}");
+}
+
 // ---- a period does not end before it starts (U233) -----------------------------------------------
 
 #[test]
