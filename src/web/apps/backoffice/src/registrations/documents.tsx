@@ -260,7 +260,11 @@ function DocumentsPage(p: ModelPageProps) {
           }}
         />
       )}
-      {dragging && <div className="drop-zone">{t("Drop files to add documents")}</div>}
+      {dragging && (
+        <div className="drop-zone">
+          <span className="panel">{t("Drop files to add documents")}</span>
+        </div>
+      )}
       {progress !== null && (
         <p className="upload-status" role="status">
           {t("Uploading… {percent}%", { percent: Math.round(progress * 100) })}
