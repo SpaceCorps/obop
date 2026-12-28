@@ -201,6 +201,14 @@ export function RecordHeader(p: RecordHeaderProps) {
     );
   };
   const actionRow = !creating && (shown.length > 0 || p.extensions.actions.length > 0);
+  // Waiting for someone else: nothing this person may do moves it on, though they may take it back
+  // (a claimant's Withdraw), and the record may be locked meanwhile.
+  const waits =
+    !creating &&
+    statusField &&
+    gov &&
+    WAITING.test(current) &&
+    shown.every((a) => a.field === statusField.name && a.to === initialOption(statusField));
   // The rest (danger actions, Duplicate, Delete) waits in one menu at the top, beside Close.
   const more =
     !creating && menu.length > 0 ? (
@@ -393,8 +401,8 @@ export function RecordHeader(p: RecordHeaderProps) {
             ))}
         </p>
       )}
-      {!creating && gov && !actionRow && !p.lock && WAITING.test(current) && (
-        <p className="hint">
+      {waits && (
+        <p className="hint rec-note">
           {t("The next step is not yours; someone with more rights takes it.")}
         </p>
       )}

@@ -41,6 +41,8 @@ registerRecordExtension("inventory_item", {
 function WhoValidates({ model, row }: RecordExtProps) {
   if (row.state !== "draft" || model.actions.some((a) => a.id === "inventory_move.validate"))
     return null;
-  return <p className="hint">{t("A stock manager validates it before the stock changes.")}</p>;
+  return (
+    <p className="hint rec-note">{t("A stock manager validates it before the stock changes.")}</p>
+  );
 }
 registerRecordExtension("inventory_move", { panels: [WhoValidates] });

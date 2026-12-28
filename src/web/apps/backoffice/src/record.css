@@ -742,6 +742,12 @@ html.sheet-open body {
 .rec-starts {
   padding: var(--space-3) var(--space-5) 0;
 }
+/* A line of the record's own beside its blocks (who goes on, how an order is sent) sits in their
+   gutter (D15, D16); the full page pads it as it pads them. */
+.record > .rec-note {
+  margin-block: 0.85rem 0;
+  padding-inline: var(--space-5);
+}
 
 /* The lock of a frozen record, and what an action made. */
 .rec-lock,
@@ -960,7 +966,8 @@ html.sheet-open body {
   .rec-made {
     margin-inline: var(--space-4);
   }
-  .rec-starts {
+  .rec-starts,
+  .record > .rec-note {
     padding-inline: var(--space-4);
   }
   /* The same two rules as above, for a phone's narrower inset. */

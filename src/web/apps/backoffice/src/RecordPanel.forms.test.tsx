@@ -596,6 +596,26 @@ describe("who goes on, when it is not the person (U136)", () => {
   it("says so on a state that waits for a decision", async () => {
     const expense = stateful("expenses_expense", ["draft", "submitted", "approved"]);
     expect(await says(expense, "submitted")).toContain(NEXT);
+    // In the gutter of the blocks around it (D15, D16).
+    expect(container.querySelector(".rec-note")?.textContent).toBe(NEXT);
+  });
+
+  it("says so to a claimant who may only take it back, lock and all (D16)", async () => {
+    const move = (id: string, to: string): ModelMeta["actions"][number] => ({
+      id: `expenses_expense.${id}`,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from: "submitted",
+      to,
+    });
+    const claim = (actions: ModelMeta["actions"]) => ({
+      ...stateful("expenses_expense", ["draft", "submitted", "approved"], actions),
+      guard: { immutable_when: { field: "state", values: ["submitted", "approved"] } },
+    });
+    expect(await says(claim([move("withdraw", "draft")]), "submitted")).toContain(NEXT);
+    const both = [move("withdraw", "draft"), move("approve", "approved")];
+    expect(await says(claim(both), "submitted")).not.toContain(NEXT);
   });
 
   it("is silent on a state that just lasts", async () => {
@@ -618,6 +638,7 @@ describe("who goes on, when it is not the person (U136)", () => {
     ],
   ])("names who goes on with a %s", async (name, options, state, sentence) => {
     expect(await says(stateful(name, options), state)).toContain(sentence);
+    expect(container.querySelector(".rec-note")?.textContent).toBe(sentence);
   });
 });
 
