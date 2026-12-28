@@ -154,6 +154,33 @@ test.describe("records in a built-in module (CRM leads)", () => {
     await expect(panel).toHaveCount(0);
   });
 
+  test("Back with unsaved edits asks once, and Leave and discard shows the page before", async ({
+    page,
+    signIn,
+    api,
+    uid,
+  }) => {
+    const title = uid("Lead left by Back");
+    const lead = await api.create("root", "lead", { title });
+    await signIn("root", "/crm/lead?view=list");
+    await leadRow(page, title).getByRole("gridcell").nth(1).click();
+    await expect(page).toHaveURL(new RegExp(`id=${lead.id}`));
+    const panel = page.getByRole("complementary", { name: "Lead record" });
+    await panel.getByLabel("Title").fill("Unsaved change");
+
+    await page.goBack();
+    const ask = page.getByRole("alertdialog");
+    await expect(ask).toBeVisible();
+    // Nothing moves before the answer.
+    await expect(panel.getByLabel("Title")).toHaveValue("Unsaved change");
+    await ask.getByRole("button", { name: "Leave and discard" }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
+    await expect(page).not.toHaveURL(/id=/);
+    await expect(leadRow(page, title)).toBeVisible();
+    expect((await api.run("root", "lead.get", { id: lead.id })).title).toBe(title);
+  });
+
   test("Escape while the record is being saved asks nothing: the form closes once it is saved", async ({
     page,
     signIn,
