@@ -185,7 +185,40 @@ describe("header", () => {
     const state = f("state", "select", { options: ["draft", "posted", "cancelled"] });
     const m = model("move", [state]);
     expect(stepsOf(m, state, "draft")).toEqual(["draft", "posted"]);
-    expect(stepsOf(m, state, "cancelled")).toEqual(["draft", "posted", "cancelled"]);
+    // No way to it is known: nothing says the record was ever posted.
+    expect(stepsOf(m, state, "cancelled")).toEqual(["draft", "cancelled"]);
+  });
+
+  it("shows how a record got to an end beside the line, not every state before it (U104)", () => {
+    const move = (id: string, from: string | null, to: string): Command => ({
+      id,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from,
+      to,
+    });
+    const options = ["draft", "submitted", "approved", "refused"];
+    const state = f("state", "select", { options });
+    const expense = model("expense", [state], {
+      actions: [
+        move("expense.submit", "draft", "submitted"),
+        move("expense.approve", "submitted", "approved"),
+        move("expense.refuse", "submitted", "refused"),
+      ],
+    });
+    expect(stepsOf(expense, state, "draft")).toEqual(["draft", "submitted", "approved"]);
+    expect(stepsOf(expense, state, "refused")).toEqual(["draft", "submitted", "refused"]);
+    // A Cancelled that the package paints neutral is no goal of an open record either.
+    const status = f("state", "select", {
+      options: ["draft", "sent", "confirmed", "cancelled"],
+      ui: { tones: { cancelled: "neutral" } },
+    });
+    const order = model("order", [status], {
+      actions: [move("order.send", "draft", "sent"), move("order.cancel", null, "cancelled")],
+    });
+    expect(stepsOf(order, status, "sent")).toEqual(["draft", "sent", "confirmed"]);
+    expect(stepsOf(order, status, "cancelled")).toEqual(["draft", "cancelled"]);
   });
 
   it("leaves a way out of any tone off the steps, and keeps a step an undo leads back to (U148)", () => {
@@ -216,7 +249,7 @@ describe("header", () => {
       ],
     });
     expect(stepsOf(m, line, "matched")).toEqual(["unmatched", "matched", "reconciled"]);
-    expect(stepsOf(m, line, "written_off")).toEqual(line.options);
+    expect(stepsOf(m, line, "written_off")).toEqual(["unmatched", "matched", "written_off"]);
   });
 });
 
