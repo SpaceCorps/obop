@@ -3824,5 +3824,7 @@
   "Purchase order": "Bon de commande",
   "Request for quotation": "Demande de prix",
   "Vendor": "Fournisseur",
-  "Your reference": "Votre référence"
+  "Your reference": "Votre référence",
+  "A new item starts at 0. Receive goods to fill it.": "Un nouvel article commence à 0. Réceptionnez des marchandises pour le remplir.",
+  "Stock comes in when you receive goods.": "Le stock arrive quand vous réceptionnez des marchandises."
 }

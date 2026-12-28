@@ -3824,5 +3824,7 @@
   "Purchase order": "Pedido de compra",
   "Request for quotation": "Solicitud de presupuesto",
   "Vendor": "Proveedor",
-  "Your reference": "Su referencia"
+  "Your reference": "Su referencia",
+  "A new item starts at 0. Receive goods to fill it.": "Un artículo nuevo empieza en 0. Recibe mercancía para rellenarlo.",
+  "Stock comes in when you receive goods.": "Las existencias entran cuando recibes mercancía."
 }

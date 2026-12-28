@@ -3824,5 +3824,7 @@
   "Purchase order": "Ostotilaus",
   "Request for quotation": "Tarjouspyyntö",
   "Vendor": "Toimittaja",
-  "Your reference": "Viitteenne"
+  "Your reference": "Viitteenne",
+  "A new item starts at 0. Receive goods to fill it.": "Uusi nimike alkaa nollasta. Vastaanota tavaroita täyttääksesi sen.",
+  "Stock comes in when you receive goods.": "Varasto karttuu, kun vastaanotat tavaroita."
 }

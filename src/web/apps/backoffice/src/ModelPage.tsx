@@ -72,6 +72,11 @@ type Props = {
    * empty review queue is good news). `null`: the generic one. Not asked while text is typed.
    */
   noMatch?: (state: ViewState) => ReactNode | null;
+  /**
+   * The first step of a model with no record at all, in place of "Create the first one": a sentence
+   * and its main button; creating by hand and importing stay beside it (Stock receives goods).
+   */
+  firstStep?: { hint: string; label: string; onClick: () => void };
 };
 
 const VIEWS: Record<string, ViewDef> = Object.fromEntries(
@@ -116,6 +121,7 @@ export function ModelPage({
   takeNewDefaults,
   after,
   noMatch,
+  firstStep,
 }: Props) {
   const d = useData();
   const title = modelTitle(model, app.module.id);
@@ -590,36 +596,37 @@ export function ModelPage({
   /** What the page shows when nothing matches: the first record, a child's first, or no match. */
   const empty = (): ReactNode => {
     if (query.facets.length === 0) {
+      const create = model.can_create
+        ? {
+            label: t("Create the first {model}", { model: inSentence(title) }),
+            onClick: () => openNew(),
+          }
+        : undefined;
+      const importing = canImport
+        ? { label: t("Import a CSV file"), onClick: () => setImporting(true) }
+        : undefined;
       const usual = (
         <EmptyState
           icon="sparkle"
           title={t("No {model} yet", { model: inSentence(plural) })}
           hint={
-            model.access && !model.access.sees_all
-              ? t("You see only the records that are yours or shared with you.")
-              : model.can_create
-                ? canImport
-                  ? t("Create the first one, or bring them in from a spreadsheet.")
-                  : t("Create the first one to get started.")
-                : model.read_only
-                  ? t("The app that owns these records has not published any yet.")
-                  : t(
-                      "Nobody has added one yet. You can see them here, but adding one needs another permission.",
-                    )
+            firstStep
+              ? firstStep.hint
+              : model.access && !model.access.sees_all
+                ? t("You see only the records that are yours or shared with you.")
+                : model.can_create
+                  ? canImport
+                    ? t("Create the first one, or bring them in from a spreadsheet.")
+                    : t("Create the first one to get started.")
+                  : model.read_only
+                    ? t("The app that owns these records has not published any yet.")
+                    : t(
+                        "Nobody has added one yet. You can see them here, but adding one needs another permission.",
+                      )
           }
-          action={
-            model.can_create
-              ? {
-                  label: t("Create the first {model}", { model: inSentence(title) }),
-                  onClick: () => openNew(),
-                }
-              : undefined
-          }
-          secondary={
-            canImport
-              ? { label: t("Import a CSV file"), onClick: () => setImporting(true) }
-              : undefined
-          }
+          action={firstStep ? { label: firstStep.label, onClick: firstStep.onClick } : create}
+          secondary={firstStep ? create : importing}
+          other={firstStep ? importing : undefined}
         />
       );
       const needed = neededFirst(model, app);

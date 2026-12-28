@@ -577,6 +577,8 @@ export function EmptyState(props: {
   icon?: IconName;
   action?: { label: string; onClick: () => void };
   secondary?: { label: string; onClick: () => void };
+  /** A third, quiet choice beside the other two. */
+  other?: { label: string; onClick: () => void };
 }) {
   return (
     <div className="empty">
@@ -585,7 +587,7 @@ export function EmptyState(props: {
       </div>
       <h3>{props.title}</h3>
       {props.hint && <p className="hint">{props.hint}</p>}
-      {(props.action || props.secondary) && (
+      {(props.action || props.secondary || props.other) && (
         <div className="actionrow center">
           {props.action && (
             <Button variant="primary" onClick={props.action.onClick}>
@@ -595,6 +597,7 @@ export function EmptyState(props: {
           {props.secondary && (
             <Button onClick={props.secondary.onClick}>{props.secondary.label}</Button>
           )}
+          {props.other && <Button onClick={props.other.onClick}>{props.other.label}</Button>}
         </div>
       )}
     </div>

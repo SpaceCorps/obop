@@ -3824,5 +3824,7 @@
   "Purchase order": "Inköpsorder",
   "Request for quotation": "Offertförfrågan",
   "Vendor": "Leverantör",
-  "Your reference": "Er referens"
+  "Your reference": "Er referens",
+  "A new item starts at 0. Receive goods to fill it.": "En ny artikel börjar på 0. Ta emot varor för att fylla på den.",
+  "Stock comes in when you receive goods.": "Lagret fylls på när du tar emot varor."
 }
