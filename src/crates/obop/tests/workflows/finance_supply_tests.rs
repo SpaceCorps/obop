@@ -609,6 +609,44 @@ fn a_purchase_line_takes_the_cost_and_a_received_order_is_frozen() {
     );
 }
 
+/// The lines of a purchase order are priced in its currency (D122): it is not changed while the
+/// order has lines, as for a sale order and an invoice (M050). A sent order is still edited, and
+/// keeps its currency too.
+#[test]
+fn the_currency_of_a_purchase_order_with_lines_is_not_changed() {
+    let app = app_with(&["inventory", "purchase"]);
+    let root = admin();
+    let made = |model: &str, input: J| id(&ok(&app, &root, &format!("{model}.create"), input));
+    let product = made("product", json!({"name": "Bolt", "cost_minor": 10}));
+    let party = made("party", json!({"name": "Stahl AG"}));
+    let vendor = made("purchase_vendor", json!({ "party_id": party }));
+    let po = made("purchase_order", json!({ "vendor_id": vendor }));
+    let currency = |c: J| json!({"id": po, "currency": c});
+    let update = "purchase_order.update";
+    // Without lines it may change.
+    ok(&app, &root, update, currency(json!("USD")));
+    let line = made(
+        "purchase_order_line",
+        json!({"order_id": po, "product_id": product, "quantity": 5, "unit_price": 12}),
+    );
+    let why = "the currency of an order with lines cannot be changed";
+    for c in [json!("SEK"), J::Null] {
+        refused(&app, &root, update, currency(c), why);
+    }
+    // Saying the currency it has is no change.
+    ok(&app, &root, update, currency(json!("USD")));
+    ok(&app, &root, "purchase_order.send", json!({ "id": po }));
+    refused(&app, &root, update, currency(json!("SEK")), why);
+    assert_eq!(get(&app, &root, "purchase_order", &po)["currency"], "USD");
+    ok(
+        &app,
+        &root,
+        "purchase_order_line.delete",
+        json!({ "id": line }),
+    );
+    ok(&app, &root, update, currency(json!("SEK")));
+}
+
 /// A confirmed order is what was approved: nothing that changes what is owed can be edited, and
 /// only a purchase manager cancels it (an agent proposes). The expected day, the receiving place
 /// and the units that arrived stay open.
