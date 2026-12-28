@@ -6,6 +6,7 @@ import {
   daySumText,
   seesOthers,
   cellPlan,
+  groupByOwner,
   parseCellHours,
   gridSpecOf,
   submittable,
@@ -116,6 +117,26 @@ describe("lines and totals", () => {
       days,
     );
     expect(submittable(mixed, spec).map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("the week of everyone", () => {
+  const days = weekDays("2026-11-09");
+  const rows = [
+    entry("a", "t1", "2026-11-09", 90, { worker: "zed" }),
+    entry("b", "t1", "2026-11-10", 30),
+    entry("c", "t2", "2026-11-10", 60, { worker: "zed" }),
+  ];
+  const names: Record<string, string> = { zed: "Adam Zed", ana: "Ana Alm" };
+
+  it("is grouped by person, by name, with each one's days and week", () => {
+    const groups = groupByOwner(buildGrid(rows, spec, days), spec, days, (u) => names[u] ?? u);
+    expect(groups.map((g) => g.owner)).toEqual(["zed", "ana"]);
+    expect(groups[0]!.lines.map((l) => l.key)).toEqual(["t1|zed", "t2|zed"]);
+    expect(groups[0]!.dayTotals["2026-11-09"]).toBe(90);
+    expect(groups[0]!.dayTotals["2026-11-10"]).toBe(60);
+    expect(groups[0]!.total).toBe(150);
+    expect(groups[1]!.total).toBe(30);
   });
 });
 

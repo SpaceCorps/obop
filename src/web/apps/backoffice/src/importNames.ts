@@ -7,9 +7,9 @@
 // A name it cannot be sure of is never guessed: it stays as written, the server refuses that row,
 // and the dialog says why in its own words. Pure, so it is tested without a server.
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
-import { isEmpty } from "./format.ts";
+import { hasWords, isEmpty, unguardCell } from "./format.ts";
 import { nameKey } from "./inputs/refFind.ts";
-import { stateFieldOf, titleFieldsOf, templateFields } from "./presentation.ts";
+import { displayOf, stateFieldOf, titleFieldsOf, templateFields } from "./presentation.ts";
 
 // ---- reading the file as the server does --------------------------------------------------------
 
@@ -186,6 +186,39 @@ export function splice(
     at = e.end;
   }
   return out + text.slice(at);
+}
+
+/** "09:30", as the export writes a time of day, in minutes after midnight; anything else as written. */
+const clockMinutes = (v: string): string => {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(rustTrim(v));
+  return m ? String(Number(m[1]) * 60 + Number(m[2])) : v;
+};
+
+/**
+ * The file as the server's `bulk_create` reads it, where the CSV export wrote a value another way
+ * (format.ts `guardCell`, exportCsv.ts): without the apostrophe before a text a spreadsheet would
+ * run (D70), and with a time of day as minutes after midnight. The very same string when there is
+ * nothing to change, or when the server refuses the file.
+ */
+export function fromExport(text: string, model: ModelMeta): string {
+  const sheet = readSheet(text);
+  if (!sheet) return text;
+  const fields = sheet.headers.map((h) => model.fields.find((x) => x.name === h));
+  const edits = sheet.records.flatMap((r) =>
+    r.cells.flatMap((c, i) => {
+      const f = fields[i];
+      if (!f) return [];
+      if (hasWords(f)) {
+        if (unguardCell(c.value) === c.value) return [];
+        // Only the apostrophe goes, after the quote a cell may open with.
+        const at = text[c.start] === '"' ? c.start + 1 : c.start;
+        return [{ start: at, end: at + 1, text: "" }];
+      }
+      if (displayOf(f) !== "time_of_day" || clockMinutes(c.value) === c.value) return [];
+      return [{ start: c.start, end: c.end, text: clockMinutes(c.value) }];
+    }),
+  );
+  return splice(text, edits);
 }
 
 // ---- what needs a lookup ----------------------------------------------------------------------

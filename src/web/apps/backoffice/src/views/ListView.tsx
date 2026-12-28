@@ -16,10 +16,20 @@ import { BULK_CAP, EXPORT_CAP, outcomeOf } from "../bulk.ts";
 import { Cell } from "../fields.tsx";
 import { useData } from "../data.tsx";
 import { readPref, writePref } from "../favorites.ts";
-import { download, formatDate, instantText, isEmpty, optionLabel, plainText } from "../format.ts";
+import {
+  decimalText,
+  download,
+  formatDate,
+  instantShort,
+  instantText,
+  isEmpty,
+  isMasked,
+  optionLabel,
+  plainText,
+} from "../format.ts";
 import { dayInZone } from "../instants.ts";
-import { loadCurrencySources, recordsCsv } from "../exportCsv.ts";
-import { fieldTitle, fieldTitleByName } from "../labels.ts";
+import { exportColumns, loadCurrencySources, recordsCsv } from "../exportCsv.ts";
+import { fieldTitle, fieldTitleByName, modelTitle } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
 import {
@@ -29,6 +39,9 @@ import {
   displayOf,
   listColumns,
   stateFieldOf,
+  subtitleOf,
+  templateFields,
+  titleChoices,
   titleOf,
   toneClassOf,
   type PresentCtx,
@@ -55,8 +68,10 @@ import {
   nextSort,
   fitColumns,
   measureColumn,
+  nameColumn,
   type CardRoles,
 } from "./listLayout.ts";
+import { calendarSpec, clockOf } from "./calendarModel.ts";
 import type { ViewProps } from "./types.ts";
 
 type Item = { t: "group"; g: Group } | { t: "row"; row: Row; ri: number };
@@ -133,11 +148,34 @@ export function ListView(p: ViewProps) {
       fieldTitle,
       stateName,
       measureColumn(model, ranked),
+      nameColumn(model, ranked),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, fields, width, rows, custom, stateName, d.lang]);
   const mode = firstColumnMode(model, cols);
   const roles = useMemo(() => cardRoles(model, fields, rows), [model, fields, rows]);
+  // The start time that goes with the day of a record ("12 Dec 2026, 09:30").
+  const when = useMemo(() => calendarSpec(model, fields), [model, fields]);
+  const clockFor = (r: Row, f: FieldMeta) => {
+    const v = when?.startMinute && f.name === when.start.name ? r[when.startMinute.name] : null;
+    return typeof v === "number" ? clockOf(v) : "";
+  };
+  // A package line under the title that names two records ("Shelf A1 → Shop floor") says more on a
+  // card than the first of them does. Two records in two alternatives of the line do not.
+  const twoRecordLine = useMemo(
+    () =>
+      (model.ui?.subtitle ?? "")
+        .split("|")
+        .some(
+          (alt) =>
+            new Set(
+              templateFields(alt).filter(
+                (n) => model.fields.find((f) => f.name === n)?.kind === "ref",
+              ),
+            ).size > 1,
+        ),
+    [model],
+  );
   const order = useMemo(() => listOrder(model, fields), [model, fields]);
   // Withheld from this person (the page leaves them out of `fields`): shown greyed among the columns.
   const withheld = useMemo(
@@ -208,10 +246,14 @@ export function ListView(p: ViewProps) {
     return out;
   }, [groups, rows, collapsed]);
 
-  // A different search is a different set of records: the page selection and "all matching" end.
+  // A different search is a different set of records: the page selection and "all matching" end,
+  // with any question asked about them.
   const searchKey = JSON.stringify(state.facets);
   useEffect(() => {
     setAllMatching(false);
+    setSelected((s) => (s.size ? new Set() : s));
+    setDeleting(false);
+    setBulk(null);
   }, [searchKey, model.name]);
   const pageOn = rows.length > 0 && live.size === rows.length;
   const allOn = rows.length > 0 && (allMatching || pageOn);
@@ -279,11 +321,14 @@ export function ListView(p: ViewProps) {
   function cellText(f: FieldMeta, r: Row) {
     return plainText(f, r[f.name], d.refText, f.kind === "money" ? currencyFor(r) : undefined);
   }
-  /** A value as a person reads it on a card: minutes as "1 h 30", metres as km. */
+  /** A value as a person reads it on a card: minutes as "1 h 30", metres as km, 1,250 grouped. */
   function readText(f: FieldMeta, r: Row) {
-    const shown =
-      f.kind === "number" || f.kind === "decimal" ? shownNumber(displayOf(f), r[f.name]) : null;
-    return shown ?? cellText(f, r);
+    const v = r[f.name];
+    if ((f.kind !== "number" && f.kind !== "decimal") || isEmpty(v) || isMasked(v))
+      return cellText(f, r);
+    return (
+      shownNumber(displayOf(f), v) ?? (f.kind === "number" ? fmt.integer(v) : decimalText(v, f))
+    );
   }
   /** A value as a phone card's second line reads it: dates in the region's words, refs by name. */
   function shortText(f: FieldMeta, r: Row): string {
@@ -291,7 +336,7 @@ export function ListView(p: ViewProps) {
     if (isEmpty(v)) return "";
     if (f.kind === "ref" && f.to) return d.refText(f.to, String(v));
     if (f.kind === "date") return formatDate(v);
-    if (f.kind === "datetime") return instantText(v);
+    if (f.kind === "datetime") return instantShort(v)?.text ?? instantText(v);
     if (f.kind === "money") return fmt.money(v, currencyFor(r));
     if (f.kind === "select") return optionLabel(String(v), f);
     return readText(f, r);
@@ -320,8 +365,8 @@ export function ListView(p: ViewProps) {
           "info",
         );
     }
-    // A phone shows cards, not columns: its export has every column the desktop would show.
-    const out = phone ? listColumns(model, 100_000, { fields }) : cols;
+    // Never only the columns the window has room for (or none, on a phone, which shows cards).
+    const out = exportColumns(model, fields, custom);
     await loadCurrencySources(model, out, (m) => d.models.get(m)?.model, d.store);
     // Inside the phone host app no file was saved, and the app's notice has said so.
     if (!download(`${model.name}.csv`, recordsCsv(model, out, pick, ctx))) return;
@@ -441,9 +486,10 @@ export function ListView(p: ViewProps) {
     if (e.button === 1) openInTab(row);
   };
 
-  // A governed field moves through its actions, so it is not set in bulk.
+  // A governed field moves through its actions, so it is not set in bulk; a computed, numbered or
+  // read-only one is not set at all.
   const settableFields = fields.filter(
-    (f) => (f.kind === "select" || f.kind === "bool") && !isGoverned(model, f),
+    (f) => (f.kind === "select" || f.kind === "bool") && editableField(f) && !isGoverned(model, f),
   );
   const selectedRecords = rows
     .filter((r) => live.has(r.id))
@@ -541,12 +587,26 @@ export function ListView(p: ViewProps) {
   /**
    * The first column, and the title of a phone card: the record's title (titleOf), or the column's
    * own value where the rest of the title has columns of its own. Never a link to another record.
+   * A record without the column's own value (a draft without its number) is named, in a table with
+   * the columns `beside`, by what none of them says, else by the model's name.
    */
-  function firstCell(row: Row, f: FieldMeta | undefined, asTitle = mode === "title"): ReactNode {
+  function firstCell(
+    row: Row,
+    f: FieldMeta | undefined,
+    asTitle = mode === "title",
+    beside: readonly FieldMeta[] = [],
+  ): ReactNode {
     const v = f ? row[f.name] : undefined;
+    const nameOfRow = () => {
+      const choices = titleChoices(model, row, ctx);
+      const said = (c: (typeof choices)[number]) =>
+        c.used.some((n) => beside.some((x) => x.name === n));
+      if (!f || !isEmpty(v) || !said(choices[0]!)) return titleOf(model, row, ctx);
+      return choices.find((c) => !said(c))?.text ?? modelTitle(model, ctx.moduleId ?? "");
+    };
     const text: ReactNode =
       asTitle || !f ? (
-        titleOf(model, row, ctx)
+        nameOfRow()
       ) : isEmpty(v) ? (
         ""
       ) : f.kind === "ref" && f.to ? (
@@ -847,14 +907,19 @@ export function ListView(p: ViewProps) {
           : phone
             ? sortMenu
             : p.canUpdate && (
-                <button
-                  className={`btn small edittoggle${editMode ? " on" : ""}`}
-                  aria-pressed={editMode}
-                  onClick={() => setEditMode(!editMode)}
-                  title={t("Click a cell to change it in place; the first column opens the record")}
-                >
-                  <Icon name="edit" size={13} /> {t("Edit in list")}
-                </button>
+                <>
+                  <button
+                    className={`btn small edittoggle${editMode ? " on" : ""}`}
+                    onClick={() => setEditMode(!editMode)}
+                  >
+                    <Icon name="edit" size={13} /> {editMode ? t("Done") : t("Edit in list")}
+                  </button>
+                  {editMode && (
+                    <span className="hint">
+                      {t("Click a cell to change it in place; the first column opens the record")}
+                    </span>
+                  )}
+                </>
               )}
         {exportStatus}
         <span className="grow" />
@@ -1004,6 +1069,8 @@ export function ListView(p: ViewProps) {
                         row={it.row}
                         roles={roles}
                         title={firstCell(it.row, roles.title, true)}
+                        route={twoRecordLine ? subtitleOf(model, it.row, ctx) : ""}
+                        clock={(f) => clockFor(it.row, f)}
                         text={(f) => shortText(f, it.row)}
                         money={(f) =>
                           f.kind === "money"
@@ -1078,7 +1145,7 @@ export function ListView(p: ViewProps) {
                               }}
                             />
                           ) : ci === 0 ? (
-                            firstCell(it.row, f)
+                            firstCell(it.row, f, undefined, cols)
                           ) : (
                             cellValue(it.row, f)
                           )}
@@ -1257,6 +1324,10 @@ function PhoneCard(p: {
   row: Row;
   roles: CardRoles;
   title: ReactNode;
+  /** The package's line of two records, shown in place of them. */
+  route: string;
+  /** The start time of the day in `f`, when the record has one. */
+  clock: (f: FieldMeta) => string;
   text: (f: FieldMeta) => string;
   money: (f: FieldMeta) => string;
   today: string;
@@ -1272,6 +1343,31 @@ function PhoneCard(p: {
     roles.namedMoney && f.kind === "money" ? `${fieldTitle(f)} ${text}` : text;
   const amount =
     roles.money && !isEmpty(row[roles.money.name]) ? named(roles.money, p.money(roles.money)) : "";
+  // In the second line a bare number says which it is ("Reorder level 50"), and so does every
+  // date after the first ("Sent on 26 Nov 2026"); the day comes with its start time.
+  const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
+  const firstDate = meta.find(isDate);
+  const inLine = (f: FieldMeta) => {
+    if (isDate(f)) {
+      const at = p.clock(f);
+      const text = at ? `${p.text(f)}, ${at}` : p.text(f);
+      return f === firstDate ? text : `${fieldTitle(f)} ${text}`;
+    }
+    if ((f.kind === "number" || f.kind === "decimal") && !shownNumber(displayOf(f), row[f.name]))
+      return `${fieldTitle(f)} ${p.text(f)}`;
+    return named(f, p.text(f));
+  };
+  const routed = (f: FieldMeta) => !!p.route && f.kind === "ref" && roles.subtitle.includes(f);
+  const parts = meta
+    .filter((f) => !routed(f))
+    .map((f) => ({
+      key: f.name,
+      node: <Due level={dueLevel(p.model, f, row, p.today)}>{inLine(f)}</Due>,
+    }));
+  if (p.route) {
+    const at = meta.findIndex(routed);
+    parts.splice(at < 0 ? parts.length : at, 0, { key: "route", node: <span>{p.route}</span> });
+  }
   return (
     <div className="lc">
       <div className="lc-top">
@@ -1282,13 +1378,13 @@ function PhoneCard(p: {
           </UiBadge>
         )}
       </div>
-      {(meta.length > 0 || amount) && (
+      {(parts.length > 0 || amount) && (
         <div className="lc-sub">
           <span className="lc-meta">
-            {meta.map((f, i) => (
-              <span key={f.name}>
+            {parts.map((part, i) => (
+              <span key={part.key}>
                 {i > 0 && <span aria-hidden="true"> · </span>}
-                <Due level={dueLevel(p.model, f, row, p.today)}>{named(f, p.text(f))}</Due>
+                {part.node}
               </span>
             ))}
           </span>

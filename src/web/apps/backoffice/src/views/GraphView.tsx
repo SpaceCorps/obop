@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { fmt, inSentence, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta } from "../api.ts";
 import { Chart, foldOther, MAX_BARS, OTHER_KEY, type ChartDatum } from "../charts/Chart.tsx";
@@ -87,8 +87,18 @@ export function otherCond(dim: Dim, data: ChartDatum[], keep: number): Cond | nu
   return { op: "isnot", f: dim.field.name, v: shown };
 }
 
+/** The graph view's chart follows the window's height: 60% of it, from 240 to 560 px. */
+export const graphHeight = (windowHeight: number) =>
+  Math.max(240, Math.min(560, Math.round(windowHeight * 0.6)));
+
+const onResize = (tell: () => void) => {
+  window.addEventListener("resize", tell);
+  return () => window.removeEventListener("resize", tell);
+};
+
 export function GraphView(p: ViewProps) {
   const d = useData();
+  const height = useSyncExternalStore(onResize, () => graphHeight(window.innerHeight));
   const { fields, model } = p;
   const cfg: GraphCfg = p.state.graph ?? {};
   const dims = useMemo(() => dimensionsOf(fields), [fields]);
@@ -268,7 +278,7 @@ export function GraphView(p: ViewProps) {
               onPick={pick}
               ordered={isDated(dim.field)}
               colors={colors}
-              maxHeight={type === "pie" ? undefined : 360}
+              maxHeight={type === "pie" ? undefined : height}
               merge={merge}
             />
             {undated && (

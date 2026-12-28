@@ -250,13 +250,28 @@ const titleText = (model: ModelMeta) =>
       !isPrivate(f),
   );
 
+type Title = { text: string; used: string[] };
+
+/** The alternatives of `ui.title` that `row` fills, each with the fields it says. */
+const filledTitles = (model: ModelMeta, row: Row, ctx: PresentCtx): Title[] =>
+  (model.ui?.title?.split("|") ?? []).flatMap((alt) => {
+    const text = fillTemplate(model, row, alt, ctx);
+    return text ? [{ text, used: templateFields(alt) }] : [];
+  });
+
+/**
+ * The names a record can be given, best first, each with the fields it says: every alternative of
+ * `ui.title` it fills, else the one made up for it. The first is titleOf's, without the path.
+ */
+export function titleChoices(model: ModelMeta, row: Row, ctx: PresentCtx = {}): Title[] {
+  const filled = filledTitles(model, row, ctx);
+  return filled.length ? filled : [titleParts(model, row, ctx)];
+}
+
 /** The title and the fields it was made of. */
-function titleParts(model: ModelMeta, row: Row, ctx: PresentCtx): { text: string; used: string[] } {
-  const hint = model.ui?.title;
-  if (hint) {
-    const text = fillTemplate(model, row, hint, ctx);
-    if (text) return { text, used: templateFields(hint) };
-  }
+function titleParts(model: ModelMeta, row: Row, ctx: PresentCtx): Title {
+  const [filled] = filledTitles(model, row, ctx);
+  if (filled) return filled;
   const code = fieldOf(model, "code");
   const name = fieldOf(model, "name");
   if (code && name && !isEmpty(row.code) && !isEmpty(row.name))
@@ -700,11 +715,23 @@ function widthOf(f: FieldMeta, title: boolean): number {
 }
 
 /**
+ * The amounts of `cols` that stay when a list narrows: debit and credit together (one without the
+ * other reads as zero), else the amount the package names (`ui.card_sum`), else the first.
+ */
+export function keptMoney(model: ModelMeta, cols: readonly FieldMeta[]): FieldMeta[] {
+  const money = cols.filter((f) => f.kind === "money");
+  const sides = money.filter((f) => f.name === "debit" || f.name === "credit");
+  if (sides.length === 2) return sides;
+  const sum = money.find((f) => f.name === model.ui?.card_sum);
+  return sum ? [sum] : money.slice(0, 1);
+}
+
+/**
  * The columns of a list at `widthPx`, in order: the title, the main ref, the main date, money,
  * quantity, then the rest in declared order, with the status pinned last. `ui.list` replaces the
  * ranking. Long text, currency codes, images, slugs, sequence helpers, private classes, computed
  * booleans, identifiers and (when `rows` are given) columns empty on every row are left out. As
- * the width shrinks, columns go from the lowest rank; the title, the first money column and the
+ * the width shrinks, columns go from the lowest rank; the title, the amounts of `keptMoney` and the
  * status always stay.
  */
 export function listColumns(
@@ -756,13 +783,11 @@ export function listColumns(
     ranked = [...title, ...ref, ...date, ...money, ...qty, ...rest];
   }
   const rows = opts.rows;
-  const keepAlways = new Set<FieldMeta>();
+  const keepAlways = new Set<FieldMeta>(keptMoney(model, ranked));
   if (ranked[0]) keepAlways.add(ranked[0]);
-  const firstMoney = ranked.find((f) => f.kind === "money");
-  if (firstMoney) keepAlways.add(firstMoney);
   if (rows && rows.length)
     ranked = ranked.filter((f) => keepAlways.has(f) || rows.some((r) => !isEmpty(r[f.name])));
-  // Fit the width: drop from the lowest rank, keeping the title, the first money and the status.
+  // Fit the width: drop from the lowest rank, keeping the title, the amounts and the status.
   const budget = Math.max(0, widthPx - 48 - (stateField ? widthOf(stateField, false) : 0));
   const out = [...ranked];
   const total = () => out.reduce((s, f, i) => s + widthOf(f, i === 0), 0);
@@ -1082,8 +1107,13 @@ export function nextActions(model: ModelMeta, row: Row): NextActions {
     const tone = toTone(a);
     return opts.indexOf(a.to) > from && tone !== "bad" && tone !== "neutral";
   };
+  // One without a `from` is no next step out of a bad end ("Mark won" on a lost lead): menu only.
+  const endedBadly = (a: Command) => {
+    const f = a.field ? fieldOf(model, a.field) : undefined;
+    return !!f && !a.from && toneOf(f, String(row[f.name] ?? ""), model) === "bad";
+  };
   // Never a step the server refuses for this record (it stays, greyed out with why).
-  const runnable = rest.filter((a) => !notForRecord(model, a, row));
+  const runnable = rest.filter((a) => !notForRecord(model, a, row) && !endedBadly(a));
   const primary = runnable.find((a) => a.ui?.primary) ?? runnable.find(forward);
   return { ...(primary ? { primary } : {}), secondary: rest.filter((a) => a !== primary), danger };
 }

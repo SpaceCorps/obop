@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -264,7 +265,20 @@ export function KanbanView(p: ViewProps) {
   // A card dropped on a column whose action asks for input first (`ui.needs`, a lost reason).
   const [asking, setAsking] = useState<{ row: Row; action: Command } | null>(null);
   const [stage, setStage] = useState<string | null>(null);
-  const board = useRef<HTMLDivElement>(null);
+  const board = useRef<HTMLDivElement | null>(null);
+  // The room the board has for its columns, measured: where they all fit, none folds by itself.
+  const [boardEl, setBoardEl] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    board.current = el;
+    setBoardEl(el);
+  }, []);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    if (!boardEl || typeof ResizeObserver !== "function") return;
+    const watch = new ResizeObserver(([e]) => setRoom(Math.round(e!.contentRect.width)));
+    watch.observe(boardEl);
+    return () => watch.disconnect();
+  }, [boardEl]);
   const pendingFocus = useRef<{ id: string; col: number } | null>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
@@ -337,9 +351,11 @@ export function KanbanView(p: ViewProps) {
         ? clientRows.filter((r) => groupKey(gf, r) === key).length
         : 0;
   const finished = (key: string) => !!gf && isTerminal(model, gf, key);
-  const foldedKeys = phone
-    ? []
-    : keys.filter((k) => isFolded(fold, k, finished(k) && countOf(k) > FOLD_ABOVE));
+  // Columns of 15rem with 0.75rem between them (kanban.css); an unmeasured board counts as narrow.
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const fits = room >= (keys.length * 15.75 - 0.75) * rem;
+  const foldsItself = (k: string) => !fits && finished(k) && countOf(k) > FOLD_ABOVE;
+  const foldedKeys = phone ? [] : keys.filter((k) => isFolded(fold, k, foldsItself(k)));
   // On a phone one stage shows: the chosen one, else the first that has cards.
   const active =
     stage !== null && keys.includes(stage)
@@ -394,7 +410,7 @@ export function KanbanView(p: ViewProps) {
   };
 
   const setFold = (key: string) => {
-    const next = toggleFold(fold, key, finished(key) && countOf(key) > FOLD_ABOVE);
+    const next = toggleFold(fold, key, foldsItself(key));
     setFoldPrefs(next);
     writePref(foldKey, next);
   };
@@ -632,17 +648,22 @@ export function KanbanView(p: ViewProps) {
 
   // ---- one column ----
 
+  const loadedOf = (key: string) =>
+    server ? (cols[key]?.rows ?? []) : clientRows.filter((r) => groupKey(gf, r) === key);
+  const sumsOf = (key: string, loaded = loadedOf(key)) =>
+    server
+      ? totals?.get(key)?.sums
+      : rowSums(loaded, money1, getCurrency(), (r) => currencyOf(r, model, ctx, money1));
+  // Where one column shows a total, the others keep its line, so that the heads stay level.
+  const anyTotal = !!money1 && keys.some((k) => showsSum(sumsOf(k)));
+
   const column = (key: string, col: number, solo: boolean) => {
-    const loaded = server
-      ? (cols[key]?.rows ?? [])
-      : clientRows.filter((r) => groupKey(gf, r) === key);
+    const loaded = loadedOf(key);
     const isFresh = fresh?.key === key;
     const cards =
       isFresh && fresh ? [fresh.row, ...loaded.filter((r) => r.id !== fresh.row.id)] : loaded;
     const count = server ? (totals?.get(key)?.count ?? 0) : loaded.length;
-    const sums = server
-      ? totals?.get(key)?.sums
-      : rowSums(loaded, money1, getCurrency(), (r) => currencyOf(r, model, ctx, money1));
+    const sums = sumsOf(key, loaded);
     const more = server ? count - loaded.length : 0;
     const isFolded = !solo && foldedKeys.includes(key);
     const name = groupLabel(gf, key, d.lookup);
@@ -756,6 +777,11 @@ export function KanbanView(p: ViewProps) {
           </div>
           {!solo && !isFolded && money1 && showsSum(sums) && (
             <ColumnSum sums={sums!} field={money1} />
+          )}
+          {!solo && !isFolded && anyTotal && !showsSum(sums) && (
+            <span className="sum" aria-hidden="true">
+              &nbsp;
+            </span>
           )}
         </header>
         {!isFolded && quick?.key === key && (
@@ -938,7 +964,7 @@ export function KanbanView(p: ViewProps) {
 
   if (phone)
     return (
-      <div className="kanban phone" ref={board} role="group" aria-label={label}>
+      <div className="kanban phone" ref={attach} role="group" aria-label={label}>
         <div className="kstages">
           <Tabs
             label={fieldTitle(gf)}
@@ -972,7 +998,7 @@ export function KanbanView(p: ViewProps) {
 
   return (
     <>
-      <div className="kanban" ref={board} role="group" aria-label={label}>
+      <div className="kanban" ref={attach} role="group" aria-label={label}>
         {keys.map((key, col) => column(key, col, false))}
       </div>
       {asking && (

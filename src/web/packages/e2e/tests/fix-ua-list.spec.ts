@@ -33,7 +33,7 @@ test.describe("shared list and record fixes (stream ua)", () => {
     expect((await api.list("root", "lead")).find((l) => l.title === title)?.contact_name).toBe(
       "After click away",
     );
-    await page.getByRole("button", { name: "Edit in list" }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
   });
 
   test("a picture column is not sortable: plain heading, not in the Sort menu (#89)", async ({

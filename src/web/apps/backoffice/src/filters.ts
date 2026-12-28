@@ -17,12 +17,13 @@
  * A generated filter is plain conditions of query.ts, so the URL, favourites, the server query
  * (D49) and the chips need nothing new. A range is stored with the days it means when it is picked.
  */
-import { getLang, labelFor, msg, t } from "@obop/ui";
-import type { FieldMeta, ModelMeta } from "./api.ts";
+import { getLang, labelFor, msg, t, tx } from "@obop/ui";
+import type { FieldMeta, ModelMeta, Row } from "./api.ts";
 import { optionLabel } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
-import { isIdLike, searchFieldsOf, stateFieldOf, toneOf } from "./presentation.ts";
+import { isIdLike, nextActions, searchFieldsOf, stateFieldOf, toneOf } from "./presentation.ts";
 import type { Cond } from "./query.ts";
+import { dueStates, isSettled } from "./views/listLayout.ts";
 
 /** Data classes never offered as a search target (an IBAN, a health note, a national id). */
 const PRIVATE = new Set(["secret", "confidential_hr", "special_category", "financial"]);
@@ -213,30 +214,33 @@ export const CUSTOM_OPS: Record<FieldMeta["kind"], CustomOps> = {
 };
 
 /**
- * The open states of the model's governed status field: those that still have a move forward (an
- * action from the state, or from any state, to a later option that is not a bad end such as
- * Cancelled). A bad state is never open. Null when the model has no such field, no action moves it,
- * or every state (or none) would be open, so the filter would mean nothing.
+ * The states of status `field` in which a record still waits for someone: none that is over
+ * (`isSettled`: a cancelled order, although it can be reopened); of the others those with a step
+ * forward for this person (the primary button of nextActions), and every one that is neither a
+ * good nor a bad end, so that a request is open for the person who made it. A step that starts
+ * from any state ("Mark won") is none out of a bad end.
+ */
+export function waitingStates(model: ModelMeta, field: FieldMeta): string[] {
+  return (field.options ?? []).filter((v) => {
+    if (isSettled(field, v)) return false;
+    const tone = toneOf(field, v, model);
+    const p = nextActions(model, { id: "", [field.name]: v } as Row).primary;
+    if (p && (p.from === v || tone !== "bad")) return true;
+    return tone !== "ok" && tone !== "bad";
+  });
+}
+
+/**
+ * The open states of the model's status field (`waitingStates`). Null when the model has no such
+ * field, no action moves it, or every state (or none) would be open, so the filter would mean
+ * nothing.
  */
 export function openStates(model: ModelMeta): { field: FieldMeta; states: string[] } | null {
   const field = stateFieldOf(model);
   if (!field?.options?.length) return null;
-  const moves = model.actions.filter((a) => a.field === field.name && a.to);
-  if (moves.length === 0) return null;
-  const opts = field.options;
-  const bad = (s: string) => toneOf(field, s, model) === "bad";
-  const open = opts.filter(
-    (s) =>
-      !bad(s) &&
-      moves.some(
-        (a) =>
-          (a.from == null || a.from === s) &&
-          a.to !== s &&
-          opts.indexOf(a.to!) > opts.indexOf(s) &&
-          !bad(a.to!),
-      ),
-  );
-  if (open.length === 0 || open.length === opts.length) return null;
+  if (!model.actions.some((a) => a.field === field.name && a.to)) return null;
+  const open = waitingStates(model, field);
+  if (open.length === 0 || open.length === field.options.length) return null;
   return { field, states: open };
 }
 
@@ -303,19 +307,25 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
     open && shown.has(open.field.name)
       ? { op: "is", f: open.field.name, v: open.states }
       : undefined;
-  if (openCond) out.push({ key: "open", label: t("Open"), conds: [openCond], kind: "open" });
+  if (openCond)
+    out.push({ key: "open", label: tx("filter", "Open"), conds: [openCond], kind: "open" });
   const due =
     fields.find((f) => isDate(f) && DUE.test(f.name)) ??
     fields.find((f) => isDate(f) && EXPIRY.test(f.name));
-  // Where a draft is the only open state, a date that has passed says nothing is overdue.
-  const drafts = open?.states.length === 1 && open.states[0] === "draft";
-  if (due && !drafts)
+  // The states in which the date still counts, the same for everyone. Where a draft is the only
+  // one, a date that has passed says nothing is overdue (posting an invoice does not pay it).
+  const state = stateFieldOf(model);
+  const still = due ? dueStates(model, due) : null;
+  const useless = !!still && (still.length === 0 || (still.length === 1 && still[0] === "draft"));
+  if (due && !useless)
     out.push({
       key: "overdue",
-      label: EXPIRY.test(due.name) ? t("Expired") : t("Overdue"),
+      label: EXPIRY.test(due.name) ? tx("filter", "Expired") : tx("filter", "Overdue"),
       conds: [
         { op: "range", f: due.name, max: addDays(ctx.today, -1) },
-        ...(openCond ? [openCond] : []),
+        ...(still && shown.has(state!.name) && still.length < state!.options!.length
+          ? [{ op: "is" as const, f: state!.name, v: still }]
+          : []),
       ],
       kind: "overdue",
     });
@@ -326,7 +336,7 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
   if (person && ctx.user)
     out.push({
       key: "mine",
-      label: t("Mine"),
+      label: tx("filter", "Mine"),
       conds: [{ op: "is", f: person.name, v: [ctx.user] }],
       kind: "mine",
     });

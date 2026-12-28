@@ -25,6 +25,7 @@ import {
   shortName,
   targetOf,
   titleReads,
+  fromExport,
   type Look,
   type Problem,
   type Target,
@@ -124,8 +125,10 @@ export function ImportDialog({
    * `null`: with the ids in it, the file is over the server's limit.
    */
   async function prepare(
-    raw: string,
+    file: string,
   ): Promise<{ text: string; problems: Map<number, Problem> } | null> {
+    // An export of a list writes some values another way; read those back.
+    const raw = fromExport(file, model);
     const sheet = readSheet(raw);
     const wanted = lookupColumns(sheet, model);
     if (!sheet || wanted.length === 0) return { text: raw, problems: new Map() };
