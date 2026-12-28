@@ -350,3 +350,14 @@ fn files_go_to_a_microsoft_site_and_can_come_back() {
     assert_eq!((there("/before.txt"), there("/after.txt")), (0, 0));
     assert_eq!(w.text(&new), b"after");
 }
+
+/// Each command of a place reads its id, so the record offers it, not the list, which the back
+/// office runs with no id (U030).
+#[test]
+fn the_commands_of_a_place_are_record_actions() {
+    for def in &module().models {
+        for c in &def.commands {
+            assert!(!c.whole_model, "{}.{} reads an id", def.name, c.name);
+        }
+    }
+}

@@ -124,6 +124,50 @@ test.describe("Jobs page", () => {
     }
   });
 
+  test("a schedule is paused and resumed, and a dead job revived, from the record", async ({
+    page,
+    signIn,
+    api,
+    uid,
+  }) => {
+    const queue = uid("e2e")
+      .replace(/[^a-z0-9]/g, "-")
+      .toLowerCase();
+    const name = `${queue}-s`;
+    seed([{ id: `${queue}-d`, queue, kind: "sync", state: "dead", reason: "refused for good" }]);
+    try {
+      await api.create("root", "schedule", { name, queue, kind: "pull", timetable: "@every 1h" });
+      const panel = page.getByRole("complementary", { name: /record$/ });
+      const action = (label: string) =>
+        panel.locator(".actionrow").getByRole("button", { name: label, exact: true });
+      const paused = async () => (await api.run("root", "schedule.get", { id: name })).paused;
+
+      // Pause asks for the reason, then runs with the schedule's id.
+      await signIn("root", `/jobs/schedule?view=list&id=${name}`);
+      await action("Pause").click();
+      const ask = page.getByRole("dialog", { name: "Pause" });
+      await ask.getByRole("textbox").fill("Paused from the record");
+      await ask.getByRole("button", { name: "Pause", exact: true }).click();
+      await expect.poll(paused).toBe(true);
+      await action("Resume").click();
+      await expect.poll(paused).toBe(false);
+
+      // Revive has no way back, so it asks first.
+      await page.goto(`/#/jobs/job?view=list&id=${queue}-d`);
+      await action("Revive").click();
+      await page
+        .getByRole("alertdialog", { name: "Revive" })
+        .getByRole("button", { name: "Revive", exact: true })
+        .click();
+      await expect
+        .poll(async () => (await api.run("root", "job.get", { id: `${queue}-d` })).state)
+        .toBe("queued");
+    } finally {
+      await api.run("root", "schedule.delete", { id: name });
+      remove(queue);
+    }
+  });
+
   test("the lists of queues, jobs and schedules are the generated pages, and a job opens with its payload", async ({
     page,
     signIn,

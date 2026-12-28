@@ -1288,7 +1288,7 @@
             "type": "string"
           },
           "state": {
-            "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries",
+            "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)",
             "enum": [
               "queued",
               "running",
@@ -22882,7 +22882,7 @@
                           "type": "string"
                         },
                         "state": {
-                          "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries",
+                          "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)",
                           "enum": [
                             "queued",
                             "running",
@@ -23148,7 +23148,7 @@
                     "type": "string"
                   },
                   "state": {
-                    "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries",
+                    "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)",
                     "enum": [
                       "queued",
                       "running",
@@ -24180,7 +24180,7 @@
                     "type": "string"
                   },
                   "state": {
-                    "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries",
+                    "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)",
                     "enum": [
                       "queued",
                       "running",

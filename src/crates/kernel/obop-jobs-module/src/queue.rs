@@ -44,10 +44,8 @@ pub(crate) fn model() -> ModelDef {
                 "Stop claims from a queue; the reason is kept. Jobs still arrive and running jobs finish",
                 ADMIN,
             )
-            .of_model(),
-            CommandDef::new("resume", "Let a paused queue be claimed again", ADMIN)
-                .of_model()
-                .approval(),
+            .needs(&["reason"]),
+            CommandDef::new("resume", "Let a paused queue be claimed again", ADMIN).approval(),
         ],
         ext: Default::default(),
     }
