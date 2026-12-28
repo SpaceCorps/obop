@@ -28,6 +28,26 @@
 .dialog.confirm .dialog-body {
   padding-block-start: var(--space-5);
 }
+/* Keep editing stands at the start, Discard and Save together at the end; where the three do not fit
+   one line, the two go on the next one. */
+.confirm-go {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.dialog-foot > .btn:has(+ .confirm-go) {
+  margin-inline-end: auto;
+}
+@media (max-width: 40rem) {
+  .confirm-go {
+    flex: 1 1 auto;
+  }
+  .confirm-go > .btn {
+    flex: 1 1 0;
+  }
+}
 
 /* ---------- List ---------- */
 /* One row per record. The whole row opens it (ListView); the first column is the record's title,

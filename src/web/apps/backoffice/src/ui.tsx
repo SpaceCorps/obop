@@ -68,10 +68,15 @@ export type ConfirmRequest = {
 };
 
 export function ConfirmDialog({ req }: { req: ConfirmRequest }) {
+  const discard = (
+    <Button variant="danger" onClick={() => req.resolve(true)}>
+      {req.confirmLabel ?? t("Discard")}
+    </Button>
+  );
   return (
     <Dialog
       role="alertdialog"
-      size="sm"
+      size={req.save ? "md" : "sm"}
       title={req.save ? t("Save your changes?") : t("Confirm")}
       bare
       className="confirm"
@@ -82,13 +87,16 @@ export function ConfirmDialog({ req }: { req: ConfirmRequest }) {
           <Button data-autofocus={!req.save || undefined} onClick={() => req.resolve(false)}>
             {req.cancelLabel ?? t("Keep editing")}
           </Button>
-          <Button variant="danger" onClick={() => req.resolve(true)}>
-            {req.confirmLabel ?? t("Discard")}
-          </Button>
-          {req.save && (
-            <Button variant="primary" data-autofocus onClick={req.save.run}>
-              {req.save.label}
-            </Button>
+          {req.save ? (
+            // The two that end it stay together, so the Save button is never left alone on a line.
+            <span className="confirm-go">
+              {discard}
+              <Button variant="primary" data-autofocus onClick={req.save.run}>
+                {req.save.label}
+              </Button>
+            </span>
+          ) : (
+            discard
           )}
         </>
       }
