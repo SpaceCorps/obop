@@ -303,7 +303,19 @@ export function RefPicker(p: RefPickerProps) {
       return out.sort((a, b) => at.get(a.id)! - at.get(b.id)!);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, remote, q, target, ctx, current, JSON.stringify(conds), serverMode, hasActive, d.lang]);
+  }, [
+    rows,
+    remote,
+    q,
+    target,
+    ctx,
+    current,
+    JSON.stringify(conds),
+    serverMode,
+    hasActive,
+    d.lang,
+    d.locale,
+  ]);
 
   const archived = useMemo(
     () =>
