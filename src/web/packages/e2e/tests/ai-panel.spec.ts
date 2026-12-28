@@ -719,12 +719,13 @@ test.describe("the assistant on an instance that has a model", () => {
 // no microphone and no speech service take part).
 test.describe("the assistant's model, questions, status and voice", () => {
   test.use({ baseURL: aiUrl() });
+  // Dana asks here: sam's sends above come to the limit of 20 a minute by now.
 
   test("a model is chosen at the top of the panel, used for the chat and offered again", async ({
     page,
     signIn,
   }) => {
-    await signIn("sam");
+    await signIn("dana");
     await aiButton(page).click();
     const picker = sheet(page).getByRole("button", { name: /^AI model: / });
     await expect(picker).toHaveAccessibleName("AI model: e2e-scripted-model");
@@ -754,7 +755,7 @@ test.describe("the assistant's model, questions, status and voice", () => {
     page,
     signIn,
   }) => {
-    await signIn("sam");
+    await signIn("dana");
     await aiButton(page).click();
     await say(sheet(page), `Please ask me about the sign ${tag()}`, "Which colour should");
     const card = thread(sheet(page)).getByRole("group", { name: "Questions from the assistant" });
@@ -781,7 +782,7 @@ test.describe("the assistant's model, questions, status and voice", () => {
     page,
     signIn,
   }) => {
-    await signIn("sam");
+    await signIn("dana");
     const entry = page.locator("button.ai-entry");
     await aiButton(page).click();
     const question = `Please wait 5 seconds ${tag()}`;
@@ -807,11 +808,11 @@ test.describe("the assistant's model, questions, status and voice", () => {
     signIn,
   }) => {
     const question = `Please wait 8 seconds ${tag()}`;
-    const elsewhere = chat(api, "sam", question);
+    const elsewhere = chat(api, "dana", question);
     await expect
-      .poll(async () => (await api.run("sam", "ai.status")).running.length)
+      .poll(async () => (await api.run("dana", "ai.status")).running.length)
       .toBeGreaterThan(0);
-    await signIn("sam");
+    await signIn("dana");
     await aiButton(page).click();
     await sheet(page).getByRole("button", { name: "Chat history" }).click();
     const row = history(sheet(page)).locator(".ai-session", { hasText: question });
@@ -847,7 +848,7 @@ test.describe("the assistant's model, questions, status and voice", () => {
       for (const name of ["SpeechRecognition", "webkitSpeechRecognition"])
         Object.defineProperty(window, name, { configurable: true, value: Heard });
     });
-    await signIn("sam");
+    await signIn("dana");
     await aiButton(page).click();
     const mic = sheet(page).getByRole("button", { name: "Voice input" });
     await mic.click();
