@@ -581,8 +581,18 @@ tr:hover .refgo,
   .list-foot > .pager {
     flex: 1;
     min-inline-size: 0;
-    padding: 0 var(--space-2) 0 0;
+    gap: 0;
+    padding: 0 var(--space-1) 0 0;
     border: 0;
+  }
+  /* New takes room from the range: no gaps and a tighter page size keep "1–12 of 12" (also "1–12
+     von 12") on one line at 390 px. */
+  .list-foot .pager-btns {
+    gap: 0;
+  }
+  .list-foot .pager-size select {
+    padding-inline: var(--space-2) 1.75rem;
+    background-position: right 0.4rem center;
   }
   .list-foot > .list-new {
     flex: none;
