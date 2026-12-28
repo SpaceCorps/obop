@@ -185,3 +185,7 @@ message = "Escribe el contenido del correo"
 
 [labels.es.model.email_marketing_campaign.rule.within_sent]
 message = "Ningún recuento puede superar el número de correos enviados"
+
+[labels.es.model.email_marketing_contact.field.party_id]
+label = "Ficha de contacto"
+description = "La ficha de contacto, si la hay; su nombre y dirección de correo se copian cuando se dejan vacíos"

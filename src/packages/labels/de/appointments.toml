@@ -130,3 +130,7 @@ label = "Absagen"
 description = "Einen bestätigten Termin absagen"
 confirm = "Diesen Termin absagen? Er kann danach nicht mehr geändert werden."
 done = "Abgesagt"
+
+[labels.de.model.appointments_appointment.field.party_id]
+label = "Kontakt"
+description = "Der Kontakt, falls vorhanden; Name und E-Mail-Adresse werden übernommen, wenn sie leer bleiben"

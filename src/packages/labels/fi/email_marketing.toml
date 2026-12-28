@@ -185,3 +185,7 @@ message = "Kirjoita sähköpostin sisältö"
 
 [labels.fi.model.email_marketing_campaign.rule.within_sent]
 message = "Mikään luku ei voi olla suurempi kuin lähetettyjen viestien määrä"
+
+[labels.fi.model.email_marketing_contact.field.party_id]
+label = "Yhteystietokortti"
+description = "Yhteystietokortti, jos sellainen on; nimi ja sähköpostiosoite kopioidaan siitä, kun ne jätetään tyhjiksi"

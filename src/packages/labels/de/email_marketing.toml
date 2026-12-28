@@ -185,3 +185,7 @@ message = "Schreiben Sie den Inhalt der E-Mail"
 
 [labels.de.model.email_marketing_campaign.rule.within_sent]
 message = "Keine Zahl kann höher sein als die Anzahl der gesendeten E-Mails"
+
+[labels.de.model.email_marketing_contact.field.party_id]
+label = "Kontaktdatensatz"
+description = "Der Kontakt, falls vorhanden; Name und E-Mail-Adresse werden übernommen, wenn sie leer bleiben"

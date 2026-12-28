@@ -12,8 +12,11 @@ keywords = ["email", "campaigns", "newsletters", "consent"]
 categories = ["marketing"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.4.0: an email address that is not one, the same address twice on a list (where a list already has one twice, remove one entry before editing the other), a campaign scheduled without a day, a sender address or content, and a count below zero or above the number sent. 0.3.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Campaigns. Send and Send now read Mark as sent and show as one entry that asks first, because no email is sent; marking a campaign sent dates it today. A sent or cancelled campaign can no longer be changed except for its statistics, which show once it is sent. A new contact starts with consent pending."
+changelog = "Refused since 0.4.0: an email address that is not one, the same address twice on a list (where a list already has one twice, remove one entry before editing the other), a campaign scheduled without a day, a sender address or content, and a count below zero or above the number sent. 0.4.0: a mailing list entry can name a contact record, whose name and email address are copied in. 0.3.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Campaigns. Send and Send now read Mark as sent and show as one entry that asks first, because no email is sent; marking a campaign sent dates it today. A sent or cancelled campaign can no longer be changed except for its statistics, which show once it is sent. A new contact starts with consent pending."
 home = "email_marketing_campaign"
+
+[module.dependencies]
+base = "^0.2"
 
 [[model]]
 name = "email_marketing_list"
@@ -83,8 +86,17 @@ write_group = "email_marketing.user"
   required = true
 
   [[model.field]]
+  name = "party_id"
+  description = "The contact record, when there is one; its name and email address are copied in when they are left empty"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "party"
+
+  [[model.field]]
   name = "email"
   description = "Email address"
+  fill_from = "party_id.email"
   pattern = "email"
   unique = true
   unique_with = ["list_id"]
@@ -97,6 +109,7 @@ write_group = "email_marketing.user"
   [[model.field]]
   name = "name"
   description = "Name of the contact"
+  fill_from = "party_id.name"
   class = "internal"
   personal_data = true
 

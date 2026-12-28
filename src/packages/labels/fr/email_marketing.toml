@@ -185,3 +185,7 @@ message = "Rédigez le contenu de l’e-mail"
 
 [labels.fr.model.email_marketing_campaign.rule.within_sent]
 message = "Aucun compteur ne peut dépasser le nombre d’e-mails envoyés"
+
+[labels.fr.model.email_marketing_contact.field.party_id]
+label = "Fiche contact"
+description = "La fiche contact, s’il y en a une ; son nom et son adresse e-mail sont repris s’ils sont laissés vides"

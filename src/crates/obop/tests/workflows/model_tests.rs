@@ -1563,3 +1563,46 @@ fn a_campaign_is_scheduled_complete_and_counts_no_more_than_it_sent() {
         );
     }
 }
+
+// ---- appointments and mailing lists: a contact record can be picked (U191) -----------------------
+
+#[test]
+fn a_contact_gives_an_appointment_and_a_list_entry_its_name_and_email() {
+    let app = app_with(&["appointments", "email_marketing"]);
+    let a = admin();
+    let party = id(&ok(
+        &app,
+        &a,
+        "party.create",
+        json!({"name": "Ada Example", "email": "ada@example.test"}),
+    ));
+    let room = id(&ok(
+        &app,
+        &a,
+        "appointments_resource.create",
+        json!({"name": "Room 2", "kind": "room"}),
+    ));
+    let visit = ok(
+        &app,
+        &a,
+        "appointments_appointment.create",
+        json!({"resource_id": room, "title": "Check-up", "start_minute": 540, "end_minute": 600,
+               "party_id": party}),
+    );
+    assert_eq!(visit["attendee_name"], "Ada Example");
+    assert_eq!(visit["attendee_email"], "ada@example.test");
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    let contact = ok(
+        &app,
+        &a,
+        "email_marketing_contact.create",
+        json!({"list_id": list, "party_id": party}),
+    );
+    assert_eq!(contact["name"], "Ada Example");
+    assert_eq!(contact["email"], "ada@example.test");
+}

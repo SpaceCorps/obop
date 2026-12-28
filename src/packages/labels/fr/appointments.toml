@@ -130,3 +130,7 @@ label = "Annuler"
 description = "Annule un rendez-vous confirmé"
 confirm = "Annuler ce rendez-vous ? Il ne pourra plus être modifié ensuite."
 done = "Annulé"
+
+[labels.fr.model.appointments_appointment.field.party_id]
+label = "Contact"
+description = "La fiche contact, s’il y en a une ; son nom et son adresse e-mail sont repris s’ils sont laissés vides"

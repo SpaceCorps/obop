@@ -12,8 +12,11 @@ keywords = ["booking", "scheduling", "resources"]
 categories = ["services"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.4.0: an attendee email that is not an email address (one stored before is kept until it is changed). Refused since 0.3.5: an appointment of no length. Refused since 0.3.2: an appointment that ends before it starts, and one that books a resource at an overlapping time more often than its capacity allows (once when it has none). 0.4.0: a confirmed appointment can be cancelled (Cancel, after a question). 0.3.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.3: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The booking form asks what the appointment is and who comes first, then the resource, the day and the time, and shows the free half-hour slots of that resource on that day: a free slot fills the start and the end, and a time that clashes with another booking is named before saving."
+changelog = "Refused since 0.4.0: an attendee email that is not an email address (one stored before is kept until it is changed). Refused since 0.3.5: an appointment of no length. Refused since 0.3.2: an appointment that ends before it starts, and one that books a resource at an overlapping time more often than its capacity allows (once when it has none). 0.4.0: an appointment can name a contact record, whose name and email address are copied in; a confirmed appointment can be cancelled (Cancel, after a question). 0.3.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.3: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The booking form asks what the appointment is and who comes first, then the resource, the day and the time, and shows the free half-hour slots of that resource on that day: a free slot fills the start and the end, and a time that clashes with another booking is named before saving."
 home = "appointments_appointment"
+
+[module.dependencies]
+base = "^0.2"
 
 [[model]]
 name = "appointments_resource"
@@ -78,7 +81,7 @@ write_group = "appointments.user"
 
   [[model.ui.section]]
   label = "Appointment"
-  fields = ["title", "attendee_name", "attendee_email", "attendee_phone", "notes"]
+  fields = ["title", "party_id", "attendee_name", "attendee_email", "attendee_phone", "notes"]
 
   [[model.ui.section]]
   label = "Resource and time"
@@ -158,8 +161,17 @@ write_group = "appointments.user"
   aggregate = "none"
 
   [[model.field]]
+  name = "party_id"
+  description = "The contact record, when there is one; its name and email address are copied in when they are left empty"
+  class = "internal"
+  personal_data = true
+  kind = "ref"
+  to = "party"
+
+  [[model.field]]
   name = "attendee_name"
   description = "Name of the person attending"
+  fill_from = "party_id.name"
   class = "internal"
   personal_data = true
   required = true
@@ -167,6 +179,7 @@ write_group = "appointments.user"
   [[model.field]]
   name = "attendee_email"
   description = "Email address of the attendee"
+  fill_from = "party_id.email"
   pattern = "email"
   class = "internal"
   personal_data = true

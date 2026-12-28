@@ -185,3 +185,7 @@ message = "Skriv innehållet i mejlet"
 
 [labels.sv.model.email_marketing_campaign.rule.within_sent]
 message = "Inget antal kan vara högre än antalet skickade mejl"
+
+[labels.sv.model.email_marketing_contact.field.party_id]
+label = "Kontaktpost"
+description = "Kontaktposten, om det finns en; namn och e-postadress hämtas därifrån när de lämnas tomma"

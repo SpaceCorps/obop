@@ -30,3 +30,6 @@ label = "Mark as no-show"
 
 [labels.en.model.appointments_appointment.action.cancel_confirmed]
 label = "Cancel"
+
+[labels.en.model.appointments_appointment.field.party_id]
+label = "Contact"

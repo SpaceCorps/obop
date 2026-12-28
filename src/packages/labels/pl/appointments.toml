@@ -130,3 +130,7 @@ label = "Anuluj"
 description = "Anuluje potwierdzone spotkanie"
 confirm = "Anulować to spotkanie? Potem nie będzie można go zmienić."
 done = "Anulowano"
+
+[labels.pl.model.appointments_appointment.field.party_id]
+label = "Kontakt"
+description = "Karta kontaktu, jeśli istnieje; imię i nazwisko oraz adres e-mail są z niej kopiowane, gdy pozostaną puste"
