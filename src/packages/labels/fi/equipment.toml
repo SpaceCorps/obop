@@ -76,7 +76,7 @@ label = "Hinta"
 label = "Varastossa"
 
 [labels.fi.model.equipment_item.filter.assigned]
-label = "Osoitetut"
+label = "Osoitettu"
 
 [labels.fi.model.equipment_item.filter.in_repair]
 label = "Korjattavana"

@@ -76,7 +76,7 @@ label = "Pris"
 label = "I lager"
 
 [labels.sv.model.equipment_item.filter.assigned]
-label = "Tilldelade"
+label = "Tilldelad"
 
 [labels.sv.model.equipment_item.filter.in_repair]
 label = "På reparation"

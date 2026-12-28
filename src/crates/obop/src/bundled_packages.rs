@@ -1176,16 +1176,12 @@ fn every_bundled_package_and_builtin_module_is_translated_in_all_six_languages()
     );
 }
 
-/// Every refusal of an action can be translated (U068): each assertion of a built-in module, of
-/// a bundled package and of the equipment package has a key. The equipment package is not
-/// bundled, so the test above does not see it: it carries its own six translations of them.
+/// Every refusal of an action can be translated (U068): each assertion of a built-in module and
+/// of a bundled package has a key. That each key has its six texts is checked by the test above.
 #[test]
 fn every_refusal_of_an_action_can_be_translated() {
-    let equipment = Manifest::parse(include_str!("../../../packages/equipment.toml")).unwrap();
-    let equipment = equipment.to_module().unwrap();
     let mut modules = App::new().modules.clone();
     modules.extend(all_manifests().iter().map(|m| m.to_module().unwrap()));
-    modules.push(equipment.clone());
     let mut unkeyed = Vec::new();
     for model in modules.iter().flat_map(|m| &m.models) {
         for c in &model.commands {
@@ -1195,33 +1191,15 @@ fn every_refusal_of_an_action_can_be_translated() {
         }
     }
     assert!(unkeyed.is_empty(), "{unkeyed:#?}");
-    for model in &equipment.models {
-        for c in &model.commands {
-            for key in c.asserts.iter().filter_map(|a| a.key.as_deref()) {
-                let texts = equipment
-                    .translations
-                    .models
-                    .get(model.name)
-                    .and_then(|m| m.asserts.get(c.name))
-                    .and_then(|a| a.get(key));
-                for lang in LANGS {
-                    let found = texts.is_some_and(|t| t.contains_key(lang));
-                    assert!(found, "{lang}: {}.{}.assert.{key}", model.name, c.name);
-                }
-            }
-        }
-    }
 }
 
 /// A quick filter that picks one status is called as the status is, in every language (U095).
 #[test]
 fn a_filter_of_one_status_is_called_as_the_status() {
-    let equipment = Manifest::parse(include_str!("../../../packages/equipment.toml")).unwrap();
-    let mut modules: Vec<obop_registry::Module> = all_manifests()
+    let modules: Vec<obop_registry::Module> = all_manifests()
         .iter()
         .map(|m| m.to_module().unwrap())
         .collect();
-    modules.push(equipment.to_module().unwrap());
     for (model, value, word) in [
         ("equipment_item", "assigned", "Assigned"),
         ("fleet_vehicle", "maintenance", "Maintenance"),

@@ -76,7 +76,7 @@ label = "Prix"
 label = "En stock"
 
 [labels.fr.model.equipment_item.filter.assigned]
-label = "Attribués"
+label = "Attribué"
 
 [labels.fr.model.equipment_item.filter.in_repair]
 label = "En réparation"
