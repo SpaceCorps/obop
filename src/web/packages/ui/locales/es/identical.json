@@ -41,7 +41,7 @@
   "{quantity} × {price}",
   "{row}, {column}: {value}",
   "{title}. {values}.",
-  "08:00",
+  "hh:mm",
   "Host",
   "SMTP {host}:{port}",
   "STARTTLS",
