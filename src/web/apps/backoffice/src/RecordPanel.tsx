@@ -90,6 +90,8 @@ type Props = {
   siblings?: readonly string[];
   /** Open another record of the same model (the pager). */
   onOpen?: (id: string) => void;
+  /** Where the list's loaded page stands in the whole of it, and how to open a record by place. */
+  position?: { offset: number; total: number; openAt: (index: number) => void };
   /** Whether the record fills the page (`&full=1`), and how to switch. */
   full?: boolean;
   onFull?: (on: boolean) => void;
@@ -143,6 +145,7 @@ export function RecordPanel({
   startError,
   siblings,
   onOpen,
+  position,
   full = false,
   onFull,
   onDuplicate,
@@ -342,15 +345,23 @@ export function RecordPanel({
   }, [label]);
   const shownCrumbs = crumbs.length > 1 && crumbs[crumbs.length - 1]?.key === key ? crumbs : [];
 
-  // The pager: the neighbours in the list's order.
+  // The pager: the neighbours in the list's order, across the list's pages.
   const at = row && siblings ? siblings.indexOf(row.id) : -1;
+  const offset = position?.offset ?? 0;
+  const total = position?.total ?? siblings?.length ?? 0;
+  const openAt = (index: number) => {
+    const here = siblings?.[index - offset];
+    if (here) onOpen?.(here);
+    else position?.openAt(index);
+  };
+  const place = offset + at;
   const pager =
-    at >= 0 && siblings && siblings.length > 1 && onOpen
+    at >= 0 && total > 1 && onOpen
       ? {
-          index: at,
-          total: siblings.length,
-          prev: at > 0 ? () => onOpen(siblings[at - 1]!) : undefined,
-          next: at < siblings.length - 1 ? () => onOpen(siblings[at + 1]!) : undefined,
+          index: place,
+          total,
+          prev: place > 0 ? () => openAt(place - 1) : undefined,
+          next: place < total - 1 ? () => openAt(place + 1) : undefined,
         }
       : undefined;
   const pagerRef = useRef(pager);

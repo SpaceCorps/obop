@@ -451,6 +451,21 @@ export function ModelPage({
   const applyFavorite = (f: Favorite) =>
     put({ st: encodeState(f.state), view: available.includes(f.view) ? f.view : view, page: "" });
 
+  // The record's pager counts over the whole list (U206): past the loaded page it reads the one
+  // record at that place and opens it with its page of the list.
+  const openAt = async (index: number) => {
+    let id = filtered[index]?.id;
+    if (serverMode) {
+      const q: Record<string, unknown> = { offset: index, limit: 1 };
+      if (plan.filter.length) q.filter = plan.filter;
+      if (order.length) q.order = order;
+      const r = await search(d.token, model.name, q);
+      if ("error" in r) return d.notify(serverMessage(r.error), "error");
+      id = r.rows[0]?.id;
+    }
+    if (id) put({ id, page: String(Math.floor(index / pageSize) + 1) });
+  };
+
   /** Every record the search matches, fetched page by page up to the cap (D1). */
   const fetchAll: ViewProps["fetchAll"] = async (o) => {
     if (!serverMode) {
@@ -752,6 +767,7 @@ export function ModelPage({
           title={title}
           onClose={close}
           siblings={shown.map((r) => r.id)}
+          position={paging ? { offset, total, openAt: (i) => void openAt(i) } : undefined}
           onOpen={(id) => put({ id })}
           full={isFull(route)}
           onFull={(on) => put({ full: on ? "1" : "" }, true)}
