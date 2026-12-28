@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Badge as UiBadge, describeFor, fmt, getCurrency, inSentence, t } from "@obop/ui";
-import { call, getTime, type Command, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
+import { call, type Command, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
 import { ActionDialog } from "../ActionDialog.tsx";
 import { BlobThumb } from "../BlobFields.tsx";
 import { BulkDialog } from "../BulkDialog.tsx";
@@ -18,6 +18,7 @@ import { Cell } from "../fields.tsx";
 import { useData } from "../data.tsx";
 import { readPref, writePref } from "../favorites.ts";
 import {
+  companyDay,
   decimalText,
   download,
   formatDate,
@@ -29,7 +30,6 @@ import {
   personName,
   plainText,
 } from "../format.ts";
-import { dayInZone } from "../instants.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "../exportCsv.ts";
 import { actionTitle, fieldTitle, fieldTitleByName, modelTitle } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
@@ -209,7 +209,7 @@ export function ListView(p: ViewProps) {
     [d, model.name],
   );
   const currencyFor = (row: Row) => currencyOf(row, model, ctx);
-  const today = dayInZone(new Date().toISOString(), getTime().zone);
+  const today = companyDay();
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());

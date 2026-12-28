@@ -58,36 +58,51 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
-describe("the records inside a record", () => {
-  it("shows a date that has passed as overdue", async () => {
+/** The folder's page with its one document. */
+async function show() {
+  await act(async () => {
+    root.render(
+      <DataProvider
+        token="t"
+        modules={modules}
+        apps={[]}
+        notify={() => {}}
+        confirm={async () => true}
+        linkFor={() => null}
+      >
+        <LinesSection
+          model={folder}
+          fields={folder.fields}
+          row={{ id: "f1" }}
+          creating={false}
+          canEdit
+          busy={false}
+          save={async () => "f1"}
+        />
+      </DataProvider>,
+    );
+  });
+  for (let i = 0; i < 5; i++)
     await act(async () => {
-      root.render(
-        <DataProvider
-          token="t"
-          modules={modules}
-          apps={[]}
-          notify={() => {}}
-          confirm={async () => true}
-          linkFor={() => null}
-        >
-          <LinesSection
-            model={folder}
-            fields={folder.fields}
-            row={{ id: "f1" }}
-            creating={false}
-            canEdit
-            busy={false}
-            save={async () => "f1"}
-          />
-        </DataProvider>,
-      );
+      await new Promise((done) => setTimeout(done, 0));
     });
-    for (let i = 0; i < 5; i++)
-      await act(async () => {
-        await new Promise((done) => setTimeout(done, 0));
-      });
+}
+
+describe("the records inside a record", () => {
+  it("takes the device's day while the instance has no zone (D127)", async () => {
+    // UTC+14: the device is a day ahead of UTC, and the date that UTC still counts has passed.
+    vi.stubEnv("TZ", "Pacific/Kiritimati");
+    vi.useFakeTimers({ now: new Date("2020-12-01T11:00:00Z"), toFake: ["Date"] });
+    await show();
+    expect(container.querySelector(".lines-rec-meta .due.past")).not.toBeNull();
+  });
+
+  it("shows a date that has passed as overdue", async () => {
+    await show();
     expect(container.querySelector(".lines-rec-meta .due.past")).not.toBeNull();
   });
 });

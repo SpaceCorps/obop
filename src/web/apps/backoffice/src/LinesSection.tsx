@@ -27,7 +27,6 @@ import {
 import { fmt, getCurrency, inSentence, t } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
 import {
-  getTime,
   type ChildMeta,
   type FieldMeta,
   type ModelMeta,
@@ -39,7 +38,7 @@ import { useData } from "./data.tsx";
 import { fromEdit, toEdit, type Edit } from "./edit.ts";
 import { Cell, FieldFormProvider, FieldInput, notChosen, type FieldFormApi } from "./fields.tsx";
 import type { LinesSlotProps } from "./FormBody.tsx";
-import { isEmpty, optionLabel } from "./format.ts";
+import { companyDay, isEmpty, optionLabel } from "./format.ts";
 import { fieldTitle, modelTitle } from "./labels.ts";
 import { copiedLines } from "./linesCopy.ts";
 import { linesHeading } from "./plural.ts";
@@ -65,7 +64,6 @@ import {
   summedColumns,
   type LineShape,
 } from "./lines.ts";
-import { dayInZone } from "./instants.ts";
 import { PHONE_QUERY, useMedia } from "./media.ts";
 import {
   childrenOf,
@@ -1219,7 +1217,7 @@ function CompactList(p: {
   if (rows.length === 0) return null;
   const state = stateFieldOf(model);
   const date = model.fields.find((f) => f.kind === "date" || f.kind === "datetime");
-  const today = dayInZone(new Date().toISOString(), getTime().zone);
+  const today = companyDay();
   const lang = model.fields.find(
     (f) => f.kind === "select" && (f.name === "lang" || f.name === "language"),
   );
