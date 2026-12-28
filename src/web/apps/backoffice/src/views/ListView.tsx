@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from "react";
 import { Badge as UiBadge, describeFor, fmt, getCurrency, inSentence, t } from "@obop/ui";
-import { call, getTime, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
+import { call, type Command, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
+import { ActionDialog } from "../ActionDialog.tsx";
 import { BlobThumb } from "../BlobFields.tsx";
 import { BulkDialog } from "../BulkDialog.tsx";
 import { BULK_CAP, EXPORT_CAP, outcomeOf } from "../bulk.ts";
@@ -17,6 +18,7 @@ import { Cell } from "../fields.tsx";
 import { useData } from "../data.tsx";
 import { readPref, writePref } from "../favorites.ts";
 import {
+  companyDay,
   decimalText,
   download,
   formatDate,
@@ -25,11 +27,11 @@ import {
   isEmpty,
   isMasked,
   optionLabel,
+  personName,
   plainText,
 } from "../format.ts";
-import { dayInZone } from "../instants.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "../exportCsv.ts";
-import { fieldTitle, fieldTitleByName, modelTitle } from "../labels.ts";
+import { actionTitle, fieldTitle, fieldTitleByName, modelTitle } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { shownNumber } from "../inputs/display.ts";
 import {
@@ -37,6 +39,7 @@ import {
   currencyUntold,
   decidesCurrency,
   displayOf,
+  holdsLogin,
   listColumns,
   stateFieldOf,
   subtitleOf,
@@ -46,13 +49,24 @@ import {
   toneClassOf,
   type PresentCtx,
 } from "../presentation.ts";
-import { buildGroups, formatSumRows, sumByCurrency, type Group, type Sort } from "../query.ts";
+import {
+  buildGroups,
+  describeCond,
+  formatSumRows,
+  sumByCurrency,
+  type Group,
+  type Sort,
+} from "../query.ts";
 import { MoneySums } from "./MoneySums.tsx";
 import { DeleteDialog } from "../DeleteDialog.tsx";
 import { nounFor } from "../remove.ts";
 import { serverMessage } from "../serverMessage.ts";
-import { Pager, Popover, Icon } from "../ui.tsx";
-import { canMove, isGoverned } from "../workflow.ts";
+import { Button, Pager, Popover, Icon } from "../ui.tsx";
+import { canMove, isGoverned, questionOf } from "../workflow.ts";
+import { mainMoneyOf } from "./board.ts";
+import { bulkActions, runnableOn, type BulkAction } from "./bulkActions.ts";
+import { Due } from "./Due.tsx";
+import { ListSheet } from "./ListSheet.tsx";
 import { InlineEdit } from "./InlineEdit.tsx";
 import {
   cardMeta,
@@ -195,7 +209,7 @@ export function ListView(p: ViewProps) {
     [d, model.name],
   );
   const currencyFor = (row: Row) => currencyOf(row, model, ctx);
-  const today = dayInZone(new Date().toISOString(), getTime().zone);
+  const today = companyDay();
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -215,9 +229,19 @@ export function ListView(p: ViewProps) {
   // "Select all N matching" (D1): the selection is the whole search, not only this page.
   const [allMatching, setAllMatching] = useState(false);
   const [bulk, setBulk] = useState<
-    { kind: "delete" } | { kind: "set"; field: FieldMeta; value: string | boolean } | null
+    | { kind: "delete" }
+    | { kind: "set"; field: FieldMeta; value: string | boolean }
+    // An action (U109, U239): first its one question, then the run. `rows`: the ticked records
+    // it fits; without them it runs on every matching record it fits.
+    | { kind: "ask"; action: Command; danger: boolean; rows?: Row[] }
+    | { kind: "action"; action: Command; rows?: Row[]; values: Record<string, unknown> }
+    | null
   >(null);
-  const [exporting, setExporting] = useState<{ done: number; total: number } | null>(null);
+  const [exporting, setExporting] = useState<{
+    done: number;
+    total: number;
+    print: boolean;
+  } | null>(null);
   const cancelExport = useRef(false);
   const grid = useRef<HTMLTableSectionElement>(null);
   const pending = useRef<number | undefined>(undefined);
@@ -265,6 +289,8 @@ export function ListView(p: ViewProps) {
   const sums = cols.map((f) => listSummable(f, model));
   const firstSum = sums.indexOf(true);
   const phoneSum = roles.money && listSummable(roles.money, model) ? roles.money : undefined;
+  // The column whose total says how much of it was refunded or cancelled (U014).
+  const mainSum = phone ? phoneSum : mainMoneyOf(model, cols);
   const nCols = (phone ? 1 : cols.length) + 1;
 
   // The list's order: the person's sort, else the default order (marked, not chosen).
@@ -339,43 +365,98 @@ export function ListView(p: ViewProps) {
     if (f.kind === "datetime") return instantShort(v)?.text ?? instantText(v);
     if (f.kind === "money") return fmt.money(v, currencyFor(r));
     if (f.kind === "select") return optionLabel(String(v), f);
+    if (holdsLogin(f)) return personName(String(v));
     return readText(f, r);
   }
-  async function exportCsv() {
-    // Selected rows of this page, else everything the search matches, fetched page by page.
+  /**
+   * The records an export or a print takes, with the list's columns: the ticked rows of this
+   * page, else everything the search matches, fetched page by page. `null`: not this time.
+   */
+  async function gather(print: boolean) {
     let pick = allMatching ? [] : rows.filter((r) => live.has(r.id));
     if (allMatching || !pick.length) {
       cancelExport.current = false;
-      setExporting({ done: 0, total: p.total });
+      setExporting({ done: 0, total: p.total, print });
       const got = await p.fetchAll({
         cap: EXPORT_CAP,
         cancelled: () => cancelExport.current,
-        onProgress: (done, total) => setExporting({ done, total }),
+        onProgress: (done, total) => setExporting({ done, total, print }),
       });
       setExporting(null);
-      if ("error" in got) return d.notify(serverMessage(got.error), "error");
-      if (got.cancelled) return d.notify(t("Export cancelled"), "info");
+      if ("error" in got) {
+        d.notify(serverMessage(got.error), "error");
+        return null;
+      }
+      if (got.cancelled) {
+        d.notify(print ? t("Printing cancelled") : t("Export cancelled"), "info");
+        return null;
+      }
       pick = got.rows;
-      if (got.truncated)
+      if (got.truncated) {
+        const count = fmt.integer(pick.length);
+        const total = fmt.integer(got.total);
         d.notify(
-          t("Exported the first {count} of {total} records only", {
-            count: fmt.integer(pick.length),
-            total: fmt.integer(got.total),
-          }),
+          print
+            ? t("Printing the first {count} of {total} records only", { count, total })
+            : t("Exported the first {count} of {total} records only", { count, total }),
           "info",
         );
+      }
     }
     // Never only the columns the window has room for (or none, on a phone, which shows cards).
     const out = exportColumns(model, fields, custom);
     await loadCurrencySources(model, out, (m) => d.models.get(m)?.model, d.store);
+    return { rows: pick, cols: out };
+  }
+
+  async function exportCsv() {
+    const got = await gather(false);
+    if (!got) return;
     // Inside the phone host app no file was saved, and the app's notice has said so.
-    if (!download(`${model.name}.csv`, recordsCsv(model, out, pick, ctx))) return;
+    if (!download(`${model.name}.csv`, recordsCsv(model, got.cols, got.rows, ctx))) return;
     d.notify(
       t("{count, plural, one {Exported # record} other {Exported # records}}", {
-        count: pick.length,
+        count: got.rows.length,
       }),
     );
   }
+
+  // What is on the print sheet while the browser prints (U176).
+  const [printing, setPrinting] = useState<{ rows: Row[]; cols: FieldMeta[] } | null>(null);
+  async function printList() {
+    const got = await gather(true);
+    if (got) setPrinting(got);
+  }
+  useEffect(() => {
+    if (!printing) return;
+    const done = () => setPrinting(null);
+    window.addEventListener("afterprint", done);
+    window.print();
+    return () => window.removeEventListener("afterprint", done);
+  }, [printing]);
+  /** A value as it prints: as a card reads it, an amount in the currency of its own record. */
+  const printText = (f: FieldMeta, r: Row) => {
+    if (f.kind !== "money" || isEmpty(r[f.name]) || isMasked(r[f.name])) return shortText(f, r);
+    if (currencyUntold(r, model, ctx, f)) return "";
+    return fmt.money(r[f.name] as number, currencyOf(r, model, ctx, f) ?? getCurrency());
+  };
+  const printSheet = printing && (
+    <ListSheet
+      title={p.title}
+      search={state.facets.map((c) => describeCond(c, fields, d.lookup)).join(", ")}
+      heads={printing.cols.map((f) => ({ text: fieldTitle(f), num: isNum(f) }))}
+      rows={printing.rows.map((r) => ({
+        id: r.id,
+        cells: printing.cols.map((f, i) => ({
+          text:
+            i === 0 && firstColumnMode(model, printing.cols) === "title"
+              ? titleOf(model, r, ctx)
+              : printText(f, r),
+          num: isNum(f),
+        })),
+      }))}
+    />
+  );
   async function bulkSet(f: FieldMeta, value: string | boolean) {
     if (allMatching) return setBulk({ kind: "set", field: f, value });
     const ids = [...live];
@@ -495,9 +576,95 @@ export function ListView(p: ViewProps) {
     .filter((r) => live.has(r.id))
     .map((r) => ({ id: r.id, label: titleOf(model, r, ctx) }));
 
+  // The actions of the ticked records; with all matching selected, those of this page.
+  const offered = bulkActions(
+    model,
+    rows.filter((r) => allMatching || live.has(r.id)),
+  );
+  const actionButton = (a: BulkAction) =>
+    allMatching
+      ? actionTitle(a.action)
+      : t("{action} {count}", {
+          action: actionTitle(a.action),
+          count: fmt.integer(a.rows.length),
+        });
+  const askAction = (a: BulkAction) =>
+    setBulk({
+      kind: "ask",
+      action: a.action,
+      danger: a.danger,
+      ...(!allMatching && { rows: a.rows }),
+    });
+
+  const closeBulk = () => {
+    setBulk(null);
+    p.setDialog(null);
+  };
+  function actionQuestion(a: Command, ticked?: Row[]): string {
+    const own = questionOf(model, a);
+    const action = actionTitle(a);
+    const counted = ticked
+      ? t("{count, plural, one {{action} # record?} other {{action} # records?}}", {
+          action,
+          count: ticked.length,
+        })
+      : t("{action} on every record of this search that allows it?", { action });
+    return own ? `${counted} ${own}` : counted;
+  }
+  /** One record of an action's run; `rows` are collected for it, so it fits each. */
+  const runAction = async (row: Row, a: Command, values: Record<string, unknown>) =>
+    outcomeOf(
+      { id: row.id, label: titleOf(model, row, ctx) },
+      await call(d.token, a.id, { id: row.id, ...values }),
+    );
+
   // The dialog lives in the model page: a bulk delete can empty the list, which replaces this view
   // while the dialog still has its results to show.
-  const bulkDialog = bulk ? (
+  const bulkDialog = !bulk ? null : bulk.kind === "ask" ? (
+    <ActionDialog
+      action={bulk.action}
+      label={
+        bulk.rows
+          ? actionButton({ action: bulk.action, rows: bulk.rows, danger: bulk.danger })
+          : actionTitle(bulk.action)
+      }
+      needs={(bulk.action.ui?.needs ?? []).flatMap((n) => fields.find((f) => f.name === n) ?? [])}
+      question={actionQuestion(bulk.action, bulk.rows)}
+      danger={bulk.danger}
+      currency={getCurrency()}
+      onCancel={closeBulk}
+      onConfirm={(values) =>
+        setBulk({ kind: "action", action: bulk.action, rows: bulk.rows, values })
+      }
+    />
+  ) : bulk.kind === "action" ? (
+    <BulkDialog
+      confirmed
+      title={actionTitle(bulk.action)}
+      total={bulk.rows?.length ?? p.total}
+      question={() => actionQuestion(bulk.action, bulk.rows)}
+      confirmLabel={() => actionTitle(bulk.action)}
+      collect={async (o) => {
+        if (bulk.rows)
+          return { rows: bulk.rows, total: bulk.rows.length, truncated: false, cancelled: false };
+        const got = await p.fetchAll(o);
+        if ("error" in got) return got;
+        const fits = (r: Row) => runnableOn(model, r).some((a) => a.id === bulk.action.id);
+        return { ...got, rows: got.rows.filter(fits) };
+      }}
+      labelOf={(row) => titleOf(model, row, ctx)}
+      noun={(n) => nounFor(inSentence(p.title), n)}
+      apply={(row) => runAction(row, bulk.action, bulk.values)}
+      onClose={closeBulk}
+      onDone={(results) => {
+        // What was not done stays ticked: the refused, and those the action did not fit.
+        const done = new Set(results.filter((r) => r.status !== "failed").map((r) => r.id));
+        setAllMatching(false);
+        setSelected((s) => new Set([...s].filter((id) => !done.has(id))));
+        void d.changed(model.name);
+      }}
+    />
+  ) : (
     <BulkDialog
       title={
         bulk.kind === "delete"
@@ -505,12 +672,18 @@ export function ListView(p: ViewProps) {
           : t("Set {field} on the matching records", { field: fieldTitle(bulk.field) })
       }
       total={p.total}
+      deletes={
+        bulk.kind === "delete"
+          ? (n) =>
+              t(
+                "{count, plural, one {Delete # record that matches this search?} other {Delete # records that match this search?}}",
+                { count: n },
+              )
+          : undefined
+      }
       question={(n) =>
         bulk.kind === "delete"
-          ? t(
-              "{count, plural, one {Delete # record that matches this search? This cannot be undone.} other {Delete # records that match this search? This cannot be undone.}}",
-              { count: n },
-            )
+          ? null
           : t(
               "{count, plural, one {Set {field} to {value} on # record that matches this search?} other {Set {field} to {value} on # records that match this search?}}",
               {
@@ -544,16 +717,13 @@ export function ListView(p: ViewProps) {
               });
         return outcomeOf({ id: row.id, label }, r);
       }}
-      onClose={() => {
-        setBulk(null);
-        p.setDialog(null);
-      }}
+      onClose={closeBulk}
       onDone={() => {
         clearSelection();
         void d.changed(model.name);
       }}
     />
-  ) : null;
+  );
   const showDialog = p.setDialog;
   useEffect(() => {
     showDialog(bulkDialog);
@@ -683,6 +853,33 @@ export function ListView(p: ViewProps) {
               })}
         </span>
       )}
+      {offered.primary && (
+        <button className="btn small" onClick={() => askAction(offered.primary!)}>
+          {actionButton(offered.primary)}
+        </button>
+      )}
+      {offered.actions.some((a) => a !== offered.primary) && (
+        <Popover label={t("Actions")} ariaLabel={t("Run an action on the selected records")}>
+          {(close) => (
+            <div className="menu-list">
+              {offered.actions
+                .filter((a) => a !== offered.primary)
+                .map((a) => (
+                  <button
+                    key={a.action.id}
+                    className={a.danger ? "danger-text" : undefined}
+                    onClick={() => {
+                      close();
+                      askAction(a);
+                    }}
+                  >
+                    {actionButton(a)}
+                  </button>
+                ))}
+            </div>
+          )}
+        </Popover>
+      )}
       {p.canUpdate && settableFields.length > 0 && (
         <Popover label={t("Set…")} ariaLabel={t("Set a field on the selected records")}>
           {(close) => (
@@ -739,10 +936,15 @@ export function ListView(p: ViewProps) {
 
   const exportStatus = exporting && (
     <span className="hint" role="status" aria-live="polite">
-      {t("Exporting {done} of {total}…", {
-        done: fmt.integer(exporting.done),
-        total: fmt.integer(exporting.total),
-      })}{" "}
+      {exporting.print
+        ? t("Preparing to print {done} of {total}…", {
+            done: fmt.integer(exporting.done),
+            total: fmt.integer(exporting.total),
+          })
+        : t("Exporting {done} of {total}…", {
+            done: fmt.integer(exporting.done),
+            total: fmt.integer(exporting.total),
+          })}{" "}
       <button className="linkbtn" onClick={() => (cancelExport.current = true)}>
         {t("Cancel")}
       </button>
@@ -759,6 +961,12 @@ export function ListView(p: ViewProps) {
     >
       <Icon name="download" size={13} />
       {!phone && <> {t("Export CSV")}</>}
+    </button>
+  );
+
+  const printButton = (
+    <button className="btn small" onClick={() => void printList()} disabled={!!exporting}>
+      <Icon name="printer" size={13} /> {t("Print")}
     </button>
   );
 
@@ -893,6 +1101,17 @@ export function ListView(p: ViewProps) {
     </td>
   );
 
+  const pager = p.pager && (
+    <Pager
+      offset={p.pager.offset}
+      limit={p.pager.limit}
+      total={p.total}
+      busy={p.pager.busy}
+      onOffset={p.pager.setOffset}
+      onSize={p.pager.setLimit}
+    />
+  );
+
   return (
     <div className={`listview${phone ? " phone" : ""}`}>
       <div className="listbar">
@@ -937,6 +1156,8 @@ export function ListView(p: ViewProps) {
         )}
         {/* On a phone the page's ⋯ menu exports (ControlPanel onExport). */}
         {!hasSelection && !phone && exportButton}
+        {!hasSelection && !phone && printButton}
+        {printSheet}
         {!phone && columnsMenu}
       </div>
       <div className="tablewrap" ref={root}>
@@ -1174,6 +1395,12 @@ export function ListView(p: ViewProps) {
                   {phone && phoneSum && (
                     <span className="foot-sum amount">
                       <Sum field={phoneSum} rows={rows} currencyFor={currencyFor} />
+                      <TakenBack
+                        model={model}
+                        field={phoneSum}
+                        rows={rows}
+                        currencyFor={currencyFor}
+                      />
                     </span>
                   )}
                 </td>
@@ -1188,6 +1415,14 @@ export function ListView(p: ViewProps) {
                         data-f={f.name}
                       >
                         {on ? <Sum field={f} rows={rows} currencyFor={currencyFor} /> : ""}
+                        {on && f.name === mainSum?.name && (
+                          <TakenBack
+                            model={model}
+                            field={f}
+                            rows={rows}
+                            currencyFor={currencyFor}
+                          />
+                        )}
                       </td>
                     );
                   })}
@@ -1196,15 +1431,20 @@ export function ListView(p: ViewProps) {
           )}
         </table>
       </div>
-      {p.pager && (
-        <Pager
-          offset={p.pager.offset}
-          limit={p.pager.limit}
-          total={p.total}
-          busy={p.pager.busy}
-          onOffset={p.pager.setOffset}
-          onSize={p.pager.setLimit}
-        />
+      {phone && p.canCreate ? (
+        // On a phone New is in the bar at the bottom, not floating on the amounts (U120).
+        <div className="list-foot">
+          {pager}
+          <Button
+            variant="primary"
+            icon="plus"
+            className="list-new"
+            aria-label={t("New")}
+            onClick={() => p.newWith({})}
+          />
+        </div>
+      ) : (
+        pager
       )}
       {deleting && (
         <DeleteDialog
@@ -1276,6 +1516,39 @@ function Sum(p: { field: FieldMeta; rows: Row[]; currencyFor: (row: Row) => stri
   return <MoneySums parts={parts} />;
 }
 
+/** States whose amounts stand in a total although the money went back or never moved. */
+const TAKEN_BACK = new Set([
+  "cancelled",
+  "canceled",
+  "refunded",
+  "reversed",
+  "refused",
+  "rejected",
+]);
+
+/** Under the main total, "of which refunded €99.80" for each such state among the rows (U014). */
+function TakenBack(p: {
+  model: ModelMeta;
+  field: FieldMeta;
+  rows: Row[];
+  currencyFor: (row: Row) => string | undefined;
+}) {
+  const status = stateFieldOf(p.model);
+  if (!status || p.field.kind !== "money") return null;
+  return (status.options ?? [])
+    .filter((s) => TAKEN_BACK.has(s))
+    .map((s) => {
+      const rows = p.rows.filter((r) => r[status.name] === s && Number(r[p.field.name]));
+      if (!rows.length) return null;
+      return (
+        <span key={s} className="foot-part hint">
+          {t("of which {state}", { state: inSentence(optionLabel(s, status)) })}{" "}
+          <Sum field={p.field} rows={rows} currencyFor={p.currencyFor} />
+        </span>
+      );
+    });
+}
+
 /** A ref in a list cell: its label as text, with an arrow that follows it on hover. */
 function RefText({ field, id }: { field: FieldMeta; id: string }) {
   const d = useData();
@@ -1301,17 +1574,6 @@ function RefText({ field, id }: { field: FieldMeta; id: string }) {
         <Icon name="external" size={12} />
       </span>
     </a>
-  );
-}
-
-/** A date that is a deadline: red when past, amber when close (`ui.warn_before_days`). */
-function Due({ level, children }: { level: "past" | "soon" | null; children: ReactNode }) {
-  if (!level) return <>{children}</>;
-  return (
-    <span className={`due ${level}`}>
-      {children}
-      <span className="sr-only"> ({level === "past" ? t("overdue") : t("due soon")})</span>
-    </span>
   );
 }
 

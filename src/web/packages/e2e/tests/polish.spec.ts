@@ -96,9 +96,8 @@ test.describe("select all matching", () => {
       .getByRole("toolbar", { name: "Bulk actions" })
       .getByRole("button", { name: "Delete" })
       .click();
-    await expect(dialog).toContainText(
-      "Delete 130 records that match this search? This cannot be undone.",
-    );
+    await expect(dialog).toContainText("Delete 130 records that match this search?");
+    await expect(dialog).toContainText("This cannot be undone.");
     await dialog.getByRole("button", { name: "Delete 130 records" }).click();
     await expect(dialog.getByTestId("bulk-summary")).toContainText("130 done");
     await dialog.getByRole("button", { name: "Close", exact: true }).last().click();

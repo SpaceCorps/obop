@@ -24,17 +24,25 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { fmt, getCurrency, t } from "@obop/ui";
+import { fmt, getCurrency, inSentence, t } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
-import type { ChildMeta, FieldMeta, ModelMeta, Row, ServerOrder } from "./api.ts";
+import {
+  type ChildMeta,
+  type FieldMeta,
+  type ModelMeta,
+  type Row,
+  type ServerOrder,
+} from "./api.ts";
 import { BlobThumb } from "./BlobFields.tsx";
 import { useData } from "./data.tsx";
 import { fromEdit, toEdit, type Edit } from "./edit.ts";
 import { Cell, FieldFormProvider, FieldInput, notChosen, type FieldFormApi } from "./fields.tsx";
 import type { LinesSlotProps } from "./FormBody.tsx";
-import { isEmpty, optionLabel } from "./format.ts";
+import { companyDay, isEmpty, optionLabel } from "./format.ts";
 import { fieldTitle, modelTitle } from "./labels.ts";
+import { copiedLines } from "./linesCopy.ts";
 import { linesHeading } from "./plural.ts";
+import { lockOf } from "./recordLayout.ts";
 import {
   ACTIONS_WIDTH,
   POSITION,
@@ -71,6 +79,8 @@ import { encodeState } from "./query.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { Badge, Button, Dialog, Icon, IconButton } from "./ui.tsx";
 import { useServerRows } from "./useServer.ts";
+import { Due } from "./views/Due.tsx";
+import { dueLevel } from "./views/listLayout.ts";
 import "./lines.css";
 
 /** How many lines the table loads; past it, "Open all" leads to the list. */
@@ -186,6 +196,14 @@ function ChildSection(props: SectionProps) {
   // The rows of this parent, from the server (asked again after every write, as every page is).
   const limit = shape === "list" || shape === "translations" ? LIST_LIMIT : TABLE_LIMIT;
   const srv = useChildRows(model.name, via, parentId, limit, lineOrder(model));
+  // A copy of a document says which lines come with it (U195); they are made when it is saved.
+  const copyFrom =
+    !slot.row &&
+    slot.copyOf &&
+    copiedLines(parent, index).some((x) => x.child.name === model.name && x.via === via)
+      ? slot.copyOf
+      : undefined;
+  const copied = useChildRows(model.name, via, copyFrom?.id ?? "", 1, lineOrder(model));
   const denied = new Set(srv.denied.map((x) => (x.includes(".") ? x.split(".")[1]! : x)));
   const fields = model.fields.filter((f) => !denied.has(f.name));
 
@@ -687,11 +705,13 @@ function ChildSection(props: SectionProps) {
       )}
     </header>
   );
-  const lockNote = lock.frozen && (
+  // The record's banner says why it is frozen: the lines do not say the same sentence again.
+  const banner = lockOf(parent, slot.row)?.message;
+  const lockNote = lock.frozen && !(lock.message && lock.message === banner) && (
     <p className="hint lines-locknote">
       {lock.message ??
         t("These lines cannot be changed in this state of the {model}.", {
-          model: modelTitle(parent, d.models.get(parent.name)?.module.id ?? "").toLowerCase(),
+          model: inSentence(modelTitle(parent, d.models.get(parent.name)?.module.id ?? "")),
         })}
     </p>
   );
@@ -1045,9 +1065,14 @@ function ChildSection(props: SectionProps) {
           )}
       {empty && (
         <p className="lines-empty">
-          {creatingParent && canAdd
-            ? t("Add the first line; the record is saved with it.")
-            : t("No lines yet")}
+          {copyFrom && copied.total > 0
+            ? t(
+                "{count, plural, one {# line is copied from {name} when you save.} other {# lines are copied from {name} when you save.}}",
+                { count: copied.total, name: copyFrom.label },
+              )
+            : creatingParent && canAdd
+              ? t("Add the first line; the record is saved with it.")
+              : t("No lines yet")}
         </p>
       )}
       {!cards &&
@@ -1192,6 +1217,7 @@ function CompactList(p: {
   if (rows.length === 0) return null;
   const state = stateFieldOf(model);
   const date = model.fields.find((f) => f.kind === "date" || f.kind === "datetime");
+  const today = companyDay();
   const lang = model.fields.find(
     (f) => f.kind === "select" && (f.name === "lang" || f.name === "language"),
   );
@@ -1247,7 +1273,9 @@ function CompactList(p: {
                   ))}
                   {date && !isEmpty(r[date.name]) && (
                     <span>
-                      <Cell field={date} value={r[date.name]} link={false} />
+                      <Due level={dueLevel(model, date, r, today)}>
+                        <Cell field={date} value={r[date.name]} link={false} />
+                      </Due>
                     </span>
                   )}
                 </span>

@@ -8,15 +8,18 @@ import {
   Input,
   Menu,
   Notice,
+  Select,
   Table,
   t,
   twoFactorMessage,
   tx,
+  useI18n,
   useWorded,
 } from "@obop/ui";
 import { AccessPicker, useAccess, useAccessData, type AccessData } from "./AccessPicker.tsx";
 import { levelWord } from "./accessText.ts";
 import { summarise, type Access } from "./access.ts";
+import { USERNAME, suggestName } from "./accountNames.ts";
 import { AppIcon, type App } from "./Chrome.tsx";
 import { MIN_PASSWORD, account, reason, type Failure, type Notify } from "./SecurityAccount.tsx";
 import { readGoogle, type GoogleState } from "./GoogleAdmin.tsx";
@@ -107,28 +110,72 @@ function NewPersonDialog({
   token,
   data,
   apps,
+  taken,
   onClose,
   onDone,
   failed,
+  notify,
+  people,
 }: {
   token: string;
   data: AccessData;
   apps: App[];
+  notify: Notify;
+  /** The people there are, to start from one's access. */
+  people: Person[];
+  /** The usernames there are, in lower case. */
+  taken: string[];
   onClose: () => void;
   onDone: () => void;
   failed: (r: Failure) => string;
 }) {
   const [name, setName] = useState("");
+  // Why the username will not do, said at its field (U034), and one that would.
+  const [nameError, setNameError] = useWorded();
+  const [suggestion, setSuggestion] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const { lang } = useI18n();
   const [password, setPassword] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  // Whose access the picked groups were copied from, until a choice changes them (U035).
+  const [sameAs, setSameAs] = useState("");
   const access = useAccess(data, apps, picked);
+  /** Start from what another person can use; the administrator's switch is left to be chosen. */
+  const copyFrom = (from: string) => {
+    setSameAs(from);
+    const theirs = people.find((p) => p.name === from)?.groups ?? [];
+    setPicked(theirs.filter((g) => g !== ADMIN && data.known.includes(g)));
+  };
   const [busy, setBusy] = useState(false);
   // Kept as how to word it, so a switch of the language words it again (D9).
   const [error, setError] = useWorded();
   const [temp, setTemp] = useState<string | null>(null);
+  const shownPassword = useRef<HTMLElement>(null);
   const tooShort = password !== "" && [...password].length < MIN_PASSWORD;
+  const rename = (next: string) => {
+    setName(next);
+    setNameError(null);
+    setSuggestion("");
+  };
+
+  /** Whether the username will do; when not, its field says why and takes the focus. */
+  function checkName(): boolean {
+    const typed = name.trim();
+    const fits = USERNAME.test(typed);
+    if (fits && !taken.includes(typed.toLowerCase())) return true;
+    setNameError(() =>
+      fits
+        ? t("There is already a person with this username.")
+        : t("The username may only use letters, digits and . _ - @"),
+    );
+    const better = fits ? "" : suggestName(typed, lang, ".");
+    setSuggestion(taken.includes(better) ? "" : better);
+    nameInput.current?.focus();
+    return false;
+  }
 
   async function submit() {
+    if (!checkName()) return;
     setBusy(true);
     setError(null);
     const r = await account<{ user: string; temporary_password?: string }>(
@@ -144,9 +191,31 @@ function NewPersonDialog({
     else onClose();
   }
 
+  /** Copy the password and say so; when the browser refuses, select it for the person. */
+  async function copy(secret: string) {
+    try {
+      await navigator.clipboard.writeText(secret);
+      notify(t("Copied"));
+    } catch {
+      if (shownPassword.current) getSelection()?.selectAllChildren(shownPassword.current);
+    }
+  }
+
   if (temp)
     return (
-      <Dialog title={t("Temporary password")} size="sm" onClose={onClose}>
+      <Dialog
+        title={t("Temporary password")}
+        size="sm"
+        onClose={onClose}
+        footer={
+          <>
+            <Button onClick={() => void copy(temp)}>{t("Copy")}</Button>
+            <Button variant="primary" onClick={onClose}>
+              {t("Done")}
+            </Button>
+          </>
+        }
+      >
         <div className="stack">
           <Notice tone="warning" title={t("Shown once")}>
             {t(
@@ -154,19 +223,9 @@ function NewPersonDialog({
               { user: name.trim().toLowerCase() },
             )}
           </Notice>
-          <code className="temp-password" data-testid="temp-password">
+          <code className="temp-password" data-testid="temp-password" ref={shownPassword}>
             {temp}
           </code>
-          <div className="actionrow">
-            <Button
-              onClick={() => void navigator.clipboard?.writeText(temp).catch(() => undefined)}
-            >
-              {t("Copy")}
-            </Button>
-            <Button variant="primary" onClick={onClose}>
-              {t("Done")}
-            </Button>
-          </div>
         </div>
       </Dialog>
     );
@@ -174,7 +233,7 @@ function NewPersonDialog({
   return (
     <Dialog
       title={t("New person")}
-      size="md"
+      size="lg"
       onClose={onClose}
       footer={
         <>
@@ -200,13 +259,31 @@ function NewPersonDialog({
         }}
       >
         <Input
+          ref={nameInput}
           label={t("Username")}
           hint={t("Letters, digits and . _ - @")}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => rename(e.target.value)}
+          error={nameError ?? undefined}
+          maxLength={64}
           autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
           required
         />
+        {suggestion && (
+          <div className="actionrow">
+            <Button
+              size="sm"
+              onClick={() => {
+                rename(suggestion);
+                nameInput.current?.focus();
+              }}
+            >
+              {t("Use “{name}”", { name: suggestion })}
+            </Button>
+          </div>
+        )}
         <Input
           label={t("Password (optional)")}
           hint={t(
@@ -218,10 +295,30 @@ function NewPersonDialog({
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
+        {people.length > 0 && (
+          <Select
+            label={t("Same access as")}
+            hint={t("Copies what they can use, not administrator access. You can still change it.")}
+            value={sameAs}
+            onChange={(e) => copyFrom(e.target.value)}
+          >
+            <option value="">{t("Choose a person")}</option>
+            {people
+              .filter((p) => !p.disabled && !p.offboarded)
+              .map((p) => (
+                <option key={p.name} value={p.name}>
+                  {p.name}
+                </option>
+              ))}
+          </Select>
+        )}
         <AccessPicker
           access={access}
           value={picked}
-          onChange={setPicked}
+          onChange={(next) => {
+            setSameAs("");
+            setPicked(next);
+          }}
           apps={apps}
           loadFailed={data.failed}
           loading={data.loading}
@@ -275,7 +372,7 @@ function AccessDialog({
   return (
     <Dialog
       title={t("Access of {user}", { user: person.name })}
-      size="md"
+      size="lg"
       onClose={onClose}
       footer={
         <>
@@ -386,6 +483,8 @@ export function PeopleSection({
   const [google, setGoogle] = useState<GoogleState>({ kind: "loading" });
   const [googleFor, setGoogleFor] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
+  // Narrows the table by username (U037).
+  const [query, setQuery] = useState("");
   const [resetting, setResetting] = useState<string | null>(null);
   const [temp, setTemp] = useState("");
   const [busy, setBusy] = useState(false);
@@ -485,6 +584,8 @@ export function PeopleSection({
   // The same for Google.
   const googleShown = google.kind === "set" || (people ?? []).some((p) => p.google_state);
   const googlePerson = people?.find((p) => p.name === googleFor) ?? null;
+  const needle = query.trim().toLowerCase();
+  const listed = (people ?? []).filter((p) => p.name.toLowerCase().includes(needle));
   const googleWords = (p: Person) =>
     p.google_state === "connected"
       ? (p.google_email ?? "")
@@ -503,6 +604,20 @@ export function PeopleSection({
           {t("New person")}
         </Button>
       </div>
+      {people !== null && (
+        <Input
+          label={t("Search by username")}
+          type="search"
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      {people !== null && listed.length === 0 && needle !== "" && (
+        <p className="hint" role="status">
+          {t("Nobody matches “{q}”.", { q: query.trim() })}
+        </p>
+      )}
       {people !== null && (
         <Table
           caption={t("People")}
@@ -531,7 +646,7 @@ export function PeopleSection({
             </tr>
           </thead>
           <tbody>
-            {people.map((p) => (
+            {listed.map((p) => (
               <tr key={p.name} data-person={p.name}>
                 <td>{p.name}</td>
                 <td
@@ -724,8 +839,11 @@ export function PeopleSection({
       {creating && (
         <NewPersonDialog
           token={token}
+          notify={notify}
           data={data}
           apps={apps}
+          taken={(people ?? []).map((p) => p.name.toLowerCase())}
+          people={people ?? []}
           failed={failed}
           onClose={() => setCreating(false)}
           onDone={() => {

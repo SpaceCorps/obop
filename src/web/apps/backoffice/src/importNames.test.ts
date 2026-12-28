@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row } from "./api.ts";
 import fixtures from "./csvRead.fixtures.json";
 import { recordLabelOf, type ModelInfo } from "./data.tsx";
@@ -15,6 +16,8 @@ import {
   targetOf,
   titleReads,
   fromExport,
+  mapColumns,
+  matchColumns,
   type Look,
   type Target,
 } from "./importNames.ts";
@@ -400,6 +403,87 @@ describe("importNames", () => {
     expect(overLimit("x".repeat(1_048_576))).toBe(false);
     expect(overLimit("x".repeat(1_048_577))).toBe(true);
     expect(overLimit("å".repeat(524_289))).toBe(true);
+  });
+});
+
+describe("an exported list, read back (U107, U171)", () => {
+  const deal = model("lead", [
+    field("number", { sequence: true }),
+    field("title", { required: true }),
+    ref("party_id", "party"),
+    field("stage", { kind: "select", options: ["new", "won"] }),
+    field("state", { kind: "select", options: ["draft", "sent"], governed: true }),
+    field("vip", { kind: "bool" }),
+    field("expected_revenue_minor", { kind: "money" }),
+    field("close_on", { kind: "date" }),
+    field("total_minor", { kind: "money", computed: true }),
+  ]);
+  const map = (text: string, chosen: Record<number, string> = {}) => {
+    const sheet = readSheet(text, true)!;
+    return mapColumns(text, sheet, deal, matchColumns(sheet, deal, chosen), "EUR");
+  };
+
+  beforeEach(async () => {
+    provideCatalogue("en", {});
+    await setLanguage("en", false);
+  });
+
+  it("reads titles as field names, and written values as the server takes them", () => {
+    const file =
+      "\uFEFFNumber,Title,Party,Stage,State,Vip,Expected revenue,Currency,Close on,Total\r\n" +
+      "L-1,A,Acme Example,Won,Sent,Yes,499.00,EUR,2026-12-01,1.00\r\n" +
+      "L-2,B,,New,Draft,No,500,JPY,,\r\n";
+    expect(map(file)).toBe(
+      "\uFEFFtitle,party_id,stage,vip,expected_revenue_minor,close_on\r\n" +
+        "A,Acme Example,won,true,49900,2026-12-01\r\n" +
+        "B,,new,false,500,\r\n",
+    );
+  });
+
+  it("leaves a file headed by field names as it is", () => {
+    const text = "title,expected_revenue_minor\nA,499\n";
+    expect(Object.is(map(text), text)).toBe(true);
+  });
+
+  it("leaves out a column it does not know until a field is chosen for it", () => {
+    const file = 'Deal name;Title;Amount\r\nx;A;"12,50"\r\n';
+    expect(map(file)).toBe("title\r\nA\r\n");
+    expect(map(file, { 2: "expected_revenue_minor" })).toBe(
+      "title;expected_revenue_minor\r\nA;1250\r\n",
+    );
+    expect(map(file, { 2: "" })).toBe("title\r\nA\r\n");
+  });
+
+  it("drops a column with no heading and nothing in it, as a trailing comma leaves", () => {
+    const sheet = readSheet("Title,,constructor\r\nA,,x\r\n", true)!;
+    expect(matchColumns(sheet, deal, {}).map((c) => c.as)).toEqual(["title", "blank", "unknown"]);
+    expect(map("Title,,\r\nA,,\r\n")).toBe("title\r\nA\r\n");
+  });
+
+  it("keeps every row when one column is left to send", () => {
+    // The server then splits at commas, and skips a line with nothing on it.
+    expect(map('Title;Extra\r\n;x\r\n"";y\r\nSmith, Jane;z\r\n')).toBe(
+      'title\r\n \r\n \r\n"Smith, Jane"\r\n',
+    );
+    const back = readSheet(map("Title,Extra\nA,1\n,2\n"))!;
+    expect(back.records.map((r) => r.cells[0]!.value)).toEqual(["A", " "]);
+  });
+
+  it("reads an export with two Currency columns, as one of its own amounts writes them", () => {
+    const own = model("lead", [field("currency"), field("price_minor", { kind: "money" })]);
+    const text = "Currency,Price,Currency\nSEK,12.50,SEK\n";
+    const sheet = readSheet(text, true)!;
+    const columns = matchColumns(sheet, own, {});
+    expect(columns.map((c) => c.as)).toEqual(["title", "title", "currency"]);
+    expect(mapColumns(text, sheet, own, columns, "EUR")).toBe("currency,price_minor\nSEK,1250\n");
+  });
+
+  it("knows the titles of another language and the English ones", async () => {
+    provideCatalogue("de", { "field\u0004Title": "Titel", Yes: "Ja", No: "Nein" });
+    await setLanguage("de", false);
+    expect(map('Titel,Vip,Expected revenue\nA,Ja,"1,5"\n')).toBe(
+      "title,vip,expected_revenue_minor\nA,true,150\n",
+    );
   });
 });
 

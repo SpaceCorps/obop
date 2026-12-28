@@ -15,7 +15,7 @@ type Kind = "all" | "ui" | "app";
 
 const label = (n: string) =>
   n
-    .split("-")
+    .split(/[-_]/)
     .map((w, i) => (i === 0 ? w[0]!.toUpperCase() + w.slice(1) : w))
     .join(" ");
 

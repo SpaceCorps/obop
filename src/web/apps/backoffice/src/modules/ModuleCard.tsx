@@ -1,5 +1,7 @@
 import { Button, Icon, t } from "@obop/ui";
-import { AppIcon } from "../Chrome.tsx";
+import { AppIcon, appHref } from "../Chrome.tsx";
+import { useDataIfAny } from "../data.tsx";
+import { onLauncher } from "../nav.ts";
 import { appColor } from "../theme.ts";
 import { CoreBadge, LicenseBadge, MaturityBadge, SourceBadge } from "./badges.tsx";
 import { dependencyLine, installState, keyOf } from "./status.ts";
@@ -15,6 +17,16 @@ export type CardActions = {
   onUpdateAll: () => void;
 };
 
+/** A link into the module's app, when it has one on the launcher (U044). */
+function OpenApp({ row }: { row: Row }) {
+  const app = useDataIfAny()?.apps.find((a) => a.id === keyOf(row) && onLauncher(a));
+  return app ? (
+    <a className="btn small" href={appHref(app)}>
+      {t("Open")}
+    </a>
+  ) : null;
+}
+
 /** The buttons of a module, shared by the card and the detail panel. */
 export function ModuleButtons({
   row,
@@ -27,9 +39,16 @@ export function ModuleButtons({
   actions: CardActions;
 }) {
   if (kind === "installed") {
-    if (row.source === "builtin") return <span className="hint">{t("Part of the core")}</span>;
+    if (row.source === "builtin")
+      return (
+        <>
+          <OpenApp row={row} />
+          <span className="hint">{t("Part of the core")}</span>
+        </>
+      );
     return (
       <>
+        <OpenApp row={row} />
         {row.update_available && (
           <Button
             variant={row.update_compatible === false ? "secondary" : "primary"}
@@ -53,9 +72,12 @@ export function ModuleButtons({
   const state = installState(row);
   if (state === "installed")
     return (
-      <Button size="sm" icon="check" disabled>
-        {t("Installed")}
-      </Button>
+      <>
+        <OpenApp row={row} />
+        <Button size="sm" icon="check" disabled>
+          {t("Installed")}
+        </Button>
+      </>
     );
   if (state === "update")
     return (

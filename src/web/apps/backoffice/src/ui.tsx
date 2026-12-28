@@ -48,8 +48,12 @@ export function toneClass(f: FieldMeta | undefined, value: string): string {
 }
 
 export function Badge({ field, value }: { field?: FieldMeta; value: string }) {
+  const text = optionLabel(value, field);
+  // A narrow cell ends the words in dots (list.css); the title keeps them all (U073).
   return (
-    <UiBadge tone={toneClass(field, value) as `t-${string}`}>{optionLabel(value, field)}</UiBadge>
+    <UiBadge tone={toneClass(field, value) as `t-${string}`} title={text}>
+      <span className="badge-text">{text}</span>
+    </UiBadge>
   );
 }
 
@@ -58,6 +62,8 @@ export type ConfirmRequest = {
   /** The buttons; left out, they say Discard and Keep editing, worded when drawn (D8). */
   confirmLabel?: string;
   cancelLabel?: string;
+  /** A way to keep the changes and go on (U106): its button, the primary one. */
+  save?: { label: string; run: () => void };
   resolve: (ok: boolean) => void;
 };
 
@@ -66,19 +72,24 @@ export function ConfirmDialog({ req }: { req: ConfirmRequest }) {
     <Dialog
       role="alertdialog"
       size="sm"
-      title={t("Confirm")}
+      title={req.save ? t("Save your changes?") : t("Confirm")}
       bare
       className="confirm"
       describedBy="confirm-msg"
       onClose={() => req.resolve(false)}
       footer={
         <>
-          <Button data-autofocus onClick={() => req.resolve(false)}>
+          <Button data-autofocus={!req.save || undefined} onClick={() => req.resolve(false)}>
             {req.cancelLabel ?? t("Keep editing")}
           </Button>
           <Button variant="danger" onClick={() => req.resolve(true)}>
             {req.confirmLabel ?? t("Discard")}
           </Button>
+          {req.save && (
+            <Button variant="primary" data-autofocus onClick={req.save.run}>
+              {req.save.label}
+            </Button>
+          )}
         </>
       }
     >

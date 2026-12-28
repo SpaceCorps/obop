@@ -7,7 +7,7 @@ import { expect, test, type Api } from "../support/fixtures.ts";
 // (LinesSection.tsx). When it closes, the picker's list stays closed until the person asks for it.
 
 const panelOf = (page: Page, sheet = false) =>
-  page.getByRole(sheet ? "dialog" : "complementary", { name: "Quotation / Order record" });
+  page.getByRole(sheet ? "dialog" : "complementary", { name: "Quotation record" });
 const linesOf = (panel: Locator) => panel.getByRole("region", { name: "Order lines" });
 const openLists = (page: Page) => page.locator('[role="combobox"][aria-expanded="true"]');
 

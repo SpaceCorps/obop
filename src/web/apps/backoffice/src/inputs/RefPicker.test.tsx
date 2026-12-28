@@ -497,3 +497,33 @@ describe("a picker the form focuses on opening", () => {
     expect(options().length).toBeGreaterThan(0);
   });
 });
+
+describe("a list with no record at all (U164)", () => {
+  it("says so before anything is typed, rather than 'No match'", async () => {
+    rows.product = [];
+    await show();
+    await focus();
+    expect(container.querySelector(".rp-empty")?.textContent).toBe("No products yet");
+  });
+});
+
+describe("a list longer than the picker shows (U132)", () => {
+  it("is in the order of the names and says how many more there are", async () => {
+    rows.product = Array.from({ length: 60 }, (_, i) => ({
+      id: `p${i + 1}`,
+      name: `Item ${String(60 - i).padStart(2, "0")}`,
+    }));
+    await show("p1");
+    await focus();
+    await press("ArrowDown");
+    const names = options()
+      .map((o) => o.textContent ?? "")
+      .filter((n) => n.includes("Item"));
+    expect(names[0]).toContain("Item 01");
+    // The record chosen now stays in the list, though its name sorts last.
+    expect(names.some((n) => n.includes("Item 60"))).toBe(true);
+    expect(container.querySelector(".rp-pop")?.textContent).toContain(
+      "50 of 60. Type to find the others.",
+    );
+  });
+});

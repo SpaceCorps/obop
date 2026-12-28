@@ -35,13 +35,13 @@ function Unit({ unit, children }: { unit: string; children: ReactNode }) {
  * every list, My day and the week plan write it, whatever the browser's language (S5). Takes 14:30,
  * 14.30, 1430 or 14.
  */
-export function TimeInput({ value, onChange, readOnly, common }: BaseInputProps) {
+export function TimeInput({ field, value, onChange, readOnly, common }: BaseInputProps) {
   const box = useTypedText(
     value,
     (v) => (isInt(v) ? clockText(v) : v),
     (v) => (isInt(v) ? clockText(v) : v),
     (typed) => {
-      const m = parseClock(typed);
+      const m = parseClock(typed, field.max === undefined ? undefined : Number(field.max));
       return m === null ? typed : String(m);
     },
     onChange,
@@ -52,8 +52,8 @@ export function TimeInput({ value, onChange, readOnly, common }: BaseInputProps)
       type="text"
       inputMode="decimal"
       autoComplete="off"
-      className="num timein"
-      placeholder={readOnly ? "" : t("08:00")}
+      className="timein"
+      placeholder={readOnly ? "" : t("hh:mm")}
       title={t("Type 14:30, 1430 or 14")}
       value={box.text}
       readOnly={readOnly}
@@ -90,7 +90,7 @@ export function DurationInput({ value, onChange, readOnly, common, compact }: Ba
           type="text"
           inputMode="text"
           className="num"
-          placeholder={readOnly ? "" : t("1:30")}
+          placeholder={readOnly ? "" : compact ? t("1:30") : t("e.g. 4 h or 1 h 30")}
           title={t("Type 1:30, 1.5h or 90 (minutes)")}
           value={box.text}
           readOnly={readOnly}

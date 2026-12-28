@@ -230,7 +230,7 @@ test.describe("control panel", () => {
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-    test("one row of search, New floats, Import sits in the ⋯ menu", async ({
+    test("one row of search, New in the bottom bar, Import sits in the ⋯ menu", async ({
       page,
       signIn,
       api,
@@ -246,8 +246,10 @@ test.describe("control panel", () => {
       await api.create("root", model, { title: "Only", stage: "new" });
       await signIn("root", `/${model}/${model}?view=list`);
       await expect(count(page)).toHaveText("1 record");
-      const fab = page.locator(".cp-fab");
-      await expect(fab).toBeVisible();
+      // New is in the bar at the bottom of the list, not floating on the amounts (U120).
+      const add = page.locator(".list-foot").getByRole("button", { name: "New" });
+      await expect(add).toBeVisible();
+      await expect(page.locator(".cp-fab")).toBeHidden();
       await expect(page.getByRole("button", { name: "Import", exact: true })).toHaveCount(0);
       await page.getByRole("button", { name: "More actions" }).click();
       await page.getByRole("menuitem", { name: "Import from a CSV file" }).click();
@@ -261,7 +263,7 @@ test.describe("control panel", () => {
       expect(await reachable(page, ".fp-head .btn")).toBe(true);
       await page.getByRole("button", { name: "Done" }).click();
 
-      await fab.click();
+      await add.click();
       await expect(page.getByRole("button", { name: "Create" })).toBeVisible();
     });
   });

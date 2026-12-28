@@ -17,7 +17,7 @@ import {
   inSentence,
   isPseudo,
   labelFor,
-  pageBrand,
+  usePageBrand,
   pseudo,
   t,
   tx,
@@ -29,9 +29,10 @@ import { call, search, type ModelMeta, type ModuleMeta, type Row, type Settings 
 import type { useData } from "./data.tsx";
 import { appColor } from "./theme.ts";
 import { seamedName } from "./brandName.ts";
+import { savedSearchLinks } from "./favorites.ts";
 import { modulesHref } from "./modules/route.ts";
 import { href, nav, type Route } from "./route.ts";
-import { appHomeOf } from "./extensions.ts";
+import { appHomeOf, recordExtensionOf } from "./extensions.ts";
 import { hostMenuItems } from "./host/menu.ts";
 import "./registrations.ts";
 import { productDocsVisible } from "./productDocs.ts";
@@ -41,6 +42,7 @@ import { nextActions, searchFieldsOf, titleOf } from "./presentation.ts";
 import { recentRecords } from "./recent.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { shortcut } from "./keys.ts";
+import { openShortcuts } from "./Shortcuts.tsx";
 import { notForRecord, questionOf } from "./workflow.ts";
 import { ApprovalsButton } from "./approvals/ApprovalsEntry.tsx";
 import { approvalsHref } from "./approvals/route.ts";
@@ -194,6 +196,7 @@ export function TopBar(props: {
   token?: string;
 }) {
   const { current } = props;
+  const brand = usePageBrand();
   const plans = usePlanCount(props.token ?? "");
   const entry = showsApprovals(plans) ? plans : null;
   // The assistant's button is hidden on the narrowest phones, where the app's name needs the room;
@@ -233,7 +236,7 @@ export function TopBar(props: {
             onClick={props.onMenu}
           />
         )}
-        <a className="brand" href="#/" title={current ? undefined : pageBrand()?.name}>
+        <a className="brand" href="#/" title={current ? undefined : brand?.name}>
           {current ? (
             <>
               <InstanceLogo variant="mark" size={22} title="" />
@@ -249,7 +252,7 @@ export function TopBar(props: {
             <>
               <InstanceLogo variant="full" size={24} title="" />
               {/* With a brand the logo shows its name as text; without one the link is named like this. */}
-              {pageBrand() ? null : <span className="sr-only">obop</span>}
+              {brand ? null : <span className="sr-only">obop</span>}
             </>
           )}
         </a>
@@ -305,6 +308,7 @@ export function TopBar(props: {
                 ]
               : []),
             { label: t("Security"), icon: "shield-check", onSelect: props.onSecurity },
+            { label: t("Keyboard shortcuts"), icon: "command", onSelect: openShortcuts },
             ...(docs
               ? [{ label: t("Brand book"), icon: "sparkle" as const, onSelect: props.onBrand }]
               : []),
@@ -617,6 +621,16 @@ export function Palette({
 
     // Apps, lists, new records and the places in Customize. An app without a tile has no rows.
     const all: Hit[] = [];
+    // The searches saved on the open list come first (U110).
+    if (openApp && openModel)
+      for (const s of savedSearchLinks(openApp.id, openModel.name))
+        all.push({
+          key: `fav-${s.key}`,
+          title: s.name,
+          hint: t("My searches"),
+          to: s.href,
+          app: openApp,
+        });
     for (const a of apps) {
       if (a.id === AI_PAGE || !onLauncher(a)) continue;
       all.push({ key: `app-${a.id}`, title: a.name, hint: t("App"), to: appHref(a), app: a });
@@ -633,7 +647,11 @@ export function Palette({
         if (m.can_create && menu.main.includes(m))
           all.push({
             key: `n-${m.name}`,
-            title: t("New {model}", { model: inSentence(modelTitle(m, a.module.id)) }),
+            title: t("New {model}", {
+              model: inSentence(
+                recordExtensionOf(m.name).noun?.(null) ?? modelTitle(m, a.module.id),
+              ),
+            }),
             hint: t("Create"),
             to: href({ app: a.id, model: m.name, id: "new" }),
             app: a,
@@ -691,6 +709,13 @@ export function Palette({
       title: t("Change language and region"),
       hint: t("Customize"),
       to: href({ app: "customize", model: "theme", tab: "theme" }),
+    });
+    all.push({
+      key: "shortcuts",
+      title: t("Keyboard shortcuts"),
+      hint: t("Action"),
+      run: openShortcuts,
+      icon: "command",
     });
     if (guideShown)
       all.push({

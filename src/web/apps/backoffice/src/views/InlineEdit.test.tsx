@@ -25,7 +25,7 @@ let container: HTMLDivElement;
 let root: Root;
 let outside: HTMLButtonElement;
 
-async function mount(f: FieldMeta, row: Row, currency?: string) {
+async function mount(f: FieldMeta, row: Row, currency?: string, notify = vi.fn()) {
   const update = vi.fn(async () => null as (() => string) | null);
   const done = vi.fn();
   await act(async () => {
@@ -34,7 +34,7 @@ async function mount(f: FieldMeta, row: Row, currency?: string) {
         token="t"
         modules={[]}
         apps={[]}
-        notify={() => {}}
+        notify={notify}
         confirm={async () => true}
         linkFor={() => "#/"}
       >
@@ -78,6 +78,19 @@ afterEach(() => {
 });
 
 describe("InlineEdit", () => {
+  it("says a change was saved, and nothing when nothing changed (U112)", async () => {
+    const notify = vi.fn();
+    await mount(field("title"), { id: "r1", title: "Old" }, undefined, notify);
+    await key("Enter");
+    expect(notify).not.toHaveBeenCalled();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await mount(field("title"), { id: "r1", title: "Old" }, undefined, notify);
+    await type("New");
+    await key("Enter");
+    expect(notify).toHaveBeenCalledWith("Saved");
+  });
+
   it("saves a changed value when the cell is left by a click elsewhere", async () => {
     const { update, done } = await mount(field("email"), { id: "r1", email: "old@x.test" });
     input().focus();

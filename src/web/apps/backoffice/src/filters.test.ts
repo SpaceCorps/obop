@@ -220,6 +220,65 @@ describe("quick filters", () => {
     await setLanguage("de");
     expect(quickFilters(m, m.fields, ctx)[0]!.label).toBe("Nicht erledigt");
   });
+  describe("a generated filter is left out beside a saved one that keeps the same (U167)", () => {
+    const beside = (label: string, where: string, more: Partial<ModelMeta> = {}) => {
+      const m = { ...ticket, ui: { filter: [{ label, where }] }, ...more };
+      return quickFilters(m, m.fields, ctx).map((q) => q.label);
+    };
+
+    it("however the conditions are written", () => {
+      // Open: new, in_progress and resolved.
+      expect(beside("Not done", "state != closed && state != cancelled")).toEqual([
+        "Not done",
+        "Overdue",
+        "Mine",
+        "Archived",
+      ]);
+      // Overdue: a passed deadline on a new ticket or one in progress.
+      expect(
+        beside(
+          "Late",
+          "deadline < today && state != resolved && state != closed && state != cancelled",
+        ),
+      ).toEqual(["Late", "Open", "Mine", "Archived"]);
+    });
+
+    it("Open beside a saved 'not ...' filter that lets every open state through (U076)", () => {
+      expect(beside("Not closed", "state != closed")).toEqual([
+        "Not closed",
+        "Overdue",
+        "Mine",
+        "Archived",
+      ]);
+      // Narrower than Open, or not only about the status: Open stays.
+      expect(beside("Not resolved", "state != resolved")).toContain("Open");
+      expect(beside("Not closed here", "state != closed && priority == high")).toContain("Open");
+      expect(beside("Resolved", "state == resolved")).toContain("Open");
+    });
+  });
+  it("a saved filter covers the generated one in every language (U077, U069)", async () => {
+    const m = {
+      ...ticket,
+      ui: {
+        filter: [
+          { label: "Overdue", where: "deadline < today", labels: { de: "Überfällig" } },
+          { label: "Open shifts", where: "priority == high", labels: { de: "Offene Schichten" } },
+        ],
+      },
+    };
+    provideCatalogue("de", {
+      "filter\u0004Open": "Offen",
+      "filter\u0004Overdue": "Überfällig",
+      "filter\u0004Mine": "Meine",
+    });
+    await setLanguage("de");
+    expect(quickFilters(m, m.fields, ctx).map((q) => q.label)).toEqual([
+      "Überfällig",
+      "Offene Schichten",
+      "Meine",
+      "Archived",
+    ]);
+  });
 });
 
 describe("toggling", () => {

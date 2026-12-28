@@ -901,11 +901,7 @@ function PaySheet(p: {
       )}
       <Segmented
         label={t("Payment method")}
-        options={METHODS.map((m) => ({
-          value: m.value,
-          label: m.label(),
-          icon: m.value === "cash" ? "pos" : m.value === "card" ? "key" : "star",
-        }))}
+        options={METHODS.map((m) => ({ value: m.value, label: m.label() }))}
         value={method}
         onChange={(m) => {
           setMethod(m);
@@ -999,7 +995,7 @@ function Receipt(p: {
 }
 
 /** What a receipt says: the header, the number and day, the lines, the total and the payments. */
-function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string }) {
+export function ReceiptBody(p: { done: Done; config: Row | undefined; currency?: string }) {
   const { order, lines, tenders, change } = p.done;
   const header = str(p.config?.receipt_header);
   // The change is given back from the last cash payment; the others were kept whole.

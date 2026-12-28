@@ -840,6 +840,12 @@ a.kpi.ov-kpi:hover {
 .canvas:has(.record .formbar) {
   --toast-offset: 4.25rem;
 }
+/* On a phone an open record covers the screen, and its header is higher than the page's bar. */
+@media (max-width: 40rem) {
+  .canvas:has(.record.sheet) {
+    --toast-top: 6.25rem;
+  }
+}
 /* A keyboard shortcut means nothing where there is no keyboard to press it on. */
 @media (hover: none) and (pointer: coarse) {
   .kbd-hint {

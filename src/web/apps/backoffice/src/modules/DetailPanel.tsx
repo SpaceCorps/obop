@@ -466,7 +466,7 @@ function ContentsTab({
       {c.personal_data_fields > 0 && (
         <Notice tone="warning" title={t("Holds personal data")}>
           {t(
-            "{count, plural, one {# field is} other {# fields are}} marked as personal data. Masking applies to agents, but you decide who may read them.",
+            "{count, plural, one {# field is} other {# fields are}} marked as personal data. Masking applies to AI agents, but you decide who may read them.",
             { count: c.personal_data_fields },
           )}
         </Notice>

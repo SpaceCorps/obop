@@ -12,6 +12,7 @@ import {
   brandLogoUrl,
   brandMessageIn,
   getLang,
+  refreshPageBrand,
   t,
 } from "@obop/ui";
 import { call } from "./api.ts";
@@ -210,11 +211,8 @@ export function IdentityTab({ token, notify }: { token: string; notify: Notify }
       return;
     }
     setProductDocsHidden(form.hideDocs);
-    notify(
-      t(
-        "Identity saved. The tab title and the logo in the top bar change when the page loads again.",
-      ),
-    );
+    await refreshPageBrand();
+    notify(t("Identity saved."));
     await load(sent);
     setRefocus((n) => n + 1);
   }
@@ -237,11 +235,8 @@ export function IdentityTab({ token, notify }: { token: string; notify: Notify }
       return;
     }
     setProductDocsHidden(false);
-    notify(
-      t(
-        "Identity removed. The tab title and the logo in the top bar change when the page loads again.",
-      ),
-    );
+    await refreshPageBrand();
+    notify(t("Identity removed."));
     await load();
     setRefocus((n) => n + 1);
   }

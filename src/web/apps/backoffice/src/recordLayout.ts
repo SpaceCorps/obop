@@ -8,6 +8,7 @@ import { fixedOnceCreated, type Command, type FieldMeta, type ModelMeta, type Ro
 import { isEmpty, optionLabel } from "./format.ts";
 import { actionTitle, guardMessage } from "./labels.ts";
 import { childrenOf, titleFieldsOf, toneOf, type MetaIndex } from "./presentation.ts";
+import { actionsOn } from "./workflow.ts";
 
 /** A group of fields on the form. */
 export type FormSection = {
@@ -20,6 +21,8 @@ export type FormSection = {
   collapsed: boolean;
   /** Some field of the section holds personal data: one note for the section. */
   personal: boolean;
+  /** A section the package declares: its fields keep their order, files too (U156). */
+  declared?: boolean;
 };
 
 /**
@@ -151,6 +154,7 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
       fields: fs,
       collapsed: !!s.collapsed || (i > 0 && closedWhenEmpty(fs)),
       personal: personal(fs),
+      declared: true,
     });
   }
 
@@ -253,23 +257,36 @@ export function avatarField(fields: FieldMeta[]): FieldMeta | undefined {
   return fields.find((f) => f.kind === "image" && f.class !== "special_category");
 }
 
-/** States that are a way out whatever their tone, also for a person who may run no action. */
-const WAYS_OUT = new Set(["cancelled", "refused", "rejected", "voided", "discarded", "no_show"]);
+/** States that end a record's way beside the line whatever their tone. */
+const ENDS = new Set(
+  "cancelled canceled refunded reversed expired discarded superseded spam voided refused rejected no_show".split(
+    " ",
+  ),
+);
 
 /**
- * The steps of a status bar: every option, except a way out (Cancelled, Lost, Refused) that the
- * record is not in, which would read as a step to reach. A way out has a bad tone or a telling
- * name, or only dangerous actions lead to it; the first state is always a step.
+ * The steps of a status bar. An end beside the line (Cancelled, Lost, Refused: a bad tone, a telling
+ * name, or only dangerous actions lead there) is no step to reach: it is drawn for the record that
+ * is in it, after the states of the shortest way of the actions there (U104), so that no state the
+ * record never had is ticked. The first state is always a step.
  */
 export function stepsOf(model: ModelMeta, f: FieldMeta, current: string): string[] {
-  const aside = (to: string) => {
-    const moves = model.actions.filter((a) => a.field === f.name && a.to === to);
-    return moves.length > 0 && moves.every((a) => a.ui?.danger || a.ui?.group === "cancel");
+  const options = f.options ?? [];
+  const moves = actionsOn(model, f.name);
+  const end = (o: string) => {
+    const into = moves.filter((m) => m.to === o);
+    const aside = into.length > 0 && into.every((m) => m.ui?.danger || m.ui?.group === "cancel");
+    return toneOf(f, o, model) === "bad" || ENDS.has(o) || aside;
   };
-  return (f.options ?? []).filter(
-    (o, i) =>
-      o === current || (toneOf(f, o, model) !== "bad" && !WAYS_OUT.has(o) && !(i > 0 && aside(o))),
-  );
+  const line = options.filter((o, i) => i === 0 || !end(o));
+  if (line.includes(current) || !options.includes(current)) return line;
+  const first = options[0]!;
+  const ways = new Map([[first, [first]]]);
+  // A map also visits what is added to it while it is walked: shortest ways first.
+  for (const [at, way] of ways)
+    for (const m of moves)
+      if (m.to && !ways.has(m.to) && (!m.from || m.from === at)) ways.set(m.to, [...way, m.to]);
+  return ways.get(current) ?? [first, current];
 }
 
 // ---- locks --------------------------------------------------------------------------------------
@@ -358,6 +375,8 @@ export function copyValues(
   fields: FieldMeta[],
   row: Row,
   governed: (f: FieldMeta) => boolean,
+  /** `suffix: false` for a line: it keeps its words, only the document is a "(copy)". */
+  { suffix = true }: { suffix?: boolean } = {},
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of fields) {
@@ -368,7 +387,7 @@ export function copyValues(
     out[f.name] = row[f.name];
   }
   // A copy of "Website relaunch" reads "Website relaunch (copy)" where the title is free text.
-  for (const n of titleFieldsOf(model)) {
+  for (const n of suffix ? titleFieldsOf(model) : []) {
     const f = fields.find((x) => x.name === n);
     if (f && f.kind === "text" && typeof out[n] === "string")
       out[n] = t("{name} (copy)", { name: out[n] as string });

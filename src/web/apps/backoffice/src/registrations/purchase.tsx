@@ -1,12 +1,14 @@
 // Purchase: a confirmed order is received through "Receive goods" (the units that arrived per line,
 // the location, and validation of the stock moves), and an order shows its receipts, with what was
-// ordered beside what arrived when the delivery was short.
+// ordered beside what arrived when the delivery was short. "Print" prints it for the vendor
+// (apps/purchase/OrderPrint.tsx), as a request for quotation until it is confirmed.
 import { useEffect, useState } from "react";
 import { fmt, t } from "@obop/ui";
 import { search, type Row } from "../api.ts";
 import { useData } from "../data.tsx";
 import { registerRecordExtension, type RecordExtProps } from "../extensions.ts";
 import { ORDER, ReceiveAction } from "../apps/purchase/Receive.tsx";
+import { OrderDocument, PrintOrder } from "../apps/purchase/OrderPrint.tsx";
 import { SourceMoves } from "../apps/inventory/SourceMoves.tsx";
 
 /** The units ordered and arrived over the order's lines; null until they are read. */
@@ -56,8 +58,17 @@ function Receipts({ row }: RecordExtProps) {
   );
 }
 
+/** Who goes on with a sent order, for someone who may not confirm it (U136). */
+function WhoConfirms({ model, row }: RecordExtProps) {
+  if (row.state !== "sent" || model.actions.some((a) => a.id === `${ORDER}.confirm`)) return null;
+  return <p className="hint">{t("A purchase manager confirms this order.")}</p>;
+}
+
 registerRecordExtension(ORDER, {
-  actions: [ReceiveAction],
-  panels: [Receipts],
+  actions: [ReceiveAction, PrintOrder],
+  // The receipts first (Receive.test.tsx reads it so), then who goes on and the printable document.
+  panels: [Receipts, WhoConfirms, OrderDocument],
   overrides: [`${ORDER}.receive`],
+  // Receiving asks what arrived, line by line.
+  oneAtATime: [`${ORDER}.receive`],
 });

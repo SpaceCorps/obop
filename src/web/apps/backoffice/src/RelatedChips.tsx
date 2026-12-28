@@ -1,7 +1,7 @@
-// The smart buttons of a record (lane L5, plan 2.6 item 7): the records of other models that point
-// at it, each with its number (or its sum, and for time entries the time too) from the server. At most four show, the largest first;
-// the rest, and every one at zero, wait behind More. A child model drawn as lines in the form gets
-// no button.
+// The smart buttons of a record (lane L5, plan 2.6 item 7): the records of other models, and of its
+// own, that point at it, each with its number (or its sum, and for time entries the time too) from
+// the server. At most four show, the largest first; the rest, and every one at zero, wait behind
+// More. A child model drawn as lines in the form gets no button.
 import { useEffect, useMemo, useState } from "react";
 import { fmt, getLang, labelFor, t } from "@obop/ui";
 import { aggregate, search, type FieldMeta, type ModelMeta, type ServerFilter } from "./api.ts";
@@ -83,22 +83,24 @@ function pluralTitle(m: ModelMeta, moduleId: string): string {
   return labelFor({ labels: m.plural_labels }, getLang(), m.plural ?? own);
 }
 
-/** Every ref of another model that points at `model`, named for a button. */
+/**
+ * Every ref that points at `model`, named for a button: of another model, and of the model itself
+ * (an article's sub-articles, U154).
+ */
 export function useRelated(model: ModelMeta) {
   const d = useData();
   return useMemo(() => {
     const out: Rel[] = [];
     for (const [name, info] of d.models)
-      if (name !== model.name)
-        for (const f of info.model.fields)
-          if (f.kind === "ref" && f.to === model.name)
-            out.push({
-              model: name,
-              module: info.module.id,
-              field: f.name,
-              title: pluralTitle(info.model, info.module.id),
-              app: appTitle(info.module),
-            });
+      for (const f of info.model.fields)
+        if (f.kind === "ref" && f.to === model.name)
+          out.push({
+            model: name,
+            module: info.module.id,
+            field: f.name,
+            title: pluralTitle(info.model, info.module.id),
+            app: appTitle(info.module),
+          });
     // Two apps can both have an "Order": say which one.
     const models = new Map<string, Set<string>>();
     for (const r of out) models.set(r.title, (models.get(r.title) ?? new Set()).add(r.model));

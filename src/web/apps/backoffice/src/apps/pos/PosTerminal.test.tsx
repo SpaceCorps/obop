@@ -245,6 +245,14 @@ async function fill(label: RegExp, value: string) {
 }
 
 describe("the receipt and the drawer", () => {
+  it("shows no unrelated picture on the payment choices (U025)", async () => {
+    await open();
+    await press(/^Pay /);
+    const methods = document.querySelector('[role="radiogroup"][aria-label="Payment method"]')!;
+    expect(methods.querySelectorAll('[role="radio"]')).toHaveLength(3);
+    expect(methods.querySelector("svg")).toBeNull();
+  });
+
   it("gives the change back from the last cash payment only", async () => {
     await open();
     await press(/^Pay /);

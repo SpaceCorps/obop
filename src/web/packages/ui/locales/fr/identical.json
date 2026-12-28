@@ -1,5 +1,5 @@
 [
-  "08:00",
+  "hh:mm",
   "Acme Trading",
   "Action",
   "Actions",
@@ -98,5 +98,7 @@
   "{h} h {m} min",
   "{minutes} min",
   "{m} min",
-  "{quantity} × {price}"
+  "{quantity} × {price}",
+  "key\u0004Alt",
+  "Menus"
 ]

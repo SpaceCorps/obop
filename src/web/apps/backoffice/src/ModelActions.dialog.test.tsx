@@ -16,7 +16,7 @@ const data = {
   notify: vi.fn(),
   refreshAll: vi.fn(),
 };
-vi.mock("./data.tsx", () => ({ useData: () => data }));
+vi.mock("./data.tsx", () => ({ useData: () => data, useDataIfAny: () => undefined }));
 
 const { ModelActions } = await import("./ModelActions.tsx");
 

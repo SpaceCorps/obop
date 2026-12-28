@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Badge, Button, Checkbox, ConfirmDialog, Dialog, Input, Notice, Table, t } from "@obop/ui";
+import {
+  Badge,
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  Input,
+  Notice,
+  Table,
+  t,
+  useI18n,
+  useWorded,
+} from "@obop/ui";
+import { SERVICE_NAME, suggestName } from "./accountNames.ts";
 import { call } from "./api.ts";
 import { GroupPicker } from "./People.tsx";
 import { account, type Notify } from "./SecurityAccount.tsx";
@@ -88,20 +101,53 @@ function Failure({ text }: { text: string | null }) {
 
 function NewAccountDialog({
   token,
+  taken,
   onClose,
   onDone,
 }: {
   token: string;
+  /** The names of the service accounts there are. */
+  taken: string[];
   onClose: () => void;
   onDone: (name: string) => void;
 }) {
   const groups = useGroups(token);
   const [name, setName] = useState("");
+  // Why the name will not do, said at its field (U034), and one that would.
+  const [nameError, setNameError] = useWorded();
+  const [suggestion, setSuggestion] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const { lang } = useI18n();
   const [description, setDescription] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rename = (next: string) => {
+    setName(next);
+    setNameError(null);
+    setSuggestion("");
+  };
+
+  /** Whether the name will do; when not, its field says why and takes the focus. */
+  function checkName(): boolean {
+    const typed = name.trim().toLowerCase();
+    const fits = SERVICE_NAME.test(typed);
+    if (fits && !taken.includes(typed)) return true;
+    setNameError(() =>
+      fits
+        ? t("There is already a service account with this name.")
+        : t(
+            "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.",
+          ),
+    );
+    const better = fits ? "" : suggestName(typed, lang, "-", 48);
+    setSuggestion(taken.includes(better) ? "" : better);
+    nameInput.current?.focus();
+    return false;
+  }
+
   async function submit() {
+    if (!checkName()) return;
     setBusy(true);
     setError(null);
     const r = await run(token, "service_account.add", {
@@ -143,13 +189,30 @@ function NewAccountDialog({
         }}
       >
         <Input
+          ref={nameInput}
           label={t("Name")}
           hint={t("Lower case letters, digits and . _ -")}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => rename(e.target.value)}
+          error={nameError ?? undefined}
           autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
           required
         />
+        {suggestion && (
+          <div className="actionrow">
+            <Button
+              size="sm"
+              onClick={() => {
+                rename(suggestion);
+                nameInput.current?.focus();
+              }}
+            >
+              {t("Use “{name}”", { name: suggestion })}
+            </Button>
+          </div>
+        )}
         <Input
           label={t("What it is for")}
           value={description}
@@ -673,6 +736,7 @@ export function ServiceAccountsSection({ token, notify }: { token: string; notif
       {creating && (
         <NewAccountDialog
           token={token}
+          taken={(rows ?? []).map((a) => a.id)}
           onClose={() => setCreating(false)}
           onDone={(name) => {
             notify(t("Service account {name} created. It has no key yet.", { name }));

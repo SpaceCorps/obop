@@ -6,9 +6,20 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
+  type ReactNode,
 } from "react";
-import { describeFor, setInstanceDefaults, t, tx, useI18n, type ToastAction } from "@obop/ui";
+import {
+  describeFor,
+  usePageBrand,
+  setInstanceDefaults,
+  t,
+  tx,
+  useI18n,
+  type ToastAction,
+} from "@obop/ui";
+import { withToast, type AppToast } from "./AppToasts.ts";
 import {
   call,
   discardSsoReturn,
@@ -16,10 +27,12 @@ import {
   meta,
   readSettings,
   restorePlace,
+  type FieldMeta,
   type ModuleMeta,
   type Row,
   type Settings,
 } from "./api.ts";
+import { fieldTitle } from "./labels.ts";
 import {
   AppIcon,
   Launcher,
@@ -31,8 +44,15 @@ import {
   type App as AppT,
 } from "./Chrome.tsx";
 import { DataProvider, useData, type Tone } from "./data.tsx";
+import { ShortcutsHost } from "./Shortcuts.tsx";
 import { ErrorBoundary, OfflineBanner, OfflineNotice } from "./ErrorBoundary.tsx";
 import { modelPageOf, useAppPages, type NavLink } from "./extensions.ts";
+import {
+  favoritesVersion,
+  savedSearchLinks,
+  setFavoritesOwner,
+  subscribeFavorites,
+} from "./favorites.ts";
 import { useHostNotices } from "./host/notices.ts";
 import { ModelPage } from "./ModelPage.tsx";
 import {
@@ -83,8 +103,11 @@ import {
   Skeleton,
   ToastRegion,
   type ConfirmRequest,
-  type ToastItem,
 } from "./ui.tsx";
+import { useFileDropGuard } from "./apps/fileDrops.ts";
+import { filteredView } from "./filteredView.ts";
+import { MissedPage } from "./MissedPage.tsx";
+import { customizePage, pageTitle } from "./pageTitle.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { applyBrandToPage } from "./brandPage.ts";
 import { clearInstanceTheme, sessionCounter } from "./sessionGuard.ts";
@@ -136,6 +159,8 @@ function recentApps(): string[] {
 export function App() {
   const [token, setTokenState] = useState(() => read("obop-token"));
   const [email, setEmail] = useState(() => read("obop-user"));
+  // Saved searches are the signed-in person's (U110).
+  setFavoritesOwner(email);
   const [modules, setModules] = useState<ModuleMeta[]>([]);
   const [settings, setSettings] = useState<Settings>({});
   // What the server holds as settings is no JSON object: the page is drawn from the defaults, as the
@@ -156,13 +181,14 @@ export function App() {
   const [launcher, setLauncher] = useState(false);
   const [palette, setPalette] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [toasts, setToasts] = useState<AppToast[]>([]);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const toastId = useRef(0);
   // When each toast was shown, so a change of page clears the old ones and keeps a fresh one.
   const toastAt = useRef(new Map<number, number>());
   // A read that began before a sign-out must not apply what it read afterwards (K25).
   const sessions = useRef(sessionCounter()).current;
+  useFileDropGuard();
 
   // A return from Microsoft in a tab that already holds a session has nobody to handle it.
   useEffect(() => {
@@ -280,15 +306,15 @@ export function App() {
     setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
   const notify = useCallback(
-    (text: string, tone: Tone = "ok", opts?: { action?: ToastAction }) => {
+    (
+      text: string,
+      tone: Tone = "ok",
+      opts?: { action?: ToastAction; about?: string; untilOk?: boolean },
+    ) => {
       const id = ++toastId.current;
       toastAt.current.set(id, Date.now());
-      // One success at a time, the newest: a run of saves does not stack a column of toasts.
-      // Errors and notes stay (at most three) until they time out or are dismissed.
-      setToasts((t) => [
-        ...t.filter((x) => tone !== "ok" || x.tone !== "ok").slice(-2),
-        { id, text, tone, ...(opts?.action ? { action: opts.action } : {}) },
-      ]);
+      const next = { id, text, tone, ...opts };
+      setToasts((list) => withToast(list, next));
       setTimeout(() => dismiss(id), tone === "ok" && !opts?.action ? 3500 : 7000);
     },
     [dismiss],
@@ -333,7 +359,23 @@ export function App() {
     [],
   );
   useEffect(() => {
-    nav.ask = (message, leave, stay) => confirm(message, leave, stay);
+    // The leave question may offer to save first (U106): a third answer of the same dialog.
+    nav.ask = (message, leave, stay, save) =>
+      save
+        ? new Promise((resolve) => {
+            const answer = (a: boolean | "save") => {
+              setConfirmReq(null);
+              resolve(a);
+            };
+            setConfirmReq({
+              message,
+              confirmLabel: leave,
+              cancelLabel: stay,
+              save: { label: save, run: () => answer("save") },
+              resolve: answer,
+            });
+          })
+        : confirm(message, leave, stay);
     return () => {
       nav.ask = null;
     };
@@ -400,12 +442,46 @@ export function App() {
     (app && app.id !== "customize" ? homeModel(app.module) : undefined);
   const Page = (model && modelPageOf(model.name)) ?? ModelPage;
 
+  // The tab of the browser says where the person is (U052): page, app and workspace, never the
+  // text of a record. The sign-in page, the gates and the loading screen name the workspace only.
+  const brand = usePageBrand();
+  const title = pageTitle(
+    !token || !ready || mustChange || limited ? [] : titleParts(),
+    brand?.name || "obop",
+  );
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  /** The names of the page shown, in the order of the choice of the page below. */
+  function titleParts(): string[] {
+    if (app?.id === "customize" || personalCustomize)
+      return [customizePage(route.tab || route.model), tx("app", "Customize")];
+    if (route.app === AI_PAGE) return [app?.name ?? t("AI assistant")];
+    if (isApprovals(route)) return [t("Approvals")];
+    if (!app) return [];
+    if (extPage) {
+      const links = [ext.navBefore, ext.navMain, ext.navConfig, ext.navAfter].flatMap(
+        (l) => l ?? [],
+      );
+      return [links.find((l) => l.current)?.label ?? "", app.name];
+    }
+    // An app's home (its overview or its main list) is named by the app alone.
+    if (isOverview(route) || atHome || !route.model || !model) return [app.name];
+    return [pluralTitle(model, app.module.id), app.name];
+  }
+
   const linkFor = useCallback(
     (name: string, opts?: { id?: string; st?: string }) => {
       const a = apps.find(
         (x) => x.id !== "customize" && x.module.models.some((m) => m.name === name),
       );
-      return a ? href({ app: a.id, model: name, id: opts?.id, st: opts?.st }) : null;
+      if (!a) return null;
+      // A link with a search shows what it finds: not on a week or a month (U223).
+      const view = opts?.st
+        ? filteredView(a.module.models.find((m) => m.name === name))
+        : undefined;
+      return href({ app: a.id, model: name, id: opts?.id, st: opts?.st, view });
     },
     [apps],
   );
@@ -546,6 +622,8 @@ export function App() {
                     overview={(!extPage || !!ext.overview) && (isOverview(route) || atHome)}
                     user={email}
                     extra={ext.navMain}
+                    tree={ext.navTree}
+                    config={ext.navConfig}
                   />
                   {ext.navAfter?.map((l) => (
                     <NavEntry key={l.key} link={l} />
@@ -617,6 +695,7 @@ export function App() {
                   settings={settings}
                   onSettings={setSettings}
                   notify={notify}
+                  missed={!!route.app && !app}
                 />
               )}
             </Suspense>
@@ -626,6 +705,7 @@ export function App() {
           <Launcher apps={apps} recent={recentApps()} onClose={() => setLauncher(false)} />
         )}
         {palette && <PaletteHost apps={apps} route={route} onClose={() => setPalette(false)} />}
+        <ShortcutsHost />
         <RecordTracker apps={apps} route={route} />
         {confirmReq && <ConfirmDialog req={confirmReq} />}
         <OfflineBanner />
@@ -670,14 +750,23 @@ function NavEntry({ link }: { link: NavLink }) {
  * The quick searches of a one-list app's sidebar: the package's saved filters the browser can
  * read, then Open, Overdue, Mine and This month where no saved filter already covers them. Open is
  * covered by any saved filter on the status: beside those it only repeats or contradicts them.
+ * This month says of which date, as the filter panel does.
  */
 export function sidebarFilters(
   model: ModuleMeta["models"][number],
   user: string,
-): { key: string; label: string; facets: Cond[]; saved?: boolean }[] {
+): { key: string; label: string; facets: Cond[] }[] {
   const saved = listFilters(model, model.fields, { user, today: today() })
     .filter((q) => q.kind === "saved")
-    .map((q) => ({ key: q.key, label: q.label, facets: q.conds, conds: q.conds, kind: "saved" }));
+    .map((q) => ({
+      key: q.key,
+      label: q.label,
+      source: q.source,
+      facets: q.conds,
+      conds: q.conds,
+      kind: "saved",
+      field: undefined as FieldMeta | undefined,
+    }));
   const status = statusOf(model)?.name;
   const byStatus = saved.some((q) => q.conds.some((c) => "f" in c && c.f === status));
   const generated = quickFilters(model, user)
@@ -685,25 +774,33 @@ export function sidebarFilters(
     .map((q) => ({
       key: q.key,
       label: q.label,
+      source: q.label,
       facets: q.facets,
       conds: q.facets,
       kind: q.key,
+      field: q.field,
     }));
-  return withoutCovered([...saved, ...generated]).map((q) => ({
+  return withoutCovered([...saved, ...generated], model.fields).map((q) => ({
     key: q.key,
-    label: q.label,
+    label:
+      q.kind === "saved"
+        ? q.label
+        : q.field
+          ? t("{field}: {range}", { field: fieldTitle(q.field), range: t("This month") })
+          : tx("filter", q.label),
     facets: q.facets,
-    ...(q.kind === "saved" ? { saved: true } : {}),
   }));
 }
 
-function AppNav({
+export function AppNav({
   app,
   route,
   current,
   overview,
   user,
   extra,
+  tree,
+  config,
 }: {
   app: AppT;
   route: Route;
@@ -714,10 +811,15 @@ function AppNav({
   user: string;
   /** An app's own entries after its main models (extensions.ts `navMain`). */
   extra?: NavLink[];
+  /** An app's own part of the sidebar after those (extensions.ts `navTree`). */
+  tree?: ReactNode;
+  /** An app's settings pages, inside Configuration (extensions.ts `navConfig`). */
+  config?: NavLink[];
 }) {
   const menu = appMenu(app.module);
   const withOverview = hasOverview(app.module);
-  const inConfig = menu.configuration.some((m) => m.name === current);
+  const inConfig =
+    menu.configuration.some((m) => m.name === current) || !!config?.some((l) => l.current);
   const [configOpen, setConfigOpen] = useState(inConfig);
   useEffect(() => {
     if (inConfig) setConfigOpen(true);
@@ -739,6 +841,10 @@ function AppNav({
     </a>
   );
   const hiddenOpen = menu.hidden.find((m) => m.name === current);
+  // The searches this person saved on the open list, listed here too (U110).
+  useSyncExternalStore(subscribeFavorites, favoritesVersion);
+  const openList = app.module.models.find((m) => m.name === route.model);
+  const mySearches = openList ? savedSearchLinks(app.id, openList.name) : [];
   return (
     <>
       {withOverview && (
@@ -751,6 +857,7 @@ function AppNav({
         <NavEntry key={l.key} link={l} />
       ))}
       {hiddenOpen && link(hiddenOpen)}
+      {tree}
       {quick.length > 0 && single && (
         <>
           <span className="overline side-label" aria-hidden="true">
@@ -761,13 +868,29 @@ function AppNav({
             return (
               <a
                 key={q.key}
-                href={href({ app: app.id, model: single.name, st })}
+                href={href({ app: app.id, model: single.name, st, view: filteredView(single) })}
                 aria-current={current === single.name && quickOn === st ? "page" : undefined}
               >
-                {q.saved ? q.label : tx("filter", q.label)}
+                {q.label}
               </a>
             );
           })}
+        </>
+      )}
+      {mySearches.length > 0 && (
+        <>
+          <span className="overline side-label" aria-hidden="true">
+            {t("My searches")}
+          </span>
+          {mySearches.map((s) => (
+            <a
+              key={s.key}
+              href={s.href}
+              aria-current={sameRoute(s.href, href(route)) ? "page" : undefined}
+            >
+              {s.name}
+            </a>
+          ))}
         </>
       )}
       {menu.reporting.length > 0 && (
@@ -778,7 +901,7 @@ function AppNav({
           {menu.reporting.map(link)}
         </>
       )}
-      {menu.configuration.length > 0 && (
+      {(menu.configuration.length > 0 || !!config?.length) && (
         <div className={`side-group${configOpen ? " open" : ""}`}>
           <button
             type="button"
@@ -794,6 +917,7 @@ function AppNav({
             <Icon name="chevron-down" size={14} />
           </button>
           {configOpen && menu.configuration.map(link)}
+          {configOpen && config?.map((l) => <NavEntry key={l.key} link={l} />)}
         </div>
       )}
     </>
@@ -855,6 +979,7 @@ function Home({
   settings,
   onSettings,
   notify,
+  missed,
 }: {
   apps: AppT[];
   isAdmin: boolean;
@@ -862,6 +987,8 @@ function Home({
   settings: Settings;
   onSettings: (s: Settings) => void;
   notify: (text: string, tone?: Tone) => void;
+  /** The address names something that is not there for this person (U032, U105). */
+  missed: boolean;
 }) {
   const [q, setQ] = useState("");
   const listed = apps.filter(onLauncher);
@@ -902,6 +1029,7 @@ function Home({
         </div>
       </header>
       <div className="home-body">
+        {missed && <MissedPage />}
         {isAdmin && !q && (
           <SetupCard
             token={token}

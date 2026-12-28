@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { rich, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
+import { FilePreview } from "./BlobFields.tsx";
 import { useData } from "./data.tsx";
 import { fromEdit, type Edit } from "./edit.ts";
 import { recordExtensionOf, type RecordSectionProps } from "./extensions.ts";
@@ -22,6 +23,7 @@ import {
 import { optionLabel, shownLabel } from "./format.ts";
 import { shortcut } from "./keys.ts";
 import { fieldTitle, fieldTitleByName } from "./labels.ts";
+import type { CopySource } from "./linesCopy.ts";
 import { LinesSection } from "./LinesSection.tsx";
 import type { FormSection } from "./recordLayout.ts";
 import { serverMessage } from "./serverMessage.ts";
@@ -51,6 +53,8 @@ export type LinesSlotProps = {
   save: () => Promise<string | null>;
   /** Where each lines section says whether it holds unsaved lines and saves them on request. */
   lines?: LinesRegistry;
+  /** The record a new one is a copy of: the lines that come with it are said (U195). */
+  copyOf?: CopySource;
 };
 
 /**
@@ -114,8 +118,12 @@ export type FormBodyProps = {
   statusField: FieldMeta | undefined;
   currency: string | undefined;
   withheld: string[];
+  /** The record a new one is a copy of (Duplicate). */
+  copyOf?: CopySource;
   /** The server's words for the whole form. */
   error: { raw: string } | null;
+  /** By field, the record that already has the value refused there (U135). */
+  clash?: Record<string, { href: string; label: string }>;
   /** Fields that failed the check at Save, and the server's words by field. */
   invalid: Record<string, true>;
   refused: Record<string, string>;
@@ -198,6 +206,14 @@ export function FormBody(p: FormBodyProps) {
   }, [p.attempt]);
   // A record the person may not change at all reads as a description list.
   const asList = !p.editable;
+
+  // In a section of the package's own, a file keeps its declared place; its preview, which is
+  // tall, comes after the section's fields (U156).
+  const previewed = (s: FormSection) =>
+    s.declared
+      ? s.fields.filter((f) => f.kind === "file" && !p.fixed(f) && !p.masked(f) && value(f))
+      : [];
+  const below = new Set(p.sections.flatMap(previewed).map((f) => f.name));
 
   const field = (f: FieldMeta) => {
     const isMasked_ = p.masked(f);
@@ -287,6 +303,7 @@ export function FormBody(p: FormBodyProps) {
             currency={currency}
             invalid={!!err}
             describedBy={err ? `${fid}-err` : undefined}
+            noPreview={below.has(f.name)}
             unchanged={!creating && !p.changed(f)}
             onChange={(v) => {
               p.onEdit(f.name, v);
@@ -307,6 +324,14 @@ export function FormBody(p: FormBodyProps) {
         {err && (
           <p id={`${fid}-err`} role="alert" className="error">
             {err}
+            {p.refused[f.name] !== undefined && p.clash?.[f.name] && (
+              <>
+                {" "}
+                <a className="reflink" href={p.clash[f.name]!.href}>
+                  {p.clash[f.name]!.label}
+                </a>
+              </>
+            )}
           </p>
         )}
       </div>
@@ -329,18 +354,21 @@ export function FormBody(p: FormBodyProps) {
   };
   const sections = p.sections.map((s, si) => {
     const shown = s.fields.some(wrong) || (open[s.key] ?? (!s.collapsed || s.fields.some(asked)));
-    // The note about personal data is said once, in the first section that holds some.
+    // Personal data is marked once, by a shield at the head of the first section that holds some.
     const firstPersonal = p.sections.findIndex((x) => x.personal) === si;
+    const shield = s.personal && firstPersonal && (
+      <span className="shield" title={t("Contains personal data")}>
+        <Icon name="shield" size={13} label={t("Contains personal data")} />
+      </span>
+    );
     const Grid = asList ? "dl" : "div";
     const body = (
       <>
-        {s.personal && firstPersonal && (
-          <p className="hint fsec-note">
-            <Icon name="shield" size={13} />
-            {t("Contains personal data. AI agents see it masked.")}
-          </p>
-        )}
-        <Grid className="fgrid">{formOrder(s.fields).map(field)}</Grid>
+        {!s.label && shield && <p className="fsec-note">{shield}</p>}
+        <Grid className="fgrid">{formOrder(s.fields, s.declared).map(field)}</Grid>
+        {previewed(s).map((f) => (
+          <FilePreview key={String(value(f))} id={String(value(f))} title={fieldTitle(f)} />
+        ))}
       </>
     );
     if (!s.label)
@@ -369,6 +397,7 @@ export function FormBody(p: FormBodyProps) {
               </span>
             )}
           </button>
+          {shield}
         </h3>
         {shown && body}
       </section>
@@ -401,6 +430,7 @@ export function FormBody(p: FormBodyProps) {
         busy={busy}
         save={p.save}
         lines={p.lines}
+        copyOf={p.copyOf}
       />
       <FieldFormProvider value={inputs}>
         {sections.slice(linesAt)}
@@ -480,16 +510,21 @@ function GovernedValue(p: {
                 disabled: p.busy || !mv.allowed,
                 description:
                   mv.reason ||
-                  (mv.needsApproval ? t("An agent needs a person's approval for this") : undefined),
+                  (mv.needsApproval
+                    ? t("An AI agent needs a person's approval for this")
+                    : undefined),
                 onSelect: () => p.onMove(o),
               };
             })}
         />
       ) : (
         <span className="hint">
-          {t("Starts as {state}; it moves on through actions.", {
-            state: optionLabel(initialOption(f), f),
-          })}
+          {t(
+            "Starts as {state}. Once the record is created, the buttons under its title move it on.",
+            {
+              state: optionLabel(initialOption(f), f),
+            },
+          )}
         </span>
       )}
     </div>

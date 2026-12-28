@@ -9,8 +9,9 @@ import {
   registerRecordExtension,
   withoutOverridden,
 } from "./extensions.ts";
-import type { Command } from "./api.ts";
+import type { Command, ModelMeta } from "./api.ts";
 import type { Route } from "./route.ts";
+import { runnableOn } from "./views/bulkActions.ts";
 import "./registrations.ts";
 
 const app = (id: string, models: string[]): App => ({
@@ -48,6 +49,7 @@ describe("registrations", () => {
       panels: [],
       sections: [],
       overrides: [],
+      oneAtATime: [],
       confirmSave: [],
     });
     expect(modelPageOf("no_such_model")).toBeUndefined();
@@ -59,6 +61,22 @@ describe("registrations", () => {
     registerRecordExtension("test_model", { sections: [B], actions: [A] });
     expect(recordExtensionOf("test_model").sections).toEqual([A, B]);
     expect(recordExtensionOf("test_model").actions).toEqual([A]);
+  });
+  it("keeps an action whose screen does more off the ticked records of a list", () => {
+    const models = ["field_service_job", "manufacturing_order", "purchase_order"];
+    expect(models.flatMap((m) => recordExtensionOf(m).oneAtATime)).toEqual([
+      "field_service_job.sign",
+      "manufacturing_order.finish",
+      "purchase_order.receive",
+    ]);
+    const state = { name: "state", kind: "select", options: ["confirmed", "received"] };
+    const po = {
+      name: "purchase_order",
+      fields: [state],
+      actions: ["receive", "print"].map((a) => ({ id: `purchase_order.${a}`, field: "state" })),
+    } as unknown as ModelMeta;
+    const row = { id: "p1", state: "confirmed" };
+    expect(runnableOn(po, row).map((a) => a.id)).toEqual(["purchase_order.print"]);
   });
   it("an action an extension draws itself is left out of the next actions", () => {
     const cmd = (id: string): Command => ({ id, description: "", needs_approval: false });

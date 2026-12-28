@@ -23,8 +23,15 @@ import { BuildTab } from "./ModuleBuilder.tsx";
 import { SecurityTab } from "./Security.tsx";
 import { AiSettings } from "./ai/AiSettings.tsx";
 import { UpdatesPage } from "./updates/UpdatesPage.tsx";
-import { holdsMailServers, productDocsVisible, visibleTabs } from "./productDocs.ts";
+import {
+  PRODUCT_DOC_TABS,
+  holdsMailServers,
+  productDocsVisible,
+  visibleTabs,
+} from "./productDocs.ts";
+import { MissedPage } from "./MissedPage.tsx";
 import { href } from "./route.ts";
+import { MODEL_TABS, TABS } from "./customizeTabs.ts";
 import { ContrastReport } from "./brand/ContrastReport.tsx";
 import { ACCENTS, applyTheme, hasPersonalTheme, rememberTheme, resolveTheme } from "./theme.ts";
 import {
@@ -44,7 +51,6 @@ import {
   compareText,
   fmt,
   isPseudo,
-  msg,
   panelId,
   setInstanceDefaults,
   t,
@@ -86,42 +92,11 @@ type Props = {
   notify: (t: string, tone?: "ok" | "error" | "info", opts?: { action?: ToastAction }) => void;
 };
 
-const TABS = [
-  { id: "theme", label: msg("Theme"), icon: "sun" },
-  { id: "apps", label: msg("Apps"), icon: "grid" },
-  { id: "identity", label: msg("Identity"), icon: "star" },
-  { id: "modules", label: msg("Modules"), icon: "plug" },
-  { id: "updates", label: msg("Updates"), icon: "arrow-up" },
-  { id: "build", label: msg("Build a module"), icon: "edit" },
-  { id: "security", label: msg("Security"), icon: "shield-check" },
-  { id: "ai", label: msg("AI agents"), icon: "sparkle" },
-  { id: "mail", label: msg("Mail"), icon: "mail" },
-  { id: "brand", label: msg("Brand book"), icon: "sparkle" },
-  { id: "guide", label: msg("Guide"), icon: "help" },
-] as const;
-
-/**
- * The models of the platform module and where each is managed in Customize: the tab, and the
- * heading of its section there. `#/customize/user_account` (a link, the palette, a related record)
- * opens People under Security instead of falling back to the first tab (B6).
- */
-const MODEL_TABS: Record<string, { tab: (typeof TABS)[number]["id"]; heading?: string }> = {
-  user_account: { tab: "security", heading: msg("People") },
-  service_account: { tab: "security", heading: msg("Service accounts") },
-  service_key: { tab: "security", heading: msg("Service accounts") },
-  device: { tab: "security", heading: msg("Devices") },
-  security_event: { tab: "security", heading: msg("Security log") },
-  sso_provider: { tab: "security" },
-  google_sign_in: { tab: "security" },
-  module: { tab: "modules" },
-  marketplace_listing: { tab: "modules" },
-};
-
 /**
  * Scroll the section whose heading reads `text` into view, and keep it there while the sections
  * above it load and push it down (about two seconds), unless the person scrolls first.
  */
-function revealHeading(text: string): () => void {
+export function revealHeading(text: string): () => void {
   let timer = 0;
   let stop = false;
   const started = Date.now();
@@ -134,9 +109,12 @@ function revealHeading(text: string): () => void {
       (x) => x.textContent?.trim() === text,
     );
     if (h) {
+      // People's heading shares its line with the New person button: the whole line (U037).
+      const row = h.closest<HTMLElement>(".people-head") ?? h;
       // Where "start" puts it: the top of the scrolling panel, or of the window on a phone.
-      const top = Math.max(h.closest(".content")?.getBoundingClientRect().top ?? 0, 0);
-      if (Math.abs(h.getBoundingClientRect().top - top) > 24) h.scrollIntoView({ block: "start" });
+      const top = Math.max(row.closest(".content")?.getBoundingClientRect().top ?? 0, 0);
+      if (Math.abs(row.getBoundingClientRect().top - top) > 24)
+        row.scrollIntoView({ block: "start" });
     }
     if (Date.now() - started < 2500) timer = window.setTimeout(look, 100);
   };
@@ -164,7 +142,11 @@ export function Customize(p: Props) {
   });
   const byModel = MODEL_TABS[p.tab];
   const asked = byModel?.tab ?? p.tab;
-  const tab = tabs.some((x) => x.id === asked) ? asked : tabs[0]!.id;
+  const known = tabs.some((x) => x.id === asked);
+  const tab = known ? asked : tabs[0]!.id;
+  // A tab that does not exist opens the first one, and says so (U032). The hidden documents are
+  // left out: App sends their address to Theme.
+  const missed = !!asked && !known && !PRODUCT_DOC_TABS.includes(asked);
   const heading = byModel?.heading && tab === byModel.tab ? t(byModel.heading) : "";
   useEffect(() => (heading ? revealHeading(heading) : undefined), [heading]);
   const current = tabs.find((x) => x.id === tab)!;
@@ -202,6 +184,7 @@ export function Customize(p: Props) {
           id={panelId("cz")}
           aria-labelledby={`cz-tab-${tab}`}
         >
+          {missed && <MissedPage />}
           {p.isAdmin && p.settingsDamaged && <DamagedSettings {...p} />}
           {tab === "theme" && <ThemeTab {...p} />}
           {tab === "apps" && <AppsTab {...p} />}

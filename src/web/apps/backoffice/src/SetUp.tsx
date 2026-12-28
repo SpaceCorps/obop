@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { InstanceLogo, LanguageSelect, t, twoFactorMessage, useI18n, type Wording } from "@obop/ui";
+import {
+  InstanceLogo,
+  LanguageSelect,
+  refreshPageBrand,
+  t,
+  twoFactorMessage,
+  useI18n,
+  type Wording,
+} from "@obop/ui";
 import { setupCreate, type LoginResult } from "./api.ts";
 import { aiStatus } from "./ai/aiApi.ts";
 import { AutonomyStep } from "./ai/AutonomyStep.tsx";
+import { USERNAME } from "./accountNames.ts";
 import { storageFaultMessage } from "./serverMessage.ts";
 import { Button, Input, Notice } from "./ui.tsx";
 
 /** At least this many characters, as the server asks (counted as the server counts them). */
 const MIN_PASSWORD = 12;
-const USERNAME = /^[A-Za-z0-9._\-@]+$/;
 
 type Field = "instance_name" | "username" | "password" | "repeat";
 /** The inputs of the form: what is sent to the server. */
@@ -126,6 +134,8 @@ export function SetUp({
     setBusy(false);
     if (r.kind === "session") {
       const user = username.toLowerCase();
+      // The name just given is in the page the server writes now; draw it from here on (U039).
+      if (name) void refreshPageBrand();
       // The first administrator is asked once how much the agents may do, when AI is on here and
       // the session may use it (a session that must first set up two-factor cannot: the set-up
       // card asks later).
@@ -227,6 +237,7 @@ export function SetUp({
         label={t("Username")}
         hint={t("Letters, digits and . _ - @")}
         name="username"
+        maxLength={64}
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
