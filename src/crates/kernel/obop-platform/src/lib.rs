@@ -1757,8 +1757,9 @@ impl obop_http::PlatformApi for Api {
         );
         // With no Stripe a plan cannot be bought: the cards are for the day it can.
         j["plans_open"] = J::Bool(billing || self.0.trial_policy().is_none());
-        // Whether the sign-up app shows "Continue with Google".
-        j["google"] = J::Bool(self.0.provider(provider).is_some());
+        // Advertise each configured sign-in provider independently.
+        j["google"] = J::Bool(self.0.provider(Provider::Google).is_some());
+        j["microsoft"] = J::Bool(self.0.provider(Provider::Microsoft).is_some());
         Ok(j)
     }
     fn create_with(&self, token: &str, name: &str, body: &J) -> Result<J, String> {
