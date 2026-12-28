@@ -249,10 +249,11 @@
   inline-size: 100% !important;
   block-size: 100% !important;
 }
+/* The whole picture: a cashier picks by it. */
 .pos-tile-img img {
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 .pos-tile-ph {
   font-size: var(--text-xl);

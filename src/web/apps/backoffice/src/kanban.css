@@ -469,10 +469,11 @@
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-snug);
 }
+/* The whole picture, on the tile's calm ground: a product is not cut off. */
 .kcover img {
   inline-size: 100%;
   block-size: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .gallery-more {
