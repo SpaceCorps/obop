@@ -103,6 +103,7 @@ import {
   type ConfirmRequest,
   type ShownToast,
 } from "./ui.tsx";
+import { useFileDropGuard } from "./apps/fileDrops.ts";
 import { MissedPage } from "./MissedPage.tsx";
 import { customizePage, pageTitle } from "./pageTitle.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
@@ -185,6 +186,7 @@ export function App() {
   const toastAt = useRef(new Map<number, number>());
   // A read that began before a sign-out must not apply what it read afterwards (K25).
   const sessions = useRef(sessionCounter()).current;
+  useFileDropGuard();
 
   // A return from Microsoft in a tab that already holds a session has nobody to handle it.
   useEffect(() => {

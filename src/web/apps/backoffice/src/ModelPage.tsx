@@ -4,7 +4,7 @@ import { sentText } from "./approvals/sent.ts";
 import { search, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { collect, EXPORT_CAP } from "./bulk.ts";
 import type { App } from "./Chrome.tsx";
-import { ControlPanel, type ViewDef } from "./ControlPanel.tsx";
+import { ControlPanel, type ViewDef, type PageAction } from "./ControlPanel.tsx";
 import { useData, useRows } from "./data.tsx";
 import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.ts";
 import { defaultFilter } from "./filters.ts";
@@ -57,6 +57,8 @@ type Props = {
   go: Go;
   /** Extra controls next to the search box (an app adds its own button). */
   extra?: ReactNode;
+  /** Buttons in the top row, beside Import and New (Documents: Upload). */
+  actions?: PageAction[];
   /** Replaces the generic "New" form, for a record an app creates with its own guided flow. */
   onNew?: () => void;
   /**
@@ -117,6 +119,7 @@ export function ModelPage({
   route,
   go,
   extra: appExtra,
+  actions,
   onNew,
   takeNewDefaults,
   after,
@@ -700,6 +703,7 @@ export function ModelPage({
           count={total}
           onLive={onLive}
           user={user}
+          actions={actions}
           extra={
             <>
               {kf && !phone && (

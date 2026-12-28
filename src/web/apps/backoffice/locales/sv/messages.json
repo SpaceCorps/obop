@@ -3826,5 +3826,10 @@
   "Vendor": "Leverantör",
   "Your reference": "Er referens",
   "A new item starts at 0. Receive goods to fill it.": "En ny artikel börjar på 0. Ta emot varor för att fylla på den.",
-  "Stock comes in when you receive goods.": "Lagret fylls på när du tar emot varor."
+  "Stock comes in when you receive goods.": "Lagret fylls på när du tar emot varor.",
+  "Added": "Tillagd",
+  "Drop files to add documents": "Släpp filer för att lägga till dokument",
+  "Only one file fits here, so the first was added.": "Här får bara en fil plats, så den första lades till.",
+  "Upload documents": "Ladda upp dokument",
+  "button\u0004Upload": "Ladda upp"
 }

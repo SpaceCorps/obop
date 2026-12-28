@@ -3826,5 +3826,10 @@
   "Vendor": "Dostawca",
   "Your reference": "Państwa numer referencyjny",
   "A new item starts at 0. Receive goods to fill it.": "Nowa pozycja zaczyna od 0. Przyjmij towar, aby ją uzupełnić.",
-  "Stock comes in when you receive goods.": "Zapas pojawia się po przyjęciu towaru."
+  "Stock comes in when you receive goods.": "Zapas pojawia się po przyjęciu towaru.",
+  "Added": "Dodano",
+  "Drop files to add documents": "Upuść pliki, aby dodać dokumenty",
+  "Only one file fits here, so the first was added.": "Mieści się tu tylko jeden plik, dodano więc pierwszy.",
+  "Upload documents": "Prześlij dokumenty",
+  "button\u0004Upload": "Prześlij"
 }

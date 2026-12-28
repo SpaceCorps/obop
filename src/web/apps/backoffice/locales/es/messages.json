@@ -3826,5 +3826,10 @@
   "Vendor": "Proveedor",
   "Your reference": "Su referencia",
   "A new item starts at 0. Receive goods to fill it.": "Un artículo nuevo empieza en 0. Recibe mercancía para rellenarlo.",
-  "Stock comes in when you receive goods.": "Las existencias entran cuando recibes mercancía."
+  "Stock comes in when you receive goods.": "Las existencias entran cuando recibes mercancía.",
+  "Added": "Añadido",
+  "Drop files to add documents": "Suelta archivos para añadir documentos",
+  "Only one file fits here, so the first was added.": "Aquí solo cabe un archivo, así que se añadió el primero.",
+  "Upload documents": "Subir documentos",
+  "button\u0004Upload": "Subir"
 }

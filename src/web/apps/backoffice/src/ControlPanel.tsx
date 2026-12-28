@@ -21,6 +21,8 @@ import { describeCond, type Cond, type Lookup, type ViewState } from "./query.ts
 import { Button, Icon, Menu, Segmented, useDismiss } from "./ui.tsx";
 
 export type ViewDef = { id: string; label: string; icon: IconName };
+/** A button an app adds to the top row, beside Import and New (on a phone: in the menu). */
+export type PageAction = { label: string; icon: IconName; onSelect: () => void };
 
 type Props = {
   appName: string;
@@ -47,6 +49,7 @@ type Props = {
   applyFavorite: (f: Favorite) => void;
   count: number;
   extra?: ReactNode;
+  actions?: PageAction[];
   /**
    * The typed text, 250 ms after the last key, before it becomes a chip: the page narrows the
    * records to it at once. "" when the box is empty again.
@@ -274,6 +277,7 @@ export function ControlPanel(p: Props) {
   const heading = p.heading ?? p.title;
 
   const more: MenuItem[] = [
+    ...(p.actions ?? []),
     ...(p.onImport
       ? [{ label: t("Import from a CSV file"), icon: "upload" as const, onSelect: p.onImport }]
       : []),
@@ -326,6 +330,11 @@ export function ControlPanel(p: Props) {
           </div>
         ) : (
           <div className="cp-actions">
+            {p.actions?.map((a) => (
+              <Button key={a.label} icon={a.icon} aria-label={a.label} onClick={a.onSelect}>
+                <span className="cp-label">{a.label}</span>
+              </Button>
+            ))}
             {p.onImport && (
               <Button icon="upload" aria-label={t("Import")} onClick={p.onImport}>
                 <span className="cp-label">{t("Import")}</span>

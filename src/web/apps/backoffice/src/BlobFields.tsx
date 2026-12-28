@@ -242,7 +242,7 @@ export function BlobInput(p: BlobInputProps) {
 
   useEffect(() => () => job.current?.abort(), []);
 
-  async function send(file: File | undefined) {
+  async function send(file: File | undefined, several = false) {
     if (!file || readOnly) return;
     setError("");
     if (isImage && !IMAGE_TYPES.includes(file.type)) {
@@ -262,6 +262,7 @@ export function BlobInput(p: BlobInputProps) {
       onChange(r.ok.id);
       p.onUploaded?.(file);
       if (input.current) input.current.value = "";
+      if (several) setError(() => t("Only one file fits here, so the first was added."));
     } else if (r.status === -1) {
       // cancelled
     } else if (r.status === 413) {
@@ -289,7 +290,7 @@ export function BlobInput(p: BlobInputProps) {
     onDrop: (e: DragEvent) => {
       e.preventDefault();
       setOver(false);
-      void send(e.dataTransfer.files[0]);
+      void send(e.dataTransfer.files[0], e.dataTransfer.files.length > 1);
     },
   };
   const fileInput = (
