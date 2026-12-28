@@ -1,5 +1,7 @@
 /** Images and files held by records (D60): upload with progress, fetch with the session token. */
 
+import { fmt } from "@obop/ui";
+
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 export const IMAGE_ACCEPT = IMAGE_TYPES.join(",");
 export const FILE_ACCEPT = [
@@ -25,7 +27,12 @@ export function thumbWidth(cssPixels: number): number {
 }
 
 export function formatBytes(n: number): string {
-  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(n >= 10 * 1024 * 1024 ? 0 : 1)} MiB`;
+  if (n >= 1024 * 1024) {
+    // The person's decimal mark: "2,0 MiB" in German.
+    const digits = n >= 10 * 1024 * 1024 ? 0 : 1;
+    const whole = { minimumFractionDigits: digits, maximumFractionDigits: digits };
+    return `${fmt.number(n / 1024 / 1024, whole)} MiB`;
+  }
   if (n >= 1024) return `${Math.round(n / 1024)} KiB`;
   return `${n} B`;
 }
