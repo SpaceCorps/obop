@@ -3813,5 +3813,6 @@
   "There is already a person with this username.": "Il existe déjà une personne avec ce nom d’utilisateur.",
   "There is already a service account with this name.": "Il existe déjà un compte de service portant ce nom.",
   "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "Utilisez au plus 48 lettres minuscules, chiffres et . _ -, en commençant par une lettre ou un chiffre.",
-  "Use “{name}”": "Utiliser « {name} »"
+  "Use “{name}”": "Utiliser « {name} »",
+  "Search by username": "Rechercher par nom d’utilisateur"
 }

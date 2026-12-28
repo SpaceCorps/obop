@@ -4,6 +4,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
+  /* Room above it when a link scrolls here (Customize revealHeading). */
+  scroll-margin-block-start: var(--space-4);
 }
 /* The Access cell: chips that wrap inside a cell of a fixed width, so the table keeps its box. */
 .people-table .access-cell {

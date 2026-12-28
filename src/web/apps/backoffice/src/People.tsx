@@ -436,6 +436,8 @@ export function PeopleSection({
   const [google, setGoogle] = useState<GoogleState>({ kind: "loading" });
   const [googleFor, setGoogleFor] = useState<string | null>(null);
   const [people, setPeople] = useState<Person[] | null>(null);
+  // Narrows the table by username (U037).
+  const [query, setQuery] = useState("");
   const [resetting, setResetting] = useState<string | null>(null);
   const [temp, setTemp] = useState("");
   const [busy, setBusy] = useState(false);
@@ -535,6 +537,8 @@ export function PeopleSection({
   // The same for Google.
   const googleShown = google.kind === "set" || (people ?? []).some((p) => p.google_state);
   const googlePerson = people?.find((p) => p.name === googleFor) ?? null;
+  const needle = query.trim().toLowerCase();
+  const listed = (people ?? []).filter((p) => p.name.toLowerCase().includes(needle));
   const googleWords = (p: Person) =>
     p.google_state === "connected"
       ? (p.google_email ?? "")
@@ -553,6 +557,20 @@ export function PeopleSection({
           {t("New person")}
         </Button>
       </div>
+      {people !== null && (
+        <Input
+          label={t("Search by username")}
+          type="search"
+          autoComplete="off"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      {people !== null && listed.length === 0 && needle !== "" && (
+        <p className="hint" role="status">
+          {t("Nobody matches “{q}”.", { q: query.trim() })}
+        </p>
+      )}
       {people !== null && (
         <Table
           caption={t("People")}
@@ -581,7 +599,7 @@ export function PeopleSection({
             </tr>
           </thead>
           <tbody>
-            {people.map((p) => (
+            {listed.map((p) => (
               <tr key={p.name} data-person={p.name}>
                 <td>{p.name}</td>
                 <td

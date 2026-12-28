@@ -127,7 +127,7 @@ const MODEL_TABS: Record<string, { tab: (typeof TABS)[number]["id"]; heading?: s
  * Scroll the section whose heading reads `text` into view, and keep it there while the sections
  * above it load and push it down (about two seconds), unless the person scrolls first.
  */
-function revealHeading(text: string): () => void {
+export function revealHeading(text: string): () => void {
   let timer = 0;
   let stop = false;
   const started = Date.now();
@@ -140,9 +140,12 @@ function revealHeading(text: string): () => void {
       (x) => x.textContent?.trim() === text,
     );
     if (h) {
+      // People's heading shares its line with the New person button: the whole line (U037).
+      const row = h.closest<HTMLElement>(".people-head") ?? h;
       // Where "start" puts it: the top of the scrolling panel, or of the window on a phone.
-      const top = Math.max(h.closest(".content")?.getBoundingClientRect().top ?? 0, 0);
-      if (Math.abs(h.getBoundingClientRect().top - top) > 24) h.scrollIntoView({ block: "start" });
+      const top = Math.max(row.closest(".content")?.getBoundingClientRect().top ?? 0, 0);
+      if (Math.abs(row.getBoundingClientRect().top - top) > 24)
+        row.scrollIntoView({ block: "start" });
     }
     if (Date.now() - started < 2500) timer = window.setTimeout(look, 100);
   };

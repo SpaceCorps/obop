@@ -3813,5 +3813,6 @@
   "There is already a person with this username.": "machine-drafted",
   "There is already a service account with this name.": "machine-drafted",
   "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "machine-drafted",
-  "Use “{name}”": "machine-drafted"
+  "Use “{name}”": "machine-drafted",
+  "Search by username": "machine-drafted"
 }

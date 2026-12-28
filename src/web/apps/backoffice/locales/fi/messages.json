@@ -3813,5 +3813,6 @@
   "There is already a person with this username.": "Tällä käyttäjätunnuksella on jo henkilö.",
   "There is already a service account with this name.": "Tämän niminen palvelutili on jo olemassa.",
   "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "Käytä enintään 48 merkkiä: pieniä kirjaimia, numeroita ja . _ -. Aloita kirjaimella tai numerolla.",
-  "Use “{name}”": "Käytä ”{name}”"
+  "Use “{name}”": "Käytä ”{name}”",
+  "Search by username": "Hae käyttäjätunnuksella"
 }

@@ -3813,5 +3813,6 @@
   "There is already a person with this username.": "Det finns redan en person med det här användarnamnet.",
   "There is already a service account with this name.": "Det finns redan ett tjänstekonto med det här namnet.",
   "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "Använd högst 48 gemener, siffror och . _ -, och börja med en bokstav eller en siffra.",
-  "Use “{name}”": "Använd ”{name}”"
+  "Use “{name}”": "Använd ”{name}”",
+  "Search by username": "Sök efter användarnamn"
 }

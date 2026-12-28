@@ -309,6 +309,24 @@ describe("the People table", () => {
   });
 });
 
+describe("finding a person (U037)", () => {
+  it("narrows the table by username, and says when nobody matches", async () => {
+    await mount();
+    const search = [...container.querySelectorAll("label")].find((l) =>
+      l.textContent?.startsWith("Search by username"),
+    )!.control as HTMLInputElement;
+    await typeInto(search, "  BEA ");
+    const names = () =>
+      [...container.querySelectorAll("tbody tr")].map((r) => r.getAttribute("data-person"));
+    expect(names()).toEqual(["bea@example.test"]);
+    await typeInto(search, "nobody");
+    expect(names()).toEqual([]);
+    expect(text()).toContain("Nobody matches “nobody”.");
+    await typeInto(search, "");
+    expect(names()).toHaveLength(5);
+  });
+});
+
 describe("Access of NAME", () => {
   it("changes one app and saves the WHOLE list: every group the picker does not show stays", async () => {
     await mount();
