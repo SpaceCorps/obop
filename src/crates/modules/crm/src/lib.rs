@@ -71,7 +71,8 @@ pub fn module() -> Module {
                         false,
                         "crm.user",
                     )
-                    .kind(FieldKind::Date),
+                    .kind(FieldKind::Date)
+                    .warn_before_days(7),
                     F::new(
                         "salesperson",
                         "Who is in charge of the lead (a user name); whoever makes it, unless given",
@@ -231,6 +232,22 @@ mod tests {
     #[test]
     fn passes_gate() {
         assert!(obop_registry::check_module(&module()).is_empty());
+    }
+
+    /// The list, the board and the form colour a lead whose closing day is past or near (U210).
+    #[test]
+    fn expected_close_warns_a_week_ahead() {
+        let m = module();
+        let lead = m.models.iter().find(|x| x.name == "lead").expect("lead");
+        let close = lead
+            .fields
+            .iter()
+            .find(|f| f.name == "expected_close")
+            .expect("expected_close");
+        assert_eq!(
+            close.hints.as_ref().and_then(|h| h.ui.warn_before_days),
+            Some(7)
+        );
     }
 
     #[test]

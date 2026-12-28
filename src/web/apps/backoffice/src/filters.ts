@@ -185,7 +185,7 @@ export function rangeDays(id: string, today: string, firstDay = 1): { min: strin
 // ---- the generated filters -----------------------------------------------------------------------
 
 export const DUE =
-  /^(due_on|due_date|due_at|deadline|date_deadline|expected_on|close_on|closing_on)$/;
+  /^(due_on|due_date|due_at|deadline|date_deadline|expected_on|expected_close|close_on|closing_on)$/;
 export const EXPIRY = /^(expires_on|expires_at|expiry_date|valid_until|valid_to)$/;
 const PERSON =
   /^(owner|user|user_name|username|login|requested_by|created_by|salesperson|assignee|assigned_to|responsible|project_manager)$/;

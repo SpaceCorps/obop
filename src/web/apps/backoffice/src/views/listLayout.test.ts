@@ -307,6 +307,22 @@ describe("the widths of the columns", () => {
     expect(names(t.cols)).toEqual(["driver", "distance_m", "state"]);
     expect(t.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
   });
+
+  it("let the warning date go before the status is cut beside a record (U210)", () => {
+    const leads = [
+      f("title", "text", { required: true }),
+      f("expected_revenue_minor", "money"),
+      f("expected_close", "date", { ui: { warn_before_days: 7 } }),
+      f("stage", "select", { options: ["new", "qualified", "won", "lost"], governed: true }),
+    ];
+    const narrow = fitColumns(leads, 560, head, "stage", [leads[1]!]);
+    expect(names(narrow.cols)).toEqual(["title", "expected_revenue_minor", "stage"]);
+    expect(narrow.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
+    // Where the title can give up enough, the date stays.
+    const wider = fitColumns(leads, 720, head, "stage", [leads[1]!]);
+    expect(names(wider.cols)).toContain("expected_close");
+    expect(wider.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(720);
+  });
 });
 
 describe("the column that names a row behind a number", () => {

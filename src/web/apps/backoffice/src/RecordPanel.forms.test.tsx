@@ -712,3 +712,52 @@ it("calls an order by what it is, not by its menu name (U201)", async () => {
   await open(order, { id: "o1", state: "confirmed" });
   expect(panel()).toBe("Sales order record");
 });
+
+it("says on the form that a date is past or near, of the saved value only (U210)", async () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [
+      field("title"),
+      field("expected_close", { kind: "date", ui: { warn_before_days: 7 } }),
+      field("state", { kind: "select", options: ["new", "lost"], ui: { tones: { lost: "bad" } } }),
+    ],
+    actions: [],
+  };
+  const hint = () => container.querySelector<HTMLElement>(".hint.due");
+  const input = () => container.querySelector<HTMLInputElement>("#f-lead-expected_close")!;
+  await open(lead, { id: "l1", title: "Bikes", expected_close: "2020-01-15", state: "new" });
+  expect(hint()?.textContent).toBe("overdue");
+  expect(hint()!.classList.contains("past")).toBe(true);
+  expect(input().getAttribute("aria-describedby")).toBe(hint()!.id);
+  // A date being changed says nothing until it is saved.
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input(),
+      "2099-01-15",
+    );
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+    input().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  await settle();
+  expect(hint()).toBeNull();
+});
+
+it("does not say it of a record that is over, or of one the person only reads (U210)", async () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    can_update: false,
+    fields: [
+      field("title"),
+      field("expected_close", { kind: "date", ui: { warn_before_days: 7 } }),
+      field("state", { kind: "select", options: ["new", "lost"], ui: { tones: { lost: "bad" } } }),
+    ],
+    actions: [],
+  };
+  await open(lead, { id: "l1", title: "Bikes", expected_close: "2020-01-15", state: "new" });
+  const shown = container.querySelector(".field.ro .due.past");
+  expect(shown?.querySelector(".sr-only")?.textContent).toContain("overdue");
+  await open(lead, { id: "l2", title: "Bells", expected_close: "2020-01-15", state: "lost" });
+  expect(container.querySelector(".due")).toBeNull();
+});

@@ -101,6 +101,31 @@ describe("overdue", () => {
   });
 });
 
+describe("a lead past its closing day (U210)", () => {
+  const lead = model(
+    [
+      status(["new", "qualified", "won", "lost"], { won: "ok", lost: "bad" }),
+      f("expected_close", "date", { ui: { warn_before_days: 7 } }),
+    ],
+    [
+      act("qualify", "state", "new", "qualified"),
+      act("mark_won", "state", null, "won"),
+      act("mark_lost", "state", null, "lost", { danger: true }),
+    ],
+  );
+
+  it("is offered as Overdue for the leads that are still open", () => {
+    const late = quickFilters(lead, "ada", "2026-12-24").find((q) => q.key === "overdue")!;
+    expect(late.label).toBe("Overdue");
+    expect(late.filter).toEqual([
+      { field: "state", op: "in", value: ["new", "qualified"] },
+      { field: "expected_close", op: "lte", value: "2026-12-23" },
+    ]);
+    const shown = listFilters(lead, lead.fields, { today: "2026-12-24" });
+    expect(shown.map((q) => q.key)).toContain("overdue");
+  });
+});
+
 describe("overdue records (U151)", () => {
   const documents = model(
     [

@@ -294,8 +294,9 @@ const TITLE_FLOOR = 160;
 
 /**
  * The columns that fit `width` pixels and their widths: the lowest-ranked go first (trimColumns),
- * until the rest fit or only the title, the kept columns (`measureColumn`) and the status are left. What is left
- * over is shared out, so the widths fill `width` exactly (an infinite width shares nothing).
+ * until the rest fit or only the title, the kept columns (`measureColumn`), the warning date and the
+ * status are left; the warning date goes too when the status would still be cut. What is left over
+ * is shared out, so the widths fill `width` exactly (an infinite width shares nothing).
  */
 export function fitColumns(
   ranked: readonly FieldMeta[],
@@ -313,15 +314,25 @@ export function fitColumns(
     cols = trimColumns(cols, 1, state, kept, name);
     widths = widthsOf(cols);
   }
-  const named = name ? cols.indexOf(name) : -1;
   // Still too wide with only the title, the amount and the status left (a record panel beside the
   // list): the title gives up the excess, down to a floor, so the status is not cut at the edge,
   // and then the name column does.
-  for (const i of [0, named]) {
-    const over = Number.isFinite(width) ? Math.ceil(total() - width) : 0;
-    if (over > 0 && i >= 0 && widths.length > 1)
-      widths[i] = Math.max(Math.min(TITLE_FLOOR, widths[i]!), widths[i]! - over);
+  const squeeze = () => {
+    for (const i of [0, name ? cols.indexOf(name) : -1]) {
+      const over = Number.isFinite(width) ? Math.ceil(total() - width) : 0;
+      if (over > 0 && i >= 0 && widths.length > 1)
+        widths[i] = Math.max(Math.min(TITLE_FLOOR, widths[i]!), widths[i]! - over);
+    }
+  };
+  squeeze();
+  // A warning date that still pushes the status off the edge goes as well (U210).
+  const date = keptDate(cols);
+  if (date && date !== cols[0] && total() > width) {
+    cols = cols.filter((f) => f !== date);
+    widths = widthsOf(cols);
+    squeeze();
   }
+  const named = name ? cols.indexOf(name) : -1;
   // Room left over: the column that names the row (the first one, or `name` behind a number)
   // takes a third (at most 320 px more); the rest goes
   // to the columns of words (names, subjects, refs) in proportion, else to every column, so a
