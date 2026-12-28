@@ -906,10 +906,32 @@ html.sheet-open body {
   inline-size: auto;
   min-inline-size: 0;
 }
-.record.full > :not(.rec-lock, .rec-made) {
+/* Blocks that are boxes of their own (the record's notes and the apps' panels) are moved in by
+   their margin; everything else is padded in. */
+.record.full
+  > :not(
+    .rec-lock,
+    .rec-made,
+    .so-invoice,
+    .inv-ledger,
+    .prj-panel,
+    .sup-receipts,
+    .sup-avail,
+    .sup-onhand
+  ) {
   padding-inline: max(1.25rem, calc((100% - 68rem) / 2));
 }
-.record.full > :is(.rec-lock, .rec-made) {
+.record.full
+  > :is(
+    .rec-lock,
+    .rec-made,
+    .so-invoice,
+    .inv-ledger,
+    .prj-panel,
+    .sup-receipts,
+    .sup-avail,
+    .sup-onhand
+  ) {
   margin-inline: max(1.25rem, calc((100% - 68rem) / 2));
 }
 @media (max-width: 64rem) {
