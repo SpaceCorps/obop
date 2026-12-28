@@ -460,6 +460,15 @@ describe("an exported list, read back (U107, U171)", () => {
     expect(map("Title,,\r\nA,,\r\n")).toBe("title\r\nA\r\n");
   });
 
+  it("keeps every row when one column is left to send", () => {
+    // The server then splits at commas, and skips a line with nothing on it.
+    expect(map('Title;Extra\r\n;x\r\n"";y\r\nSmith, Jane;z\r\n')).toBe(
+      'title\r\n \r\n \r\n"Smith, Jane"\r\n',
+    );
+    const back = readSheet(map("Title,Extra\nA,1\n,2\n"))!;
+    expect(back.records.map((r) => r.cells[0]!.value)).toEqual(["A", " "]);
+  });
+
   it("reads an export with two Currency columns, as one of its own amounts writes them", () => {
     const own = model("lead", [field("currency"), field("price_minor", { kind: "money" })]);
     const text = "Currency,Price,Currency\nSEK,12.50,SEK\n";

@@ -395,7 +395,7 @@ export function mapColumns(
   const head = record(sheet.head, (i) =>
     columns[i]!.as === "name" ? raw(sheet.head[i]!) : columns[i]!.field!.name,
   );
-  const rows = sheet.records.map((r, row) =>
+  const data = (r: Sheet["records"][number], row: number) =>
     record(r.cells, (i) => {
       const column = columns[i]!;
       const cell = r.cells[i]!;
@@ -412,8 +412,16 @@ export function mapColumns(
       };
       const stored = asStored(field, cell.value, currency);
       return stored === undefined ? raw(cell) : csvCell(stored);
-    }),
-  );
+    });
+  // One column is left: the server then splits at commas whatever the file used, and skips a line
+  // with nothing on it, which would drop the row without a word.
+  const lone = (s: string) =>
+    s === "" || s === '""' ? " " : !s.startsWith('"') && s.includes(",") ? `"${s}"` : s;
+  const rows = sheet.records.map((r, row) => {
+    const out = data(r, row);
+    if (sent.length === 1) out.text = lone(out.text);
+    return out;
+  });
   return splice(text, [head, ...rows]);
 }
 
