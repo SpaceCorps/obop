@@ -16,6 +16,10 @@
 //!   tool result, so that a person sees what a slow model looks like;
 //! - "create two" asks for two leads at once; "as a table" answers with a wide Markdown table, "very
 //!   long" with many paragraphs (each after the tool results, when the text asks for a tool too);
+//! - "ask me" calls `ask_user` with two questions (`Colour`, one of "Blue" or "Green", and `Extras`,
+//!   any of "A frame", "A light" or "A stand"); the message that answers them gets "Thanks, noted."
+//!   and the answers back;
+//! - "which model" says the model that the request asked for;
 //! - after a tool result it says what the tool answered;
 //! - anything else gets a greeting.
 //!
@@ -97,6 +101,43 @@ fn shaped(said: &str) -> Option<J> {
                 "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 400}}))
 }
 
+/// Whether `said` holds `words` as words of their own ("task me" does not hold "ask me").
+fn mentions(said: &str, words: &str) -> bool {
+    said.match_indices(words).any(|(at, _)| {
+        let edge = |c: Option<char>| !c.is_some_and(char::is_alphanumeric);
+        edge(said[..at].chars().next_back()) && edge(said[at + words.len()..].chars().next())
+    })
+}
+
+/// Whether the message before the latest one is the assistant's and asked with `ask_user`: the
+/// server writes what was asked into the history of the next turn.
+fn after_questions(body: &J) -> bool {
+    body["messages"]
+        .as_array()
+        .and_then(|m| m.len().checked_sub(2).and_then(|n| m.get(n)))
+        .filter(|m| m["role"] == "assistant")
+        .and_then(|m| words_of(&m["content"]))
+        .is_some_and(|said| said.contains("[Asked the person with ask_user"))
+}
+
+/// The two questions of "ask me".
+fn two_questions() -> J {
+    json!({"content": [{"type": "tool_use", "id": "toolu_fake_ask", "name": "ask_user", "input": {"questions": [
+               {"header": "Colour", "question": "Which colour should the new sign be?", "options": [
+                   {"label": "Blue", "description": "The colour the shop already uses"},
+                   {"label": "Green", "description": "A calmer look"}]},
+               {"header": "Extras", "question": "What should come with the sign?", "multiple": true, "options": [
+                   {"label": "A frame", "description": "Aluminium, silver"},
+                   {"label": "A light", "description": "For the evenings"},
+                   {"label": "A stand", "description": "To put it on the pavement"}]}]}}],
+           "stop_reason": "tool_use", "usage": {"input_tokens": 30, "output_tokens": 60}})
+}
+
+fn text_reply(text: &str) -> J {
+    json!({"content": [{"type": "text", "text": text}],
+           "stop_reason": "end_turn", "usage": {"input_tokens": 20, "output_tokens": 12}})
+}
+
 fn reply_for(body: &J) -> (u16, J) {
     let person = asked(body);
     let last = body["messages"]
@@ -127,9 +168,18 @@ fn reply_for(body: &J) -> (u16, J) {
                    "stop_reason": "end_turn", "usage": {"input_tokens": 40, "output_tokens": 12}}),
         );
     }
-    let said = words_of(&last["content"])
-        .unwrap_or_default()
-        .to_lowercase();
+    let written = words_of(&last["content"]).unwrap_or_default();
+    let said = written.to_lowercase();
+    if mentions(&said, "ask me") {
+        return (200, two_questions());
+    }
+    if after_questions(body) {
+        return (200, text_reply(&format!("Thanks, noted.\n\n{written}")));
+    }
+    if mentions(&said, "which model") {
+        let model = body["model"].as_str().unwrap_or("unknown");
+        return (200, text_reply(&format!("You are talking to {model}.")));
+    }
     if said.contains("budget") {
         return (
             422,
