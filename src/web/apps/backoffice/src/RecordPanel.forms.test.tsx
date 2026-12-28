@@ -624,3 +624,15 @@ it("marks the note of its own check as one a success takes back (U202)", async (
   await settle();
   expect(untilOk).toEqual(["Title is required"]);
 });
+
+it("draws an empty time as a pattern, from the start of the box (U190)", async () => {
+  const shift = {
+    ...invoice,
+    name: "shift",
+    fields: [field("start_minute", { kind: "number" })],
+    actions: [],
+  };
+  await open(shift, null);
+  const box = container.querySelector<HTMLInputElement>("#f-shift-start_minute")!;
+  expect([box.placeholder, box.classList.contains("num")]).toEqual(["hh:mm", false]);
+});

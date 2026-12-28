@@ -52,8 +52,8 @@ export function TimeInput({ field, value, onChange, readOnly, common }: BaseInpu
       type="text"
       inputMode="decimal"
       autoComplete="off"
-      className="num timein"
-      placeholder={readOnly ? "" : t("08:00")}
+      className="timein"
+      placeholder={readOnly ? "" : t("hh:mm")}
       title={t("Type 14:30, 1430 or 14")}
       value={box.text}
       readOnly={readOnly}
