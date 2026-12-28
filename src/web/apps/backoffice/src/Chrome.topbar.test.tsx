@@ -34,6 +34,8 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
+  delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
 });
 
 const none = () => {};
@@ -71,5 +73,37 @@ describe("the top bar", () => {
     expect(tray.querySelector("a.appr-entry")).toBeTruthy();
     expect(tray.querySelector("button.ai-entry")).toBeTruthy();
     expect(tray.querySelector("button.avatar-btn")).toBeTruthy();
+  });
+
+  it("makes a name the bar would cut smaller, at any width", async () => {
+    // jsdom measures nothing: a word 106 px long in a box of 100 px.
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
+      configurable: true,
+      get: () => 106,
+    });
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get: () => 100,
+    });
+    await act(async () =>
+      root.render(
+        <TopBar
+          apps={[]}
+          current={{ id: "appointments", name: "Appointments", color: "#444" } as never}
+          email="ann@example.test"
+          menuOpen={false}
+          hasMenu={false}
+          onMenu={none}
+          onLauncher={none}
+          onPalette={none}
+          onSignOut={none}
+          onTheme={none}
+          onBrand={none}
+          onSecurity={none}
+          token="t"
+        />,
+      ),
+    );
+    expect(container.querySelector(".brand-app")!.className).toBe("brand-app tight");
   });
 });

@@ -71,6 +71,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A name the bar would cut is smaller first (Chrome.tsx useWholeName). */
+.brand-app.tight {
+  font-size: var(--text-sm);
+}
 /* The bar is 3.5rem high whatever the name is: a long name of the instance (up to 40 characters)
    stays on one line and ends in an ellipsis, as the name of the app beside it does. The link
    carries the whole name as its title. */

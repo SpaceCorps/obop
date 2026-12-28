@@ -611,10 +611,14 @@
   .crumbs > svg {
     display: none;
   }
+  /* A long title ("Quotations & orders") takes a second line rather than losing its end beside the
+     view and ⋯. */
   .crumbs strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
   }
   .cp-actions {
     flex: none;
