@@ -173,3 +173,15 @@ label = "Resultat"
 
 [labels.sv.model.email_marketing_contact.filter.may_be_mailed]
 label = "Får kontaktas via e-post"
+
+[labels.sv.model.email_marketing_campaign.action.schedule.assert.has_day]
+message = "Ange dagen då kampanjen ska skickas"
+
+[labels.sv.model.email_marketing_campaign.action.schedule.assert.has_sender]
+message = "Lägg till avsändaradressen"
+
+[labels.sv.model.email_marketing_campaign.action.schedule.assert.has_content]
+message = "Skriv innehållet i mejlet"
+
+[labels.sv.model.email_marketing_campaign.rule.within_sent]
+message = "Inget antal kan vara högre än antalet skickade mejl"

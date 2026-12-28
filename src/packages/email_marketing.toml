@@ -1,6 +1,6 @@
 [module]
 id = "email_marketing"
-version = "0.3.2"
+version = "0.4.0"
 name = "Email Marketing"
 description = "Mailing lists, the contacts on them with their consent status and date, and campaigns with a draft, scheduled, sent flow. No email is sent: marking a campaign sent only records it as sent, and it needs a human approval from a manager; agents may only propose it. Campaign statistics are numbers entered or imported, not computed. Contacts are personal data: keep consent_status and consent_date accurate and never mail a contact that is not opted_in."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["email", "campaigns", "newsletters", "consent"]
 categories = ["marketing"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "0.3.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Campaigns. Send and Send now read Mark as sent and show as one entry that asks first, because no email is sent; marking a campaign sent dates it today. A sent or cancelled campaign can no longer be changed except for its statistics, which show once it is sent. A new contact starts with consent pending."
+changelog = "Refused since 0.4.0: an email address that is not one, the same address twice on a list (where a list already has one twice, remove one entry before editing the other), a campaign scheduled without a day, a sender address or content, and a count below zero or above the number sent. 0.3.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Campaigns. Send and Send now read Mark as sent and show as one entry that asks first, because no email is sent; marking a campaign sent dates it today. A sent or cancelled campaign can no longer be changed except for its statistics, which show once it is sent. A new contact starts with consent pending."
 home = "email_marketing_campaign"
 
 [[model]]
@@ -85,6 +85,9 @@ write_group = "email_marketing.user"
   [[model.field]]
   name = "email"
   description = "Email address"
+  pattern = "email"
+  unique = true
+  unique_with = ["list_id"]
   class = "internal"
   personal_data = true
   required = true
@@ -162,6 +165,11 @@ write_group = "email_marketing.user"
   mutable_fields = ["sent_count", "delivered_count", "opened_count", "clicked_count", "bounced_count", "unsubscribed_count"]
   message = "A sent or cancelled campaign cannot be changed; only its statistics can still be entered."
 
+  [[model.rule]]
+  key = "within_sent"
+  expr = "!is_set(sent_count) || ((!is_set(delivered_count) || delivered_count <= sent_count) && (!is_set(opened_count) || opened_count <= sent_count) && (!is_set(clicked_count) || clicked_count <= sent_count) && (!is_set(bounced_count) || bounced_count <= sent_count) && (!is_set(unsubscribed_count) || unsubscribed_count <= sent_count))"
+  message = "No count can be higher than the number of emails sent"
+
   [[model.field]]
   name = "name"
   description = "Internal campaign name"
@@ -187,6 +195,7 @@ write_group = "email_marketing.user"
   [[model.field]]
   name = "from_email"
   description = "Sender address shown to recipients"
+  pattern = "email"
   class = "none"
   [model.field.ui]
   display = "email"
@@ -225,36 +234,42 @@ write_group = "email_marketing.user"
   description = "Emails handed to the mail server"
   class = "none"
   kind = "number"
+  min = 0
 
   [[model.field]]
   name = "delivered_count"
   description = "Emails accepted by recipients' servers"
   class = "none"
   kind = "number"
+  min = 0
 
   [[model.field]]
   name = "opened_count"
   description = "Recipients who opened the email"
   class = "none"
   kind = "number"
+  min = 0
 
   [[model.field]]
   name = "clicked_count"
   description = "Recipients who clicked a link"
   class = "none"
   kind = "number"
+  min = 0
 
   [[model.field]]
   name = "bounced_count"
   description = "Emails that bounced"
   class = "none"
   kind = "number"
+  min = 0
 
   [[model.field]]
   name = "unsubscribed_count"
   description = "Recipients who unsubscribed because of this campaign"
   class = "none"
   kind = "number"
+  min = 0
 
   [[model.field]]
   name = "state"
@@ -272,6 +287,11 @@ write_group = "email_marketing.user"
   field = "state"
   from = "draft"
   to = "scheduled"
+  assert = [
+    { expr = "is_set(scheduled_for)", message = "Set the day to send the campaign on", key = "has_day" },
+    { expr = "is_set(from_email)", message = "Add the sender address", key = "has_sender" },
+    { expr = "is_set(body)", message = "Write the content of the email", key = "has_content" },
+  ]
   [model.action.ui]
   primary = true
   done = "Scheduled"

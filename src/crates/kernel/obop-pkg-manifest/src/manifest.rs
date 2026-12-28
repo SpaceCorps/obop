@@ -604,7 +604,7 @@ pub struct FieldM {
     /// `[model.field.ui]` (D95).
     pub ui: Option<FieldUiM>,
     /// `kind = "text"` (K45): a named format every written value must have:
-    /// `"currency_code"`, `"iban"` or `"vat_id"`.
+    /// `"currency_code"`, `"iban"`, `"vat_id"` or `"email"`.
     pub pattern: Option<String>,
     /// D78: one ascending btree index on this stored field.
     #[serde(default)]
@@ -709,7 +709,7 @@ fn pattern_of(f: &FieldM) -> Result<Option<obop_registry::Pattern>, String> {
         .map(|p| {
             obop_registry::Pattern::parse(p).ok_or_else(|| {
                 format!(
-                    "`pattern` {p:?} is not a known format; use \"currency_code\", \"iban\" or \"vat_id\""
+                    "`pattern` {p:?} is not a known format; use \"currency_code\", \"iban\", \"vat_id\" or \"email\""
                 )
             })
         })

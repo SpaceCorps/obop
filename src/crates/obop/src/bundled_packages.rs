@@ -159,6 +159,11 @@ impl Maker<'_> {
                 continue;
             }
             let v = match f.kind {
+                // A field that holds an email address (D90) gets one of its own.
+                "text" if f.pattern == Some("email") => {
+                    let n = UNIQUE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Value::Text(format!("sample-{n}@example.test"))
+                }
                 // A unique field gets a value no earlier record has.
                 "text" if f.unique => {
                     let n = UNIQUE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -185,6 +190,8 @@ impl Maker<'_> {
                     Value::Text("sample".chars().take(max).collect())
                 }
                 "longtext" => Value::text("a longer sample text"),
+                // No count of a campaign is above the number sent (email_marketing 0.4.0).
+                "number" if model == "email_marketing_campaign" => Value::Int(1),
                 "number" => {
                     number_seq += 1;
                     Value::Int(number_seq)

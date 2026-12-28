@@ -1438,3 +1438,128 @@ fn a_purchase_order_without_lines_is_neither_sent_nor_confirmed() {
         "{e}"
     );
 }
+
+// ---- email addresses, contacts and campaigns (U177) ----------------------------------------------
+
+#[test]
+fn an_email_field_holds_an_address_and_a_list_holds_each_contact_once() {
+    let app = app_with(&["email_marketing"]);
+    let a = admin();
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    for bad in [
+        "nobody",
+        "a@b",
+        "a b@example.test",
+        "a@@example.test",
+        "a@example..test",
+    ] {
+        let e = run(
+            &app,
+            &a,
+            "email_marketing_contact.create",
+            json!({"list_id": list, "email": bad}),
+        )
+        .unwrap_err();
+        assert!(e.contains("email address"), "{bad}: {e}");
+    }
+    let contact = json!({"list_id": list, "email": "ada@example.test"});
+    ok(&app, &a, "email_marketing_contact.create", contact.clone());
+    let e = run(&app, &a, "email_marketing_contact.create", contact).unwrap_err();
+    assert!(e.contains("must be unique"), "{e}");
+    let other = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "Offers"}),
+    ));
+    ok(
+        &app,
+        &a,
+        "email_marketing_contact.create",
+        json!({"list_id": other, "email": "ada@example.test"}),
+    );
+}
+
+#[test]
+fn a_campaign_is_scheduled_complete_and_counts_no_more_than_it_sent() {
+    let app = app_with(&["email_marketing"]);
+    let a = admin();
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    let campaign = id(&ok(
+        &app,
+        &a,
+        "email_marketing_campaign.create",
+        json!({"list_id": list, "name": "Autumn", "subject": "News"}),
+    ));
+    let schedule = |fields: J| {
+        ok(&app, &a, "email_marketing_campaign.update", fields);
+        run(
+            &app,
+            &a,
+            "email_marketing_campaign.schedule",
+            json!({"id": campaign}),
+        )
+    };
+    let e = schedule(json!({"id": campaign, "name": "Autumn"})).unwrap_err();
+    for need in ["day", "sender", "content"] {
+        assert!(e.to_lowercase().contains(need), "{need}: {e}");
+    }
+    let e = schedule(json!({"id": campaign, "scheduled_for": "2026-10-01"})).unwrap_err();
+    assert!(!e.contains("day"), "{e}");
+    schedule(json!({"id": campaign, "from_email": "news@example.test", "body": "Hello"})).unwrap();
+    // Counts: not negative, and none above what was sent; an empty count passes.
+    for field in ["sent_count", "delivered_count", "unsubscribed_count"] {
+        let e = run(
+            &app,
+            &a,
+            "email_marketing_campaign.update",
+            json!({"id": campaign, field: -1}),
+        )
+        .unwrap_err();
+        assert!(e.contains("at least 0"), "{field}: {e}");
+    }
+    ok(
+        &app,
+        &a,
+        "email_marketing_campaign.update",
+        json!({"id": campaign, "opened_count": 3}),
+    );
+    ok(
+        &app,
+        &a,
+        "email_marketing_campaign.update",
+        json!({"id": campaign, "sent_count": 10}),
+    );
+    for field in [
+        "delivered_count",
+        "opened_count",
+        "clicked_count",
+        "bounced_count",
+        "unsubscribed_count",
+    ] {
+        let e = run(
+            &app,
+            &a,
+            "email_marketing_campaign.update",
+            json!({"id": campaign, field: 11}),
+        )
+        .unwrap_err();
+        assert!(e.contains("number of emails sent"), "{field}: {e}");
+        ok(
+            &app,
+            &a,
+            "email_marketing_campaign.update",
+            json!({"id": campaign, field: 10}),
+        );
+    }
+}

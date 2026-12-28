@@ -173,3 +173,15 @@ label = "Resultados"
 
 [labels.es.model.email_marketing_contact.filter.may_be_mailed]
 label = "Se puede enviar correo"
+
+[labels.es.model.email_marketing_campaign.action.schedule.assert.has_day]
+message = "Indica el día de envío de la campaña"
+
+[labels.es.model.email_marketing_campaign.action.schedule.assert.has_sender]
+message = "Añade la dirección del remitente"
+
+[labels.es.model.email_marketing_campaign.action.schedule.assert.has_content]
+message = "Escribe el contenido del correo"
+
+[labels.es.model.email_marketing_campaign.rule.within_sent]
+message = "Ningún recuento puede superar el número de correos enviados"
