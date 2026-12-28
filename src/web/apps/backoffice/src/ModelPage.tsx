@@ -535,8 +535,8 @@ export function ModelPage({
     fields,
     rows: shown,
     setDialog: setExtraDialog,
-    // A board's cards and a calendar keep the server's order unless the search sorts them; the
-    // list's default order (newest first) is the list's.
+    // A calendar keeps the server's order unless the search sorts it. Without a sort a board takes
+    // the model's default order itself, as the gallery does (KanbanView.tsx, GalleryView.tsx).
     server: aggMode ? { filter: plan.filter, order: query.sort ? plan.order : [] } : undefined,
     state: query,
     setState: setViewState,

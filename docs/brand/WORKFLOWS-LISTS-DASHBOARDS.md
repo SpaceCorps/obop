@@ -98,11 +98,13 @@ Each has a specimen in the Brand book (Components).
   exception carries `// i18n-memo-ok: <why>` in a comment above its statement or inside it). It does not
   read `useCallback`, `useEffect`, a `useState` initialiser, a ref, or state that holds translated text;
   docs/ISSUES.md D8 to D10 and D14 list what is known to slip through. A query that the server answers
-  in the collation of the locale (a sorted `useServerRows`, the sorted Kanban columns) asks again when
-  the locale changes. Every command the back office sends (`call` in `api.ts`; not `/api/meta`, sign-in,
-  uploads or the account endpoints) carries `?lang=` and `Accept-Language`, which the server words its
-  refusals by. In the body, `search()` adds the `lang` that picks the collation only with an `order`, so
-  an unsorted query does not ask again. `aggregate()` always adds it, and the server orders the keys of
+  in the collation of the locale (a sorted `useServerRows`, Kanban columns sorted by a text) asks again
+  when the locale changes. A Kanban board without a sort of the person's own asks for its cards in the
+  model's default order (`defaultOrder`, newest first), which no language changes. Every command the
+  back office sends (`call` in `api.ts`; not `/api/meta`, sign-in, uploads or the account endpoints)
+  carries `?lang=` and `Accept-Language`, which the server words its refusals by. In the body,
+  `search()` adds the `lang` that picks the collation only with an `order`; an unsorted query, or one
+  sorted by dates and numbers only, does not ask again. `aggregate()` always adds it, and the server orders the keys of
   a text group by it. That does not matter for the groups a person picks, because only select, ref, bool
   and date fields can be chosen for grouping (`GROUPABLE` in `query.ts`), and the views put those keys
   in order on the client (`orderKeys`, through `domainOf`, in memos that carry `d.lang`), so a switch
