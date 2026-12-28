@@ -3178,6 +3178,7 @@
   "The evidence or the wording the signer read was changed after signing. Compare it with the security log entry of the signature.": "Beviset eller den text som undertecknaren läste ändrades efter signeringen. Jämför med signaturens post i säkerhetsloggen.",
   "The file cannot be imported": "Filen kan inte importeras",
   "The file contains a NUL character, so it is not a CSV text file.": "Filen innehåller ett NUL-tecken, så den är ingen CSV-textfil.",
+  "The file has its first line but no rows under it.": "Filen har sin första rad men inga rader under den.",
   "The file has more than {max} columns.": "Filen har fler än {max} kolumner.",
   "The file has more than {max} rows. Split it into files of at most {max} rows.": "Filen har fler än {max} rader. Dela upp den i filer med högst {max} rader.",
   "The file is empty. Its first line must name the fields.": "Filen är tom. Dess första rad måste namnge fälten.",

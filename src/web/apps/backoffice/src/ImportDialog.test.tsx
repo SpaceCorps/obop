@@ -544,6 +544,17 @@ describe("what the dialog says and offers (U108, U123)", () => {
     expect(text()).toContain("(Kind Receipt, To location)");
   });
 
+  it("says a file with its first line alone has no rows, and offers no import", async () => {
+    await mount(item);
+    await choose("Party,Reorder level\r\n");
+    expect(text()).toContain("The file has its first line but no rows under it.");
+    expect(text()).not.toContain("Ready");
+    const go = [...document.body.querySelectorAll("button")].find((b) =>
+      (b.textContent ?? "").startsWith("Import"),
+    )!;
+    expect(go.disabled).toBe(true);
+  });
+
   it("counts one row as one row", async () => {
     await mount();
     await choose("title\r\nA\r\n");

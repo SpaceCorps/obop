@@ -3178,6 +3178,7 @@
   "The evidence or the wording the signer read was changed after signing. Compare it with the security log entry of the signature.": "Dowód lub treść, którą przeczytał podpisujący, zmieniono po podpisaniu. Porównaj go z wpisem podpisu w dzienniku bezpieczeństwa.",
   "The file cannot be imported": "Nie można zaimportować pliku",
   "The file contains a NUL character, so it is not a CSV text file.": "Plik zawiera znak NUL, więc nie jest plikiem tekstowym CSV.",
+  "The file has its first line but no rows under it.": "Plik ma pierwszy wiersz, ale nie ma żadnych wierszy pod nim.",
   "The file has more than {max} columns.": "Plik ma więcej niż {max} kolumn.",
   "The file has more than {max} rows. Split it into files of at most {max} rows.": "Plik ma więcej niż {max} wierszy. Podziel go na pliki zawierające co najwyżej {max} wierszy.",
   "The file is empty. Its first line must name the fields.": "Plik jest pusty. Jego pierwsza linia musi zawierać nazwy pól.",

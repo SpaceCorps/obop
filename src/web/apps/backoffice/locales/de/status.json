@@ -3178,6 +3178,7 @@
   "The evidence or the wording the signer read was changed after signing. Compare it with the security log entry of the signature.": "machine-drafted",
   "The file cannot be imported": "machine-drafted",
   "The file contains a NUL character, so it is not a CSV text file.": "machine-drafted",
+  "The file has its first line but no rows under it.": "machine-drafted",
   "The file has more than {max} columns.": "machine-drafted",
   "The file has more than {max} rows. Split it into files of at most {max} rows.": "machine-drafted",
   "The file is empty. Its first line must name the fields.": "machine-drafted",

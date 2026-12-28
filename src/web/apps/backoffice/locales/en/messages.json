@@ -3378,6 +3378,7 @@
   "The evidence or the wording the signer read was changed after signing. Compare it with the security log entry of the signature.": "The evidence or the wording the signer read was changed after signing. Compare it with the security log entry of the signature.",
   "The file cannot be imported": "The file cannot be imported",
   "The file contains a NUL character, so it is not a CSV text file.": "The file contains a NUL character, so it is not a CSV text file.",
+  "The file has its first line but no rows under it.": "The file has its first line but no rows under it.",
   "The file has more than {max} columns.": "The file has more than {max} columns.",
   "The file has more than {max} rows. Split it into files of at most {max} rows.": "The file has more than {max} rows. Split it into files of at most {max} rows.",
   "The file is empty. Its first line must name the fields.": "The file is empty. Its first line must name the fields.",

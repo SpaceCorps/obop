@@ -3178,6 +3178,7 @@
   "The evidence or the wording the signer read was changed after signing. Compare it with the security log entry of the signature.": "Todisteita tai allekirjoittajan lukemaa tekstiä on muutettu allekirjoituksen jälkeen. Vertaa niitä allekirjoituksen merkintään tietoturvalokissa.",
   "The file cannot be imported": "Tiedostoa ei voi tuoda",
   "The file contains a NUL character, so it is not a CSV text file.": "Tiedostossa on NUL-merkki, joten se ei ole CSV-tekstitiedosto.",
+  "The file has its first line but no rows under it.": "Tiedostossa on ensimmäinen rivi, mutta sen alla ei ole yhtään riviä.",
   "The file has more than {max} columns.": "Tiedostossa on yli {max} saraketta.",
   "The file has more than {max} rows. Split it into files of at most {max} rows.": "Tiedostossa on yli {max} riviä. Jaa se tiedostoiksi, joissa on enintään {max} riviä.",
   "The file is empty. Its first line must name the fields.": "Tiedosto on tyhjä. Sen ensimmäisellä rivillä on oltava kenttien nimet.",

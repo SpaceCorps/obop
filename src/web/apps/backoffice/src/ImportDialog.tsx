@@ -123,8 +123,16 @@ export function ImportDialog({
       dry_run: true,
     });
     if (mine !== turn.current) return;
-    if (r.kind === "ok") setPhase({ at: "checked", report: r.value as Report });
-    else if (r.kind === "approval") setPhase({ at: "proposed" });
+    if (r.kind === "ok") {
+      const report = r.value as Report;
+      // A first line and nothing under it: "Ready" would read as a check passed.
+      if (report.total) setPhase({ at: "checked", report });
+      else
+        setPhase({
+          at: "refused",
+          word: () => t("The file has its first line but no rows under it."),
+        });
+    } else if (r.kind === "approval") setPhase({ at: "proposed" });
     else setPhase({ at: "refused", word: () => serverMessage(r.message) });
   }
 
