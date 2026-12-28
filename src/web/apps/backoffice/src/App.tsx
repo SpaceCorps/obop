@@ -44,6 +44,7 @@ import {
   type App as AppT,
 } from "./Chrome.tsx";
 import { DataProvider, useData, type Tone } from "./data.tsx";
+import { appTagline } from "./appTaglines.ts";
 import { ShortcutsHost } from "./Shortcuts.tsx";
 import { ErrorBoundary, OfflineBanner, OfflineNotice } from "./ErrorBoundary.tsx";
 import { modelPageOf, useAppPages, type NavLink } from "./extensions.ts";
@@ -1003,15 +1004,16 @@ function Home({
     .filter((a): a is AppT => !!a)
     .slice(0, 4);
   const needle = q.trim().toLowerCase();
-  const shown = listed.filter(
-    (a) => a.name.toLowerCase().includes(needle) || appBlurb(a).toLowerCase().includes(needle),
+  // The filter finds an app by the words of its summary too, which the tile does not show.
+  const shown = listed.filter((a) =>
+    [a.name, appTagline(a.id) ?? "", appBlurb(a)].some((s) => s.toLowerCase().includes(needle)),
   );
   const tile = (a: AppT) => (
     <a key={a.id} className="app-tile card" href={appHref(a)}>
       <AppIcon app={a} size={48} />
       <span className="app-tile-text">
         <strong>{a.name}</strong>
-        <small>{appBlurb(a)}</small>
+        <small>{appTagline(a.id) ?? appBlurb(a)}</small>
       </span>
     </a>
   );

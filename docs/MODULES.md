@@ -236,7 +236,7 @@ The file is TOML, at most **256 KiB**, with at most **50 models** and **200 fiel
 | `version` | string | yes | A semantic version: `major.minor.patch`, optionally with a pre-release (`1.0.0-rc.1`). Numbers have no leading zeros. |
 | `name` | string | yes | Not blank. |
 | `description` | string | yes | Not blank. |
-| `summary` | string | no | One line, at most 140 characters: the text of the module's card. Without one the card shows the first sentence of the description. |
+| `summary` | string | no | One line, at most 140 characters: the text of the module's card, and of its tile on the home screen (two lines there, so keep it short; the apps obop ships have a shorter line of their own). Without one the card shows the first sentence of the description. |
 | `author` | string | no | At most 100 characters. Shown in listings. |
 | `authors` | array of strings | no | At most 10 names. Shown with `author`. |
 | `license` | string | **catalogue: yes** | An SPDX expression (`Apache-2.0`, `AGPL-3.0-or-later`, `MIT OR Apache-2.0`, `GPL-3.0-only WITH Classpath-exception-2.0`), `LicenseRef-<name>` for your own terms, or `proprietary` / `UNLICENSED`, which are allowed and flagged on the card. Required for packages in the bundled catalogue and the marketplace; optional (with a warning) for an upload. |
