@@ -43,6 +43,9 @@ label = "Pause reason"
 [labels.en.model.queue.field.queued]
 label = "Waiting"
 
+[labels.en.model.queue.field.dead]
+label = "Failed for good"
+
 [labels.en.model.queue.field.oldest_queued]
 label = "Oldest waiting"
 
@@ -63,13 +66,13 @@ label = "Due"
 label = "Most attempts"
 
 [labels.en.model.job.field.lease_owner]
-label = "Held by"
+label = "Worker"
 
 [labels.en.model.job.field.lease_until]
-label = "Lease ends"
+label = "Held until"
 
 [labels.en.model.job.field.dead_reason]
-label = "Why it is dead"
+label = "Why it failed"
 
 [labels.en.model.job.field.key]
 label = "Idempotency key"
@@ -87,7 +90,17 @@ label = "Finished"
 queued = "Waiting"
 running = "Running"
 done = "Done"
-dead = "Dead"
+dead = "Failed for good"
 
 [labels.en.model.job.action.revive]
-label = "Revive"
+label = "Run again"
+
+[labels.en.model.schedule.field.payload]
+label = "Input"
+
+[labels.en.model.job.field.payload]
+label = "Input"
+
+[labels.en.model.background_work]
+name = "Background work"
+plural = "Background work"

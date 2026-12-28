@@ -34,7 +34,7 @@ pub(crate) fn model() -> ModelDef {
             count("queued", "Jobs that wait to run"),
             count("running", "Jobs a worker holds now"),
             count("done", "Jobs that finished"),
-            count("dead", "Dead letters: jobs that ran out of retries or failed for good. Revive one from the job"),
+            count("dead", "Jobs that ran out of retries or failed for good. Run one again from the job"),
             t("oldest_queued", "When the oldest waiting job is due; a date long ago means the queue is behind")
                 .datetime()
                 .readonly(),

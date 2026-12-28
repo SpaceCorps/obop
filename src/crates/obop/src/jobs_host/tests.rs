@@ -136,6 +136,23 @@ fn a_jobs_role_installs_the_schema_when_the_database_may_migrate_and_refuses_whe
     let host = start(&app, &url, &roles, settings(&roles).unwrap(), true).unwrap();
     assert!(host.has_runner() && app.jobs.attached());
     assert_eq!(step_state(&app.store.backend()), Ok(StepState::Applied));
+    // What the Jobs page says about this process (U041).
+    let said = app
+        .dispatcher
+        .call(
+            obop_commands::Surface::Cli,
+            &obop_commands::Principal::user("ada", &["jobs.admin"]),
+            &mut obop_commands::Vault::new(),
+            "background_work.status",
+            &obop_commands::Value::from_json(&json!({})),
+        )
+        .unwrap()
+        .value
+        .to_json();
+    assert_eq!(
+        said,
+        json!({"attached": true, "scheduler": true, "workers": false})
+    );
     let report = host.shutdown().unwrap();
     assert_eq!((report.finished, report.released), (0, 0));
 }

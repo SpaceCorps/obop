@@ -223,5 +223,26 @@ label = "Zakończono"
 description = "Kiedy zadanie zostało wykonane lub porzucone"
 
 [labels.pl.model.job.action.revive]
-label = "Przywróć"
+label = "Uruchom ponownie"
 description = "Zwraca porzucone zadanie do jego kolejki, z natychmiastowym terminem i nową pulą prób"
+
+[labels.pl.model.background_work]
+name = "Praca w tle"
+plural = "Praca w tle"
+description = "Co robi z pracą w tle serwer, który odpowiada: czy ma magazyn zadań i czy uruchamia planistę i procesy robocze. Nie ma rekordów"
+
+[labels.pl.model.background_work.field.attached]
+label = "Skonfigurowana"
+description = "Magazyn zadań jest tu skonfigurowany: harmonogramy, kolejki i zadania działają"
+
+[labels.pl.model.background_work.field.scheduler]
+label = "Planista"
+description = "Ten serwer umieszcza zadania z harmonogramów w ich kolejkach"
+
+[labels.pl.model.background_work.field.workers]
+label = "Wykonywanie"
+description = "Ten serwer wykonuje zadania"
+
+[labels.pl.model.background_work.action.status]
+label = "Stan"
+description = "Czy praca w tle jest skonfigurowana i czy ten serwer ją wykonuje"

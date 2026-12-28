@@ -43,8 +43,8 @@ label = "Karenzzeit (Sekunden)"
 description = "Wie spät der letzte fällige Termin bei skip noch laufen darf, in Sekunden (Standard 60, höchstens 86400)"
 
 [labels.de.model.schedule.field.payload]
-label = "Nutzdaten"
-description = "Die Nutzdaten jedes Jobs als JSON-Text (Standard: ein leeres Objekt); IDs und Positionen, nie personenbezogene Daten"
+label = "Eingabe"
+description = "Die Eingabe jedes Jobs als JSON-Text (Standard: ein leeres Objekt); IDs und Positionen, nie personenbezogene Daten"
 
 [labels.de.model.schedule.field.next_slot]
 label = "Nächster Termin"
@@ -125,7 +125,7 @@ description = "Jobs, die beendet wurden"
 
 [labels.de.model.queue.field.dead]
 label = "Endgültig gescheitert"
-description = "Jobs, deren Wiederholungen aufgebraucht sind oder die endgültig gescheitert sind (Dead Letters). Einen davon reihen Sie im Job erneut ein"
+description = "Jobs, deren Wiederholungen aufgebraucht sind oder die endgültig gescheitert sind. Einen davon führen Sie im Job erneut aus"
 
 [labels.de.model.queue.field.oldest_queued]
 label = "Ältester wartender Job"
@@ -142,7 +142,7 @@ description = "Eine pausierte Warteschlange wieder abarbeiten lassen"
 [labels.de.model.job]
 name = "Job"
 plural = "Jobs"
-description = "Eine Einheit Hintergrundarbeit: eine Warteschlange, eine Art, Nutzdaten und ein Status. Von Code und von Zeitplänen angelegt, nie von Hand. Die ID eines Datensatzes ist die Job-ID"
+description = "Eine Einheit Hintergrundarbeit: eine Warteschlange, eine Art, eine Eingabe und ein Status. Von Code und von Zeitplänen angelegt, nie von Hand. Die ID eines Datensatzes ist die Job-ID"
 
 [labels.de.model.job.field.queue]
 label = "Warteschlange"
@@ -187,12 +187,12 @@ label = "Sperrzähler"
 description = "Zählt die Abholungen des Jobs; die Schreibvorgänge eines Halters nennen den Zählerstand, den er bekam"
 
 [labels.de.model.job.field.lease_owner]
-label = "Gehalten von"
-description = "Der Worker, der den Job hält"
+label = "Ausgeführt von"
+description = "Der Worker, der den Job ausführt"
 
 [labels.de.model.job.field.lease_until]
-label = "Lease endet"
-description = "Wann die Lease des Halters abläuft, wenn sie nicht erneuert wird"
+label = "Reserviert bis"
+description = "Wann die Reservierung des Workers abläuft, wenn er sie nicht erneuert"
 
 [labels.de.model.job.field.last_error]
 label = "Letzter Fehler"
@@ -207,7 +207,7 @@ label = "Idempotenzschlüssel"
 description = "Der Idempotenzschlüssel, wenn der Job einen hat"
 
 [labels.de.model.job.field.payload]
-label = "Nutzdaten"
+label = "Eingabe"
 description = "Die Eingabe des Jobs als JSON-Text. IDs und Positionen, nie personenbezogene Daten; nur Jobs-Administratoren sehen sie"
 
 [labels.de.model.job.field.recorded_at]
@@ -223,5 +223,26 @@ label = "Beendet am"
 description = "Wann der Job erledigt war oder endgültig scheiterte"
 
 [labels.de.model.job.action.revive]
-label = "Erneut einreihen"
+label = "Erneut ausführen"
 description = "Einen endgültig gescheiterten Job sofort fällig wieder in seine Warteschlange stellen, mit neuem Fehlerkontingent"
+
+[labels.de.model.background_work]
+name = "Hintergrundarbeit"
+plural = "Hintergrundarbeit"
+description = "Was der antwortende Server mit Hintergrundarbeit tut: ob er den Jobspeicher hat und ob er den Planer und die Worker ausführt. Es gibt keine Datensätze"
+
+[labels.de.model.background_work.field.attached]
+label = "Eingerichtet"
+description = "Der Jobspeicher ist hier eingerichtet: Zeitpläne, Warteschlangen und Jobs funktionieren"
+
+[labels.de.model.background_work.field.scheduler]
+label = "Planer"
+description = "Dieser Server stellt die Jobs der Zeitpläne in ihre Warteschlangen"
+
+[labels.de.model.background_work.field.workers]
+label = "Führt Jobs aus"
+description = "Dieser Server führt die Jobs aus"
+
+[labels.de.model.background_work.action.status]
+label = "Status"
+description = "Ob die Hintergrundarbeit eingerichtet ist und ob dieser Server sie ausführt"

@@ -523,6 +523,8 @@ pub fn start_with(
         );
     }
     let drain = cfg.drain;
+    // What `background_work.status` answers, and the Jobs page says (U041).
+    app.jobs.runs(roles.scheduler, roles.workers);
     eprintln!(
         "jobs: roles {}; up to {} handler(s) at once, lease {} s, drain {} s",
         roles.describe(),

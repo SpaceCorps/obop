@@ -43,8 +43,8 @@ label = "Lisäaika (sekuntia)"
 description = "Kun valinta on skip: kuinka monta sekuntia viimeisin ajankohta saa olla myöhässä ja tulla silti ajetuksi (oletus 60, enintään 86 400)"
 
 [labels.fi.model.schedule.field.payload]
-label = "Sisältö"
-description = "Jokaisen työn sisältö JSON-tekstinä (oletus tyhjä olio); tunnuksia ja kursoreita, ei koskaan henkilötietoja"
+label = "Syöte"
+description = "Jokaisen työn syöte JSON-tekstinä (oletus tyhjä olio); tunnuksia ja kursoreita, ei koskaan henkilötietoja"
 
 [labels.fi.model.schedule.field.next_slot]
 label = "Seuraava ajankohta"
@@ -125,7 +125,7 @@ description = "Valmistuneet työt"
 
 [labels.fi.model.queue.field.dead]
 label = "Epäonnistuneet"
-description = "Lopullisesti epäonnistuneet työt: yritykset loppuivat tai työ epäonnistui pysyvästi. Palauta työ jonoon työn tiedoista"
+description = "Lopullisesti epäonnistuneet työt: yritykset loppuivat tai työ epäonnistui pysyvästi. Suorita työ uudelleen työn tiedoista"
 
 [labels.fi.model.queue.field.oldest_queued]
 label = "Vanhin odottava"
@@ -207,7 +207,7 @@ label = "Idempotenssiavain"
 description = "Idempotenssiavain, jos työllä on sellainen"
 
 [labels.fi.model.job.field.payload]
-label = "Sisältö"
+label = "Syöte"
 description = "Työn syöte JSON-tekstinä. Tunnuksia ja kursoreita, ei koskaan henkilötietoja; näkyy vain työjonojen ylläpitäjille"
 
 [labels.fi.model.job.field.recorded_at]
@@ -223,5 +223,26 @@ label = "Päättynyt"
 description = "Milloin työ valmistui tai epäonnistui lopullisesti"
 
 [labels.fi.model.job.action.revive]
-label = "Palauta jonoon"
+label = "Suorita uudelleen"
 description = "Palauta epäonnistunut työ jonoonsa heti suoritettavaksi; yritykset lasketaan alusta"
+
+[labels.fi.model.background_work]
+name = "Taustatyö"
+plural = "Taustatyö"
+description = "Mitä vastaava palvelin tekee taustatyölle: onko sillä työvarasto ja suorittaako se ajastimen ja työprosessit. Sillä ei ole tietueita"
+
+[labels.fi.model.background_work.field.attached]
+label = "Käytössä"
+description = "Työvarasto on otettu tässä käyttöön: aikataulut, jonot ja työt toimivat"
+
+[labels.fi.model.background_work.field.scheduler]
+label = "Ajastin"
+description = "Tämä palvelin lisää aikataulujen työt niiden jonoihin"
+
+[labels.fi.model.background_work.field.workers]
+label = "Suoritus"
+description = "Tämä palvelin suorittaa työt"
+
+[labels.fi.model.background_work.action.status]
+label = "Tila"
+description = "Onko taustatyö otettu käyttöön ja suorittaako tämä palvelin sitä"

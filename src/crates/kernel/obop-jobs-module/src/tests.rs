@@ -1062,3 +1062,40 @@ fn the_metadata_offers_nobody_to_make_change_or_remove_a_queue_or_a_job() {
     let s = jobs.models.iter().find(|m| m.name == "schedule").unwrap();
     assert!(s.can_create && s.can_delete);
 }
+
+/// What the answering process does with background work, which the Jobs page says in one line
+/// (U041). A read: nothing is approved and nothing changes.
+#[test]
+fn background_work_status_says_what_this_process_does() {
+    let store = Store::new();
+    let d = Arc::new(Dispatcher::new());
+    let jobs = Jobs::new();
+    register(&d, &store, &jobs);
+    let status = |p: &Principal| {
+        d.call(
+            Surface::Rest,
+            p,
+            &mut Vault::new(),
+            "background_work.status",
+            &v(json!({})),
+        )
+        .map(|r| r.value.to_json())
+    };
+    let says = |attached: bool, scheduler: bool, workers: bool| {
+        assert_eq!(
+            status(&admin()).unwrap(),
+            json!({"attached": attached, "scheduler": scheduler, "workers": workers})
+        );
+    };
+    says(false, false, false);
+    jobs.attach(Arc::new(SqliteJobs::open(":memory:").unwrap()));
+    says(true, false, false);
+    jobs.runs(true, true);
+    says(true, true, true);
+    let nobody = Principal::user("bo", &["base.user"]);
+    assert!(matches!(status(&nobody), Err(CallError::Forbidden(_))));
+    let agent = Principal::agent("ada/agent", &[ADMIN], &[ADMIN]);
+    assert_eq!(status(&agent).unwrap()["attached"], true);
+    assert!(d.only_reads("background_work.status"));
+    assert!(!d.only_reads("queue.pause"));
+}

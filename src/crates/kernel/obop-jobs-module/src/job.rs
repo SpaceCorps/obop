@@ -34,7 +34,7 @@ pub(crate) fn model() -> ModelDef {
     let when = |name: &'static str, desc: &'static str| t(name, desc).datetime().readonly();
     ModelDef {
         name: JOB,
-        description: "A unit of background work: a queue, a kind, a payload and a state. Made by code and by schedules, never by hand. The id of a record is the job id",
+        description: "A unit of background work: a queue, a kind, an input and a state. Made by code and by schedules, never by hand. The id of a record is the job id",
         read_group: ADMIN,
         write_group: ADMIN,
         access: None,
@@ -53,7 +53,7 @@ pub(crate) fn model() -> ModelDef {
             t("lease_owner", "The worker that holds the job").readonly(),
             when("lease_until", "When the lease of the holder runs out unless it is renewed"),
             t("last_error", "Why the latest failed attempt failed").readonly(),
-            t("dead_reason", "Why the job is dead").readonly(),
+            t("dead_reason", "Why the job failed for good").readonly(),
             t("key", "The idempotency key, when the job has one").readonly(),
             F::new(
                 "payload",
@@ -72,7 +72,7 @@ pub(crate) fn model() -> ModelDef {
             // Running a dead job again is starting work: a person approves what an agent proposes.
             CommandDef::new(
                 "revive",
-                "Put a dead job back in its queue, due now, with a fresh failure budget",
+                "Run a job that failed for good again: it goes back in its queue, due now, with a fresh failure budget",
                 ADMIN,
             )
             .transition("state", Some("dead"), "queued")

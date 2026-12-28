@@ -1,12 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Table, t, useWorded } from "@obop/ui";
-import type { Row } from "../api.ts";
+import { call, type Row } from "../api.ts";
 import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
 import { serverMessage } from "../serverMessage.ts";
 import { href } from "../route.ts";
 import { Button, EmptyState, Notice, Skeleton, Stat } from "../ui.tsx";
 import { momentText } from "../format.ts";
+
+/** What `background_work.status` says about the server that answers. */
+export type Running = { attached: boolean; scheduler: boolean; workers: boolean };
+
+/** The one line that says whether background work runs (U041). */
+export function runningText(r: Running): string {
+  if (!r.attached)
+    return t(
+      "Background work is not set up here. Run {migrate} once, then start the server with {roles}.",
+      { migrate: "obop migrate jobs", roles: "--roles http,jobs" },
+    );
+  if (r.scheduler && r.workers) return t("Background work runs on this server.");
+  return t(
+    "Background work is set up, but this server does not run all of it. Start it with {roles}, or run another process with {jobs}.",
+    { roles: "--roles http,jobs", jobs: "--roles jobs" },
+  );
+}
 
 /** How often the page asks again. */
 const REFRESH_MS = 5_000;
@@ -20,8 +37,8 @@ const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 const text = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 
 /**
- * The Jobs page (D100, J3): the queues with their counts and a pause or resume for each, the jobs
- * that run now, and the dead letters with a Revive button. Everything is read and changed through
+ * The Jobs page (D100, J3): whether background work runs, the queues with their counts and a pause
+ * or resume for each, the jobs that run now, and those that failed for good with a Run again button. Everything is read and changed through
  * the commands of the models `queue` and `job`, so what a button does is what `obop call queue
  * pause` does, with the same permission, approval rule and security log.
  */
@@ -31,6 +48,16 @@ export function JobsApp({ app }: { app: App }) {
   const jobs = useRows("job");
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState("");
+  const [running, setRunning] = useState<Running | null>(null);
+  useEffect(() => {
+    let live = true;
+    void call(d.token, "background_work.status").then((r) => {
+      if (live && r.kind === "ok") setRunning(r.value as Running);
+    });
+    return () => {
+      live = false;
+    };
+  }, [d.token]);
   // The loaders are new functions on every render; the timer reads the latest through a ref.
   const loaders = useRef({ queues: queues.reload, jobs: jobs.reload });
   loaders.current = { queues: queues.reload, jobs: jobs.reload };
@@ -66,7 +93,7 @@ export function JobsApp({ app }: { app: App }) {
 
   const q = queues.rows as Row[];
   const j = jobs.rows as Row[];
-  const running = useMemo(
+  const runningJobs = useMemo(
     () =>
       j
         .filter((x) => x.state === "running")
@@ -106,6 +133,15 @@ export function JobsApp({ app }: { app: App }) {
             <Skeleton rows={5} cols={4} />
           ) : (
             <>
+              {running &&
+                (running.attached && running.scheduler && running.workers ? (
+                  <p className="hint" role="status">
+                    {runningText(running)}
+                  </p>
+                ) : (
+                  <Notice tone="warning">{runningText(running)}</Notice>
+                ))}
+
               <div className="jb-stats" role="group" aria-label={t("Totals")}>
                 <Stat label={t("Waiting")} value={sum("queued")} />
                 <Stat
@@ -115,7 +151,7 @@ export function JobsApp({ app }: { app: App }) {
                 />
                 <Stat label={t("Done")} value={sum("done")} tone="success" />
                 <Stat
-                  label={t("Dead letters")}
+                  label={t("Failed for good")}
                   value={sum("dead")}
                   tone={sum("dead") ? "danger" : undefined}
                 />
@@ -135,9 +171,7 @@ export function JobsApp({ app }: { app: App }) {
                 {q.length === 0 ? (
                   <EmptyState
                     title={t("No queues yet")}
-                    hint={t(
-                      "A queue appears here as soon as a job names it. If the job store is not started on this instance (an administrator sets up the job schema once and starts the server with a jobs role), nothing is listed.",
-                    )}
+                    hint={t("A queue appears here as soon as a job names it.")}
                   />
                 ) : (
                   <Table caption={t("Queues")} stack>
@@ -155,7 +189,7 @@ export function JobsApp({ app }: { app: App }) {
                           {t("Done")}
                         </th>
                         <th scope="col" className="num">
-                          {t("Dead")}
+                          {t("Failed")}
                         </th>
                         <th scope="col">{t("Oldest waiting")}</th>
                         <th scope="col">
@@ -193,7 +227,7 @@ export function JobsApp({ app }: { app: App }) {
                             <td className="num" data-label={t("Done")}>
                               {num(x.done)}
                             </td>
-                            <td className="num" data-label={t("Dead")}>
+                            <td className="num" data-label={t("Failed")}>
                               {num(x.dead)}
                             </td>
                             <td data-label={t("Oldest waiting")}>{when(x.oldest_queued)}</td>
@@ -245,7 +279,7 @@ export function JobsApp({ app }: { app: App }) {
                   <h2 id="jb-running">{t("Running now")}</h2>
                   <a href={jobsLink}>{t("Open all jobs")}</a>
                 </div>
-                {running.length === 0 ? (
+                {runningJobs.length === 0 ? (
                   <p className="hint">{t("No job is running.")}</p>
                 ) : (
                   <Table caption={t("Running now")} stack>
@@ -253,25 +287,25 @@ export function JobsApp({ app }: { app: App }) {
                       <tr>
                         <th scope="col">{t("Kind")}</th>
                         <th scope="col">{t("Queue")}</th>
-                        <th scope="col">{t("Held by")}</th>
+                        <th scope="col">{t("Worker")}</th>
                         <th scope="col" className="num">
                           {t("Attempt")}
                         </th>
-                        <th scope="col">{t("Lease ends")}</th>
+                        <th scope="col">{t("Held until")}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {running.map((x) => (
+                      {runningJobs.map((x) => (
                         <tr key={x.id} data-job={x.id}>
                           <th scope="row" data-label={t("Kind")}>
                             {text(x.kind)}
                           </th>
                           <td data-label={t("Queue")}>{text(x.queue)}</td>
-                          <td data-label={t("Held by")}>{text(x.lease_owner)}</td>
+                          <td data-label={t("Worker")}>{text(x.lease_owner)}</td>
                           <td className="num" data-label={t("Attempt")}>
                             {num(x.attempts)}
                           </td>
-                          <td data-label={t("Lease ends")}>{when(x.lease_until)}</td>
+                          <td data-label={t("Held until")}>{when(x.lease_until)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -281,17 +315,17 @@ export function JobsApp({ app }: { app: App }) {
 
               <section aria-labelledby="jb-dead">
                 <div className="jb-head">
-                  <h2 id="jb-dead">{t("Dead letters")}</h2>
+                  <h2 id="jb-dead">{t("Failed for good")}</h2>
                 </div>
                 {dead.length === 0 ? (
-                  <p className="hint">{t("No job is dead.")}</p>
+                  <p className="hint">{t("No job has failed for good.")}</p>
                 ) : (
-                  <Table caption={t("Dead letters")} stack>
+                  <Table caption={t("Failed for good")} stack>
                     <thead>
                       <tr>
                         <th scope="col">{t("Kind")}</th>
                         <th scope="col">{t("Queue")}</th>
-                        <th scope="col">{t("Why it is dead")}</th>
+                        <th scope="col">{t("Why it failed")}</th>
                         <th scope="col" className="num">
                           {t("Attempts")}
                         </th>
@@ -308,7 +342,7 @@ export function JobsApp({ app }: { app: App }) {
                             {text(x.kind)}
                           </th>
                           <td data-label={t("Queue")}>{text(x.queue)}</td>
-                          <td className="jb-reason" data-label={t("Why it is dead")}>
+                          <td className="jb-reason" data-label={t("Why it failed")}>
                             {text(x.dead_reason) || text(x.last_error) || "—"}
                           </td>
                           <td className="num" data-label={t("Attempts")}>
@@ -325,11 +359,11 @@ export function JobsApp({ app }: { app: App }) {
                                   `j:${x.id}`,
                                   "job.revive",
                                   { id: x.id },
-                                  t("Job revived: it runs again as soon as a worker is free"),
+                                  t("The job runs again as soon as a worker is free"),
                                 )
                               }
                             >
-                              {t("Revive")}
+                              {t("Run again")}
                             </Button>
                           </td>
                         </tr>
@@ -341,7 +375,7 @@ export function JobsApp({ app }: { app: App }) {
 
               <p className="hint">
                 {t(
-                  "Payloads and errors are shown to jobs administrators only and are opened from a job. Schedules are listed under",
+                  "Only jobs administrators see the input and the errors of a job: open the job to read them. Schedules are listed under",
                 )}{" "}
                 <a href={scheduleLink}>{t("Schedules")}</a>.
               </p>
