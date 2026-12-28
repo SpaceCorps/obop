@@ -196,6 +196,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* What a row says of the columns it has no room for, on a line under its name (U230). */
+.rowsub {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+}
 .row-avatar {
   flex: none;
   border-radius: var(--radius-sm);

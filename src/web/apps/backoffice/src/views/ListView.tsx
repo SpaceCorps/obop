@@ -757,10 +757,48 @@ export function ListView(p: ViewProps) {
   }
 
   /**
+   * What a record is called in the first column, and the fields that name says. A record without
+   * the column's own value (a draft without its number) is named, in a table with the columns
+   * `beside`, by what none of them says, else by the model's name.
+   */
+  function rowName(row: Row, f: FieldMeta | undefined, beside: readonly FieldMeta[]) {
+    const choices = titleChoices(model, row, ctx);
+    const said = (c: (typeof choices)[number]) =>
+      c.used.some((n) => beside.some((x) => x.name === n));
+    if (!f || !isEmpty(row[f.name]) || !said(choices[0]!))
+      return { text: titleOf(model, row, ctx), used: choices[0]!.used };
+    return (
+      choices.find((c) => !said(c)) ?? { text: modelTitle(model, ctx.moduleId ?? ""), used: [] }
+    );
+  }
+
+  /**
+   * The muted second line of a table row: what a phone card says of the record, of the fields
+   * there is no room for and its name `first` does not say already (U230). Nothing where every
+   * column fits.
+   */
+  function rowSub(row: Row, first: FieldMeta): ReactNode {
+    if (!noRoom.length) return null;
+    const said = mode === "title" ? rowName(row, first, cols).used : [];
+    const meta = cardMeta(roles, row).filter(
+      (f) => noRoom.some((x) => x.name === f.name) && !said.includes(f.name),
+    );
+    if (!meta.length) return null;
+    const read = {
+      text: (f: FieldMeta) => shortText(f, row),
+      clock: (f: FieldMeta) => clockFor(row, f),
+      today,
+    };
+    return (
+      <span className="rowsub">
+        <Dotted parts={lineParts(model, roles, row, meta, read)} />
+      </span>
+    );
+  }
+
+  /**
    * The first column, and the title of a phone card: the record's title (titleOf), or the column's
    * own value where the rest of the title has columns of its own. Never a link to another record.
-   * A record without the column's own value (a draft without its number) is named, in a table with
-   * the columns `beside`, by what none of them says, else by the model's name.
    */
   function firstCell(
     row: Row,
@@ -769,16 +807,9 @@ export function ListView(p: ViewProps) {
     beside: readonly FieldMeta[] = [],
   ): ReactNode {
     const v = f ? row[f.name] : undefined;
-    const nameOfRow = () => {
-      const choices = titleChoices(model, row, ctx);
-      const said = (c: (typeof choices)[number]) =>
-        c.used.some((n) => beside.some((x) => x.name === n));
-      if (!f || !isEmpty(v) || !said(choices[0]!)) return titleOf(model, row, ctx);
-      return choices.find((c) => !said(c))?.text ?? modelTitle(model, ctx.moduleId ?? "");
-    };
     const text: ReactNode =
       asTitle || !f ? (
-        nameOfRow()
+        rowName(row, f, beside).text
       ) : isEmpty(v) ? (
         ""
       ) : f.kind === "ref" && f.to ? (
@@ -1381,7 +1412,10 @@ export function ListView(p: ViewProps) {
                               }}
                             />
                           ) : ci === 0 ? (
-                            firstCell(it.row, f, undefined, cols)
+                            <>
+                              {firstCell(it.row, f, undefined, cols)}
+                              {rowSub(it.row, f)}
+                            </>
                           ) : (
                             cellValue(it.row, f)
                           )}
@@ -1592,6 +1626,51 @@ function RefText({ field, id }: { field: FieldMeta; id: string }) {
   );
 }
 
+/** An amount says which one it is where the record has more than one (debit and credit). */
+function namedAmount(roles: CardRoles, f: FieldMeta, text: string): string {
+  return roles.namedMoney && f.kind === "money" ? `${fieldTitle(f)} ${text}` : text;
+}
+
+/**
+ * The fields `meta` of a muted line (a phone card, the second line of a list row), each as it
+ * reads there: a bare number says which it is ("Reorder level 50"), and so does every date after
+ * the first ("Sent on 26 Nov 2026"); the day comes with its start time, a deadline with its colour.
+ */
+function lineParts(
+  model: ModelMeta,
+  roles: CardRoles,
+  row: Row,
+  meta: readonly FieldMeta[],
+  read: { text: (f: FieldMeta) => string; clock: (f: FieldMeta) => string; today: string },
+): { key: string; node: ReactNode }[] {
+  const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
+  const firstDate = meta.find(isDate);
+  const inLine = (f: FieldMeta) => {
+    if (isDate(f)) {
+      const at = read.clock(f);
+      const text = at ? `${read.text(f)}, ${at}` : read.text(f);
+      return f === firstDate ? text : `${fieldTitle(f)} ${text}`;
+    }
+    if ((f.kind === "number" || f.kind === "decimal") && !shownNumber(displayOf(f), row[f.name]))
+      return `${fieldTitle(f)} ${read.text(f)}`;
+    return namedAmount(roles, f, read.text(f));
+  };
+  return meta.map((f) => ({
+    key: f.name,
+    node: <Due level={dueLevel(model, f, row, read.today)}>{inLine(f)}</Due>,
+  }));
+}
+
+/** The parts of a muted line with a dot between them that no screen reader reads out. */
+function Dotted({ parts }: { parts: readonly { key: string; node: ReactNode }[] }) {
+  return parts.map((part, i) => (
+    <span key={part.key}>
+      {i > 0 && <span aria-hidden="true"> · </span>}
+      {part.node}
+    </span>
+  ));
+}
+
 /**
  * A record on a phone: the title in bold with the status on the right; under it the number, the
  * main ref and the date, muted, with the amount on the right.
@@ -1616,31 +1695,18 @@ function PhoneCard(p: {
   const meta = cardMeta(roles, row).filter(
     (f) => !bare || (f.kind !== "ref" && f.kind !== "date" && f.kind !== "datetime"),
   );
-  const named = (f: FieldMeta, text: string) =>
-    roles.namedMoney && f.kind === "money" ? `${fieldTitle(f)} ${text}` : text;
   const amount =
-    roles.money && !isEmpty(row[roles.money.name]) ? named(roles.money, p.money(roles.money)) : "";
-  // In the second line a bare number says which it is ("Reorder level 50"), and so does every
-  // date after the first ("Sent on 26 Nov 2026"); the day comes with its start time.
-  const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
-  const firstDate = meta.find(isDate);
-  const inLine = (f: FieldMeta) => {
-    if (isDate(f)) {
-      const at = p.clock(f);
-      const text = at ? `${p.text(f)}, ${at}` : p.text(f);
-      return f === firstDate ? text : `${fieldTitle(f)} ${text}`;
-    }
-    if ((f.kind === "number" || f.kind === "decimal") && !shownNumber(displayOf(f), row[f.name]))
-      return `${fieldTitle(f)} ${p.text(f)}`;
-    return named(f, p.text(f));
-  };
+    roles.money && !isEmpty(row[roles.money.name])
+      ? namedAmount(roles, roles.money, p.money(roles.money))
+      : "";
   const routed = (f: FieldMeta) => !!p.route && f.kind === "ref" && roles.subtitle.includes(f);
-  const parts = meta
-    .filter((f) => !routed(f))
-    .map((f) => ({
-      key: f.name,
-      node: <Due level={dueLevel(p.model, f, row, p.today)}>{inLine(f)}</Due>,
-    }));
+  const parts = lineParts(
+    p.model,
+    roles,
+    row,
+    meta.filter((f) => !routed(f)),
+    p,
+  );
   if (p.route) {
     const at = meta.findIndex(routed);
     parts.splice(at < 0 ? parts.length : at, 0, { key: "route", node: <span>{p.route}</span> });
@@ -1658,12 +1724,7 @@ function PhoneCard(p: {
       {(parts.length > 0 || amount) && (
         <div className="lc-sub">
           <span className="lc-meta">
-            {parts.map((part, i) => (
-              <span key={part.key}>
-                {i > 0 && <span aria-hidden="true"> · </span>}
-                {part.node}
-              </span>
-            ))}
+            <Dotted parts={parts} />
           </span>
           {amount && <span className="lc-money amount">{amount}</span>}
         </div>

@@ -605,6 +605,59 @@ describe("columns there is no room for", () => {
   });
 });
 
+describe("the second line of a row", () => {
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  });
+  const entry: ModelMeta = {
+    ...model,
+    name: "time_entry",
+    fields: [
+      field("task", { required: true }),
+      field("worked_on", { kind: "date", required: true }),
+      field("worker", { default: "$user" }),
+      field("minutes", { kind: "number" }),
+      field("description"),
+      field("state", { kind: "select", governed: true, options: ["draft", "submitted"] }),
+    ],
+    ui: {
+      title: "{task} · {worked_on}",
+      subtitle: "{worker} · {description}|{worker}",
+      list: ["task", "worked_on", "worker", "minutes", "description", "state"],
+      card_sum: "minutes",
+    },
+  };
+  const entries: Row[] = [
+    {
+      id: "e1",
+      task: "Paint the hall",
+      worked_on: "2099-12-14",
+      worker: "ann.carter",
+      minutes: 90,
+      description: "First coat",
+      state: "draft",
+    },
+  ];
+  const mods: ModuleMeta[] = [{ id: "timesheets", name: "Timesheets", models: [entry] }];
+
+  it("names the person and what the row has no room for (U230)", async () => {
+    listWidth(560);
+    await mount({ rows: entries, total: 1 }, entry, mods);
+    const cell = container.querySelector("tbody td.titlecol")!;
+    expect(cell.querySelector(".rowtitle")!.textContent).toContain("Paint the hall · ");
+    const under = cell.querySelector(".rowsub")!;
+    expect(under.textContent).toBe("ann.carter · First coat");
+    // Outside the link, so the link keeps the record's name.
+    expect(under.closest("a.rowlink")).toBeNull();
+  });
+
+  it("adds none where every column fits", async () => {
+    listWidth(1600);
+    await mount({ rows: entries, total: 1 }, entry, mods);
+    expect(container.querySelector(".rowsub")).toBeNull();
+  });
+});
+
 describe("a draft without its number", () => {
   const invoice: ModelMeta = {
     ...model,

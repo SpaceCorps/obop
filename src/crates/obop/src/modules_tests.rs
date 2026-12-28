@@ -212,6 +212,23 @@ fn no_action_is_labelled_like_the_state_it_moves_to() {
     assert!(same.is_empty(), "{same:#?}");
 }
 
+/// A narrow list still says whose time entry or which shift a row is (U230): both lists open with
+/// what the row is about, not with its day.
+#[test]
+fn the_time_and_shift_lists_open_with_the_task_and_the_shift() {
+    let all = bundled();
+    for (model, first) in [("timesheets_entry", "task_id"), ("planning_shift", "name")] {
+        let list = all
+            .iter()
+            .flat_map(|m| m.model.iter())
+            .find(|m| m.name == model)
+            .and_then(|m| m.ui.as_ref())
+            .map(|ui| &ui.list)
+            .unwrap_or_else(|| panic!("{model} has no list"));
+        assert_eq!(list.first().map(String::as_str), Some(first), "{model}");
+    }
+}
+
 #[test]
 fn installing_timesheets_alone_pulls_projects_and_a_dependency_on_base_is_the_core() {
     let app = App::new();
@@ -486,7 +503,7 @@ fn the_tree_list_and_plan_commands_run() {
     assert!(modules_plan(&o, "nope").is_err());
     let app = App::new();
     let t = app.installer.tree(Some("timesheets")).unwrap();
-    assert!(t.contains("timesheets 0.5.0"), "{t}");
+    assert!(t.contains("timesheets 0.6.0"), "{t}");
     assert!(
         t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.3]"),
         "{t}"

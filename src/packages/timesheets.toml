@@ -1,11 +1,11 @@
 [module]
 id = "timesheets"
-version = "0.5.0"
+version = "0.6.0"
 name = "Timesheets"
 description = "Time spent on project tasks, entered in minutes, with a billable flag and an approval step. A submitted entry is fixed until it is withdrawn or rejected, and an approved one until a manager reopens it. Approving, rejecting and reopening an entry need a human approval; agents may only propose them. Needs the Projects package. A worker sees and edits only their own entries; timesheets.manager sees all."
 author = "SpaceCorps"
 summary = "Time spent on project tasks in minutes, with a billable flag and an approval step."
-changelog = "0.5.0: a submitted time entry can no longer be changed or deleted, so what is approved is what was read; its worker takes it back with Withdraw, and a manager reopens an approved entry to correct it (an invoice that already bills it is not changed). 0.4.4: a new time entry is billable unless that is switched off, also when the hours are typed into the week grid, and the quick form asks. Entries made before are not changed. 0.4.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Time entries open on a week grid: one line per task, a column per day, hours typed straight into the cells, and Submit week sends the drafts of the week for approval."
+changelog = "0.6.0: the list of time entries starts with the task, and the line under an entry's title says who did the work. 0.5.0: a submitted time entry can no longer be changed or deleted, so what is approved is what was read; its worker takes it back with Withdraw, and a manager reopens an approved entry to correct it (an invoice that already bills it is not changed). 0.4.4: a new time entry is billable unless that is switched off, also when the hours are typed into the week grid, and the quick form asks. Entries made before are not changed. 0.4.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Time entries open on a week grid: one line per task, a column per day, hours typed straight into the cells, and Submit week sends the drafts of the week for approval."
 license = "Apache-2.0"
 homepage = "https://github.com/SpaceCorps/obop"
 repository = "https://github.com/SpaceCorps/obop"
@@ -26,8 +26,8 @@ write_group = "timesheets.user"
 
   [model.ui]
   title = "{task_id} · {worked_on}"
-  subtitle = "{description}"
-  list = ["worked_on", "task_id", "worker", "description", "minutes", "billable", "state"]
+  subtitle = "{worker} · {description}|{worker}"
+  list = ["task_id", "worked_on", "worker", "minutes", "description", "billable", "state"]
   card = ["task_id", "worker", "worked_on", "minutes", "billable"]
   card_sum = "minutes"
   quick_create = ["task_id", "minutes", "billable", "description"]
