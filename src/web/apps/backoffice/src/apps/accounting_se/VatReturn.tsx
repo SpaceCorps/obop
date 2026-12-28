@@ -37,13 +37,13 @@ export type CodeName = { id: string; code: string; label: string; field?: string
 /** What the VAT codes lack before the report can be computed (vat.rs). */
 type Gaps = { tax: CodeName[]; vat: CodeName[]; base: CodeName[] };
 
-function named(codes: readonly Row[], field?: (c: Row) => string): CodeName[] {
+function named(codes: readonly Row[], openAt?: (c: Row) => string): CodeName[] {
   return codes
     .map((c) => ({
       id: c.id,
       code: String(c.code ?? ""),
       label: String(c.label ?? ""),
-      ...(field && { field: field(c) }),
+      ...(openAt && { field: openAt(c) }),
     }))
     .filter((c) => c.code)
     .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
