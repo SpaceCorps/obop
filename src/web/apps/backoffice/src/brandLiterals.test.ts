@@ -111,6 +111,11 @@ const ALLOWED: Allowed[] = [
     why: "The tab title of a page with no brand names the product, as the shell's <title> does.",
   },
   { file: `${BO}/Passkeys.tsx`, text: "OBOP_PUBLIC_URL", why: ADMIN },
+  {
+    file: "*",
+    text: "Start the server with --public-site or set OBOP_PUBLIC_SITE=1 to turn it on.",
+    why: "Shown on an app's overview only to a person with Customize, an administrator, and names the setting of the server (U019).",
+  },
   { file: `${UI}/instance-logo.tsx`, text: "obop", why: OWN_MARK },
   { file: `${UI}/logo.tsx`, text: "obop", why: OWN_MARK },
   { file: `${UI}/static.ts`, text: "obop", why: OWN_MARK },
