@@ -3814,5 +3814,15 @@
   "There is already a service account with this name.": "machine-drafted",
   "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "machine-drafted",
   "Use “{name}”": "machine-drafted",
-  "Search by username": "machine-drafted"
+  "Search by username": "machine-drafted",
+  "Deliver to": "machine-drafted",
+  "Expected arrival": "machine-drafted",
+  "Order date": "machine-drafted",
+  "Orders are not sent from here. Print the order or save it as PDF and send it to the vendor yourself.": "machine-drafted",
+  "Our customer number": "machine-drafted",
+  "Product": "machine-drafted",
+  "Purchase order": "machine-drafted",
+  "Request for quotation": "machine-drafted",
+  "Vendor": "machine-drafted",
+  "Your reference": "machine-drafted"
 }

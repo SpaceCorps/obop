@@ -3814,5 +3814,15 @@
   "There is already a service account with this name.": "Det finns redan ett tjänstekonto med det här namnet.",
   "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "Använd högst 48 gemener, siffror och . _ -, och börja med en bokstav eller en siffra.",
   "Use “{name}”": "Använd ”{name}”",
-  "Search by username": "Sök efter användarnamn"
+  "Search by username": "Sök efter användarnamn",
+  "Deliver to": "Leverera till",
+  "Expected arrival": "Förväntad ankomst",
+  "Order date": "Orderdatum",
+  "Orders are not sent from here. Print the order or save it as PDF and send it to the vendor yourself.": "Order skickas inte härifrån. Skriv ut ordern eller spara den som PDF och skicka den till leverantören själv.",
+  "Our customer number": "Vårt kundnummer",
+  "Product": "Produkt",
+  "Purchase order": "Inköpsorder",
+  "Request for quotation": "Offertförfrågan",
+  "Vendor": "Leverantör",
+  "Your reference": "Er referens"
 }

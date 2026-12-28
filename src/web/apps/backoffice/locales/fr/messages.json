@@ -3814,5 +3814,15 @@
   "There is already a service account with this name.": "Il existe déjà un compte de service portant ce nom.",
   "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "Utilisez au plus 48 lettres minuscules, chiffres et . _ -, en commençant par une lettre ou un chiffre.",
   "Use “{name}”": "Utiliser « {name} »",
-  "Search by username": "Rechercher par nom d’utilisateur"
+  "Search by username": "Rechercher par nom d’utilisateur",
+  "Deliver to": "Livrer à",
+  "Expected arrival": "Arrivée prévue",
+  "Order date": "Date de commande",
+  "Orders are not sent from here. Print the order or save it as PDF and send it to the vendor yourself.": "Les commandes ne sont pas envoyées d’ici. Imprimez la commande ou enregistrez-la en PDF et envoyez-la vous-même au fournisseur.",
+  "Our customer number": "Notre numéro de client",
+  "Product": "Produit",
+  "Purchase order": "Bon de commande",
+  "Request for quotation": "Demande de prix",
+  "Vendor": "Fournisseur",
+  "Your reference": "Votre référence"
 }
