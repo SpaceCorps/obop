@@ -144,7 +144,7 @@ type Lines = {
   /** Rows deleted here that the search still returns. */
   deleted: Set<string>;
   seq: number;
-  /** New rows the person has typed in; an untouched new row is dropped when left. */
+  /** New rows the person has typed in; an untouched one that holds no text is dropped when left. */
   touched: Set<string>;
   /**
    * The row (and column) that takes the focus after the next render; `from`: only while the focus
@@ -264,10 +264,7 @@ function ChildSection(props: SectionProps) {
     if (text === null ? !(name in now) : now[name] === text) return;
     const next = { ...now };
     if (text === null) delete next[name];
-    else {
-      next[name] = text;
-      s.touched.add(key);
-    }
+    else next[name] = text;
     if (Object.keys(next).length) s.held.set(key, next);
     else s.held.delete(key);
     render();
@@ -277,6 +274,9 @@ function ChildSection(props: SectionProps) {
     return dr ? edits.filter((f) => f.name in dr && dr[f.name] !== base(key, f)) : [];
   };
   const dirty = (key: string) => freshKey(key) || s.held.has(key) || changedFields(key).length > 0;
+  // A new row is worth keeping once something was set in it, or while it holds a typed text: a text
+  // that is taken back again leaves the row as it was.
+  const used = (key: string) => s.touched.has(key) || s.held.has(key);
 
   // The panel asks whether a line edit is waiting (leaving, closing the tab) and saves it on Save.
   // An untouched new row (Enter opened it) is nothing to lose.
@@ -284,8 +284,7 @@ function ChildSection(props: SectionProps) {
   const pendingRows = () =>
     [...new Set([...s.drafts.keys(), ...s.held.keys(), ...s.fresh])].filter(
       (k) =>
-        (freshKey(k) ? s.touched.has(k) : s.held.has(k) || changedFields(k).length > 0) &&
-        !s.saving.has(k),
+        (freshKey(k) ? used(k) : s.held.has(k) || changedFields(k).length > 0) && !s.saving.has(k),
     );
   const regRef = useRef({ pendingRows, commit: (_k: string) => Promise.resolve(true) });
   regRef.current.pendingRows = pendingRows;
@@ -950,7 +949,7 @@ function ChildSection(props: SectionProps) {
                           next instanceof Element && next.closest('[role="dialog"], .overlay');
                         if (dialog && !dialog.contains(e.currentTarget)) return;
                         // A new line nobody typed in (Enter on the last row opened it) goes away.
-                        if (freshKey(key) && !s.touched.has(key)) revert(key);
+                        if (freshKey(key) && !used(key)) revert(key);
                         else void commit(key, false);
                       }}
                     >
@@ -1474,8 +1473,14 @@ function LineSheet(p: {
     );
     return () => cancelAnimationFrame(id);
   }, [fresh]);
-  // A picked product: what is typed next is its quantity, not a new search (U161).
-  const toQuantity = (picked: FieldMeta) => {
+  // A picked product: what is typed next is its quantity, not a new search (U161). The move waits
+  // until the sheet is drawn with the pick: "Create and edit…" picks from a dialog above the sheet,
+  // and the focus is back in the product only when that dialog has closed.
+  const justPicked = useRef<FieldMeta | null>(null);
+  useEffect(() => {
+    const picked = justPicked.current;
+    if (!picked) return;
+    justPicked.current = null;
     const at = p.fields.indexOf(picked);
     const qty = p.fields.find((g, i) => i > at && isQuantity(g) && editableField(model, g, via));
     if (!qty) return;
@@ -1488,7 +1493,7 @@ function LineSheet(p: {
         el.select();
       }
     });
-  };
+  });
   return (
     <Dialog
       title={p.title}
@@ -1547,7 +1552,7 @@ function LineSheet(p: {
                     invalid={p.invalid?.has(f.name)}
                     onChange={(v) => {
                       p.onChange(f, v);
-                      if (f.kind === "ref" && v) toQuantity(f);
+                      if (f.kind === "ref" && v) justPicked.current = f;
                     }}
                   />
                 </FieldFormProvider>
