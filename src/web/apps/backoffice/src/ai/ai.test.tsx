@@ -941,10 +941,12 @@ describe("a turn that outlives the chat that is open", () => {
     expect(button("Stop")).toBeTruthy();
     expect(document.body.textContent).toContain(WORKING);
     await openChat("Old plan");
-    // Another chat is free: it can be asked and nothing says "working" there.
+    // Another chat is free: it can be asked and nothing says "working" there; the history says it of
+    // the chat that does.
     expect(button("Stop")).toBeUndefined();
     expect(button("Send")).toBeTruthy();
-    expect(document.body.textContent).not.toContain(WORKING);
+    expect(q(".ai-chat")!.textContent).not.toContain(WORKING);
+    expect(chatRow("Slow question")!.textContent).toContain(WORKING);
     expect(document.body.textContent).toContain("An old question");
     messagesBy["s-new"] = [
       { id: "n1", role: "user", content: "Slow question" },
