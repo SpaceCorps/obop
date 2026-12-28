@@ -138,7 +138,7 @@ export function RecordPanel({
   row,
   defaults: given,
   withheld,
-  title,
+  title: modelName,
   onClose,
   onSaved,
   onKept,
@@ -218,6 +218,8 @@ export function RecordPanel({
   const canEdit = creating ? model.can_create : model.can_update;
   // What the model's registrations add (extensions.ts): the Sign app's signing links.
   const ext = recordExtensionOf(model.name);
+  // The word for this one record in the panel's sentences.
+  const title = ext.noun?.(row) ?? modelName;
   const moduleId = d.models.get(model.name)?.module.id ?? "";
   const index = useMemo(() => indexModels(d.modules), [d.modules]);
   const ctx: PresentCtx = {

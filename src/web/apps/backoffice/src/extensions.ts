@@ -73,6 +73,11 @@ export type RecordExtension = {
    * it with Save and Keep editing; Keep editing saves nothing.
    */
   confirmSave?: ((row: Row, changes: Record<string, unknown>) => string | null)[];
+  /**
+   * What one record is called in the panel's sentences, when the model's name does not read as a
+   * noun ("Quotation / Order"); `row` is null while a new record is being made.
+   */
+  noun?: (row: Row | null) => string;
 };
 
 export const recordExtensions: Record<string, RecordExtension> = {};
@@ -86,10 +91,15 @@ export function registerRecordExtension(model: string, ext: RecordExtension): vo
     sections: [...(had.sections ?? []), ...(ext.sections ?? [])],
     overrides: [...(had.overrides ?? []), ...(ext.overrides ?? [])],
     confirmSave: [...(had.confirmSave ?? []), ...(ext.confirmSave ?? [])],
+    noun: ext.noun ?? had.noun,
   };
 }
 
-const NONE: Required<RecordExtension> = {
+/** A record's extension with every list filled in. */
+export type FilledExtension = Required<Omit<RecordExtension, "noun">> &
+  Pick<RecordExtension, "noun">;
+
+const NONE: FilledExtension = {
   actions: [],
   panels: [],
   sections: [],
@@ -98,9 +108,9 @@ const NONE: Required<RecordExtension> = {
 };
 
 /** What `model` adds to its record panel; empty lists when nothing is registered. */
-export function recordExtensionOf(model: string): Required<RecordExtension> {
+export function recordExtensionOf(model: string): FilledExtension {
   const e = recordExtensions[model];
-  return e ? ({ ...NONE, ...e } as Required<RecordExtension>) : NONE;
+  return e ? ({ ...NONE, ...e } as FilledExtension) : NONE;
 }
 
 /** The next actions without those an extension draws itself (`overrides`). */

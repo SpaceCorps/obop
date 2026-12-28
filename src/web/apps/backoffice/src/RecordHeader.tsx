@@ -9,7 +9,7 @@ import type { Command, FieldMeta, ModelMeta, Row } from "./api.ts";
 import { ApprovalMark } from "./ApprovalMark.tsx";
 import { BlobThumb } from "./BlobFields.tsx";
 import type { Edit } from "./edit.ts";
-import type { RecordExtension } from "./extensions.ts";
+import type { FilledExtension } from "./extensions.ts";
 import { optionLabel } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
 import type { Crumb } from "./lastRecord.ts";
@@ -45,7 +45,7 @@ export type RecordHeaderProps = {
   /** Save the changed form before an extension's own action runs (RecordExtProps). */
   saveFirst?: () => Promise<boolean>;
   /** What the model's registrations add to the action row (extensions.ts). */
-  extensions: Required<RecordExtension>;
+  extensions: FilledExtension;
   /** Delete the record (behind the confirm of DeleteDialog); absent when it may not be deleted. */
   onDelete?: () => void;
   /** Open a new record with this one's values; absent when the page offers no copy. */

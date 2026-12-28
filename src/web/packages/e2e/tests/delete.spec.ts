@@ -72,7 +72,7 @@ test.describe("delete", () => {
     await link.click();
     await expect(failed).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`#/sales/sale_order.*id=${order.id}`));
-    await expect(panelOf(page, "Quotation / Order")).toBeVisible();
+    await expect(panelOf(page, "Quotation")).toBeVisible();
 
     // Once nothing refers to it any more, the delete goes through.
     await api.run("root", "sale_order.delete", { id: order.id });

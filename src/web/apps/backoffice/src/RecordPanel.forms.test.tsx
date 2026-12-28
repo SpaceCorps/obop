@@ -16,6 +16,7 @@ import {
 import { DataProvider } from "./data.tsx";
 import { RecordPanel } from "./RecordPanel.tsx";
 import { nav } from "./route.ts";
+import "./registrations/sales.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -432,7 +433,7 @@ describe("the banner of a locked record", () => {
 
   it("offers the way out it names, which asks before it runs", async () => {
     await open(order, { id: "o1", state: "confirmed" });
-    await click(byText(banner(), "Cancel invoice"));
+    await click(byText(banner(), "Cancel sales order"));
     expect(question()).not.toBeNull();
   });
 
@@ -660,4 +661,18 @@ it("says what moves a new record on, not the name in the code (U082)", async () 
     "A new invoice starts as Draft. Once it is created, the buttons under its title move it on.",
   );
   expect(words).not.toContain("actions");
+});
+
+it("calls an order by what it is, not by its menu name (U201)", async () => {
+  const order: ModelMeta = {
+    ...invoice,
+    name: "sale_order",
+    fields: [field("state", { kind: "select", options: ["draft", "confirmed", "cancelled"] })],
+    actions: [],
+  };
+  const panel = () => container.querySelector("aside")!.getAttribute("aria-label");
+  await open(order, null);
+  expect(panel()).toBe("Quotation record");
+  await open(order, { id: "o1", state: "confirmed" });
+  expect(panel()).toBe("Sales order record");
 });

@@ -8,7 +8,7 @@ import { expect, test } from "../support/fixtures.ts";
 // line" the product field has the focus, Enter picks, Enter saves.
 
 const panelOf = (page: Page) =>
-  page.getByRole("complementary", { name: "Quotation / Order record" });
+  page.getByRole("complementary", { name: "Quotation record" });
 const linesOf = (panel: Locator) => panel.getByRole("region", { name: "Order lines" });
 
 /** Add one line by its product, with the keyboard only. */
@@ -46,7 +46,7 @@ test.describe("lines inside the form", () => {
     // The first "Add a line" creates the order, then opens its first line.
     await addLine(page, panel, drill);
     await expect(
-      page.locator(".toast").filter({ hasText: "Quotation / Order created" }),
+      page.locator(".toast").filter({ hasText: "Quotation created" }),
     ).toBeVisible();
     await expect(panel.locator(".rec-figures")).toContainText(/249\.00/);
     await addLine(page, panel, charger);
@@ -193,7 +193,7 @@ test.describe("lines picked with the mouse", () => {
 
       // Opened as a page (what "New" does), where the lines are a table.
       await signIn("root", "/sales/sale_order?id=new&full=1");
-      const panel = page.getByRole(role, { name: "Quotation / Order record" });
+      const panel = page.getByRole(role, { name: "Quotation record" });
       await panel.getByLabel("Customer").click();
       // Typed, because the list shows only the first 50 contacts and a full run has more.
       await page.keyboard.type(customer.name);

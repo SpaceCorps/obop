@@ -34,7 +34,7 @@ test.describe("the data model", () => {
     expect((await api.run("root", "sale_order.get", { id: order.id })).total_minor).toBe(152500);
 
     await signIn("root", `/sales/sale_order?view=list&id=${order.id}`);
-    const panel = panelOf(page, "Quotation / Order");
+    const panel = panelOf(page, "Quotation");
     // The computed total is a key figure of the header, as text.
     await expect(panel.locator(".rec-figures")).toContainText(/1,?525\.00/);
     await panel.locator(".actionrow").getByRole("button", { name: "Confirm", exact: true }).click();
