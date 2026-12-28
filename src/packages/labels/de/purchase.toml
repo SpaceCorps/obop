@@ -178,3 +178,9 @@ done = "Bestellung storniert"
 [labels.de.model.purchase_order_line.field.received_amount]
 label = "Erhaltener Betrag"
 description = "Erhaltene Stückzahl mal Einzelpreis (kleinste Währungseinheit)"
+
+[labels.de.model.purchase_order.action.send.assert.has_lines]
+message = "Fügen Sie mindestens eine Position hinzu, bevor Sie die Bestellung senden"
+
+[labels.de.model.purchase_order.action.confirm.assert.has_lines]
+message = "Fügen Sie mindestens eine Position hinzu, bevor Sie die Bestellung bestätigen"

@@ -1393,3 +1393,48 @@ fn the_lists_show_the_columns_worked_from_first() {
         ]
     );
 }
+
+// ---- purchase: an order without lines goes nowhere (U129) ----------------------------------------
+
+#[test]
+fn a_purchase_order_without_lines_is_neither_sent_nor_confirmed() {
+    let app = app_with(&["purchase"]);
+    let a = admin();
+    let party = id(&ok(&app, &a, "party.create", json!({"name": "Vendor Ltd"})));
+    let vendor = id(&ok(
+        &app,
+        &a,
+        "purchase_vendor.create",
+        json!({"party_id": party}),
+    ));
+    let order = id(&ok(
+        &app,
+        &a,
+        "purchase_order.create",
+        json!({"vendor_id": vendor}),
+    ));
+    let bolt = id(&ok(
+        &app,
+        &a,
+        "product.create",
+        json!({"name": "Bolt", "cost_minor": 5}),
+    ));
+    let e = run(&app, &a, "purchase_order.send", json!({"id": order})).unwrap_err();
+    assert!(
+        e.contains("Add at least one line before sending the order"),
+        "{e}"
+    );
+    let line = id(&ok(
+        &app,
+        &a,
+        "purchase_order_line.create",
+        json!({"order_id": order, "product_id": bolt}),
+    ));
+    ok(&app, &a, "purchase_order.send", json!({"id": order}));
+    ok(&app, &a, "purchase_order_line.delete", json!({"id": line}));
+    let e = run(&app, &a, "purchase_order.confirm", json!({"id": order})).unwrap_err();
+    assert!(
+        e.contains("Add at least one line before confirming the order"),
+        "{e}"
+    );
+}

@@ -355,6 +355,18 @@ impl Maker<'_> {
             let line = line.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
             self.app.store.insert("accounting_move_line", line).unwrap();
         }
+        // A purchase order is sent and confirmed only with a line (purchase 0.5.1).
+        if model == "purchase_order" {
+            let product = self.record("product", &mut Vec::new());
+            let line = [
+                ("order_id", Value::text(&id)),
+                ("product_id", Value::text(&product)),
+                ("quantity", Value::Int(1)),
+                ("receipt_quantity", Value::Int(1)),
+            ];
+            let line = line.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+            self.app.store.insert("purchase_order_line", line).unwrap();
+        }
         // A manufacturing order is confirmed only with a component (manufacturing 0.3.0).
         if model == "manufacturing_order" {
             let component = self.record("product", &mut Vec::new());

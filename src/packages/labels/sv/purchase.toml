@@ -178,3 +178,9 @@ done = "Ordern annullerad"
 [labels.sv.model.purchase_order_line.field.received_amount]
 label = "Mottaget radbelopp"
 description = "Mottaget antal gånger à-priset (valutans minsta enhet)"
+
+[labels.sv.model.purchase_order.action.send.assert.has_lines]
+message = "Lägg till minst en rad innan ordern skickas"
+
+[labels.sv.model.purchase_order.action.confirm.assert.has_lines]
+message = "Lägg till minst en rad innan ordern bekräftas"

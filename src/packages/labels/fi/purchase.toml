@@ -178,3 +178,9 @@ done = "Tilaus peruutettu"
 [labels.fi.model.purchase_order_line.field.received_amount]
 label = "Saapuneiden arvo"
 description = "Saapunut määrä kertaa yksikköhinta (valuutan pienimmässä yksikössä)"
+
+[labels.fi.model.purchase_order.action.send.assert.has_lines]
+message = "Lisää vähintään yksi rivi ennen tilauksen lähettämistä"
+
+[labels.fi.model.purchase_order.action.confirm.assert.has_lines]
+message = "Lisää vähintään yksi rivi ennen tilauksen vahvistamista"
