@@ -1,14 +1,27 @@
 // The Point of Sale opens on its register: the cashier screen with the product grid, the cart and
 // the payment (apps/pos/PosTerminal.tsx). Sessions, sales and tills stay in the sidebar.
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import { t } from "@obop/ui";
-import { registerAppPages } from "../extensions.ts";
+import { registerAppPages, registerRecordExtension, type RecordExtProps } from "../extensions.ts";
 import { href } from "../route.ts";
 import type { App } from "../Chrome.tsx";
 
 const PosRegister = lazy(() =>
   import("../apps/pos/PosTerminal.tsx").then((m) => ({ default: m.PosRegister })),
 );
+
+// A paid or refunded sale offers its receipt again, for the customer who asks later (U011).
+const ReceiptReprint = lazy(() =>
+  import("../apps/pos/ReceiptReprint.tsx").then((m) => ({ default: m.ReceiptReprint })),
+);
+function PrintReceipt(p: RecordExtProps) {
+  return (
+    <Suspense fallback={null}>
+      <ReceiptReprint {...p} />
+    </Suspense>
+  );
+}
+registerRecordExtension("pos_order", { actions: [PrintReceipt] });
 
 /** The route name of the register inside the Point of Sale app: `#/pos/register`. */
 const REGISTER = "register";

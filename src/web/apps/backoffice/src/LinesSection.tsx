@@ -35,6 +35,7 @@ import type { LinesSlotProps } from "./FormBody.tsx";
 import { isEmpty, optionLabel } from "./format.ts";
 import { fieldTitle, modelTitle } from "./labels.ts";
 import { linesHeading } from "./plural.ts";
+import { lockOf } from "./recordLayout.ts";
 import {
   ACTIONS_WIDTH,
   POSITION,
@@ -687,7 +688,9 @@ function ChildSection(props: SectionProps) {
       )}
     </header>
   );
-  const lockNote = lock.frozen && (
+  // The record's banner says why it is frozen: the lines do not say the same sentence again.
+  const banner = lockOf(parent, slot.row)?.message;
+  const lockNote = lock.frozen && !(lock.message && lock.message === banner) && (
     <p className="hint lines-locknote">
       {lock.message ??
         t("These lines cannot be changed in this state of the {model}.", {

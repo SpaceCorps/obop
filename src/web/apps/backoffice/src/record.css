@@ -154,6 +154,9 @@ a.smartbtn:hover {
 .smartbtn.disabled {
   opacity: 0.6;
 }
+.record .actionrow:empty {
+  display: none;
+}
 .record .actionrow {
   display: flex;
   flex-wrap: wrap;
