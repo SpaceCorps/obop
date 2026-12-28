@@ -212,7 +212,8 @@ test.describe("records in a built-in module (CRM leads)", () => {
       await expect(page).toHaveURL((url) => url.hash === record);
       await expect(title).toHaveValue("Unsaved change");
       await page.goBack();
-      await answer("Leave and discard");
+      // A record that can be saved from here is asked about with Save and continue beside it (U106).
+      await answer("Discard changes");
       await expect(page).toHaveURL((url) => url.hash === list);
       await expect(title).toHaveCount(0);
 
