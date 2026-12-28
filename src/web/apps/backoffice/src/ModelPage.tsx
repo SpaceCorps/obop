@@ -589,6 +589,8 @@ export function ModelPage({
   const error = serverMode || aggMode ? srv.error : store.error;
   const withheldError = !!error && isWithheldError(error);
   const truncated = !serverMode && !aggMode && store.loaded && store.total > rows.length;
+  // A board with no record and no search has nothing to group (U097).
+  const nothingToGroup = loaded && total === 0 && query.facets.length === 0;
   const canImport = !!model.can_bulk_create;
   const parent = parentFacet(state.facets, fields);
   const clearSearch = () => {
@@ -706,7 +708,7 @@ export function ModelPage({
           actions={actions}
           extra={
             <>
-              {kf && !phone && (
+              {kf && !phone && !nothingToGroup && (
                 <label className="inline-field">
                   <span>{t("Group by")}</span>
                   <select
