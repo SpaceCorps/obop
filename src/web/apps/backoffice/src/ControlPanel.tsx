@@ -36,6 +36,8 @@ type Props = {
   fields: FieldMeta[];
   canCreate: boolean;
   onNew: () => void;
+  /** The view below draws New itself (a phone's list, U120): no floating button over it. */
+  newInFoot?: boolean;
   /** Import records from a CSV file (D70); the button shows when it is given. */
   onImport?: () => void;
   /** Export what the search matches as CSV; offered in the phone's ⋯ menu when given. */
@@ -518,7 +520,7 @@ export function ControlPanel(p: Props) {
           />
         )}
       </div>
-      {phone && p.canCreate && (
+      {phone && p.canCreate && !p.newInFoot && (
         <button type="button" className="cp-fab" aria-label={t("New")} onClick={p.onNew}>
           <Icon name="plus" size={24} />
         </button>

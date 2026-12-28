@@ -166,7 +166,7 @@ test.describe("CSV import with names in a reference column", () => {
     const dialog = await importDialog(page);
     await dialog.getByText("All columns").click();
     await expect(
-      dialog.getByText(/A column that points to another record \(.*Party/),
+      dialog.getByText(/A column that points to another record \(.*Customer/),
     ).toBeVisible();
     const bulk = requests(page, "/api/lead/bulk_create");
     // Another case and spaces round it: still the same name.

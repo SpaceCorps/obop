@@ -696,6 +696,9 @@ export function ModelPage({
           fields={fields}
           canCreate={model.can_create}
           onNew={() => openNew()}
+          // A phone's list has New in its bottom bar. While it loads there is none either: the
+          // floating button would show and then jump away from under a finger.
+          newInFoot={view === "list" && !error && (!loaded || total > 0)}
           onImport={canImport ? () => setImporting(true) : undefined}
           onExport={() => void exportCsv()}
           state={state}
