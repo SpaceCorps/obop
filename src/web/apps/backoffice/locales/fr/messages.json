@@ -3112,6 +3112,7 @@
   "The file is larger than {size} KiB. Split it into smaller files.": "Le fichier dépasse {size} Kio. Découpez-le en fichiers plus petits.",
   "The file is larger than 1 MiB. Split it into smaller files.": "Le fichier dépasse 1 Mio. Découpez-le en fichiers plus petits.",
   "The file is larger than 256 KiB. Choose a smaller SVG file.": "Le fichier dépasse 256 Kio. Choisissez un fichier SVG plus petit.",
+  "The file is not saved as UTF-8, so letters like ü or é would be damaged. In Excel, save it as “CSV UTF-8” and choose it again.": "Le fichier n’est pas enregistré en UTF-8 : des lettres comme é ou ç seraient altérées. Dans Excel, enregistrez-le au format « CSV UTF-8 », puis choisissez-le à nouveau.",
   "The file was downloaded: {count, plural, one {# record} other {# records}}.": "Le fichier a été téléchargé : {count, plural, one {# enregistrement} other {# enregistrements}}.",
   "The files and folders of the Drive connected to this instance.": "Les fichiers et dossiers du Drive connecté à cette instance.",
   "The filter looks like JSON but is not a valid object": "Le filtre ressemble à du JSON, mais n’est pas un objet valide",

@@ -3112,6 +3112,7 @@
   "The file is larger than {size} KiB. Split it into smaller files.": "machine-drafted",
   "The file is larger than 1 MiB. Split it into smaller files.": "machine-drafted",
   "The file is larger than 256 KiB. Choose a smaller SVG file.": "machine-drafted",
+  "The file is not saved as UTF-8, so letters like ü or é would be damaged. In Excel, save it as “CSV UTF-8” and choose it again.": "machine-drafted",
   "The file was downloaded: {count, plural, one {# record} other {# records}}.": "machine-drafted",
   "The files and folders of the Drive connected to this instance.": "machine-drafted",
   "The filter looks like JSON but is not a valid object": "machine-drafted",
