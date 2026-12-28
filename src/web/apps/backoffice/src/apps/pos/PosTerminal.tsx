@@ -901,11 +901,7 @@ function PaySheet(p: {
       )}
       <Segmented
         label={t("Payment method")}
-        options={METHODS.map((m) => ({
-          value: m.value,
-          label: m.label(),
-          icon: m.value === "cash" ? "pos" : m.value === "card" ? "key" : "star",
-        }))}
+        options={METHODS.map((m) => ({ value: m.value, label: m.label() }))}
         value={method}
         onChange={(m) => {
           setMethod(m);
