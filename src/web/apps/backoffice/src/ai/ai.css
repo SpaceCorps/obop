@@ -140,6 +140,26 @@
   /* Room for a hint on one or two lines, without leaving a narrow window at its side. */
   min-inline-size: min(15rem, 100vw - 7rem);
 }
+/* Where there is a model to choose and the header is short, the title is the sparkle alone and "New
+   chat" its plus sign (both keep their words for a screen reader): in the longest languages the
+   model's name would be cut to a letter or two. */
+@media (max-width: 40rem) {
+  .ai-head:has(.ai-model) h2 span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .ai-head:has(.ai-model) .ai-new {
+    inline-size: 2.75rem;
+    padding-inline: 0;
+    justify-content: center;
+  }
+  .ai-head:has(.ai-model) .ai-new-label {
+    display: none;
+  }
+}
 /* On a narrow screen "New chat" is its plus sign alone (it keeps its name for a screen reader). */
 @media (max-width: 30rem) {
   .ai-new {
@@ -148,19 +168,11 @@
     justify-content: center;
   }
   /* The sheet is as wide as the screen here, so the full page would show nothing more. The model
-     goes without its maker's name, and where there is a model to choose the title is the sparkle
-     alone (it keeps its words for a screen reader). */
+     goes without its maker's name. */
   .ai-new-label,
   .ai-model-maker,
   .ai-head .tip:has(> .ai-full) {
     display: none;
-  }
-  .ai-head:has(.ai-model) h2 span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
   .ai-head {
     padding-inline: var(--space-3);
