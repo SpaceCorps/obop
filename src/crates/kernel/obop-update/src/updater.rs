@@ -339,13 +339,13 @@ impl Updater {
             .unwrap_or_default();
         let mut out = self.unchecked(f.get("checked_at").and_then(J::as_u64).unwrap_or(0));
         out.feed_error = f.get("feed_error").and_then(J::as_str).map(String::from);
-        let list = |k: &str| f.get(k).and_then(J::as_array).cloned().unwrap_or_default();
+        let kept = |k: &str| f.get(k).and_then(J::as_array).cloned().unwrap_or_default();
         let feed = Feed {
-            releases: list("releases")
+            releases: kept("releases")
                 .iter()
                 .filter_map(Release::from_json)
                 .collect(),
-            dropped: list("dropped")
+            dropped: kept("dropped")
                 .iter()
                 .filter_map(|d| d.as_str().map(String::from))
                 .collect(),
