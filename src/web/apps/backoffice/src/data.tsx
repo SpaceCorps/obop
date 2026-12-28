@@ -20,7 +20,7 @@ import {
 import { getCurrency, t, useI18n, type ToastAction } from "@obop/ui";
 import type { App } from "./Chrome.tsx";
 import { isEmpty, registerPeople, shownLabel } from "./format.ts";
-import { titleOf } from "./presentation.ts";
+import { registerOwnFields, titleOf } from "./presentation.ts";
 import { registerMeta } from "./serverMessage.ts";
 import { netDown } from "./net.ts";
 import type { Lookup } from "./query.ts";
@@ -267,6 +267,7 @@ export function DataProvider(props: {
     const m = new Map<string, ModelInfo>();
     for (const module of modules)
       for (const model of module.models) m.set(model.name, { model, module });
+    registerOwnFields([...m.values()].map((x) => x.model));
     return m;
   }, [modules]);
   registerMeta(modules);

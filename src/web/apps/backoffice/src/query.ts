@@ -18,7 +18,7 @@ import {
   validDate,
 } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
-import { displayOf, isPersonField } from "./presentation.ts";
+import { displayOf, holdsLogin, isPersonField } from "./presentation.ts";
 
 /** One search condition. A list of them is the "facets"; the facets are ANDed. */
 export type Cond =
@@ -109,7 +109,7 @@ export function orderKeys(f: FieldMeta, keys: string[], lk: Lookup): string[] {
     const d = rank(a) - rank(b);
     if (d) return d;
     if (f.kind === "ref" && f.to) return compareText(lk.refText(f.to, a), lk.refText(f.to, b));
-    if (isPersonField(f)) return compareText(personName(a), personName(b));
+    if (holdsLogin(f)) return compareText(personName(a), personName(b));
     return compareText(a, b);
   });
 }
@@ -126,7 +126,7 @@ export function groupLabel(f: FieldMeta, key: string, lk: Lookup): string {
     case "ref":
       return f.to ? lk.refText(f.to, key) : key;
     default:
-      return isPersonField(f) ? personName(key) : key;
+      return holdsLogin(f) ? personName(key) : key;
   }
 }
 

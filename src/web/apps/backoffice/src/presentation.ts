@@ -53,6 +53,7 @@ import {
   isEmpty,
   isStateName,
   optionLabel,
+  personName,
   shownLabel,
 } from "./format.ts";
 import { shownNumber } from "./inputs/display.ts";
@@ -199,6 +200,7 @@ function valueText(model: ModelMeta, row: Row, name: string, ctx: PresentCtx): s
     case "file":
       return "";
     default: {
+      if (holdsLogin(f)) return personName(String(v));
       const s = shownLabel(f, v, row) ?? String(v);
       return f.kind === "longtext" ? firstLine(s) : s;
     }
@@ -694,6 +696,23 @@ const PERSON =
   /^(assignee|assigned_to|responsible|owner|employee|driver|worker|requested_by|user|salesperson|technician|project_manager)$/;
 /** A text field named for a person: it holds a login, or a name typed in. */
 export const isPersonField = (f: FieldMeta) => f.kind === "text" && PERSON.test(f.name);
+
+/** The fields a model's row rules name as the person's own (`access.own`, D58). */
+const ownFields = new WeakSet<FieldMeta>();
+export function registerOwnFields(models: Iterable<ModelMeta>): void {
+  for (const m of models) {
+    const own = m.access?.own && m.fields.find((f) => f.name === m.access!.own);
+    if (own) ownFields.add(own);
+  }
+}
+/**
+ * Whether a text field holds a login, shown as the person's name (U235): the model's own person,
+ * a `$user` default, or a field named for a person; not an account's `user` field itself.
+ */
+export const holdsLogin = (f: FieldMeta) =>
+  f.kind === "text" &&
+  f.name !== "user" &&
+  (f.default === "$user" || ownFields.has(f) || isPersonField(f));
 
 /** A field whose date is a deadline: its name says so, or the field carries `ui.warn_before_days`. */
 export function isDueLike(f: FieldMeta): boolean {

@@ -15,6 +15,7 @@ import {
   isMasked,
   money,
   optionLabel,
+  personName,
   shownLabel,
 } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
@@ -23,7 +24,7 @@ import { matchesPattern, patternWords } from "./patterns.ts";
 import { BlobInput, BlobThumb, FileChip } from "./BlobFields.tsx";
 import { epochToInstant } from "./instants.ts";
 import { parseInline, plain } from "./markdown.ts";
-import { displayOf, isPersonField, titleFieldsOf, titleOf } from "./presentation.ts";
+import { displayOf, holdsLogin, isPersonField, titleFieldsOf, titleOf } from "./presentation.ts";
 import { Badge, Icon } from "./ui.tsx";
 import type { CommonAttrs } from "./inputs/common.ts";
 import { DateInput, DatetimeInput } from "./inputs/DateInput.tsx";
@@ -154,6 +155,7 @@ export function Cell({
       return <>{shownLabel(field, value, row) ?? s}</>;
     }
     default: {
+      if (holdsLogin(field)) return <PersonName login={String(value)} />;
       const text =
         shownLabel(field, value, row) ??
         (typeof value === "object" ? JSON.stringify(value) : String(value));
@@ -172,6 +174,13 @@ export function Cell({
       );
     }
   }
+}
+
+/** A login as the person's name, the login its tooltip (U235); drawn again when names load. */
+function PersonName({ login }: { login: string }) {
+  useDataIfAny();
+  const name = personName(login);
+  return name === login ? <>{login}</> : <span title={login}>{name}</span>;
 }
 
 /** The first paragraph of Markdown as plain words, for a list or a card. */

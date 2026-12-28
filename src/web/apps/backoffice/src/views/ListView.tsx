@@ -26,6 +26,7 @@ import {
   isEmpty,
   isMasked,
   optionLabel,
+  personName,
   plainText,
 } from "../format.ts";
 import { dayInZone } from "../instants.ts";
@@ -38,6 +39,7 @@ import {
   currencyUntold,
   decidesCurrency,
   displayOf,
+  holdsLogin,
   listColumns,
   stateFieldOf,
   subtitleOf,
@@ -363,6 +365,7 @@ export function ListView(p: ViewProps) {
     if (f.kind === "datetime") return instantShort(v)?.text ?? instantText(v);
     if (f.kind === "money") return fmt.money(v, currencyFor(r));
     if (f.kind === "select") return optionLabel(String(v), f);
+    if (holdsLogin(f)) return personName(String(v));
     return readText(f, r);
   }
   /**

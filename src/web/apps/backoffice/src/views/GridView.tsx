@@ -19,6 +19,7 @@ import { notifySent } from "../approvals/sent.ts";
 import { LOAD_LIMIT, getTime, search, type Command, type Row, type ServerFilter } from "../api.ts";
 import { useData } from "../data.tsx";
 import { todayIn, addDays } from "../filters.ts";
+import { personName } from "../format.ts";
 import { durationClock, durationText } from "../inputs/display.ts";
 import { RefPicker } from "../inputs/RefPicker.tsx";
 import { actionTitle, fieldTitle } from "../labels.ts";
@@ -394,20 +395,16 @@ export function GridView(p: ViewProps) {
     </div>
   );
 
-  // The worker by name: the employee linked to the login (`hr_employee.user`), else the login (S7).
+  // Workers are named by the employee linked to their login (personName, S7).
   const employees =
     spec.owner && !mine && d.models.has("hr_employee") ? d.store.peek("hr_employee") : undefined;
-  const ownerName = (login: string) => {
-    const name = employees?.find((r) => r.user === login)?.name;
-    return typeof name === "string" && name ? name : login;
-  };
   // Everyone: the lines by person, who are named once, above their lines.
   const grouped = scope === "all" && !!spec.owner;
-  const groups = grouped ? groupByOwner(grid, spec, days, ownerName) : [];
+  const groups = grouped ? groupByOwner(grid, spec, days, personName) : [];
   const ownerLine = (l: GridLine) =>
     !grouped && spec.owner && (!mine || l.owner !== user) && l.owner ? (
       <span className="tsgrid-owner" title={l.owner}>
-        {ownerName(l.owner)}
+        {personName(l.owner)}
       </span>
     ) : null;
   // Who has no entry this week, known only when every entry of the week was read: no search
@@ -422,7 +419,7 @@ export function GridView(p: ViewProps) {
             const at = grid.lines.some((l) => l.owner === login);
             return login && !at && (e.state ?? "active") === "active" ? [login] : [];
           })
-          .sort((a, b) => compareText(ownerName(a), ownerName(b)))
+          .sort((a, b) => compareText(personName(a), personName(b)))
       : [];
   const toggle = (owner: string) =>
     setFolded((f) => {
@@ -441,7 +438,7 @@ export function GridView(p: ViewProps) {
       <span className={`caret${folded.has(g.owner) ? "" : " down"}`}>
         <Icon name="chevron-right" size={14} />
       </span>
-      {ownerName(g.owner)}
+      {personName(g.owner)}
     </button>
   );
   // A line of an entry that names no person stands alone, under no head.
@@ -515,7 +512,7 @@ export function GridView(p: ViewProps) {
             : grid.lines.map(item)}
           {idle.map((login) => (
             <li key={login} className="tsgrid-person">
-              <span title={login}>{ownerName(login)}</span>
+              <span title={login}>{personName(login)}</span>
               <span className="hint">{t("No time yet")}</span>
             </li>
           ))}
@@ -603,7 +600,7 @@ export function GridView(p: ViewProps) {
             {idle.map((login) => (
               <tr key={login} className="tsgrid-person">
                 <th scope="row" className="tsgrid-line" title={login}>
-                  {ownerName(login)}
+                  {personName(login)}
                 </th>
                 <td className="hint" colSpan={days.length + 1}>
                   {t("No time yet")}

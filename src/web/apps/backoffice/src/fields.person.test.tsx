@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta } from "./api.ts";
 import { DataProvider } from "./data.tsx";
-import { FieldInput } from "./fields.tsx";
+import { Cell, FieldInput } from "./fields.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -66,6 +66,7 @@ describe("a person field", () => {
         >
           <FieldInput field={f("assignee")} value="" onChange={() => {}} />
           <FieldInput field={f("title")} value="" onChange={() => {}} />
+          <Cell field={f("assignee")} value="klara.brandt" />
         </DataProvider>,
       );
     });
@@ -79,5 +80,8 @@ describe("a person field", () => {
       ["klara.brandt", "Klara Brandt"],
     ]);
     expect(title!.getAttribute("list")).toBeNull();
+    // The cell names the person, with the login as its tooltip (U235).
+    const cell = container.querySelector("[title='klara.brandt']");
+    expect(cell?.textContent).toBe("Klara Brandt");
   });
 });

@@ -2,7 +2,8 @@
 // group by their assignee, who is named.
 import { describe, expect, it } from "vite-plus/test";
 import type { FieldMeta, ModelMeta } from "./api.ts";
-import { registerPeople } from "./format.ts";
+import { plainText, registerPeople } from "./format.ts";
+import { fillTemplate, holdsLogin, registerOwnFields } from "./presentation.ts";
 import { groupable, groupLabel, orderKeys, type Lookup } from "./query.ts";
 import { quickFilters } from "./quickFilters.ts";
 
@@ -43,5 +44,30 @@ describe("a person field", () => {
     const project = model("projects_project", [f("name", "text"), f("project_manager", "text")]);
     const mine = quickFilters(project, "tom").find((q) => q.key === "mine");
     expect(mine?.filter).toEqual([{ field: "project_manager", op: "eq", value: "tom" }]);
+  });
+});
+
+describe("a field that holds a login (U235)", () => {
+  const author: FieldMeta = { ...f("author_name", "text"), default: "$user" };
+  const agent: FieldMeta = f("agent_login", "text");
+  const note = model("note", [f("title", "text"), author, agent]);
+  note.access = { own: "agent_login" };
+  registerOwnFields([note]);
+
+  it("is named in titles, groups and cells; an export keeps the login", () => {
+    registerPeople((login) => (login === "klara.brandt" ? "Klara Brandt" : undefined));
+    const row = { id: "n1", title: "Call", author_name: "klara.brandt", agent_login: "nobody" };
+    expect(fillTemplate(note, row, "{title} · {author_name} · {agent_login}")).toBe(
+      "Call · Klara Brandt · nobody",
+    );
+    expect(groupLabel(author, "klara.brandt", lk)).toBe("Klara Brandt");
+    expect(plainText(author, "klara.brandt", lk.refText)).toBe("klara.brandt");
+    expect([author, agent, f("title", "text"), f("user", "text")].map(holdsLogin)).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    registerPeople(() => undefined);
   });
 });
