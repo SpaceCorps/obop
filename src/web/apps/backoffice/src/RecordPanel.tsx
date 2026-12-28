@@ -283,7 +283,9 @@ export function RecordPanel({
   const lines = useRef(newLinesRegistry()).current;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
-  const unsaved = () => dirtyRef.current || linesDirty(lines);
+  // A deleted record has nothing left to save: closing it asks nothing.
+  const gone = useRef(false);
+  const unsaved = () => !gone.current && (dirtyRef.current || linesDirty(lines));
   // The save that is on its way: leaving waits for it instead of asking about it (`nav.saving`).
   const saving = useRef<Promise<void> | null>(null);
   const saveAll = useRef<() => Promise<boolean>>(async () => false);
@@ -509,6 +511,8 @@ export function RecordPanel({
    * added next, so a panel that closes on a save (a picker's dialog) stays open (`onKept`).
    */
   async function save(more = false): Promise<string | null> {
+    // A second Ctrl+S or Create while a new record is on its way makes no second record.
+    if (creating && saving.current) return null;
     setError(null);
     const editable = fields.filter(writable);
     const errs = validate(
@@ -565,21 +569,25 @@ export function RecordPanel({
       const r = creating
         ? await d.run(`${model.name}.create`, body)
         : await d.run(`${model.name}.update`, { id: row.id, ...body });
-      answered();
-      setBusy(false);
+      let id: string | null = null;
       if (r.kind === "ok") {
         d.notify(creating ? t("{model} created", { model: title }) : t("Saved"));
         setDraft({});
         dirtyRef.current = false;
-        const id = String((r.value as Row).id ?? row?.id);
+        id = String((r.value as Row).id ?? row?.id);
+        // The lines of a copy are part of saving it: Create stays off and a way out waits until
+        // they are made (U195).
         if (creating && copyOf) await copyLines(copyOf, id);
+      }
+      answered();
+      setBusy(false);
+      if (id !== null) {
         if (more && onKept) onKept(id);
         else onSaved(id);
-        return id;
       } else if (r.kind === "approval") {
         notifySent(d.notify, r.planId);
-      } else failure(r.message, body);
-      return null;
+      } else if (r.kind === "error") failure(r.message, body);
+      return id;
     } finally {
       answered();
       over();
@@ -780,12 +788,20 @@ export function RecordPanel({
           onDelete={mayDelete ? () => setDeleting(true) : undefined}
           onDuplicate={
             row && onDuplicate && model.can_create
-              ? () =>
+              ? () => {
+                  // The copy is taken from what is saved: saved on the way out, unsaved changes
+                  // would be in the original and in the copy's lines but not in its fields.
+                  if (unsaved())
+                    return d.notify(
+                      t("You have unsaved changes. Save or discard them first."),
+                      "info",
+                    );
                   onDuplicate(copyValues(model, fields, row, governed), {
                     id: row.id,
                     label: label || d.recordLabel(model.name, row),
                     currency: storedCurrency,
-                  })
+                  });
+                }
               : undefined
           }
           onClose={onClose}
@@ -906,7 +922,10 @@ export function RecordPanel({
             noun={inSentence(title)}
             records={[{ id: row.id, label: label || d.recordLabel(model.name, row) }]}
             onClose={() => setDeleting(false)}
-            onDone={() => onClose()}
+            onDone={(results) => {
+              gone.current = results.every((r) => r.status === "deleted");
+              onClose();
+            }}
           />
         )}
       </aside>

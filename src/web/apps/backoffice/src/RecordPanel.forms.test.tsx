@@ -530,6 +530,27 @@ it("saves the changes for someone who leaves and keeps them (U106)", async () =>
   expect(writes).toEqual([{ path: "/api/invoice/update", body: { id: "i1", subject: "Gloves" } }]);
 });
 
+it("has nothing left to save once the record is deleted", async () => {
+  answers["invoice/delete"] = ok({ id: "i1" });
+  await open({ ...invoice, can_delete: true }, { id: "i1", subject: "Bells", state: "draft" });
+  const subject = container.querySelector<HTMLInputElement>("#f-invoice-subject")!;
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(subject, "Gloves");
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(nav.dirty?.()).toBe(true);
+  await click(document.body.querySelector<HTMLElement>('[aria-label="More actions"]')!);
+  await click(
+    [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (b) => b.textContent?.trim() === "Delete",
+    ),
+  );
+  await click(byText(question()!, "Delete"));
+  await until(() => !question());
+  expect(nav.dirty?.()).toBe(false);
+});
+
 it("links the record that already has a unique value (U135)", async () => {
   answers["invoice/create"] = refused(
     'invoice.subject must be unique: "Bells" is already used by another record',

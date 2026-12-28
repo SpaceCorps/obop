@@ -80,7 +80,7 @@ let root: Root;
 let sent: { command: string; body: Record<string, unknown> }[];
 let notified: string[];
 /** What the server says to the lines' bulk create. */
-let bulk: () => Response;
+let bulk: () => Response | Promise<Response>;
 
 beforeEach(async () => {
   provideCatalogue("en", {});
@@ -161,7 +161,10 @@ function Page() {
   );
 }
 
-async function duplicate() {
+const more = () => document.body.querySelector<HTMLElement>('[aria-label="More actions"]');
+
+/** The original order, open. */
+async function open() {
   await act(async () => {
     root.render(
       <DataProvider
@@ -176,8 +179,11 @@ async function duplicate() {
       </DataProvider>,
     );
   });
-  const more = () => document.body.querySelector<HTMLElement>('[aria-label="More actions"]');
   await until(() => !!more());
+}
+
+async function duplicate() {
+  await open();
   await click(more());
   await click(byText('[role="menuitem"]', "Duplicate"));
   await until(() => !!container.querySelector(".lines-empty")?.textContent?.includes("PO-1"));
@@ -204,6 +210,51 @@ describe("duplicating a document", () => {
         { order_id: "o2", description: "Gloves", quantity: 5 },
       ],
     });
+  }, 60_000);
+
+  it("takes no second save while the lines are being made", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((next) => (release = next));
+    bulk = async () => {
+      await held;
+      return Response.json({ value: { ok: true, created: 2 } });
+    };
+    await duplicate();
+    await click(create());
+    await until(() => sent.length >= 2);
+    // The order is made, its lines are on their way: neither Create nor Ctrl+S makes another.
+    expect(create()?.disabled).toBe(true);
+    await act(async () => {
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }),
+      );
+    });
+    await act(async () => release());
+    await until(() => create()?.textContent?.trim() === "Save");
+    expect(sent.map((s) => s.command)).toEqual([
+      "purchase_order.create",
+      "purchase_order_line.bulk_create",
+    ]);
+  }, 60_000);
+
+  it("asks to save or discard unsaved changes before it copies the order", async () => {
+    await open();
+    const input = () =>
+      document.getElementById("f-purchase_order-reference") as HTMLInputElement | null;
+    await until(() => input()?.value === "PO-1");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input(),
+        "PO-1b",
+      );
+      input()!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(more());
+    await click(byText('[role="menuitem"]', "Duplicate"));
+    expect(notified).toEqual(["You have unsaved changes. Save or discard them first."]);
+    expect(input()?.value).toBe("PO-1b");
+    expect(create()?.textContent?.trim()).toBe("Save");
+    expect(sent).toEqual([]);
   }, 60_000);
 
   it("says so when the lines were refused", async () => {
