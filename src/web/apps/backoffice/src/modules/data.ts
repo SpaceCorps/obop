@@ -43,7 +43,8 @@ export type Loaded = {
   health: Health;
   loading: boolean;
   error: string;
-  reload: () => Promise<void>;
+  /** Asks for the lists again; gives the installed modules when they could be read. */
+  reload: () => Promise<Row[] | void>;
 };
 
 /** The answer of `module.not_loaded`; anything but a list is "it could not be checked". */
@@ -75,13 +76,15 @@ export function useModules(token: string, enabled = true): Loaded {
       call(token, "marketplace_listing.list"),
     ]);
     if (mine !== seq.current) return;
-    if (a.kind === "ok") setInstalled(markTaken((a.value as Row[]).map(normalize)));
+    const rows = a.kind === "ok" ? markTaken((a.value as Row[]).map(normalize)) : undefined;
+    if (rows) setInstalled(rows);
     // An unreachable marketplace must not hide what is installed.
     if (b.kind === "ok") setMarket((b.value as Row[]).map(normalize));
     setError(a.kind === "error" ? a.message : b.kind === "error" ? b.message : "");
     setLoading(false);
     const c = await asked;
     if (mine === seq.current) setHealth(healthOf(c));
+    return rows;
   }, [token]);
   useEffect(() => {
     if (enabled) void reload();

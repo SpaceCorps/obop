@@ -82,35 +82,58 @@ export function useServerRows(opts: {
   return st;
 }
 
+/** After a record panel closes, the list it was opened from asks again (others may have written). */
+export function useAskAgainAfterClose(model: string, id: string): void {
+  const d = useData();
+  const last = useRef(id);
+  useEffect(() => {
+    const was = last.current;
+    last.current = id;
+    if (was && was !== "new" && !id) d.askAgain(model);
+    // Only a change of the record asks again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+}
+
 /**
- * One record by id: from the rows already on screen when possible, else fetched with `get`. While
- * the rows are being asked for again (a new sort, the language) and the record is no longer among
+ * One record by id, fetched with `get`: the row already on screen stands in until the answer
+ * arrives, since it may be older than the record (someone else's write). A list row that is read
+ * again after that is at least as new, and is shown instead. While the rows are being asked for
+ * again (a new sort, the language) and the record is no longer among
  * them, the last row seen stays until the `get` answers: the page unmounts an open record panel
  * the moment this returns nothing, and a draft in it would be lost. What is kept, and when it is
  * forgotten, is in `lastRecord.ts`: when the route holds no record (the panel is closed, so a
- * record deleted from it is not shown again by Back) and when the `get` does not return it (gone,
- * no access, or failed). `fetched` is dropped when the route holds no record, and not otherwise: a
+ * record deleted from it is not shown again by Back) and when the `get` says it is gone (or fails
+ * before any row was seen). `fetched` is dropped when the route holds no record, and not otherwise: a
  * record fetched by its address, left for one that is on the page and opened again while it is not,
  * shows the row fetched before until its `get` answers.
  */
 export function useRecord(model: string, id: string, onScreen: Row[]): Row | null | undefined {
   const d = useData();
-  const have = id && id !== "new" ? onScreen.find((r) => r.id === id) : undefined;
-  const [fetched, setFetched] = useState<{ id: string; row: Row | null } | null>(null);
+  const need = !!id && id !== "new";
+  const have = need ? onScreen.find((r) => r.id === id) : undefined;
+  // `seen` is the row that was on screen when the `get` was asked.
+  const [fetched, setFetched] = useState<{ id: string; row: Row | null; seen?: Row } | null>(null);
   const last = useRef<Last | null>(null);
-  const need = !!id && id !== "new" && !have;
   useEffect(() => {
     if (!need) return;
     let live = true;
     void call(d.token, `${model}.get`, { id }).then((r) => {
-      if (live) setFetched({ id, row: r.kind === "ok" ? (r.value as Row) : null });
+      if (!live) return;
+      if (r.kind === "ok") return setFetched({ id, row: r.value as Row, seen: have });
+      // 400 (no such record) and 404 (hidden) say the record is gone. An ended session and a
+      // busy or unreachable server say nothing about it: a row already seen stays, and with it
+      // the open panel and what was typed in it.
+      const gone = r.kind === "error" && (r.status === 400 || r.status === 404);
+      if (gone || (!have && !remembered(last.current, model, id)))
+        setFetched({ id, row: null, seen: have });
     });
     return () => {
       live = false;
     };
   }, [need, d.token, model, id, d.mutations]);
-  const row =
-    !id || id === "new" ? undefined : (have ?? (fetched?.id === id ? fetched.row : undefined));
+  const current = fetched?.id === id && (!have || have === fetched.seen) ? fetched : undefined;
+  const row = !need ? undefined : current ? current.row : have;
   useEffect(() => {
     last.current = remember(last.current, { model, id, row });
     if (!id || id === "new") setFetched(null);

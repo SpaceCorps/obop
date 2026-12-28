@@ -8,7 +8,7 @@
 // not write this object at all; an `ai` key that an instance still has goes back as it was, because
 // the server refuses to have it changed here. The server is a stub of `fetch` that holds the one
 // settings text; the pages are given an empty copy, as a page is that loaded before the change.
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
@@ -19,7 +19,7 @@ import {
   type ModuleMeta,
   type Settings,
 } from "./api.ts";
-import type { App } from "./Chrome.tsx";
+import { buildApps, type App } from "./Chrome.tsx";
 import { Customize } from "./Customize.tsx";
 import { AiSettings } from "./ai/AiSettings.tsx";
 import { SetupCard } from "./SetupCard.tsx";
@@ -41,6 +41,10 @@ let writeFails: number | null;
 let slowRead: boolean;
 /** So many calls are taken and never answered: only the caller can end them. */
 let hangs: number;
+/** What `instance_brand.get` answers: whether a brand exists. */
+let brandSet: boolean;
+/** What `ai.status` answers for `configured`. */
+let aiConfigured: boolean;
 
 /** What a server that hangs gives: nothing, until the caller gives up. */
 const never = (init?: RequestInit) =>
@@ -71,6 +75,8 @@ beforeEach(async () => {
   writeFails = null;
   slowRead = false;
   hangs = 0;
+  brandSet = false;
+  aiConfigured = true;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -93,6 +99,8 @@ beforeEach(async () => {
           if (writeFails) return json(writeFails, { error: "refused" });
           stored = String(body.value);
           return json(200, { value: { id: "instance", value: stored } });
+        case "instance_brand.get":
+          return json(200, { value: { name: brandSet ? "Tidewerk" : "", set: brandSet } });
         case "user_account.list":
           return json(200, { value: [] });
         case "ai.status":
@@ -101,7 +109,7 @@ beforeEach(async () => {
             value: {
               enabled: true,
               switched_on: true,
-              configured: true,
+              configured: aiConfigured,
               autonomy: 0,
               model: "model-a",
               models: ["model-a", "model-b"],
@@ -109,6 +117,8 @@ beforeEach(async () => {
           });
         case "ai.autonomy_set":
           return json(200, { value: {} });
+        case "ai.autonomy_get":
+          return json(200, { value: { level: 2, stored: false } });
         default:
           return json(404, {});
       }
@@ -445,6 +455,174 @@ describe("Customize, with a page that loaded the settings before the AI was chan
   });
 });
 
+const MODULES = [
+  { id: "crm", name: "CRM", models: [] },
+  { id: "helpdesk", name: "Helpdesk", models: [] },
+  { id: "ai", name: "AI assistant", models: [], launcher: false },
+] as unknown as ModuleMeta[];
+
+/** The Apps tab the way the shell holds it: the apps follow the settings after every save. */
+function Shell(p: { notify: (t: string, k?: string) => void; start: Settings }) {
+  const [settings, setSettings] = useState<Settings>(p.start);
+  return (
+    <Customize
+      token="tok"
+      tab="apps"
+      section=""
+      anchor=""
+      apps={buildApps(MODULES, settings, true)}
+      modules={MODULES}
+      settings={settings}
+      isAdmin
+      me="ann@example.test"
+      modulesRoute={{ tab: "installed", id: "", panel: "overview" }}
+      goModules={none}
+      go={none}
+      goSection={none}
+      goAnchor={none}
+      onSettings={setSettings}
+      onModulesChanged={none}
+      notify={p.notify}
+    />
+  );
+}
+
+/** The name field of an app, found by its own label. */
+const nameField = (name: string) =>
+  document.querySelector<HTMLInputElement>(`input[aria-label="Name of ${name}"]`)!;
+const nameFields = () =>
+  [...document.querySelectorAll<HTMLInputElement>('input[aria-label^="Name of "]')].map(
+    (i) => i.value,
+  );
+const typeInto = async (input: HTMLInputElement, value: string) => {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    input.focus();
+    set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const press = async (input: HTMLInputElement, key: string) => {
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+  await settled();
+};
+const leave = async (input: HTMLInputElement) => {
+  await act(async () => input.blur());
+  await settled();
+};
+const layoutNow = () => (JSON.parse(stored) as Settings).apps ?? {};
+
+describe("Customize, Apps, the name of an app", () => {
+  const open = async (names: Record<string, string> = {}, notify = vi.fn()) => {
+    stored = JSON.stringify({ ...held(), apps: { names } });
+    await mount(<Shell notify={notify} start={{ apps: { names } }} />);
+    return notify;
+  };
+
+  it("goes back to the app's own name when the field is emptied, blanked or typed again", async () => {
+    for (const typed of ["", "   ", "CRM"]) {
+      const notify = await open({ crm: "Customers" });
+      await typeInto(nameField("Customers"), typed);
+      await leave(nameField("Customers"));
+      expect(layoutNow().names).toEqual({});
+      expect(nameField("CRM").value).toBe("CRM");
+      expect(notify).toHaveBeenCalledWith("CRM has its own name again");
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
+  it("saves once for Enter, says so, and keeps the row where it was", async () => {
+    const notify = await open();
+    expect(nameFields()).toEqual(["CRM", "Helpdesk"]);
+    await typeInto(nameField("CRM"), "  Zeta ");
+    await press(nameField("CRM"), "Enter");
+    expect(updates()).toHaveLength(1);
+    expect(layoutNow().names).toEqual({ crm: "Zeta" });
+    expect(notify).toHaveBeenCalledWith("Saved");
+    // The launcher sorts by name, the open tab does not move rows about.
+    expect(nameFields()).toEqual(["Zeta", "Helpdesk"]);
+  });
+
+  it("puts the old name back on Escape and saves nothing", async () => {
+    await open();
+    await typeInto(nameField("CRM"), "Nothing");
+    await press(nameField("CRM"), "Escape");
+    expect(nameField("CRM").value).toBe("CRM");
+    await leave(nameField("CRM"));
+    expect(updates()).toEqual([]);
+  });
+
+  it("lists only the apps that are on the launcher", async () => {
+    await open();
+    expect(nameFields()).toEqual(["CRM", "Helpdesk"]);
+  });
+
+  it("reorders with the arrows and restores the default order on a reset", async () => {
+    await open();
+    await click(button("Move Helpdesk up"));
+    expect(nameFields()).toEqual(["Helpdesk", "CRM"]);
+    expect(layoutNow().order).toEqual(["helpdesk", "crm"]);
+    await click(button("Reset the launcher"));
+    expect(nameFields()).toEqual(["CRM", "Helpdesk"]);
+  });
+
+  it("shows the app's own name when the stored name is empty", async () => {
+    const [app] = buildApps(MODULES, { apps: { names: { helpdesk: "" } } }, false).filter(
+      (a) => a.id === "helpdesk",
+    );
+    expect(app!.name).toBe("Helpdesk");
+  });
+});
+
+describe("Customize, Theme, my own colour", () => {
+  afterEach(() => localStorage.clear());
+
+  it("is kept the moment it is clicked, and says so, without a button to save", async () => {
+    const notify = vi.fn();
+    await openCustomize("theme", { notify });
+    await click(button("Green"));
+    const mine = JSON.parse(localStorage.getItem("obop-theme") ?? "{}") as { accent?: string };
+    expect(mine.accent).toBeTruthy();
+    expect(mine.accent).not.toBe("#6d3fd0");
+    expect(notify).toHaveBeenCalledWith("Saved for you");
+    expect(button("Save for me")).toBeUndefined();
+    expect(button("Reset mine")).toBeTruthy();
+  });
+
+  it("keeps only what was chosen, so the rest goes on following the instance", async () => {
+    await openCustomize("theme", { notify: vi.fn() });
+    await click(button("Dark"));
+    expect(JSON.parse(localStorage.getItem("obop-theme") ?? "{}")).toEqual({ mode: "dark" });
+    await click(button("Green"));
+    expect(Object.keys(JSON.parse(localStorage.getItem("obop-theme") ?? "{}")).sort()).toEqual([
+      "accent",
+      "mode",
+    ]);
+  });
+
+  it("says it once for a colour picked in the colour picker, not at every step of a drag", async () => {
+    const notify = vi.fn();
+    await openCustomize("theme", { notify });
+    const colour = document.querySelector<HTMLInputElement>('input[type="color"]')!;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    for (const step of ["#111111", "#222222"]) {
+      await act(async () => {
+        set.call(colour, step);
+        colour.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    expect(JSON.parse(localStorage.getItem("obop-theme") ?? "{}")).toMatchObject({
+      accent: "#222222",
+    });
+    expect(notify).not.toHaveBeenCalled();
+    await act(async () => void colour.dispatchEvent(new Event("change", { bubbles: true })));
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Customize, Security, the sign-in policy", () => {
   it("keeps the AI switches and the other keys of a policy, and the one that was set elsewhere", async () => {
     const onSettings = vi.fn();
@@ -480,6 +658,60 @@ describe("the set-up card", () => {
         notify={notify}
       />,
     );
+
+  /** Whether the step of this title is ticked off, and the address it links to. */
+  const step = (title: string) => {
+    const li = [...document.querySelectorAll(".setup-steps li")].find((x) =>
+      x.textContent?.includes(title),
+    );
+    if (!li) return undefined;
+    return {
+      done: li.classList.contains("is-done"),
+      href: li.querySelector("a")?.getAttribute("href"),
+    };
+  };
+  const withSettings = (settings: Settings) =>
+    mount(<SetupCard token="tok" settings={settings} onSettings={none} hasContacts={false} />);
+
+  it("ticks 'Choose your apps' for a hidden app, not for a reset or a renamed one", async () => {
+    for (const apps of [{}, { names: { crm: "Customers" } }, { hidden: [] }]) {
+      await withSettings({ apps } as Settings);
+      expect(step("Choose your apps")?.done, JSON.stringify(apps)).toBe(false);
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+    await withSettings({ apps: { hidden: ["crm"] } } as Settings);
+    expect(step("Choose your apps")?.done).toBe(true);
+  });
+
+  it("ticks 'Name and logo' from the brand the server holds now", async () => {
+    await withSettings({});
+    expect(step("Name and logo")?.done).toBe(false);
+    act(() => root.unmount());
+    root = createRoot(container);
+    brandSet = true;
+    await withSettings({});
+    expect(step("Name and logo")?.done).toBe(true);
+  });
+
+  it("has the AI step only once the assistant has a model", async () => {
+    await withSettings({});
+    expect(step("Choose how much the agent does")).toBeTruthy();
+    act(() => root.unmount());
+    root = createRoot(container);
+    aiConfigured = false;
+    await withSettings({});
+    expect(step("Choose how much the agent does")).toBeUndefined();
+  });
+
+  it("keeps a link on a finished step", async () => {
+    brandSet = true;
+    await withSettings({});
+    expect(step("Name and logo")).toEqual({
+      done: true,
+      href: "#/customize/identity?tab=identity",
+    });
+  });
 
   it("hides itself without touching the AI switches", async () => {
     const onSettings = vi.fn();

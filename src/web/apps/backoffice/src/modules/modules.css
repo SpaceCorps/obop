@@ -26,7 +26,7 @@
 /* ---------- Toolbar ---------- */
 .mods-toolbar {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) 13rem 15rem;
+  grid-template-columns: minmax(12rem, 1fr) minmax(13rem, auto) minmax(15rem, auto);
   gap: var(--space-3);
   align-items: end;
 }

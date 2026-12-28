@@ -99,3 +99,27 @@ describe("an app's overview", () => {
     expect(container.textContent).not.toContain("€2,807.70");
   });
 });
+
+describe("the New button of an app's overview (U098)", () => {
+  it("writes the record's name as part of the sentence", async () => {
+    const request: ModelMeta = { ...order, name: "hr_leave_request", can_create: true };
+    const hr: ModuleMeta = { id: "hr", name: "HR", models: [request] };
+    const hrApp: App = { id: "hr", name: "HR", color: "#000", module: hr };
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={[hr]}
+          apps={[hrApp]}
+          notify={() => {}}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <AppOverview app={hrApp} route={{ app: "hr" } as never} go={() => {}} />
+        </DataProvider>,
+      );
+    });
+    const labels = [...container.querySelectorAll("button")].map((b) => b.textContent?.trim());
+    expect(labels).toContain("New leave request");
+  });
+});

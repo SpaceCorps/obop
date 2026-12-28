@@ -16,6 +16,25 @@
 .cp-top {
   justify-content: space-between;
 }
+/* The search and view row stays one row: on a narrow panel that also holds "Group by", the views
+   not chosen show their icons only (they keep their names for a screen reader and in a tip). */
+.cp-bottom {
+  container: cpbar / inline-size;
+}
+.cp-bottom > .switcher > button[aria-pressed="true"] .vlabel {
+  display: inline;
+}
+@media (min-width: 40.01rem) {
+  .cp-bottom > .inline-field > select {
+    max-inline-size: 11rem;
+    text-overflow: ellipsis;
+  }
+}
+@container cpbar (max-width: 72rem) {
+  .inline-field ~ .switcher > button:not([aria-pressed="true"]) .vlabel {
+    display: none;
+  }
+}
 .cp-actions {
   display: flex;
   flex-wrap: wrap;
@@ -67,7 +86,7 @@
 
 .searchwrap {
   position: relative;
-  flex: 1 1 18rem;
+  flex: 1 1 14rem;
   min-inline-size: 0;
   max-inline-size: 34rem;
 }

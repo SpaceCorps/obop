@@ -49,6 +49,9 @@ export function useNet(): { down: boolean; offline: boolean } {
   return { down: s.offline || s.unreachable, offline: s.offline };
 }
 
+/** `useNet().down` for code that runs outside a render, such as an event handler. */
+export const netDown = () => state.offline || state.unreachable;
+
 /** Delays between attempts of an idempotent read. Tests replace it to run fast. */
 export const backoff = { delays: [250, 750] };
 

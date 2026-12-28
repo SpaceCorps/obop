@@ -5,8 +5,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Icon, fmt, getCurrency, t } from "@obop/ui";
 import { aggregate, search, type ModelMeta } from "../../api.ts";
+import { useListTotals } from "../../AppOverview.tsx";
 import { AppIcon, appBlurb, type App } from "../../Chrome.tsx";
 import { useData } from "../../data.tsx";
+import { ImportDialog } from "../../ImportDialog.tsx";
+import { modelTitle } from "../../labels.ts";
 import { optionLabel } from "../../format.ts";
 import { quickFilters } from "../../filters.ts";
 import { today } from "../../quickFilters.ts";
@@ -56,6 +59,8 @@ export function AccountingOverview({ app }: { app: App }) {
   const model = (name: string): ModelMeta | undefined =>
     app.module.models.find((m) => m.name === name);
   const [state, setState] = useState<State>({ kind: "loading" });
+  const [importing, setImporting] = useState(false);
+  const bankModel = model(BANK);
 
   useEffect(() => {
     let live = true;
@@ -106,6 +111,7 @@ export function AccountingOverview({ app }: { app: App }) {
   const toMatch = state.kind === "ready" && state.cards.some((c) => c.toMatch.count > 0);
   const moveModel = model(MOVE);
   const menu = useMemo(() => appMenu(app.module), [app.module]);
+  const totals = useListTotals(menu.main);
   const listOf = (name: string, facets: Cond[], extra: { id?: string } = {}) =>
     href({ app: app.id, model: name, st: encodeState({ facets, group: [] }), ...extra });
   // The journal items' own "Overdue" filter (due_on < today && settled = false), as the count.
@@ -189,6 +195,7 @@ export function AccountingOverview({ app }: { app: App }) {
                         ? listOf(MOVE, [{ op: "is", f: "journal_id", v: [c.id] }], { id: "new" })
                         : undefined
                     }
+                    onImport={bankModel?.can_bulk_create ? () => setImporting(true) : undefined}
                   />
                 </li>
               ))}
@@ -222,6 +229,7 @@ export function AccountingOverview({ app }: { app: App }) {
               <li key={m.name}>
                 <a href={href({ app: app.id, model: m.name })}>
                   <span>{pluralTitle(m, app.module.id)}</span>
+                  {totals.has(m.name) && <em>{fmt.integer(totals.get(m.name)!)}</em>}
                   <Icon name="chevron-right" size={14} />
                 </a>
               </li>
@@ -238,6 +246,13 @@ export function AccountingOverview({ app }: { app: App }) {
             </p>
           )}
         </section>
+        {importing && bankModel && (
+          <ImportDialog
+            model={bankModel}
+            title={modelTitle(bankModel, app.module.id)}
+            onClose={() => setImporting(false)}
+          />
+        )}
       </div>
     </section>
   );
@@ -251,9 +266,17 @@ function JournalCardView(p: {
   statementsHref: string;
   reconcileHref: string;
   newHref?: string;
+  /** Opens the import of bank statement lines, when this person may import them. */
+  onImport?: () => void;
 }) {
   const c = p.card;
   const bank = hasStatements(c);
+  const newEntry = p.newHref && (
+    <a className="btn" href={p.newHref}>
+      <Icon name="plus" size={16} />
+      {t("New entry")}
+    </a>
+  );
   return (
     <article className={`acc-card acc-${c.kind}`} aria-labelledby={`acc-j-${c.id}`}>
       <header className="acc-card-head">
@@ -322,19 +345,29 @@ function JournalCardView(p: {
               <Icon name="check" size={16} />
               {t("Match transactions ({count})", { count: fmt.integer(c.toMatch.count) })}
             </a>
-          ) : (
+          ) : c.statementLines ? (
             <span className="acc-done">
               <Icon name="check-circle" size={16} />
-              {c.statementLines ? t("All matched") : t("No statement lines yet")}
+              {t("All matched")}
             </span>
+          ) : (
+            // Nothing has been matched because there is nothing to match yet.
+            <>
+              <span className="acc-none">
+                <Icon name="info" size={16} />
+                {t("No statement lines yet")}
+              </span>
+              {c.kind === "cash"
+                ? newEntry
+                : p.onImport && (
+                    <Button icon="upload" onClick={p.onImport}>
+                      {t("Import a statement")}
+                    </Button>
+                  )}
+            </>
           )
         ) : (
-          p.newHref && (
-            <a className="btn" href={p.newHref}>
-              <Icon name="plus" size={16} />
-              {t("New entry")}
-            </a>
-          )
+          newEntry
         )}
       </footer>
     </article>

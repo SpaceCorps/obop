@@ -7,7 +7,6 @@ import {
   Notice,
   Table,
   createTwoFactorApi,
-  fmt,
   t,
   useWorded,
 } from "@obop/ui";
@@ -15,6 +14,7 @@ import { Icon } from "./ui.tsx";
 import { passkeyMessage } from "./Passkeys.tsx";
 import { proveWithPasskey } from "./passkeys.ts";
 import { call, search, type Row } from "./api.ts";
+import { momentText } from "./format.ts";
 
 export type Notify = (text: string, tone?: "ok" | "error" | "info") => void;
 
@@ -263,9 +263,9 @@ export function SessionsSection({
             {rows.map((s) => (
               <tr key={s.id}>
                 <td data-label={t("Signed in")}>
-                  {s.created_at ? fmt.dateTime(s.created_at) : t("Earlier")}
+                  {s.created_at ? momentText(s.created_at) : t("Earlier")}
                 </td>
-                <td data-label={t("Ends")}>{s.expires_at ? fmt.dateTime(s.expires_at) : ""}</td>
+                <td data-label={t("Ends")}>{s.expires_at ? momentText(s.expires_at) : ""}</td>
                 {/* Last and on a line of its own on a phone, so Signed in and Ends pair up in
                     every row. */}
                 <td className="cell-actions">
@@ -389,13 +389,11 @@ export function ConnectedAppsSection({ token, notify }: { token: string; notify:
                 <td className="cell-wide" data-label={t("Can act with")}>
                   {g.scopes.join(", ")}
                 </td>
-                <td data-label={t("Connected")}>
-                  {g.created_at ? fmt.dateTime(g.created_at) : ""}
-                </td>
+                <td data-label={t("Connected")}>{g.created_at ? momentText(g.created_at) : ""}</td>
                 <td data-label={t("Last active")}>
-                  {g.last_used_at ? fmt.dateTime(g.last_used_at) : ""}
+                  {g.last_used_at ? momentText(g.last_used_at) : ""}
                 </td>
-                <td data-label={t("Ends")}>{g.expires_at ? fmt.dateTime(g.expires_at) : ""}</td>
+                <td data-label={t("Ends")}>{g.expires_at ? momentText(g.expires_at) : ""}</td>
                 <td className="cell-actions">
                   <Button
                     variant="danger"
@@ -591,18 +589,18 @@ export function DevicesSection({
                   {showUser && <td data-label={t("Person")}>{text(d, "user")}</td>}
                   <td data-label={t("App")}>{text(d, "client_name")}</td>
                   <td data-label={t("Signed in")}>
-                    {text(d, "registered_at") ? fmt.dateTime(text(d, "registered_at")) : ""}
+                    {text(d, "registered_at") ? momentText(text(d, "registered_at")) : ""}
                   </td>
                   <td data-label={t("Last active")}>
-                    {text(d, "last_seen") ? fmt.dateTime(text(d, "last_seen")) : ""}
+                    {text(d, "last_seen") ? momentText(text(d, "last_seen")) : ""}
                   </td>
                   <td data-label={t("Ends")}>
                     {active
                       ? text(d, "expires_at")
-                        ? fmt.dateTime(text(d, "expires_at"))
+                        ? momentText(text(d, "expires_at"))
                         : ""
                       : text(d, "revoked_at")
-                        ? fmt.dateTime(text(d, "revoked_at"))
+                        ? momentText(text(d, "revoked_at"))
                         : ""}
                   </td>
                   <td data-label={t("Status")}>

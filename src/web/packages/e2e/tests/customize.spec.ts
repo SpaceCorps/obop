@@ -144,7 +144,7 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     );
   });
 
-  test("theme changes apply live, 'Save for me' survives a reload, and 'Reset mine' goes back", async ({
+  test("a theme choice applies at once, survives a reload, and 'Reset mine' goes back", async ({
     page,
     signIn,
   }) => {
@@ -159,13 +159,7 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     await page.getByRole("radio", { name: "Compact" }).click();
     await expect(html).toHaveAttribute("data-density", "compact");
 
-    // Live only: a reload without saving drops it.
-    await page.reload();
-    await expect(html).not.toHaveAttribute("data-theme", "dark");
-
-    await page.getByRole("button", { name: "Teal" }).click();
-    await page.getByRole("radio", { name: "Dark" }).click();
-    await page.getByRole("button", { name: "Save for me" }).click();
+    // Kept the moment it was chosen: there is nothing to press.
     await expect(page.locator(".toast").filter({ hasText: "Saved for you" })).toBeVisible();
     await page.reload();
     await expect(html).toHaveAttribute("style", /--accent: #0b8a8f/);

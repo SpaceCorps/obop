@@ -4,9 +4,10 @@
 // arrived, where they differ), `purchase_order.receive` (one draft move per line, with the order
 // number as its source document), then `inventory_move.validate` for each receipt of the order when
 // the person may validate, so the goods are in stock when the dialog closes. The day they arrived is
-// written on the receipts, so goods booked later keep it.
+// written on the receipts, so goods booked later keep it. Receiving closes the order, so a short
+// delivery says so and offers a new draft order for the missing units.
 import { useEffect, useMemo, useState } from "react";
-import { fmt, t, useWorded } from "@obop/ui";
+import { Checkbox, fmt, t, useWorded } from "@obop/ui";
 import { getTime, search, type FieldMeta, type Row } from "../../api.ts";
 import type { RecordExtProps } from "../../extensions.ts";
 import { useData, useRows } from "../../data.tsx";
@@ -60,6 +61,8 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
   const dayField = move?.fields.find((f) => f.name === "done_on");
   const today = todayIn(getTime().zone);
   const [day, setDay] = useState<Edit | null>(null);
+  const [again, setAgain] = useState(true);
+  const mayOrder = !!orderMeta?.can_create && !!d.models.get(LINE)?.model.can_create;
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
 
@@ -92,6 +95,38 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
     () => (lines ?? []).reduce((n, l) => n + (/^\d+$/.test(l.arrived) ? Number(l.arrived) : 0), 0),
     [lines],
   );
+  const short = useMemo(
+    () =>
+      (lines ?? []).flatMap((l) => {
+        const gone = /^\d+$/.test(l.arrived) ? Number(l.row.quantity ?? 0) - Number(l.arrived) : 0;
+        return gone > 0 ? [{ row: l.row, units: gone }] : [];
+      }),
+    [lines],
+  );
+  const missing = short.reduce((n, l) => n + l.units, 0);
+
+  /** A draft order for what did not arrive, for the same vendor at the same prices. */
+  async function orderAgain(number: string, where: unknown) {
+    const made = await d.run(`${ORDER}.create`, {
+      vendor_id: order.vendor_id,
+      ...(order.currency ? { currency: order.currency } : {}),
+      ...(where ? { receive_location_id: where } : {}),
+      notes: t("Rest of {order}", { order: number }),
+    });
+    if (made.kind !== "ok") return made;
+    const next = made.value as Row;
+    for (const l of short) {
+      const line = await d.run(`${LINE}.create`, {
+        order_id: next.id,
+        product_id: l.row.product_id,
+        ...(l.row.description ? { description: l.row.description } : {}),
+        quantity: l.units,
+        unit_price: l.row.unit_price,
+      });
+      if (line.kind !== "ok") return line;
+    }
+    return made;
+  }
 
   async function submit() {
     if (!lines) return;
@@ -153,9 +188,12 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
       arrived,
     );
     await d.changed(MOVE);
-    setBusy(false);
     const number = String(order.number ?? "");
+    const rest = again && mayOrder && short.length ? await orderAgain(number, where.value) : null;
+    setBusy(false);
     const href = movesLink(d.linkTo, number);
+    const next = rest?.kind === "ok" ? (rest.value as Row) : null;
+    const inStock = !unread && waiting === 0;
     if (unread)
       d.notify(
         t("{order} received; its stock moves could not be read, open them to validate.", {
@@ -164,7 +202,7 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
         "error",
         href ? { action: { label: t("Stock moves"), href } } : undefined,
       );
-    else
+    else if (!inStock || !next)
       d.notify(
         waiting === 0
           ? t("{order} received: {count} units in stock", {
@@ -176,6 +214,30 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
               count: String(waiting),
             }),
         waiting === 0 ? "ok" : "info",
+      );
+    if (next) {
+      const to = d.linkTo(ORDER, { id: next.id });
+      const name = String(next.number ?? "");
+      d.notify(
+        inStock
+          ? t("{order} received: {count} units in stock. The rest is ordered again on {next}.", {
+              order: number,
+              count: fmt.integer(total),
+              next: name,
+            })
+          : t("The missing units of {order} are ordered again on {next}.", {
+              order: number,
+              next: name,
+            }),
+        "ok",
+        to ? { action: { label: t("Open {name}", { name }), href: to } } : undefined,
+      );
+    } else if (rest?.kind === "error")
+      d.notify(
+        t("The missing units could not be ordered: {reason}", {
+          reason: serverMessage(rest.message),
+        }),
+        "error",
       );
     onClose();
   }
@@ -288,6 +350,26 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
               {t("Arrived on")}
             </label>
             <FieldInput field={dayField} id="rcv-day" value={arrivedOn} onChange={setDay} />
+          </div>
+        )}
+        {missing > 0 && (
+          <div className="sup-closes">
+            <p>
+              {t(
+                "{count, plural, one {# unit is missing. Receiving closes this order.} other {# units are missing. Receiving closes this order.}}",
+                { count: missing },
+              )}
+            </p>
+            {mayOrder && (
+              <Checkbox
+                label={t(
+                  "{count, plural, one {Order the missing # unit again} other {Order the missing # units again}}",
+                  { count: missing },
+                )}
+                checked={again}
+                onChange={(e) => setAgain(e.currentTarget.checked)}
+              />
+            )}
           </div>
         )}
         <p className="hint">

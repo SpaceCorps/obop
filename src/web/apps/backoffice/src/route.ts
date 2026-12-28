@@ -64,7 +64,7 @@ export function parse(hash: string): Route {
 }
 
 /** Whether two addresses are the same place, however they are written (`#`, `#/`, an empty view). */
-function sameRoute(a: string, b: string): boolean {
+export function sameRoute(a: string, b: string): boolean {
   const x = parse(a);
   const y = parse(b);
   return (Object.keys(x) as (keyof Route)[]).every((k) => x[k] === y[k]);

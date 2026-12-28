@@ -55,3 +55,40 @@ it("says a week is published only once it is loaded", async () => {
   expect(button().textContent).toBe("Week published");
   await act(async () => root.unmount());
 });
+
+it("offers a new shift and says how on a week without shifts (U166)", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const go = vi.fn();
+  const planner = {
+    ...(props as { model: object }),
+    go,
+    model: {
+      name: "planning_shift",
+      description: "",
+      fields: [{ name: "state", options: [] }],
+      actions: [{ id: "planning_shift.publish" }],
+      can_create: true,
+    },
+  };
+  await act(async () => root.render(createElement(WeekBoard, planner as never)));
+  await act(async () => answers.pop()!({ rows: [] }));
+  const button = (name: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === name)!;
+
+  expect(button("Publish week").disabled).toBe(true);
+  expect(host.textContent).not.toContain("Week published");
+  expect(host.textContent).toContain(
+    "No shifts this week yet. Click a cell to add one for that person and day.",
+  );
+  expect(button("New shift").className).toContain("primary");
+  expect(button("Publish week").className).not.toContain("primary");
+  await act(async () => button("New shift").click());
+  expect(go).toHaveBeenLastCalledWith({
+    app: "planning",
+    model: "planning_shift",
+    id: "new",
+    full: "1",
+  });
+  await act(async () => root.unmount());
+});

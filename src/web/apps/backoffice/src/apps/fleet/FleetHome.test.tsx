@@ -83,3 +83,76 @@ describe("service costs this year", () => {
     ]);
   });
 });
+
+const field = (name: string, kind: string) => ({ name, kind, class: "none", description: "" });
+const fleetModel = (name: string) => ({
+  name,
+  description: "",
+  fields: [field("name", "text")],
+  actions: [],
+  can_create: true,
+  can_bulk_create: true,
+});
+const fleet: App = {
+  ...app,
+  module: {
+    id: "fleet",
+    name: "Fleet",
+    models: [fleetModel("fleet_vehicle"), fleetModel("fleet_vehicle_service")],
+  } as unknown as App["module"],
+};
+
+/** The server with this many vehicles, all available, and no services. */
+function serverWith(vehicles: number) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const total = url.includes("fleet_vehicle/") ? vehicles : 0;
+      const groups = total ? [{ key: { state: "available" }, count: total, measures: {} }] : [];
+      return Response.json({ value: { rows: [], total, groups }, denied: [] });
+    }),
+  );
+}
+
+async function home() {
+  await act(async () => {
+    root.render(
+      <DataProvider
+        token="t"
+        modules={[fleet.module]}
+        apps={[fleet]}
+        notify={() => {}}
+        confirm={async () => true}
+        linkFor={() => null}
+      >
+        <FleetHome app={fleet} />
+      </DataProvider>,
+    );
+  });
+  for (let i = 0; i < 3; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+  return container.textContent ?? "";
+}
+
+const buttons = () => [...container.querySelectorAll("button")].map((b) => b.textContent?.trim());
+
+describe("a fleet with no vehicles (U091)", () => {
+  it("offers the first vehicle instead of a service, zeros and green ticks", async () => {
+    serverWith(0);
+    const text = await home();
+    expect(text).toContain("No vehicles yet");
+    expect(buttons()).toContain("Create the first vehicle");
+    expect(buttons()).toContain("Import a CSV file");
+    expect(buttons()).not.toContain("Plan a service");
+    expect(text).not.toContain("No service is planned.");
+  });
+
+  it("shows the figures again once there is a vehicle, and counts the records", async () => {
+    serverWith(2);
+    const text = await home();
+    expect(text).not.toContain("No vehicles yet");
+    expect(buttons()).toContain("Plan a service");
+    expect(text).toContain("No service is planned.");
+    const lists = [...container.querySelectorAll(".ov-lists li")].map((li) => li.textContent);
+    expect(lists[0]).toContain("2");
+  });
+});

@@ -161,8 +161,13 @@
   justify-content: space-between;
   gap: var(--space-2);
 }
-.security-tab .tf {
+/* Every form on the page keeps the width of the two-factor block; the tables take the page. */
+.security-tab :is(.tf, form) {
   max-inline-size: 44rem;
+}
+/* An app's name, colour, "Shown" and arrows stay together on a wide screen. */
+.app-rows {
+  max-inline-size: 56rem;
 }
 /* The section titles of Security read as the headings of two-factor and passkeys beside them, not
    as small overlines. */

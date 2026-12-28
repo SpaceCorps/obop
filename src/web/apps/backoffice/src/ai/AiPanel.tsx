@@ -20,6 +20,7 @@ import { useDataIfAny } from "../data.tsx";
 import { CharCounter } from "../fields.tsx";
 import { codePoints, counterState } from "../limits.ts";
 import { href } from "../route.ts";
+import { mayCall } from "../approvals/planApi.ts";
 import {
   MESSAGE_MAX,
   messageList,
@@ -383,6 +384,16 @@ export function AiPanel({
         : null);
   const kind = shown ? kindOf(shown) : null;
   const blocked = kind === "allowance" || kind === "not_configured";
+  // Who may set the assistant up is shown where; the others are told to ask.
+  const [maySetUp, setMaySetUp] = useState<boolean>();
+  useEffect(() => {
+    if (status.configured) return;
+    let live = true;
+    void mayCall(token, "ai.autonomy_set").then((yes) => live && setMaySetUp(yes));
+    return () => {
+      live = false;
+    };
+  }, [token, status.configured]);
   const outputs = toolOutputs(messages);
   const plans = usePlanStates(token, planIdsOf(messages));
   const starters = useStarters(
@@ -647,6 +658,7 @@ export function AiPanel({
             <div className="ai-problem">
               <ProblemNotice
                 note={shown}
+                maySetUp={maySetUp}
                 onCheck={() => void check()}
                 onNewChat={active ? moveOn : undefined}
               />

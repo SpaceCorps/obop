@@ -2,7 +2,7 @@
 // Every number comes from `<model>.search` with `aggregate` (D4), the command an agent calls, under
 // the same access rules; each card opens the list that shows exactly the records it counts.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, Icon, fmt, getCurrency, t, tx, useI18n } from "@obop/ui";
+import { Button, Icon, fmt, getCurrency, inSentence, t, tx, useI18n } from "@obop/ui";
 import { aggregate, list, type ModelMeta, type ServerFilter } from "./api.ts";
 import { KpiStrip, KpiTile } from "./charts/KpiTile.tsx";
 import { AppIcon, appBlurb, type App } from "./Chrome.tsx";
@@ -252,6 +252,29 @@ async function tilesOf(
   return { tiles, total: grouped.total };
 }
 
+/** How many records each of these models has, for the "Records" links of an app's own home page. */
+export function useListTotals(models: ModelMeta[]): Map<string, number> {
+  const d = useData();
+  const [totals, setTotals] = useState(() => new Map<string, number>());
+  const names = models.map((m) => m.name).join();
+  useEffect(() => {
+    let live = true;
+    void Promise.all(
+      names
+        .split(",")
+        .filter(Boolean)
+        .map(async (name) => {
+          const r = await aggregate(d.token, name, { measures: [{ op: "count" }] });
+          return "error" in r ? [] : [[name, r.total] as const];
+        }),
+    ).then((all) => live && setTotals(new Map(all.flat())));
+    return () => {
+      live = false;
+    };
+  }, [d.token, d.mutations, names]);
+  return totals;
+}
+
 const newHref = (app: App, m: ModelMeta) => href({ app: app.id, model: m.name, id: "new" });
 
 export function AppOverview({ app, actions }: AppOverviewProps) {
@@ -317,7 +340,7 @@ export function AppOverview({ app, actions }: AppOverviewProps) {
                   icon="plus"
                   onClick={() => (location.hash = newHref(app, first))}
                 >
-                  {t("New {model}", { model: modelTitle(first, app.module.id) })}
+                  {t("New {model}", { model: inSentence(modelTitle(first, app.module.id)) })}
                 </Button>
               </div>
             )

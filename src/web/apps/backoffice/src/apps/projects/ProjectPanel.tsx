@@ -1,9 +1,9 @@
 // The top of a project (plan 3.5, Projects): how far it is (the share of tasks done, the time
-// estimated, the deadline), its milestones as a strip in date order, and its open tasks as a
+// estimated and spent, the deadline), its milestones as a strip in date order, and its open tasks as a
 // checklist. Ticking a task runs the action that moves it to done from where it is
 // (`projects_task.complete` from doing, `complete_now` from todo); "Add a task" runs
 // `projects_task.create` with the project filled in. Nothing here is not a command (OR-4).
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { fmt, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
 import {
@@ -19,6 +19,7 @@ import { useData } from "../../data.tsx";
 import { getTime } from "../../api.ts";
 import { todayIn } from "../../filters.ts";
 import { durationText } from "../../inputs/display.ts";
+import { seesOthers } from "../../views/gridModel.ts";
 import { PercentBar } from "../../inputs/UnitInputs.tsx";
 import { encodeState } from "../../query.ts";
 import { serverMessage } from "../../serverMessage.ts";
@@ -105,15 +106,64 @@ function useOfProject(
   return rows;
 }
 
+const ENTRY = "timesheets_entry";
+
+/**
+ * The minutes logged on the project's tasks (the server takes at most 1000 of them in one filter);
+ * null while they load, or when there are more tasks than that, so no part is shown as the whole.
+ */
+function useSpent(project: string, enabled: boolean): number | null {
+  const d = useData();
+  const [spent, setSpent] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    void (async () => {
+      const tasks = await search(d.token, TASK, {
+        filter: [{ field: "project_id", op: "eq", value: project }],
+        limit: 1000,
+      });
+      if ("error" in tasks || tasks.total > tasks.rows.length) return live && setSpent(null);
+      if (!tasks.rows.length) return live && setSpent(0);
+      const sum = await aggregate(d.token, ENTRY, {
+        filter: [{ field: "task_id", op: "in", value: tasks.rows.map((t) => t.id) }],
+        measures: [{ op: "sum", field: "minutes" }],
+      });
+      if (live) setSpent("error" in sum ? null : (sum.groups[0]?.measures["sum:minutes"] ?? 0));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [d.token, d.mutations, project, enabled]);
+  return spent;
+}
+
 export function ProjectPanel({ row, busy }: RecordExtProps) {
   const d = useData();
   const task = d.models.get(TASK)?.model;
   const milestone = d.models.get(MILESTONE)?.model;
   const counts = useTaskCounts(row.id, !!task);
   const tasks = useOfProject(TASK, row.id, !!task, { open: true, limit: OPEN_SHOWN });
+  const entry = d.models.get(ENTRY)?.model;
+  const spent = useSpent(row.id, !!task && !!entry);
   const milestones = useOfProject(MILESTONE, row.id, !!milestone);
   const [title, setTitle] = useState("");
-  const [working, setWorking] = useState("");
+  // Nothing the person is using is disabled while a command runs: a disabled box loses the focus.
+  const ticking = useRef(new Set<string>());
+  const adding = useRef<Promise<void>>(Promise.resolve());
+  const addBox = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  // The box of a ticked task goes with its row: where the focus goes then.
+  const [ticked, setTicked] = useState<{ gone: string; next?: string } | null>(null);
+  useEffect(() => {
+    if (!ticked || tasks?.some((x) => x.id === ticked.gone)) return;
+    setTicked(null);
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const box = ticked.next
+      ? panel.current?.querySelector<HTMLElement>(`[data-task="${ticked.next}"]`)
+      : null;
+    (box ?? addBox.current)?.focus();
+  }, [tasks, ticked]);
   const today = todayIn(getTime().zone);
 
   const all = counts?.all ?? 0;
@@ -131,30 +181,39 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
   const st = encodeState({ facets: [{ op: "is", f: "project_id", v: [row.id] }], group: [] });
   const allTasks = d.linkTo(TASK, { st });
 
-  const tick = async (r: Row) => {
+  const tick = async (r: Row, box: HTMLElement) => {
     const a = task && doneActionOf(task, String(r.state ?? ""));
-    if (!a) return;
-    setWorking(r.id);
+    if (!a || ticking.current.has(r.id)) return;
+    ticking.current.add(r.id);
+    if (document.activeElement === box)
+      setTicked({ gone: r.id, next: open[open.findIndex((x) => x.id === r.id) + 1]?.id });
     const out = await d.run(a.id, { id: r.id });
-    setWorking("");
+    ticking.current.delete(r.id);
     if (out.kind === "error") d.notify(serverMessage(out.message), "error");
     else if (out.kind === "approval") notifySent(d.notify, out.planId);
+    if (out.kind !== "ok") setTicked(null);
   };
 
-  const add = async (e: FormEvent) => {
+  // The box is emptied at once and takes the next title; the titles are sent in the order typed.
+  const add = (e: FormEvent) => {
     e.preventDefault();
     const text = title.trim();
     if (!text) return;
-    setWorking("new");
-    const out = await d.run(`${TASK}.create`, { title: text, project_id: row.id });
-    setWorking("");
-    if (out.kind === "error") d.notify(serverMessage(out.message), "error");
-    else setTitle("");
+    setTitle("");
+    // The Add button goes with the text: whoever pressed it types the next title in the box.
+    addBox.current?.focus();
+    adding.current = adding.current.then(async () => {
+      const out = await d.run(`${TASK}.create`, { title: text, project_id: row.id });
+      if (out.kind === "error") {
+        d.notify(serverMessage(out.message), "error");
+        setTitle((typed) => typed || text);
+      }
+    });
   };
 
   const shownMilestones = milestones ?? [];
   return (
-    <section className="prj-panel" aria-label={t("Project progress")}>
+    <section ref={panel} className="prj-panel" aria-label={t("Project progress")}>
       <div className="prj-progress">
         <div className="prj-progress-head">
           <span className="prj-pct num">{fmt.percent(progress / 100, 0)}</span>
@@ -175,6 +234,13 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
             <div>
               <dt>{t("Estimated")}</dt>
               <dd className="num">{durationText(estimate)}</dd>
+            </div>
+          )}
+          {entry && !!spent && (
+            <div className={estimate > 0 && spent > estimate ? "over" : undefined}>
+              {/* A person who sees only their own entries reads their own time, not the project's. */}
+              <dt>{seesOthers(entry) ? t("Spent") : t("Your time")}</dt>
+              <dd className="num">{durationText(spent)}</dd>
             </div>
           )}
           {deadline && (
@@ -250,9 +316,10 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
                         type="checkbox"
                         className="prj-check"
                         aria-label={t("Mark {task} as done", { task: name })}
+                        data-task={r.id}
                         checked={false}
-                        disabled={!a || busy || working === r.id}
-                        onChange={() => void tick(r)}
+                        disabled={!a || busy}
+                        onChange={(e) => void tick(r, e.currentTarget)}
                       />
                     </label>
                     <a className="prj-task-name" href={d.linkTo(TASK, { id: r.id }) ?? undefined}>
@@ -281,18 +348,18 @@ export function ProjectPanel({ row, busy }: RecordExtProps) {
           )}
           {/* A done project takes no new task; the server refuses one too (ref_filter). */}
           {task.can_create && row.state !== "done" && (
-            <form className="prj-add" onSubmit={(e) => void add(e)}>
+            <form className="prj-add" onSubmit={add}>
               <Icon name="plus" size={16} />
               <input
+                ref={addBox}
                 type="text"
                 value={title}
                 aria-label={t("New task title")}
                 placeholder={t("Add a task…")}
                 onChange={(e) => setTitle(e.target.value)}
-                disabled={working === "new"}
               />
               {title.trim() && (
-                <button type="submit" className="btn small primary" disabled={working === "new"}>
+                <button type="submit" className="btn small primary">
                   {t("Add")}
                 </button>
               )}

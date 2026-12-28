@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { Button, Input, Notice, Textarea, t } from "@obop/ui";
 import { serverMessage } from "../serverMessage.ts";
 import { preview } from "./data.ts";
-import { BlockerList, PlanSteps } from "./PlanDialog.tsx";
+import { BlockerList, PlanSteps, namedBy } from "./PlanDialog.tsx";
 import type { Plan } from "./types.ts";
 
 type Check =
@@ -58,7 +58,7 @@ export function UploadArea({
 
   const plan = check.state === "plan" ? check.plan : null;
   const work = plan?.steps.filter((s) => s.action !== "skip").length ?? 0;
-  const nm = (m: string) => nameOf(m) || m;
+  const nm = (m: string) => namedBy(nameOf, m, plan?.steps.find((s) => s.id === m)?.name);
   return (
     <section className="stack mods-upload" aria-labelledby={`${id}-h`}>
       <div className="mods-upload-head">

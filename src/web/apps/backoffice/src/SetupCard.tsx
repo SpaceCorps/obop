@@ -6,9 +6,10 @@
 import { useEffect, useState } from "react";
 import { Button, Icon, pageBrand, t } from "@obop/ui";
 import { aggregate, call, updateSettings, type Settings } from "./api.ts";
+import { loadBrand } from "./identity.ts";
 import { modulesHref } from "./modules/route.ts";
 import { href } from "./route.ts";
-import { autonomyGet } from "./ai/aiApi.ts";
+import { aiStatus, autonomyGet } from "./ai/aiApi.ts";
 
 /** What the settings keep of the setup (the settings document accepts any key). */
 type Setup = { dismissed?: boolean; done?: string[] };
@@ -47,6 +48,8 @@ export function SetupCard({
   const [counts, setCounts] = useState<{
     people: number | null;
     contacts: number | null;
+    /** Whether a brand is set now; the page's own tag is from when it was loaded. */
+    brand: boolean;
     /** Whether a person has chosen how much the agent does; null: no AI on this server. */
     ai: boolean | null;
   } | null>(null);
@@ -58,8 +61,20 @@ export function SetupCard({
       peopleCount(token),
       hasContacts ? countOf(token, "party") : Promise.resolve(null),
       autonomyGet(token),
-    ]).then(([people, contacts, auto]) => {
-      if (live) setCounts({ people, contacts, ai: auto.ok ? auto.value?.stored === true : null });
+      loadBrand(token),
+      aiStatus(token),
+    ]).then(([people, contacts, auto, brand, assistant]) => {
+      if (live)
+        setCounts({
+          people,
+          contacts,
+          brand: brand ? brand.set : !!pageBrand(),
+          // Without a model the assistant does nothing: the step waits until it has one.
+          ai:
+            auto.ok && !(assistant.ok && assistant.value.configured === false)
+              ? auto.value?.stored === true
+              : null,
+        });
     });
     return () => {
       live = false;
@@ -74,7 +89,7 @@ export function SetupCard({
       title: t("Name and logo"),
       hint: t("How your workspace is called, on every page and on the sign-in screen."),
       to: href({ app: "customize", model: "identity", tab: "identity" }),
-      done: !!pageBrand(),
+      done: counts.brand,
     },
     {
       id: "region",
@@ -119,7 +134,8 @@ export function SetupCard({
       title: t("Choose your apps"),
       hint: t("Install what you need from the modules; everything stays free."),
       to: modulesHref({}),
-      done: !!setup.done?.includes("apps") || !!settings.apps,
+      // Hiding an app is a choice of apps; renaming, colouring, ordering or a reset are not.
+      done: !!setup.done?.includes("apps") || !!settings.apps?.hidden?.length,
     },
   ];
   const done = steps.filter((s) => s.done).length;
@@ -172,26 +188,21 @@ export function SetupCard({
               </span>
             </>
           );
+          // A finished step stays a link, so it can be opened again.
           return (
             <li key={s.id} className={s.done ? "is-done" : undefined}>
-              {s.done ? (
-                <div className="setup-step done">
-                  {body}
-                  <span className="sr-only">{t("Done")}</span>
-                </div>
-              ) : (
-                <a
-                  className="setup-step"
-                  href={s.to}
-                  onClick={() => {
-                    if (s.id === "apps")
-                      void keep({ done: [...new Set([...(setup.done ?? []), "apps"])] });
-                  }}
-                >
-                  {body}
-                  <Icon name="chevron-right" size={16} />
-                </a>
-              )}
+              <a
+                className={s.done ? "setup-step done" : "setup-step"}
+                href={s.to}
+                onClick={() => {
+                  if (s.id === "apps" && !s.done)
+                    void keep({ done: [...new Set([...(setup.done ?? []), "apps"])] });
+                }}
+              >
+                {body}
+                {s.done && <span className="sr-only">{t("Done")}</span>}
+                <Icon name="chevron-right" size={16} />
+              </a>
             </li>
           );
         })}

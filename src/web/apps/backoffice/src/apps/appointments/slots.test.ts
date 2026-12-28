@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { freeSlots, minuteIn, overlaps } from "./slots.ts";
+import { freeSlots, minuteIn, mostAtOnce, overlaps } from "./slots.ts";
 
 const b = (start: number, end: number) => ({ id: `${start}`, title: "", start, end });
 
@@ -52,5 +52,22 @@ describe("slots", () => {
     const at = new Date("2026-11-16T18:55:00Z");
     expect(minuteIn("Europe/Berlin", at)).toBe(19 * 60 + 55);
     expect(minuteIn("UTC", at)).toBe(18 * 60 + 55);
+  });
+});
+
+describe("a group resource (U172)", () => {
+  const three = [b(600, 660), { ...b(600, 660), id: "x" }, { ...b(600, 660), id: "y" }];
+  it("is booked only when the most at one moment reaches its capacity", () => {
+    const kind = (all: typeof three, m: number) =>
+      freeSlots(all, 30, undefined, 4).find((x) => x.start === m)?.kind;
+    expect(kind(three, 600)).toBe("free");
+    expect(kind([...three, { ...b(600, 630), id: "z" }], 600)).toBe("booked");
+    expect(kind([...three, { ...b(600, 630), id: "z" }], 630)).toBe("free");
+  });
+  it("counts bookings that follow each other once", () => {
+    const apart = [b(600, 615), b(615, 630)];
+    expect(mostAtOnce(apart, 600, 630)).toBe(1);
+    expect(freeSlots(apart, 30, undefined, 2).find((x) => x.start === 600)?.free).toBe(true);
+    expect(mostAtOnce([...apart, b(600, 630)], 600, 630)).toBe(2);
   });
 });

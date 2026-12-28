@@ -77,17 +77,8 @@ test.describe("the assistant on an instance that has a model", () => {
     await signIn("sam");
     const button = aiButton(page);
     await expect(button).toBeVisible();
-    // In the top bar, the last control before the account menu, on the same row.
-    const before = await button.evaluate((el) => {
-      let own: Element = el; // the button may sit in a wrapper (its tooltip)
-      while (own.parentElement && !own.parentElement.classList.contains("topbar"))
-        own = own.parentElement;
-      return {
-        inTopbar: !!own.parentElement,
-        next: own.nextElementSibling?.className ?? "",
-      };
-    });
-    expect(before).toEqual({ inTopbar: true, next: "systray" });
+    // In the tray at the end of the top bar, before the account menu, on the same row.
+    expect(await button.evaluate((el) => !!el.closest(".topbar > .systray"))).toBe(true);
     const account = page.getByRole("button", { name: "Account", exact: true });
     const [a, m] = [await button.boundingBox(), await account.boundingBox()];
     expect(a!.x + a!.width, "the AI button is left of the account menu").toBeLessThanOrEqual(m!.x);

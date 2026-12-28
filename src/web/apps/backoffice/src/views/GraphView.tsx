@@ -11,6 +11,7 @@ import {
   cellValue,
   combine,
   compactMeasure,
+  tickUnit,
   currenciesOf,
   defaultRows,
   dimAxisLabel,
@@ -273,6 +274,7 @@ export function GraphView(p: ViewProps) {
               data={data}
               format={format}
               compact={(n) => compactMeasure(m, n, cur)}
+              tickUnit={tickUnit(m)}
               title={chart}
               summary={summary}
               onPick={pick}
