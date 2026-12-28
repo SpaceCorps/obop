@@ -636,3 +636,19 @@ it("draws an empty time as a pattern, from the start of the box (U190)", async (
   const box = container.querySelector<HTMLInputElement>("#f-shift-start_minute")!;
   expect([box.placeholder, box.classList.contains("num")]).toEqual(["hh:mm", false]);
 });
+
+it("does not repeat in the body the number that is the title (U216)", async () => {
+  const order: ModelMeta = {
+    ...invoice,
+    name: "order",
+    fields: [field("number", { sequence: true }), field("note")],
+    actions: [],
+  };
+  await open(order, { id: "o1", number: "SO-0007", note: "" });
+  expect(container.querySelector("h2")?.textContent).toContain("SO-0007");
+  const fields = [...container.querySelectorAll(".fields label, .fields .label")].map(
+    (l) => l.textContent,
+  );
+  expect(fields.join()).not.toContain("Number");
+  expect(container.querySelector(".fields")?.textContent).not.toContain("SO-0007");
+});

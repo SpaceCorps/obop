@@ -298,12 +298,15 @@ export function RecordPanel({
   const figures = keyFigures(model, fields, row);
   const shownInHeader = new Set(figures.filter((f) => f.computed).map((f) => f.name));
   // `ui.hidden` keeps a field out of the form too (docs/MODULES.md).
+  // A number that is the title is not said again as a field (U216).
+  const isTitle = (f: FieldMeta) => !!f.sequence && !!row && String(row[f.name] ?? "") === label;
   const bodyFields = fields.filter(
     (f) =>
       f !== statusField &&
       !f.ui?.hidden &&
       !(creating && serverSet(f)) &&
-      !shownInHeader.has(f.name),
+      !shownInHeader.has(f.name) &&
+      !isTitle(f),
   );
   const shownSections = useRef(new Set<string>()).current;
   // The field the address names (`&field=`, Q19): also a later link to another field of the
