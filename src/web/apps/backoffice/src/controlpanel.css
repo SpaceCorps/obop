@@ -529,10 +529,6 @@
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
-/* A list keeps its pager on the bottom edge: the button floats above it. */
-.main:has(.listview > .pager) > .controlpanel > .cp-fab {
-  inset-block-end: calc(4.75rem + env(safe-area-inset-bottom));
-}
 /* The last card scrolls clear of the floating button. */
 .controlpanel:has(> .cp-fab) ~ .content:not(.view-list),
 .controlpanel:has(> .cp-fab) ~ .content .tablewrap {

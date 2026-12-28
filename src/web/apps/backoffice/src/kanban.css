@@ -502,6 +502,10 @@
     block-size: auto;
     overflow: visible;
   }
+  /* A column with its own Add says where the card goes: one add button is enough (U120). */
+  .main:has(.kanban.phone .kadd) > .controlpanel > .cp-fab {
+    display: none;
+  }
   /* The strip of stages stays under the top bar while the cards scroll, as a segmented control. */
   .kstages {
     position: sticky;

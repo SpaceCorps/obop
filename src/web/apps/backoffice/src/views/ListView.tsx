@@ -61,7 +61,7 @@ import { MoneySums } from "./MoneySums.tsx";
 import { DeleteDialog } from "../DeleteDialog.tsx";
 import { nounFor } from "../remove.ts";
 import { serverMessage } from "../serverMessage.ts";
-import { Pager, Popover, Icon } from "../ui.tsx";
+import { Button, Pager, Popover, Icon } from "../ui.tsx";
 import { canMove, isGoverned, questionOf } from "../workflow.ts";
 import { mainMoneyOf } from "./board.ts";
 import { bulkActions, runnableOn, type BulkAction } from "./bulkActions.ts";
@@ -1101,6 +1101,17 @@ export function ListView(p: ViewProps) {
     </td>
   );
 
+  const pager = p.pager && (
+    <Pager
+      offset={p.pager.offset}
+      limit={p.pager.limit}
+      total={p.total}
+      busy={p.pager.busy}
+      onOffset={p.pager.setOffset}
+      onSize={p.pager.setLimit}
+    />
+  );
+
   return (
     <div className={`listview${phone ? " phone" : ""}`}>
       <div className="listbar">
@@ -1420,15 +1431,20 @@ export function ListView(p: ViewProps) {
           )}
         </table>
       </div>
-      {p.pager && (
-        <Pager
-          offset={p.pager.offset}
-          limit={p.pager.limit}
-          total={p.total}
-          busy={p.pager.busy}
-          onOffset={p.pager.setOffset}
-          onSize={p.pager.setLimit}
-        />
+      {phone && p.canCreate ? (
+        // On a phone New is in the bar at the bottom, not floating on the amounts (U120).
+        <div className="list-foot">
+          {pager}
+          <Button
+            variant="primary"
+            icon="plus"
+            className="list-new"
+            aria-label={t("New")}
+            onClick={() => p.newWith({})}
+          />
+        </div>
+      ) : (
+        pager
       )}
       {deleting && (
         <DeleteDialog

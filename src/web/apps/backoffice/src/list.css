@@ -543,6 +543,36 @@ tr:hover .refgo,
     z-index: 2;
     padding: var(--space-2) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom));
   }
+  /* The bar with New (U120): the pager and the button on the bottom edge. */
+  .listview > .list-foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+    padding: var(--space-2) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .list-foot > .pager {
+    flex: 1;
+    min-inline-size: 0;
+    padding: 0 var(--space-2) 0 0;
+    border: 0;
+  }
+  .list-foot > .list-new {
+    flex: none;
+    justify-content: center;
+    inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+  }
+  /* The floating button would lie on the amounts: the bar has New (U120). */
+  .main:has(.listview > .list-foot) > .controlpanel > .cp-fab {
+    display: none;
+  }
 }
 /* Without hover (touch), the arrow of a ref is not offered: a tap opens the row. */
 @media (hover: none) {
@@ -581,7 +611,7 @@ body:has(> .list-print) > .print-sheet:not(.list-print) {
    sheet on the page (the list's, or a record's) only the sheet is on paper. */
 @media print {
   body:not(:has(> .print-sheet)):has(.listview)
-    :is(.topbar, .sidebar, .controlpanel, .listbar, .pager, .selcol) {
+    :is(.topbar, .sidebar, .controlpanel, .listbar, .pager, .list-foot, .selcol) {
     display: none !important;
   }
   body:not(:has(> .print-sheet)):has(.listview)
