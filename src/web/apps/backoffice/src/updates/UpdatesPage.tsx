@@ -345,24 +345,30 @@ export function UpdatesPage({
   const [dialog, setDialog] = useState<"start" | "rollback" | null>(null);
   const live = useRef(true);
 
-  const check = useCallback(async () => {
-    setLoading(true);
-    const r = await call(token, "instance_update.check");
-    if (!live.current) return;
-    setLoading(false);
-    if (r.kind === "ok") {
-      setU(r.value as InstanceUpdate);
-      setError("");
-    } else if (r.kind === "error") setError(() => serverMessage(r.message));
-  }, [token]);
+  const show = useCallback(
+    async (command: "instance_update.status" | "instance_update.check") => {
+      setLoading(true);
+      const r = await call(token, command);
+      if (!live.current) return;
+      setLoading(false);
+      if (r.kind === "ok") {
+        setU(r.value as InstanceUpdate);
+        setError("");
+      } else if (r.kind === "error") setError(() => serverMessage(r.message));
+    },
+    [token],
+  );
+  // What is already known; only a check asks the release feed (D63).
+  const load = useCallback(() => show("instance_update.status"), [show]);
+  const check = useCallback(() => show("instance_update.check"), [show]);
 
   useEffect(() => {
     live.current = true;
-    void check();
+    void load();
     return () => {
       live.current = false;
     };
-  }, [check]);
+  }, [load]);
 
   // Follow a running update. The instance restarts during its own update: a failed poll is just
   // "not back yet".
@@ -375,11 +381,11 @@ export function UpdatesPage({
       if (r.kind === "ok") {
         const s = r.value as Partial<InstanceUpdate>;
         setU((old) => (old ? { ...old, ...s } : old));
-        if (s.state && !isBusy(s.state)) void check();
+        if (s.state && !isBusy(s.state)) void load();
       }
     }, 2000);
     return () => clearInterval(timer);
-  }, [busy, token, check]);
+  }, [busy, token, load]);
 
   if (!u)
     return (
@@ -394,7 +400,7 @@ export function UpdatesPage({
             tone="danger"
             title={t("Updates could not be loaded")}
             action={
-              <Button size="sm" onClick={() => void check()}>
+              <Button size="sm" onClick={() => void load()}>
                 {t("Try again")}
               </Button>
             }
@@ -402,7 +408,7 @@ export function UpdatesPage({
             {error}
           </Notice>
         ) : (
-          <div aria-busy="true" aria-label={t("Checking for updates")}>
+          <div aria-busy="true" aria-label={t("Loading")}>
             <Skeleton rows={4} cols={2} />
           </div>
         )}
@@ -461,9 +467,11 @@ export function UpdatesPage({
             <h3 className="upd-version">
               {u.update_available && newest
                 ? t("Version {version} is available", { version: newest.version })
-                : u.feed_error
-                  ? t("Version {version}", { version: u.current_version })
-                  : t("You are up to date")}
+                : !u.checked_at
+                  ? t("Not checked yet")
+                  : u.feed_error
+                    ? t("Version {version}", { version: u.current_version })
+                    : t("You are up to date")}
             </h3>
             <p className="hint tabular">
               {t("You run {version}.", { version: u.current_version })}{" "}
@@ -597,7 +605,7 @@ export function UpdatesPage({
             if (r.proposed) notify(t("Waiting for a human to approve"), "info");
             else {
               notify(t("Rollback requested"), "ok");
-              void check();
+              void load();
             }
           }}
         />

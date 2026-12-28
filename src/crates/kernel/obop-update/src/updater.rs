@@ -24,6 +24,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const TABLE: &str = "obop_update";
+/// The record of what the last check read, in `TABLE`.
+const FEED_ID: &str = "feed";
 const LOCK: &str = "instance.update";
 const TOKEN_PURPOSE: &str = "update-token";
 /// How long a request may stay `running` with the control plane silent before it is called lost.
@@ -304,26 +306,9 @@ impl Updater {
     // ---- the check ---------------------------------------------------------------------
 
     /// Read the feed and judge every release against this instance. The feed is only read
-    /// here, when an administrator asks.
+    /// here, when an administrator asks; what it said is kept for [`Updater::last`].
     pub fn check(&self) -> Check {
-        let mode = self.mode();
-        let mut out = Check {
-            mode,
-            current: self.core.to_string(),
-            latest: None,
-            update_available: false,
-            feed: self.feed_url().unwrap_or_default(),
-            feed_error: None,
-            checked_at: now(),
-            releases: Vec::new(),
-            dropped: Vec::new(),
-            instructions: Vec::new(),
-            backup_dir: self
-                .cfg
-                .backup_dir
-                .as_ref()
-                .map(|d| d.display().to_string()),
-        };
+        let mut out = self.unchecked(now());
         let feed = match &self.cfg.feed {
             None => {
                 out.feed_error =
@@ -338,8 +323,74 @@ impl Updater {
                 }
             },
         };
+        self.keep(&feed, &out);
         self.judge(feed, &mut out);
         out
+    }
+
+    /// What the last check read, judged against this instance as it is now, without asking the
+    /// feed (D63). `checked_at` is 0 when there has been no check.
+    pub fn last(&self) -> Check {
+        let f = self
+            .backend
+            .get(TABLE, FEED_ID)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let mut out = self.unchecked(f.get("checked_at").and_then(J::as_u64).unwrap_or(0));
+        out.feed_error = f.get("feed_error").and_then(J::as_str).map(String::from);
+        let list = |k: &str| f.get(k).and_then(J::as_array).cloned().unwrap_or_default();
+        let feed = Feed {
+            releases: list("releases")
+                .iter()
+                .filter_map(Release::from_json)
+                .collect(),
+            dropped: list("dropped")
+                .iter()
+                .filter_map(|d| d.as_str().map(String::from))
+                .collect(),
+        };
+        self.judge(feed, &mut out);
+        out
+    }
+
+    /// This instance, with no release read yet.
+    fn unchecked(&self, checked_at: u64) -> Check {
+        Check {
+            mode: self.mode(),
+            current: self.core.to_string(),
+            latest: None,
+            update_available: false,
+            feed: self.feed_url().unwrap_or_default(),
+            feed_error: None,
+            checked_at,
+            releases: Vec::new(),
+            dropped: Vec::new(),
+            instructions: Vec::new(),
+            backup_dir: self
+                .cfg
+                .backup_dir
+                .as_ref()
+                .map(|d| d.display().to_string()),
+        }
+    }
+
+    /// Keep what a check read. A check that cannot be kept still answers.
+    fn keep(&self, feed: &Feed, out: &Check) {
+        let mut f = Fields::new();
+        f.insert("checked_at".into(), J::from(out.checked_at));
+        f.insert("feed_error".into(), J::from(out.feed_error.clone()));
+        let releases: Vec<J> = feed.releases.iter().map(Release::to_json).collect();
+        f.insert("releases".into(), J::from(releases));
+        f.insert("dropped".into(), J::from(feed.dropped.clone()));
+        let put = Op::Put {
+            model: TABLE.into(),
+            id: FEED_ID.into(),
+            fields: f,
+        };
+        if let Err(e) = self.backend.apply_checked(&[put]) {
+            eprintln!("could not keep what the update check read: {e}");
+        }
     }
 
     /// As `check`, over a feed already in hand (tests, and `check` itself).

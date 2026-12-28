@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// Customize > Updates: the update by hand has one box per command, with the words outside it
+// Customize > Updates: opening the page asks the release feed nothing, only "Check for updates"
+// does (D63, U027), and the update by hand has one box per command, with the words outside it
 // (U043).
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,7 +24,20 @@ const value: InstanceUpdate = {
   feed: "https://example.test/api/releases",
   feed_error: null,
   checked_at: 1_800_000_000,
-  releases: [],
+  releases: [
+    {
+      version: "0.2.5",
+      published_at: 1_800_000_000,
+      notes: "Fixes.",
+      image: "example/obop:0.2.5",
+      min_from: "",
+      newer: true,
+      installable: true,
+      blockers: [],
+      warnings: [],
+      modules: [],
+    },
+  ],
   dropped: [],
   instructions: [
     { id: "backup", text: "Back up the database:", commands: ["obop backup --out ./backups"] },
@@ -72,6 +86,36 @@ async function opened(answer: InstanceUpdate) {
     },
   };
 }
+
+const commands = () => vi.mocked(call).mock.calls.map((c) => c[1]);
+
+describe("opening the page", () => {
+  it("shows what is known and leaves the feed alone until asked", async () => {
+    vi.mocked(call).mockClear();
+    const page = await opened({
+      ...value,
+      checked_at: 0,
+      latest_version: null,
+      update_available: false,
+      releases: [],
+    });
+    expect(commands()).toEqual(["instance_update.status"]);
+    expect(page.container.querySelector(".upd-version")?.textContent).toBe("Not checked yet");
+    const check = [...page.container.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Check for updates",
+    )!;
+    vi.mocked(call).mockResolvedValue({ kind: "ok", value, denied: [] });
+    await act(async () => {
+      check.click();
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    expect(commands()).toEqual(["instance_update.status", "instance_update.check"]);
+    expect(page.container.querySelector(".upd-version")?.textContent).toBe(
+      "Version 0.2.5 is available",
+    );
+    page.close();
+  });
+});
 
 describe("the update by hand", () => {
   it("has a box for each command and keeps the words outside", async () => {
