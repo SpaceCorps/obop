@@ -335,11 +335,11 @@ description = "Beloppets valutakod enligt ISO 4217, hämtad från kassan"
 
 [labels.sv.model.pos_cash_movement.field.kind]
 label = "Riktning"
-description = "Om kontanterna läggs i kassalådan eller tas ur den: in, ut"
+description = "Om kontanterna läggs i kassalådan eller tas ur den: insättning, uttag"
 
 [labels.sv.model.pos_cash_movement.field.kind.options]
-in = "In"
-out = "Ut"
+in = "Insättning"
+out = "Uttag"
 
 [labels.sv.model.pos_cash_movement.field.amount]
 label = "Belopp"
