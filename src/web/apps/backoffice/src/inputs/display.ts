@@ -37,20 +37,34 @@ export function durationClock(minutes: unknown): string {
   return `${n < 0 ? "-" : ""}${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 }
 
+// The hour and minute words of the seven languages, as the app writes them and in full, each with
+// or without a full stop ("4 Std.", "1 godz. 30", "4 Stunden").
+const HOURS =
+  "(?:h|hr|hrs|hour|hours|std|stunde|stunden|heure|heures|godz|godzina|godziny|godzin|t|tunti|tuntia|tim|timme|timmar|hora|horas)\\.?";
+const MINUTES =
+  "(?:m|min|mins|minute|minutes|minuten|minuta|minuty|minut|minuutti|minuuttia|minuter|minuto|minutos)\\.?";
+const IN_HOURS = new RegExp(`^(\\d+(?:\\.\\d+)?) ?${HOURS}$`);
+const HOURS_AND_MINUTES = new RegExp(`^(\\d+) ?${HOURS} ?([0-5]?\\d)(?: ?${MINUTES})?$`);
+const IN_MINUTES = new RegExp(`^(\\d+)(?: ?${MINUTES})?$`);
+
 /**
  * Minutes from what was typed: `1:30`, `1.5h`, `1,5 h`, `1h30`, `1 h 30 min`, `90`, `90m`,
- * `90 min`. `null` when it is not a duration.
+ * `90 min`, `4 Std.`. `null` when it is not a duration. A day or a week is not one: how long it is
+ * depends on what is measured.
  */
 export function parseDuration(text: string): number | null {
-  const s = text.trim().toLowerCase().replace(/,/g, ".").replace(/\s+/g, " ");
+  // "1,500 h", as the app writes it in English, is 1500 hours.
+  const { group } = fmt.separators();
+  const grouped = new RegExp(`(?<=\\d)[${group}](?=\\d{3}(?!\\d))`, "g");
+  const s = text.trim().toLowerCase().replace(grouped, "").replace(/,/g, ".").replace(/\s+/g, " ");
   if (!s) return null;
   let m = /^(\d+):([0-5]?\d)$/.exec(s);
   if (m) return Number(m[1]) * 60 + Number(m[2]);
-  m = /^(\d+(?:\.\d+)?) ?(?:h|hr|hrs|hour|hours|std|t)$/.exec(s);
+  m = IN_HOURS.exec(s);
   if (m) return Math.round(Number(m[1]) * 60);
-  m = /^(\d+) ?(?:h|hr|hrs|hour|hours|std|t) ?([0-5]?\d) ?(?:m|min|mins|minutes)?$/.exec(s);
+  m = HOURS_AND_MINUTES.exec(s);
   if (m) return Number(m[1]) * 60 + Number(m[2]);
-  m = /^(\d+) ?(?:m|min|mins|minute|minutes)?$/.exec(s);
+  m = IN_MINUTES.exec(s);
   if (m) return Number(m[1]);
   return null;
 }

@@ -1,4 +1,12 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
+import { validate } from "../edit.ts";
+import de from "../../locales/de/messages.json";
+import es from "../../locales/es/messages.json";
+import fi from "../../locales/fi/messages.json";
+import fr from "../../locales/fr/messages.json";
+import pl from "../../locales/pl/messages.json";
+import sv from "../../locales/sv/messages.json";
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import { englishPlural, fieldTitle, keepAcronyms, modelPlural, modelTitle } from "../labels.ts";
 import {
@@ -54,6 +62,46 @@ describe("durations", () => {
     expect(durationText("")).toBe("");
     expect(durationClock(90)).toBe("1:30");
     expect(durationClock(5)).toBe("0:05");
+  });
+});
+
+describe("what the app writes for a duration (U083)", () => {
+  const catalogues = { en: {}, de, fr, pl, fi, sv, es };
+  const speak = async (lang: Lang) => {
+    provideCatalogue(lang, catalogues[lang as keyof typeof catalogues]);
+    await setLanguage(lang, false);
+  };
+  afterAll(() => speak("en"));
+
+  it.each(["en", "de", "fr", "pl", "fi", "sv", "es"] as const)(
+    "can be typed back in %s",
+    async (lang) => {
+      await speak(lang);
+      for (const m of [0, 5, 45, 60, 61, 90, 240, 2880, 90_000])
+        expect([durationText(m), parseDuration(durationText(m))]).toEqual([durationText(m), m]);
+    },
+  );
+  it("takes hours and minutes in the languages' own words", () => {
+    for (const s of [
+      "4 Stunden",
+      "4 Std",
+      "4 godziny",
+      "4 tuntia",
+      "4 timmar",
+      "4 horas",
+      "4 heures",
+    ])
+      expect([s, parseDuration(s)]).toEqual([s, 240]);
+    expect(parseDuration("1 Stunde 30 Minuten")).toBe(90);
+    for (const s of ["1.30", "1,30", "abc", "2 days", "2 d", "1 week"])
+      expect([s, parseDuration(s)]).toEqual([s, null]);
+  });
+  it("asks for a duration, not for a whole number", async () => {
+    await speak("en");
+    const planned = field("planned_minutes", { kind: "number" });
+    expect(validate([planned], () => "2 days").planned_minutes).toBe(
+      "Planned time must be a duration such as 4 h, 1 h 30 or 90 min",
+    );
   });
 });
 

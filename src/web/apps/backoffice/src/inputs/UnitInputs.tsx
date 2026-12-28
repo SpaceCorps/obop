@@ -90,7 +90,7 @@ export function DurationInput({ value, onChange, readOnly, common, compact }: Ba
           type="text"
           inputMode="text"
           className="num"
-          placeholder={readOnly ? "" : t("1:30")}
+          placeholder={readOnly ? "" : compact ? t("1:30") : t("e.g. 4 h or 1 h 30")}
           title={t("Type 1:30, 1.5h or 90 (minutes)")}
           value={box.text}
           readOnly={readOnly}

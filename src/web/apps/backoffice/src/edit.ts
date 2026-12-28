@@ -101,7 +101,9 @@ export function fromEdit(
           error:
             displayOf(f) === "time_of_day"
               ? t("{field} must be a time like 14:30", { field })
-              : t("{field} must be a whole number", { field }),
+              : displayOf(f) === "duration_minutes"
+                ? t("{field} must be a duration such as 4 h, 1 h 30 or 90 min", { field })
+                : t("{field} must be a whole number", { field }),
         };
       const n = parseInt(s, 10);
       const out = unchanged ? null : rangeError(field, f, n);
