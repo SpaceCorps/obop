@@ -82,8 +82,9 @@ import {
   Icon,
   Skeleton,
   ToastRegion,
+  withToast,
   type ConfirmRequest,
-  type ToastItem,
+  type ShownToast,
 } from "./ui.tsx";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { applyBrandToPage } from "./brandPage.ts";
@@ -156,7 +157,7 @@ export function App() {
   const [launcher, setLauncher] = useState(false);
   const [palette, setPalette] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [toasts, setToasts] = useState<ShownToast[]>([]);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
   const toastId = useRef(0);
   // When each toast was shown, so a change of page clears the old ones and keeps a fresh one.
@@ -280,15 +281,20 @@ export function App() {
     setToasts((t) => t.filter((x) => x.id !== id));
   }, []);
   const notify = useCallback(
-    (text: string, tone: Tone = "ok", opts?: { action?: ToastAction }) => {
+    (text: string, tone: Tone = "ok", opts?: { action?: ToastAction; untilOk?: boolean }) => {
       const id = ++toastId.current;
       toastAt.current.set(id, Date.now());
       // One success at a time, the newest: a run of saves does not stack a column of toasts.
       // Errors and notes stay (at most three) until they time out or are dismissed.
-      setToasts((t) => [
-        ...t.filter((x) => tone !== "ok" || x.tone !== "ok").slice(-2),
-        { id, text, tone, ...(opts?.action ? { action: opts.action } : {}) },
-      ]);
+      setToasts((t) =>
+        withToast(t, {
+          id,
+          text,
+          tone,
+          ...(opts?.action ? { action: opts.action } : {}),
+          untilOk: opts?.untilOk,
+        }),
+      );
       setTimeout(() => dismiss(id), tone === "ok" && !opts?.action ? 3500 : 7000);
     },
     [dismiss],

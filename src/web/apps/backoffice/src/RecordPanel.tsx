@@ -522,7 +522,9 @@ export function RecordPanel({
     const wrong = Object.values(errs);
     if (wrong.length) {
       // One wrong field is named in the toast, as it may be out of sight.
-      d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error");
+      d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error", {
+        untilOk: true,
+      });
       setAttempt((n) => n + 1);
       return null;
     }

@@ -54,6 +54,8 @@ const invoice: ModelMeta = {
 let container: HTMLDivElement;
 let root: Root;
 let notified: string[];
+/** The notes a later success takes back. */
+let untilOk: string[];
 /** What the server says to a command, by its path; anything else answers with an empty page. */
 let answers: Record<string, () => Response>;
 /** The bodies of the writes sent to the server, by path. */
@@ -66,6 +68,7 @@ beforeEach(async () => {
   provideCatalogue("en", {});
   await setLanguage("en", false);
   notified = [];
+  untilOk = [];
   answers = {};
   writes = [];
   vi.stubGlobal(
@@ -110,7 +113,10 @@ async function open(
         token="t"
         modules={modules}
         apps={[]}
-        notify={(text) => notified.push(text)}
+        notify={(text, _tone, opts) => {
+          notified.push(text);
+          if (opts?.untilOk) untilOk.push(text);
+        }}
         confirm={async () => true}
         linkFor={linkFor}
       >
@@ -602,4 +608,19 @@ describe("a file keeps the place its package gave it (U156)", () => {
     await open(withSection("expenses_expense", [field("title"), receipt]), null);
     expect(before(at("#f-expenses_expense-title"), at("#f-expenses_expense-receipt"))).toBe(true);
   });
+});
+
+it("marks the note of its own check as one a success takes back (U202)", async () => {
+  const lead = {
+    ...invoice,
+    name: "lead",
+    fields: [field("title", { required: true })],
+    actions: [],
+  };
+  await open(lead, null);
+  await act(async () =>
+    container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click(),
+  );
+  await settle();
+  expect(untilOk).toEqual(["Title is required"]);
 });

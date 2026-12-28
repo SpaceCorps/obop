@@ -13,6 +13,7 @@ import {
 import { fromZonedInput, toZonedInput } from "./instants.ts";
 import { fieldTitle } from "./labels.ts";
 import { rangeError, textLimitError } from "./limits.ts";
+import { parseRegionDate, regionDate } from "./inputs/display.ts";
 import { displayOf } from "./presentation.ts";
 
 /** What a form control holds: text for everything, a boolean for checkboxes. */
@@ -167,6 +168,16 @@ export function fromEdit(
       const { zone } = getTime();
       const r = fromZonedInput(s, zone);
       if ("value" in r) return { value: r.value };
+      // The examples are written as the person writes a date; a day without its time says so.
+      const example = (day: string) => `${regionDate(day)} 14:30`;
+      const day = parseRegionDate(s) ?? (validDate(s) ? s : null);
+      if (r.error === "format" && day)
+        return {
+          error: t("{field} needs a time, for example {example}", {
+            field,
+            example: example(day),
+          }),
+        };
       return {
         error:
           r.error === "gap"
@@ -178,14 +189,11 @@ export function fromEdit(
               ? t("{field} must be between the years 0001 and 9999", { field })
               : r.error === "zone"
                 ? t("{field}: this browser does not know the time zone {zone}", { field, zone })
-                : t(
-                    "{field} must be a date and time like {example}, in {zone} (or end with Z or an offset such as +02:00)",
-                    {
-                      field,
-                      example: "2026-03-29 14:30",
-                      zone,
-                    },
-                  ),
+                : t("{field} must be a date and time like {example}, in {zone}", {
+                    field,
+                    example: example("2026-03-29"),
+                    zone,
+                  }),
       };
     }
     case "json":
