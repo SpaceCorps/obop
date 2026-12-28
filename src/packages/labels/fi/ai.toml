@@ -147,7 +147,7 @@ description = "status: miksi agenttia ei voi käyttää, jos sitä ei voi käytt
 
 [labels.fi.model.ai.field.model]
 label = "Malli"
-description = "configure: käytettävä malli, jokin models-luettelosta, tai tyhjä teksti oletukselle; status: käytettävä malli: se, jonka instanssi on valinnut sallituista malleista, muuten oletus"
+description = "send: malli, jota keskustelu käyttää tästä lähtien, yksi models-luettelosta; ilman sitä keskustelu säilyttää omansa tai käytetään instanssin mallia. Vastaus kertoo käytetyn. configure: käytettävä malli, jokin models-luettelosta, tai tyhjä teksti oletukselle; status: käytettävä malli: se, jonka instanssi on valinnut sallituista malleista, muuten oletus"
 
 [labels.fi.model.ai.field.plan]
 label = "Paketti"
@@ -183,11 +183,11 @@ description = "autonomy_get: neljä tasoa nimikkeineen ja kuvauksineen"
 
 [labels.fi.model.ai.action.send]
 label = "Lähetä"
-description = "Kirjoita agentille ja saa vastaus: anna text ja, jos jatkat keskustelua, session. Agentti lukee tietoja ja ehdottaa tai tekee muutoksia autonomiatason sallimissa rajoissa samoilla komennoilla kuin sinä; jokainen ehdotus odottaa henkilöä Hyväksynnät-sivulla. Palauttaa session, status, notice, display, messages, plan_ids, tool_calls ja usage. Vain henkilöille"
+description = "Kirjoita agentille ja saa vastaus: text sekä halutessa session ja model (yksi ai.status-komennon malleista). Se lukee ja muuttaa vain autonomiatason sallimissa rajoissa; ehdotukset odottavat Hyväksynnät-sivulla. Kun henkilön pitää valita, se esittää kysymyksiä vaihtoehtoineen (questions-kenttä), joihin vastataan seuraavalla viestillä. Vain henkilöille"
 
 [labels.fi.model.ai.action.status]
 label = "Tila"
-description = "Onko agentti päällä ja määritetty, sen malli ja nykyinen autonomiataso. Vain henkilöille"
+description = "Onko agentti päällä ja määritetty, sen malli ja käytettävissä olevat mallit, nykyinen autonomiataso ja keskustelut, joissa vuoro on käynnissä. Vain henkilöille"
 
 [labels.fi.model.ai.action.autonomy_get]
 label = "Hae autonomiataso"
@@ -264,3 +264,15 @@ description = "Mitä agentit voisivat tehdä kussakin sovelluksessa ja mitä avu
 [labels.fi.model.ai.field.settings_error]
 label = "Asetusvirhe"
 description = "status, ylläpitäjälle: tallennettua asetusta siitä, kuka saa käyttää tekoälyä tai mitä agentit saavat tehdä, ei voi lukea; yksikään agentti ei tee mitään ennen kuin se asetetaan uudelleen"
+
+[labels.fi.model.ai_session.field.model]
+label = "Malli"
+description = "Tämän keskustelun käyttämä malli, jos henkilö on valinnut sen ai.send-komennolla (yksi ai.status-komennon malleista); ai_session.update ei muuta sitä"
+
+[labels.fi.model.ai_message.field.questions]
+label = "Kysymykset"
+description = "Mitä avustajan viesti kysyi henkilöltä ask_user-työkalulla: enintään 4 kysymystä, joissa on header, question, options (label ja description) ja multiple. Henkilö vastaa seuraavalla viestillään. Kun omistaja lukee viestin, henkilötietojen peitetunnisteiden tilalla ovat arvot"
+
+[labels.fi.model.ai.field.running]
+label = "Käynnissä"
+description = "status: henkilön niiden keskustelujen tunnisteet, joissa vuoro on juuri nyt käynnissä"

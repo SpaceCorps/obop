@@ -138,6 +138,21 @@ pub fn admit<'a>(b: &'a dyn Backend, owner: &str, session: &str) -> Result<Admit
     Ok(Admit::Granted(lease))
 }
 
+/// The chats of `owner` that have a turn running now, by id, in the order of the ids: what the
+/// entries of the leases name. A turn that waits for one of the instance's places counts.
+pub fn running_sessions(b: &dyn Backend, owner: &str) -> Result<Vec<String>, String> {
+    let prefix = person_prefix(owner);
+    let mut ids: Vec<String> = b
+        .kv_scan(&prefix)?
+        .into_iter()
+        .filter_map(|(k, _)| k.strip_prefix(&prefix).map(String::from))
+        // An account whose name holds a colon would else be taken for the start of another's.
+        .filter(|id| !id.contains(':'))
+        .collect();
+    ids.sort();
+    Ok(ids)
+}
+
 /// The turn that runs in `session` now, if one does.
 pub fn running_turn(b: &dyn Backend, session: &str) -> Result<Option<String>, String> {
     b.kv_get(&chat_key(session))
@@ -248,7 +263,7 @@ pub fn record(
         let mut kept: Vec<J> = Vec::with_capacity(rows.len());
         for (i, m) in rows.iter().enumerate() {
             let id = uuid::Uuid::now_v7().to_string();
-            let f = message_fields(
+            let mut f = message_fields(
                 session,
                 owner,
                 base + 1 + i64::try_from(i).unwrap_or(0),
@@ -260,6 +275,9 @@ pub fn record(
                 m.note.as_deref(),
                 &now(),
             );
+            if let Some(q) = &m.questions {
+                f.insert("questions".into(), q.clone());
+            }
             ops.push(Op::Insert {
                 model: MESSAGE.into(),
                 id: id.clone(),
@@ -269,11 +287,19 @@ pub fn record(
             o.insert("id".into(), J::from(id));
             kept.push(J::Object(o));
         }
+        // The latest thing the assistant said: its text, else the first question it asked.
         let last = rows
             .iter()
             .rev()
-            .find(|m| m.role == "assistant" && !m.content.is_empty())
-            .map_or(first_text, |m| m.content.as_str());
+            .filter(|m| m.role == "assistant")
+            .find_map(|m| {
+                if m.content.is_empty() {
+                    m.questions.as_ref().and_then(crate::ask::first_question)
+                } else {
+                    Some(m.content.as_str())
+                }
+            })
+            .unwrap_or(first_text);
         let mut patch = Fields::new();
         patch.insert(
             "message_count".into(),
@@ -327,8 +353,9 @@ fn results_of(rows: &[(String, Fields)]) -> BTreeMap<String, String> {
 /// What the model is told of a chat's past: the person's messages and the assistant's, with each
 /// tool call an assistant message made written out as a line (the tool, what became of it, the plan
 /// when it waits, a short copy of what it returned inside the `<tool_result>` wrapper that marks it
-/// as data). A retry after a turn that stopped half way therefore sees what that turn already
-/// changed. Rows in the same role are joined.
+/// as data), and with what it asked the person (`ask_user`) and the options, so that the answer in
+/// the next message can be read. A retry after a turn that stopped half way therefore sees what
+/// that turn already changed. Rows in the same role are joined.
 pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for (at, (_, f)) in rows.iter().enumerate() {
@@ -356,8 +383,10 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
                 // What the tool returned is text from the business's records or from other people:
                 // in the assistant's turn of the history it would read as the assistant's own words,
                 // so it keeps the wrapper that marks it as data, as it had when it was fresh.
+                // What `ask_user` answered says nothing that the line below does not.
                 let what = c["id"]
                     .as_str()
+                    .filter(|_| name != crate::ask::ASK)
                     .and_then(|id| results.get(id))
                     .map(|r| format!(" returned: {}", crate::turn::wrap_result(&name, r)))
                     .unwrap_or_default();
@@ -366,6 +395,14 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
                 }
                 text.push_str(&format!("[Tool call {name}: {status}{plan}{what}]"));
             }
+        }
+        if role == "assistant"
+            && let Some(questions) = f.get("questions").filter(|q| !q.is_null())
+        {
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(&crate::ask::history_line(questions));
         }
         if text.is_empty() {
             continue;
@@ -379,6 +416,14 @@ pub fn history_of(rows: &[(String, Fields)]) -> Vec<(String, String)> {
         }
     }
     out
+}
+
+/// The questions of the assistant's latest answer, if it asked any: what a next message answers.
+pub fn open_questions(rows: &[(String, Fields)]) -> Option<&J> {
+    rows.iter()
+        .rev()
+        .take_while(|(_, f)| f.get("role").and_then(J::as_str) != Some("user"))
+        .find_map(|(_, f)| f.get("questions").filter(|q| !q.is_null()))
 }
 
 /// The proposals that the assistant made in a chat, by id.
