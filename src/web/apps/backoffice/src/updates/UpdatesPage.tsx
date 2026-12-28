@@ -15,7 +15,7 @@ import {
 import { call } from "../api.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { prettyReq } from "../modules/status.ts";
-import type { InstanceUpdate, ReleaseInfo } from "./types.ts";
+import type { InstanceUpdate, ReleaseInfo, UpdateStep } from "./types.ts";
 import { isBusy, stateLabel } from "./status.ts";
 
 function when(secs: number): string {
@@ -52,23 +52,75 @@ function CopyLine({ text }: { text: string }) {
   );
 }
 
-/** A step of the by-hand instructions: the leading "1. " is the list's numbering. */
-function stripNumber(line: string): string {
-  return line.replace(/^\d+\.\s+/, "");
+/** A step of the update by hand in the person's language, by its id. */
+export function stepWords(s: UpdateStep): { text: string; note?: string } {
+  const setting = "OBOP_AUTO_MIGRATE=1";
+  switch (s.id) {
+    case "backup":
+      return { text: t("Back up the database.") };
+    case "image":
+      return {
+        text: s.commands.length
+          ? t("Fetch the new image.")
+          : t("Fetch the image of the new version once one is published."),
+      };
+    case "restart":
+      return {
+        text: t(
+          "Restart the container (or process) on the new image, with the same environment and {setting}, or run step 4 first.",
+          { setting },
+        ),
+      };
+    case "migrate":
+      return {
+        text: t("Apply the schema steps."),
+        note: t(
+          "FILE is the backup of step 1, RECEIPT the file the rehearsal writes. Or start once with {setting} instead.",
+          { setting },
+        ),
+      };
+    case "check":
+      return { text: t("Check that the running version is the new one, and sign in.") };
+    case "back":
+      return {
+        text: t(
+          "To go back, restart on the previous image. If it refuses the database, restore the backup of step 1 with {command}.",
+          { command: "obop restore" },
+        ),
+      };
+    default:
+      return { text: s.text };
+  }
 }
 
-/** Commands inside an instruction line are shown as code with their own copy button. */
-function Instruction({ line }: { line: string }) {
-  const text = stripNumber(line);
-  const at = text.indexOf(": ");
-  if (at > 0 && /^(obop|docker|sudo|pg_dump)\b/.test(text.slice(at + 2))) {
-    return (
-      <>
-        {text.slice(0, at + 1)} <CopyLine text={text.slice(at + 2)} />
-      </>
-    );
-  }
-  return <>{text}</>;
+/** The steps, numbered, with each command in a box of its own to copy; the way back below. */
+export function HandSteps({ steps }: { steps: UpdateStep[] }) {
+  const back = steps.find((s) => s.id === "back");
+  return (
+    <>
+      <ol className="upd-steps">
+        {steps
+          .filter((s) => s.id !== "back")
+          .map((s) => {
+            const words = stepWords(s);
+            return (
+              <li key={s.id}>
+                {words.text}
+                {s.commands.length > 0 && (
+                  <span className="upd-cmds">
+                    {s.commands.map((c) => (
+                      <CopyLine key={c} text={c} />
+                    ))}
+                  </span>
+                )}
+                {words.note && <span className="hint block">{words.note}</span>}
+              </li>
+            );
+          })}
+      </ol>
+      {back && <p className="hint">{stepWords(back).text}</p>}
+    </>
+  );
 }
 
 function Progress({ u, onRollback }: { u: InstanceUpdate; onRollback: () => void }) {
@@ -293,24 +345,30 @@ export function UpdatesPage({
   const [dialog, setDialog] = useState<"start" | "rollback" | null>(null);
   const live = useRef(true);
 
-  const check = useCallback(async () => {
-    setLoading(true);
-    const r = await call(token, "instance_update.check");
-    if (!live.current) return;
-    setLoading(false);
-    if (r.kind === "ok") {
-      setU(r.value as InstanceUpdate);
-      setError("");
-    } else if (r.kind === "error") setError(() => serverMessage(r.message));
-  }, [token]);
+  const show = useCallback(
+    async (command: "instance_update.status" | "instance_update.check") => {
+      setLoading(true);
+      const r = await call(token, command);
+      if (!live.current) return;
+      setLoading(false);
+      if (r.kind === "ok") {
+        setU(r.value as InstanceUpdate);
+        setError("");
+      } else if (r.kind === "error") setError(() => serverMessage(r.message));
+    },
+    [token],
+  );
+  // What is already known; only a check asks the release feed (D63).
+  const load = useCallback(() => show("instance_update.status"), [show]);
+  const check = useCallback(() => show("instance_update.check"), [show]);
 
   useEffect(() => {
     live.current = true;
-    void check();
+    void load();
     return () => {
       live.current = false;
     };
-  }, [check]);
+  }, [load]);
 
   // Follow a running update. The instance restarts during its own update: a failed poll is just
   // "not back yet".
@@ -323,11 +381,11 @@ export function UpdatesPage({
       if (r.kind === "ok") {
         const s = r.value as Partial<InstanceUpdate>;
         setU((old) => (old ? { ...old, ...s } : old));
-        if (s.state && !isBusy(s.state)) void check();
+        if (s.state && !isBusy(s.state)) void load();
       }
     }, 2000);
     return () => clearInterval(timer);
-  }, [busy, token, check]);
+  }, [busy, token, load]);
 
   if (!u)
     return (
@@ -342,7 +400,7 @@ export function UpdatesPage({
             tone="danger"
             title={t("Updates could not be loaded")}
             action={
-              <Button size="sm" onClick={() => void check()}>
+              <Button size="sm" onClick={() => void load()}>
                 {t("Try again")}
               </Button>
             }
@@ -350,7 +408,7 @@ export function UpdatesPage({
             {error}
           </Notice>
         ) : (
-          <div aria-busy="true" aria-label={t("Checking for updates")}>
+          <div aria-busy="true" aria-label={t("Loading")}>
             <Skeleton rows={4} cols={2} />
           </div>
         )}
@@ -395,6 +453,8 @@ export function UpdatesPage({
           }
         >
           {u.feed_error}
+          {/* The error is kept from the last check: say when that was. */}
+          {u.checked_at > 0 && ` (${when(u.checked_at)})`}
         </Notice>
       )}
       {error && (
@@ -409,9 +469,11 @@ export function UpdatesPage({
             <h3 className="upd-version">
               {u.update_available && newest
                 ? t("Version {version} is available", { version: newest.version })
-                : u.feed_error
-                  ? t("Version {version}", { version: u.current_version })
-                  : t("You are up to date")}
+                : !u.checked_at
+                  ? t("Not checked yet")
+                  : u.feed_error
+                    ? t("Version {version}", { version: u.current_version })
+                    : t("You are up to date")}
             </h3>
             <p className="hint tabular">
               {t("You run {version}.", { version: u.current_version })}{" "}
@@ -505,14 +567,7 @@ export function UpdatesPage({
         <h3 id="upd-hand-h" className="overline">
           {managed ? t("Prefer to update by hand?") : t("Update by hand")}
         </h3>
-        <ol className="upd-steps">
-          {u.instructions.slice(0, 5).map((l) => (
-            <li key={l}>
-              <Instruction line={l} />
-            </li>
-          ))}
-        </ol>
-        <p className="hint">{u.instructions[5] ?? ""}</p>
+        <HandSteps steps={u.instructions} />
         <p className="hint">
           {t("The same check is available as {command}.", { command: "obop update check" })}
         </p>
@@ -552,7 +607,7 @@ export function UpdatesPage({
             if (r.proposed) notify(t("Waiting for a human to approve"), "info");
             else {
               notify(t("Rollback requested"), "ok");
-              void check();
+              void load();
             }
           }}
         />

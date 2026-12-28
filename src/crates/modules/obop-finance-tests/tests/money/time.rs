@@ -237,7 +237,7 @@ fn billing_is_not_counted_as_a_bulk_import_and_says_what_helps() {
     );
     // Rejecting an entry makes it a billable draft again, so the advice is what does work.
     let m = t.shop.refusal("time_billing.create_invoice", t.input());
-    assert!(m.contains("take Billable off them"), "{m}");
+    assert!(m.contains("take Billable off it"), "{m}");
     t.shop.ok(
         "timesheets_entry.update",
         json!({"id": open, "billable": false}),

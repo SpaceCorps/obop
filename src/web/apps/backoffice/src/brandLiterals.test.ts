@@ -131,6 +131,21 @@ const ALLOWED: Allowed[] = [
     why: "A command line an operator types; it is the name of the program (administrators).",
   },
   {
+    file: `${BO}/updates/UpdatesPage.tsx`,
+    text: "obop restore",
+    why: "A command line an operator types; it is the name of the program (administrators).",
+  },
+  {
+    file: `${BO}/updates/UpdatesPage.tsx`,
+    text: "OBOP_AUTO_MIGRATE=1",
+    why: "A setting of the server that the person who runs it sets; it names the variable (administrators).",
+  },
+  {
+    file: `${BO}/jobs/JobsApp.tsx`,
+    text: "obop migrate jobs",
+    why: "A command line an operator types; it is the name of the program (administrators).",
+  },
+  {
     file: "*",
     text: "A reference or a place, for example “DPA signed 2026-10-01, folder Legal”. obop does not check the agreement.",
     why: ADMIN,

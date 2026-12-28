@@ -6,19 +6,23 @@
 // The customer and the rate are the project's unless changed here; the invoice stays a draft.
 import { useState } from "react";
 import { fmt, getCurrency, t, useWorded } from "@obop/ui";
-import type { FieldMeta, ModelMeta, Reply } from "../../api.ts";
-import { companyDay } from "../../format.ts";
+import { search, type FieldMeta, type ModelMeta, type Reply } from "../../api.ts";
+import { companyDay, formatDate } from "../../format.ts";
 import { useData } from "../../data.tsx";
 import type { Edit } from "../../edit.ts";
 import type { RecordExtProps } from "../../extensions.ts";
 import { RefPicker } from "../../fields.tsx";
 import { DateInput } from "../../inputs/DateInput.tsx";
-import { serverMessage } from "../../serverMessage.ts";
+import { encodeState } from "../../query.ts";
+import { href, parse } from "../../route.ts";
+import { openTime, serverMessage, unbilledPeriod } from "../../serverMessage.ts";
 import { Button, Dialog, Input, Segmented } from "../../ui.tsx";
 import "../supply.css";
 import "./projects.css";
 
 const INVOICE = "invoice";
+const ENTRY = "timesheets_entry";
+const TASK = "projects_task";
 /** The period's days are typed as every date of the back office (DateInput reads no field key). */
 const DAY = { name: "day", kind: "date", description: "" } as unknown as FieldMeta;
 
@@ -31,6 +35,10 @@ type Planned = {
   /** What the server says about the bill, such as what it leaves out. */
   notes?: string[];
 };
+
+type Period = { from: string; to: string };
+/** A refusal, the period it was about and, when entries of it are to be approved, the tasks. */
+type Refusal = Period & { raw: string; tasks: string[] };
 
 /** The first and the last day of the month before `today` (YYYY-MM-DD). */
 export function lastMonth(today: Date): { from: string; to: string } {
@@ -98,19 +106,49 @@ function BillDialog({
   const [per, setPer] = useState<"entry" | "task">("task");
   const [plan, setPlan] = useState<Planned | null>(null);
   const [error, setError] = useWorded();
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [working, setWorking] = useState(false);
 
   const minor = rate.trim() ? fmt.parseMoney(rate, cur)?.minor : undefined;
-  const body = (dry: boolean) => {
-    const b: Record<string, unknown> = { project: row.id, from, to, per, dry_run: dry };
+  const body = (dry: boolean, period: Period) => {
+    const b: Record<string, unknown> = { project: row.id, ...period, per, dry_run: dry };
     if (customer) b.customer = String(customer);
     if (minor !== undefined) b.hourly_rate_minor = minor;
     return b;
   };
+  // A day the server names is shown as the person's region writes it.
   const failure = (r: Reply) =>
-    r.kind === "error" ? serverMessage(r.message) : t("Sent for approval");
+    r.kind === "error"
+      ? serverMessage(r.message).replace(/\d{4}-\d{2}-\d{2}/g, (day) => formatDate(day))
+      : t("Sent for approval");
 
-  async function go(dry: boolean) {
+  /** The ids of the project's tasks, to filter its time by; none when there are more than the
+   *  server takes in one filter. */
+  async function projectTasks(): Promise<string[]> {
+    const r = await search(d.token, TASK, {
+      filter: [{ field: "project_id", op: "eq", value: row.id }],
+      limit: 1000,
+    });
+    return "error" in r || r.total > r.rows.length ? [] : r.rows.map((x) => x.id);
+  }
+
+  /** The list of the project's billable entries of a period that are in `state`. */
+  function entriesLink(at: Refusal, state: "draft" | "submitted"): string | null {
+    const st = encodeState({
+      facets: [
+        { op: "is", f: "task_id", v: at.tasks },
+        { op: "is", f: "state", v: [state] },
+        { op: "bool", f: "billable", v: true },
+        { op: "range", f: "worked_on", min: at.from, max: at.to },
+      ],
+      group: [],
+    });
+    const link = d.linkTo(ENTRY, { st });
+    return link && href({ ...parse(link), view: "list" });
+  }
+
+  async function go(dry: boolean, period: Period = { from, to }) {
+    setRefusal(null);
     // A project without a customer or a rate has them asked here; the server would answer with
     // its own field names (customer, hourly_rate_minor).
     if (!String(customer ?? "").trim()) {
@@ -122,19 +160,26 @@ function BillDialog({
       return;
     }
     const day = /^\d{4}-\d{2}-\d{2}$/;
-    if (!day.test(from) || !day.test(to)) {
+    if (!day.test(period.from) || !day.test(period.to)) {
       setError(() => t("Enter the first and the last day of the period as dates"));
+      return;
+    }
+    if (period.from > period.to) {
+      setError(() => t("The first day of the period is after the last day."));
       return;
     }
     setWorking(true);
     setError("");
-    const r = await d.run("time_billing.create_invoice", body(dry));
-    setWorking(false);
+    const r = await d.run("time_billing.create_invoice", body(dry, period));
     if (r.kind !== "ok") {
+      const tasks = r.kind === "error" && openTime(r.message) ? await projectTasks() : [];
+      setWorking(false);
       setPlan(null);
       setError(() => failure(r));
+      if (r.kind === "error") setRefusal({ raw: r.message, ...period, tasks });
       return;
     }
+    setWorking(false);
     const p = r.value as Planned;
     if (dry) {
       setPlan(p);
@@ -147,13 +192,30 @@ function BillDialog({
     if (link) location.hash = link;
   }
 
-  // A change of what is asked makes the preview stale.
+  // A change of what is asked makes the preview, and what a refusal offers, stale.
   const edit =
     <T,>(set: (v: T) => void) =>
     (v: T) => {
       set(v);
       setPlan(null);
+      setRefusal(null);
     };
+
+  const waiting = refusal && openTime(refusal.raw);
+  const links =
+    refusal && waiting && refusal.tasks.length
+      ? [
+          waiting.drafts > 0 && {
+            label: t("Open the drafts"),
+            to: entriesLink(refusal, "draft"),
+          },
+          waiting.waiting > 0 && {
+            label: t("Open the entries waiting for approval"),
+            to: entriesLink(refusal, "submitted"),
+          },
+        ].flatMap((l) => (l && l.to ? [{ label: l.label, to: l.to }] : []))
+      : [];
+  const elsewhere = refusal && unbilledPeriod(refusal.raw);
 
   return (
     <Dialog
@@ -268,6 +330,34 @@ function BillDialog({
         {error && (
           <p role="alert" className="error">
             {error}
+          </p>
+        )}
+        {links.length > 0 && (
+          <p className="prj-bill-next">
+            {links.map((l) => (
+              <a key={l.label} className="btn small" href={l.to} onClick={onClose}>
+                {l.label}
+              </a>
+            ))}
+          </p>
+        )}
+        {elsewhere && (
+          <p className="prj-bill-next">
+            <Button
+              size="sm"
+              onClick={() => {
+                setFrom(elsewhere.from);
+                setTo(elsewhere.to);
+                void go(true, elsewhere);
+              }}
+            >
+              {elsewhere.from === elsewhere.to
+                ? t("Use {day}", { day: formatDate(elsewhere.from) })
+                : t("Use {from} to {to}", {
+                    from: formatDate(elsewhere.from),
+                    to: formatDate(elsewhere.to),
+                  })}
+            </Button>
           </p>
         )}
       </form>

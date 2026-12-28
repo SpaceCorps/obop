@@ -43,8 +43,8 @@ label = "Plazo de gracia"
 description = "Con skip, cuánto retraso puede tener como máximo la última ejecución pendiente para que aún se haga, en segundos (60 si no se indica, 86400 como máximo)"
 
 [labels.es.model.schedule.field.payload]
-label = "Contenido"
-description = "El contenido de cada trabajo como texto JSON (si no se indica, un objeto vacío); identificadores y cursores, nunca datos personales"
+label = "Entrada"
+description = "La entrada de cada trabajo como texto JSON (si no se indica, un objeto vacío); identificadores y cursores, nunca datos personales"
 
 [labels.es.model.schedule.field.next_slot]
 label = "Próxima ejecución"
@@ -187,8 +187,8 @@ label = "Contador de tomas"
 description = "Cuenta las veces que un proceso ha tomado el trabajo; quien lo tiene indica en sus escrituras el número que recibió"
 
 [labels.es.model.job.field.lease_owner]
-label = "Reservado por"
-description = "El proceso que tiene el trabajo"
+label = "Ejecutado por"
+description = "El proceso que ejecuta el trabajo"
 
 [labels.es.model.job.field.lease_until]
 label = "Reservado hasta"
@@ -207,7 +207,7 @@ label = "Clave de idempotencia"
 description = "La clave de idempotencia, cuando el trabajo la tiene"
 
 [labels.es.model.job.field.payload]
-label = "Contenido"
+label = "Entrada"
 description = "La entrada del trabajo, como texto JSON. Identificadores y cursores, nunca datos personales; solo la ven los administradores de trabajos"
 
 [labels.es.model.job.field.recorded_at]
@@ -225,3 +225,28 @@ description = "Cuándo terminó el trabajo o falló definitivamente"
 [labels.es.model.job.action.revive]
 label = "Reintentar"
 description = "Devolver un trabajo fallido a su cola para que se ejecute ya, con el contador de fallos a cero"
+
+[labels.es.model.background_work]
+name = "Trabajo en segundo plano"
+plural = "Trabajo en segundo plano"
+description = "Lo que el servidor que responde hace con el trabajo en segundo plano: si tiene el almacén de trabajos, si su compilación tiene trabajos que ejecutar y si ejecuta el planificador y los procesos de trabajo. No tiene registros"
+
+[labels.es.model.background_work.field.attached]
+label = "Configurado"
+description = "El almacén de trabajos está configurado aquí: las programaciones, las colas y los trabajos funcionan"
+
+[labels.es.model.background_work.field.scheduler]
+label = "Planificador"
+description = "Este servidor pone los trabajos de las programaciones en sus colas"
+
+[labels.es.model.background_work.field.workers]
+label = "Ejecución"
+description = "Este servidor ejecuta los trabajos"
+
+[labels.es.model.background_work.field.handlers]
+label = "Trabajos que ejecutar"
+description = "Una aplicación de este servidor tiene trabajos que los procesos de trabajo pueden ejecutar"
+
+[labels.es.model.background_work.action.status]
+label = "Estado"
+description = "Si el trabajo en segundo plano está configurado y si este servidor lo ejecuta"

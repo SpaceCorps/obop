@@ -31,6 +31,18 @@ description = "Asiakas: yhteystieto, jolle liidistä tehtävä tarjous osoitetaa
 label = "Arvioitu päätöspäivä"
 description = "Päivä, jona kaupan odotetaan ratkeavan (VVVV-KK-PP)"
 
+[labels.fi.model.lead.field.contact_phone]
+label = "Yhteyshenkilön puhelin"
+description = "Yhteyshenkilön puhelinnumero"
+
+[labels.fi.model.lead.field.salesperson]
+label = "Vastuumyyjä"
+description = "Kuka hoitaa liidiä (käyttäjätunnus); oletuksena sen luoja"
+
+[labels.fi.model.lead.field.notes]
+label = "Muistiinpanot"
+description = "Vapaamuotoiset sisäiset muistiinpanot"
+
 [labels.fi.model.lead.field.lost_reason]
 label = "Häviön syy"
 description = "Miksi kauppa hävittiin"

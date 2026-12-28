@@ -27,7 +27,7 @@ use obop_types::DataClass;
 use obop_values::decimal::div_round;
 use obop_values::{Decimal, Round};
 use serde_json::{Value as J, json};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Weak};
 
 const MODEL: &str = "time_billing";
@@ -69,6 +69,26 @@ const UNMARKED_NOTE: [&str; 7] = [
     "hyväksytyt tuntikirjaukset, joita ei ole merkitty laskutettaviksi, jätetty pois: {n} ({hours} h)",
     "godkända tidrapporter som inte är markerade som debiterbara har utelämnats: {n} ({hours} h)",
     "registros de tiempo aprobados no marcados como facturables, omitidos: {n} ({hours} h)",
+];
+
+/// Where else the project has unbilled time, when the period has none (U226).
+const ELSEWHERE: [&str; 7] = [
+    "there is unbilled time from {from} to {to}",
+    "nicht abgerechnete Zeit gibt es vom {from} bis zum {to}",
+    "il reste du temps non facturé du {from} au {to}",
+    "niezafakturowany czas przypada na okres od {from} do {to}",
+    "laskuttamatonta aikaa on ajalta {from}–{to}",
+    "ofakturerad tid finns från {from} till {to}",
+    "hay tiempo sin facturar del {from} al {to}",
+];
+const ALL_BILLED: [&str; 7] = [
+    "all approved, billable time is billed already",
+    "die gesamte genehmigte, abrechenbare Zeit ist bereits abgerechnet",
+    "tout le temps approuvé et facturable est déjà facturé",
+    "cały zatwierdzony czas do rozliczenia jest już zafakturowany",
+    "kaikki hyväksytty laskutettava aika on jo laskutettu",
+    "all godkänd, debiterbar tid är redan fakturerad",
+    "todo el tiempo aprobado y facturable ya está facturado",
 ];
 
 /// Time entries by id.
@@ -154,7 +174,7 @@ pub fn module() -> Module {
                 ),
                 CommandDef::new(
                     "create_invoice",
-                    "Bill the approved, billable, not yet billed time entries of a project (project) between from and to as a draft invoice for a customer (customer, else the project's) at hourly_rate_minor (else the project's hourly rate); one line per entry, or per task with per=task. Refused in words when the customer, the rate, the period or the project is missing or unknown, when no entry qualifies, or when a billable entry in the period is not approved. dry_run shows the lines and writes nothing. An agent may only dry-run. The invoice stays a draft: posting is invoice.post",
+                    "Bill the approved, billable, not yet billed time entries of a project (project) between from and to as a draft invoice for a customer (customer, else the project's) at hourly_rate_minor (else the project's hourly rate); one line per entry, or per task with per=task. Refused in words when the customer, the rate, the period or the project is missing or unknown, when no entry qualifies (it names the days that have unbilled approved time), or when a billable entry in the period is not approved (drafts and entries waiting for approval are counted apart). dry_run shows the lines and writes nothing. An agent may only dry-run. The invoice stays a draft: posting is invoice.post",
                     GROUP,
                 ),
             ],
@@ -183,6 +203,8 @@ pub struct Input {
     pub whole_hours: bool,
     /// The text of that single line; a Swedish default when empty.
     pub description: String,
+    /// An agent asks: a refusal names no worker, as personal data is masked from agents (D40).
+    pub agent: bool,
 }
 
 /// One planned invoice line.
@@ -245,17 +267,17 @@ fn minutes_of(f: &Fields) -> i64 {
     f.get("minutes").and_then(J::as_i64).unwrap_or(0)
 }
 
+fn billable(f: &Fields) -> bool {
+    f.get("billable").and_then(J::as_bool) == Some(true)
+}
+
 /// The approved, billable minutes of `task` that no standing invoice bills.
 fn unbilled_minutes(b: &dyn Backend, task: &str) -> Result<i64, String> {
     let billed = links(b)?.live;
     b.find("timesheets_entry", "task_id", &J::from(task))
         .map_err(|e| e.to_string())?
         .iter()
-        .filter(|(id, f)| {
-            text(f, "state") == "approved"
-                && f.get("billable").and_then(J::as_bool) == Some(true)
-                && !billed.contains_key(id)
-        })
+        .filter(|(id, f)| text(f, "state") == "approved" && billable(f) && !billed.contains_key(id))
         .try_fold(0i64, |a, (_, f)| a.checked_add(minutes_of(f)))
         .ok_or_else(|| "the minutes overflow".into())
 }
@@ -356,14 +378,18 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         .map(|(id, f)| (id, text(&f, "title")))
         .collect();
     let Links { live, dead } = links(&*b)?;
-    let (mut entries, others): (Entries, Entries) = list("timesheets_entry")?
+    // The time of the project's tasks: what an earlier run billed and what is left, inside the
+    // period and outside it.
+    let (billed, unbilled): (Entries, Entries) = list("timesheets_entry")?
         .into_iter()
-        .filter(|(id, f)| tasks.contains_key(&text(f, "task_id")) && !live.contains_key(id))
-        .filter(|(_, f)| {
-            let d = text(f, "worked_on");
-            d >= i.from && d <= i.to
-        })
-        .partition(|(_, f)| f.get("billable").and_then(J::as_bool) == Some(true));
+        .filter(|(_, f)| tasks.contains_key(&text(f, "task_id")))
+        .partition(|(id, _)| live.contains_key(id));
+    let (inside, outside): (Entries, Entries) = unbilled.into_iter().partition(|(_, f)| {
+        let d = text(f, "worked_on");
+        d >= i.from && d <= i.to
+    });
+    let (mut entries, others): (Entries, Entries) =
+        inside.into_iter().partition(|(_, f)| billable(f));
     // Approved time that is not marked billable is left out; the bill says so (M141).
     let unmarked: Vec<i64> = others
         .iter()
@@ -381,27 +407,20 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
             Some((n.to_string(), hours_of(total)?.to_string()))
         }
     };
-    let open = entries
+    let open: Vec<&Fields> = entries
         .iter()
-        .filter(|(_, f)| text(f, "state") != "approved")
-        .count();
-    if open > 0 {
-        return Err(format!(
-            "{open} billable time entries of this project in the period are not approved; approve them or take Billable off them (nothing was written)"
-        ));
+        .map(|(_, f)| f)
+        .filter(|f| text(f, "state") != "approved")
+        .collect();
+    if !open.is_empty() {
+        return Err(not_approved(&open, i.agent));
     }
     // An entry of 0 minutes bills nothing; it must not hold up the rest.
     let found = entries.len();
     entries.retain(|(_, f)| minutes_of(f) != 0);
     let empty = found - entries.len();
     if entries.is_empty() {
-        return Err(match &left_out {
-            None => NOTHING[0].to_string(),
-            Some((n, hours)) => {
-                let note = say(UNMARKED_NOTE, &[("n", n), ("hours", hours)]);
-                format!("{} ({note})", say(NOTHING, &[]))
-            }
-        });
+        return Err(nothing_to_bill(&left_out, &outside, !billed.is_empty()));
     }
     entries.sort_by(|(ia, a), (ib, b)| (text(a, "worked_on"), ia).cmp(&(text(b, "worked_on"), ib)));
     let mut lines: Vec<Line> = Vec::new();
@@ -485,13 +504,8 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         for l in &mut lines {
             l.amount = amount_of(l.minutes, rate)?;
             l.unit_price = l.amount;
-            let n = l.entry_ids.len();
-            l.description = format!(
-                "{}: {} h ({n} {})",
-                l.description,
-                hours_of(l.minutes)?,
-                if n == 1 { "entry" } else { "entries" }
-            );
+            // The customer reads this line: no words of one language in it.
+            l.description = format!("{}: {} h", l.description, hours_of(l.minutes)?);
         }
     }
     let minutes = lines
@@ -526,6 +540,100 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         notes,
         dead,
     })
+}
+
+/// Why billable time that is not approved stops the run (U225). A draft can be neither approved
+/// nor rejected, so drafts and entries that wait for approval are counted apart, the workers who
+/// have not submitted are named (not to an agent), and the advice is what works for them. The back
+/// office translates these words (serverMessage.ts) and links to the entries.
+fn not_approved(open: &[&Fields], agent: bool) -> String {
+    let (waiting, drafts): (Vec<&Fields>, Vec<&Fields>) = open
+        .iter()
+        .copied()
+        .partition(|f| text(f, "state") == "submitted");
+    let entries = |n: usize| match n {
+        1 => "1 billable time entry of this project in the period".to_string(),
+        n => format!("{n} billable time entries of this project in the period"),
+    };
+    let mut parts = Vec::new();
+    if !drafts.is_empty() {
+        let are = if drafts.len() == 1 { "is" } else { "are" };
+        let who = if agent {
+            String::new()
+        } else {
+            workers(&drafts)
+        };
+        parts.push(format!(
+            "{} {are} not submitted yet{who}",
+            entries(drafts.len())
+        ));
+    }
+    if !waiting.is_empty() {
+        let wait = if waiting.len() == 1 { "waits" } else { "wait" };
+        parts.push(if parts.is_empty() {
+            format!("{} {wait} for approval", entries(waiting.len()))
+        } else {
+            format!("{} {wait} for approval", waiting.len())
+        });
+    }
+    let it = if open.len() == 1 { "it" } else { "them" };
+    let advice = if drafts.is_empty() {
+        format!("approve {it} or take Billable off {it}")
+    } else {
+        format!("have {it} submitted and approved, or take Billable off {it}")
+    };
+    format!("{}; {advice} (nothing was written)", parts.join(" and "))
+}
+
+/// ` (ann, bob)`: whose entries they are, at most five names; empty when none is known.
+fn workers(entries: &[&Fields]) -> String {
+    let names: BTreeSet<String> = entries
+        .iter()
+        .map(|f| text(f, "worker"))
+        .filter(|w| !w.is_empty())
+        .collect();
+    if names.is_empty() {
+        return String::new();
+    }
+    let mut shown: Vec<&str> = names.iter().take(5).map(String::as_str).collect();
+    if names.len() > 5 {
+        shown.push("…");
+    }
+    format!(" ({})", shown.join(", "))
+}
+
+/// Why there is no bill: the sentence, what the period left out, and where else the project has
+/// unbilled, approved time or that all of it is billed (U226). Without a note the words are
+/// English, which the back office translates; with one they are in the language of the request, as
+/// the note is.
+fn nothing_to_bill(
+    left_out: &Option<(String, String)>,
+    outside: &[(String, Fields)],
+    billed: bool,
+) -> String {
+    let words = |texts: [&str; 7], values: &[(&str, &str)]| match left_out {
+        None => say([texts[0]; 7], values),
+        Some(_) => say(texts, values),
+    };
+    let mut days: Vec<String> = outside
+        .iter()
+        .map(|(_, f)| f)
+        .filter(|f| text(f, "state") == "approved" && billable(f) && minutes_of(f) > 0)
+        .map(|f| text(f, "worked_on"))
+        .collect();
+    days.sort_unstable();
+    let mut out = words(NOTHING, &[]);
+    if let Some((n, hours)) = left_out {
+        let note = say(UNMARKED_NOTE, &[("n", n), ("hours", hours)]);
+        out = format!("{out} ({note})");
+    }
+    match (days.first(), days.last()) {
+        (Some(from), Some(to)) => {
+            format!("{out}; {}", words(ELSEWHERE, &[("from", from), ("to", to)]))
+        }
+        _ if billed => format!("{out}; {}", words(ALL_BILLED, &[])),
+        _ => out,
+    }
 }
 
 /// Plan, and unless `dry_run` write the draft invoice, its lines and the links as the caller.
@@ -681,6 +789,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 per_task,
                 whole_hours: per == "hours",
                 description: s("description")?,
+                agent: a.agent,
             };
             let (pl, iid) = create_invoice(Env { d: &d, store: &st }, &p, &inp, dry)?;
             let lines = pl
