@@ -110,6 +110,8 @@ fn approved_time_that_is_not_billable_is_named() {
     assert_eq!(r["net"], 720_000, "{r}");
     let notes = r["notes"].to_string();
     assert!(notes.contains(note), "{notes}");
+    // The notes are shown in the Bill time dialog, so they name no command.
+    assert!(!notes.contains("invoice.post"), "{notes}");
 }
 
 #[test]

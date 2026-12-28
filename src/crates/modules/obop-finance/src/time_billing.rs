@@ -33,13 +33,13 @@ use std::sync::{Arc, Weak};
 const MODEL: &str = "time_billing";
 /// The notes of a bill, in the order of `say`: en, de, fr, pl, fi, sv, es.
 const LINE_NOTE: [&str; 7] = [
-    "each line is minutes times the rate over 60, rounded half up to a minor unit; the invoice has no VAT, due date or issue date of its own and is a draft until invoice.post",
-    "jede Zeile ist Minuten mal Stundensatz durch 60, kaufmännisch auf die kleinste Währungseinheit gerundet; die Rechnung hat keine eigene Steuer, Fälligkeit oder Rechnungsdatum und bleibt bis invoice.post ein Entwurf",
-    "chaque ligne vaut les minutes fois le taux divisé par 60, arrondi à la plus petite unité monétaire (la moitié vers le haut) ; la facture n’a ni TVA, ni échéance, ni date d’émission et reste un brouillon jusqu’à invoice.post",
-    "każda pozycja to minuty razy stawka podzielone przez 60, zaokrąglone do najmniejszej jednostki waluty (połówki w górę); faktura nie ma VAT, terminu ani daty wystawienia i jest wersją roboczą do invoice.post",
-    "jokainen rivi on minuutit kertaa tuntihinta jaettuna 60:llä, pyöristettynä pienimpään rahayksikköön (puolet ylöspäin); laskulla ei ole arvonlisäveroa, eräpäivää eikä laskun päivää, ja se on luonnos kunnes invoice.post",
-    "varje rad är minuterna gånger timpriset delat med 60, avrundat till minsta valutaenhet (halva uppåt); fakturan har ingen moms, förfallodag eller fakturadatum och är ett utkast tills invoice.post",
-    "cada línea son los minutos por la tarifa entre 60, redondeado a la unidad mínima de la moneda (la mitad hacia arriba); la factura no tiene IVA, vencimiento ni fecha de emisión y es un borrador hasta invoice.post",
+    "each line is minutes times the rate over 60, rounded half up to a minor unit; the invoice has no VAT, due date or issue date of its own and is a draft until it is posted",
+    "jede Zeile ist Minuten mal Stundensatz durch 60, kaufmännisch auf die kleinste Währungseinheit gerundet; die Rechnung hat keine eigene Steuer, Fälligkeit oder Rechnungsdatum und bleibt ein Entwurf, bis sie gebucht ist",
+    "chaque ligne vaut les minutes fois le taux divisé par 60, arrondi à la plus petite unité monétaire (la moitié vers le haut) ; la facture n’a ni TVA, ni échéance, ni date d’émission et reste un brouillon jusqu’à sa validation",
+    "każda pozycja to minuty razy stawka podzielone przez 60, zaokrąglone do najmniejszej jednostki waluty (połówki w górę); faktura nie ma VAT, terminu ani daty wystawienia i jest wersją roboczą do czasu wystawienia",
+    "jokainen rivi on minuutit kertaa tuntihinta jaettuna 60:llä, pyöristettynä pienimpään rahayksikköön (puolet ylöspäin); laskulla ei ole arvonlisäveroa, eräpäivää eikä laskun päivää, ja se on luonnos, kunnes se kirjataan",
+    "varje rad är minuterna gånger timpriset delat med 60, avrundat till minsta valutaenhet (halva uppåt); fakturan har ingen moms, förfallodag eller fakturadatum och är ett utkast tills den utfärdas",
+    "cada línea son los minutos por la tarifa entre 60, redondeado a la unidad mínima de la moneda (la mitad hacia arriba); la factura no tiene IVA, vencimiento ni fecha de emisión y es un borrador hasta que se contabilice",
 ];
 const EMPTY_NOTE: [&str; 7] = [
     "approved time entries of 0 minutes left out: {n}",
