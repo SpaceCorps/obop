@@ -185,6 +185,8 @@ describe("a Customize tab that does not exist", () => {
   it("says so on the tab shown instead", async () => {
     await customize("nonsense");
     expect(notices()).toContain(MISSED);
+    // In the wrapper that keeps it off the tab's first heading.
+    expect(container.querySelector(".content > .missed-page")?.textContent).toContain(MISSED);
   });
 
   it("says nothing about the tabs that are there, or a model managed on one", async () => {

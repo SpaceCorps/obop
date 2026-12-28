@@ -869,6 +869,14 @@ a.kpi.ov-kpi:hover {
   }
 }
 
+/* The notice for an address that leads nowhere, clear of the page under it. */
+.content > .missed-page {
+  margin-block-end: var(--space-4);
+}
+.main.panel > .missed-page {
+  margin: var(--space-3) var(--space-4) 0;
+}
+
 /* ---------- Customize ---------- */
 .two {
   display: grid;
