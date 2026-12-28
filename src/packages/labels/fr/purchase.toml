@@ -178,3 +178,9 @@ done = "Commande annulée"
 [labels.fr.model.purchase_order_line.field.received_amount]
 label = "Montant reçu"
 description = "Unités arrivées fois le prix unitaire (plus petite unité de la devise)"
+
+[labels.fr.model.purchase_order.action.send.assert.has_lines]
+message = "Ajoutez au moins une ligne avant d’envoyer la commande"
+
+[labels.fr.model.purchase_order.action.confirm.assert.has_lines]
+message = "Ajoutez au moins une ligne avant de confirmer la commande"

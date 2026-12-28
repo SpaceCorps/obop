@@ -236,6 +236,13 @@ const FIELD_RULES: Rule[] = [
       }),
   ],
   [
+    /^(\w+)\.(\w+) must be an email address, such as name@example\.com$/,
+    (m) =>
+      t("{field} must be an email address, such as name@example.com", {
+        field: fieldName(m[1]!, m[2]!),
+      }),
+  ],
+  [
     /^(\w+)\.(\w+) must be a string$/,
     (m) => t("{field} must be text", { field: fieldName(m[1]!, m[2]!) }),
   ],

@@ -124,3 +124,13 @@ label = "Tänään"
 
 [labels.fi.model.appointments_appointment.filter.coming_up]
 label = "Tulevat"
+
+[labels.fi.model.appointments_appointment.action.cancel_confirmed]
+label = "Peruuta"
+description = "Peruuta vahvistettu ajanvaraus"
+confirm = "Peruutetaanko tämä ajanvaraus? Sitä ei voi sen jälkeen muuttaa."
+done = "Peruutettu"
+
+[labels.fi.model.appointments_appointment.field.party_id]
+label = "Yhteystieto"
+description = "Yhteystietokortti, jos sellainen on; nimi ja sähköpostiosoite kopioidaan siitä, kun ne jätetään tyhjiksi"

@@ -35,6 +35,8 @@ pub struct Ctx<'a> {
     pub base: String,
     pub s: Arc<Settings>,
     pub caps: Caps,
+    /// A tax rate goes on top of the listing prices, so not every price includes tax.
+    pub tax_added: bool,
     pub menu: Vec<MenuItem>,
     pub admin_prefix: Option<String>,
     /// CSRF token for forms rendered in this response (the value of the `obop_csrf` cookie).
@@ -429,22 +431,23 @@ fn footer(ctx: &Ctx, page: &Page) -> String {
         h.push_str(&format!("<p>{}</p>", esc(&ctx.s.footer_text)));
     }
     if ctx.caps.shop {
-        h.push_str(&format!("<p>{}</p>", esc(ctx.t("footer.prices"))));
+        let prices = if ctx.tax_added {
+            "footer.prices_added"
+        } else {
+            "footer.prices"
+        };
+        h.push_str(&format!("<p>{}</p>", esc(ctx.t(prices))));
     }
-    let canonical = canonical_path(ctx, page);
-    let sep = if canonical.contains('?') { '&' } else { '?' };
-    h.push_str(&format!(
-        "<p><a href=\"{}\" type=\"text/markdown\">{}</a>",
-        esc(&format!("{canonical}{sep}format=md")),
-        esc(ctx.t("footer.md"))
-    ));
-    if ctx.caps.blog {
+    // Programs find the Markdown version by the head's link, the Accept header and llms.txt; the
+    // feed is offered to people where the posts are.
+    let path = page.path.split('?').next().unwrap_or("");
+    if ctx.caps.blog && (path == "/blog" || path.starts_with("/blog/")) {
         h.push_str(&format!(
-            " · <a href=\"/feed.xml\">{}</a>",
+            "<p><a href=\"/feed.xml\">{}</a></p>",
             esc(ctx.t("footer.feed"))
         ));
     }
-    h.push_str("</p></div>\n");
+    h.push_str("</div>\n");
     let links: Vec<&MenuItem> = ctx.menu.iter().filter(|m| m.footer).collect();
     if !links.is_empty() {
         h.push_str(&format!(

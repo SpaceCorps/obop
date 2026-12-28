@@ -173,3 +173,19 @@ label = "Tulokset"
 
 [labels.fi.model.email_marketing_contact.filter.may_be_mailed]
 label = "Postitus sallittu"
+
+[labels.fi.model.email_marketing_campaign.action.schedule.assert.has_day]
+message = "Aseta kampanjan lähetyspäivä"
+
+[labels.fi.model.email_marketing_campaign.action.schedule.assert.has_sender]
+message = "Lisää lähettäjän osoite"
+
+[labels.fi.model.email_marketing_campaign.action.schedule.assert.has_content]
+message = "Kirjoita sähköpostin sisältö"
+
+[labels.fi.model.email_marketing_campaign.rule.within_sent]
+message = "Mikään luku ei voi olla suurempi kuin lähetettyjen viestien määrä"
+
+[labels.fi.model.email_marketing_contact.field.party_id]
+label = "Yhteystietokortti"
+description = "Yhteystietokortti, jos sellainen on; nimi ja sähköpostiosoite kopioidaan siitä, kun ne jätetään tyhjiksi"

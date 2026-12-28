@@ -429,7 +429,7 @@ description = "Un taux de taxe que la boutique applique aux fiches produit, calc
 
 [labels.fr.model.ecommerce_tax_rate.field.name]
 label = "Nom"
-description = "Nom affiché sur la commande, par exemple TVA"
+description = "Nom affiché sur la commande, par exemple TVA, sans le pourcentage ; la boutique l’ajoute"
 
 [labels.fr.model.ecommerce_tax_rate.field.rate_bp]
 label = "Taux"
@@ -610,3 +610,6 @@ label = "À expédier"
 
 [labels.fr.model.ecommerce_order.filter.waiting_for_payment]
 label = "En attente de paiement"
+
+[labels.fr.model.ecommerce_discount_code.rule.ends_after_start]
+message = "Le code se termine avant de commencer : choisissez un dernier jour égal ou postérieur au premier"

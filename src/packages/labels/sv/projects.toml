@@ -60,6 +60,7 @@ description = "Gör ett planerat projekt aktivt"
 [labels.sv.model.projects_project.action.finish]
 label = "Avsluta"
 description = "Markera ett aktivt projekt som avslutat"
+confirm = "Avsluta det här projektet? Öppna uppgifter förblir öppna."
 done = "Projektet avslutat"
 
 [labels.sv.model.projects_project.action.reopen]
@@ -203,3 +204,6 @@ label = "Öppna uppgifter"
 
 [labels.sv.model.projects_task.filter.overdue]
 label = "Försenade"
+
+[labels.sv.model.projects_project.rule.ends_after_start]
+message = "Slutdatumet ligger före starten: ange ett slutdatum på eller efter första dagen"

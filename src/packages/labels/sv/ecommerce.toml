@@ -429,7 +429,7 @@ description = "En momssats som butiken tillämpar på sina artiklar; servern rä
 
 [labels.sv.model.ecommerce_tax_rate.field.name]
 label = "Namn"
-description = "Namn som visas på ordern, till exempel moms"
+description = "Namn som visas på ordern, till exempel moms, utan procentsatsen; butiken lägger till den"
 
 [labels.sv.model.ecommerce_tax_rate.field.rate_bp]
 label = "Sats"
@@ -610,3 +610,6 @@ label = "Att skicka"
 
 [labels.sv.model.ecommerce_order.filter.waiting_for_payment]
 label = "Väntar på betalning"
+
+[labels.sv.model.ecommerce_discount_code.rule.ends_after_start]
+message = "Koden slutar innan den börjar: ange en sista dag på eller efter startdagen"

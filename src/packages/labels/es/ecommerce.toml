@@ -429,7 +429,7 @@ description = "Un tipo impositivo que la tienda aplica a las fichas, calculado e
 
 [labels.es.model.ecommerce_tax_rate.field.name]
 label = "Nombre"
-description = "Nombre que se muestra en el pedido, por ejemplo IVA"
+description = "Nombre que se muestra en el pedido, por ejemplo IVA, sin el porcentaje: lo añade la tienda"
 
 [labels.es.model.ecommerce_tax_rate.field.rate_bp]
 label = "Tipo (puntos básicos)"
@@ -610,3 +610,6 @@ label = "Por enviar"
 
 [labels.es.model.ecommerce_order.filter.waiting_for_payment]
 label = "Esperando el pago"
+
+[labels.es.model.ecommerce_discount_code.rule.ends_after_start]
+message = "El código termina antes de empezar: pon un último día igual o posterior al primero"

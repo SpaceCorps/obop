@@ -398,11 +398,12 @@ function FieldInputBare(p: InputProps) {
   const counter = editableText ? counterState(f, String(value)) : null;
   // A text in the wrong format (an IBAN, a VAT number; K45) is marked before Save, also a stored
   // one that a format set later refuses: it is kept, but a change of the field must fit (U18).
+  // Checked without the spaces around it, as it is sent (`fromEdit`).
   const offPattern =
     f.kind === "text" &&
     !readOnly &&
     f.pattern !== undefined &&
-    !matchesPattern(f.pattern, String(value))
+    !matchesPattern(f.pattern, String(value).trim())
       ? f.pattern
       : null;
   const patternId = `${counterId}-pattern`;

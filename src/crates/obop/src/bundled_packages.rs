@@ -171,6 +171,11 @@ impl Maker<'_> {
                 continue;
             }
             let v = match f.kind {
+                // A field that holds an email address (D90) gets one of its own.
+                "text" if f.pattern == Some("email") => {
+                    let n = UNIQUE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Value::Text(format!("sample-{n}@example.test"))
+                }
                 // A unique field gets a value no earlier record has.
                 "text" if f.unique => {
                     let n = UNIQUE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -197,6 +202,8 @@ impl Maker<'_> {
                     Value::Text("sample".chars().take(max).collect())
                 }
                 "longtext" => Value::text("a longer sample text"),
+                // No count of a campaign is above the number sent (email_marketing 0.4.0).
+                "number" if model == "email_marketing_campaign" => Value::Int(1),
                 "number" => {
                     number_seq += 1;
                     Value::Int(number_seq)
@@ -367,6 +374,18 @@ impl Maker<'_> {
             ];
             let line = line.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
             self.app.store.insert("accounting_move_line", line).unwrap();
+        }
+        // A purchase order is sent and confirmed only with a line (purchase 0.5.1).
+        if model == "purchase_order" {
+            let product = self.record("product", &mut Vec::new());
+            let line = [
+                ("order_id", Value::text(&id)),
+                ("product_id", Value::text(&product)),
+                ("quantity", Value::Int(1)),
+                ("receipt_quantity", Value::Int(1)),
+            ];
+            let line = line.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+            self.app.store.insert("purchase_order_line", line).unwrap();
         }
         // A manufacturing order is confirmed only with a component (manufacturing 0.3.0).
         if model == "manufacturing_order" {

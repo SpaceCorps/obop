@@ -429,7 +429,7 @@ description = "Stawka podatku, którą sklep stosuje do produktów; wylicza ją 
 
 [labels.pl.model.ecommerce_tax_rate.field.name]
 label = "Nazwa"
-description = "Nazwa widoczna na zamówieniu, na przykład VAT"
+description = "Nazwa widoczna na zamówieniu, na przykład VAT, bez procentu; sklep go dodaje"
 
 [labels.pl.model.ecommerce_tax_rate.field.rate_bp]
 label = "Stawka"
@@ -610,3 +610,6 @@ label = "Do wysłania"
 
 [labels.pl.model.ecommerce_order.filter.waiting_for_payment]
 label = "Czekają na płatność"
+
+[labels.pl.model.ecommerce_discount_code.rule.ends_after_start]
+message = "Kod kończy się, zanim zacznie działać: ustaw ostatni dzień w dniu rozpoczęcia lub później"

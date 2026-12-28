@@ -173,3 +173,19 @@ label = "Wyniki"
 
 [labels.pl.model.email_marketing_contact.filter.may_be_mailed]
 label = "Ze zgodą na wysyłkę"
+
+[labels.pl.model.email_marketing_campaign.action.schedule.assert.has_day]
+message = "Ustaw dzień wysłania kampanii"
+
+[labels.pl.model.email_marketing_campaign.action.schedule.assert.has_sender]
+message = "Dodaj adres nadawcy"
+
+[labels.pl.model.email_marketing_campaign.action.schedule.assert.has_content]
+message = "Napisz treść wiadomości"
+
+[labels.pl.model.email_marketing_campaign.rule.within_sent]
+message = "Żadna liczba nie może być większa niż liczba wysłanych wiadomości"
+
+[labels.pl.model.email_marketing_contact.field.party_id]
+label = "Karta kontaktu"
+description = "Karta kontaktu, jeśli istnieje; imię i nazwisko oraz adres e-mail są z niej kopiowane, gdy pozostaną puste"

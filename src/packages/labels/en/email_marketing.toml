@@ -52,3 +52,6 @@ label = "Mark as sent"
 
 [labels.en.model.email_marketing_campaign.action.send_now]
 label = "Mark as sent"
+
+[labels.en.model.email_marketing_contact.field.party_id]
+label = "Contact record"

@@ -124,3 +124,13 @@ label = "Hoy"
 
 [labels.es.model.appointments_appointment.filter.coming_up]
 label = "Próximas"
+
+[labels.es.model.appointments_appointment.action.cancel_confirmed]
+label = "Cancelar"
+description = "Cancelar una cita confirmada"
+confirm = "¿Cancelar esta cita? Después ya no se podrá modificar."
+done = "Cita cancelada"
+
+[labels.es.model.appointments_appointment.field.party_id]
+label = "Contacto"
+description = "La ficha de contacto, si la hay; su nombre y dirección de correo se copian cuando se dejan vacíos"
