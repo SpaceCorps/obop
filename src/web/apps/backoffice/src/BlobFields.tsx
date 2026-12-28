@@ -168,9 +168,11 @@ export function FilePreview({ id, title }: { id: string; title: string }) {
       {state.s === "ready" && (
         <>
           {state.preview.kind === "pdf" ? (
+            // No toolbar or side panel: the browser's viewer names a blob URL by its random id.
+            // "Open full size" has the whole viewer.
             <object
               className="filepreview-pdf"
-              data={state.preview.url}
+              data={`${state.preview.url}#toolbar=0&navpanes=0`}
               type="application/pdf"
               aria-label={t("Preview of {field}", { field: title })}
             >
