@@ -1228,6 +1228,7 @@
   "e.g. 4 h or 1 h 30": "machine-drafted",
   "Each code works once and lets you sign in if you lose your passkey. Keep them somewhere safe, apart from your password.": "machine-drafted",
   "Each module is updated in turn, together with the data steps it declares. A module that cannot be updated stays as it is; the others still update.": "machine-drafted",
+  "Each one needs an entry in “{list}” first, and there is none yet.": "machine-drafted",
   "Earlier": "machine-drafted",
   "Earlier times today have passed.": "machine-drafted",
   "Edit": "machine-drafted",

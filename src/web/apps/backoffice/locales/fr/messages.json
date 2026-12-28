@@ -1228,6 +1228,7 @@
   "e.g. 4 h or 1 h 30": "p. ex. 4 h ou 1 h 30",
   "Each code works once and lets you sign in if you lose your passkey. Keep them somewhere safe, apart from your password.": "Chaque code ne fonctionne qu’une fois et permet de se connecter si vous perdez votre clé d’accès. Conservez-les en lieu sûr, à l’écart de votre mot de passe.",
   "Each module is updated in turn, together with the data steps it declares. A module that cannot be updated stays as it is; the others still update.": "Chaque module est mis à jour à tour de rôle, avec les étapes de données qu’il déclare. Un module qui ne peut pas être mis à jour reste tel quel ; les autres sont tout de même mis à jour.",
+  "Each one needs an entry in “{list}” first, and there is none yet.": "Il faut d’abord une entrée dans « {list} », et il n’y en a pas encore.",
   "Earlier": "Plus tôt",
   "Earlier times today have passed.": "Les créneaux précédents d’aujourd’hui sont déjà passés.",
   "Edit": "Modifier",

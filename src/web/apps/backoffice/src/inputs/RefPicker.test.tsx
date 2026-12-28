@@ -497,3 +497,12 @@ describe("a picker the form focuses on opening", () => {
     expect(options().length).toBeGreaterThan(0);
   });
 });
+
+describe("a list with no record at all (U164)", () => {
+  it("says so before anything is typed, rather than 'No match'", async () => {
+    rows.product = [];
+    await show();
+    await focus();
+    expect(container.querySelector(".rp-empty")?.textContent).toBe("No products yet");
+  });
+});

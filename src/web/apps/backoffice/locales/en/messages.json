@@ -1156,6 +1156,7 @@
   "e.g. 4 h or 1 h 30": "e.g. 4 h or 1 h 30",
   "Each code works once and lets you sign in if you lose your passkey. Keep them somewhere safe, apart from your password.": "Each code works once and lets you sign in if you lose your passkey. Keep them somewhere safe, apart from your password.",
   "Each module is updated in turn, together with the data steps it declares. A module that cannot be updated stays as it is; the others still update.": "Each module is updated in turn, together with the data steps it declares. A module that cannot be updated stays as it is; the others still update.",
+  "Each one needs an entry in “{list}” first, and there is none yet.": "Each one needs an entry in “{list}” first, and there is none yet.",
   "Earlier": "Earlier",
   "Earlier times today have passed.": "Earlier times today have passed.",
   "Edit": "Edit",

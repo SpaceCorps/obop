@@ -10,6 +10,7 @@ import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.t
 import { defaultFilter } from "./filters.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import { download, visibleFields } from "./format.ts";
+import { NeededFirst, neededFirst } from "./neededFirst.tsx";
 import type { CopySource } from "./linesCopy.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { ModelActions } from "./ModelActions.tsx";
@@ -581,8 +582,8 @@ export function ModelPage({
 
   /** What the page shows when nothing matches: the first record, a child's first, or no match. */
   const empty = (): ReactNode => {
-    if (query.facets.length === 0)
-      return (
+    if (query.facets.length === 0) {
+      const usual = (
         <EmptyState
           icon="sparkle"
           title={t("No {model} yet", { model: inSentence(plural) })}
@@ -614,6 +615,15 @@ export function ModelPage({
           }
         />
       );
+      const needed = neededFirst(model, app);
+      return needed ? (
+        <NeededFirst needed={needed} app={app} plural={plural}>
+          {usual}
+        </NeededFirst>
+      ) : (
+        usual
+      );
+    }
     if (parent && !liveCond) {
       const owner = d.refText(parent.field.to!, parent.id);
       return (

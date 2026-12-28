@@ -29,6 +29,7 @@ import {
   type ServerFilter,
 } from "../api.ts";
 import { notifySent } from "../approvals/sent.ts";
+import { pluralTitle } from "../plural.ts";
 import { labelField, useData, useRows } from "../data.tsx";
 import { toEdit, type Edit } from "../edit.ts";
 import { isEmpty, visibleFields } from "../format.ts";
@@ -731,7 +732,13 @@ export function RefPicker(p: RefPickerProps) {
           <ul id={listId} role="listbox" aria-label={t("{field} options", { field: fieldName })}>
             {options.length === 0 && (
               <li className="rp-empty" role="presentation">
-                {!loaded || (serverMode && q && remote?.q !== q) ? t("Searching…") : t("No match")}
+                {!loaded || (serverMode && q && remote?.q !== q)
+                  ? t("Searching…")
+                  : !q && target && rows.length === 0
+                    ? t("No {model} yet", {
+                        model: inSentence(pluralTitle(target, targetTitle)),
+                      })
+                    : t("No match")}
               </li>
             )}
             {archived > 0 && (

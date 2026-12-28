@@ -2,7 +2,7 @@
 // Every number comes from `<model>.search` with `aggregate` (D4), the command an agent calls, under
 // the same access rules; each card opens the list that shows exactly the records it counts.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, Icon, fmt, getCurrency, inSentence, t, tx, useI18n } from "@obop/ui";
+import { Button, EmptyState, Icon, fmt, getCurrency, inSentence, t, tx, useI18n } from "@obop/ui";
 import { aggregate, list, type ModelMeta, type ServerFilter } from "./api.ts";
 import { KpiStrip, KpiTile } from "./charts/KpiTile.tsx";
 import { AppIcon, appBlurb, type App } from "./Chrome.tsx";
@@ -10,6 +10,7 @@ import { useData } from "./data.tsx";
 import { optionLabel, visibleFields } from "./format.ts";
 import { modelTitle } from "./labels.ts";
 import { appMenu, pluralTitle } from "./nav.ts";
+import { neededFirst } from "./neededFirst.tsx";
 import { toneClassOf, toneOf } from "./presentation.ts";
 import {
   dueFieldOf,
@@ -312,6 +313,12 @@ export function AppOverview({ app, actions }: AppOverviewProps) {
   }, [d.token, app.module, user, d.mutations, lang]);
 
   const first = primaryModel(main);
+  // While there is nothing to make it from (an order without a bill of materials), that is what
+  // the page starts with (U164).
+  const needed = first && neededFirst(first, app);
+  const counted = useListTotals(needed ? [needed] : []);
+  const none = needed && counted.get(needed.name) === 0 ? needed : undefined;
+  const make = none?.can_create ? none : first;
   const [all, setAll] = useState(false);
   const tiles = all ? state.tiles : state.tiles.slice(0, SHOWN);
   const recent = useMemo(
@@ -333,14 +340,14 @@ export function AppOverview({ app, actions }: AppOverviewProps) {
           {actions ? (
             <div className="ov-actions">{actions}</div>
           ) : (
-            first && (
+            make && (
               <div className="ov-actions">
                 <Button
                   variant="primary"
                   icon="plus"
-                  onClick={() => (location.hash = newHref(app, first))}
+                  onClick={() => (location.hash = newHref(app, make))}
                 >
-                  {t("New {model}", { model: inSentence(modelTitle(first, app.module.id)) })}
+                  {t("New {model}", { model: inSentence(modelTitle(make, app.module.id)) })}
                 </Button>
               </div>
             )
@@ -379,6 +386,23 @@ export function AppOverview({ app, actions }: AppOverviewProps) {
                 </button>
               )}
             </KpiStrip>
+          ) : none ? (
+            <EmptyState
+              icon="sparkle"
+              title={t("No {model} yet", {
+                model: inSentence(pluralTitle(none, app.module.id)),
+              })}
+              action={
+                none.can_create
+                  ? {
+                      label: t("Create the first {model}", {
+                        model: inSentence(modelTitle(none, app.module.id)),
+                      }),
+                      onClick: () => (location.hash = newHref(app, none)),
+                    }
+                  : undefined
+              }
+            />
           ) : (
             <p className="ov-calm">
               <Icon name="check-circle" size={18} />

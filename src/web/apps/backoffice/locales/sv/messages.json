@@ -1228,6 +1228,7 @@
   "e.g. 4 h or 1 h 30": "t.ex. 4 tim eller 1 tim 30",
   "Each code works once and lets you sign in if you lose your passkey. Keep them somewhere safe, apart from your password.": "Varje kod fungerar bara en gång och låter dig logga in om du tappar din passkey. Förvara dem på ett säkert ställe, skilt från lösenordet.",
   "Each module is updated in turn, together with the data steps it declares. A module that cannot be updated stays as it is; the others still update.": "Varje modul uppdateras i tur och ordning, tillsammans med de datasteg den anger. En modul som inte kan uppdateras förblir som den är; de andra uppdateras ändå.",
+  "Each one needs an entry in “{list}” first, and there is none yet.": "Först behövs en post i ”{list}”, och det finns ingen än.",
   "Earlier": "Tidigare",
   "Earlier times today have passed.": "Tiderna tidigare i dag har redan passerat.",
   "Edit": "Redigera",

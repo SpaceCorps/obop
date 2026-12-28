@@ -1228,6 +1228,7 @@
   "e.g. 4 h or 1 h 30": "esim. 4 t tai 1 t 30",
   "Each code works once and lets you sign in if you lose your passkey. Keep them somewhere safe, apart from your password.": "Jokainen koodi toimii vain kerran ja päästää sinut sisään, jos menetät pääsyavaimesi. Säilytä ne turvallisessa paikassa erillään salasanasta.",
   "Each module is updated in turn, together with the data steps it declares. A module that cannot be updated stays as it is; the others still update.": "Moduulit päivitetään yksi kerrallaan yhdessä niiden ilmoittamien tietomuunnosten kanssa. Moduuli, jota ei voi päivittää, jää ennalleen; muut päivitetään silti.",
+  "Each one needs an entry in “{list}” first, and there is none yet.": "Ensin tarvitaan merkintä luetteloon ”{list}”, eikä siinä ole vielä yhtään.",
   "Earlier": "Aiemmin",
   "Earlier times today have passed.": "Tämän päivän aiemmat ajat ovat menneet.",
   "Edit": "Muokkaa",
