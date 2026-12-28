@@ -153,6 +153,13 @@ export function ModelPage({
     () => visibleFields(model.fields).filter((f) => !denied.includes(`${model.name}.${f.name}`)),
     [model, denied],
   );
+  // Nobody can read a secret field, so the bar and the record do not name one as withheld (U020).
+  const named = useMemo(() => {
+    const secret = new Set(
+      model.fields.filter((f) => f.class === "secret").map((f) => `${model.name}.${f.name}`),
+    );
+    return denied.filter((w) => !secret.has(w));
+  }, [model, denied]);
 
   const available = useMemo(() => {
     const ids = ["list"];
@@ -717,10 +724,10 @@ export function ModelPage({
             )}
           </p>
         )}
-        {denied.length > 0 && (
+        {named.length > 0 && (
           <p className="notice-bar">
             {t("Withheld from you: {fields}", {
-              fields: denied
+              fields: named
                 .map((w) => fieldTitleByName(w.split(".")[1] ?? w, model.fields))
                 .join(", "),
             })}
@@ -773,7 +780,7 @@ export function ModelPage({
           fields={fields}
           row={selected === "new" ? null : selected}
           defaults={newValues}
-          withheld={denied}
+          withheld={named}
           title={title}
           onClose={close}
           siblings={shown.map((r) => r.id)}
