@@ -1253,6 +1253,11 @@ export function Dialog({
       if (at >= 0) openDialogs.splice(at, 1);
     };
   }, [open]);
+  // Escape is listened for once per opening, so this listener stays before the ones of the menus and
+  // popovers opened inside, also when the dialog re-renders: one of them that ran first would be
+  // closed and redrawn before this one looked for it, and the dialog would close with it.
+  const closing = useRef(onClose);
+  closing.current = onClose;
   useEffect(() => {
     if (!open) return;
     const key = (e: KeyboardEvent) => {
@@ -1263,11 +1268,11 @@ export function Dialog({
       if (target && ref.current?.contains(target) && ref.current.querySelector(POPUP_OPEN)) return;
       takenEscapes.add(e);
       e.stopPropagation();
-      onClose();
+      closing.current();
     };
     addEventListener("keydown", key, true);
     return () => removeEventListener("keydown", key, true);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return createPortal(
     <div
