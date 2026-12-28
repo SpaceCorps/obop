@@ -3808,5 +3808,6 @@
   "The assistant may send data to this service": "machine-drafted",
   "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "machine-drafted",
   "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "machine-drafted",
-  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "machine-drafted"
+  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "machine-drafted",
+  "This page does not exist, or you may not open it. Ask an administrator for access.": "machine-drafted"
 }

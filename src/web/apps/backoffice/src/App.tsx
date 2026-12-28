@@ -95,6 +95,7 @@ import {
   type ConfirmRequest,
   type ShownToast,
 } from "./ui.tsx";
+import { MissedPage } from "./MissedPage.tsx";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { applyBrandToPage } from "./brandPage.ts";
 import { clearInstanceTheme, sessionCounter } from "./sessionGuard.ts";
@@ -650,6 +651,7 @@ export function App() {
                   settings={settings}
                   onSettings={setSettings}
                   notify={notify}
+                  missed={!!route.app && !app}
                 />
               )}
             </Suspense>
@@ -923,6 +925,7 @@ function Home({
   settings,
   onSettings,
   notify,
+  missed,
 }: {
   apps: AppT[];
   isAdmin: boolean;
@@ -930,6 +933,8 @@ function Home({
   settings: Settings;
   onSettings: (s: Settings) => void;
   notify: (text: string, tone?: Tone) => void;
+  /** The address names something that is not there for this person (U032, U105). */
+  missed: boolean;
 }) {
   const [q, setQ] = useState("");
   const listed = apps.filter(onLauncher);
@@ -970,6 +975,7 @@ function Home({
         </div>
       </header>
       <div className="home-body">
+        {missed && <MissedPage />}
         {isAdmin && !q && (
           <SetupCard
             token={token}

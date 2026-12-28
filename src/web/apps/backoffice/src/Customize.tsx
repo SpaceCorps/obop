@@ -23,7 +23,13 @@ import { BuildTab } from "./ModuleBuilder.tsx";
 import { SecurityTab } from "./Security.tsx";
 import { AiSettings } from "./ai/AiSettings.tsx";
 import { UpdatesPage } from "./updates/UpdatesPage.tsx";
-import { holdsMailServers, productDocsVisible, visibleTabs } from "./productDocs.ts";
+import {
+  PRODUCT_DOC_TABS,
+  holdsMailServers,
+  productDocsVisible,
+  visibleTabs,
+} from "./productDocs.ts";
+import { MissedPage } from "./MissedPage.tsx";
 import { href } from "./route.ts";
 import { ContrastReport } from "./brand/ContrastReport.tsx";
 import { ACCENTS, applyTheme, hasPersonalTheme, rememberTheme, resolveTheme } from "./theme.ts";
@@ -164,7 +170,11 @@ export function Customize(p: Props) {
   });
   const byModel = MODEL_TABS[p.tab];
   const asked = byModel?.tab ?? p.tab;
-  const tab = tabs.some((x) => x.id === asked) ? asked : tabs[0]!.id;
+  const known = tabs.some((x) => x.id === asked);
+  const tab = known ? asked : tabs[0]!.id;
+  // A tab that does not exist opens the first one, and says so (U032). The hidden documents are
+  // left out: App sends their address to Theme.
+  const missed = !!asked && !known && !PRODUCT_DOC_TABS.includes(asked);
   const heading = byModel?.heading && tab === byModel.tab ? t(byModel.heading) : "";
   useEffect(() => (heading ? revealHeading(heading) : undefined), [heading]);
   const current = tabs.find((x) => x.id === tab)!;
@@ -202,6 +212,7 @@ export function Customize(p: Props) {
           id={panelId("cz")}
           aria-labelledby={`cz-tab-${tab}`}
         >
+          {missed && <MissedPage />}
           {p.isAdmin && p.settingsDamaged && <DamagedSettings {...p} />}
           {tab === "theme" && <ThemeTab {...p} />}
           {tab === "apps" && <AppsTab {...p} />}

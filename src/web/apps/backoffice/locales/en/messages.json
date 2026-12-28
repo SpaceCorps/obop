@@ -3481,6 +3481,7 @@
   "This package cannot be installed here": "This package cannot be installed here",
   "This package cannot be read": "This package cannot be read",
   "This package is not loaded, so no screen and no command goes away. Its records stay in the database.": "This package is not loaded, so no screen and no command goes away. Its records stay in the database.",
+  "This page does not exist, or you may not open it. Ask an administrator for access.": "This page does not exist, or you may not open it. Ask an administrator for access.",
   "This passkey is already registered here.": "This passkey is already registered here.",
   "This payment pays an item on account {account}, so book it to that account.": "This payment pays an item on account {account}, so book it to that account.",
   "This person has their own login, so the record would be theirs and you could not see it. Ask an administrator to file it. Nothing was saved.": "This person has their own login, so the record would be theirs and you could not see it. Ask an administrator to file it. Nothing was saved.",

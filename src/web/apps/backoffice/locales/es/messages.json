@@ -3808,5 +3808,6 @@
   "The assistant may send data to this service": "El asistente puede enviar datos a este servicio",
   "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "El servidor no responde, así que no se sabe si la venta se cobró. Vuelve a intentarlo: primero se consultará.",
   "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Esta instancia exige un acuerdo con cada destinatario de datos personales. Si guardas sin uno, el asistente se detiene.",
-  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "Esta caja está en {till}, pero los precios de los productos están en {prices}, así que no puede vender. Un responsable puede crear una caja nueva."
+  "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "Esta caja está en {till}, pero los precios de los productos están en {prices}, así que no puede vender. Un responsable puede crear una caja nueva.",
+  "This page does not exist, or you may not open it. Ask an administrator for access.": "Esta página no existe o no puedes abrirla. Pide acceso a un administrador."
 }
