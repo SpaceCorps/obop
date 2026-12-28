@@ -30,6 +30,7 @@ beforeEach(() => {
       const path = new URL(url, "http://localhost").pathname;
       const reply = (status: number, json: unknown) =>
         new Response(JSON.stringify(json), { status });
+      if (path === "/api/auth/users") return reply(200, { users: [] });
       if (path === "/api/meta")
         return reply(200, {
           modules: [
