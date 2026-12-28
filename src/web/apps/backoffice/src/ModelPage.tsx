@@ -81,6 +81,8 @@ type Props = {
    * and its main button; creating by hand and importing stay beside it (Stock receives goods).
    */
   firstStep?: { hint: string; label: string; onClick: () => void };
+  /** The address names a model the app does not have; said above the list. */
+  missed?: boolean;
 };
 
 const VIEWS: Record<string, ViewDef> = Object.fromEntries(
