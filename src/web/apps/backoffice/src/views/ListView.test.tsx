@@ -263,6 +263,36 @@ describe("the footer", () => {
     const foot = container.querySelector('tfoot td[data-f="total"]')!;
     expect(foot.textContent).toBe("€5,436.00of which refunded €99.80");
   });
+
+  it("writes a German participle state in lower case inside the sentence", async () => {
+    provideCatalogue("de", { "of which {state}": "davon {state}" });
+    await setLanguage("de", false);
+    const sale: ModelMeta = {
+      name: "sale",
+      description: "",
+      can_create: true,
+      can_update: true,
+      can_delete: true,
+      fields: [
+        field("title", { required: true }),
+        field("state", {
+          kind: "select",
+          governed: true,
+          options: ["paid", "cancelled"],
+          option_labels: { cancelled: { de: "Storniert" } },
+        }),
+        field("total", { kind: "money" }),
+      ],
+      actions: [],
+    };
+    const sales: Row[] = [
+      { id: "s1", title: "A", state: "paid", total: 533620 },
+      { id: "s2", title: "B", state: "cancelled", total: 9980 },
+    ];
+    await mount({ rows: sales, total: 2 }, sale, [{ id: "till", name: "Till", models: [sale] }]);
+    const foot = container.querySelector('tfoot td[data-f="total"]')!;
+    expect(foot.textContent).toContain("davon storniert");
+  });
 });
 
 describe("totals in several currencies", () => {

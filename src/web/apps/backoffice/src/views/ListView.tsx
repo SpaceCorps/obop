@@ -8,7 +8,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { Badge as UiBadge, describeFor, fmt, getCurrency, inSentence, t } from "@obop/ui";
+import { Badge as UiBadge, describeFor, fmt, getCurrency, getLang, inSentence, t } from "@obop/ui";
 import { call, type Command, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
 import { ActionDialog } from "../ActionDialog.tsx";
 import { BlobThumb } from "../BlobFields.tsx";
@@ -1614,6 +1614,16 @@ const TAKEN_BACK = new Set([
 ]);
 
 /** Under the main total, "of which refunded €99.80" for each such state among the rows (U014). */
+/**
+ * A state's name inside a sentence. German keeps the capital of a noun, but a state such as
+ * "Storniert" or "Verworfen" is a participle and reads in lower case there.
+ */
+function stateWord(label: string): string {
+  return getLang() === "de" && /(t|en)$/.test(label)
+    ? label.charAt(0).toLocaleLowerCase("de") + label.slice(1)
+    : inSentence(label);
+}
+
 function TakenBack(p: {
   model: ModelMeta;
   field: FieldMeta;
@@ -1629,7 +1639,7 @@ function TakenBack(p: {
       if (!rows.length) return null;
       return (
         <span key={s} className="foot-part hint">
-          {t("of which {state}", { state: inSentence(optionLabel(s, status)) })}{" "}
+          {t("of which {state}", { state: stateWord(optionLabel(s, status)) })}{" "}
           <Sum field={p.field} rows={rows} currencyFor={p.currencyFor} />
         </span>
       );
