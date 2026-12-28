@@ -6,7 +6,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { search } from "../../api.ts";
-import { VatReturnPanel, problemText } from "./VatReturn.tsx";
+import { serverMessage } from "../../serverMessage.ts";
+import { VatReturnPanel } from "./VatReturn.tsx";
+import { problemText } from "./vatProblems.ts";
 
 const data = vi.hoisted(() => ({ token: "t", mutations: 0, notify: vi.fn(), changed: vi.fn() }));
 vi.mock("../../data.tsx", () => ({ useData: () => data }));
@@ -121,4 +123,16 @@ describe("the reasons of a refused computation", () => {
   ])("%s", (server, shown) => {
     expect(problemText(server, boxes as never)).toBe(shown);
   });
+});
+
+// Approving or proposing a report that no longer computes answers with the same reasons in one
+// message.
+it("words the reasons of a refused approval", () => {
+  expect(
+    serverMessage(
+      "not computed: code MP1: base_box_id is set without base_side; code IT: maps to a box but has no tax_id, so no ledger line can carry it",
+    ),
+  ).toBe(
+    "VAT code MP1 has a box for its base but no side for it. VAT code IT feeds a box but has no tax.",
+  );
 });

@@ -38,6 +38,8 @@ describe("unfinishedCodes", () => {
     ];
     const { vat, base } = unfinishedCodes(codes);
     expect(vat.map((c) => c.code)).toEqual(["A", "B"]);
+    // Each opens at what it lacks: A has no account, B has no side.
+    expect(vat.map((c) => c.field)).toEqual(["vat_account_id", "vat_side"]);
     expect(base.map((c) => c.code)).toEqual(["C"]);
   });
 });

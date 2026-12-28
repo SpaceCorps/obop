@@ -4,6 +4,7 @@
 // code with its messages, replace the patterns by that code.
 import { getLang, t, tx } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta } from "./api.ts";
+import { problemText } from "./apps/accounting_se/vatProblems.ts";
 import { formatDate, label, optionLabel } from "./format.ts";
 import { appTitle, fieldTitle, modelTitle } from "./labels.ts";
 import { showNumber, tooBig, tooLong, tooShort, tooSmall } from "./limits.ts";
@@ -728,6 +729,16 @@ const GUARD_RULES: Rule[] = [
       )}`,
   ],
   [/^from is after to$/, () => t("The first day of the period is after the last day.")],
+  // A proposal or approval of a VAT return whose ledger or configuration no longer computes (the
+  // compute button lists the same reasons itself).
+  [
+    /^not computed: (.+)$/s,
+    (m) =>
+      m[1]!
+        .split("; ")
+        .map((x) => problemText(x))
+        .join(" "),
+  ],
   [
     /^the total is zero; nothing to bill$/,
     () => t("The total is zero, so there is nothing to bill."),
