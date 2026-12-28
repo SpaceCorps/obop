@@ -138,8 +138,10 @@ test.describe("Jobs page", () => {
     try {
       await api.create("root", "schedule", { name, queue, kind: "pull", timetable: "@every 1h" });
       const panel = page.getByRole("complementary", { name: /record$/ });
+      // A step that needs a person's approval carries a shield whose words are part of the
+      // button's name (Resume, Revive), so the name is matched from its start.
       const action = (label: string) =>
-        panel.locator(".actionrow").getByRole("button", { name: label, exact: true });
+        panel.locator(".actionrow").getByRole("button", { name: new RegExp(`^${label}`) });
       const paused = async () => (await api.run("root", "schedule.get", { id: name })).paused;
 
       // Pause asks for the reason, then runs with the schedule's id.
