@@ -106,14 +106,15 @@ const CONST_WORDS: [&str; 3] = ["TABLE", "MODEL", "COLLECTION"];
 
 /// The models of bundled packages (`packages/*.toml`) that a crate of the program also spells (the
 /// accounts import reads `accounting_move`, the shop reads `ecommerce_listing`, the signing page
-/// reads `sign_request`). They are not tables of the program: the package owns each of them while
-/// it is installed, and the installer refuses a second package that declares one then. They are
+/// reads `sign_request`, the overlap rule of leave reads `hr_leave_request`). They are not tables
+/// of the program: the package owns each of them while it is installed, and the installer refuses
+/// a second package that declares one then. They are
 /// not reserved **by name**, though: before the bundled package is installed, a package of its id
 /// can declare the name (it needs `platform.admin` to install, and `origin/main` has the same
 /// gap: docs/ISSUES.md N17 says so). Adding a name here is the decision that it is a bundled
 /// package's model and not a table of the program; the test below checks that a bundled package
 /// does declare it and that no module of the `App` and no reserved list has it.
-const BUNDLED_MODELS: [&str; 44] = [
+const BUNDLED_MODELS: [&str; 45] = [
     "accounting_account",
     "accounting_bank_statement_line",
     "accounting_fiscal_year",
@@ -139,6 +140,7 @@ const BUNDLED_MODELS: [&str; 44] = [
     "ecommerce_shipping_method",
     "ecommerce_tax_rate",
     "expenses_expense",
+    "hr_leave_request",
     "inventory_move",
     "pos_config",
     "pos_order",
