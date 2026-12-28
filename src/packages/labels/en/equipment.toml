@@ -1,0 +1,61 @@
+# English names and plurals of equipment (D52, D95): [labels.en.model.<model>] name = "...", plural = "...".
+# The manifest stays the English source; this file only adds the display names it does not have.
+
+[labels.en.model.equipment_category]
+name = "Category"
+plural = "Categories"
+
+[labels.en.model.equipment_category.field.useful_life_months]
+label = "Useful life (months)"
+
+[labels.en.model.equipment_category.field.yearly_loss_percent]
+label = "Yearly loss (%)"
+
+[labels.en.model.equipment_item]
+name = "Item"
+plural = "Items"
+
+[labels.en.model.equipment_item.field.yearly_loss_percent]
+label = "Yearly loss (%)"
+
+[labels.en.model.equipment_item.field.first_year_loss]
+label = "First-year loss"
+
+[labels.en.model.equipment_assignment]
+name = "Assignment"
+plural = "Assignments"
+
+[labels.en.model.equipment_purchase]
+name = "Purchase"
+plural = "Purchases"
+
+[labels.en.model.equipment_purchase.field.transaction_id]
+label = "Transaction ID"
+
+[labels.en.model.equipment_purchase.field.total_before_vat]
+label = "Total before VAT"
+
+[labels.en.model.equipment_purchase_line]
+name = "Purchase line"
+plural = "Purchase lines"
+
+[labels.en.model.equipment_price_change]
+name = "Price change"
+plural = "Price changes"
+
+[labels.en.model.equipment_software_tool]
+name = "Software tool"
+plural = "Software tools"
+
+[labels.en.model.equipment_software_tool.field.used_cost]
+label = "Cost of used seats"
+
+[labels.en.model.equipment_software_tool.field.unused_cost]
+label = "Cost of unused seats"
+
+[labels.en.model.equipment_software_tool.action.give_seat]
+label = "Give a seat"
+
+[labels.en.model.equipment_software_seat]
+name = "Software seat"
+plural = "Software seats"
