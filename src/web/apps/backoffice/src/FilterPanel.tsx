@@ -445,10 +445,12 @@ function GroupSection({ fields, state, view, setState }: Props) {
     });
   const sortable = fields.filter((f) => SORTABLE.has(f.kind) && f.class !== "secret");
   const sort = state.sort;
+  const sorting = view !== "pivot" && view !== "graph" && sortable.length > 0;
+  // A model of names and numbers alone has nothing to group by: the heading is left out (U140).
+  if (gf.length === 0 && !sorting) return null;
   return (
-    <section aria-labelledby="fp-group">
-      <h4 id="fp-group">{t("Group by")}</h4>
-      {gf.length === 0 && <p className="hint">{t("Nothing to group by in this model.")}</p>}
+    <section aria-labelledby={gf.length > 0 ? "fp-group" : "fp-sort"}>
+      {gf.length > 0 && <h4 id="fp-group">{t("Group by")}</h4>}
       {gf.map((f) => {
         const i = state.group.indexOf(f.name);
         return (
@@ -466,7 +468,7 @@ function GroupSection({ fields, state, view, setState }: Props) {
           </label>
         );
       })}
-      {view !== "pivot" && view !== "graph" && sortable.length > 0 && (
+      {sorting && (
         <div className="fp-sort">
           <h4 id="fp-sort">{t("Sort by")}</h4>
           <div className="fp-row">

@@ -26,3 +26,12 @@ description = "Coût unitaire dans la plus petite unité de la devise"
 [labels.fr.model.product.field.image]
 label = "Image"
 description = "Image du produit (PNG, JPEG, WebP ou GIF, jusqu’à 5 Mio)"
+
+[labels.fr.model.product.filter.no_picture]
+label = "Sans image"
+
+[labels.fr.model.product.filter.no_price]
+label = "Sans prix"
+
+[labels.fr.model.product.filter.no_sku]
+label = "Sans référence"

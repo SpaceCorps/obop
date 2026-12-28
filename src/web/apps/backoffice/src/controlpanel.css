@@ -405,6 +405,16 @@
   padding-block-start: 0.6rem;
   border-block-start: 1px dashed var(--border-strong);
 }
+/* With no quick filter, status or date above it, "Add custom filter" sits under the heading
+   without a line, and a lone "Sort by" without a gap (U140). */
+.fpanel h4 + .fp-custom {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.fp-sort:first-child {
+  margin-block-start: 0;
+}
 .fp-custom form,
 .fp-save {
   display: flex;
