@@ -147,6 +147,44 @@ pub(crate) fn percent(ctx: &Ctx, bp: i64) -> String {
     format!("{}%", s.trim_end_matches('0'))
 }
 
+/// Whether a rate's name already says its percentage ("VAT 19 %", "MwSt 7,5%").
+fn names_percent(name: &str, bp: i64) -> bool {
+    name.match_indices('%').any(|(at, _)| {
+        let before = name[..at].trim_end();
+        let start = before
+            .rfind(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
+            .map_or(0, |i| {
+                i + before[i..].chars().next().map_or(1, char::len_utf8)
+            });
+        let number = before[start..].replace(',', ".");
+        let (whole, part) = number.split_once('.').unwrap_or((&number, ""));
+        let part = part.trim_end_matches('0');
+        match (whole.parse::<i64>(), format!("{part:0<2}").parse::<i64>()) {
+            (Ok(w), Ok(f)) if part.len() <= 2 => w.checked_mul(100).map(|w| w + f) == Some(bp),
+            _ => false,
+        }
+    })
+}
+
+/// The percentage to print after a rate's name: none when the name already says it.
+pub(crate) fn rate_suffix(ctx: &Ctx, name: &str, bp: i64) -> String {
+    if names_percent(name, bp) {
+        String::new()
+    } else {
+        percent(ctx, bp)
+    }
+}
+
+/// The text of a tax line of the totals: `key` with the rate's name and percentage.
+pub(crate) fn tax_label(ctx: &Ctx, key: &str, name: &str, bp: i64) -> String {
+    let rate = rate_suffix(ctx, name, bp);
+    let text = ctx.tf(key, &[("name", name), ("rate", &rate)]);
+    text.split(' ')
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn minus(ctx: &Ctx, amount: i64, cur: &str) -> String {
     format!("\u{2212}{}", ctx.money(amount, cur))
 }
@@ -580,7 +618,7 @@ impl Site {
             };
             h.push_str(&format!(
                 "<dt class=\"tax\">{}</dt><dd class=\"tax\">{}</dd>",
-                esc(&ctx.tf(key, &[("name", &t.name), ("rate", &percent(ctx, t.bp))])),
+                esc(&tax_label(ctx, key, &t.name, t.bp)),
                 esc(&ctx.money(t.amount, cur))
             ));
         }

@@ -429,7 +429,7 @@ description = "Un taux de taxe que la boutique applique aux fiches produit, calc
 
 [labels.fr.model.ecommerce_tax_rate.field.name]
 label = "Nom"
-description = "Nom affiché sur la commande, par exemple TVA"
+description = "Nom affiché sur la commande, par exemple TVA, sans le pourcentage ; la boutique l’ajoute"
 
 [labels.fr.model.ecommerce_tax_rate.field.rate_bp]
 label = "Taux"

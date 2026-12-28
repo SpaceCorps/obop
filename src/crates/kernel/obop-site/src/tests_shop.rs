@@ -920,3 +920,37 @@ fn the_footer_offers_no_markdown_link_and_the_feed_only_on_the_blog() {
         assert!(foot.contains("href=\"/feed.xml\""), "{path}: {foot}");
     }
 }
+
+#[test]
+fn a_rate_whose_name_says_its_percentage_is_not_given_it_twice() {
+    let cart_of = |s: &Shop| {
+        let sencha = listing(s, "sencha-green-tea");
+        text(&get(s, &format!("/cart?items={}.1", sencha.id)))
+    };
+    let s = shop();
+    let std = std_method(&s);
+    let sencha = listing(&s, "sencha-green-tea");
+    add_rate(&s, "VAT 19 %", 1900, "", None, true);
+    let cart = cart_of(&s);
+    assert!(cart.contains(">Includes VAT 19 %</dt>"), "{cart}");
+    let r = buy(&s, &[(&sencha.id, "1")], &[("shipping_method_id", &std)]);
+    assert_eq!(r.status, 303, "{}", text(&r));
+    let token = last_order(&s)["access_token"].as_str().unwrap().to_string();
+    let page = text(&get(&s, &format!("/shop/order/{token}")));
+    assert!(page.contains(">Includes VAT 19 %</dt>"), "{page}");
+    assert!(page.contains(" · VAT 19 %</div>"), "{page}");
+    assert!(!page.contains("19%"), "{page}");
+    for (name, bp, line) in [
+        ("VAT", 1900, "Includes VAT 19%"),
+        ("USt 7,5%", 750, "Includes USt 7,5%"),
+        ("Food rate 7.50 %", 750, "Includes Food rate 7.50 %"),
+        // Another number is not this rate's percentage.
+        ("VAT 9%", 1900, "Includes VAT 9% 19%"),
+        ("Zone 19", 1900, "Includes Zone 19 19%"),
+    ] {
+        let s = shop();
+        add_rate(&s, name, bp, "", None, true);
+        let cart = cart_of(&s);
+        assert!(cart.contains(&format!(">{line}</dt>")), "{name}: {cart}");
+    }
+}
