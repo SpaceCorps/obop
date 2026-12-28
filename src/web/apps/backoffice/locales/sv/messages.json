@@ -3838,5 +3838,9 @@
   "Choose a person": "Välj en person",
   "Copies what they can use, not administrator access. You can still change it.": "Kopierar det personen kan använda, inte administratörsbehörigheten. Du kan fortfarande ändra det.",
   "Identity saved.": "Identiteten har sparats.",
-  "Identity removed.": "Identiteten har tagits bort."
+  "Identity removed.": "Identiteten har tagits bort.",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Set {name} to that address and open it there.": "Passnycklar fungerar bara när den här arbetsytan öppnas med sitt namn, inte med en sifferadress. Ange den adressen i {name} och öppna arbetsytan där.",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Ask your administrator for that address.": "Passnycklar fungerar bara när den här arbetsytan öppnas med sitt namn, inte med en sifferadress. Be din administratör om den adressen.",
+  "Passkeys need a secure connection. Set {name} to the https address and open it there.": "Passnycklar kräver en säker anslutning. Ange https-adressen i {name} och öppna arbetsytan där.",
+  "Passkeys need a secure connection. Ask your administrator for the https address.": "Passnycklar kräver en säker anslutning. Be din administratör om https-adressen."
 }

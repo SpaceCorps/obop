@@ -3838,5 +3838,9 @@
   "Choose a person": "Valitse henkilö",
   "Copies what they can use, not administrator access. You can still change it.": "Kopioi sen, mitä henkilö voi käyttää, ilman ylläpitäjän oikeuksia. Voit vielä muuttaa valintoja.",
   "Identity saved.": "Identiteetti tallennettu.",
-  "Identity removed.": "Identiteetti poistettu."
+  "Identity removed.": "Identiteetti poistettu.",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Set {name} to that address and open it there.": "Pääsyavaimet toimivat vain, kun tämä työtila avataan nimellä eikä numero-osoitteella. Aseta {name} tuohon osoitteeseen ja avaa työtila sieltä.",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Ask your administrator for that address.": "Pääsyavaimet toimivat vain, kun tämä työtila avataan nimellä eikä numero-osoitteella. Pyydä osoite ylläpitäjältä.",
+  "Passkeys need a secure connection. Set {name} to the https address and open it there.": "Pääsyavaimet vaativat suojatun yhteyden. Aseta {name} https-osoitteeseen ja avaa työtila sieltä.",
+  "Passkeys need a secure connection. Ask your administrator for the https address.": "Pääsyavaimet vaativat suojatun yhteyden. Pyydä https-osoite ylläpitäjältä."
 }

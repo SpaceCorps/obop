@@ -28,6 +28,7 @@ export type PasskeyList = {
   passwordless_possible: boolean;
   totp: boolean;
   policy_requires_second_factor: boolean;
+  is_admin?: boolean;
 };
 
 export type Failure = {

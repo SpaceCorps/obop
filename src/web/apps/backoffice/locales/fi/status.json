@@ -3838,5 +3838,9 @@
   "Choose a person": "machine-drafted",
   "Copies what they can use, not administrator access. You can still change it.": "machine-drafted",
   "Identity saved.": "machine-drafted",
-  "Identity removed.": "machine-drafted"
+  "Identity removed.": "machine-drafted",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Set {name} to that address and open it there.": "machine-drafted",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Ask your administrator for that address.": "machine-drafted",
+  "Passkeys need a secure connection. Set {name} to the https address and open it there.": "machine-drafted",
+  "Passkeys need a secure connection. Ask your administrator for the https address.": "machine-drafted"
 }

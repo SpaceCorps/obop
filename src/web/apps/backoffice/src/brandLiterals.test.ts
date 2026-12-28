@@ -109,6 +109,7 @@ const ALLOWED: Allowed[] = [
     text: "obop",
     why: "The tab title of a page with no brand names the product, as the shell's <title> does.",
   },
+  { file: `${BO}/Passkeys.tsx`, text: "OBOP_PUBLIC_URL", why: ADMIN },
   { file: `${UI}/instance-logo.tsx`, text: "obop", why: OWN_MARK },
   { file: `${UI}/logo.tsx`, text: "obop", why: OWN_MARK },
   { file: `${UI}/static.ts`, text: "obop", why: OWN_MARK },

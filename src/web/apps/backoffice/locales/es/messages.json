@@ -3838,5 +3838,9 @@
   "Choose a person": "Elige una persona",
   "Copies what they can use, not administrator access. You can still change it.": "Copia lo que esa persona puede usar, sin el acceso de administrador. Aún puedes cambiarlo.",
   "Identity saved.": "Identidad guardada.",
-  "Identity removed.": "Identidad eliminada."
+  "Identity removed.": "Identidad eliminada.",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Set {name} to that address and open it there.": "Las llaves de acceso solo funcionan cuando este espacio de trabajo se abre por su nombre, no por una dirección numérica. Define {name} con esa dirección y ábrelo allí.",
+  "Passkeys work only when this workspace is opened by its name, not by a number address. Ask your administrator for that address.": "Las llaves de acceso solo funcionan cuando este espacio de trabajo se abre por su nombre, no por una dirección numérica. Pide esa dirección a tu administrador.",
+  "Passkeys need a secure connection. Set {name} to the https address and open it there.": "Las llaves de acceso necesitan una conexión segura. Define {name} con la dirección https y ábrelo allí.",
+  "Passkeys need a secure connection. Ask your administrator for the https address.": "Las llaves de acceso necesitan una conexión segura. Pide la dirección https a tu administrador."
 }
